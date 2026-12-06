@@ -4,6 +4,7 @@ export const widths = [320, 375, 768, 1024, 1440]
 export const themes = ['dark', 'light']
 export const states = [
   'valid',
+  'pending',
   'loading',
   'unavailable',
   'network',
@@ -15,6 +16,7 @@ export const strings = {
   title: ['Перевірка рахунку', 'Invoice verification'],
   brand: ['CheekyCheeseIT', 'CheekyCheeseIT'],
   status: ['Підписано повністю', 'Fully signed'],
+  statusPending: ['Очікує підпису контрагента', 'Awaiting the counterparty’s signature'],
   amount: ['Сума', 'Amount'],
   details: ['Деталі рахунку', 'Invoice details'],
   type: ['Тип', 'Type'],
@@ -29,7 +31,7 @@ export const strings = {
   company: ['Компанія', 'Company'],
   counterparty: ['Контрагент', 'Counterparty'],
   checked: ['Перевірено системою CheekyCheeseIT CRM', 'Verified by CheekyCheeseIT CRM'],
-  // Owner 2026-12-05: while a signature is still awaited the footer reads this line (+ the time stamp); not drawn.
+  // Owner 2026-12-05: while a signature is still awaited the footer reads this line (+ the time stamp), `pending-*`.
   checkedPending: ['Дані з CheekyCheeseIT CRM', 'Data from CheekyCheeseIT CRM'],
   share: ['Поділитися', 'Share'],
   print: ['Друк', 'Print'],
@@ -106,6 +108,7 @@ main{padding-block:24px 32px}
 .summary{display:grid;gap:12px;min-height:108px;align-content:center}
 .status-chip{display:inline-flex;align-items:center;gap:6px;justify-self:start;border-radius:999px;padding:4px 8px;background:var(--surface)}
 .status-chip svg{color:var(--state-ink)}
+.status-chip .wait svg{color:var(--muted-fg)}
 .amount-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-height:34px}
 .money{white-space:nowrap;text-align:end}
 .section,.verified{border-top:1px solid var(--separator)}
@@ -200,9 +203,12 @@ export function mockup({
 }) {
   const index = lang === 'uk' ? 0 : 1
   const t = (key) =>
-    `<span data-copy="${key}">${strings[key][index].replace('{count}', invoice.signatures.length)}</span>`
+    `<span data-copy="${key}">${strings[key][index].replace('{count}', sigs.length)}</span>`
   const loading = state === 'loading'
-  const success = ['valid', 'share-copied', 'share-error'].includes(state)
+  // Owner 2026-12-05: a company-signed invoice still awaiting the counterparty (needs an API change, see spec).
+  const pending = state === 'pending'
+  const sigs = pending ? invoice.signatures.slice(0, 1) : invoice.signatures
+  const success = ['valid', 'pending', 'share-copied', 'share-error'].includes(state)
   const variant = paper ? ' paper' : ''
   const name = `${paper ? 'print-a4' : salary ? 'valid-salary' : state}-${theme}-${lang}-${width}`
   const button = (key, glyph, kind) =>
@@ -216,7 +222,7 @@ export function mockup({
     `<div class="detail-row"><dt class="key">${loading ? sk(66) : t(key)}</dt><dd>${loading ? placeholder : value}</dd></div>`
   const signCell = (key, value, placeholder) =>
     `<div class="sig-cell" role="cell"><span class="key t-foot" aria-hidden="true">${loading ? sk(64) : t(key)}</span><span class="sig-value">${loading ? placeholder : value}</span></div>`
-  const records = invoice.signatures
+  const records = sigs
     .map(
       ({ role, name, date, hash }) =>
         `<div class="signature" role="row">${signCell('party', t(role), sk(76))}${signCell('signer', `<span data-fixture>${name[index]}</span>`, sk(132))}${signCell('signed', `<time data-fixture datetime="${date}">${checkedDate(date, lang)}</time>`, sk(118))}${signCell('hash', `<code data-fixture>${hash}</code>`, sk(58))}</div>`,
@@ -224,7 +230,7 @@ export function mockup({
     .join('')
   const document = `<article class="document${loading ? ' loading' : ''}" ${loading ? 'aria-hidden="true"' : ''}>
     <div class="summary">
-      <div class="status-chip t-foot">${loading ? sk(136) : icon('circle-check', { size: 16 }) + t('status')}</div>
+      <div class="status-chip t-foot">${loading ? sk(136) : pending ? `<span class="wait" style="display:grid">${icon('clock', { size: 16 })}</span>` + t('statusPending') : icon('circle-check', { size: 16 }) + t('status')}</div>
       <div class="amount-line"><span class="t-sub key">${loading ? sk(44) : t('amount')}</span><strong class="t-large num money">${loading ? sk(156, 24) : `<span data-fixture>${amount} ${invoice.currency}</span>`}</strong></div>
     </div>
     <section class="section"><h2 class="t-head">${loading ? sk(126, 16) : t('details')}</h2>
@@ -233,7 +239,7 @@ export function mockup({
     <section class="section"><h2 class="t-head" id="signatures">${loading ? sk(122, 16) : t('signatures')}</h2>
       <div class="t-sub" role="table" aria-labelledby="signatures"><div class="signature-head key t-foot" role="row">${['party', 'signer', 'signed', 'hash'].map((key) => `<span role="columnheader">${loading ? sk(62) : t(key)}</span>`).join('')}</div>${records}</div>
     </section>
-    <footer class="verified t-foot">${loading ? sk(210) + sk(126) : t('checked') + `<time data-fixture datetime="${invoice.checked}">${checkedDate(invoice.checked, lang)}</time>`}</footer>
+    <footer class="verified t-foot">${loading ? sk(210) + sk(126) : t(pending ? 'checkedPending' : 'checked') + `<time data-fixture datetime="${invoice.checked}">${checkedDate(invoice.checked, lang)}</time>`}</footer>
   </article>`
   const errorKey = state === 'service-error' ? 'serviceError' : state
   const notice = (key, help, glyph) => `<section class="notice document" role="status">

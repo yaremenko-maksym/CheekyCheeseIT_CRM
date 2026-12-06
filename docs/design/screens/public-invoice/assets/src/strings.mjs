@@ -3,7 +3,10 @@ import { strings } from './public-invoice.mjs'
 
 export function checkTable(markdown) {
   // Prettier pads table cells, so compare trimmed cells, not the raw line.
-  const rows = markdown.split('\n').map((l) =>
+  // SOL-D-1: only the «## Strings» section counts; a state table row must not mask a stale string.
+  const section = markdown.split(/^## Strings$/m)[1]?.split(/^## /m)[0] ?? ''
+  assert(section, 'No «## Strings» section')
+  const rows = section.split('\n').map((l) =>
     l
       .split('|')
       .slice(1, -1)
@@ -42,7 +45,10 @@ export async function checkStrings(page, { lang }) {
   for (const [key, text] of items) {
     assert.equal(
       text,
-      strings[key]?.[lang === 'uk' ? 0 : 1].replace('{count}', '2'),
+      strings[key]?.[lang === 'uk' ? 0 : 1].replace(
+        '{count}',
+        text.includes('(1 ') || text.includes('(1 of') ? '1' : '2',
+      ),
       `Unmapped copy: ${text}`,
     )
     assert(!/[ыэъё]/i.test(text), `Unexpected copy: ${text}`)

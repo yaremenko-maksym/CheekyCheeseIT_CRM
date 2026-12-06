@@ -12,8 +12,15 @@ export function assertFixture() {
 }
 
 export async function assertFrame(page, frame) {
-  const valid = frame.state === 'valid' || frame.state.startsWith('share-')
-  assert.equal(await page.locator('[data-fixture]').count(), valid ? 9 : 0, frame.name)
+  const pending = frame.state === 'pending'
+  const valid = pending || frame.state === 'valid' || frame.state.startsWith('share-')
+  // pending: one signature row (3 fixtures) fewer than a fully signed invoice.
+  assert.equal(
+    await page.locator('[data-fixture]').count(),
+    pending ? 6 : valid ? 9 : 0,
+    frame.name,
+  )
+  if (pending) assert.equal(await page.locator('.signature').count(), 1, frame.name)
   assert.equal(
     await page.getByRole('button').count(),
     frame.paper ? 0 : valid ? 2 : ['network', 'service-error'].includes(frame.state) ? 1 : 0,
@@ -37,6 +44,7 @@ export function assertStable(geometry) {
     for (const width of widths) {
       const base = geometry.get(`valid-${theme}-uk-${width}`)
       for (const state of [
+        'pending',
         'loading',
         'unavailable',
         'network',

@@ -47,9 +47,10 @@ One public document tree and one query across breakpoints. CSS changes the signa
 | Family                        | Behavior                                                                                                                                                                                                                                                                                                         |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `valid`, `valid-salary`       | Signed status, amount/currency, type, full ID, signature count and rows, system attribution and check time. Keep the time of the successful check stable across the interaction and in print. The status describes the API result. It makes no byte-level claim about a PDF the recipient has outside this page. |
+| `pending`                     | Owner 2026-12-05: a company-signed invoice still awaiting the counterparty. Neutral clock + «Очікує підпису контрагента», «Підписи (1 з 2)» with the company row only, footer «Дані з CheekyCheeseIT CRM» + the check time (not «Перевірено системою»). Needs the API change in Open work.                       |
 | `loading`                     | Matching geometry with neutral skeletons. Keep actions invisible and inert. Announce the loading message once and mark the result region busy.                                                                                                                                                                   |
 | `unavailable`                 | Generic response for 400 malformed link or 404, including missing, unsigned and revoked. No amount, signature fields, check time or actions. Advise checking the link or asking its sender for a current link.                                                                                                   |
-| `network`                     | Немає з’єднання                                                                                                                                                                                                                                                                                                  | No connection |
+| `network`                     | Same surface for offline or a failed connection. Offer an in-place Retry with no automatic request loop.                                                                                                                                                                                                         |
 | `service-error`               | For other unsuccessful statuses or unusable response data, show a localized generic failure and Retry. Insufficient legacy payout data may stay unavailable after retry. Keep backend messages and response data out of the notice.                                                                              |
 | `share-copied`, `share-error` | Overlay feedback in the foundation toast slot and keep the document and action surface stable.                                                                                                                                                                                                                   |
 | `print-a4`                    | Print the same successful document with print styles. Use `@page` A4 and 16 mm margins. Print from the existing successful view without a second API request.                                                                                                                                                    |
@@ -80,11 +81,11 @@ Use one `h1`, section headings, semantic lists and table headers. The status pil
 
 Every name resolves to a PNG in `assets/public-invoice/`.
 
-| Names                                                                                                        | Themes      | Locales | Widths                                            |
-| ------------------------------------------------------------------------------------------------------------ | ----------- | ------- | ------------------------------------------------- |
-| `{valid,valid-salary,loading,unavailable,network,service-error,share-copied,share-error}-{theme}-uk-{width}` | dark, light | uk      | 320, 375, 768, 1024, 1440                         |
-| `valid-{theme}-en-{width}`                                                                                   | dark, light | en      | 375, 1440                                         |
-| `print-a4-light-{locale}-794`                                                                                | Light paper | uk, en  | 794 × 1123 px, A4 at 96 dpi rounded to CSS pixels |
+| Names                                                                                                                | Themes      | Locales | Widths                                            |
+| -------------------------------------------------------------------------------------------------------------------- | ----------- | ------- | ------------------------------------------------- |
+| `{valid,valid-salary,pending,loading,unavailable,network,service-error,share-copied,share-error}-{theme}-uk-{width}` | dark, light | uk      | 320, 375, 768, 1024, 1440                         |
+| `valid-{theme}-en-{width}`                                                                                           | dark, light | en      | 375, 1440                                         |
+| `print-a4-light-{locale}-794`                                                                                        | Light paper | uk, en  | 794 × 1123 px, A4 at 96 dpi rounded to CSS pixels |
 
 Run `node assets/src/render.mjs` from this directory with workspace dependencies installed. The same generator supports a frame-name substring argument. It runs geometry, contrast, visible-copy and fixture checks and renders each A4 reference to a one-page PDF in memory. The two signatures in the sample are company and counterparty, with invented counterparty details, hash, ID, dates and amount. The specimen times use a reader in Kyiv. The live route keeps the reader-local behavior of the existing date formatter.
 
@@ -93,9 +94,16 @@ Run `node assets/src/render.mjs` from this directory with workspace dependencies
 - Type: «Акт виконаних робіт (дохід сеньйора)» stays as is.
 - Footer by status: «Перевірено системою CheekyCheeseIT CRM» (`checked`) only when the invoice is fully signed;
   while a signature is still awaited the footer reads «Дані з CheekyCheeseIT CRM» (`checkedPending`) with the same
-  time stamp. The frames draw the fully signed invoice only, so `checkedPending` has no frame.
+  time stamp (`pending-*` frames).
 - Small strings accepted: «Хеш PDF» (no «(8)»), en «No connection», en «Signed on», and a clearer service error
   «Сервіс перевірки тимчасово недоступний». The copy-reviewer checks the final strings in code.
+
+## Open work (not design)
+
+- The `pending` frames need the public endpoint to return a company-signed invoice that still awaits the
+  counterparty (today `InvoiceVerifyService.verifyInvoice` returns `SIGNED` only, so such a link shows
+  `unavailable`). That is a change of what is public: API task + security review + legal check of the
+  wording. Until it lands, an unsigned invoice stays `unavailable` as today.
 
 ## Open questions
 
@@ -123,6 +131,7 @@ Translate via Lingui in implementation. Locale-format amounts and dates using th
 | `hash`            | Хеш PDF                                                                                         | PDF hash                                                                 |
 | `company`         | Компанія                                                                                        | Company                                                                  |
 | `counterparty`    | Контрагент                                                                                      | Counterparty                                                             |
+| `statusPending`   | Очікує підпису контрагента                                                                      | Awaiting the counterparty’s signature                                    |
 | `checked`         | Перевірено системою CheekyCheeseIT CRM                                                          | Verified by CheekyCheeseIT CRM                                           |
 | `checkedPending`  | Дані з CheekyCheeseIT CRM                                                                       | Data from CheekyCheeseIT CRM                                             |
 | `share`           | Поділитися                                                                                      | Share                                                                    |
@@ -130,7 +139,7 @@ Translate via Lingui in implementation. Locale-format amounts and dates using th
 | `loading`         | Перевіряємо рахунок                                                                             | Verifying invoice                                                        |
 | `unavailable`     | Рахунок недоступний                                                                             | Invoice unavailable                                                      |
 | `unavailableHelp` | Перевірте посилання або QR-код. За потреби попросіть відправника надіслати актуальне посилання. | Check the link or QR code. If needed, ask the sender for a current link. |
-| `network`         | Немає з’єднання                                                                                 | Connection unavailable                                                   |
+| `network`         | Немає з’єднання                                                                                 | No connection                                                            |
 | `networkHelp`     | Перевірте інтернет-з’єднання та спробуйте ще раз.                                               | Check your internet connection and try again.                            |
 | `serviceError`    | Сервіс перевірки тимчасово недоступний                                                          | The verification service is temporarily unavailable                      |
 | `serviceHelp`     | Спробуйте ще раз пізніше.                                                                       | Try again later.                                                         |
