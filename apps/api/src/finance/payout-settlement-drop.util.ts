@@ -5,6 +5,7 @@ import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { projects, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { batchManagerSnapshot, type CashManagerSnapshot } from './cash-manager-snapshot.util'
 import { bookCompanyObligations } from './company-obligations.util'
 import { computeDropDistribution } from './drop-distribution.util'
 import { kyivPeriodMonth, latestIncomePeriodMonth } from './period-month.util'
@@ -24,7 +25,7 @@ import {
 // `db.transaction` — `dbtx` is that transaction; no new transaction is opened.
 
 /** Linked income row shape the cascade re-fetches (only the fields read here). */
-export interface PaidIncomeTx extends SnapshotIncomeRow {
+export interface PaidIncomeTx extends SnapshotIncomeRow, CashManagerSnapshot {
   id: string
   projectId: string | null
   type: string
@@ -104,6 +105,8 @@ export async function applyDropProjectPayout(
       payoutRequestId: requestId,
       txDate: paymentTxDate,
       periodMonth,
+      // PR 7a (design §4.4a): the IOUs carry the batch's manager snapshot, read from its incomes.
+      manager: batchManagerSnapshot(paidIncomeTxs),
       notePrefix: 'Drop payout',
       // The payer (wallet owner) keeps its own share before paying: an IOU to it is retained.
       payerId: req.seniorId,

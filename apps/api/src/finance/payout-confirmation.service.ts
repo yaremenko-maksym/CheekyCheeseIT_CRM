@@ -7,6 +7,7 @@ import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import { payoutRequests, transactionAuditLog, transactions, users } from '../database/schema'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
+import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
@@ -367,6 +368,8 @@ export class PayoutConfirmationService {
         payoutRequestId: payoutTx.payoutRequestId,
         // AC 2: the batch's latest income period, stamped on the PAYOUT at request time.
         periodMonth: payoutTx.periodMonth,
+        // PR 7a (design §4.4a): and the batch's manager snapshot, stamped on it the same way.
+        ...incomeManagerSnapshot(payoutTx),
         txHash: recordedTxHash,
         notes: confirmationNote,
         txDate: confirmationTxDate,

@@ -188,6 +188,16 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       message:
         'Доходи з різними налаштуваннями часток і в різних валютах не можна виплатити разом — розділіть виплату за валютою',
     },
+    FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS: /* i18n */ {
+      id: 'api-error.FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS',
+      message:
+        'Доходи за листопад 2026 і раніше не можна виплатити разом із доходами за грудень 2026 і пізніше — розділіть виплату',
+    },
+    FINANCE_EDIT_INCOME_CASH_SETTLED: /* i18n */ {
+      id: 'api-error.FINANCE_EDIT_INCOME_CASH_SETTLED',
+      message:
+        'Зобов’язання компанії за цим доходом уже закриті, тому це редагування не може змінити його менеджера',
+    },
     FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE: /* i18n */ {
       id: 'api-error.FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE',
       message:

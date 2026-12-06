@@ -19,6 +19,7 @@ import {
 import { OnChainClaimService } from './onchain-claim.service'
 import { PayoutRequestReadService } from './payout-request-read.service'
 import { applyDropProjectPayout } from './payout-settlement-drop.util'
+import { CASH_MANAGER_COLUMNS } from './cash-manager-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
@@ -646,6 +647,8 @@ export class PayoutSettlementService {
             dropSharePercentSource: transactions.dropSharePercentSource,
             // manager-role plan PR 4 (AC 2): drop IOUs take the batch's latest income period.
             periodMonth: transactions.periodMonth,
+            // manager-role plan PR 7a: the drop IOUs copy the batch's manager snapshot.
+            ...CASH_MANAGER_COLUMNS,
           })
           .from(transactions)
           .where(

@@ -197,8 +197,46 @@ describe('PayoutRequestService.createPayoutRequest', () => {
       projectId: 'proj-1',
       txDate: new Date('2026-03-20T00:00:00.000Z'),
       periodMonth: '2026-02',
+      managerId: null,
+      managerSharePercent: null,
+      managerSharePercentSource: null,
       createdBy: 'sen-1',
     })
+  })
+
+  // Manager-role plan PR 7a (AC 2): a batch never mixes income of both sides of the cutoff.
+  it('refuses a batch with 2026-11 and 2026-12 income (400), writing nothing', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2027-01-25T12:00:00.000Z'))
+    const s = setup({
+      rows: [
+        income({ id: 'a', periodMonth: '2026-11' }),
+        income({ id: 'b', periodMonth: '2026-12' }),
+      ],
+    })
+    expect(await codeOf(s.svc.createPayoutRequest(['a', 'b'], user('SENIOR'), '2027-01-20'))).toBe(
+      'FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS',
+    )
+    expect(s.insert).not.toHaveBeenCalled()
+  })
+
+  // PR 7a (design §4.4a): the PAYOUT copies the batch's manager snapshot from the incomes.
+  it('stamps the PAYOUT with the manager snapshot every income of the batch carries', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2027-01-25T12:00:00.000Z'))
+    const manager = {
+      managerId: 'mgr-1',
+      managerSharePercent: 20,
+      managerSharePercentSource: 'PROJECT',
+    }
+    const s = setup({
+      rows: [
+        income({ id: 'a', periodMonth: '2026-12', ...manager }),
+        income({ id: 'b', periodMonth: '2027-01', ...manager }),
+      ],
+    })
+    await s.svc.createPayoutRequest(['a', 'b'], user('SENIOR', 'sen-1'), '2027-01-20')
+    expect(s.payoutValues).toHaveBeenCalledWith(expect.objectContaining(manager))
   })
 
   it('an empty batch (a direct call past the DTO) stamps the PAYOUT with its own Kyiv month', async () => {

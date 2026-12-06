@@ -14,6 +14,7 @@ import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-
 import { convertToUsdtMinor } from './usdt-conversion.util'
 import { kyivPeriodMonth, latestIncomePeriodMonth } from './period-month.util'
 import { mixesSharesAcrossCurrencies } from './income-share-snapshot.util'
+import { assertBatchOnOneSideOfCutoff, batchManagerSnapshot } from './cash-manager-snapshot.util'
 
 /** Manager-role plan PR 5b: does any income of the batch belong to a project with a drop? */
 async function touchesDropProject(
@@ -164,6 +165,9 @@ export class PayoutRequestService {
       if (effectivePayoutBusinessDate < comparableLatestSourceDate) {
         throw apiError('FINANCE_PAYOUT_DATE_BEFORE_INCOME', HttpStatus.BAD_REQUEST)
       }
+
+      // Manager-role plan PR 7a (AC 2, design §4.4a): one batch, one side of the cutoff.
+      assertBatchOnOneSideOfCutoff(lockedRows)
 
       // Audit 2026-06-28 (#5): a DROP payout must bundle incomes from a SINGLE
       // project. The pay cascade (applyPayoutPaidCascade) reads the FIRST linked
@@ -339,6 +343,8 @@ export class PayoutRequestService {
         // AC 2: the latest period among the incomes this request batches; an empty batch
         // (a direct call past the DTO) takes the payout's own Kyiv month.
         periodMonth: latestIncomePeriodMonth(lockedRows) ?? kyivPeriodMonth(effectivePayoutTxDate),
+        // PR 7a (design §4.4a): the batch's manager snapshot, from the incomes' own rows.
+        ...batchManagerSnapshot(lockedRows),
         createdBy: currentUser.id,
       })
 

@@ -29,9 +29,36 @@ const base = {
   companyName: 'Acme',
   createdBy: 'admin',
   periodMonth: '2026-11',
+  manager: { managerId: null, managerSharePercent: null, managerSharePercentSource: null },
 }
 
 describe('bookCompanyObligations', () => {
+  // manager-role plan PR 7a (design §4.4a): every IOU row copies the income's manager snapshot.
+  it('copies the manager snapshot onto the senior and the drop IOU, split parts included', async () => {
+    const { tx, inserted } = stubTx()
+    const manager = {
+      managerId: 'm1',
+      managerSharePercent: 20,
+      managerSharePercentSource: 'PROJECT',
+    }
+    await bookCompanyObligations(tx, {
+      ...base,
+      periodMonth: '2026-12',
+      manager,
+      payerId: 'd',
+      payerKeptAmount: 4,
+      senior: { id: 's', role: 'SENIOR', shareSnapshot: { value: 30, source: 'TEAM' } },
+      drop: { id: 'd', shareSnapshot: { value: 10, source: 'PROJECT' } },
+    })
+    const iouRows = inserted.filter((row) => typeof row.type === 'string')
+    expect(iouRows.map((row) => row.type)).toEqual([
+      'SENIOR_PENDING_PAYOUT',
+      'DROP_PENDING_PAYOUT',
+      'DROP_PENDING_PAYOUT',
+    ])
+    for (const row of iouRows) expect(row).toMatchObject(manager)
+  })
+
   it('books senior and drop IOUs with rounded shares', async () => {
     const { tx, inserted } = stubTx()
     const r = await bookCompanyObligations(tx, {

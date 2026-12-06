@@ -7,6 +7,7 @@ import {
   splitPayerIou,
 } from './retained-share.util'
 import { resolveTransactionDate } from './transaction-date.util'
+import { incomeManagerSnapshot, type CashManagerSnapshot } from './cash-manager-snapshot.util'
 
 /**
  * task-drop-share-override-and-receiver (D4). Book the company's obligations to
@@ -51,6 +52,10 @@ export async function bookCompanyObligations(
     // drop payout batch: the batch's latest income period (AC 2). Required, so a new caller
     // cannot forget it.
     periodMonth: string
+    // manager-role plan PR 7a (design §4.4a): the manager snapshot of the income the IOUs are for
+    // (admin USDT income: that income's; drop payout: the batch's, `batchManagerSnapshot`). Copied
+    // onto every IOU row; never the project's current manager. Required, as `periodMonth` is.
+    manager: CashManagerSnapshot
     // task-admin-income-drop-backfill: the income transaction this booking
     // was caused by, when the caller knows it — see the column comment on
     // `transactions.sourceIncomeTransactionId` in schema.ts for the full
@@ -169,6 +174,7 @@ export async function bookCompanyObligations(
       companyNameSnapshot: companyName,
       txDate,
       periodMonth: params.periodMonth,
+      ...incomeManagerSnapshot(params.manager),
     })
   }
 
@@ -199,6 +205,7 @@ export async function bookCompanyObligations(
       companyNameSnapshot: companyName,
       txDate,
       periodMonth: params.periodMonth,
+      ...incomeManagerSnapshot(params.manager),
     })
   }
 

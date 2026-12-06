@@ -2922,6 +2922,11 @@ msgstr "Редагувати можна лише дохід дропа"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_EDIT_INCOME_CASH_SETTLED"
+msgstr "Зобов’язання компанії за цим доходом уже закриті, тому це редагування не може змінити його менеджера"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EDIT_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN"
 msgstr "Редагувати транзакцію, пов’язану із заявкою на виплату, не можна"
 
@@ -3059,6 +3064,11 @@ msgstr "Дата виплати не може бути раніше дати в�
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION"
 msgstr "Дата виплати не може бути раніше дати виникнення зобов’язання"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS"
+msgstr "Доходи за листопад 2026 і раніше не можна виплатити разом із доходами за грудень 2026 і пізніше — розділіть виплату"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
