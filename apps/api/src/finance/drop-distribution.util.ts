@@ -10,7 +10,7 @@ import type { ExchangeRateResult } from './nbu-currency.service'
 // (giant-decomposition leaf T-L2). No DB, no side effects, no logging.
 
 /**
- * Default senior share percent when no per-user override is set (DB default 40).
+ * Default senior share percent when no per-user override is set (app default 40, set at user create; the DB column default stays 26).
  * Single source of truth — used in computeDropDistribution, getSeniorSummary,
  * and getSummary to avoid scattering the literal across the service.
  * Re-exported from transactions.service.ts for existing importers.
