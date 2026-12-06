@@ -1,5 +1,5 @@
 // Users screen — tablet (640–1023) and desktop (≥ 1024) frames. Same data and form bodies as the phone.
-import { icon, page, segmented } from '../../../_foundation/assets/src/base.mjs'
+import { icon, page, segmented, snackbar } from '../../../_foundation/assets/src/base.mjs'
 import { searchField } from '../../../_foundation/assets/src/mobile.mjs'
 import { desktop } from '../../../_foundation/assets/src/desktop.mjs'
 import { DEST, allowed } from '../../../_foundation/assets/src/nav.mjs'
@@ -99,10 +99,14 @@ function rowActions(x, { shown = false, touch = false } = {}) {
   if (x.otherAdmin) return `<span aria-hidden="true" style="display:block;height:${s}px"></span>`
   const btn = (ic, label, extra = '') =>
     `<button type="button" class="iconbtn" aria-label="${label}" ${extra} style="width:${s}px;height:${s}px;color:var(--muted-fg)">${icon(ic, { size: 16 })}</button>`
+  // Owner 2026-12-05: an archived row offers only «Відновити» (as the code today); the «⋯» slot stays empty.
   const set = x.archived
     ? btn('archive-restore', `Відновити з архіву ${x.name}`)
     : btn('pencil', `Редагувати ${x.name}`)
-  return `<span class="row" style="gap:2px;justify-content:flex-end;${shown || touch ? '' : 'opacity:0'}">${set}${btn('ellipsis', `Дії: ${x.name}`, 'aria-haspopup="menu"')}</span>`
+  const more = x.archived
+    ? `<span aria-hidden="true" style="width:${s}px;height:${s}px"></span>`
+    : btn('ellipsis', `Дії: ${x.name}`, 'aria-haspopup="menu"')
+  return `<span class="row" style="gap:2px;justify-content:flex-end;${shown || touch ? '' : 'opacity:0'}">${set}${more}</span>`
 }
 
 const SORTABLE = ['Користувач', 'Роль', 'Додано'] // today's sort keys: name / role / date added
@@ -378,7 +382,7 @@ const emailDialog = () =>
 /** N5: the undo toast (placement: R4-09). */
 /** R4-09: foundation placement — bottom-right, 24 px from the edges, 420 px wide (tablet and desktop). */
 const undoToast = ({ touch = false } = {}) =>
-  `<div class="toast" role="status" style="left:auto;right:24px;width:420px;bottom:24px;overflow:hidden"><span class="grow">Архівовано: ${F.PLAIN_NAME}</span><span role="button" style="height:${touch ? 44 : 36}px;padding:0 12px;display:flex;align-items:center;font-weight:600;color:var(--primary)">Відновити</span><i aria-hidden="true" style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary)"></i></div>`
+  snackbar(`Архівовано: ${F.PLAIN_NAME}`, 'Відновити', { bottom: 24, btn: touch ? 44 : 36 })
 
 /** A banner inside the desktop card column: no side margin; ≥ 640 anatomy (actions right), 36 px buttons. */
 const deskBanner = (html) =>

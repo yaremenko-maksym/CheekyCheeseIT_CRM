@@ -349,5 +349,5 @@ export const WALLETS = {
 // A FAB on the same screen moves up to fabAboveSnack(bottom) while the snackbar shows.
 export const SNACK_H = 52
 export const snackbar = (msg, act, { bottom, timer = 0.62, btn = 44 }) =>
-  `<div data-ov data-float class="snack" role="status" style="bottom:${bottom}px"><span class="snack-msg">${msg}</span><button type="button" class="btn ghost snack-act" style="min-height:${btn}px">${act}</button><i class="snack-timer" style="width:${Math.round(timer * 100)}%"></i></div>`
+  `<style>.device:has(.snack) .fab{bottom:${fabAboveSnack(bottom)}px!important}</style><div data-ov data-float class="snack" role="status" style="bottom:${bottom}px"><span class="snack-msg">${msg}</span><button type="button" class="btn ghost snack-act" style="min-height:${btn}px">${act}</button><i class="snack-timer" style="width:${Math.round(timer * 100)}%"></i></div>`
 export const fabAboveSnack = (bottom) => bottom + SNACK_H + 8

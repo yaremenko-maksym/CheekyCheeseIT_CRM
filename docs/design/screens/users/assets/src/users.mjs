@@ -7,6 +7,7 @@ import {
   field,
   segmented,
   safeBottom,
+  snackbar,
 } from '../../../_foundation/assets/src/base.mjs'
 import {
   tabScreen,
@@ -457,16 +458,15 @@ export const RELOAD_NOTE =
 /** N5: the undo toast (left of the FAB, above the tab bar). */
 // R7-08 / R7-09: the foundation undo toast with «Архівовано: {name}», 6 s and the progress line; left of the FAB,
 // and below 360 full width (12 px insets) above the FAB. The action stays «Відновити» (open point 24).
-export const undoToast = (w) => {
-  const bottom = TABBAR_H + safeBottom(w) + 16 + (w < 360 ? 64 : 0)
-  return `<style>.device:has(.archive-undo) .content{margin-bottom:${bottom + 68}px;overflow:auto;scrollbar-width:none}</style><div class="toast archive-undo" role="status" style="left:12px;right:${w < 360 ? 12 : 80}px;bottom:${bottom}px;padding-left:16px;overflow:hidden"><span class="grow">Архівовано: ${F.PLAIN_NAME}</span><span role="button" style="height:44px;min-width:44px;padding:0 12px;display:flex;align-items:center;font-weight:600;color:var(--primary)">Відновити</span><i aria-hidden="true" style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary)"></i></div>`
-}
+// Owner R1: the foundation snackbar (bottom centre, 16 px gutters, the FAB moves up above it).
+export const undoToast = (w) =>
+  snackbar(`Архівовано: ${F.PLAIN_NAME}`, 'Відновити', { bottom: TABBAR_H + safeBottom(w) + 8 })
 
 const swipeCell = (bg, ic, t, extra = '') =>
   `<div class="col" style="width:88px;height:100%;background:${bg};justify-content:center;align-items:center;gap:3px;font-size:12px;font-weight:600;text-align:center;${extra}">${ic ? icon(ic, { size: 18 }) : ''}${t}</div>`
-/** Swipe left (a shortcut; «⋯» is the visible path): active «Змінити» + «Архівувати», archived «Змінити» + «Відновити», self «Змінити» + a muted reason. */
+/** Swipe left (a shortcut; «⋯» is the visible path): active «Змінити» + «Архівувати», archived only «Відновити» (owner 2026-12-05), self «Змінити» + a muted reason. */
 const swipeActions = (kind = 'active') =>
-  `<div class="row" style="position:absolute;right:0;top:0;bottom:0" aria-hidden="true">${swipeCell('oklch(0.42 0.02 250)', 'pencil', 'Змінити')}${
+  `<div class="row" style="position:absolute;right:0;top:0;bottom:0" aria-hidden="true">${kind === 'archived' ? '' : swipeCell('oklch(0.42 0.02 250)', 'pencil', 'Змінити')}${
     kind === 'archived'
       ? swipeCell('oklch(0.42 0.08 150)', 'archive-restore', 'Відновити')
       : kind === 'self'
@@ -549,7 +549,7 @@ function rowActionsSheet(w, x) {
     `<button type="button" style="appearance:none;margin:0;border:0;border-top:1px solid var(--separator);background:none;font:inherit;width:100%;height:56px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:17px;color:${ink}">${icon(ic, { size: 18 })}${t}</button>`
   return `<div class="scrim" style="z-index:70"></div><div role="dialog" aria-modal="true" aria-label="Дії з користувачем" style="position:absolute;left:8px;right:8px;bottom:${safeBottom(w) + 8}px;z-index:75;display:grid;gap:8px">
   <div style="background:var(--popover);border-radius:14px;border:1px solid var(--border);overflow:hidden;text-align:center"><div style="padding:14px 20px 12px"><div class="t-foot muted">Дії з користувачем</div><div class="t-sub" style="font-weight:600;margin-top:2px">${x.name}</div></div>
-  ${item('user-round', 'Відкрити профіль', 'var(--primary)')}${item('pencil', 'Редагувати', 'var(--primary)')}${item('archive', 'Архівувати користувача', 'var(--destructive)')}</div>
+  ${x.archived ? item('archive-restore', 'Відновити з архіву', 'var(--primary)') : `${item('user-round', 'Відкрити профіль', 'var(--primary)')}${item('pencil', 'Редагувати', 'var(--primary)')}${item('archive', 'Архівувати користувача', 'var(--destructive)')}`}</div>
   <button type="button" data-initial-focus style="appearance:none;margin:0;border:1px solid var(--border);background:var(--popover);border-radius:14px;font:inherit;width:100%;height:56px;font-size:17px;font-weight:600;color:var(--fg)">Скасувати</button></div>`
 }
 

@@ -37,8 +37,8 @@ Variants **inside** ADMIN that the design must keep:
   reason «Не можна архівувати себе»; edit is available, but in the edit form the role is locked with
   «Свою роль змінити не можна».
 - **Another ADMIN's row** — no edit and no archive action at all (an ADMIN cannot edit another ADMIN).
-- **Archived row** — dimmed, an «В архіві» badge, the trailing action is «Відновити з архіву» (edit is
-  still offered); restore runs at once, no confirm (`useUnarchiveUser`, senior-pair handling inside).
+- **Archived row** — dimmed, an «В архіві» badge, the only action is «Відновити з архіву» (no edit, as the
+  code today; owner 2026-12-05); restore runs at once, no confirm (`useUnarchiveUser`, senior-pair handling inside).
 - `UserDialog` has an `hrOnly` prop (HR creating a SENIOR only). It has **no caller** outside
   `components/users/`, and HR cannot open `/users`, so no HR variant is designed.
 
@@ -60,8 +60,8 @@ Variants **inside** ADMIN that the design must keep:
    - second line: `mailto:` email · Telegram (validated `t.me` link) · `tel:` phone — each its own link;
    - up to 5 tech-stack chips + «+N»;
    - right column: «В архіві» badge, role badge (`ROLE_VARIANT` colour), relative created time;
-   - trailing actions (40 % opacity until row hover): «Відновити з архіву» (archived only),
-     «Редагувати {name}», «Архівувати {name}» (destructive; disabled for self).
+   - trailing actions (40 % opacity until row hover): an archived row has only «Відновити з архіву»; an
+     active row has «Редагувати {name}», «Архівувати {name}» (destructive; disabled for self).
 5. **States** — loading: 6 skeleton rows; empty: «Користувачів поки немає»; filtered empty: «Нічого не
    знайдено — скиньте фільтри». Entrance animations via Framer Motion.
 
@@ -187,8 +187,9 @@ self-contained HTML of each frame. All names, emails, phones and counts are inve
   - desktop also keeps the row's pencil (unchanged).
 - **RBAC variants kept, in every layout.** Self row: «Ви»; archive disabled with «Не можна архівувати
   себе»; role locked in edit with «Свою роль змінити не можна». Another ADMIN's row: no edit, no archive,
-  no swipe, no «⋯» (the ≥ 640 slot stays reserved and empty; r5 opus 2). Archived row: dimmed, «В архіві», «Відновити з архіву» runs at once (no confirm), edit
-  still offered. Non-ADMIN roles never see the screen (redirect); the in-page «Доступ лише для
+  no swipe, no «⋯» (the ≥ 640 slot stays reserved and empty; r5 opus 2). Archived row: dimmed, «В архіві», «Відновити з архіву» runs at once (no confirm) and is
+  the only action (owner 2026-12-05: no edit, no «⋯» menu, the swipe shows only «Відновити»; the empty «⋯»
+  slot keeps the column). Non-ADMIN roles never see the screen (redirect); the in-page «Доступ лише для
   адміністратора» panel is designed only as the fallback it is today.
 - **Row → profile.** The name (and on phone the whole row) is the link to `/profile/$userId`, as today.
 
@@ -306,8 +307,7 @@ self-contained HTML of each frame. All names, emails, phones and counts are inve
   short confirms are 420 so their two buttons stay one row at 768. Both are recorded overrides, not new primitives. **Soft keyboard (N2):** while the typed-name field has
   focus the dialog pins to the top edge of the visual viewport and its impact section collapses to the
   one-line summary, so the field and both buttons stay above the keyboard (`archive-confirm-keyboard-768`).
-  Plain confirm and undo toast: `archive-undo-toast-768` (R4-09: the foundation toast placement on tablet and desktop — bottom-right,
-  24 px from the edges, 420 wide; `archive-undo-toast-1440` draws the same; the phone keeps its full-width toast above the tab bar).
+  Plain confirm and undo toast: `archive-undo-toast-768` (owner R1, 2026-12-05: the foundation snackbar, bottom centre on every width with 16 px gutters, one line, no icon; the FAB moves up above it on the phone).
 - **States:** list error (`error-768`) is the desktop state block in the single pane; loading, empty,
   no-results and offline use the phone components in the wider column (§3). Every closed-container outcome
   of §2.9 is a named banner on tablet as well. Drawn tablet frames: `long-768`, `filtered-768`,
