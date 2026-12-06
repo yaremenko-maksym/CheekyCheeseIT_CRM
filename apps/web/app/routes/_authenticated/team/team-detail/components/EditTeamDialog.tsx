@@ -137,8 +137,8 @@ export function EditTeamDialog({
               {(field) => {
                 const raw = field.state.value
                 const hasOverride = raw.trim() !== ''
-                // Slider value: override if set, else 26 (global default).
-                const sliderValue = hasOverride ? Math.min(100, Math.max(0, Number(raw))) : 26
+                // Slider value: override if set, else 40 (global default).
+                const sliderValue = hasOverride ? Math.min(100, Math.max(0, Number(raw))) : 40
                 return (
                   <div className="grid gap-1.5">
                     <div className="flex items-center justify-between">
@@ -174,7 +174,7 @@ export function EditTeamDialog({
                         </Trans>
                       ) : (
                         <Trans>
-                          Не задано — діє частка сеньйора за замовчуванням (26%, якщо не змінювали).
+                          Не задано — діє частка сеньйора за замовчуванням (40%, якщо не змінювали).
                           Пересуньте повзунок, щоб задати частку для команди.
                         </Trans>
                       )}

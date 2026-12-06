@@ -1,6 +1,7 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { CreateProjectDto, ProjectDto, ItDomain } from '@crm/shared'
+import { DROP_PROJECT_SENIOR_SHARE_PERCENT } from '@crm/shared'
 import { api } from '@/lib/axios'
 
 /**
@@ -9,9 +10,12 @@ import { api } from '@/lib/axios'
  */
 export function useCreateProjectForm({
   canEditPaymentType,
+  canEditSeniorShare,
   setShowCreate,
 }: {
   canEditPaymentType: boolean
+  /** ADMIN / MANAGER — the backend refuses `seniorSharePercentOverride` from anyone else. */
+  canEditSeniorShare: boolean
   setShowCreate: (open: boolean) => void
 }) {
   const queryClient = useQueryClient()
@@ -36,6 +40,8 @@ export function useCreateProjectForm({
       // Drop role - phase 2. Empty string = «не выбран» (regular senior-project).
       // Non-empty uuid string = drop-project routed through the selected DROP user.
       dropId: '',
+      // Sent only with a drop; the backend applies the same 20 when the key is absent.
+      seniorSharePercentOverride: DROP_PROJECT_SENIOR_SHARE_PERCENT as number,
       rate: '' as unknown as number,
       currency: 'USDT' as 'USDT' | 'USD' | 'EUR' | 'UAH',
       startDate: new Date().toISOString().slice(0, 10),
@@ -63,6 +69,9 @@ export function useCreateProjectForm({
         logoExternalUrl: value.logoExternalUrl,
         seniorId: value.seniorId,
         ...(trimmedDropId ? { dropId: trimmedDropId } : {}),
+        ...(trimmedDropId && canEditSeniorShare
+          ? { seniorSharePercentOverride: value.seniorSharePercentOverride }
+          : {}),
         rate: Number(value.rate),
         currency: value.currency,
         startDate: new Date(value.startDate).toISOString(),

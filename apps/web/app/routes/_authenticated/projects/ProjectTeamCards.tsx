@@ -34,7 +34,7 @@ export function ProjectDropDistribution({ project }: { project: ProjectDetailDto
   const { t } = useLingui()
   // Use $1000 as the canonical example. Numbers shown without currency
   // suffix to keep the formula abstract — actual amounts vary per income.
-  const seniorPct = project.seniorSharePercentOverride ?? project.seniorSharePercentDefault ?? 26
+  const seniorPct = project.seniorSharePercentOverride ?? project.seniorSharePercentDefault ?? 40
   // task-drop-share-override-and-receiver (Surface A). Override-aware: prefer
   // the backend-resolved effective % (override → user default → 5) over the
   // legacy read-time snapshot so a project-level override is reflected here too.
