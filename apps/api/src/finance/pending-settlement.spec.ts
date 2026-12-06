@@ -709,12 +709,13 @@ describe('PendingSettlementService.settleByCompany', () => {
     let reads = 0
     query.findFirst = async (args: unknown) => {
       reads += 1
-      // 1st read = loadObligation, 2nd = the retained-share check (both real);
-      // 3rd = post-commit read-back (gone).
-      return reads <= 2 ? baseFindFirst(args) : undefined
+      // 1st read = loadObligation, 2nd = the retained-share check, 3rd = the
+      // payer check of the HIGH-1 lift (all real); 4th = post-commit
+      // read-back (gone).
+      return reads <= 3 ? baseFindFirst(args) : undefined
     }
     const result = await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
-    expect(reads).toBe(3)
+    expect(reads).toBe(4)
     expect(result.obligation.id).toBe(OBLIGATION_COMPANY)
     expect(result.obligation.status).toBe('PAID')
   })
