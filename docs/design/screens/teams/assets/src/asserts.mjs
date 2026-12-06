@@ -18,6 +18,14 @@ export async function assertFrame(page, frame) {
       /Онлайн|тому|Учора/.test(r.textContent),
     ]),
   )
+  // SOL-D-20: the inspected rows must be every member row the frame draws (role track = member anatomy), so a
+  // renamed selector fails here instead of passing with zero rows.
+  const drawn = await page.locator('[data-trow]:has([data-track=role])').count()
+  assert.equal(
+    rows.length,
+    drawn,
+    `${frame.name}: member rows inspected ${rows.length} of ${drawn}`,
+  )
   for (const [tracks, word] of rows) {
     assert.equal(tracks, 0, `${frame.name}: presence track drawn`)
     assert(!word, `${frame.name}: presence word drawn`)

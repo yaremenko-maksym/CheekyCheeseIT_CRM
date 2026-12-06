@@ -69,6 +69,7 @@ try {
     }
   }
   if (failures.length) throw new Error(`${failures.length} failing frames:\n${failures.join('\n')}`)
+  if (!filter && counts.presence === 0) throw new Error('no member rows inspected')
   const stableCount = filter ? 0 : assertStable(geometry)
   const offGrid = [...geometry.values()].reduce((sum, frame) => sum + frame.offGrid, 0)
   console.log(
