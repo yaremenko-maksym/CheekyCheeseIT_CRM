@@ -115,7 +115,7 @@ their v1 behaviour and sit between the grid and «Збіг стеку».
    команди» for HR, «Буде приховано для всієї студії» for ADMIN in the studio scope) and three reasons as
    radio options (48 px rows, the first one preselected; no chevrons: a chevron promises more, owner R10).
    The phone sheet ends with «Приховати» (primary) and «Скасувати», both full width; the tablet and desktop
-   dialog ends with «Скасувати» left of «Приховати», right-aligned.
+   dialog ends with «Скасувати» and «Приховати» as equal halves of the footer (owner 2026-12-06).
 2. «Приховати» hides the row at once; the list closes the gap.
 3. The foundation snackbar (owner R1): one line «Вакансію приховано» + «Скасувати», 6 s progress line, bottom
    centre on every width (above the tab bar on the phone, 16 px gutters), no icon, no timeout while focused or
