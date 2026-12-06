@@ -72,7 +72,7 @@ describe('managerEarnedSql', () => {
     expect(text()).toContain("AND t.period_month > '2026-11'")
   })
 
-  it('keeps the earned classes with the accepted statuses only, a PENDING salary too (D1)', () => {
+  it('keeps the earned classes with the accepted statuses only, no PENDING salary (D1)', () => {
     expect(text()).toContain(
       "WHERE cls IN ('PROFIT_INCOME', 'PROFIT_EXPENSE', 'PROFIT_SALARY', 'SETTLEMENT_EXPENSE')",
     )
