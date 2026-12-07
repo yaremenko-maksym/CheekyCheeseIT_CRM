@@ -85,6 +85,8 @@ test.describe('MANAGER role: money on a user profile (owner A2 2026-12-06)', () 
     await expect(page.getByTestId(`tx-row-${ROW.id}`)).toBeVisible({ timeout: 10_000 })
     expect(userList.length).toBeGreaterThan(0)
     expect(companyList).toEqual([])
+    // PR #1602 QA-LOW-1: he has no row action, so the table has no actions column.
+    await expect(page.getByRole('columnheader')).toHaveCount(5)
     // The lifetime total stays ADMIN only.
     await expect(page.getByTestId('total-earned-card')).toHaveCount(0)
   })

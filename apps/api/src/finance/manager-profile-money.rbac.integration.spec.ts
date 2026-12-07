@@ -23,6 +23,7 @@ const JUNIOR_S = nsId(NS, 11) // member of PROJ_A and PROJ_B: in both managers' 
 const JUNIOR_GONE = nsId(NS, 12) // in no project of A now; one row of A's snapshot from before
 const JUNIOR_B_ONLY = nsId(NS, 13) // member of PROJ_B only; no row of A's snapshot
 const HR_U = nsId(NS, 14)
+const DROP_U = nsId(NS, 15)
 const PROJ_A = nsId(NS, 20)
 const PROJ_B = nsId(NS, 21)
 const PROJ_A_ARCH = nsId(NS, 22)
@@ -41,7 +42,11 @@ const S_A_SAL = nsId(NS, 41) // A's snapshot, another user's row: not in the jun
 const ADM_A_INC = nsId(NS, 42) // A's snapshot, an ADMIN receives
 const G_A_SAL = nsId(NS, 43) // A's snapshot, JUNIOR_GONE receives
 const B_ONLY_SAL = nsId(NS, 44) // B's snapshot, JUNIOR_B_ONLY receives
-const USERS = [SENIOR_A, JUNIOR_S, JUNIOR_GONE, JUNIOR_B_ONLY, HR_U]
+const S_B_INC = nsId(NS, 45) // B's snapshot, SENIOR_A receives
+const HR_A_SAL = nsId(NS, 46) // A's snapshot, HR_U receives
+const HR_B_SAL = nsId(NS, 47) // B's snapshot, HR_U receives
+const DROP_B_INC = nsId(NS, 48) // B's snapshot, DROP_U receives; no row of A's snapshot
+const USERS = [SENIOR_A, JUNIOR_S, JUNIOR_GONE, JUNIOR_B_ONLY, HR_U, DROP_U]
 const PROJECTS = [PROJ_A, PROJ_B, PROJ_A_ARCH]
 const TXS = [
   J_A_SAL,
@@ -59,6 +64,10 @@ const TXS = [
   ADM_A_INC,
   G_A_SAL,
   B_ONLY_SAL,
+  S_B_INC,
+  HR_A_SAL,
+  HR_B_SAL,
+  DROP_B_INC,
 ]
 const A_SEES_JUNIOR = [J_A_SAL, J_A_INC]
 
@@ -94,6 +103,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money on a user profile (owner A2 20
       [JUNIOR_GONE, 'JUNIOR'],
       [JUNIOR_B_ONLY, 'JUNIOR'],
       [HR_U, 'HR'],
+      [DROP_U, 'DROP'],
     ]) {
       await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
         id,
@@ -185,6 +195,10 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money on a user profile (owner A2 20
     await tx(ADM_A_INC, 'ADMIN_INCOME', { manager: mgrA.id, receiver: app.admin.id })
     await tx(G_A_SAL, 'SALARY', { manager: mgrA.id, receiver: JUNIOR_GONE })
     await tx(B_ONLY_SAL, 'SALARY', { manager: mgrB.id, project: PROJ_B, receiver: JUNIOR_B_ONLY })
+    await tx(S_B_INC, 'SENIOR_INCOME', { manager: mgrB.id, project: PROJ_B, receiver: SENIOR_A })
+    await tx(HR_A_SAL, 'SALARY', { manager: mgrA.id, receiver: HR_U })
+    await tx(HR_B_SAL, 'SALARY', { manager: mgrB.id, project: PROJ_B, receiver: HR_U })
+    await tx(DROP_B_INC, 'DROP_INCOME', { manager: mgrB.id, project: PROJ_B, receiver: DROP_U })
   }, 300_000)
 
   afterAll(async () => {
@@ -250,6 +264,21 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money on a user profile (owner A2 20
     expect(ids(res.body)).toEqual([])
     const b = await list(mgrB, JUNIOR_B_ONLY)
     expect(ids(b.body)).toEqual([B_ONLY_SAL])
+  })
+
+  it('a SENIOR, an HR and a DROP target: only the rows of his own snapshot, same as a JUNIOR', async () => {
+    for (const [userId, aSees, bSees] of [
+      [SENIOR_A, [S_A_SAL], [S_B_INC]],
+      [HR_U, [HR_A_SAL], [HR_B_SAL]],
+      [DROP_U, [], [DROP_B_INC]],
+    ] as const) {
+      const a = await list(mgrA, userId)
+      expect(a.status, userId).toBe(200)
+      expect(ids(a.body), userId).toEqual([...aSees])
+      const b = await list(mgrB, userId)
+      expect(b.status, userId).toBe(200)
+      expect(ids(b.body), userId).toEqual([...bSees])
+    }
   })
 
   it('an ADMIN, another MANAGER or an unknown id: an empty list, even with a row of his snapshot', async () => {
