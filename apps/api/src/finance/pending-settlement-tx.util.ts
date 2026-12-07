@@ -25,6 +25,7 @@ import {
   computeCompanyAccountBalanceFromLedger,
   lockCompanyAccount,
 } from './company-account-balance'
+import { managerClaimPredicates } from './manager-cash-write.policy'
 import { remainingOwed } from './pending-settlement-arithmetic.util'
 
 type SettleCurrency = 'USDT' | 'USD' | 'EUR' | 'UAH'
@@ -339,7 +340,8 @@ export async function settleObligationInTx(
         // on a first-ever settle, and `NULL = NULL` is NULL, which would
         // match nothing and break every first settle in the system.
         sql`${transactions.settledAmount} IS NOT DISTINCT FROM ${sourceSettledAmount}::numeric`,
-        ...(managerScopeId ? [eq(transactions.managerId, managerScopeId)] : []),
+        // CR-H-2: a MANAGER claim re-checks his snapshot AND the post-cutoff period.
+        ...managerClaimPredicates(managerScopeId),
       ),
     )
     .returning()

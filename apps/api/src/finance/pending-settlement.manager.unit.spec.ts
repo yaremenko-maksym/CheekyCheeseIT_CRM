@@ -33,12 +33,12 @@ const personal = (payer: SessionUser) => ({
 })
 
 function build(payer: SessionUser) {
-  const updates: Array<{ table: unknown; where: unknown }> = []
+  const updates: Array<{ table: unknown; set: Record<string, unknown>; where: unknown }> = []
   const dbtx = {
     update: (table: unknown) => ({
       set: (set: Record<string, unknown>) => ({
         where: (where: unknown) => {
-          updates.push({ table, where })
+          updates.push({ table, set, where })
           const rows =
             table === pendingObligations
               ? [{ id: OB_ID, amount: '560' }]
@@ -105,7 +105,8 @@ function build(payer: SessionUser) {
     const flip = updates.find((u) => u.table === transactions)!
     return new PgDialect().sqlToQuery(flip.where as never)
   }
-  return { svc, obligationsFindFirst, flipWhere }
+  const flipSet = () => updates.find((u) => u.table === transactions)!.set
+  return { svc, obligationsFindFirst, flipWhere, flipSet }
 }
 
 beforeEach(() => {
@@ -153,5 +154,33 @@ describe('settle IOU flip predicate (PR 7b)', () => {
     const h = build(ADMIN)
     await h.svc.settleByCompanySourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
     expect(h.flipWhere().sql).not.toContain('manager_id')
+  })
+
+  it('a MANAGER flip also re-checks the post-cutoff period (CR-H-2)', async () => {
+    const h = build(MANAGER)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    const where = h.flipWhere()
+    expect(where.sql).toContain('"transactions"."period_month" > ')
+    expect(where.params).toContain('2026-11')
+  })
+
+  it('an ADMIN flip carries no period predicate', async () => {
+    const h = build(ADMIN)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
+    expect(h.flipWhere().sql).not.toContain('period_month')
+  })
+})
+
+describe('settle date without txDate (PR 7b, CR-M-1)', () => {
+  it('a MANAGER settle without txDate stores today, not the source booking date', async () => {
+    const h = build(MANAGER)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    expect(h.flipSet()['txDate']).toEqual(new Date('2026-12-10T00:00:00.000Z'))
+  })
+
+  it('an ADMIN settle without txDate leaves the stored date untouched', async () => {
+    const h = build(ADMIN)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
+    expect(h.flipSet()).not.toHaveProperty('txDate')
   })
 })

@@ -39,6 +39,7 @@ import { forwardRef, HttpStatus, Inject, Injectable, Logger } from '@nestjs/comm
 import { and, eq, inArray } from 'drizzle-orm'
 import {
   COMPANY_ACCOUNT_LABEL,
+  kyivToday,
   latestSettleBusinessDay,
   MAX_TRANSACTION_AMOUNT,
   receiptMandatoryError,
@@ -412,7 +413,9 @@ export class PendingSettlementService {
     // SENIOR and DROP settlements; legacy callers that omit it keep the
     // existing source row date untouched.
     let txDateToWrite: Date | undefined
-    const selectedDateStr = funding?.txDate ?? undefined
+    // CR-M-1: a MANAGER settle always stores a date, today by default, so the
+    // policy window checked in assertManagerSettleRequest is the stored date.
+    const selectedDateStr = funding?.txDate ?? (actor.role === 'MANAGER' ? kyivToday() : undefined)
     if (selectedDateStr) {
       // Backlog 338: a NULL-txDate source floors on the KYIV day of createdAt.
       const sourceBusinessDate = sourceBusinessDay({
