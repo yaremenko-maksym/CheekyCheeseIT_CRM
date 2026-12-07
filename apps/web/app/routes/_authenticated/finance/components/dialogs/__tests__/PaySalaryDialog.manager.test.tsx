@@ -61,7 +61,7 @@ vi.mock('@/components/ui/date-picker', () => ({
 
 import { PaySalaryDialog } from '../PaySalaryDialog'
 
-// The masked row a MANAGER reads: no receiver name, no parties.
+// The masked row a MANAGER reads: no parties (D-PAYEE unmasks the payee name, see below).
 const TX = {
   id: 'salary-tx-1',
   type: 'SALARY',
@@ -74,11 +74,11 @@ const TX = {
   createdAt: '2026-12-01T00:00:00.000Z',
 } as never
 
-function renderDialog() {
+function renderDialog(tx = TX) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <PaySalaryDialog tx={TX} onClose={() => {}} />
+      <PaySalaryDialog tx={tx} onClose={() => {}} />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
@@ -106,9 +106,9 @@ describe('PaySalaryDialog — MANAGER pays from his own pocket (PR 7b)', () => {
     expect(screen.queryByTestId('pay-salary-company-balance-hint')).not.toBeInTheDocument()
   })
 
-  // SO-4: RECEIPT upload is ADMIN / SENIOR only on the API, so he gets the link field only.
-  // Paid in USD, where an ADMIN gets the file / link toggle (USDT is explorer-link only for all).
-  it('offers a receipt link only, never a file upload (paid in USD)', async () => {
+  // Owner D-RECEIPT: he may upload a receipt file for the salary row he pays, so paid in USD he
+  // gets the file / link toggle as an ADMIN does (USDT is explorer-link only for all).
+  it('offers the receipt file / link toggle on the row he pays (paid in USD)', async () => {
     renderDialog()
     await screen.findByTestId('pay-salary-account-admin-manager-id')
     const currencyPicker = screen
@@ -118,8 +118,21 @@ describe('PaySalaryDialog — MANAGER pays from his own pocket (PR 7b)', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'USD' }))
     await waitFor(() => expect(currencyPicker).toHaveTextContent('USD'))
     expect(currencyPicker).not.toHaveTextContent('USDT')
-    expect(screen.getByTestId('receipt-input-url-field')).toBeInTheDocument()
-    expect(screen.queryByTestId('receipt-input-mode-file')).not.toBeInTheDocument()
+    expect(screen.getByTestId('receipt-input-mode-file')).toBeInTheDocument()
+    expect(screen.getByTestId('receipt-input-mode-url')).toBeInTheDocument()
+  })
+
+  // Owner D-PAYEE: the API unmasks the JUNIOR payee of a salary row he may pay; the dialog shows
+  // it as the ADMIN sees it, and shows no line while the name is masked.
+  it('shows the recipient line when the payee name reaches him, and none while masked', async () => {
+    const { unmount } = renderDialog({ ...(TX as object), receiverName: 'Junior Name' } as never)
+    await screen.findByTestId('pay-salary-account-admin-manager-id')
+    expect(screen.getByText('Отримувач')).toBeInTheDocument()
+    expect(screen.getByText('Junior Name')).toBeInTheDocument()
+    unmount()
+    renderDialog()
+    await screen.findByTestId('pay-salary-account-admin-manager-id')
+    expect(screen.queryByText('Отримувач')).not.toBeInTheDocument()
   })
 
   it('never asks for the ADMIN directory or the company balance', async () => {

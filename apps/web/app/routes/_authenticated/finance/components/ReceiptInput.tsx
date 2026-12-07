@@ -116,6 +116,11 @@ interface ReceiptInputProps {
    */
   explorerOnly?: boolean
   /**
+   * Owner D-RECEIPT (PR 7b): the existing cash row this receipt is for. The API scopes a MANAGER's
+   * RECEIPT upload by it, so a MANAGER gets the file mode only where a row id is passed.
+   */
+  transactionId?: string | undefined
+  /**
    * task-receipts-frontend. External validation error (e.g. a non-allowlist
    * domain) — renders a red ring on the url-input. The caller renders the
    * error TEXT itself (existing `fieldErrors.receipt` pattern); this prop
@@ -129,14 +134,14 @@ export function ReceiptInput({
   onChange,
   label,
   explorerOnly = false,
+  transactionId,
   error,
 }: ReceiptInputProps) {
   const { t } = useLingui()
   const { user } = useAuth()
-  // SO-4 (PR 7b): RECEIPT upload is ADMIN / SENIOR only on the API, so a MANAGER gets the
-  // link field alone, wherever this field renders. Whether he may upload is an open owner
-  // RBAC decision; the field follows the API until then.
-  const urlOnly = explorerOnly || user?.role === 'MANAGER'
+  // Owner D-RECEIPT (PR 7b): the API lets a MANAGER upload a RECEIPT only for a cash row in his
+  // scope, so he gets the file mode where a row id is passed and the link field alone elsewhere.
+  const urlOnly = explorerOnly || (user?.role === 'MANAGER' && !transactionId)
   // Default moved from the destructuring default (a module-level string
   // would freeze at import time — `t` only works inside the component body).
   const resolvedLabel = label ?? t`Чек / підтвердження`
@@ -285,6 +290,7 @@ export function ReceiptInput({
       const doc = await uploadMutation.mutateAsync({
         file,
         category: 'RECEIPT',
+        transactionId: transactionId ?? null,
         // A stale upload must not bring the bar back after cancelPick() reset it.
         onProgress: (percent) => {
           if (pick === pickRef.current) progress.onProgress(percent)

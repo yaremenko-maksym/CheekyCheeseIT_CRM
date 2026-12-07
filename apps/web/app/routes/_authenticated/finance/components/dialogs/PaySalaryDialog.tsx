@@ -450,6 +450,7 @@ export function PaySalaryDialog({
               // Stryker disable next-line StringLiteral: label override passed to `ReceiptInput`, which has its own default pinned by that component's own tests — this override string is not independently asserted here.
               label={t`Чек / підтвердження *`}
               explorerOnly={effectiveCurrency === 'USDT'}
+              transactionId={tx.id}
               error={receiptError ?? undefined}
             />
             {receiptError && (

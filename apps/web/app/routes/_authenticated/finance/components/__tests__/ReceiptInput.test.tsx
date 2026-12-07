@@ -252,9 +252,10 @@ describe('ReceiptInput — file-selected preview branches (mutation-gate coverag
   })
 })
 
-// PR #1603 SO-4: RECEIPT upload is ADMIN / SENIOR only on the API, so for a MANAGER the field
-// is link mode only — no file picker, and no explorer wording (that belongs to `explorerOnly`).
-describe('ReceiptInput — MANAGER gets a link field only', () => {
+// Owner D-RECEIPT (PR 7b): the API lets a MANAGER upload a RECEIPT only for a cash row in his scope,
+// so without a row id the field is link mode only — no file picker, and no explorer wording (that
+// belongs to `explorerOnly`). With a row id he gets the file / link toggle back.
+describe('ReceiptInput — MANAGER without a cash row gets a link field only', () => {
   afterEach(() => {
     authRole = undefined
   })
@@ -263,13 +264,14 @@ describe('ReceiptInput — MANAGER gets a link field only', () => {
     role: string,
     state: ReceiptState,
     onChange: (s: ReceiptState) => void = () => {},
+    transactionId?: string,
   ) {
     authRole = role
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     return render(
       <I18nTestProvider>
         <QueryClientProvider client={qc}>
-          <ReceiptInput state={state} onChange={onChange} />
+          <ReceiptInput state={state} onChange={onChange} transactionId={transactionId} />
         </QueryClientProvider>
       </I18nTestProvider>,
     )
@@ -296,6 +298,14 @@ describe('ReceiptInput — MANAGER gets a link field only', () => {
     renderWithRole('MANAGER', emptyReceiptState())
     expect(screen.queryByTestId('receipt-input-file')).not.toBeInTheDocument()
     expect(screen.getByTestId('receipt-input-url-field')).toBeInTheDocument()
+  })
+
+  it('a MANAGER with a cash row gets the file / link toggle and the file picker back', () => {
+    const onChange = vi.fn()
+    renderWithRole('MANAGER', emptyReceiptState(), onChange, 'tx-1')
+    expect(screen.getByTestId('receipt-input-mode-file')).toBeInTheDocument()
+    expect(screen.getByTestId('receipt-input-file')).toBeInTheDocument()
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   it.each(['ADMIN', 'SENIOR'])('%s keeps the file / link toggle', (role) => {

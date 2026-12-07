@@ -87,7 +87,8 @@ describe('SettleSeniorPayoutDialog — MANAGER settles from his own pocket (PR 7
     expect(getAccountMock).not.toHaveBeenCalled()
   })
 
-  // SO-4: RECEIPT upload is ADMIN / SENIOR only on the API, so he gets the link field only.
+  // D-RECEIPT: the API scopes his receipt upload by an existing cash row in his scope; a settlement
+  // books new rows, so no row id reaches the field and he gets the link field only.
   it('offers a receipt link only, never a file upload (a UAH IOU, where an ADMIN gets the toggle)', async () => {
     renderDialog({ ...SENIOR_IOU, currency: 'UAH' })
     expect(await screen.findByTestId('receipt-input-url-field')).toBeInTheDocument()

@@ -86,7 +86,8 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     expect(enabledFor('company-account')).toBe(false)
   })
 
-  // SO-4: RECEIPT upload is ADMIN / SENIOR only on the API, so he gets the link field only.
+  // D-RECEIPT: the API scopes his receipt upload by an existing cash row in his scope; a new row
+  // has none yet, so he gets the link field only.
   it('offers a receipt link only, never a file upload', () => {
     renderDialog()
     expect(screen.getByTestId('receipt-input-url-field')).toBeInTheDocument()

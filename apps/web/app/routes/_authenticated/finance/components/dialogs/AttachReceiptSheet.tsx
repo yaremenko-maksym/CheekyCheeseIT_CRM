@@ -179,6 +179,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
                   setError(null)
                 }}
                 explorerOnly={isExplorerOnly}
+                transactionId={tx.id}
                 error={error ?? undefined}
               />
               {error && (
