@@ -31,7 +31,7 @@ const kyivMonth = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyi
 const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
 const ADMIN_ONLY = { response: { code: 'FINANCE_MANAGER_CASH_ADMIN_ONLY' }, status: 403 }
 
-function make(opts: { project?: unknown } = {}) {
+function make(opts: { project?: unknown; user?: unknown } = {}) {
   const inserted: Record<string, unknown>[] = []
   const insertChain = (row: Record<string, unknown>) => {
     inserted.push(row)
@@ -51,12 +51,11 @@ function make(opts: { project?: unknown } = {}) {
       query: {
         transactions: { findFirst: vi.fn(async () => undefined) },
         users: {
-          findFirst: vi.fn(async () => ({
-            id: 'junior-1',
-            role: 'JUNIOR',
-            archivedAt: null,
-            monthlySalaryCurrency: 'USD',
-          })),
+          findFirst: vi.fn(async () =>
+            'user' in opts
+              ? opts.user
+              : { id: 'junior-1', role: 'JUNIOR', archivedAt: null, monthlySalaryCurrency: 'USD' },
+          ),
         },
       },
     },
@@ -127,6 +126,14 @@ describe('TransactionEntryService.createExpense — MANAGER (PR 7b)', () => {
     expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
   })
 
+  it('refuses an unknown project with the scope 403, before resolving the attribution', async () => {
+    const h = make({ project: undefined })
+    await expect(h.svc.createExpense(project, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.projectsFindFirst).toHaveBeenCalledTimes(1)
+    expect(expenseAttributionMock).not.toHaveBeenCalled()
+    expect(h.rows()).toHaveLength(0)
+  })
+
   it('never reads the project for ADMIN, whoever the snapshot names', async () => {
     const h = make({ project: undefined })
     expenseAttributionMock.mockResolvedValue(projectAttribution('manager-2'))
@@ -167,5 +174,25 @@ describe('TransactionEntryService.createSalary — MANAGER (PR 7b)', () => {
     salaryAttributionMock.mockResolvedValue({ managerId })
     await expect(h.svc.createSalary(data, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
     expect(h.rows()).toHaveLength(0)
+  })
+
+  it.each([
+    ['an unknown receiver', undefined],
+    ['an ADMIN receiver', { id: 'admin-2', role: 'ADMIN', archivedAt: null }],
+    ['an archived junior', { id: 'junior-1', role: 'JUNIOR', archivedAt: new Date() }],
+  ])('answers %s outside his scope with the scope 403 first', async (_label, user) => {
+    const h = make({ user })
+    salaryAttributionMock.mockResolvedValue({ managerId: null })
+    await expect(h.svc.createSalary(salary, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.rows()).toHaveLength(0)
+  })
+
+  it('keeps the not-found answer for an ADMIN', async () => {
+    const h = make({ user: undefined })
+    await expect(h.svc.createSalary(salary, ADMIN)).rejects.toMatchObject({
+      response: { code: 'USER_NOT_FOUND' },
+      status: 404,
+    })
+    expect(salaryAttributionMock).not.toHaveBeenCalled()
   })
 })

@@ -111,12 +111,39 @@ describe('TransactionEntryService.createAdminTransfer — MANAGER handover', () 
     expect(h.inserted).toHaveLength(0)
   })
 
-  it('refuses a MANAGER receiver', async () => {
-    const h = make({ receiver: { id: 'manager-2', role: 'MANAGER', archivedAt: null } })
+  it.each([
+    ['MANAGER', { id: 'manager-2', role: 'MANAGER', archivedAt: null }],
+    ['SENIOR', { id: 'senior-2', role: 'SENIOR', archivedAt: null }],
+  ])('refuses a %s receiver with 403 (plan AC 7)', async (_label, receiver) => {
+    const h = make({ receiver })
     await expect(
-      h.svc.createAdminTransfer({ ...base, receiverId: 'manager-2' }, MANAGER),
-    ).rejects.toMatchObject({ response: { code: 'FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN' } })
+      h.svc.createAdminTransfer({ ...base, receiverId: receiver.id }, MANAGER),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN' },
+      status: 403,
+    })
     expect(h.inserted).toHaveLength(0)
+  })
+
+  it('refuses a pre-cutoff date inside the window before the insert (SO-1)', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-03T10:00:00Z'))
+    try {
+      const legacy = make()
+      await expect(
+        legacy.svc.createAdminTransfer({ ...base, txDate: '2026-11-28' }, MANAGER),
+      ).rejects.toMatchObject({
+        response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' },
+        status: 403,
+      })
+      expect(legacy.inserted).toHaveLength(0)
+
+      const open = make()
+      await open.svc.createAdminTransfer({ ...base, txDate: '2026-12-01' }, MANAGER)
+      expect(open.inserted[0]).toMatchObject({ periodMonth: '2026-12', status: 'PENDING' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('refuses a date older than the window (AC 6), and books one inside it', async () => {
@@ -129,6 +156,43 @@ describe('TransactionEntryService.createAdminTransfer — MANAGER handover', () 
     const recent = make()
     await recent.svc.createAdminTransfer({ ...base, txDate: kyivDay(-5) }, MANAGER)
     expect(recent.inserted).toHaveLength(1)
+  })
+
+  it('lets an ADMIN transfer to a MANAGER, PAID at once (SPEC-H-1)', async () => {
+    const h = make({ receiver: { id: 'manager-2', role: 'MANAGER', archivedAt: null } })
+    await h.svc.createAdminTransfer({ ...base, receiverId: 'manager-2' }, ADMIN)
+    expect(h.inserted[0]).toMatchObject({
+      type: 'ADMIN_TRANSFER',
+      status: 'PAID',
+      senderId: ADMIN.id,
+      receiverId: 'manager-2',
+    })
+  })
+
+  it('keeps the 400 for an ADMIN transfer to a role that is neither ADMIN nor MANAGER', async () => {
+    const h = make({ receiver: { id: 'senior-2', role: 'SENIOR', archivedAt: null } })
+    await expect(
+      h.svc.createAdminTransfer({ ...base, receiverId: 'senior-2' }, ADMIN),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN' },
+      status: 400,
+    })
+    expect(h.inserted).toHaveLength(0)
+  })
+
+  it('never applies the period cutoff to an ADMIN transfer', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-03T10:00:00Z'))
+    try {
+      const h = make({ receiver: { id: 'admin-2', role: 'ADMIN', archivedAt: null } })
+      await h.svc.createAdminTransfer(
+        { ...base, receiverId: 'admin-2', txDate: '2026-11-28' },
+        ADMIN,
+      )
+      expect(h.inserted[0]).toMatchObject({ periodMonth: '2026-11', status: 'PAID' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps an ADMIN transfer PAID, an old date included', async () => {

@@ -35,10 +35,11 @@ import {
   assertManagerCashParty,
   assertManagerCashScope,
   assertManagerOwnReplay,
+  assertManagerPeriodOpen,
   assertManagerProjectLive,
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
-import { withPeriodMonth } from './period-month.util'
+import { kyivPeriodMonth, withPeriodMonth } from './period-month.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 
 /**
@@ -157,11 +158,12 @@ export class TransactionEntryService {
           throw apiError('FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', HttpStatus.BAD_REQUEST)
         }
       }
+      // PR 7b, SR-M-2: a MANAGER gets the scope 403 for an unknown or archived project before
+      // the attribution could answer 404, then writes only the snapshot this insert stamps.
+      const isManager = currentUser.role === 'MANAGER'
+      if (isManager) await assertManagerProjectLive(dbtx, data.projectId ?? null)
       const attribution = await resolveExpenseAttribution(dbtx, scopeInput)
-      // PR 7b: a MANAGER writes only the snapshot this insert stamps, on a live project.
-      // Stryker disable next-line ConditionalExpression: verified empirically — forcing this to `true` fails transaction-entry.manager-cash.unit.spec.ts "never reads the project for ADMIN, whoever the snapshot names"; Stryker's perTest coverage does not attribute that spec to this line.
-      if (currentUser.role === 'MANAGER') {
-        await assertManagerProjectLive(dbtx, attribution.projectId)
+      if (isManager) {
         assertManagerCashScope(currentUser, [
           { managerId: attribution.managerId, periodMonth: values.periodMonth },
         ])
@@ -228,6 +230,19 @@ export class TransactionEntryService {
       // SR-795-M-2 (PR #868): a replay is honoured only for the same request.
       assertSalaryCreationIntent(replay, creationIntent)
       return { id: replay.id }
+    }
+
+    // SR-M-2: a MANAGER gets the scope 403 before the not-found / role / archived answers below,
+    // so they tell him nothing about a person outside his scope. Re-checked inside the write.
+    if (currentUser.role === 'MANAGER') {
+      const snapshot = await resolveJuniorSalaryAttribution(
+        this.db.db,
+        data.receiverId,
+        data.salaryMonth,
+      )
+      assertManagerCashScope(currentUser, [
+        { managerId: snapshot.managerId, periodMonth: data.salaryMonth },
+      ])
     }
 
     const receiver = await this.db.db.query.users.findFirst({
@@ -435,7 +450,7 @@ export class TransactionEntryService {
     },
     currentUser: SessionUser,
   ) {
-    // ADMIN, or (PR 7b) a MANAGER handing cash over; the receiver is an ADMIN either way.
+    // ADMIN, or (PR 7b) a MANAGER handing cash over to an ADMIN. An ADMIN may also pay a MANAGER.
     assertCashWriterRole(currentUser)
     // PR 7b: a MANAGER names no one but himself as the sender (refused, not silently replaced).
     if (data.senderId !== undefined) assertManagerCashParty(currentUser, data.senderId)
@@ -450,8 +465,16 @@ export class TransactionEntryService {
       where: eq(users.id, data.receiverId),
     })
     if (!receiver) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    if (receiver.role !== 'ADMIN')
-      throw apiError('FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
+    if (receiver.role !== 'ADMIN') {
+      // PR 7b: a MANAGER hands cash to an ADMIN only (plan AC 7: a refusal of his role, 403).
+      if (currentUser.role === 'MANAGER') {
+        throw apiError('FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN', HttpStatus.FORBIDDEN)
+      }
+      // SPEC-H-1: an ADMIN -> MANAGER transfer is PAID at once; any other receiver stays a 400.
+      if (receiver.role !== 'MANAGER') {
+        throw apiError('FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
+      }
+    }
     // task-sender-receiver-invariant (backlog A-2): friendly 400 BEFORE the
     // DB CHECK (ck_transactions_sender_ne_receiver) would reject the insert
     // below with an opaque constraint-violation error. Shared with every
@@ -502,6 +525,8 @@ export class TransactionEntryService {
       await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
     }
     const txDate = resolveCashWriteTxDate(currentUser, data.txDate)
+    // SO-1: a MANAGER handover dated in a legacy period is refused before the insert.
+    assertManagerPeriodOpen(currentUser, kyivPeriodMonth(txDate))
 
     const [tx] = await this.db.db
       .insert(transactions)
