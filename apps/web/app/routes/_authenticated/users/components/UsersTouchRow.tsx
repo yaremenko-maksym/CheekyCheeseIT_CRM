@@ -161,6 +161,7 @@ export function RestoreIconButton({
         className={className}
       >
         {pending ? (
+          // Stryker disable next-line StringLiteral: the spin is motion only; jsdom runs no animation, and the pending state is asserted through aria-busy and the status line
           <Loader2 aria-hidden className={cn(iconClassName, 'animate-spin')} />
         ) : (
           <ArchiveRestore aria-hidden className={iconClassName} />

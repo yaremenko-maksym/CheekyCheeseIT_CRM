@@ -136,6 +136,18 @@ const STACKED_EMAIL = '@min-[802px]:hidden'
 const TH = 'h-9 px-3 text-left text-xs font-medium text-muted-foreground'
 // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
 const TD = 'h-12 px-3 align-middle'
+// Stryker disable next-line StringLiteral: a fixed track width of the table; jsdom computes no layout, the per-width fidelity review checks it
+const W_USER = 'w-[220px]'
+// Stryker disable next-line StringLiteral: a fixed track width of the table; jsdom computes no layout, the per-width fidelity review checks it
+const W_ROLE = 'w-[124px]'
+// Stryker disable next-line StringLiteral: a fixed track width of the table; jsdom computes no layout, the per-width fidelity review checks it
+const W_ADDED = 'w-[136px]'
+// Stryker disable next-line StringLiteral: a fixed track width of the table; jsdom computes no layout, the per-width fidelity review checks it
+const W_TECH = 'w-[170px]'
+// Stryker disable next-line StringLiteral: a fixed track width of the table; jsdom computes no layout, the per-width fidelity review checks it
+const W_TELEGRAM = 'w-[128px]'
+// Stryker disable next-line StringLiteral: a fixed track width of the table; jsdom computes no layout, the per-width fidelity review checks it
+const W_ACTIONS = 'w-[84px] pointer-coarse:w-[108px]'
 const CONTROL_LAYOUT =
   // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
   'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px]'
@@ -202,14 +214,23 @@ function DeskRow({
             avatarDocumentId={user.avatarDocumentId}
             avatarUrl={user.avatarUrl}
             displayName={name}
-            // Stryker disable next-line StringLiteral: layout-only classes (size); jsdom computes no layout, the per-width fidelity review checks them
-            className={cn(AVATAR_TINT, 'h-7 w-7 [&>span]:text-[11px]')}
+            data-testid="user-avatar"
+            className={cn(
+              AVATAR_TINT,
+              // Stryker disable next-line StringLiteral: layout-only classes (size); jsdom computes no layout, the per-width fidelity review checks them
+              'h-7 w-7 [&>span]:text-[11px]',
+              'group-data-[archived=true]:opacity-60',
+            )}
           />
           <div className="min-w-0 group-data-[archived=true]:opacity-60">
             <Link
               to="/profile/$userId"
               params={{ userId: user.id }}
-              className={cn('block truncate font-medium', LINK)}
+              className={cn(
+                // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+                'block truncate font-medium',
+                LINK,
+              )}
             >
               {name}
             </Link>
@@ -228,6 +249,7 @@ function DeskRow({
                 href={mailto}
                 title={user.email}
                 className={cn(
+                  // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
                   'block truncate text-[13px] text-muted-foreground',
                   STACKED_EMAIL,
                   LINK,
@@ -247,19 +269,28 @@ function DeskRow({
           ) : null}
         </div>
       </td>
-      <td
-        data-testid="user-role"
-        className={cn(TD, 'truncate group-data-[archived=true]:opacity-60')}
-      >
+      <td data-testid="user-role" className={cn(TD, 'group-data-[archived=true]:opacity-60')}>
         {i18n._(ROLE_LABEL_MESSAGES[user.role])}
       </td>
-      <td className={cn(TD, columns.email, 'text-muted-foreground')}>
-        <a href={mailto} title={user.email} className={cn('block truncate', LINK)}>
+      <td
+        // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+        className={cn(TD, columns.email, 'text-muted-foreground')}
+      >
+        <a
+          href={mailto}
+          title={user.email}
+          // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+          className={cn('block truncate', LINK)}
+        >
           {user.email}
         </a>
       </td>
       {archivedCol ? (
-        <td data-testid="user-archived" className={cn(TD, 'tabular-nums')}>
+        <td
+          data-testid="user-archived"
+          // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+          className={cn(TD, 'tabular-nums')}
+        >
           {user.archivedAt ? formatDate(user.archivedAt, locale) : null}
         </td>
       ) : null}
@@ -267,6 +298,7 @@ function DeskRow({
         data-testid="user-added"
         // The relative date can be cut in the 136 px track; the full date is one hover away.
         title={formatDate(user.createdAt, locale)}
+        // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
         className={cn(TD, columns.added, 'truncate tabular-nums text-muted-foreground')}
       >
         {formatRelativeTime(user.createdAt, locale)}
@@ -301,11 +333,12 @@ function DeskRow({
       </td>
       <td
         data-testid="user-telegram"
+        // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
         className={cn(TD, columns.telegram, 'truncate text-muted-foreground')}
       >
         {user.telegram ? (
           <a
-            href={`https://t.me/${user.telegram.replace(/^@/, '')}`}
+            href={`https://t.me/${user.telegram.replace('@', '')}`}
             target="_blank"
             rel="noreferrer"
             className={LINK}
@@ -419,7 +452,8 @@ export function UsersDeskTable({
   const searchBox = useRef<HTMLInputElement>(null)
   useSearchShortcut(searchBox)
   const status: UsersStatus = search.status ?? 'active'
-  const query = (search.q ?? '').trim()
+  // `searchMatchReason` and the highlight trim the query themselves.
+  const query = search.q ?? ''
   const roleLabel = search.role ? i18n._(ROLE_LABEL_MESSAGES[search.role]) : null
   const sortValue: UsersSort = search.sort ?? 'name'
   // Stryker disable next-line StringLiteral: equivalent, an unmatched value falls back to SORTS[0], which is the name sort
@@ -468,9 +502,11 @@ export function UsersDeskTable({
   }
 
   return (
+    // Gutter: 24px while the page fills the shell, 4px once the shell caps the page at 1152px (the
+    // cap already leaves a margin, and the table needs the width for the Telegram column).
     <div
       data-testid="users-desktop"
-      className="@container flex min-h-0 w-full max-w-[1240px] flex-1 flex-col gap-3.5 px-1 pb-6 pt-1"
+      className="@container flex min-h-0 w-full max-w-[1240px] flex-1 flex-col gap-3.5 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-1"
     >
       <h1 className="sr-only">
         <Trans>Користувачі</Trans>
@@ -498,7 +534,11 @@ export function UsersDeskTable({
               type="button"
               aria-label={t`Очистити пошук`}
               onClick={() => onSearchChange({ q: undefined }, { replace: true })}
-              className={cn(ICON_BUTTON, 'absolute right-0 top-0')}
+              className={cn(
+                ICON_BUTTON,
+                // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+                'absolute right-0 top-0',
+              )}
             >
               <X aria-hidden className="h-3.5 w-3.5" />
             </button>
@@ -524,6 +564,7 @@ export function UsersDeskTable({
         >
           <OptionPicker<Role | typeof ALL_ROLES>
             device="tablet"
+            // Stryker disable next-line StringLiteral: the title is the phone sheet's; the anchored menu does not draw it
             title={t`Роль`}
             listLabel={t`Фільтр за роллю`}
             value={search.role ?? ALL_ROLES}
@@ -535,6 +576,7 @@ export function UsersDeskTable({
             triggerProps={{
               className: cn(
                 CONTROL_LAYOUT,
+                // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
                 'h-full font-medium group-data-[active=true]:pr-1',
                 FOCUS_RING,
               ),
@@ -556,7 +598,9 @@ export function UsersDeskTable({
               onClick={() => onSearchChange({ role: undefined })}
               className={cn(
                 ICON_LAYOUT,
-                'h-6 w-6 text-inherit pointer-coarse:h-11 pointer-coarse:w-11',
+                // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+                'h-6 w-6 text-inherit',
+                'pointer-coarse:h-11 pointer-coarse:w-11',
                 FOCUS_RING,
               )}
             >
@@ -565,10 +609,15 @@ export function UsersDeskTable({
           ) : null}
         </div>
         {/* «Додано» is not a column at this width, so its order lives in a menu (spec §2.4, P10). */}
-        <div data-testid="users-sort-slot" className={cn('shrink-0', columns.sort)}>
+        <div
+          data-testid="users-sort-slot"
+          // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+          className={cn('shrink-0', columns.sort)}
+        >
           {users ? (
             <OptionPicker<UsersSort>
               device="tablet"
+              // Stryker disable next-line StringLiteral: the title is the phone sheet's; the anchored menu does not draw it
               title={t`Сортування`}
               listLabel={t`Сортування`}
               value={sort.value}
@@ -582,7 +631,9 @@ export function UsersDeskTable({
                 'aria-label': t`Сортування: ${i18n._(sort.key)}, ${i18n._(sort.dir)}`,
                 className: cn(
                   CONTROL_LAYOUT,
-                  'h-8 border border-input text-muted-foreground pointer-coarse:h-11 hover:text-foreground',
+                  // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+                  'h-8 border border-input text-muted-foreground hover:text-foreground',
+                  'pointer-coarse:h-11',
                   FOCUS_RING,
                 ),
               }}
@@ -618,24 +669,24 @@ export function UsersDeskTable({
         >
           <thead className="sticky top-0 z-[1] bg-card">
             <tr className="border-b border-border">
-              {sortHeader('name', t`Користувач`, 'w-[220px]')}
-              {sortHeader('role', t`Роль`, 'w-[124px]')}
+              {sortHeader('name', t`Користувач`, W_USER)}
+              {sortHeader('role', t`Роль`, W_ROLE)}
               <th scope="col" className={cn(TH, columns.email)}>
                 Email
               </th>
               {archivedCol ? (
-                <th scope="col" className={cn(TH, 'w-[124px]')}>
+                <th scope="col" className={cn(TH, W_ROLE)}>
                   <Trans>Архівовано</Trans>
                 </th>
               ) : null}
-              {sortHeader('added', t`Додано`, cn(columns.added, 'w-[136px]'))}
-              <th scope="col" className={cn(TH, columns.tech, 'w-[170px]')}>
+              {sortHeader('added', t`Додано`, cn(columns.added, W_ADDED))}
+              <th scope="col" className={cn(TH, columns.tech, W_TECH)}>
                 <Trans>Технології</Trans>
               </th>
-              <th scope="col" className={cn(TH, columns.telegram, 'w-[128px]')}>
+              <th scope="col" className={cn(TH, columns.telegram, W_TELEGRAM)}>
                 Telegram
               </th>
-              <th scope="col" className={cn(TH, 'w-[84px] pointer-coarse:w-[108px]')}>
+              <th scope="col" className={cn(TH, W_ACTIONS)}>
                 <span className="sr-only">
                   <Trans>Дії</Trans>
                 </span>

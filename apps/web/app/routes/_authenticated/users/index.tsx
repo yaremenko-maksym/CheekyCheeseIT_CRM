@@ -166,7 +166,7 @@ function UsersPageContent({
   // shell top bar's action slot.
   const desktop = (
     <>
-      <PageHeader>
+      <PageHeader className="px-[clamp(4px,calc((1152px-100%)*24),24px)]">
         <div className="flex justify-end">
           <Button ref={createTriggerRef} onClick={openCreate} data-testid="users-create-button">
             <Plus className="mr-2 h-4 w-4" />

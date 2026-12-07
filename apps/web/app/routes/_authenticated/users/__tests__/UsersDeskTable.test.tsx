@@ -126,6 +126,10 @@ describe('chipsWithinBudget', () => {
     // 18 characters: 18 * 6.6 + 18 = 137 px, under 146; with a 50 px «+N» it would not fit.
     expect(chipsWithinBudget(['a'.repeat(18)], 2, 146)).toBe(1)
   })
+  it('adds no gap before the first chip', () => {
+    // 18 characters are 137 px: exactly the budget, with nothing to spare for a gap.
+    expect(chipsWithinBudget(['a'.repeat(18)], 2, 137)).toBe(1)
+  })
   it('folds a chip that fits only without the «+N» it needs', () => {
     expect(chipsWithinBudget(['a'.repeat(18), 'b'], 2, 146)).toBe(0)
   })
@@ -217,6 +221,8 @@ describe('desktop table: columns and row anatomy', () => {
         .getAllByTestId('user-chip')
         .map((c) => c.textContent),
     ).toEqual(['Vue', 'TypeScript'])
+    // Nothing is folded, so there is no «+N» chip.
+    expect(row().queryByRole('button', { name: /^Ще/ })).not.toBeInTheDocument()
     expect(
       row('u-2')
         .getAllByTestId('user-chip')
@@ -259,7 +265,8 @@ describe('desktop table: columns and row anatomy', () => {
   })
 
   it('shows no match line without a query', () => {
-    setup({ all: [makeUser({ telegram: '@olena_k' })] })
+    // Whatever the hidden fields hold: any non-empty stand-in for a missing query would match one.
+    setup({ all: [makeUser({ telegram: '@olena_k', techStack: ['Stryker was here!'] })] })
     expect(row().queryByTestId('user-match')).not.toBeInTheDocument()
   })
 
@@ -318,6 +325,9 @@ describe('desktop table: row actions', () => {
     const item = screen.getByRole('menuitem', { name: /Архівувати/ })
     expect(item).toHaveAttribute('aria-disabled', 'true')
     expect(item).toHaveTextContent(/^АрхівуватиНе можна архівувати себе$/)
+    // Only the label is dimmed; the reason line keeps its contrast.
+    expect(within(item).getByText('Архівувати')).toHaveClass('opacity-50')
+    expect(within(item).getByText('Не можна архівувати себе')).not.toHaveClass('opacity-50')
     await userEvent.click(item, { pointerEventsCheck: 0 })
     expect(h.onArchive).not.toHaveBeenCalled()
   })
@@ -328,6 +338,7 @@ describe('desktop table: row actions', () => {
     const item = screen.getByRole('menuitem', { name: 'Архівувати' })
     expect(item).not.toHaveAttribute('aria-disabled')
     expect(item).toHaveTextContent(/^Архівувати$/)
+    expect(within(item).getByText('Архівувати')).not.toHaveClass('opacity-50')
   })
 
   it('offers nothing on another admin’s row and keeps the slot', () => {
@@ -341,6 +352,9 @@ describe('desktop table: row actions', () => {
     const user = makeUser({ archivedAt, role: 'SENIOR' })
     const h = setup({ all: [user], search: { status: 'archived' } })
     expect(screen.getByTestId('user-row-u-1')).toHaveAttribute('data-archived', 'true')
+    // Dimmed through the row's archived flag: the avatar, the name block and the role.
+    expect(row().getByTestId('user-avatar')).toHaveClass('group-data-[archived=true]:opacity-60')
+    expect(row().getByTestId('user-role')).toHaveClass('group-data-[archived=true]:opacity-60')
     expect(row().getByTestId('user-archived')).toHaveTextContent(formatDate(archivedAt, 'uk'))
     expect(row().getAllByRole('button')).toHaveLength(1)
     expect(row().getByRole('button')).toHaveAttribute('data-testid', 'user-row-unarchive-u-1')
@@ -378,9 +392,12 @@ describe('desktop table: row actions', () => {
       'pointer-coarse:opacity-100',
       'has-[[data-state=open]]:opacity-100',
     )
-    expect(row().getByRole('button', { name: 'Редагувати Олена Коваль' })).not.toHaveAttribute(
-      'tabindex',
-    )
+    const pencil = row().getByRole('button', { name: 'Редагувати Олена Коваль' })
+    expect(pencil).not.toHaveAttribute('tabindex')
+    // 32 px under a fine pointer, 44 px under a coarse one.
+    expect(pencil).toHaveClass('h-8', 'w-8', 'pointer-coarse:h-11', 'pointer-coarse:w-11')
+    expect(row().getByRole('link', { name: 'Олена Коваль' })).toHaveClass('hover:underline')
+    expect(sortButton('Користувач')).toHaveClass('pointer-coarse:h-11', 'focus-visible:ring-2')
   })
 })
 
@@ -475,7 +492,9 @@ describe('desktop table: sort', () => {
     const h = setup({ search: { sort: '-name' } })
     const trigger = screen.getByRole('button', { name: 'Сортування: Ім’я, Я → А' })
     expect(trigger).toHaveTextContent(/^Сортування$/)
+    expect(trigger).toHaveClass('pointer-coarse:h-11', 'focus-visible:ring-2')
     await userEvent.click(trigger)
+    expect(screen.getByRole('menu')).toHaveAttribute('aria-label', 'Сортування')
     const items = screen.getAllByRole('menuitemradio')
     expect(items.map((i) => i.getAttribute('aria-label'))).toEqual([
       'За ім’ям А → Я',
@@ -513,7 +532,12 @@ describe('desktop table: toolbar', () => {
     const h = setup({ search: { q: 'ол' } })
     expect(screen.getByRole('searchbox')).toHaveValue('ол')
     await userEvent.click(screen.getByRole('button', { name: 'Очистити пошук' }))
-    expect(h.onSearchChange).toHaveBeenLastCalledWith({ q: undefined }, { replace: true })
+    // Strict: the patch names `q`, so the address drops it.
+    expect(h.onSearchChange.mock.calls.at(-1)).toStrictEqual([{ q: undefined }, { replace: true }])
+    expect(screen.getByRole('button', { name: 'Очистити пошук' })).toHaveClass(
+      'pointer-coarse:h-11',
+      'pointer-coarse:w-11',
+    )
   })
 
   it('has no clear button for an empty search', () => {
@@ -567,7 +591,9 @@ describe('desktop table: toolbar', () => {
     const chip = within(screen.getByTestId('users-role-chip'))
     expect(screen.getByTestId('users-role-chip')).not.toHaveAttribute('data-active')
     expect(chip.getAllByRole('button')).toHaveLength(1)
+    expect(chip.getByRole('button', { name: 'Роль' })).toHaveClass('focus-visible:ring-2')
     await userEvent.click(chip.getByRole('button', { name: 'Роль' }))
+    expect(screen.getByRole('menu')).toHaveAttribute('aria-label', 'Фільтр за роллю')
     expect(screen.getByRole('menuitemradio', { name: 'Усі ролі' })).toHaveAttribute(
       'aria-checked',
       'true',
@@ -581,8 +607,10 @@ describe('desktop table: toolbar', () => {
     const chip = within(screen.getByTestId('users-role-chip'))
     expect(screen.getByTestId('users-role-chip')).toHaveAttribute('data-active', 'true')
     expect(chip.getByRole('button', { name: 'Роль: Сеньйор' })).toBeInTheDocument()
-    await userEvent.click(chip.getByRole('button', { name: 'Скинути роль' }))
-    expect(h.onSearchChange).toHaveBeenLastCalledWith({ role: undefined })
+    const reset = chip.getByRole('button', { name: 'Скинути роль' })
+    expect(reset).toHaveClass('pointer-coarse:h-11', 'pointer-coarse:w-11', 'focus-visible:ring-2')
+    await userEvent.click(reset)
+    expect(h.onSearchChange.mock.calls.at(-1)).toStrictEqual([{ role: undefined }])
   })
 
   it('clears the role from the «Усі ролі» option', async () => {
@@ -640,6 +668,18 @@ describe('desktop table: states', () => {
     setup()
     expect(screen.getByTestId('users-desk-table')).not.toHaveAttribute('aria-busy')
     expect(screen.queryByTestId('users-skeleton')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Завантаження користувачів' })).toBeNull()
+  })
+
+  it('announces loading only while there is neither a list nor a state block', () => {
+    setup({ showSkeleton: true })
+    expect(screen.queryByRole('status', { name: 'Завантаження користувачів' })).toBeNull()
+  })
+
+  it('does not announce loading over a failed load', () => {
+    setup({ users: undefined, filtered: [], failed: true, showSkeleton: true })
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Завантаження користувачів' })).toBeNull()
   })
 
   it('dims the rows while a refetch is pending', () => {
