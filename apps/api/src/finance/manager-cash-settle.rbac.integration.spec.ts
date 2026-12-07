@@ -165,6 +165,16 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
     await expectSettleRefused(id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
   })
 
+  it('SR-H-1: his own IOU on an archived project is refused by the service', async () => {
+    const id = await seedIou(POST_CUTOFF, app.manager.id)
+    await q(`UPDATE projects SET archived_at = now() WHERE id = $1`, [PROJECT_ID])
+    try {
+      await expectSettleRefused(id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+    } finally {
+      await q(`UPDATE projects SET archived_at = NULL WHERE id = $1`, [PROJECT_ID])
+    }
+  })
+
   it('AC 4: a legacy IOU (no snapshot) is refused by the service', async () => {
     const id = await seedIou(LEGACY, null)
     await expectSettleRefused(id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')

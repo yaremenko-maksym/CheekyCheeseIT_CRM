@@ -279,4 +279,30 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       }
     })
   })
+
+  describe('QA-MED-1: the duplicate-salary read of his salary form', () => {
+    const MONTH = '2027-02'
+    const partsOf = async (who: Session, month: string) => {
+      const res = await app.call(
+        who,
+        'GET',
+        `/api/finance/salary-parts?receiverId=${JUNIOR_MINE}&month=${month}`,
+      )
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      return (res.body as { parts: { id: string }[] }).parts.map((p) => p.id).sort()
+    }
+
+    it("he sees the parts of his own snapshot, never another manager's or a legacy month", async () => {
+      const mine = await seedPending(JUNIOR_MINE, MONTH, app.manager.id)
+      const other = await seedPending(JUNIOR_MINE, MONTH, app.otherManager.id)
+      const legacy = await seedPending(JUNIOR_MINE, LEGACY, app.manager.id)
+
+      expect(await partsOf(app.manager, MONTH)).toEqual([mine])
+      expect(await partsOf(app.otherManager, MONTH)).toEqual([other])
+      expect(await partsOf(app.manager, LEGACY)).toEqual([])
+      // ADMIN unchanged: every live part of that person and month
+      expect(await partsOf(app.admin, MONTH)).toEqual([mine, other].sort())
+      expect(await partsOf(app.admin, LEGACY)).toContain(legacy)
+    })
+  })
 })

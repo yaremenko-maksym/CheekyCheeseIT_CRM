@@ -748,12 +748,13 @@ describe('salary-month-gap — SHIPPING route carries the RBAC gate (production 
     expect(roles).toEqual(['ADMIN'])
   })
 
-  it('getSalaryParts handler ships @Roles(ADMIN) — SR-795-M-1', () => {
+  // PR 7b QA-MED-1: a MANAGER reads only the parts of his own post-cutoff snapshot (service body).
+  it('getSalaryParts handler ships @Roles(ADMIN, MANAGER) — SR-795-M-1 + PR 7b QA-MED-1', () => {
     const roles = reflector.get<string[]>(
       ROLES_KEY,
       FinanceSummaryController.prototype.getSalaryParts,
     )
-    expect(roles).toEqual(['ADMIN'])
+    expect(roles).toEqual(['ADMIN', 'MANAGER'])
   })
 
   it('backfillSalaryMonth handler ships @Roles(ADMIN) — narrower than the report', () => {

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { BACKDATE_LIMIT_DAYS } from '@crm/shared'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
   bootManagerDenyApp,
@@ -139,11 +140,33 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER cash handover over HTTP', 
     expect(await managerTransfers()).toBe(n)
   })
 
-  it('AC 8: a handover to a MANAGER is refused (ADMIN receiver only)', async () => {
+  it('AC 8 + item 6c: a handover to a non-ADMIN is a 403 (ADMIN receiver only)', async () => {
     const n = await managerTransfers()
     const res = await transfer(app.manager, app.otherManager.id)
-    await expectHandoverRefused(res, 400, 'FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN')
+    await expectHandoverRefused(res, 403, 'FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN')
     expect(await managerTransfers()).toBe(n)
+  })
+
+  // SO-1: inside the backdate window but before the cutoff month, the handover is refused before
+  // any insert. Runs only while 2026-11-30 is still inside the window; the unit spec pins the clock.
+  it.skipIf(kyivDay(-BACKDATE_LIMIT_DAYS) > '2026-11-30')(
+    'SO-1: a handover dated before December 2026 is refused (period closed to a MANAGER)',
+    async () => {
+      const n = await managerTransfers()
+      const res = await transfer(app.manager, app.admin.id, { txDate: '2026-11-30' })
+      await expectHandoverRefused(res, 403, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      expect(await managerTransfers()).toBe(n)
+    },
+  )
+
+  it('item 6a: an ADMIN transfer to a MANAGER is booked PAID at once (no handover)', async () => {
+    const res = await transfer(app.admin, app.manager.id)
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    expect(await rowOf(idOf(res))).toEqual({
+      status: 'PAID',
+      sender_id: app.admin.id,
+      receiver_id: app.manager.id,
+    })
   })
 
   it('AC 6: a date older than the window is refused (MANAGER is not backdate-exempt)', async () => {

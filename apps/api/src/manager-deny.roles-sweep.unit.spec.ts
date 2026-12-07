@@ -386,6 +386,9 @@ const ROLES_GRANTED: Record<string, string> = {
     'an IOU of his post-cutoff snapshot, paid by himself — manager-cash-write.policy.unit.spec.ts + manager-cash-settle.rbac.integration.spec.ts',
   'TransactionsController.createAdminTransfer':
     'a PENDING handover from himself to an ADMIN — transaction-entry.handover.unit.spec.ts + manager-cash-transfer.rbac.integration.spec.ts',
+  // PR 7b review round 1 (QA-MED-1): the duplicate-salary warning of his own salary form.
+  'FinanceSummaryController.getSalaryParts':
+    'salary parts of his post-cutoff snapshot only — salary-month-gap.unit.spec.ts + salary-month-gap.integration.spec.ts',
 }
 
 describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {

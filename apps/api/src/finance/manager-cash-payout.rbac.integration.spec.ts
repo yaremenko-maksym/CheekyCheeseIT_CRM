@@ -22,6 +22,8 @@ import {
 const NS = 'b2a1007b-0e04'
 const SENIOR_ID = nsId(NS, 0x10)
 const PROJECT_ID = nsId(NS, 0x20)
+const ARCHIVED_PROJECT_ID = nsId(NS, 0x21)
+const PROJECT_IDS = [PROJECT_ID, ARCHIVED_PROJECT_ID]
 const POST_CUTOFF = '2026-12'
 const LEGACY = '2026-11'
 
@@ -51,14 +53,14 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER payout confirmation over H
     )
 
   async function cleanup() {
-    const txs = `SELECT id FROM transactions WHERE project_id = $1`
-    await q(`DELETE FROM transaction_audit_log WHERE target_id IN (${txs})`, [PROJECT_ID])
+    const txs = `SELECT id FROM transactions WHERE project_id = ANY($1::uuid[])`
+    await q(`DELETE FROM transaction_audit_log WHERE target_id IN (${txs})`, [PROJECT_IDS])
     await q(
       `DELETE FROM notifications WHERE subject_type = 'TRANSACTION' AND subject_id IN (${txs})`,
-      [PROJECT_ID],
+      [PROJECT_IDS],
     )
-    await q(`DELETE FROM transactions WHERE project_id = $1`, [PROJECT_ID])
-    await q(`DELETE FROM projects WHERE id = $1`, [PROJECT_ID])
+    await q(`DELETE FROM transactions WHERE project_id = ANY($1::uuid[])`, [PROJECT_IDS])
+    await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECT_IDS])
     await q(`DELETE FROM users WHERE id = $1`, [SENIOR_ID])
   }
 
@@ -74,6 +76,12 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER payout confirmation over H
        VALUES ($1, 'PM7b payout', 'PM7b Co', 'Other', now(), $2, 1000, 'ACTIVE', $3)`,
       [PROJECT_ID, SENIOR_ID, app.manager.id],
     )
+    // SR-H-1: his own project, archived — a closed project takes no new money from a MANAGER
+    await q(
+      `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id, archived_at)
+       VALUES ($1, 'PM7b payout archived', 'PM7b Co', 'Other', now(), $2, 1000, 'ACTIVE', $3, now())`,
+      [ARCHIVED_PROJECT_ID, SENIOR_ID, app.manager.id],
+    )
   }, 300_000)
 
   afterAll(async () => {
@@ -82,7 +90,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER payout confirmation over H
   })
 
   /** A PENDING_PAYMENT payout the senior owes, stamped with a snapshot as PR 7a does at request time. */
-  async function seedPayout(periodMonth: string, managerId: string | null) {
+  async function seedPayout(periodMonth: string, managerId: string | null, projectId = PROJECT_ID) {
     const id = randomUUID()
     await q(
       `INSERT INTO transactions (id, type, status, amount, currency, sender_id, project_id, period_month,
@@ -90,7 +98,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER payout confirmation over H
        VALUES ($1, 'PAYOUT', 'PENDING_PAYMENT', $6, 'USD', $2, $3, $4, now(), $2, $5,
          CASE WHEN $5::uuid IS NULL THEN NULL ELSE 10 END,
          CASE WHEN $5::uuid IS NULL THEN NULL ELSE 'USER_DEFAULT' END)`,
-      [id, SENIOR_ID, PROJECT_ID, periodMonth, managerId, 300 + ++seq],
+      [id, SENIOR_ID, projectId, periodMonth, managerId, 300 + ++seq],
     )
     return id
   }
@@ -131,6 +139,11 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER payout confirmation over H
 
   it("AC 4: another manager's payout is refused by the service", async () => {
     const id = await seedPayout(POST_CUTOFF, app.otherManager.id)
+    await expectRefused(id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+  })
+
+  it('SR-H-1: his own payout on an archived project is refused by the service', async () => {
+    const id = await seedPayout(POST_CUTOFF, app.manager.id, ARCHIVED_PROJECT_ID)
     await expectRefused(id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
   })
 
