@@ -296,3 +296,46 @@ describe('mapTx — PR 5c expense category/scope and salary override flag: ADMIN
     expect(dto.salaryOverrideConflict).toBeNull()
   })
 })
+
+// Owner D-PAYEE (PR 7b): on a SALARY row a MANAGER may pay — his snapshot, after the cutoff, a
+// JUNIOR receiver, a live project — he sees the receiver's display name. Every other counterparty
+// stays masked by the allowlist.
+describe('mapTxForManager — the payee of his own payable salary row (D-PAYEE)', () => {
+  const MANAGER = viewer('MANAGER', 'manager-1')
+  const payable = {
+    type: 'SALARY',
+    managerId: 'manager-1',
+    periodMonth: '2026-12',
+    receiver: { displayName: 'Junior Name', role: 'JUNIOR' },
+    project: { name: 'Proj', archivedAt: null },
+  }
+
+  it('shows the receiver name and nothing else of the counterparties', () => {
+    const dto = mapTxForManager(makeTx(payable as never), MANAGER)
+    expect(dto.receiverName).toBe('Junior Name')
+    expect(dto.receiverId).toBeNull()
+    expect(dto.receiverLabel).toBeNull()
+    expect(dto.senderName).toBeNull()
+    expect(dto.senderId).toBeNull()
+  })
+
+  it.each([
+    ['another manager’s snapshot', { managerId: 'manager-2' }],
+    ['no snapshot', { managerId: null }],
+    ['a legacy month', { periodMonth: '2026-11' }],
+    ['a SENIOR receiver', { receiver: { displayName: 'Senior Name', role: 'SENIOR' } }],
+    ['no receiver', { receiver: null }],
+    ['an archived project', { project: { name: 'Proj', archivedAt: new Date() } }],
+    ['a project read without its archive flag', { project: { name: 'Proj' } }],
+    ['no project', { project: null }],
+    ['a non-salary row', { type: 'PAYOUT' }],
+  ])('keeps the receiver masked for %s', (_label, over) => {
+    const dto = mapTxForManager(makeTx({ ...payable, ...over } as never), MANAGER)
+    expect(dto.receiverName).toBeNull()
+  })
+
+  it('never shows the name to a non-MANAGER viewer through this projection', () => {
+    const dto = mapTxForManager(makeTx(payable as never), viewer('SENIOR', 'manager-1'))
+    expect(dto.receiverName).toBeNull()
+  })
+})

@@ -388,7 +388,7 @@ export class TransactionsService {
         // task-counterparty-role-masking: `role` drives ADMIN-party masking in mapTx.
         sender: { columns: { displayName: true, role: true } },
         receiver: { columns: { displayName: true, role: true } },
-        project: { columns: { name: true } },
+        project: { columns: { name: true, archivedAt: true } },
       },
     })) as TxWithRelations[]
 

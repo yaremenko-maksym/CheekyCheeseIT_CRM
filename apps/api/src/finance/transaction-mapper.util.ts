@@ -1,6 +1,7 @@
 import type { SessionUser } from '@crm/shared'
 import type { Transaction } from '../database/schema'
 import { isInternalCompanySide, isTxDateLocked } from './finance-predicates.util'
+import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 
 export type TxWithRelations = Transaction & {
   // task-counterparty-role-masking: `role` is joined so mapTx can tell whether
@@ -9,7 +10,8 @@ export type TxWithRelations = Transaction & {
   // at a since-deleted user (the relation resolves to null).
   sender: { displayName: string; role: string } | null
   receiver: { displayName: string; role: string } | null
-  project: { name: string } | null
+  // `archivedAt` is loaded only by the reads a MANAGER reaches (D-PAYEE); absent elsewhere.
+  project: { name: string; archivedAt?: Date | null } | null
   payoutRequest?: {
     seniorId: string
     incomeAmount: string
@@ -184,6 +186,22 @@ export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
  * schema requires them; `isDateLocked` is the one non-nullable flag and is `false` for every
  * non-ADMIN already.
  */
+/**
+ * Owner D-PAYEE (PR 7b): the one counterparty a MANAGER sees — the JUNIOR receiver of a SALARY row
+ * he may pay (his snapshot, after the cutoff, a live project). A project read without its archive
+ * flag counts as not live, so a new caller fails closed.
+ */
+function isManagerPayableSalary(tx: TxWithRelations, viewer: SessionUser): boolean {
+  return (
+    viewer.role === 'MANAGER' &&
+    tx.type === 'SALARY' &&
+    tx.managerId === viewer.id &&
+    tx.periodMonth > LEGACY_LAST_PERIOD_MONTH &&
+    tx.receiver?.role === 'JUNIOR' &&
+    tx.project?.archivedAt === null
+  )
+}
+
 export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
   const full = mapTx(tx, viewer)
   const blank = Object.fromEntries(Object.keys(full).map((k) => [k, null])) as {
@@ -201,6 +219,7 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
     exchangeRate: full.exchangeRate,
     projectId: full.projectId,
     projectName: full.projectName,
+    receiverName: isManagerPayableSalary(tx, viewer) ? full.receiverName : null,
     salaryMonth: full.salaryMonth,
     txDate: full.txDate,
     validatedAt: full.validatedAt,

@@ -462,12 +462,13 @@ export class TransactionEntryService {
     const receiver = await this.db.db.query.users.findFirst({
       where: eq(users.id, data.receiverId),
     })
+    // PR 7b: a MANAGER hands cash to an ADMIN only (plan AC 7: a refusal of his role, 403). SO-2:
+    // an unknown receiver is the same refusal, so the answer does not reveal whether an id exists.
+    if (currentUser.role === 'MANAGER' && receiver?.role !== 'ADMIN') {
+      throw apiError('FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN', HttpStatus.FORBIDDEN)
+    }
     if (!receiver) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
     if (receiver.role !== 'ADMIN') {
-      // PR 7b: a MANAGER hands cash to an ADMIN only (plan AC 7: a refusal of his role, 403).
-      if (currentUser.role === 'MANAGER') {
-        throw apiError('FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN', HttpStatus.FORBIDDEN)
-      }
       // SPEC-H-1: an ADMIN -> MANAGER transfer is PAID at once; any other receiver stays a 400.
       if (receiver.role !== 'MANAGER') {
         throw apiError('FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)

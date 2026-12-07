@@ -32,7 +32,7 @@ const kyivDay = (offsetDays: number) =>
     timeZone: 'Europe/Kyiv',
   })
 
-function make(opts: { receiver?: Record<string, unknown>; updated?: unknown[] } = {}) {
+function make(opts: { receiver?: Record<string, unknown> | null; updated?: unknown[] } = {}) {
   const inserted: Record<string, unknown>[] = []
   const audits: Record<string, unknown>[] = []
   const updates: { set: Record<string, unknown>; where: unknown; returning: unknown }[] = []
@@ -55,7 +55,9 @@ function make(opts: { receiver?: Record<string, unknown>; updated?: unknown[] } 
       return { values: async (row: Record<string, unknown>) => void audits.push(row) }
     },
   }
-  const usersFindFirst = vi.fn(async () => opts.receiver ?? RECEIVER)
+  const usersFindFirst = vi.fn(async () =>
+    opts.receiver === null ? undefined : (opts.receiver ?? RECEIVER),
+  )
   const transaction = vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(dbtx))
   const db = {
     db: {
@@ -123,6 +125,24 @@ describe('TransactionEntryService.createAdminTransfer — MANAGER handover', () 
       status: 403,
     })
     expect(h.inserted).toHaveLength(0)
+  })
+
+  it('refuses an unknown receiver with the same 403 as a non-ADMIN one (SO-2)', async () => {
+    const h = make({ receiver: null })
+    await expect(
+      h.svc.createAdminTransfer({ ...base, receiverId: 'missing-1' }, MANAGER),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN' },
+      status: 403,
+    })
+    expect(h.inserted).toHaveLength(0)
+  })
+
+  it('keeps the 404 for an ADMIN naming an unknown receiver', async () => {
+    const h = make({ receiver: null })
+    await expect(
+      h.svc.createAdminTransfer({ ...base, receiverId: 'missing-1' }, ADMIN),
+    ).rejects.toMatchObject({ response: { code: 'USER_NOT_FOUND' }, status: 404 })
   })
 
   it('refuses a pre-cutoff date inside the window before the insert (SO-1)', async () => {
