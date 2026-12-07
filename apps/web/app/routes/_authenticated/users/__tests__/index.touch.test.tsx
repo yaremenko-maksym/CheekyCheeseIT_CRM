@@ -457,6 +457,15 @@ describe('/users on a desktop', () => {
     ])
   })
 
+  it('finds a user by the localized name of a technical role', async () => {
+    apiGet.mockResolvedValue({ data: [{ ...USER, technicalRoles: ['BACKEND_ENGINEER'] }, HR] })
+    renderRoute(1280)
+    await screen.findByTestId('user-row-h-1')
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Бекенд-розроб' } })
+    expect(screen.getByTestId('user-row-u-1')).toBeInTheDocument()
+    expect(screen.queryByTestId('user-row-h-1')).not.toBeInTheDocument()
+  })
+
   it('search and a column header round-trip through the address', async () => {
     apiGet.mockResolvedValue({ data: [USER, HR] })
     renderRoute(1280)

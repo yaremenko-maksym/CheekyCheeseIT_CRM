@@ -294,6 +294,38 @@ describe('desktop table: columns and row anatomy', () => {
     )
   })
 
+  it('measures again when the labels change, and stops watching the old chips', () => {
+    const observers: Array<{ live: boolean }> = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private entry = { live: true }
+        constructor() {
+          observers.push(this.entry)
+        }
+        observe() {}
+        disconnect() {
+          this.entry.live = false
+        }
+      },
+    )
+    measureChips({ ab: 90, c: 20, a: 20, bc: 130 })
+    const chips = () =>
+      row()
+        .queryAllByTestId('user-chip')
+        .map((c) => c.textContent)
+    const view = setupWith({ all: [makeUser({ techStack: ['ab', 'c'] })] })
+    expect(chips()).toEqual(['ab', 'c'])
+    const first = observers.length
+    // Another list whose labels join to the same letters: «bc» no longer fits beside «a».
+    view.rerender({ all: [makeUser({ techStack: ['a', 'bc'] })] })
+    expect(chips()).toEqual(['a'])
+    expect(row().getByRole('button', { name: 'Ще 1: bc' })).toBeInTheDocument()
+    expect(observers.slice(0, first).every((o) => !o.live)).toBe(true)
+    expect(observers.at(-1)!.live).toBe(true)
+    vi.unstubAllGlobals()
+  })
+
   it('fits by the measured cell, not by a fixed budget', () => {
     // The same two chips: whole in a 146 px cell, the second folded in a 120 px one.
     measureChips({ Vue: 38, TypeScript: 84 }, 120)
@@ -539,6 +571,7 @@ describe('desktop table: archive column', () => {
     const stacked = row('a-1').getByTestId('user-email-stacked')
     expect(stacked).toHaveAttribute('href', 'mailto:olena@example.com')
     expect(row('a-1').getByTestId('user-name')).not.toContainElement(stacked)
+    expect(row('a-1').getByTestId('user-name-cell')).toHaveAttribute('data-stacked', 'true')
     expect(row('a-1').queryByTestId('user-email')).not.toBeInTheDocument()
     // The name track is the flexible one.
     expect(tracks()).toEqual([
@@ -560,6 +593,7 @@ describe('desktop table: archive column', () => {
   it('has no stacked email while the email column never drops', () => {
     setup()
     expect(row().queryByTestId('user-email-stacked')).not.toBeInTheDocument()
+    expect(row().getByTestId('user-name-cell')).not.toHaveAttribute('data-stacked')
   })
 })
 

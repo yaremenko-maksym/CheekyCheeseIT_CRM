@@ -261,6 +261,11 @@ describe('UsersTouchList: phone row', () => {
     expect(screen.getByTestId('user-added-u-1')).not.toBeEmptyDOMElement()
   })
 
+  it('says «щойно» for a user added under a day ago', () => {
+    setup({ all: [makeUser({ createdAt: new Date() })], search: { sort: '-added' } })
+    expect(screen.getByTestId('user-added-u-1')).toHaveTextContent(/^щойно$/)
+  })
+
   it('shows no added time under another sort', () => {
     setup()
     expect(screen.queryByTestId('user-added-u-1')).not.toBeInTheDocument()

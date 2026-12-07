@@ -158,10 +158,7 @@ export function usersRelativeDate(
   const days = Math.floor((now - new Date(value).getTime()) / DAY_MS)
   const unit = RELATIVE_UNITS.find(([, size]) => days >= size)
   if (!unit) return justNow
-  return new Intl.RelativeTimeFormat(locale, { numeric: 'always' }).format(
-    -Math.floor(days / unit[1]),
-    unit[0],
-  )
+  return new Intl.RelativeTimeFormat(locale).format(-Math.floor(days / unit[1]), unit[0])
 }
 
 export type SearchMatchReason = { kind: 'telegram' | 'tech'; text: string }
