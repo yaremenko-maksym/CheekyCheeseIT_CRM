@@ -1,0 +1,176 @@
+/**
+ * Manager-role plan PR 7b (item 5): a MANAGER reaches the cash actions the API now allows him —
+ * pay a SALARY and settle a company IOU on his own snapshot. His rows arrive masked (no parties),
+ * so the row gates on type + status only; the server refuses a row outside his snapshot with a
+ * localized 403. Confirm payout stays ADMIN: the masked row carries no `payoutRequestId`.
+ */
+import { describe, expect, it, vi, beforeAll } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import type { TransactionDto } from '@crm/shared'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+beforeAll(async () => {
+  await loadCatalog('uk')
+})
+
+vi.mock('motion/react', () => ({
+  AnimatePresence: ({ children }: { children: React.ReactNode }) => children,
+  m: new Proxy(
+    {},
+    {
+      get:
+        (_t, tag: string) =>
+        ({ children, ...props }: Record<string, unknown>) => {
+          const Tag = tag as keyof React.JSX.IntrinsicElements
+          const { layout, initial, animate, exit, transition, ...rest } = props as Record<
+            string,
+            unknown
+          >
+          void layout
+          void initial
+          void animate
+          void exit
+          void transition
+          return <Tag {...rest}>{children as React.ReactNode}</Tag>
+        },
+    },
+  ),
+}))
+
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, ...props }: { children: React.ReactNode } & Record<string, unknown>) => (
+    <a {...(props as Record<string, unknown>)}>{children}</a>
+  ),
+}))
+
+import { TransactionRow } from '../TransactionRow'
+
+const VIEWER_ID = '11111111-1111-4111-8111-111111111111'
+const TX_ID = '22222222-2222-4222-8222-222222222222'
+
+// The masked shape a MANAGER reads (`mapTxForManager`): every party field is null.
+function makeTx(overrides: Partial<TransactionDto> = {}): TransactionDto {
+  return {
+    id: TX_ID,
+    type: 'SALARY',
+    status: 'PENDING',
+    amount: '560',
+    currency: 'USD',
+    senderId: null,
+    senderLabel: null,
+    senderName: null,
+    receiverId: null,
+    receiverLabel: null,
+    receiverName: null,
+    projectId: null,
+    projectName: null,
+    payoutRequestId: null,
+    seniorSharePercent: null,
+    seniorSharePercentSource: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    txHash: null,
+    txFromAddress: null,
+    validatedBy: null,
+    validatedAt: null,
+    rejectionReason: null,
+    notes: null,
+    salaryMonth: null,
+    txDate: null,
+    recipientId: null,
+    createdBy: null,
+    createdAt: '2026-12-02T10:00:00.000Z',
+    updatedAt: '2026-12-02T10:00:00.000Z',
+    ...overrides,
+  } as TransactionDto
+}
+
+function renderRow(tx: TransactionDto, role: string) {
+  return render(
+    <table>
+      <tbody>
+        <TransactionRow
+          tx={tx}
+          role={role}
+          rates={undefined}
+          currentUserId={VIEWER_ID}
+          onValidate={() => {}}
+          onEdit={() => {}}
+          onAdminEdit={() => {}}
+          onDelete={() => {}}
+          onPaySalary={() => {}}
+          onAddSalaryPart={() => {}}
+          onSettleSeniorPayout={() => {}}
+          onOpenPayoutDetail={() => {}}
+          onConfirmPayout={() => {}}
+        />
+      </tbody>
+    </table>,
+    { wrapper: I18nTestProvider },
+  )
+}
+
+const DELETED = { deletedAt: '2026-10-04T18:00:00.000Z' } as Partial<TransactionDto>
+
+describe('TransactionRow — MANAGER pays a PENDING salary (PR 7b)', () => {
+  const ID = `tx-row-pay-salary-${TX_ID}`
+
+  it.each(['ADMIN', 'MANAGER'])('%s sees pay salary on a PENDING SALARY row', (role) => {
+    renderRow(makeTx(), role)
+    expect(screen.getByTestId(ID)).toBeInTheDocument()
+  })
+
+  it.each(['SENIOR', 'HR', 'JUNIOR', 'DROP'])('%s does not see pay salary', (role) => {
+    renderRow(makeTx(), role)
+    expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['a PAID salary', { status: 'PAID' }],
+    ['a deleted salary', DELETED],
+    ['a PENDING expense', { type: 'EXPENSE' }],
+  ] as const)('MANAGER does not see pay salary on %s', (_label, over) => {
+    renderRow(makeTx(over as Partial<TransactionDto>), 'MANAGER')
+    expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
+  })
+
+  it('MANAGER does not get «add salary part» (ADMIN only)', () => {
+    renderRow(makeTx(), 'MANAGER')
+    expect(screen.queryByTestId(`tx-row-add-salary-part-${TX_ID}`)).not.toBeInTheDocument()
+  })
+})
+
+describe('TransactionRow — MANAGER settles a company IOU (PR 7b)', () => {
+  const ID = `tx-row-settle-senior-payout-${TX_ID}`
+  const iou = (o: Partial<TransactionDto> = {}) =>
+    makeTx({ type: 'SENIOR_PENDING_PAYOUT', status: 'PENDING_PAYMENT', ...o })
+
+  it.each([
+    ['ADMIN', 'SENIOR_PENDING_PAYOUT'],
+    ['MANAGER', 'SENIOR_PENDING_PAYOUT'],
+    ['MANAGER', 'DROP_PENDING_PAYOUT'],
+  ] as const)('%s sees settle on a PENDING_PAYMENT %s row', (role, type) => {
+    renderRow(iou({ type }), role)
+    expect(screen.getByTestId(ID)).toBeInTheDocument()
+  })
+
+  it.each(['SENIOR', 'HR', 'DROP'])('%s does not see settle', (role) => {
+    renderRow(iou(), role)
+    expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['a PAID IOU', { status: 'PAID' }],
+    ['a deleted IOU', DELETED],
+  ] as const)('MANAGER does not see settle on %s', (_label, over) => {
+    renderRow(iou(over as Partial<TransactionDto>), 'MANAGER')
+    expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
+  })
+})
+
+describe('TransactionRow — confirm payout stays ADMIN-only for a MANAGER (PR 7b)', () => {
+  it('MANAGER does not see confirm payout on a PENDING_PAYMENT PAYOUT row', () => {
+    renderRow(makeTx({ type: 'PAYOUT', status: 'PENDING_PAYMENT' }), 'MANAGER')
+    expect(screen.queryByTestId(`confirm-payout-button-${TX_ID}`)).not.toBeInTheDocument()
+  })
+})

@@ -8,9 +8,9 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
 import { vi, type Mock } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import type { DatabaseService } from '../../database/database.service'
-import { PayoutConfirmationService } from '../payout-confirmation.service'
-import type { TransactionLifecycleService } from '../transaction-lifecycle.service'
+import type { DatabaseService } from '../database/database.service'
+import { PayoutConfirmationService } from '../finance/payout-confirmation.service'
+import type { TransactionLifecycleService } from '../finance/transaction-lifecycle.service'
 
 export function user(role: SessionUser['role'], id: string, extra: Partial<SessionUser> = {}) {
   return {

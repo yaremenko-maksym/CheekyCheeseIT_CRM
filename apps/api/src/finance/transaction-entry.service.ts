@@ -159,6 +159,7 @@ export class TransactionEntryService {
       }
       const attribution = await resolveExpenseAttribution(dbtx, scopeInput)
       // PR 7b: a MANAGER writes only the snapshot this insert stamps, on a live project.
+      // Stryker disable next-line ConditionalExpression: verified empirically — forcing this to `true` fails transaction-entry.manager-cash.unit.spec.ts "never reads the project for ADMIN, whoever the snapshot names"; Stryker's perTest coverage does not attribute that spec to this line.
       if (currentUser.role === 'MANAGER') {
         await assertManagerProjectLive(dbtx, attribution.projectId)
         assertManagerCashScope(currentUser, [

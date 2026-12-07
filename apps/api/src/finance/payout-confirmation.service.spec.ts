@@ -13,12 +13,7 @@ import type { SessionUser } from '@crm/shared'
 import { payoutRequests, transactionAuditLog, transactions } from '../database/schema'
 import type { DatabaseService } from '../database/database.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
-import {
-  compiled,
-  makeHarness,
-  payoutRow,
-  user,
-} from './__test-helpers__/payout-confirmation-harness'
+import { compiled, makeHarness, payoutRow, user } from '../test/payout-confirmation-harness'
 
 const NOW = new Date('2026-10-12T10:00:00.000Z')
 const NOW_ISO = NOW.toISOString()

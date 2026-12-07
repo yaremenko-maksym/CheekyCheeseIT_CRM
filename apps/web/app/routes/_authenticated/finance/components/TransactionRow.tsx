@@ -182,6 +182,9 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     const locale = useLocale()
     const isAdmin = role === 'ADMIN'
     const isSenior = role === 'SENIOR'
+    // Manager-role plan PR 7b: a MANAGER pays a salary and settles a company IOU of his own
+    // snapshot. His rows are masked, so the server decides scope (localized 403 otherwise).
+    const isCashWriter = isAdmin || role === 'MANAGER'
     // task-soft-delete-and-money-audit. This row can only ever be a deleted
     // one when the viewer is ADMIN AND explicitly toggled
     // «показать удалённые» — every other viewer never receives it (AC2/AC3).
@@ -210,7 +213,8 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
       tx.receiverId === currentUserId
     const canEdit =
       !isDeleted && isSenior && tx.type === 'SENIOR_INCOME' && tx.status === 'REJECTED'
-    const canPaySalary = !isDeleted && isAdmin && tx.type === 'SALARY' && tx.status === 'PENDING'
+    const canPaySalary =
+      !isDeleted && isCashWriter && tx.type === 'SALARY' && tx.status === 'PENDING'
     const canAddSalaryPart = !isDeleted && isAdmin && tx.type === 'SALARY'
     // task-senior-settle-in-tx-row. ADMIN see «Выплатить» on a
     // SENIOR_PENDING_PAYOUT row (the company's IOU to a senior from a
@@ -228,7 +232,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // restriction is introduced for the drop mirror.
     const canSettleSeniorPayout =
       !isDeleted &&
-      isAdmin &&
+      isCashWriter &&
       (tx.type === 'SENIOR_PENDING_PAYOUT' || tx.type === 'DROP_PENDING_PAYOUT') &&
       tx.status === 'PENDING_PAYMENT'
     const canAdminEdit =

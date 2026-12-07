@@ -6,12 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { transactions } from '../database/schema'
-import {
-  compiled,
-  makeHarness,
-  payoutRow,
-  user,
-} from './__test-helpers__/payout-confirmation-harness'
+import { compiled, makeHarness, payoutRow, user } from '../test/payout-confirmation-harness'
 
 const NOW = new Date('2026-12-10T10:00:00.000Z')
 const ADMIN = user('ADMIN', 'admin-1')
