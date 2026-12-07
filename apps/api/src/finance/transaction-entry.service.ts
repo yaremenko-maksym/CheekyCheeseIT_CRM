@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import type { ExpenseCategory, ExpenseScope, SessionUser } from '@crm/shared'
 import {
   COMPANY_ACCOUNT_LABEL,
@@ -11,7 +11,12 @@ import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import { uniqueViolationConstraint } from '../database/pg-errors'
-import { salaryMonthInitializations, transactions, users } from '../database/schema'
+import {
+  salaryMonthInitializations,
+  transactionAuditLog,
+  transactions,
+  users,
+} from '../database/schema'
 import {
   computeCompanyAccountBalanceFromLedger,
   lockCompanyAccount,
@@ -24,10 +29,10 @@ import {
   assertSalaryReplayTargetLive,
   buildSalaryCreationIntent,
 } from './salary-creation-intent'
-import { resolveTransactionDate } from './transaction-date.util'
 import {
   assertAdminOnlyCash,
   assertCashWriterRole,
+  assertManagerCashParty,
   assertManagerCashScope,
   assertManagerOwnReplay,
   assertManagerProjectLive,
@@ -429,8 +434,10 @@ export class TransactionEntryService {
     },
     currentUser: SessionUser,
   ) {
-    // ADMIN only; BOTH transfer parties are ADMIN.
-    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    // ADMIN, or (PR 7b) a MANAGER handing cash over; the receiver is an ADMIN either way.
+    assertCashWriterRole(currentUser)
+    // PR 7b: a MANAGER names no one but himself as the sender (refused, not silently replaced).
+    if (data.senderId !== undefined) assertManagerCashParty(currentUser, data.senderId)
 
     // BIZ-06: ADMIN callers ALWAYS send from themselves — they cannot debit a
     // partner by supplying senderId=partnerB.id. The supplied senderId is
@@ -493,13 +500,15 @@ export class TransactionEntryService {
     if (data.receiptDocumentId) {
       await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
     }
+    const txDate = resolveCashWriteTxDate(currentUser, data.txDate)
 
     const [tx] = await this.db.db
       .insert(transactions)
       .values(
         withPeriodMonth({
           type: 'ADMIN_TRANSFER',
-          status: 'PAID',
+          // PR 7b, AC 8: a MANAGER handover moves nothing until the receiving ADMIN confirms it.
+          status: currentUser.role === 'MANAGER' ? 'PENDING' : 'PAID',
           amount: String(data.amount),
           currency: transferCurrency as 'USDT' | 'USD' | 'EUR' | 'UAH',
           senderId: effectiveSenderId,
@@ -507,7 +516,7 @@ export class TransactionEntryService {
           receiptDocumentId: data.receiptDocumentId ?? null,
           receiptExternalUrl: data.receiptExternalUrl ?? null,
           notes: data.notes ?? null,
-          txDate: resolveTransactionDate(data.txDate),
+          txDate,
           createdBy: currentUser.id,
         }),
       )
@@ -515,5 +524,38 @@ export class TransactionEntryService {
 
     await this.lifecycle.afterTransactionCreated(tx!.id, tx!, currentUser)
     return { id: tx!.id }
+  }
+
+  /**
+   * PR 7b, AC 8: the receiving ADMIN confirms a MANAGER handover (PENDING → PAID). One
+   * conditional UPDATE is the whole check: a row that is not a pending handover to this ADMIN,
+   * or is gone, answers the same 409 — no existence oracle, and a second confirm cannot double it.
+   */
+  async confirmHandover(id: string, currentUser: SessionUser): Promise<void> {
+    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    const actorId = currentUser.impersonatorId ?? currentUser.id
+    const now = new Date()
+    await this.db.db.transaction(async (dbtx) => {
+      const [row] = await dbtx
+        .update(transactions)
+        .set({ status: 'PAID', validatedBy: actorId, validatedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(transactions.id, id),
+            eq(transactions.type, 'ADMIN_TRANSFER'),
+            eq(transactions.status, 'PENDING'),
+            eq(transactions.receiverId, currentUser.id),
+            isNull(transactions.deletedAt),
+          ),
+        )
+        .returning({ amount: transactions.amount, currency: transactions.currency })
+      if (!row) throw apiError('FINANCE_HANDOVER_NOT_PENDING', HttpStatus.CONFLICT)
+      await dbtx.insert(transactionAuditLog).values({
+        actorId,
+        targetId: id,
+        action: 'CONFIRM_HANDOVER',
+        metadata: { type: 'ADMIN_TRANSFER', amount: row.amount, currency: row.currency },
+      })
+    })
   }
 }

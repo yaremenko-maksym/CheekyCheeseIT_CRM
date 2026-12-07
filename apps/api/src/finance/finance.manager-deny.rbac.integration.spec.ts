@@ -51,6 +51,8 @@ const EXCEPT = {
     'PR 7b grant — manager-cash-payout.rbac.integration.spec.ts',
   'PendingSettlementController.settleCompanyBySourceTransaction':
     'PR 7b grant — manager-cash-settle.rbac.integration.spec.ts',
+  'TransactionsController.createAdminTransfer':
+    'PR 7b grant — manager-cash-transfer.rbac.integration.spec.ts',
 }
 
 const NS = 'b2a10002-0002'

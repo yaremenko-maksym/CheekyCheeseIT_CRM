@@ -645,6 +645,12 @@ export class TransactionsService {
     return this.findOne(id, currentUser)
   }
 
+  /** PR 7b: the receiving ADMIN confirms a MANAGER handover, then reads it back. */
+  async confirmHandover(id: string, currentUser: SessionUser) {
+    await this.entry.confirmHandover(id, currentUser)
+    return this.findOne(id, currentUser)
+  }
+
   // ── Create Payout Request ─────────────────────────────────────────────────
 
   /** SENIOR/DROP payout creation — delegates to PayoutRequestService. */

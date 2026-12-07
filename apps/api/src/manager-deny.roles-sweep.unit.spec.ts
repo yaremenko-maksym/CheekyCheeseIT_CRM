@@ -384,6 +384,8 @@ const ROLES_GRANTED: Record<string, string> = {
     'a payout of his post-cutoff snapshot, landed with himself — manager-cash-payout.rbac.integration.spec.ts',
   'PendingSettlementController.settleCompanyBySourceTransaction':
     'an IOU of his post-cutoff snapshot, paid by himself — manager-cash-write.policy.unit.spec.ts + manager-cash-settle.rbac.integration.spec.ts',
+  'TransactionsController.createAdminTransfer':
+    'a PENDING handover from himself to an ADMIN — transaction-entry.handover.unit.spec.ts + manager-cash-transfer.rbac.integration.spec.ts',
 }
 
 describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {

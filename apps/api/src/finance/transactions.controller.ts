@@ -203,8 +203,10 @@ export class TransactionsController {
     )
   }
 
+  // Manager-role plan PR 7b: a MANAGER hands cash over to an ADMIN as himself; the row stays
+  // PENDING until that ADMIN confirms it below (`manager-cash-write.policy.ts`).
   @Post('admin-transfer')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   createAdminTransfer(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.svc.createAdminTransfer(
       createAdminTransferSchema.parse(body) as Parameters<
@@ -212,6 +214,12 @@ export class TransactionsController {
       >[0],
       user,
     )
+  }
+
+  @Patch(':id/confirm-handover')
+  @Roles('ADMIN')
+  confirmHandover(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
+    return this.svc.confirmHandover(id, user)
   }
 
   @Patch(':id/validate')

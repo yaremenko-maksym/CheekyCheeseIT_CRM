@@ -1,0 +1,191 @@
+/**
+ * Manager-role plan PR 7b (AC 6, 8) — the MANAGER cash handover at the TransactionEntryService seam:
+ * `createAdminTransfer` by a MANAGER (PENDING, himself only, ADMIN receiver, no backdate) and
+ * `confirmHandover` by the receiving ADMIN (one conditional UPDATE + audit row). The real-DB proof
+ * is `manager-cash-transfer.rbac.integration.spec.ts`; this file is what the mutation gate sees.
+ */
+import { ForbiddenException } from '@nestjs/common'
+import { PgDialect } from 'drizzle-orm/pg-core'
+import { describe, expect, it, vi } from 'vitest'
+import type { SessionUser } from '@crm/shared'
+import { transactionAuditLog, transactions } from '../database/schema'
+import { TransactionEntryService } from './transaction-entry.service'
+
+const dialect = new PgDialect()
+const sqlOf = (where: unknown) => dialect.sqlToQuery(where as never)
+
+const ADMIN: SessionUser = {
+  id: 'admin-1',
+  role: 'ADMIN',
+  displayName: 'Admin',
+  email: 'admin@x.com',
+  avatarUrl: null,
+  seniorSharePercent: 0,
+}
+const MANAGER: SessionUser = { ...ADMIN, id: 'manager-1', role: 'MANAGER' }
+const SENIOR: SessionUser = { ...ADMIN, id: 'senior-1', role: 'SENIOR' }
+const RECEIVER = { id: 'admin-1', role: 'ADMIN', archivedAt: null }
+const FILE = { currency: 'USD', receiptExternalUrl: 'https://drive.google.com/file/x' }
+
+const kyivDay = (offsetDays: number) =>
+  new Date(Date.now() + offsetDays * 86_400_000).toLocaleDateString('sv-SE', {
+    timeZone: 'Europe/Kyiv',
+  })
+
+function make(opts: { receiver?: Record<string, unknown>; updated?: unknown[] } = {}) {
+  const inserted: Record<string, unknown>[] = []
+  const audits: Record<string, unknown>[] = []
+  const updates: { set: Record<string, unknown>; where: unknown; returning: unknown }[] = []
+  const dbtx = {
+    update: (table: unknown) => {
+      expect(table).toBe(transactions)
+      return {
+        set: (set: Record<string, unknown>) => ({
+          where: (where: unknown) => ({
+            returning: async (returning: unknown) => {
+              updates.push({ set, where, returning })
+              return opts.updated ?? [{ amount: '250', currency: 'USD' }]
+            },
+          }),
+        }),
+      }
+    },
+    insert: (table: unknown) => {
+      expect(table).toBe(transactionAuditLog)
+      return { values: async (row: Record<string, unknown>) => void audits.push(row) }
+    },
+  }
+  const usersFindFirst = vi.fn(async () => opts.receiver ?? RECEIVER)
+  const transaction = vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(dbtx))
+  const db = {
+    db: {
+      transaction,
+      query: { users: { findFirst: usersFindFirst } },
+      insert: () => ({
+        values: (row: Record<string, unknown>) => ({
+          returning: async () => {
+            inserted.push(row)
+            return [{ id: 'tx-1', ...row }]
+          },
+        }),
+      }),
+    },
+  }
+  const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
+  const svc = new TransactionEntryService(db as never, lifecycle as never)
+  return { svc, inserted, audits, updates, usersFindFirst, transaction, lifecycle }
+}
+
+describe('TransactionEntryService.createAdminTransfer — MANAGER handover', () => {
+  const base = { receiverId: RECEIVER.id, amount: 250, ...FILE }
+
+  it('books a PENDING handover from himself to the ADMIN', async () => {
+    const h = make()
+    await expect(h.svc.createAdminTransfer(base, MANAGER)).resolves.toEqual({ id: 'tx-1' })
+    expect(h.inserted).toHaveLength(1)
+    expect(h.inserted[0]).toMatchObject({
+      type: 'ADMIN_TRANSFER',
+      status: 'PENDING',
+      senderId: MANAGER.id,
+      receiverId: RECEIVER.id,
+      createdBy: MANAGER.id,
+    })
+    expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts himself named as the sender', async () => {
+    const h = make()
+    await h.svc.createAdminTransfer({ ...base, senderId: MANAGER.id }, MANAGER)
+    expect(h.inserted[0]).toMatchObject({ senderId: MANAGER.id, status: 'PENDING' })
+  })
+
+  it('refuses another sender before any read or write', async () => {
+    const h = make()
+    await expect(
+      h.svc.createAdminTransfer({ ...base, senderId: 'admin-2' }, MANAGER),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_SELF' },
+      status: 403,
+    })
+    expect(h.usersFindFirst).not.toHaveBeenCalled()
+    expect(h.inserted).toHaveLength(0)
+  })
+
+  it('refuses a MANAGER receiver', async () => {
+    const h = make({ receiver: { id: 'manager-2', role: 'MANAGER', archivedAt: null } })
+    await expect(
+      h.svc.createAdminTransfer({ ...base, receiverId: 'manager-2' }, MANAGER),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN' } })
+    expect(h.inserted).toHaveLength(0)
+  })
+
+  it('refuses a date older than the window (AC 6), and books one inside it', async () => {
+    const old = make()
+    await expect(
+      old.svc.createAdminTransfer({ ...base, txDate: kyivDay(-40) }, MANAGER),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_DATE_TOO_OLD' }, status: 400 })
+    expect(old.inserted).toHaveLength(0)
+
+    const recent = make()
+    await recent.svc.createAdminTransfer({ ...base, txDate: kyivDay(-5) }, MANAGER)
+    expect(recent.inserted).toHaveLength(1)
+  })
+
+  it('keeps an ADMIN transfer PAID, an old date included', async () => {
+    const h = make({ receiver: { id: 'admin-2', role: 'ADMIN', archivedAt: null } })
+    await h.svc.createAdminTransfer({ ...base, receiverId: 'admin-2', txDate: kyivDay(-40) }, ADMIN)
+    expect(h.inserted[0]).toMatchObject({ status: 'PAID', senderId: ADMIN.id })
+  })
+})
+
+describe('TransactionEntryService.confirmHandover', () => {
+  it('refuses every role but ADMIN before touching the db', async () => {
+    for (const user of [MANAGER, SENIOR]) {
+      const h = make()
+      await expect(h.svc.confirmHandover('tx-1', user)).rejects.toBeInstanceOf(ForbiddenException)
+      expect(h.transaction).not.toHaveBeenCalled()
+    }
+  })
+
+  it('flips only a live PENDING handover addressed to him, and journals it', async () => {
+    const h = make()
+    await expect(h.svc.confirmHandover('tx-1', ADMIN)).resolves.toBeUndefined()
+    expect(h.updates).toHaveLength(1)
+    const [u] = h.updates
+    expect(u!.set).toMatchObject({ status: 'PAID', validatedBy: ADMIN.id })
+    expect(u!.set['validatedAt']).toBeInstanceOf(Date)
+    expect(u!.set['updatedAt']).toBe(u!.set['validatedAt'])
+    const where = sqlOf(u!.where)
+    expect(where.params).toEqual(['tx-1', 'ADMIN_TRANSFER', 'PENDING', ADMIN.id])
+    expect(where.sql).toContain('"id" = $1')
+    expect(where.sql).toContain('"type" = $2')
+    expect(where.sql).toContain('"status" = $3')
+    expect(where.sql).toContain('"receiver_id" = $4')
+    expect(where.sql).toContain('"deleted_at" is null')
+    expect(h.audits).toEqual([
+      {
+        actorId: ADMIN.id,
+        targetId: 'tx-1',
+        action: 'CONFIRM_HANDOVER',
+        metadata: { type: 'ADMIN_TRANSFER', amount: '250', currency: 'USD' },
+      },
+    ])
+  })
+
+  it('journals the real operator under impersonation, but matches the impersonated receiver', async () => {
+    const h = make()
+    await h.svc.confirmHandover('tx-1', { ...ADMIN, impersonatorId: 'owner-1' })
+    expect(h.updates[0]!.set).toMatchObject({ validatedBy: 'owner-1' })
+    expect(sqlOf(h.updates[0]!.where).params).toContain(ADMIN.id)
+    expect(h.audits[0]).toMatchObject({ actorId: 'owner-1' })
+  })
+
+  it('answers 409 and journals nothing when no pending handover matched', async () => {
+    const h = make({ updated: [] })
+    await expect(h.svc.confirmHandover('tx-1', ADMIN)).rejects.toMatchObject({
+      response: { code: 'FINANCE_HANDOVER_NOT_PENDING' },
+      status: 409,
+    })
+    expect(h.audits).toHaveLength(0)
+  })
+})

@@ -763,7 +763,7 @@ describe('TransactionEntryService.createAdminTransfer', () => {
     )
 
     expect(res).toEqual({ id: 'new-tx-id' })
-    expect(txDateMock).toHaveBeenCalledWith('2026-10-01')
+    expect(txDateMock).toHaveBeenCalledWith('2026-10-01', expect.any(Date))
     const expected = {
       id: 'new-tx-id',
       type: 'ADMIN_TRANSFER',
