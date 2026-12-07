@@ -61,6 +61,7 @@ import {
 } from '../database/schema'
 import { InvoicesService } from '../invoices/invoices.service'
 import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
+import { assertManagerIouScope, assertManagerSettleRequest } from './manager-cash-write.policy'
 import { settleObligationInTx } from './pending-settlement-tx.util'
 import { assertNotRetainedShareIou, isSeniorPaidIou } from './retained-share.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
@@ -216,11 +217,14 @@ export class PendingSettlementService {
     actor: SessionUser,
     funding?: SettleFunding,
   ): Promise<{ obligation: PendingObligationDto; created: TransactionDto[] }> {
-    if (actor.role !== 'ADMIN') {
+    // PR 7b: a MANAGER settles an IOU of his own snapshot, from his own pocket only.
+    if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
       throw apiError('FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
+    assertManagerSettleRequest(actor, funding)
 
     const obligation = await this.loadObligation(obligationId)
+    await assertManagerIouScope(this.db.db, actor, obligation.sourceTransactionId)
     if (obligation.debtorType !== 'COMPANY' && obligation.debtorType !== 'DROP') {
       // Keep legacy 'DROP'-debt closeable through this endpoint so admins
       // can clean up pre-refactor rows the same way.
@@ -333,7 +337,9 @@ export class PendingSettlementService {
       const payer = await this.db.db.query.users.findFirst({
         where: eq(users.id, payerAdminId),
       })
-      if (!payer || payer.role !== 'ADMIN') {
+      // PR 7b: a MANAGER payer is accepted only as himself (assertManagerSettleRequest above).
+      const isSelfPayingManager = actor.role === 'MANAGER' && payer?.id === actor.id
+      if (!payer || (payer.role !== 'ADMIN' && !isSelfPayingManager)) {
         throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
       }
       senderId = payer.id
@@ -654,6 +660,7 @@ export class PendingSettlementService {
         originalCurrency,
         exchangeRate,
         txDateToWrite,
+        managerScopeId: actor.role === 'MANAGER' ? actor.id : undefined,
       }),
     )
     const created: Transaction[] = [paidRow]
@@ -722,7 +729,7 @@ export class PendingSettlementService {
    * cascade). RBAC, money gate and double-settle protection are all inherited
    * verbatim from settleByCompany — this method adds NO new money path.
    *
-   * RBAC is checked HERE first (ADMIN only) so a non-privileged
+   * RBAC is checked HERE first (ADMIN, or a MANAGER in scope — PR 7b) so a non-privileged
    * caller gets 403 BEFORE we reveal whether any obligation exists (no
    * enumeration oracle). settleByCompany re-checks the same gate (defense in
    * depth).
@@ -732,9 +739,11 @@ export class PendingSettlementService {
     actor: SessionUser,
     funding?: SettleFunding,
   ): Promise<{ obligation: PendingObligationDto; created: TransactionDto[] }> {
-    if (actor.role !== 'ADMIN') {
+    if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
       throw apiError('FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
+    // PR 7b: scope before the lookup, so a MANAGER learns nothing about rows outside it.
+    await assertManagerIouScope(this.db.db, actor, sourceTransactionId)
 
     // A retained IOU's obligation is CANCELLED, so the lookup below would answer 404.
     await assertNotRetainedShareIou(this.db.db, sourceTransactionId)

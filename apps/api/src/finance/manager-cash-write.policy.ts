@@ -2,7 +2,7 @@ import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 
 import { apiError } from '../common/api-error'
-import { projects } from '../database/schema'
+import { projects, transactions } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { canWriteBatchCash } from './cash-manager-snapshot.util'
 import { resolveTransactionDate } from './transaction-date.util'
@@ -88,4 +88,39 @@ export function resolveCashWriteTxDate(
     flow: 'EXECUTED',
     now,
   }).txDate
+}
+
+/**
+ * A MANAGER settles only an IOU whose source row carries his own post-cutoff snapshot. Read before
+ * any obligation lookup, so an unknown id answers the same 403 as another manager's (no oracle).
+ */
+export async function assertManagerIouScope(
+  conn: { query: { transactions: Pick<DrizzleTx['query']['transactions'], 'findFirst'> } },
+  user: CashActor,
+  sourceTransactionId: string,
+): Promise<void> {
+  if (user.role !== 'MANAGER') return
+  const row = await conn.query.transactions.findFirst({
+    where: eq(transactions.id, sourceTransactionId),
+    columns: { managerId: true, periodMonth: true },
+  })
+  assertManagerCashScope(user, [row ?? { managerId: null, periodMonth: '' }])
+}
+
+/** A MANAGER settles from his own pocket only (ADMIN_PERSONAL, payer = himself), inside the date window. */
+export function assertManagerSettleRequest(
+  user: CashActor,
+  funding:
+    | {
+        fundingSource?: string | undefined
+        payerAdminId?: string | null | undefined
+        txDate?: string | null | undefined
+      }
+    | undefined,
+  now: Date = new Date(),
+): void {
+  if (user.role !== 'MANAGER') return
+  assertAdminOnlyCash(user, funding?.fundingSource !== 'ADMIN_PERSONAL')
+  assertManagerCashParty(user, funding?.payerAdminId ?? user.id)
+  if (funding?.txDate) resolveCashWriteTxDate(user, funding.txDate, now)
 }

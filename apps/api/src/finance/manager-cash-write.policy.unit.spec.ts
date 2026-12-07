@@ -1,12 +1,15 @@
 import { ForbiddenException, HttpException } from '@nestjs/common'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   assertAdminOnlyCash,
   assertCashWriterRole,
   assertManagerCashParty,
   assertManagerCashScope,
+  assertManagerIouScope,
   assertManagerOwnReplay,
+  assertManagerProjectLive,
+  assertManagerSettleRequest,
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
 
@@ -170,6 +173,132 @@ describe('resolveCashWriteTxDate', () => {
     expect(codeOf(() => resolveCashWriteTxDate(MANAGER, '2026-12-25', now))).toEqual({
       status: 400,
       code: 'FINANCE_TX_DATE_IN_FUTURE',
+    })
+  })
+})
+
+/** A query double: `findFirst` answers `row` for the one table the assert reads. */
+const connWith = (table: 'projects' | 'transactions', row: unknown) => {
+  const findFirst = vi.fn().mockResolvedValue(row)
+  return { conn: { query: { [table]: { findFirst } } } as never, findFirst }
+}
+
+async function asyncCodeOf(promise: Promise<unknown>) {
+  try {
+    await promise
+    return null
+  } catch (error) {
+    if (!(error instanceof HttpException)) throw error
+    return { status: error.getStatus(), code: (error.getResponse() as { code?: unknown }).code }
+  }
+}
+
+const OUT_OF_SCOPE = { status: 403, code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }
+
+describe('assertManagerProjectLive', () => {
+  it('passes a live project', async () => {
+    const { conn, findFirst } = connWith('projects', { archivedAt: null })
+    expect(await asyncCodeOf(assertManagerProjectLive(conn, 'p1'))).toBeNull()
+    expect(findFirst).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses an archived project, a missing one, and no project, without a read for none', async () => {
+    expect(
+      await asyncCodeOf(
+        assertManagerProjectLive(connWith('projects', { archivedAt: new Date() }).conn, 'p1'),
+      ),
+    ).toEqual(OUT_OF_SCOPE)
+    expect(
+      await asyncCodeOf(assertManagerProjectLive(connWith('projects', undefined).conn, 'p1')),
+    ).toEqual(OUT_OF_SCOPE)
+    const none = connWith('projects', { archivedAt: null })
+    expect(await asyncCodeOf(assertManagerProjectLive(none.conn, null))).toEqual(OUT_OF_SCOPE)
+    expect(none.findFirst).not.toHaveBeenCalled()
+  })
+})
+
+describe('assertManagerIouScope', () => {
+  const mine = { managerId: MANAGER.id, periodMonth: '2026-12' }
+
+  it('never reads for ADMIN', async () => {
+    const { conn, findFirst } = connWith('transactions', undefined)
+    expect(await asyncCodeOf(assertManagerIouScope(conn, ADMIN, 'tx-1'))).toBeNull()
+    expect(findFirst).not.toHaveBeenCalled()
+  })
+
+  it('passes a MANAGER on an IOU of his own post-cutoff snapshot', async () => {
+    expect(
+      await asyncCodeOf(
+        assertManagerIouScope(connWith('transactions', mine).conn, MANAGER, 'tx-1'),
+      ),
+    ).toBeNull()
+  })
+
+  it.each([
+    ['another manager', { ...mine, managerId: 'manager-2' }],
+    ['a legacy month', { ...mine, periodMonth: '2026-11' }],
+    ['no snapshot', { managerId: null, periodMonth: '2026-12' }],
+    ['an unknown row', undefined],
+  ])('refuses a MANAGER on %s (403)', async (_label, row) => {
+    expect(
+      await asyncCodeOf(assertManagerIouScope(connWith('transactions', row).conn, MANAGER, 'tx-1')),
+    ).toEqual(OUT_OF_SCOPE)
+  })
+})
+
+describe('assertManagerSettleRequest', () => {
+  const now = new Date('2026-12-20T10:00:00.000Z')
+  const own = { fundingSource: 'ADMIN_PERSONAL' as const }
+
+  it('never constrains ADMIN: company funding, another payer, an old date', () => {
+    expect(
+      codeOf(() =>
+        assertManagerSettleRequest(
+          ADMIN,
+          { fundingSource: 'COMPANY_ACCOUNT', payerAdminId: 'a2', txDate: '2025-01-01' },
+          now,
+        ),
+      ),
+    ).toBeNull()
+    expect(codeOf(() => assertManagerSettleRequest(ADMIN, undefined, now))).toBeNull()
+  })
+
+  it('passes a MANAGER paying from his own pocket, by default or by naming himself, inside the window', () => {
+    expect(codeOf(() => assertManagerSettleRequest(MANAGER, own, now))).toBeNull()
+    expect(
+      codeOf(() =>
+        assertManagerSettleRequest(
+          MANAGER,
+          { ...own, payerAdminId: MANAGER.id, txDate: '2026-12-10' },
+          now,
+        ),
+      ),
+    ).toBeNull()
+  })
+
+  it('refuses a MANAGER with no funding or company funding (ADMIN only)', () => {
+    const adminOnly = { status: 403, code: 'FINANCE_MANAGER_CASH_ADMIN_ONLY' }
+    expect(codeOf(() => assertManagerSettleRequest(MANAGER, undefined, now))).toEqual(adminOnly)
+    expect(
+      codeOf(() => assertManagerSettleRequest(MANAGER, { fundingSource: 'COMPANY_ACCOUNT' }, now)),
+    ).toEqual(adminOnly)
+  })
+
+  it('refuses a MANAGER naming another payer', () => {
+    expect(
+      codeOf(() => assertManagerSettleRequest(MANAGER, { ...own, payerAdminId: 'admin-1' }, now)),
+    ).toEqual({
+      status: 403,
+      code: 'FINANCE_MANAGER_CASH_PARTY_NOT_SELF',
+    })
+  })
+
+  it('refuses a MANAGER date older than the window', () => {
+    expect(
+      codeOf(() => assertManagerSettleRequest(MANAGER, { ...own, txDate: '2026-10-01' }, now)),
+    ).toEqual({
+      status: 400,
+      code: 'FINANCE_TX_DATE_TOO_OLD',
     })
   })
 })

@@ -55,6 +55,8 @@ export interface SettleObligationPlan {
   originalCurrency: SettleCurrency | undefined
   exchangeRate: string | null | undefined
   txDateToWrite: Date | undefined
+  /** PR 7b: a MANAGER settle re-asserts his snapshot in the flip, so a concurrent re-snapshot aborts it. */
+  managerScopeId?: string | undefined
 }
 
 /** Runs inside the caller's single `db.transaction`; returns the flipped source row. */
@@ -80,6 +82,7 @@ export async function settleObligationInTx(
     originalCurrency,
     exchangeRate,
     txDateToWrite,
+    managerScopeId,
   } = plan
   // SECURITY (TOCTOU, MED — PR #262): the PENDING→PAID transition is the
   // money gate and MUST be atomic + idempotent, else two concurrent / repeated
@@ -336,6 +339,7 @@ export async function settleObligationInTx(
         // on a first-ever settle, and `NULL = NULL` is NULL, which would
         // match nothing and break every first settle in the system.
         sql`${transactions.settledAmount} IS NOT DISTINCT FROM ${sourceSettledAmount}::numeric`,
+        ...(managerScopeId ? [eq(transactions.managerId, managerScopeId)] : []),
       ),
     )
     .returning()

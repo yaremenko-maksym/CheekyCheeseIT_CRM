@@ -49,6 +49,8 @@ const EXCEPT = {
   'TransactionsController.paySalary': 'PR 7b grant — manager-cash-salary.rbac.integration.spec.ts',
   'TransactionsController.confirmPayout':
     'PR 7b grant — manager-cash-payout.rbac.integration.spec.ts',
+  'PendingSettlementController.settleCompanyBySourceTransaction':
+    'PR 7b grant — manager-cash-settle.rbac.integration.spec.ts',
 }
 
 const NS = 'b2a10002-0002'
@@ -90,7 +92,8 @@ describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
       except: EXCEPT,
     })
     expect(unknownKeys).toEqual([])
-    expect(swept.length).toBeGreaterThan(40)
+    // A non-vacuity floor, not a count: PR 7b moved seven finance handlers to MANAGER grants.
+    expect(swept.length).toBeGreaterThan(35)
     expect(failures).toEqual([])
   })
 

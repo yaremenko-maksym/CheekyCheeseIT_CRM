@@ -95,7 +95,8 @@ export class PendingSettlementController {
   // @UseGuards(RolesGuard) is redundant and was removed (the class guard already
   // enforces this @Roles). Audit 2026-06-27.
   @Post('by-source-transaction/:sourceTransactionId/settle-company')
-  @Roles('ADMIN')
+  // PR 7b: a MANAGER settles an IOU of his own snapshot from his own pocket (service-scoped).
+  @Roles('ADMIN', 'MANAGER')
   settleCompanyBySourceTransaction(
     @Param('sourceTransactionId') sourceTransactionId: string,
     @Body() body: unknown,
