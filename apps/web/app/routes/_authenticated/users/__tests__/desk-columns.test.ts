@@ -14,7 +14,7 @@ const set = (c: ReturnType<typeof deskColumns>) =>
 describe('deskColumns: fine pointer, the Email track never under 240 px', () => {
   it('shows every column before the table is measured', () => {
     expect(set(fine(null))).toBe('email added tech telegram')
-    expect(fine(null)).toMatchObject({ touch: false, searchWidth: 300, shortPlaceholder: false })
+    expect(fine(null)).toMatchObject({ touch: false, searchWidth: 300 })
   })
 
   it('1024 viewport (726 px): Email alone', () => {
@@ -33,6 +33,14 @@ describe('deskColumns: fine pointer, the Email track never under 240 px', () => 
     [428 + 136 + 170 + 128 + 240, 'email added tech telegram'],
   ])('at %i px: %s', (width, expected) => {
     expect(set(fine(width))).toBe(expected)
+  })
+
+  // SOL-U3R2-M-1: the table reserves its scrollbar gutter, so the width is the same for a short and
+  // a long list. With a 15 px classic scrollbar a 1280 viewport measures 967 px, always.
+  it('a 1280 viewport with a classic scrollbar (967 px) stays one column short of an overlay one', () => {
+    expect(set(fine(967))).toBe('email added')
+    expect(set(fine(973))).toBe('email added')
+    expect(set(fine(974))).toBe('email added tech')
   })
 
   it('1280 viewport (982 px): «Додано» and «Технології»; 1440 (1142 px): Telegram too', () => {
@@ -85,21 +93,28 @@ describe('deskColumns: coarse pointer', () => {
 describe('deskColumns: search field', () => {
   // The content column is the table plus the card's two 1 px borders.
   it.each([
-    [677, 180, true],
-    [678, 240, true],
-    [897, 240, true],
-    [898, 300, false],
-  ] as const)('a %i px table: a %i px field, short placeholder %s', (width, field, short) => {
-    expect(fine(width)).toMatchObject({ searchWidth: field, shortPlaceholder: short })
-  })
-
-  it('a coarse pointer always gets the short placeholder', () => {
-    expect(coarse(1142)).toMatchObject({ searchWidth: 300, shortPlaceholder: true })
-    expect(coarse(null).shortPlaceholder).toBe(true)
+    [677, 180],
+    [678, 240],
+    [897, 240],
+    [898, 300],
+  ] as const)('a %i px table: a %i px field', (width, field) => {
+    expect(fine(width).searchWidth).toBe(field)
+    expect(coarse(width).searchWidth).toBe(field)
   })
 })
 
 describe('chipsWithinBudget', () => {
+  // SOL-U3R2-M-3: nothing is folded, so no room is held back for «+N».
+  it('shows every chip when they all fit together', () => {
+    // 100 + 6 + 30 = 136; with a 50 px «+N» beside the first it would fold both.
+    expect(chipsWithinBudget([100, 30], 2, 146)).toBe(2)
+    expect(chipsWithinBudget([100, 40], 2, 146)).toBe(2)
+    expect(chipsWithinBudget([100, 41], 2, 146)).toBe(0)
+  })
+  it('holds room for «+N» as soon as a label beyond the candidates exists', () => {
+    expect(chipsWithinBudget([100, 30], 3, 146)).toBe(0)
+    expect(chipsWithinBudget([60, 30], 3, 146)).toBe(2)
+  })
   it('shows nothing for an empty list', () => {
     expect(chipsWithinBudget([], 0, 146)).toBe(0)
   })

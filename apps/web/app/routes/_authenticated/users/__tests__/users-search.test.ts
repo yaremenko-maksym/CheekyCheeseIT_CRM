@@ -219,6 +219,21 @@ describe('deriveUsersList', () => {
 })
 
 describe('usersRelativeDate (frames `list-1440`, `touch-1024`)', () => {
+  // SOL-U3R2-L-1: a timestamp ahead of now keeps its direction, in the wording family of the
+  // shared `formatRelativeTime` («через …»); the unit comes from the absolute distance.
+  it.each([
+    [2, 'через 2 дні'],
+    [7, 'через 1 тиждень'],
+    [21, 'через 3 тижні'],
+    [30, 'через 1 місяць'],
+    [365, 'через 1 рік'],
+  ])('%i days ahead: %s', (days, expected) => {
+    expect(usersRelativeDate(new Date(NOW + days * DAY + 1000), 'uk', 'щойно', NOW)).toBe(expected)
+  })
+  it('says «щойно» within a day either way', () => {
+    expect(usersRelativeDate(new Date(NOW + DAY - 1000), 'uk', 'щойно', NOW)).toBe('щойно')
+    expect(usersRelativeDate(new Date(NOW - DAY + 1000), 'uk', 'щойно', NOW)).toBe('щойно')
+  })
   const NOW = Date.parse('2026-12-07T12:00:00.000Z')
   const DAY = 86_400_000
   const ago = (days: number, locale = 'uk') =>

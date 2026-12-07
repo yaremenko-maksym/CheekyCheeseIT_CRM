@@ -423,7 +423,8 @@ export function UsersTouchList({
       <ul
         data-testid="users-list"
         aria-busy={pending || undefined}
-        className={cn(LIST_CARD, 'transition-opacity aria-busy:opacity-60')}
+        // Busy rows keep their opacity: a background refetch must not dim rows that stay operable.
+        className={LIST_CARD}
       >
         {filtered.map((user) => (
           <UsersTouchRow

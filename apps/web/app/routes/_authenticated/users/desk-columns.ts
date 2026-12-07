@@ -30,8 +30,6 @@ export interface DeskColumns {
   touch: boolean
   /** The toolbar search width: it narrows with the content column (180 / 240 / 300). */
   searchWidth: 180 | 240 | 300
-  /** The short «Ім’я, email» placeholder: a field under 300 px or a coarse pointer (R3-22). */
-  shortPlaceholder: boolean
 }
 
 /**
@@ -44,11 +42,7 @@ export function deskColumns(
   // The toolbar is as wide as the card: the table plus the card's two 1 px borders.
   const content = width === null ? Infinity : width + 2
   const searchWidth = content < 680 ? 180 : content < 900 ? 240 : 300
-  const base = {
-    touch: coarse,
-    searchWidth,
-    shortPlaceholder: coarse || searchWidth < 300,
-  } as const
+  const base = { touch: coarse, searchWidth } as const
   if (width === null) return { ...base, stacked: false, added: true, tech: true, telegram: true }
   if (coarse && width < TOUCH_STACK_BELOW)
     return { ...base, stacked: true, added: true, tech: false, telegram: false }
@@ -70,10 +64,15 @@ export function deskColumns(
   return { ...base, stacked: !fits(0), added: false, tech: false, telegram: false }
 }
 
+/** The gap between two chips and the room «+N» needs, px. */
+const CHIP_GAP = 6
+const MORE_WIDTH = 50
+
 /**
- * How many leading chips show whole on one line (spec §2.4, R4-05), from their measured widths: a
- * 6 px gap sits between chips and 50 px stay free for «+N» while more labels follow. A chip that
- * does not fit is folded into «+N», never drawn cut.
+ * How many leading chips show whole on one line (spec §2.4, R4-05), from their measured widths.
+ * When every label is a candidate and they all fit, they all show and nothing is held back.
+ * Otherwise something is folded into «+N», so its 50 px stay free beside the chips that show. A
+ * chip that does not fit is folded, never drawn cut.
  *
  * @param widths the rendered width of each candidate chip, in label order
  * @param total how many labels there are (candidates and the rest)
@@ -83,13 +82,14 @@ export function chipsWithinBudget(
   total: number,
   budget: number,
 ): number {
+  const all = widths.reduce((sum, width) => sum + width, 0) + CHIP_GAP * (widths.length - 1)
+  if (total === widths.length && all <= budget) return total
   let used = 0
   let shown = 0
   for (const width of widths) {
-    const more = total > shown + 1 ? 50 : 0
-    const gap = shown > 0 ? 6 : 0
-    if (used + gap + width + more > budget) break
-    used += gap + width
+    const next = used + (shown > 0 ? CHIP_GAP : 0) + width
+    if (next + MORE_WIDTH > budget) break
+    used = next
     shown += 1
   }
   return shown

@@ -29,6 +29,8 @@ import {
   type UsersSearchPatch,
 } from './users-search'
 
+const SEARCH_FIELD = '[data-testid="users-desk-search"]'
+
 export const Route = createFileRoute('/_authenticated/users/')({
   // Spec §2.1 (M9): status, role, sort and search live in the URL; `?archived=true` maps to
   // `status=archived` and is rewritten below.
@@ -114,6 +116,10 @@ function UsersPageContent({
   // The test id of the row control that opened the edit or archive container (desktop). Kept here,
   // not in the container, so the focus return survives whatever replaces the dialogs.
   const rowOpener = useRef<string | null>(null)
+  // The row control the focus was returned to, until that row leaves the list or the focus moves.
+  // The opener the focus still has to go back to, set when a row container is told to close.
+  const focusOwed = useRef<string | null>(null)
+  const returnedTo = useRef<string | null>(null)
 
   const archivedQuery = usersFetchParam(search)
 
@@ -174,24 +180,40 @@ function UsersPageContent({
       setArchiveUser(archiveTarget(user, meId))
     },
   }
-  /** Closes a row container and returns the focus to the control that opened it. */
+  /** Closes a row container; the focus goes back to the control that opened it once it is closed. */
   const closeRowContainer = () => {
     setEditUser(null)
     setArchiveUser(null)
-    const opener = rowOpener.current
+    focusOwed.current = rowOpener.current
     rowOpener.current = null
-    // Stryker disable next-line ConditionalExpression: only the touch list passes no opener, and there neither lookup below finds an element, so going on changes nothing
-    if (!opener) return
-    // After the container's own focus handling. The row may be gone (archived, filtered out):
-    // then the toolbar search takes the focus, never the page body.
-    requestAnimationFrame(() => {
-      const target =
-        document.querySelector<HTMLElement>(`[data-testid="${opener}"]`) ??
-        document.querySelector<HTMLElement>('[data-testid="users-desk-search"]')
-      // Stryker disable next-line OptionalChaining: with an opener the desktop toolbar is mounted, so its search field is always found; `?.` is for a layout switch in between
-      target?.focus()
-    })
   }
+  const containerOpen = Boolean(editUser ?? archiveUser)
+  // After the commit that closes the container, when its focus trap is released (a frame callback
+  // can run before that commit, and the trap then pulls the focus back). The row may be gone
+  // (archived, filtered out): then the toolbar search takes the focus, never the page body.
+  useEffect(() => {
+    const opener = focusOwed.current
+    // Nothing is owed while a container is open or after a close with no opener (the touch list).
+    if (!opener) return
+    focusOwed.current = null
+    const row = document.querySelector<HTMLElement>(`[data-testid="${opener}"]`)
+    const target = row ?? document.querySelector<HTMLElement>(SEARCH_FIELD)
+    // Stryker disable next-line OptionalChaining: with an opener the desktop toolbar is mounted, so its search field is always found; `?.` is for a layout switch in between
+    target?.focus()
+    // Remembered while the row control holds the focus: the refetch may still take the row away.
+    returnedTo.current = row ? opener : null
+  }, [containerOpen])
+  // The row that got the focus back leaves the list (archived, then refetched): the focus would
+  // fall to the page body, so the toolbar search takes it. A focus the viewer moved is left alone.
+  useEffect(() => {
+    const opener = returnedTo.current
+    if (!opener || document.querySelector(`[data-testid="${opener}"]`)) return
+    returnedTo.current = null
+    // A removed element leaves the focus on the body (or, detached, nowhere).
+    const active = document.activeElement
+    if (!active?.isConnected || active === document.body)
+      document.querySelector<HTMLElement>(SEARCH_FIELD)?.focus()
+  }, [filtered])
   // Phone and tablet list on the v2 shell (Task 2.1 slice 2).
   const touchList = (device: 'mobile' | 'tablet') => (
     <div className="min-h-0 flex-1 overflow-y-auto">

@@ -400,37 +400,20 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
 // Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the per-user key
 const unarchiveUserKey = (userId: string) => ['user-unarchive', userId]
 
-/**
- * The one restore entry of a user for every control that offers it (desktop row, touch row, row
- * sheet): the pending state is read from the mutation cache by user, so it is shared by every
- * mounted control and survives a row that unmounts and mounts again, and a second request is never
- * sent while one is pending. Pending lasts until the Users list has refetched.
- */
-export function useGuardedUnarchive(userId: string, opts?: { isSenior?: boolean }) {
-  const qc = useQueryClient()
-  const { mutate } = useUnarchiveUser(userId, opts)
-  const mutationKey = unarchiveUserKey(userId)
-  const isPending = useIsMutating({ mutationKey }) > 0
-  return {
-    isPending,
-    mutate: () => {
-      if (qc.isMutating({ mutationKey }) === 0) mutate()
-    },
-  }
-}
-
-export function useUnarchiveUser(userId: string, opts?: { isSenior?: boolean }) {
+/** The restore write and its side effects, shared by the profile menu and the Users list. */
+function useUnarchiveOptions(userId: string, opts?: { isSenior?: boolean }) {
   const qc = useQueryClient()
   // Local binding named `t`/`msg` would shadow the `@lingui/react/macro` `t`
   // and `@lingui/core/macro` `msg` imports used elsewhere in this file —
   // `toastMessage` instead.
   const { t } = useLingui()
-  return useMutation({
-    mutationKey: unarchiveUserKey(userId),
+  return {
     mutationFn: () => api.post(`/users/${userId}/unarchive`).then((r) => r.data),
+    /** @returns the Users list refetch, for a caller that waits for it */
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       qc.invalidateQueries({ queryKey: ['users'] })
+      const listRefetch = qc.invalidateQueries({ queryKey: ['users-admin'] })
       if (opts?.isSenior) {
         qc.invalidateQueries({ queryKey: ['teams'] })
       }
@@ -438,10 +421,63 @@ export function useUnarchiveUser(userId: string, opts?: { isSenior?: boolean }) 
         ? t`Сеньйора та команду відновлено`
         : t`Користувача відновлено`
       toast.success(toastMessage)
-      // Returned, so the write stays pending until the mounted Users list has the new status.
-      return qc.invalidateQueries({ queryKey: ['users-admin'] })
+      return listRefetch
     },
     onError: (e: Error) =>
       toast.error(getApiErrorMessage(e, t`Не вдалося відновити користувача. Спробуйте ще раз`)),
+  }
+}
+
+/** The profile menu's restore: pending for the write alone, as before the Users list was rebuilt. */
+export function useUnarchiveUser(userId: string, opts?: { isSenior?: boolean }) {
+  const { onSuccess, ...options } = useUnarchiveOptions(userId, opts)
+  return useMutation({
+    ...options,
+    onSuccess: () => {
+      void onSuccess()
+    },
   })
+}
+
+/**
+ * The one restore entry of a user for every control of the Users list that offers it (desktop row,
+ * touch row, row sheet): the pending state is read from the mutation cache by user, so it is shared
+ * by every mounted control and survives a row that unmounts and mounts again, and a second request
+ * is never sent while one is pending. Pending lasts until the Users list has refetched.
+ *
+ * The cached lists take the new status from the successful write first: if the refetch then fails,
+ * the row is already gone from the archive (or active under «Усі») and offers no second restore.
+ */
+export function useGuardedUnarchive(userId: string, opts?: { isSenior?: boolean }) {
+  const qc = useQueryClient()
+  const { onSuccess, ...options } = useUnarchiveOptions(userId, opts)
+  const mutationKey = unarchiveUserKey(userId)
+  const { mutate } = useMutation({
+    ...options,
+    mutationKey,
+    onSuccess: () => {
+      for (const query of qc.getQueryCache().findAll({ queryKey: ['users-admin'] })) {
+        const rows = query.state.data
+        if (!Array.isArray(rows)) continue
+        const archiveOnly = (query.queryKey[1] as { archived?: string } | undefined)?.archived === 'true'
+        qc.setQueryData(
+          query.queryKey,
+          archiveOnly
+            ? rows.filter((row: { id: string }) => row.id !== userId)
+            : rows.map((row: { id: string }) =>
+                row.id === userId ? { ...row, archivedAt: null } : row,
+              ),
+        )
+      }
+      // Returned, so the write stays pending until the mounted Users list has the server's answer.
+      return onSuccess()
+    },
+  })
+  const isPending = useIsMutating({ mutationKey }) > 0
+  return {
+    isPending,
+    mutate: () => {
+      if (qc.isMutating({ mutationKey }) === 0) mutate()
+    },
+  }
 }

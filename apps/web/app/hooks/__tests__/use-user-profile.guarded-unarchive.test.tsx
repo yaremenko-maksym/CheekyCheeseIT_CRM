@@ -13,7 +13,7 @@ vi.mock('@/lib/axios', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { api } from '@/lib/axios'
-import { useGuardedUnarchive } from '../use-user-profile'
+import { useGuardedUnarchive, useUnarchiveUser } from '../use-user-profile'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -35,9 +35,21 @@ function Control({ id, userId }: { id: string; userId: string }) {
 }
 
 /** The mounted Users list: an active `users-admin` query the restore has to wait for. */
-function List({ fetchList }: { fetchList: () => Promise<string[]> }) {
-  const { data } = useQuery({ queryKey: ['users-admin', { archived: 'true' }], queryFn: fetchList })
-  return <p data-testid="list">{(data ?? []).join(',')}</p>
+type Row = { id: string; archivedAt: string | null }
+const archivedRow = (id: string): Row => ({ id, archivedAt: '2026-03-05T10:00:00.000Z' })
+function List({
+  fetchList,
+  archived = 'true',
+}: {
+  fetchList: () => Promise<Row[]>
+  archived?: 'true' | 'all'
+}) {
+  const { data } = useQuery({ queryKey: ['users-admin', { archived }], queryFn: fetchList })
+  return (
+    <p data-testid={`list-${archived}`}>
+      {(data ?? []).map((row) => `${row.id}:${row.archivedAt ? 'archived' : 'active'}`).join(',')}
+    </p>
+  )
 }
 
 /** A mounted query that has nothing to do with the Users list. */
@@ -66,6 +78,41 @@ const busy = (id: string) => screen.getByTestId(id).getAttribute('aria-busy')
 beforeEach(async () => {
   await loadCatalog('uk')
   vi.clearAllMocks()
+})
+
+function ProfileControl({ userId }: { userId: string }) {
+  const restore = useUnarchiveUser(userId)
+  return (
+    <button data-testid="profile" aria-busy={restore.isPending} onClick={() => restore.mutate()}>
+      restore
+    </button>
+  )
+}
+
+// The profile menu's hook keeps the behaviour it has on main: pending for the write alone.
+describe('useUnarchiveUser (profile menu)', () => {
+  it('is no longer pending once the write is done, while a mounted Users list still refetches', async () => {
+    const write = deferred<{ data: unknown }>()
+    post.mockReturnValue(write.promise)
+    const fetchList = vi
+      .fn<() => Promise<Row[]>>()
+      .mockResolvedValueOnce([archivedRow('u-1')])
+      .mockReturnValue(new Promise<Row[]>(() => {}))
+    setup(
+      <>
+        <List fetchList={fetchList} />
+        <ProfileControl userId="u-1" />
+      </>,
+    )
+    await waitFor(() => expect(screen.getByTestId('list-true')).toHaveTextContent('u-1'))
+    fireEvent.click(screen.getByTestId('profile'))
+    await waitFor(() => expect(busy('profile')).toBe('true'))
+    await act(async () => write.resolve({ data: {} }))
+    await waitFor(() => expect(fetchList).toHaveBeenCalledTimes(2))
+    expect(busy('profile')).toBe('false')
+    // The cached list is the server's to change: this hook does not rewrite it.
+    expect(screen.getByTestId('list-true')).toHaveTextContent(/^u-1:archived$/)
+  })
 })
 
 describe('useGuardedUnarchive', () => {
@@ -130,11 +177,11 @@ describe('useGuardedUnarchive', () => {
 
   it('stays pending after the write succeeds until the Users list has refetched', async () => {
     const write = deferred<{ data: unknown }>()
-    const refetch = deferred<string[]>()
+    const refetch = deferred<Row[]>()
     post.mockReturnValue(write.promise)
     const fetchList = vi
-      .fn<() => Promise<string[]>>()
-      .mockResolvedValueOnce(['u-1'])
+      .fn<() => Promise<Row[]>>()
+      .mockResolvedValueOnce([archivedRow('u-1'), archivedRow('u-2')])
       .mockReturnValueOnce(refetch.promise)
     const fetchOther = vi.fn<() => Promise<string>>().mockResolvedValue('other')
     setup(
@@ -144,15 +191,14 @@ describe('useGuardedUnarchive', () => {
         <Control id="row" userId="u-1" />
       </>,
     )
-    await waitFor(() => expect(screen.getByTestId('list')).toHaveTextContent('u-1'))
+    await waitFor(() => expect(screen.getByTestId('list-true')).toHaveTextContent('u-1'))
     await waitFor(() => expect(screen.getByTestId('other-query')).toHaveTextContent('other'))
 
     fireEvent.click(screen.getByTestId('row'))
     await waitFor(() => expect(busy('row')).toBe('true'))
     await act(async () => write.resolve({ data: {} }))
-    // The write is done, the list still shows the user as archived: the control is still held.
+    // The write is done and the list is being refetched: the control is still held.
     await waitFor(() => expect(fetchList).toHaveBeenCalledTimes(2))
-    expect(screen.getByTestId('list')).toHaveTextContent('u-1')
     expect(busy('row')).toBe('true')
     fireEvent.click(screen.getByTestId('row'))
     await settle()
@@ -160,9 +206,49 @@ describe('useGuardedUnarchive', () => {
     // Only the Users list is refetched for the wait, not every query on the page.
     expect(fetchOther).toHaveBeenCalledTimes(1)
 
-    await act(async () => refetch.resolve([]))
+    await act(async () => refetch.resolve([archivedRow('u-2')]))
     await waitFor(() => expect(busy('row')).toBe('false'))
-    expect(screen.getByTestId('list')).toHaveTextContent('')
+    expect(screen.getByTestId('list-true')).toHaveTextContent(/^u-2:archived$/)
+  })
+
+  // SOL-U3-M-1: the server said the user is active, so the cached lists say it too, whatever
+  // happens to the refetch.
+  it('takes the restored status into the cached lists when the refetch fails', async () => {
+    post.mockResolvedValue({ data: {} })
+    const fetchArchive = vi
+      .fn<() => Promise<Row[]>>()
+      .mockResolvedValueOnce([archivedRow('u-1'), archivedRow('u-2')])
+      .mockRejectedValue(new Error('offline'))
+    const fetchAll = vi
+      .fn<() => Promise<Row[]>>()
+      .mockResolvedValueOnce([archivedRow('u-1'), { id: 'u-3', archivedAt: null }])
+      .mockRejectedValue(new Error('offline'))
+    setup(
+      <>
+        <List fetchList={fetchArchive} />
+        <List fetchList={fetchAll} archived="all" />
+        <Control id="row" userId="u-1" />
+      </>,
+    )
+    await waitFor(() => expect(screen.getByTestId('list-true')).toHaveTextContent('u-1'))
+    await waitFor(() => expect(screen.getByTestId('list-all')).toHaveTextContent('u-1'))
+
+    fireEvent.click(screen.getByTestId('row'))
+    await waitFor(() => expect(fetchArchive).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(busy('row')).toBe('false'))
+    // Gone from the archive, active under «Усі»; the other rows untouched.
+    expect(screen.getByTestId('list-true')).toHaveTextContent(/^u-2:archived$/)
+    expect(screen.getByTestId('list-all')).toHaveTextContent(/^u-1:active,u-3:active$/)
+  })
+
+  it('leaves a cache entry that holds no list alone', async () => {
+    post.mockResolvedValue({ data: {} })
+    const { qc } = setup(<Control id="row" userId="u-1" />)
+    qc.setQueryData(['users-admin', { archived: 'true' }], { notAList: true })
+    fireEvent.click(screen.getByTestId('row'))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(busy('row')).toBe('false'))
+    expect(qc.getQueryData(['users-admin', { archived: 'true' }])).toEqual({ notAList: true })
   })
 
   it('releases the control when the write fails, so the restore can be tried again', async () => {

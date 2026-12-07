@@ -91,7 +91,7 @@ const TH = 'h-9 px-3 text-left text-xs font-medium text-muted-foreground'
 // The row densities of the frames (the 1 px divider included): 49 px, 63 px with the email under
 // the name, 53 px under a coarse pointer; a coarse stacked row is as tall as its two 44 px links.
 const TD =
-  // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review measures the row pitch
+  // Stryker disable next-line StringLiteral: these classes set the row height of every density; jsdom computes no layout, so the E2E case «skeleton rows have the pitch of loaded rows» (users-refactor.spec.ts) measures them in the browser
   'h-[49px] px-3 py-2 align-middle group-data-[density=stacked]/table:h-[63px] group-data-[density=touch]/table:h-[53px] group-data-[density=touch-stacked]/table:h-[61px]'
 const CONTROL_LAYOUT =
   // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
@@ -107,6 +107,7 @@ const ICON_BUTTON = cn(
 )
 const STATE_BUTTON = 'h-8 pointer-coarse:h-11'
 const LINK = cn('rounded-sm hover:text-foreground hover:underline', FOCUS_RING)
+const SKELETON_LINE = 'flex items-center'
 /** A link of the stacked name cell: its own 44 px target under a coarse pointer. */
 const STACKED_TARGET =
   'group-data-[density=touch-stacked]/table:flex group-data-[density=touch-stacked]/table:min-h-11 group-data-[density=touch-stacked]/table:items-center'
@@ -150,8 +151,12 @@ function TechChips({ labels }: { labels: readonly string[] }) {
           aria-hidden={at < fit ? undefined : true}
           variant="outline"
           size="compact"
-          // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-          className={cn('shrink-0 whitespace-nowrap', at < fit ? undefined : 'invisible absolute')}
+          className={cn(
+            // Stryker disable next-line StringLiteral: these classes keep a chip at its natural width, which the fold is measured from; jsdom computes no layout, so the E2E case «technology chips are never cut» (users-refactor.spec.ts) checks them in the browser
+            'shrink-0 whitespace-nowrap',
+            'group-data-[archived=true]:text-muted-foreground',
+            at < fit ? undefined : 'invisible absolute',
+          )}
         >
           {tech}
         </Badge>
@@ -159,7 +164,7 @@ function TechChips({ labels }: { labels: readonly string[] }) {
       {folded.length > 0 ? (
         <MoreChips
           folded={folded}
-          // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+          // Stryker disable next-line StringLiteral: these classes give «+N» its 44 px target without growing the row; jsdom computes no layout, so the E2E case «technology chips are never cut» (users-refactor.spec.ts) measures the target in the browser
           className="-my-3 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md"
         />
       ) : null}
@@ -282,7 +287,7 @@ function DeskRow({
               data-testid="user-email-stacked"
               href={mailto}
               className={cn(
-                // Stryker disable next-line StringLiteral: visual-only classes (colour and wrapping); jsdom draws nothing, the long-content and selected-row captures check them
+                // Stryker disable next-line StringLiteral: the stacked email's place, line height (part of the stacked row height), colour and wrapping; jsdom computes no layout, so the E2E case «skeleton rows have the pitch of loaded rows» measures the height and the long-content captures show the wrapping
                 'col-span-2 col-start-2 text-[13px] leading-[18px] text-muted-foreground [overflow-wrap:anywhere]',
                 STACKED_TARGET,
                 LINK,
@@ -472,6 +477,7 @@ export function UsersDeskTable({
   const searchBox = useRef<HTMLInputElement>(null)
   const roleChip = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
+  const searchField = useRef<HTMLDivElement>(null)
   useSearchShortcut(searchBox)
   const status: UsersStatus = search.status ?? 'active'
   // `searchMatchReason` and the highlight trim the query themselves.
@@ -484,12 +490,16 @@ export function UsersDeskTable({
   const sortedBy = (descending ? sortValue.slice(1) : sortValue) as UsersSortKey
   const countLine = useUsersCount(users, filtered, search)
   const stateKind = usersStateKind({ users, filtered, search, online, failed })
-  // «Архівовано» shows whenever the results hold an archived row (spec §2.4, R6-15). Until the
-  // status has loaded the rows are unknown (`filtered` may still be the previous status's), so the
-  // column follows the status alone: the skeleton and the error keep the geometry the rows get.
-  const archivedCol =
-    status === 'archived' || (users ? filtered.some((u) => u.archivedAt) : status === 'all')
-  const cols = deskColumns(useElementWidth(card), { coarse: useCoarsePointer(), archivedCol })
+  // «Архівовано» is a column of the status, never of the rows that came back: «Архів» and «Усі»
+  // have it (also when every returned user is active), so loading, loaded, empty and failed states
+  // of one status share one geometry.
+  const archivedCol = status !== 'active'
+  const coarse = useCoarsePointer()
+  const cols = deskColumns(useElementWidth(card), { coarse, archivedCol })
+  // The placeholder follows the width the field is drawn at (it gives way to the other controls),
+  // not its nominal one: the short one under 300 px or a coarse pointer (spec §2.4, R3-22).
+  const fieldWidth = useElementWidth(searchField) ?? cols.searchWidth
+  const shortPlaceholder = coarse || fieldWidth < 300
   const density = cols.stacked
     ? cols.touch
       ? 'touch-stacked'
@@ -564,8 +574,10 @@ export function UsersDeskTable({
         <Trans>Користувачі</Trans>
       </h1>
       <div className="flex items-center gap-2">
-        {/* The basis is the spec width; the field gives way before the count is ever cut. */}
+        {/* The basis is the spec width; the field gives way before the count is ever cut. The
+            count keeps its room while it is empty, so no control moves when the data arrives. */}
         <div
+          ref={searchField}
           data-testid="users-desk-search-field"
           className="relative min-w-0 shrink"
           style={{ width: cols.searchWidth }}
@@ -582,8 +594,7 @@ export function UsersDeskTable({
             maxLength={SEARCH_MAX_LENGTH}
             value={search.q ?? ''}
             onChange={(e) => onSearchChange({ q: e.target.value || undefined }, { replace: true })}
-            // The short one under 300 px or a coarse pointer, so it is never cut (spec §2.4, R3-22).
-            placeholder={cols.shortPlaceholder ? t`Ім’я, email` : t`Ім’я, email, Telegram`}
+            placeholder={shortPlaceholder ? t`Ім’я, email` : t`Ім’я, email, Telegram`}
             aria-label={t`Пошук користувачів`}
             className="h-8 w-full rounded-lg border border-input-border bg-surface pl-8 pr-8 text-[13px] placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none pointer-coarse:h-11 pointer-coarse:pr-11 pointer-coarse:text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
@@ -702,7 +713,7 @@ export function UsersDeskTable({
         <p
           data-testid="users-count"
           role="status"
-          className="ml-auto shrink-0 whitespace-nowrap text-[13px] text-muted-foreground tabular-nums"
+          className="ml-auto min-w-[120px] shrink-0 whitespace-nowrap text-right text-[13px] text-muted-foreground tabular-nums"
         >
           {countLine}
         </p>
@@ -718,7 +729,9 @@ export function UsersDeskTable({
       )}
       <div
         ref={card}
-        className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-card"
+        // The scrollbar keeps its gutter, so the measured width (and the column set) is the same for
+        // a short and a long list.
+        className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-card [scrollbar-gutter:stable]"
       >
         <table
           data-testid="users-desk-table"
@@ -770,10 +783,9 @@ export function UsersDeskTable({
             </tr>
           </thead>
           {users && !stateKind ? (
-            <tbody
-              data-testid="users-list"
-              className="transition-opacity group-aria-busy/table:opacity-60"
-            >
+            // Busy rows keep their opacity: a background refetch must not lower the contrast of
+            // rows that stay readable and operable.
+            <tbody data-testid="users-list">
               {filtered.map((user) => (
                 <DeskRow
                   key={user.id}
@@ -800,17 +812,22 @@ export function UsersDeskTable({
                     // The cells of the row the data will draw: same tracks, same density.
                     <td key={track.key} className={TD}>
                       {track.key === 'user' ? (
-                        <div className="grid grid-cols-[28px_minmax(0,1fr)] items-center gap-x-2 gap-y-2">
+                        // The lines stand in boxes as tall as the name and email lines they replace,
+                        // so a skeleton row has the pitch of a loaded one in every density.
+                        <div className="grid grid-cols-[28px_minmax(0,1fr)] items-center gap-x-2">
                           <Skeleton
                             data-testid="users-skeleton-block"
                             className="h-7 w-7 rounded-full"
                           />
-                          <Skeleton data-testid="users-skeleton-block" className="h-3 w-3/5" />
+                          <div className={cn(SKELETON_LINE, 'h-5', STACKED_TARGET)}>
+                            <Skeleton data-testid="users-skeleton-block" className="h-3 w-3/5" />
+                          </div>
                           {cols.stacked ? (
-                            <Skeleton
-                              data-testid="users-skeleton-block"
-                              className="col-start-2 h-3 w-4/5"
-                            />
+                            <div
+                              className={cn(SKELETON_LINE, 'col-start-2 h-[18px]', STACKED_TARGET)}
+                            >
+                              <Skeleton data-testid="users-skeleton-block" className="h-3 w-4/5" />
+                            </div>
                           ) : null}
                         </div>
                       ) : track.key === 'actions' ? null : (

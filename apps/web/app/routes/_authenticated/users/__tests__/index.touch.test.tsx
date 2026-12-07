@@ -11,7 +11,7 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 // A stateful address: `navigate` applies the search updater and every `useSearch` reader re-renders,
 // so a control that fails to round-trip through the URL state is visible here.
-const { address, navigateMock, apiGet, dialog } = vi.hoisted(() => {
+const { address, navigateMock, apiGet, apiDelete, dialog } = vi.hoisted(() => {
   const listeners = new Set<() => void>()
   const address = {
     search: {} as Record<string, unknown>,
@@ -34,10 +34,13 @@ const { address, navigateMock, apiGet, dialog } = vi.hoisted(() => {
     address,
     navigateMock,
     apiGet: vi.fn(),
+    apiDelete: vi.fn(),
     dialog: {
       createMounts: 0,
       /** Mount the real archive confirmation instead of its stub. */
       realArchive: false,
+      /** Mount the real edit dialog instead of its stub. */
+      realEdit: false,
       /** A user the page's archive handler is called with directly, past the row's own refusal. */
       rawArchive: null as Record<string, unknown> | null,
     },
@@ -66,9 +69,10 @@ vi.mock('@tanstack/react-router', async (orig) => {
   }
 })
 
-vi.mock('@/lib/axios', () => ({ api: { get: apiGet } }))
+vi.mock('@/lib/axios', () => ({ api: { get: apiGet, delete: apiDelete } }))
 
-vi.mock('@/hooks/use-user-profile', () => ({
+vi.mock('@/hooks/use-user-profile', async (orig) => ({
+  ...(await orig<typeof import('@/hooks/use-user-profile')>()),
   useGuardedUnarchive: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
@@ -107,8 +111,10 @@ vi.mock('../components/UsersDeskTable', async (orig) => {
   }
 })
 
-vi.mock('@/components/users/UserDialog', () => ({
-  UserDialog: ({
+vi.mock('@/components/users/UserDialog', async (orig) => {
+  const real = await orig<typeof import('@/components/users/UserDialog')>()
+  type RealProps = Parameters<typeof real.UserDialog>[0]
+  const Stub = ({
     mode,
     open,
     user,
@@ -138,8 +144,16 @@ vi.mock('@/components/users/UserDialog', () => ({
         </button>
       </div>
     ) : null
-  },
-}))
+  }
+  return {
+    UserDialog: (props: RealProps) =>
+      dialog.realEdit && props.mode === 'edit' ? (
+        <real.UserDialog {...props} />
+      ) : (
+        <Stub {...(props as Parameters<typeof Stub>[0])} />
+      ),
+  }
+})
 
 import { Route } from '../index'
 
@@ -210,6 +224,8 @@ beforeEach(async () => {
   address.search = {}
   dialog.createMounts = 0
   dialog.realArchive = false
+  dialog.realEdit = false
+  apiDelete.mockReset()
   dialog.rawArchive = null
   onlineManager.setOnline(true)
 })
@@ -297,6 +313,8 @@ describe('/users on a desktop', () => {
     expect(screen.getByTestId('user-row-h-1')).toHaveAttribute('aria-selected', 'false')
     await userEvent.click(screen.getByRole('button', { name: 'Редагувати Ганна Кадри' }))
     expect(screen.getByRole('dialog', { name: 'edit-stub' })).toHaveTextContent(/^Ганна Кадри/)
+    // Opening a container moves no focus to the toolbar.
+    expect(screen.getByRole('searchbox')).not.toHaveFocus()
     expect(screen.getByTestId('user-row-h-1')).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('user-row-u-1')).toHaveAttribute('aria-selected', 'false')
     await userEvent.click(screen.getByRole('button', { name: 'close-edit-stub' }))
@@ -388,6 +406,69 @@ describe('/users on a desktop', () => {
     )
     await waitFor(() => expect(screen.getByTestId('user-row-menu-u-1')).toHaveFocus())
     expect(screen.getByTestId('user-row-u-1')).toHaveAttribute('aria-selected', 'false')
+  })
+
+  // SOL-U3-M-9: the archive succeeds, the focus goes back to the row's menu button, and then the
+  // refetch takes that row away: the focus lands on the toolbar search, never on the page body.
+  it('moves the focus to the search field when the archived row leaves the list after the dialog closed', async () => {
+    dialog.realArchive = true
+    let answerRefetch: (value: { data: unknown[] }) => void = () => {}
+    let lists = 0
+    apiGet.mockImplementation((url: string) => {
+      if (url.includes('archive-impact'))
+        return Promise.resolve({ data: { type: 'user', role: 'ADMIN', noDependencies: true } })
+      lists += 1
+      return lists === 1
+        ? Promise.resolve({ data: [USER, HR] })
+        : new Promise((resolve) => {
+            answerRefetch = resolve
+          })
+    })
+    apiDelete.mockResolvedValue({ data: {} })
+    renderRoute(1280)
+    await userEvent.click(await screen.findByTestId('user-row-menu-h-1'))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Архівувати' }))
+    await userEvent.type(await screen.findByTestId('archive-confirm-name-input'), 'Ганна Кадри')
+    await waitFor(() => expect(screen.getByTestId('archive-confirm-submit')).toBeEnabled())
+    await userEvent.click(screen.getByTestId('archive-confirm-submit'))
+    expect(apiDelete).toHaveBeenCalledWith('/users/h-1')
+    await waitFor(() =>
+      expect(screen.queryByTestId('archive-confirm-dialog')).not.toBeInTheDocument(),
+    )
+    await waitFor(() => expect(screen.getByTestId('user-row-menu-h-1')).toHaveFocus())
+
+    await act(async () => {
+      answerRefetch({ data: [USER] })
+    })
+    await waitFor(() => expect(screen.queryByTestId('user-row-h-1')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus())
+  })
+
+  it('returns the focus to the row pencil when the real edit dialog is dismissed', async () => {
+    dialog.realEdit = true
+    apiGet.mockImplementation((url: string) =>
+      Promise.resolve({ data: url.startsWith('/users?') || url === '/users' ? [USER, HR] : [] }),
+    )
+    renderRoute(1280)
+    await userEvent.click(await screen.findByTestId('user-row-edit-h-1'))
+    expect(await screen.findByTestId('user-dialog')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByTestId('user-dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('user-row-edit-h-1')).toHaveFocus())
+  })
+
+  it('leaves the focus alone when the viewer moved it before the row left the list', async () => {
+    apiGet.mockResolvedValue({ data: [USER, HR] })
+    const qc = renderRoute(1280)
+    await userEvent.click(await screen.findByTestId('user-row-edit-h-1'))
+    await userEvent.click(screen.getByRole('button', { name: 'close-edit-stub' }))
+    await waitFor(() => expect(screen.getByTestId('user-row-edit-h-1')).toHaveFocus())
+    const add = screen.getByTestId('users-create-button')
+    act(() => add.focus())
+    apiGet.mockResolvedValue({ data: [USER] })
+    await act(() => qc.invalidateQueries({ queryKey: ['users-admin'] }))
+    await waitFor(() => expect(screen.queryByTestId('user-row-h-1')).not.toBeInTheDocument())
+    expect(add).toHaveFocus()
   })
 
   it('moves the focus to the search field when the row is gone by the time the dialog closes', async () => {
