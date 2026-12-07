@@ -20,6 +20,7 @@ import { applyDropProjectPayout, type PaidIncomeTx } from './payout-settlement-d
 import { SeniorDropIncomeService } from './senior-drop-income.service'
 
 vi.mock('./manager-share-snapshot.util', () => ({
+  NO_MANAGER: { managerId: null, managerSharePercent: null, managerSharePercentSource: null },
   resolveManagerShareSnapshot: vi.fn(async () => ({})),
 }))
 vi.mock('./onchain-tx', async (importOriginal) => ({

@@ -43,6 +43,11 @@ import {
   managerShareResnapshotApplies,
   resnapshotManagerShare,
 } from './manager-share-resnapshot.util'
+import {
+  hasIncomeCashRows,
+  lockIncomeCashRowsForResnapshot,
+  resnapshotIncomeCashRows,
+} from './income-cash-resnapshot.util'
 
 /**
  * ADMIN edit of any non-payout transaction: BIZ-18 guards, the paid-amount edit
@@ -351,9 +356,13 @@ export class AdminEditService {
         let paymentFact: CascadePlan['sourcePaymentFact'] = null
         // task-cascade-apply (task 3, AC2/AC3/AC4-AC7). Runs before anything is
         // written and takes every row lock the rest of this callback needs, in
-        // the one order that does not invert `settleByCompany`'s (the manager
-        // share re-snapshot below locks only the source row, after this), and it refuses
-        // BEFORE anything is written.
+        // the one order that does not invert `settleByCompany`'s, and it refuses
+        // BEFORE anything is written. The manager share re-snapshot below (PR 7a,
+        // SPEC-L-5) locks the income's IOU obligations, then the IOU rows, then the
+        // source row: on this path the same rows `lockCascadeRows` already holds, so
+        // it waits on nothing. It also refuses an IOU this cascade has just reopened
+        // when its `settled_amount` shows money moved (SR-M-1); the whole
+        // transaction, cascade included, rolls back.
         if (isCascadeEdit) {
           const snapshot = await this.editCascade.loadCascadeSnapshot(dbtx, id, { forUpdate: true })
           if (!snapshot) {
@@ -442,26 +451,48 @@ export class AdminEditService {
         // `before`. The lock sits here, after the `pending_obligations` UPDATE above and right
         // before the `transactions` UPDATE: the order `settleByCompany` and the cascade take.
         // SO2-5: taken only when the re-snapshot applies; a type it ignores needs no lock.
+        // PR 7a (AC 6): before that lock, the income's IOUs are locked (obligation, then row: the
+        // same order) so they take the new snapshot and period with it; one closed by real money
+        // refuses the edit. `null`: the edited row is itself an IOU, which keeps its income's
+        // snapshot. On a cascade edit the income row is already locked above; still no cycle,
+        // because settle never locks the source income.
         const periodMonthMoved = periodPatch.periodMonth !== undefined
-        const lockedShare = managerShareResnapshotApplies(tx, { periodMonthMoved })
-          ? (
-              await dbtx
-                .select({
-                  managerId: transactions.managerId,
-                  managerSharePercent: transactions.managerSharePercent,
-                  managerSharePercentSource: transactions.managerSharePercentSource,
-                })
-                .from(transactions)
-                .where(eq(transactions.id, id))
-                .for('update')
-                .limit(1)
-            )[0]
-          : undefined
-        const managerShare = await resnapshotManagerShare(
-          dbtx,
-          { ...tx, ...lockedShare },
-          { periodMonthMoved, salaryMonth: data.salaryMonth },
-        )
+        const resnapshotApplies = managerShareResnapshotApplies(tx, { periodMonthMoved })
+        const cashRowIds =
+          resnapshotApplies && hasIncomeCashRows(tx.type)
+            ? await lockIncomeCashRowsForResnapshot(dbtx, id)
+            : []
+        const lockedShare =
+          resnapshotApplies && cashRowIds
+            ? (
+                await dbtx
+                  .select({
+                    managerId: transactions.managerId,
+                    managerSharePercent: transactions.managerSharePercent,
+                    managerSharePercentSource: transactions.managerSharePercentSource,
+                  })
+                  .from(transactions)
+                  .where(eq(transactions.id, id))
+                  .for('update')
+                  .limit(1)
+              )[0]
+            : undefined
+        const managerShare = cashRowIds
+          ? await resnapshotManagerShare(
+              dbtx,
+              { ...tx, ...lockedShare },
+              { periodMonthMoved, salaryMonth: data.salaryMonth },
+            )
+          : null
+        // Stryker disable next-line OptionalChaining: `managerShare` is resolved only when `cashRowIds` is set, so this `?.` never short-circuits; it exists for the type checker
+        if (managerShare && cashRowIds?.length) {
+          await resnapshotIncomeCashRows(
+            dbtx,
+            cashRowIds,
+            managerShare.patch,
+            periodPatch.periodMonth,
+          )
+        }
         // security-review PR #456 (MED-1, delete↔write TOCTOU): `tx` was read
         // before this transaction opened; re-assert `deleted_at IS NULL`
         // inside the write itself so a concurrent delete cannot land between

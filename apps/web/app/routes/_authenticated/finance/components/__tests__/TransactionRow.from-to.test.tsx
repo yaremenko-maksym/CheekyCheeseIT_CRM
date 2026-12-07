@@ -389,4 +389,33 @@ describe('TransactionRow — MANAGER parties cell (QA-LOW-3)', () => {
     // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
     expect(container.querySelector('.lucide-arrow-right')).not.toBeNull()
   })
+
+  // PR #1601 QA-LOW-1: on ADMIN_INCOME the party pair carries the project for other roles, so the
+  // link below is skipped for them; a MANAGER has no party pair, so the link is the only project cue.
+  const adminIncome = { ...stripped, type: 'ADMIN_INCOME' as const }
+
+  it('ADMIN: a non-ADMIN_INCOME row keeps the project link under the party pair', () => {
+    const { container } = renderRow(stripped, 'ADMIN')
+    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+    expect(container.querySelector('a[to="/projects/$projectId"]')).toHaveTextContent('Acme')
+  })
+
+  it('MANAGER: no project link when the row has a project name but no project id', () => {
+    const { container } = renderRow({ ...adminIncome, projectId: null }, 'MANAGER')
+    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+    expect(container.querySelector('a[to="/projects/$projectId"]')).toBeNull()
+  })
+
+  it('MANAGER: an ADMIN_INCOME row shows the project link', () => {
+    const { container } = renderRow(adminIncome, 'MANAGER')
+    // The mocked router Link renders a bare <a> carrying `to`, not `href`.
+    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+    expect(container.querySelector('a[to="/projects/$projectId"]')).toHaveTextContent('Acme')
+  })
+
+  it('ADMIN: an ADMIN_INCOME row still has no project link under the party pair', () => {
+    const { container } = renderRow(adminIncome, 'ADMIN')
+    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+    expect(container.querySelector('a[to="/projects/$projectId"]')).toBeNull()
+  })
 })

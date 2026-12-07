@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { DatabaseService } from '../database/database.service'
 import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
+import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 
 /**
  * task-salary-company-account — unit test for the SINGLE SOURCE OF TRUTH
@@ -137,11 +138,62 @@ describe('computeCompanyAccountBalanceFromLedger — 9th term (reverted-to-PENDI
     let call = 0
     const select = vi.fn(() => ({
       from: () => ({
-        // index 8 = the 9th SUM term; index 9 = the off-currency guard COUNT.
+        // index 8 = the 9th SUM term; index 9 = the 10th; index 10 = the off-currency guard COUNT.
         where: () => Promise.resolve(call++ === 8 ? [] : [{ total: '0' }]),
       }),
     }))
     const db = { select } as unknown as DatabaseService['db']
     await expect(computeCompanyAccountBalanceFromLedger(db)).resolves.toBe(0)
+  })
+})
+
+/**
+ * Manager-role plan PR 7a — the TENTH term: a MANAGER_PAYOUT paid from the company account
+ * (`fundingSource='COMPANY_ACCOUNT'`) debits it, like a company SALARY. Pinned here with fixed
+ * numbers and with the predicate the term binds: the mutation gate cannot run the ledger
+ * integration spec (`mutation-gate-integration-specs.md`).
+ */
+describe('computeCompanyAccountBalanceFromLedger — 10th term (MANAGER_PAYOUT, PR 7a)', () => {
+  function capture(totals: string[]) {
+    const wheres: unknown[] = []
+    let call = 0
+    const select = vi.fn(() => ({
+      from: () => ({
+        where: (where: unknown) => {
+          wheres.push(where)
+          return Promise.resolve([{ total: totals[call++] ?? '0' }])
+        },
+      }),
+    }))
+    return { db: { select } as unknown as DatabaseService['db'], wheres }
+  }
+
+  it('sums all TEN terms with correct signs', async () => {
+    // 1000 + 500 + 300 − 200 − 400 − 150 − 80 − 60 − 25 − 35 = 850 (computed by hand)
+    const { db } = capture(['1000', '500', '300', '200', '400', '150', '80', '60', '25', '35'])
+    expect(await computeCompanyAccountBalanceFromLedger(db)).toBe(850)
+  })
+
+  it('the 10th term DEBITS (−): a company manager payout lowers the balance', async () => {
+    const { db } = capture(['1000', '0', '0', '0', '0', '0', '0', '0', '0', '400'])
+    expect(await computeCompanyAccountBalanceFromLedger(db)).toBe(600)
+  })
+
+  it('the 10th term counts only a PAID MANAGER_PAYOUT in USDT from the company account', async () => {
+    const { db, wheres } = capture([])
+    await computeCompanyAccountBalanceFromLedger(db)
+    expect(compileWhere(wheres[9]).params).toEqual([
+      'MANAGER_PAYOUT',
+      'PAID',
+      'COMPANY_ACCOUNT',
+      'USDT',
+    ])
+  })
+
+  it('the off-currency guard also covers a company MANAGER_PAYOUT', async () => {
+    const { db, wheres } = capture([])
+    await computeCompanyAccountBalanceFromLedger(db)
+    expect(wheres).toHaveLength(11)
+    expect(compileWhere(wheres[10]).params).toContain('MANAGER_PAYOUT')
   })
 })

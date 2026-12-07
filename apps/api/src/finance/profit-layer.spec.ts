@@ -51,6 +51,7 @@ const EXPECTED_PLAIN: Record<TransactionType, ProfitClass> = {
   DIVIDEND_TAX: 'NEVER',
   COMPANY_DEPOSIT: 'NEVER',
   DROP_PENDING_PAYOUT: 'CASH',
+  MANAGER_PAYOUT: 'CASH',
 }
 
 describe('PROFIT_TYPE_RULE — exhaustive over transaction_type (AC 4)', () => {

@@ -31,6 +31,9 @@ const income: PaidIncomeTx = {
   dropSharePercent: 10,
   dropSharePercentSource: 'PROJECT',
   periodMonth: '2026-10',
+  managerId: null,
+  managerSharePercent: null,
+  managerSharePercentSource: null,
 }
 
 function dbtx(): DrizzleTx {
@@ -98,6 +101,35 @@ describe('applyDropProjectPayout — IOU period', () => {
   it('no batch period and no payment date: the Kyiv month the IOU is booked in', async () => {
     vi.mocked(latestIncomePeriodMonth).mockReturnValueOnce(undefined)
     expect(await run(undefined)).toBe('2026-12')
+  })
+})
+
+// Manager-role plan PR 7a (design §4.4a): the IOUs carry the batch's manager snapshot.
+describe('applyDropProjectPayout — manager snapshot', () => {
+  async function managerOf(incomes: PaidIncomeTx[]) {
+    await applyDropProjectPayout(
+      dbtx(),
+      {} as DatabaseService['db'],
+      { incomeAmount: '1000', payableAmount: '900', seniorId: 'drop-1' },
+      incomes,
+      { id: 'admin-1' } as SessionUser,
+      'req-1',
+      undefined,
+    )
+    return vi.mocked(bookCompanyObligations).mock.calls[0]?.[1].manager
+  }
+  const mine = { managerId: 'mgr-1', managerSharePercent: 20, managerSharePercentSource: 'PROJECT' }
+
+  it('every income after the cutoff names one manager: the IOUs copy it', async () => {
+    expect(await managerOf([{ ...income, ...mine, periodMonth: '2026-12' }])).toEqual(mine)
+  })
+
+  it('a batch of the old model (2026-11): the IOUs carry no manager', async () => {
+    expect(await managerOf([{ ...income, ...mine, periodMonth: '2026-11' }])).toEqual({
+      managerId: null,
+      managerSharePercent: null,
+      managerSharePercentSource: null,
+    })
   })
 })
 

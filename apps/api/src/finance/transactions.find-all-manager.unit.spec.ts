@@ -1,16 +1,17 @@
 /**
- * Owner Q3 (2026-11-30, PR #1551 round 1): a MANAGER reads the transactions of his own projects
- * (the project finance tab). The project set and the type allowlist (project income only) are SQL
- * filters, deleted rows stay out, and every row goes through the stripped MANAGER view (item 11). The HTTP proof on
- * a real DB is `projects.manager-scope.rbac.integration.spec.ts`.
+ * Manager-role plan PR 7a (AC 4, AC 5): a MANAGER reads the transactions inside his money scope
+ * (`managerMoneyScope`: the row's manager snapshot is his, or it is his own cash, after the cutoff),
+ * as one SQL filter beside "not deleted"; every row goes through the stripped MANAGER view (owner
+ * Q3, PR #1551 item 11). The rows the scope admits are pinned by `manager-money-scope.util.spec.ts`;
+ * the HTTP proof on a real DB is `manager-money-read.rbac.integration.spec.ts`.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { and, isNull } from 'drizzle-orm'
+import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { getManagerProjectIds } from '../common/manager-scope'
+import { transactions } from '../database/schema'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
-
-vi.mock('../common/manager-scope', () => ({ getManagerProjectIds: vi.fn() }))
+import { managerMoneyScope } from './manager-money-scope.util'
 
 const manager = {
   id: 'mgr-1',
@@ -44,24 +45,17 @@ function setup(rows: unknown[]) {
   return { svc, findMany, db }
 }
 
-describe('TransactionsService.findAll — MANAGER (owner Q3)', () => {
-  beforeEach(() => vi.mocked(getManagerProjectIds).mockReset())
-
-  it('queries his projects, income types only, non-deleted', async () => {
-    vi.mocked(getManagerProjectIds).mockResolvedValue(['p-1', 'p-2'])
-    const { svc, findMany, db } = setup([tx('t-income', 'SENIOR_INCOME', 'p-1')])
+describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
+  it('queries his money scope, non-deleted, even when deleted rows are asked for', async () => {
+    const { svc, findMany } = setup([tx('t-income', 'SENIOR_INCOME', 'p-1')])
     const out = await svc.findAll(manager, { projectId: 'p-1', includeDeleted: true })
     expect(out.map((t) => t.id)).toEqual(['t-income'])
-    expect(vi.mocked(getManagerProjectIds)).toHaveBeenCalledWith(db, 'mgr-1')
-    const where = compileWhere(findMany.mock.calls[0]?.[0].where)
-    expect(where.sql).toBe(
-      '("transactions"."deleted_at" is null and "transactions"."project_id" in ($1, $2) and "transactions"."type" in ($3, $4))',
+    expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
+      compileWhere(and(isNull(transactions.deletedAt), managerMoneyScope('mgr-1'))),
     )
-    expect(where.params).toEqual(['p-1', 'p-2', 'SENIOR_INCOME', 'DROP_INCOME'])
   })
 
   it('a row reaches him stripped: amount and status stay, people, payout, receipt and notes go', async () => {
-    vi.mocked(getManagerProjectIds).mockResolvedValue(['p-1'])
     const row = {
       ...tx('t-1', 'SENIOR_INCOME', 'p-1'),
       senderId: '00000000-0000-4000-8000-000000000001',
@@ -157,7 +151,6 @@ describe('TransactionsService.findAll — MANAGER (owner Q3)', () => {
   })
 
   it('a seniorId filter does not narrow his rows by the hidden counterparty (item 12)', async () => {
-    vi.mocked(getManagerProjectIds).mockResolvedValue(['p-1'])
     const rows = [
       { ...tx('t-a', 'SENIOR_INCOME', 'p-1'), senderId: 'sen-a' },
       { ...tx('t-b', 'SENIOR_INCOME', 'p-1'), senderId: 'sen-b' },
@@ -185,17 +178,40 @@ describe('TransactionsService.findAll — MANAGER (owner Q3)', () => {
     expect(dto?.notes).toBe('mine')
   })
 
-  it('no project of his: [] without a transactions query', async () => {
-    vi.mocked(getManagerProjectIds).mockResolvedValue([])
-    const { svc, findMany } = setup([tx('t-1', 'SENIOR_INCOME', 'p-x')])
-    expect(await svc.findAll(manager)).toEqual([])
-    expect(findMany).not.toHaveBeenCalled()
+  // `UsersController.getUserTransactions`: the server-set party filter narrows a viewer's rows.
+  it('a partyUserId filter keeps only the rows that user sends or receives', async () => {
+    const rows = [
+      { ...tx('t-a', 'SALARY', 'p-1'), receiverId: 'jun-a' },
+      { ...tx('t-b', 'SALARY', 'p-1'), receiverId: 'jun-b' },
+      { ...tx('t-c', 'PAYOUT', 'p-1'), senderId: 'jun-a' },
+    ]
+    const admin = { ...manager, role: 'ADMIN' } as SessionUser
+    expect(
+      (await setup(rows).svc.findAll(admin, { partyUserId: 'jun-a' })).map((t) => t.id),
+    ).toEqual(['t-a', 't-c'])
+    const own = rows.map((r) => ({
+      ...r,
+      receiverId: r.receiverId === 'jun-a' ? 'mgr-1' : r.receiverId,
+      senderId: r.senderId === 'jun-a' ? 'mgr-1' : r.senderId,
+    }))
+    expect(
+      (await setup(own).svc.findAll(manager, { partyUserId: 'mgr-1' })).map((t) => t.id),
+    ).toEqual(['t-a', 't-c'])
   })
 
-  it('other roles never read the manager project set', async () => {
-    const { svc } = setup([])
-    await svc.findAll({ ...manager, role: 'ADMIN' } as SessionUser)
-    await svc.findAll({ ...manager, role: 'HR' } as SessionUser)
-    expect(vi.mocked(getManagerProjectIds)).not.toHaveBeenCalled()
+  // Security fix: his rows carry no counterparties, so a party filter on anyone else is an oracle.
+  it('a MANAGER partyUserId filter on another user returns nothing', async () => {
+    const rows = [{ ...tx('t-a', 'SALARY', 'p-1'), receiverId: 'jun-a' }]
+    expect(await setup(rows).svc.findAll(manager, { partyUserId: 'jun-a' })).toEqual([])
+  })
+
+  it('other roles never get the manager money scope', async () => {
+    for (const role of ['ADMIN', 'HR', 'SENIOR']) {
+      const { svc, findMany } = setup([])
+      await svc.findAll({ ...manager, role } as SessionUser)
+      expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
+        compileWhere(isNull(transactions.deletedAt)),
+      )
+    }
   })
 })

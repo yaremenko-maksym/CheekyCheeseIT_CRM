@@ -3,8 +3,13 @@ import { eq } from 'drizzle-orm'
 import { MONEY_SCALE, roundShareAmount, type SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
-import { projects, users } from '../database/schema'
+import { projects, transactions, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import {
+  CASH_MANAGER_COLUMNS,
+  batchManagerSnapshot,
+  type CashManagerSnapshot,
+} from './cash-manager-snapshot.util'
 import { bookCompanyObligations } from './company-obligations.util'
 import { computeDropDistribution } from './drop-distribution.util'
 import { kyivPeriodMonth, latestIncomePeriodMonth } from './period-month.util'
@@ -24,11 +29,40 @@ import {
 // `db.transaction` — `dbtx` is that transaction; no new transaction is opened.
 
 /** Linked income row shape the cascade re-fetches (only the fields read here). */
-export interface PaidIncomeTx extends SnapshotIncomeRow {
+export interface PaidIncomeTx extends SnapshotIncomeRow, CashManagerSnapshot {
   id: string
   projectId: string | null
   type: string
   periodMonth: string
+}
+
+/**
+ * The columns `applyPayoutPaidCascade` re-fetches for each linked income (`PaidIncomeTx`). Kept
+ * here, next to the shape it fills, so the service file does not grow (it is over 800 lines).
+ */
+export const PAID_INCOME_TX_COLUMNS = {
+  id: transactions.id,
+  projectId: transactions.projectId,
+  type: transactions.type,
+  // manager-role plan PR 5b (AC 4): each income's own amount and share
+  // snapshots, so the drop payout sizes every cut from the income itself.
+  amount: transactions.amount,
+  currency: transactions.currency,
+  seniorSharePercent: transactions.seniorSharePercent,
+  seniorSharePercentSource: transactions.seniorSharePercentSource,
+  // task-drop-share-override-and-receiver (Part A). Per-income drop
+  // share snapshot — used below so the distribution matches what was
+  // stamped on the DROP_INCOME at creation time (deterministic).
+  dropSharePercent: transactions.dropSharePercent,
+  // task-drop-share-pending-parity: the matching source discriminator
+  // (PROJECT / USER_DEFAULT) so the DROP_PENDING_PAYOUT snapshot booked
+  // below carries the SAME {value, source} pair bookCompanyObligations
+  // expects (mirrors declareUsdtProjectIncome's dropSnapshot shape).
+  dropSharePercentSource: transactions.dropSharePercentSource,
+  // manager-role plan PR 4 (AC 2): drop IOUs take the batch's latest income period.
+  periodMonth: transactions.periodMonth,
+  // manager-role plan PR 7a: the drop IOUs copy the batch's manager snapshot.
+  ...CASH_MANAGER_COLUMNS,
 }
 
 /**
@@ -104,6 +138,8 @@ export async function applyDropProjectPayout(
       payoutRequestId: requestId,
       txDate: paymentTxDate,
       periodMonth,
+      // PR 7a (design §4.4a): the IOUs carry the batch's manager snapshot, read from its incomes.
+      manager: batchManagerSnapshot(paidIncomeTxs),
       notePrefix: 'Drop payout',
       // The payer (wallet owner) keeps its own share before paying: an IOU to it is retained.
       payerId: req.seniorId,

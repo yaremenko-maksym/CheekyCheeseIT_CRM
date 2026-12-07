@@ -60,6 +60,8 @@ export const transactionTypeSchema = z.enum([
   // (creditor=DROP, debtor=COMPANY), settled by ACCOUNTANT/ADMIN via
   // settleByCompany. Kept LAST for a clean additive `ALTER TYPE ... ADD VALUE`.
   'DROP_PENDING_PAYOUT',
+  // Manager-role plan PR 7a (design §4.5): an ordinary transfer that pays a manager, not a dividend.
+  'MANAGER_PAYOUT',
 ])
 export type TransactionType = z.infer<typeof transactionTypeSchema>
 

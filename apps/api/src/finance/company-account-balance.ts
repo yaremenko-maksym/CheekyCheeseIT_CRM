@@ -188,8 +188,8 @@ async function sumSettledAmount(db: Db, where: ReturnType<typeof and>): Promise<
 const COMPANY_TERM_TYPES_UNGATED = ['COMPANY_DEPOSIT', 'DIVIDEND_TO_ADMIN'] as const
 
 /**
- * The remaining six terms are company money only when ALSO stamped
- * `fundingSource='COMPANY_ACCOUNT'` — mirrors the 8-term SUM below exactly
+ * The remaining seven terms are company money only when ALSO stamped
+ * `fundingSource='COMPANY_ACCOUNT'` — mirrors the ledger SUM below exactly
  * (same type list, same funding-source gate).
  */
 const COMPANY_TERM_TYPES_FUNDING_GATED = [
@@ -199,6 +199,7 @@ const COMPANY_TERM_TYPES_FUNDING_GATED = [
   'EXPENSE',
   'SENIOR_INCOME',
   'PAYOUT_DROP',
+  'MANAGER_PAYOUT',
 ] as const
 
 /**
@@ -367,6 +368,7 @@ async function sumLedgerTerms(db: Db): Promise<number> {
     companySeniorPayouts,
     companyDropPayouts,
     revertedSettled,
+    companyManagerPayouts,
   ] = await Promise.all([
     // AC5 (BIZ-23): currency='USDT' guard on EVERY term — defence-in-depth.
     sumAmount(
@@ -493,6 +495,19 @@ async function sumLedgerTerms(db: Db): Promise<number> {
         eq(nonDeletedTransactions.settledCurrency, 'USDT'),
       ),
     ),
+    // Manager-role plan PR 7a (design §4.5) — the TENTH term: a manager's payout paid from the
+    // company account debits it, like a company SALARY. A settlement expense paid from the
+    // company wallet (EXPENSE, scope MANAGER_SETTLEMENT, COMPANY_ACCOUNT) is already the EXPENSE
+    // term above. Paid personally by an ADMIN (fundingSource null) it never touches the pool.
+    sumAmount(
+      db,
+      and(
+        eq(nonDeletedTransactions.type, 'MANAGER_PAYOUT'),
+        eq(nonDeletedTransactions.status, 'PAID'),
+        eq(nonDeletedTransactions.fundingSource, COMPANY_ACCOUNT),
+        eq(nonDeletedTransactions.currency, 'USDT'),
+      ),
+    ),
   ])
 
   return (
@@ -504,7 +519,8 @@ async function sumLedgerTerms(db: Db): Promise<number> {
     companyExpenses -
     companySeniorPayouts -
     companyDropPayouts -
-    revertedSettled
+    revertedSettled -
+    companyManagerPayouts
   )
 }
 

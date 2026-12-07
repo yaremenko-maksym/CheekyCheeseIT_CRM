@@ -65,7 +65,7 @@ const MATRIX: Array<[string, Ctor, string, Role[]]> = [
   ['GET /finance/income-compliance', FinanceSummaryController, 'getIncomeCompliance', ['ADMIN']],
   ['GET /finance/salary-month-gap', FinanceSummaryController, 'getSalaryMonthGap', ['ADMIN']],
   ['GET /finance/salary-parts', FinanceSummaryController, 'getSalaryParts', ['ADMIN']],
-  ['GET /users/:id/transactions', UsersController, 'getUserTransactions', ['ADMIN']],
+  ['GET /users/:id/transactions', UsersController, 'getUserTransactions', ['ADMIN', 'MANAGER']],
 ]
 
 function contextFor(ctor: Ctor, method: string, role: Role): ExecutionContext {

@@ -2922,6 +2922,11 @@ msgstr "Only drop income can be edited"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_EDIT_INCOME_CASH_SETTLED"
+msgstr "Settlements have already been made against the company's obligations for this income — the income date can't be moved across the November / December 2026 boundary"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EDIT_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN"
 msgstr "A transaction linked to a payout request can't be edited"
 
@@ -3059,6 +3064,11 @@ msgstr "The payout date can't be earlier than the selected income date"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION"
 msgstr "The payout date can't be earlier than the obligation's creation date"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS"
+msgstr "Income from November 2026 or earlier can't be paid out together with income from December 2026 or later — split the payout"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -12638,6 +12648,7 @@ msgid "Не вдалося перейменувати підключення"
 msgstr "Couldn't rename the connection"
 
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
+#: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 msgid "Транзакцій поки немає"
 msgstr "No transactions yet"
 
@@ -13395,6 +13406,10 @@ msgstr "Senior:"
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Рік"
 msgstr "Year"
+
+#: apps/web/app/routes/_authenticated/finance/constants.ts
+msgid "Виплата менеджеру"
+msgstr "Manager payout"
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Перевіряємо факти…"

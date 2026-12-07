@@ -8,6 +8,7 @@ import { DatabaseService } from '../database/database.service'
 import { isUniqueViolation } from '../database/pg-errors'
 import { projects, transactionAuditLog, transactions, users } from '../database/schema'
 import { assertProjectActive } from '../projects/project-status.util'
+import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
 import { bookCompanyObligations } from './company-obligations.util'
 import { resolveDropShare } from './drop-share-resolver'
 import { consumeTxHash, settlementConsumesTransfer } from './onchain-tx'
@@ -558,6 +559,8 @@ export class AdminIncomeService {
           txDate: tx!.txDate,
           // manager-role plan PR 4: the IOUs share this income's period.
           periodMonth: periodMonthAtInsert(tx!),
+          // PR 7a: the IOUs copy this income's own manager snapshot.
+          manager: incomeManagerSnapshot(tx!),
           // task-admin-income-drop-backfill: this row's own id — the ONE call
           // site that always knows its source income (it just inserted it, in
           // this same db transaction). Lets a future query answer "does this

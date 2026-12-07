@@ -710,6 +710,8 @@ jobs:
             apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql \
             apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql \
             apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql \
+            apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql \
+            apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql \
             scripts/devops/check-security-headers.sh \
             scripts/devops/check-nginx-perimeter.sh \
             scripts/devops/pg-backup.sh \
@@ -3449,6 +3451,36 @@ jobs:
           target: '/opt/crm'
           # apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql
           #   -> /opt/crm/apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql
+
+      # Manager-role plan PR 7a. The MANAGER_PAYOUT enum label runs before the container swap (the
+      # new API names it in the company-account ledger). The cash snapshot backfill is a one-time
+      # data-fix after the swap, skipped on a rollback deploy, like the retained IOU close above.
+      # De-wire the backfill into KNOWN_NOT_WIRED after the prod run.
+      - name: Copy MANAGER_PAYOUT enum label DDL via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: 'apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql'
+          target: '/opt/crm'
+          # apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql
+          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql
+
+      - name: Copy cash manager snapshot backfill via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: 'apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql'
+          target: '/opt/crm'
+          # apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql
+          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql
 
       # Multipart salary changes one invariant in two deploy phases. The prepare
       # migration is backward-compatible with the currently-running API; the

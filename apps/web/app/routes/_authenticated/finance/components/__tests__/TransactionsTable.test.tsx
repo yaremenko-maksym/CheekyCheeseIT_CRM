@@ -103,6 +103,7 @@ function renderTable(transactions: TransactionDto[], extra: Partial<TableProps> 
       transactions={transactions}
       loading={false}
       role="ADMIN"
+      canCreate
       rates={undefined}
       onDetail={noop}
       {...handlers}
@@ -364,6 +365,16 @@ describe('TransactionsTable', () => {
     expect(screen.queryByText('Нічого не знайдено — скиньте фільтри')).not.toBeInTheDocument()
   })
 
+  // PR #1601 QA-MED-1: a viewer without the create action (no «Нова транзакція» button) must not
+  // be told to press it.
+  it('shows a neutral empty state when the viewer cannot create transactions', () => {
+    renderTable([], { role: 'MANAGER', canCreate: false })
+    expect(screen.getByText('Транзакцій поки немає')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Транзакцій ще немає — створіть першу кнопкою «Нова транзакція»'),
+    ).not.toBeInTheDocument()
+  })
+
   it('seeds the status filter from initialStatus and exposes «Скинути»', async () => {
     renderTable([a, b, c], { initialStatus: 'PENDING' })
     expect(rowOrder()).toEqual(['b', 'c'])
@@ -428,6 +439,7 @@ describe('TransactionsTable', () => {
       transactions: [a],
       loading: false,
       role: 'ADMIN',
+      canCreate: true,
       rates: undefined,
       onDetail: noop,
       ...handlers,

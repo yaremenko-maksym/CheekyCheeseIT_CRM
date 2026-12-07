@@ -331,6 +331,10 @@ function payoutRow(over: Record<string, unknown> = {}) {
     txDate: new Date('2026-10-10T00:00:00.000Z'),
     // The batch's latest income period, stamped on the PAYOUT at request time (AC 2).
     periodMonth: '2026-09',
+    // PR 7a: the batch's manager snapshot, which PAYOUT_CONFIRMED copies.
+    managerId: 'mgr-1',
+    managerSharePercent: 20,
+    managerSharePercentSource: 'PROJECT',
     createdAt: new Date('2026-10-09T12:00:00.000Z'),
     ...over,
   }
@@ -598,6 +602,9 @@ describe('confirmPayout — writes', () => {
       projectId: 'project-1',
       payoutRequestId: 'req-1',
       periodMonth: '2026-09',
+      managerId: 'mgr-1',
+      managerSharePercent: 20,
+      managerSharePercentSource: 'PROJECT',
       txHash: HASH,
       notes: NOTE,
       txDate: NOW,

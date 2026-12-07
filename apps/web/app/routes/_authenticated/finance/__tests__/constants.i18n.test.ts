@@ -55,6 +55,7 @@ const TYPE_EXPECTED: Record<TransactionType, [uk: string, en: string]> = {
   DIVIDEND_TAX: ['Податок на дивіденди', 'Dividend tax'],
   COMPANY_DEPOSIT: ['Поповнення рахунку компанії', 'Company account deposit'],
   DROP_PENDING_PAYOUT: ['Очікуваний розрахунок із дропом', 'Pending drop settlement'],
+  MANAGER_PAYOUT: ['Виплата менеджеру', 'Manager payout'],
 }
 
 const STATUS_EXPECTED: Record<TransactionStatus, [uk: string, en: string]> = {

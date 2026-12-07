@@ -50,6 +50,8 @@ export const PROFIT_TYPE_RULE: Readonly<Record<TransactionType, ProfitTypeRule>>
   DIVIDEND_TO_ADMIN: 'NEVER',
   DIVIDEND_TAX: 'NEVER',
   COMPANY_DEPOSIT: 'NEVER',
+  // PR 7a (design §4.5, §4.6): a payout to a manager moves `in hand`, never `earned`.
+  MANAGER_PAYOUT: 'CASH',
 }
 
 /** An EXPENSE by its scope. No scope (a row written before PR 5c) reads as GENERAL, the same
