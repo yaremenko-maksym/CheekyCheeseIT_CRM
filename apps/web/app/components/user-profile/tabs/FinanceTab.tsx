@@ -71,6 +71,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
   const readsUserList = isPrivileged || role === 'MANAGER'
   // PR #1602 round 1: on another user's profile a MANAGER sees only his snapshot rows (an empty
   // list does not mean the person has none) and has no row action (no actions column).
+  // Stryker disable next-line OptionalChaining: equivalent — `role === 'MANAGER'` already means viewer is set, so `viewer.id` is never reached on a null viewer
   const managerViewsOther = role === 'MANAGER' && viewer?.id !== userId
 
   const { data: totalEarned } = useQuery<TotalEarnedDto>({
