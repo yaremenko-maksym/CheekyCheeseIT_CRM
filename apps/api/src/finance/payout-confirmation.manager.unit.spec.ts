@@ -16,16 +16,23 @@ const readBack = vi.fn(async (id: string) => `dto:${id}`)
 const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
 
 /** A payout of the given snapshot, dated after the cutoff and before NOW. */
-const harness = (payout: Record<string, unknown>, recipient: unknown) =>
+const harness = (
+  payout: Record<string, unknown> | null,
+  recipient: unknown,
+  archivedBatchProjects: unknown[] = [],
+) =>
   makeHarness({
+    archivedBatchProjects,
     txRows: [
-      payoutRow({
-        periodMonth: '2026-12',
-        managerId: MANAGER.id,
-        txDate: new Date('2026-12-02T00:00:00.000Z'),
-        createdAt: new Date('2026-12-02T00:00:00.000Z'),
-        ...payout,
-      }),
+      payout === null
+        ? undefined
+        : payoutRow({
+            periodMonth: '2026-12',
+            managerId: MANAGER.id,
+            txDate: new Date('2026-12-02T00:00:00.000Z'),
+            createdAt: new Date('2026-12-02T00:00:00.000Z'),
+            ...payout,
+          }),
       { id: 'credit-1' },
     ],
     user: recipient,
@@ -49,8 +56,30 @@ describe('confirmPayout — MANAGER (PR 7b)', () => {
     ).resolves.toBeDefined()
     const claim = h.updates.find((u) => u.table === transactions && u.set['status'] === 'PAID')!
     const where = compiled(claim.where)
-    expect(where.params).toEqual(['payout-1', 'PENDING_PAYMENT', MANAGER.id])
+    expect(where.params).toEqual(['payout-1', 'PENDING_PAYMENT', MANAGER.id, '2026-11'])
     expect(where.sql).toContain('"manager_id" = $3')
+    expect(where.sql).toContain('"period_month" > $4')
+    expect(h.select).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a batch with any archived project before any write (SR-H-1)', async () => {
+    const h = harness({}, MANAGER_ROW, [{ id: 'project-2' }])
+    await expect(
+      h.svc.confirmPayout('payout-1', MANAGER.id, MANAGER, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.transaction).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['an unknown id', null],
+    ['another manager, already confirmed', { managerId: 'manager-2', status: 'PAID' }],
+    ['another manager, not a payout', { managerId: 'manager-2', type: 'EXPENSE' }],
+  ])('answers the scope 403 first for %s (SR-M-2)', async (_label, payout) => {
+    const h = harness(payout, MANAGER_ROW)
+    await expect(
+      h.svc.confirmPayout('payout-1', MANAGER.id, MANAGER, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.transaction).not.toHaveBeenCalled()
   })
 
   it('refuses another recipient before any read', async () => {
@@ -83,6 +112,14 @@ describe('confirmPayout — ADMIN keeps his rules (PR 7b)', () => {
     await h.svc.confirmPayout('payout-1', ADMIN.id, ADMIN, { txHash: HASH }, readBack)
     const claim = h.updates.find((u) => u.table === transactions && u.set['status'] === 'PAID')!
     expect(compiled(claim.where).params).toEqual(['payout-1', 'PENDING_PAYMENT'])
+    expect(h.select).not.toHaveBeenCalled()
+  })
+
+  it('still answers 404 for an unknown id', async () => {
+    const h = harness(null, { id: ADMIN.id, role: 'ADMIN', archivedAt: null })
+    await expect(
+      h.svc.confirmPayout('payout-1', ADMIN.id, ADMIN, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TRANSACTION_NOT_FOUND' }, status: 404 })
   })
 
   it('still refuses a non-ADMIN recipient', async () => {

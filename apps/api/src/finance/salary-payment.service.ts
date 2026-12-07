@@ -26,7 +26,8 @@ import {
   assertAdminOnlyCash,
   assertCashWriterRole,
   assertManagerCashParty,
-  assertManagerCashScope,
+  assertManagerRowInScope,
+  managerClaimPredicates,
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
 import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
@@ -90,12 +91,13 @@ export class SalaryPaymentService {
     const tx = await this.db.db.query.transactions.findFirst({
       where: eq(transactions.id, id),
     })
+    // SR-M-2: a MANAGER learns nothing about a row outside his scope, not even that it exists.
+    assertManagerRowInScope(currentUser, tx)
     if (!tx) throw apiError('FINANCE_TRANSACTION_NOT_FOUND', HttpStatus.NOT_FOUND)
     assertTransactionWritable(tx, currentUser)
     if (tx.type !== 'SALARY') throw apiError('FINANCE_PAY_SALARY_ONLY', HttpStatus.BAD_REQUEST)
     if (tx.status !== 'PENDING')
       throw apiError('FINANCE_TRANSACTION_NOT_PENDING', HttpStatus.BAD_REQUEST)
-    assertManagerCashScope(currentUser, [{ managerId: tx.managerId, periodMonth: tx.periodMonth }])
 
     // A salary payment can be entered later than it happened, but it cannot
     // predate the salary transaction itself. Keep the comparison at calendar-
@@ -324,10 +326,11 @@ export class SalaryPaymentService {
     if (data.notes === undefined) {
       paymentSnapshotPredicates.push(sql`${transactions.notes} IS NOT DISTINCT FROM ${tx.notes}`)
     }
-    // PR 7b: a re-snapshot racing a MANAGER's payment must not let him pay a row no longer his.
-    if (currentUser.role === 'MANAGER') {
-      paymentSnapshotPredicates.push(eq(transactions.managerId, currentUser.id))
-    }
+    // PR 7b + CR-H-2: a re-snapshot racing a MANAGER's payment must not let him pay a row no
+    // longer his, nor one no longer after the cutoff.
+    paymentSnapshotPredicates.push(
+      ...managerClaimPredicates(currentUser.role === 'MANAGER' ? currentUser.id : undefined),
+    )
 
     if (isCompanyFunded) {
       // For a company-funded salary the money leaves the shared USDT account

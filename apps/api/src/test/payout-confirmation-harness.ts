@@ -48,6 +48,8 @@ export interface Harness {
   usersFindFirst: Mock
   transaction: Mock
   notify: Mock
+  /** The `select` double behind the MANAGER archived-batch read (SR-H-1). */
+  select: Mock
 }
 
 export function makeHarness(opts: {
@@ -56,6 +58,8 @@ export function makeHarness(opts: {
   user?: unknown
   /** Rows returned by successive `update().returning()` calls; default one row. */
   updateReturns?: unknown[][]
+  /** Archived projects the batch read finds (MANAGER only); default none. */
+  archivedBatchProjects?: unknown[]
 }): Harness {
   const updates: UpdateCall[] = []
   const inserts: InsertCall[] = []
@@ -81,6 +85,12 @@ export function makeHarness(opts: {
     }),
   }
   const transaction = vi.fn(async (cb: (tx: typeof dbtx) => Promise<unknown>) => cb(dbtx))
+  const selectChain = {
+    from: () => selectChain,
+    innerJoin: () => selectChain,
+    where: () => ({ limit: async () => opts.archivedBatchProjects ?? [] }),
+  }
+  const select = vi.fn(() => selectChain)
   const db = {
     db: {
       query: {
@@ -88,6 +98,7 @@ export function makeHarness(opts: {
         users: { findFirst: usersFindFirst },
       },
       transaction,
+      select,
     },
   } as unknown as DatabaseService
   const notify = vi.fn().mockResolvedValue(undefined)
@@ -95,7 +106,7 @@ export function makeHarness(opts: {
     notifyTransactionStatusChanged: notify,
   } as unknown as TransactionLifecycleService
   const svc = new PayoutConfirmationService(db, lifecycle)
-  return { svc, updates, inserts, txFindFirst, usersFindFirst, transaction, notify }
+  return { svc, updates, inserts, txFindFirst, usersFindFirst, transaction, notify, select }
 }
 
 /** A PENDING_PAYMENT payout of a senior, with its batch snapshot (PR 7a). */

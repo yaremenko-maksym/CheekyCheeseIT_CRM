@@ -12,8 +12,10 @@ import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import {
   assertCashWriterRole,
+  assertManagerBatchProjectsLive,
   assertManagerCashParty,
-  assertManagerCashScope,
+  assertManagerRowInScope,
+  managerClaimPredicates,
 } from './manager-cash-write.policy'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
@@ -229,6 +231,8 @@ export class PayoutConfirmationService {
     const payoutTx = await this.db.db.query.transactions.findFirst({
       where: eq(transactions.id, payoutTxId),
     })
+    // SR-M-2: a MANAGER learns nothing about a row outside his scope, not even that it exists.
+    assertManagerRowInScope(currentUser, payoutTx)
     if (!payoutTx) throw apiError('FINANCE_TRANSACTION_NOT_FOUND', HttpStatus.NOT_FOUND)
     if (payoutTx.type !== 'PAYOUT') {
       throw apiError('FINANCE_CONFIRM_PAYOUT_ONLY', HttpStatus.BAD_REQUEST)
@@ -239,9 +243,8 @@ export class PayoutConfirmationService {
     if (payoutTx.status !== 'PENDING_PAYMENT') {
       throw apiError('FINANCE_PAYOUT_NOT_PENDING_PAYMENT', HttpStatus.BAD_REQUEST)
     }
-    assertManagerCashScope(currentUser, [
-      { managerId: payoutTx.managerId, periodMonth: payoutTx.periodMonth },
-    ])
+    // SR-H-1: every project of the batch is live, not only the primary one this row carries.
+    await assertManagerBatchProjectsLive(this.db.db, currentUser, payoutTx)
     // SR-809-M-1 (PR #868): resolve once so validation and persistence use
     // the same instant. Omitting the date means "now", and that effective
     // date is still subject to the source lower bound.
@@ -315,8 +318,8 @@ export class PayoutConfirmationService {
           and(
             eq(transactions.id, payoutTxId),
             eq(transactions.status, 'PENDING_PAYMENT'),
-            // PR 7b: a re-snapshot racing a MANAGER's confirmation loses him the claim.
-            ...(currentUser.role === 'MANAGER' ? [eq(transactions.managerId, currentUser.id)] : []),
+            // PR 7b + CR-H-2: a re-snapshot racing a MANAGER's confirmation loses him the claim.
+            ...managerClaimPredicates(currentUser.role === 'MANAGER' ? currentUser.id : undefined),
           ),
         )
         .returning({ id: transactions.id })

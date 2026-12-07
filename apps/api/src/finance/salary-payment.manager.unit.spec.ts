@@ -21,7 +21,7 @@ const personal = {
   receiptExternalUrl: 'https://x.io/r',
 }
 
-function make(over: Record<string, unknown>, payer: Record<string, unknown>) {
+function make(over: Record<string, unknown> | null, payer: Record<string, unknown>) {
   const updateWheres: unknown[] = []
   const tx = {
     id: 'salary-1',
@@ -41,7 +41,7 @@ function make(over: Record<string, unknown>, payer: Record<string, unknown>) {
   const db = {
     db: {
       query: {
-        transactions: { findFirst: vi.fn(async () => tx) },
+        transactions: { findFirst: vi.fn(async () => (over === null ? undefined : tx)) },
         users: { findFirst: vi.fn(async () => payer) },
       },
       update: () => ({
@@ -85,6 +85,25 @@ describe('paySalary — MANAGER (PR 7b)', () => {
     expect(claim.sql).toContain('"manager_id" = ')
   })
 
+  it('claims only a row still after the cutoff (CR-H-2)', async () => {
+    const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    const claim = claimParams(h.updateWheres[0])
+    expect(claim.sql).toContain('"period_month" > ')
+    expect(claim.params).toContain('2026-11')
+  })
+
+  it.each([
+    ['an unknown id', null],
+    ['another manager, already paid', { managerId: 'manager-2', status: 'PAID' }],
+    ['another manager, not a salary', { managerId: 'manager-2', type: 'EXPENSE' }],
+    ['a legacy month, already paid', { periodMonth: '2026-11', status: 'PAID' }],
+  ])('answers the scope 403 first for %s (SR-M-2)', async (_label, over) => {
+    const h = make(over, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
   it.each([
     ['another manager', { managerId: 'manager-2' }],
     ['no manager', { managerId: null }],
@@ -102,7 +121,16 @@ describe('paySalary — ADMIN keeps his rules (PR 7b)', () => {
     await h.svc.paySalary('salary-1', personal, ADMIN)
     const claim = claimParams(h.updateWheres[0])
     expect(claim.sql).not.toContain('"manager_id"')
+    expect(claim.sql).not.toContain('"period_month" > ')
     expect(claim.params).not.toContain('manager-2')
+  })
+
+  it('still answers 404 for an unknown id', async () => {
+    const h = make(null, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
+    await expect(h.svc.paySalary('salary-1', personal, ADMIN)).rejects.toMatchObject({
+      response: { code: 'FINANCE_TRANSACTION_NOT_FOUND' },
+      status: 404,
+    })
   })
 
   it('still refuses a non-ADMIN payer', async () => {
