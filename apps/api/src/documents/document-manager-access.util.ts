@@ -27,7 +27,7 @@ import { assertCanUpload } from './document-upload-rbac.util'
  *
  * Uploads: RESUME / SCAN for a user exclusively his (`isExclusivelyMine`, AC 4) whose role he reads
  * (#1595 SO-1: never a document he could not see afterwards); a RECEIPT of his own for a cash row he
- * may bind it to (owner D-RECEIPT, PR 7b: `isManagerReceiptRow`); every other upload follows the shared matrix, where a
+ * may bind it to (owner D-RECEIPT, PR 7b: `isManagerReceiptBindable`); every other upload follows the shared matrix, where a
  * MANAGER uploads his own avatar only.
  */
 export type ManagerDocumentScope = { userIds: string[]; projectIds: string[] }

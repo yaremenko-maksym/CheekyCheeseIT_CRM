@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { requireCompiled } from '../test/__test-helpers__/compiled-api'
 import {
   ABSENT_ID,
   bootManagerDenyApp,
@@ -310,6 +311,43 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
         const res = await pay(app.admin, id)
         expect(res.status, JSON.stringify(res.body)).toBe(200)
         expect((await rowById(id))?.sender_id).toBe(app.admin.id)
+      }
+    })
+
+    // SR-M-5 (fix round 4): a RECEIPT upload on his salary row is bound by the pay path while the
+    // row is PENDING; once he paid it, no path of his binds one (an attach after pay is ADMIN only),
+    // so the upload is the scope 403 before any storage write instead of an orphaned file.
+    it('SR-M-5: a receipt uploads on his PENDING salary, never on one he already paid', async () => {
+      const { S3Service } = requireCompiled<{
+        S3Service: abstract new (...a: never[]) => { upload: (...a: unknown[]) => Promise<void> }
+      }>('documents/s3.service')
+      const s3Upload = vi.fn(async () => undefined)
+      const spy = vi.spyOn(app.get(S3Service), 'upload').mockImplementation(s3Upload)
+      const png = {
+        name: 'pm7b-salary-receipt.png',
+        mimeType: 'image/png',
+        content: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+          'base64',
+        ),
+      }
+      const upload = (transactionId: string) =>
+        app.upload(app.manager, '/api/documents', { category: 'RECEIPT', transactionId }, png)
+      try {
+        const id = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
+        const pending = await upload(id)
+        expect(pending.status, JSON.stringify(pending.body)).toBe(201)
+        expect(s3Upload).toHaveBeenCalled()
+
+        expect((await pay(app.manager, id)).status).toBe(200)
+        s3Upload.mockClear()
+        const paid = await upload(id)
+        expect(deniedReason(paid)).toBeNull()
+        expect(paid.status).toBe(403)
+        expect(codeOf(paid)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+        expect(s3Upload).not.toHaveBeenCalled()
+      } finally {
+        spy.mockRestore()
       }
     })
   })

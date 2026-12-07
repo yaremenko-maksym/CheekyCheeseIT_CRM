@@ -289,7 +289,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER cash handover over HTTP', 
   })
 
   // SR-M-5 / CR-L-10 / SO-2 (fix round 4): the RECEIPT upload gate is the attach gate
-  // (`isManagerReceiptRow`): his own live row takes the file; a party-only row an ADMIN booked to
+  // (`isManagerReceiptBindable`): his own live row takes the file; a party-only row an ADMIN booked to
   // him and a soft-deleted row of his are the scope 403, refused before any storage write.
   describe('RECEIPT upload on a cash row (fix round 4)', () => {
     // A real 1x1 PNG: the upload sniffs the content, a fake file is refused before the scope matters.

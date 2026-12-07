@@ -375,10 +375,16 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
         PNG,
       )
 
-    const ownIncome = async (projectId: string) => {
+    // His income is booked PAID with a receipt link; the attach path lets him add a receipt to a PAID
+    // row only while it has none (a replace after pay is ADMIN only), so the fixture drops the link.
+    const ownIncome = async (projectId: string, keepReceipt = false) => {
       const { res } = await adminIncome(app.manager, { projectId })
       expect(res.status, JSON.stringify(res.body)).toBe(201)
-      return (res.body as { id: string }).id
+      const id = (res.body as { id: string }).id
+      if (!keepReceipt) {
+        await q(`UPDATE transactions SET receipt_external_url = NULL WHERE id = $1`, [id])
+      }
+      return id
     }
 
     async function expectNoStorage(res: { status: number; body: unknown }) {
@@ -402,6 +408,13 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
         s3Upload.mockClear()
         await expectNoStorage(await upload(app.manager, id))
       }
+    })
+
+    // SR-M-5 (fix round 4): the attach path would refuse this replace, so the upload is refused too.
+    it('his PAID row that already has a receipt is refused before storage', async () => {
+      const id = await ownIncome(OWN_MINE, true)
+      s3Upload.mockClear()
+      await expectNoStorage(await upload(app.manager, id))
     })
 
     it('a row of an archived project is refused before storage', async () => {

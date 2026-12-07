@@ -1,7 +1,8 @@
 /**
- * PR 7b fix round 4: the two MANAGER row predicates every surface shares — `isManagerSalaryRow`
- * (D-PAYEE and the pay path, SO-4 + QA-MED-2) and `isManagerReceiptRow` (the RECEIPT upload gate
- * and the DTO receipt fields, SR-M-5 + SO-1 + QA-MED-3/4) — and the two DB gates built on them.
+ * PR 7b fix round 4: the MANAGER row predicates every surface shares — `isManagerSalaryRow`
+ * (D-PAYEE and the pay path, SO-4 + QA-MED-2), `isManagerReceiptRow` (the DTO receipt fields,
+ * SO-1 + QA-MED-3/4) and `isManagerReceiptBindable` (the RECEIPT upload gate, SR-M-5) — and the
+ * two DB gates built on them.
  * The real-DB proof is `documents.manager-scope.rbac.integration.spec.ts`; this is what the
  * mutation gate sees.
  */
@@ -13,6 +14,7 @@ import { projects, transactions, users } from '../database/schema'
 import {
   assertManagerReceiptUpload,
   assertManagerSalaryPayable,
+  isManagerReceiptBindable,
   isManagerReceiptRow,
   isManagerSalaryRow,
   type ManagerRowFacts,
@@ -34,6 +36,7 @@ const salary: ManagerRowFacts = {
   senderId: null,
   deletedAt: null,
 }
+const noReceipt = { receiptDocumentId: null, receiptExternalUrl: null }
 
 async function asyncCodeOf(promise: Promise<unknown>) {
   try {
@@ -91,6 +94,47 @@ describe('isManagerReceiptRow', () => {
     ['another manager’s salary', { ...salary, managerId: 'manager-2' }],
   ])('is false for %s', (_label, row) => {
     expect(isManagerReceiptRow(row, ME)).toBe(false)
+  })
+})
+
+describe('isManagerReceiptBindable', () => {
+  const authored = {
+    ...salary,
+    ...noReceipt,
+    type: 'ADMIN_TRANSFER',
+    managerId: null,
+    createdBy: ME,
+  }
+  const pending = { ...salary, ...noReceipt }
+
+  it.each([
+    ['a live row he authored', authored],
+    ['his PAID row with no receipt yet', { ...authored, status: 'PAID' }],
+    ['his unpaid row with a receipt (a replace)', { ...authored, receiptExternalUrl: 'https://r' }],
+    ['his salary while PENDING (the pay path binds it)', pending],
+  ])('is true for %s', (_label, row) => {
+    expect(isManagerReceiptBindable(row, ME)).toBe(true)
+  })
+
+  it.each([
+    ['a deleted row he authored', { ...authored, deletedAt: new Date() }],
+    [
+      'his PAID row with a receipt document',
+      { ...authored, status: 'PAID', receiptDocumentId: 'd-1' },
+    ],
+    [
+      'his PAID row with a receipt link',
+      { ...authored, status: 'PAID', receiptExternalUrl: 'https://r' },
+    ],
+    [
+      'his salary he paid (only an ADMIN attaches after pay)',
+      { ...pending, status: 'PAID', senderId: ME },
+    ],
+    ['a deleted salary of his', { ...pending, deletedAt: new Date() }],
+    ['a party row an ADMIN booked to him', { ...authored, createdBy: 'admin-1' }],
+    ['another manager’s salary', { ...pending, managerId: 'manager-2' }],
+  ])('is false for %s', (_label, row) => {
+    expect(isManagerReceiptBindable(row, ME)).toBe(false)
   })
 })
 
@@ -176,8 +220,10 @@ describe('assertManagerReceiptUpload', () => {
     return { conn: { select } as never, select, wheres, joins }
   }
 
+  const row = { ...salary, ...noReceipt }
+
   it('passes a receipt row of his, reading it through his read scope', async () => {
-    const h = selectReturning([salary])
+    const h = selectReturning([row])
     expect(await asyncCodeOf(assertManagerReceiptUpload(h.conn, ME, 'tx-1', undefined))).toBeNull()
     const read = new PgDialect().sqlToQuery(h.wheres[0] as never)
     expect(read.sql).toContain(`"${transactions.id.name}" = $1`)
@@ -192,6 +238,8 @@ describe('assertManagerReceiptUpload', () => {
       senderId: transactions.senderId,
       deletedAt: transactions.deletedAt,
       status: transactions.status,
+      receiptDocumentId: transactions.receiptDocumentId,
+      receiptExternalUrl: transactions.receiptExternalUrl,
     })
   })
 
@@ -200,7 +248,7 @@ describe('assertManagerReceiptUpload', () => {
     ['a null project', null],
     ['the row’s own project', 'p-1'],
   ])('passes with %s', async (_label, projectId) => {
-    const h = selectReturning([salary])
+    const h = selectReturning([row])
     expect(await asyncCodeOf(assertManagerReceiptUpload(h.conn, ME, 'tx-1', projectId))).toBeNull()
   })
 
@@ -208,12 +256,22 @@ describe('assertManagerReceiptUpload', () => {
     ['a row outside his read scope (or unknown)', [], undefined],
     [
       'a party row he did not author',
-      [{ ...salary, type: 'ADMIN_TRANSFER', managerId: null }],
+      [{ ...row, type: 'ADMIN_TRANSFER', managerId: null }],
       undefined,
     ],
-    ['a deleted row of his', [{ ...salary, deletedAt: new Date() }], undefined],
-    ['another project than the row’s (SO-3)', [salary], 'p-2'],
-    ['a project on a row with none (SO-3)', [{ ...salary, projectId: null }], 'p-1'],
+    ['a deleted row of his', [{ ...row, deletedAt: new Date() }], undefined],
+    [
+      'his salary he paid (no path binds the upload)',
+      [{ ...row, status: 'PAID', senderId: ME }],
+      undefined,
+    ],
+    [
+      'his PAID row that has a receipt (a replace only an ADMIN may make)',
+      [{ ...row, createdBy: ME, status: 'PAID', receiptExternalUrl: 'https://r' }],
+      undefined,
+    ],
+    ['another project than the row’s (SO-3)', [row], 'p-2'],
+    ['a project on a row with none (SO-3)', [{ ...row, projectId: null }], 'p-1'],
   ])('is the scope 403 for %s', async (_label, rows, projectId) => {
     const h = selectReturning(rows)
     expect(await asyncCodeOf(assertManagerReceiptUpload(h.conn, ME, 'tx-1', projectId))).toEqual(

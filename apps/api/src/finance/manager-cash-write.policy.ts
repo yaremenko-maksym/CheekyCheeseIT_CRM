@@ -273,10 +273,10 @@ export function isManagerSalaryRow(
 }
 
 /**
- * A receipt row of his (fix round 4, SR-M-5 / SO-1 / QA-MED-3/4): a live row he authored (the
- * attach path's author rule), or his salary row while he may pay it (PENDING) or after he paid it
- * (he is its sender). The RECEIPT upload gate admits exactly these rows, and his DTO carries the
- * receipt fields on exactly these rows; an ADMIN- or company-paid salary keeps its receipt hidden.
+ * A receipt row of his (fix round 4, SO-1 / QA-MED-3/4): a live row he authored, or his salary row
+ * while he may pay it (PENDING) or after he paid it (he is its sender). His DTO carries the receipt
+ * fields on exactly these rows; an ADMIN- or company-paid salary keeps its receipt hidden. The
+ * upload gate is the narrower `isManagerReceiptBindable`.
  */
 export function isManagerReceiptRow(row: ManagerRowFacts, managerId: string): boolean {
   if (row.deletedAt !== null) return false
@@ -284,6 +284,25 @@ export function isManagerReceiptRow(row: ManagerRowFacts, managerId: string): bo
   return (
     isManagerSalaryRow(row, managerId) && (row.status === 'PENDING' || row.senderId === managerId)
   )
+}
+
+/**
+ * A row a receipt he uploads can be bound to (fix round 4, SR-M-5 = CR-L-10 = SO-2): the attach
+ * path's author rule (a live row he authored; once PAID only while it has no receipt, a replace
+ * after pay being ADMIN-only), or his salary row while PENDING (the pay path binds it). His salary
+ * he already paid is not one: no path of his binds a receipt to it, so an upload would be orphaned.
+ */
+export function isManagerReceiptBindable(
+  row: ManagerRowFacts & { receiptDocumentId: string | null; receiptExternalUrl: string | null },
+  managerId: string,
+): boolean {
+  if (row.deletedAt !== null) return false
+  if (row.createdBy === managerId) {
+    return (
+      row.status !== 'PAID' || (row.receiptDocumentId === null && row.receiptExternalUrl === null)
+    )
+  }
+  return isManagerSalaryRow(row, managerId) && row.status === 'PENDING'
 }
 
 /**
@@ -313,7 +332,7 @@ export async function assertManagerSalaryPayable(
 
 /**
  * The RECEIPT upload gate of a MANAGER (D-RECEIPT; fix round 4, SR-M-5 + SO-3): the named row is in
- * his read scope and `isManagerReceiptRow`, and a `projectId` the upload names is that row's own
+ * his read scope and `isManagerReceiptBindable`, and a `projectId` the upload names is that row's own
  * project. Every refusal (an unknown row or project included) is the one scope 403, before any
  * storage write.
  */
@@ -335,12 +354,14 @@ export async function assertManagerReceiptUpload(
       createdBy: transactions.createdBy,
       senderId: transactions.senderId,
       deletedAt: transactions.deletedAt,
+      receiptDocumentId: transactions.receiptDocumentId,
+      receiptExternalUrl: transactions.receiptExternalUrl,
     })
     .from(transactions)
     .leftJoin(projects, eq(projects.id, transactions.projectId))
     .leftJoin(users, eq(users.id, transactions.receiverId))
     .where(and(eq(transactions.id, transactionId), managerMoneyScope(managerId)))
     .limit(1)
-  if (!row || !isManagerReceiptRow(row, managerId)) throw outOfScope()
+  if (!row || !isManagerReceiptBindable(row, managerId)) throw outOfScope()
   if (projectId != null && projectId !== row.projectId) throw outOfScope()
 }
