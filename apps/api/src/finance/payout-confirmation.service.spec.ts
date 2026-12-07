@@ -8,99 +8,26 @@
  * WHERE predicates (via `PgDialect`, the real Drizzle SQL — never a hand-typed
  * restatement) and the target tables, not just that "something resolved".
  */
-import { PgDialect } from 'drizzle-orm/pg-core'
-import type { SQL } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { payoutRequests, transactionAuditLog, transactions } from '../database/schema'
 import type { DatabaseService } from '../database/database.service'
-import { PayoutConfirmationService } from './payout-confirmation.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
-import type { TransactionLifecycleService } from './transaction-lifecycle.service'
+import {
+  compiled,
+  makeHarness,
+  payoutRow,
+  user,
+} from './__test-helpers__/payout-confirmation-harness'
 
 const NOW = new Date('2026-10-12T10:00:00.000Z')
 const NOW_ISO = NOW.toISOString()
 
-function user(role: SessionUser['role'], id: string, extra: Partial<SessionUser> = {}) {
-  return {
-    id,
-    role,
-    displayName: id,
-    email: `${id}@x.com`,
-    avatarUrl: null,
-    avatarDocumentId: null,
-    seniorSharePercent: 26,
-    ...extra,
-  } as SessionUser
-}
 const ADMIN = user('ADMIN', 'admin-actor')
 const SENIOR = user('SENIOR', 'senior-1')
 const HR = user('HR', 'hr-1')
 const JUNIOR = user('JUNIOR', 'junior-1')
 const DROP = user('DROP', 'drop-1')
-
-function compiled(where: unknown) {
-  return new PgDialect().sqlToQuery(where as SQL)
-}
-
-interface UpdateCall {
-  table: unknown
-  set: Record<string, unknown>
-  where: unknown
-  returning: unknown
-}
-interface InsertCall {
-  table: unknown
-  values: Record<string, unknown>
-}
-
-function makeHarness(opts: {
-  /** Rows returned by successive `transactions.findFirst` calls. */
-  txRows?: unknown[]
-  user?: unknown
-  /** Rows returned by successive `update().returning()` calls; default one row. */
-  updateReturns?: unknown[][]
-}) {
-  const updates: UpdateCall[] = []
-  const inserts: InsertCall[] = []
-  const txQueue = [...(opts.txRows ?? [])]
-  const updateQueue = [...(opts.updateReturns ?? [])]
-  const txFindFirst = vi.fn(async () => txQueue.shift())
-  const usersFindFirst = vi.fn(async () => opts.user)
-  const dbtx = {
-    update: (table: unknown) => ({
-      set: (set: Record<string, unknown>) => ({
-        where: (where: unknown) => ({
-          returning: async (returning: unknown) => {
-            updates.push({ table, set, where, returning })
-            return updateQueue.length > 0 ? updateQueue.shift() : [{ id: 'updated' }]
-          },
-        }),
-      }),
-    }),
-    insert: (table: unknown) => ({
-      values: async (values: Record<string, unknown>) => {
-        inserts.push({ table, values })
-      },
-    }),
-  }
-  const transaction = vi.fn(async (cb: (tx: typeof dbtx) => Promise<unknown>) => cb(dbtx))
-  const db = {
-    db: {
-      query: {
-        transactions: { findFirst: txFindFirst },
-        users: { findFirst: usersFindFirst },
-      },
-      transaction,
-    },
-  } as unknown as DatabaseService
-  const notify = vi.fn().mockResolvedValue(undefined)
-  const lifecycle = {
-    notifyTransactionStatusChanged: notify,
-  } as unknown as TransactionLifecycleService
-  const svc = new PayoutConfirmationService(db, lifecycle)
-  return { svc, updates, inserts, txFindFirst, usersFindFirst, transaction, notify }
-}
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -317,28 +244,6 @@ describe('validateTransaction — reject', () => {
 
 const HASH = '0xabcdef1234567890'
 const RECIPIENT = { id: 'recipient-admin', role: 'ADMIN', archivedAt: null }
-
-function payoutRow(over: Record<string, unknown> = {}) {
-  return {
-    id: 'payout-1',
-    type: 'PAYOUT',
-    status: 'PENDING_PAYMENT',
-    amount: '740',
-    currency: 'USDT',
-    senderId: 'senior-1',
-    projectId: 'project-1',
-    payoutRequestId: 'req-1',
-    txDate: new Date('2026-10-10T00:00:00.000Z'),
-    // The batch's latest income period, stamped on the PAYOUT at request time (AC 2).
-    periodMonth: '2026-09',
-    // PR 7a: the batch's manager snapshot, which PAYOUT_CONFIRMED copies.
-    managerId: 'mgr-1',
-    managerSharePercent: 20,
-    managerSharePercentSource: 'PROJECT',
-    createdAt: new Date('2026-10-09T12:00:00.000Z'),
-    ...over,
-  }
-}
 
 const readBack = vi.fn(async (id: string) => `dto:${id}`)
 

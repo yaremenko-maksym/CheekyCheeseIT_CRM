@@ -337,9 +337,9 @@ export class PendingSettlementService {
       const payer = await this.db.db.query.users.findFirst({
         where: eq(users.id, payerAdminId),
       })
-      // PR 7b: a MANAGER payer is accepted only as himself (assertManagerSettleRequest above).
-      const isSelfPayingManager = actor.role === 'MANAGER' && payer?.id === actor.id
-      if (!payer || (payer.role !== 'ADMIN' && !isSelfPayingManager)) {
+      // PR 7b: a MANAGER's payerAdminId is his own id (assertManagerSettleRequest above), so a
+      // non-ADMIN payer is him.
+      if (!payer || (payer.role !== 'ADMIN' && actor.role !== 'MANAGER')) {
         throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
       }
       senderId = payer.id

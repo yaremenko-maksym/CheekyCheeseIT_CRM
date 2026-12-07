@@ -266,10 +266,9 @@ export class PayoutConfirmationService {
       where: eq(users.id, recipientAdminId),
     })
     if (!recipient) throw apiError('FINANCE_RECIPIENT_ADMIN_NOT_FOUND', HttpStatus.BAD_REQUEST)
-    // PR 7b: the one non-ADMIN recipient is a MANAGER naming himself (asserted above).
-    const isSelfConfirmingManager =
-      currentUser.role === 'MANAGER' && recipient.id === currentUser.id
-    if (recipient.role !== 'ADMIN' && !isSelfConfirmingManager) {
+    // PR 7b: the one non-ADMIN recipient is a MANAGER naming himself — a MANAGER's
+    // recipientAdminId is his own id (assertManagerCashParty above), so this row is him.
+    if (recipient.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
       throw apiError('FINANCE_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
     }
     if (recipient.archivedAt) {

@@ -1,0 +1,115 @@
+/**
+ * Manager-role plan PR 7b (AC 6, 8) at the SalaryPaymentService seam: a MANAGER pays a SALARY
+ * of his own post-cutoff snapshot from his own pocket, and his PENDING→PAID claim also matches
+ * his snapshot so a racing re-snapshot loses him the row. The real-DB proof is
+ * `manager-cash-salary.rbac.integration.spec.ts`; this file is what the mutation gate sees.
+ */
+import { PgDialect } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SessionUser } from '@crm/shared'
+import { SalaryPaymentService } from './salary-payment.service'
+
+const NOW = new Date('2026-12-10T10:00:00.000Z')
+const base = { displayName: 'U', email: 'u@x.com', avatarUrl: null, seniorSharePercent: 0 }
+const ADMIN: SessionUser = { ...base, id: 'admin-1', role: 'ADMIN' }
+const MANAGER: SessionUser = { ...base, id: 'manager-1', role: 'MANAGER' }
+const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
+const personal = {
+  fundingSource: 'ADMIN_PERSONAL' as const,
+  currency: 'USD' as const,
+  receiptExternalUrl: 'https://x.io/r',
+}
+
+function make(over: Record<string, unknown>, payer: Record<string, unknown>) {
+  const updateWheres: unknown[] = []
+  const tx = {
+    id: 'salary-1',
+    type: 'SALARY',
+    status: 'PENDING',
+    amount: '100.000000',
+    currency: 'USD',
+    receiverId: 'jr-1',
+    notes: null,
+    periodMonth: '2026-12',
+    managerId: MANAGER.id,
+    txDate: new Date('2026-12-02T00:00:00.000Z'),
+    createdAt: new Date('2026-12-02T00:00:00.000Z'),
+    deletedAt: null,
+    ...over,
+  }
+  const db = {
+    db: {
+      query: {
+        transactions: { findFirst: vi.fn(async () => tx) },
+        users: { findFirst: vi.fn(async () => payer) },
+      },
+      update: () => ({
+        set: () => ({
+          where: (w: unknown) => {
+            updateWheres.push(w)
+            return { returning: async () => [{ id: 'salary-1' }] }
+          },
+        }),
+      }),
+      insert: () => ({ values: async () => undefined }),
+    },
+  }
+  const salary = {
+    assertSalaryReceiverNotArchived: vi.fn(async () => undefined),
+    salaryReceiverNotArchivedFilter: vi.fn(() => sql`true`),
+  }
+  const lifecycle = { safeAutoCreateInvoice: vi.fn(async () => undefined) }
+  const svc = new SalaryPaymentService(db as never, salary as never, lifecycle as never)
+  return { svc, updateWheres }
+}
+
+const claimParams = (where: unknown) => new PgDialect().sqlToQuery(where as never)
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('paySalary — MANAGER (PR 7b)', () => {
+  it('pays a salary of his own snapshot, claiming only a row still his', async () => {
+    const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).resolves.toEqual({
+      id: 'salary-1',
+    })
+    const claim = claimParams(h.updateWheres[0])
+    expect(claim.params).toContain(MANAGER.id)
+    expect(claim.sql).toContain('"manager_id" = ')
+  })
+
+  it.each([
+    ['another manager', { managerId: 'manager-2' }],
+    ['no manager', { managerId: null }],
+    ['a legacy month', { periodMonth: '2026-11' }],
+  ])('refuses a salary of %s and writes nothing', async (_label, over) => {
+    const h = make(over, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.updateWheres).toHaveLength(0)
+  })
+})
+
+describe('paySalary — ADMIN keeps his rules (PR 7b)', () => {
+  it('claims any snapshot without a manager predicate', async () => {
+    const h = make({ managerId: 'manager-2' }, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
+    await h.svc.paySalary('salary-1', personal, ADMIN)
+    const claim = claimParams(h.updateWheres[0])
+    expect(claim.sql).not.toContain('"manager_id"')
+    expect(claim.params).not.toContain('manager-2')
+  })
+
+  it('still refuses a non-ADMIN payer', async () => {
+    const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await expect(
+      h.svc.paySalary('salary-1', { ...personal, payerAdminId: MANAGER.id }, ADMIN),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN' } })
+    expect(h.updateWheres).toHaveLength(0)
+  })
+})

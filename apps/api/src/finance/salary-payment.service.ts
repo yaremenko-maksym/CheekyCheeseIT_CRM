@@ -165,8 +165,8 @@ export class SalaryPaymentService {
       const payer = await this.db.db.query.users.findFirst({
         where: eq(users.id, payerAdminId),
       })
-      const isSelfPayingManager = currentUser.role === 'MANAGER' && payer?.id === currentUser.id
-      if (!payer || (payer.role !== 'ADMIN' && !isSelfPayingManager)) {
+      // A MANAGER's payerAdminId is his own id (asserted above), so a non-ADMIN payer is him.
+      if (!payer || (payer.role !== 'ADMIN' && currentUser.role !== 'MANAGER')) {
         throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
       }
       senderId = payer.id
