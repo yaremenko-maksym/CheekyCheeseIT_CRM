@@ -1,10 +1,11 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
-import { eq } from 'drizzle-orm'
+import { and, eq, gt, isNotNull, type SQL } from 'drizzle-orm'
 
 import { apiError } from '../common/api-error'
 import { projects, transactions } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { canWriteBatchCash } from './cash-manager-snapshot.util'
+import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 import { resolveTransactionDate } from './transaction-date.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 
@@ -15,6 +16,8 @@ import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
  */
 
 type CashActor = { id: string; role: string }
+type ProjectReader = { query: { projects: Pick<DrizzleTx['query']['projects'], 'findFirst'> } }
+const outOfScope = () => apiError('FINANCE_MANAGER_CASH_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
 
 /** ADMIN or MANAGER enters a cash write path; every other role keeps the bare 403 it always had. */
 export function assertCashWriterRole(user: CashActor): void {
@@ -26,9 +29,37 @@ export function assertManagerCashScope(
   user: CashActor,
   rows: readonly { managerId: string | null; periodMonth: string }[],
 ): void {
-  if (!canWriteBatchCash(user, rows)) {
-    throw apiError('FINANCE_MANAGER_CASH_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
-  }
+  if (!canWriteBatchCash(user, rows)) throw outOfScope()
+}
+
+/**
+ * A MANAGER's first check on a row he names: a missing row answers the same 403 as another
+ * manager's, before any not-found / type / status / role error could tell them apart (SR-M-2).
+ */
+export function assertManagerRowInScope(
+  user: CashActor,
+  row: { managerId: string | null; periodMonth: string } | undefined,
+): void {
+  if (user.role !== 'MANAGER') return
+  if (!row) throw outOfScope()
+  assertManagerCashScope(user, [row])
+}
+
+/** A MANAGER's row is dated after the legacy model (SO-1); his read scope starts there too. */
+export function assertManagerPeriodOpen(user: CashActor, periodMonth: string): void {
+  if (user.role === 'MANAGER' && periodMonth <= LEGACY_LAST_PERIOD_MONTH) throw outOfScope()
+}
+
+/**
+ * The predicates a MANAGER's final claim UPDATE carries (CR-H-2): the row is still his snapshot
+ * and still after the cutoff, so 0 rows updated is the claim's own refusal. ADMIN: none.
+ */
+export function managerClaimPredicates(managerScopeId: string | undefined): SQL[] {
+  if (!managerScopeId) return []
+  return [
+    eq(transactions.managerId, managerScopeId),
+    gt(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
+  ]
 }
 
 /** A MANAGER's cash party (payer, recipient, receiver, sender) is always himself, never another
@@ -48,9 +79,7 @@ export function assertAdminOnlyCash(user: CashActor, adminOnly: boolean): void {
 
 /** An idempotent replay returns an existing row's id; a MANAGER gets that only for a row he made. */
 export function assertManagerOwnReplay(user: CashActor, row: { createdBy: string | null }): void {
-  if (user.role === 'MANAGER' && row.createdBy !== user.id) {
-    throw apiError('FINANCE_MANAGER_CASH_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
-  }
+  if (user.role === 'MANAGER' && row.createdBy !== user.id) throw outOfScope()
 }
 
 /**
@@ -58,7 +87,7 @@ export function assertManagerOwnReplay(user: CashActor, row: { createdBy: string
  * of his scope (owner Q1), so his read-back could not show the row. No project is out of scope.
  */
 export async function assertManagerProjectLive(
-  conn: DrizzleTx,
+  conn: ProjectReader,
   projectId: string | null,
 ): Promise<void> {
   const project = projectId
@@ -67,9 +96,29 @@ export async function assertManagerProjectLive(
         columns: { archivedAt: true },
       })
     : undefined
-  if (!project || project.archivedAt !== null) {
-    throw apiError('FINANCE_MANAGER_CASH_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
-  }
+  if (!project || project.archivedAt !== null) throw outOfScope()
+}
+
+/**
+ * No project of a MANAGER's payout batch is archived (SR-H-1, owner Q1): every income of the
+ * request counts, not only the primary project the PAYOUT row carries. Read before any write.
+ */
+export async function assertManagerBatchProjectsLive(
+  conn: Pick<DrizzleTx, 'select'>,
+  user: CashActor,
+  payout: { id: string; payoutRequestId: string | null },
+): Promise<void> {
+  if (user.role !== 'MANAGER') return
+  const batch = payout.payoutRequestId
+    ? eq(transactions.payoutRequestId, payout.payoutRequestId)
+    : eq(transactions.id, payout.id)
+  const archived = await conn
+    .select({ id: projects.id })
+    .from(transactions)
+    .innerJoin(projects, eq(projects.id, transactions.projectId))
+    .where(and(batch, isNotNull(projects.archivedAt)))
+    .limit(1)
+  if (archived.length > 0) throw outOfScope()
 }
 
 /**
@@ -91,21 +140,24 @@ export function resolveCashWriteTxDate(
 }
 
 /**
- * A MANAGER settles only an IOU whose source row carries his own post-cutoff snapshot. Read before
- * any obligation lookup, so an unknown id answers the same 403 as another manager's (no oracle).
+ * A MANAGER settles only an IOU whose source row carries his own post-cutoff snapshot on a project
+ * that is not archived (SR-H-1). Read before any obligation lookup, so an unknown id answers the
+ * same 403 as another manager's (no oracle). A row with no project has no archive to check.
  */
 export async function assertManagerIouScope(
-  conn: { query: { transactions: Pick<DrizzleTx['query']['transactions'], 'findFirst'> } },
+  conn: ProjectReader & {
+    query: { transactions: Pick<DrizzleTx['query']['transactions'], 'findFirst'> }
+  },
   user: CashActor,
   sourceTransactionId: string,
 ): Promise<void> {
   if (user.role !== 'MANAGER') return
   const row = await conn.query.transactions.findFirst({
     where: eq(transactions.id, sourceTransactionId),
-    columns: { managerId: true, periodMonth: true },
+    columns: { managerId: true, periodMonth: true, projectId: true },
   })
-  if (!row) throw apiError('FINANCE_MANAGER_CASH_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
-  assertManagerCashScope(user, [row])
+  assertManagerRowInScope(user, row)
+  if (row?.projectId) await assertManagerProjectLive(conn, row.projectId)
 }
 
 /** A MANAGER settles from his own pocket only (ADMIN_PERSONAL, payer = himself), inside the date window. */

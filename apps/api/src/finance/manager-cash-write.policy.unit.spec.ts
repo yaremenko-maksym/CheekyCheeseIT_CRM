@@ -11,8 +11,12 @@ import {
   assertManagerCashScope,
   assertManagerIouScope,
   assertManagerOwnReplay,
+  assertManagerBatchProjectsLive,
+  assertManagerPeriodOpen,
   assertManagerProjectLive,
+  assertManagerRowInScope,
   assertManagerSettleRequest,
+  managerClaimPredicates,
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
 
@@ -245,7 +249,24 @@ describe('assertManagerIouScope', () => {
     const read = whereOf(findFirst)
     expect(read.params).toEqual(['tx-1'])
     expect(read.sql).toContain(`"${transactions.id.name}" = $1`)
-    expect(read.columns).toEqual({ managerId: true, periodMonth: true })
+    expect(read.columns).toEqual({ managerId: true, periodMonth: true, projectId: true })
+  })
+
+  it('passes an IOU on a live project and refuses one on an archived project (SR-H-1)', async () => {
+    const both = (archivedAt: Date | null) => {
+      const txFind = vi.fn().mockResolvedValue({ ...mine, projectId: 'p1' })
+      const projFind = vi.fn().mockResolvedValue({ archivedAt })
+      const conn = {
+        query: { transactions: { findFirst: txFind }, projects: { findFirst: projFind } },
+      }
+      return { conn: conn as never, projFind }
+    }
+    const live = both(null)
+    expect(await asyncCodeOf(assertManagerIouScope(live.conn, MANAGER, 'tx-1'))).toBeNull()
+    expect(whereOf(live.projFind).params).toEqual(['p1'])
+    expect(
+      await asyncCodeOf(assertManagerIouScope(both(new Date()).conn, MANAGER, 'tx-1')),
+    ).toEqual(OUT_OF_SCOPE)
   })
 
   it.each([
@@ -318,5 +339,103 @@ describe('assertManagerSettleRequest', () => {
       status: 400,
       code: 'FINANCE_TX_DATE_TOO_OLD',
     })
+  })
+})
+
+describe('assertManagerRowInScope (SR-M-2: scope before not-found / type / status)', () => {
+  const mine = { managerId: MANAGER.id, periodMonth: '2026-12' }
+
+  it('never refuses ADMIN, even for a missing row', () => {
+    expect(codeOf(() => assertManagerRowInScope(ADMIN, undefined))).toBeNull()
+  })
+
+  it('passes a MANAGER on his own post-cutoff row', () => {
+    expect(codeOf(() => assertManagerRowInScope(MANAGER, mine))).toBeNull()
+  })
+
+  it.each([
+    ['a missing row', undefined],
+    ['another manager', { ...mine, managerId: 'manager-2' }],
+    ['a legacy month', { ...mine, periodMonth: '2026-11' }],
+  ])('refuses a MANAGER on %s with the same 403', (_label, row) => {
+    expect(codeOf(() => assertManagerRowInScope(MANAGER, row))).toEqual(OUT_OF_SCOPE)
+  })
+})
+
+describe('managerClaimPredicates (CR-H-2)', () => {
+  it('adds nothing without a manager scope', () => {
+    expect(managerClaimPredicates(undefined)).toEqual([])
+  })
+
+  it('matches his snapshot and a post-cutoff period', () => {
+    const preds = managerClaimPredicates(MANAGER.id)
+    expect(preds).toHaveLength(2)
+    const [who, when] = preds.map((p) => new PgDialect().sqlToQuery(p))
+    expect(who!.sql).toBe(`"transactions"."${transactions.managerId.name}" = $1`)
+    expect(who!.params).toEqual([MANAGER.id])
+    expect(when!.sql).toBe(`"transactions"."${transactions.periodMonth.name}" > $1`)
+    expect(when!.params).toEqual(['2026-11'])
+  })
+})
+
+describe('assertManagerPeriodOpen (SO-1)', () => {
+  it('never refuses ADMIN', () => {
+    expect(codeOf(() => assertManagerPeriodOpen(ADMIN, '2026-11'))).toBeNull()
+  })
+
+  it('passes a MANAGER on the first post-cutoff month and refuses the legacy one', () => {
+    expect(codeOf(() => assertManagerPeriodOpen(MANAGER, '2026-12'))).toBeNull()
+    expect(codeOf(() => assertManagerPeriodOpen(MANAGER, '2026-11'))).toEqual(OUT_OF_SCOPE)
+  })
+})
+
+describe('assertManagerBatchProjectsLive (SR-H-1: every project of the batch)', () => {
+  const selectWith = (rows: unknown[]) => {
+    const wheres: unknown[] = []
+    const limit = vi.fn().mockResolvedValue(rows)
+    const chain = {
+      from: () => chain,
+      innerJoin: () => chain,
+      where: (w: unknown) => {
+        wheres.push(w)
+        return { limit }
+      },
+    }
+    const select = vi.fn(() => chain)
+    return { conn: { select } as never, select, wheres, limit }
+  }
+
+  it('never reads for ADMIN', async () => {
+    const h = selectWith([{ id: 'p1' }])
+    const payout = { id: 'po-1', payoutRequestId: 'req-1' }
+    expect(await asyncCodeOf(assertManagerBatchProjectsLive(h.conn, ADMIN, payout))).toBeNull()
+    expect(h.select).not.toHaveBeenCalled()
+  })
+
+  it('reads the whole batch by its request and passes when no project is archived', async () => {
+    const h = selectWith([])
+    const payout = { id: 'po-1', payoutRequestId: 'req-1' }
+    expect(await asyncCodeOf(assertManagerBatchProjectsLive(h.conn, MANAGER, payout))).toBeNull()
+    const q = new PgDialect().sqlToQuery(h.wheres[0] as never)
+    expect(q.params).toEqual(['req-1'])
+    expect(q.sql).toContain(`"${transactions.payoutRequestId.name}" = $1`)
+    expect(q.sql).toContain(`"${projects.archivedAt.name}" is not null`)
+    expect(h.limit).toHaveBeenCalledWith(1)
+  })
+
+  it('reads the payout row alone when it has no request', async () => {
+    const h = selectWith([])
+    await assertManagerBatchProjectsLive(h.conn, MANAGER, { id: 'po-1', payoutRequestId: null })
+    const q = new PgDialect().sqlToQuery(h.wheres[0] as never)
+    expect(q.params).toEqual(['po-1'])
+    expect(q.sql).toContain(`"transactions"."${transactions.id.name}" = $1`)
+  })
+
+  it('refuses a MANAGER when any project of the batch is archived', async () => {
+    const h = selectWith([{ id: 'p2' }])
+    const payout = { id: 'po-1', payoutRequestId: 'req-1' }
+    expect(await asyncCodeOf(assertManagerBatchProjectsLive(h.conn, MANAGER, payout))).toEqual(
+      OUT_OF_SCOPE,
+    )
   })
 })
