@@ -550,7 +550,10 @@ export function TransactionsTable({
           </table>
         </div>
       ) : view.rows.length === 0 ? (
-        <EmptyState filtered={search.q !== undefined || hasActiveFilters(search)} canCreate={canCreate} />
+        <EmptyState
+          filtered={search.q !== undefined || hasActiveFilters(search)}
+          canCreate={canCreate}
+        />
       ) : (
         <DeskTable
           rows={view.rows}
