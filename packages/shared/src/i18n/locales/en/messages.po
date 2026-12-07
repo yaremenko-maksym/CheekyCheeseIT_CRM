@@ -10543,6 +10543,10 @@ msgstr "New vacancy application"
 msgid "Падіння обсягу"
 msgstr "Volume drop"
 
+#: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
+msgid "Транзакцій у вашому доступі поки немає"
+msgstr "No transactions you can see yet"
+
 #: apps/web/app/components/ui/pull-to-refresh.tsx
 msgid "Оновлено щойно"
 msgstr "Updated just now"

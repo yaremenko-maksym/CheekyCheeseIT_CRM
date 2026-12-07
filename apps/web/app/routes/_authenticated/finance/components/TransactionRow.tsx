@@ -142,6 +142,8 @@ type TransactionRowProps = {
    * — see FinancePage). Mirrors the server-side RBAC.
    */
   onRestore?: (tx: TransactionDto) => void
+  /** Drop the actions cell — for a table without an actions column (MANAGER on another profile). */
+  hideActions?: boolean
 }
 
 // forwardRef is required because the row is rendered inside an
@@ -172,6 +174,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
       onAttachReceipt,
       onClick,
       onRestore,
+      hideActions = false,
     },
     ref,
   ) {
@@ -432,174 +435,176 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
           )}
         </td>
 
-        <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
-          <div className="flex items-center gap-1">
-            {/* task-soft-delete-and-money-audit. A deleted row shows ONLY the
-                restore action (ADMIN) — every other action above is gated
-                `!isDeleted`, so this is the sole affordance left. */}
-            {canRestore && onRestore && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10"
-                onClick={() => onRestore(tx)}
-                data-testid={`tx-row-restore-${tx.id}`}
-              >
-                <RotateCcw className="h-3.5 w-3.5 mr-1" />
-                {t`Відновити`}
-              </Button>
-            )}
-            {canValidate && onValidate && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs text-blue-400 hover:text-blue-300 hover:bg-blue-500/10"
-                onClick={() => onValidate(tx)}
-                data-testid={`tx-row-validate-${tx.id}`}
-              >
-                <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-                {t`Перевірити`}
-              </Button>
-            )}
-            {showInitiatePayout && onInitiatePayout && (
-              <Button
-                variant="default"
-                size="sm"
-                className="h-7 px-2 text-xs bg-primary/90 text-primary-foreground hover:bg-primary"
-                onClick={() => onInitiatePayout(tx.id)}
-                data-testid={`tx-row-initiate-payout-${tx.id}`}
-              >
-                <Wallet className="h-3.5 w-3.5 mr-1" />
-                {t`Виплатити`}
-              </Button>
-            )}
-            {showPayPayout && onOpenPayoutDetail && tx.payoutRequestId && (
-              <Button
-                variant="default"
-                size="sm"
-                className="h-7 px-2 text-xs bg-primary/90 text-primary-foreground hover:bg-primary"
-                onClick={() => onOpenPayoutDetail(tx.payoutRequestId!)}
-                data-testid={`row-pay-payout-${tx.id}`}
-              >
-                <Wallet className="h-3.5 w-3.5 mr-1" />
-                {t`Оплатити`}
-              </Button>
-            )}
-            {showConfirmPayout && onConfirmPayout && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10"
-                onClick={() => onConfirmPayout(tx)}
-                data-testid={`confirm-payout-button-${tx.id}`}
-              >
-                <BadgeCheck className="h-3.5 w-3.5 mr-1" />
-                {t`Підтвердити оплату`}
-              </Button>
-            )}
-            {canEdit && onEdit && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs text-amber-400 hover:text-amber-300 hover:bg-amber-500/10"
-                onClick={() => onEdit(tx)}
-                data-testid={`tx-row-edit-${tx.id}`}
-              >
-                <Edit2 className="h-3.5 w-3.5 mr-1" />
-                {t`Виправити`}
-              </Button>
-            )}
-            {canPaySalary && onPaySalary && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs text-green-400 hover:text-green-300 hover:bg-green-500/10"
-                onClick={() => onPaySalary(tx)}
-                data-testid={`tx-row-pay-salary-${tx.id}`}
-              >
-                {t`Розрахуватися`}
-              </Button>
-            )}
-            {canAddSalaryPart && onAddSalaryPart && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/60"
-                onClick={() => onAddSalaryPart(tx)}
-                data-testid={`tx-row-add-salary-part-${tx.id}`}
-              >
-                <Plus className="h-3.5 w-3.5 mr-1" />
-                {t`Додати частину зарплати`}
-              </Button>
-            )}
-            {canSettleSeniorPayout && onSettleSeniorPayout && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs text-green-400 hover:text-green-300 hover:bg-green-500/10"
-                onClick={() => onSettleSeniorPayout(tx)}
-                data-testid={`tx-row-settle-senior-payout-${tx.id}`}
-              >
-                {t`Розрахуватися`}
-              </Button>
-            )}
-            {canAdminEdit && onAdminEdit && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted/60"
-                onClick={() => onAdminEdit(tx)}
-                title={t`Редагувати`}
-              >
-                <Edit2 className="h-3.5 w-3.5" />
-              </Button>
-            )}
-            {canAdminDelete && onDelete && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                onClick={() => onDelete(tx)}
-                title={t`Видалити`}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
-            )}
-            {/* task-receipts-frontend. Attach/replace-receipt affordance —
-                hidden below md (768px), the row's actions cell is already a
-                tight horizontal-scroll strip on mobile; the primary mobile
-                entry is the button inside TransactionDetailDialog instead. */}
-            <div className="hidden md:inline-flex">
-              {showAttachReceipt ? (
+        {!hideActions && (
+          <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-1">
+              {/* task-soft-delete-and-money-audit. A deleted row shows ONLY the
+                  restore action (ADMIN) — every other action above is gated
+                  `!isDeleted`, so this is the sole affordance left. */}
+              {canRestore && onRestore && (
                 <Button
                   variant="ghost"
                   size="sm"
-                  className={cn(
-                    'h-7 w-7 p-0',
-                    hasReceipt
-                      ? 'text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-muted/60',
-                  )}
-                  onClick={() => onAttachReceipt?.(tx)}
-                  title={hasReceipt ? t`Замінити чек` : t`Прикріпити чек`}
-                  aria-label={hasReceipt ? t`Замінити чек` : t`Прикріпити чек`}
-                  data-testid={`tx-row-attach-receipt-${tx.id}`}
+                  className="h-7 px-2 text-xs text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10"
+                  onClick={() => onRestore(tx)}
+                  data-testid={`tx-row-restore-${tx.id}`}
                 >
-                  <Receipt className="h-3.5 w-3.5" />
+                  <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                  {t`Відновити`}
                 </Button>
-              ) : hasReceipt ? (
-                <span
-                  className="inline-flex h-7 w-7 items-center justify-center text-emerald-400/60"
-                  title={t`Чек прикріплено`}
-                  aria-label={t`Чек прикріплено`}
-                  data-testid={`tx-row-receipt-indicator-${tx.id}`}
+              )}
+              {canValidate && onValidate && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-xs text-blue-400 hover:text-blue-300 hover:bg-blue-500/10"
+                  onClick={() => onValidate(tx)}
+                  data-testid={`tx-row-validate-${tx.id}`}
                 >
-                  <Receipt className="h-3.5 w-3.5" />
-                </span>
-              ) : null}
+                  <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+                  {t`Перевірити`}
+                </Button>
+              )}
+              {showInitiatePayout && onInitiatePayout && (
+                <Button
+                  variant="default"
+                  size="sm"
+                  className="h-7 px-2 text-xs bg-primary/90 text-primary-foreground hover:bg-primary"
+                  onClick={() => onInitiatePayout(tx.id)}
+                  data-testid={`tx-row-initiate-payout-${tx.id}`}
+                >
+                  <Wallet className="h-3.5 w-3.5 mr-1" />
+                  {t`Виплатити`}
+                </Button>
+              )}
+              {showPayPayout && onOpenPayoutDetail && tx.payoutRequestId && (
+                <Button
+                  variant="default"
+                  size="sm"
+                  className="h-7 px-2 text-xs bg-primary/90 text-primary-foreground hover:bg-primary"
+                  onClick={() => onOpenPayoutDetail(tx.payoutRequestId!)}
+                  data-testid={`row-pay-payout-${tx.id}`}
+                >
+                  <Wallet className="h-3.5 w-3.5 mr-1" />
+                  {t`Оплатити`}
+                </Button>
+              )}
+              {showConfirmPayout && onConfirmPayout && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-xs text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10"
+                  onClick={() => onConfirmPayout(tx)}
+                  data-testid={`confirm-payout-button-${tx.id}`}
+                >
+                  <BadgeCheck className="h-3.5 w-3.5 mr-1" />
+                  {t`Підтвердити оплату`}
+                </Button>
+              )}
+              {canEdit && onEdit && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-xs text-amber-400 hover:text-amber-300 hover:bg-amber-500/10"
+                  onClick={() => onEdit(tx)}
+                  data-testid={`tx-row-edit-${tx.id}`}
+                >
+                  <Edit2 className="h-3.5 w-3.5 mr-1" />
+                  {t`Виправити`}
+                </Button>
+              )}
+              {canPaySalary && onPaySalary && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-xs text-green-400 hover:text-green-300 hover:bg-green-500/10"
+                  onClick={() => onPaySalary(tx)}
+                  data-testid={`tx-row-pay-salary-${tx.id}`}
+                >
+                  {t`Розрахуватися`}
+                </Button>
+              )}
+              {canAddSalaryPart && onAddSalaryPart && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                  onClick={() => onAddSalaryPart(tx)}
+                  data-testid={`tx-row-add-salary-part-${tx.id}`}
+                >
+                  <Plus className="h-3.5 w-3.5 mr-1" />
+                  {t`Додати частину зарплати`}
+                </Button>
+              )}
+              {canSettleSeniorPayout && onSettleSeniorPayout && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-xs text-green-400 hover:text-green-300 hover:bg-green-500/10"
+                  onClick={() => onSettleSeniorPayout(tx)}
+                  data-testid={`tx-row-settle-senior-payout-${tx.id}`}
+                >
+                  {t`Розрахуватися`}
+                </Button>
+              )}
+              {canAdminEdit && onAdminEdit && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                  onClick={() => onAdminEdit(tx)}
+                  title={t`Редагувати`}
+                >
+                  <Edit2 className="h-3.5 w-3.5" />
+                </Button>
+              )}
+              {canAdminDelete && onDelete && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                  onClick={() => onDelete(tx)}
+                  title={t`Видалити`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              )}
+              {/* task-receipts-frontend. Attach/replace-receipt affordance —
+                  hidden below md (768px), the row's actions cell is already a
+                  tight horizontal-scroll strip on mobile; the primary mobile
+                  entry is the button inside TransactionDetailDialog instead. */}
+              <div className="hidden md:inline-flex">
+                {showAttachReceipt ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={cn(
+                      'h-7 w-7 p-0',
+                      hasReceipt
+                        ? 'text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60',
+                    )}
+                    onClick={() => onAttachReceipt?.(tx)}
+                    title={hasReceipt ? t`Замінити чек` : t`Прикріпити чек`}
+                    aria-label={hasReceipt ? t`Замінити чек` : t`Прикріпити чек`}
+                    data-testid={`tx-row-attach-receipt-${tx.id}`}
+                  >
+                    <Receipt className="h-3.5 w-3.5" />
+                  </Button>
+                ) : hasReceipt ? (
+                  <span
+                    className="inline-flex h-7 w-7 items-center justify-center text-emerald-400/60"
+                    title={t`Чек прикріплено`}
+                    aria-label={t`Чек прикріплено`}
+                    data-testid={`tx-row-receipt-indicator-${tx.id}`}
+                  >
+                    <Receipt className="h-3.5 w-3.5" />
+                  </span>
+                ) : null}
+              </div>
             </div>
-          </div>
-        </td>
+          </td>
+        )}
       </m.tr>
     )
   },

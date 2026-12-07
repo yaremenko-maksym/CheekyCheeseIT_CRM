@@ -69,6 +69,9 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
   // Owner A2 (2026-12-06): a MANAGER's rows come stripped of sender / receiver, so the client
   // filter below cannot find them; the server scopes his user list (rows of his snapshot).
   const readsUserList = isPrivileged || role === 'MANAGER'
+  // PR #1602 round 1: on another user's profile a MANAGER sees only his snapshot rows (an empty
+  // list does not mean the person has none) and has no row action (no actions column).
+  const managerViewsOther = role === 'MANAGER' && viewer?.id !== userId
 
   const { data: totalEarned } = useQuery<TotalEarnedDto>({
     queryKey: ['profile-total-earned', userId],
@@ -318,15 +321,17 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
                     <th className="py-3 px-4 text-left font-medium">
                       <Trans>Статус</Trans>
                     </th>
-                    <th className="py-3 px-4 text-left font-medium">
-                      <Trans>Дії</Trans>
-                    </th>
+                    {!managerViewsOther && (
+                      <th className="py-3 px-4 text-left font-medium">
+                        <Trans>Дії</Trans>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {Array.from({ length: 6 }).map((_, i) => (
                     <tr key={i} className="border-b border-border/50">
-                      <td className="py-3 px-4" colSpan={6}>
+                      <td className="py-3 px-4" colSpan={managerViewsOther ? 5 : 6}>
                         <Skeleton className="h-5 w-full" />
                       </td>
                     </tr>
@@ -336,7 +341,11 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
             </div>
           ) : !isLoading && transactions.length === 0 ? (
             <CardContent className="py-8 text-center text-sm text-muted-foreground">
-              <Trans>Транзакцій поки немає</Trans>
+              {managerViewsOther ? (
+                <Trans>Транзакцій у вашому доступі поки немає</Trans>
+              ) : (
+                <Trans>Транзакцій поки немає</Trans>
+              )}
             </CardContent>
           ) : filtered.length === 0 ? (
             // M-5 (task-i18n-stage3b, Step 7): `hasActive ? … : 'Нет данных'`
@@ -368,9 +377,11 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
                     <th className="py-3 px-4 text-left font-medium">
                       <Trans>Статус</Trans>
                     </th>
-                    <th className="py-3 px-4 text-left font-medium">
-                      <Trans>Дії</Trans>
-                    </th>
+                    {!managerViewsOther && (
+                      <th className="py-3 px-4 text-left font-medium">
+                        <Trans>Дії</Trans>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -382,6 +393,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
                       rates={rates}
                       currentUserId={viewer?.id ?? null}
                       onClick={setDetailTx}
+                      hideActions={managerViewsOther}
                     />
                   ))}
                 </tbody>
