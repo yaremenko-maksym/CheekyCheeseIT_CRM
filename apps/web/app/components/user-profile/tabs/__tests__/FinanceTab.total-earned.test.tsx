@@ -197,6 +197,46 @@ describe('FinanceTab — «Всего заработано» card', () => {
   })
 })
 
+// Owner decision A2 (2026-12-06): a MANAGER's rows are stripped of sender / receiver, so the
+// client-side party filter of the non-privileged branch would show nothing. He reads the
+// server-scoped `/users/:id/transactions` (that user's rows of his snapshot); the privileged
+// total-earned figure stays ADMIN only.
+describe('FinanceTab — which list endpoint a viewer reads', () => {
+  beforeEach(async () => {
+    getMock.mockReset()
+    await loadCatalog('uk')
+    getMock.mockImplementation((url: string) => {
+      if (url.includes('/finance/exchange-rate'))
+        return Promise.resolve({ data: { usdUah: '41.5', eurUah: '44.8' } })
+      return Promise.resolve({ data: [] })
+    })
+  })
+
+  const userListCalls = () =>
+    getMock.mock.calls.filter((c) => String(c[0]) === `/users/${TARGET_ID}/transactions`)
+
+  it('a MANAGER viewer on a JUNIOR profile reads the server-scoped user list, never total-earned', async () => {
+    viewerRole = 'MANAGER'
+    renderTab('JUNIOR')
+    await waitFor(() => expect(userListCalls()).toHaveLength(1))
+    expect(
+      getMock.mock.calls.filter((c) => String(c[0]).includes('/balances/total-earned/')),
+    ).toHaveLength(0)
+    expect(screen.queryByTestId('total-earned-card')).not.toBeInTheDocument()
+  })
+
+  it('a SENIOR viewer (self) keeps the client-filtered list, not the user endpoint', async () => {
+    viewerRole = 'SENIOR'
+    renderTab('SENIOR')
+    await waitFor(() =>
+      expect(getMock.mock.calls.some((c) => String(c[0]).includes('/finance/exchange-rate'))).toBe(
+        true,
+      ),
+    )
+    expect(userListCalls()).toHaveLength(0)
+  })
+})
+
 // task-i18n-stage3b (Task 1), Step 7 (M-5): `hasActive ? 'Ничего не найдено' :
 // 'Нет данных'` collapsed to one canon text — the `!hasActive` branch was
 // unreachable (see the comment on the ternary's removal in FinanceTab.tsx).

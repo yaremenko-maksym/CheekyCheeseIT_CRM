@@ -310,14 +310,14 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
     expect(ids(own.body)).toEqual([T_MGR_PAY])
   })
 
-  it('AC 5: /users/:id/transactions — his own cash only; a user of his people scope is 403 (no counterparty oracle)', async () => {
+  // Another user's list (owner A2 2026-12-06): `manager-profile-money.rbac.integration.spec.ts`.
+  it('AC 5: /users/:id/transactions — himself: his own cash only; another manager answers no row', async () => {
     const own = await app.call(mgrA, 'GET', `/api/users/${mgrA.id}/transactions`)
     expect(own.status, JSON.stringify(own.body)).toBe(200)
     expect(ids(own.body)).toEqual([T_MGR_PAY])
-    for (const who of [mgrA, mgrB]) {
-      expect((await app.call(who, 'GET', `/api/users/${JUNIOR_S}/transactions`)).status).toBe(403)
-    }
-    expect((await app.call(mgrA, 'GET', `/api/users/${mgrB.id}/transactions`)).status).toBe(403)
+    const other = await app.call(mgrA, 'GET', `/api/users/${mgrB.id}/transactions`)
+    expect(other.status).toBe(200)
+    expect(other.body).toEqual([])
     const admin = await app.call(app.admin, 'GET', `/api/users/${JUNIOR_S}/transactions`)
     expect(admin.status).toBe(200)
     expect(ids(admin.body).sort()).toEqual([T_A_INC, T_B_INC, T_REASSIGNED].sort())

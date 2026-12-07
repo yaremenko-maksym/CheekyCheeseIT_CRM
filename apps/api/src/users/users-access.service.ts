@@ -270,7 +270,7 @@ export class UsersAccessService {
       // owner 2026-12-01 (review round 1 on PR #1559, SR-M-1 + the shared note): plus the
       // registration address, the legal name and the admin note of every user in his read scope.
       // The read scope is wider than the write scope: he writes only users who are exclusively his
-      // (`assertManagerMayWriteUser`). The projects / team / finance / requisites tabs and the
+      // (`assertManagerMayWriteUser`). The projects / team / requisites tabs and the
       // personal address stay closed.
       // PR 3b part 4: the contract tab (read = `assertMayReadUserContract`, the same scope and
       // roles as this branch); `contractWrite` mirrors `assertMayWriteUserContract` (a user
@@ -282,7 +282,9 @@ export class UsersAccessService {
       ) {
         // Owner 2026-12-05: the documents tab, read only — the list scopes his reads
         // (`managerVisibilityClauses`); delete stays owner-or-ADMIN in the service.
-        tabs.push('overview', 'documents', 'contract')
+        // Owner A2 2026-12-06: the finance tab — `GET /users/:id/transactions` answers the user's
+        // rows of his snapshot only (`managerSnapshotScope`), stripped of counterparties.
+        tabs.push('overview', 'finance', 'documents', 'contract')
         managerResumeScope = {
           readable: true,
           // Stryker disable next-line BooleanLiteral: equivalent — this scope only feeds the resume

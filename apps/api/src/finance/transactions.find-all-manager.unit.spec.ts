@@ -5,13 +5,13 @@
  * Q3, PR #1551 item 11). The rows the scope admits are pinned by `manager-money-scope.util.spec.ts`;
  * the HTTP proof on a real DB is `manager-money-read.rbac.integration.spec.ts`.
  */
-import { and, isNull } from 'drizzle-orm'
+import { and, eq, isNull, or } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { transactions } from '../database/schema'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
-import { managerMoneyScope } from './manager-money-scope.util'
+import { managerMoneyScope, managerSnapshotScope } from './manager-money-scope.util'
 
 const manager = {
   id: 'mgr-1',
@@ -199,10 +199,54 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
     ).toEqual(['t-a', 't-c'])
   })
 
-  // Security fix: his rows carry no counterparties, so a party filter on anyone else is an oracle.
-  it('a MANAGER partyUserId filter on another user returns nothing', async () => {
-    const rows = [{ ...tx('t-a', 'SALARY', 'p-1'), receiverId: 'jun-a' }]
-    expect(await setup(rows).svc.findAll(manager, { partyUserId: 'jun-a' })).toEqual([])
+  it('a MANAGER partyUserId filter on himself keeps the whole money scope in SQL', async () => {
+    const { svc, findMany } = setup([])
+    await svc.findAll(manager, { partyUserId: 'mgr-1' })
+    expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
+      compileWhere(and(isNull(transactions.deletedAt), managerMoneyScope('mgr-1'))),
+    )
+  })
+
+  // Owner decision A2 (2026-12-06): another user's rows are those of his snapshot only, never his
+  // own party cash, and the party clause sits in SQL beside the scope (no widening in Node).
+  it('a MANAGER partyUserId filter on another user: that user`s rows inside his snapshot scope, stripped', async () => {
+    const rows = [
+      { ...tx('t-a', 'SALARY', 'p-1'), receiverId: 'jun-a' },
+      { ...tx('t-b', 'SALARY', 'p-1'), receiverId: 'jun-b' },
+      { ...tx('t-c', 'PAYOUT', 'p-1'), senderId: 'jun-a' },
+    ]
+    const { svc, findMany } = setup(rows)
+    const out = await svc.findAll(manager, { partyUserId: 'jun-a' })
+    expect(out.map((t) => t.id)).toEqual(['t-a', 't-c'])
+    expect(out.every((t) => t.senderId === null && t.receiverId === null)).toBe(true)
+    expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
+      compileWhere(
+        and(
+          isNull(transactions.deletedAt),
+          managerSnapshotScope('mgr-1'),
+          or(eq(transactions.senderId, 'jun-a'), eq(transactions.receiverId, 'jun-a')),
+        ),
+      ),
+    )
+  })
+
+  it('no client filter widens his view of another user (type, project, seniorId, deleted)', async () => {
+    const { svc, findMany } = setup([])
+    await svc.findAll(manager, {
+      partyUserId: 'jun-a',
+      seniorId: 'someone',
+      includeDeleted: true,
+      type: 'SALARY',
+    })
+    expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
+      compileWhere(
+        and(
+          isNull(transactions.deletedAt),
+          managerSnapshotScope('mgr-1'),
+          or(eq(transactions.senderId, 'jun-a'), eq(transactions.receiverId, 'jun-a')),
+        ),
+      ),
+    )
   })
 
   it('other roles never get the manager money scope', async () => {

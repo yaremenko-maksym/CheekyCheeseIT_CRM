@@ -142,6 +142,8 @@ type TransactionRowProps = {
    * — see FinancePage). Mirrors the server-side RBAC.
    */
   onRestore?: (tx: TransactionDto) => void
+  /** Hide the actions cell — for a table without an actions column (MANAGER on another profile). */
+  hideActions?: boolean
 }
 
 // forwardRef is required because the row is rendered inside an
@@ -172,6 +174,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
       onAttachReceipt,
       onClick,
       onRestore,
+      hideActions = false,
     },
     ref,
   ) {
@@ -432,7 +435,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
           )}
         </td>
 
-        <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
+        <td className="py-3 px-4" hidden={hideActions} onClick={(e) => e.stopPropagation()}>
           <div className="flex items-center gap-1">
             {/* task-soft-delete-and-money-audit. A deleted row shows ONLY the
                 restore action (ADMIN) — every other action above is gated

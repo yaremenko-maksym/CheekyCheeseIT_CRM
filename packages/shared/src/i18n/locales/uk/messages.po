@@ -10543,6 +10543,10 @@ msgstr "Новий відгук на вакансію"
 msgid "Падіння обсягу"
 msgstr "Падіння обсягу"
 
+#: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
+msgid "Транзакцій у вашому доступі поки немає"
+msgstr "Транзакцій у вашому доступі поки немає"
+
 #: apps/web/app/components/ui/pull-to-refresh.tsx
 msgid "Оновлено щойно"
 msgstr "Оновлено щойно"

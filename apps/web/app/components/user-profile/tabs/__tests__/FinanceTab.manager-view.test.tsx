@@ -1,0 +1,169 @@
+/**
+ * FinanceTab — a MANAGER on ANOTHER user's profile (PR #1602 fix round 1).
+ *
+ * His list is server-scoped to the rows of his snapshot, so:
+ *   - CPY-1: an empty list says "none you can see", not "none exist" (the target may have rows
+ *     outside his scope). ADMIN / SENIOR / MANAGER self keep the plain empty text.
+ *   - QA-LOW-1: he has no row action, so the actions column is dropped (header and row cell),
+ *     in the loading skeleton and in the populated table.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { TransactionDto } from '@crm/shared'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+const TARGET_ID = 'fe000000-0000-4000-8000-000000000001'
+const VIEWER_ID = 'fe000000-0000-4000-8000-000000000002'
+
+let viewerRole = 'MANAGER'
+let viewerId = VIEWER_ID
+const getMock = vi.fn()
+const rowProps = vi.fn()
+
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: { id: viewerId, role: viewerRole } }),
+}))
+
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => vi.fn(),
+}))
+
+vi.mock('@/lib/axios', () => ({
+  api: { get: (url: string) => getMock(url) },
+}))
+
+// Hermetic @crm/shared — same shape and reasoning as FinanceTab.total-earned.test.tsx.
+vi.mock('@crm/shared', () => ({
+  totalEarnedSchema: { parse: (x: unknown) => x },
+  COMPANY_ACCOUNT_LABEL: 'COMPANY',
+  resolveLocale: () => 'uk' as const,
+  formatMoney: (amount: number | string, currency: string) => `${amount} ${currency}`,
+  LOCALE_COOKIE_NAME: 'pref_locale',
+  DEFAULT_LOCALE: 'uk' as const,
+}))
+
+const clientList = vi.fn(() => Promise.resolve<TransactionDto[]>([]))
+vi.mock('@/routes/_authenticated/finance/api', () => ({
+  financeApi: { getTransactions: () => clientList() },
+}))
+
+vi.mock('@/routes/_authenticated/finance/components/TransactionRow', () => ({
+  TransactionRow: (props: { hideActions?: boolean }) => {
+    rowProps(props)
+    return null
+  },
+}))
+vi.mock('@/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog', () => ({
+  TransactionDetailDialog: () => null,
+}))
+vi.mock('@/routes/_authenticated/finance/constants', () => ({
+  STATUS_LABEL_MESSAGES: {},
+  TYPE_LABEL_MESSAGES: {},
+}))
+
+import { FinanceTab } from '../FinanceTab'
+
+const TX = {
+  id: 'tx-1',
+  type: 'SALARY',
+  status: 'PAID',
+  senderId: null,
+  receiverId: TARGET_ID,
+  txDate: '2026-12-10T00:00:00.000Z',
+  createdAt: '2026-12-10T00:00:00.000Z',
+} as TransactionDto
+
+const SCOPED_EMPTY = 'Транзакцій у вашому доступі поки немає'
+const PLAIN_EMPTY = 'Транзакцій поки немає'
+
+function serve(list: Promise<{ data: TransactionDto[] }>) {
+  getMock.mockImplementation((url: string) => {
+    if (url.endsWith('/transactions')) return list
+    if (url.includes('/finance/exchange-rate'))
+      return Promise.resolve({ data: { usdUah: '41.5', eurUah: '44.8' } })
+    return Promise.resolve({ data: [] })
+  })
+}
+
+function renderTab(userId = TARGET_ID) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <FinanceTab userId={userId} targetRole="JUNIOR" />
+    </QueryClientProvider>,
+    { wrapper: I18nTestProvider },
+  )
+}
+
+beforeEach(async () => {
+  viewerRole = 'MANAGER'
+  viewerId = VIEWER_ID
+  getMock.mockReset()
+  rowProps.mockReset()
+  clientList.mockClear()
+  await loadCatalog('uk')
+})
+
+afterEach(() => {
+  vi.clearAllMocks()
+})
+
+describe('FinanceTab — empty-state text (CPY-1)', () => {
+  it('a MANAGER on another user sees the "in your access" empty text', async () => {
+    serve(Promise.resolve({ data: [] }))
+    renderTab()
+    expect(await screen.findByText(SCOPED_EMPTY)).toBeInTheDocument()
+    expect(screen.queryByText(PLAIN_EMPTY)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['ADMIN on another user', 'ADMIN', TARGET_ID],
+    ['SENIOR on own profile', 'SENIOR', VIEWER_ID],
+    ['MANAGER on own profile', 'MANAGER', VIEWER_ID],
+  ])('%s keeps the plain empty text', async (_label, role, userId) => {
+    viewerRole = role
+    serve(Promise.resolve({ data: [] }))
+    renderTab(userId)
+    expect(await screen.findByText(PLAIN_EMPTY)).toBeInTheDocument()
+    expect(screen.queryByText(SCOPED_EMPTY)).not.toBeInTheDocument()
+  })
+})
+
+describe('FinanceTab — actions column (QA-LOW-1)', () => {
+  it('a MANAGER on another user: no actions header, rows get hideActions', async () => {
+    serve(Promise.resolve({ data: [TX] }))
+    renderTab()
+    await waitFor(() => expect(rowProps).toHaveBeenCalled())
+    expect(screen.queryByText('Дії')).not.toBeInTheDocument()
+    expect(rowProps).toHaveBeenLastCalledWith(expect.objectContaining({ hideActions: true }))
+  })
+
+  it.each([
+    ['ADMIN on another user', 'ADMIN', TARGET_ID],
+    ['MANAGER on own profile', 'MANAGER', VIEWER_ID],
+  ])('%s keeps the actions header, rows do not hide it', async (_label, role, userId) => {
+    viewerRole = role
+    serve(Promise.resolve({ data: [{ ...TX, receiverId: userId }] }))
+    renderTab(userId)
+    await waitFor(() => expect(rowProps).toHaveBeenCalled())
+    expect(screen.getByText('Дії')).toBeInTheDocument()
+    expect(rowProps).toHaveBeenLastCalledWith(expect.objectContaining({ hideActions: false }))
+  })
+
+  it('loading skeleton: a MANAGER on another user has no actions header and a 5-wide row', () => {
+    serve(new Promise(() => {}))
+    renderTab()
+    expect(screen.getByText('Тип')).toBeInTheDocument()
+    expect(screen.queryByText('Дії')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('cell')[0]).toHaveAttribute('colspan', '5')
+  })
+
+  it('loading skeleton: an ADMIN keeps the actions header and a 6-wide row', () => {
+    viewerRole = 'ADMIN'
+    serve(new Promise(() => {}))
+    renderTab()
+    expect(screen.getByText('Дії')).toBeInTheDocument()
+    expect(screen.getAllByRole('cell')[0]).toHaveAttribute('colspan', '6')
+  })
+})
