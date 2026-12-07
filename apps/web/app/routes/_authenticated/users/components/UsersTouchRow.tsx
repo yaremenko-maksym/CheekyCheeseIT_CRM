@@ -2,12 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 
 import { Link } from '@tanstack/react-router'
 import { ArchiveRestore, Loader2, MoreHorizontal } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import {
-  TECHNICAL_ROLE_LABELS,
-  formatDate,
-  formatRelativeTime,
-  type UserProfileDto,
-} from '@crm/shared'
+import { TECHNICAL_ROLE_LABELS, formatDate, type UserProfileDto } from '@crm/shared'
 import { Badge, badgeVariants } from '@/components/ui/badge'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
 import {
@@ -19,11 +14,11 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { UserAvatar } from '@/components/users/UserAvatar'
-import { useUnarchiveUser } from '@/hooks/use-user-profile'
+import { useGuardedUnarchive } from '@/hooks/use-user-profile'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { getUserRowActions } from '../row-actions'
-import { searchMatchReason } from '../users-search'
+import { searchMatchReason, usersRelativeDate } from '../users-search'
 
 export interface UsersTouchRowProps {
   device: 'mobile' | 'tablet'
@@ -261,7 +256,7 @@ export function UsersTouchRow({
 }: UsersTouchRowProps) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
-  const restore = useUnarchiveUser(user.id, { isSenior: user.role === 'SENIOR' })
+  const restore = useGuardedUnarchive(user.id, { isSenior: user.role === 'SENIOR' })
   const [sheetOpen, setSheetOpen] = useState(false)
   const longPress = useLongPress(() => setSheetOpen(true))
 
@@ -273,7 +268,7 @@ export function UsersTouchRow({
   const archived = user.archivedAt ? formatDate(user.archivedAt, locale) : null
   const reason = searchMatchReason(user, query)
   const reasonLabel = reason?.kind === 'tech' ? t`Технології` : 'Telegram'
-  const added = formatRelativeTime(user.createdAt, locale)
+  const added = usersRelativeDate(user.createdAt, locale, t`щойно`)
   const name = user.displayName
 
   /** The one restore entry of the row: the icon and the sheet action share its pending guard. */

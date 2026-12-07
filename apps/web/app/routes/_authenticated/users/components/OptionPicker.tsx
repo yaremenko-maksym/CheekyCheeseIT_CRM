@@ -4,6 +4,7 @@ import { BottomSheet } from '@/components/ui/bottom-sheet'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -26,6 +27,11 @@ interface OptionPickerProps<V extends string> {
   options: ReadonlyArray<PickerOption<V>>
   onPick: (value: V) => void
   triggerProps: ButtonHTMLAttributes<HTMLButtonElement> & { [key: `data-${string}`]: string }
+  /**
+   * The desktop menu (frame `sort-menu-1024`): its right edge on the trigger's right edge, 260 px
+   * wide, the chosen option bold with a trailing check in place of the leading radio dot.
+   */
+  desk?: boolean
   children: ReactNode
 }
 
@@ -44,6 +50,7 @@ export function OptionPicker<V extends string>({
   options,
   onPick,
   triggerProps,
+  desk,
   children,
 }: OptionPickerProps<V>) {
   const [open, setOpen] = useState(false)
@@ -60,13 +67,47 @@ export function OptionPicker<V extends string>({
   const optionAt = (at: number) => list.current?.children[at] as HTMLElement | undefined
 
   if (device === 'tablet') {
+    const trigger = (
+      <DropdownMenuTrigger asChild>
+        <button type="button" {...triggerProps}>
+          {children}
+        </button>
+      </DropdownMenuTrigger>
+    )
+    if (desk)
+      return (
+        <DropdownMenu>
+          {trigger}
+          <DropdownMenuContent align="end" aria-label={listLabel} className="w-[260px] py-1">
+            {options.map((o) => {
+              const selected = o.value === value
+              return (
+                <DropdownMenuItem
+                  key={o.value}
+                  role="menuitemradio"
+                  aria-checked={selected}
+                  aria-label={optionName(o)}
+                  onSelect={() => onPick(o.value)}
+                  className="min-h-10 px-3 pointer-coarse:min-h-11 pointer-coarse:text-base"
+                >
+                  <span className={selected ? 'font-semibold' : undefined}>{o.label}</span>
+                  {o.hint ? <span className="text-muted-foreground">{o.hint}</span> : null}
+                  {selected ? (
+                    <Check
+                      aria-hidden
+                      data-testid="option-check"
+                      className="ml-auto h-4 w-4 text-primary"
+                    />
+                  ) : null}
+                </DropdownMenuItem>
+              )
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )
     return (
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button type="button" {...triggerProps}>
-            {children}
-          </button>
-        </DropdownMenuTrigger>
+        {trigger}
         <DropdownMenuContent align="start" aria-label={listLabel}>
           <DropdownMenuRadioGroup value={value} onValueChange={(next) => onPick(next as V)}>
             {options.map((o) => (

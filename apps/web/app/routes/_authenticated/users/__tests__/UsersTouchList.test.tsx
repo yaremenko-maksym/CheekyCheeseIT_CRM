@@ -43,7 +43,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 const restore = { mutate: vi.fn(), isPending: false }
 const restoreArgs: unknown[][] = []
 vi.mock('@/hooks/use-user-profile', () => ({
-  useUnarchiveUser: (...args: unknown[]) => {
+  useGuardedUnarchive: (...args: unknown[]) => {
     restoreArgs.push(args)
     return restore
   },

@@ -10,18 +10,24 @@ import { onlineManager } from '@tanstack/react-query'
 import {
   TECHNICAL_ROLE_LABELS,
   formatDate,
-  formatRelativeTime,
   type TechnicalRole,
   type UserProfileDto,
 } from '@crm/shared'
 import { i18n } from '@/lib/i18n'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import {
-  UsersDeskTable,
-  chipsWithinBudget,
-  type UsersDeskTableProps,
-} from '../components/UsersDeskTable'
-import type { UsersSearch } from '../users-search'
+import { UsersDeskTable, type UsersDeskTableProps } from '../components/UsersDeskTable'
+import { usersRelativeDate, type UsersSearch } from '../users-search'
+
+// The table's own measurements: its width (`null` before layout: every column shows) and the pointer.
+const layout = { width: null as number | null, coarse: false }
+vi.mock('../use-desk-layout', () => ({
+  useElementWidth: () => layout.width,
+  useCoarsePointer: () => layout.coarse,
+}))
+/** The table widths of the 1024, 1280 and 1440 px viewports. */
+const W1024 = 726
+const W1280 = 982
+const W1440 = 1142
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
@@ -47,7 +53,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 const restore = { mutate: vi.fn(), isPending: false }
 const restoreArgs: unknown[][] = []
 vi.mock('@/hooks/use-user-profile', () => ({
-  useUnarchiveUser: (...args: unknown[]) => {
+  useGuardedUnarchive: (...args: unknown[]) => {
     restoreArgs.push(args)
     return restore
   },
@@ -101,6 +107,36 @@ function setup(
   return handlers
 }
 
+type SetupProps = Partial<UsersDeskTableProps> & { search?: UsersSearch; all?: UserProfileDto[] }
+/** `setup` with a `rerender` that keeps the handlers and takes new props (and the new `layout`). */
+function setupWith(props: SetupProps = {}) {
+  const handlers = {
+    onSearchChange: vi.fn(),
+    onRetry: vi.fn(),
+    onEdit: vi.fn(),
+    onArchive: vi.fn(),
+  }
+  const ui = (next: SetupProps) => {
+    const all = next.all ?? [makeUser()]
+    return (
+      <UsersDeskTable
+        meId={ME}
+        search={next.search ?? {}}
+        users={all}
+        filtered={all}
+        pending={false}
+        showSkeleton={false}
+        failed={false}
+        selectedId={null}
+        {...handlers}
+        {...next}
+      />
+    )
+  }
+  const view = render(ui(props), { wrapper: I18nTestProvider })
+  return { handlers, rerender: (next: SetupProps = props) => view.rerender(ui(next)) }
+}
+
 const row = (id = 'u-1') => within(screen.getByTestId(`user-row-${id}`))
 const sortButton = (name: string) =>
   within(screen.getByRole('columnheader', { name })).getByRole('button', { name })
@@ -111,47 +147,27 @@ beforeEach(async () => {
   restore.mutate.mockClear()
   restoreArgs.length = 0
   restore.isPending = false
+  layout.width = null
+  layout.coarse = false
   onlineManager.setOnline(true)
 })
 
 afterEach(() => {
   onlineManager.setOnline(true)
+  vi.restoreAllMocks()
 })
 
-describe('chipsWithinBudget', () => {
-  it('shows nothing for an empty list', () => {
-    expect(chipsWithinBudget([], 2, 146)).toBe(0)
+const tracks = () =>
+  screen.getAllByTestId('users-track').map((col) => [col.dataset.track, col.style.width])
+/** Rendered chip widths by label, as the browser would measure them; the cell is `cell` px wide. */
+function measureChips(widths: Record<string, number>, cell = 146) {
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return widths[this.textContent ?? ''] ?? 0
   })
-  it('shows a lone chip that fits without reserving room for «+N»', () => {
-    // 18 characters: 18 * 6.6 + 18 = 137 px, under 146; with a 50 px «+N» it would not fit.
-    expect(chipsWithinBudget(['a'.repeat(18)], 2, 146)).toBe(1)
-  })
-  it('adds no gap before the first chip', () => {
-    // 18 characters are 137 px: exactly the budget, with nothing to spare for a gap.
-    expect(chipsWithinBudget(['a'.repeat(18)], 2, 137)).toBe(1)
-  })
-  it('folds a chip that fits only without the «+N» it needs', () => {
-    expect(chipsWithinBudget(['a'.repeat(18), 'b'], 2, 146)).toBe(0)
-  })
-  it('shows two short chips whole', () => {
-    // «Vue» 38 px + gap 6 + «TypeScript» 84 px = 128 px.
-    expect(chipsWithinBudget(['Vue', 'TypeScript'], 2, 146)).toBe(2)
-  })
-  it('never shows more than the cap and reserves «+N» for the rest', () => {
-    expect(chipsWithinBudget(['a', 'b', 'c'], 2, 146)).toBe(2)
-    // «React» 51 px + 50 for «+N» fits; a second «JavaScript» (84) + gap + 50 does not.
-    expect(chipsWithinBudget(['React', 'JavaScript', 'Go'], 2, 146)).toBe(1)
-  })
-  it('counts the gap between chips', () => {
-    // 9 + 9 characters: 78 + 78 = 156 px without the gap, already over; 8 + 8: 71 + 6 + 71 = 148.
-    expect(chipsWithinBudget(['a'.repeat(8), 'b'.repeat(8)], 2, 146)).toBe(1)
-    // 8 + 7 characters: 71 + 6 + 65 = 142 px.
-    expect(chipsWithinBudget(['a'.repeat(8), 'b'.repeat(7)], 2, 146)).toBe(2)
-    // Exactly on the budget: 71 + 6 + 65 = 142.
-    expect(chipsWithinBudget(['a'.repeat(8), 'b'.repeat(7)], 2, 142)).toBe(2)
-    expect(chipsWithinBudget(['a'.repeat(8), 'b'.repeat(7)], 2, 141)).toBe(1)
-  })
-})
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(cell)
+}
 
 describe('desktop table: columns and row anatomy', () => {
   it('names the columns in the drawn order, actions last', () => {
@@ -171,14 +187,16 @@ describe('desktop table: columns and row anatomy', () => {
   it('draws a row: profile link, role, mail link, relative added date', () => {
     const user = makeUser()
     setup({ all: [user] })
-    const name = row().getByRole('link', { name: 'Олена Коваль' })
+    // The localized profile action is the link's name; the visible text is the person's name.
+    const name = row().getByRole('link', { name: 'Відкрити профіль Олена Коваль' })
+    expect(name).toHaveTextContent(/^Олена Коваль$/)
     expect(name).toHaveAttribute('href', '/profile/u-1')
+    expect(name).not.toHaveAttribute('aria-describedby')
     expect(row().getByTestId('user-role')).toHaveTextContent(/^Джуніор$/)
     const mail = row().getByRole('link', { name: 'olena@example.com' })
     expect(mail).toHaveAttribute('href', 'mailto:olena@example.com')
-    expect(mail).toHaveAttribute('title', 'olena@example.com')
     expect(row().getByTestId('user-added')).toHaveTextContent(
-      formatRelativeTime(user.createdAt, 'uk'),
+      usersRelativeDate(user.createdAt, 'uk', 'щойно'),
     )
     expect(row().getByTestId('user-added')).toHaveAttribute(
       'title',
@@ -197,6 +215,18 @@ describe('desktop table: columns and row anatomy', () => {
       'https://t.me/olena_k',
     )
     expect(row('u-2').getByTestId('user-telegram')).toHaveTextContent(/^Не вказано$/)
+  })
+
+  it('shows an invalid saved Telegram handle as text, never as a link', () => {
+    setup({ all: [makeUser({ telegram: '@bad/name' })] })
+    const cell = row().getByTestId('user-telegram')
+    expect(cell).toHaveTextContent(/^@bad\/name$/)
+    expect(within(cell).queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('says «щойно» for a user added today', () => {
+    setup({ all: [makeUser({ createdAt: new Date() })] })
+    expect(row().getByTestId('user-added')).toHaveTextContent(/^щойно$/)
   })
 
   it('shows the stack of a non-senior and the technical roles of a senior', () => {
@@ -232,6 +262,8 @@ describe('desktop table: columns and row anatomy', () => {
   })
 
   it('folds the chips that do not fit behind a named «+N» that opens their list', async () => {
+    // «React» 51 px + 50 for «+N» fits the 146 px cell; «JavaScript» (84) + gap + 50 does not.
+    measureChips({ React: 51, JavaScript: 84 })
     setup({ all: [makeUser({ techStack: ['React', 'JavaScript', 'Go'] })] })
     expect(
       row()
@@ -243,6 +275,46 @@ describe('desktop table: columns and row anatomy', () => {
     await userEvent.click(more)
     const list = within(screen.getByRole('dialog', { name: 'Ще 2' }))
     expect(list.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['JavaScript', 'Go'])
+    // The folded candidate stays measurable, out of sight and out of the accessibility tree.
+    const hidden = row().getByTestId('user-chip-folded')
+    expect(hidden).toHaveTextContent(/^JavaScript$/)
+    expect(hidden).toHaveAttribute('aria-hidden', 'true')
+    expect(hidden).toHaveClass('invisible', 'absolute')
+    expect(row().getByTestId('user-chip')).not.toHaveClass('invisible')
+    expect(row().getByTestId('user-chip')).not.toHaveAttribute('aria-hidden')
+  })
+
+  it('folds every chip when the first is too wide for the cell beside «+N», never cutting it', () => {
+    // A wide-letter label: 110 px + 50 for «+N» is over the 146 px cell.
+    measureChips({ WWWWWWWWMMMM: 110, Go: 30 })
+    setup({ all: [makeUser({ techStack: ['WWWWWWWWMMMM', 'Go', 'Rust'] })] })
+    expect(row().queryByTestId('user-chip')).not.toBeInTheDocument()
+    expect(row().getByRole('button', { name: 'Ще 3: WWWWWWWWMMMM, Go, Rust' })).toHaveTextContent(
+      /^\+3$/,
+    )
+  })
+
+  it('fits by the measured cell, not by a fixed budget', () => {
+    // The same two chips: whole in a 146 px cell, the second folded in a 120 px one.
+    measureChips({ Vue: 38, TypeScript: 84 }, 120)
+    setup({ all: [makeUser({ techStack: ['Vue', 'TypeScript'] })] })
+    expect(
+      row()
+        .getAllByTestId('user-chip')
+        .map((c) => c.textContent),
+    ).toEqual(['Vue'])
+    expect(row().getByRole('button', { name: 'Ще 1: TypeScript' })).toBeInTheDocument()
+  })
+
+  it('uses the track budget while the cell has no width yet', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.textContent === 'Vue' ? 62 : 84
+    })
+    // 62 + 6 + 84 = 152 px: over the 146 px the 170 px track leaves, so the second chip folds.
+    setup({ all: [makeUser({ techStack: ['Vue', 'TypeScript'] })] })
+    expect(row().getAllByTestId('user-chip')).toHaveLength(1)
   })
 
   it('marks the viewer’s own row', () => {
@@ -261,6 +333,9 @@ describe('desktop table: columns and row anatomy', () => {
     setup({ all: [makeUser({ telegram: '@olena_k' })], search: { q: 'lena_' } })
     const reason = row().getByTestId('user-match')
     expect(reason).toHaveTextContent(/^Telegram: @olena_k$/)
+    // The reason is read with the link: it describes it.
+    expect(row().getByTestId('user-name')).toHaveAttribute('aria-describedby', reason.id)
+    expect(reason.id).not.toBe('')
     expect(within(reason).getByText('lena_').tagName).toBe('MARK')
   })
 
@@ -291,11 +366,13 @@ describe('desktop table: row actions', () => {
     expect(pencil).toHaveAttribute('data-testid', 'user-row-edit-u-1')
     await userEvent.click(pencil)
     expect(h.onEdit).toHaveBeenCalledTimes(1)
-    expect(h.onEdit).toHaveBeenLastCalledWith(user)
+    expect(h.onEdit).toHaveBeenLastCalledWith(user, 'user-row-edit-u-1')
 
     const more = row().getByRole('button', { name: 'Дії: Олена Коваль' })
     expect(more).toHaveAttribute('data-testid', 'user-row-menu-u-1')
     await userEvent.click(more)
+    expect(screen.getByRole('menu')).toHaveAttribute('aria-label', 'Дії з користувачем')
+    expect(screen.getByRole('menu')).not.toHaveAttribute('data-self')
     const menu = within(screen.getByRole('menu'))
     expect(menu.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
       'Відкрити профіль',
@@ -306,15 +383,20 @@ describe('desktop table: row actions', () => {
       'href',
       '/profile/u-1',
     )
+    // 36 px items under a fine pointer, 44 px under a coarse one.
+    for (const item of menu.getAllByRole('menuitem'))
+      expect(item).toHaveClass('min-h-9', 'pointer-coarse:min-h-11')
     await userEvent.click(menu.getByRole('menuitem', { name: 'Редагувати' }))
     expect(h.onEdit).toHaveBeenCalledTimes(2)
+    // The menu names its trigger as the opener: the item itself is gone once the menu closes.
+    expect(h.onEdit).toHaveBeenLastCalledWith(user, 'user-row-menu-u-1')
 
     await userEvent.click(row().getByRole('button', { name: 'Дії: Олена Коваль' }))
     const archive = screen.getByRole('menuitem', { name: 'Архівувати' })
     expect(archive).toHaveAttribute('data-testid', 'user-row-archive-u-1')
     await userEvent.click(archive)
     expect(h.onArchive).toHaveBeenCalledTimes(1)
-    expect(h.onArchive).toHaveBeenLastCalledWith(user)
+    expect(h.onArchive).toHaveBeenLastCalledWith(user, 'user-row-menu-u-1')
     expect(restore.mutate).not.toHaveBeenCalled()
   })
 
@@ -322,6 +404,8 @@ describe('desktop table: row actions', () => {
     const h = setup({ all: [makeUser({ id: ME, role: 'ADMIN', displayName: 'Я Сам' })] })
     expect(row(ME).getByRole('button', { name: 'Редагувати Я Сам' })).toBeInTheDocument()
     await userEvent.click(row(ME).getByRole('button', { name: 'Дії: Я Сам' }))
+    // The wider self menu: the reason sits beside the label.
+    expect(screen.getByRole('menu')).toHaveAttribute('data-self', 'true')
     const item = screen.getByRole('menuitem', { name: /Архівувати/ })
     expect(item).toHaveAttribute('aria-disabled', 'true')
     expect(item).toHaveTextContent(/^АрхівуватиНе можна архівувати себе$/)
@@ -353,8 +437,16 @@ describe('desktop table: row actions', () => {
     const h = setup({ all: [user], search: { status: 'archived' } })
     expect(screen.getByTestId('user-row-u-1')).toHaveAttribute('data-archived', 'true')
     // Dimmed through the row's archived flag: the avatar, the name block and the role.
-    expect(row().getByTestId('user-avatar')).toHaveClass('group-data-[archived=true]:opacity-60')
-    expect(row().getByTestId('user-role')).toHaveClass('group-data-[archived=true]:opacity-60')
+    expect(row().getByTestId('user-avatar')).toHaveClass(
+      'group-data-[archived=true]:[&>span]:bg-surface',
+      'group-data-[archived=true]:[&>span]:text-muted-foreground',
+    )
+    expect(row().getByTestId('user-name')).toHaveClass(
+      'group-data-[archived=true]:text-muted-foreground',
+    )
+    expect(row().getByTestId('user-role')).toHaveClass(
+      'group-data-[archived=true]:text-muted-foreground',
+    )
     expect(row().getByTestId('user-archived')).toHaveTextContent(formatDate(archivedAt, 'uk'))
     expect(row().getAllByRole('button')).toHaveLength(1)
     expect(row().getByRole('button')).toHaveAttribute('data-testid', 'user-row-unarchive-u-1')
@@ -389,6 +481,7 @@ describe('desktop table: row actions', () => {
       'opacity-0',
       'group-hover:opacity-100',
       'group-focus-within:opacity-100',
+      'group-aria-selected:opacity-100',
       'pointer-coarse:opacity-100',
       'has-[[data-state=open]]:opacity-100',
     )
@@ -396,7 +489,7 @@ describe('desktop table: row actions', () => {
     expect(pencil).not.toHaveAttribute('tabindex')
     // 32 px under a fine pointer, 44 px under a coarse one.
     expect(pencil).toHaveClass('h-8', 'w-8', 'pointer-coarse:h-11', 'pointer-coarse:w-11')
-    expect(row().getByRole('link', { name: 'Олена Коваль' })).toHaveClass('hover:underline')
+    expect(row().getByTestId('user-name')).toHaveClass('hover:underline', 'focus-visible:ring-2')
     expect(sortButton('Користувач')).toHaveClass('pointer-coarse:h-11', 'focus-visible:ring-2')
   })
 })
@@ -437,11 +530,31 @@ describe('desktop table: archive column', () => {
     expect(screen.getByTestId('users-desk-table')).toHaveAttribute('data-columns', 'live')
   })
 
-  it('repeats the email under the name for the widths where the email column is dropped', () => {
+  it('moves the email under the name where the archive column leaves it under 240 px', () => {
+    layout.width = W1024
     setup({ all: [archived], search: { status: 'archived' } })
+    expect(headers()).toEqual(['Користувач', 'Роль', 'Архівовано', 'Дії'])
+    expect(screen.getByTestId('users-desk-table')).toHaveAttribute('data-density', 'stacked')
+    // Its own mail link under the name link, never part of the profile link.
     const stacked = row('a-1').getByTestId('user-email-stacked')
     expect(stacked).toHaveAttribute('href', 'mailto:olena@example.com')
-    expect(stacked).toHaveAttribute('title', 'olena@example.com')
+    expect(row('a-1').getByTestId('user-name')).not.toContainElement(stacked)
+    expect(row('a-1').queryByTestId('user-email')).not.toBeInTheDocument()
+    // The name track is the flexible one.
+    expect(tracks()).toEqual([
+      ['user', ''],
+      ['role', '124px'],
+      ['archived', '124px'],
+      ['actions', '84px'],
+    ])
+  })
+
+  it('keeps the email column on the archive tab where it still has 240 px', () => {
+    layout.width = W1280
+    setup({ all: [archived], search: { status: 'archived' } })
+    expect(headers()).toEqual(['Користувач', 'Роль', 'Email', 'Архівовано', 'Додано', 'Дії'])
+    expect(screen.getByTestId('users-desk-table')).toHaveAttribute('data-density', 'normal')
+    expect(row('a-1').queryByTestId('user-email-stacked')).not.toBeInTheDocument()
   })
 
   it('has no stacked email while the email column never drops', () => {
@@ -489,8 +602,10 @@ describe('desktop table: sort', () => {
   })
 
   it('offers the six orders in the sort menu, named with the current one', async () => {
+    layout.width = W1024
     const h = setup({ search: { sort: '-name' } })
-    const trigger = screen.getByRole('button', { name: 'Сортування: Ім’я, Я → А' })
+    // Spoken, not the «Я → А» glyphs (spec §2.4: «Сортування: ім’я, за зростанням»).
+    const trigger = screen.getByRole('button', { name: 'Сортування: ім’я, за спаданням' })
     expect(trigger).toHaveTextContent(/^Сортування$/)
     expect(trigger).toHaveClass('pointer-coarse:h-11', 'focus-visible:ring-2')
     await userEvent.click(trigger)
@@ -501,12 +616,37 @@ describe('desktop table: sort', () => {
       'За ім’ям Я → А',
       'За роллю А → Я',
       'За роллю Я → А',
-      'Додано Спочатку нові',
-      'Додано Спочатку старі',
+      'Спочатку нові Додано',
+      'Спочатку старі Додано',
     ])
-    expect(items[1]).toHaveAttribute('aria-checked', 'true')
+    expect(items.map((i) => i.getAttribute('aria-checked'))).toEqual([
+      'false',
+      'true',
+      'false',
+      'false',
+      'false',
+      'false',
+    ])
+    // The chosen option alone is bold and carries the trailing check.
+    expect(within(items[1]!).getByTestId('option-check')).toBeInTheDocument()
+    expect(within(items[1]!).getByText('За ім’ям')).toHaveClass('font-semibold')
+    expect(within(items[0]!).queryByTestId('option-check')).not.toBeInTheDocument()
+    expect(within(items[0]!).getByText('За ім’ям')).not.toHaveClass('font-semibold')
+    for (const item of items) expect(item).toHaveClass('min-h-10', 'pointer-coarse:min-h-11')
     await userEvent.click(items[4]!)
     expect(h.onSearchChange).toHaveBeenLastCalledWith({ sort: '-added' })
+  })
+
+  it.each([
+    ['name', 'Сортування: ім’я, за зростанням'],
+    ['role', 'Сортування: роль, за зростанням'],
+    ['-role', 'Сортування: роль, за спаданням'],
+    ['-added', 'Сортування: додано, спочатку нові'],
+    ['added', 'Сортування: додано, спочатку старі'],
+  ] as const)('names the %s order on the sort button', (sort, name) => {
+    layout.width = W1024
+    setup({ search: { sort } })
+    expect(screen.getByRole('button', { name })).toBeInTheDocument()
   })
 })
 
@@ -609,8 +749,11 @@ describe('desktop table: toolbar', () => {
     expect(chip.getByRole('button', { name: 'Роль: Сеньйор' })).toBeInTheDocument()
     const reset = chip.getByRole('button', { name: 'Скинути роль' })
     expect(reset).toHaveClass('pointer-coarse:h-11', 'pointer-coarse:w-11', 'focus-visible:ring-2')
-    await userEvent.click(reset)
+    reset.focus()
+    await userEvent.keyboard('{Enter}')
     expect(h.onSearchChange.mock.calls.at(-1)).toStrictEqual([{ role: undefined }])
+    // The reset button goes away with the filter: the focus is already on the role picker.
+    expect(chip.getByRole('button', { name: 'Роль: Сеньйор' })).toHaveFocus()
   })
 
   it('clears the role from the «Усі ролі» option', async () => {
@@ -631,15 +774,205 @@ describe('desktop table: toolbar', () => {
     expect(screen.getByTestId('users-count')).toHaveTextContent(/^0 з 2$/)
   })
 
-  it('hides the sort menu where «Додано» is a column, by the column set', () => {
+  it('has no sort menu where «Додано» is a column: its header sorts', () => {
+    layout.width = W1280
     setup()
-    expect(screen.getByTestId('users-sort-slot')).toHaveClass('@min-[814px]:hidden')
+    expect(headers()).toContain('Додано')
+    expect(screen.queryByTestId('users-sort-slot')).not.toBeInTheDocument()
   })
 
-  it('moves that width when the archive column takes room', () => {
+  it('offers the sort menu where «Додано» is not a column', () => {
+    layout.width = W1024
+    setup()
+    expect(headers()).not.toContain('Додано')
+    expect(
+      within(screen.getByTestId('users-sort-slot')).getByRole('button', { name: /^Сортування:/ }),
+    ).toBeInTheDocument()
+  })
+
+  it('narrows the search with the content column and shortens its placeholder under 300 px', () => {
+    layout.width = W1280
+    const { rerender } = setupWith()
+    const box = () => screen.getByRole('searchbox')
+    const field = () => screen.getByTestId('users-desk-search-field')
+    expect(field().style.width).toBe('300px')
+    expect(box()).toHaveAttribute('placeholder', 'Ім’я, email, Telegram')
+    layout.width = W1024
+    rerender()
+    expect(field().style.width).toBe('240px')
+    expect(box()).toHaveAttribute('placeholder', 'Ім’я, email')
+    layout.width = 676
+    rerender()
+    expect(field().style.width).toBe('180px')
+    expect(box()).toHaveAttribute('placeholder', 'Ім’я, email')
+  })
+
+  it('uses the short placeholder under a coarse pointer at any width', () => {
+    layout.width = W1440
+    layout.coarse = true
+    setup()
+    expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder', 'Ім’я, email')
+    expect(screen.getByTestId('users-desk-search-field').style.width).toBe('300px')
+  })
+})
+
+describe('desktop table: column set by width and pointer', () => {
+  it('fine pointer at 1024: name, role, email and the actions', () => {
+    layout.width = W1024
+    setup()
+    expect(headers()).toEqual(['Користувач', 'Роль', 'Email', 'Дії'])
+    expect(tracks()).toEqual([
+      ['user', '220px'],
+      ['role', '124px'],
+      ['email', ''],
+      ['actions', '84px'],
+    ])
+    expect(screen.getByTestId('users-desk-table')).toHaveAttribute('data-density', 'normal')
+    expect(row().getByTestId('user-email')).toHaveAttribute('href', 'mailto:olena@example.com')
+    expect(row().queryByTestId('user-added')).not.toBeInTheDocument()
+    expect(row().queryByTestId('user-tech')).not.toBeInTheDocument()
+    expect(row().queryByTestId('user-telegram')).not.toBeInTheDocument()
+  })
+
+  it('fine pointer at 1280: «Додано» and «Технології» join', () => {
+    layout.width = W1280
+    setup()
+    expect(headers()).toEqual(['Користувач', 'Роль', 'Email', 'Додано', 'Технології', 'Дії'])
+    expect(tracks()).toEqual([
+      ['user', '220px'],
+      ['role', '124px'],
+      ['email', ''],
+      ['added', '136px'],
+      ['tech', '170px'],
+      ['actions', '84px'],
+    ])
+    expect(row().queryByTestId('user-telegram')).not.toBeInTheDocument()
+  })
+
+  it('fine pointer at 1440: Telegram joins last', () => {
+    layout.width = W1440
+    setup()
+    expect(headers()).toEqual([
+      'Користувач',
+      'Роль',
+      'Email',
+      'Додано',
+      'Технології',
+      'Telegram',
+      'Дії',
+    ])
+    expect(tracks().at(-2)).toEqual(['telegram', '128px'])
+  })
+
+  it('coarse pointer at 1024: the email under the name, «Додано» shown, touch tracks', () => {
+    layout.width = W1024
+    layout.coarse = true
+    setup()
+    expect(headers()).toEqual(['Користувач', 'Роль', 'Додано', 'Дії'])
+    expect(tracks()).toEqual([
+      ['user', ''],
+      ['role', '150px'],
+      ['added', '136px'],
+      ['actions', '124px'],
+    ])
+    expect(screen.getByTestId('users-desk-table')).toHaveAttribute('data-density', 'touch-stacked')
+    expect(row().getByTestId('user-email-stacked')).toHaveAttribute(
+      'href',
+      'mailto:olena@example.com',
+    )
+    // «Додано» is a column, so there is no sort menu.
+    expect(screen.queryByTestId('users-sort-slot')).not.toBeInTheDocument()
+    // Each link of the stacked cell is its own 44 px target.
+    for (const id of ['user-name', 'user-email-stacked'])
+      expect(row().getByTestId(id)).toHaveClass('group-data-[density=touch-stacked]/table:min-h-11')
+  })
+
+  it('coarse pointer at 1024 on the archive tab keeps «Архівовано» before «Додано»', () => {
+    layout.width = W1024
+    layout.coarse = true
     setup({ all: [], search: { status: 'archived' } })
-    expect(screen.getByTestId('users-sort-slot')).toHaveClass('@min-[938px]:hidden')
-    expect(screen.getByTestId('users-sort-slot')).not.toHaveClass('@min-[814px]:hidden')
+    expect(headers()).toEqual(['Користувач', 'Роль', 'Архівовано', 'Додано', 'Дії'])
+  })
+
+  it('coarse pointer from 1280: the email column again, 124 px for the two 44 px actions', () => {
+    layout.width = W1280
+    layout.coarse = true
+    setup()
+    expect(headers()).toEqual(['Користувач', 'Роль', 'Email', 'Додано', 'Дії'])
+    expect(tracks()).toEqual([
+      ['user', '220px'],
+      ['role', '124px'],
+      ['email', ''],
+      ['added', '136px'],
+      ['actions', '124px'],
+    ])
+    expect(screen.getByTestId('users-desk-table')).toHaveAttribute('data-density', 'touch')
+    expect(row().queryByTestId('user-email-stacked')).not.toBeInTheDocument()
+  })
+
+  it('draws the skeleton in the tracks and density the rows will have', () => {
+    layout.width = W1024
+    layout.coarse = true
+    setup({ users: undefined, filtered: [], pending: true, showSkeleton: true })
+    expect(headers()).toEqual(['Користувач', 'Роль', 'Додано', 'Дії'])
+    expect(screen.getByTestId('users-desk-table')).toHaveAttribute('data-density', 'touch-stacked')
+    const cells = within(screen.getAllByTestId('users-skeleton-row')[0]!).getAllByRole('cell', {
+      hidden: true,
+    })
+    expect(cells).toHaveLength(4)
+    // Avatar, name and the stacked email line; then role and added; nothing in the actions cell.
+    expect(within(cells[0]!).getAllByTestId('users-skeleton-block')).toHaveLength(3)
+    expect(within(cells[1]!).getAllByTestId('users-skeleton-block')).toHaveLength(1)
+    expect(within(cells[2]!).getAllByTestId('users-skeleton-block')).toHaveLength(1)
+    expect(cells[3]).toBeEmptyDOMElement()
+  })
+
+  it('draws two blocks in the skeleton name cell when the email is a column', () => {
+    layout.width = W1024
+    setup({ users: undefined, filtered: [], pending: true, showSkeleton: true })
+    const cells = within(screen.getAllByTestId('users-skeleton-row')[0]!).getAllByRole('cell', {
+      hidden: true,
+    })
+    expect(cells).toHaveLength(4)
+    expect(within(cells[0]!).getAllByTestId('users-skeleton-block')).toHaveLength(2)
+  })
+
+  it('never takes the column set from rows of another status while a status loads', () => {
+    layout.width = W1024
+    // The rows still held are the previous status's, with an archived one among them.
+    const stale = [makeUser({ archivedAt: new Date('2026-03-05T10:00:00.000Z') })]
+    setup({ users: undefined, filtered: stale, pending: true, showSkeleton: true })
+    expect(screen.getByTestId('users-desk-table')).toHaveAttribute('data-columns', 'live')
+    expect(headers()).toEqual(['Користувач', 'Роль', 'Email', 'Дії'])
+  })
+
+  it('reserves the archive column while «Усі» loads and while it fails', () => {
+    layout.width = W1024
+    const { rerender } = setupWith({
+      users: undefined,
+      filtered: [],
+      pending: true,
+      showSkeleton: true,
+      search: { status: 'all' },
+    })
+    expect(headers()).toEqual(['Користувач', 'Роль', 'Архівовано', 'Дії'])
+    rerender({ users: undefined, filtered: [], failed: true, search: { status: 'all' } })
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(headers()).toEqual(['Користувач', 'Роль', 'Архівовано', 'Дії'])
+  })
+
+  it('keeps the sort button while the list loads and when it fails', () => {
+    layout.width = W1024
+    const { rerender } = setupWith({
+      users: undefined,
+      filtered: [],
+      pending: true,
+      showSkeleton: true,
+    })
+    expect(screen.getByRole('button', { name: /^Сортування:/ })).toBeInTheDocument()
+    rerender({ users: undefined, filtered: [], failed: true })
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Сортування:/ })).toBeInTheDocument()
   })
 })
 
@@ -653,7 +986,6 @@ describe('desktop table: states', () => {
     expect(screen.getByTestId('users-skeleton')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByTestId('users-skeleton')).toHaveTextContent(/^$/)
     expect(screen.getByTestId('users-count')).toHaveTextContent(/^$/)
-    expect(screen.queryByTestId('users-sort-slot')).toBeEmptyDOMElement()
   })
 
   it('draws nothing in the table body before the skeleton delay', () => {

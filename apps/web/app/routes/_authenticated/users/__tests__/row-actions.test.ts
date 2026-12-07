@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ROLES } from '@/components/users/constants'
-import { canOpenUsersScreen, getUserRowActions } from '../row-actions'
+import { archiveTarget, canOpenUsersScreen, getUserRowActions } from '../row-actions'
 
 const ME = 'me-1'
 
@@ -65,5 +65,27 @@ describe('getUserRowActions — truth table', () => {
 describe('canOpenUsersScreen', () => {
   it.each(ROLES.map((r) => [r, r === 'ADMIN'] as const))('%s → %s', (role, expected) => {
     expect(canOpenUsersScreen(role)).toBe(expected)
+  })
+})
+
+// The archive handler's own check, whatever control asked (the legacy `if (!isSelf) onArchive()`).
+describe('archiveTarget', () => {
+  const at = (id: string, role: 'ADMIN' | 'SENIOR', archived = false) => ({
+    id,
+    role,
+    archivedAt: archived ? new Date('2026-01-01T00:00:00.000Z') : null,
+  })
+
+  it('is the user for a row that can be archived', () => {
+    const user = at('u-1', 'SENIOR')
+    expect(archiveTarget(user, ME)).toBe(user)
+  })
+
+  it.each([
+    ['the viewer', at(ME, 'ADMIN')],
+    ['another admin', at('u-2', 'ADMIN')],
+    ['an archived user', at('u-3', 'SENIOR', true)],
+  ])('is null for %s', (_, user) => {
+    expect(archiveTarget(user, ME)).toBeNull()
   })
 })

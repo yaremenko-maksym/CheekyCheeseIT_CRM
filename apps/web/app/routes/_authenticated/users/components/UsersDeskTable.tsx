@@ -1,5 +1,6 @@
-import { useRef } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { msg } from '@lingui/core/macro'
 import {
   Archive,
   ArrowDown,
@@ -14,12 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import {
-  TECHNICAL_ROLE_LABELS,
-  formatDate,
-  formatRelativeTime,
-  type UserProfileDto,
-} from '@crm/shared'
+import { TECHNICAL_ROLE_LABELS, formatDate, type UserProfileDto } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu,
@@ -32,13 +28,17 @@ import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ROLES, type Role } from '@/components/users/constants'
 import { UserAvatar } from '@/components/users/UserAvatar'
-import { useUnarchiveUser } from '@/hooks/use-user-profile'
+import { useGuardedUnarchive } from '@/hooks/use-user-profile'
 import { useLocale } from '@/lib/i18n'
 import { useSearchShortcut } from '@/lib/shortcuts'
+import { safeTelegramHref } from '@/lib/tg-url'
 import { cn } from '@/lib/utils'
+import { TRACK, chipsWithinBudget, deskColumns, type DeskColumns } from '../desk-columns'
 import { getUserRowActions } from '../row-actions'
+import { useCoarsePointer, useElementWidth } from '../use-desk-layout'
 import {
   searchMatchReason,
+  usersRelativeDate,
   type UsersSearch,
   type UsersSearchPatch,
   type UsersSort,
@@ -72,82 +72,27 @@ export interface UsersDeskTableProps {
   /** The row whose edit or archive container is open: the one selection cue of the table. */
   selectedId: string | null
   onRetry: () => void
-  onEdit: (user: UserProfileDto) => void
-  onArchive: (user: UserProfileDto) => void
+  /** `opener` is the test id of the control that asked, so the route can return the focus to it. */
+  onEdit: (user: UserProfileDto, opener: string) => void
+  onArchive: (user: UserProfileDto, opener: string) => void
 }
 
 const SKELETON_ROWS = 10
-/** Spec §2.4 `techCell`: two chips at most inside the 170 px track (146 px after the cell padding). */
+/** Spec §2.4 `techCell`: two chips at most on one line of the 170 px track. */
 const TECH_CHIPS = 2
-const TECH_BUDGET_PX = 146
+/** The track without its cell padding: the budget until the cell itself is measured. */
+const TECH_BUDGET_PX = TRACK.tech - 24
 
-/**
- * How many leading chips show whole on one line (spec §2.4, R4-05): each is estimated at 12 px
- * type, a 6 px gap sits between chips and 50 px stay free for «+N» while more labels follow.
- */
-// shortcut: an estimate from the label length stands in for measuring the rendered chip; measure the chips if a wider script or font is ever cut
-export function chipsWithinBudget(labels: readonly string[], max: number, budget: number): number {
-  let used = 0
-  let shown = 0
-  for (const label of labels.slice(0, max)) {
-    const more = labels.length > shown + 1 ? 50 : 0
-    const gap = shown > 0 ? 6 : 0
-    const width = Math.ceil(label.length * 6.6) + 18
-    if (used + gap + width + more > budget) break
-    used += gap + width
-    shown += 1
-  }
-  return shown
-}
-
-// Spec §2.4 `tableCols`: Email is the one flexible track and never goes under 240 px; Telegram,
-// Технології and Додано drop in that order until it fits, and when it still does not (the archive
-// column at 1024) the email moves under the name. The widths are those of the page column, a size
-// container: fixed tracks (220 + 124 + 84, plus 124 for «Архівовано») + 240, plus 10 for the column's own
-// padding and the card border (the shell's main adds the rest of the frame's 24 px gutter).
-const COLUMNS = {
-  live: {
-    // Stryker disable next-line StringLiteral: equivalent, the email track never drops without the archive column
-    email: '',
-    // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
-    added: 'hidden @min-[814px]:table-cell',
-    // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
-    tech: 'hidden @min-[984px]:table-cell',
-    // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
-    telegram: 'hidden @min-[1112px]:table-cell',
-    sort: '@min-[814px]:hidden',
-  },
-  archive: {
-    // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
-    email: 'hidden @min-[802px]:table-cell',
-    // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
-    added: 'hidden @min-[938px]:table-cell',
-    // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
-    tech: 'hidden @min-[1108px]:table-cell',
-    // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
-    telegram: 'hidden @min-[1236px]:table-cell',
-    sort: '@min-[938px]:hidden',
-  },
-} as const
-// Stryker disable next-line StringLiteral: container-query visibility of the stacked email, the mirror of the archive email track; jsdom computes no layout
-const STACKED_EMAIL = '@min-[802px]:hidden'
+const ASCENDING = msg`за зростанням`
+const DESCENDING = msg`за спаданням`
 
 // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
 const TH = 'h-9 px-3 text-left text-xs font-medium text-muted-foreground'
-// Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-const TD = 'h-12 px-3 align-middle'
-// Stryker disable next-line StringLiteral: a fixed track width of the table; jsdom computes no layout, the per-width fidelity review checks it
-const W_USER = 'w-[220px]'
-// Stryker disable next-line StringLiteral: a fixed track width of the table; jsdom computes no layout, the per-width fidelity review checks it
-const W_ROLE = 'w-[124px]'
-// Stryker disable next-line StringLiteral: a fixed track width of the table; jsdom computes no layout, the per-width fidelity review checks it
-const W_ADDED = 'w-[136px]'
-// Stryker disable next-line StringLiteral: a fixed track width of the table; jsdom computes no layout, the per-width fidelity review checks it
-const W_TECH = 'w-[170px]'
-// Stryker disable next-line StringLiteral: a fixed track width of the table; jsdom computes no layout, the per-width fidelity review checks it
-const W_TELEGRAM = 'w-[128px]'
-// Stryker disable next-line StringLiteral: a fixed track width of the table; jsdom computes no layout, the per-width fidelity review checks it
-const W_ACTIONS = 'w-[84px] pointer-coarse:w-[108px]'
+// The row densities of the frames (the 1 px divider included): 49 px, 63 px with the email under
+// the name, 53 px under a coarse pointer; a coarse stacked row is as tall as its two 44 px links.
+const TD =
+  // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review measures the row pitch
+  'h-[49px] px-3 py-2 align-middle group-data-[density=stacked]/table:h-[63px] group-data-[density=touch]/table:h-[53px] group-data-[density=touch-stacked]/table:h-[61px]'
 const CONTROL_LAYOUT =
   // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
   'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px]'
@@ -162,12 +107,70 @@ const ICON_BUTTON = cn(
 )
 const STATE_BUTTON = 'h-8 pointer-coarse:h-11'
 const LINK = cn('rounded-sm hover:text-foreground hover:underline', FOCUS_RING)
+/** A link of the stacked name cell: its own 44 px target under a coarse pointer. */
+const STACKED_TARGET =
+  'group-data-[density=touch-stacked]/table:flex group-data-[density=touch-stacked]/table:min-h-11 group-data-[density=touch-stacked]/table:items-center'
+
+/**
+ * The technology chips of a row on one line: every chip is measured as drawn, the ones that do
+ * not fit are folded into «+N» (never cut), and one chip beside «+N» shows whenever it fits.
+ */
+function TechChips({ labels }: { labels: readonly string[] }) {
+  const box = useRef<HTMLDivElement>(null)
+  const candidates = labels.slice(0, TECH_CHIPS)
+  const total = labels.length
+  const [fit, setFit] = useState(candidates.length)
+  const key = labels.join('\u0000')
+  useLayoutEffect(() => {
+    const el = box.current!
+    const measure = () => {
+      const widths = Array.from(
+        el.querySelectorAll<HTMLElement>('[data-chip]'),
+        (chip) => chip.offsetWidth,
+      )
+      setFit(chipsWithinBudget(widths, total, el.clientWidth || TECH_BUDGET_PX))
+    }
+    measure()
+    // A late web font or a column that changes width changes the fit.
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    for (const chip of el.querySelectorAll('[data-chip]')) observer.observe(chip)
+    return () => observer.disconnect()
+  }, [key, total])
+  const folded = labels.slice(fit)
+
+  return (
+    <div ref={box} className="relative flex h-6 w-full items-center gap-1.5">
+      {candidates.map((tech, at) => (
+        // A folded candidate stays in the DOM, out of sight and out of the flow, so it can be measured again.
+        <Badge
+          key={tech}
+          data-chip
+          data-testid={at < fit ? 'user-chip' : 'user-chip-folded'}
+          aria-hidden={at < fit ? undefined : true}
+          variant="outline"
+          size="compact"
+          className={cn('shrink-0 whitespace-nowrap', at < fit ? undefined : 'invisible absolute')}
+        >
+          {tech}
+        </Badge>
+      ))}
+      {folded.length > 0 ? (
+        <MoreChips
+          folded={folded}
+          // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+          className="-my-3 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md"
+        />
+      ) : null}
+    </div>
+  )
+}
 
 function DeskRow({
   user,
   meId,
   query,
-  columns,
+  cols,
   archivedCol,
   selected,
   onEdit,
@@ -176,15 +179,16 @@ function DeskRow({
   user: UserProfileDto
   meId: string
   query: string
-  columns: (typeof COLUMNS)[keyof typeof COLUMNS]
+  cols: DeskColumns
   archivedCol: boolean
   selected: boolean
-  onEdit: (user: UserProfileDto) => void
-  onArchive: (user: UserProfileDto) => void
+  onEdit: (user: UserProfileDto, opener: string) => void
+  onArchive: (user: UserProfileDto, opener: string) => void
 }) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
-  const restore = useUnarchiveUser(user.id, { isSenior: user.role === 'SENIOR' })
+  const reasonId = useId()
+  const restore = useGuardedUnarchive(user.id, { isSenior: user.role === 'SENIOR' })
   const actions = getUserRowActions(user, meId)
   const archiveRefused = actions.archive === 'disabled'
   const name = user.displayName
@@ -196,9 +200,11 @@ function DeskRow({
       : Array.isArray(user.techStack)
         ? (user.techStack as string[])
         : []
-  const fit = chipsWithinBudget(stack, TECH_CHIPS, TECH_BUDGET_PX)
-  const folded = stack.slice(fit)
   const mailto = `mailto:${user.email}`
+  // An invalid saved handle is text, never a link (the legacy row's guard).
+  const telegramHref = user.telegram ? safeTelegramHref(user.telegram) : undefined
+  const editId = `user-row-edit-${user.id}`
+  const menuId = `user-row-menu-${user.id}`
 
   return (
     <tr
@@ -206,10 +212,14 @@ function DeskRow({
       data-archived={user.archivedAt ? 'true' : undefined}
       data-self={actions.isSelf ? 'true' : undefined}
       aria-selected={selected}
-      className="group border-b border-border/60 last:border-b-0 hover:bg-muted/30 aria-selected:bg-accent aria-selected:shadow-[inset_2px_0_0_var(--primary)]"
+      className="group border-b border-border/80 last:border-b-0 hover:bg-muted/30 aria-selected:bg-accent"
     >
-      <td className={TD}>
-        <div className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-2">
+      <td className={cn(TD, 'group-aria-selected:shadow-[inset_2px_0_0_var(--primary)]')}>
+        <div
+          data-stacked={cols.stacked ? 'true' : undefined}
+          // Stacked, the «Ви» pill sits right after the name (`touch-1024`); otherwise at the track's end.
+          className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-2 data-[stacked=true]:grid-cols-[28px_fit-content(100%)_minmax(0,1fr)]"
+        >
           <UserAvatar
             avatarDocumentId={user.avatarDocumentId}
             avatarUrl={user.avatarUrl}
@@ -219,16 +229,20 @@ function DeskRow({
               AVATAR_TINT,
               // Stryker disable next-line StringLiteral: layout-only classes (size); jsdom computes no layout, the per-width fidelity review checks them
               'h-7 w-7 [&>span]:text-[11px]',
-              'group-data-[archived=true]:opacity-60',
+              'group-data-[archived=true]:[&>span]:bg-surface group-data-[archived=true]:[&>span]:text-muted-foreground',
             )}
           />
-          <div className="min-w-0 group-data-[archived=true]:opacity-60">
+          <div className="min-w-0">
             <Link
               to="/profile/$userId"
               params={{ userId: user.id }}
+              data-testid="user-name"
+              aria-label={t`Відкрити профіль ${name}`}
+              aria-describedby={reason ? reasonId : undefined}
               className={cn(
-                // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-                'block truncate font-medium',
+                // A long name wraps and the row grows (frames `long-1024`, `long-1440`): never cut.
+                'break-words font-medium group-data-[archived=true]:text-muted-foreground',
+                STACKED_TARGET,
                 LINK,
               )}
             >
@@ -236,123 +250,103 @@ function DeskRow({
             </Link>
             {reason ? (
               <span
+                id={reasonId}
                 data-testid="user-match"
-                className="block truncate text-xs text-muted-foreground"
+                className="block break-words text-xs text-muted-foreground"
               >
                 {reason.kind === 'tech' ? t`Технології` : 'Telegram'}:{' '}
                 <Highlight text={reason.text} query={query} />
               </span>
             ) : null}
-            {archivedCol ? (
-              <a
-                data-testid="user-email-stacked"
-                href={mailto}
-                title={user.email}
-                className={cn(
-                  // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-                  'block truncate text-[13px] text-muted-foreground',
-                  STACKED_EMAIL,
-                  LINK,
-                )}
-              >
-                {user.email}
-              </a>
-            ) : null}
           </div>
           {actions.isSelf ? (
             <span
               data-testid="user-you-pill"
-              className="shrink-0 rounded-full border border-primary/40 bg-primary/10 px-2 text-xs font-medium leading-5 text-primary"
+              className="shrink-0 justify-self-start rounded-full border border-primary/40 bg-primary/10 px-2 text-xs font-medium leading-5 text-primary"
             >
               <Trans>Ви</Trans>
             </span>
           ) : null}
+          {cols.stacked ? (
+            // Its own `mailto:` link under the name link, never part of the profile link (R7-14).
+            <a
+              data-testid="user-email-stacked"
+              href={mailto}
+              className={cn(
+                'col-span-2 col-start-2 text-[13px] leading-[18px] text-muted-foreground [overflow-wrap:anywhere]',
+                STACKED_TARGET,
+                LINK,
+              )}
+            >
+              {user.email}
+            </a>
+          ) : null}
         </div>
       </td>
-      <td data-testid="user-role" className={cn(TD, 'group-data-[archived=true]:opacity-60')}>
-        {i18n._(ROLE_LABEL_MESSAGES[user.role])}
+      <td className={TD}>
+        <span data-testid="user-role" className="group-data-[archived=true]:text-muted-foreground">
+          {i18n._(ROLE_LABEL_MESSAGES[user.role])}
+        </span>
       </td>
-      <td
-        // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-        className={cn(TD, columns.email, 'text-muted-foreground')}
-      >
-        <a
-          href={mailto}
-          title={user.email}
-          // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-          className={cn('block truncate', LINK)}
-        >
-          {user.email}
-        </a>
-      </td>
+      {cols.stacked ? null : (
+        <td className={TD}>
+          <a
+            data-testid="user-email"
+            href={mailto}
+            className={cn('text-muted-foreground [overflow-wrap:anywhere]', LINK)}
+          >
+            {user.email}
+          </a>
+        </td>
+      )}
       {archivedCol ? (
-        <td
-          data-testid="user-archived"
-          // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-          className={cn(TD, 'tabular-nums')}
-        >
-          {user.archivedAt ? formatDate(user.archivedAt, locale) : null}
+        <td data-testid="user-archived" className={TD}>
+          {user.archivedAt ? (
+            <span className="tabular-nums">{formatDate(user.archivedAt, locale)}</span>
+          ) : null}
         </td>
       ) : null}
-      <td
-        data-testid="user-added"
-        // The relative date can be cut in the 136 px track; the full date is one hover away.
-        title={formatDate(user.createdAt, locale)}
-        // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-        className={cn(TD, columns.added, 'truncate tabular-nums text-muted-foreground')}
-      >
-        {formatRelativeTime(user.createdAt, locale)}
-      </td>
-      <td data-testid="user-tech" className={cn(TD, columns.tech)}>
-        {stack.length === 0 ? (
-          <span className="text-muted-foreground">
-            <Trans>Немає</Trans>
-          </span>
-        ) : (
-          <div className="flex h-6 items-center gap-1.5">
-            {stack.slice(0, fit).map((tech) => (
-              <Badge
-                key={tech}
-                data-testid="user-chip"
-                variant="outline"
-                size="compact"
-                className="shrink-0 whitespace-nowrap"
-              >
-                {tech}
-              </Badge>
-            ))}
-            {folded.length > 0 ? (
-              <MoreChips
-                folded={folded}
-                // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-                className="-my-3 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md"
-              />
-            ) : null}
-          </div>
-        )}
-      </td>
-      <td
-        data-testid="user-telegram"
-        // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-        className={cn(TD, columns.telegram, 'truncate text-muted-foreground')}
-      >
-        {user.telegram ? (
-          <a
-            href={`https://t.me/${user.telegram.replace('@', '')}`}
-            target="_blank"
-            rel="noreferrer"
-            className={LINK}
+      {cols.added ? (
+        <td className={TD}>
+          <span
+            data-testid="user-added"
+            title={formatDate(user.createdAt, locale)}
+            className="tabular-nums text-muted-foreground"
           >
-            {user.telegram}
-          </a>
-        ) : (
-          <Trans>Не вказано</Trans>
-        )}
-      </td>
+            {usersRelativeDate(user.createdAt, locale, t`щойно`)}
+          </span>
+        </td>
+      ) : null}
+      {cols.tech ? (
+        <td data-testid="user-tech" className={TD}>
+          {stack.length === 0 ? (
+            <span className="text-muted-foreground">
+              <Trans>Немає</Trans>
+            </span>
+          ) : (
+            <TechChips labels={stack} />
+          )}
+        </td>
+      ) : null}
+      {cols.telegram ? (
+        <td data-testid="user-telegram" className={TD}>
+          <span className="text-muted-foreground [overflow-wrap:anywhere]">
+            {!user.telegram ? (
+              <Trans>Не вказано</Trans>
+            ) : telegramHref ? (
+              <a href={telegramHref} target="_blank" rel="noopener noreferrer" className={LINK}>
+                {user.telegram}
+              </a>
+            ) : (
+              user.telegram
+            )}
+          </span>
+        </td>
+      ) : null}
       <td className="px-2 text-right align-middle">
         <div
           data-testid="user-actions-slot"
-          className="flex h-8 items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 has-[[data-state=open]]:opacity-100"
+          className="flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100 pointer-coarse:opacity-100 has-[[data-state=open]]:opacity-100"
         >
           {actions.restore ? (
             <RestoreIconButton
@@ -370,9 +364,9 @@ function DeskRow({
             <>
               <button
                 type="button"
-                data-testid={`user-row-edit-${user.id}`}
+                data-testid={editId}
                 aria-label={t`Редагувати ${name}`}
-                onClick={() => onEdit(user)}
+                onClick={() => onEdit(user, editId)}
                 className={ICON_BUTTON}
               >
                 <Pencil aria-hidden className="h-4 w-4" />
@@ -381,21 +375,32 @@ function DeskRow({
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    data-testid={`user-row-menu-${user.id}`}
+                    data-testid={menuId}
                     aria-label={t`Дії: ${name}`}
                     className={ICON_BUTTON}
                   >
                     <MoreHorizontal aria-hidden className="h-4 w-4" />
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-56">
-                  <DropdownMenuItem asChild>
+                <DropdownMenuContent
+                  align="end"
+                  aria-label={t`Дії з користувачем`}
+                  data-self={archiveRefused ? 'true' : undefined}
+                  className="w-60 py-1 pointer-coarse:w-[280px] data-[self=true]:w-80"
+                >
+                  <DropdownMenuItem
+                    asChild
+                    className="min-h-9 px-3 pointer-coarse:min-h-11 pointer-coarse:text-base"
+                  >
                     <Link to="/profile/$userId" params={{ userId: user.id }}>
                       <User aria-hidden className="h-4 w-4" />
                       <Trans>Відкрити профіль</Trans>
                     </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => onEdit(user)}>
+                  <DropdownMenuItem
+                    onSelect={() => onEdit(user, menuId)}
+                    className="min-h-9 px-3 pointer-coarse:min-h-11 pointer-coarse:text-base"
+                  >
                     <Pencil aria-hidden className="h-4 w-4" />
                     <Trans>Редагувати</Trans>
                   </DropdownMenuItem>
@@ -403,21 +408,23 @@ function DeskRow({
                   <DropdownMenuItem
                     data-testid={`user-row-archive-${user.id}`}
                     disabled={archiveRefused}
-                    onSelect={() => onArchive(user)}
-                    // The reason line keeps its full contrast: only the label is dimmed (spec §2.4).
-                    className="text-destructive focus:text-destructive data-[disabled]:opacity-100"
+                    onSelect={() => onArchive(user, menuId)}
+                    // The reason keeps its full contrast: only the icon and the label are dimmed (spec §2.4).
+                    className="min-h-9 px-3 text-destructive pointer-coarse:min-h-11 pointer-coarse:text-base focus:text-destructive data-[disabled]:opacity-100"
                   >
-                    <Archive aria-hidden className="h-4 w-4 self-start" />
-                    <span className="flex flex-col">
-                      <span className={archiveRefused ? 'opacity-50' : undefined}>
-                        <Trans>Архівувати</Trans>
-                      </span>
-                      {archiveRefused ? (
-                        <span className="text-xs text-muted-foreground">
-                          <Trans>Не можна архівувати себе</Trans>
-                        </span>
-                      ) : null}
+                    <span
+                      data-testid="user-archive-label"
+                      className={cn('flex items-center gap-2', archiveRefused && 'opacity-50')}
+                    >
+                      <Archive aria-hidden className="h-4 w-4" />
+                      <Trans>Архівувати</Trans>
                     </span>
+                    {archiveRefused ? (
+                      // Beside the label, as `row-menu-self-1440` draws it.
+                      <span className="ml-auto pl-3 text-xs text-muted-foreground">
+                        <Trans>Не можна архівувати себе</Trans>
+                      </span>
+                    ) : null}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -448,8 +455,11 @@ export function UsersDeskTable({
   onArchive,
 }: UsersDeskTableProps) {
   const { t, i18n } = useLingui()
+  const locale = useLocale()
   const online = useOnline()
   const searchBox = useRef<HTMLInputElement>(null)
+  const roleChip = useRef<HTMLDivElement>(null)
+  const card = useRef<HTMLDivElement>(null)
   useSearchShortcut(searchBox)
   const status: UsersStatus = search.status ?? 'active'
   // `searchMatchReason` and the highlight trim the query themselves.
@@ -462,18 +472,48 @@ export function UsersDeskTable({
   const sortedBy = (descending ? sortValue.slice(1) : sortValue) as UsersSortKey
   const countLine = useUsersCount(users, filtered, search)
   const stateKind = usersStateKind({ users, filtered, search, online, failed })
-  // «Архівовано» shows whenever the results hold an archived row (spec §2.4, R6-15).
-  const archivedCol = status === 'archived' || filtered.some((u) => u.archivedAt)
-  const columns = archivedCol ? COLUMNS.archive : COLUMNS.live
+  // «Архівовано» shows whenever the results hold an archived row (spec §2.4, R6-15). Until the
+  // status has loaded the rows are unknown (`filtered` may still be the previous status's), so the
+  // column follows the status alone: the skeleton and the error keep the geometry the rows get.
+  const archivedCol =
+    status === 'archived' || (users ? filtered.some((u) => u.archivedAt) : status === 'all')
+  const cols = deskColumns(useElementWidth(card), { coarse: useCoarsePointer(), archivedCol })
+  const density = cols.stacked
+    ? cols.touch
+      ? 'touch-stacked'
+      : 'stacked'
+    : cols.touch
+      ? 'touch'
+      : 'normal'
+  // The date sorts name the order first and the field second (frame `sort-menu-1024`).
+  const sortOptions = SORTS.map((s) =>
+    s.value.endsWith('added')
+      ? { value: s.value, label: i18n._(s.dir), hint: i18n._(s.label) }
+      : { value: s.value, label: i18n._(s.label), hint: i18n._(s.dir) },
+  )
+  const sortSpoken =
+    sortedBy === 'added' ? i18n._(sort.dir) : i18n._(descending ? DESCENDING : ASCENDING)
+  const sortName = `${i18n._(sort.key)}, ${sortSpoken}`.toLocaleLowerCase(locale)
+  // The tracks in order; a track without a width is the flexible one.
+  const tracks: Array<{ key: string; width: number | undefined }> = [
+    { key: 'user', width: cols.stacked ? undefined : TRACK.user },
+    { key: 'role', width: cols.stacked && cols.touch ? TRACK.roleTouch : TRACK.role },
+    ...(cols.stacked ? [] : [{ key: 'email', width: undefined }]),
+    ...(archivedCol ? [{ key: 'archived', width: TRACK.archived }] : []),
+    ...(cols.added ? [{ key: 'added', width: TRACK.added }] : []),
+    ...(cols.tech ? [{ key: 'tech', width: TRACK.tech }] : []),
+    ...(cols.telegram ? [{ key: 'telegram', width: TRACK.telegram }] : []),
+    { key: 'actions', width: cols.touch ? TRACK.actionsTouch : TRACK.actions },
+  ]
 
-  const sortHeader = (key: UsersSortKey, label: string, className: string) => {
+  const sortHeader = (key: UsersSortKey, label: string) => {
     const active = sortedBy === key
     const Icon = descending ? ArrowDown : ArrowUp
     return (
       <th
         scope="col"
         aria-sort={active ? (descending ? 'descending' : 'ascending') : 'none'}
-        className={cn(TH, className)}
+        className={TH}
       >
         <button
           type="button"
@@ -506,13 +546,18 @@ export function UsersDeskTable({
     // cap already leaves a margin, and the table needs the width for the Telegram column).
     <div
       data-testid="users-desktop"
-      className="@container flex min-h-0 w-full max-w-[1240px] flex-1 flex-col gap-3.5 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-1"
+      className="flex min-h-0 w-full max-w-[1240px] flex-1 flex-col gap-3.5 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-1"
     >
       <h1 className="sr-only">
         <Trans>Користувачі</Trans>
       </h1>
       <div className="flex items-center gap-2">
-        <div className="relative w-[300px] shrink @max-[908px]:w-60 @max-[760px]:w-44">
+        {/* The basis is the spec width; the field gives way before the count is ever cut. */}
+        <div
+          data-testid="users-desk-search-field"
+          className="relative min-w-0 shrink"
+          style={{ width: cols.searchWidth }}
+        >
           <Search
             aria-hidden
             className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
@@ -525,9 +570,10 @@ export function UsersDeskTable({
             maxLength={SEARCH_MAX_LENGTH}
             value={search.q ?? ''}
             onChange={(e) => onSearchChange({ q: e.target.value || undefined }, { replace: true })}
-            placeholder={t`Ім’я, email, Telegram`}
+            // The short one under 300 px or a coarse pointer, so it is never cut (spec §2.4, R3-22).
+            placeholder={cols.shortPlaceholder ? t`Ім’я, email` : t`Ім’я, email, Telegram`}
             aria-label={t`Пошук користувачів`}
-            className="h-8 w-full rounded-lg border border-input bg-surface pl-8 pr-8 text-[13px] placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none pointer-coarse:h-11 pointer-coarse:pr-11 pointer-coarse:text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-8 w-full rounded-lg border border-input-border bg-surface pl-8 pr-8 text-[13px] placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none pointer-coarse:h-11 pointer-coarse:pr-11 pointer-coarse:text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           {search.q ? (
             <button
@@ -558,9 +604,10 @@ export function UsersDeskTable({
           radioClassName="h-[26px] shrink-0 rounded-[7px] px-3 text-[13px] font-semibold text-muted-foreground pointer-coarse:h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-checked:bg-foreground aria-checked:text-background"
         />
         <div
+          ref={roleChip}
           data-testid="users-role-chip"
           data-active={roleLabel ? 'true' : undefined}
-          className="group flex h-8 shrink-0 items-center rounded-lg border border-dashed border-muted-foreground/50 text-muted-foreground pointer-coarse:h-11 data-[active=true]:border-solid data-[active=true]:border-primary/40 data-[active=true]:bg-primary/10 data-[active=true]:text-primary"
+          className="group flex h-8 shrink-0 items-center rounded-lg border border-dashed border-input-border text-muted-foreground pointer-coarse:h-11 data-[active=true]:border-solid data-[active=true]:border-primary/40 data-[active=true]:bg-primary/10 data-[active=true]:text-primary"
         >
           <OptionPicker<Role | typeof ALL_ROLES>
             device="tablet"
@@ -595,7 +642,11 @@ export function UsersDeskTable({
             <button
               type="button"
               aria-label={t`Скинути роль`}
-              onClick={() => onSearchChange({ role: undefined })}
+              onClick={() => {
+                // This button goes away with the filter: the focus moves to the role picker first.
+                roleChip.current!.querySelector('button')!.focus()
+                onSearchChange({ role: undefined })
+              }}
               className={cn(
                 ICON_LAYOUT,
                 // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
@@ -609,30 +660,23 @@ export function UsersDeskTable({
           ) : null}
         </div>
         {/* «Додано» is not a column at this width, so its order lives in a menu (spec §2.4, P10). */}
-        <div
-          data-testid="users-sort-slot"
-          // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-          className={cn('shrink-0', columns.sort)}
-        >
-          {users ? (
+        {cols.added ? null : (
+          <div data-testid="users-sort-slot" className="shrink-0">
             <OptionPicker<UsersSort>
               device="tablet"
+              desk
               // Stryker disable next-line StringLiteral: the title is the phone sheet's; the anchored menu does not draw it
               title={t`Сортування`}
               listLabel={t`Сортування`}
               value={sort.value}
-              options={SORTS.map((s) => ({
-                value: s.value,
-                label: i18n._(s.label),
-                hint: i18n._(s.dir),
-              }))}
+              options={sortOptions}
               onPick={(next) => onSearchChange({ sort: next })}
               triggerProps={{
-                'aria-label': t`Сортування: ${i18n._(sort.key)}, ${i18n._(sort.dir)}`,
+                'aria-label': t`Сортування: ${sortName}`,
                 className: cn(
                   CONTROL_LAYOUT,
                   // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-                  'h-8 border border-input text-muted-foreground hover:text-foreground',
+                  'h-8 border border-input-border text-muted-foreground hover:text-foreground',
                   'pointer-coarse:h-11',
                   FOCUS_RING,
                 ),
@@ -641,12 +685,12 @@ export function UsersDeskTable({
               <ArrowUpDown aria-hidden className="h-3.5 w-3.5" />
               <Trans>Сортування</Trans>
             </OptionPicker>
-          ) : null}
-        </div>
+          </div>
+        )}
         <p
           data-testid="users-count"
           role="status"
-          className="ml-auto min-w-0 truncate text-[13px] text-muted-foreground tabular-nums"
+          className="ml-auto shrink-0 whitespace-nowrap text-[13px] text-muted-foreground tabular-nums"
         >
           {countLine}
         </p>
@@ -660,33 +704,53 @@ export function UsersDeskTable({
           <Trans>Немає з’єднання. Показано збережені дані.</Trans>
         </p>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-card">
+      <div
+        ref={card}
+        className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-card"
+      >
         <table
           data-testid="users-desk-table"
           data-columns={archivedCol ? 'archive' : 'live'}
+          data-density={density}
           aria-busy={pending || undefined}
           className="group/table w-full table-fixed border-collapse text-sm"
         >
+          <colgroup>
+            {tracks.map((track) => (
+              <col
+                key={track.key}
+                data-testid="users-track"
+                data-track={track.key}
+                style={{ width: track.width }}
+              />
+            ))}
+          </colgroup>
           <thead className="sticky top-0 z-[1] bg-card">
             <tr className="border-b border-border">
-              {sortHeader('name', t`Користувач`, W_USER)}
-              {sortHeader('role', t`Роль`, W_ROLE)}
-              <th scope="col" className={cn(TH, columns.email)}>
-                Email
-              </th>
+              {sortHeader('name', t`Користувач`)}
+              {sortHeader('role', t`Роль`)}
+              {cols.stacked ? null : (
+                <th scope="col" className={TH}>
+                  Email
+                </th>
+              )}
               {archivedCol ? (
-                <th scope="col" className={cn(TH, W_ROLE)}>
+                <th scope="col" className={TH}>
                   <Trans>Архівовано</Trans>
                 </th>
               ) : null}
-              {sortHeader('added', t`Додано`, cn(columns.added, W_ADDED))}
-              <th scope="col" className={cn(TH, columns.tech, W_TECH)}>
-                <Trans>Технології</Trans>
-              </th>
-              <th scope="col" className={cn(TH, columns.telegram, W_TELEGRAM)}>
-                Telegram
-              </th>
-              <th scope="col" className={cn(TH, W_ACTIONS)}>
+              {cols.added ? sortHeader('added', t`Додано`) : null}
+              {cols.tech ? (
+                <th scope="col" className={TH}>
+                  <Trans>Технології</Trans>
+                </th>
+              ) : null}
+              {cols.telegram ? (
+                <th scope="col" className={TH}>
+                  Telegram
+                </th>
+              ) : null}
+              <th scope="col" className={TH}>
                 <span className="sr-only">
                   <Trans>Дії</Trans>
                 </span>
@@ -704,7 +768,7 @@ export function UsersDeskTable({
                   user={user}
                   meId={meId}
                   query={query}
-                  columns={columns}
+                  cols={cols}
                   archivedCol={archivedCol}
                   selected={user.id === selectedId}
                   onEdit={onEdit}
@@ -718,35 +782,30 @@ export function UsersDeskTable({
                 <tr
                   key={i}
                   data-testid="users-skeleton-row"
-                  className="border-b border-border/60 last:border-b-0"
+                  className="border-b border-border/80 last:border-b-0"
                 >
-                  <td className={TD}>
-                    <div className="flex items-center gap-2">
-                      <Skeleton className="h-7 w-7 shrink-0 rounded-full" />
-                      <Skeleton className="h-3 w-3/5" />
-                    </div>
-                  </td>
-                  <td className={TD}>
-                    <Skeleton className="h-3 w-[70%]" />
-                  </td>
-                  <td className={cn(TD, columns.email)}>
-                    <Skeleton className="h-3 w-3/4" />
-                  </td>
-                  {archivedCol ? (
-                    <td className={TD}>
-                      <Skeleton className="h-3 w-3/5" />
+                  {tracks.map((track) => (
+                    // The cells of the row the data will draw: same tracks, same density.
+                    <td key={track.key} className={TD}>
+                      {track.key === 'user' ? (
+                        <div className="grid grid-cols-[28px_minmax(0,1fr)] items-center gap-x-2 gap-y-2">
+                          <Skeleton
+                            data-testid="users-skeleton-block"
+                            className="h-7 w-7 rounded-full"
+                          />
+                          <Skeleton data-testid="users-skeleton-block" className="h-3 w-3/5" />
+                          {cols.stacked ? (
+                            <Skeleton
+                              data-testid="users-skeleton-block"
+                              className="col-start-2 h-3 w-4/5"
+                            />
+                          ) : null}
+                        </div>
+                      ) : track.key === 'actions' ? null : (
+                        <Skeleton data-testid="users-skeleton-block" className="h-3 w-3/5" />
+                      )}
                     </td>
-                  ) : null}
-                  <td className={cn(TD, columns.added)}>
-                    <Skeleton className="h-3 w-3/5" />
-                  </td>
-                  <td className={cn(TD, columns.tech)}>
-                    <Skeleton className="h-3 w-4/5" />
-                  </td>
-                  <td className={cn(TD, columns.telegram)}>
-                    <Skeleton className="h-3 w-[55%]" />
-                  </td>
-                  <td className={TD} />
+                  ))}
                 </tr>
               ))}
             </tbody>
