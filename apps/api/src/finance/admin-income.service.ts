@@ -16,6 +16,7 @@ import {
   assertManagerCashParty,
   assertManagerCashScope,
   assertManagerOwnReplay,
+  assertManagerProjectInScope,
   assertManagerProjectLive,
 } from './manager-cash-write.policy'
 import { bookCompanyObligations } from './company-obligations.util'
@@ -95,6 +96,8 @@ export class AdminIncomeService {
     // PR 7b: a MANAGER is the receiver himself, never another ADMIN or the company pool.
     assertAdminOnlyCash(currentUser, data.receiverId === COMPANY_ACCOUNT_RECEIVER)
     assertManagerCashParty(currentUser, data.receiverId ?? currentUser.id)
+    // SO-2: an unknown project answers a MANAGER the same 403 as another manager's.
+    await assertManagerProjectInScope(this.db.db, currentUser, data.projectId)
 
     // task-project-draft-status (Д2): fused fetch+status guard — a DRAFT or
     // REJECTED project must never accrue income. See project-status.util.ts's
@@ -401,6 +404,9 @@ export class AdminIncomeService {
       assertManagerOwnReplay(currentUser, replay)
       return { id: replay.id }
     }
+    // SO-2: an unknown or another manager's project (a non-USDT one included) answers a MANAGER
+    // the scope 403, before the receipt / project-status / payment-type answers below.
+    await assertManagerProjectInScope(this.db.db, currentUser, data.projectId)
 
     // task-receipts-backend (#4) defense-in-depth: re-validate the mandatory
     // receipt (USDT → explorer-only) on the service, not only in Zod. Runs AFTER

@@ -39,7 +39,14 @@ const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, 
 const ADMIN_ONLY = { response: { code: 'FINANCE_MANAGER_CASH_ADMIN_ONLY' }, status: 403 }
 const NOT_SELF = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_SELF' }, status: 403 }
 
-function make(opts: { paymentType?: string; live?: unknown; users?: unknown[] } = {}) {
+function make(
+  opts: {
+    paymentType?: string
+    live?: unknown
+    users?: unknown[]
+    project?: Record<string, unknown> | null
+  } = {},
+) {
   const inserted: Record<string, unknown>[] = []
   const project = {
     id: 'p-1',
@@ -48,6 +55,9 @@ function make(opts: { paymentType?: string; live?: unknown; users?: unknown[] } 
     companyName: 'Co',
     paymentType: opts.paymentType ?? 'FOP',
     status: 'ACTIVE',
+    managerId: MANAGER.id,
+    archivedAt: null,
+    ...opts.project,
   }
   const liveFindFirst = vi.fn(async () => ('live' in opts ? opts.live : { archivedAt: null }))
   const dbtx = {
@@ -65,7 +75,7 @@ function make(opts: { paymentType?: string; live?: unknown; users?: unknown[] } 
     db: {
       transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(dbtx)),
       query: {
-        projects: { findFirst: vi.fn(async () => project) },
+        projects: { findFirst: vi.fn(async () => (opts.project === null ? undefined : project)) },
         users: { findFirst: usersFindFirst },
         transactions: { findFirst: vi.fn(async () => undefined) },
       },
@@ -191,5 +201,66 @@ describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () =
       h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: MANAGER.id }, MANAGER),
     ).rejects.toMatchObject(OUT_OF_SCOPE)
     expect(h.inserted).toHaveLength(0)
+  })
+})
+
+// SO-2 (PR 7b): a MANAGER hears one scope 403 for an unknown, archived or other manager's project,
+// before any project-status / payment-type answer, and nothing is written.
+describe('AdminIncomeService — MANAGER scope-first on the named project (SO-2)', () => {
+  const income = {
+    projectId: 'p-1',
+    amount: 100,
+    currency: 'UAH',
+    receiptExternalUrl: 'https://drive.google.com/file/x',
+  }
+  const declare = {
+    projectId: 'p-1',
+    amount: 100,
+    receiverId: MANAGER.id,
+    idempotencyKey: '11111111-1111-4111-8111-111111111111',
+    receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
+  }
+  const cases: [string, Record<string, unknown> | null][] = [
+    ['an unknown project', null],
+    ['another manager’s project', { managerId: 'manager-2' }],
+    ['an archived project', { archivedAt: new Date() }],
+    ['a project without a manager', { managerId: null }],
+  ]
+
+  it.each(cases)('createAdminIncome: %s is the scope 403', async (_label, project) => {
+    const h = make({ project })
+    await expect(h.svc.createAdminIncome(income as never, MANAGER)).rejects.toMatchObject(
+      OUT_OF_SCOPE,
+    )
+    expect(h.inserted).toHaveLength(0)
+  })
+
+  it.each(cases)('declareUsdtProjectIncome: %s is the scope 403', async (_label, project) => {
+    const h = make({ project, paymentType: 'USDT' })
+    await expect(h.svc.declareUsdtProjectIncome(declare as never, MANAGER)).rejects.toMatchObject(
+      OUT_OF_SCOPE,
+    )
+    expect(h.inserted).toHaveLength(0)
+  })
+
+  it('declareUsdtProjectIncome: another manager’s non-USDT project is the scope 403, not a type mismatch', async () => {
+    const h = make({ project: { managerId: 'manager-2' }, paymentType: 'FOP' })
+    await expect(h.svc.declareUsdtProjectIncome(declare as never, MANAGER)).rejects.toMatchObject(
+      OUT_OF_SCOPE,
+    )
+  })
+
+  it('declareUsdtProjectIncome: his own non-USDT project still answers the type mismatch', async () => {
+    const h = make({ paymentType: 'FOP' })
+    await expect(h.svc.declareUsdtProjectIncome(declare as never, MANAGER)).rejects.toMatchObject({
+      response: { code: 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH' },
+    })
+  })
+
+  it('ADMIN: an unknown project keeps its not-found answer, not the scope 403', async () => {
+    const h = make({ project: null, users: [] })
+    await expect(h.svc.createAdminIncome(income as never, ADMIN)).rejects.not.toMatchObject(
+      OUT_OF_SCOPE,
+    )
   })
 })

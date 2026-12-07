@@ -101,6 +101,24 @@ export async function assertManagerProjectLive(
 }
 
 /**
+ * SO-2: a MANAGER's first check on a project he names for an income — an unknown, archived or
+ * other manager's project is one scope 403, before any project-status / payment-type answer could
+ * tell them apart. The insert's own snapshot check stays the authority. ADMIN: no read.
+ */
+export async function assertManagerProjectInScope(
+  conn: { query: { projects: Pick<DrizzleTx['query']['projects'], 'findFirst'> } },
+  user: CashActor,
+  projectId: string,
+): Promise<void> {
+  if (user.role !== 'MANAGER') return
+  const project = await conn.query.projects.findFirst({
+    where: eq(projects.id, projectId),
+    columns: { managerId: true, archivedAt: true },
+  })
+  if (!project || project.archivedAt !== null || project.managerId !== user.id) throw outOfScope()
+}
+
+/**
  * A MANAGER writes on an existing row only while he can still read it: the write paths answer with
  * the `findOne` read-back, which applies `managerMoneyScope`, so a row that left it (its project
  * archived since) would commit and then 403. Every other role is decided by the caller.
@@ -117,6 +135,19 @@ export async function assertManagerRowReadable(
     .where(and(eq(transactions.id, id), managerMoneyScope(user.id)))
     .limit(1)
   if (rows.length === 0) throw outOfScope()
+}
+
+/**
+ * SO-3: the predicate a MANAGER's write UPDATE re-asserts (`managerMoneyScope` itself, the
+ * attach pre-read's own), so a row that left his scope in flight updates 0 rows. ADMIN: none.
+ */
+export function managerRowScope(user: CashActor): SQL | undefined {
+  return user.role === 'MANAGER' ? managerMoneyScope(user.id) : undefined
+}
+
+/** The scope 403 for a guarded UPDATE that matched no row (SO-3). */
+export function managerOutOfScopeError(): ReturnType<typeof outOfScope> {
+  return outOfScope()
 }
 
 /**

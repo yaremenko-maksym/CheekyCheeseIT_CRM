@@ -6,7 +6,7 @@ import {
   Logger,
   forwardRef,
 } from '@nestjs/common'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, type SQL } from 'drizzle-orm'
 import { receiptMandatoryError } from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
@@ -18,7 +18,11 @@ import { DocumentsService } from '../documents/documents.service'
 import { consumeTxHash } from './onchain-tx'
 import { OnChainClaimService } from './onchain-claim.service'
 import { isRegistryConflict } from './finance-predicates.util'
-import { assertManagerRowReadable } from './manager-cash-write.policy'
+import {
+  assertManagerRowReadable,
+  managerOutOfScopeError,
+  managerRowScope,
+} from './manager-cash-write.policy'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
 
@@ -67,6 +71,8 @@ export class IncomeReceiptService {
     nextDocId: string | null,
     set: Partial<typeof transactions.$inferInsert>,
     runInTx?: (dbtx: DrizzleTx) => Promise<void>,
+    // SO-3: a MANAGER's scope predicate, re-asserted by the UPDATE itself (no write on 0 rows).
+    managerScope?: SQL,
   ): Promise<void> {
     // Fetch the old document's S3 keys BEFORE the transaction (post-commit
     // cleanup needs them without another DB read).
@@ -94,9 +100,10 @@ export class IncomeReceiptService {
       const updated = await dbtx
         .update(transactions)
         .set(set)
-        .where(and(eq(transactions.id, txId), isNull(transactions.deletedAt)))
+        .where(and(eq(transactions.id, txId), isNull(transactions.deletedAt), managerScope))
         .returning({ id: transactions.id })
       if (updated.length === 0) {
+        if (managerScope) throw managerOutOfScopeError()
         throw apiError('FINANCE_TRANSACTION_DELETED_RESTORE_FIRST', HttpStatus.BAD_REQUEST)
       }
       if (oldDocId && oldDocId !== nextDocId) {
@@ -314,6 +321,10 @@ export class IncomeReceiptService {
     },
     currentUser: SessionUser,
   ) {
+    // SO-2 (PR 7b): a MANAGER's first answer — an unknown id and another manager's row are the
+    // same scope 403, before not-found / deleted / author checks could tell them apart. It also
+    // refuses his own row that left his read scope (its project archived since he wrote it).
+    await assertManagerRowReadable(this.db.db, currentUser, id)
     const tx = await this.db.db.query.transactions.findFirst({
       where: eq(transactions.id, id),
     })
@@ -328,9 +339,6 @@ export class IncomeReceiptService {
     if (!isPrivileged && !isAuthor) {
       throw apiError('FINANCE_RECEIPT_ATTACH_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
-    // Manager-role plan PR 7b: his own row may have left his read scope since he wrote it (its
-    // project archived); refuse before the write, since the read-back would 403 after the commit.
-    await assertManagerRowReadable(this.db.db, currentUser, tx.id)
 
     const hadReceipt = !!tx.receiptDocumentId || !!tx.receiptExternalUrl
     // Replace after PAID → only ADMIN (the author cannot).
@@ -425,6 +433,7 @@ export class IncomeReceiptService {
             },
           })
         },
+        managerRowScope(currentUser),
       )
     } catch (err) {
       // MED-L (round 5): the pre-check is a fast-fail read; under a race the
