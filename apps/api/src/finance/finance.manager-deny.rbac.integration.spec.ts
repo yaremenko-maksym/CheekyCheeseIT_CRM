@@ -53,6 +53,9 @@ const EXCEPT = {
     'PR 7b grant — manager-cash-settle.rbac.integration.spec.ts',
   'TransactionsController.createAdminTransfer':
     'PR 7b grant — manager-cash-transfer.rbac.integration.spec.ts',
+  // QA-MED-1: a scoped read (his own post-cutoff snapshot only) behind the salary create form.
+  'FinanceSummaryController.getSalaryParts':
+    'PR 7b grant (scoped read) — manager-cash-salary.rbac.integration.spec.ts',
 }
 
 const NS = 'b2a10002-0002'
