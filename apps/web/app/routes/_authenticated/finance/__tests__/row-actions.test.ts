@@ -203,3 +203,36 @@ describe('getRowActions — attachReceipt (canAttachReceipt, never on a deleted 
   it('deleted', () =>
     expect(on(tx({ deletedAt: DELETED }), 'ADMIN')).not.toContain('attachReceipt'))
 })
+
+// Rebase onto main: a MANAGER now reaches this list (`useRoleGuard`). Main gives him no row
+// action; his rows arrive with every party and the author nulled (`mapTxForManager`).
+describe('getRowActions — MANAGER gets no action on any row', () => {
+  const TYPES = [
+    'SENIOR_INCOME',
+    'PAYOUT',
+    'SALARY',
+    'SENIOR_PENDING_PAYOUT',
+    'DROP_PENDING_PAYOUT',
+    'EXPENSE',
+    'ADMIN_INCOME',
+    'MANAGER_PAYOUT',
+  ] as const
+  const STATUSES = ['PENDING', 'VALIDATED', 'REJECTED', 'PENDING_PAYMENT', 'PAID'] as const
+  const rows = TYPES.flatMap((type) =>
+    STATUSES.flatMap((status) =>
+      [null, DELETED].map((deletedAt) =>
+        tx({ type, status, deletedAt, createdBy: null, payoutRequestId: 'pr-1' }),
+      ),
+    ),
+  )
+  it('stripped rows, live and deleted', () => {
+    expect(rows).toHaveLength(80)
+    for (const row of rows) expect(on(row, 'MANAGER')).toEqual([])
+  })
+  // Even a row that names him as a party or the author of a paid receipt opens nothing but the
+  // shared author-receipt rule (`canAttachReceipt`), which main applies to every non-ADMIN role.
+  it('a row naming him as a party offers no money action', () => {
+    const own = tx({ type: 'SENIOR_INCOME', status: 'VALIDATED', receiverId: ME, senderId: ME })
+    expect(on(own, 'MANAGER')).toEqual([])
+  })
+})
