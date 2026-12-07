@@ -10,6 +10,12 @@ const scope = vi.hoisted(() => ({
 vi.mock('../common/manager-scope', () => scope)
 const writes = vi.hoisted(() => ({ assertManagerMayWriteUser: vi.fn() }))
 vi.mock('../users/manager-user-writes', () => writes)
+// D-RECEIPT: the cash row scope read, spied; the real refusal shape is kept.
+const cash = vi.hoisted(() => ({ assertManagerRowReadable: vi.fn() }))
+vi.mock('../finance/manager-cash-write.policy', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../finance/manager-cash-write.policy')>()),
+  assertManagerRowReadable: cash.assertManagerRowReadable,
+}))
 // The real upload matrix, spied: a MANAGER and an unnamed role are refused alike, so only the
 // recorded role shows which one the gate asked for.
 vi.mock('./document-upload-rbac.util', async (importOriginal) => {
@@ -51,6 +57,7 @@ beforeEach(() => {
   scope.getManagerScope.mockReset()
   scope.getManagerProjectIds.mockReset()
   writes.assertManagerMayWriteUser.mockReset()
+  cash.assertManagerRowReadable.mockReset()
 })
 
 describe('getManagerDocumentScope', () => {
@@ -201,7 +208,6 @@ describe('assertManagerMayUpload', () => {
   it.each([
     ['RESUME', MGR, 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
     ['CONTRACT', 'u-1', 'DOCUMENT_UPLOAD_CONTRACT_RESTRICTED'],
-    ['RECEIPT', 'u-1', 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
     ['LOGO', MGR, 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
     ['INVOICE', MGR, 'DOCUMENT_UPLOAD_INVOICE_FORBIDDEN'],
     ['AVATAR', 'u-1', 'DOCUMENT_UPLOAD_AVATAR_SELF_ONLY'],
@@ -210,5 +216,62 @@ describe('assertManagerMayUpload', () => {
       response: expect.objectContaining({ code, statusCode: 403 }),
     })
     expect(writes.assertManagerMayWriteUser).not.toHaveBeenCalled()
+  })
+})
+
+// Owner D-RECEIPT (PR 7b): a MANAGER uploads a RECEIPT file for himself on a cash row he may attach
+// to — the attach path's own scope read, before any storage write. No row named is out of scope.
+describe('assertManagerMayUpload — RECEIPT (D-RECEIPT)', () => {
+  const db = { db: { tag: 'drizzle' } }
+  const OUT_OF_SCOPE = {
+    response: expect.objectContaining({
+      code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
+      statusCode: 403,
+    }),
+  }
+
+  it('his own receipt on a row in his scope passes through the attach scope read', async () => {
+    await expect(
+      assertManagerMayUpload(db as never, MGR, 'RECEIPT', MGR, 'tx-1'),
+    ).resolves.toBeUndefined()
+    expect(cash.assertManagerRowReadable).toHaveBeenCalledWith(
+      db.db,
+      { id: MGR, role: 'MANAGER' },
+      'tx-1',
+    )
+  })
+
+  it('a row outside his scope is the scope 403 of that read', async () => {
+    const refused = new Error('scope')
+    cash.assertManagerRowReadable.mockRejectedValue(refused)
+    await expect(assertManagerMayUpload(db as never, MGR, 'RECEIPT', MGR, 'tx-9')).rejects.toBe(
+      refused,
+    )
+  })
+
+  it('no row named is the scope 403, without a read', async () => {
+    await expect(assertManagerMayUpload(db as never, MGR, 'RECEIPT', MGR)).rejects.toMatchObject(
+      OUT_OF_SCOPE,
+    )
+    expect(cash.assertManagerRowReadable).not.toHaveBeenCalled()
+  })
+
+  it('a receipt for another owner is refused before any read', async () => {
+    await expect(
+      assertManagerMayUpload(db as never, MGR, 'RECEIPT', 'u-1', 'tx-1'),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'DOCUMENT_UPLOAD_RECEIPT_SELF_ONLY',
+        statusCode: 403,
+      }),
+    })
+    expect(cash.assertManagerRowReadable).not.toHaveBeenCalled()
+  })
+
+  it('a row id changes nothing for another category', async () => {
+    await expect(
+      assertManagerMayUpload({} as never, MGR, 'AVATAR', MGR, 'tx-1'),
+    ).resolves.toBeUndefined()
+    expect(cash.assertManagerRowReadable).not.toHaveBeenCalled()
   })
 })

@@ -71,6 +71,16 @@ describe('createDocumentMetadataSchema', () => {
       }),
     ).not.toThrow()
   })
+
+  it('keeps an optional uuid transactionId and rejects a non-uuid one (D-RECEIPT)', () => {
+    expect(
+      createDocumentMetadataSchema.parse({ category: 'RECEIPT', transactionId: uuid })
+        .transactionId,
+    ).toBe(uuid)
+    expect(() =>
+      createDocumentMetadataSchema.parse({ category: 'RECEIPT', transactionId: 'tx-1' }),
+    ).toThrow()
+  })
 })
 
 describe('documentSchema', () => {
