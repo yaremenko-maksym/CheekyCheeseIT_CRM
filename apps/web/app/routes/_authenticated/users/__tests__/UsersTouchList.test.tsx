@@ -1227,9 +1227,11 @@ describe('UsersTouchList: review fixes', () => {
     expect(screen.getByRole('button', { name: /^Сортування:/ })).toHaveClass('h-11', ...FOCUS_RING)
   })
 
-  it('dims the list through its busy state', () => {
+  // SOL-U3R2-M-2: a background refetch says busy and leaves the rows at full opacity.
+  it('marks the list busy without dimming it', () => {
     setup({ pending: true })
-    expect(screen.getByTestId('users-list')).toHaveClass('aria-busy:opacity-60')
+    expect(screen.getByTestId('users-list')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTestId('users-list').className).not.toMatch(/opacity/)
   })
 
   // ---- review round 2 ----

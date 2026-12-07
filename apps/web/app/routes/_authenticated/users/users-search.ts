@@ -155,10 +155,13 @@ export function usersRelativeDate(
   justNow: string,
   now: number = Date.now(),
 ): string {
-  const days = Math.floor((now - new Date(value).getTime()) / DAY_MS)
+  // Signed: a timestamp ahead of now reads «через …», as the shared formatter words it.
+  const elapsed = now - new Date(value).getTime()
+  const days = Math.floor(Math.abs(elapsed) / DAY_MS)
   const unit = RELATIVE_UNITS.find(([, size]) => days >= size)
   if (!unit) return justNow
-  return new Intl.RelativeTimeFormat(locale).format(-Math.floor(days / unit[1]), unit[0])
+  const count = Math.floor(days / unit[1])
+  return new Intl.RelativeTimeFormat(locale).format(elapsed < 0 ? count : -count, unit[0])
 }
 
 export type SearchMatchReason = { kind: 'telegram' | 'tech'; text: string }

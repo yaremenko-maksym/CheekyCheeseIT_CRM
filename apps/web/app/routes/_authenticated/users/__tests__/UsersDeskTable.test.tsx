@@ -19,11 +19,20 @@ import { UsersDeskTable, type UsersDeskTableProps } from '../components/UsersDes
 import { usersRelativeDate, type UsersSearch } from '../users-search'
 
 // The table's own measurements: its width (`null` before layout: every column shows) and the pointer.
-const layout = { width: null as number | null, coarse: false }
-vi.mock('../use-desk-layout', () => ({
-  useElementWidth: () => layout.width,
-  useCoarsePointer: () => layout.coarse,
-}))
+// `field` is the width the search field is drawn at (`null`: not laid out, the nominal width holds).
+const layout = { width: null as number | null, coarse: false, field: null as number | null }
+vi.mock('../use-desk-layout', async () => {
+  const { useLayoutEffect, useReducer } = await import('react')
+  return {
+    // The ref is empty on the first render, so one more render reads which element is measured.
+    useElementWidth: (ref: { current: HTMLElement | null }) => {
+      const [, again] = useReducer((n: number) => n + 1, 0)
+      useLayoutEffect(again, [again])
+      return ref.current?.dataset.testid === 'users-desk-search-field' ? layout.field : layout.width
+    },
+    useCoarsePointer: () => layout.coarse,
+  }
+})
 /** The table widths of the 1024, 1280 and 1440 px viewports. */
 const W1024 = 726
 const W1280 = 982
@@ -149,6 +158,7 @@ beforeEach(async () => {
   restore.isPending = false
   layout.width = null
   layout.coarse = false
+  layout.field = null
   onlineManager.setOnline(true)
 })
 
@@ -549,17 +559,43 @@ describe('desktop table: archive column', () => {
     expect(headers()).toContain('Архівовано')
   })
 
-  it('adds it under «Усі» when the results hold an archived row, with an empty cell for a live one', () => {
+  it('adds it under «Усі», with an empty cell for a live row', () => {
     setup({ all: [makeUser(), archived], search: { status: 'all' } })
     expect(headers()).toContain('Архівовано')
     expect(row().getByTestId('user-archived')).toBeEmptyDOMElement()
   })
 
-  it('leaves it out under «Усі» without archived rows, and on the active tab', () => {
-    setup({ all: [makeUser()], search: { status: 'all' } })
+  // SOL-U3-M-5: the column belongs to the status, not to the rows that came back.
+  it('keeps it under «Усі» when every returned user is active, loaded or still loading', () => {
+    const { rerender } = setupWith({ all: [makeUser()], search: { status: 'all' } })
+    expect(headers()).toContain('Архівовано')
+    expect(row().getByTestId('user-archived')).toBeEmptyDOMElement()
+    expect(screen.getByTestId('users-desk-table')).toHaveAttribute('data-columns', 'archive')
+    rerender({ users: undefined, filtered: [], search: { status: 'all' }, showSkeleton: true })
+    expect(headers()).toContain('Архівовано')
+  })
+
+  it('never has it on the active tab, whatever rows are held', () => {
+    setup({ all: [makeUser(), archived] })
     expect(headers()).not.toContain('Архівовано')
     expect(row().queryByTestId('user-archived')).not.toBeInTheDocument()
     expect(screen.getByTestId('users-desk-table')).toHaveAttribute('data-columns', 'live')
+  })
+
+  it('dims the technology chips of an archived row with the rest of it', () => {
+    setup({
+      all: [
+        makeUser({
+          id: 'a-1',
+          archivedAt: new Date('2026-03-05T10:00:00.000Z'),
+          techStack: ['Go'],
+        }),
+      ],
+      search: { status: 'archived' },
+    })
+    expect(row('a-1').getByTestId('user-chip')).toHaveClass(
+      'group-data-[archived=true]:text-muted-foreground',
+    )
   })
 
   it('moves the email under the name where the archive column leaves it under 240 px', () => {
@@ -841,6 +877,25 @@ describe('desktop table: toolbar', () => {
     expect(box()).toHaveAttribute('placeholder', 'Ім’я, email')
   })
 
+  // SOL-U3-M-8: the field gives way to the other controls, so its drawn width decides.
+  it('takes the placeholder from the width the field is drawn at, not the nominal one', () => {
+    layout.width = W1280
+    layout.field = 299
+    const { rerender } = setupWith()
+    const box = () => screen.getByRole('searchbox')
+    expect(screen.getByTestId('users-desk-search-field').style.width).toBe('300px')
+    expect(box()).toHaveAttribute('placeholder', 'Ім’я, email')
+    layout.field = 300
+    rerender()
+    expect(box()).toHaveAttribute('placeholder', 'Ім’я, email, Telegram')
+  })
+
+  it('keeps room for the count while it is empty, so the toolbar does not move when it fills', () => {
+    setup({ users: undefined, filtered: [], showSkeleton: true })
+    expect(screen.getByTestId('users-count')).toBeEmptyDOMElement()
+    expect(screen.getByTestId('users-count')).toHaveClass('min-w-[120px]')
+  })
+
   it('uses the short placeholder under a coarse pointer at any width', () => {
     layout.width = W1440
     layout.coarse = true
@@ -1048,10 +1103,11 @@ describe('desktop table: states', () => {
     expect(screen.queryByRole('status', { name: 'Завантаження користувачів' })).toBeNull()
   })
 
-  it('dims the rows while a refetch is pending', () => {
+  // SOL-U3R2-M-2: a background refetch says busy and leaves the rows at full opacity.
+  it('marks the table busy while a refetch is pending, without dimming the rows', () => {
     setup({ pending: true })
     expect(screen.getByTestId('users-desk-table')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByTestId('users-list')).toHaveClass('group-aria-busy/table:opacity-60')
+    expect(screen.getByTestId('users-list').className).not.toMatch(/opacity/)
     expect(screen.getByTestId('user-row-u-1')).toBeInTheDocument()
   })
 
