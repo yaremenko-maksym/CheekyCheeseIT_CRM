@@ -1,4 +1,5 @@
 import { test, expect, USERS, mockAuthAs, API_RE } from '../../fixtures'
+import type { Locator, Page } from '@playwright/test'
 import { loadMessages, assertInCatalog } from '../../../fixtures/catalog'
 
 /**
@@ -329,7 +330,8 @@ test.describe('Users page refactor (PR 2)', () => {
       page,
     }) => {
       await mockAuthAs(page, USERS.admin)
-      const archivedSenior = { ...USERS.senior, archivedAt: '2026-01-01T00:00:00.000Z' }
+      // Midday UTC: the same calendar day in every time zone a run can have.
+      const archivedSenior = { ...USERS.senior, archivedAt: '2026-01-01T12:00:00.000Z' }
       // task-e2e-origin-agnostic: this used to be TWO registrations — a
       // hardcoded 'http://localhost:3001/...' one (dead: never matched, so
       // Playwright fell through to the second, origin-agnostic regex below,
@@ -351,11 +353,13 @@ test.describe('Users page refactor (PR 2)', () => {
       await expect(
         page.getByRole('columnheader', { name: assertInCatalog(uk, 'Архівовано') }),
       ).toBeVisible()
-      await expect(row.getByTestId('user-archived')).toBeVisible()
+      await expect(row.getByTestId('user-archived')).toHaveText('01.01.2026')
       // Unarchive icon button rendered, edit/archive not
       await expect(page.getByTestId(`user-row-unarchive-${USERS.senior.id}`)).toBeVisible()
       await expect(page.getByTestId(`user-row-edit-${USERS.senior.id}`)).toHaveCount(0)
       await expect(page.getByTestId(`user-row-archive-${USERS.senior.id}`)).toHaveCount(0)
+      // No «more» menu at all: a closed menu would hide an Archive entry from the line above.
+      await expect(page.getByTestId(`user-row-menu-${USERS.senior.id}`)).toHaveCount(0)
     })
 
     test('Unarchive click sends POST /unarchive', async ({ page }) => {
@@ -693,6 +697,178 @@ test.describe('Users page refactor (PR 2)', () => {
       // Open the actions menu
       await page.getByTestId('admin-actions-trigger').click()
       await expect(page.getByTestId('admin-actions-unarchive')).toBeVisible()
+    })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Desktop table geometry (review round 2): what jsdom cannot compute. Bounding boxes with a 1 px
+// tolerance; the list request is held so the loading state can be measured first.
+// ---------------------------------------------------------------------------
+
+/** Holds every `GET /api/users` list request until the returned function is called. */
+async function holdUsersList(page: Page) {
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(/\/api\/users(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    await gate
+    return route.fallback()
+  })
+  return release
+}
+
+const box = async (target: Locator) => {
+  const b = await target.boundingBox()
+  if (!b) throw new Error('element has no box')
+  return b
+}
+/** The distance between the tops of the first two rows. */
+const rowPitch = async (rows: Locator) => (await box(rows.nth(1))).y - (await box(rows.nth(0))).y
+const TOOLBAR = [
+  'users-desk-search-field',
+  'users-status-tabs',
+  'users-role-chip',
+  'users-sort-slot',
+]
+const toolbarBoxes = (page: Page) =>
+  Promise.all(TOOLBAR.map(async (id) => ({ id, ...(await box(page.getByTestId(id))) })))
+
+/** Loading first, then loaded: the skeleton rows and the loaded rows have one pitch. */
+async function expectSkeletonPitchOfLoadedRows(page: Page, url: string) {
+  const release = await holdUsersList(page)
+  await page.goto(url)
+  const skeleton = page.getByTestId('users-skeleton-row')
+  await expect(skeleton.first()).toBeVisible()
+  const loadingPitch = await rowPitch(skeleton)
+  release()
+  await expect(page.getByTestId('users-list')).toBeVisible()
+  const loadedPitch = await rowPitch(page.getByTestId('users-list').getByRole('row'))
+  expect(Math.abs(loadedPitch - loadingPitch)).toBeLessThanOrEqual(1)
+  return loadedPitch
+}
+
+test.describe('Users desktop table geometry', () => {
+  test.describe('fine pointer, 1024', () => {
+    test.use({ viewport: { width: 1024, height: 768 } })
+
+    test('skeleton rows have the pitch of loaded rows', async ({ asAdmin: page }) => {
+      expect(await expectSkeletonPitchOfLoadedRows(page, '/users')).toBeCloseTo(49, 0)
+    })
+
+    test('skeleton rows have the pitch of loaded rows with the email under the name', async ({
+      asAdmin: page,
+    }) => {
+      expect(await expectSkeletonPitchOfLoadedRows(page, '/users?status=all')).toBeCloseTo(63, 0)
+      await expect(page.getByTestId('users-desk-table')).toHaveAttribute('data-density', 'stacked')
+    })
+
+    test('toolbar controls do not move when the data arrives', async ({ asAdmin: page }) => {
+      const release = await holdUsersList(page)
+      await page.goto('/users')
+      await expect(page.getByTestId('users-skeleton-row').first()).toBeVisible()
+      await expect(page.getByTestId('users-count')).toBeEmpty()
+      const loading = await toolbarBoxes(page)
+      release()
+      await expect(page.getByTestId('users-count')).not.toBeEmpty()
+      const loaded = await toolbarBoxes(page)
+      for (const [at, before] of loading.entries()) {
+        const after = loaded[at]!
+        expect(Math.abs(after.x - before.x), `${before.id} x`).toBeLessThanOrEqual(1)
+        expect(Math.abs(after.width - before.width), `${before.id} width`).toBeLessThanOrEqual(1)
+      }
+      // The count sits inside the toolbar, not cut by it.
+      const count = await box(page.getByTestId('users-count'))
+      const table = await box(page.getByTestId('users-desk-table'))
+      expect(count.x + count.width).toBeLessThanOrEqual(table.x + table.width + 2)
+    })
+
+    test('the scroll area keeps its scrollbar gutter, so a long list measures like a short one', async ({
+      asAdmin: page,
+    }) => {
+      await page.goto('/users')
+      const table = page.getByTestId('users-desk-table')
+      await expect(table).toBeVisible()
+      expect(
+        await table.evaluate((el) => getComputedStyle(el.parentElement!).scrollbarGutter),
+      ).toBe('stable')
+    })
+  })
+
+  test.describe('fine pointer, 1280', () => {
+    test.use({ viewport: { width: 1280, height: 800 } })
+
+    test('technology chips are never cut', async ({ asAdmin: page }) => {
+      // Short labels that fit, a wide one that has to fold, and more labels than the cell shows.
+      const stacks = [
+        ['Go', 'Rust'],
+        ['WWWWWWWWWWWWWWWW', 'Go'],
+        ['React', 'TypeScript', 'Node.js', 'PostgreSQL'],
+      ]
+      await page.route(/\/api\/users(\?.*)?$/, (route) =>
+        route.request().method() === 'GET'
+          ? route.fulfill({
+              json: stacks.map((techStack, at) => ({
+                ...USERS.junior,
+                id: `a0000000-0000-4000-8000-0000000000e${at}`,
+                email: `chips${at}@example.com`,
+                techStack,
+              })),
+            })
+          : route.fallback(),
+      )
+      await page.goto('/users')
+      await expect(page.getByTestId('users-list')).toBeVisible()
+      const chips = page.getByTestId('user-chip')
+      expect(await chips.count()).toBeGreaterThan(0)
+      for (const chip of await chips.all()) {
+        // Whole: its text fits its own box, and the box ends inside its cell.
+        expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+        const cell = await box(chip.locator('xpath=ancestor::td'))
+        const own = await box(chip)
+        expect(own.x + own.width).toBeLessThanOrEqual(cell.x + cell.width + 1)
+      }
+      const more = page.getByTestId('users-list').getByRole('button', { name: /^Ще \d+/ })
+      expect(await more.count()).toBeGreaterThan(0)
+      for (const control of await more.all()) {
+        const target = await box(control)
+        expect(target.width).toBeGreaterThanOrEqual(44)
+        expect(target.height).toBeGreaterThanOrEqual(44)
+        const cell = await box(control.locator('xpath=ancestor::td'))
+        expect(target.x + target.width).toBeLessThanOrEqual(cell.x + cell.width + 1)
+      }
+    })
+  })
+
+  test.describe('coarse pointer, 1024', () => {
+    test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
+
+    test('skeleton rows have the pitch of loaded rows', async ({ asAdmin: page }) => {
+      expect(await expectSkeletonPitchOfLoadedRows(page, '/users')).toBeCloseTo(105, 0)
+      await expect(page.getByTestId('users-desk-table')).toHaveAttribute(
+        'data-density',
+        'touch-stacked',
+      )
+    })
+
+    test('row actions are 44 px targets', async ({ asAdmin: page }) => {
+      await page.goto('/users')
+      await expect(page.getByTestId('users-list')).toBeVisible()
+      for (const id of [`user-row-menu-${USERS.senior.id}`, `user-row-edit-${USERS.senior.id}`]) {
+        const target = await box(page.getByTestId(id))
+        expect(target.width, id).toBeGreaterThanOrEqual(44)
+        expect(target.height, id).toBeGreaterThanOrEqual(44)
+      }
+      await page.getByTestId(`user-row-menu-${USERS.senior.id}`).tap()
+      const menu = page.getByRole('menu')
+      await expect(menu).toBeVisible()
+      // The menu scales in: measure once its animation is over.
+      await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+      for (const item of await page.getByRole('menuitem').all()) {
+        expect((await box(item)).height).toBeGreaterThanOrEqual(44)
+      }
     })
   })
 })

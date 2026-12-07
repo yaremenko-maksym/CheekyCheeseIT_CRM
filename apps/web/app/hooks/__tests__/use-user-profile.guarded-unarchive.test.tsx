@@ -12,6 +12,7 @@ vi.mock('@/lib/axios', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { useGuardedUnarchive, useUnarchiveUser } from '../use-user-profile'
 
@@ -221,9 +222,13 @@ describe('useGuardedUnarchive', () => {
       .mockRejectedValue(new Error('offline'))
     const fetchAll = vi
       .fn<() => Promise<Row[]>>()
-      .mockResolvedValueOnce([archivedRow('u-1'), { id: 'u-3', archivedAt: null }])
+      .mockResolvedValueOnce([
+        archivedRow('u-1'),
+        archivedRow('u-2'),
+        { id: 'u-3', archivedAt: null },
+      ])
       .mockRejectedValue(new Error('offline'))
-    setup(
+    const { qc } = setup(
       <>
         <List fetchList={fetchArchive} />
         <List fetchList={fetchAll} archived="all" />
@@ -232,13 +237,18 @@ describe('useGuardedUnarchive', () => {
     )
     await waitFor(() => expect(screen.getByTestId('list-true')).toHaveTextContent('u-1'))
     await waitFor(() => expect(screen.getByTestId('list-all')).toHaveTextContent('u-1'))
+    // A Users list cached without a status filter, and a list of some other screen.
+    qc.setQueryData(['users-admin'], [archivedRow('u-1')])
+    qc.setQueryData(['somewhere-else'], [archivedRow('u-1')])
 
     fireEvent.click(screen.getByTestId('row'))
     await waitFor(() => expect(fetchArchive).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(busy('row')).toBe('false'))
     // Gone from the archive, active under «Усі»; the other rows untouched.
     expect(screen.getByTestId('list-true')).toHaveTextContent(/^u-2:archived$/)
-    expect(screen.getByTestId('list-all')).toHaveTextContent(/^u-1:active,u-3:active$/)
+    expect(screen.getByTestId('list-all')).toHaveTextContent(/^u-1:active,u-2:archived,u-3:active$/)
+    expect(qc.getQueryData(['users-admin'])).toEqual([{ id: 'u-1', archivedAt: null }])
+    expect(qc.getQueryData(['somewhere-else'])).toEqual([archivedRow('u-1')])
   })
 
   it('leaves a cache entry that holds no list alone', async () => {
@@ -249,6 +259,9 @@ describe('useGuardedUnarchive', () => {
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(busy('row')).toBe('false'))
     expect(qc.getQueryData(['users-admin', { archived: 'true' }])).toEqual({ notAList: true })
+    // The restore went through: its success is announced, nothing failed on the odd entry.
+    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('releases the control when the write fails, so the restore can be tried again', async () => {

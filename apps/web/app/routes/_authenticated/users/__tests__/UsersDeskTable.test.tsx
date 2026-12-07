@@ -1010,7 +1010,24 @@ describe('desktop table: column set by width and pointer', () => {
     })
     expect(cells).toHaveLength(4)
     // Avatar, name and the stacked email line; then role and added; nothing in the actions cell.
-    expect(within(cells[0]!).getAllByTestId('users-skeleton-block')).toHaveLength(3)
+    const blocks = within(cells[0]!).getAllByTestId('users-skeleton-block')
+    expect(blocks).toHaveLength(3)
+    // Each line stands in a box of the loaded line's height, a 44 px target in this density.
+    const lines = within(cells[0]!).getAllByTestId('users-skeleton-line')
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toHaveClass(
+      'flex',
+      'items-center',
+      'h-5',
+      'group-data-[density=touch-stacked]/table:min-h-11',
+    )
+    expect(lines[1]).toHaveClass(
+      'flex',
+      'items-center',
+      'col-start-2',
+      'h-[18px]',
+      'group-data-[density=touch-stacked]/table:min-h-11',
+    )
     expect(within(cells[1]!).getAllByTestId('users-skeleton-block')).toHaveLength(1)
     expect(within(cells[2]!).getAllByTestId('users-skeleton-block')).toHaveLength(1)
     expect(cells[3]).toBeEmptyDOMElement()

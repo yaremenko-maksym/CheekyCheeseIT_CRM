@@ -188,6 +188,10 @@ function UsersPageContent({
     rowOpener.current = null
   }
   const containerOpen = Boolean(editUser ?? archiveUser)
+  const focusSearch = () => {
+    // Stryker disable next-line OptionalChaining: a row opener exists only in the desktop table, whose toolbar holds the search field; `?.` is for a switch to the touch layout in between, which no test can time
+    document.querySelector<HTMLElement>(SEARCH_FIELD)?.focus()
+  }
   // After the commit that closes the container, when its focus trap is released (a frame callback
   // can run before that commit, and the trap then pulls the focus back). The row may be gone
   // (archived, filtered out): then the toolbar search takes the focus, never the page body.
@@ -197,9 +201,8 @@ function UsersPageContent({
     if (!opener) return
     focusOwed.current = null
     const row = document.querySelector<HTMLElement>(`[data-testid="${opener}"]`)
-    const target = row ?? document.querySelector<HTMLElement>(SEARCH_FIELD)
-    // Stryker disable next-line OptionalChaining: with an opener the desktop toolbar is mounted, so its search field is always found; `?.` is for a layout switch in between
-    target?.focus()
+    if (row) row.focus()
+    else focusSearch()
     // Remembered while the row control holds the focus: the refetch may still take the row away.
     returnedTo.current = row ? opener : null
   }, [containerOpen])
@@ -210,9 +213,8 @@ function UsersPageContent({
     if (!opener || document.querySelector(`[data-testid="${opener}"]`)) return
     returnedTo.current = null
     // A removed element leaves the focus on the body (or, detached, nowhere).
-    const active = document.activeElement
-    if (!active?.isConnected || active === document.body)
-      document.querySelector<HTMLElement>(SEARCH_FIELD)?.focus()
+    const active = document.activeElement ?? document.body
+    if (!active.isConnected || active === document.body) focusSearch()
   }, [filtered])
   // Phone and tablet list on the v2 shell (Task 2.1 slice 2).
   const touchList = (device: 'mobile' | 'tablet') => (
