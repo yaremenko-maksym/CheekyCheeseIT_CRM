@@ -1,0 +1,246 @@
+import { useSyncExternalStore } from 'react'
+import { msg } from '@lingui/core/macro'
+import { getAxiosStatus, parseApiErrorEnvelope } from '@/lib/axios-utils'
+import { i18n } from '@/lib/i18n'
+import { ROW_WRITES_STORAGE_KEY, isPersistingStopped } from '@/lib/persister'
+
+/**
+ * §9.2 row writes, «Optimism: None»: the row keeps its status while a write runs and shows
+ * «Зберігається»; a write whose outcome is unknown leaves a «Результат невідомий» marker on the
+ * row until a refetch shows another state or the user taps «Зрозуміло». Keyed by row id with the
+ * row's pre-write key (status + deleted flag), persisted so the marker survives a reload.
+ */
+export type RowWritePhase = 'pending' | 'unknown'
+export interface RowWrite {
+  phase: RowWritePhase
+  prevKey: string
+  /** When the marker was set: only list data fetched after it may end it (SOL3-M-3). */
+  at: number
+}
+
+interface RowLike {
+  id: string
+  status: string
+  deletedAt?: string | null | undefined
+}
+
+// Cleared with the query cache on logout, login-as, impersonation exit and a 401 (SEC-FIN2-L-1).
+const STORAGE_KEY = ROW_WRITES_STORAGE_KEY
+const GATEWAY_STATUSES = new Set([502, 504, 524])
+
+/** Offline before sending: a definite failure, nothing left the browser (§9.3). */
+export class OfflineWriteError extends Error {
+  constructor() {
+    super(i18n._(msg`Немає з’єднання. Нічого не змінено, дані у формі залишились.`))
+    this.name = 'OfflineWriteError'
+  }
+}
+
+/** The write may or may not have landed; the dialog closes without a toast (§9.2). */
+export class UnknownOutcomeError extends Error {
+  constructor(readonly cause: unknown) {
+    super('unknown write outcome')
+    this.name = 'UnknownOutcomeError'
+  }
+}
+
+/** The §9.2 hold reasons: the row's money action, and a second write on the same row. */
+export const HELD_PENDING = msg`Зберігається`
+export const HELD_UNKNOWN = msg`Недоступно: результат попередньої дії ще невідомий`
+
+/** A second write on a row whose first write is pending or unknown: refused, nothing is sent. */
+export class RowWriteHeldError extends Error {
+  constructor(phase: RowWritePhase) {
+    super(i18n._(phase === 'unknown' ? HELD_UNKNOWN : HELD_PENDING))
+    this.name = 'RowWriteHeldError'
+  }
+}
+
+export const isUnknownOutcome = (err: unknown): err is UnknownOutcomeError =>
+  err instanceof UnknownOutcomeError
+
+/**
+ * Definite: a 4xx, a 5xx carrying the app envelope, offline before sending. Unknown: a timeout, a
+ * gateway status (502 / 504 / 524), a 5xx without the envelope, no response after sending.
+ */
+export function classifyWriteError(err: unknown): 'definite' | 'unknown' {
+  if (err instanceof OfflineWriteError || err instanceof RowWriteHeldError) return 'definite'
+  const status = getAxiosStatus(err)
+  if (status === undefined || GATEWAY_STATUSES.has(status)) return 'unknown'
+  if (status >= 500) return parseApiErrorEnvelope(err) ? 'definite' : 'unknown'
+  return 'definite'
+}
+
+/**
+ * Every tracked row-write mutation sets this. TanStack's default `'online'` pauses a mutation while
+ * offline before `mutationFn` runs and sends it on reconnect; §9.2 forbids that replay.
+ */
+export const ROW_WRITE_NETWORK_MODE = 'always' as const
+
+export const rowWriteKey = (row: RowLike): string => `${row.status}|${row.deletedAt ? 'd' : ''}`
+
+let writes = new Map<string, RowWrite>()
+const listeners = new Set<() => void>()
+
+function readStored(): Map<string, RowWrite> {
+  const out = new Map<string, RowWrite>()
+  const raw = localStorage.getItem(STORAGE_KEY)
+  const parsed: unknown = raw ? JSON.parse(raw) : []
+  if (!Array.isArray(parsed)) return out
+  for (const entry of parsed) {
+    if (!Array.isArray(entry)) continue
+    const [id, w] = entry as [unknown, Partial<RowWrite> | null]
+    if (typeof id === 'string' && w?.phase === 'unknown' && typeof w.prevKey === 'string')
+      out.set(id, {
+        phase: 'unknown',
+        prevKey: w.prevKey,
+        // an entry without a time waits for a fetch made after this load
+        at: typeof w.at === 'number' ? w.at : Date.now(),
+      })
+  }
+  return out
+}
+
+/**
+ * Read-modify-write of the changed ids only, so another tab's markers survive (SOL3-M-5). Only
+ * unknown markers persist; a pending write does not outlive its tab.
+ */
+function persist(changed: Iterable<string>) {
+  // A write that ends between the user-switch purge and the reload must not store its marker again.
+  if (isPersistingStopped()) return
+  try {
+    const stored = readStored()
+    for (const id of changed) {
+      const w = writes.get(id)
+      if (w?.phase === 'unknown') stored.set(id, w)
+      else stored.delete(id)
+    }
+    if (stored.size) localStorage.setItem(STORAGE_KEY, JSON.stringify([...stored]))
+    else localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // storage blocked or unreadable: the marker lives for this tab only
+  }
+}
+
+function commit(next: Map<string, RowWrite>, changed: Iterable<string>) {
+  writes = next
+  persist(changed)
+  listeners.forEach((l) => l())
+}
+
+function set(id: string, w: RowWrite | undefined) {
+  const next = new Map(writes)
+  // Stryker disable next-line ConditionalExpression: `set` is only ever called with undefined (acknowledge), so `false` is equivalent; `true` is caught by the acknowledge test
+  if (w) next.set(id, w)
+  else next.delete(id)
+  commit(next, [id])
+}
+
+export function loadRowWritesFromStorage(): void {
+  try {
+    const next = new Map(writes)
+    for (const [id, w] of readStored()) if (!next.has(id)) next.set(id, w)
+    writes = next
+    listeners.forEach((l) => l())
+  } catch {
+    // unreadable storage: start empty
+  }
+}
+
+export const getRowWrite = (id: string): RowWrite | undefined => writes.get(id)
+
+/** Test seam: forget every marker (memory and storage). */
+export function resetRowWrites(): void {
+  writes = new Map()
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // storage blocked
+  }
+  listeners.forEach((l) => l())
+}
+
+/**
+ * Runs one row write under the §9.2 contract. Never retried; offline it never sends. A definite
+ * failure rethrows the original error (the dialog keeps its values and shows the alert); an
+ * unknown one rejects with `UnknownOutcomeError` and leaves the row marker.
+ */
+export async function trackRowWrite<T>(
+  target: RowLike | readonly RowLike[],
+  run: () => Promise<T>,
+): Promise<T> {
+  // One write may cover several rows (a payout request over many incomes): they share its life.
+  const rows: readonly RowLike[] = Array.isArray(target) ? target : [target as RowLike]
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new OfflineWriteError()
+  // SOL3-H-2: one write per row; a second one would overwrite the first's marker.
+  for (const row of rows) {
+    const held = writes.get(row.id)
+    if (held) throw new RowWriteHeldError(held.phase)
+  }
+  const mark = (phase: RowWritePhase | undefined) => {
+    const next = new Map(writes)
+    const at = Date.now()
+    for (const row of rows) {
+      if (phase) next.set(row.id, { phase, prevKey: rowWriteKey(row), at })
+      else next.delete(row.id)
+    }
+    commit(
+      next,
+      rows.map((r) => r.id),
+    )
+  }
+  mark('pending')
+  try {
+    const result = await run()
+    mark(undefined)
+    return result
+  } catch (err) {
+    if (classifyWriteError(err) === 'unknown') {
+      mark('unknown')
+      throw new UnknownOutcomeError(err)
+    }
+    mark(undefined)
+    throw err
+  }
+}
+
+/** «Зрозуміло» (A-3). */
+export function acknowledgeRowWrite(id: string): void {
+  if (writes.has(id)) set(id, undefined)
+}
+
+/**
+ * A response fetched after the marker was set (`fetchedAt` = the query's `dataUpdatedAt`) that
+ * returns the row in another state than before the write ends its marker. Older data (a hydrated
+ * cache, another filter's cache) never does (SOL3-M-3).
+ */
+export function settleRowWrites(rows: readonly RowLike[], fetchedAt: number): void {
+  const ended: string[] = []
+  for (const row of rows) {
+    const w = writes.get(row.id)
+    if (w?.phase === 'unknown' && fetchedAt >= w.at && rowWriteKey(row) !== w.prevKey)
+      ended.push(row.id)
+  }
+  if (!ended.length) return
+  const next = new Map(writes)
+  for (const id of ended) next.delete(id)
+  commit(next, ended)
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l)
+  // Stryker disable next-line ArrowFunction: a listener left after unmount only re-reads a snapshot nobody renders; React does nothing with it
+  return () => listeners.delete(l)
+}
+
+/** The row's write state, re-rendering on change. */
+export function useRowWrite(id: string): RowWrite | undefined {
+  return useSyncExternalStore(subscribe, () => writes.get(id))
+}
+
+/** Re-renders a consumer whenever any row's write state changes (action builders read `getRowWrite`). */
+export function useRowWritesSnapshot(): ReadonlyMap<string, RowWrite> {
+  return useSyncExternalStore(subscribe, () => writes)
+}
+
+loadRowWritesFromStorage()

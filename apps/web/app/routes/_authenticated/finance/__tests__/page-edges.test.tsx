@@ -1,0 +1,534 @@
+/** /finance page wiring (mutation round 4): URL writes, refetch, roles, dialogs that close. */
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { TransactionDto } from '@crm/shared'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { getRowWrite, resetRowWrites, trackRowWrite } from '../row-writes'
+
+const { device, viewer, rows, url, navigate, fail } = vi.hoisted(() => ({
+  device: { current: 'desktop' as 'mobile' | 'tablet' | 'desktop', wide: false },
+  viewer: { role: 'ADMIN' },
+  rows: [] as unknown[],
+  url: { search: {} as Record<string, unknown> },
+  navigate: vi.fn(),
+  fail: { list: false },
+}))
+
+vi.mock('@/hooks/use-device-class', async (orig) => ({
+  ...(await orig<typeof import('@/hooks/use-device-class')>()),
+  useDeviceClass: () => device.current,
+  useMediaQuery: () => device.wide,
+}))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({
+    user: { id: 'viewer-1', role: viewer.role, displayName: 'Viewer', seniorSharePercent: 50 },
+    isLoading: false,
+  }),
+}))
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<typeof import('@tanstack/react-router')>()),
+  useNavigate: () => navigate,
+  Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
+  createFileRoute: () => (options: unknown) => ({ options, useSearch: () => url.search }),
+}))
+const apiGet = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/axios', () => ({
+  api: {
+    get: apiGet,
+    post: vi.fn().mockResolvedValue({ data: {} }),
+    patch: vi.fn().mockResolvedValue({ data: {} }),
+  },
+}))
+
+import { Route } from '../index'
+
+beforeAll(async () => {
+  await loadCatalog('uk')
+  Element.prototype.hasPointerCapture = () => false
+  Element.prototype.setPointerCapture = () => {}
+  Element.prototype.releasePointerCapture = () => {}
+  Element.prototype.scrollIntoView = () => {}
+})
+
+function tx(over: Record<string, unknown>): TransactionDto {
+  return {
+    id: 'tx-1',
+    type: 'EXPENSE',
+    status: 'PAID',
+    amount: '100',
+    currency: 'USD',
+    senderLabel: null,
+    senderName: null,
+    receiverLabel: 'Хостинг',
+    receiverName: null,
+    receiverId: null,
+    senderId: null,
+    projectName: 'Бета',
+    payoutRequestId: null,
+    deletedAt: null,
+    createdBy: 'other',
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    salaryMonth: null,
+    txDate: '2026-11-30T00:00:00.000Z',
+    createdAt: '2026-11-30T09:00:00.000Z',
+    ...over,
+  } as unknown as TransactionDto
+}
+
+function renderPage() {
+  const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
+    .component
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const view = render(
+    <QueryClientProvider client={qc}>
+      <Page />
+    </QueryClientProvider>,
+    { wrapper: I18nTestProvider },
+  )
+  return { ...view, qc }
+}
+
+beforeEach(() => {
+  resetRowWrites()
+  rows.splice(0, rows.length)
+  viewer.role = 'ADMIN'
+  device.current = 'desktop'
+  device.wide = false
+  url.search = {}
+  fail.list = false
+  navigate.mockClear()
+  apiGet.mockReset()
+  apiGet.mockImplementation((u: string) => {
+    if (u === '/transactions')
+      return fail.list ? Promise.reject(new Error('down')) : Promise.resolve({ data: [...rows] })
+    if (u.startsWith('/transactions/')) return Promise.resolve({ data: rows[0] })
+    return Promise.resolve({ data: [] })
+  })
+})
+
+const OWN = {
+  type: 'SENIOR_INCOME',
+  status: 'VALIDATED',
+  createdBy: 'viewer-1',
+  receiverId: 'viewer-1',
+  projectId: 'p1',
+}
+const listCalls = () => apiGet.mock.calls.filter(([u]) => u === '/transactions').length
+
+describe('/finance route options', () => {
+  it('asks the shell for the full width', () => {
+    const options = (Route as unknown as { options: { staticData: unknown } }).options
+    expect(options.staticData).toEqual({ fullWidth: true })
+  })
+})
+
+describe('/finance URL and data', () => {
+  it('a search writes the URL with replace', async () => {
+    rows.push(tx({}))
+    renderPage()
+    const box = await screen.findByPlaceholderText('Пошук транзакцій')
+    fireEvent.change(box, { target: { value: 'abc' } })
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith({
+        to: '/finance',
+        search: { q: 'abc' },
+        replace: true,
+      }),
+    )
+  })
+
+  it('a failed first load is the error state, with a working retry', async () => {
+    fail.list = true
+    renderPage()
+    await screen.findByText('Не вдалося завантажити транзакції')
+    const before = listCalls()
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    await waitFor(() => expect(listCalls()).toBe(before + 1))
+  })
+
+  it('a phone list retry refetches too', async () => {
+    device.current = 'mobile'
+    fail.list = true
+    renderPage()
+    await screen.findByText('Не вдалося завантажити транзакції')
+    const before = listCalls()
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    await waitFor(() => expect(listCalls()).toBe(before + 1))
+  })
+
+  it('a fetch that shows the row in another state ends its unknown marker', async () => {
+    const pending = tx({ id: 'w', type: 'SENIOR_INCOME', status: 'PENDING' })
+    await trackRowWrite(pending, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    expect(getRowWrite('w')?.phase).toBe('unknown')
+    rows.push({ ...pending, status: 'VALIDATED' })
+    renderPage()
+    await waitFor(() => expect(getRowWrite('w')).toBeUndefined())
+  })
+})
+
+describe('/finance roles', () => {
+  it('DROP gets its own cabinet, not the shared page', async () => {
+    viewer.role = 'DROP'
+    renderPage()
+    await act(async () => {})
+    expect(screen.queryByTestId('finance-page')).toBeNull()
+  })
+
+  it('HR on the phone sees only their own salaries', async () => {
+    viewer.role = 'HR'
+    device.current = 'mobile'
+    rows.push(
+      tx({
+        id: 's1',
+        type: 'SALARY',
+        status: 'PAID',
+        receiverId: 'viewer-1',
+        salaryMonth: '2026-11',
+      }),
+      tx({
+        id: 's2',
+        type: 'SALARY',
+        status: 'PAID',
+        receiverId: 'someone',
+        salaryMonth: '2026-11',
+      }),
+      tx({ id: 'e1', receiverId: 'viewer-1' }),
+    )
+    renderPage()
+    await waitFor(() => expect(screen.getAllByTestId('salary-list-row')).toHaveLength(1))
+  })
+
+  it('HR on the phone: retry refetches, the detail closes', async () => {
+    viewer.role = 'HR'
+    device.current = 'mobile'
+    fail.list = true
+    renderPage()
+    await screen.findByText('Не вдалося завантажити виплати')
+    const before = listCalls()
+    fail.list = false
+    rows.push(
+      tx({
+        id: 's1',
+        type: 'SALARY',
+        status: 'PAID',
+        receiverId: 'viewer-1',
+        salaryMonth: '2026-11',
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    await waitFor(() => expect(listCalls()).toBe(before + 1))
+    fireEvent.click(within(await screen.findByTestId('salary-list-row')).getByRole('button'))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('desktop: «Нова транзакція» announces its C key; the phone does not', async () => {
+    renderPage()
+    expect(await screen.findByTestId('finance-create-transaction-button')).toHaveAttribute(
+      'aria-keyshortcuts',
+      'C',
+    )
+  })
+
+  it('SENIOR on the phone: the payout button is 44 px', async () => {
+    viewer.role = 'SENIOR'
+    device.current = 'mobile'
+    rows.push(
+      tx({
+        id: 'v',
+        type: 'SENIOR_INCOME',
+        status: 'VALIDATED',
+        receiverId: 'viewer-1',
+        createdBy: 'viewer-1',
+      }),
+    )
+    renderPage()
+    expect(await screen.findByTestId('finance-initiate-payout-button')).toHaveClass('h-11')
+  })
+
+  it('desktop: the C key opens create', async () => {
+    const user = userEvent.setup()
+    rows.push(tx({}))
+    renderPage()
+    await screen.findByTestId('tx-row-tx-1')
+    await user.keyboard('c')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+})
+
+describe('/finance desktop detail', () => {
+  it('opening a row selects it', async () => {
+    rows.push(tx({}))
+    renderPage()
+    fireEvent.click(await screen.findByTestId('tx-row-tx-1'))
+    await waitFor(() =>
+      expect(screen.getByTestId('tx-row-tx-1')).toHaveAttribute('aria-selected', 'true'),
+    )
+  })
+
+  it('docked: ↓ retargets the panel and the deleted toggle folds into the status picker', async () => {
+    device.wide = true
+    rows.push(tx({ id: 'a' }), tx({ id: 'b', txDate: '2026-11-29T00:00:00.000Z' }))
+    renderPage()
+    fireEvent.click(await screen.findByTestId('tx-row-a'))
+    await screen.findByTestId('finance-detail-docked')
+    expect(screen.queryByTestId('finance-toggle-show-deleted')).toBeNull()
+    fireEvent.keyDown(screen.getByTestId('tx-row-a'), { key: 'ArrowDown' })
+    await waitFor(() =>
+      expect(screen.getByTestId('tx-row-b')).toHaveAttribute('aria-selected', 'true'),
+    )
+  })
+
+  it('overlay: ↓ does not retarget, and the deleted toggle stays in the toolbar', async () => {
+    rows.push(tx({ id: 'a' }), tx({ id: 'b', txDate: '2026-11-29T00:00:00.000Z' }))
+    renderPage()
+    expect(await screen.findByTestId('finance-toggle-show-deleted')).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByTestId('tx-row-a'), { key: 'ArrowDown' })
+    expect(screen.getByTestId('tx-row-b')).toHaveAttribute('aria-selected', 'false')
+  })
+})
+
+describe('/finance docked Esc and the split pane', () => {
+  it('docked: Esc on a row closes the panel; Esc in the search box does not', async () => {
+    device.wide = true
+    rows.push(tx({ id: 'a' }))
+    renderPage()
+    fireEvent.click(await screen.findByTestId('tx-row-a'))
+    await screen.findByTestId('finance-detail-docked')
+    fireEvent.keyDown(screen.getByPlaceholderText('Пошук транзакцій'), { key: 'Escape' })
+    expect(screen.getByTestId('finance-detail-docked')).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByTestId('tx-row-a'), { key: 'Enter' })
+    fireEvent.keyDown(screen.getByTestId('tx-row-a'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('finance-detail-docked')).toBeNull())
+  })
+
+  it('docked: another key on a row keeps the panel', async () => {
+    device.wide = true
+    rows.push(tx({ id: 'a' }))
+    renderPage()
+    fireEvent.click(await screen.findByTestId('tx-row-a'))
+    await screen.findByTestId('finance-detail-docked')
+    fireEvent.keyDown(screen.getByTestId('tx-row-a'), { key: 'x' })
+    expect(screen.getByTestId('finance-detail-docked')).toBeInTheDocument()
+  })
+
+  it('tablet split: the empty pane explains what will appear', async () => {
+    device.current = 'tablet'
+    device.wide = true
+    rows.push(tx({}))
+    renderPage()
+    expect(await screen.findByText('Тут з’являться її деталі та дії.')).toBeInTheDocument()
+  })
+})
+
+describe('/finance round-4 leftovers', () => {
+  it('docked width without an open panel keeps the deleted toggle and ignores ↓', async () => {
+    device.wide = true
+    rows.push(tx({ id: 'a' }), tx({ id: 'b', txDate: '2026-11-29T00:00:00.000Z' }))
+    renderPage()
+    expect(await screen.findByTestId('finance-toggle-show-deleted')).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByTestId('tx-row-a'), { key: 'ArrowDown' })
+    expect(screen.queryByTestId('finance-detail-docked')).toBeNull()
+  })
+
+  it('phone: the row detail closes on Esc', async () => {
+    device.current = 'mobile'
+    rows.push(tx({}))
+    renderPage()
+    fireEvent.click(
+      within(await screen.findByTestId('finance-list-row')).getAllByRole('button')[0]!,
+    )
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('SENIOR «Виплатити» on one row preselects only that income', async () => {
+    viewer.role = 'SENIOR'
+    rows.push(tx({ id: 'a', ...OWN }), tx({ id: 'b', ...OWN, txDate: '2026-11-29T00:00:00.000Z' }))
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByTestId('tx-row-menu-b'))
+    await user.click(await screen.findByTestId('tx-row-initiate-payout-b'))
+    expect(await screen.findByTestId('company-share-income-checkbox-b')).toBeChecked()
+    expect(screen.getByTestId('company-share-income-checkbox-a')).not.toBeChecked()
+  })
+
+  it('a validation advances the dialog to the next queued row', async () => {
+    rows.push(
+      tx({ id: 'a', type: 'SENIOR_INCOME', status: 'PENDING', projectName: 'Перший' }),
+      tx({
+        id: 'b',
+        type: 'SENIOR_INCOME',
+        status: 'PENDING',
+        projectName: 'Другий',
+        txDate: '2026-11-29T00:00:00.000Z',
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByTestId('tx-row-menu-a'))
+    await user.click(await screen.findByTestId('tx-row-validate-a'))
+    const dialog = await screen.findByTestId('validate-transaction-dialog')
+    expect(dialog).toHaveTextContent('Перший')
+    await user.click(screen.getByTestId('validate-transaction-confirm'))
+    await user.click(await screen.findByTestId('validate-confirm-ok'))
+    await waitFor(() =>
+      expect(screen.getByTestId('validate-transaction-dialog')).toHaveTextContent('Другий'),
+    )
+  })
+
+  it.each([
+    ['desktop', false],
+    ['mobile', false],
+    ['tablet', true],
+  ] as const)('SENIOR %s: the company-share strip shows exactly once', async (cls, wide) => {
+    viewer.role = 'SENIOR'
+    device.current = cls
+    device.wide = wide
+    rows.push(tx({ id: 'a', ...OWN }))
+    renderPage()
+    await waitFor(() => expect(screen.getAllByTestId('company-share-cta-strip')).toHaveLength(1))
+  })
+})
+
+describe('/finance round-5 leftovers', () => {
+  it.each(['HR', 'JUNIOR'])(
+    '%s desktop: a salary row opens its detail and Esc closes it',
+    async (role) => {
+      viewer.role = role
+      rows.push(
+        tx({
+          id: 's',
+          type: 'SALARY',
+          status: 'PAID',
+          receiverId: 'viewer-1',
+          salaryMonth: '2026-11',
+        }),
+      )
+      renderPage()
+      fireEvent.click(await screen.findByRole('row', { name: /Відкрити транзакцію за 2026-11/ }))
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.keyDown(dialog, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    },
+  )
+
+  it('a docked row that leaves the list does not pull focus away from where the user is', async () => {
+    device.wide = true
+    rows.push(tx({ id: 'a' }), tx({ id: 'b', txDate: '2026-11-29T00:00:00.000Z' }))
+    const { qc } = renderPage()
+    fireEvent.click(await screen.findByTestId('tx-row-a'))
+    await screen.findByTestId('finance-detail-docked')
+    const box = screen.getByPlaceholderText('Пошук транзакцій')
+    box.focus()
+    rows.splice(0, 1)
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ['transactions'] })
+    })
+    await waitFor(() => expect(screen.queryByTestId('finance-detail-docked')).toBeNull())
+    await act(async () => {
+      await new Promise((r) => requestAnimationFrame(() => r(null)))
+    })
+    expect(box).toHaveFocus()
+  })
+
+  it('a docked row that leaves the list while focus is on the page body refocuses the table', async () => {
+    device.wide = true
+    rows.push(tx({ id: 'a' }), tx({ id: 'b', txDate: '2026-11-29T00:00:00.000Z' }))
+    const { qc } = renderPage()
+    fireEvent.click(await screen.findByTestId('tx-row-a'))
+    await screen.findByTestId('finance-detail-docked')
+    // eslint-disable-next-line testing-library/no-node-access -- the test needs focus on the page body, and only the document can drop it
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    rows.splice(0, 1)
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ['transactions'] })
+    })
+    await waitFor(() => expect(screen.getByTestId('tx-row-b')).toHaveFocus())
+  })
+})
+
+describe('/finance dialogs close', () => {
+  it.each<[string, Record<string, unknown>, string, string]>([
+    ['validate', { type: 'SENIOR_INCOME', status: 'PENDING' }, 'tx-row-validate-tx-1', 'ADMIN'],
+    ['admin edit', {}, 'tx-row-admin-edit-tx-1', 'ADMIN'],
+    ['delete', {}, 'tx-row-delete-tx-1', 'ADMIN'],
+    ['receipt', {}, 'tx-row-attach-receipt-tx-1', 'ADMIN'],
+    [
+      'pay salary',
+      { type: 'SALARY', status: 'PENDING', receiverId: 'dev', salaryMonth: '2026-11' },
+      'tx-row-pay-salary-tx-1',
+      'ADMIN',
+    ],
+    [
+      'settle',
+      { type: 'SENIOR_PENDING_PAYOUT', status: 'PENDING_PAYMENT', receiverId: 'snr' },
+      'tx-row-settle-senior-payout-tx-1',
+      'ADMIN',
+    ],
+    [
+      'confirm payout',
+      { type: 'PAYOUT', status: 'PENDING_PAYMENT' },
+      'confirm-payout-button-tx-1',
+      'ADMIN',
+    ],
+    ['restore', { deletedAt: '2026-11-30T10:00:00.000Z' }, 'tx-row-restore-tx-1', 'ADMIN'],
+    [
+      'senior edit',
+      { type: 'SENIOR_INCOME', status: 'REJECTED', createdBy: 'viewer-1', receiverId: 'viewer-1' },
+      'tx-row-edit-tx-1',
+      'SENIOR',
+    ],
+    [
+      'initiate payout',
+      { type: 'SENIOR_INCOME', status: 'VALIDATED', createdBy: 'viewer-1', receiverId: 'viewer-1' },
+      'tx-row-initiate-payout-tx-1',
+      'SENIOR',
+    ],
+  ])('%s: the dialog opens from the row menu and Esc closes it', async (_n, over, item, role) => {
+    viewer.role = role
+    rows.push(tx(over))
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByTestId('tx-row-menu-tx-1'))
+    await user.click(await screen.findByTestId(item))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('phone, ADMIN: a deleted row offers «Відновити» in its detail', async () => {
+    device.current = 'mobile'
+    rows.push(tx({ deletedAt: '2026-11-30T10:00:00.000Z' }))
+    renderPage()
+    fireEvent.click(
+      within(await screen.findByTestId('finance-list-row')).getAllByRole('button')[0]!,
+    )
+    expect(await screen.findByTestId('row-action-restore')).toBeInTheDocument()
+  })
+
+  it('phone, SENIOR: a validated own income offers «Виплатити» in its detail', async () => {
+    device.current = 'mobile'
+    viewer.role = 'SENIOR'
+    rows.push(
+      tx({
+        type: 'SENIOR_INCOME',
+        status: 'VALIDATED',
+        createdBy: 'viewer-1',
+        receiverId: 'viewer-1',
+      }),
+    )
+    renderPage()
+    fireEvent.click(
+      within(await screen.findByTestId('finance-list-row')).getAllByRole('button')[0]!,
+    )
+    expect(await screen.findByTestId('row-action-initiate')).toBeInTheDocument()
+  })
+})

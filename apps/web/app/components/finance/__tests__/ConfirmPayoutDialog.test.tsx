@@ -15,7 +15,7 @@
  * synchronously so we can assert which api method fires. Both api methods are
  * mocked.
  */
-import { describe, expect, it, vi, beforeEach, beforeAll } from 'vitest'
+import { afterEach, describe, expect, it, vi, beforeEach, beforeAll } from 'vitest'
 import {
   render as rtlRender,
   screen,
@@ -44,6 +44,9 @@ function render(ui: ReactElement): RenderResult {
 const invalidateQueriesMock = vi.fn()
 let capturedMutationFn: (() => Promise<unknown>) | undefined
 let capturedOnSuccess: (() => void) | undefined
+let capturedOnSuccessArgs: ((data: unknown, txId: string) => void) | undefined
+let mutationError: unknown = null
+const resetMock = vi.fn()
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
@@ -59,6 +62,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     }) => {
       capturedMutationFn = mutationFn
       capturedOnSuccess = onSuccess
+      capturedOnSuccessArgs = onSuccess as unknown as (data: unknown, txId: string) => void
       return {
         // mutate() runs the real mutationFn so the test can assert which api
         // method (confirmPayout vs manualConfirmPayout) gets called.
@@ -66,7 +70,8 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
           void mutationFn()
         },
         isPending: false,
-        error: null,
+        error: mutationError,
+        reset: resetMock,
       }
     },
   }
@@ -112,6 +117,8 @@ vi.mock('@/components/ui/date-picker', () => ({
 }))
 
 import { toast } from 'sonner'
+import { AxiosError } from 'axios'
+import { OfflineWriteError, UnknownOutcomeError } from '@/routes/_authenticated/finance/row-writes'
 import { ConfirmPayoutDialog } from '../ConfirmPayoutDialog'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -410,5 +417,59 @@ describe('ConfirmPayoutDialog', () => {
       )
       expect(screen.getByTitle('—')).toHaveTextContent('—')
     })
+  })
+})
+
+describe('ConfirmPayoutDialog — a definite failure is inline (§9.2, SOL3-M-8)', () => {
+  afterEach(() => {
+    mutationError = null
+  })
+
+  it('the backend message shows as role="alert" above the primary, not a toast', () => {
+    mutationError = Object.assign(new AxiosError('x'), {
+      response: { status: 400, data: { message: 'Вже підтверджено' } },
+    })
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Вже підтверджено')
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('offline: the definite offline text', () => {
+    mutationError = new OfflineWriteError()
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Немає з’єднання. Нічого не змінено, дані у формі залишились.',
+    )
+  })
+
+  it('an unknown outcome shows nothing inline', () => {
+    mutationError = new UnknownOutcomeError(new Error('x'))
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('ConfirmPayoutDialog — a failure does not follow to the next payout (SOL4-L-1)', () => {
+  it('the mutation is reset when the dialog closes or shows another row', () => {
+    const { rerender } = render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    resetMock.mockClear()
+    rerender(<ConfirmPayoutDialog tx={null} onClose={vi.fn()} />)
+    expect(resetMock).toHaveBeenCalled()
+    resetMock.mockClear()
+    rerender(<ConfirmPayoutDialog tx={makeTx({ id: 'other-payout' })} onClose={vi.fn()} />)
+    expect(resetMock).toHaveBeenCalled()
+  })
+})
+
+describe('ConfirmPayoutDialog — a late result belongs to its own payout (SOL5-M-5)', () => {
+  it('a late success of the first payout does not close the dialog now showing another payout', () => {
+    const onClose = vi.fn()
+    const first = makeTx({ id: 'first-payout' })
+    const { rerender } = render(<ConfirmPayoutDialog tx={first} onClose={onClose} />)
+    rerender(<ConfirmPayoutDialog tx={makeTx({ id: 'second-payout' })} onClose={onClose} />)
+    capturedOnSuccessArgs?.(undefined, 'first-payout')
+    expect(onClose).not.toHaveBeenCalled()
+    capturedOnSuccessArgs?.(undefined, 'second-payout')
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

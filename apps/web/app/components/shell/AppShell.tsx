@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { useRouterState } from '@tanstack/react-router'
+import { useMatches, useRouterState } from '@tanstack/react-router'
 import type { SessionUser } from '@crm/shared'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { ByDevice, useDeviceClass } from '@/hooks/use-device-class'
@@ -11,6 +11,13 @@ import { TabletRail } from './TabletRail'
 import { TopBar, type TopBarSlots } from './TopBar'
 import { SHELL_CONTENT_CLASS, SHELL_CONTENT_ID, readCollapsed, writeCollapsed } from './shell-ids'
 import { useEdgeSwipeBack } from './use-edge-swipe-back'
+
+declare module '@tanstack/react-router' {
+  interface StaticDataRouteOption {
+    /** Opts the page out of the shell's `max-w-6xl` cap (full-width tables with a docked panel). */
+    fullWidth?: boolean
+  }
+}
 
 interface AppShellProps {
   user: SessionUser
@@ -48,6 +55,7 @@ export function AppShell({
       s.status === 'pending',
   })
   const { showSkeleton } = useRoutePending(changingPage)
+  const fullWidth = useMatches({ select: (ms) => ms.some((m) => m.staticData.fullWidth === true) })
 
   const toggleCollapsed = () =>
     setCollapsed((prev) => {
@@ -96,7 +104,8 @@ export function AppShell({
           {/* Hidden, not unmounted: a cancelled navigation returns to the page as it was. */}
           <div
             hidden={showSkeleton}
-            className="mx-auto flex h-full w-full min-w-0 max-w-6xl flex-col"
+            // Stryker disable next-line StringLiteral: the full-width suffix only adds layout classes; jsdom computes no layout (the capped width is pinned by tests)
+            className={`mx-auto flex h-full w-full min-w-0 flex-col${fullWidth ? '' : ' max-w-6xl'}`}
             data-testid="app-page"
           >
             {children}

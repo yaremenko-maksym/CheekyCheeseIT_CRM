@@ -48,16 +48,18 @@ interface SheetContentProps
     VariantProps<typeof sheetVariants> {
   /** Default `true`. `false` drops the built-in close control (e.g. while a write is in flight). */
   showCloseButton?: boolean | undefined
+  /** Extra classes for the scrim (e.g. `backdrop-blur-none` where the page must stay legible). */
+  overlayClassName?: string | undefined
 }
 
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side, className, children, showCloseButton = true, ...props }, ref) => {
+>(({ side, className, children, showCloseButton = true, overlayClassName, ...props }, ref) => {
   const { t } = useLingui()
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay className={overlayClassName} />
       <SheetPrimitive.Content
         ref={ref}
         className={cn(sheetVariants({ side }), className)}

@@ -5,6 +5,7 @@
  *  - a visible hint appears for a non-empty but too-short reason;
  *  - confirm sends the trimmed reason; success closes the dialog and resets it.
  */
+import { resetRowWrites } from '../../../row-writes'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeAll, beforeEach } from 'vitest'
@@ -125,6 +126,31 @@ describe.each([
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
       expect(spy).toHaveBeenCalledWith({ queryKey: ['transactions'] })
       expect(spy).toHaveBeenCalledWith({ queryKey: ['finance-summary'] })
+    })
+
+    it('an unknown outcome closes the dialog', async () => {
+      api.mockRejectedValueOnce(Object.assign(new Error('x'), { response: { status: 504 } }))
+      const onClose = vi.fn()
+      renderWith(<Dialog tx={TX} onClose={onClose} />)
+      await userEvent.type(screen.getByTestId(input), 'because')
+      await userEvent.click(screen.getByTestId(confirm))
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+      resetRowWrites()
+    })
+
+    it('a definite failure keeps the dialog open', async () => {
+      resetRowWrites()
+      api.mockRejectedValueOnce(
+        Object.assign(new Error('x'), { response: { status: 400, data: { message: 'no' } } }),
+      )
+      const onClose = vi.fn()
+      renderWith(<Dialog tx={TX} onClose={onClose} />)
+      await userEvent.type(screen.getByTestId(input), 'because')
+      await userEvent.click(screen.getByTestId(confirm))
+      await waitFor(() => expect(api).toHaveBeenCalled())
+      await new Promise((r) => setTimeout(r, 20))
+      expect(onClose).not.toHaveBeenCalled()
+      resetRowWrites()
     })
 
     it('cancel closes and clears the typed reason', async () => {

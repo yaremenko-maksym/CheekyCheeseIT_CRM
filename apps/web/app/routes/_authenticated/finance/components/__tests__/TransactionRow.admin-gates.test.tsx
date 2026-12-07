@@ -90,7 +90,7 @@ function makeTx(overrides: Partial<TransactionDto> = {}): TransactionDto {
   }
 }
 
-function renderRow(tx: TransactionDto, role: string) {
+function renderRow(tx: TransactionDto, role: string, currentUserId: string | null = VIEWER_ID) {
   return render(
     <table>
       <tbody>
@@ -98,7 +98,7 @@ function renderRow(tx: TransactionDto, role: string) {
           tx={tx}
           role={role}
           rates={undefined}
-          currentUserId={VIEWER_ID}
+          currentUserId={currentUserId}
           onValidate={() => {}}
           onEdit={() => {}}
           onAdminEdit={() => {}}
@@ -192,6 +192,11 @@ describe('TransactionRow — senior share % (ADMIN, or the receiving SENIOR)', (
 
   it("SENIOR does not see the share on another senior's row", () => {
     renderRow(share(), 'SENIOR')
+    expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
+  })
+
+  it('SENIOR without a user id does not see the share on a row without a receiver', () => {
+    renderRow(share({ receiverId: null }), 'SENIOR', null)
     expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
   })
 

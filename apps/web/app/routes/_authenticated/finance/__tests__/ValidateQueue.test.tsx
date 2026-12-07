@@ -64,6 +64,7 @@ vi.mock('@/routes/_authenticated/finance/components/dialogs/receipt-panel', () =
   ReceiptPanel: () => null,
 }))
 
+import { resetRowWrites, trackRowWrite } from '../row-writes'
 import { ValidateDialog } from '../components/dialogs/ValidateDialog'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -194,6 +195,57 @@ describe('ValidateDialog — queue behaviour (AC2)', () => {
 
     expect(onAdvance).toHaveBeenCalledWith(tx2)
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('SOL4-M-2: advancing skips a row whose write is pending or unknown', async () => {
+    const [tx1, tx2, tx3] = [makeTx('tx-1'), makeTx('tx-2'), makeTx('tx-3')]
+    resetRowWrites()
+    await trackRowWrite(tx2, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    const onAdvance = vi.fn()
+    const onClose = vi.fn()
+    renderDialog({ tx: tx1, queue: [tx1, tx2, tx3], onAdvance, onClose })
+    onSuccessCallback?.()
+    expect(onAdvance).toHaveBeenCalledWith(tx3)
+    resetRowWrites()
+  })
+
+  it('SOL5-L-1: the remaining count leaves out held rows', async () => {
+    const [tx1, tx2, tx3] = [makeTx('tx-1'), makeTx('tx-2'), makeTx('tx-3')]
+    resetRowWrites()
+    await trackRowWrite(tx2, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    renderDialog({ tx: tx1, queue: [tx1, tx2, tx3] })
+    expect(screen.getByTestId('validate-queue-remaining')).toHaveTextContent('2')
+    resetRowWrites()
+  })
+
+  it('SOL5-L-1: with only held rows after this one, no queue is promised', async () => {
+    const [tx1, tx2] = [makeTx('tx-1'), makeTx('tx-2')]
+    resetRowWrites()
+    await trackRowWrite(tx2, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    renderDialog({ tx: tx1, queue: [tx1, tx2] })
+    expect(screen.queryByTestId('validate-queue-indicator')).toBeNull()
+    resetRowWrites()
+  })
+
+  it('SOL4-M-2: when only held rows remain, the dialog closes', async () => {
+    const [tx1, tx2] = [makeTx('tx-1'), makeTx('tx-2')]
+    resetRowWrites()
+    await trackRowWrite(tx2, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    const onAdvance = vi.fn()
+    const onClose = vi.fn()
+    renderDialog({ tx: tx1, queue: [tx1, tx2], onAdvance, onClose })
+    onSuccessCallback?.()
+    expect(onAdvance).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalled()
+    resetRowWrites()
   })
 
   it('calls onClose after successful validate when last in queue', () => {

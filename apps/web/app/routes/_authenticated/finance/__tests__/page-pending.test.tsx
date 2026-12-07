@@ -4,6 +4,7 @@
  * payouts state, and the ADMIN-only table wiring (show-deleted toggle, restore action).
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { SessionUser, TransactionDto } from '@crm/shared'
@@ -22,13 +23,38 @@ vi.mock('@/context/auth', () => ({
   }),
 }))
 
+// The page keeps its filters in the URL (§6.1): a tiny search store stands in for the router,
+// so `navigate({ search })` re-renders `useSearch()` the way the real router does.
+const url = vi.hoisted(() => {
+  let search: Record<string, unknown> = {}
+  const listeners = new Set<() => void>()
+  return {
+    get: () => search,
+    set: (next: Record<string, unknown>) => {
+      search = next
+      listeners.forEach((l) => l())
+    },
+    subscribe: (l: () => void) => {
+      listeners.add(l)
+      return () => void listeners.delete(l)
+    },
+    reset: () => {
+      search = {}
+    },
+  }
+})
+
 vi.mock('@tanstack/react-router', async (orig) => {
   const real = await orig<typeof import('@tanstack/react-router')>()
+  const { useSyncExternalStore } = await import('react')
   return {
     ...real,
-    useNavigate: () => vi.fn(),
+    useNavigate: () => (opts: { search: Record<string, unknown> }) => url.set(opts.search),
     Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
-    createFileRoute: () => (options: unknown) => ({ options, useSearch: () => ({}) }),
+    createFileRoute: () => (options: unknown) => ({
+      options,
+      useSearch: () => useSyncExternalStore(url.subscribe, url.get),
+    }),
   }
 })
 
@@ -94,6 +120,7 @@ const DELETED_TX = {
 } as TransactionDto
 
 beforeEach(async () => {
+  url.reset()
   transactions.reply = null
   apiGet.mockClear()
   await loadCatalog('uk')
@@ -142,6 +169,7 @@ describe('/finance — loaded', () => {
   it('ADMIN gets the restore action on a deleted row', async () => {
     transactions.reply = Promise.resolve({ data: [DELETED_TX] })
     renderPage('ADMIN')
+    await userEvent.setup().click(await screen.findByTestId(`tx-row-menu-${DELETED_TX.id}`))
     expect(await screen.findByTestId(`tx-row-restore-${DELETED_TX.id}`)).toBeInTheDocument()
   })
 })

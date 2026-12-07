@@ -15,7 +15,13 @@
  * reason this file is a render test rather than a snapshot of props.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render as rtlRender, screen, fireEvent, type RenderResult } from '@testing-library/react'
+import {
+  render as rtlRender,
+  screen,
+  fireEvent,
+  waitFor,
+  type RenderResult,
+} from '@testing-library/react'
 import { describe, expect, it, vi, beforeAll } from 'vitest'
 import type { ReactElement } from 'react'
 
@@ -98,10 +104,12 @@ const TX = {
   updatedAt: '2026-08-01T00:00:00.000Z',
 } as unknown as TransactionDto
 
+let qc: QueryClient
+
 function renderDetail(tx: TransactionDto, role: string) {
   currentTx = tx
   mockUser.mockReturnValue({ id: 'viewer-id', role })
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
       <TransactionDetailDialog tx={tx} onClose={() => {}} />
@@ -545,12 +553,17 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
     expect(screen.queryByText('Скасувати')).not.toBeInTheDocument()
   })
 
-  it('a USD transaction shows no original-currency subline; a non-USD one does', async () => {
+  it('a USD transaction shows no original-currency subline', async () => {
     renderDetail({ ...TX, currency: 'USD', amount: '100.00' } as TransactionDto, 'ADMIN')
-    const usdAmount = await screen.findByText('$100,00')
-    // The subline (fmtAmount) would duplicate the headline for USD — absent.
-    expect(screen.queryByText('100,00 USD')).not.toBeInTheDocument()
-    expect(usdAmount).toBeInTheDocument()
+    const hero = await screen.findByTestId('detail-amount')
+    expect(hero.textContent).toMatch(/100,00/)
+    // The subline would repeat the headline for a stored-currency figure — absent.
+    expect(screen.getAllByText(/100,00/)).toHaveLength(1)
+  })
+
+  it('the hero is the signed, viewer-aware figure: an ADMIN expense keeps its «−» (SOL-M-2)', async () => {
+    renderDetail({ ...TX, currency: 'USD', amount: '100.00' } as TransactionDto, 'ADMIN')
+    expect((await screen.findByTestId('detail-amount')).textContent).toMatch(/^−/)
   })
 
   it('a non-USD transaction (USDT) shows the original-amount subline', async () => {
@@ -598,10 +611,11 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
     expect(await screen.findByText('Курс (USD)')).toBeInTheDocument()
   })
 
-  it('the footer ID line shows the first 8 characters of the tx id, not the full id', async () => {
+  it('the footer ID line shows the full tx id, wrapping, with no «…» cut (SOL-L-1)', async () => {
     renderDetail(TX, 'ADMIN')
-    expect(await screen.findByText(`ID: ${TX.id.slice(0, 8)}…`)).toBeInTheDocument()
-    expect(screen.queryByText(`ID: ${TX.id}…`)).not.toBeInTheDocument()
+    const line = await screen.findByText(`ID: ${TX.id}`)
+    expect(line).toHaveClass('break-all')
+    expect(screen.queryByText(/…/)).not.toBeInTheDocument()
   })
 
   it('cancelling the AttachReceiptSheet actually closes it (onClose is wired, not a no-op)', async () => {
@@ -714,12 +728,10 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
   // rates loaded.
   it('a USD transaction does not show the "Курс (USD)" row even though rates are loaded', async () => {
     renderDetail({ ...TX, currency: 'USD', amount: '100.00' } as TransactionDto, 'ADMIN')
-    // `fmtUsd` only prints the "$"-prefixed form once `rates` has resolved
-    // (before that it falls back to `fmtAmount`'s plain "100,00 USD" shape) —
-    // waiting for the headline is how this test proves `rates` is truthy at
-    // the point it asserts the row's absence, not just that it hasn't
-    // rendered yet.
-    await screen.findByText('$100,00')
+    // Waiting for the rates query proves `rates` is truthy at the point the
+    // row's absence is asserted, not just that it has not rendered yet.
+    await waitFor(() => expect(qc.getQueryData(['exchange-rate', 'today'])).toBeDefined())
+    await screen.findByTestId('detail-amount')
     expect(screen.queryByText('Курс (USD)')).not.toBeInTheDocument()
   })
 })

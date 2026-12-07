@@ -1,8 +1,10 @@
-import { useCallback, useMemo, useState } from 'react'
-import { AnimatePresence } from 'motion/react'
-import { Search, ArrowUpDown, ChevronDown, X, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { msg } from '@lingui/core/macro'
+import { Check, Search, X, Trash2 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { TransactionDto } from '@crm/shared'
+import { formatMonthLabel, type TransactionDto } from '@crm/shared'
+import { useLocale } from '@/lib/i18n'
+import { useSearchShortcut, useShortcuts } from '@/lib/shortcuts'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -11,19 +13,38 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES, type ExchangeRates } from '../constants'
-import { compareTxByAmount, compareTxByDate } from '../sort'
-import { usePaginatedFilter } from '../hooks/usePaginatedFilter'
-import { TransactionRow } from './TransactionRow'
+import {
+  STATUS_LABEL_MESSAGES,
+  TYPE_LABEL_MESSAGES,
+  tValues,
+  type ExchangeRates,
+} from '../constants'
+import {
+  applyFinanceSearch,
+  DEFAULT_PAGE_SIZE,
+  hasActiveFilters,
+  isValidateQueueRow,
+  patchSearch,
+  resetFilters,
+  type FinanceSearch,
+  type FinanceSort,
+} from '../finance-search'
+import { DeskTable } from './DeskTable'
 import { Pagination } from './Pagination'
+import { ColdOfflineState, LoadErrorState, StaleDataNotice, useOnline } from './ListStateNotices'
 
 // ── Shared UI primitives ───────────────────────────────────────────────────────
 
 type SortDir = 'asc' | 'desc'
+
+const CREATE_KEY_LABEL = msg`Нова транзакція`
+// Module-level `msg` plural, not the `plural()` macro (breaks under Stryker, see TxDateField).
+const TX_COUNT = msg`{count, plural, one {# транзакція} few {# транзакції} many {# транзакцій} other {# транзакції}}`
 
 function FilterBar({
   search,
@@ -32,6 +53,7 @@ function FilterBar({
   sortSlot,
   onClear,
   hasActive,
+  countSlot,
 }: {
   search: string
   onSearch: (v: string) => void
@@ -39,17 +61,31 @@ function FilterBar({
   sortSlot?: React.ReactNode
   onClear: () => void
   hasActive: boolean
+  countSlot?: React.ReactNode
 }) {
   const { t } = useLingui()
+  const searchRef = useRef<HTMLInputElement>(null)
+  useSearchShortcut(searchRef)
+  // §3.3: one row that never wraps; search 220 px, 300 px once the toolbar is 960 px wide (a 1280
+  // viewport without the panel; a container query, so the docked panel narrows it back).
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-border">
-      <div className="relative flex-1 min-w-40">
+    <div
+      data-testid="finance-toolbar"
+      className="@container flex flex-nowrap items-center gap-1.5 xl:gap-2 px-4 py-3 border-b border-border"
+    >
+      <div
+        data-testid="finance-search-field"
+        className="relative w-[220px] shrink-0 @min-[960px]:w-[300px]"
+      >
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
         <Input
+          ref={searchRef}
           type="search"
+          // `q` is capped at 200 by the URL schema; a longer text would never filter (CR-FIN-L-2).
+          maxLength={200}
           enterKeyHint="search"
           className="pl-8 h-8 text-sm"
-          placeholder={t`Пошук…`}
+          placeholder={t`Пошук транзакцій`}
           value={search}
           onChange={(e) => onSearch(e.target.value)}
         />
@@ -66,56 +102,34 @@ function FilterBar({
           <X className="h-3.5 w-3.5" /> {t`Скинути`}
         </Button>
       )}
+      {countSlot}
     </div>
   )
 }
 
-function SortButton({
-  label,
-  active,
-  dir,
-  onClick,
-}: {
-  label: string
-  active: boolean
-  dir: SortDir
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8',
-        active
-          ? 'border-primary/40 bg-primary/10 text-primary'
-          : 'border-border bg-muted/30 text-muted-foreground hover:bg-muted/60',
-      )}
-    >
-      <ArrowUpDown className="h-3 w-3" />
-      {label}
-      {active && (
-        <ChevronDown
-          className={cn('h-3 w-3 transition-transform', dir === 'asc' && 'rotate-180')}
-        />
-      )}
-    </button>
-  )
-}
+// Stryker disable next-line StringLiteral: the item value and the check read the same constant, so any value behaves the same
+const TOGGLE_VALUE = '__toggle'
 
 function FilterSelect({
   value,
   onChange,
   placeholder,
   options,
+  toggle,
 }: {
   value: string
   onChange: (v: string) => void
   placeholder: string
   options: { value: string; label: string }[]
+  /** A switch folded into the listbox (§3.3 docked panel); selecting it never changes `value`. */
+  toggle?: { label: string; pressed: boolean; onToggle: () => void } | undefined
 }) {
   return (
-    <Select value={value} onValueChange={onChange}>
+    <Select
+      value={value}
+      // Stryker disable next-line OptionalChaining: the toggle item is rendered only with `toggle`, so `?.` never meets undefined
+      onValueChange={(v) => (v === TOGGLE_VALUE ? toggle?.onToggle() : onChange(v))}
+    >
       <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44">
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
@@ -126,6 +140,21 @@ function FilterSelect({
             {o.label}
           </SelectItem>
         ))}
+        {toggle && (
+          <>
+            <SelectSeparator />
+            <SelectItem value={TOGGLE_VALUE} data-testid="finance-status-show-deleted">
+              {toggle.label}
+              {toggle.pressed && (
+                <Check
+                  aria-hidden="true"
+                  data-testid="finance-status-deleted-check"
+                  className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2"
+                />
+              )}
+            </SelectItem>
+          </>
+        )}
       </SelectContent>
     </Select>
   )
@@ -154,16 +183,21 @@ function EmptyState({ filtered, canCreate }: { filtered: boolean; canCreate: boo
 
 // ── Transactions table ─────────────────────────────────────────────────────────
 
-type TxSort = 'date' | 'amount'
+// Search writes `q` after 250 ms of no typing (§6.2).
+const SEARCH_DEBOUNCE_MS = 250
 
 export function TransactionsTable({
   transactions,
   loading,
+  error = false,
+  updatedAt = 0,
+  onRetry,
   role,
   canCreate,
   rates,
   currentUserId,
-  initialStatus,
+  search,
+  onSearchChange,
   onValidate,
   onEdit,
   onAdminEdit,
@@ -179,19 +213,26 @@ export function TransactionsTable({
   onRestore,
   showDeleted,
   onToggleShowDeleted,
+  selectedId,
+  onMove,
+  onCreate,
+  foldDeleted,
 }: {
   transactions: TransactionDto[]
   loading: boolean
+  /** §9.3: the list query failed (cached rows keep showing with a stamped notice). */
+  error?: boolean
+  /** `dataUpdatedAt` of the list query: the stamp of the §9.3 notices; 0 = nothing cached. */
+  updatedAt?: number
+  onRetry?: () => void
   role: string
   /** The viewer has the «Нова транзакція» action — same capability that renders the page's button. */
   canCreate: boolean
   rates: ExchangeRates | undefined
-  /**
-   * Deep-link initial status filter (e.g. a link →
-   * `?status=PENDING`). When omitted, the filter starts at 'all'. The user can
-   * still change/clear it freely afterwards — it only seeds the initial value.
-   */
-  initialStatus?: string
+  /** URL state of the list (§6.1): filters, search, sort, page. */
+  search: FinanceSearch
+  /** Writes the next URL state (with `replace`). */
+  onSearchChange: (next: FinanceSearch) => void
   currentUserId?: string | null
   onValidate: (tx: TransactionDto) => void
   onEdit: (tx: TransactionDto) => void
@@ -202,12 +243,12 @@ export function TransactionsTable({
   /**
    * task-senior-settle-in-tx-row. ADMIN clicks «Выплатить» on a
    * SENIOR_PENDING_PAYOUT row (PENDING_PAYMENT) — settles the senior IOU from
-   * the company account. Passed straight to TransactionRow.
+   * the company account. Reaches the row's «…» menu.
    */
   onSettleSeniorPayout: (tx: TransactionDto) => void
   /**
-   * Opens PayoutDetailDialog for PENDING_PAYMENT rows. Passed straight to
-   * TransactionRow; receives the payout_request id (already resolved by the
+   * Opens PayoutDetailDialog for PENDING_PAYMENT rows. Reaches the row's
+   * «…» menu; receives the payout_request id (already resolved by the
    * row from tx.payoutRequestId).
    */
   onOpenPayoutDetail: (payoutRequestId: string) => void
@@ -223,14 +264,14 @@ export function TransactionsTable({
   onConfirmPayout: (tx: TransactionDto) => void
   /**
    * task-receipts-frontend. Opens `AttachReceiptSheet` for the row's tx
-   * (attach/replace). Passed straight to `TransactionRow` — RBAC/status
+   * (attach/replace). Reaches the row's «…» menu — RBAC/status
    * gate is `canAttachReceipt`, applied inside the row.
    */
   onAttachReceipt?: (tx: TransactionDto) => void
   onDetail: (tx: TransactionDto) => void
   /**
-   * task-soft-delete-and-money-audit. ADMIN-only restore action, passed
-   * straight through to TransactionRow (which additionally gates it to
+   * task-soft-delete-and-money-audit. ADMIN-only restore action, reaching
+   * the row's «…» menu (which additionally gates it to
    * ADMIN + an already-deleted row).
    */
   onRestore?: (tx: TransactionDto) => void
@@ -242,8 +283,23 @@ export function TransactionsTable({
    */
   showDeleted?: boolean
   onToggleShowDeleted?: () => void
+  /** The row whose side panel is open (§3.3). */
+  selectedId?: string | null
+  /** ↑ / ↓ moved the row focus; the docked panel retargets (§3.3). */
+  onMove?: (tx: TransactionDto) => void
+  /** `C` opens create (§6.3); passed only when the viewer may create. */
+  onCreate?: () => void
+  /** The docked panel is open: the deleted toggle moves into the status listbox (§3.3). */
+  foldDeleted?: boolean
 }) {
   const { t } = useLingui()
+  const online = useOnline()
+  // SOL3-L-2: a cached empty result is data too (`dataUpdatedAt` set), not «nothing loaded».
+  const cached = !!updatedAt || transactions.length > 0
+  const locale = useLocale()
+  useShortcuts(
+    onCreate ? [{ key: 'c', label: CREATE_KEY_LABEL, group: 'general', run: onCreate }] : [],
+  )
   // task-i18n-stage3d-pr1 (Task 1, Step 4, template G-fin). Moved off the
   // module level — a module-level `i18n._()` call would freeze every label at
   // whatever locale was active on first import (`constants.ts`'s own
@@ -267,86 +323,109 @@ export function TransactionsTable({
       })),
     [t],
   )
-  const [search, setSearch] = useState('')
-  const [typeFilter, setTypeFilter] = useState('all')
-  // Seed from the deep-link `?status=` param. Falls
-  // back to 'all'. Only the initial value — user changes/clears it freely after.
-  const [statusFilter, setStatusFilter] = useState(initialStatus ?? 'all')
-  const [sortKey, setSortKey] = useState<TxSort>('date')
-  // Stryker disable next-line StringLiteral: compareTxByDate/compareTxByAmount and SortButton only test `dir === 'asc'`, so an empty-string direction behaves exactly like 'desc'
-  const [sortDir, setSortDir] = useState<SortDir>('desc')
+  // The input keeps its own text so typing never waits for the router; the URL gets `q`
+  // after the debounce. A `q` change from outside (Back, «Скинути фільтри») resyncs the input.
+  const [searchText, setSearchText] = useState(search.q ?? '')
+  const urlQ = search.q ?? ''
+  // Adjust-during-render (not an effect): resync only when the URL disagrees with the text,
+  // so our own debounced write never strips a trailing space the user is still typing.
+  const [syncedQ, setSyncedQ] = useState(urlQ)
+  if (syncedQ !== urlQ) {
+    setSyncedQ(urlQ)
+    if (searchText.trim() !== urlQ) setSearchText(urlQ)
+  }
+  useEffect(() => {
+    if (searchText.trim() === urlQ) return
+    const id = setTimeout(
+      // Stryker disable next-line MethodExpression: the URL parse trims `q` again, so an untrimmed text sends the same query
+      () => onSearchChange(patchSearch(search, { q: searchText.trim() || undefined })),
+      SEARCH_DEBOUNCE_MS,
+    )
+    return () => clearTimeout(id)
+  }, [searchText, urlQ, search, onSearchChange])
 
-  const toggleSort = (key: TxSort) => {
-    if (sortKey === key)
-      setSortDir((d) => {
-        if (d === 'asc')
-          // Stryker disable next-line StringLiteral: '' ≡ 'desc' — direction is only ever compared against 'asc', never produced from it
-          return 'desc'
-        return 'asc'
-      })
-    else {
-      setSortKey(key)
-      // Stryker disable next-line StringLiteral: '' behaves exactly like 'desc' — direction is only compared against 'asc'
-      setSortDir('desc')
-    }
+  const sortKey: FinanceSort = search.sort ?? 'date'
+  const sortDir: SortDir = search.dir ?? 'desc'
+  const toggleSort = (key: FinanceSort) => {
+    // Same header flips the direction; a new header starts at desc (§6.3).
+    // Stryker disable next-line StringLiteral: the URL parse drops an unknown dir and 'desc' is the default, so the last fallback is equivalent ('asc' is pinned by tests)
+    const dir: SortDir = sortKey === key && sortDir === 'desc' ? 'asc' : 'desc'
+    onSearchChange(patchSearch(search, { sort: key, dir }))
   }
 
-  const filter = useCallback(
-    (tx: TransactionDto) => {
-      if (typeFilter !== 'all' && tx.type !== typeFilter) return false
-      if (statusFilter !== 'all' && tx.status !== statusFilter) return false
-      // `search` is always a string (useState('')). No empty-search guard needed:
-      // `haystack.includes('')` is true for every row, so an empty query keeps
-      // all rows exactly as skipping the text filter did.
-      const q = search.toLowerCase()
-      const haystack = [
-        tx.senderName,
-        tx.receiverName,
-        tx.senderLabel,
-        tx.receiverLabel,
-        tx.projectName,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-      if (!haystack.includes(q)) return false
-      return true
-    },
-    [search, typeFilter, statusFilter],
+  const view = useMemo(
+    () =>
+      applyFinanceSearch(transactions, search, {
+        role,
+        rates,
+        currentUserId,
+        companyLabel: t`Рахунок компанії`,
+      }),
+    [transactions, search, role, rates, currentUserId, t],
   )
 
-  const sort = useCallback(
-    (a: TransactionDto, b: TransactionDto) => {
-      if (sortKey === 'date') return compareTxByDate(a, b, sortDir)
-      return compareTxByAmount(a, b, sortDir)
-    },
-    [sortKey, sortDir],
-  )
-
-  const { paged, page, setPage, totalPages, totalItems, pageSize } = usePaginatedFilter<
-    TransactionDto,
-    TxSort
-  >(transactions, filter, sort)
-
-  const hasActive = search !== '' || typeFilter !== 'all' || statusFilter !== 'all'
-  const onClear = () => {
-    setSearch('')
-    setTypeFilter('all')
-    setStatusFilter('all')
+  // One «Скинути» rule (§6.1, P6): it clears filters, sort and page and keeps `q`; the search
+  // field clears itself (type="search").
+  const canReset = hasActiveFilters(search) || search.sort !== undefined || search.dir !== undefined
+  const onClear = () => onSearchChange(resetFilters(search))
+  const toggleDeleted = () => {
+    // Stryker disable next-line OptionalChaining: both callers (the toggle button and the folded item) exist only when the handler is passed
+    onToggleShowDeleted?.()
+    trackFeatureClick('finance-filter-change')
   }
+
+  // §3.3 / M22: the ADMIN preset hides under the phone chip's rule (any other filter, empty queue);
+  // while on it stays, pressed, so one press clears it.
+  const queueCount = useMemo(() => transactions.filter(isValidateQueueRow).length, [transactions])
+  const showPreset =
+    role === 'ADMIN' &&
+    (search.queue !== undefined || (queueCount > 0 && !hasActiveFilters(search)))
+  const narrowed = search.q !== undefined || hasActiveFilters(search)
+  const shown = view.total
+  const total = transactions.length
 
   return (
     <>
       {/* FilterBar always visible — chrome-in-place */}
       <FilterBar
-        search={search}
-        onSearch={setSearch}
+        search={searchText}
+        onSearch={setSearchText}
         filterSlot={
           <>
+            {showPreset && (
+              <Button
+                variant="outline"
+                data-testid="finance-preset-queue"
+                aria-pressed={search.queue !== undefined}
+                // WCAG 2.5.3: the accessible name starts with the visible label.
+                aria-label={t`Очікує валідації: ${queueCount}`}
+                onClick={() =>
+                  onSearchChange(
+                    patchSearch(search, { queue: search.queue ? undefined : 'validate' }),
+                  )
+                }
+                className={cn(
+                  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+                  'h-8 shrink-0 gap-1.5 px-2.5 text-xs pointer-coarse:h-11',
+                  search.queue && 'border-primary text-primary',
+                )}
+              >
+                {t`Очікує валідації`}
+                <span className="rounded-full bg-primary px-1.5 text-xs leading-5 font-semibold text-primary-foreground tabular-nums">
+                  {queueCount}
+                </span>
+              </Button>
+            )}
             <FilterSelect
-              value={typeFilter}
+              // Stryker disable next-line StringLiteral: an empty value shows the placeholder, the same text as the «all» item
+              value={search.type ?? 'all'}
               onChange={(v) => {
-                setTypeFilter(v)
+                onSearchChange(
+                  patchSearch(search, {
+                    // Stryker disable next-line ConditionalExpression,StringLiteral: the URL parse drops 'all' as an unknown type, so passing it through is equivalent
+                    type: v === 'all' ? undefined : (v as FinanceSearch['type']),
+                  }),
+                )
                 // task-telemetry-web: Select onValueChange, not a DOM click —
                 // the delegated [data-track] listener never sees it.
                 trackFeatureClick('finance-filter-change')
@@ -355,25 +434,45 @@ export function TransactionsTable({
               options={TYPE_OPTIONS}
             />
             <FilterSelect
-              value={statusFilter}
+              // Stryker disable next-line StringLiteral: an empty value shows the placeholder, the same text as the «all» item
+              value={search.status ?? 'all'}
               onChange={(v) => {
-                setStatusFilter(v)
+                onSearchChange(
+                  patchSearch(search, {
+                    // Stryker disable next-line ConditionalExpression,StringLiteral: the URL parse drops 'all' as an unknown status, so passing it through is equivalent
+                    status: v === 'all' ? undefined : (v as FinanceSearch['status']),
+                  }),
+                )
                 trackFeatureClick('finance-filter-change')
               }}
               placeholder={t`Усі статуси`}
               options={STATUS_OPTIONS}
+              toggle={
+                foldDeleted && onToggleShowDeleted
+                  ? { label: t`Показати видалені`, pressed: !!showDeleted, onToggle: toggleDeleted }
+                  : undefined
+              }
             />
+            {search.month && (
+              <Button
+                variant="outline"
+                data-testid="finance-month-chip"
+                aria-label={t`Прибрати фільтр: ${formatMonthLabel(search.month, locale)}`}
+                onClick={() => onSearchChange(patchSearch(search, { month: undefined }))}
+                className="h-8 shrink-0 gap-1 border-primary px-2.5 text-xs text-primary pointer-coarse:h-11"
+              >
+                {formatMonthLabel(search.month, locale)}
+                <X aria-hidden="true" className="h-3.5 w-3.5" />
+              </Button>
+            )}
             {/* task-soft-delete-and-money-audit (AC3). Only rendered for
                 ADMIN (FinancePage passes the handler only for
                 those roles). Default OFF — matches the server's
                 default-hidden list; explicit toggle widens it. */}
-            {onToggleShowDeleted && (
+            {onToggleShowDeleted && !foldDeleted && (
               <button
                 type="button"
-                onClick={() => {
-                  onToggleShowDeleted()
-                  trackFeatureClick('finance-filter-change')
-                }}
+                onClick={toggleDeleted}
                 className={cn(
                   'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8',
                   showDeleted
@@ -382,50 +481,67 @@ export function TransactionsTable({
                 )}
                 data-testid="finance-toggle-show-deleted"
                 aria-pressed={!!showDeleted}
+                aria-label={t`Показати видалені`}
               >
-                <Trash2 className="h-3 w-3" />
-                {t`Показати видалені`}
+                <Trash2 aria-hidden="true" className="h-3 w-3 shrink-0" />
+                {/* A narrow toolbar (docked panel) keeps one row: the label hides, the name stays. */}
+                <span
+                  data-testid="finance-toggle-show-deleted-label"
+                  className="hidden @min-[720px]:inline"
+                >
+                  {t`Показати видалені`}
+                </span>
               </button>
             )}
           </>
         }
-        sortSlot={
-          <div className="flex gap-1.5">
-            <SortButton
-              label={t`Дата`}
-              active={sortKey === 'date'}
-              dir={sortDir}
-              onClick={() => toggleSort('date')}
-            />
-            <SortButton
-              label={t`Сума`}
-              active={sortKey === 'amount'}
-              dir={sortDir}
-              onClick={() => toggleSort('amount')}
-            />
-          </div>
-        }
         onClear={onClear}
-        hasActive={hasActive}
+        hasActive={canReset}
+        countSlot={
+          <span
+            data-testid="finance-count"
+            aria-live="polite"
+            className={cn(
+              'ml-auto shrink-0 whitespace-nowrap pl-2 text-sm text-muted-foreground tabular-nums',
+              // §3.3: below a 960 px toolbar the preset takes the count's room and the pager shows the
+              // total. The count stays a live region (sr-only), and stays visible with no pager.
+              showPreset && view.showPager && 'sr-only @min-[960px]:not-sr-only',
+            )}
+          >
+            {narrowed ? t`${shown} з ${total}` : tValues(TX_COUNT, { count: total })}
+          </span>
+        }
       />
-      {loading ? (
+      {cached && onRetry ? (
+        // §9.3: cached rows stay; one alert names the data's age (offline, or a failed refetch).
+        <div className="px-4 pt-2">
+          <StaleDataNotice
+            offline={!online}
+            failed={error && !loading}
+            updatedAt={updatedAt}
+            onRetry={onRetry}
+          />
+        </div>
+      ) : null}
+      {!online && !cached && onRetry ? (
+        <ColdOfflineState onRetry={onRetry} />
+      ) : error && !loading && !cached && onRetry ? (
+        <LoadErrorState onRetry={onRetry} />
+      ) : loading ? (
         /* Skeleton rows inside table — thead stays, only data rows replaced */
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
               <tr className="border-b border-border text-xs text-muted-foreground">
-                <th className="py-3 px-4 text-left font-medium">{t`Тип`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Учасник / Проєкт`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Сума`}</th>
                 <th className="py-3 px-4 text-left font-medium">{t`Дата`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Статус`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Дії`}</th>
+                <th className="py-3 px-4 text-left font-medium">{t`Опис`}</th>
+                <th className="py-3 px-4 text-right font-medium">{t`Сума`}</th>
               </tr>
             </thead>
             <tbody>
               {Array.from({ length: 6 }).map((_, i) => (
                 <tr key={i} className="border-b border-border/50">
-                  <td className="py-3 px-4" colSpan={6}>
+                  <td className="py-3 px-4" colSpan={3}>
                     <Skeleton className="h-5 w-full" />
                   </td>
                 </tr>
@@ -433,71 +549,44 @@ export function TransactionsTable({
             </tbody>
           </table>
         </div>
-      ) : paged.length === 0 ? (
-        <EmptyState filtered={hasActive} canCreate={canCreate} />
+      ) : view.rows.length === 0 ? (
+        <EmptyState filtered={search.q !== undefined || hasActiveFilters(search)} canCreate={canCreate} />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-border text-xs text-muted-foreground">
-                <th className="py-3 px-4 text-left font-medium">{t`Тип`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Учасник / Проєкт`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Сума`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Дата`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Статус`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Дії`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {/* task-finance-sort-date-and-jump (AC4). `mode="popLayout"`
-                  removes exiting elements from flow via `position: absolute`
-                  so siblings can reflow immediately — but a `<tr>` cannot be
-                  meaningfully absolutely positioned: it falls out of the
-                  table's layout context and jumps to the top-left of the
-                  nearest positioned ancestor. Re-sorting keeps every row's
-                  key but changes their order, which popLayout treats as a
-                  reflow for the WHOLE list — hence the entire table visibly
-                  jumping on every sort toggle. `mode="sync"` (the default —
-                  named explicitly so it isn't mistaken for an oversight)
-                  keeps the enter/exit animations below and drops only the
-                  absolute-positioning reflow trick, which tables can't use
-                  anyway. */}
-              <AnimatePresence mode="sync" initial={false}>
-                {paged.map((tx) => (
-                  <TransactionRow
-                    key={tx.id}
-                    tx={tx}
-                    role={role}
-                    rates={rates}
-                    currentUserId={currentUserId ?? null}
-                    transactions={transactions}
-                    onValidate={onValidate}
-                    onEdit={onEdit}
-                    onAdminEdit={onAdminEdit}
-                    onDelete={onDelete}
-                    onPaySalary={onPaySalary}
-                    onAddSalaryPart={onAddSalaryPart}
-                    onSettleSeniorPayout={onSettleSeniorPayout}
-                    onOpenPayoutDetail={onOpenPayoutDetail}
-                    {...(onInitiatePayout ? { onInitiatePayout } : {})}
-                    onConfirmPayout={onConfirmPayout}
-                    {...(onAttachReceipt ? { onAttachReceipt } : {})}
-                    {...(onRestore ? { onRestore } : {})}
-                    onClick={onDetail}
-                  />
-                ))}
-              </AnimatePresence>
-            </tbody>
-          </table>
-        </div>
+        <DeskTable
+          rows={view.rows}
+          role={role}
+          currentUserId={currentUserId}
+          rates={rates}
+          handlers={{
+            onValidate,
+            onEdit,
+            onAdminEdit,
+            onDelete,
+            onPaySalary,
+            onAddSalaryPart,
+            onSettleSeniorPayout,
+            onOpenPayoutDetail,
+            onConfirmPayout,
+            ...(onInitiatePayout ? { onInitiatePayout } : {}),
+            ...(onAttachReceipt ? { onAttachReceipt } : {}),
+            ...(onRestore ? { onRestore } : {}),
+          }}
+          selectedId={selectedId ?? null}
+          sort={sortKey}
+          dir={sortDir}
+          onSort={toggleSort}
+          onOpen={onDetail}
+          onMove={(tx) => onMove?.(tx)}
+        />
       )}
-      {!loading && (
+      {/* A-5: the pager shows only from 51 matching rows. */}
+      {!loading && view.showPager && (
         <Pagination
-          page={page}
-          totalPages={totalPages}
-          totalItems={totalItems}
-          pageSize={pageSize}
-          onPage={setPage}
+          page={view.page}
+          totalPages={view.pageCount}
+          totalItems={view.total}
+          pageSize={DEFAULT_PAGE_SIZE}
+          onPage={(p) => onSearchChange(patchSearch(search, { page: p }))}
         />
       )}
     </>

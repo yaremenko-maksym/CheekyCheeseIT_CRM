@@ -11,7 +11,17 @@
  * 5.  SENIOR оплачивает выплату с TX hash (payout-request → PAID)
  */
 
-import { test, expect, USERS, PROJECTS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
+import {
+  test,
+  expect,
+  openRowMenu,
+  openRowDetail,
+  USERS,
+  PROJECTS,
+  mockAuthAs,
+  API_GLOB,
+  API_RE,
+} from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
 // Origin-agnostic patterns — Playwright intercepts at the browser layer
@@ -105,6 +115,13 @@ async function setupTransactionMocks(
   )
   await page.route(new RegExp(`${API_RE}/transactions/([^/?]+)/(validate|pay|admin-edit)$`), (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tx) }),
+  )
+  // The row detail re-fetches GET /transactions/:id; an unmocked call answered `{}` and the
+  // detail rendered that as the transaction (crash). Registered first, so the routes below win.
+  await page.route(new RegExp(`${API_RE}/transactions/([^/?]+)$`), (r) =>
+    r.request().method() === 'GET'
+      ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tx) })
+      : r.fallback(),
   )
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
     r.request().method() === 'POST'
@@ -280,6 +297,7 @@ test.describe('SENIOR INCOME — шаг 2а: отклонение транзак
 
     await expect(page.getByTestId(`tx-row-${tx.id}`)).toBeVisible()
     await expect(page.getByTestId('tx-status-badge-pending').first()).toBeVisible()
+    await openRowMenu(page, tx.id)
     await expect(page.getByTestId(`tx-row-validate-${tx.id}`)).toBeVisible()
   })
 
@@ -289,7 +307,8 @@ test.describe('SENIOR INCOME — шаг 2а: отклонение транзак
     await setupTransactionMocks(page, tx)
     await page.goto('/finance')
 
-    await page.getByTestId(`tx-row-${tx.id}`).getByTestId(`tx-row-validate-${tx.id}`).click()
+    await openRowMenu(page, tx.id)
+    await page.getByTestId(`tx-row-validate-${tx.id}`).click()
     const dlg = page.getByTestId('validate-transaction-dialog')
     await expect(dlg).toBeVisible()
 
@@ -307,6 +326,7 @@ test.describe('SENIOR INCOME — шаг 2а: отклонение транзак
     await setupTransactionMocks(page, tx)
     await page.goto('/finance')
 
+    await openRowMenu(page, tx.id)
     await page.getByTestId(`tx-row-validate-${tx.id}`).click()
     await expect(page.getByTestId('validate-transaction-reject')).toBeDisabled()
   })
@@ -317,6 +337,7 @@ test.describe('SENIOR INCOME — шаг 2а: отклонение транзак
     await setupTransactionMocks(page, tx)
     await page.goto('/finance')
 
+    await openRowMenu(page, tx.id)
     await page.getByTestId(`tx-row-validate-${tx.id}`).click()
     // Placeholder copy is part of the form contract for the rejection reason
     // textarea — verified against the catalog, not a hardcoded literal.
@@ -353,6 +374,7 @@ test.describe('SENIOR INCOME — шаг 2а: отклонение транзак
     )
 
     await page.goto('/finance')
+    await openRowMenu(page, pendingTx.id)
     await page.getByTestId(`tx-row-validate-${pendingTx.id}`).click()
     const uk = await loadMessages('uk')
     await page
@@ -375,9 +397,10 @@ test.describe('SENIOR INCOME — шаг 2а: отклонение транзак
     await asSenior.goto('/finance')
 
     await expect(asSenior.getByTestId('tx-status-badge-rejected').first()).toBeVisible()
-    // Rejection reason text comes from API data — text assertion stays as
-    // dynamic-data contract, but scoped to the row to avoid cross-row noise.
-    await expect(asSenior.getByTestId(`tx-row-${rejectedTx.id}`)).toContainText('Чек нечитаем')
+    // Rejection reason text comes from API data. The redesigned row keeps it out of the row text,
+    // so it is read in the row's detail.
+    const detail = await openRowDetail(asSenior, rejectedTx.id)
+    await expect(detail).toContainText('Чек нечитаем')
   })
 })
 
@@ -397,6 +420,7 @@ test.describe('SENIOR INCOME — шаг 2б: исправление отклон
     await setupTransactionMocks(asSenior, rejectedTx)
     await asSenior.goto('/finance')
 
+    await openRowMenu(asSenior, rejectedTx.id)
     await expect(asSenior.getByTestId(`tx-row-edit-${rejectedTx.id}`)).toBeVisible()
   })
 
@@ -409,6 +433,7 @@ test.describe('SENIOR INCOME — шаг 2б: исправление отклон
     await setupTransactionMocks(asSenior, rejectedTx)
     await asSenior.goto('/finance')
 
+    await openRowMenu(asSenior, rejectedTx.id)
     await asSenior.getByTestId(`tx-row-edit-${rejectedTx.id}`).click()
     await expect(asSenior.getByRole('dialog')).toBeVisible()
     await expect(asSenior.getByTestId('edit-senior-income-rejection-panel')).toBeVisible()
@@ -426,6 +451,7 @@ test.describe('SENIOR INCOME — шаг 2б: исправление отклон
     await setupTransactionMocks(asSenior, rejectedTx)
     await asSenior.goto('/finance')
 
+    await openRowMenu(asSenior, rejectedTx.id)
     await asSenior.getByTestId(`tx-row-edit-${rejectedTx.id}`).click()
 
     // Переключаем на ссылку — ReceiptInput URL-mode pill anchored by testid.
@@ -467,6 +493,7 @@ test.describe('SENIOR INCOME — шаг 3: повторная валидация
     )
 
     await page.goto('/finance')
+    await openRowMenu(page, makeTx().id)
     await page.getByTestId(`tx-row-validate-${makeTx().id}`).click()
     await page.getByTestId('validate-transaction-confirm').click()
     await page.getByTestId('validate-confirm-ok').click()
@@ -504,6 +531,7 @@ test.describe('SENIOR INCOME — шаг 3: повторная валидация
     await asSenior.goto('/finance')
 
     await expect(asSenior.getByTestId('tx-status-badge-pending_payment').first()).toBeVisible()
+    await openRowMenu(asSenior, payoutRow.id)
     await expect(asSenior.getByTestId(`row-pay-payout-${payoutRow.id}`)).toBeVisible()
     // Old batch header button is gone.
     await expect(asSenior.getByTestId('header-payout-button')).not.toBeVisible()
@@ -514,6 +542,7 @@ test.describe('SENIOR INCOME — шаг 3: повторная валидация
     await setupTransactionMocks(asSenior, validatedTx)
     await asSenior.goto('/finance')
 
+    await openRowMenu(asSenior, validatedTx.id)
     await expect(asSenior.getByTestId(`tx-row-validate-${validatedTx.id}`)).not.toBeVisible()
   })
 })
@@ -551,8 +580,10 @@ test.describe('SENIOR INCOME — шаг 4: «Выплата» появляетс
     await setupTransactionMocks(asSenior, incomeAfterValidate, [], [incomeAfterValidate, payoutRow])
     await asSenior.goto('/finance')
 
+    await openRowMenu(asSenior, payoutRow.id)
     await expect(asSenior.getByTestId(`row-pay-payout-${payoutRow.id}`)).toBeVisible()
     // SENIOR_INCOME row no longer carries any inline pay-out button.
+    await openRowMenu(asSenior, incomeAfterValidate.id)
     await expect(asSenior.getByTestId(`row-pay-payout-${incomeAfterValidate.id}`)).not.toBeVisible()
   })
 
@@ -566,6 +597,7 @@ test.describe('SENIOR INCOME — шаг 4: «Выплата» появляетс
     await expect(asSenior.getByTestId('header-payout-button')).not.toBeVisible()
     // Defensive duplicate — no row-level pay-salary pill either on a
     // SENIOR_INCOME validated row.
+    await openRowMenu(asSenior, validatedTx.id)
     await expect(asSenior.getByTestId(`tx-row-pay-salary-${validatedTx.id}`)).not.toBeVisible()
   })
 })
@@ -602,6 +634,7 @@ test.describe('SENIOR INCOME — шаг 5: оплата выплаты (PayoutDe
     await setupTransactionMocks(asSenior, payoutRow, [], [payoutRow])
 
     await asSenior.goto('/finance')
+    await openRowMenu(asSenior, payoutRow.id)
     await asSenior.getByTestId(`row-pay-payout-${payoutRow.id}`).click()
 
     const dialog = asSenior.getByRole('dialog')
@@ -614,6 +647,7 @@ test.describe('SENIOR INCOME — шаг 5: оплата выплаты (PayoutDe
     await setupTransactionMocks(asSenior, payoutRow, [], [payoutRow])
 
     await asSenior.goto('/finance')
+    await openRowMenu(asSenior, payoutRow.id)
     await asSenior.getByTestId(`row-pay-payout-${payoutRow.id}`).click()
 
     const dialog = asSenior.getByRole('dialog')
@@ -641,6 +675,7 @@ test.describe('SENIOR INCOME — шаг 5: оплата выплаты (PayoutDe
     await setupTransactionMocks(asSenior, payoutRow, [], [payoutRow])
 
     await asSenior.goto('/finance')
+    await openRowMenu(asSenior, payoutRow.id)
     await asSenior.getByTestId(`row-pay-payout-${payoutRow.id}`).click()
 
     const dialog = asSenior.getByRole('dialog')
@@ -662,6 +697,7 @@ test.describe('SENIOR INCOME — шаг 5: оплата выплаты (PayoutDe
     await setupTransactionMocks(asSenior, payoutRow, [], [payoutRow])
 
     await asSenior.goto('/finance')
+    await openRowMenu(asSenior, payoutRow.id)
     await asSenior.getByTestId(`row-pay-payout-${payoutRow.id}`).click()
 
     const dialog = asSenior.getByRole('dialog')
@@ -703,6 +739,7 @@ test.describe('SENIOR INCOME — A2: validate idempotency (PR #56)', () => {
     await page.goto('/finance')
 
     await expect(page.getByTestId('tx-status-badge-validated').first()).toBeVisible()
+    await openRowMenu(page, validatedTx.id)
     await expect(page.getByTestId(`tx-row-validate-${validatedTx.id}`)).not.toBeVisible()
   })
 
@@ -720,6 +757,7 @@ test.describe('SENIOR INCOME — A2: validate idempotency (PR #56)', () => {
     await page.goto('/finance')
 
     await expect(page.getByTestId('tx-status-badge-pending_payment').first()).toBeVisible()
+    await openRowMenu(page, pendingPaymentTx.id)
     await expect(page.getByTestId(`tx-row-validate-${pendingPaymentTx.id}`)).not.toBeVisible()
   })
 })
@@ -944,6 +982,7 @@ test.describe('SENIOR INCOME — полный сквозной флоу', () => 
 
     await adminPage.goto('/finance')
     await expect(adminPage.getByTestId('tx-status-badge-pending').first()).toBeVisible()
+    await openRowMenu(adminPage, pendingTx.id)
     await adminPage.getByTestId(`tx-row-validate-${pendingTx.id}`).click()
     const uk = await loadMessages('uk')
     await adminPage
@@ -975,6 +1014,7 @@ test.describe('SENIOR INCOME — полный сквозной флоу', () => 
 
     await seniorPage.goto('/finance')
     await expect(seniorPage.getByTestId('tx-status-badge-rejected').first()).toBeVisible()
+    await openRowMenu(seniorPage, rejectedTx.id)
     await seniorPage.getByTestId(`tx-row-edit-${rejectedTx.id}`).click()
     await expect(seniorPage.getByTestId('edit-senior-income-rejection-panel')).toBeVisible()
     await seniorPage.getByRole('dialog').getByTestId('receipt-input-mode-url').click()
@@ -1009,6 +1049,7 @@ test.describe('SENIOR INCOME — полный сквозной флоу', () => 
     )
 
     await adminPage.goto('/finance')
+    await openRowMenu(adminPage, correctedTx.id)
     await adminPage.getByTestId(`tx-row-validate-${correctedTx.id}`).click()
     await adminPage.getByTestId('validate-transaction-confirm').click()
     await adminPage.getByTestId('validate-confirm-ok').click()
@@ -1067,6 +1108,7 @@ test.describe('SENIOR INCOME — полный сквозной флоу', () => 
     // Old batch header button must not exist anymore.
     await expect(seniorPage.getByTestId('header-payout-button')).not.toBeVisible()
     // SENIOR opens the auto-created «Выплата» row via its inline pill.
+    await openRowMenu(seniorPage, payoutRow.id)
     await seniorPage.getByTestId(`row-pay-payout-${payoutRow.id}`).click()
     const detailDialog = seniorPage.getByRole('dialog')
     await expect(detailDialog).toBeVisible()

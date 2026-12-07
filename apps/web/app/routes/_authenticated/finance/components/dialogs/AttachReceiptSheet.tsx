@@ -38,6 +38,7 @@ import {
   AlertDialogAction,
 } from '@/components/ui/alert-dialog'
 import { financeApi } from '../../api'
+import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { fmtAmount, TYPE_COLORS, TYPE_LABEL_MESSAGES } from '../../constants'
 import {
   ReceiptInput,
@@ -96,11 +97,15 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
     nextReceiptExternalUrl !== (tx?.receiptExternalUrl ?? null)
 
   const mutation = useMutation({
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
     mutationFn: () =>
-      financeApi.attachReceipt(tx!.id, {
-        receiptDocumentId: nextReceiptDocId,
-        receiptExternalUrl: nextReceiptExternalUrl,
-      }),
+      trackRowWrite(tx!, () =>
+        financeApi.attachReceipt(tx!.id, {
+          receiptDocumentId: nextReceiptDocId,
+          receiptExternalUrl: nextReceiptExternalUrl,
+        }),
+      ),
     onSuccess: () => {
       toast.success(hasExisting ? t`Чек замінено` : t`Чек прикріплено`)
       void qc.invalidateQueries({ queryKey: ['transactions'] })
@@ -108,7 +113,15 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
       setConfirmOpen(false)
       onClose()
     },
-    onError: (err) => setError(getApiErrorMessage(err)),
+    onError: (err) => {
+      // §9.2 unknown outcome: close without a toast; the row carries the marker.
+      if (isUnknownOutcome(err)) {
+        setConfirmOpen(false)
+        onClose()
+        return
+      }
+      setError(getApiErrorMessage(err))
+    },
   })
 
   function handleSubmit() {
@@ -183,6 +196,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
               />
               {error && (
                 <p
+                  role="alert"
                   className="text-[11px] text-destructive"
                   data-testid="attach-receipt-sheet-error"
                 >

@@ -35,7 +35,7 @@
  *     this feature (design-spec §6.1); covered by `documents-pr*.spec.ts`.
  */
 
-import { test, expect, REAL_API_BASE } from './fixtures'
+import { test, expect, openRowMenu, REAL_API_BASE } from './fixtures'
 import type { Page } from '@playwright/test'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import {
@@ -525,7 +525,8 @@ test.describe('Transaction receipts — pay/settle без чека → блок'
     await page.goto('/finance')
     const row = page.getByTestId(`tx-row-${salaryTx.id}`)
     await expect(row).toBeVisible()
-    await row.getByTestId(`tx-row-pay-salary-${salaryTx.id}`).click()
+    await openRowMenu(page, salaryTx.id)
+    await page.getByTestId(`tx-row-pay-salary-${salaryTx.id}`).click()
 
     const dialog = page.getByTestId('pay-salary-dialog')
     await expect(dialog).toBeVisible()
@@ -588,7 +589,8 @@ test.describe('Transaction receipts — pay/settle без чека → блок'
       await page.getByRole('searchbox').fill(projectName)
       const row = page.getByTestId(`tx-row-${pendingPayout!.id}`)
       await expect(row).toBeVisible()
-      await row.getByTestId(`tx-row-settle-senior-payout-${pendingPayout!.id}`).click()
+      await openRowMenu(page, pendingPayout!.id)
+      await page.getByTestId(`tx-row-settle-senior-payout-${pendingPayout!.id}`).click()
 
       const dialog = page.getByTestId('settle-senior-dialog')
       await expect(dialog).toBeVisible()
@@ -634,7 +636,8 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
     await expect(row).toBeVisible()
 
     // First attach — no confirm dialog (no existing receipt yet).
-    await row.getByTestId(`tx-row-attach-receipt-${salaryTx.id}`).click()
+    await openRowMenu(page, salaryTx.id)
+    await page.getByTestId(`tx-row-attach-receipt-${salaryTx.id}`).click()
     const sheet = page.getByTestId('attach-receipt-sheet')
     await expect(sheet).toBeVisible()
     await expect(sheet.getByText(assertInCatalog(uk, 'Прикріпити чек'))).toBeVisible()
@@ -647,7 +650,8 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
     await expect(page.getByText(assertInCatalog(uk, 'Чек прикріплено'))).toBeVisible()
 
     // Second click — now a REPLACE (existing receipt) → confirm dialog gate.
-    await row.getByTestId(`tx-row-attach-receipt-${salaryTx.id}`).click()
+    await openRowMenu(page, salaryTx.id)
+    await page.getByTestId(`tx-row-attach-receipt-${salaryTx.id}`).click()
     const sheet2 = page.getByTestId('attach-receipt-sheet')
     await expect(sheet2).toBeVisible()
     await expect(sheet2.getByText(assertInCatalog(uk, 'Замінити чек'))).toBeVisible()

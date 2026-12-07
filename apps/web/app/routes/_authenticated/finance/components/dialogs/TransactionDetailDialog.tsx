@@ -1,5 +1,7 @@
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { RowWriteUnknownBanner } from '../RowWriteUnknownBanner'
+import { settleRowWrites } from '../../row-writes'
 import { Link } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
 import { formatDate, formatMonthLabel } from '@crm/shared'
@@ -20,6 +22,7 @@ import {
   Lock,
   Wallet,
   Receipt,
+  X,
 } from 'lucide-react'
 import type { TransactionDto } from '@crm/shared'
 import { cn } from '@/lib/utils'
@@ -39,7 +42,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import {
   fmtAmount,
   fmtRate,
-  fmtUsd,
   TYPE_LABEL_MESSAGES,
   TYPE_COLORS,
   STATUS_COLORS,
@@ -47,6 +49,7 @@ import {
   type ExchangeRates,
 } from '../../constants'
 import { financeApi } from '../../api'
+import { amountFigure } from '../../list-view'
 import { settlementSplit } from '../../cascade-preview'
 import { ReceiptPanel } from './receipt-panel'
 import { AttachReceiptSheet } from './AttachReceiptSheet'
@@ -137,7 +140,7 @@ function TxHashLink({ hash }: { hash: string }) {
       rel="noopener noreferrer"
       className="inline-flex items-center gap-1.5 text-primary hover:underline underline-offset-2 font-mono text-xs break-all"
     >
-      {hash.length > 20 ? `${hash.slice(0, 10)}…${hash.slice(-8)}` : hash}
+      {hash}
       <ExternalLink className="h-3 w-3 shrink-0" />
     </a>
   )
@@ -434,6 +437,7 @@ export function TransactionDetailDialog({
   onClose,
   canQuickPayout = false,
   onQuickPayout,
+  actions,
 }: {
   tx: TransactionDto | null
   onClose: () => void
@@ -444,21 +448,154 @@ export function TransactionDetailDialog({
    */
   canQuickPayout?: boolean
   onQuickPayout?: (tx: TransactionDto) => void
+  /** Phone / tablet: the row's gated actions (§3.4 «detail buttons»); the caller applies the gates. */
+  actions?: (tx: TransactionDto) => ReactNode
 }) {
-  const { user } = useAuth()
   const { t, i18n } = useLingui()
   // task-receipts-frontend: attach/replace-receipt Sheet, opened from the
   // button below ReceiptPanel (primary entry point on mobile — the row icon
   // in TransactionRow is hidden below md).
   const [attachOpen, setAttachOpen] = useState(false)
+  const d = useTransactionDetail(tx)
+  const { row } = d
 
+  return (
+    <>
+      <Dialog open={!!tx} onOpenChange={(o) => !o && onClose()}>
+        <CrmDialogContent
+          // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+          maxWidth={d.showReceiptPanel ? 'sm:max-w-5xl' : 'sm:max-w-lg'}
+        >
+          <CrmDialogHeader>
+            <DialogTitle className="flex items-center gap-2.5 text-base">
+              {row && (
+                <span
+                  className={cn(
+                    'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium',
+                    TYPE_COLORS[row.type],
+                  )}
+                >
+                  {i18n._(TYPE_LABEL_MESSAGES[row.type])}
+                </span>
+              )}
+              {t`Деталі транзакції`}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              {t`Повна інформація про фінансову транзакцію, статус і прикріплений чек.`}
+            </DialogDescription>
+          </CrmDialogHeader>
+
+          <CrmDialogBody className="pb-4">
+            <TransactionDetailBody d={d} onAttach={() => setAttachOpen(true)} />
+          </CrmDialogBody>
+
+          {/* Footer surfaces the quick payout shortcut alongside the implicit
+            close button (Esc / backdrop). Only rendered when the parent
+            signals eligibility — RBAC + status checks live there. */}
+          {row && canQuickPayout && onQuickPayout && (
+            <CrmDialogFooter>
+              <Button variant="outline" size="sm" onClick={onClose}>
+                {t`Закрити`}
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => onQuickPayout(row)}
+                data-testid="detail-quick-payout"
+              >
+                <Wallet className="h-3.5 w-3.5 mr-1" />
+                {t`Виплатити`}
+              </Button>
+            </CrmDialogFooter>
+          )}
+          {row && actions ? <CrmDialogFooter>{actions(row)}</CrmDialogFooter> : null}
+        </CrmDialogContent>
+      </Dialog>
+      {/* task-receipts-frontend: Sheet + Dialog are independent Radix portals
+          (Sheet is ALSO a Dialog.Root under the hood — sibling, not nested,
+          avoids stacking two Radix dialog roots which can fight over
+          Escape/focus-trap). */}
+      <AttachReceiptSheet tx={attachOpen ? row : null} onClose={() => setAttachOpen(false)} />
+    </>
+  )
+}
+
+/**
+ * The detail as a pane, not a dialog: the tablet list + detail split at ≥ 900 (§3.2) and the
+ * desktop panel (§3.3). Top bar «Транзакція», the body scrolls, the row's actions sit in a
+ * sticky footer. No back or close button: the list beside it is the way out.
+ */
+export function TransactionDetailPane({
+  tx,
+  actions,
+  onClose,
+}: {
+  tx: TransactionDto
+  actions?: (tx: TransactionDto) => ReactNode
+  /** The desktop panel (§3.3) closes; the tablet split pane has no close button. */
+  onClose?: () => void
+}) {
+  const { t } = useLingui()
+  const [attachOpen, setAttachOpen] = useState(false)
+  const d = useTransactionDetail(tx)
+  const footer = d.row && actions ? actions(d.row) : null
+  return (
+    <section
+      aria-labelledby="transaction-detail-pane-title"
+      data-testid="transaction-detail-pane"
+      className="flex min-h-full flex-col"
+    >
+      <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-4">
+        <h2 id="transaction-detail-pane-title" className="text-base font-semibold">
+          {t`Транзакція`}
+        </h2>
+        {onClose ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            onClick={onClose}
+            aria-label={t`Закрити`}
+            data-testid="transaction-detail-pane-close"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </Button>
+        ) : null}
+      </header>
+      <div className="flex-1 p-4">
+        <TransactionDetailBody d={d} onAttach={() => setAttachOpen(true)} stacked />
+      </div>
+      {footer ? (
+        <footer className="sticky bottom-0 border-t border-border bg-background px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+16px)]">
+          {footer}
+        </footer>
+      ) : null}
+      <AttachReceiptSheet tx={attachOpen ? d.row : null} onClose={() => setAttachOpen(false)} />
+    </section>
+  )
+}
+
+type TransactionDetailState = ReturnType<typeof useTransactionDetail>
+
+/** The fresh single transaction and what the body derives from it; shared by dialog and pane. */
+function useTransactionDetail(tx: TransactionDto | null) {
+  const { user } = useAuth()
   // Fetch fresh single transaction (includes payoutRequest details)
-  const { data: detail, isLoading } = useQuery({
+  const {
+    data: detail,
+    isLoading,
+    dataUpdatedAt: detailUpdatedAt,
+  } = useQuery({
     queryKey: ['transaction', tx?.id],
     queryFn: () => financeApi.getTransaction(tx!.id),
     enabled: !!tx,
     staleTime: 30_000,
   })
+  // SOL3-M-6: «Оновити» re-reads the detail too; a fresh answer in another state ends the marker,
+  // also for a row the list no longer returns (deleted with the switch off).
+  useEffect(() => {
+    // Stryker disable next-line LogicalOperator: TanStack sets data and dataUpdatedAt together, so `||` takes the same branch
+    if (detail && detailUpdatedAt) settleRowWrites([detail], detailUpdatedAt)
+  }, [detail, detailUpdatedAt])
 
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
@@ -499,106 +636,96 @@ export function TransactionDetailDialog({
   // Same audience the server already uses for the audit fields on this DTO.
   const privileged = user?.role === 'ADMIN'
 
+  return {
+    row,
+    rates,
+    isLoading,
+    // Stryker disable next-line BooleanLiteral: `detail` and `!!detail` have the same truthiness and the flag is only negated (the `!detail` mutant is killed by the loading test)
+    detailReady: !!detail,
+    showReceiptPanel,
+    showAttachButton,
+    hasExistingReceipt,
+    privileged,
+  }
+}
+
+function TransactionDetailBody({
+  d,
+  onAttach,
+  // Stryker disable next-line BooleanLiteral: `stacked` only drops the md two-column grid class; layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+  stacked = false,
+}: {
+  d: TransactionDetailState
+  onAttach: () => void
+  /** The pane is too narrow for the info | receipt split; it always stacks. */
+  stacked?: boolean
+}) {
+  const { t } = useLingui()
+  const qc = useQueryClient()
+  const { row } = d
+  if (!row) return <DetailSkeleton />
+  const unknownBanner = (
+    <RowWriteUnknownBanner
+      txId={row.id}
+      onRefresh={() => {
+        void qc.invalidateQueries({ queryKey: ['transactions'] })
+        void qc.invalidateQueries({ queryKey: ['transaction', row.id] })
+      }}
+    />
+  )
+  const info = (
+    <TransactionInfoBlock
+      t={row}
+      rates={d.rates}
+      isLoading={d.isLoading}
+      detailReady={d.detailReady}
+      privileged={d.privileged}
+    />
+  )
+  if (!d.showReceiptPanel)
+    return (
+      <div className="space-y-0">
+        {unknownBanner}
+        {info}
+      </div>
+    )
+  // Split view: info (≈40%) left, large receipt preview (≈60%) right.
+  // On mobile (< md) the grid collapses to a single column with the
+  // info section on top — receipt slides below to keep the form-like
+  // reading order natural on narrow screens.
   return (
-    <>
-      <Dialog open={!!tx} onOpenChange={(o) => !o && onClose()}>
-        <CrmDialogContent maxWidth={showReceiptPanel ? 'sm:max-w-5xl' : 'sm:max-w-lg'}>
-          <CrmDialogHeader>
-            <DialogTitle className="flex items-center gap-2.5 text-base">
-              {row && (
-                <span
-                  className={cn(
-                    'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium',
-                    TYPE_COLORS[row.type],
-                  )}
-                >
-                  {i18n._(TYPE_LABEL_MESSAGES[row.type])}
-                </span>
-              )}
-              {t`Деталі транзакції`}
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              {t`Повна інформація про фінансову транзакцію, статус і прикріплений чек.`}
-            </DialogDescription>
-          </CrmDialogHeader>
-
-          <CrmDialogBody className="pb-4">
-            {!row ? (
-              <DetailSkeleton />
-            ) : showReceiptPanel ? (
-              // Split view: info (≈40%) left, large receipt preview (≈60%) right.
-              // On mobile (< md) the grid collapses to a single column with the
-              // info section on top — receipt slides below to keep the form-like
-              // reading order natural on narrow screens.
-              <div className="grid grid-cols-1 md:grid-cols-[40%_1fr] gap-6">
-                <div className="space-y-0 min-w-0">
-                  <TransactionInfoBlock
-                    t={row}
-                    rates={rates}
-                    isLoading={isLoading}
-                    detailReady={!!detail}
-                    privileged={privileged}
-                  />
-                </div>
-                <div className="min-w-0 space-y-2">
-                  <ReceiptPanel tx={row} />
-                  {/* task-receipts-frontend: primary attach/replace entry point —
-                    full-width 44px on mobile (hard responsive-design.md gate),
-                    compact secondary button from sm+ (row icon already covers
-                    the quick path there). */}
-                  {showAttachButton && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full sm:w-auto h-11 sm:h-9"
-                      onClick={() => setAttachOpen(true)}
-                      data-testid="detail-attach-receipt"
-                    >
-                      <Receipt className="h-3.5 w-3.5 mr-1.5" />
-                      {hasExistingReceipt ? t`Замінити чек` : t`Прикріпити чек`}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-0">
-                <TransactionInfoBlock
-                  t={row}
-                  rates={rates}
-                  isLoading={isLoading}
-                  detailReady={!!detail}
-                  privileged={privileged}
-                />
-              </div>
-            )}
-          </CrmDialogBody>
-
-          {/* Footer surfaces the quick payout shortcut alongside the implicit
-            close button (Esc / backdrop). Only rendered when the parent
-            signals eligibility — RBAC + status checks live there. */}
-          {row && canQuickPayout && onQuickPayout && (
-            <CrmDialogFooter>
-              <Button variant="outline" size="sm" onClick={onClose}>
-                {t`Закрити`}
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => onQuickPayout(row)}
-                data-testid="detail-quick-payout"
-              >
-                <Wallet className="h-3.5 w-3.5 mr-1" />
-                {t`Виплатити`}
-              </Button>
-            </CrmDialogFooter>
-          )}
-        </CrmDialogContent>
-      </Dialog>
-      {/* task-receipts-frontend: Sheet + Dialog are independent Radix portals
-          (Sheet is ALSO a Dialog.Root under the hood — sibling, not nested,
-          avoids stacking two Radix dialog roots which can fight over
-          Escape/focus-trap). */}
-      <AttachReceiptSheet tx={attachOpen ? row : null} onClose={() => setAttachOpen(false)} />
-    </>
+    <div
+      className={cn(
+        // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+        'grid grid-cols-1 gap-6',
+        // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator,BooleanLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+        !stacked && 'md:grid-cols-[40%_1fr]',
+      )}
+    >
+      <div className="space-y-0 min-w-0">
+        {unknownBanner}
+        {info}
+      </div>
+      <div className="min-w-0 space-y-2">
+        <ReceiptPanel tx={row} />
+        {/* task-receipts-frontend: primary attach/replace entry point —
+          full-width 44px on mobile (hard responsive-design.md gate),
+          compact secondary button from sm+ (row icon already covers
+          the quick path there). */}
+        {d.showAttachButton && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full sm:w-auto h-11 sm:h-9"
+            onClick={onAttach}
+            data-testid="detail-attach-receipt"
+          >
+            <Receipt className="h-3.5 w-3.5 mr-1.5" />
+            {d.hasExistingReceipt ? t`Замінити чек` : t`Прикріпити чек`}
+          </Button>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -631,6 +758,10 @@ function TransactionInfoBlock({
   // it alone leaves `number | null` inside the branch. Cross-currency (`null`)
   // and fully closed (`0`) mean the same thing here: no actionable remainder.
   const remainingToPay = settlement?.remaining ?? 0
+  // SOL-M-2: the same signed, viewer-aware figure as the row (an expense keeps its «−»).
+  const { user } = useAuth()
+  // Stryker disable next-line StringLiteral: amountSign only compares the role with 'ADMIN', so any other fallback string signs the same
+  const figure = amountFigure(tx, user?.role ?? '', user?.id, rates)
 
   return (
     <>
@@ -642,8 +773,11 @@ function TransactionInfoBlock({
               source value (AC3). USD is the only currency whose source == the
               big figure, so it's the sole exclusion — USDT still shows
               «7 777,00 USDT» to make the currency explicit. */}
-          <p className="text-2xl font-bold tabular-nums">{fmtUsd(tx.amount, tx.currency, rates)}</p>
-          {tx.currency !== 'USD' && (
+          {/* §3.5: the hero carries the row's sign in the default ink on every row. */}
+          <p className="text-2xl font-bold tabular-nums" data-testid="detail-amount">
+            {figure.text}
+          </p>
+          {figure.approx && (
             <p className="text-xs text-muted-foreground mt-0.5">
               {fmtAmount(tx.amount, tx.currency)}
             </p>
@@ -758,7 +892,7 @@ function TransactionInfoBlock({
       {/* Direction summary footer */}
       <div className="pt-3 mt-1 border-t border-border flex items-center gap-2 text-xs text-muted-foreground">
         <ArrowRight className="h-3 w-3 shrink-0" />
-        <span>{t`ID: ${tx.id.slice(0, 8)}…`}</span>
+        <span className="break-all">{t`ID: ${tx.id}`}</span>
       </div>
     </>
   )
