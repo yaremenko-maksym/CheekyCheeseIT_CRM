@@ -1,0 +1,558 @@
+import { useSyncExternalStore, type ReactNode } from 'react'
+import { onlineManager } from '@tanstack/react-query'
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  WifiOff,
+  X,
+} from 'lucide-react'
+import { msg } from '@lingui/core/macro'
+import type { MessageDescriptor } from '@lingui/core'
+import { Trans, useLingui } from '@lingui/react/macro'
+import type { UserProfileDto } from '@crm/shared'
+import { Button } from '@/components/ui/button'
+import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { ROLES, type Role } from '@/components/users/constants'
+import { cn } from '@/lib/utils'
+import {
+  hasActiveFilters,
+  sortParts,
+  type UsersSearch,
+  type UsersSearchPatch,
+  type UsersSort,
+  type UsersStatus,
+} from '../users-search'
+import { OptionPicker } from './OptionPicker'
+import { FOCUS_RING, UsersTouchRow } from './UsersTouchRow'
+
+export interface UsersTouchListProps {
+  device: 'mobile' | 'tablet'
+  meId: string
+  search: UsersSearch
+  onSearchChange: (patch: UsersSearchPatch, opts?: { replace?: boolean }) => void
+  /** Every user of the chosen status; `undefined` until the first load. */
+  users: readonly UserProfileDto[] | undefined
+  /** `users` after the search, the role filter and the sort. */
+  filtered: readonly UserProfileDto[]
+  pending: boolean
+  showSkeleton: boolean
+  failed: boolean
+  onRetry: () => void
+  onCreate: () => void
+  onEdit: (user: UserProfileDto) => void
+  onArchive: (user: UserProfileDto) => void
+}
+
+// Module-level `msg` plural, not the `plural()` macro (breaks under Stryker, see TxDateField).
+export const USERS_COUNT = msg`{n, plural, one {# користувач} few {# користувачі} many {# користувачів} other {# користувача}}`
+
+const ACTIVE_COUNT = msg`{n, plural, one {# активний} few {# активні} many {# активних} other {# активного}}`
+export const STATUSES: ReadonlyArray<{ value: UsersStatus; label: MessageDescriptor }> = [
+  { value: 'active', label: msg`Активні` },
+  { value: 'archived', label: msg`Архів` },
+  { value: 'all', label: msg`Усі` },
+]
+
+const A_TO_Z = msg`А → Я`
+const Z_TO_A = msg`Я → А`
+export const SORTS: ReadonlyArray<{
+  value: UsersSort
+  label: MessageDescriptor
+  key: MessageDescriptor
+  dir: MessageDescriptor
+}> = [
+  { value: 'name', label: msg`За ім’ям`, key: msg`Ім’я`, dir: A_TO_Z },
+  { value: '-name', label: msg`За ім’ям`, key: msg`Ім’я`, dir: Z_TO_A },
+  { value: 'role', label: msg`За роллю`, key: msg`Роль`, dir: A_TO_Z },
+  { value: '-role', label: msg`За роллю`, key: msg`Роль`, dir: Z_TO_A },
+  { value: '-added', label: msg`Додано`, key: msg`Додано`, dir: msg`Спочатку нові` },
+  { value: 'added', label: msg`Додано`, key: msg`Додано`, dir: msg`Спочатку старі` },
+]
+
+// Stryker disable next-line StringLiteral: equivalent, any value outside the role set works as the «all roles» sentinel
+export const ALL_ROLES = 'ALL'
+const SKELETON_ROWS = 8
+/** The length the `q` address parameter accepts (`users-search.ts`); a longer value is dropped. */
+export const SEARCH_MAX_LENGTH = 200
+/** The grouped-rows card of the list, the same frame for rows and skeleton (finance `LIST_CARD`). */
+const LIST_CARD =
+  // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+  'mx-4 mt-2 overflow-hidden rounded-2xl border border-border bg-card max-[359px]:mx-0 max-[359px]:rounded-none max-[359px]:border-x-0'
+
+const CHIP_LAYOUT =
+  // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+  'flex shrink-0 items-center gap-1 rounded-full px-4 text-sm font-medium'
+const SORT_LAYOUT =
+  // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+  'flex shrink-0 items-center gap-1 rounded-full px-3 text-sm font-medium'
+
+const subscribeOnline = (onChange: () => void) => onlineManager.subscribe(onChange)
+const isOnline = () => onlineManager.isOnline()
+export const useOnline = (): boolean => useSyncExternalStore(subscribeOnline, isOnline)
+
+function StateBlock({
+  title,
+  body,
+  action,
+  alert,
+}: {
+  title?: string
+  body?: string
+  action?: ReactNode
+  alert?: boolean
+}) {
+  return (
+    <div
+      role={alert ? 'alert' : undefined}
+      className="flex flex-col items-start gap-2 px-4 pt-4 text-left"
+    >
+      {title ? <h2 className="text-lg font-semibold">{title}</h2> : null}
+      {body ? <p className="max-w-sm text-sm text-muted-foreground">{body}</p> : null}
+      {action ? <div className="pt-2">{action}</div> : null}
+    </div>
+  )
+}
+
+/**
+ * The status filter: a radiogroup of three, one of them in the tab order; the arrow keys step,
+ * wrap and move the focus. The look is the caller's (pills on touch, a segmented bar on desktop).
+ */
+export function UsersStatusRadios({
+  status,
+  onChange,
+  groupClassName,
+  radioClassName,
+}: {
+  status: UsersStatus
+  onChange: (next: UsersStatus) => void
+  groupClassName: string
+  radioClassName: string
+}) {
+  const { t, i18n } = useLingui()
+  return (
+    <div
+      role="radiogroup"
+      aria-label={t`Статус`}
+      className={groupClassName}
+      onKeyDown={(e) => {
+        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+        if (step === 0) return
+        e.preventDefault()
+        const at = STATUSES.findIndex((s) => s.value === status)
+        const next = (at + step + STATUSES.length) % STATUSES.length
+        onChange(STATUSES[next]!.value)
+        ;(e.currentTarget.children[next] as HTMLElement).focus()
+      }}
+    >
+      {STATUSES.map((s) => (
+        <button
+          key={s.value}
+          type="button"
+          role="radio"
+          aria-checked={s.value === status}
+          tabIndex={s.value === status ? 0 : -1}
+          onClick={() => onChange(s.value)}
+          className={radioClassName}
+        >
+          {i18n._(s.label)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export type UsersStateKind = 'offline' | 'error' | 'no-results' | 'empty-archive' | 'empty'
+
+/** Which state block stands in for the rows; `null` while loading and when there are rows. */
+export function usersStateKind(args: {
+  users: readonly UserProfileDto[] | undefined
+  filtered: readonly UserProfileDto[]
+  search: UsersSearch
+  online: boolean
+  failed: boolean
+}): UsersStateKind | null {
+  if (!args.users) return !args.online ? 'offline' : args.failed ? 'error' : null
+  if (args.filtered.length > 0) return null
+  if (hasActiveFilters(args.search)) return 'no-results'
+  return args.search.status === 'archived' ? 'empty-archive' : 'empty'
+}
+
+/** The count line of the list: the filtered share, the archive size or the plain total. */
+export function useUsersCount(
+  users: readonly UserProfileDto[] | undefined,
+  filtered: readonly UserProfileDto[],
+  search: UsersSearch,
+): string {
+  const { t, i18n } = useLingui()
+  if (!users) return ''
+  if (hasActiveFilters(search)) return t`${filtered.length} з ${users.length}`
+  if (search.status === 'archived') return t`${filtered.length} в архіві`
+  if (filtered.length === 0) return ''
+  return i18n._(USERS_COUNT.id, { n: filtered.length })
+}
+
+/**
+ * The state block of the list (spec §3), one copy for every device class. `buttonClassName` is the
+ * action's size: 44 px on touch, 32 px in the desktop table card.
+ */
+export function UsersStateBlock({
+  kind,
+  search,
+  buttonClassName,
+  onRetry,
+  onSearchChange,
+}: {
+  kind: UsersStateKind
+  search: UsersSearch
+  buttonClassName: string
+  onRetry: () => void
+  onSearchChange: (patch: UsersSearchPatch) => void
+}) {
+  const { t, i18n } = useLingui()
+  const query = (search.q ?? '').trim()
+  const roleLabel = search.role ? i18n._(ROLE_LABEL_MESSAGES[search.role]) : null
+  const retry = (
+    <Button variant="secondary" className={buttonClassName} onClick={onRetry}>
+      <RefreshCw aria-hidden className="h-4 w-4" />
+      <Trans>Спробувати ще раз</Trans>
+    </Button>
+  )
+  if (kind === 'offline')
+    return (
+      <StateBlock
+        title={t`Немає з’єднання`}
+        body={t`Список ще не завантажувався. Щойно з’єднання повернеться, він завантажиться сам.`}
+        action={retry}
+      />
+    )
+  if (kind === 'error')
+    return (
+      <StateBlock
+        alert
+        title={t`Не вдалося завантажити користувачів`}
+        body={t`Сервер не відповів. Спробуйте ще раз.`}
+        action={retry}
+      />
+    )
+  if (kind === 'no-results')
+    return (
+      <StateBlock
+        title={t`Нічого не знайдено`}
+        body={
+          query && roleLabel
+            ? t`Немає користувачів, що відповідають пошуку «${query}» і ролі «${roleLabel}».`
+            : query
+              ? t`Немає користувачів, що відповідають пошуку «${query}».`
+              : // Stryker disable next-line StringLiteral: unreachable fallback, active filters without a query mean a role is chosen
+                t`Немає користувачів із роллю «${roleLabel ?? ''}».`
+        }
+        action={
+          <Button
+            variant="secondary"
+            className={buttonClassName}
+            onClick={() => onSearchChange({ q: undefined, role: undefined })}
+          >
+            <RotateCcw aria-hidden className="h-4 w-4" />
+            <Trans>Скинути фільтри</Trans>
+          </Button>
+        }
+      />
+    )
+  if (kind === 'empty-archive')
+    return (
+      <StateBlock
+        title={t`В архіві нікого немає`}
+        body={t`Тут з’являться архівовані користувачі. Будь-кого з них можна відновити.`}
+        action={
+          <Button
+            variant="secondary"
+            className={buttonClassName}
+            onClick={() => onSearchChange({ status: 'active' })}
+          >
+            <Trans>Показати активних</Trans>
+          </Button>
+        }
+      />
+    )
+  return <StateBlock title={t`Користувачів поки немає`} />
+}
+
+/**
+ * The Users list on a phone and a tablet (spec `docs/design/screens/users/users.md` §2.1 to §2.3,
+ * states §3). Data, URL state and the dialogs stay in the route; this draws them.
+ */
+export function UsersTouchList({
+  device,
+  meId,
+  search,
+  onSearchChange,
+  users,
+  filtered,
+  pending,
+  showSkeleton,
+  failed,
+  onRetry,
+  onCreate,
+  onEdit,
+  onArchive,
+}: UsersTouchListProps) {
+  const { t, i18n } = useLingui()
+  const online = useOnline()
+  const mobile = device === 'mobile'
+  const status: UsersStatus = search.status ?? 'active'
+  const query = (search.q ?? '').trim()
+  const roleLabel = search.role ? i18n._(ROLE_LABEL_MESSAGES[search.role]) : null
+  // Stryker disable next-line StringLiteral: equivalent, an unmatched value falls back to SORTS[0], which is the name sort
+  const sort = SORTS.find((s) => s.value === (search.sort ?? 'name')) ?? SORTS[0]!
+  const sortDir = sortParts(search.sort).dir
+  const SortIcon = sortDir === 'asc' ? ArrowUp : ArrowDown
+
+  const countLine = useUsersCount(users, filtered, search)
+
+  // The large-title subtitle (spec §2.2): the active total, the filtered share of it, or the count line.
+  const subtitle = (): string => {
+    if (!users) return ''
+    if (status === 'archived' && users.length === 0) return t`Архів порожній`
+    if (status !== 'active') return countLine
+    const active = i18n._(ACTIVE_COUNT.id, { n: users.length })
+    if (hasActiveFilters(search)) return t`${filtered.length} з ${active}`
+    return filtered.length === 0 ? '' : active
+  }
+
+  const statusPills = (
+    <UsersStatusRadios
+      key="status"
+      status={status}
+      onChange={(next) => onSearchChange({ status: next })}
+      groupClassName="flex shrink-0 items-center gap-2"
+      radioClassName="h-11 shrink-0 rounded-full border border-border bg-card px-4 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-accent aria-checked:border-transparent aria-checked:bg-foreground aria-checked:text-background max-[359px]:px-3"
+    />
+  )
+  const roleChip = (
+    <div
+      key="role"
+      data-testid="users-role-chip"
+      data-active={roleLabel ? 'true' : undefined}
+      className="group flex shrink-0 items-center max-[359px]:order-first"
+    >
+      <OptionPicker<Role | typeof ALL_ROLES>
+        device={device}
+        title={t`Роль`}
+        listLabel={t`Фільтр за роллю`}
+        value={search.role ?? ALL_ROLES}
+        options={[
+          { value: ALL_ROLES, label: t`Усі ролі` },
+          ...ROLES.map((role) => ({ value: role, label: i18n._(ROLE_LABEL_MESSAGES[role]) })),
+        ]}
+        onPick={(next) => onSearchChange({ role: next === ALL_ROLES ? undefined : next })}
+        triggerProps={{
+          className: cn(
+            CHIP_LAYOUT,
+            'h-11 border border-dashed border-border active:bg-accent',
+            'group-data-[active=true]:border-solid group-data-[active=true]:border-primary/60 group-data-[active=true]:bg-primary/10',
+            FOCUS_RING,
+          ),
+        }}
+      >
+        {roleLabel ?? (
+          <>
+            <Trans>Роль</Trans>
+            <ChevronDown aria-hidden className="h-4 w-4 text-muted-foreground" />
+          </>
+        )}
+      </OptionPicker>
+      {roleLabel ? (
+        <button
+          type="button"
+          aria-label={t`Скинути роль`}
+          onClick={() => onSearchChange({ role: undefined })}
+          className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-accent"
+        >
+          <X aria-hidden className="h-4 w-4" />
+        </button>
+      ) : null}
+    </div>
+  )
+
+  const stateKind = usersStateKind({ users, filtered, search, online, failed })
+  const body = (): ReactNode => {
+    if (stateKind)
+      return (
+        <UsersStateBlock
+          kind={stateKind}
+          search={search}
+          buttonClassName="h-11"
+          onRetry={onRetry}
+          onSearchChange={onSearchChange}
+        />
+      )
+    if (!users) {
+      if (!showSkeleton) return null
+      return (
+        <>
+          <p role="status" aria-label={t`Завантаження користувачів`} className="sr-only" />
+          <div data-testid="users-skeleton" aria-hidden className={LIST_CARD}>
+            {Array.from({ length: SKELETON_ROWS }, (_, i) => (
+              <div
+                key={i}
+                data-testid="users-skeleton-row"
+                className="relative flex min-h-[74px] items-center gap-3 px-4 group-data-[device=mobile]/users:min-h-[84px] [&+div]:before:absolute [&+div]:before:left-[68px] [&+div]:before:right-0 [&+div]:before:top-0 [&+div]:before:h-px [&+div]:before:bg-border/60"
+              >
+                <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <Skeleton className="h-4 w-2/5" />
+                  <Skeleton className="h-3 w-3/5" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )
+    }
+    return (
+      <ul
+        data-testid="users-list"
+        aria-busy={pending || undefined}
+        className={cn(LIST_CARD, 'transition-opacity aria-busy:opacity-60')}
+      >
+        {filtered.map((user) => (
+          <UsersTouchRow
+            key={user.id}
+            device={device}
+            user={user}
+            meId={meId}
+            query={query}
+            showAdded={sort.value === 'added' || sort.value === '-added'}
+            onEdit={onEdit}
+            onArchive={onArchive}
+          />
+        ))}
+      </ul>
+    )
+  }
+
+  return (
+    <div
+      data-testid="users-touch-list"
+      data-device={device}
+      className="group/users flex min-h-full flex-col pb-4 data-[device=mobile]:pb-[88px]"
+    >
+      {mobile ? (
+        <div className="px-4 pt-1">
+          <h1 className="text-[28px] font-bold leading-9">
+            <Trans>Користувачі</Trans>
+          </h1>
+          <p
+            data-testid="users-subtitle"
+            className="h-5 text-sm text-muted-foreground tabular-nums"
+          >
+            {subtitle()}
+          </p>
+        </div>
+      ) : (
+        <h1 className="sr-only">
+          <Trans>Користувачі</Trans>
+        </h1>
+      )}
+      <div className="sticky top-0 z-20 flex flex-col gap-2 bg-background pt-3">
+        <div className="flex items-center gap-3 px-4">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <input
+              type="search"
+              data-testid="users-touch-search"
+              enterKeyHint="search"
+              maxLength={SEARCH_MAX_LENGTH}
+              value={search.q ?? ''}
+              onChange={(e) =>
+                onSearchChange({ q: e.target.value || undefined }, { replace: true })
+              }
+              placeholder={t`Ім’я, email, Telegram`}
+              aria-label={t`Пошук користувачів`}
+              className="h-11 w-full rounded-full border border-border bg-card pl-9 pr-11 text-base placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            {search.q ? (
+              <button
+                type="button"
+                aria-label={t`Очистити пошук`}
+                onClick={() => onSearchChange({ q: undefined }, { replace: true })}
+                className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X aria-hidden className="h-4 w-4" />
+              </button>
+            ) : null}
+          </div>
+          {mobile ? null : (
+            <Button onClick={onCreate} className="h-11 shrink-0">
+              <Plus aria-hidden className="h-4 w-4" />
+              <Trans>Додати користувача</Trans>
+            </Button>
+          )}
+        </div>
+        <div
+          data-testid="users-filter-row"
+          className="flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none]"
+        >
+          {roleLabel ? [roleChip, statusPills] : [statusPills, roleChip]}
+        </div>
+        <div className="flex h-11 items-center justify-between gap-3 pl-4 pr-2">
+          <p
+            data-testid="users-count"
+            role="status"
+            className="min-w-0 truncate text-sm text-muted-foreground tabular-nums"
+          >
+            {countLine}
+          </p>
+          {users ? (
+            <OptionPicker<UsersSort>
+              device={device}
+              title={t`Сортування`}
+              listLabel={t`Сортування`}
+              value={sort.value}
+              options={SORTS.map((s) => ({
+                value: s.value,
+                label: i18n._(s.label),
+                hint: i18n._(s.dir),
+              }))}
+              onPick={(next) => onSearchChange({ sort: next })}
+              triggerProps={{
+                'aria-label': t`Сортування: ${i18n._(sort.key)}, ${i18n._(sort.dir)}`,
+                'data-dir': sortDir,
+                className: cn(SORT_LAYOUT, 'h-11 active:bg-accent', FOCUS_RING),
+              }}
+            >
+              <SortIcon aria-hidden className="h-4 w-4 text-muted-foreground" />
+              {i18n._(sort.key)}
+            </OptionPicker>
+          ) : null}
+        </div>
+        {online || !users ? null : (
+          <p className="flex items-center gap-2 bg-muted px-4 py-2 text-sm text-muted-foreground">
+            <WifiOff aria-hidden className="h-4 w-4 shrink-0" />
+            <Trans>Немає з’єднання. Показано збережені дані.</Trans>
+          </p>
+        )}
+      </div>
+      {body()}
+      {mobile ? (
+        <button
+          type="button"
+          aria-label={t`Додати користувача`}
+          onClick={onCreate}
+          className="fixed bottom-[calc(var(--modal-bottom)+16px)] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-95"
+        >
+          <Plus aria-hidden className="h-6 w-6" />
+        </button>
+      ) : null}
+    </div>
+  )
+}

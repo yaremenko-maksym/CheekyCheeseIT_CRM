@@ -1,0 +1,453 @@
+/**
+ * Users route wiring (Task 2.1 slice 2): the phone and the tablet get the touch list, the desktop
+ * keeps the legacy screen; the add control opens the create dialog and retry refetches.
+ */
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useEffect, type ReactNode } from 'react'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+// A stateful address: `navigate` applies the search updater and every `useSearch` reader re-renders,
+// so a control that fails to round-trip through the URL state is visible here.
+const { address, navigateMock, apiGet, dialog } = vi.hoisted(() => {
+  const listeners = new Set<() => void>()
+  const address = {
+    search: {} as Record<string, unknown>,
+    subscribe: (fn: () => void) => {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    },
+    get: () => address.search,
+    set: (next: Record<string, unknown>) => {
+      address.search = next
+      for (const fn of listeners) fn()
+    },
+  }
+  type Update =
+    Record<string, unknown> | ((prev: Record<string, unknown>) => Record<string, unknown>)
+  const navigateMock = vi.fn(({ search }: { search: Update }) => {
+    address.set(typeof search === 'function' ? search(address.search) : search)
+  })
+  return { address, navigateMock, apiGet: vi.fn(), dialog: { createMounts: 0 } }
+})
+
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({
+    user: { id: 'viewer-1', role: 'ADMIN', displayName: 'Viewer' },
+    isLoading: false,
+  }),
+}))
+
+vi.mock('@tanstack/react-router', async (orig) => {
+  const real = await orig<typeof import('@tanstack/react-router')>()
+  const { useSyncExternalStore } = await import('react')
+  return {
+    ...real,
+    useNavigate: () => navigateMock,
+    Link: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
+    createFileRoute: () => (options: unknown) => ({
+      options,
+      useSearch: () => useSyncExternalStore(address.subscribe, address.get),
+      useNavigate: () => navigateMock,
+    }),
+  }
+})
+
+vi.mock('@/lib/axios', () => ({ api: { get: apiGet } }))
+
+vi.mock('@/hooks/use-user-profile', () => ({
+  useUnarchiveUser: () => ({ mutate: vi.fn(), isPending: false }),
+}))
+
+vi.mock('@/components/users/ArchiveUserConfirmDialog', () => ({
+  ArchiveUserConfirmDialog: ({ user }: { user: { displayName: string } | null }) =>
+    user ? (
+      <div role="alertdialog" aria-label="archive-stub">
+        {user.displayName}
+      </div>
+    ) : null,
+}))
+
+vi.mock('@/components/users/UserDialog', () => ({
+  UserDialog: ({
+    mode,
+    open,
+    user,
+    onClose,
+  }: {
+    mode: string
+    open?: boolean
+    user?: { displayName: string } | null
+    onClose: () => void
+  }) => {
+    useEffect(() => {
+      if (mode === 'create') dialog.createMounts += 1
+    }, [mode])
+    if (mode === 'edit')
+      return user ? (
+        <div role="dialog" aria-label="edit-stub">
+          {user.displayName}
+          <button type="button" onClick={onClose}>
+            close-edit-stub
+          </button>
+        </div>
+      ) : null
+    return mode === 'create' && open ? (
+      <div role="dialog" aria-label="create-stub">
+        <button type="button" onClick={onClose}>
+          close-stub
+        </button>
+      </div>
+    ) : null
+  },
+}))
+
+import { Route } from '../index'
+
+const LEGACY_SEARCH = 'Пошук за ім’ям, email, Telegram, технологіями…'
+const USER = {
+  id: 'u-1',
+  email: 'olena@example.com',
+  displayName: 'Олена Коваль',
+  avatarUrl: null,
+  avatarDocumentId: null,
+  role: 'SENIOR',
+  telegram: null,
+  techStack: null,
+  technicalRoles: [],
+  archivedAt: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+}
+
+const ARCHIVED = {
+  ...USER,
+  id: 'a-1',
+  displayName: 'Ігор Архів',
+  archivedAt: '2026-03-05T10:00:00.000Z',
+}
+const HR = {
+  ...USER,
+  id: 'h-1',
+  displayName: 'Ганна Кадри',
+  email: 'hanna@example.com',
+  role: 'HR',
+}
+
+const realMatchMedia = window.matchMedia
+
+/** `(min-width: Nrem)` answers from the given viewport width, as `useDeviceClass` reads it. */
+function setWidth(px: number) {
+  window.matchMedia = ((query: string) => {
+    const rem = Number(/min-width:\s*(\d+)rem/.exec(query)?.[1] ?? 0)
+    return {
+      matches: px >= rem * 16,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }
+  }) as unknown as typeof window.matchMedia
+}
+
+function renderRoute(px: number) {
+  setWidth(px)
+  const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
+    .component
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <Page />
+    </QueryClientProvider>,
+    { wrapper: I18nTestProvider },
+  )
+}
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  apiGet.mockReset()
+  apiGet.mockResolvedValue({ data: [USER] })
+  navigateMock.mockClear()
+  address.search = {}
+  dialog.createMounts = 0
+  onlineManager.setOnline(true)
+})
+
+afterEach(() => {
+  window.matchMedia = realMatchMedia
+  onlineManager.setOnline(true)
+})
+
+describe('/users on a phone', () => {
+  it('draws the touch list with the phone row, not the legacy table', async () => {
+    renderRoute(375)
+    expect(await screen.findByTestId('user-row-u-1')).toBeInTheDocument()
+    expect(screen.getByTestId('users-list')).not.toHaveAttribute('aria-busy')
+    expect(screen.getByTestId('users-touch-search')).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText(LEGACY_SEARCH)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('user-actions-slot')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Додати користувача' }).textContent).toBe('')
+  })
+
+  it('opens a fresh create dialog from the add button, every time', async () => {
+    renderRoute(375)
+    await screen.findByTestId('user-row-u-1')
+    expect(screen.queryByRole('dialog', { name: 'create-stub' })).not.toBeInTheDocument()
+    expect(dialog.createMounts).toBe(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Додати користувача' }))
+    expect(screen.getByRole('dialog', { name: 'create-stub' })).toBeInTheDocument()
+    expect(dialog.createMounts).toBe(2)
+    await userEvent.click(screen.getByRole('button', { name: 'close-stub' }))
+    expect(screen.queryByRole('dialog', { name: 'create-stub' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Додати користувача' }))
+    expect(dialog.createMounts).toBe(3)
+  })
+
+  it('refetches the list from the retry button after a failed load', async () => {
+    apiGet.mockRejectedValueOnce(new Error('boom'))
+    renderRoute(375)
+    await userEvent.click(await screen.findByRole('button', { name: 'Спробувати ще раз' }))
+    expect(await screen.findByTestId('user-row-u-1')).toBeInTheDocument()
+    expect(apiGet).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('/users on a tablet', () => {
+  it('draws the touch list with the tablet row and the labelled add button', async () => {
+    renderRoute(768)
+    expect(await screen.findByTestId('user-row-u-1')).toBeInTheDocument()
+    expect(screen.getByTestId('user-actions-slot')).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText(LEGACY_SEARCH)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Додати користувача' }))
+    expect(screen.getByRole('dialog', { name: 'create-stub' })).toBeInTheDocument()
+  })
+})
+
+describe.each([1024, 1440])('/users on a desktop at %i px', (width) => {
+  it('draws the table, not the touch list or the legacy screen', async () => {
+    renderRoute(width)
+    expect(await screen.findByTestId('user-row-u-1')).toBeInTheDocument()
+    expect(screen.getByTestId('users-desk-table')).toBeInTheDocument()
+    expect(screen.queryByTestId('users-touch-list')).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText(LEGACY_SEARCH)).not.toBeInTheDocument()
+    expect(screen.getByTestId('users-count').textContent).toBe('1 користувач')
+  })
+})
+
+describe('/users on a desktop', () => {
+  it('opens a fresh create dialog from the labelled add button', async () => {
+    renderRoute(1280)
+    await screen.findByTestId('user-row-u-1')
+    const add = screen.getByRole('button', { name: 'Додати користувача' })
+    expect(add.textContent).toBe('Додати користувача')
+    expect(dialog.createMounts).toBe(1)
+    await userEvent.click(add)
+    expect(screen.getByRole('dialog', { name: 'create-stub' })).toBeInTheDocument()
+    expect(dialog.createMounts).toBe(2)
+    await userEvent.click(screen.getByRole('button', { name: 'close-stub' }))
+    expect(screen.queryByRole('dialog', { name: 'create-stub' })).not.toBeInTheDocument()
+    await waitFor(() => expect(add).toHaveFocus())
+  })
+
+  it('opens the edit dialog for the row and marks that row selected until it closes', async () => {
+    apiGet.mockResolvedValue({ data: [USER, HR] })
+    renderRoute(1280)
+    await screen.findByTestId('user-row-h-1')
+    expect(screen.getByTestId('user-row-h-1')).toHaveAttribute('aria-selected', 'false')
+    await userEvent.click(screen.getByRole('button', { name: 'Редагувати Ганна Кадри' }))
+    expect(screen.getByRole('dialog', { name: 'edit-stub' })).toHaveTextContent(/^Ганна Кадри/)
+    expect(screen.getByTestId('user-row-h-1')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('user-row-u-1')).toHaveAttribute('aria-selected', 'false')
+    await userEvent.click(screen.getByRole('button', { name: 'close-edit-stub' }))
+    expect(screen.queryByRole('dialog', { name: 'edit-stub' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('user-row-h-1')).toHaveAttribute('aria-selected', 'false')
+  })
+
+  it('opens the archive confirm for the row from its menu and marks the row selected', async () => {
+    renderRoute(1280)
+    await screen.findByTestId('user-row-u-1')
+    await userEvent.click(screen.getByRole('button', { name: 'Дії: Олена Коваль' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Архівувати' }))
+    expect(screen.getByRole('alertdialog', { name: 'archive-stub' })).toHaveTextContent(
+      /^Олена Коваль$/,
+    )
+    expect(screen.getByTestId('user-row-u-1')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('dialog', { name: 'edit-stub' })).not.toBeInTheDocument()
+  })
+
+  it('refetches the list from the retry button after a failed load', async () => {
+    apiGet.mockRejectedValueOnce(new Error('boom'))
+    renderRoute(1280)
+    await userEvent.click(await screen.findByRole('button', { name: 'Спробувати ще раз' }))
+    expect(await screen.findByTestId('user-row-u-1')).toBeInTheDocument()
+    expect(apiGet).toHaveBeenCalledTimes(2)
+  })
+
+  // The kept previous data of another status is never drawn as the chosen status.
+  it('shows no rows or count of the old status while an uncached status loads', async () => {
+    let answer: (value: { data: unknown[] }) => void = () => {}
+    apiGet.mockImplementation((url: string) =>
+      url.includes('archived=true')
+        ? new Promise((resolve) => {
+            answer = resolve
+          })
+        : Promise.resolve({ data: [USER] }),
+    )
+    renderRoute(1280)
+    await screen.findByTestId('user-row-u-1')
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Архів' }))
+    expect(screen.getByRole('radio', { name: 'Архів' })).toHaveAttribute('aria-checked', 'true')
+    expect(apiGet).toHaveBeenLastCalledWith('/users?archived=true')
+    expect(screen.queryByTestId('user-row-u-1')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('users-list')).not.toBeInTheDocument()
+    expect(screen.getByTestId('users-count')).toBeEmptyDOMElement()
+    expect(await screen.findByTestId('users-skeleton')).toBeInTheDocument()
+    expect(screen.getByTestId('users-desk-table')).toHaveAttribute('aria-busy', 'true')
+
+    await act(async () => {
+      answer({ data: [ARCHIVED] })
+    })
+    expect(await screen.findByTestId('user-row-a-1')).toHaveAttribute('data-archived', 'true')
+    expect(screen.getByTestId('users-count').textContent).toBe('1 в архіві')
+    await waitFor(() =>
+      expect(screen.getByTestId('users-desk-table')).not.toHaveAttribute('aria-busy'),
+    )
+  })
+
+  it('says there is no connection instead of showing saved rows of the old status', async () => {
+    renderRoute(1280)
+    await screen.findByTestId('user-row-u-1')
+    act(() => onlineManager.setOnline(false))
+    await userEvent.click(screen.getByRole('radio', { name: 'Архів' }))
+    expect(screen.getByRole('heading', { name: 'Немає з’єднання' })).toBeInTheDocument()
+    expect(screen.queryByTestId('user-row-u-1')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('users-offline-line')).not.toBeInTheDocument()
+  })
+
+  it('search and a column header round-trip through the address', async () => {
+    apiGet.mockResolvedValue({ data: [USER, HR] })
+    renderRoute(1280)
+    await screen.findByTestId('user-row-h-1')
+    const ids = () => screen.getAllByTestId(/^user-row-/).map((row) => row.dataset.testid)
+    expect(ids()).toEqual(['user-row-h-1', 'user-row-u-1'])
+    const header = screen.getByRole('columnheader', { name: 'Користувач' })
+    await userEvent.click(within(header).getByRole('button'))
+    expect(address.search).toStrictEqual({ sort: '-name' })
+    expect(navigateMock).toHaveBeenLastCalledWith(expect.objectContaining({ replace: false }))
+    expect(header).toHaveAttribute('aria-sort', 'descending')
+    expect(ids()).toEqual(['user-row-u-1', 'user-row-h-1'])
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Ганна' } })
+    expect(address.search).toStrictEqual({ sort: '-name', q: 'Ганна' })
+    expect(navigateMock).toHaveBeenLastCalledWith(expect.objectContaining({ replace: true }))
+    expect(screen.getByRole('searchbox')).toHaveValue('Ганна')
+    expect(ids()).toEqual(['user-row-h-1'])
+    expect(screen.getByTestId('users-count').textContent).toBe('1 з 2')
+  })
+})
+
+// SOL-U2-H-1: the kept previous data of another status is never drawn as the chosen status.
+describe('/users on a phone: switching to a status that is not cached', () => {
+  it('shows no rows, count or actions of the old status while the new one loads', async () => {
+    let answer: (value: { data: unknown[] }) => void = () => {}
+    apiGet.mockImplementation((url: string) =>
+      url.includes('archived=true')
+        ? new Promise((resolve) => {
+            answer = resolve
+          })
+        : Promise.resolve({ data: [USER] }),
+    )
+    renderRoute(375)
+    await screen.findByTestId('user-row-u-1')
+    expect(screen.getByTestId('users-count').textContent).toBe('1 користувач')
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Архів' }))
+    expect(screen.getByRole('radio', { name: 'Архів' })).toHaveAttribute('aria-checked', 'true')
+    expect(apiGet).toHaveBeenLastCalledWith('/users?archived=true')
+    expect(screen.queryByTestId('user-row-u-1')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('users-list')).not.toBeInTheDocument()
+    expect(screen.getByTestId('users-count')).toBeEmptyDOMElement()
+    expect(screen.getByTestId('users-subtitle')).toBeEmptyDOMElement()
+    expect(await screen.findByTestId('users-skeleton')).toBeInTheDocument()
+
+    await act(async () => {
+      answer({ data: [ARCHIVED] })
+    })
+    expect(await screen.findByTestId('user-row-a-1')).toHaveAttribute('data-archived', 'true')
+    expect(screen.getByTestId('users-count').textContent).toBe('1 в архіві')
+  })
+
+  it('says there is no connection instead of showing saved rows of the old status', async () => {
+    renderRoute(375)
+    await screen.findByTestId('user-row-u-1')
+    act(() => onlineManager.setOnline(false))
+    await userEvent.click(screen.getByRole('radio', { name: 'Архів' }))
+    expect(screen.getByRole('heading', { name: 'Немає з’єднання' })).toBeInTheDocument()
+    expect(screen.queryByTestId('user-row-u-1')).not.toBeInTheDocument()
+    expect(screen.queryByText('Немає з’єднання. Показано збережені дані.')).not.toBeInTheDocument()
+  })
+
+  it('goes back to the cached status with its rows at once', async () => {
+    renderRoute(375)
+    await screen.findByTestId('user-row-u-1')
+    await userEvent.click(screen.getByRole('radio', { name: 'Усі' }))
+    await screen.findByTestId('user-row-u-1')
+    await userEvent.click(screen.getByRole('radio', { name: 'Активні' }))
+    expect(screen.getByTestId('user-row-u-1')).toBeInTheDocument()
+    expect(address.search).toStrictEqual({})
+  })
+})
+
+// SOL-U2-L-1: one round-trip through the URL state per control.
+describe('/users on a phone: the controls round-trip through the address', () => {
+  beforeEach(() => {
+    apiGet.mockResolvedValue({ data: [USER, HR] })
+  })
+
+  it('search: the typed text comes back into the field and narrows the list', async () => {
+    renderRoute(375)
+    await screen.findByTestId('user-row-h-1')
+    fireEvent.change(screen.getByTestId('users-touch-search'), { target: { value: 'Ганна' } })
+    expect(address.search).toStrictEqual({ q: 'Ганна' })
+    expect(navigateMock).toHaveBeenLastCalledWith(expect.objectContaining({ replace: true }))
+    expect(screen.getByTestId('users-touch-search')).toHaveValue('Ганна')
+    expect(screen.queryByTestId('user-row-u-1')).not.toBeInTheDocument()
+    expect(screen.getByTestId('users-count').textContent).toBe('1 з 2')
+  })
+
+  it('role: the picked role comes back onto the chip and narrows the list', async () => {
+    renderRoute(375)
+    await screen.findByTestId('user-row-h-1')
+    await userEvent.click(screen.getByRole('button', { name: 'Роль' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Роль' })
+    await userEvent.click(within(sheet).getByRole('option', { name: 'HR' }))
+    expect(address.search).toStrictEqual({ role: 'HR' })
+    expect(navigateMock).toHaveBeenLastCalledWith(expect.objectContaining({ replace: false }))
+    expect(screen.getByTestId('users-role-chip')).toHaveAttribute('data-active', 'true')
+    expect(screen.queryByTestId('user-row-u-1')).not.toBeInTheDocument()
+    expect(screen.getByTestId('user-row-h-1')).toBeInTheDocument()
+  })
+
+  it('sort: the picked order comes back onto the button and reorders the rows', async () => {
+    renderRoute(375)
+    await screen.findByTestId('user-row-h-1')
+    const ids = () => screen.getAllByTestId(/^user-row-/).map((row) => row.dataset.testid)
+    expect(ids()).toEqual(['user-row-h-1', 'user-row-u-1'])
+    await userEvent.click(screen.getByRole('button', { name: /^Сортування:/ }))
+    const sheet = await screen.findByRole('dialog', { name: 'Сортування' })
+    await userEvent.click(within(sheet).getByRole('option', { name: 'За ім’ям Я → А' }))
+    expect(address.search).toStrictEqual({ sort: '-name' })
+    expect(screen.getByRole('button', { name: 'Сортування: Ім’я, Я → А' })).toBeInTheDocument()
+    expect(ids()).toEqual(['user-row-u-1', 'user-row-h-1'])
+  })
+
+  it('status: the picked status comes back onto its pill', async () => {
+    renderRoute(375)
+    await screen.findByTestId('user-row-h-1')
+    await userEvent.click(screen.getByRole('radio', { name: 'Усі' }))
+    expect(address.search).toStrictEqual({ status: 'all' })
+    expect(screen.getByRole('radio', { name: 'Усі' })).toHaveAttribute('aria-checked', 'true')
+    expect(apiGet).toHaveBeenLastCalledWith('/users?archived=all')
+  })
+})

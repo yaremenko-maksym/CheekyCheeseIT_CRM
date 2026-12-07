@@ -1,0 +1,530 @@
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import { Link } from '@tanstack/react-router'
+import { ArchiveRestore, Loader2, MoreHorizontal } from 'lucide-react'
+import { Trans, useLingui } from '@lingui/react/macro'
+import {
+  TECHNICAL_ROLE_LABELS,
+  formatDate,
+  formatRelativeTime,
+  type UserProfileDto,
+} from '@crm/shared'
+import { Badge, badgeVariants } from '@/components/ui/badge'
+import { BottomSheet } from '@/components/ui/bottom-sheet'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
+import { UserAvatar } from '@/components/users/UserAvatar'
+import { useUnarchiveUser } from '@/hooks/use-user-profile'
+import { useLocale } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
+import { getUserRowActions } from '../row-actions'
+import { searchMatchReason } from '../users-search'
+
+export interface UsersTouchRowProps {
+  device: 'mobile' | 'tablet'
+  user: UserProfileDto
+  meId: string
+  query: string
+  /** The list is sorted by the added date, so the row shows it. */
+  showAdded: boolean
+  onEdit: (user: UserProfileDto) => void
+  onArchive: (user: UserProfileDto) => void
+}
+
+const LONG_PRESS_MS = 500
+/** A touch that travels further than this is a scroll, not a hold. */
+const MOVE_TOLERANCE_PX = 10
+/** Chips that fit the 196 px track of the tablet row; the rest fold into «+N». */
+const TABLET_CHIPS = 2
+// shortcut: a character budget stands in for measuring the 196 px track (two chips, «+N» and gaps); measure the rendered chips if labels in a wider script or font are ever cut
+const TABLET_CHIP_CHARS = 16
+
+/** How many leading chips show whole: none when even the first is over the budget, two at most. */
+function chipsThatFit(labels: readonly string[]): number {
+  let used = 0
+  let fit = 0
+  for (const label of labels.slice(0, TABLET_CHIPS)) {
+    used += label.length
+    if (used > TABLET_CHIP_CHARS) break
+    fit += 1
+  }
+  return fit
+}
+
+/** Amber initials on a dark amber disc (spec §2.2, `list-375`). */
+export const AVATAR_TINT =
+  // Stryker disable next-line StringLiteral: decorative tint of the initials, the same for every row and state; no test can see a colour in jsdom
+  '[&>span]:bg-primary/15 [&>span]:text-sm [&>span]:font-semibold [&>span]:text-primary'
+
+/** The keyboard focus ring of every control of the touch list. */
+export const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+const ICON_LAYOUT =
+  // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+  'relative z-10 flex shrink-0 items-center justify-center rounded-full text-muted-foreground'
+const ICON_BUTTON = cn(ICON_LAYOUT, 'h-11 w-11 active:bg-accent', FOCUS_RING)
+const SHEET_LAYOUT =
+  // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+  'flex flex-col justify-center rounded-lg px-2 text-left text-base'
+const SHEET_ACTION = cn(
+  SHEET_LAYOUT,
+  'min-h-12 active:bg-accent aria-disabled:opacity-60',
+  FOCUS_RING,
+)
+const MORE_LAYOUT =
+  // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+  'relative z-10 -my-3 flex shrink-0 items-center justify-center rounded-md'
+
+/** The first case-insensitive occurrence of the query, marked. */
+export function Highlight({ text, query }: { text: string; query: string }) {
+  // Stryker disable next-line MethodExpression: equivalent, the list passes the query already trimmed
+  const at = text.toLowerCase().indexOf(query.trim().toLowerCase())
+  // Stryker disable next-line ConditionalExpression: the no-match branch is unreachable from the list, a reason line exists only when the query matches it; `at <= 0` is killed by the match-at-start test
+  if (at < 0) return <>{text}</>
+  // Stryker disable next-line MethodExpression: equivalent, the list passes the query already trimmed
+  const end = at + query.trim().length
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark className="rounded-sm bg-primary/25 text-foreground">{text.slice(at, end)}</mark>
+      {text.slice(end)}
+    </>
+  )
+}
+
+// Stryker disable next-line ObjectLiteral,StringLiteral: the look of the shared compact outline badge (border, size, type); no focus or state token, jsdom computes no layout
+const MORE_BADGE = badgeVariants({ variant: 'outline', size: 'compact' })
+
+/** «+N»: a focusable chip named with the folded items; its popover lists them (touch and keyboard). */
+export function MoreChips({ folded, className }: { folded: readonly string[]; className: string }) {
+  const { t } = useLingui()
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={t`Ще ${folded.length}: ${folded.join(', ')}`}
+          className={cn(className, FOCUS_RING)}
+        >
+          {/* A span: a button cannot hold the shared Badge's div. */}
+          <span className={MORE_BADGE}>+{folded.length}</span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        aria-label={t`Ще ${folded.length}`}
+        className="w-auto max-w-64 p-3 text-sm"
+      >
+        <ul className="flex flex-col gap-1">
+          {folded.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/**
+ * «Відновити з архіву {name}»: the label never changes while pending; the spinner, `aria-busy`
+ * and a separate status line say it. The caller owns the mutation and its pending guard.
+ */
+export function RestoreIconButton({
+  name,
+  pending,
+  onRestore,
+  className,
+  iconClassName,
+}: {
+  name: string
+  pending: boolean
+  onRestore: () => void
+  className: string
+  iconClassName: string
+}) {
+  const { t } = useLingui()
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={t`Відновити з архіву ${name}`}
+        aria-disabled={pending || undefined}
+        aria-busy={pending || undefined}
+        onClick={onRestore}
+        className={className}
+      >
+        {pending ? (
+          <Loader2 aria-hidden className={cn(iconClassName, 'animate-spin')} />
+        ) : (
+          <ArchiveRestore aria-hidden className={iconClassName} />
+        )}
+      </button>
+      {pending ? (
+        <span role="status" className="sr-only">
+          <Trans>Відновлення</Trans>
+        </span>
+      ) : null}
+    </>
+  )
+}
+
+/**
+ * A held touch or a context-menu gesture opens the row actions. One pointer owns the gesture from
+ * its `pointerdown` to its `pointerup`: another pointer cancels the hold and cannot end it, a move
+ * beyond the tolerance cancels it, and it opens the actions at most once. Only the release click of
+ * a gesture that opened them is swallowed; a keyboard activation passes and does not spend it, and
+ * the next `pointerdown` forgets a release click that never came.
+ */
+function useLongPress(onLongPress: () => void) {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // `id` is null while no touch is down.
+  // Stryker disable next-line BooleanLiteral: equivalent, both flags are read only while a touch is down and the `pointerdown` that starts one rewrites them
+  const press = useRef({ id: null as number | null, x: 0, y: 0, cancelled: false, opened: false })
+  const swallow = useRef(false)
+  const cancel = () => {
+    clearTimeout(timer.current)
+    press.current.cancelled = true
+  }
+  const open = () => {
+    clearTimeout(timer.current)
+    const owner = press.current
+    if (owner.id !== null) {
+      if (owner.cancelled || owner.opened) return
+      owner.opened = true
+      swallow.current = true
+    }
+    onLongPress()
+  }
+  const end = (e: PointerEvent) => {
+    if (press.current.id !== e.pointerId) return
+    clearTimeout(timer.current)
+    press.current.id = null
+  }
+  // Stryker disable next-line ArrowFunction,ArrayDeclaration: unmount cleanup of a pending hold timer; a timer firing after unmount only sets state on an unmounted row, which nothing can observe
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return {
+    onPointerDown: (e: PointerEvent) => {
+      // A second pointer while the first still holds: not a hold any more. A press that already
+      // opened the actions is over, even when its release never reached the row.
+      if (press.current.id !== null && !press.current.opened) return cancel()
+      swallow.current = false
+      if (e.pointerType === 'mouse') return
+      press.current = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        cancelled: false,
+        opened: false,
+      }
+      timer.current = setTimeout(open, LONG_PRESS_MS)
+    },
+    onPointerMove: (e: PointerEvent) => {
+      const owner = press.current
+      if (owner.id !== e.pointerId) return
+      if (Math.hypot(e.clientX - owner.x, e.clientY - owner.y) > MOVE_TOLERANCE_PX) cancel()
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+    onPointerLeave: (e: PointerEvent) => {
+      if (press.current.id === e.pointerId) cancel()
+    },
+    onContextMenu: (e: MouseEvent) => {
+      e.preventDefault()
+      open()
+    },
+    onClick: (e: MouseEvent) => {
+      // `detail` is 0 for a click made from the keyboard.
+      if (e.detail === 0 || !swallow.current) return
+      swallow.current = false
+      e.preventDefault()
+    },
+  }
+}
+
+/** One user of the phone or tablet list (spec §2.1 phone row, §2.3 tablet row). */
+export function UsersTouchRow({
+  device,
+  user,
+  meId,
+  query,
+  showAdded,
+  onEdit,
+  onArchive,
+}: UsersTouchRowProps) {
+  const { t, i18n } = useLingui()
+  const locale = useLocale()
+  const restore = useUnarchiveUser(user.id, { isSenior: user.role === 'SENIOR' })
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const longPress = useLongPress(() => setSheetOpen(true))
+
+  const actions = getUserRowActions(user, meId)
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: equivalent under getUserRowActions, where a live row has edit exactly when archive is not hidden
+  const hasActions = actions.edit || actions.archive !== 'hidden' || actions.restore
+  const archiveRefused = actions.archive === 'disabled'
+  const roleLabel = i18n._(ROLE_LABEL_MESSAGES[user.role])
+  const archived = user.archivedAt ? formatDate(user.archivedAt, locale) : null
+  const reason = searchMatchReason(user, query)
+  const reasonLabel = reason?.kind === 'tech' ? t`Технології` : 'Telegram'
+  const added = formatRelativeTime(user.createdAt, locale)
+  const name = user.displayName
+
+  /** The one restore entry of the row: the icon and the sheet action share its pending guard. */
+  const restoreNow = () => {
+    if (!restore.isPending) restore.mutate()
+  }
+  const restoreButton = (
+    <RestoreIconButton
+      name={name}
+      pending={restore.isPending}
+      onRestore={restoreNow}
+      className={ICON_BUTTON}
+      iconClassName="h-5 w-5"
+    />
+  )
+
+  const rowProps = {
+    'data-testid': `user-row-${user.id}`,
+    'data-archived': archived ? 'true' : undefined,
+    'data-self': actions.isSelf ? 'true' : undefined,
+  }
+  const you = (
+    <span
+      data-testid="user-you-pill"
+      className="ml-auto shrink-0 rounded-full border border-primary/40 bg-primary/10 px-2 text-xs font-medium leading-5 text-primary"
+    >
+      <Trans>Ви</Trans>
+    </span>
+  )
+
+  if (device === 'tablet') {
+    // The legacy row's field choice: a SENIOR is described by technical roles, anyone else by the stack.
+    const stack =
+      user.role === 'SENIOR'
+        ? user.technicalRoles.map((role) => i18n._(TECHNICAL_ROLE_LABELS[role]))
+        : Array.isArray(user.techStack)
+          ? (user.techStack as string[])
+          : []
+    const fit = chipsThatFit(stack)
+    const folded = stack.slice(fit)
+    return (
+      <li
+        {...rowProps}
+        className="group relative grid min-h-[74px] grid-cols-[36px_minmax(0,1fr)_196px_104px_44px] items-center gap-3 px-4 [&+li]:before:absolute [&+li]:before:left-16 [&+li]:before:right-0 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-border/60"
+      >
+        <div data-testid="user-dim" className="group-data-[archived=true]:opacity-60">
+          <UserAvatar
+            avatarDocumentId={user.avatarDocumentId}
+            avatarUrl={user.avatarUrl}
+            displayName={name}
+            // Stryker disable next-line StringLiteral: layout-only classes (size); jsdom computes no layout, the per-width fidelity review checks them
+            className={cn('h-9 w-9', AVATAR_TINT)}
+          />
+        </div>
+        <div data-testid="user-dim" className="min-w-0 group-data-[archived=true]:opacity-60">
+          <div className="flex items-center gap-2">
+            <Link
+              to="/profile/$userId"
+              params={{ userId: user.id }}
+              className="truncate font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+            >
+              {name}
+            </Link>
+            {actions.isSelf ? you : null}
+          </div>
+          <div className="truncate text-sm text-muted-foreground">
+            {archived ? t`Архівовано ${archived}` : user.email}
+          </div>
+        </div>
+        <div data-testid="user-dim" className="min-w-0 group-data-[archived=true]:opacity-60">
+          <div className="h-5 truncate text-sm text-muted-foreground">{user.telegram}</div>
+          <div className="flex h-5 items-center gap-1">
+            {stack.slice(0, fit).map((tech) => (
+              <Badge
+                key={tech}
+                data-testid="user-chip"
+                variant="outline"
+                size="compact"
+                className="shrink-0 whitespace-nowrap"
+              >
+                {tech}
+              </Badge>
+            ))}
+            {folded.length > 0 ? (
+              <MoreChips folded={folded} className={cn(MORE_LAYOUT, 'min-h-11 min-w-11')} />
+            ) : null}
+          </div>
+        </div>
+        <div
+          data-testid="user-dim"
+          className="flex min-w-0 flex-col items-end gap-1 group-data-[archived=true]:opacity-60"
+        >
+          <span className="h-5 max-w-full truncate text-xs text-muted-foreground tabular-nums">
+            {added}
+          </span>
+          <span
+            data-testid="user-role-pill"
+            className="whitespace-nowrap rounded-full border border-border bg-muted/40 px-2 text-xs font-medium leading-5"
+          >
+            {roleLabel}
+          </span>
+        </div>
+        <div data-testid="user-actions-slot" className="flex h-11 w-11 items-center justify-center">
+          {actions.restore ? (
+            restoreButton
+          ) : hasActions ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" aria-label={t`Дії: ${name}`} className={ICON_BUTTON}>
+                  <MoreHorizontal aria-hidden className="h-5 w-5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem className="min-h-11" onSelect={() => onEdit(user)}>
+                  <Trans>Редагувати</Trans>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={archiveRefused}
+                  onSelect={() => onArchive(user)}
+                  className="min-h-11 flex-col items-start justify-center"
+                >
+                  <Trans>Архівувати</Trans>
+                  {archiveRefused ? (
+                    <span className="text-xs text-muted-foreground">
+                      <Trans>Не можна архівувати себе</Trans>
+                    </span>
+                  ) : null}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+        </div>
+      </li>
+    )
+  }
+
+  const rowName = [
+    name,
+    roleLabel,
+    actions.isSelf ? t`це ви` : null,
+    archived ? t`архівовано ${archived}` : null,
+    reason ? `${reasonLabel}: ${reason.text}` : null,
+  ]
+    .filter(Boolean)
+    .join(', ')
+  const closeSheet = () => setSheetOpen(false)
+
+  return (
+    <li
+      {...rowProps}
+      className="group relative flex min-h-[84px] items-center pr-2 [&+li]:before:absolute [&+li]:before:left-[68px] [&+li]:before:right-0 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-border/60"
+    >
+      <Link
+        to="/profile/$userId"
+        params={{ userId: user.id }}
+        aria-label={rowName}
+        aria-haspopup={hasActions ? 'dialog' : undefined}
+        {...(hasActions ? longPress : {})}
+        className="flex min-w-0 flex-1 select-none items-center gap-3 self-stretch py-3 pl-4 pr-2 [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-accent group-data-[archived=true]:opacity-60"
+      >
+        <UserAvatar
+          avatarDocumentId={user.avatarDocumentId}
+          avatarUrl={user.avatarUrl}
+          displayName={name}
+          // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+          className={cn('h-10 w-10 shrink-0', AVATAR_TINT)}
+        />
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="line-clamp-2 font-medium">{name}</span>
+          {reason ? (
+            <span className="block truncate text-xs text-muted-foreground">
+              {reasonLabel}: <Highlight text={reason.text} query={query} />
+            </span>
+          ) : null}
+          <span className="block truncate text-sm text-muted-foreground">{roleLabel}</span>
+          <span className="block truncate text-sm text-muted-foreground">
+            {archived ? t`Архівовано ${archived}` : user.email}
+          </span>
+        </span>
+        {actions.isSelf ? you : null}
+      </Link>
+      {showAdded ? (
+        <span
+          data-testid={`user-added-${user.id}`}
+          className="shrink-0 px-2 text-xs text-muted-foreground tabular-nums"
+        >
+          {added}
+        </span>
+      ) : null}
+      {actions.restore ? restoreButton : null}
+      {hasActions ? (
+        <BottomSheet open={sheetOpen} onOpenChange={setSheetOpen} title={t`Дії з користувачем`}>
+          <div className="flex flex-col pb-2">
+            <Link
+              to="/profile/$userId"
+              params={{ userId: user.id }}
+              onClick={closeSheet}
+              className={SHEET_ACTION}
+            >
+              <Trans>Відкрити профіль</Trans>
+            </Link>
+            {actions.edit ? (
+              <button
+                type="button"
+                className={SHEET_ACTION}
+                onClick={() => {
+                  closeSheet()
+                  onEdit(user)
+                }}
+              >
+                <Trans>Редагувати</Trans>
+              </button>
+            ) : null}
+            {actions.archive !== 'hidden' ? (
+              <button
+                type="button"
+                className={SHEET_ACTION}
+                aria-disabled={archiveRefused || undefined}
+                onClick={() => {
+                  if (archiveRefused) return
+                  closeSheet()
+                  onArchive(user)
+                }}
+              >
+                <Trans>Архівувати користувача</Trans>
+                {archiveRefused ? (
+                  <span className="text-sm text-muted-foreground">
+                    <Trans>Не можна архівувати себе</Trans>
+                  </span>
+                ) : null}
+              </button>
+            ) : null}
+            {actions.restore ? (
+              <button
+                type="button"
+                className={SHEET_ACTION}
+                aria-disabled={restore.isPending || undefined}
+                aria-busy={restore.isPending || undefined}
+                onClick={() => {
+                  if (restore.isPending) return
+                  closeSheet()
+                  restoreNow()
+                }}
+              >
+                <span className="flex items-center gap-2">
+                  <Trans>Відновити з архіву</Trans>
+                  {restore.isPending ? (
+                    <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
+                  ) : null}
+                </span>
+              </button>
+            ) : null}
+          </div>
+        </BottomSheet>
+      ) : null}
+    </li>
+  )
+}
