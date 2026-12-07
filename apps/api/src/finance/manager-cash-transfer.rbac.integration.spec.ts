@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { BACKDATE_LIMIT_DAYS } from '@crm/shared'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { requireCompiled } from '../test/__test-helpers__/compiled-api'
 import {
   ABSENT_ID,
   bootManagerDenyApp,
@@ -285,5 +286,65 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER cash handover over HTTP', 
       receiver_id: admin2.id,
     })
     await expectHandoverRefused(await confirm(admin2, id), 409, 'FINANCE_HANDOVER_NOT_PENDING')
+  })
+
+  // SR-M-5 / CR-L-10 / SO-2 (fix round 4): the RECEIPT upload gate is the attach gate
+  // (`isManagerReceiptRow`): his own live row takes the file; a party-only row an ADMIN booked to
+  // him and a soft-deleted row of his are the scope 403, refused before any storage write.
+  describe('RECEIPT upload on a cash row (fix round 4)', () => {
+    // A real 1x1 PNG: the upload sniffs the content, a fake file is refused before the scope matters.
+    const PNG = {
+      name: 'pm7b-handover-receipt.png',
+      mimeType: 'image/png',
+      content: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    }
+    let s3Upload: ReturnType<typeof vi.fn>
+
+    beforeAll(() => {
+      const { S3Service } = requireCompiled<{
+        S3Service: abstract new (...a: never[]) => { upload: (...a: unknown[]) => Promise<void> }
+      }>('documents/s3.service')
+      s3Upload = vi.fn(async () => undefined)
+      vi.spyOn(app.get(S3Service), 'upload').mockImplementation(s3Upload)
+    })
+
+    const upload = (who: Session, transactionId: string) =>
+      app.upload(who, '/api/documents', { category: 'RECEIPT', transactionId }, PNG)
+
+    async function expectNoStorage(res: { status: number; body: unknown }) {
+      expect(deniedReason(res)).toBeNull()
+      await expectHandoverRefused(res, 403, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      expect(s3Upload).not.toHaveBeenCalled()
+    }
+
+    it('his own handover takes the file', async () => {
+      const id = idOf(await transfer(app.manager, app.admin.id))
+      s3Upload.mockClear()
+      const res = await upload(app.manager, id)
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(s3Upload).toHaveBeenCalled()
+    })
+
+    it('a party-only row he did not create: he reads it, the upload is refused before storage', async () => {
+      const id = idOf(await transfer(app.admin, app.manager.id))
+      expect((await app.call(app.manager, 'GET', `/api/transactions/${id}`)).status).toBe(200)
+      s3Upload.mockClear()
+      await expectNoStorage(await upload(app.manager, id))
+    })
+
+    it('a soft-deleted handover of his is refused before storage', async () => {
+      const id = idOf(await transfer(app.manager, app.admin.id))
+      await q(`UPDATE transactions SET deleted_at = now() WHERE id = $1`, [id])
+      s3Upload.mockClear()
+      await expectNoStorage(await upload(app.manager, id))
+    })
+
+    it('an unknown row is the same 403', async () => {
+      s3Upload.mockClear()
+      await expectNoStorage(await upload(app.manager, ABSENT_ID))
+    })
   })
 })

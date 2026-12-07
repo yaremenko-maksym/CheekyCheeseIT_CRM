@@ -135,6 +135,27 @@ describe('PaySalaryDialog — MANAGER pays from his own pocket (PR 7b)', () => {
     expect(screen.queryByText('Отримувач')).not.toBeInTheDocument()
   })
 
+  // QA-MED-2 (fix round 4): the mapper names the payee on exactly the rows the pay path accepts
+  // (`isManagerSalaryRow`), a manual row with no project included; an archived-project row it
+  // refuses arrives masked. These are the shapes `transaction-mapper.util.spec.ts` asserts.
+  it('names the payee of his manual salary row with no project', async () => {
+    renderDialog({
+      ...(TX as object),
+      projectId: null,
+      projectName: null,
+      receiverName: 'Manual Junior',
+    } as never)
+    await screen.findByTestId('pay-salary-account-admin-manager-id')
+    expect(screen.getByText('Отримувач')).toBeInTheDocument()
+    expect(screen.getByText('Manual Junior')).toBeInTheDocument()
+  })
+
+  it('names no payee on a row the pay path refuses (archived project: mapped masked)', async () => {
+    renderDialog({ ...(TX as object), projectId: 'p-archived', receiverName: null } as never)
+    await screen.findByTestId('pay-salary-account-admin-manager-id')
+    expect(screen.queryByText('Отримувач')).not.toBeInTheDocument()
+  })
+
   it('never asks for the ADMIN directory or the company balance', async () => {
     renderDialog()
     await screen.findByTestId('pay-salary-account-admin-manager-id')

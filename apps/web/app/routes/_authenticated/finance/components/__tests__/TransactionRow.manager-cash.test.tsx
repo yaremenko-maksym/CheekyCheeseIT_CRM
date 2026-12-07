@@ -103,6 +103,7 @@ function renderRow(tx: TransactionDto, role: string, onClick?: (t: TransactionDt
           onSettleSeniorPayout={() => {}}
           onOpenPayoutDetail={() => {}}
           onConfirmPayout={() => {}}
+          onAttachReceipt={() => {}}
           {...(onClick ? { onClick } : {})}
         />
       </tbody>
@@ -214,5 +215,44 @@ describe('TransactionRow — MANAGER sees the payee of a salary he may pay (D-PA
   it('renders no payee line on a masked row', () => {
     renderRow(makeTx(), 'MANAGER')
     expect(screen.queryByTestId('tx-row-manager-payee')).not.toBeInTheDocument()
+  })
+})
+
+// SO-1 + QA-MED-3/4 (fix round 4): `mapTxForManager` copies back `createdBy` (as his own id) and the
+// receipt fields only on a row of his receipt scope (`isManagerReceiptRow`). These fixtures are the
+// exact mapped shapes `transaction-mapper.util.spec.ts` › "receipt fields and author" asserts.
+describe('TransactionRow — MANAGER receipt on his rows (SO-1, QA-MED-3/4)', () => {
+  const RECEIPT = { receiptExternalUrl: 'https://x.test/r' }
+  const attach = `tx-row-attach-receipt-${TX_ID}`
+  const indicator = `tx-row-receipt-indicator-${TX_ID}`
+
+  it('his authored handover: the attach control, the receipt marked on it', () => {
+    renderRow(
+      makeTx({
+        type: 'ADMIN_TRANSFER',
+        status: 'PENDING_CASH_CONFIRM',
+        createdBy: VIEWER_ID,
+        ...RECEIPT,
+      }),
+      'MANAGER',
+    )
+    expect(screen.getByTestId(attach)).toHaveAccessibleName('Замінити чек')
+  })
+
+  it('his authored row with no receipt yet: the attach control', () => {
+    renderRow(makeTx({ type: 'ADMIN_TRANSFER', createdBy: VIEWER_ID }), 'MANAGER')
+    expect(screen.getByTestId(attach)).toHaveAccessibleName('Прикріпити чек')
+  })
+
+  it('his salary he paid (not the author): the receipt shows, no attach control', () => {
+    renderRow(makeTx({ status: 'PAID', ...RECEIPT }), 'MANAGER')
+    expect(screen.getByTestId(indicator)).toBeInTheDocument()
+    expect(screen.queryByTestId(attach)).not.toBeInTheDocument()
+  })
+
+  it('a party-only or foreign row (mapped: no author, no receipt): neither', () => {
+    renderRow(makeTx({ type: 'ADMIN_TRANSFER' }), 'MANAGER')
+    expect(screen.queryByTestId(attach)).not.toBeInTheDocument()
+    expect(screen.queryByTestId(indicator)).not.toBeInTheDocument()
   })
 })

@@ -242,6 +242,18 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       expect(res.status, JSON.stringify(res.body)).toBe(200)
     })
 
+    // QA-MED-2 (fix round 4): `isManagerSalaryRow` is the pay gate and the payee-name gate alike, so
+    // a row whose receiver is no longer a JUNIOR is refused (the name is masked on it too).
+    it('QA-MED-2: a row whose receiver is no longer a JUNIOR is refused and stays PENDING', async () => {
+      const id = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
+      await q(`UPDATE users SET role = 'SENIOR' WHERE id = $1`, [JUNIOR_MINE])
+      try {
+        await expectPayRefused(app.manager, id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      } finally {
+        await q(`UPDATE users SET role = 'JUNIOR' WHERE id = $1`, [JUNIOR_MINE])
+      }
+    })
+
     it("AC 4: another manager's row is refused by the service", async () => {
       const id = await seedPending(JUNIOR_OTHER, POST_CUTOFF, app.otherManager.id)
       await expectPayRefused(app.manager, id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
@@ -339,11 +351,15 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
   // D-PAYEE (owner, fix round 3): on a salary row he may pay, he sees who he pays; every other
   // counterparty in his list stays masked.
   describe('D-PAYEE: the receiver name in his list', () => {
-    it('shows the junior on his payable salary row and null on every other row', async () => {
+    it('shows the junior on exactly the salary rows he may pay, a manual row with no project included', async () => {
       const payable = await seedPending(JUNIOR_MINE, '2027-04', app.manager.id)
       await q(`UPDATE transactions SET project_id = $1 WHERE id = $2`, [PROJECT_MINE, payable])
-      // His snapshot but no project: no live project to vouch for the payee, so it stays masked.
+      // QA-MED-2 (fix round 4): his manual row with no project is one the pay path accepts, so the
+      // payee shows on it as well (`isManagerSalaryRow` is the gate of both).
       const noProject = await seedPending(JUNIOR_MINE, '2027-04', app.manager.id)
+      const payNoProject = await pay(app.manager, noProject)
+      expect(payNoProject.status, JSON.stringify(payNoProject.body)).toBe(200)
+      const manual = await seedPending(JUNIOR_MINE, '2027-04', app.manager.id)
 
       const res = await app.call(app.manager, 'GET', '/api/transactions')
       expect(res.status, JSON.stringify(res.body)).toBe(200)
@@ -354,13 +370,18 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
         receiverName: string | null
       }[]
       expect(rows.find((r) => r.id === payable)?.receiverName).toBe('PM7b junior')
-      expect(rows.find((r) => r.id === noProject)).toMatchObject({ receiverName: null })
-      // A name shows only on his salary rows of his live project (paid ones included: the owner's
-      // rule is the row's scope, not its status); every other row stays masked.
+      expect(rows.find((r) => r.id === manual)?.receiverName).toBe('PM7b junior')
+      // Paid ones included: the owner's rule is the row's scope, not its status.
+      expect(rows.find((r) => r.id === noProject)?.receiverName).toBe('PM7b junior')
+      // A name shows only on his salary rows with no project or his live project; an archived
+      // project's row is out of his list altogether.
       const named = rows.filter((r) => r.receiverName !== null)
-      expect(named.length).toBeGreaterThan(0)
-      expect(named.every((r) => r.type === 'SALARY' && r.projectId === PROJECT_MINE)).toBe(true)
-      expect(rows.filter((r) => r.projectId !== PROJECT_MINE).length).toBeGreaterThan(0)
+      expect(
+        named.every(
+          (r) => r.type === 'SALARY' && (r.projectId === null || r.projectId === PROJECT_MINE),
+        ),
+      ).toBe(true)
+      expect(rows.some((r) => r.projectId === PROJECT_ARCHIVED)).toBe(false)
     })
   })
 })

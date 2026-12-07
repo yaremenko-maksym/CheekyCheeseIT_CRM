@@ -22,6 +22,7 @@ import { financeApi } from '@/routes/_authenticated/finance/api'
 import {
   STATUS_LABEL_MESSAGES,
   TYPE_LABEL_MESSAGES,
+  typeLabelMessage,
   type ExchangeRates,
 } from '@/routes/_authenticated/finance/constants'
 import { withLocalizedCompanyLabels } from '@/routes/_authenticated/finance/components/counterparty-label'
@@ -130,6 +131,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
   // in this test environment (verified: every `*.test.tsx` in this repo
   // that touches a Radix `<Select>` only ever asserts the CLOSED trigger's
   // text/disabled state, never an opened option list).
+  // PR 7b fix round 4 (CPY-3): the label follows the viewer role, as in `TransactionsTable`.
   const TYPE_OPTIONS = useMemo(
     () =>
       // Stryker disable next-line ObjectLiteral: an emptied `{}` return still
@@ -141,14 +143,14 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
       // happy-dom limitation as the deps array below.
       Object.keys(TYPE_LABEL_MESSAGES).map((value) => ({
         value,
-        label: i18n._(TYPE_LABEL_MESSAGES[value as keyof typeof TYPE_LABEL_MESSAGES]),
+        label: i18n._(typeLabelMessage(value as keyof typeof TYPE_LABEL_MESSAGES, role)),
       })),
     // Stryker disable next-line ArrayDeclaration: a `[]` deps array only differs
-    // from `[i18n]` across a live locale switch's RE-render — the comment above
-    // already explains why this is only observable by opening the Radix
+    // from `[i18n, role]` across a RE-render (a live locale switch or a role change) —
+    // the comment above already explains why this is only observable by opening the Radix
     // `<Select>`, which happy-dom does not support (verified: no `*.test.tsx` in
     // this repo asserts an OPENED Select's option list).
-    [i18n],
+    [i18n, role],
   )
   const STATUS_OPTIONS = useMemo(
     () =>

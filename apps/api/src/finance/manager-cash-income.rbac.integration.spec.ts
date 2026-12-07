@@ -363,13 +363,14 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       vi.spyOn(app.get(S3Service), 'upload').mockImplementation(s3Upload)
     })
 
-    const upload = (who: Session, transactionId?: string) =>
+    const upload = (who: Session, transactionId?: string, projectId?: string) =>
       app.upload(
         who,
         '/api/documents',
         {
           category: 'RECEIPT',
           ...(transactionId ? { transactionId } : {}),
+          ...(projectId ? { projectId } : {}),
         },
         PNG,
       )
@@ -415,6 +416,20 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       await q(`UPDATE transactions SET period_month = '2026-11' WHERE id = $1`, [id])
       s3Upload.mockClear()
       await expectNoStorage(await upload(app.manager, id))
+    })
+
+    // SO-3 (fix round 4): a project named with the file must be the row's own; another project
+    // and an unknown one are the same scope 403 (never a 500), refused before storage.
+    it("SO-3: his row's own project takes the file; another or an unknown project is refused", async () => {
+      const id = await ownIncome(OWN_MINE)
+      for (const projectId of [ADMIN_OWN, ABSENT_ID]) {
+        s3Upload.mockClear()
+        await expectNoStorage(await upload(app.manager, id, projectId))
+      }
+      s3Upload.mockClear()
+      const res = await upload(app.manager, id, OWN_MINE)
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(s3Upload).toHaveBeenCalled()
     })
 
     it('ADMIN unchanged: a RECEIPT with no row still uploads', async () => {
