@@ -56,7 +56,11 @@ describe('finance payment schemas — optional business date', () => {
     ['payPayoutRequest', payPayoutRequestSchema, { txHash: hash }],
     ['manualConfirmPayout', manualConfirmPayoutSchema, { method: 'CASH' }],
     ['confirmPayout', confirmPayoutSchema, { recipientAdminId: uuid, method: 'CASH' }],
-    ['createCompanyDeposit', createCompanyDepositSchema, { txHashOrLink: hash }],
+    [
+      'createCompanyDeposit',
+      createCompanyDepositSchema,
+      { txHashOrLink: hash, idempotencyKey: uuid },
+    ],
     [
       'createDividend',
       createDividendSchema,

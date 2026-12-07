@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 /**
  * TransactionEntryService — unit-level (doubles for db, lifecycle, receipt and
  * company-balance helpers).
@@ -107,6 +108,7 @@ function make(
   const userQueue = [...(opts.users ?? [])]
   const lookupQueue = [...(opts.txLookups ?? [])]
   const dbtx = {
+    query: { transactions: { findFirst: vi.fn() } },
     insert: (table: unknown) => ({
       values: (row: Record<string, unknown>) => {
         // SR-795-M-1: the manual salary write claims the receiver/month cron
@@ -195,6 +197,7 @@ beforeEach(() => {
 
 describe('TransactionEntryService.createExpense', () => {
   const base = {
+    idempotencyKey: KEY,
     amount: 50,
     currency: 'EUR',
     category: 'Hosting',
@@ -214,7 +217,10 @@ describe('TransactionEntryService.createExpense', () => {
   it('requires a receipt (re-checked on the service, not only at the controller)', async () => {
     const h = make()
     await expect(
-      h.svc.createExpense({ amount: 50, currency: 'EUR', category: 'Hosting' }, ADMIN),
+      h.svc.createExpense(
+        { idempotencyKey: randomUUID(), amount: 50, currency: 'EUR', category: 'Hosting' },
+        ADMIN,
+      ),
     ).rejects.toMatchObject({ response: { code: 'RECEIPT_REQUIRED' } })
     expect(h.inserted).toHaveLength(0)
   })
@@ -231,6 +237,7 @@ describe('TransactionEntryService.createExpense', () => {
     expect(txDateMock).toHaveBeenCalledWith('2026-10-01', expect.any(Date))
     const expected = {
       type: 'EXPENSE',
+      idempotencyKey: KEY,
       status: 'PAID',
       amount: '50',
       currency: 'EUR',
@@ -279,7 +286,13 @@ describe('TransactionEntryService.createExpense', () => {
   it('validates a file receipt binding (with the db, the doc id and the caller) for a non-USDT expense', async () => {
     const h = make()
     await h.svc.createExpense(
-      { amount: 5, currency: 'EUR', category: 'c', receiptDocumentId: 'doc-1' },
+      {
+        idempotencyKey: randomUUID(),
+        amount: 5,
+        currency: 'EUR',
+        category: 'c',
+        receiptDocumentId: 'doc-1',
+      },
       ADMIN,
     )
     expect(assertBindableMock).toHaveBeenCalledWith(h.db.db, 'doc-1', ADMIN)
@@ -297,6 +310,7 @@ describe('TransactionEntryService.createExpense', () => {
     await expect(
       h.svc.createExpense(
         {
+          idempotencyKey: randomUUID(),
           amount: 5,
           currency: 'EUR',
           category: 'c',
@@ -328,6 +342,7 @@ describe('TransactionEntryService.createExpense', () => {
 
     const res = await h.svc.createExpense(
       {
+        idempotencyKey: randomUUID(),
         amount: 50,
         currency: 'EUR',
         category: 'Hosting',
@@ -377,6 +392,7 @@ describe('TransactionEntryService.createExpense', () => {
     await expect(
       h.svc.createExpense(
         {
+          idempotencyKey: randomUUID(),
           amount: 50,
           currency: 'USDT',
           category: 'c',
@@ -669,7 +685,12 @@ describe('TransactionEntryService.createSalary', () => {
 
 describe('TransactionEntryService.createAdminTransfer', () => {
   const partner = { id: 'partner-1', role: 'ADMIN', archivedAt: null }
-  const base = { receiverId: 'partner-1', amount: 25, receiptExternalUrl: EXPLORER_URL }
+  const base = {
+    idempotencyKey: KEY,
+    receiverId: 'partner-1',
+    amount: 25,
+    receiptExternalUrl: EXPLORER_URL,
+  }
 
   it('rejects any role other than ADMIN before touching the db', async () => {
     for (const user of [SENIOR, UNBRANCHED]) {
@@ -724,7 +745,10 @@ describe('TransactionEntryService.createAdminTransfer', () => {
   it('requires a receipt', async () => {
     const h = make({ users: [partner] })
     await expect(
-      h.svc.createAdminTransfer({ receiverId: 'partner-1', amount: 25 }, ADMIN),
+      h.svc.createAdminTransfer(
+        { idempotencyKey: randomUUID(), receiverId: 'partner-1', amount: 25 },
+        ADMIN,
+      ),
     ).rejects.toMatchObject({ response: { code: 'RECEIPT_REQUIRED' } })
     expect(h.inserted).toHaveLength(0)
   })
@@ -733,7 +757,12 @@ describe('TransactionEntryService.createAdminTransfer', () => {
     const h = make({ users: [partner] })
     await expect(
       h.svc.createAdminTransfer(
-        { receiverId: 'partner-1', amount: 25, receiptDocumentId: 'doc-1' },
+        {
+          idempotencyKey: randomUUID(),
+          receiverId: 'partner-1',
+          amount: 25,
+          receiptDocumentId: 'doc-1',
+        },
         ADMIN,
       ),
     ).rejects.toMatchObject({ response: { code: 'RECEIPT_USDT_LINK_ONLY' } })
@@ -742,7 +771,13 @@ describe('TransactionEntryService.createAdminTransfer', () => {
   it('validates a file receipt binding for a non-USDT transfer', async () => {
     const h = make({ users: [partner] })
     await h.svc.createAdminTransfer(
-      { receiverId: 'partner-1', amount: 25, currency: 'EUR', receiptDocumentId: 'doc-1' },
+      {
+        idempotencyKey: randomUUID(),
+        receiverId: 'partner-1',
+        amount: 25,
+        currency: 'EUR',
+        receiptDocumentId: 'doc-1',
+      },
       ADMIN,
     )
     expect(assertBindableMock).toHaveBeenCalledWith(h.db.db, 'doc-1', ADMIN)
@@ -767,6 +802,7 @@ describe('TransactionEntryService.createAdminTransfer', () => {
     const expected = {
       id: 'new-tx-id',
       type: 'ADMIN_TRANSFER',
+      idempotencyKey: KEY,
       status: 'PAID',
       amount: '25',
       currency: 'USDT',

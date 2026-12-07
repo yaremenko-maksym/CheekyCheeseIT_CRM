@@ -4,6 +4,7 @@ import { useLingui } from '@lingui/react/macro'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { parseStrictAmount } from '@/lib/utils'
 import { financeApi, companyAccountApi } from '../../../api'
+import { getApiErrorCode } from '@/lib/axios-utils'
 import type { ReceiptState } from '../../ReceiptInput'
 import type { ExpenseCategory, ExpenseScope } from '@crm/shared'
 import { expenseScopeFields } from './shared'
@@ -17,6 +18,9 @@ type CreateTransactionMutationArgs = {
   isSelectedProjectUsdt: boolean
   projectId: string
   receiverId: string
+  createIdempotencyKey: string
+  /** The server refused the key (its record is deleted or holds other data): take a fresh one. */
+  onIdempotencyConflict: () => void
   usdtIncomeIdempotencyKey: string
   notes: string
   txDate: string
@@ -48,6 +52,8 @@ export function useCreateTransactionMutation({
   isSelectedProjectUsdt,
   projectId,
   receiverId,
+  createIdempotencyKey,
+  onIdempotencyConflict,
   usdtIncomeIdempotencyKey,
   notes,
   txDate,
@@ -70,6 +76,7 @@ export function useCreateTransactionMutation({
 }: CreateTransactionMutationArgs) {
   const { t } = useLingui()
   return useMutation({
+    retry: false,
     mutationFn: async () => {
       const amt = parseStrictAmount(amount)
       // Build XOR receipt fields: exactly one populated, or both null.
@@ -106,6 +113,7 @@ export function useCreateTransactionMutation({
       }
       if (type === 'ADMIN_INCOME') {
         return financeApi.createAdminIncome({
+          idempotencyKey: createIdempotencyKey,
           projectId,
           amount: amt,
           // company-account income is always USDT; send locked currency for clarity.
@@ -162,6 +170,7 @@ export function useCreateTransactionMutation({
       }
       if (type === 'EXPENSE') {
         return financeApi.createExpense({
+          idempotencyKey: createIdempotencyKey,
           amount: amt,
           currency: isUsdtLocked ? 'USDT' : currency,
           category,
@@ -221,6 +230,10 @@ export function useCreateTransactionMutation({
         })
       }
       throw new Error('Unknown type')
+    },
+    // Any other failure keeps the key: a resubmit after a lost answer must replay, not duplicate.
+    onError: (err) => {
+      if (getApiErrorCode(err) === 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT') onIdempotencyConflict()
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })

@@ -2887,6 +2887,11 @@ msgstr "Only a payout can be confirmed"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_CREATE_IDEMPOTENCY_CONFLICT"
+msgstr "Not saved: {reason, select, DELETED {this form was already submitted and the record it created has since been deleted. Check the list, then send again to create a new record.} other {this operation is already recorded with different data. Check the list before you send again.}}"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_CRYPTO_TX_HASH_TOO_SHORT"
 msgstr "For a crypto payout, enter a transaction hash of at least 10 characters"
 

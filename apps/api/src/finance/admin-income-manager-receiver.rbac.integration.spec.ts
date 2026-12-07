@@ -101,6 +101,7 @@ describe.skipIf(!hasDatabaseUrl())('ADMIN income with the project manager as rec
   const adminIncome = (who: Session, extra: Record<string, unknown>) => {
     const notes = `${NOTE}-${++seq}`
     const body = {
+      idempotencyKey: randomUUID(),
       projectId: FOP_MINE,
       amount: 100,
       currency: 'USD',

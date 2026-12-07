@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 /**
  * WC-L2 — the company-account balance gate must read the ledger through the
  * SAME transaction that holds the advisory lock (MED-1 TOCTOU).
@@ -38,26 +39,30 @@ const ADMIN: SessionUser = {
 const EXPLORER_URL = 'https://etherscan.io/tx/0xabc123def456'
 
 // A distinct object per run: identity is the whole point of the assertion.
-const DBTX = { __marker: 'dbtx', select: vi.fn() }
+const DBTX = { __marker: 'dbtx', select: vi.fn(), query: { transactions: { findFirst: vi.fn() } } }
 const POOLED_DB = { __marker: 'pooled-db' }
 
-function makeDb(): DatabaseService {
+function makeDb(forExpense = false): DatabaseService {
   const db = {
     ...POOLED_DB,
     query: {
       transactions: {
-        findFirst: vi.fn().mockResolvedValue({
-          id: 'tx-1',
-          type: 'SALARY',
-          status: 'PENDING',
-          amount: '100.000000',
-          currency: 'USD',
-          receiverId: 'b9c5d2e1-0000-0000-0000-000000000002',
-          deletedAt: null,
-          notes: null,
-          txDate: null,
-          createdAt: new Date('2026-09-01T00:00:00Z'),
-        }),
+        findFirst: vi.fn().mockResolvedValue(
+          forExpense
+            ? undefined
+            : {
+                id: 'tx-1',
+                type: 'SALARY',
+                status: 'PENDING',
+                amount: '100.000000',
+                currency: 'USD',
+                receiverId: 'b9c5d2e1-0000-0000-0000-000000000002',
+                deletedAt: null,
+                notes: null,
+                txDate: null,
+                createdAt: new Date('2026-09-01T00:00:00Z'),
+              },
+        ),
       },
     },
     transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(DBTX)),
@@ -78,11 +83,12 @@ describe('company-account balance gate reads through the locked transaction', ()
   })
 
   it('createExpense (company-funded) hands the ledger util the transaction, not the pooled db', async () => {
-    const svc = makeTransactionsService({ db: makeDb() })
+    const svc = makeTransactionsService({ db: makeDb(true) })
 
     await expect(
       svc.createExpense(
         {
+          idempotencyKey: randomUUID(),
           amount: 50,
           currency: 'USDT',
           category: 'Hosting',

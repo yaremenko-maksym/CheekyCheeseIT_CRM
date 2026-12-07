@@ -127,6 +127,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
   const adminIncome = (who: Session, extra: Record<string, unknown>) => {
     const notes = `${NOTE}-${++seq}`
     const body = {
+      idempotencyKey: randomUUID(),
       projectId: OWN_MINE,
       amount: 100,
       currency: 'USD',

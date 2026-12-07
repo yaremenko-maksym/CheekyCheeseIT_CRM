@@ -208,6 +208,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     "The payout date can't be earlier than the obligation's creation date",
   FINANCE_SALARY_IDEMPOTENCY_CONFLICT:
     'This salary was not saved: a record with different details already exists for this employee and month. The existing record is unchanged.',
+  FINANCE_CREATE_IDEMPOTENCY_CONFLICT:
+    'Not saved: {reason, select, DELETED {this form was already submitted and the record it created has since been deleted. Check the list, then send again to create a new record.} other {this operation is already recorded with different data. Check the list before you send again.}}',
   FINANCE_ROUNDED_PAYOUT_AMOUNT_ZERO:
     "After rounding, the payout amount became zero even though the obligation isn't zero — choose a different payout currency",
   FINANCE_OBLIGATION_OVERPAID:

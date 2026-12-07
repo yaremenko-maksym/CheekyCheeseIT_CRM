@@ -6,7 +6,7 @@ import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import type { DrizzleTx } from '../database/types'
-import { isUniqueViolation } from '../database/pg-errors'
+import { isUniqueViolation, uniqueViolationConstraint } from '../database/pg-errors'
 import { projects, transactionAuditLog, transactions, users } from '../database/schema'
 import { assertProjectActive } from '../projects/project-status.util'
 import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
@@ -26,6 +26,7 @@ import { OnChainClaimService } from './onchain-claim.service'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
+import { findTransactionCreateReplay } from './transaction-create-replay'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { kyivPeriodMonth, periodMonthAtInsert, withPeriodMonth } from './period-month.util'
@@ -137,6 +138,7 @@ export class AdminIncomeService {
 
   async createAdminIncome(
     data: {
+      idempotencyKey: string
       projectId: string
       amount: number
       currency: string
@@ -296,6 +298,22 @@ export class AdminIncomeService {
       backdateReason: data.backdateReason,
     })
 
+    // Last before the write: a replay skips none of the checks above.
+    const findReplay = () =>
+      findTransactionCreateReplay(this.db.db, 'ADMIN_INCOME', data.idempotencyKey, currentUser, {
+        amount: data.amount,
+        currency,
+        projectId: data.projectId,
+        receiverId,
+        fundingSource,
+        notes: data.notes ?? null,
+        receiptDocumentId: data.receiptDocumentId ?? null,
+        receiptExternalUrl: data.receiptExternalUrl ?? null,
+        txDate: data.txDate,
+      })
+    const replay = await findReplay()
+    if (replay) return { id: replay.id }
+
     let tx: typeof transactions.$inferSelect
     try {
       tx = await this.db.db.transaction(async (dbtx) => {
@@ -322,6 +340,7 @@ export class AdminIncomeService {
           .values(
             withPeriodMonth({
               type: 'ADMIN_INCOME',
+              idempotencyKey: data.idempotencyKey,
               status: 'PAID',
               amount: String(data.amount),
               currency,
@@ -387,9 +406,15 @@ export class AdminIncomeService {
         return inserted!
       })
     } catch (err) {
-      // The only unique index this transaction can violate is
-      // `uq_consumed_tx_hashes_tx_hash` — the receipt points at a transfer that
-      // already settled something else. Clean 400, never a 500.
+      const constraint = uniqueViolationConstraint(err)
+      if (
+        constraint === 'uq_transactions_admin_income_idempotency_key' ||
+        constraint === 'uq_transactions_receipt_document_id'
+      ) {
+        const winner = await findReplay()
+        if (winner) return { id: winner.id }
+      }
+      // Preserve the consumed-hash conflict response.
       if (isUniqueViolation(err)) {
         throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
       }

@@ -2887,6 +2887,11 @@ msgstr "Підтвердити можна лише виплату"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_CREATE_IDEMPOTENCY_CONFLICT"
+msgstr "Не збережено: {reason, select, DELETED {цю форму вже було надіслано, а створений нею запис згодом видалено. Перевірте список і надішліть ще раз, щоб створити новий запис.} other {цю операцію вже записано з іншими даними. Перевірте список, перш ніж надсилати ще раз.}}"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_CRYPTO_TX_HASH_TOO_SHORT"
 msgstr "Для виплати криптовалютою вкажіть хеш транзакції — щонайменше 10 символів"
 

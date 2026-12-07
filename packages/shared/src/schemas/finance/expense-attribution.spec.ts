@@ -10,6 +10,7 @@ import { transactionManagerAttributionBodySchema } from './manager-share'
 const PROJECT = 'a0000000-0000-4000-8000-000000000001'
 const MANAGER = 'a0000000-0000-4000-8000-000000000002'
 const BASE = {
+  idempotencyKey: 'a0000000-0000-4000-8000-000000000003',
   amount: 10,
   currency: 'USD',
   category: 'Bank fee',

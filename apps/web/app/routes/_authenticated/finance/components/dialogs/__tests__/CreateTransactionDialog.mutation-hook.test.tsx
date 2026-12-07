@@ -65,6 +65,8 @@ function baseArgs(over: Partial<Args> = {}): Args {
     isSelectedProjectUsdt: false,
     projectId: 'proj-1',
     receiverId: 'rcv-1',
+    createIdempotencyKey: 'k-create',
+    onIdempotencyConflict: vi.fn(),
     usdtIncomeIdempotencyKey: 'k-usdt',
     notes: '',
     txDate: '',
@@ -89,7 +91,7 @@ function baseArgs(over: Partial<Args> = {}): Args {
 }
 
 function wrapper({ children }: { children: ReactNode }) {
-  const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+  const qc = new QueryClient({ defaultOptions: { mutations: { retry: 1 } } })
   return (
     <I18nTestProvider>
       <QueryClientProvider client={qc}>{children}</QueryClientProvider>
@@ -143,6 +145,7 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
   it('ADMIN_INCOME (ADMIN, non-USDT project) -> createAdminIncome with the picked receiver', async () => {
     await submit({ type: 'ADMIN_INCOME' })
     expect(createAdminIncome).toHaveBeenCalledWith({
+      idempotencyKey: 'k-create',
       projectId: 'proj-1',
       amount: 100,
       currency: 'EUR',
@@ -202,6 +205,7 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
   it('EXPENSE (legacy funding) -> createExpense without a fundingSource key', async () => {
     await submit({ type: 'EXPENSE' })
     expect(createExpense).toHaveBeenCalledWith({
+      idempotencyKey: 'k-create',
       amount: 100,
       currency: 'EUR',
       category: 'Hosting',
@@ -421,5 +425,33 @@ describe('onSuccess', () => {
   it('a plain EXPENSE leaves the company balance alone', async () => {
     await submit({ type: 'EXPENSE' })
     expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['company-account'] })
+  })
+})
+
+describe.each([
+  ['EXPENSE', createExpense],
+  ['ADMIN_INCOME', createAdminIncome],
+] as const)('%s create retry', (type, create) => {
+  it('reuses the form key on resubmit after a failed request', async () => {
+    create.mockRejectedValueOnce(new Error('response lost'))
+    const { result } = renderHook(() => useCreateTransactionMutation(baseArgs({ type })), {
+      wrapper,
+    })
+    await act(async () => {
+      await expect(result.current.mutateAsync()).rejects.toThrow('response lost')
+    })
+    expect(create).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await result.current.mutateAsync()
+    })
+    expect(create).toHaveBeenCalledTimes(2)
+    expect(create).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ idempotencyKey: 'k-create' }),
+    )
+    expect(create).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ idempotencyKey: 'k-create' }),
+    )
   })
 })

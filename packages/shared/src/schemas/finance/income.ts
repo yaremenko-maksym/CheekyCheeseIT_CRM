@@ -34,6 +34,7 @@ import {
 // recorder, never a router of funds, and this task does not change that.
 export const createAdminIncomeSchema = z
   .object({
+    idempotencyKey: z.string().uuid(),
     projectId: z.string().uuid(),
     // BIZ-13: reasonable ceiling. task-money-floor-and-lying-comments: hand-
     // entered by the ADMIN/ACCOUNTANT declaring income — floor added.
@@ -236,6 +237,7 @@ function refineExpenseScope(
 // balance, gated by available funds). Currency forced to USDT. Absent → legacy.
 export const createExpenseSchema = z
   .object({
+    idempotencyKey: z.string().uuid(),
     // BIZ-13: reasonable ceiling. task-money-floor-and-lying-comments: hand-
     // entered by the ADMIN declaring an expense — floor added.
     amount: withMoneyFloor(z.number().positive().max(MAX_TRANSACTION_AMOUNT)),
@@ -300,6 +302,7 @@ export type CreateSalaryDto = z.infer<typeof createSalarySchema>
 // ADMIN_TRANSFER — balance equalization between Maksym and Kostya
 export const createAdminTransferSchema = z
   .object({
+    idempotencyKey: z.string().uuid(),
     senderId: z.string().uuid().optional(),
     receiverId: z.string().uuid(),
     // BIZ-13: reasonable ceiling. task-money-floor-and-lying-comments: hand-

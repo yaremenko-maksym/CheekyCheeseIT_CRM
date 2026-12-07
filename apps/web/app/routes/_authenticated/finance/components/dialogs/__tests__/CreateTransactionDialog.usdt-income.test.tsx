@@ -977,3 +977,59 @@ describe('CreateTransactionDialog — Escape closes the dialog (standard interac
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
 })
+
+describe('CreateTransactionDialog — a refused idempotency key (Task 1.1, SR-M-3)', () => {
+  const conflict = (reason: string) =>
+    Object.assign(new Error('409'), {
+      response: {
+        status: 409,
+        data: {
+          statusCode: 409,
+          code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
+          params: { reason },
+          message: 'Not saved',
+          reason,
+          existingTransactionId: 'tx-1',
+        },
+      },
+    })
+  const keyOf = (call: number) =>
+    (createExpenseMock.mock.calls[call] as [{ idempotencyKey: string }])[0].idempotencyKey
+
+  async function submitExpense() {
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    fireEvent.click(screen.getByTestId('create-transaction-funding-company'))
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '80' } })
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xexpense1' },
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
+  }
+
+  it.each([
+    ['INTENT_MISMATCH', /цю операцію вже записано з іншими даними\. Перевірте список/],
+    ['DELETED', /запис згодом видалено\. Перевірте список/],
+  ])('%s: shows why, does not resend by itself, next submit has a fresh key', async (why, text) => {
+    createExpenseMock.mockRejectedValueOnce(conflict(why))
+    await submitExpense()
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(createExpenseMock).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(2))
+    expect(keyOf(1)).not.toBe(keyOf(0))
+  })
+
+  it('a lost answer keeps the key, so the resubmit replays', async () => {
+    createExpenseMock.mockRejectedValueOnce(new Error('Network Error'))
+    await submitExpense()
+    await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).not.toBeDisabled())
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(2))
+    expect(keyOf(0)).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+    expect(keyOf(1)).toBe(keyOf(0))
+  })
+})

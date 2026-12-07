@@ -137,6 +137,7 @@ export function CreateTransactionDialog({
   const [salaryMonth, setSalaryMonth] = useState(() => defaultSalaryMonthFor(isManager))
   const [receipt, setReceipt] = useState<ReceiptState>(emptyReceiptState())
   const [notes, setNotes] = useState('')
+  const [createIdempotencyKey, setCreateIdempotencyKey] = useState(() => crypto.randomUUID())
   // MED-2 (BIZ-19): one UUID per dialog open — generated at mount, refreshed on
   // each resetForm (= dialog close + reopen). Stable within a single open session
   // so a double-click / retry with the same key is idempotent server-side.
@@ -396,6 +397,8 @@ export function CreateTransactionDialog({
     isSelectedProjectUsdt,
     projectId,
     receiverId,
+    createIdempotencyKey,
+    onIdempotencyConflict: () => setCreateIdempotencyKey(crypto.randomUUID()),
     usdtIncomeIdempotencyKey,
     notes,
     txDate,
@@ -441,6 +444,7 @@ export function CreateTransactionDialog({
     setTxDate(kyivToday())
     // MED-2 (BIZ-19): generate a fresh idempotency key on each dialog close so
     // the next open session starts with a new key (new dialog = new dividend intent).
+    setCreateIdempotencyKey(crypto.randomUUID())
     setDividendIdempotencyKey(crypto.randomUUID())
     // MED-1 (PR #367): likewise refresh the USDT-income key (new open = new intent).
     setUsdtIncomeIdempotencyKey(crypto.randomUUID())

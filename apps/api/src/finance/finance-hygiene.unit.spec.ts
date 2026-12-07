@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 /**
  * TDD unit tests for finance-hygiene-final findings:
  *
@@ -383,6 +384,7 @@ describe('AC1 BIZ-06 — createAdminTransfer: ADMIN cannot debit a partner', () 
     // Attempt: ADMIN_A passes senderId=ADMIN_B (tries to debit partner)
     await svc.createAdminTransfer(
       {
+        idempotencyKey: randomUUID(),
         senderId: ADMIN_B_ID,
         receiverId: ADMIN_B_ID,
         amount: 100,
@@ -406,6 +408,7 @@ describe('AC1 BIZ-06 — createAdminTransfer: ADMIN cannot debit a partner', () 
     await expect(
       svc.createAdminTransfer(
         {
+          idempotencyKey: randomUUID(),
           receiverId: 'cccccccc-0000-0000-0000-000000000003',
           amount: 100,
           currency: 'USDT',
@@ -429,7 +432,10 @@ describe('AC1 BIZ-06 — createAdminTransfer: ADMIN cannot debit a partner', () 
     const caller = makeViewer('ADMIN', ADMIN_A_ID)
 
     await expect(
-      svc.createAdminTransfer({ receiverId: ADMIN_B_ID, amount: 100, currency: 'USDT' }, caller),
+      svc.createAdminTransfer(
+        { idempotencyKey: randomUUID(), receiverId: ADMIN_B_ID, amount: 100, currency: 'USDT' },
+        caller,
+      ),
     ).rejects.toMatchObject({
       status: 400,
       response: expect.objectContaining({ code: 'RECEIPT_REQUIRED', statusCode: 400 }),
@@ -445,6 +451,7 @@ describe('AC1 BIZ-06 — createAdminTransfer: ADMIN cannot debit a partner', () 
 
     await svc.createAdminTransfer(
       {
+        idempotencyKey: randomUUID(),
         receiverId: ADMIN_B_ID,
         amount: 100,
         currency: 'USDT',
@@ -468,6 +475,7 @@ describe('AC1 BIZ-06 — createAdminTransfer: ADMIN cannot debit a partner', () 
     await expect(
       svc.createAdminTransfer(
         {
+          idempotencyKey: randomUUID(),
           receiverId: ADMIN_A_ID,
           amount: 100,
           currency: 'USDT',
@@ -497,7 +505,10 @@ describe('AC1 BIZ-06 — createAdminTransfer: ADMIN cannot debit a partner', () 
     const caller = makeViewer('ADMIN', ADMIN_A_ID)
 
     await expect(
-      svc.createAdminTransfer({ receiverId: ADMIN_A_ID, amount: 1, currency: 'USDT' }, caller),
+      svc.createAdminTransfer(
+        { idempotencyKey: randomUUID(), receiverId: ADMIN_A_ID, amount: 1, currency: 'USDT' },
+        caller,
+      ),
     ).rejects.toThrow(BadRequestException)
     expect(captured).toHaveLength(0)
   })

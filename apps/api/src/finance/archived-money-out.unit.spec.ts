@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 /**
  * task-archived-user-completeness — AC3, unit-level.
  *
@@ -110,7 +111,12 @@ describe('AC3 — partner transfers to an archived ADMIN', () => {
 
     await expect(
       svc.createAdminTransfer(
-        { receiverId: RECEIVER_ID, amount: 50, receiptExternalUrl: RECEIPT },
+        {
+          idempotencyKey: randomUUID(),
+          receiverId: RECEIVER_ID,
+          amount: 50,
+          receiptExternalUrl: RECEIPT,
+        },
         ADMIN,
       ),
     ).rejects.toThrow(/transfer can't be made/)
@@ -123,7 +129,12 @@ describe('AC3 — partner transfers to an archived ADMIN', () => {
 
     await expect(
       svc.createAdminTransfer(
-        { receiverId: RECEIVER_ID, amount: 50, receiptExternalUrl: RECEIPT },
+        {
+          idempotencyKey: randomUUID(),
+          receiverId: RECEIVER_ID,
+          amount: 50,
+          receiptExternalUrl: RECEIPT,
+        },
         ADMIN,
       ),
     ).rejects.toThrow(/DB WRITE REACHED/)

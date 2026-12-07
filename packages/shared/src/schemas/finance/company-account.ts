@@ -53,6 +53,7 @@ export type UpdateRequisitesDto = z.infer<typeof updateRequisitesSchema>
 // — the service extracts the hash via regex. min(10) keeps the message generic
 // while the service does the strict extraction/validation.
 export const createCompanyDepositSchema = z.object({
+  idempotencyKey: z.string().uuid(),
   txHashOrLink: z.string().min(10, 'zod.TX_HASH_MIN_LENGTH').max(500),
   ...transactionBusinessDateFields,
 })

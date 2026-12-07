@@ -303,6 +303,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
   it('each expense scope writes its own snapshot', async () => {
     const post = (note: string, extra: Record<string, unknown>) =>
       app.call(app.admin, 'POST', '/api/transactions/expense', {
+        idempotencyKey: randomUUID(),
         amount: 10,
         currency: 'USD',
         category: 'pm5c',
