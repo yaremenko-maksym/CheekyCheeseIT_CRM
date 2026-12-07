@@ -176,6 +176,10 @@ describe('desktop table: columns and row anatomy', () => {
     expect(row().getByTestId('user-added')).toHaveTextContent(
       formatRelativeTime(user.createdAt, 'uk'),
     )
+    expect(row().getByTestId('user-added')).toHaveAttribute(
+      'title',
+      formatDate(user.createdAt, 'uk'),
+    )
     expect(screen.getByTestId('user-row-u-1')).not.toHaveAttribute('data-archived')
     expect(screen.getByTestId('user-row-u-1')).toHaveAttribute('aria-selected', 'false')
   })
@@ -275,11 +279,16 @@ describe('desktop table: row actions', () => {
   it('edits from the pencil and from the menu, archives from the menu', async () => {
     const user = makeUser()
     const h = setup({ all: [user] })
-    await userEvent.click(row().getByRole('button', { name: 'Редагувати Олена Коваль' }))
+    const pencil = row().getByRole('button', { name: 'Редагувати Олена Коваль' })
+    // The legacy row's test ids stay on the equivalent controls (E2E specs).
+    expect(pencil).toHaveAttribute('data-testid', 'user-row-edit-u-1')
+    await userEvent.click(pencil)
     expect(h.onEdit).toHaveBeenCalledTimes(1)
     expect(h.onEdit).toHaveBeenLastCalledWith(user)
 
-    await userEvent.click(row().getByRole('button', { name: 'Дії: Олена Коваль' }))
+    const more = row().getByRole('button', { name: 'Дії: Олена Коваль' })
+    expect(more).toHaveAttribute('data-testid', 'user-row-menu-u-1')
+    await userEvent.click(more)
     const menu = within(screen.getByRole('menu'))
     expect(menu.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
       'Відкрити профіль',
@@ -294,7 +303,9 @@ describe('desktop table: row actions', () => {
     expect(h.onEdit).toHaveBeenCalledTimes(2)
 
     await userEvent.click(row().getByRole('button', { name: 'Дії: Олена Коваль' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Архівувати' }))
+    const archive = screen.getByRole('menuitem', { name: 'Архівувати' })
+    expect(archive).toHaveAttribute('data-testid', 'user-row-archive-u-1')
+    await userEvent.click(archive)
     expect(h.onArchive).toHaveBeenCalledTimes(1)
     expect(h.onArchive).toHaveBeenLastCalledWith(user)
     expect(restore.mutate).not.toHaveBeenCalled()
@@ -332,6 +343,7 @@ describe('desktop table: row actions', () => {
     expect(screen.getByTestId('user-row-u-1')).toHaveAttribute('data-archived', 'true')
     expect(row().getByTestId('user-archived')).toHaveTextContent(formatDate(archivedAt, 'uk'))
     expect(row().getAllByRole('button')).toHaveLength(1)
+    expect(row().getByRole('button')).toHaveAttribute('data-testid', 'user-row-unarchive-u-1')
     await userEvent.click(row().getByRole('button', { name: 'Відновити з архіву Олена Коваль' }))
     expect(restore.mutate).toHaveBeenCalledTimes(1)
     expect(restoreArgs.at(-1)).toEqual(['u-1', { isSenior: true }])
@@ -483,6 +495,7 @@ describe('desktop table: toolbar', () => {
   it('writes the search text with replace and caps it at 200 characters', () => {
     const h = setup()
     const box = screen.getByRole('searchbox', { name: 'Пошук користувачів' })
+    expect(box).toHaveAttribute('data-testid', 'users-desk-search')
     expect(box).toHaveAttribute('maxLength', '200')
     expect(box).toHaveAttribute('placeholder', 'Ім’я, email, Telegram')
     expect(box).toHaveValue('')
@@ -516,11 +529,20 @@ describe('desktop table: toolbar', () => {
 
   it('switches the status from the three radios, one of them in the tab order', async () => {
     const h = setup({ search: { status: 'archived' }, all: [] })
+    expect(screen.getByRole('radiogroup', { name: 'Статус' })).toHaveAttribute(
+      'data-testid',
+      'users-status-tabs',
+    )
     const group = within(screen.getByRole('radiogroup', { name: 'Статус' }))
     const radios = group.getAllByRole('radio')
     expect(radios.map((r) => r.textContent)).toEqual(['Активні', 'Архів', 'Усі'])
     expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false'])
     expect(radios.map((r) => r.tabIndex)).toEqual([-1, 0, -1])
+    expect(radios.map((r) => r.dataset.testid)).toEqual([
+      undefined,
+      'users-toggle-archived',
+      undefined,
+    ])
     await userEvent.click(radios[2]!)
     expect(h.onSearchChange).toHaveBeenLastCalledWith({ status: 'all' })
   })
@@ -583,13 +605,13 @@ describe('desktop table: toolbar', () => {
 
   it('hides the sort menu where «Додано» is a column, by the column set', () => {
     setup()
-    expect(screen.getByTestId('users-sort-slot')).toHaveClass('@min-[854px]:hidden')
+    expect(screen.getByTestId('users-sort-slot')).toHaveClass('@min-[814px]:hidden')
   })
 
   it('moves that width when the archive column takes room', () => {
     setup({ all: [], search: { status: 'archived' } })
-    expect(screen.getByTestId('users-sort-slot')).toHaveClass('@min-[978px]:hidden')
-    expect(screen.getByTestId('users-sort-slot')).not.toHaveClass('@min-[854px]:hidden')
+    expect(screen.getByTestId('users-sort-slot')).toHaveClass('@min-[938px]:hidden')
+    expect(screen.getByTestId('users-sort-slot')).not.toHaveClass('@min-[814px]:hidden')
   })
 })
 

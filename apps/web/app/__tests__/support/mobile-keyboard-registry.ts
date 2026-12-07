@@ -238,7 +238,7 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
     'SEARCH',
   'app/routes/_authenticated/finance/components/TransactionsTable.tsx#1': 'SEARCH',
   'app/routes/_authenticated/team/index.tsx#1': 'SEARCH',
-  'app/routes/_authenticated/users/index.tsx#1': 'SEARCH',
+  'testid:users-desk-search': 'SEARCH',
   'testid:users-touch-search': 'SEARCH',
 
   // ---- routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx (create-senior form — admin fills ANOTHER person's data) ----

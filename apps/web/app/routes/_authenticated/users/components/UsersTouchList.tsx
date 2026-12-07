@@ -138,6 +138,8 @@ export function UsersStatusRadios({
   return (
     <div
       role="radiogroup"
+      // The test ids of the legacy status tabs, kept for the E2E specs.
+      data-testid="users-status-tabs"
       aria-label={t`Статус`}
       className={groupClassName}
       onKeyDown={(e) => {
@@ -155,6 +157,7 @@ export function UsersStatusRadios({
           key={s.value}
           type="button"
           role="radio"
+          data-testid={s.value === 'archived' ? 'users-toggle-archived' : undefined}
           aria-checked={s.value === status}
           tabIndex={s.value === status ? 0 : -1}
           onClick={() => onChange(s.value)}

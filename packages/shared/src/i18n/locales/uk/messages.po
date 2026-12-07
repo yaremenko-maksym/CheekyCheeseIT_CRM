@@ -15988,7 +15988,6 @@ msgid "Відновити з архіву {name}"
 msgstr "Відновити з архіву {name}"
 
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
-#: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
 msgid "Архівовано {archived}"
 msgstr "Архівовано {archived}"
 
@@ -16000,7 +15999,6 @@ msgstr "{n, plural, one {# активний} few {# активні} many {# ак
 msgid "Користувач"
 msgstr "Користувач"
 
-#: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "Ім’я"
 msgstr "Ім’я"

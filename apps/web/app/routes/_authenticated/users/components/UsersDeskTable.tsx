@@ -103,33 +103,34 @@ export function chipsWithinBudget(labels: readonly string[], max: number, budget
 // Spec §2.4 `tableCols`: Email is the one flexible track and never goes under 240 px; Telegram,
 // Технології and Додано drop in that order until it fits, and when it still does not (the archive
 // column at 1024) the email moves under the name. The widths are those of the page column, a size
-// container: fixed tracks (220 + 124 + 84, plus 124 for «Архівовано») + 240 + padding and border 50.
+// container: fixed tracks (220 + 124 + 84, plus 124 for «Архівовано») + 240, plus 10 for the column's own
+// padding and the card border (the shell's main adds the rest of the frame's 24 px gutter).
 const COLUMNS = {
   live: {
     // Stryker disable next-line StringLiteral: equivalent, the email track never drops without the archive column
     email: '',
     // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
-    added: 'hidden @min-[854px]:table-cell',
+    added: 'hidden @min-[814px]:table-cell',
     // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
-    tech: 'hidden @min-[1024px]:table-cell',
+    tech: 'hidden @min-[984px]:table-cell',
     // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
-    telegram: 'hidden @min-[1152px]:table-cell',
-    sort: '@min-[854px]:hidden',
+    telegram: 'hidden @min-[1112px]:table-cell',
+    sort: '@min-[814px]:hidden',
   },
   archive: {
     // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
-    email: 'hidden @min-[842px]:table-cell',
+    email: 'hidden @min-[802px]:table-cell',
     // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
-    added: 'hidden @min-[978px]:table-cell',
+    added: 'hidden @min-[938px]:table-cell',
     // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
-    tech: 'hidden @min-[1148px]:table-cell',
+    tech: 'hidden @min-[1108px]:table-cell',
     // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
-    telegram: 'hidden @min-[1276px]:table-cell',
-    sort: '@min-[978px]:hidden',
+    telegram: 'hidden @min-[1236px]:table-cell',
+    sort: '@min-[938px]:hidden',
   },
 } as const
 // Stryker disable next-line StringLiteral: container-query visibility of the stacked email, the mirror of the archive email track; jsdom computes no layout
-const STACKED_EMAIL = '@min-[842px]:hidden'
+const STACKED_EMAIL = '@min-[802px]:hidden'
 
 // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
 const TH = 'h-9 px-3 text-left text-xs font-medium text-muted-foreground'
@@ -202,7 +203,7 @@ function DeskRow({
             avatarUrl={user.avatarUrl}
             displayName={name}
             // Stryker disable next-line StringLiteral: layout-only classes (size); jsdom computes no layout, the per-width fidelity review checks them
-            className={cn('h-7 w-7 [&>span]:text-[11px]', AVATAR_TINT)}
+            className={cn(AVATAR_TINT, 'h-7 w-7 [&>span]:text-[11px]')}
           />
           <div className="min-w-0 group-data-[archived=true]:opacity-60">
             <Link
@@ -264,6 +265,8 @@ function DeskRow({
       ) : null}
       <td
         data-testid="user-added"
+        // The relative date can be cut in the 136 px track; the full date is one hover away.
+        title={formatDate(user.createdAt, locale)}
         className={cn(TD, columns.added, 'truncate tabular-nums text-muted-foreground')}
       >
         {formatRelativeTime(user.createdAt, locale)}
@@ -328,11 +331,13 @@ function DeskRow({
               }}
               className={ICON_BUTTON}
               iconClassName="h-4 w-4"
+              testId={`user-row-unarchive-${user.id}`}
             />
           ) : actions.edit ? (
             <>
               <button
                 type="button"
+                data-testid={`user-row-edit-${user.id}`}
                 aria-label={t`Редагувати ${name}`}
                 onClick={() => onEdit(user)}
                 className={ICON_BUTTON}
@@ -341,7 +346,12 @@ function DeskRow({
               </button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button type="button" aria-label={t`Дії: ${name}`} className={ICON_BUTTON}>
+                  <button
+                    type="button"
+                    data-testid={`user-row-menu-${user.id}`}
+                    aria-label={t`Дії: ${name}`}
+                    className={ICON_BUTTON}
+                  >
                     <MoreHorizontal aria-hidden className="h-4 w-4" />
                   </button>
                 </DropdownMenuTrigger>
@@ -358,6 +368,7 @@ function DeskRow({
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
+                    data-testid={`user-row-archive-${user.id}`}
                     disabled={archiveRefused}
                     onSelect={() => onArchive(user)}
                     // The reason line keeps its full contrast: only the label is dimmed (spec §2.4).
@@ -459,13 +470,13 @@ export function UsersDeskTable({
   return (
     <div
       data-testid="users-desktop"
-      className="@container flex min-h-0 w-full max-w-[1328px] flex-1 flex-col gap-3.5 px-6 pb-6 pt-1"
+      className="@container flex min-h-0 w-full max-w-[1240px] flex-1 flex-col gap-3.5 px-1 pb-6 pt-1"
     >
       <h1 className="sr-only">
         <Trans>Користувачі</Trans>
       </h1>
       <div className="flex items-center gap-2">
-        <div className="relative w-[300px] shrink @max-[948px]:w-60 @max-[728px]:w-44">
+        <div className="relative w-[300px] shrink @max-[908px]:w-60 @max-[760px]:w-44">
           <Search
             aria-hidden
             className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
@@ -473,6 +484,7 @@ export function UsersDeskTable({
           <input
             ref={searchBox}
             type="search"
+            data-testid="users-desk-search"
             enterKeyHint="search"
             maxLength={SEARCH_MAX_LENGTH}
             value={search.q ?? ''}
@@ -508,7 +520,7 @@ export function UsersDeskTable({
         <div
           data-testid="users-role-chip"
           data-active={roleLabel ? 'true' : undefined}
-          className="group flex h-8 shrink-0 items-center rounded-lg border border-dashed border-input text-muted-foreground pointer-coarse:h-11 data-[active=true]:border-solid data-[active=true]:border-primary/40 data-[active=true]:bg-primary/10 data-[active=true]:text-primary"
+          className="group flex h-8 shrink-0 items-center rounded-lg border border-dashed border-muted-foreground/50 text-muted-foreground pointer-coarse:h-11 data-[active=true]:border-solid data-[active=true]:border-primary/40 data-[active=true]:bg-primary/10 data-[active=true]:text-primary"
         >
           <OptionPicker<Role | typeof ALL_ROLES>
             device="tablet"

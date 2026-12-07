@@ -139,18 +139,21 @@ export function RestoreIconButton({
   onRestore,
   className,
   iconClassName,
+  testId,
 }: {
   name: string
   pending: boolean
   onRestore: () => void
   className: string
   iconClassName: string
+  testId?: string
 }) {
   const { t } = useLingui()
   return (
     <>
       <button
         type="button"
+        data-testid={testId}
         aria-label={t`Відновити з архіву ${name}`}
         aria-disabled={pending || undefined}
         aria-busy={pending || undefined}
