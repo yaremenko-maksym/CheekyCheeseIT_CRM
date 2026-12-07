@@ -2927,6 +2927,26 @@ msgstr "За зобов’язаннями компанії з цього дох
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
+msgstr "Цей запис належить іншому менеджеру або періоду до грудня 2026 року — гроші за ним може внести лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF"
+msgstr "Як менеджер ви можете вносити лише гроші, які платите або отримуєте самі"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY"
+msgstr "Такий платіж може внести лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_HANDOVER_NOT_PENDING"
+msgstr "Ця передача не очікує вашого підтвердження"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EDIT_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN"
 msgstr "Редагувати транзакцію, пов’язану із заявкою на виплату, не можна"
 

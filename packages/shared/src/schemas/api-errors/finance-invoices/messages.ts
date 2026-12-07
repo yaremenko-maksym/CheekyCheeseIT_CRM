@@ -198,6 +198,23 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       message:
         'За зобов’язаннями компанії з цього доходу вже були розрахунки — дату доходу не можна перенести через межу листопада й грудня 2026 року',
     },
+    FINANCE_MANAGER_CASH_OUT_OF_SCOPE: /* i18n */ {
+      id: 'api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
+      message:
+        'Цей запис належить іншому менеджеру або періоду до грудня 2026 року — гроші за ним може внести лише адміністратор',
+    },
+    FINANCE_MANAGER_CASH_PARTY_NOT_SELF: /* i18n */ {
+      id: 'api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF',
+      message: 'Як менеджер ви можете вносити лише гроші, які платите або отримуєте самі',
+    },
+    FINANCE_MANAGER_CASH_ADMIN_ONLY: /* i18n */ {
+      id: 'api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY',
+      message: 'Такий платіж може внести лише адміністратор',
+    },
+    FINANCE_HANDOVER_NOT_PENDING: /* i18n */ {
+      id: 'api-error.FINANCE_HANDOVER_NOT_PENDING',
+      message: 'Ця передача не очікує вашого підтвердження',
+    },
     FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE: /* i18n */ {
       id: 'api-error.FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE',
       message:
