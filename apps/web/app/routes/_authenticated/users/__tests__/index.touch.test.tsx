@@ -329,7 +329,7 @@ describe('/users on a desktop', () => {
     apiGet.mockResolvedValue({ data: [USER, HR] })
     renderRoute(1280)
     await screen.findByTestId('user-row-h-1')
-    const ids = () => screen.getAllByTestId(/^user-row-/).map((row) => row.dataset.testid)
+    const ids = () => screen.getAllByTestId(/^user-row-[a-z]-\d$/).map((row) => row.dataset.testid)
     expect(ids()).toEqual(['user-row-h-1', 'user-row-u-1'])
     const header = screen.getByRole('columnheader', { name: 'Користувач' })
     await userEvent.click(within(header).getByRole('button'))
