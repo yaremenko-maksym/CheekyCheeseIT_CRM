@@ -6,7 +6,7 @@
  * company-account balance he cannot read.
  */
 import { render, screen, fireEvent } from '@testing-library/react'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 let currentRole = 'MANAGER'
@@ -52,6 +52,15 @@ function enabledFor(key: string): unknown {
   return (calls.at(-1)?.[0] as { enabled?: unknown } | undefined)?.enabled
 }
 
+function withData(byKey: Record<string, unknown[]>) {
+  vi.mocked(useQuery).mockImplementation(((opts: { queryKey: unknown[] }) => ({
+    data: byKey[opts.queryKey[0] as string] ?? [],
+    isLoading: false,
+    isFetching: false,
+    error: null,
+  })) as never)
+}
+
 beforeEach(async () => {
   await loadCatalog('uk')
   currentRole = 'MANAGER'
@@ -83,23 +92,81 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     expect(screen.getByTestId('create-transaction-project-trigger')).toBeInTheDocument()
   })
 
-  it('ADMIN_INCOME lists only his own non-USDT projects (createAdminIncome rule)', async () => {
+  // SO-7 / SO-8: `GET /projects` already returns only his live projects (`managerId = me`, never
+  // archived), and he is never their senior — the pool is that list minus USDT.
+  it('ADMIN_INCOME lists his non-USDT projects (createAdminIncome rule)', async () => {
     const projects = [
-      { id: 'p-own', name: 'Own Fiat', seniorId: 'manager-1', paymentType: 'BANK' },
-      { id: 'p-usdt', name: 'Own USDT', seniorId: 'manager-1', paymentType: 'USDT' },
-      { id: 'p-other', name: 'Other Senior', seniorId: 'senior-9', paymentType: 'BANK' },
+      { id: 'p-own', name: 'Own Fiat', seniorId: 'senior-9', paymentType: 'BANK' },
+      { id: 'p-usdt', name: 'Own USDT', seniorId: 'senior-9', paymentType: 'USDT' },
     ]
-    vi.mocked(useQuery).mockImplementation(((opts: { queryKey: unknown[] }) => ({
-      data: opts.queryKey[0] === 'projects' ? projects : [],
-      isLoading: false,
-      isFetching: false,
-      error: null,
-    })) as never)
+    withData({ projects })
     renderDialog()
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
     expect(await screen.findByRole('option', { name: 'Own Fiat' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Own USDT' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Other Senior' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('manager-income-no-projects-hint')).not.toBeInTheDocument()
+  })
+
+  it('ADMIN_INCOME explains an empty project list instead of an empty select', () => {
+    withData({
+      projects: [{ id: 'p-usdt', name: 'Own USDT', seniorId: 'senior-9', paymentType: 'USDT' }],
+    })
+    renderDialog()
+    expect(screen.getByTestId('manager-income-no-projects-hint')).toHaveTextContent(
+      'У вас немає активного проєкту, на який можна внести дохід.',
+    )
+  })
+
+  it('SALARY lists only JUNIORs (the API refuses every other recipient)', async () => {
+    withData({
+      'users-all': [
+        { id: 'u-jun', displayName: 'Junior One', role: 'JUNIOR' },
+        { id: 'u-hr', displayName: 'HR One', role: 'HR' },
+        { id: 'u-sen', displayName: 'Senior One', role: 'SENIOR' },
+      ],
+    })
+    renderDialog()
+    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    fireEvent.click(screen.getByTestId('create-transaction-receiver-trigger'))
+    expect(await screen.findByRole('option', { name: /Junior One/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /HR One/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Senior One/ })).not.toBeInTheDocument()
+  })
+
+  it('names his income «Дохід з проєкту», not «Дохід адміна» (QA-LOW-2)', () => {
+    renderDialog()
+    const tile = screen.getByTestId('create-transaction-type-admin_income')
+    expect(tile).toHaveTextContent('Дохід з проєкту')
+    expect(tile).not.toHaveTextContent('Дохід адміна')
+  })
+})
+
+describe('CreateTransactionDialog — MANAGER salary month (QA-LOW-1)', () => {
+  afterEach(() => vi.useRealTimers())
+
+  const expectMonth = (name: string, year: string) => {
+    expect(screen.getByTestId('create-transaction-salary-month-select')).toHaveTextContent(name)
+    expect(screen.getByTestId('create-transaction-salary-year-select')).toHaveTextContent(year)
+  }
+
+  it.each([
+    ['2026-12-07T10:00:00Z', 'Грудень', '2026'],
+    ['2027-02-10T10:00:00Z', 'Січень', '2027'],
+  ])('on %s it defaults to %s %s (never a month he cannot write)', (now, name, year) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(now))
+    renderDialog()
+    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    expectMonth(name, year)
+  })
+
+  it('ADMIN keeps the previous month', () => {
+    currentRole = 'ADMIN'
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-07T10:00:00Z'))
+    renderDialog()
+    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    expectMonth('Листопад', '2026')
   })
 })
 

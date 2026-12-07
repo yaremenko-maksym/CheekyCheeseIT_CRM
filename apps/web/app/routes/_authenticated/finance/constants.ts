@@ -158,6 +158,20 @@ export const TYPE_LABEL_MESSAGES = {
   MANAGER_PAYOUT: msg`Виплата менеджеру`, // en: Manager payout
 } satisfies Record<TransactionType, MessageDescriptor>
 
+// PR 7b review round 1 (QA-LOW-2): a MANAGER books ADMIN_INCOME on his own project, and
+// «Дохід адміна» names the wrong person for him. ADMIN and every other role keep the label above.
+const MANAGER_INCOME_LABEL_MESSAGE = msg`Дохід з проєкту` // en: Project income
+
+/** The type label a viewer of `role` reads. */
+export function typeLabelMessage(
+  type: TransactionType,
+  role: string | undefined,
+): MessageDescriptor {
+  return role === 'MANAGER' && type === 'ADMIN_INCOME'
+    ? MANAGER_INCOME_LABEL_MESSAGE
+    : TYPE_LABEL_MESSAGES[type]
+}
+
 /**
  * task-i18n-stage3d-pr1 (Task 1, Step 3, COPY-M-fin-13): `PENDING`/
  * `PENDING_CASH_CONFIRM` name WHAT is being awaited instead of a bare

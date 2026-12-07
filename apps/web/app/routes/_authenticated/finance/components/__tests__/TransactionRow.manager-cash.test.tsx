@@ -174,3 +174,22 @@ describe('TransactionRow — confirm payout stays ADMIN-only for a MANAGER (PR 7
     expect(screen.queryByTestId(`confirm-payout-button-${TX_ID}`)).not.toBeInTheDocument()
   })
 })
+
+describe('TransactionRow — the income label names no admin for a MANAGER (QA-LOW-2)', () => {
+  it('MANAGER sees «Дохід з проєкту» on his ADMIN_INCOME row', () => {
+    renderRow(makeTx({ type: 'ADMIN_INCOME', status: 'PAID' }), 'MANAGER')
+    expect(screen.getByText('Дохід з проєкту')).toBeInTheDocument()
+    expect(screen.queryByText('Дохід адміна')).not.toBeInTheDocument()
+  })
+
+  it('ADMIN keeps «Дохід адміна»', () => {
+    renderRow(makeTx({ type: 'ADMIN_INCOME', status: 'PAID' }), 'ADMIN')
+    expect(screen.getByText('Дохід адміна')).toBeInTheDocument()
+    expect(screen.queryByText('Дохід з проєкту')).not.toBeInTheDocument()
+  })
+
+  it('MANAGER keeps every other type label', () => {
+    renderRow(makeTx({ type: 'SALARY' }), 'MANAGER')
+    expect(screen.getByText('Зарплата')).toBeInTheDocument()
+  })
+})

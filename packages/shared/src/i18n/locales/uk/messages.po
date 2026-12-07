@@ -2183,7 +2183,7 @@ msgstr "HR"
 msgid "Заповнено не все"
 msgstr "Заповнено не все"
 
-#. placeholder {0}: i18n._(TYPE_LABEL_MESSAGES[tx.type])
+#. placeholder {0}: i18n._(typeLabelMessage(tx.type, role))
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Відкрити транзакцію: {0}"
 msgstr "Відкрити транзакцію: {0}"
@@ -5957,6 +5957,10 @@ msgstr "Деталі співбесіди"
 #: apps/web/app/components/not-found.tsx
 msgid "Сторінку не знайдено"
 msgstr "Сторінку не знайдено"
+
+#: apps/web/app/routes/_authenticated/finance/constants.ts
+msgid "Дохід з проєкту"
+msgstr "Дохід з проєкту"
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Тип команди"
@@ -10102,6 +10106,10 @@ msgstr "Акт виконаних робіт (дохід сеньйора)"
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку."
 msgstr "Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+msgid "У вас немає активного проєкту, на який можна внести дохід. Дохід за USDT-проєктами вносить адміністратор."
+msgstr "У вас немає активного проєкту, на який можна внести дохід. Дохід за USDT-проєктами вносить адміністратор."
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Ім’я та прізвище отримувача"

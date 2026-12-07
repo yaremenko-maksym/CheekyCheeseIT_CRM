@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import {
-  TYPE_LABEL_MESSAGES,
+  typeLabelMessage,
   TYPE_COLORS,
   STATUS_LABEL_MESSAGES,
   STATUS_COLORS,
@@ -31,7 +31,7 @@ import { settlementSplit } from '../cascade-preview'
 import { canAttachReceipt } from './receipt-permissions'
 import { FromTo } from './transaction-row/FromTo'
 
-function TypeBadge({ type }: { type: TransactionDto['type'] }) {
+function TypeBadge({ type, role }: { type: TransactionDto['type']; role: string }) {
   const { i18n } = useLingui()
   return (
     <span
@@ -40,7 +40,7 @@ function TypeBadge({ type }: { type: TransactionDto['type'] }) {
         TYPE_COLORS[type],
       )}
     >
-      {i18n._(TYPE_LABEL_MESSAGES[type])}
+      {i18n._(typeLabelMessage(type, role))}
     </span>
   )
 }
@@ -305,14 +305,14 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
         }
         tabIndex={onClick ? 0 : undefined}
         aria-label={
-          onClick ? t`Відкрити транзакцію: ${i18n._(TYPE_LABEL_MESSAGES[tx.type])}` : undefined
+          onClick ? t`Відкрити транзакцію: ${i18n._(typeLabelMessage(tx.type, role))}` : undefined
         }
         data-testid={`tx-row-${tx.id}`}
         data-tx-type={tx.type}
         data-tx-deleted={isDeleted ? 'true' : undefined}
       >
         <td className="py-3 px-4 whitespace-nowrap">
-          <TypeBadge type={tx.type} />
+          <TypeBadge type={tx.type} role={role} />
         </td>
 
         {/* From → To */}

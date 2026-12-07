@@ -2183,7 +2183,7 @@ msgstr "HR"
 msgid "Заповнено не все"
 msgstr "Some fields are missing"
 
-#. placeholder {0}: i18n._(TYPE_LABEL_MESSAGES[tx.type])
+#. placeholder {0}: i18n._(typeLabelMessage(tx.type, role))
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Відкрити транзакцію: {0}"
 msgstr "Open transaction: {0}"
@@ -5957,6 +5957,10 @@ msgstr "Interview details"
 #: apps/web/app/components/not-found.tsx
 msgid "Сторінку не знайдено"
 msgstr "Page not found"
+
+#: apps/web/app/routes/_authenticated/finance/constants.ts
+msgid "Дохід з проєкту"
+msgstr "Project income"
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Тип команди"
@@ -10102,6 +10106,10 @@ msgstr "Certificate of completed work (senior income)"
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку."
 msgstr "The proposal is unavailable: it is outdated or addressed to someone else. Refresh the page."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+msgid "У вас немає активного проєкту, на який можна внести дохід. Дохід за USDT-проєктами вносить адміністратор."
+msgstr "You have no active project to record income on. Income on USDT projects is recorded by an admin."
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Ім’я та прізвище отримувача"
