@@ -201,7 +201,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_MANAGER_CASH_OUT_OF_SCOPE: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
       message:
-        'Цей запис належить іншому менеджеру або періоду до грудня 2026 року — гроші за ним може внести лише адміністратор',
+        'Гроші за цим проєктом або періодом може внести лише адміністратор. Як менеджер ви можете вносити лише на свої активні проєкти, починаючи з грудня 2026 року.',
     },
     FINANCE_MANAGER_CASH_PARTY_NOT_SELF: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF',
@@ -209,7 +209,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_MANAGER_CASH_ADMIN_ONLY: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY',
-      message: 'Такий платіж може внести лише адміністратор',
+      message: 'Такий запис може внести лише адміністратор.',
     },
     FINANCE_HANDOVER_NOT_PENDING: /* i18n */ {
       id: 'api-error.FINANCE_HANDOVER_NOT_PENDING',

@@ -70,10 +70,10 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_EDIT_INCOME_CASH_SETTLED:
     "Settlements have already been made against the company's obligations for this income — the income date can't be moved across the November / December 2026 boundary",
   FINANCE_MANAGER_CASH_OUT_OF_SCOPE:
-    'This record belongs to another manager or to the period before December 2026 — only an admin can record money for it',
+    'Only an admin can record money on this project or period. As a manager you can record only on your own active projects, from December 2026.',
   FINANCE_MANAGER_CASH_PARTY_NOT_SELF:
     'As a manager you can record only money you pay or receive yourself',
-  FINANCE_MANAGER_CASH_ADMIN_ONLY: 'Only an admin can record this kind of payment',
+  FINANCE_MANAGER_CASH_ADMIN_ONLY: 'Only an admin can record this kind of entry.',
   FINANCE_HANDOVER_NOT_PENDING: 'This handover is not waiting for your confirmation',
   FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE:
     "Declare income on a USDT project as USDT income so the senior's and drop's shares are booked with it",

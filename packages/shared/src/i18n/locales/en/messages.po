@@ -2977,12 +2977,12 @@ msgstr "The recipient must be an active admin"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY"
-msgstr "Only an admin can record this kind of payment"
+msgstr "Only an admin can record this kind of entry."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
-msgstr "This record belongs to another manager or to the period before December 2026 — only an admin can record money for it"
+msgstr "Only an admin can record money on this project or period. As a manager you can record only on your own active projects, from December 2026."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

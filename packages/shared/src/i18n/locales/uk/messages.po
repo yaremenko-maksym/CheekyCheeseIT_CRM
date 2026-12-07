@@ -2977,12 +2977,12 @@ msgstr "Отримувач має бути активним адміністра
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY"
-msgstr "Такий платіж може внести лише адміністратор"
+msgstr "Такий запис може внести лише адміністратор."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
-msgstr "Цей запис належить іншому менеджеру або періоду до грудня 2026 року — гроші за ним може внести лише адміністратор"
+msgstr "Гроші за цим проєктом або періодом може внести лише адміністратор. Як менеджер ви можете вносити лише на свої активні проєкти, починаючи з грудня 2026 року."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
