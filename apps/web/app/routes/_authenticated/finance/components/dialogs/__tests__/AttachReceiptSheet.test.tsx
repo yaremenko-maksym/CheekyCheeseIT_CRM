@@ -40,6 +40,12 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
+// CR-L-8: the header label reads the viewer's role; null = no signed-in user (the default context).
+let authRole: string | null = null
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: authRole ? { id: 'u-1', role: authRole } : null }),
+}))
+
 const attachReceiptMock = vi.fn().mockResolvedValue({})
 vi.mock('../../../api', () => ({
   financeApi: {
@@ -238,5 +244,25 @@ describe('AttachReceiptSheet — Escape closes (focus-restore is a Radix primiti
     expect(screen.getByTestId('attach-receipt-sheet')).toBeInTheDocument()
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' })
     expect(screen.queryByTestId('attach-receipt-sheet')).not.toBeInTheDocument()
+  })
+})
+
+// CR-L-8 / SPEC-L-5: the header names a MANAGER's own project income neutrally; ADMIN unchanged.
+describe('AttachReceiptSheet — ADMIN_INCOME header label per viewer', () => {
+  beforeEach(() => {
+    authRole = null
+  })
+
+  it('MANAGER sees "Дохід з проєкту"', () => {
+    authRole = 'MANAGER'
+    renderSheet(NO_RECEIPT_TX)
+    expect(screen.getByText('Дохід з проєкту')).toBeInTheDocument()
+    expect(screen.queryByText('Дохід адміна')).toBeNull()
+  })
+
+  it('ADMIN keeps "Дохід адміна"', () => {
+    authRole = 'ADMIN'
+    renderSheet(NO_RECEIPT_TX)
+    expect(screen.getByText('Дохід адміна')).toBeInTheDocument()
   })
 })

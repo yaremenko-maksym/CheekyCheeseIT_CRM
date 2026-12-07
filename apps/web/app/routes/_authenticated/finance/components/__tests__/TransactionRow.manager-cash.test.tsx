@@ -202,3 +202,17 @@ describe('TransactionRow — the income label names no admin for a MANAGER (QA-L
     expect(screen.getByText('Зарплата')).toBeInTheDocument()
   })
 })
+
+// D-PAYEE (owner, PR 7b fix round 3): the mapper unmasks the receiver only on a SALARY row he may
+// pay; the row names him then, and stays party-free otherwise.
+describe('TransactionRow — MANAGER sees the payee of a salary he may pay (D-PAYEE)', () => {
+  it('names the receiver when the row carries one', () => {
+    renderRow(makeTx({ receiverName: 'PM7b junior' }), 'MANAGER')
+    expect(screen.getByTestId('tx-row-manager-payee')).toHaveTextContent('PM7b junior')
+  })
+
+  it('renders no payee line on a masked row', () => {
+    renderRow(makeTx(), 'MANAGER')
+    expect(screen.queryByTestId('tx-row-manager-payee')).not.toBeInTheDocument()
+  })
+})

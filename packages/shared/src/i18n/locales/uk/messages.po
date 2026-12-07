@@ -2982,7 +2982,7 @@ msgstr "Такий запис може внести лише адміністр�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
-msgstr "Гроші за цим проєктом або періодом може внести лише адміністратор. Як менеджер ви можете вносити лише на свої активні проєкти, починаючи з грудня 2026 року."
+msgstr "Гроші за архівним або невідомим проєктом, а також за періодом до грудня 2026 року може внести лише адміністратор. Як менеджер ви можете вносити лише на свої активні проєкти, починаючи з грудня 2026 року."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -6790,6 +6790,10 @@ msgstr "Не вдалося завантажити PDF"
 msgid "Без реквізитів ми не зможемо вам заплатити — вкажіть гаманець USDT або банківський рахунок"
 msgstr "Без реквізитів ми не зможемо вам заплатити — вкажіть гаманець USDT або банківський рахунок"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+msgid "У вас немає активного проєкту, на який можна внести дохід. Тут можна внести дохід лише за вашими активними проєктами, оплата яких не в USDT."
+msgstr "У вас немає активного проєкту, на який можна внести дохід. Тут можна внести дохід лише за вашими активними проєктами, оплата яких не в USDT."
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "ATS не прочитав PDF"
 msgstr "ATS не прочитав PDF"
@@ -10106,10 +10110,6 @@ msgstr "Акт виконаних робіт (дохід сеньйора)"
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку."
 msgstr "Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
-msgid "У вас немає активного проєкту, на який можна внести дохід. Дохід за USDT-проєктами вносить адміністратор."
-msgstr "У вас немає активного проєкту, на який можна внести дохід. Дохід за USDT-проєктами вносить адміністратор."
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Ім’я та прізвище отримувача"

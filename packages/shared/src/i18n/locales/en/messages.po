@@ -2982,7 +2982,7 @@ msgstr "Only an admin can record this kind of entry."
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
-msgstr "Only an admin can record money on this project or period. As a manager you can record only on your own active projects, from December 2026."
+msgstr "Only an admin can record money on an archived or unknown project, or on a period before December 2026. As a manager you can record only on your own active projects, from December 2026."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -6790,6 +6790,10 @@ msgstr "Could not load the PDF"
 msgid "Без реквізитів ми не зможемо вам заплатити — вкажіть гаманець USDT або банківський рахунок"
 msgstr "Without payout details we cannot pay you — add a USDT wallet or a bank account"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+msgid "У вас немає активного проєкту, на який можна внести дохід. Тут можна внести дохід лише за вашими активними проєктами, оплата яких не в USDT."
+msgstr "You have no active project to record income on. Here you can record income only on your own active projects that are not paid in USDT."
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "ATS не прочитав PDF"
 msgstr "An ATS could not read the PDF"
@@ -10106,10 +10110,6 @@ msgstr "Certificate of completed work (senior income)"
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку."
 msgstr "The proposal is unavailable: it is outdated or addressed to someone else. Refresh the page."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
-msgid "У вас немає активного проєкту, на який можна внести дохід. Дохід за USDT-проєктами вносить адміністратор."
-msgstr "You have no active project to record income on. Income on USDT projects is recorded by an admin."
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Ім’я та прізвище отримувача"

@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/context/auth'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -38,7 +39,7 @@ import {
   AlertDialogAction,
 } from '@/components/ui/alert-dialog'
 import { financeApi } from '../../api'
-import { fmtAmount, TYPE_COLORS, TYPE_LABEL_MESSAGES } from '../../constants'
+import { fmtAmount, TYPE_COLORS, typeLabelMessage } from '../../constants'
 import {
   ReceiptInput,
   emptyReceiptState,
@@ -55,6 +56,7 @@ interface AttachReceiptSheetProps {
 
 export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
   const { t, i18n } = useLingui()
+  const { user } = useAuth()
   const [receipt, setReceipt] = useState<ReceiptState>(emptyReceiptState())
   const [error, setError] = useState<string | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -165,7 +167,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
                     TYPE_COLORS[tx.type],
                   )}
                 >
-                  {i18n._(TYPE_LABEL_MESSAGES[tx.type])}
+                  {i18n._(typeLabelMessage(tx.type, user?.role))}
                 </span>
                 <span className="font-medium tabular-nums">
                   {fmtAmount(tx.amount, tx.currency)}

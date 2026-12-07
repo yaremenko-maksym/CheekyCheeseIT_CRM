@@ -320,6 +320,12 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
           {/* QA-LOW-3: a MANAGER's rows arrive with every party stripped (owner Q3), so the
               sender -> receiver pair would read "<project> → —"; the project link below is the cell. */}
           {role !== 'MANAGER' && <FromTo tx={tx} />}
+          {/* D-PAYEE: the mapper unmasks a receiver for a MANAGER only on a salary he may pay. */}
+          {role === 'MANAGER' && tx.receiverName && (
+            <p className="text-sm truncate" data-testid="tx-row-manager-payee">
+              {tx.receiverName}
+            </p>
+          )}
           {/* Project link below the pair. ADMIN_INCOME's pair already names the project, so it is
               skipped there — except for a MANAGER, who has no pair (PR #1601 QA-LOW-1). */}
           {tx.projectName && tx.projectId && (tx.type !== 'ADMIN_INCOME' || role === 'MANAGER') && (

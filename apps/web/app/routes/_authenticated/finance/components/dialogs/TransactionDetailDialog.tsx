@@ -40,7 +40,7 @@ import {
   fmtAmount,
   fmtRate,
   fmtUsd,
-  TYPE_LABEL_MESSAGES,
+  typeLabelMessage,
   TYPE_COLORS,
   STATUS_COLORS,
   STATUS_LABEL_MESSAGES,
@@ -512,7 +512,7 @@ export function TransactionDetailDialog({
                     TYPE_COLORS[row.type],
                   )}
                 >
-                  {i18n._(TYPE_LABEL_MESSAGES[row.type])}
+                  {i18n._(typeLabelMessage(row.type, user?.role))}
                 </span>
               )}
               {t`Деталі транзакції`}

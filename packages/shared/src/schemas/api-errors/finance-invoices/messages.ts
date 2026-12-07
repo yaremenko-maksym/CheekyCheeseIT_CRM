@@ -201,7 +201,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_MANAGER_CASH_OUT_OF_SCOPE: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
       message:
-        'Гроші за цим проєктом або періодом може внести лише адміністратор. Як менеджер ви можете вносити лише на свої активні проєкти, починаючи з грудня 2026 року.',
+        'Гроші за архівним або невідомим проєктом, а також за періодом до грудня 2026 року може внести лише адміністратор. Як менеджер ви можете вносити лише на свої активні проєкти, починаючи з грудня 2026 року.',
     },
     FINANCE_MANAGER_CASH_PARTY_NOT_SELF: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF',

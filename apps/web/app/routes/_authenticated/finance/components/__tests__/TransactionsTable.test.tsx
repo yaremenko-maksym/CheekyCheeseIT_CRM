@@ -375,6 +375,17 @@ describe('TransactionsTable', () => {
     ).not.toBeInTheDocument()
   })
 
+  // CR-L-8 / SPEC-L-5: the type filter names ADMIN_INCOME neutrally for a MANAGER; ADMIN unchanged.
+  it.each([
+    ['MANAGER', 'Дохід з проєкту', 'Дохід адміна'],
+    ['ADMIN', 'Дохід адміна', 'Дохід з проєкту'],
+  ])('type filter for %s offers «%s», not «%s»', async (role, shown, hidden) => {
+    renderTable([a], { role: role as TableProps['role'] })
+    await userEvent.click(screen.getAllByRole('combobox')[0]!)
+    expect(await screen.findByRole('option', { name: shown })).toBeVisible()
+    expect(screen.queryByRole('option', { name: hidden })).not.toBeInTheDocument()
+  })
+
   it('seeds the status filter from initialStatus and exposes «Скинути»', async () => {
     renderTable([a, b, c], { initialStatus: 'PENDING' })
     expect(rowOrder()).toEqual(['b', 'c'])

@@ -125,9 +125,14 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
       ],
     })
     renderDialog()
-    expect(screen.getByTestId('manager-income-no-projects-hint')).toHaveTextContent(
-      'У вас немає активного проєкту, на який можна внести дохід.',
+    const hint = screen.getByTestId('manager-income-no-projects-hint')
+    expect(hint).toHaveTextContent('У вас немає активного проєкту, на який можна внести дохід.')
+    // CPY-1 (owner Q3): a MANAGER may declare USDT income too, so the hint never says an admin
+    // records it; it states which projects this form takes.
+    expect(hint).toHaveTextContent(
+      'Тут можна внести дохід лише за вашими активними проєктами, оплата яких не в USDT.',
     )
+    expect(hint).not.toHaveTextContent('адміністратор')
   })
 
   it('SALARY shows no income hint, even with no project at all', () => {
