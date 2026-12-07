@@ -71,6 +71,20 @@ describe('confirmPayout — MANAGER (PR 7b)', () => {
   })
 
   it.each([
+    ['already confirmed', { status: 'PAID' }],
+    ['not a payout', { type: 'EXPENSE' }],
+  ])(
+    'his own row %s with an archived batch project answers the scope 403 first (CR-L-7)',
+    async (_label, payout) => {
+      const h = harness(payout, MANAGER_ROW, [{ id: 'project-2' }])
+      await expect(
+        h.svc.confirmPayout('payout-1', MANAGER.id, MANAGER, { txHash: HASH }, readBack),
+      ).rejects.toMatchObject(OUT_OF_SCOPE)
+      expect(h.transaction).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
     ['an unknown id', null],
     ['another manager, already confirmed', { managerId: 'manager-2', status: 'PAID' }],
     ['another manager, not a payout', { managerId: 'manager-2', type: 'EXPENSE' }],

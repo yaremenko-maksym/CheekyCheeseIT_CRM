@@ -57,7 +57,9 @@ describe('getSalaryParts — a MANAGER reads only inside managerMoneyScope (SR-M
     await manager.svc.getSalaryParts(user('MANAGER'), QUERY)
     const where = compileWhere(manager.cap.where)
 
-    expect(where.sql).toContain('"non_deleted_transactions"."id" in (select "id" from "transactions"')
+    expect(where.sql).toContain(
+      '"non_deleted_transactions"."id" in (select "id" from "transactions"',
+    )
     // The archived-project exclusion the hand-made copy dropped.
     expect(where.sql).toContain('ap.archived_at is not null')
     expect(where.sql).toContain('"transactions"."manager_id" = ')
