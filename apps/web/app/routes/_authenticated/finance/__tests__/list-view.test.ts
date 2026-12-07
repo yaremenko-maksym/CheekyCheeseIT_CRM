@@ -39,6 +39,7 @@ describe('amountSign — ADMIN reads from the company account', () => {
     ['SENIOR_PENDING_PAYOUT', '−'],
     ['SENIOR_PAID', '−'],
     ['DROP_PENDING_PAYOUT', '−'],
+    ['MANAGER_PAYOUT', '−'],
     ['SENIOR_INCOME', '+'],
     ['ADMIN_INCOME', '+'],
     ['DROP_INCOME', '+'],
@@ -241,5 +242,30 @@ describe('list-view edges (mutation round 2)', () => {
 
   it('a row with no usable date groups under the empty day', () => {
     expect(groupByDay([tx({ txDate: null, createdAt: 'bad' })])[0]!.day).toBe('')
+  })
+})
+
+// SR-M-2: the API nulls every party on a MANAGER's row, so a sign would be a guess by type.
+describe('amountFigure — MANAGER reads the amount unsigned, default tone (main)', () => {
+  const RATES = { usdUah: '40', usdtUah: '40', eurUah: '44', date: '2026-11-15' }
+  it.each(['ADMIN_TRANSFER', 'PAYOUT', 'SALARY', 'SENIOR_INCOME', 'MANAGER_PAYOUT'] as const)(
+    '%s: no sign, default tone',
+    (type) => {
+      const f = amountFigure(tx({ type, amount: '250' }), 'MANAGER', ME, RATES)
+      expect(f).toEqual({ text: formatAmount('250', 'USD'), tone: 'default', approx: false })
+    },
+  )
+  it('a UAH row keeps «≈» without a sign', () => {
+    const f = amountFigure(
+      tx({ type: 'SALARY', amount: '4000', currency: 'UAH' }),
+      'MANAGER',
+      ME,
+      RATES,
+    )
+    expect(f).toEqual({ text: `≈ ${formatAmount(100, 'USD')}`, tone: 'default', approx: true })
+  })
+  it('the same row is signed for every other role', () => {
+    expect(amountFigure(tx({ type: 'SENIOR_INCOME' }), 'JUNIOR', ME, RATES).text).toMatch(/^\+/)
+    expect(amountFigure(tx({ type: 'SENIOR_INCOME' }), 'JUNIOR', ME, RATES).tone).toBe('positive')
   })
 })

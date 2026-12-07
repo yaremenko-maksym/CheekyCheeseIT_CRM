@@ -16,6 +16,8 @@ const COMPANY_PAYS = new Set<TransactionDto['type']>([
   'SENIOR_PENDING_PAYOUT',
   'SENIOR_PAID',
   'DROP_PENDING_PAYOUT',
+  // SR-M-1: a manager's payout debits the company account like a SALARY (API `companyAccountBalance`).
+  'MANAGER_PAYOUT',
 ])
 
 /**
@@ -66,14 +68,18 @@ export function amountTone(sign: AmountSign, tx: TransactionDto): 'positive' | '
 
 export type AmountFigure = { text: string; tone: 'positive' | 'default'; approx: boolean }
 
-/** The signed figure of a row: USD / USDT as stored, any other currency «≈» in USD when rates exist. */
+/**
+ * The signed figure of a row: USD / USDT as stored, any other currency «≈» in USD when rates exist.
+ * SR-M-2: a MANAGER's rows arrive without parties, so a sign would be a guess by type; he reads the
+ * amount unsigned in the default tone, as on main.
+ */
 export function amountFigure(
   tx: TransactionDto,
   role: string,
   currentUserId: string | null | undefined,
   rates: ExchangeRates | undefined,
 ): AmountFigure {
-  const sign = amountSign(tx, role, currentUserId)
+  const sign = role === 'MANAGER' ? '' : amountSign(tx, role, currentUserId)
   // A missing or broken rate shows the stored currency (SOL-M-1), never «≈ +Infinity USD».
   const usd =
     tx.currency !== 'USD' && tx.currency !== 'USDT'
@@ -83,7 +89,7 @@ export function amountFigure(
   const text = approx
     ? `≈ ${sign}${formatAmount(usd, 'USD')}`
     : `${sign}${formatAmount(tx.amount, tx.currency)}`
-  return { text, tone: amountTone(sign, tx), approx }
+  return { text, tone: sign ? amountTone(sign, tx) : 'default', approx }
 }
 
 export type DayKind =

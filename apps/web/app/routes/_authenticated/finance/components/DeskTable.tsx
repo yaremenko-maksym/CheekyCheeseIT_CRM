@@ -288,7 +288,9 @@ export function DeskTable({
                 <td className={td}>
                   <div className="flex items-start justify-between gap-3">
                     <span className="min-w-0 break-words font-medium">
-                      {counterpartyTitle(tx, role, currentUserId, company)}
+                      {/* SR-L-2: a row with no party and no project is titled by its type, never blank. */}
+                      {counterpartyTitle(tx, role, currentUserId, company) ||
+                        i18n._(TYPE_LABEL_MESSAGES[tx.type])}
                     </span>
                     <span className="shrink-0">
                       <RowStatusPill tx={tx} />

@@ -157,3 +157,82 @@ describe('DeskTable', () => {
     expect(screen.getByTestId('tx-row-tx-1')).toHaveAttribute('aria-selected', 'false')
   })
 })
+
+/** A row as `mapTxForManager` returns it: only money, status, project and dates survive. */
+function managerRow(over: Partial<TransactionDto>): TransactionDto {
+  return tx({
+    senderId: null,
+    receiverId: null,
+    senderName: null,
+    receiverName: null,
+    senderLabel: null,
+    receiverLabel: null,
+    createdBy: null,
+    notes: null,
+    payoutRequestId: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    ...over,
+  })
+}
+
+// SR-L-1: main gives a MANAGER no row action; SR-M-2 / SR-L-2: unsigned amount, never a blank title.
+describe('DeskTable — MANAGER (rows stripped by the API)', () => {
+  const rows = [
+    managerRow({ id: 'm-1', type: 'SENIOR_INCOME', status: 'PENDING' }),
+    managerRow({ id: 'm-2', type: 'SALARY', status: 'PENDING' }),
+    managerRow({
+      id: 'm-3',
+      type: 'MANAGER_PAYOUT',
+      status: 'PAID',
+      amount: '300',
+      projectName: null,
+    }),
+  ]
+  const all = (): RowActionHandlers => ({
+    onValidate: vi.fn(),
+    onEdit: vi.fn(),
+    onAdminEdit: vi.fn(),
+    onDelete: vi.fn(),
+    onPaySalary: vi.fn(),
+    onAddSalaryPart: vi.fn(),
+    onSettleSeniorPayout: vi.fn(),
+    onOpenPayoutDetail: vi.fn(),
+    onConfirmPayout: vi.fn(),
+    onInitiatePayout: vi.fn(),
+    onAttachReceipt: vi.fn(),
+    onRestore: vi.fn(),
+  })
+
+  it('the row menu holds «Відкрити» and nothing else; no other button, no create control', async () => {
+    const { user } = setup({ rows, role: 'MANAGER', handlers: all() })
+    for (const r of rows) {
+      const buttons = within(screen.getByTestId(`tx-row-${r.id}`)).getAllByRole('button')
+      expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Інші дії'])
+    }
+    expect(screen.queryByRole('button', { name: /Нова транзакція/ })).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('tx-row-menu-m-1'))
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['ВідкритиEnter'])
+  })
+
+  it('A and E run nothing on a focused row', async () => {
+    const h = all()
+    const { user } = setup({ rows, role: 'MANAGER', handlers: h })
+    for (const r of rows) {
+      screen.getByTestId(`tx-row-${r.id}`).focus()
+      await user.keyboard('ae')
+    }
+    for (const fn of Object.values(h)) expect(fn).not.toHaveBeenCalled()
+  })
+
+  it('the amount is unsigned and the title is never blank', () => {
+    setup({ rows, role: 'MANAGER' })
+    const paid = screen.getByTestId('tx-row-m-3')
+    expect(within(paid).getByText(/^300/)).toBeInTheDocument()
+    expect(paid.textContent).not.toMatch(/[+−]/)
+    // No party and no project: the «Опис» cell falls back to the type label.
+    expect(within(paid).getAllByText('Виплата менеджеру')).toHaveLength(2)
+    expect(screen.getByTestId('tx-row-m-1').textContent).not.toMatch(/[+−]/)
+    expect(within(screen.getByTestId('tx-row-m-1')).getAllByText('Альфа')).toHaveLength(2)
+  })
+})

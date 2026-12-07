@@ -337,3 +337,71 @@ describe('TransactionList — row name (§7 Structure)', () => {
     expect(row).toHaveAccessibleName(/, Зберігається$/)
   })
 })
+
+/** A row as `mapTxForManager` returns it: only money, status, project and dates survive. */
+function managerRow(over: Partial<TransactionDto>): TransactionDto {
+  return tx({
+    senderId: null,
+    receiverId: null,
+    senderName: null,
+    receiverName: null,
+    senderLabel: null,
+    receiverLabel: null,
+    createdBy: null,
+    notes: null,
+    payoutRequestId: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    ...over,
+  })
+}
+
+// SR-L-1: main gives a MANAGER no row action; SR-M-2 / SR-L-2: unsigned amount, never a blank title.
+describe('TransactionList — MANAGER (rows stripped by the API)', () => {
+  const rows = [
+    managerRow({ id: 'm-1', type: 'SENIOR_INCOME', status: 'PENDING', receiverLabel: null }),
+    managerRow({ id: 'm-2', type: 'SALARY', status: 'PENDING', receiverLabel: null }),
+    managerRow({ id: 'm-3', type: 'MANAGER_PAYOUT', amount: '300', projectName: null }),
+  ]
+  const all = (): RowActionHandlers => ({
+    onValidate: vi.fn(),
+    onEdit: vi.fn(),
+    onAdminEdit: vi.fn(),
+    onDelete: vi.fn(),
+    onPaySalary: vi.fn(),
+    onAddSalaryPart: vi.fn(),
+    onSettleSeniorPayout: vi.fn(),
+    onOpenPayoutDetail: vi.fn(),
+    onConfirmPayout: vi.fn(),
+    onInitiatePayout: vi.fn(),
+    onAttachReceipt: vi.fn(),
+    onRestore: vi.fn(),
+  })
+
+  it('no swipe tile, one button per row (open the detail), no create control', () => {
+    const h = all()
+    const { onDetail } = setup({ transactions: rows, role: 'MANAGER', actionHandlers: h })
+    expect(screen.queryByTestId('swipe-row')).not.toBeInTheDocument()
+    expect(screen.queryByTestId(/^swipe-tile-/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Нова транзакція/ })).not.toBeInTheDocument()
+    const items = screen.getAllByTestId('finance-list-row')
+    expect(items).toHaveLength(3)
+    for (const item of items) {
+      const buttons = within(item).getAllByRole('button')
+      expect(buttons).toHaveLength(1)
+      fireEvent.click(buttons[0]!)
+    }
+    expect(onDetail).toHaveBeenCalledTimes(3)
+    for (const fn of Object.values(h)) expect(fn).not.toHaveBeenCalled()
+  })
+
+  it('the amount is unsigned and the title is never blank', () => {
+    setup({ transactions: rows, role: 'MANAGER' })
+    const items = screen.getAllByTestId('finance-list-row')
+    for (const item of items) expect(item.textContent).not.toMatch(/[+−]/)
+    expect(items[2]?.textContent).toContain('300')
+    // No party and no project: the title falls back to the type label.
+    expect(within(items[2]!).getByRole('button')).toHaveAccessibleName(/^Виплата менеджеру, /)
+    expect(within(items[2]!).getAllByText('Виплата менеджеру').length).toBeGreaterThanOrEqual(1)
+  })
+})

@@ -329,7 +329,11 @@ export function TransactionList({
           }
         >
           <ListRow
-            title={counterpartyTitle(tx, role, currentUserId, company)}
+            // SR-L-2: a row with no party and no project is titled by its type, never blank.
+            title={
+              counterpartyTitle(tx, role, currentUserId, company) ||
+              i18n._(TYPE_LABEL_MESSAGES[tx.type])
+            }
             label={rowName}
             meta={
               <span className={tone === 'positive' ? 'text-emerald-400' : undefined}>{figure}</span>
