@@ -234,6 +234,9 @@ export class PayoutConfirmationService {
     // SR-M-2: a MANAGER learns nothing about a row outside his scope, not even that it exists.
     assertManagerRowInScope(currentUser, payoutTx)
     if (!payoutTx) throw apiError('FINANCE_TRANSACTION_NOT_FOUND', HttpStatus.NOT_FOUND)
+    // SR-H-1, CR-L-7: every project of the batch is live, not only the primary one this row
+    // carries — and a MANAGER hears that scope 403 before any type / status answer.
+    await assertManagerBatchProjectsLive(this.db.db, currentUser, payoutTx)
     if (payoutTx.type !== 'PAYOUT') {
       throw apiError('FINANCE_CONFIRM_PAYOUT_ONLY', HttpStatus.BAD_REQUEST)
     }
@@ -243,8 +246,6 @@ export class PayoutConfirmationService {
     if (payoutTx.status !== 'PENDING_PAYMENT') {
       throw apiError('FINANCE_PAYOUT_NOT_PENDING_PAYMENT', HttpStatus.BAD_REQUEST)
     }
-    // SR-H-1: every project of the batch is live, not only the primary one this row carries.
-    await assertManagerBatchProjectsLive(this.db.db, currentUser, payoutTx)
     // SR-809-M-1 (PR #868): resolve once so validation and persistence use
     // the same instant. Omitting the date means "now", and that effective
     // date is still subject to the source lower bound.

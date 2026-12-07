@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
-import { and, asc, eq, gt, inArray, isNotNull, isNull, notExists } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, notExists } from 'drizzle-orm'
 // QueryBuilder assembles SQL without a client — used by
 // `salaryReceiverNotArchivedFilter` to build a correlated sub-select that some
 // OTHER statement executes. See that method for why it must not go through `db`.
@@ -24,7 +24,7 @@ import {
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { resolveJuniorSalaryAmount } from './junior-salary-attribution.util'
-import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
+import { managerMoneyScope } from './manager-money-scope.util'
 import { previousSalaryMonthKey } from './salary-month.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 
@@ -471,13 +471,18 @@ export class SalaryService {
     if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
       throw apiError('FINANCE_SALARY_MONTH_GAP_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
-    // QA-MED-1 (PR 7b): a MANAGER sees only the parts inside his money scope — his own snapshot,
-    // after the legacy cutoff — the same rows he may write (no other manager's salary leaks).
+    // QA-MED-1, SR-M-4 (PR 7b): a MANAGER sees only the parts inside his money scope. The one
+    // predicate (`managerMoneyScope`, archived projects included), not a copy that could drift.
     const managerScope =
       currentUser.role === 'MANAGER'
         ? [
-            eq(nonDeletedTransactions.managerId, currentUser.id),
-            gt(nonDeletedTransactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
+            inArray(
+              nonDeletedTransactions.id,
+              new QueryBuilder()
+                .select({ id: transactions.id })
+                .from(transactions)
+                .where(managerMoneyScope(currentUser.id)),
+            ),
           ]
         : []
 

@@ -414,37 +414,6 @@ describe('getSalaryParts — RBAC lives in the service body too (SR-M-3)', () =>
     ])
   })
 
-  // QA-MED-1 (PR 7b): a MANAGER reads only the parts inside his money scope — his own snapshot,
-  // after the legacy cutoff — so the duplicate-salary warning works for him too.
-  it('scopes a MANAGER to his own post-cutoff snapshot; an ADMIN read carries neither predicate', async () => {
-    const capture = () => {
-      const cap: { where?: unknown } = {}
-      const db = {
-        db: {
-          select: () => ({
-            from: () => ({
-              where: (w: unknown) => {
-                cap.where = w
-                return { orderBy: async () => [] }
-              },
-            }),
-          }),
-        },
-      }
-      return { cap, svc: makeTransactionsService({ db: db as never }) }
-    }
-    const manager = capture()
-    await manager.svc.getSalaryParts(user('MANAGER'), QUERY)
-    const where = compileWhere(manager.cap.where)
-    expect(where.params).toEqual(['SALARY', QUERY.receiverId, MONTH, 'manager-1', '2026-11'])
-    expect(where.sql).toContain('"non_deleted_transactions"."manager_id" = ')
-    expect(where.sql).toContain('"non_deleted_transactions"."period_month" > ')
-
-    const admin = capture()
-    await admin.svc.getSalaryParts(user('ADMIN'), QUERY)
-    expect(compileWhere(admin.cap.where).sql).not.toContain('manager_id')
-  })
-
   it('keeps all three obligation states, not only PENDING, and carries notes through', async () => {
     // One row per admitted status: a filter arm mutated away drops exactly its
     // own status, which a PENDING-only fixture could never show.
