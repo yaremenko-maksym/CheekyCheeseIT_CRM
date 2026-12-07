@@ -13,6 +13,7 @@ import {
   assertManagerOwnReplay,
   assertManagerBatchProjectsLive,
   assertManagerPeriodOpen,
+  assertManagerProjectInScope,
   assertManagerProjectLive,
   assertManagerRowInScope,
   assertManagerRowReadable,
@@ -232,6 +233,35 @@ describe('assertManagerProjectLive', () => {
     const none = connWith('projects', { archivedAt: null })
     expect(await asyncCodeOf(assertManagerProjectLive(none.conn, null))).toEqual(OUT_OF_SCOPE)
     expect(none.findFirst).not.toHaveBeenCalled()
+  })
+})
+
+// SO-2: the named project is read by id with exactly the columns the verdict needs.
+describe('assertManagerProjectInScope', () => {
+  it('passes his own live project, read by id with managerId + archivedAt', async () => {
+    const { conn, findFirst } = connWith('projects', { managerId: MANAGER.id, archivedAt: null })
+    expect(await asyncCodeOf(assertManagerProjectInScope(conn, MANAGER, 'p1'))).toBeNull()
+    const read = whereOf(findFirst)
+    expect(read.params).toEqual(['p1'])
+    expect(read.sql).toContain(`"${projects.id.name}" = $1`)
+    expect(read.columns).toEqual({ managerId: true, archivedAt: true })
+  })
+
+  it.each([
+    ['unknown', undefined],
+    ['archived', { managerId: MANAGER.id, archivedAt: new Date() }],
+    ['another manager', { managerId: 'manager-2', archivedAt: null }],
+  ])('refuses an %s project with the scope 403', async (_label, row) => {
+    const { conn } = connWith('projects', row)
+    expect(await asyncCodeOf(assertManagerProjectInScope(conn, MANAGER, 'p1'))).toEqual(
+      OUT_OF_SCOPE,
+    )
+  })
+
+  it('ADMIN: no read', async () => {
+    const { conn, findFirst } = connWith('projects', undefined)
+    expect(await asyncCodeOf(assertManagerProjectInScope(conn, ADMIN, 'p1'))).toBeNull()
+    expect(findFirst).not.toHaveBeenCalled()
   })
 })
 

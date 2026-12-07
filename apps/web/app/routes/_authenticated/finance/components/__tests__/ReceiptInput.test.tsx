@@ -16,7 +16,7 @@
  *    callers own the error text, existing `fieldErrors.receipt` pattern).
  */
 import { useState } from 'react'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 // task-i18n-stage3a (Task 2) — `ReceiptInput` mounts the shared
@@ -34,6 +34,7 @@ beforeEach(async () => {
 vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn().mockResolvedValue({ data: { url: 'https://cdn.example.com/receipt.png' } }),
+    post: vi.fn().mockResolvedValue({ data: { id: 'doc-1' } }),
   },
 }))
 
@@ -323,5 +324,20 @@ describe('ReceiptInput — MANAGER without a cash row gets a link field only', (
     renderWithRole('ADMIN', { ...emptyReceiptState(), mode: 'url' })
     expect(screen.getByTestId('receipt-input-url-field')).toBeInTheDocument()
     expect(screen.queryByTestId('receipt-input-file')).not.toBeInTheDocument()
+  })
+
+  // The API scopes a MANAGER's RECEIPT by this id, so the upload must carry it.
+  it('the picked file is uploaded with the cash row id', async () => {
+    const { api } = await import('@/lib/axios')
+    const post = vi.mocked(api.post)
+    post.mockClear()
+    renderWithRole('MANAGER', emptyReceiptState(), vi.fn(), 'tx-1')
+    const file = new File(['%PDF-1.4'], 'receipt.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByTestId('receipt-input-file'), { target: { files: [file] } })
+    await waitFor(() => expect(post).toHaveBeenCalled())
+    const [url, form] = post.mock.calls[0] as [string, FormData]
+    expect(url).toBe('/documents')
+    expect(form.get('category')).toBe('RECEIPT')
+    expect(form.get('transactionId')).toBe('tx-1')
   })
 })
