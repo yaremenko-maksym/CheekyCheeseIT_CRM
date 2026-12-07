@@ -1,6 +1,6 @@
 import { Injectable, forwardRef, Inject, Optional } from '@nestjs/common'
 
-import { and, desc, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, or, sql } from 'drizzle-orm'
 import type {
   SessionUser,
   DropIncomesQuery,
@@ -51,7 +51,7 @@ import { roundShareAmount } from '@crm/shared'
 // file's old local-export surface — same binding as the @crm/shared import
 // above, not a second implementation.
 export { roundShareAmount }
-import { managerMoneyScope } from './manager-money-scope.util'
+import { managerMoneyScope, managerSnapshotScope } from './manager-money-scope.util'
 import { mapTx, mapTxForManager, type TxWithRelations } from './transaction-mapper.util'
 import { loadTransactionForViewer } from './transaction-read.util'
 import {
@@ -314,7 +314,8 @@ export class TransactionsService {
       /**
        * Manager-role plan PR 7a: the rows this user is the sender or receiver of. Set only by the
        * server (`UsersController.getUserTransactions`), never from a query string: for a MANAGER
-       * the counterparties are stripped, so the client cannot filter on them (item 12).
+       * the counterparties are stripped, so the client cannot filter on them (item 12). For a
+       * MANAGER and another user it reads only his snapshot rows (owner decision A2, 2026-12-06).
        */
       partyUserId?: string
     },
@@ -324,10 +325,23 @@ export class TransactionsService {
     // Manager-role plan PR 7a (AC 4, AC 5; design §5 "Money"): a MANAGER reads by the row's own
     // manager snapshot and his own cash rows, scoped in SQL, never by the projects he manages now.
     const isManager = currentUser.role === 'MANAGER'
+    // Owner decision A2 (2026-12-06): another user's rows for a MANAGER are that user's rows inside
+    // his snapshot scope (`managerSnapshotScope`), both in SQL so no later filter can widen them.
+    const otherParty =
+      isManager && filters?.partyUserId && filters.partyUserId !== currentUser.id
+        ? filters.partyUserId
+        : undefined
+    const managerWhere = otherParty
+      ? and(
+          isNull(transactions.deletedAt),
+          managerSnapshotScope(currentUser.id),
+          or(eq(transactions.senderId, otherParty), eq(transactions.receiverId, otherParty)),
+        )
+      : and(isNull(transactions.deletedAt), managerMoneyScope(currentUser.id))
 
     const allTxs = (await this.db.db.query.transactions.findMany({
       ...(isManager
-        ? { where: and(isNull(transactions.deletedAt), managerMoneyScope(currentUser.id)) }
+        ? { where: managerWhere }
         : showDeleted
           ? {}
           : { where: isNull(transactions.deletedAt) }),
@@ -435,8 +449,6 @@ export class TransactionsService {
       )
     }
     if (filters?.partyUserId) {
-      // A MANAGER may filter only on himself: on anyone else it is a counterparty oracle.
-      if (isManager && filters.partyUserId !== currentUser.id) return []
       result = result.filter(
         (tx) => tx.senderId === filters.partyUserId || tx.receiverId === filters.partyUserId,
       )

@@ -10,6 +10,7 @@ import {
   MANAGER_READ_EXPENSE_SCOPES,
   MANAGER_SNAPSHOT_READ_TYPES,
   managerMoneyScope,
+  managerSnapshotScope,
 } from './manager-money-scope.util'
 
 const MGR = 'mgr-1'
@@ -98,5 +99,31 @@ describe('manager read type lists', () => {
 
   it('general expenses are never a manager scope', () => {
     expect(MANAGER_READ_EXPENSE_SCOPES).toEqual(['PROJECT', 'MANAGER_SETTLEMENT'])
+  })
+})
+
+// Owner decision A2 (2026-12-06): another user's rows on his profile are the snapshot branch only.
+describe('managerSnapshotScope', () => {
+  const compiled = () => compileWhere(managerSnapshotScope(MGR))
+
+  it('binds the cutoff, his id for the snapshot and the type lists, and no party column', () => {
+    expect(compiled().params).toEqual([
+      '2026-11',
+      MGR,
+      ...MANAGER_SNAPSHOT_READ_TYPES,
+      'EXPENSE',
+      ...MANAGER_READ_EXPENSE_SCOPES,
+    ])
+    expect(compiled().sql).not.toMatch(/sender_id|receiver_id/)
+  })
+
+  it('keeps the cutoff and the archived-project clause of the money scope', () => {
+    const { sql } = compiled()
+    expect(sql).toMatch(/"period_month" > \$1/)
+    expect(sql).toContain(
+      'not exists (select 1 from "projects" ap where ap.id = "transactions"."project_id" and ap.archived_at is not null)',
+    )
+    expect(sql).toMatch(/"manager_id" = \$2/)
+    expect(sql).toMatch(/"type" <> \$\d+ or "transactions"\."expense_scope" in/)
   })
 })

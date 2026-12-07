@@ -1,9 +1,10 @@
 /**
- * Manager-role plan PR 7a (AC 5): `GET /users/:id/transactions` for a MANAGER. He reads only his
- * own money rows, held to his money scope (`managerMoneyScope`) by the service. Any other id is 403
- * before the service is called: a party filter on another user would be a counterparty oracle
- * (his rows are stripped of counterparties). The ADMIN path is unchanged. Over HTTP:
- * `manager-money-read.rbac.integration.spec.ts`.
+ * `GET /users/:id/transactions` for a MANAGER. Himself: his own money rows (`managerMoneyScope`,
+ * PR 7a). Owner decision A2 (2026-12-06): another user of a role he may read (SENIOR / JUNIOR / HR /
+ * DROP) answers with that user's rows whose snapshot is his (`managerSnapshotScope`, held by the
+ * service). Any other target (an ADMIN, a MANAGER, an unknown id) answers an empty list, never the
+ * service, so a party filter cannot probe a partner's or another manager's identity. The ADMIN
+ * path is unchanged. Over HTTP: `manager-profile-money.rbac.integration.spec.ts`.
  */
 import type { SessionUser } from '@crm/shared'
 import { ForbiddenException } from '@nestjs/common'
@@ -19,11 +20,22 @@ const as = (id: string, role: string) => ({ id, role }) as unknown as SessionUse
 const MANAGER = as('mgr-1', 'MANAGER')
 const ADMIN = as('admin-1', 'ADMIN')
 const ROWS = [{ id: 'tx-1' }]
+const TARGET_ROLES: Record<string, string> = {
+  'junior-1': 'JUNIOR',
+  'senior-1': 'SENIOR',
+  'hr-1': 'HR',
+  'drop-1': 'DROP',
+  'admin-2': 'ADMIN',
+  'mgr-2': 'MANAGER',
+}
 
 const tx = { findAll: vi.fn(async () => ROWS) }
 const access = { managerReadableUserIds: vi.fn(async () => new Set(['junior-1'])) }
+const users = {
+  findById: vi.fn(async (id: string) => (TARGET_ROLES[id] ? { id, role: TARGET_ROLES[id] } : null)),
+}
 const controller = new UsersController(
-  {} as unknown as UsersService,
+  users as unknown as UsersService,
   {} as unknown as AuditLogService,
   access as unknown as UsersAccessService,
   {} as unknown as PersonalEmailInviteMailerService,
@@ -32,40 +44,46 @@ const controller = new UsersController(
 
 beforeEach(() => vi.clearAllMocks())
 
-describe('UsersController.getUserTransactions — MANAGER (PR 7a)', () => {
-  it('himself: his own money rows from the scoped service, no people-scope read', async () => {
+describe('UsersController.getUserTransactions — MANAGER', () => {
+  it('himself: his own money rows from the scoped service, no target lookup', async () => {
     expect(await controller.getUserTransactions('mgr-1', MANAGER)).toBe(ROWS)
+    expect(users.findById).not.toHaveBeenCalled()
     expect(access.managerReadableUserIds).not.toHaveBeenCalled()
     expect(tx.findAll).toHaveBeenCalledWith(MANAGER, { partyUserId: 'mgr-1' })
   })
 
-  it('himself, with no transactions service wired: an empty list, never a crash', async () => {
+  it('with no transactions service wired: an empty list, never a crash', async () => {
     const bare = new UsersController(
-      {} as unknown as UsersService,
+      users as unknown as UsersService,
       {} as unknown as AuditLogService,
       access as unknown as UsersAccessService,
       {} as unknown as PersonalEmailInviteMailerService,
     )
     await expect(bare.getUserTransactions('mgr-1', MANAGER)).resolves.toEqual([])
+    await expect(bare.getUserTransactions('junior-1', MANAGER)).resolves.toEqual([])
   })
 
-  it('a user in his people scope is still 403 (no counterparty oracle)', async () => {
-    await expect(controller.getUserTransactions('junior-1', MANAGER)).rejects.toBeInstanceOf(
-      ForbiddenException,
-    )
-    expect(tx.findAll).not.toHaveBeenCalled()
-  })
+  it.each(['junior-1', 'senior-1', 'hr-1', 'drop-1'])(
+    'a readable-role user (%s): that user`s rows from the scoped service, by snapshot not by current scope',
+    async (id) => {
+      expect(await controller.getUserTransactions(id, MANAGER)).toBe(ROWS)
+      expect(users.findById).toHaveBeenCalledWith(id)
+      expect(access.managerReadableUserIds).not.toHaveBeenCalled()
+      expect(tx.findAll).toHaveBeenCalledWith(MANAGER, { partyUserId: id })
+    },
+  )
 
-  it('a user outside his scope is 403 and the service is never called', async () => {
-    await expect(controller.getUserTransactions('other-1', MANAGER)).rejects.toBeInstanceOf(
-      ForbiddenException,
-    )
-    expect(tx.findAll).not.toHaveBeenCalled()
-  })
+  it.each(['admin-2', 'mgr-2', 'unknown-1'])(
+    'an ADMIN, another MANAGER or an unknown id (%s): an empty list, the service is never called',
+    async (id) => {
+      await expect(controller.getUserTransactions(id, MANAGER)).resolves.toEqual([])
+      expect(tx.findAll).not.toHaveBeenCalled()
+    },
+  )
 
-  it('an ADMIN keeps the unchanged path (no people-scope read, seniorId filter)', async () => {
+  it('an ADMIN keeps the unchanged path (no lookup, seniorId filter)', async () => {
     expect(await controller.getUserTransactions('junior-1', ADMIN)).toBe(ROWS)
-    expect(access.managerReadableUserIds).not.toHaveBeenCalled()
+    expect(users.findById).not.toHaveBeenCalled()
     expect(tx.findAll).toHaveBeenCalledWith(ADMIN, { seniorId: 'junior-1' })
   })
 

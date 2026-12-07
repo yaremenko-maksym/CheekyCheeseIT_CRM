@@ -27,24 +27,44 @@ export const MANAGER_PARTY_READ_TYPES = typesWithRule('CASH')
 export const MANAGER_READ_EXPENSE_SCOPES = ['PROJECT', 'MANAGER_SETTLEMENT'] as const
 
 export function managerMoneyScope(managerId: string): SQL {
-  return and(
-    gt(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
-    // Raw alias, not `${projects.id}`: a relational `findMany` renders every column object with
-    // the root table alias, so `projects.archived_at` would become `transactions.archived_at`.
-    sql`not exists (select 1 from ${projects} ap where ap.id = ${transactions.projectId} and ap.archived_at is not null)`,
+  return scoped(
     or(
-      and(
-        eq(transactions.managerId, managerId),
-        inArray(transactions.type, MANAGER_SNAPSHOT_READ_TYPES),
-        or(
-          ne(transactions.type, 'EXPENSE'),
-          inArray(transactions.expenseScope, [...MANAGER_READ_EXPENSE_SCOPES]),
-        ),
-      ),
+      snapshotBranch(managerId),
       and(
         or(eq(transactions.senderId, managerId), eq(transactions.receiverId, managerId)),
         inArray(transactions.type, MANAGER_PARTY_READ_TYPES),
       ),
     ),
+  )
+}
+
+/**
+ * Owner decision A2 (2026-12-06): the rows of ANOTHER user a MANAGER reads on that user's profile
+ * are the snapshot branch of `managerMoneyScope` only, never his own party cash: his rows carry no
+ * counterparties, so a party branch here would tell him who received his own payouts.
+ */
+export function managerSnapshotScope(managerId: string): SQL {
+  return scoped(snapshotBranch(managerId))
+}
+
+function snapshotBranch(managerId: string): SQL | undefined {
+  return and(
+    eq(transactions.managerId, managerId),
+    inArray(transactions.type, MANAGER_SNAPSHOT_READ_TYPES),
+    or(
+      ne(transactions.type, 'EXPENSE'),
+      inArray(transactions.expenseScope, [...MANAGER_READ_EXPENSE_SCOPES]),
+    ),
+  )
+}
+
+/** The cutoff and the archived-project clause every MANAGER money read carries. */
+function scoped(rows: SQL | undefined): SQL {
+  return and(
+    gt(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
+    // Raw alias, not `${projects.id}`: a relational `findMany` renders every column object with
+    // the root table alias, so `projects.archived_at` would become `transactions.archived_at`.
+    sql`not exists (select 1 from ${projects} ap where ap.id = ${transactions.projectId} and ap.archived_at is not null)`,
+    rows,
   ) as SQL
 }

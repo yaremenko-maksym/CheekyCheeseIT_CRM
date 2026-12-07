@@ -463,10 +463,15 @@ export class UsersController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() currentUser: SessionUser,
   ) {
-    // PR 7a (AC 5): a MANAGER reads only himself (a party filter on others is a counterparty oracle).
+    // PR 7a (AC 5): himself — his money scope. Owner decision A2 (2026-12-06): another user of a
+    // role he reads — that user's rows of his snapshot (the service holds the scope). Any other
+    // target answers an empty list, so a party filter never probes a partner or another manager.
     if (currentUser.role === 'MANAGER') {
-      if (id !== currentUser.id) throw new ForbiddenException()
       if (!this.transactionsService) return []
+      if (id !== currentUser.id) {
+        const target = await this.usersService.findById(id)
+        if (!target || !MANAGER_READABLE_TARGET_ROLES.has(target.role)) return []
+      }
       return this.transactionsService.findAll(currentUser, { partyUserId: id })
     }
     // Defense-in-depth: also assert role explicitly here so removing/reordering
