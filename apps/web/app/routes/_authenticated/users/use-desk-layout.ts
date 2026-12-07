@@ -21,6 +21,7 @@ export function useCoarsePointer(): boolean {
  */
 export function useElementWidth(ref: RefObject<HTMLElement | null>): number | null {
   const [width, setWidth] = useState<number | null>(null)
+  // Stryker disable ArrayDeclaration: a ref object keeps its identity, so the `[ref]` dependency never changes
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
@@ -30,5 +31,6 @@ export function useElementWidth(ref: RefObject<HTMLElement | null>): number | nu
     observer.observe(el)
     return () => observer.disconnect()
   }, [ref])
+  // Stryker restore ArrayDeclaration
   return width
 }

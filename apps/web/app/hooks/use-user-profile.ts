@@ -397,6 +397,7 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
   })
 }
 
+// Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the per-user key
 const unarchiveUserKey = (userId: string) => ['user-unarchive', userId]
 
 /**

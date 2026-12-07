@@ -170,10 +170,8 @@ function UsersPageContent({
     },
     // The handler's own check: a row whose archive is refused (the viewer's) never opens the confirmation.
     onArchive: (user: UserProfileDto, opener?: string) => {
-      const target = archiveTarget(user, meId)
-      if (!target) return
       rowOpener.current = opener ?? null
-      setArchiveUser(target)
+      setArchiveUser(archiveTarget(user, meId))
     },
   }
   /** Closes a row container and returns the focus to the control that opened it. */
@@ -182,6 +180,7 @@ function UsersPageContent({
     setArchiveUser(null)
     const opener = rowOpener.current
     rowOpener.current = null
+    // Stryker disable next-line ConditionalExpression: only the touch list passes no opener, and there neither lookup below finds an element, so going on changes nothing
     if (!opener) return
     // After the container's own focus handling. The row may be gone (archived, filtered out):
     // then the toolbar search takes the focus, never the page body.
@@ -189,6 +188,7 @@ function UsersPageContent({
       const target =
         document.querySelector<HTMLElement>(`[data-testid="${opener}"]`) ??
         document.querySelector<HTMLElement>('[data-testid="users-desk-search"]')
+      // Stryker disable next-line OptionalChaining: with an opener the desktop toolbar is mounted, so its search field is always found; `?.` is for a layout switch in between
       target?.focus()
     })
   }

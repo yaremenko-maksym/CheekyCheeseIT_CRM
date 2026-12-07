@@ -150,6 +150,7 @@ function TechChips({ labels }: { labels: readonly string[] }) {
           aria-hidden={at < fit ? undefined : true}
           variant="outline"
           size="compact"
+          // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
           className={cn('shrink-0 whitespace-nowrap', at < fit ? undefined : 'invisible absolute')}
         >
           {tech}
@@ -165,6 +166,13 @@ function TechChips({ labels }: { labels: readonly string[] }) {
     </div>
   )
 }
+
+/** The name cell: the selected row's inset bar sits on its first cell. */
+const NAME_TD = cn(
+  TD,
+  // Stryker disable next-line StringLiteral: visual-only class (the selected row's inset bar); jsdom draws nothing, the selected-row capture checks it
+  'group-aria-selected:shadow-[inset_2px_0_0_var(--primary)]',
+)
 
 function DeskRow({
   user,
@@ -214,8 +222,9 @@ function DeskRow({
       aria-selected={selected}
       className="group border-b border-border/80 last:border-b-0 hover:bg-muted/30 aria-selected:bg-accent"
     >
-      <td className={cn(TD, 'group-aria-selected:shadow-[inset_2px_0_0_var(--primary)]')}>
+      <td className={NAME_TD}>
         <div
+          data-testid="user-name-cell"
           data-stacked={cols.stacked ? 'true' : undefined}
           // Stacked, the «Ви» pill sits right after the name (`touch-1024`); otherwise at the track's end.
           className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-2 data-[stacked=true]:grid-cols-[28px_fit-content(100%)_minmax(0,1fr)]"
@@ -273,6 +282,7 @@ function DeskRow({
               data-testid="user-email-stacked"
               href={mailto}
               className={cn(
+                // Stryker disable next-line StringLiteral: visual-only classes (colour and wrapping); jsdom draws nothing, the long-content and selected-row captures check them
                 'col-span-2 col-start-2 text-[13px] leading-[18px] text-muted-foreground [overflow-wrap:anywhere]',
                 STACKED_TARGET,
                 LINK,
@@ -293,6 +303,7 @@ function DeskRow({
           <a
             data-testid="user-email"
             href={mailto}
+            // Stryker disable next-line StringLiteral: visual-only classes (colour and wrapping); jsdom draws nothing, the long-content and selected-row captures check them
             className={cn('text-muted-foreground [overflow-wrap:anywhere]', LINK)}
           >
             {user.email}
@@ -414,6 +425,7 @@ function DeskRow({
                   >
                     <span
                       data-testid="user-archive-label"
+                      // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
                       className={cn('flex items-center gap-2', archiveRefused && 'opacity-50')}
                     >
                       <Archive aria-hidden className="h-4 w-4" />

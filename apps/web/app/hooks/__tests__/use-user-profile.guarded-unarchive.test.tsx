@@ -40,6 +40,12 @@ function List({ fetchList }: { fetchList: () => Promise<string[]> }) {
   return <p data-testid="list">{(data ?? []).join(',')}</p>
 }
 
+/** A mounted query that has nothing to do with the Users list. */
+function Other({ fetchOther }: { fetchOther: () => Promise<string> }) {
+  const { data } = useQuery({ queryKey: ['unrelated'], queryFn: fetchOther })
+  return <p data-testid="other-query">{data}</p>
+}
+
 function setup(ui: React.ReactNode) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -53,6 +59,8 @@ function setup(ui: React.ReactNode) {
 }
 
 const post = api.post as ReturnType<typeof vi.fn>
+/** Lets every started mutation reach its request. */
+const settle = () => act(async () => new Promise<void>((done) => setTimeout(done, 0)))
 const busy = (id: string) => screen.getByTestId(id).getAttribute('aria-busy')
 
 beforeEach(async () => {
@@ -82,8 +90,14 @@ describe('useGuardedUnarchive', () => {
     // The second control of the same user sends nothing while the first write is pending.
     fireEvent.click(screen.getByTestId('sheet'))
     fireEvent.click(screen.getByTestId('desk'))
+    await settle()
     expect(post).toHaveBeenCalledTimes(1)
     expect(post).toHaveBeenCalledWith('/users/u-1/unarchive')
+    // Another user's restore is not held back by this one.
+    fireEvent.click(screen.getByTestId('other'))
+    await settle()
+    expect(post).toHaveBeenCalledTimes(2)
+    expect(post).toHaveBeenLastCalledWith('/users/u-2/unarchive')
 
     await act(async () => write.resolve({ data: {} }))
     await waitFor(() => expect(busy('desk')).toBe('false'))
@@ -107,6 +121,7 @@ describe('useGuardedUnarchive', () => {
     rerender(wrap(<Control id="row-again" userId="u-1" />))
     expect(busy('row-again')).toBe('true')
     fireEvent.click(screen.getByTestId('row-again'))
+    await settle()
     expect(post).toHaveBeenCalledTimes(1)
 
     await act(async () => write.resolve({ data: {} }))
@@ -121,13 +136,16 @@ describe('useGuardedUnarchive', () => {
       .fn<() => Promise<string[]>>()
       .mockResolvedValueOnce(['u-1'])
       .mockReturnValueOnce(refetch.promise)
+    const fetchOther = vi.fn<() => Promise<string>>().mockResolvedValue('other')
     setup(
       <>
         <List fetchList={fetchList} />
+        <Other fetchOther={fetchOther} />
         <Control id="row" userId="u-1" />
       </>,
     )
     await waitFor(() => expect(screen.getByTestId('list')).toHaveTextContent('u-1'))
+    await waitFor(() => expect(screen.getByTestId('other-query')).toHaveTextContent('other'))
 
     fireEvent.click(screen.getByTestId('row'))
     await waitFor(() => expect(busy('row')).toBe('true'))
@@ -137,7 +155,10 @@ describe('useGuardedUnarchive', () => {
     expect(screen.getByTestId('list')).toHaveTextContent('u-1')
     expect(busy('row')).toBe('true')
     fireEvent.click(screen.getByTestId('row'))
+    await settle()
     expect(post).toHaveBeenCalledTimes(1)
+    // Only the Users list is refetched for the wait, not every query on the page.
+    expect(fetchOther).toHaveBeenCalledTimes(1)
 
     await act(async () => refetch.resolve([]))
     await waitFor(() => expect(busy('row')).toBe('false'))

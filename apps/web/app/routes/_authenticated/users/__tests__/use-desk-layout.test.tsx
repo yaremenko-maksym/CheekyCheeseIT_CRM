@@ -18,8 +18,9 @@ function stubMatchMedia(query: string, initial: boolean) {
       get matches() {
         return asked === query && matches
       },
-      addEventListener: (_: string, fn: () => void) => listeners.add(fn),
-      removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+      addEventListener: (type: string, fn: () => void) => type === 'change' && listeners.add(fn),
+      removeEventListener: (type: string, fn: () => void) =>
+        type === 'change' && listeners.delete(fn),
     })),
   )
   return {
@@ -40,6 +41,7 @@ describe('useCoarsePointer', () => {
     const media = stubMatchMedia('(pointer: coarse)', false)
     const view = render(<Pointer />)
     expect(screen.getByTestId('pointer')).toHaveTextContent('fine')
+    expect(media.listeners.size).toBe(1)
     act(() => media.set(true))
     expect(screen.getByTestId('pointer')).toHaveTextContent('coarse')
     act(() => media.set(false))
