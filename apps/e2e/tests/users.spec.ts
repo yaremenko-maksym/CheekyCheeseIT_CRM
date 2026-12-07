@@ -140,6 +140,8 @@ test.describe('Users management page', () => {
     })
 
     test('shows telegram handle inside row meta', async ({ asAdmin: page }) => {
+      // Telegram is a column of the table from the 1440 px width.
+      await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto('/users')
       const seniorRow = page.getByTestId(`user-row-${USERS.senior.id}`)
       await expect(seniorRow.getByText('@seniordev')).toBeVisible()
@@ -160,7 +162,10 @@ test.describe('Users management page', () => {
       asAdmin: page,
     }) => {
       await page.goto('/users')
-      await expect(page.getByText(new RegExp(`з ${ALL_USERS.length}`))).toBeVisible()
+      // Without a filter the count reads as the total alone; «N з M» appears once a filter narrows it.
+      await expect(page.getByTestId('users-count')).toHaveText(
+        new RegExp(`^${ALL_USERS.length} користувач`),
+      )
     })
   })
 
@@ -171,36 +176,36 @@ test.describe('Users management page', () => {
   test.describe('Search and filter', () => {
     test('search by name filters list', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      await page.getByPlaceholder(/пошук за ім.ям/i).fill('Senior')
+      await page.getByTestId('users-desk-search').fill('Senior')
       await expect(page.getByTestId(`user-row-${USERS.senior.id}`)).toBeVisible()
       await expect(page.getByTestId(`user-row-${USERS.junior.id}`)).toHaveCount(0)
     })
 
     test('search by email filters list', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      await page.getByPlaceholder(/пошук за ім.ям/i).fill('junior@')
+      await page.getByTestId('users-desk-search').fill('junior@')
       await expect(page.getByTestId(`user-row-${USERS.junior.id}`)).toBeVisible()
       await expect(page.getByTestId(`user-row-${USERS.senior.id}`)).toHaveCount(0)
     })
 
     test('search by telegram filters list', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      await page.getByPlaceholder(/пошук за ім.ям/i).fill('seniordev')
+      await page.getByTestId('users-desk-search').fill('seniordev')
       await expect(page.getByTestId(`user-row-${USERS.senior.id}`)).toBeVisible()
     })
 
     test('filter by role shows only matching users', async ({ asAdmin: page }) => {
       await page.goto('/users')
       // Filter combobox shows "Все роли"
-      await page.getByRole('combobox').filter({ hasText: 'Усі ролі' }).click()
-      await page.getByRole('option', { name: 'Джуніор' }).click()
+      await page.getByTestId('users-role-chip').getByRole('button').first().click()
+      await page.getByRole('menuitemradio', { name: 'Джуніор' }).click()
       await expect(page.getByTestId(`user-row-${USERS.junior.id}`)).toBeVisible()
       await expect(page.getByTestId(`user-row-${USERS.senior.id}`)).toHaveCount(0)
     })
 
     test('clear search shows all users again', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      const search = page.getByPlaceholder(/пошук за ім.ям/i)
+      const search = page.getByTestId('users-desk-search')
       await search.fill('Senior')
       await search.clear()
       await expect(page.getByTestId(`user-row-${USERS.junior.id}`)).toBeVisible()
@@ -209,8 +214,8 @@ test.describe('Users management page', () => {
 
     test('no results shows reduced count', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      await page.getByPlaceholder(/пошук за ім.ям/i).fill('zzznomatch')
-      await expect(page.getByText(/0 з/)).toBeVisible()
+      await page.getByTestId('users-desk-search').fill('zzznomatch')
+      await expect(page.getByTestId('users-count')).toHaveText(/^0 з/)
     })
   })
 
@@ -402,6 +407,7 @@ test.describe('Users management page', () => {
       asAdmin: page,
     }) => {
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.admin.id}`).click()
       const archiveBtn = page.getByTestId(`user-row-archive-${USERS.admin.id}`)
       await expect(archiveBtn).toBeVisible()
       await expect(archiveBtn).toBeDisabled()
@@ -415,6 +421,7 @@ test.describe('Users management page', () => {
   test.describe('Archive user', () => {
     test('opens archive confirm dialog with user name', async ({ asAdmin: page }) => {
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
       await page.getByTestId(`user-row-archive-${USERS.senior.id}`).click()
 
       const dialog = page.getByTestId('archive-confirm-dialog')
@@ -426,6 +433,7 @@ test.describe('Users management page', () => {
 
     test('confirm sends DELETE request after name confirmation', async ({ asAdmin: page }) => {
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
       await page.getByTestId(`user-row-archive-${USERS.senior.id}`).click()
 
       const deleteReq = page.waitForRequest(
@@ -443,6 +451,7 @@ test.describe('Users management page', () => {
       })
 
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
       await page.getByTestId(`user-row-archive-${USERS.senior.id}`).click()
       await page
         .getByTestId('archive-confirm-dialog')
@@ -462,20 +471,22 @@ test.describe('Users management page', () => {
   test.describe('Sorting', () => {
     test('clicking sort-direction toggles asc → desc', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      const dir = page.getByTestId('users-sort-direction')
+      // The desktop table sorts from its column headers; the direction is the header's `aria-sort`.
+      const header = page.getByRole('columnheader', { name: 'Користувач' })
+      const dir = header.getByRole('button')
       await expect(dir).toBeVisible()
       // Default asc; click → desc
-      await expect(dir).toHaveAttribute('data-dir', 'asc')
+      await expect(header).toHaveAttribute('aria-sort', 'ascending')
       await dir.click()
-      await expect(dir).toHaveAttribute('data-dir', 'desc')
+      await expect(header).toHaveAttribute('aria-sort', 'descending')
       await expect(page.getByTestId(`user-row-${USERS.admin.id}`)).toBeVisible()
     })
 
     test('selecting "За датою додавання" sorts by date', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      const sortKey = page.getByTestId('users-sort-key')
-      await sortKey.click()
-      await page.getByRole('option', { name: 'За датою додавання' }).click()
+      const added = page.getByRole('columnheader', { name: 'Додано' })
+      await added.getByRole('button').click()
+      await expect(added).not.toHaveAttribute('aria-sort', 'none')
       await expect(page.getByTestId(`user-row-${USERS.admin.id}`)).toBeVisible()
     })
   })
@@ -529,6 +540,8 @@ test.describe('Users management page', () => {
     })
 
     test('telegram visible in row meta', async ({ asAdmin: page }) => {
+      // Telegram is a column of the table from the 1440 px width.
+      await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto('/users')
       const seniorRow = page.getByTestId(`user-row-${USERS.senior.id}`)
       await expect(seniorRow.getByText('@seniordev')).toBeVisible()
