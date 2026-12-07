@@ -87,6 +87,9 @@ export function CreateTransactionDialog({
   // dialog (mirrors SENIOR_INCOME from the senior path). Other roles never
   // reach this dialog (FinancePage guards them out).
   const isDrop = user?.role === 'DROP'
+  // Manager-role plan PR 7b: a MANAGER creates ADMIN_INCOME (receiver pinned to himself
+  // server-side, own non-USDT projects) and SALARY (his scoped users) — nothing else here.
+  const isManager = user?.role === 'MANAGER'
   // DIVIDEND (synthetic option) is ADMIN-only — dividends are withdrawn by an
   // ADMIN partner.
   // task-admin-income-unified: the former separate `USDT_INCOME` type is gone
@@ -100,7 +103,9 @@ export function CreateTransactionDialog({
       ? ['SENIOR_INCOME']
       : isDrop
         ? ['DROP_INCOME']
-        : []
+        : isManager
+          ? ['ADMIN_INCOME', 'SALARY']
+          : []
 
   const [type, setType] = useState<DialogTxType>(availableTypes[0] ?? 'SENIOR_INCOME')
   const [projectId, setProjectId] = useState('')
@@ -193,7 +198,7 @@ export function CreateTransactionDialog({
   const { data: projects = [] } = useQuery<ProjectOption[]>({
     queryKey: ['projects'],
     queryFn: () => api.get<ProjectOption[]>('/projects').then((r) => r.data),
-    enabled: open && (isAdmin || isSenior || isDrop),
+    enabled: open && (isAdmin || isSenior || isDrop || isManager),
   })
 
   // security-review (PR #522, LOW): the global QueryClient has a 60s
@@ -211,7 +216,7 @@ export function CreateTransactionDialog({
   const { data: allUsers = [] } = useQuery<UserOption[]>({
     queryKey: ['users-all'],
     queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
-    enabled: open && isAdmin,
+    enabled: open && (isAdmin || isManager),
   })
 
   // Company account balance — needed for DIVIDEND (ADMIN-only) to display
@@ -242,11 +247,12 @@ export function CreateTransactionDialog({
   // was never limited to the caller's own projects) rather than filtering USDT
   // projects OUT, which is what created the hole this task closes (a USDT
   // project silently missing from the list taught nobody why).
-  const adminOwnProjects = isAdmin
-    ? // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
-      projects.filter((p) => p.seniorId === user?.id)
-    : // Stryker disable next-line ArrayDeclaration: reached only by SENIOR/DROP, for whom `adminOwnProjects` feeds `adminProjects`'s non-admin branch further down — but THAT branch only renders for `type === 'ADMIN_INCOME'`, a type SENIOR/DROP never have in `availableTypes`. Computed, never read.
-      []
+  const adminOwnProjects =
+    isAdmin || isManager
+      ? // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
+        projects.filter((p) => p.seniorId === user?.id)
+      : // Stryker disable next-line ArrayDeclaration: reached only by SENIOR/DROP, for whom `adminOwnProjects` feeds `adminProjects`'s non-admin branch further down — but THAT branch only renders for `type === 'ADMIN_INCOME'`, a type SENIOR/DROP never have in `availableTypes`. Computed, never read.
+        []
   // Stryker disable next-line ArrayDeclaration: same reasoning as `adminOwnProjects` above — SENIOR/DROP never render the ADMIN_INCOME project pool that reads this.
   const adminUsdtProjects = isAdmin ? projects.filter((p) => p.paymentType === 'USDT') : []
   const adminProjects = isAdmin

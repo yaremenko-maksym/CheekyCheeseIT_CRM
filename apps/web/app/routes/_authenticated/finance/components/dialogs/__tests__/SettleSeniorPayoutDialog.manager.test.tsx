@@ -1,0 +1,111 @@
+/**
+ * Manager-role plan PR 7b (item 5): a MANAGER settles a company IOU of his own snapshot from his
+ * own pocket only (ADMIN_PERSONAL, payer = himself). His row is masked — `dropCascadeOrigin`
+ * arrives null — so a DROP IOU reads as cascade-origin and the company account is off anyway;
+ * the dialog must still submit with him as the payer rather than demand an ADMIN pick.
+ */
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+const MANAGER = { id: 'manager-id', displayName: 'Менеджер', role: 'MANAGER' }
+
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: MANAGER }),
+}))
+
+const FAKE_RATES = { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '20261201' }
+const getMock = vi.fn().mockImplementation((url: string) => {
+  if (url.startsWith('/users')) {
+    return Promise.resolve({ data: [{ id: 'maksym-id', displayName: 'Максим', role: 'ADMIN' }] })
+  }
+  if (url.startsWith('/finance/exchange-rate')) return Promise.resolve({ data: FAKE_RATES })
+  return Promise.resolve({ data: [] })
+})
+vi.mock('@/lib/axios', () => ({
+  api: {
+    get: (...args: unknown[]) => getMock(...(args as [string])),
+    post: vi.fn().mockResolvedValue({ data: {} }),
+    patch: vi.fn().mockResolvedValue({ data: {} }),
+  },
+}))
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
+const settleMock = vi.fn().mockResolvedValue({})
+const getAccountMock = vi.fn().mockResolvedValue({ balance: 5000 })
+vi.mock('../../../api', () => ({
+  financeApi: {
+    settleSeniorPayoutFromTransaction: (...args: unknown[]) => settleMock(...args),
+  },
+  companyAccountApi: { getAccount: () => getAccountMock() },
+}))
+
+import { SettleSeniorPayoutDialog } from '../SettleSeniorPayoutDialog'
+
+// The masked rows a MANAGER reads: no parties, no cascade-origin flag.
+const masked = {
+  status: 'PENDING_PAYMENT',
+  amount: '560',
+  currency: 'USDT',
+  receiverName: null,
+  projectName: 'Managed Project',
+  dropCascadeOrigin: null,
+  createdAt: '2026-12-01T00:00:00.000Z',
+}
+const SENIOR_IOU = { ...masked, id: 'senior-iou-1', type: 'SENIOR_PENDING_PAYOUT' }
+const DROP_IOU = { ...masked, id: 'drop-iou-1', type: 'DROP_PENDING_PAYOUT' }
+
+function renderDialog(tx: unknown) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <I18nTestProvider>
+      <QueryClientProvider client={qc}>
+        <SettleSeniorPayoutDialog tx={tx as never} onClose={() => {}} />
+      </QueryClientProvider>
+    </I18nTestProvider>,
+  )
+}
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  settleMock.mockClear()
+  getAccountMock.mockClear()
+  getMock.mockClear()
+})
+
+describe('SettleSeniorPayoutDialog — MANAGER settles from his own pocket (PR 7b)', () => {
+  it('offers only himself as the payer and never asks for the ADMIN directory', async () => {
+    renderDialog(SENIOR_IOU)
+    expect(await screen.findByTestId('settle-senior-account-admin-manager-id')).toHaveTextContent(
+      'З вашого особистого рахунку',
+    )
+    expect(screen.queryByTestId('settle-senior-account-company')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('settle-senior-account-admin-maksym-id')).not.toBeInTheDocument()
+    expect(getMock.mock.calls.filter(([url]) => String(url).startsWith('/users'))).toHaveLength(0)
+    expect(getAccountMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a SENIOR IOU', SENIOR_IOU],
+    ['a masked DROP IOU (cascade origin unknown)', DROP_IOU],
+  ])('submits %s as ADMIN_PERSONAL with himself as payerAdminId', async (_label, tx) => {
+    renderDialog(tx)
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
+    const [id, payload] = settleMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(id).toBe(tx.id)
+    expect(payload.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(payload.payerAdminId).toBe('manager-id')
+  })
+
+  it('shows no company-account warning on a masked DROP IOU (no company option to warn about)', async () => {
+    renderDialog(DROP_IOU)
+    await screen.findByTestId('settle-senior-account-admin-manager-id')
+    expect(screen.queryByTestId('settle-senior-company-disabled-reason')).not.toBeInTheDocument()
+  })
+})

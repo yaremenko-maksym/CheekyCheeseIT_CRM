@@ -5,6 +5,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { formatNumber } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
+import { useAuth } from '@/context/auth'
 import { cn } from '@/lib/utils'
 import { Label } from '@/components/ui/label'
 import {
@@ -25,6 +26,17 @@ type UserOption = { id: string; displayName: string; role: string }
 export const COMPANY_ACCOUNT_VALUE = 'COMPANY' as const
 
 export const CURRENCIES: Currency[] = ['USDT', 'USD', 'EUR', 'UAH']
+
+type SelfPayer = { id: string; displayName: string }
+
+/**
+ * Manager-role plan PR 7b: the payer a MANAGER is pinned to — himself (the API refuses the
+ * company account and any other payer for him). `undefined` for every other role.
+ */
+export function useSelfPayer(): SelfPayer | undefined {
+  const { user } = useAuth()
+  return user?.role === 'MANAGER' ? { id: user.id, displayName: user.displayName } : undefined
+}
 
 /**
  * Shared funding-source picker for pay-time money dialogs (PaySalaryDialog,
@@ -49,6 +61,7 @@ export function FundingSourceFields({
   hideCurrency = false,
   disableCompanyAccount = false,
   disableCompanyAccountReason,
+  selfPayer,
 }: {
   /** COMPANY_ACCOUNT_VALUE (company account) OR an ADMIN partner id. */
   account: string
@@ -85,6 +98,12 @@ export function FundingSourceFields({
    */
   disableCompanyAccount?: boolean
   disableCompanyAccountReason?: string | undefined
+  /**
+   * Manager-role plan PR 7b: a MANAGER pays only from his own pocket. When set, the payer
+   * list is exactly this user, the company account is not offered, and neither the ADMIN
+   * directory nor the company balance is requested (he cannot read them).
+   */
+  selfPayer?: SelfPayer | undefined
 }) {
   const { t } = useLingui()
   const locale = useLocale()
@@ -95,15 +114,16 @@ export function FundingSourceFields({
   const { data: allUsers = [] } = useQuery<UserOption[]>({
     queryKey: ['users-all'],
     queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
-    enabled,
+    enabled: enabled && !selfPayer,
   })
   const adminUsers = useMemo(() => allUsers.filter((u) => u.role === 'ADMIN'), [allUsers])
+  const payers = selfPayer ? [selfPayer] : adminUsers
 
   // Company account balance — shown as a hint when «Счёт компании» is selected.
   const { data: companyAccount } = useQuery({
     queryKey: ['company-account'],
     queryFn: companyAccountApi.getAccount,
-    enabled,
+    enabled: enabled && !selfPayer,
   })
   const companyBalance = companyAccount?.balance ?? 0
 
@@ -117,42 +137,45 @@ export function FundingSourceFields({
         <div className="grid grid-cols-1 gap-1.5">
           {/* Company account — default, UNLESS disableCompanyAccount (HIGH-1:
               a cascade-originated drop obligation's money never touched the
-              company pool — the server rejects this funding choice too). */}
-          <button
-            type="button"
-            disabled={disableCompanyAccount}
-            aria-disabled={disableCompanyAccount}
-            onClick={() => {
-              if (!disableCompanyAccount) onSelectAccount(COMPANY_ACCOUNT_VALUE)
-            }}
-            className={cn(
-              'flex items-center gap-3 rounded-lg border px-3 py-2 text-left transition-all',
-              disableCompanyAccount
-                ? 'cursor-not-allowed border-border bg-muted/10 text-muted-foreground/60 opacity-60'
-                : isCompany
-                  ? 'border-primary bg-primary/8 text-foreground'
-                  : 'border-border bg-muted/20 text-muted-foreground hover:border-border/80 hover:bg-muted/40',
-            )}
-            data-testid={`${testIdPrefix}-account-company`}
-          >
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium leading-tight">
-                <Trans>Рахунок компанії</Trans>
+              company pool — the server rejects this funding choice too).
+              Not offered at all to a self-payer (MANAGER, PR 7b). */}
+          {!selfPayer && (
+            <button
+              type="button"
+              disabled={disableCompanyAccount}
+              aria-disabled={disableCompanyAccount}
+              onClick={() => {
+                if (!disableCompanyAccount) onSelectAccount(COMPANY_ACCOUNT_VALUE)
+              }}
+              className={cn(
+                'flex items-center gap-3 rounded-lg border px-3 py-2 text-left transition-all',
+                disableCompanyAccount
+                  ? 'cursor-not-allowed border-border bg-muted/10 text-muted-foreground/60 opacity-60'
+                  : isCompany
+                    ? 'border-primary bg-primary/8 text-foreground'
+                    : 'border-border bg-muted/20 text-muted-foreground hover:border-border/80 hover:bg-muted/40',
+              )}
+              data-testid={`${testIdPrefix}-account-company`}
+            >
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium leading-tight">
+                  <Trans>Рахунок компанії</Trans>
+                </div>
+                <div className="text-[11px] text-muted-foreground leading-tight mt-0.5">
+                  {disableCompanyAccount
+                    ? // Stryker disable next-line LogicalOperator,StringLiteral: every caller that sets `disableCompanyAccount` in this test suite also supplies a non-empty `disableCompanyAccountReason` (SettleSeniorPayoutDialog's cascade-origin guard) — the `?? t\`…\`` fallback text is real UI copy, but no test in this suite exercises the reason-less branch to observe it; pinned by SettleSeniorPayoutDialog.test.tsx's disabled-reason cases instead.
+                      (disableCompanyAccountReason ?? t`Недоступно для цієї виплати`)
+                    : // Stryker disable next-line StringLiteral: cosmetic hint text under the "Рахунок компанії" option — not independently asserted char-for-char by this component's own tests; visually verified via the i18n-3d-pr3 screenshots (uk/en × 320/1440) and PaySalaryDialog.test.tsx's rendered-dialog snapshots.
+                      t`Списується з рахунку компанії (USDT)`}
+                </div>
               </div>
-              <div className="text-[11px] text-muted-foreground leading-tight mt-0.5">
-                {disableCompanyAccount
-                  ? // Stryker disable next-line LogicalOperator,StringLiteral: every caller that sets `disableCompanyAccount` in this test suite also supplies a non-empty `disableCompanyAccountReason` (SettleSeniorPayoutDialog's cascade-origin guard) — the `?? t\`…\`` fallback text is real UI copy, but no test in this suite exercises the reason-less branch to observe it; pinned by SettleSeniorPayoutDialog.test.tsx's disabled-reason cases instead.
-                    (disableCompanyAccountReason ?? t`Недоступно для цієї виплати`)
-                  : // Stryker disable next-line StringLiteral: cosmetic hint text under the "Рахунок компанії" option — not independently asserted char-for-char by this component's own tests; visually verified via the i18n-3d-pr3 screenshots (uk/en × 320/1440) and PaySalaryDialog.test.tsx's rendered-dialog snapshots.
-                    t`Списується з рахунку компанії (USDT)`}
-              </div>
-            </div>
-            {isCompany && !disableCompanyAccount && (
-              <div className="h-2 w-2 rounded-full bg-primary shrink-0" />
-            )}
-          </button>
+              {isCompany && !disableCompanyAccount && (
+                <div className="h-2 w-2 rounded-full bg-primary shrink-0" />
+              )}
+            </button>
+          )}
 
-          {disableCompanyAccount && disableCompanyAccountReason && (
+          {!selfPayer && disableCompanyAccount && disableCompanyAccountReason && (
             <div
               className="flex items-start gap-1.5 rounded-md border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-400"
               data-testid={`${testIdPrefix}-company-disabled-reason`}
@@ -163,7 +186,7 @@ export function FundingSourceFields({
           )}
 
           {/* Admin partners — personal accounts */}
-          {adminUsers.map((u) => (
+          {payers.map((u) => (
             <button
               key={u.id}
               type="button"
@@ -179,7 +202,11 @@ export function FundingSourceFields({
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium leading-tight">{u.displayName}</div>
                 <div className="text-[11px] text-muted-foreground leading-tight mt-0.5">
-                  <Trans>З особистого рахунку партнера</Trans>
+                  {selfPayer ? (
+                    <Trans>З вашого особистого рахунку</Trans>
+                  ) : (
+                    <Trans>З особистого рахунку партнера</Trans>
+                  )}
                 </div>
               </div>
               {account === u.id && <div className="h-2 w-2 rounded-full bg-primary shrink-0" />}

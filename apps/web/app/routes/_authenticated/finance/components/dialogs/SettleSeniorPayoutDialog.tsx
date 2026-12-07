@@ -23,7 +23,12 @@ import { financeApi } from '../../api'
 import { settlementSplit } from '../../cascade-preview'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, fmtYyyymmdd, convertAmount, type ExchangeRates } from '../../constants'
-import { FundingSourceFields, COMPANY_ACCOUNT_VALUE, type Currency } from './FundingSourceFields'
+import {
+  FundingSourceFields,
+  COMPANY_ACCOUNT_VALUE,
+  useSelfPayer,
+  type Currency,
+} from './FundingSourceFields'
 import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
 
 /**
@@ -121,7 +126,11 @@ export function SettleSeniorPayoutDialog({
   // partner id OR '' (no valid selection — forced for a cascade-originated
   // drop obligation, see the HIGH-1 note above; the accountant must actively
   // pick an admin partner, never guessed).
-  const [account, setAccount] = useState<string>(COMPANY_ACCOUNT_VALUE)
+  // Manager-role plan PR 7b: a MANAGER is pinned to himself as the payer, so the cascade
+  // reset to '' below never leaves him without one.
+  const selfPayer = useSelfPayer()
+  const [pickedAccount, setAccount] = useState<string>(COMPANY_ACCOUNT_VALUE)
+  const account = selfPayer?.id ?? pickedAccount
   // task-drop-payout-currency: the DROP payout's currency (SENIOR unaffected
   // — its `<AmountCurrencyInput>` block never renders, see below). Defaults
   // to the obligation's own currency (see the reset effect keyed on tx.id).
@@ -550,6 +559,7 @@ export function SettleSeniorPayoutDialog({
             hideCurrency
             disableCompanyAccount={isCascadeDropObligation}
             disableCompanyAccountReason={companyAccountDisabledReason}
+            selfPayer={selfPayer}
           />
           {accountError && (
             <p className="text-xs text-destructive" data-testid="settle-senior-error-account">

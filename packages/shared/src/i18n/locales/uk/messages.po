@@ -805,6 +805,10 @@ msgstr "Створити новий проєкт на основі співбе�
 msgid "Проєктна робота"
 msgstr "Проєктна робота"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
+msgid "З вашого особистого рахунку"
+msgstr "З вашого особистого рахунку"
+
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Шаблон змінено"
 msgstr "Шаблон змінено"
@@ -2927,26 +2931,6 @@ msgstr "За зобов’язаннями компанії з цього дох
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
-msgstr "Цей запис належить іншому менеджеру або періоду до грудня 2026 року — гроші за ним може внести лише адміністратор"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF"
-msgstr "Як менеджер ви можете вносити лише гроші, які платите або отримуєте самі"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY"
-msgstr "Такий платіж може внести лише адміністратор"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_HANDOVER_NOT_PENDING"
-msgstr "Ця передача не очікує вашого підтвердження"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EDIT_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN"
 msgstr "Редагувати транзакцію, пов’язану із заявкою на виплату, не можна"
 
@@ -2967,6 +2951,11 @@ msgstr "Редагувати можна лише дохід сеньйора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_HANDOVER_NOT_PENDING"
+msgstr "Ця передача не очікує вашого підтвердження"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_INCOME_COMPLIANCE_FORBIDDEN"
 msgstr "Огляд відповідності доходів бачить лише адміністратор"
 
@@ -2984,6 +2973,21 @@ msgstr "Отримувача заархівовано — заявити дох�
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN"
 msgstr "Отримувач має бути активним адміністратором"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY"
+msgstr "Такий платіж може внести лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
+msgstr "Цей запис належить іншому менеджеру або періоду до грудня 2026 року — гроші за ним може внести лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF"
+msgstr "Як менеджер ви можете вносити лише гроші, які платите або отримуєте самі"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

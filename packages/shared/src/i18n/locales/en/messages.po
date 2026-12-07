@@ -805,6 +805,10 @@ msgstr "Create a new project based on the interview “{0}”?"
 msgid "Проєктна робота"
 msgstr "Contract"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
+msgid "З вашого особистого рахунку"
+msgstr "From your personal account"
+
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Шаблон змінено"
 msgstr "Template changed"
@@ -2927,26 +2931,6 @@ msgstr "Settlements have already been made against the company's obligations for
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
-msgstr "This record belongs to another manager or to the period before December 2026 — only an admin can record money for it"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF"
-msgstr "As a manager you can record only money you pay or receive yourself"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY"
-msgstr "Only an admin can record this kind of payment"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_HANDOVER_NOT_PENDING"
-msgstr "This handover is not waiting for your confirmation"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EDIT_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN"
 msgstr "A transaction linked to a payout request can't be edited"
 
@@ -2967,6 +2951,11 @@ msgstr "Only senior income can be edited"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_HANDOVER_NOT_PENDING"
+msgstr "This handover is not waiting for your confirmation"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_INCOME_COMPLIANCE_FORBIDDEN"
 msgstr "Only an admin can see the income compliance overview"
 
@@ -2984,6 +2973,21 @@ msgstr "The recipient is archived — income can't be declared"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN"
 msgstr "The recipient must be an active admin"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY"
+msgstr "Only an admin can record this kind of payment"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
+msgstr "This record belongs to another manager or to the period before December 2026 — only an admin can record money for it"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF"
+msgstr "As a manager you can record only money you pay or receive yourself"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
