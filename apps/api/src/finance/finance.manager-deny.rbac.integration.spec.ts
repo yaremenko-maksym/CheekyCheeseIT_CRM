@@ -94,7 +94,7 @@ describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
       except: EXCEPT,
     })
     expect(unknownKeys).toEqual([])
-    // A non-vacuity floor, not a count: PR 7b moved seven finance handlers to MANAGER grants.
+    // A non-vacuity floor, not a count: PR 7b moved eight finance handlers to MANAGER grants.
     expect(swept.length).toBeGreaterThan(35)
     expect(failures).toEqual([])
   })

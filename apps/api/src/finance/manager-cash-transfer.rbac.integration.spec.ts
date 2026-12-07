@@ -166,6 +166,63 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER cash handover over HTTP', 
     await expectHandoverRefused(await confirm(app.admin, id), 409, 'FINANCE_HANDOVER_NOT_PENDING')
   })
 
+  it('AC 8: no other status route flips a pending handover (validate, pay, confirm-payout)', async () => {
+    const id = idOf(await transfer(app.manager, app.admin.id))
+    const hash = `0x${'ab'.repeat(32)}`
+    const attempts = [
+      [
+        'validate',
+        await app.call(admin2, 'PATCH', `/api/transactions/${id}/validate`, { action: 'validate' }),
+      ],
+      [
+        'pay',
+        await app.call(admin2, 'PATCH', `/api/transactions/${id}/pay`, {
+          fundingSource: 'ADMIN_PERSONAL',
+          payerAdminId: admin2.id,
+          currency: 'USD',
+          amount: 301,
+          ...FILE_RECEIPT,
+        }),
+      ],
+      [
+        'confirm-payout',
+        await app.call(admin2, 'POST', `/api/transactions/${id}/confirm-payout`, {
+          recipientAdminId: admin2.id,
+          method: 'CRYPTO',
+          txHash: hash,
+        }),
+      ],
+    ] as const
+    expect(
+      attempts.map(([route, res]) => ({ route, status: res.status, code: codeOf(res) })),
+    ).toEqual([
+      { route: 'validate', status: 400, code: 'FINANCE_VALIDATE_WRONG_TYPE' },
+      { route: 'pay', status: 400, code: 'FINANCE_PAY_SALARY_ONLY' },
+      { route: 'confirm-payout', status: 400, code: 'FINANCE_CONFIRM_PAYOUT_ONLY' },
+    ])
+    expect((await rowOf(id))!.status).toBe('PENDING')
+  })
+
+  it('AC 8: only the author swaps the receipt, and only until the ADMIN confirms', async () => {
+    const id = idOf(await transfer(app.manager, app.admin.id))
+    const swap = (who: Session, n: number) =>
+      app.call(who, 'PATCH', `/api/transactions/${id}/receipt`, {
+        receiptExternalUrl: `https://drive.google.com/file/pm7b-handover-swap-${n}`,
+      })
+    await expectHandoverRefused(
+      await swap(app.otherManager, 1),
+      403,
+      'FINANCE_RECEIPT_ATTACH_FORBIDDEN',
+    )
+    expect((await swap(app.manager, 2)).status).toBe(200)
+    expect((await confirm(app.admin, id)).status).toBe(200)
+    await expectHandoverRefused(
+      await swap(app.manager, 3),
+      403,
+      'FINANCE_RECEIPT_REPLACE_AFTER_PAID_FORBIDDEN',
+    )
+  })
+
   it('AC 8: an ADMIN transfer is not a handover and cannot be confirmed', async () => {
     const res = await transfer(app.admin, admin2.id, { txDate: kyivDay(-40) })
     expect(res.status, JSON.stringify(res.body)).toBe(201)
