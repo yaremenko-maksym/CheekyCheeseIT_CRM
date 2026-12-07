@@ -346,5 +346,24 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER cash handover over HTTP', 
       s3Upload.mockClear()
       await expectNoStorage(await upload(app.manager, ABSENT_ID))
     })
+
+    // SO-1 / QA-MED-3/4 on the real read path: his DTO carries the receipt and his own `createdBy`
+    // only on his receipt row; a party-only row keeps both masked.
+    it('his read shows the receipt and his authorship only on his own row', async () => {
+      const own = idOf(await transfer(app.manager, app.admin.id))
+      const partyOnly = idOf(await transfer(app.admin, app.manager.id))
+      const url = 'https://receipts.test/pm7b-r4.pdf'
+      await q(`UPDATE transactions SET receipt_external_url = $1 WHERE id = ANY($2::uuid[])`, [
+        url,
+        [own, partyOnly],
+      ])
+      const read = async (id: string) =>
+        (await app.call(app.manager, 'GET', `/api/transactions/${id}`)).body as Record<
+          string,
+          unknown
+        >
+      expect(await read(own)).toMatchObject({ createdBy: app.manager.id, receiptExternalUrl: url })
+      expect(await read(partyOnly)).toMatchObject({ createdBy: null, receiptExternalUrl: null })
+    })
   })
 })
