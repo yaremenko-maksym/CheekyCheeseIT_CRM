@@ -34,7 +34,7 @@ function user(role: SessionUser['role']): SessionUser {
   }
 }
 
-function capture() {
+function capture(rows: unknown[] = []) {
   const cap: { where?: unknown } = {}
   const db = {
     db: {
@@ -42,7 +42,7 @@ function capture() {
         from: () => ({
           where: (w: unknown) => {
             cap.where = w
-            return { orderBy: async () => [] }
+            return { orderBy: async () => rows }
           },
         }),
       }),
@@ -77,5 +77,33 @@ describe('getSalaryParts — a MANAGER reads only inside managerMoneyScope (SR-M
     expect(where.sql).not.toContain('manager_id')
     expect(where.sql).not.toContain('archived_at')
     expect(where.params).toEqual(['SALARY', QUERY.receiverId, MONTH])
+  })
+})
+
+// SR-M-6 (fix round 4): `notes` is free text the MANAGER list and detail blank; this second surface
+// blanks it too, while ADMIN keeps it.
+describe('getSalaryParts — notes', () => {
+  const part = {
+    id: 'part-1',
+    amount: '100.000000',
+    currency: 'USD',
+    status: 'PAID',
+    salaryOrigin: 'MANUAL',
+    txDate: new Date('2027-01-05T00:00:00.000Z'),
+    notes: 'advance; withheld for someone',
+  }
+
+  it('a MANAGER gets notes: null on every part', async () => {
+    const { svc } = capture([part])
+    const res = await svc.getSalaryParts(user('MANAGER'), QUERY)
+    expect(res.parts).toHaveLength(1)
+    expect(res.parts[0]!.notes).toBeNull()
+    expect(res.parts[0]!.amount).toBe(100)
+  })
+
+  it('an ADMIN keeps the note', async () => {
+    const { svc } = capture([part])
+    const res = await svc.getSalaryParts(user('ADMIN'), QUERY)
+    expect(res.parts[0]!.notes).toBe('advance; withheld for someone')
   })
 })

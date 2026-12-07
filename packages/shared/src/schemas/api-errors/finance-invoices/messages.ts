@@ -201,11 +201,11 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_MANAGER_CASH_OUT_OF_SCOPE: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
       message:
-        'Гроші за архівним або невідомим проєктом, а також за періодом до грудня 2026 року може внести лише адміністратор. Як менеджер ви можете вносити лише на свої активні проєкти, починаючи з грудня 2026 року.',
+        'Цей запис поза межами вашого доступу: проєкт архівний, невідомий або не ваш, або період раніший за грудень 2026 року. Як менеджер ви можете вносити записи лише на свої активні проєкти, починаючи з грудня 2026 року.',
     },
     FINANCE_MANAGER_CASH_PARTY_NOT_SELF: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF',
-      message: 'Як менеджер ви можете вносити лише гроші, які платите або отримуєте самі',
+      message: 'Як менеджер ви можете вносити лише гроші, які платите або отримуєте самі.',
     },
     FINANCE_MANAGER_CASH_ADMIN_ONLY: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY',
@@ -213,7 +213,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_HANDOVER_NOT_PENDING: /* i18n */ {
       id: 'api-error.FINANCE_HANDOVER_NOT_PENDING',
-      message: 'Ця передача не очікує вашого підтвердження',
+      message: 'Ця передача не очікує вашого підтвердження.',
     },
     FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE: /* i18n */ {
       id: 'api-error.FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE',

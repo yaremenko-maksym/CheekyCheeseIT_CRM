@@ -2952,7 +2952,7 @@ msgstr "Only senior income can be edited"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_HANDOVER_NOT_PENDING"
-msgstr "This handover is not waiting for your confirmation"
+msgstr "This handover is not waiting for your confirmation."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -2982,12 +2982,12 @@ msgstr "Only an admin can record this kind of entry."
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
-msgstr "Only an admin can record money on an archived or unknown project, or on a period before December 2026. As a manager you can record only on your own active projects, from December 2026."
+msgstr "This entry is outside your scope: the project is archived, unknown or not yours, or the period is before December 2026. As a manager you can record only on your own active projects, from December 2026."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF"
-msgstr "As a manager you can record only money you pay or receive yourself"
+msgstr "As a manager you can record only money you pay or receive yourself."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

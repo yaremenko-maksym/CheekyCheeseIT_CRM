@@ -2952,7 +2952,7 @@ msgstr "Редагувати можна лише дохід сеньйора"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_HANDOVER_NOT_PENDING"
-msgstr "Ця передача не очікує вашого підтвердження"
+msgstr "Ця передача не очікує вашого підтвердження."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -2982,12 +2982,12 @@ msgstr "Такий запис може внести лише адміністр�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
-msgstr "Гроші за архівним або невідомим проєктом, а також за періодом до грудня 2026 року може внести лише адміністратор. Як менеджер ви можете вносити лише на свої активні проєкти, починаючи з грудня 2026 року."
+msgstr "Цей запис поза межами вашого доступу: проєкт архівний, невідомий або не ваш, або період раніший за грудень 2026 року. Як менеджер ви можете вносити записи лише на свої активні проєкти, починаючи з грудня 2026 року."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF"
-msgstr "Як менеджер ви можете вносити лише гроші, які платите або отримуєте самі"
+msgstr "Як менеджер ви можете вносити лише гроші, які платите або отримуєте самі."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
