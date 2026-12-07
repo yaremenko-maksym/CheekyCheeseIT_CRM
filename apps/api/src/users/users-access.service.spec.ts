@@ -1148,8 +1148,7 @@ describe('UsersAccessService.getViewPermissions — every role (manager-role pla
   // manager-role plan PR 3 (design §5 "See users"): a person in his scope opens the overview
   // card — no action, no money field. PR 3b part 4: plus the contract tab (#1581 read grant) and,
   // on a SENIOR, the resume tab (#1580: read = a senior he reads). Owner 2026-12-05: plus the
-  // read-only documents tab (the list endpoint already scopes his reads). Owner A2 2026-12-06: the
-  // finance tab (`GET /users/:id/transactions` returns the user's rows of his snapshot).
+  // read-only documents tab (the list endpoint already scopes his reads). Owner A2: + finance.
   it.each([
     ['SENIOR', ['overview', 'finance', 'documents', 'contract', 'resume']],
     ['HR', ['overview', 'finance', 'documents', 'contract']],

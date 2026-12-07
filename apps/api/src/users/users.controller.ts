@@ -463,9 +463,7 @@ export class UsersController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() currentUser: SessionUser,
   ) {
-    // PR 7a (AC 5): himself — his money scope. Owner decision A2 (2026-12-06): another user of a
-    // role he reads — that user's rows of his snapshot (the service holds the scope). Any other
-    // target answers an empty list, so a party filter never probes a partner or another manager.
+    // Himself (PR 7a); owner A2 2026-12-06: a readable-role user's rows of his snapshot; else [].
     if (currentUser.role === 'MANAGER') {
       if (!this.transactionsService) return []
       if (id !== currentUser.id) {
