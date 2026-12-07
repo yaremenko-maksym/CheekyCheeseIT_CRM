@@ -85,7 +85,7 @@ function makeTx(overrides: Partial<TransactionDto> = {}): TransactionDto {
   } as TransactionDto
 }
 
-function renderRow(tx: TransactionDto, role: string) {
+function renderRow(tx: TransactionDto, role: string, onClick?: (t: TransactionDto) => void) {
   return render(
     <table>
       <tbody>
@@ -103,6 +103,7 @@ function renderRow(tx: TransactionDto, role: string) {
           onSettleSeniorPayout={() => {}}
           onOpenPayoutDetail={() => {}}
           onConfirmPayout={() => {}}
+          {...(onClick ? { onClick } : {})}
         />
       </tbody>
     </table>,
@@ -186,6 +187,14 @@ describe('TransactionRow — the income label names no admin for a MANAGER (QA-L
     renderRow(makeTx({ type: 'ADMIN_INCOME', status: 'PAID' }), 'ADMIN')
     expect(screen.getByText('Дохід адміна')).toBeInTheDocument()
     expect(screen.queryByText('Дохід з проєкту')).not.toBeInTheDocument()
+  })
+
+  it('MANAGER: the clickable row names the neutral label to a screen reader', () => {
+    renderRow(makeTx({ type: 'ADMIN_INCOME', status: 'PAID' }), 'MANAGER', () => {})
+    expect(screen.getByTestId(`tx-row-${TX_ID}`)).toHaveAttribute(
+      'aria-label',
+      'Відкрити транзакцію: Дохід з проєкту',
+    )
   })
 
   it('MANAGER keeps every other type label', () => {

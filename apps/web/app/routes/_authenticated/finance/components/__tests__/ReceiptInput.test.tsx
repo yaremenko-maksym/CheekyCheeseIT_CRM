@@ -292,8 +292,26 @@ describe('ReceiptInput — MANAGER gets a link field only', () => {
     )
   })
 
+  it('shows the url field, never the file picker, even for a file-mode state not yet normalised', () => {
+    renderWithRole('MANAGER', emptyReceiptState())
+    expect(screen.queryByTestId('receipt-input-file')).not.toBeInTheDocument()
+    expect(screen.getByTestId('receipt-input-url-field')).toBeInTheDocument()
+  })
+
   it.each(['ADMIN', 'SENIOR'])('%s keeps the file / link toggle', (role) => {
     renderWithRole(role, emptyReceiptState())
     expect(screen.getByTestId('receipt-input-mode-file')).toBeInTheDocument()
+  })
+
+  it('ADMIN in file mode gets the file picker and no url field', () => {
+    renderWithRole('ADMIN', emptyReceiptState())
+    expect(screen.getByTestId('receipt-input-file')).toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-input-url-field')).not.toBeInTheDocument()
+  })
+
+  it('ADMIN in url mode gets the url field and no file picker', () => {
+    renderWithRole('ADMIN', { ...emptyReceiptState(), mode: 'url' })
+    expect(screen.getByTestId('receipt-input-url-field')).toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-input-file')).not.toBeInTheDocument()
   })
 })

@@ -139,6 +139,7 @@ const MANAGER_FIRST_WRITABLE_MONTH = '2026-12'
 /** The salary month the form opens on: never one the viewer's role cannot write. */
 export function defaultSalaryMonthFor(isManager: boolean, now: Date = new Date()): string {
   const month = defaultSalaryMonth(now)
+  // Stryker disable next-line EqualityOperator: `<=` is equivalent, month === the first writable month returns that same month
   return isManager && month < MANAGER_FIRST_WRITABLE_MONTH ? MANAGER_FIRST_WRITABLE_MONTH : month
 }
 

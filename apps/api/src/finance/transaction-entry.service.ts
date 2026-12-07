@@ -163,11 +163,9 @@ export class TransactionEntryService {
       const isManager = currentUser.role === 'MANAGER'
       if (isManager) await assertManagerProjectLive(dbtx, data.projectId ?? null)
       const attribution = await resolveExpenseAttribution(dbtx, scopeInput)
-      if (isManager) {
-        assertManagerCashScope(currentUser, [
-          { managerId: attribution.managerId, periodMonth: values.periodMonth },
-        ])
-      }
+      assertManagerCashScope(currentUser, [
+        { managerId: attribution.managerId, periodMonth: values.periodMonth },
+      ])
       const expenseRow = {
         ...values,
         expenseCategory: data.expenseCategory ?? ('OTHER' as const),

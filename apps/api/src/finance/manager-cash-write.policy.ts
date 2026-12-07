@@ -177,6 +177,7 @@ export async function assertManagerIouScope(
     columns: { managerId: true, periodMonth: true, projectId: true },
   })
   assertManagerRowInScope(user, row)
+  // Stryker disable next-line OptionalChaining: assertManagerRowInScope above already throws on a missing row
   if (row?.projectId) await assertManagerProjectLive(conn, row.projectId)
 }
 

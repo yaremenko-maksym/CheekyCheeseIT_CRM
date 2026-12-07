@@ -238,7 +238,7 @@ describe('assertManagerProjectLive', () => {
 /** A `select` double: records the WHERE and answers `rows`. */
 const selectReturning = (rows: unknown[]) => {
   const wheres: unknown[] = []
-  const select = vi.fn(() => ({
+  const select = vi.fn((_fields: unknown) => ({
     from: () => ({
       where: (w: unknown) => {
         wheres.push(w)
@@ -268,6 +268,7 @@ describe('assertManagerRowReadable', () => {
     expect(read.params).toEqual(expect.arrayContaining(['tx-1', MANAGER.id, '2026-11']))
     expect(read.sql).toContain(`"${transactions.id.name}" = $1`)
     expect(read.sql).toContain('ap.archived_at is not null')
+    expect(h.select).toHaveBeenCalledWith({ id: transactions.id })
   })
 
   it('refuses a MANAGER on a row outside his read scope', async () => {
@@ -433,7 +434,7 @@ describe('assertManagerPeriodOpen (SO-1)', () => {
   })
 })
 
-describe('assertManagerBatchProjectsLive (SR-H-1: every project of the batch)', () => {
+describe('assertManagerBatchProjectsLive, SR-H-1: every project of the batch', () => {
   const selectWith = (rows: unknown[]) => {
     const wheres: unknown[] = []
     const limit = vi.fn().mockResolvedValue(rows)
@@ -445,7 +446,7 @@ describe('assertManagerBatchProjectsLive (SR-H-1: every project of the batch)', 
         return { limit }
       },
     }
-    const select = vi.fn(() => chain)
+    const select = vi.fn((_fields: unknown) => chain)
     return { conn: { select } as never, select, wheres, limit }
   }
 
@@ -465,6 +466,7 @@ describe('assertManagerBatchProjectsLive (SR-H-1: every project of the batch)', 
     expect(q.sql).toContain(`"${transactions.payoutRequestId.name}" = $1`)
     expect(q.sql).toContain(`"${projects.archivedAt.name}" is not null`)
     expect(h.limit).toHaveBeenCalledWith(1)
+    expect(h.select).toHaveBeenCalledWith({ id: projects.id })
   })
 
   it('reads the payout row alone when it has no request', async () => {

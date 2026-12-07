@@ -129,6 +129,19 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     )
   })
 
+  it('SALARY shows no income hint, even with no project at all', () => {
+    renderDialog()
+    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    expect(screen.queryByTestId('manager-income-no-projects-hint')).not.toBeInTheDocument()
+  })
+
+  it('ADMIN gets no MANAGER income hint on an empty project list', () => {
+    currentRole = 'ADMIN'
+    renderDialog()
+    fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
+    expect(screen.queryByTestId('manager-income-no-projects-hint')).not.toBeInTheDocument()
+  })
+
   it('SALARY lists only JUNIORs (the API refuses every other recipient)', async () => {
     withData({
       'users-all': [
