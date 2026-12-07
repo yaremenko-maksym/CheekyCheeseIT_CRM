@@ -113,7 +113,7 @@ function StateBlock({
       className="flex flex-col items-start gap-2 px-4 pt-4 text-left"
     >
       {title ? <h2 className="text-lg font-semibold">{title}</h2> : null}
-      {body ? <p className="max-w-sm text-sm text-muted-foreground">{body}</p> : null}
+      {body ? <p className="max-w-sm text-sm text-muted-foreground lg:max-w-none">{body}</p> : null}
       {action ? <div className="pt-2">{action}</div> : null}
     </div>
   )
