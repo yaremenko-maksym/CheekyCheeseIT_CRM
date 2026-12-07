@@ -18,11 +18,13 @@ import { test, expect, USERS } from './fixtures'
 test.describe('Senior archive — pair-archive regression (AC7)', () => {
   test('archive button visible for the SENIOR row on /users', async ({ asAdmin: page }) => {
     await page.goto('/users')
+    await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
     await expect(page.getByTestId(`user-row-archive-${USERS.senior.id}`)).toBeVisible()
   })
 
   test('Archive dialog surfaces the pair-archive senior warning', async ({ asAdmin: page }) => {
     await page.goto('/users')
+    await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
     await page.getByTestId(`user-row-archive-${USERS.senior.id}`).click()
 
     const dialog = page.getByTestId('archive-confirm-dialog')
@@ -34,6 +36,7 @@ test.describe('Senior archive — pair-archive regression (AC7)', () => {
 
   test('Typing the senior name enables the archive submit', async ({ asAdmin: page }) => {
     await page.goto('/users')
+    await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
     await page.getByTestId(`user-row-archive-${USERS.senior.id}`).click()
 
     const dialog = page.getByTestId('archive-confirm-dialog')
@@ -55,6 +58,7 @@ test.describe('Senior archive — pair-archive regression (AC7)', () => {
       (req) => req.url().includes(`/api/users/${USERS.senior.id}`) && req.method() === 'DELETE',
     )
 
+    await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
     await page.getByTestId(`user-row-archive-${USERS.senior.id}`).click()
     await page.getByTestId('archive-confirm-name-input').fill(USERS.senior.displayName)
     await page.getByTestId('archive-confirm-submit').click()

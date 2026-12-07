@@ -77,6 +77,7 @@ test.describe('Drop archive cascade — AC6', () => {
 
     // DROP fixture user is included in ALL_USERS — the archive button for
     // their row is the entry point per AC6 (archive дропа = cascade).
+    await page.getByTestId(`user-row-menu-${USERS.drop.id}`).click()
     const archiveBtn = page.getByTestId(`user-row-archive-${USERS.drop.id}`)
     await expect(archiveBtn).toBeVisible({ timeout: 8_000 })
     await archiveBtn.click()

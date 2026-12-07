@@ -47,8 +47,14 @@ test.describe('Users page refactor (PR 2)', () => {
       // not a single bracket-wrapped string — the stringified-array bug this test was
       // written for. The stack side of that guard lives in UserRow.test.tsx, which
       // asserts each pill of a JUNIOR's stack on its own.
-      await expect(row.getByTestId('role-chip-BACKEND_ENGINEER')).toBeVisible()
-      await expect(row.getByTestId('role-chip-FRONTEND_ENGINEER')).toBeVisible()
+      // The table never cuts a chip: these two labels are too wide for the column, so both fold
+      // into «+N», which names each role on its own.
+      const uk = await loadMessages('uk')
+      const backend = assertInCatalog(uk, 'Бекенд-розробник')
+      const frontend = assertInCatalog(uk, 'Фронтенд-розробник')
+      await expect(
+        row.getByRole('button', { name: `Ще 2: ${backend}, ${frontend}`, exact: true }),
+      ).toBeVisible()
       await expect(row.getByText('TypeScript', { exact: true })).toHaveCount(0)
     })
 
@@ -62,6 +68,7 @@ test.describe('Users page refactor (PR 2)', () => {
       asAdmin: page,
     }) => {
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.admin.id}`).click()
       const button = page.getByTestId(`user-row-archive-${USERS.admin.id}`)
       await expect(button).toBeDisabled()
     })
@@ -97,6 +104,7 @@ test.describe('Users page refactor (PR 2)', () => {
 
     test('clicking archive icon does NOT navigate (stopPropagation)', async ({ asAdmin: page }) => {
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
       const archiveBtn = page.getByTestId(`user-row-archive-${USERS.senior.id}`)
       await archiveBtn.click()
       await expect(page).toHaveURL(/\/users$|\/users\?/)
@@ -109,24 +117,30 @@ test.describe('Users page refactor (PR 2)', () => {
   test.describe('Sort indicators', () => {
     test('direction toggle: asc → desc → asc', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      const dir = page.getByTestId('users-sort-direction')
+      // The desktop table sorts from its column headers; the direction is the header's `aria-sort`.
+      const header = page.getByRole('columnheader', { name: 'Користувач' })
+      const dir = header.getByRole('button')
       // Default direction is asc.
-      await expect(dir).toHaveAttribute('data-dir', 'asc')
+      await expect(header).toHaveAttribute('aria-sort', 'ascending')
       // Click → desc
       await dir.click()
-      await expect(dir).toHaveAttribute('data-dir', 'desc')
+      await expect(header).toHaveAttribute('aria-sort', 'descending')
       // Click again → asc
       await dir.click()
-      await expect(dir).toHaveAttribute('data-dir', 'asc')
+      await expect(header).toHaveAttribute('aria-sort', 'ascending')
     })
 
     test('changing sort key in dropdown updates selection', async ({ asAdmin: page }) => {
       await page.goto('/users')
       const uk = await loadMessages('uk')
-      const sortKey = page.getByTestId('users-sort-key')
-      await sortKey.click()
-      await page.getByRole('option', { name: assertInCatalog(uk, 'За роллю') }).click()
-      await expect(sortKey).toContainText(assertInCatalog(uk, 'За роллю'))
+      // The sort key is the column header that carries `aria-sort`.
+      const role = page.getByRole('columnheader', { name: assertInCatalog(uk, 'Роль') })
+      await role.getByRole('button').click()
+      await expect(role).toHaveAttribute('aria-sort', 'ascending')
+      await expect(page.getByRole('columnheader', { name: 'Користувач' })).toHaveAttribute(
+        'aria-sort',
+        'none',
+      )
     })
   })
 
@@ -230,6 +244,7 @@ test.describe('Users page refactor (PR 2)', () => {
       asAdmin: page,
     }) => {
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.junior.id}`).click()
       await page.getByTestId(`user-row-archive-${USERS.junior.id}`).click()
       const dlg = page.getByTestId('archive-confirm-dialog')
       await expect(dlg).toBeVisible()
@@ -245,6 +260,7 @@ test.describe('Users page refactor (PR 2)', () => {
 
     test('Archive SENIOR warning mentions team + projects (pair)', async ({ asAdmin: page }) => {
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
       await page.getByTestId(`user-row-archive-${USERS.senior.id}`).click()
       const warning = page.getByTestId('archive-warning-senior')
       await expect(warning).toBeVisible()
@@ -254,12 +270,14 @@ test.describe('Users page refactor (PR 2)', () => {
 
     test('Archive HR warning mentions teams count', async ({ asAdmin: page }) => {
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.hr.id}`).click()
       await page.getByTestId(`user-row-archive-${USERS.hr.id}`).click()
       await expect(page.getByTestId('archive-warning-hr')).toBeVisible()
     })
 
     test('Archive submit sends DELETE request', async ({ asAdmin: page }) => {
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.junior.id}`).click()
       await page.getByTestId(`user-row-archive-${USERS.junior.id}`).click()
       await page.getByTestId('archive-confirm-name-input').fill('Junior Dev')
 
@@ -272,6 +290,7 @@ test.describe('Users page refactor (PR 2)', () => {
 
     test('Enter in name input submits when name matches', async ({ asAdmin: page }) => {
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.junior.id}`).click()
       await page.getByTestId(`user-row-archive-${USERS.junior.id}`).click()
       const input = page.getByTestId('archive-confirm-name-input')
       await input.fill('Junior Dev')
@@ -291,16 +310,17 @@ test.describe('Users page refactor (PR 2)', () => {
     test('clicking Archive tab adds archived=true to URL', async ({ asAdmin: page }) => {
       await page.goto('/users')
       await page.getByTestId('users-toggle-archived').click()
-      await expect(page).toHaveURL(/archived=true/)
+      // The status lives in the address as `status=archived`; old `archived=true` links still open.
+      await expect(page).toHaveURL(/status=archived/)
     })
 
     test('switching away from Archive tab removes archived from URL', async ({ asAdmin: page }) => {
       await page.goto('/users?archived=true')
       const archiveTab = page.getByTestId('users-toggle-archived')
-      await expect(archiveTab).toHaveAttribute('aria-selected', 'true')
-      // Click «Активные» to switch tabs.
-      await page.getByTestId('users-status-tabs-ACTIVE').click()
-      await expect(page).not.toHaveURL(/archived=true/)
+      await expect(archiveTab).toHaveAttribute('aria-checked', 'true')
+      // Click «Активні» to switch the status.
+      await page.getByRole('radio', { name: 'Активні', exact: true }).click()
+      await expect(page).not.toHaveURL(/archived=true|status=archived/)
     })
   })
 
@@ -327,7 +347,11 @@ test.describe('Users page refactor (PR 2)', () => {
       const row = page.getByTestId(`user-row-${USERS.senior.id}`)
       await expect(row).toHaveAttribute('data-archived', 'true')
       const uk = await loadMessages('uk')
-      await expect(row.getByText(assertInCatalog(uk, 'В архіві'))).toBeVisible()
+      // The archive view marks the row with its archive date column, under the «Архівовано» header.
+      await expect(
+        page.getByRole('columnheader', { name: assertInCatalog(uk, 'Архівовано') }),
+      ).toBeVisible()
+      await expect(row.getByTestId('user-archived')).toBeVisible()
       // Unarchive icon button rendered, edit/archive not
       await expect(page.getByTestId(`user-row-unarchive-${USERS.senior.id}`)).toBeVisible()
       await expect(page.getByTestId(`user-row-edit-${USERS.senior.id}`)).toHaveCount(0)
@@ -604,21 +628,22 @@ test.describe('Users page refactor (PR 2)', () => {
 
     test('Sort direction button toggles via keyboard (ut-18)', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      const dir = page.getByTestId('users-sort-direction')
+      const header = page.getByRole('columnheader', { name: 'Користувач' })
+      const dir = header.getByRole('button')
 
       // Default direction is asc.
-      await expect(dir).toHaveAttribute('data-dir', 'asc')
+      await expect(header).toHaveAttribute('aria-sort', 'ascending')
 
       await dir.focus()
       await expect(dir).toBeFocused()
 
       // Enter — should toggle direction to desc.
       await page.keyboard.press('Enter')
-      await expect(dir).toHaveAttribute('data-dir', 'desc')
+      await expect(header).toHaveAttribute('aria-sort', 'descending')
 
       // Space — should toggle back to asc.
       await page.keyboard.press('Space')
-      await expect(dir).toHaveAttribute('data-dir', 'asc')
+      await expect(header).toHaveAttribute('aria-sort', 'ascending')
     })
   })
 
