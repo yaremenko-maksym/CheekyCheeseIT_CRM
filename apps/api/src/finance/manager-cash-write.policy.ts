@@ -288,21 +288,26 @@ export function isManagerReceiptRow(row: ManagerRowFacts, managerId: string): bo
 
 /**
  * A row a receipt he uploads can be bound to (fix round 4, SR-M-5 = CR-L-10 = SO-2): the attach
- * path's author rule (a live row he authored; once PAID only while it has no receipt, a replace
- * after pay being ADMIN-only), or his salary row while PENDING (the pay path binds it). His salary
- * he already paid is not one: no path of his binds a receipt to it, so an upload would be orphaned.
+ * path's author rule (a live row he authored and not in USDT, which takes an explorer link only;
+ * once PAID only while it has no receipt, a replace after pay being ADMIN-only), or his salary row
+ * while PENDING (the pay path binds it and checks the currency it pays in, not the row's). His
+ * salary he already paid is not one: no path of his binds a receipt to it, so an upload would be
+ * orphaned.
  */
 export function isManagerReceiptBindable(
-  row: ManagerRowFacts & { receiptDocumentId: string | null; receiptExternalUrl: string | null },
+  row: ManagerRowFacts & {
+    receiptDocumentId: string | null
+    receiptExternalUrl: string | null
+    currency: string
+  },
   managerId: string,
 ): boolean {
   if (row.deletedAt !== null) return false
-  if (row.createdBy === managerId) {
-    return (
-      row.status !== 'PAID' || (row.receiptDocumentId === null && row.receiptExternalUrl === null)
-    )
-  }
-  return isManagerSalaryRow(row, managerId) && row.status === 'PENDING'
+  const attachBinds =
+    row.createdBy === managerId &&
+    row.currency !== 'USDT' &&
+    (row.status !== 'PAID' || (row.receiptDocumentId === null && row.receiptExternalUrl === null))
+  return attachBinds || (isManagerSalaryRow(row, managerId) && row.status === 'PENDING')
 }
 
 /**
@@ -356,6 +361,7 @@ export async function assertManagerReceiptUpload(
       deletedAt: transactions.deletedAt,
       receiptDocumentId: transactions.receiptDocumentId,
       receiptExternalUrl: transactions.receiptExternalUrl,
+      currency: transactions.currency,
     })
     .from(transactions)
     .leftJoin(projects, eq(projects.id, transactions.projectId))

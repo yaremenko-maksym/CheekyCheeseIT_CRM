@@ -36,7 +36,8 @@ const salary: ManagerRowFacts = {
   senderId: null,
   deletedAt: null,
 }
-const noReceipt = { receiptDocumentId: null, receiptExternalUrl: null }
+// The upload-gate facts beyond `ManagerRowFacts`: no receipt yet, a currency that takes a file.
+const noReceipt = { receiptDocumentId: null, receiptExternalUrl: null, currency: 'UAH' }
 
 async function asyncCodeOf(promise: Promise<unknown>) {
   try {
@@ -112,12 +113,21 @@ describe('isManagerReceiptBindable', () => {
     ['his PAID row with no receipt yet', { ...authored, status: 'PAID' }],
     ['his unpaid row with a receipt (a replace)', { ...authored, receiptExternalUrl: 'https://r' }],
     ['his salary while PENDING (the pay path binds it)', pending],
+    [
+      'his USDT salary while PENDING (the pay path checks the currency it pays in)',
+      { ...pending, currency: 'USDT' },
+    ],
   ])('is true for %s', (_label, row) => {
     expect(isManagerReceiptBindable(row, ME)).toBe(true)
   })
 
   it.each([
     ['a deleted row he authored', { ...authored, deletedAt: new Date() }],
+    [
+      'a USDT row he authored (the attach path takes a link only)',
+      { ...authored, currency: 'USDT' },
+    ],
+    ['his PAID USDT row with no receipt yet', { ...authored, status: 'PAID', currency: 'USDT' }],
     [
       'his PAID row with a receipt document',
       { ...authored, status: 'PAID', receiptDocumentId: 'd-1' },
@@ -240,6 +250,7 @@ describe('assertManagerReceiptUpload', () => {
       status: transactions.status,
       receiptDocumentId: transactions.receiptDocumentId,
       receiptExternalUrl: transactions.receiptExternalUrl,
+      currency: transactions.currency,
     })
   })
 
@@ -268,6 +279,11 @@ describe('assertManagerReceiptUpload', () => {
     [
       'his PAID row that has a receipt (a replace only an ADMIN may make)',
       [{ ...row, createdBy: ME, status: 'PAID', receiptExternalUrl: 'https://r' }],
+      undefined,
+    ],
+    [
+      'a USDT row he authored (a file never binds to it)',
+      [{ ...row, type: 'ADMIN_TRANSFER', managerId: null, createdBy: ME, currency: 'USDT' }],
       undefined,
     ],
     ['another project than the row’s (SO-3)', [row], 'p-2'],

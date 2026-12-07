@@ -342,6 +342,13 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER cash handover over HTTP', 
       await expectNoStorage(await upload(app.manager, id))
     })
 
+    it('a USDT handover of his is refused before storage (its attach takes an explorer link only)', async () => {
+      const id = idOf(await transfer(app.manager, app.admin.id))
+      await q(`UPDATE transactions SET currency = 'USDT' WHERE id = $1`, [id])
+      s3Upload.mockClear()
+      await expectNoStorage(await upload(app.manager, id))
+    })
+
     it('an unknown row is the same 403', async () => {
       s3Upload.mockClear()
       await expectNoStorage(await upload(app.manager, ABSENT_ID))
