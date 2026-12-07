@@ -45,6 +45,8 @@ const EXCEPT = {
     'hides the row with 404 — proved on a real staged row below',
   'UsersController.approveSeniorShareChange': 'needs a live approval row — proved below',
   'UsersController.rejectSeniorShareChange': 'needs a live approval row — proved below',
+  'UsersController.getUserTransactions':
+    'owner A2 2026-12-06: 200 with his snapshot rows only — manager-profile-money.rbac.integration.spec.ts',
 }
 
 const RUN_ID = '00000000-0000-4000-8000-0000000000a1'
@@ -104,7 +106,7 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER deny over HTTP', () => {
       params: { id: SENIOR_ID, userId: SENIOR_ID },
     })
     expect(unknownKeys).toEqual([])
-    expect(swept.length).toBeGreaterThan(35)
+    expect(swept.length).toBeGreaterThan(34)
     expect(failures).toEqual([])
     const { rows } = await app.pool.query(
       `SELECT role::text AS role, pending_senior_share_percent AS p FROM users WHERE id = $1`,

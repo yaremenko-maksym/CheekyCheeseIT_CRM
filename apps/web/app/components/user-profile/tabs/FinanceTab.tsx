@@ -66,6 +66,9 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
   // also enforces this (assertCanReadTotalEarned → 403), so the query is the
   // belt-and-suspenders second layer to the server guard.
   const showTotalEarned = isPrivileged && !!targetRole && EARNED_TARGET_ROLES.includes(targetRole)
+  // Owner A2 (2026-12-06): a MANAGER's rows come stripped of sender / receiver, so the client
+  // filter below cannot find them; the server scopes his user list (rows of his snapshot).
+  const readsUserList = isPrivileged || role === 'MANAGER'
 
   const { data: totalEarned } = useQuery<TotalEarnedDto>({
     queryKey: ['profile-total-earned', userId],
@@ -78,11 +81,12 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
   const { data: transactions = [], isLoading } = useQuery({
     queryKey: ['profile-transactions', userId, role],
     // ADMIN: use the privileged /users/:id/transactions endpoint
-    // which returns every tx the target was part of. For SENIOR self-view
+    // which returns every tx the target was part of (MANAGER: the rows of his
+    // snapshot, server-scoped). For SENIOR self-view
     // (and other roles looking at their own finances) we fall back to the
     // public /transactions endpoint and client-filter by sender/receiver.
     queryFn: () =>
-      isPrivileged
+      readsUserList
         ? api
             .get<TransactionDto[]>(`/users/${userId}/transactions`)
             .then((r) => r.data)

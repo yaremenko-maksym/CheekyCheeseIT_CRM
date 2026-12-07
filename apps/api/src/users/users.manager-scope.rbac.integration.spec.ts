@@ -55,6 +55,8 @@ const IN_SCOPE_EXCEPT = {
   'UsersController.archiveUser': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
   'UsersController.createDrop': 'PR 3 p2a grant: users.manager-drops.rbac.integration.spec.ts',
   'UsersController.archiveDrop': 'PR 3 p2a grant: users.manager-drops.rbac.integration.spec.ts',
+  'UsersController.getUserTransactions':
+    'owner A2 2026-12-06: his snapshot rows only (200) — manager-profile-money.rbac.integration.spec.ts',
   'SeniorResumesController.getStagedPdf': 'hides the row with 404 (deny spec)',
   // PR #1580 grants: a MANAGER reads an in-scope senior's resume and writes an exclusively-his one.
   // `remove` is not granted (CR-H-1) and stays in the sweep.
@@ -471,7 +473,13 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     }
     expect(view.user.id).toBe(SENIOR_A)
     // PR 3b part 4: the contract tab (#1581 read grant) and the resume tab (#1580) on a senior.
-    expect(view.permissions.tabs).toEqual(['overview', 'documents', 'contract', 'resume'])
+    expect(view.permissions.tabs).toEqual([
+      'overview',
+      'finance',
+      'documents',
+      'contract',
+      'resume',
+    ])
     expect(view.permissions.actions).toEqual([])
     expect(view.user.legalFullName).toBe('Zqxlegal Sentinel')
     expect(view.user.registrationAddress).toBe('zqx-addr-sentinel')
@@ -527,8 +535,9 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     )
     expect(unknownKeys).toEqual([])
     expect(failures).toEqual([])
-    // 37 before the eight PR 3 p2a grants, 29 before the fourteen PR #1580 resume grants.
-    expect(swept.length).toBe(15)
+    // 37 before the eight PR 3 p2a grants, 29 before the fourteen PR #1580 resume grants,
+    // 15 before the owner A2 profile money grant.
+    expect(swept.length).toBe(14)
     const { rows } = await q(`SELECT role::text AS role, archived_at FROM users WHERE id = $1`, [
       SENIOR_A,
     ])
