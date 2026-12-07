@@ -145,6 +145,7 @@ export function FundingSourceFields({
               disabled={disableCompanyAccount}
               aria-disabled={disableCompanyAccount}
               onClick={() => {
+                // Stryker disable next-line ConditionalExpression: equivalent — when `disableCompanyAccount` is set the button carries `disabled`, and React dispatches no click to a disabled button, so this guard is defence in depth that no event can reach.
                 if (!disableCompanyAccount) onSelectAccount(COMPANY_ACCOUNT_VALUE)
               }}
               className={cn(
@@ -170,7 +171,10 @@ export function FundingSourceFields({
                 </div>
               </div>
               {isCompany && !disableCompanyAccount && (
-                <div className="h-2 w-2 rounded-full bg-primary shrink-0" />
+                <div
+                  className="h-2 w-2 rounded-full bg-primary shrink-0"
+                  data-testid={`${testIdPrefix}-account-company-selected`}
+                />
               )}
             </button>
           )}

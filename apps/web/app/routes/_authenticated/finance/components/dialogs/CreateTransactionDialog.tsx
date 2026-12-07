@@ -248,6 +248,7 @@ export function CreateTransactionDialog({
   // projects OUT, which is what created the hole this task closes (a USDT
   // project silently missing from the list taught nobody why).
   const adminOwnProjects =
+    // Stryker disable next-line ConditionalExpression: forcing `true` only changes the value for SENIOR/DROP, who never read it (see the ArrayDeclaration note below) — equivalent.
     isAdmin || isManager
       ? // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
         projects.filter((p) => p.seniorId === user?.id)

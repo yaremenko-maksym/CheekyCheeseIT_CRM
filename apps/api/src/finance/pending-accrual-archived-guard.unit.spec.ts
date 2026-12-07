@@ -116,9 +116,7 @@ const KNOWN_PENDING_ACCRUAL_SITES: Record<string, string> = {
   // entitlement exactly like the two create-methods above.
   updateSeniorIncome: 'SENIOR_INCOME resubmit — now refuses an archived receiver',
   updateDropIncome: 'DROP_INCOME resubmit — now refuses an archived receiver',
-  // Manager-role plan PR 7b: a MANAGER handover is PENDING until the receiving ADMIN confirms it;
-  // the receiver must be a live ADMIN (FINANCE_TRANSFER_RECEIVER_ARCHIVED otherwise).
-  createAdminTransfer: 'ADMIN_TRANSFER (MANAGER handover) — already refuses an archived receiver',
+  createAdminTransfer: 'PR 7b MANAGER handover (PENDING) — already refuses an archived receiver',
 }
 
 /**
@@ -258,8 +256,7 @@ describe('transactions.service.ts — every PENDING-accrual site is accounted fo
     const sites = scanPendingAccrualSites()
     expect(sites.some((s) => s.method === 'createSeniorIncome')).toBe(true)
     // Sanity on total count: 2 (income create) + 1 (manual salary) +
-    // 1 shared cron insert + 2 (income resubmit-update, round 2 / MED-3) +
-    // 1 MANAGER handover (PR 7b) = 7.
+    // 1 shared cron insert + 2 (income resubmit-update, round 2 / MED-3) + 1 handover (PR 7b) = 7.
     expect(sites).toHaveLength(7)
   })
 
