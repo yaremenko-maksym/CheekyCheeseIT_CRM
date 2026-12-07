@@ -54,11 +54,11 @@ const TX = {
   updatedAt: '2026-06-01T10:00:00.000Z',
 } as TransactionDto
 
-function cellCount(hideActions?: boolean) {
+function cellCount(extra: { hideActions?: true } = {}) {
   render(
     <table>
       <tbody>
-        <TransactionRow tx={TX} role="MANAGER" rates={undefined} hideActions={hideActions} />
+        <TransactionRow tx={TX} role="MANAGER" rates={undefined} {...extra} />
       </tbody>
     </table>,
     { wrapper: I18nTestProvider },
@@ -72,6 +72,6 @@ describe('TransactionRow — hideActions', () => {
   })
 
   it('drops the actions cell when hideActions is set (5 cells)', () => {
-    expect(cellCount(true)).toBe(5)
+    expect(cellCount({ hideActions: true })).toBe(5)
   })
 })
