@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
-import { and, asc, eq, inArray, isNotNull, isNull, notExists } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNotNull, isNull, notExists } from 'drizzle-orm'
 // QueryBuilder assembles SQL without a client — used by
 // `salaryReceiverNotArchivedFilter` to build a correlated sub-select that some
 // OTHER statement executes. See that method for why it must not go through `db`.
@@ -24,6 +24,7 @@ import {
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { resolveJuniorSalaryAmount } from './junior-salary-attribution.util'
+import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 import { previousSalaryMonthKey } from './salary-month.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 
@@ -467,9 +468,18 @@ export class SalaryService {
     currentUser: SessionUser,
     query: SalaryPartsQuery,
   ): Promise<SalaryPartsResponseDto> {
-    if (currentUser.role !== 'ADMIN') {
+    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
       throw apiError('FINANCE_SALARY_MONTH_GAP_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
+    // QA-MED-1 (PR 7b): a MANAGER sees only the parts inside his money scope — his own snapshot,
+    // after the legacy cutoff — the same rows he may write (no other manager's salary leaks).
+    const managerScope =
+      currentUser.role === 'MANAGER'
+        ? [
+            eq(nonDeletedTransactions.managerId, currentUser.id),
+            gt(nonDeletedTransactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
+          ]
+        : []
 
     const rows = await this.db.db
       .select({
@@ -487,6 +497,7 @@ export class SalaryService {
           eq(nonDeletedTransactions.type, 'SALARY'),
           eq(nonDeletedTransactions.receiverId, query.receiverId),
           eq(nonDeletedTransactions.salaryMonth, query.month),
+          ...managerScope,
         ),
       )
       .orderBy(asc(nonDeletedTransactions.createdAt), asc(nonDeletedTransactions.id))

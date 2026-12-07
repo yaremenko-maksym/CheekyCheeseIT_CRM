@@ -64,7 +64,7 @@ const MATRIX: Array<[string, Ctor, string, Role[]]> = [
   ['GET /finance/summary', FinanceSummaryController, 'getSummary', ['ADMIN']],
   ['GET /finance/income-compliance', FinanceSummaryController, 'getIncomeCompliance', ['ADMIN']],
   ['GET /finance/salary-month-gap', FinanceSummaryController, 'getSalaryMonthGap', ['ADMIN']],
-  ['GET /finance/salary-parts', FinanceSummaryController, 'getSalaryParts', ['ADMIN']],
+  ['GET /finance/salary-parts', FinanceSummaryController, 'getSalaryParts', ['ADMIN', 'MANAGER']],
   ['GET /users/:id/transactions', UsersController, 'getUserTransactions', ['ADMIN', 'MANAGER']],
 ]
 
