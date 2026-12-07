@@ -161,7 +161,7 @@ export function usersRelativeDate(
   const unit = RELATIVE_UNITS.find(([, size]) => days >= size)
   if (!unit) return justNow
   const count = Math.floor(days / unit[1])
-  return new Intl.RelativeTimeFormat(locale).format(elapsed < 0 ? count : -count, unit[0])
+  return new Intl.RelativeTimeFormat(locale).format(-Math.sign(elapsed) * count, unit[0])
 }
 
 export type SearchMatchReason = { kind: 'telegram' | 'tech'; text: string }

@@ -819,11 +819,15 @@ export function UsersDeskTable({
                             data-testid="users-skeleton-block"
                             className="h-7 w-7 rounded-full"
                           />
-                          <div className={cn(SKELETON_LINE, 'h-5', STACKED_TARGET)}>
+                          <div
+                            data-testid="users-skeleton-line"
+                            className={cn(SKELETON_LINE, 'h-5', STACKED_TARGET)}
+                          >
                             <Skeleton data-testid="users-skeleton-block" className="h-3 w-3/5" />
                           </div>
                           {cols.stacked ? (
                             <div
+                              data-testid="users-skeleton-line"
                               className={cn(SKELETON_LINE, 'col-start-2 h-[18px]', STACKED_TARGET)}
                             >
                               <Skeleton data-testid="users-skeleton-block" className="h-3 w-4/5" />

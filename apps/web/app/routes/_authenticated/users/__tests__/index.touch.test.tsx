@@ -288,6 +288,8 @@ describe.each([1024, 1440])('/users on a desktop at %i px', (width) => {
     expect(screen.queryByTestId('users-touch-list')).not.toBeInTheDocument()
     expect(screen.queryByPlaceholderText(LEGACY_SEARCH)).not.toBeInTheDocument()
     expect(screen.getByTestId('users-count').textContent).toBe('1 користувач')
+    // Rows arriving with no dialog behind them take no focus.
+    expect(screen.getByTestId('users-desk-search')).not.toHaveFocus()
   })
 })
 
