@@ -16004,6 +16004,7 @@ msgid "Ім’я"
 msgstr "Name"
 
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
+#: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
 msgid "Дії з користувачем"
 msgstr "User actions"
 
@@ -16110,3 +16111,32 @@ msgstr "No connection. Showing saved data."
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "В архіві нікого немає"
 msgstr "Nobody is archived"
+
+#: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
+msgid "Ім’я, email"
+msgstr "Name, email"
+
+#: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
+msgid "за спаданням"
+msgstr "descending"
+
+#: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
+msgid "Немає користувачів із роллю «{roleName}»."
+msgstr "No users have the role “{roleName}”."
+
+#: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
+msgid "за зростанням"
+msgstr "ascending"
+
+#: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
+msgid "Відкрити профіль {name}"
+msgstr "Open the profile of {name}"
+
+#: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
+msgid "Сортування: {sortName}"
+msgstr "Sort: {sortName}"
+
+#: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
+#: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
+msgid "щойно"
+msgstr "just now"

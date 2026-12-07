@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
@@ -397,6 +397,27 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
   })
 }
 
+const unarchiveUserKey = (userId: string) => ['user-unarchive', userId]
+
+/**
+ * The one restore entry of a user for every control that offers it (desktop row, touch row, row
+ * sheet): the pending state is read from the mutation cache by user, so it is shared by every
+ * mounted control and survives a row that unmounts and mounts again, and a second request is never
+ * sent while one is pending. Pending lasts until the Users list has refetched.
+ */
+export function useGuardedUnarchive(userId: string, opts?: { isSenior?: boolean }) {
+  const qc = useQueryClient()
+  const { mutate } = useUnarchiveUser(userId, opts)
+  const mutationKey = unarchiveUserKey(userId)
+  const isPending = useIsMutating({ mutationKey }) > 0
+  return {
+    isPending,
+    mutate: () => {
+      if (qc.isMutating({ mutationKey }) === 0) mutate()
+    },
+  }
+}
+
 export function useUnarchiveUser(userId: string, opts?: { isSenior?: boolean }) {
   const qc = useQueryClient()
   // Local binding named `t`/`msg` would shadow the `@lingui/react/macro` `t`
@@ -404,11 +425,11 @@ export function useUnarchiveUser(userId: string, opts?: { isSenior?: boolean }) 
   // `toastMessage` instead.
   const { t } = useLingui()
   return useMutation({
+    mutationKey: unarchiveUserKey(userId),
     mutationFn: () => api.post(`/users/${userId}/unarchive`).then((r) => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       qc.invalidateQueries({ queryKey: ['users'] })
-      qc.invalidateQueries({ queryKey: ['users-admin'] })
       if (opts?.isSenior) {
         qc.invalidateQueries({ queryKey: ['teams'] })
       }
@@ -416,6 +437,8 @@ export function useUnarchiveUser(userId: string, opts?: { isSenior?: boolean }) 
         ? t`Сеньйора та команду відновлено`
         : t`Користувача відновлено`
       toast.success(toastMessage)
+      // Returned, so the write stays pending until the mounted Users list has the new status.
+      return qc.invalidateQueries({ queryKey: ['users-admin'] })
     },
     onError: (e: Error) =>
       toast.error(getApiErrorMessage(e, t`Не вдалося відновити користувача. Спробуйте ще раз`)),

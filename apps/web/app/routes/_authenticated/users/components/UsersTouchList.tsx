@@ -220,6 +220,8 @@ export function UsersStateBlock({
   const { t, i18n } = useLingui()
   const query = (search.q ?? '').trim()
   const roleLabel = search.role ? i18n._(ROLE_LABEL_MESSAGES[search.role]) : null
+  // Stryker disable next-line StringLiteral: equivalent, the role-only message is drawn only when a role is chosen, so the empty stand-in never shows
+  const roleName = roleLabel ?? ''
   const retry = (
     <Button variant="secondary" className={buttonClassName} onClick={onRetry}>
       <RefreshCw aria-hidden className="h-4 w-4" />
@@ -252,8 +254,7 @@ export function UsersStateBlock({
             ? t`Немає користувачів, що відповідають пошуку «${query}» і ролі «${roleLabel}».`
             : query
               ? t`Немає користувачів, що відповідають пошуку «${query}».`
-              : // Stryker disable next-line StringLiteral: unreachable fallback, active filters without a query mean a role is chosen
-                t`Немає користувачів із роллю «${roleLabel ?? ''}».`
+              : t`Немає користувачів із роллю «${roleName}».`
         }
         action={
           <Button

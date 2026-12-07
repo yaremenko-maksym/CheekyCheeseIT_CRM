@@ -32,6 +32,17 @@ export function getUserRowActions(
 }
 
 /**
+ * The archive handler's own check (the legacy row's `if (!isSelf) onArchive()`): the confirmation
+ * opens only for a row whose archive action is enabled, whatever control asked for it.
+ */
+export function archiveTarget<U extends Pick<UserProfileDto, 'id' | 'role' | 'archivedAt'>>(
+  user: U,
+  currentUserId: string | null | undefined,
+): U | null {
+  return getUserRowActions(user, currentUserId).archive === 'enabled' ? user : null
+}
+
+/**
  * The page's own fallback gate («Доступ лише для адміністратора»). The real gate is the
  * authenticated layout's `route-access` redirect, which this does not replace.
  */

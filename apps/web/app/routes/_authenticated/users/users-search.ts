@@ -95,35 +95,73 @@ export function hasActiveFilters(search: UsersSearch): boolean {
   return (search.q ?? '').trim() !== '' || search.role !== undefined
 }
 
-function sortValue(u: UserProfileDto, key: SortKey): string | number {
-  if (key === 'createdAt') return new Date(u.createdAt).getTime()
-  if (key === 'email') return u.email
-  if (key === 'role') return u.role
-  return u.displayName
+/** What the sort compares: the collator's locale and the role label the rows show. */
+export interface UsersOrder {
+  locale: string
+  roleLabel: (role: UserProfileDto['role']) => string
 }
 
 /**
- * Search, role filter and sort over the loaded list, the legacy comparison kept as is (plain
- * `<` on the raw value, stable for equal keys). Never mutates the input.
+ * Search, role filter and sort over the loaded list (spec §2.4, R6-13 and R7-23). Names and role
+ * labels are compared with `Intl.Collator(locale)`, so the order is the one the reader sees; equal
+ * keys fall back to the name and then to the id, so the order never depends on the input. Never
+ * mutates the input.
  */
 export function deriveUsersList(
   users: readonly UserProfileDto[] | undefined,
   search: UsersSearch,
   label: (role: TechnicalRole) => string,
+  order: UsersOrder,
 ): UserProfileDto[] {
   if (!users) return []
   const { key, dir } = sortParts(search.sort)
   const sign = dir === 'asc' ? 1 : -1
+  const collator = new Intl.Collator(order.locale)
+  const byKey = (a: UserProfileDto, b: UserProfileDto): number => {
+    if (key === 'createdAt')
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    if (key === 'role') return collator.compare(order.roleLabel(a.role), order.roleLabel(b.role))
+    return 0
+  }
   return users
     .filter((u) => (search.q ? matchesUserQuery(u, search.q, label) : true))
     .filter((u) => (search.role ? u.role === search.role : true))
-    .sort((a, b) => {
-      const av = sortValue(a, key)
-      const bv = sortValue(b, key)
-      if (av < bv) return -sign
-      if (av > bv) return sign
-      return 0
-    })
+    .sort(
+      (a, b) =>
+        sign * byKey(a, b) ||
+        // The name is the sort itself for «За ім’ям» (so it follows the direction) and the tie-break of the others.
+        (key === 'displayName' ? sign : 1) * collator.compare(a.displayName, b.displayName) ||
+        a.id.localeCompare(b.id),
+    )
+}
+
+const DAY_MS = 86_400_000
+const RELATIVE_UNITS: ReadonlyArray<[Intl.RelativeTimeFormatUnit, number]> = [
+  ['year', 365],
+  ['month', 30],
+  ['week', 7],
+  ['day', 1],
+]
+
+/**
+ * «Додано» in the Users list (frames `list-1440`, `touch-1024`): whole elapsed units, always with a
+ * number («2 дні тому», «3 тижні тому», «1 місяць тому», «1 рік тому»), never «позавчора» or
+ * «минулого місяця». Under a day it is `justNow`. The shared `formatRelativeTime` words small
+ * numbers and has no weeks; other screens keep it.
+ */
+export function usersRelativeDate(
+  value: Date | string,
+  locale: string,
+  justNow: string,
+  now: number = Date.now(),
+): string {
+  const days = Math.floor((now - new Date(value).getTime()) / DAY_MS)
+  const unit = RELATIVE_UNITS.find(([, size]) => days >= size)
+  if (!unit) return justNow
+  return new Intl.RelativeTimeFormat(locale, { numeric: 'always' }).format(
+    -Math.floor(days / unit[1]),
+    unit[0],
+  )
 }
 
 export type SearchMatchReason = { kind: 'telegram' | 'tech'; text: string }

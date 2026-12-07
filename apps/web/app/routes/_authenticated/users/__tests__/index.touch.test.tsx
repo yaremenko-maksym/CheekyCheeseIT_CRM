@@ -30,7 +30,18 @@ const { address, navigateMock, apiGet, dialog } = vi.hoisted(() => {
   const navigateMock = vi.fn(({ search }: { search: Update }) => {
     address.set(typeof search === 'function' ? search(address.search) : search)
   })
-  return { address, navigateMock, apiGet: vi.fn(), dialog: { createMounts: 0 } }
+  return {
+    address,
+    navigateMock,
+    apiGet: vi.fn(),
+    dialog: {
+      createMounts: 0,
+      /** Mount the real archive confirmation instead of its stub. */
+      realArchive: false,
+      /** A user the page's archive handler is called with directly, past the row's own refusal. */
+      rawArchive: null as Record<string, unknown> | null,
+    },
+  }
 })
 
 vi.mock('@/context/auth', () => ({
@@ -58,17 +69,43 @@ vi.mock('@tanstack/react-router', async (orig) => {
 vi.mock('@/lib/axios', () => ({ api: { get: apiGet } }))
 
 vi.mock('@/hooks/use-user-profile', () => ({
-  useUnarchiveUser: () => ({ mutate: vi.fn(), isPending: false }),
+  useGuardedUnarchive: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
-vi.mock('@/components/users/ArchiveUserConfirmDialog', () => ({
-  ArchiveUserConfirmDialog: ({ user }: { user: { displayName: string } | null }) =>
-    user ? (
-      <div role="alertdialog" aria-label="archive-stub">
-        {user.displayName}
-      </div>
-    ) : null,
-}))
+vi.mock('@/components/users/ArchiveUserConfirmDialog', async (orig) => {
+  const real = await orig<typeof import('@/components/users/ArchiveUserConfirmDialog')>()
+  type Props = Parameters<typeof real.ArchiveUserConfirmDialog>[0]
+  return {
+    ArchiveUserConfirmDialog: (props: Props) =>
+      dialog.realArchive ? (
+        <real.ArchiveUserConfirmDialog {...props} />
+      ) : props.user ? (
+        <div role="alertdialog" aria-label="archive-stub">
+          {props.user.displayName}
+        </div>
+      ) : null,
+  }
+})
+
+vi.mock('../components/UsersDeskTable', async (orig) => {
+  const real = await orig<typeof import('../components/UsersDeskTable')>()
+  type Props = Parameters<typeof real.UsersDeskTable>[0]
+  return {
+    UsersDeskTable: (props: Props) => (
+      <>
+        <real.UsersDeskTable {...props} />
+        {dialog.rawArchive ? (
+          <button
+            type="button"
+            onClick={() => props.onArchive(dialog.rawArchive as never, 'user-row-menu-raw')}
+          >
+            raw-archive
+          </button>
+        ) : null}
+      </>
+    ),
+  }
+})
 
 vi.mock('@/components/users/UserDialog', () => ({
   UserDialog: ({
@@ -140,9 +177,10 @@ const realMatchMedia = window.matchMedia
 /** `(min-width: Nrem)` answers from the given viewport width, as `useDeviceClass` reads it. */
 function setWidth(px: number) {
   window.matchMedia = ((query: string) => {
-    const rem = Number(/min-width:\s*(\d+)rem/.exec(query)?.[1] ?? 0)
+    const rem = /min-width:\s*(\d+)rem/.exec(query)?.[1]
     return {
-      matches: px >= rem * 16,
+      // Any other query (the pointer type) does not match: a fine pointer.
+      matches: rem !== undefined && px >= Number(rem) * 16,
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -161,6 +199,7 @@ function renderRoute(px: number) {
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
+  return qc
 }
 
 beforeEach(async () => {
@@ -170,6 +209,8 @@ beforeEach(async () => {
   navigateMock.mockClear()
   address.search = {}
   dialog.createMounts = 0
+  dialog.realArchive = false
+  dialog.rawArchive = null
   onlineManager.setOnline(true)
 })
 
@@ -323,6 +364,97 @@ describe('/users on a desktop', () => {
     expect(screen.getByRole('heading', { name: 'Немає з’єднання' })).toBeInTheDocument()
     expect(screen.queryByTestId('user-row-u-1')).not.toBeInTheDocument()
     expect(screen.queryByTestId('users-offline-line')).not.toBeInTheDocument()
+  })
+
+  // SOL-U3-M-9: the focus goes back to the row control that opened the container.
+  it('returns the focus to the row pencil when the edit dialog closes', async () => {
+    apiGet.mockResolvedValue({ data: [USER, HR] })
+    renderRoute(1280)
+    await userEvent.click(await screen.findByTestId('user-row-edit-h-1'))
+    await userEvent.click(screen.getByRole('button', { name: 'close-edit-stub' }))
+    await waitFor(() => expect(screen.getByTestId('user-row-edit-h-1')).toHaveFocus())
+  })
+
+  it('returns the focus to the row menu button when the real archive confirmation is dismissed', async () => {
+    dialog.realArchive = true
+    renderRoute(1280)
+    await screen.findByTestId('user-row-u-1')
+    await userEvent.click(screen.getByTestId('user-row-menu-u-1'))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Архівувати' }))
+    expect(await screen.findByTestId('archive-confirm-dialog')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(screen.queryByTestId('archive-confirm-dialog')).not.toBeInTheDocument(),
+    )
+    await waitFor(() => expect(screen.getByTestId('user-row-menu-u-1')).toHaveFocus())
+    expect(screen.getByTestId('user-row-u-1')).toHaveAttribute('aria-selected', 'false')
+  })
+
+  it('moves the focus to the search field when the row is gone by the time the dialog closes', async () => {
+    apiGet.mockResolvedValue({ data: [USER, HR] })
+    renderRoute(1280)
+    await userEvent.click(await screen.findByTestId('user-row-edit-h-1'))
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Олена' } })
+    expect(screen.queryByTestId('user-row-h-1')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'close-edit-stub' }))
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus())
+  })
+
+  // SOL-U3-L-3: the page's own check, not only the disabled menu item.
+  it('never opens the archive confirmation for the viewer, and opens it for anyone else', async () => {
+    dialog.rawArchive = { ...USER, id: 'viewer-1', role: 'ADMIN', displayName: 'Viewer' }
+    const view = renderRoute(1280)
+    await screen.findByTestId('user-row-u-1')
+    await userEvent.click(screen.getByRole('button', { name: 'raw-archive' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.getByTestId('user-row-u-1')).toHaveAttribute('aria-selected', 'false')
+
+    dialog.rawArchive = USER
+    await act(() => view.invalidateQueries({ queryKey: ['users-admin'] }))
+    await userEvent.click(screen.getByRole('button', { name: 'raw-archive' }))
+    expect(screen.getByRole('alertdialog', { name: 'archive-stub' })).toHaveTextContent(
+      'Олена Коваль',
+    )
+  })
+
+  // SOL-U3-L-6: an ordinary background refetch keeps the rows and says the table is busy.
+  it('marks the table busy during a background refetch, with the rows kept and no skeleton', async () => {
+    const qc = renderRoute(1280)
+    await screen.findByTestId('user-row-u-1')
+    expect(screen.getByTestId('users-desk-table')).not.toHaveAttribute('aria-busy')
+    let answer: (value: { data: unknown[] }) => void = () => {}
+    apiGet.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+    )
+    act(() => void qc.invalidateQueries({ queryKey: ['users-admin'] }))
+    await waitFor(() =>
+      expect(screen.getByTestId('users-desk-table')).toHaveAttribute('aria-busy', 'true'),
+    )
+    expect(screen.getByTestId('user-row-u-1')).toBeInTheDocument()
+    expect(screen.queryByTestId('users-skeleton')).not.toBeInTheDocument()
+    await act(async () => {
+      answer({ data: [USER, HR] })
+    })
+    expect(await screen.findByTestId('user-row-h-1')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByTestId('users-desk-table')).not.toHaveAttribute('aria-busy'),
+    )
+  })
+
+  // SOL-U3-M-4: the role column orders by the label the viewer reads, not by the enum key.
+  it('sorts the role column by the localized label', async () => {
+    apiGet.mockResolvedValue({ data: [USER, HR] })
+    address.search = { sort: 'role' }
+    renderRoute(1280)
+    await screen.findByTestId('user-row-h-1')
+    // uk: «Сеньйор» before «HR»; the keys would give HR before SENIOR.
+    expect(screen.getAllByTestId(/^user-row-[a-z]-\d$/).map((row) => row.dataset.testid)).toEqual([
+      'user-row-u-1',
+      'user-row-h-1',
+    ])
   })
 
   it('search and a column header round-trip through the address', async () => {

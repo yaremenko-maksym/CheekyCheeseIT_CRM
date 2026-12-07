@@ -10,12 +10,14 @@ import { api } from '@/lib/axios'
 import { Button } from '@/components/ui/button'
 import { ArchiveUserConfirmDialog } from '@/components/users/ArchiveUserConfirmDialog'
 import { UserDialog } from '@/components/users/UserDialog'
+import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { useRoleGuard } from '@/hooks/use-role-guard'
+import { useLocale } from '@/lib/i18n'
 import { PageHeader } from '@/components/crm/StickyPageHeader'
 import { ByDevice } from '@/hooks/use-device-class'
 import { UsersDeskTable } from './components/UsersDeskTable'
 import { UsersTouchList } from './components/UsersTouchList'
-import { canOpenUsersScreen } from './row-actions'
+import { archiveTarget, canOpenUsersScreen } from './row-actions'
 import {
   deriveUsersList,
   isLegacyArchivedLink,
@@ -100,6 +102,7 @@ function UsersPageContent({
   onSearchChange: (patch: UsersSearchPatch, opts?: { replace?: boolean }) => void
 }) {
   const { i18n } = useLingui()
+  const locale = useLocale()
   const [createOpen, setCreateOpen] = useState(false)
   const [createKey, setCreateKey] = useState(0)
   const [editUser, setEditUser] = useState<UserProfileDto | null>(null)
@@ -108,6 +111,9 @@ function UsersPageContent({
   // programmatically (not via Radix DialogTrigger) it can't auto-restore focus
   // to the trigger on close — we refocus it ourselves.
   const createTriggerRef = useRef<HTMLButtonElement>(null)
+  // The test id of the row control that opened the edit or archive container (desktop). Kept here,
+  // not in the container, so the focus return survives whatever replaces the dialogs.
+  const rowOpener = useRef<string | null>(null)
 
   const archivedQuery = usersFetchParam(search)
 
@@ -117,6 +123,7 @@ function UsersPageContent({
     isLoading,
     isError,
     isPlaceholderData,
+    isFetching,
     refetch,
   } = useQuery({
     queryKey: ['users-admin', { archived: usersArchivedKey(search) }],
@@ -125,11 +132,15 @@ function UsersPageContent({
   })
 
   const filtered = useMemo(
-    () => deriveUsersList(users, search, (r) => i18n._(TECHNICAL_ROLE_LABELS[r])),
+    () =>
+      deriveUsersList(users, search, (r) => i18n._(TECHNICAL_ROLE_LABELS[r]), {
+        locale,
+        roleLabel: (role) => i18n._(ROLE_LABEL_MESSAGES[role]),
+      }),
     // `i18n.locale` is a dep, not just `i18n`: the instance identity is stable across a
-    // locale switch, and the technical-role labels the search matches are localized, so
-    // without it a switch would keep filtering against the old language (SPEC-M-1).
-    [users, search, i18n, i18n.locale],
+    // locale switch, and the labels the search matches and the sort compares are localized, so
+    // without it a switch would keep the old language's result (SPEC-M-1).
+    [users, search, i18n, i18n.locale, locale],
   )
 
   const openCreate = () => {
@@ -148,12 +159,38 @@ function UsersPageContent({
     users: listUsers,
     // Read only once `users` is defined, so the previous status's rows are never drawn.
     filtered,
-    pending: loading.pending,
+    // Busy also during an ordinary background refetch: the rows stay, assistive tech waits.
+    pending: loading.pending || isFetching,
     showSkeleton: loading.showSkeleton,
     failed: isError,
     onRetry: () => void refetch(),
-    onEdit: setEditUser,
-    onArchive: setArchiveUser,
+    onEdit: (user: UserProfileDto, opener?: string) => {
+      rowOpener.current = opener ?? null
+      setEditUser(user)
+    },
+    // The handler's own check: a row whose archive is refused (the viewer's) never opens the confirmation.
+    onArchive: (user: UserProfileDto, opener?: string) => {
+      const target = archiveTarget(user, meId)
+      if (!target) return
+      rowOpener.current = opener ?? null
+      setArchiveUser(target)
+    },
+  }
+  /** Closes a row container and returns the focus to the control that opened it. */
+  const closeRowContainer = () => {
+    setEditUser(null)
+    setArchiveUser(null)
+    const opener = rowOpener.current
+    rowOpener.current = null
+    if (!opener) return
+    // After the container's own focus handling. The row may be gone (archived, filtered out):
+    // then the toolbar search takes the focus, never the page body.
+    requestAnimationFrame(() => {
+      const target =
+        document.querySelector<HTMLElement>(`[data-testid="${opener}"]`) ??
+        document.querySelector<HTMLElement>('[data-testid="users-desk-search"]')
+      target?.focus()
+    })
   }
   // Phone and tablet list on the v2 shell (Task 2.1 slice 2).
   const touchList = (device: 'mobile' | 'tablet') => (
@@ -193,8 +230,8 @@ function UsersPageContent({
           requestAnimationFrame(() => createTriggerRef.current?.focus())
         }}
       />
-      <UserDialog mode="edit" user={editUser} onClose={() => setEditUser(null)} />
-      <ArchiveUserConfirmDialog user={archiveUser} onClose={() => setArchiveUser(null)} />
+      <UserDialog mode="edit" user={editUser} onClose={closeRowContainer} />
+      <ArchiveUserConfirmDialog user={archiveUser} onClose={closeRowContainer} />
     </div>
   )
 }
