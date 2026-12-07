@@ -162,6 +162,7 @@ describe('TransactionEntryService.confirmHandover', () => {
     expect(where.sql).toContain('"status" = $3')
     expect(where.sql).toContain('"receiver_id" = $4')
     expect(where.sql).toContain('"deleted_at" is null')
+    expect(u!.returning).toEqual({ amount: transactions.amount, currency: transactions.currency })
     expect(h.audits).toEqual([
       {
         actorId: ADMIN.id,

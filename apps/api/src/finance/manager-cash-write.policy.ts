@@ -104,7 +104,8 @@ export async function assertManagerIouScope(
     where: eq(transactions.id, sourceTransactionId),
     columns: { managerId: true, periodMonth: true },
   })
-  assertManagerCashScope(user, [row ?? { managerId: null, periodMonth: '' }])
+  if (!row) throw apiError('FINANCE_MANAGER_CASH_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+  assertManagerCashScope(user, [row])
 }
 
 /** A MANAGER settles from his own pocket only (ADMIN_PERSONAL, payer = himself), inside the date window. */
@@ -120,7 +121,9 @@ export function assertManagerSettleRequest(
   now: Date = new Date(),
 ): void {
   if (user.role !== 'MANAGER') return
-  assertAdminOnlyCash(user, funding?.fundingSource !== 'ADMIN_PERSONAL')
-  assertManagerCashParty(user, funding?.payerAdminId ?? user.id)
-  if (funding?.txDate) resolveCashWriteTxDate(user, funding.txDate, now)
+  if (funding?.fundingSource !== 'ADMIN_PERSONAL') {
+    throw apiError('FINANCE_MANAGER_CASH_ADMIN_ONLY', HttpStatus.FORBIDDEN)
+  }
+  assertManagerCashParty(user, funding.payerAdminId ?? user.id)
+  resolveCashWriteTxDate(user, funding.txDate, now)
 }

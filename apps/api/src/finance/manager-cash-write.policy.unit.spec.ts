@@ -1,5 +1,8 @@
 import { ForbiddenException, HttpException } from '@nestjs/common'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
+
+import { projects, transactions } from '../database/schema'
 
 import {
   assertAdminOnlyCash,
@@ -177,6 +180,12 @@ describe('resolveCashWriteTxDate', () => {
   })
 })
 
+/** The WHERE of a recorded `findFirst` call, rendered by the real dialect. */
+const whereOf = (findFirst: ReturnType<typeof vi.fn>) => {
+  const args = findFirst.mock.calls[0]![0] as { where: unknown; columns: unknown }
+  return { ...new PgDialect().sqlToQuery(args.where as never), columns: args.columns }
+}
+
 /** A query double: `findFirst` answers `row` for the one table the assert reads. */
 const connWith = (table: 'projects' | 'transactions', row: unknown) => {
   const findFirst = vi.fn().mockResolvedValue(row)
@@ -200,6 +209,10 @@ describe('assertManagerProjectLive', () => {
     const { conn, findFirst } = connWith('projects', { archivedAt: null })
     expect(await asyncCodeOf(assertManagerProjectLive(conn, 'p1'))).toBeNull()
     expect(findFirst).toHaveBeenCalledTimes(1)
+    const read = whereOf(findFirst)
+    expect(read.params).toEqual(['p1'])
+    expect(read.sql).toContain(`"${projects.id.name}" = $1`)
+    expect(read.columns).toEqual({ archivedAt: true })
   })
 
   it('refuses an archived project, a missing one, and no project, without a read for none', async () => {
@@ -226,12 +239,13 @@ describe('assertManagerIouScope', () => {
     expect(findFirst).not.toHaveBeenCalled()
   })
 
-  it('passes a MANAGER on an IOU of his own post-cutoff snapshot', async () => {
-    expect(
-      await asyncCodeOf(
-        assertManagerIouScope(connWith('transactions', mine).conn, MANAGER, 'tx-1'),
-      ),
-    ).toBeNull()
+  it('passes a MANAGER on an IOU of his own post-cutoff snapshot, reading only its snapshot', async () => {
+    const { conn, findFirst } = connWith('transactions', mine)
+    expect(await asyncCodeOf(assertManagerIouScope(conn, MANAGER, 'tx-1'))).toBeNull()
+    const read = whereOf(findFirst)
+    expect(read.params).toEqual(['tx-1'])
+    expect(read.sql).toContain(`"${transactions.id.name}" = $1`)
+    expect(read.columns).toEqual({ managerId: true, periodMonth: true })
   })
 
   it.each([
@@ -261,6 +275,10 @@ describe('assertManagerSettleRequest', () => {
       ),
     ).toBeNull()
     expect(codeOf(() => assertManagerSettleRequest(ADMIN, undefined, now))).toBeNull()
+    // Not even a malformed date: the ADMIN path validates it elsewhere, not here.
+    expect(
+      codeOf(() => assertManagerSettleRequest(ADMIN, { txDate: 'not-a-date' }, now)),
+    ).toBeNull()
   })
 
   it('passes a MANAGER paying from his own pocket, by default or by naming himself, inside the window', () => {
