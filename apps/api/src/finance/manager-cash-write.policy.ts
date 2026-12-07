@@ -5,6 +5,7 @@ import { apiError } from '../common/api-error'
 import { projects, transactions } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { canWriteBatchCash } from './cash-manager-snapshot.util'
+import { managerMoneyScope } from './manager-money-scope.util'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 import { resolveTransactionDate } from './transaction-date.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
@@ -97,6 +98,25 @@ export async function assertManagerProjectLive(
       })
     : undefined
   if (!project || project.archivedAt !== null) throw outOfScope()
+}
+
+/**
+ * A MANAGER writes on an existing row only while he can still read it: the write paths answer with
+ * the `findOne` read-back, which applies `managerMoneyScope`, so a row that left it (its project
+ * archived since) would commit and then 403. Every other role is decided by the caller.
+ */
+export async function assertManagerRowReadable(
+  conn: Pick<DrizzleTx, 'select'>,
+  user: CashActor,
+  id: string,
+): Promise<void> {
+  if (user.role !== 'MANAGER') return
+  const rows = await conn
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(and(eq(transactions.id, id), managerMoneyScope(user.id)))
+    .limit(1)
+  if (rows.length === 0) throw outOfScope()
 }
 
 /**

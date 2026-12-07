@@ -31,7 +31,17 @@ const SENIOR_MINE = nsId(NS, 0x22)
 const USDT_MINE = nsId(NS, 0x23)
 const USDT_OTHER_MGR = nsId(NS, 0x24)
 const ADMIN_OWN = nsId(NS, 0x25)
-const PROJECTS = [OWN_MINE, OWN_OTHER_MGR, SENIOR_MINE, USDT_MINE, USDT_OTHER_MGR, ADMIN_OWN]
+/** His own project, archived after he records income on it (item 3: attach-receipt scope). */
+const OWN_LATER_ARCHIVED = nsId(NS, 0x26)
+const PROJECTS = [
+  OWN_MINE,
+  OWN_OTHER_MGR,
+  SENIOR_MINE,
+  USDT_MINE,
+  USDT_OTHER_MGR,
+  ADMIN_OWN,
+  OWN_LATER_ARCHIVED,
+]
 const NOTE = 'pm7b-income'
 
 const kyivDay = (offsetDays: number) =>
@@ -87,6 +97,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       [USDT_MINE, SENIOR_ID, app.manager.id, 'USDT'],
       [USDT_OTHER_MGR, SENIOR_ID, app.otherManager.id, 'USDT'],
       [ADMIN_OWN, app.admin.id, null, 'FOP'],
+      [OWN_LATER_ARCHIVED, app.manager.id, app.manager.id, 'FOP'],
     ] as const) {
       await q(
         `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id, payment_type)
@@ -202,6 +213,34 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       const { res, notes } = await adminIncome(app.admin, { projectId: ADMIN_OWN })
       expect(res.status, JSON.stringify(res.body)).toBe(201)
       expect((await incomeByNote(notes))[0]?.receiver_id).toBe(app.admin.id)
+    })
+  })
+
+  // Item 3 (fix round 2): the receipt route answers with the `findOne` read-back, which hides a row
+  // of an archived project from him; the write is refused first instead of committing, then 403.
+  describe('attachReceipt on his own income', () => {
+    const receiptOf = async (id: string) =>
+      (
+        await q<{ receipt_external_url: string | null }>(
+          `SELECT receipt_external_url FROM transactions WHERE id = $1`,
+          [id],
+        )
+      )[0]?.receipt_external_url
+
+    it('item 3: is refused once its project is archived, and the receipt stays as it was', async () => {
+      const { res } = await adminIncome(app.manager, { projectId: OWN_LATER_ARCHIVED })
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      const id = (res.body as { id: string }).id
+      // A PENDING row: the author may still replace its receipt, so only the scope can refuse.
+      await q(`UPDATE transactions SET status = 'PENDING' WHERE id = $1`, [id])
+      const before = await receiptOf(id)
+      await q(`UPDATE projects SET archived_at = now() WHERE id = $1`, [OWN_LATER_ARCHIVED])
+      const attach = await app.call(app.manager, 'PATCH', `/api/transactions/${id}/receipt`, {
+        receiptExternalUrl: 'https://example.com/pm7b-income-receipt-2',
+      })
+      expect(deniedReason(attach)).toBeNull()
+      expect(codeOf(attach)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      expect(await receiptOf(id)).toBe(before)
     })
   })
 

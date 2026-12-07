@@ -15,6 +15,7 @@ import {
   assertManagerPeriodOpen,
   assertManagerProjectLive,
   assertManagerRowInScope,
+  assertManagerRowReadable,
   assertManagerSettleRequest,
   managerClaimPredicates,
   resolveCashWriteTxDate,
@@ -231,6 +232,49 @@ describe('assertManagerProjectLive', () => {
     const none = connWith('projects', { archivedAt: null })
     expect(await asyncCodeOf(assertManagerProjectLive(none.conn, null))).toEqual(OUT_OF_SCOPE)
     expect(none.findFirst).not.toHaveBeenCalled()
+  })
+})
+
+/** A `select` double: records the WHERE and answers `rows`. */
+const selectReturning = (rows: unknown[]) => {
+  const wheres: unknown[] = []
+  const select = vi.fn(() => ({
+    from: () => ({
+      where: (w: unknown) => {
+        wheres.push(w)
+        return { limit: async () => rows }
+      },
+    }),
+  }))
+  return { conn: { select } as never, select, wheres }
+}
+
+// Item 3 (fix round 2): a write whose read-back is `findOne` must not commit on a row he can no
+// longer read (its project archived since), or it answers 403 after the money moved.
+describe('assertManagerRowReadable', () => {
+  it.each([ADMIN, { id: 'senior-1', role: 'SENIOR' }])(
+    'lets $role through without a read',
+    async (who) => {
+      const h = selectReturning([])
+      expect(await asyncCodeOf(assertManagerRowReadable(h.conn, who, 'tx-1'))).toBeNull()
+      expect(h.select).not.toHaveBeenCalled()
+    },
+  )
+
+  it('lets a MANAGER through on a row inside his read scope', async () => {
+    const h = selectReturning([{ id: 'tx-1' }])
+    expect(await asyncCodeOf(assertManagerRowReadable(h.conn, MANAGER, 'tx-1'))).toBeNull()
+    const read = new PgDialect().sqlToQuery(h.wheres[0] as never)
+    expect(read.params).toEqual(expect.arrayContaining(['tx-1', MANAGER.id, '2026-11']))
+    expect(read.sql).toContain(`"${transactions.id.name}" = $1`)
+    expect(read.sql).toContain('ap.archived_at is not null')
+  })
+
+  it('refuses a MANAGER on a row outside his read scope', async () => {
+    const h = selectReturning([])
+    expect(await asyncCodeOf(assertManagerRowReadable(h.conn, MANAGER, 'tx-1'))).toEqual(
+      OUT_OF_SCOPE,
+    )
   })
 })
 

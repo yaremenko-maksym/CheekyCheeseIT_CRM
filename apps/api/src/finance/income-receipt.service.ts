@@ -18,6 +18,7 @@ import { DocumentsService } from '../documents/documents.service'
 import { consumeTxHash } from './onchain-tx'
 import { OnChainClaimService } from './onchain-claim.service'
 import { isRegistryConflict } from './finance-predicates.util'
+import { assertManagerRowReadable } from './manager-cash-write.policy'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
 
@@ -327,6 +328,9 @@ export class IncomeReceiptService {
     if (!isPrivileged && !isAuthor) {
       throw apiError('FINANCE_RECEIPT_ATTACH_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
+    // Manager-role plan PR 7b: his own row may have left his read scope since he wrote it (its
+    // project archived); refuse before the write, since the read-back would 403 after the commit.
+    await assertManagerRowReadable(this.db.db, currentUser, tx.id)
 
     const hadReceipt = !!tx.receiptDocumentId || !!tx.receiptExternalUrl
     // Replace after PAID → only ADMIN (the author cannot).

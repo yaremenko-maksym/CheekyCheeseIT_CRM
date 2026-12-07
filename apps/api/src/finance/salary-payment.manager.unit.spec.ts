@@ -21,7 +21,11 @@ const personal = {
   receiptExternalUrl: 'https://x.io/r',
 }
 
-function make(over: Record<string, unknown> | null, payer: Record<string, unknown>) {
+function make(
+  over: Record<string, unknown> | null,
+  payer: Record<string, unknown>,
+  project: { archivedAt: Date | null } | undefined = undefined,
+) {
   const updateWheres: unknown[] = []
   const tx = {
     id: 'salary-1',
@@ -43,6 +47,7 @@ function make(over: Record<string, unknown> | null, payer: Record<string, unknow
       query: {
         transactions: { findFirst: vi.fn(async () => (over === null ? undefined : tx)) },
         users: { findFirst: vi.fn(async () => payer) },
+        projects: { findFirst: vi.fn(async () => project) },
       },
       update: () => ({
         set: () => ({
@@ -113,9 +118,46 @@ describe('paySalary — MANAGER (PR 7b)', () => {
     await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
     expect(h.updateWheres).toHaveLength(0)
   })
+
+  // Item 3 (fix round 2): the read-back is `findOne`, which hides an archived project's row from
+  // him; the write must refuse first, never commit and then answer 403.
+  it.each([
+    ['an archived project', { archivedAt: new Date('2026-12-05T00:00:00.000Z') }],
+    ['a project that is gone', undefined],
+  ])('refuses a cron salary row of %s and writes nothing', async (_label, project) => {
+    const h = make(
+      { projectId: 'project-1' },
+      { id: MANAGER.id, role: 'MANAGER', displayName: 'M' },
+      project,
+    )
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
+  it('pays a cron salary row of a live project', async () => {
+    const h = make(
+      { projectId: 'project-1' },
+      { id: MANAGER.id, role: 'MANAGER', displayName: 'M' },
+      { archivedAt: null },
+    )
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).resolves.toEqual({
+      id: 'salary-1',
+    })
+  })
 })
 
 describe('paySalary — ADMIN keeps his rules (PR 7b)', () => {
+  it('pays a salary row of an archived project', async () => {
+    const h = make(
+      { projectId: 'project-1' },
+      { id: ADMIN.id, role: 'ADMIN', displayName: 'A' },
+      { archivedAt: new Date('2026-12-05T00:00:00.000Z') },
+    )
+    await expect(h.svc.paySalary('salary-1', personal, ADMIN)).resolves.toEqual({
+      id: 'salary-1',
+    })
+  })
+
   it('claims any snapshot without a manager predicate', async () => {
     const h = make({ managerId: 'manager-2' }, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
     await h.svc.paySalary('salary-1', personal, ADMIN)

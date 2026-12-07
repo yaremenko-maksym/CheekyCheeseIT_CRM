@@ -24,8 +24,9 @@ const JUNIOR_MINE = nsId(NS, 0x10)
 const JUNIOR_OTHER = nsId(NS, 0x11)
 const PROJECT_MINE = nsId(NS, 0x20)
 const PROJECT_OTHER = nsId(NS, 0x21)
+const PROJECT_ARCHIVED = nsId(NS, 0x22)
 const JUNIORS = [JUNIOR_MINE, JUNIOR_OTHER]
-const PROJECTS = [PROJECT_MINE, PROJECT_OTHER]
+const PROJECTS = [PROJECT_MINE, PROJECT_OTHER, PROJECT_ARCHIVED]
 const POST_CUTOFF = '2026-12'
 const LEGACY = '2026-11'
 const RECEIPT = 'https://example.com/pm7b-salary-receipt'
@@ -89,6 +90,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
     for (const [id, managerId] of [
       [PROJECT_MINE, app.manager.id],
       [PROJECT_OTHER, app.otherManager.id],
+      [PROJECT_ARCHIVED, app.manager.id],
     ] as const) {
       await q(
         `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id)
@@ -101,6 +103,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
        VALUES ($1, $2, '2026-01-01'), ($3, $4, '2026-01-01')`,
       [PROJECT_MINE, JUNIOR_MINE, PROJECT_OTHER, JUNIOR_OTHER],
     )
+    await q(`UPDATE projects SET archived_at = now() WHERE id = $1`, [PROJECT_ARCHIVED])
   }, 300_000)
 
   afterAll(async () => {
@@ -224,6 +227,18 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
           funding_source: 'ADMIN_PERSONAL',
         })
       }
+    })
+
+    // Item 3 (fix round 2): a cron row of his archived project left his read scope, so paying it
+    // would commit and then 403 on the read-back; it is refused before the write instead.
+    it('item 3: a salary row of his archived project is refused and stays PENDING', async () => {
+      const id = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
+      await q(`UPDATE transactions SET project_id = $1 WHERE id = $2`, [PROJECT_ARCHIVED, id])
+      await expectPayRefused(app.manager, id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      const live = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
+      await q(`UPDATE transactions SET project_id = $1 WHERE id = $2`, [PROJECT_MINE, live])
+      const res = await pay(app.manager, live)
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
     })
 
     it("AC 4: another manager's row is refused by the service", async () => {
