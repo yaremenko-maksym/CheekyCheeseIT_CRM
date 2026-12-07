@@ -228,7 +228,7 @@ describe('TransactionEntryService.createExpense', () => {
     expect(h.transaction).toHaveBeenCalledTimes(1)
     expect(lockMock).not.toHaveBeenCalled()
     expect(expenseAttributionMock).toHaveBeenCalledWith(h.dbtx, {})
-    expect(txDateMock).toHaveBeenCalledWith('2026-10-01')
+    expect(txDateMock).toHaveBeenCalledWith('2026-10-01', expect.any(Date))
     const expected = {
       type: 'EXPENSE',
       status: 'PAID',
@@ -495,7 +495,7 @@ describe('TransactionEntryService.createSalary', () => {
     const res = await h.svc.createSalary({ ...base, notes: 'part 1', txDate: '2026-10-01' }, ADMIN)
 
     expect(res).toEqual({ id: 'new-tx-id' })
-    expect(txDateMock).toHaveBeenCalledWith('2026-10-01')
+    expect(txDateMock).toHaveBeenCalledWith('2026-10-01', expect.any(Date))
     const expected = {
       type: 'SALARY',
       status: 'PENDING',

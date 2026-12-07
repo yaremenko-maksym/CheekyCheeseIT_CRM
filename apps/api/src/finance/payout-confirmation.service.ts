@@ -10,6 +10,11 @@ import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
+import {
+  assertCashWriterRole,
+  assertManagerCashParty,
+  assertManagerCashScope,
+} from './manager-cash-write.policy'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
 
@@ -204,9 +209,10 @@ export class PayoutConfirmationService {
     } = {},
     readBack: (id: string) => Promise<T>,
   ): Promise<{ payout: T; confirmed: T | null }> {
-    if (currentUser.role !== 'ADMIN') {
-      throw new ForbiddenException()
-    }
+    // Manager-role plan PR 7b: ADMIN, or the MANAGER of this payout's post-cutoff snapshot
+    // confirming that the money landed with himself.
+    assertCashWriterRole(currentUser)
+    assertManagerCashParty(currentUser, recipientAdminId)
 
     // Drop role - phase 4 refactor (task-drop-phase4-refactor-remove-tov.md
     // AC4). PAYOUT_CONFIRMED rows now carry an explicit payment method:
@@ -233,6 +239,9 @@ export class PayoutConfirmationService {
     if (payoutTx.status !== 'PENDING_PAYMENT') {
       throw apiError('FINANCE_PAYOUT_NOT_PENDING_PAYMENT', HttpStatus.BAD_REQUEST)
     }
+    assertManagerCashScope(currentUser, [
+      { managerId: payoutTx.managerId, periodMonth: payoutTx.periodMonth },
+    ])
     // SR-809-M-1 (PR #868): resolve once so validation and persistence use
     // the same instant. Omitting the date means "now", and that effective
     // date is still subject to the source lower bound.
@@ -257,7 +266,10 @@ export class PayoutConfirmationService {
       where: eq(users.id, recipientAdminId),
     })
     if (!recipient) throw apiError('FINANCE_RECIPIENT_ADMIN_NOT_FOUND', HttpStatus.BAD_REQUEST)
-    if (recipient.role !== 'ADMIN') {
+    // PR 7b: the one non-ADMIN recipient is a MANAGER naming himself (asserted above).
+    const isSelfConfirmingManager =
+      currentUser.role === 'MANAGER' && recipient.id === currentUser.id
+    if (recipient.role !== 'ADMIN' && !isSelfConfirmingManager) {
       throw apiError('FINANCE_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
     }
     if (recipient.archivedAt) {
@@ -300,7 +312,14 @@ export class PayoutConfirmationService {
           updatedAt: now,
           ...(recordedTxHash ? { txHash: recordedTxHash } : {}),
         })
-        .where(and(eq(transactions.id, payoutTxId), eq(transactions.status, 'PENDING_PAYMENT')))
+        .where(
+          and(
+            eq(transactions.id, payoutTxId),
+            eq(transactions.status, 'PENDING_PAYMENT'),
+            // PR 7b: a re-snapshot racing a MANAGER's confirmation loses him the claim.
+            ...(currentUser.role === 'MANAGER' ? [eq(transactions.managerId, currentUser.id)] : []),
+          ),
+        )
         .returning({ id: transactions.id })
 
       if (claimed.length === 0) {

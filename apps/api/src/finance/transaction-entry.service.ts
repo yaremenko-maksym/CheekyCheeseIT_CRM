@@ -25,6 +25,14 @@ import {
   buildSalaryCreationIntent,
 } from './salary-creation-intent'
 import { resolveTransactionDate } from './transaction-date.util'
+import {
+  assertAdminOnlyCash,
+  assertCashWriterRole,
+  assertManagerCashScope,
+  assertManagerOwnReplay,
+  assertManagerProjectLive,
+  resolveCashWriteTxDate,
+} from './manager-cash-write.policy'
 import { withPeriodMonth } from './period-month.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 
@@ -63,8 +71,14 @@ export class TransactionEntryService {
     },
     currentUser: SessionUser,
   ) {
-    // ADMIN only. senderId = currentUser.id records who booked the expense.
-    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    // ADMIN, or (PR 7b) a MANAGER on a PROJECT expense of his own snapshot. senderId =
+    // currentUser.id records who booked (and, for a MANAGER, paid) the expense.
+    assertCashWriterRole(currentUser)
+    // PR 7b: GENERAL (also an absent scope), MANAGER_SETTLEMENT and company funding are ADMIN only.
+    assertAdminOnlyCash(
+      currentUser,
+      data.fundingSource === 'COMPANY_ACCOUNT' || data.expenseScope !== 'PROJECT',
+    )
 
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
     // receipt re-check on the service, not only in Zod at the controller
@@ -111,7 +125,7 @@ export class TransactionEntryService {
       receiptDocumentId: data.receiptDocumentId ?? null,
       receiptExternalUrl: data.receiptExternalUrl ?? null,
       fundingSource,
-      txDate: resolveTransactionDate(data.txDate),
+      txDate: resolveCashWriteTxDate(currentUser, data.txDate),
       createdBy: currentUser.id,
     })
 
@@ -139,6 +153,13 @@ export class TransactionEntryService {
         }
       }
       const attribution = await resolveExpenseAttribution(dbtx, scopeInput)
+      // PR 7b: a MANAGER writes only the snapshot this insert stamps, on a live project.
+      if (currentUser.role === 'MANAGER') {
+        await assertManagerProjectLive(dbtx, attribution.projectId)
+        assertManagerCashScope(currentUser, [
+          { managerId: attribution.managerId, periodMonth: values.periodMonth },
+        ])
+      }
       const expenseRow = {
         ...values,
         expenseCategory: data.expenseCategory ?? ('OTHER' as const),
@@ -171,13 +192,17 @@ export class TransactionEntryService {
     // allow-list covers every salaried role: JUNIOR, HR (salaried
     // employees), SENIOR and DROP (project-based contractors who may also
     // receive a flat salary).
-    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    // Manager-role plan PR 7b: a MANAGER records the salary of a junior whose snapshot for that
+    // month names him (asserted in the write below, where the snapshot is resolved).
+    assertCashWriterRole(currentUser)
 
     if (!data.idempotencyKey) {
       throw new BadRequestException('idempotencyKey is required for manual salary creation')
     }
 
     const creationIntent = buildSalaryCreationIntent(data)
+    // PR 7b, AC 6: resolved before any write so a refused date leaves nothing behind.
+    const txDate = resolveCashWriteTxDate(currentUser, data.txDate)
 
     // One key represents one manual salary-part intent. The public schema
     // requires it, and the DB CHECK below rejects any MANUAL SALARY write that
@@ -190,6 +215,7 @@ export class TransactionEntryService {
       ),
     })
     if (replay) {
+      assertManagerOwnReplay(currentUser, replay)
       // SR-795-L-2: the key may belong to a part that has since been deleted.
       // Answering 200 with its id names a row every read path hides.
       assertSalaryReplayTargetLive(replay)
@@ -334,6 +360,10 @@ export class TransactionEntryService {
           data.receiverId,
           data.salaryMonth,
         )
+        // PR 7b: a throw here rolls the month marker above back with the row.
+        assertManagerCashScope(currentUser, [
+          { managerId: attribution.managerId, periodMonth: data.salaryMonth },
+        ])
         const [created] = await dbtx
           .insert(transactions)
           .values(
@@ -351,7 +381,7 @@ export class TransactionEntryService {
               idempotencyKey: data.idempotencyKey,
               notes: data.notes ?? null,
               fundingSource: null,
-              txDate: resolveTransactionDate(data.txDate),
+              txDate,
               createdBy: currentUser.id,
               ...attribution,
             }),
@@ -368,6 +398,7 @@ export class TransactionEntryService {
           ),
         })
         if (committed) {
+          assertManagerOwnReplay(currentUser, committed)
           // SR-795-L-2 — same reasoning as the pre-insert lookup above.
           assertSalaryReplayTargetLive(committed)
           assertSalaryCreationIntent(committed, creationIntent)

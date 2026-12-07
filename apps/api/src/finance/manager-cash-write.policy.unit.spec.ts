@@ -6,6 +6,7 @@ import {
   assertCashWriterRole,
   assertManagerCashParty,
   assertManagerCashScope,
+  assertManagerOwnReplay,
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
 
@@ -108,6 +109,26 @@ describe('assertAdminOnlyCash', () => {
     expect(codeOf(() => assertAdminOnlyCash(MANAGER, true))).toEqual({
       status: 403,
       code: 'FINANCE_MANAGER_CASH_ADMIN_ONLY',
+    })
+  })
+})
+
+describe('assertManagerOwnReplay', () => {
+  it('never constrains ADMIN, whoever made the row', () => {
+    expect(() => assertManagerOwnReplay(ADMIN, { createdBy: 'someone-else' })).not.toThrow()
+  })
+
+  it('lets a MANAGER replay a row he made', () => {
+    expect(() => assertManagerOwnReplay(MANAGER, { createdBy: MANAGER.id })).not.toThrow()
+  })
+
+  it.each([
+    ['another user', 'admin-1'],
+    ['no recorded author', null],
+  ])('refuses a MANAGER replaying a row made by %s (403)', (_label, createdBy) => {
+    expect(codeOf(() => assertManagerOwnReplay(MANAGER, { createdBy }))).toEqual({
+      status: 403,
+      code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
     })
   })
 })

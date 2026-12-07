@@ -1,4 +1,4 @@
-import { ForbiddenException, HttpStatus, Injectable, Logger } from '@nestjs/common'
+import { HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { SalaryMonthGapReportDto, SessionUser } from '@crm/shared'
 import {
@@ -22,6 +22,13 @@ import {
   lockCompanyAccount,
 } from './company-account-balance'
 import { isStorableExchangeRate } from './exchange-rate.util'
+import {
+  assertAdminOnlyCash,
+  assertCashWriterRole,
+  assertManagerCashParty,
+  assertManagerCashScope,
+  resolveCashWriteTxDate,
+} from './manager-cash-write.policy'
 import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
@@ -76,7 +83,9 @@ export class SalaryPaymentService {
     },
     currentUser: SessionUser,
   ) {
-    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    // Manager-role plan PR 7b: ADMIN, or the MANAGER of this row's post-cutoff snapshot paying
+    // from his own pocket (never the company account, never on another's behalf).
+    assertCashWriterRole(currentUser)
 
     const tx = await this.db.db.query.transactions.findFirst({
       where: eq(transactions.id, id),
@@ -86,13 +95,15 @@ export class SalaryPaymentService {
     if (tx.type !== 'SALARY') throw apiError('FINANCE_PAY_SALARY_ONLY', HttpStatus.BAD_REQUEST)
     if (tx.status !== 'PENDING')
       throw apiError('FINANCE_TRANSACTION_NOT_PENDING', HttpStatus.BAD_REQUEST)
+    assertManagerCashScope(currentUser, [{ managerId: tx.managerId, periodMonth: tx.periodMonth }])
 
     // A salary payment can be entered later than it happened, but it cannot
     // predate the salary transaction itself. Keep the comparison at calendar-
     // day granularity because the UI submits a business date (YYYY-MM-DD).
     // SR-809-M-1 (PR #868): resolve an omitted/null date to now and validate
     // that effective day too, so omitting the field cannot bypass the bound.
-    const paymentTxDate = resolveTransactionDate(data.txDate, new Date())
+    // PR 7b, AC 6: a MANAGER is held to the backdating window (ADMIN keeps the legacy resolver).
+    const paymentTxDate = resolveCashWriteTxDate(currentUser, data.txDate)
     // Backlog 338: a NULL-txDate row floors on the KYIV day of createdAt.
     const sourceDate = sourceBusinessDay(tx)
     if (formatTransactionBusinessDate(paymentTxDate) < sourceDate) {
@@ -115,6 +126,7 @@ export class SalaryPaymentService {
     await this.salaryService.assertSalaryReceiverNotArchived(this.db.db, tx.receiverId)
 
     const isCompanyFunded = data.fundingSource === 'COMPANY_ACCOUNT'
+    assertAdminOnlyCash(currentUser, isCompanyFunded)
 
     // task-receipts-backend (#7): defense-in-depth mandatory-receipt re-check.
     // Effective currency = USDT for a company-account payout (USDT-only account)
@@ -148,10 +160,13 @@ export class SalaryPaymentService {
       // resolve to an ADMIN. Currency is the chosen one (any). No company balance
       // impact → no lock / balance gate.
       const payerAdminId = data.payerAdminId ?? currentUser.id
+      // PR 7b, AC 8: a MANAGER pays only from his own pocket, so he is the one non-ADMIN payer.
+      assertManagerCashParty(currentUser, payerAdminId)
       const payer = await this.db.db.query.users.findFirst({
         where: eq(users.id, payerAdminId),
       })
-      if (!payer || payer.role !== 'ADMIN') {
+      const isSelfPayingManager = currentUser.role === 'MANAGER' && payer?.id === currentUser.id
+      if (!payer || (payer.role !== 'ADMIN' && !isSelfPayingManager)) {
         throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
       }
       senderId = payer.id
@@ -308,6 +323,10 @@ export class SalaryPaymentService {
     ]
     if (data.notes === undefined) {
       paymentSnapshotPredicates.push(sql`${transactions.notes} IS NOT DISTINCT FROM ${tx.notes}`)
+    }
+    // PR 7b: a re-snapshot racing a MANAGER's payment must not let him pay a row no longer his.
+    if (currentUser.role === 'MANAGER') {
+      paymentSnapshotPredicates.push(eq(transactions.managerId, currentUser.id))
     }
 
     if (isCompanyFunded) {

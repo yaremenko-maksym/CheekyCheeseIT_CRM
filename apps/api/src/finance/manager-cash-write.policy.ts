@@ -1,6 +1,9 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
+import { eq } from 'drizzle-orm'
 
 import { apiError } from '../common/api-error'
+import { projects } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import { canWriteBatchCash } from './cash-manager-snapshot.util'
 import { resolveTransactionDate } from './transaction-date.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
@@ -40,6 +43,32 @@ export function assertManagerCashParty(user: CashActor, partyId: string | null |
 export function assertAdminOnlyCash(user: CashActor, adminOnly: boolean): void {
   if (adminOnly && user.role !== 'ADMIN') {
     throw apiError('FINANCE_MANAGER_CASH_ADMIN_ONLY', HttpStatus.FORBIDDEN)
+  }
+}
+
+/** An idempotent replay returns an existing row's id; a MANAGER gets that only for a row he made. */
+export function assertManagerOwnReplay(user: CashActor, row: { createdBy: string | null }): void {
+  if (user.role === 'MANAGER' && row.createdBy !== user.id) {
+    throw apiError('FINANCE_MANAGER_CASH_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+  }
+}
+
+/**
+ * A MANAGER's write names a project that exists and is not archived: an archived project is out
+ * of his scope (owner Q1), so his read-back could not show the row. No project is out of scope.
+ */
+export async function assertManagerProjectLive(
+  conn: DrizzleTx,
+  projectId: string | null,
+): Promise<void> {
+  const project = projectId
+    ? await conn.query.projects.findFirst({
+        where: eq(projects.id, projectId),
+        columns: { archivedAt: true },
+      })
+    : undefined
+  if (!project || project.archivedAt !== null) {
+    throw apiError('FINANCE_MANAGER_CASH_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
   }
 }
 

@@ -37,6 +37,18 @@ const EXCEPT = {
   'TransactionsController.attachReceipt': 'row write — proved with a seeded row and a valid body',
   'PayoutRequestsController.findAll': 'list — empty for MANAGER, proved with a seeded row',
   'FinanceSummaryController.getExchangeRate': 'public FX rate, no person or ledger data',
+  // Manager-role plan PR 7b part 1: granted cash writes, each proved in its own spec.
+  'TransactionsController.createExpense':
+    'PR 7b grant — manager-cash-expense.rbac.integration.spec.ts',
+  'TransactionsController.createAdminIncome':
+    'PR 7b grant — manager-cash-income.rbac.integration.spec.ts',
+  'FinanceSummaryController.declareUsdtProjectIncome':
+    'PR 7b grant — manager-cash-income.rbac.integration.spec.ts',
+  'TransactionsController.createSalary':
+    'PR 7b grant — manager-cash-salary.rbac.integration.spec.ts',
+  'TransactionsController.paySalary': 'PR 7b grant — manager-cash-salary.rbac.integration.spec.ts',
+  'TransactionsController.confirmPayout':
+    'PR 7b grant — manager-cash-payout.rbac.integration.spec.ts',
 }
 
 const NS = 'b2a10002-0002'

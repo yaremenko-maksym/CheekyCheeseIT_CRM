@@ -1,0 +1,282 @@
+import { randomUUID } from 'node:crypto'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { hasDatabaseUrl } from '../test/require-real-db'
+import {
+  bootManagerDenyApp,
+  deniedReason,
+  nsId,
+  type ManagerDenyApp,
+  type Session,
+} from '../test/__test-helpers__/manager-deny-app'
+
+/**
+ * Manager-role plan PR 7b (AC 4, 6, 8) over the real app and a real DB: the MANAGER salary write
+ * paths (`POST /transactions/salary`, `PATCH /transactions/:id/pay`). A salary row is his when its
+ * snapshot names him and its month is past the cutoff; he pays it only from his own pocket.
+ *
+ * Run (NEVER against crm_db):
+ *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa_pm7b \
+ *     pnpm --filter @crm/api exec vitest run src/finance/manager-cash-salary.rbac.integration.spec.ts
+ */
+
+const NS = 'b2a1007b-0e03'
+const JUNIOR_MINE = nsId(NS, 0x10)
+const JUNIOR_OTHER = nsId(NS, 0x11)
+const PROJECT_MINE = nsId(NS, 0x20)
+const PROJECT_OTHER = nsId(NS, 0x21)
+const JUNIORS = [JUNIOR_MINE, JUNIOR_OTHER]
+const PROJECTS = [PROJECT_MINE, PROJECT_OTHER]
+const POST_CUTOFF = '2026-12'
+const LEGACY = '2026-11'
+const RECEIPT = 'https://example.com/pm7b-salary-receipt'
+
+const kyivDay = (offsetDays: number) =>
+  new Date(Date.now() + offsetDays * 86_400_000).toLocaleDateString('sv-SE', {
+    timeZone: 'Europe/Kyiv',
+  })
+const codeOf = (res: { body: unknown }) => (res.body as { code?: string }).code
+const idOf = (res: { body: unknown }) => (res.body as { id: string }).id
+
+describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HTTP', () => {
+  let app: ManagerDenyApp
+
+  const q = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) =>
+    (await app.pool.query(sql, params)).rows as T[]
+
+  const rowByKey = async (key: string) =>
+    (
+      await q<{ manager_id: string | null; created_by: string }>(
+        `SELECT manager_id, created_by FROM transactions WHERE type = 'SALARY' AND idempotency_key = $1`,
+        [key],
+      )
+    )[0]
+
+  const rowById = async (id: string) =>
+    (
+      await q<{ status: string; sender_id: string | null; funding_source: string | null }>(
+        `SELECT status, sender_id, funding_source FROM transactions WHERE id = $1`,
+        [id],
+      )
+    )[0]
+
+  async function cleanup() {
+    const txs = `SELECT id FROM transactions WHERE receiver_id = ANY($1::uuid[])`
+    await q(`DELETE FROM invoice_signatures WHERE transaction_id IN (${txs})`, [JUNIORS])
+    await q(`DELETE FROM transaction_audit_log WHERE target_id IN (${txs})`, [JUNIORS])
+    await q(
+      `DELETE FROM notifications WHERE subject_type = 'TRANSACTION' AND subject_id IN (${txs})`,
+      [JUNIORS],
+    )
+    await q(`DELETE FROM transactions WHERE receiver_id = ANY($1::uuid[])`, [JUNIORS])
+    await q(`DELETE FROM salary_month_initializations WHERE receiver_id = ANY($1::uuid[])`, [
+      JUNIORS,
+    ])
+    await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [PROJECTS])
+    await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
+    await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [JUNIORS])
+  }
+
+  beforeAll(async () => {
+    app = await bootManagerDenyApp(NS)
+    await cleanup()
+    for (const id of JUNIORS) {
+      await q(
+        `INSERT INTO users (id, email, display_name, role, monthly_salary)
+         VALUES ($1, $2, 'PM7b junior', 'JUNIOR', 500)`,
+        [id, `junior-${id.slice(-2)}-${NS}@pm7b.spec`],
+      )
+    }
+    for (const [id, managerId] of [
+      [PROJECT_MINE, app.manager.id],
+      [PROJECT_OTHER, app.otherManager.id],
+    ] as const) {
+      await q(
+        `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id)
+         VALUES ($1, $2, 'PM7b Co', 'Other', now(), $3, 1000, 'ACTIVE', $4)`,
+        [id, `PM7b salary ${id.slice(-2)}`, app.admin.id, managerId],
+      )
+    }
+    await q(
+      `INSERT INTO project_members (project_id, user_id, joined_at)
+       VALUES ($1, $2, '2026-01-01'), ($3, $4, '2026-01-01')`,
+      [PROJECT_MINE, JUNIOR_MINE, PROJECT_OTHER, JUNIOR_OTHER],
+    )
+  }, 300_000)
+
+  afterAll(async () => {
+    if (app) await cleanup()
+    await app?.close()
+  })
+
+  const createSalary = (who: Session, extra: Record<string, unknown> = {}) => {
+    const body = {
+      receiverId: JUNIOR_MINE,
+      amount: 500,
+      salaryMonth: POST_CUTOFF,
+      idempotencyKey: randomUUID(),
+      ...extra,
+    }
+    return app.call(who, 'POST', '/api/transactions/salary', body).then((res) => ({ res, body }))
+  }
+
+  /** A PENDING salary row seeded straight in the DB (the create path is tested above). */
+  async function seedPending(receiverId: string, salaryMonth: string, managerId: string | null) {
+    const id = randomUUID()
+    await q(
+      `INSERT INTO transactions (id, type, status, amount, currency, receiver_id, salary_month, period_month,
+         salary_origin, salary_creation_intent, idempotency_key, tx_date, created_by, manager_id,
+         manager_share_percent, manager_share_percent_source)
+       VALUES ($1, 'SALARY', 'PENDING', 500, 'USD', $2, $3, $3, 'MANUAL', '{}'::jsonb, $1, now(), $4, $5,
+         CASE WHEN $5::uuid IS NULL THEN NULL ELSE 10 END,
+         CASE WHEN $5::uuid IS NULL THEN NULL ELSE 'USER_DEFAULT' END)`,
+      [id, receiverId, salaryMonth, app.admin.id, managerId],
+    )
+    return id
+  }
+
+  const pay = (who: Session, id: string, extra: Record<string, unknown> = {}) =>
+    app.call(who, 'PATCH', `/api/transactions/${id}/pay`, {
+      fundingSource: 'ADMIN_PERSONAL',
+      currency: 'USD',
+      receiptExternalUrl: RECEIPT,
+      ...extra,
+    })
+
+  async function expectPayRefused(
+    who: Session,
+    id: string,
+    extra: Record<string, unknown>,
+    code: string,
+  ) {
+    const res = await pay(who, id, extra)
+    expect(deniedReason(res)).toBeNull()
+    expect(codeOf(res)).toBe(code)
+    expect((await rowById(id))?.status).toBe('PENDING')
+  }
+
+  describe('createSalary', () => {
+    it("AC 4: his junior's post-cutoff salary is recorded with his snapshot", async () => {
+      const { res, body } = await createSalary(app.manager)
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(await rowByKey(body.idempotencyKey)).toEqual({
+        manager_id: app.manager.id,
+        created_by: app.manager.id,
+      })
+    })
+
+    it("AC 4: another manager's junior is refused by the service", async () => {
+      const { res, body } = await createSalary(app.manager, { receiverId: JUNIOR_OTHER })
+      expect(deniedReason(res)).toBeNull()
+      expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      expect(await rowByKey(body.idempotencyKey)).toBeUndefined()
+    })
+
+    it('AC 4: a legacy month (no snapshot) is refused by the service', async () => {
+      const { res, body } = await createSalary(app.manager, { salaryMonth: LEGACY })
+      expect(deniedReason(res)).toBeNull()
+      expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      expect(await rowByKey(body.idempotencyKey)).toBeUndefined()
+    })
+
+    it('AC 6: a date older than the window is refused', async () => {
+      const { res, body } = await createSalary(app.manager, { txDate: kyivDay(-40) })
+      expect(res.status).toBe(400)
+      expect(codeOf(res)).toBe('FINANCE_TX_DATE_TOO_OLD')
+      expect(await rowByKey(body.idempotencyKey)).toBeUndefined()
+    })
+
+    it("AC 4: replaying an ADMIN's key is refused, his own replays", async () => {
+      const admins = await createSalary(app.admin, { receiverId: JUNIOR_OTHER })
+      expect(admins.res.status, JSON.stringify(admins.res.body)).toBe(201)
+      const { res } = await createSalary(app.manager, admins.body)
+      expect(deniedReason(res)).toBeNull()
+      expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+
+      const mine = await createSalary(app.manager)
+      expect(mine.res.status).toBe(201)
+      const again = await createSalary(app.manager, mine.body)
+      expect(again.res.status).toBe(201)
+      expect(idOf(again.res)).toBe(idOf(mine.res))
+    })
+
+    it('ADMIN unchanged: a legacy month for any junior, an old date with no reason', async () => {
+      const { res } = await createSalary(app.admin, {
+        receiverId: JUNIOR_OTHER,
+        salaryMonth: LEGACY,
+        txDate: kyivDay(-40),
+      })
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+    })
+  })
+
+  describe('paySalary', () => {
+    it('AC 4 + 8: he pays his own row from his own pocket', async () => {
+      const id = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
+      for (const extra of [{}, { payerAdminId: app.manager.id }]) {
+        const target = extra.payerAdminId
+          ? await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
+          : id
+        const res = await pay(app.manager, target, extra)
+        expect(res.status, JSON.stringify(res.body)).toBe(200)
+        expect(await rowById(target)).toEqual({
+          status: 'PAID',
+          sender_id: app.manager.id,
+          funding_source: 'ADMIN_PERSONAL',
+        })
+      }
+    })
+
+    it("AC 4: another manager's row is refused by the service", async () => {
+      const id = await seedPending(JUNIOR_OTHER, POST_CUTOFF, app.otherManager.id)
+      await expectPayRefused(app.manager, id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+    })
+
+    it('AC 4: a legacy row of his junior (no snapshot) is refused by the service', async () => {
+      const id = await seedPending(JUNIOR_MINE, LEGACY, null)
+      await expectPayRefused(app.manager, id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+    })
+
+    it('AC 8: an ADMIN as the payer is refused', async () => {
+      const id = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
+      await expectPayRefused(
+        app.manager,
+        id,
+        { payerAdminId: app.admin.id },
+        'FINANCE_MANAGER_CASH_PARTY_NOT_SELF',
+      )
+    })
+
+    it('AC 8: company-account funding is ADMIN only', async () => {
+      const id = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
+      await expectPayRefused(
+        app.manager,
+        id,
+        {
+          fundingSource: 'COMPANY_ACCOUNT',
+          currency: 'USDT',
+          receiptExternalUrl: `https://etherscan.io/tx/0x${'b'.repeat(64)}`,
+        },
+        'FINANCE_MANAGER_CASH_ADMIN_ONLY',
+      )
+    })
+
+    it('AC 6: a payment date older than the window is refused', async () => {
+      const id = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
+      const res = await pay(app.manager, id, { txDate: kyivDay(-40) })
+      expect(res.status).toBe(400)
+      expect(codeOf(res)).toBe('FINANCE_TX_DATE_TOO_OLD')
+      expect((await rowById(id))?.status).toBe('PENDING')
+    })
+
+    it("ADMIN unchanged: he pays another manager's row and a legacy row", async () => {
+      for (const id of [
+        await seedPending(JUNIOR_OTHER, POST_CUTOFF, app.otherManager.id),
+        await seedPending(JUNIOR_MINE, LEGACY, null),
+      ]) {
+        const res = await pay(app.admin, id)
+        expect(res.status, JSON.stringify(res.body)).toBe(200)
+        expect((await rowById(id))?.sender_id).toBe(app.admin.id)
+      }
+    })
+  })
+})

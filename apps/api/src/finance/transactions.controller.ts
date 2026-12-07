@@ -104,8 +104,10 @@ export class TransactionsController {
     return this.svc.findOne(id, user)
   }
 
+  // Manager-role plan PR 7b: a MANAGER reaches the service, which pins him to his own snapshot
+  // and to himself as the receiver (`manager-cash-write.policy.ts`).
   @Post('admin-income')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   createAdminIncome(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.svc.createAdminIncome(
       createAdminIncomeSchema.parse(body) as Parameters<
@@ -179,8 +181,10 @@ export class TransactionsController {
     )
   }
 
+  // Manager-role plan PR 7b: a MANAGER reaches the service, which pins him to a PROJECT expense
+  // of his own snapshot (`manager-cash-write.policy.ts`).
   @Post('expense')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   createExpense(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.svc.createExpense(
       createExpenseSchema.parse(body) as Parameters<TransactionsService['createExpense']>[0],
@@ -188,8 +192,10 @@ export class TransactionsController {
     )
   }
 
+  // Manager-role plan PR 7b: a MANAGER reaches the service, which holds him to a row of his own
+  // post-cutoff snapshot and to himself as the payer (`manager-cash-write.policy.ts`).
   @Post('salary')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   createSalary(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.svc.createSalary(
       createSalarySchema.parse(body) as Parameters<TransactionsService['createSalary']>[0],
@@ -220,8 +226,10 @@ export class TransactionsController {
   // PAYOUT and the backend records both halves in one transaction (PAYOUT →
   // PAID + new PAYOUT_CONFIRMED row crediting the chosen admin). See
   // `confirmPayout` in transactions.service.ts for the full contract.
+  // Manager-role plan PR 7b: a MANAGER confirms a payout of his own post-cutoff snapshot as landed
+  // with himself only (`manager-cash-write.policy.ts`).
   @Post(':id/confirm-payout')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   confirmPayout(@Param('id') id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
     const data = confirmPayoutSchema.parse(body)
     return this.svc.confirmPayout(id, data.recipientAdminId, user, {
@@ -241,8 +249,10 @@ export class TransactionsController {
   // is KEPT; the class-level RolesGuard now enforces this @Roles (the previous
   // method-level @UseGuards(RolesGuard) is redundant and was removed — audit
   // 2026-06-27).
+  // Manager-role plan PR 7b: a MANAGER reaches the service, which holds him to a row of his own
+  // post-cutoff snapshot and to himself as the payer (`manager-cash-write.policy.ts`).
   @Patch(':id/pay')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   paySalary(@Param('id') id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.svc.paySalary(id, paySalarySchema.parse(body), user)
   }
@@ -524,8 +534,10 @@ export class FinanceSummaryController {
   // Body validated via createUsdtIncomeSchema (receiverId = an ADMIN uuid OR the
   // 'COMPANY_ACCOUNT' marker). The gross lands on the receiver; the company books
   // atomic obligations to the senior (unless ADMIN) and drop (if bound).
+  // Manager-role plan PR 7b: a MANAGER reaches the service, which pins him to his own snapshot
+  // and to himself as the receiver (`manager-cash-write.policy.ts`).
   @Post('usdt-income')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   declareUsdtProjectIncome(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.svc.declareUsdtProjectIncome(
       createUsdtIncomeSchema.parse(body) as Parameters<
