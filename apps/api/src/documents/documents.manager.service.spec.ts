@@ -89,15 +89,17 @@ describe('DocumentsService.upload — MANAGER', () => {
         category: 'RECEIPT',
         ownerId: manager.id,
         transactionId: 'tx-1',
+        projectId: 'p-1',
       } as never),
     ).rejects.toBe(refused)
-    // D-RECEIPT: the cash row the receipt is for reaches the gate.
+    // D-RECEIPT: the cash row the receipt is for and the project it names reach the gate (SO-3).
     expect(access.assertManagerMayUpload).toHaveBeenCalledWith(
       db,
       manager.id,
       'RECEIPT',
       manager.id,
       'tx-1',
+      'p-1',
     )
     expect(compression.compress).not.toHaveBeenCalled()
   })
@@ -113,6 +115,7 @@ describe('DocumentsService.upload — MANAGER', () => {
       manager.id,
       'AVATAR',
       manager.id,
+      undefined,
       undefined,
     )
     expect(compression.compress).toHaveBeenCalled()

@@ -25,6 +25,7 @@ function make(
   over: Record<string, unknown> | null,
   payer: Record<string, unknown>,
   project: { archivedAt: Date | null } | undefined = undefined,
+  receiver: { role: string } | null = { role: 'JUNIOR' },
 ) {
   const updateWheres: unknown[] = []
   const tx = {
@@ -37,6 +38,9 @@ function make(
     notes: null,
     periodMonth: '2026-12',
     managerId: MANAGER.id,
+    projectId: null,
+    createdBy: ADMIN.id,
+    senderId: null,
     txDate: new Date('2026-12-02T00:00:00.000Z'),
     createdAt: new Date('2026-12-02T00:00:00.000Z'),
     deletedAt: null,
@@ -46,7 +50,12 @@ function make(
     db: {
       query: {
         transactions: { findFirst: vi.fn(async () => (over === null ? undefined : tx)) },
-        users: { findFirst: vi.fn(async () => payer) },
+        // The receiver read names its columns (`assertManagerSalaryPayable`); the payer read none.
+        users: {
+          findFirst: vi.fn(async (q?: { columns?: unknown }) =>
+            q?.columns ? (receiver ?? undefined) : payer,
+          ),
+        },
         projects: { findFirst: vi.fn(async () => project) },
       },
       update: () => ({
@@ -134,6 +143,23 @@ describe('paySalary — MANAGER (PR 7b)', () => {
     expect(h.updateWheres).toHaveLength(0)
   })
 
+  // QA-MED-2: the pay path and his DTO's payee name share `isManagerSalaryRow`.
+  it.each([
+    ['a SENIOR receiver', { role: 'SENIOR' }],
+    ['a receiver that is gone', null],
+  ])('refuses a salary of %s and writes nothing', async (_label, receiver) => {
+    const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' }, undefined, receiver)
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
+  it('keeps the 400 for his own row that is not a salary', async () => {
+    const h = make({ type: 'EXPENSE' }, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject({
+      response: { code: 'FINANCE_PAY_SALARY_ONLY' },
+    })
+  })
+
   it('pays a cron salary row of a live project', async () => {
     const h = make(
       { projectId: 'project-1' },
@@ -147,11 +173,12 @@ describe('paySalary — MANAGER (PR 7b)', () => {
 })
 
 describe('paySalary — ADMIN keeps his rules (PR 7b)', () => {
-  it('pays a salary row of an archived project', async () => {
+  it('pays a salary row of an archived project, to any receiver', async () => {
     const h = make(
       { projectId: 'project-1' },
       { id: ADMIN.id, role: 'ADMIN', displayName: 'A' },
       { archivedAt: new Date('2026-12-05T00:00:00.000Z') },
+      { role: 'SENIOR' },
     )
     await expect(h.svc.paySalary('salary-1', personal, ADMIN)).resolves.toEqual({
       id: 'salary-1',

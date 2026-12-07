@@ -26,7 +26,7 @@ import {
   assertAdminOnlyCash,
   assertCashWriterRole,
   assertManagerCashParty,
-  assertManagerProjectLive,
+  assertManagerSalaryPayable,
   assertManagerRowInScope,
   managerClaimPredicates,
   resolveCashWriteTxDate,
@@ -95,11 +95,10 @@ export class SalaryPaymentService {
     // SR-M-2: a MANAGER learns nothing about a row outside his scope, not even that it exists.
     assertManagerRowInScope(currentUser, tx)
     if (!tx) throw apiError('FINANCE_TRANSACTION_NOT_FOUND', HttpStatus.NOT_FOUND)
-    // A cron salary row carries its project; once that project is archived the row leaves his
-    // read scope, so he must not pay it (the read-back would 403 after the commit).
-    if (currentUser.role === 'MANAGER' && tx.projectId) {
-      await assertManagerProjectLive(this.db.db, tx.projectId)
-    }
+    // QA-MED-2 (fix round 4): his salary row is `isManagerSalaryRow` — the rows his DTO names the
+    // payee on. A cron row of an archived project left his read scope (the read-back would 403
+    // after the commit); a manual row has no project. A non-SALARY row keeps the 400 below.
+    if (tx.type === 'SALARY') await assertManagerSalaryPayable(this.db.db, currentUser, tx)
     assertTransactionWritable(tx, currentUser)
     if (tx.type !== 'SALARY') throw apiError('FINANCE_PAY_SALARY_ONLY', HttpStatus.BAD_REQUEST)
     if (tx.status !== 'PENDING')

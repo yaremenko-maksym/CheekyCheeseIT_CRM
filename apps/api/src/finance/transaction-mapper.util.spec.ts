@@ -297,9 +297,9 @@ describe('mapTx — PR 5c expense category/scope and salary override flag: ADMIN
   })
 })
 
-// Owner D-PAYEE (PR 7b): on a SALARY row a MANAGER may pay — his snapshot, after the cutoff, a
-// JUNIOR receiver, a live project — he sees the receiver's display name. Every other counterparty
-// stays masked by the allowlist.
+// Owner D-PAYEE (PR 7b; fix round 4 SO-4 + QA-MED-2): on his salary row — his snapshot, after the
+// cutoff, a JUNIOR receiver, no project or a live one, any status (`isManagerSalaryRow`, the pay
+// path's own gate) — he sees the receiver's display name. Every other counterparty stays masked.
 describe('mapTxForManager — the payee of his own payable salary row (D-PAYEE)', () => {
   const MANAGER = viewer('MANAGER', 'manager-1')
   const payable = {
@@ -337,5 +337,71 @@ describe('mapTxForManager — the payee of his own payable salary row (D-PAYEE)'
   it('never shows the name to a non-MANAGER viewer through this projection', () => {
     const dto = mapTxForManager(makeTx(payable as never), viewer('SENIOR', 'manager-1'))
     expect(dto.receiverName).toBeNull()
+  })
+
+  // QA-MED-2: a hand-added salary row has no project, and the pay path accepts it for him.
+  it('shows the name on a manual salary row with no project', () => {
+    const manual = { ...payable, projectId: null, project: null }
+    expect(mapTxForManager(makeTx(manual as never), MANAGER).receiverName).toBe('Junior Name')
+  })
+
+  // SO-4 (Master A1): the paid history of his own juniors keeps the name.
+  it('shows the name on his PAID salary row', () => {
+    const paid = { ...payable, status: 'PAID' }
+    expect(mapTxForManager(makeTx(paid as never), MANAGER).receiverName).toBe('Junior Name')
+  })
+})
+
+// Fix round 4 (SO-1, QA-MED-3/4): on his receipt rows (`isManagerReceiptRow`) a MANAGER gets the
+// receipt pair, and `createdBy` only where it is his own id, so the web attach gate opens there.
+describe('mapTxForManager — receipt fields and author (fix round 4)', () => {
+  const ME = 'manager-1'
+  const MANAGER = viewer('MANAGER', ME)
+  const live = { deletedAt: null, project: { name: 'Proj', archivedAt: null } }
+  const authored = { ...live, type: 'ADMIN_TRANSFER', createdBy: ME, senderId: ME }
+  const salary = {
+    ...live,
+    type: 'SALARY',
+    managerId: ME,
+    periodMonth: '2026-12',
+    createdBy: 'admin-1',
+    receiver: { displayName: 'Junior Name', role: 'JUNIOR' },
+  }
+
+  it.each([
+    ['a row he authored', authored],
+    ['his salary row he paid', { ...salary, status: 'PAID', senderId: ME }],
+  ])('carries the receipt on %s', (_label, row) => {
+    const dto = mapTxForManager(makeTx(row as never), MANAGER)
+    expect(dto.receiptDocumentId).toBe('doc-1')
+    expect(dto.receiptExternalUrl).toBe('https://x.test/r')
+  })
+
+  it('carries his own id as the author only where he is the author', () => {
+    expect(mapTxForManager(makeTx(authored as never), MANAGER).createdBy).toBe(ME)
+    const paid = { ...salary, status: 'PAID', senderId: ME }
+    expect(mapTxForManager(makeTx(paid as never), MANAGER).createdBy).toBeNull()
+  })
+
+  it.each([
+    [
+      'a party row an ADMIN booked to him',
+      { ...authored, createdBy: 'admin-1', senderId: 'admin-1' },
+    ],
+    ['a deleted row he authored', { ...authored, deletedAt: new Date() }],
+    ['his salary paid by an ADMIN', { ...salary, status: 'PAID', senderId: 'admin-1' }],
+    ['his salary paid by the company', { ...salary, status: 'PAID', senderId: null }],
+    ['another manager’s salary he paid', { ...salary, managerId: 'manager-2', senderId: ME }],
+  ])('blanks the receipt and the author on %s', (_label, row) => {
+    const dto = mapTxForManager(makeTx({ status: 'PAID', ...row } as never), MANAGER)
+    expect(dto.receiptDocumentId).toBeNull()
+    expect(dto.receiptExternalUrl).toBeNull()
+    expect(dto.createdBy).toBeNull()
+  })
+
+  it('gives a non-MANAGER viewer neither, even on a row he authored', () => {
+    const dto = mapTxForManager(makeTx(authored as never), viewer('SENIOR', ME))
+    expect(dto.receiptDocumentId).toBeNull()
+    expect(dto.createdBy).toBeNull()
   })
 })

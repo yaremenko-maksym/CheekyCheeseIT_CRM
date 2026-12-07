@@ -10,11 +10,11 @@ const scope = vi.hoisted(() => ({
 vi.mock('../common/manager-scope', () => scope)
 const writes = vi.hoisted(() => ({ assertManagerMayWriteUser: vi.fn() }))
 vi.mock('../users/manager-user-writes', () => writes)
-// D-RECEIPT: the cash row scope read, spied; the real refusal shape is kept.
-const cash = vi.hoisted(() => ({ assertManagerRowReadable: vi.fn() }))
+// D-RECEIPT: the receipt row gate, spied; the real refusal shape is kept.
+const cash = vi.hoisted(() => ({ assertManagerReceiptUpload: vi.fn() }))
 vi.mock('../finance/manager-cash-write.policy', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../finance/manager-cash-write.policy')>()),
-  assertManagerRowReadable: cash.assertManagerRowReadable,
+  assertManagerReceiptUpload: cash.assertManagerReceiptUpload,
 }))
 // The real upload matrix, spied: a MANAGER and an unnamed role are refused alike, so only the
 // recorded role shows which one the gate asked for.
@@ -57,7 +57,7 @@ beforeEach(() => {
   scope.getManagerScope.mockReset()
   scope.getManagerProjectIds.mockReset()
   writes.assertManagerMayWriteUser.mockReset()
-  cash.assertManagerRowReadable.mockReset()
+  cash.assertManagerReceiptUpload.mockReset()
 })
 
 describe('getManagerDocumentScope', () => {
@@ -219,8 +219,9 @@ describe('assertManagerMayUpload', () => {
   })
 })
 
-// Owner D-RECEIPT (PR 7b): a MANAGER uploads a RECEIPT file for himself on a cash row he may attach
-// to — the attach path's own scope read, before any storage write. No row named is out of scope.
+// Owner D-RECEIPT (PR 7b; fix round 4 SR-M-5 + SO-3): a MANAGER uploads a RECEIPT file for himself on
+// a row a bind path accepts for him (`isManagerReceiptRow`), naming no project but that row's own,
+// before any storage write. No row named is out of scope.
 describe('assertManagerMayUpload — RECEIPT (D-RECEIPT)', () => {
   const db = { db: { tag: 'drizzle' } }
   const OUT_OF_SCOPE = {
@@ -230,20 +231,16 @@ describe('assertManagerMayUpload — RECEIPT (D-RECEIPT)', () => {
     }),
   }
 
-  it('his own receipt on a row in his scope passes through the attach scope read', async () => {
+  it('his own receipt on a receipt row of his passes through the receipt row gate', async () => {
     await expect(
-      assertManagerMayUpload(db as never, MGR, 'RECEIPT', MGR, 'tx-1'),
+      assertManagerMayUpload(db as never, MGR, 'RECEIPT', MGR, 'tx-1', 'p-1'),
     ).resolves.toBeUndefined()
-    expect(cash.assertManagerRowReadable).toHaveBeenCalledWith(
-      db.db,
-      { id: MGR, role: 'MANAGER' },
-      'tx-1',
-    )
+    expect(cash.assertManagerReceiptUpload).toHaveBeenCalledWith(db.db, MGR, 'tx-1', 'p-1')
   })
 
-  it('a row outside his scope is the scope 403 of that read', async () => {
+  it('a refused row is the refusal of that gate', async () => {
     const refused = new Error('scope')
-    cash.assertManagerRowReadable.mockRejectedValue(refused)
+    cash.assertManagerReceiptUpload.mockRejectedValue(refused)
     await expect(assertManagerMayUpload(db as never, MGR, 'RECEIPT', MGR, 'tx-9')).rejects.toBe(
       refused,
     )
@@ -253,7 +250,7 @@ describe('assertManagerMayUpload — RECEIPT (D-RECEIPT)', () => {
     await expect(assertManagerMayUpload(db as never, MGR, 'RECEIPT', MGR)).rejects.toMatchObject(
       OUT_OF_SCOPE,
     )
-    expect(cash.assertManagerRowReadable).not.toHaveBeenCalled()
+    expect(cash.assertManagerReceiptUpload).not.toHaveBeenCalled()
   })
 
   it('a receipt for another owner is refused before any read', async () => {
@@ -265,13 +262,13 @@ describe('assertManagerMayUpload — RECEIPT (D-RECEIPT)', () => {
         statusCode: 403,
       }),
     })
-    expect(cash.assertManagerRowReadable).not.toHaveBeenCalled()
+    expect(cash.assertManagerReceiptUpload).not.toHaveBeenCalled()
   })
 
   it('a row id changes nothing for another category', async () => {
     await expect(
       assertManagerMayUpload({} as never, MGR, 'AVATAR', MGR, 'tx-1'),
     ).resolves.toBeUndefined()
-    expect(cash.assertManagerRowReadable).not.toHaveBeenCalled()
+    expect(cash.assertManagerReceiptUpload).not.toHaveBeenCalled()
   })
 })

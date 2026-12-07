@@ -2,7 +2,7 @@ import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { and, eq, gt, isNotNull, type SQL } from 'drizzle-orm'
 
 import { apiError } from '../common/api-error'
-import { projects, transactions } from '../database/schema'
+import { projects, transactions, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { canWriteBatchCash } from './cash-manager-snapshot.util'
 import { managerMoneyScope } from './manager-money-scope.util'
@@ -230,4 +230,117 @@ export function assertManagerSettleRequest(
   }
   assertManagerCashParty(user, funding.payerAdminId ?? user.id)
   resolveCashWriteTxDate(user, funding.txDate, now)
+}
+
+/**
+ * The facts of one cash row the two MANAGER row predicates below read. `projectArchivedAt` is the
+ * archive flag of the row's project and `receiverRole` the receiver's role: `undefined` means "not
+ * read", which fails closed (a row with no project needs no flag).
+ */
+export type ManagerRowFacts = {
+  type: string
+  status: string
+  managerId: string | null
+  periodMonth: string
+  projectId: string | null
+  projectArchivedAt: Date | null | undefined
+  receiverRole: string | null | undefined
+  createdBy: string | null
+  senderId: string | null
+  deletedAt: Date | null
+}
+
+/**
+ * His salary row (owner D-PAYEE; fix round 4, SO-4 + QA-MED-2): a SALARY with his snapshot, after
+ * the cutoff, a JUNIOR receiver, and no project or a live one; any status. `paySalary` accepts a
+ * MANAGER only on such a row (its PENDING / not-deleted checks aside), and his DTO shows the
+ * receiver's name on exactly these rows, so the pay dialog and the pay path cannot drift.
+ */
+export function isManagerSalaryRow(
+  row: Pick<
+    ManagerRowFacts,
+    'type' | 'managerId' | 'periodMonth' | 'projectId' | 'projectArchivedAt' | 'receiverRole'
+  >,
+  managerId: string,
+): boolean {
+  return (
+    row.type === 'SALARY' &&
+    row.managerId === managerId &&
+    row.periodMonth > LEGACY_LAST_PERIOD_MONTH &&
+    row.receiverRole === 'JUNIOR' &&
+    (row.projectId === null || row.projectArchivedAt === null)
+  )
+}
+
+/**
+ * A receipt row of his (fix round 4, SR-M-5 / SO-1 / QA-MED-3/4): a live row he authored (the
+ * attach path's author rule), or his salary row while he may pay it (PENDING) or after he paid it
+ * (he is its sender). The RECEIPT upload gate admits exactly these rows, and his DTO carries the
+ * receipt fields on exactly these rows; an ADMIN- or company-paid salary keeps its receipt hidden.
+ */
+export function isManagerReceiptRow(row: ManagerRowFacts, managerId: string): boolean {
+  if (row.deletedAt !== null) return false
+  if (row.createdBy === managerId) return true
+  return (
+    isManagerSalaryRow(row, managerId) && (row.status === 'PENDING' || row.senderId === managerId)
+  )
+}
+
+/**
+ * `paySalary`'s MANAGER gate on a SALARY row (QA-MED-2): `isManagerSalaryRow` over the row, its
+ * project's archive flag and its receiver's role; anything else is the scope 403. ADMIN: no read.
+ */
+export async function assertManagerSalaryPayable(
+  conn: ProjectReader & { query: { users: Pick<DrizzleTx['query']['users'], 'findFirst'> } },
+  user: CashActor,
+  tx: Omit<ManagerRowFacts, 'projectArchivedAt' | 'receiverRole'> & { receiverId: string | null },
+): Promise<void> {
+  if (user.role !== 'MANAGER') return
+  const [project, receiver] = await Promise.all([
+    tx.projectId
+      ? conn.query.projects.findFirst({
+          where: eq(projects.id, tx.projectId),
+          columns: { archivedAt: true },
+        })
+      : undefined,
+    tx.receiverId
+      ? conn.query.users.findFirst({ where: eq(users.id, tx.receiverId), columns: { role: true } })
+      : undefined,
+  ])
+  const facts = { ...tx, projectArchivedAt: project?.archivedAt, receiverRole: receiver?.role }
+  if (!isManagerSalaryRow(facts, user.id)) throw outOfScope()
+}
+
+/**
+ * The RECEIPT upload gate of a MANAGER (D-RECEIPT; fix round 4, SR-M-5 + SO-3): the named row is in
+ * his read scope and `isManagerReceiptRow`, and a `projectId` the upload names is that row's own
+ * project. Every refusal (an unknown row or project included) is the one scope 403, before any
+ * storage write.
+ */
+export async function assertManagerReceiptUpload(
+  conn: Pick<DrizzleTx, 'select'>,
+  managerId: string,
+  transactionId: string,
+  projectId: string | null | undefined,
+): Promise<void> {
+  const [row] = await conn
+    .select({
+      type: transactions.type,
+      status: transactions.status,
+      managerId: transactions.managerId,
+      periodMonth: transactions.periodMonth,
+      projectId: transactions.projectId,
+      projectArchivedAt: projects.archivedAt,
+      receiverRole: users.role,
+      createdBy: transactions.createdBy,
+      senderId: transactions.senderId,
+      deletedAt: transactions.deletedAt,
+    })
+    .from(transactions)
+    .leftJoin(projects, eq(projects.id, transactions.projectId))
+    .leftJoin(users, eq(users.id, transactions.receiverId))
+    .where(and(eq(transactions.id, transactionId), managerMoneyScope(managerId)))
+    .limit(1)
+  if (!row || !isManagerReceiptRow(row, managerId)) throw outOfScope()
+  if (projectId != null && projectId !== row.projectId) throw outOfScope()
 }

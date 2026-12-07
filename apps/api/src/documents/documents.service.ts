@@ -124,7 +124,14 @@ export class DocumentsService {
 
     // ---- 4. RBAC: can `actor` upload `category` for `ownerId`? ----
     if (actor.role === 'MANAGER') {
-      await assertManagerMayUpload(this.db, actor.id, meta.category, ownerId, meta.transactionId)
+      await assertManagerMayUpload(
+        this.db,
+        actor.id,
+        meta.category,
+        ownerId,
+        meta.transactionId,
+        meta.projectId,
+      )
     } else {
       assertCanUpload(actor.role, actor.id, meta.category, ownerId)
     }

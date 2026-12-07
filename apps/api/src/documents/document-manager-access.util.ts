@@ -6,7 +6,7 @@ import { getManagerProjectIds, getManagerScope } from '../common/manager-scope'
 import type { DatabaseService } from '../database/database.service'
 import { documents, users } from '../database/schema'
 import {
-  assertManagerRowReadable,
+  assertManagerReceiptUpload,
   managerOutOfScopeError,
 } from '../finance/manager-cash-write.policy'
 import { assertManagerMayWriteUser } from '../users/manager-user-writes'
@@ -27,7 +27,7 @@ import { assertCanUpload } from './document-upload-rbac.util'
  *
  * Uploads: RESUME / SCAN for a user exclusively his (`isExclusivelyMine`, AC 4) whose role he reads
  * (#1595 SO-1: never a document he could not see afterwards); a RECEIPT of his own for a cash row he
- * may attach to (owner D-RECEIPT, PR 7b); every other upload follows the shared matrix, where a
+ * may bind it to (owner D-RECEIPT, PR 7b: `isManagerReceiptRow`); every other upload follows the shared matrix, where a
  * MANAGER uploads his own avatar only.
  */
 export type ManagerDocumentScope = { userIds: string[]; projectIds: string[] }
@@ -89,22 +89,26 @@ export function managerSeesDocument(
   }
 }
 
-/** Upload RBAC for a MANAGER; 403 when refused. `transactionId`: the cash row a RECEIPT is for. */
+/**
+ * Upload RBAC for a MANAGER; 403 when refused. `transactionId`: the cash row a RECEIPT is for;
+ * `projectId`: the project the upload names (a RECEIPT's must be that row's own).
+ */
 export async function assertManagerMayUpload(
   db: DatabaseService,
   managerId: string,
   category: DocumentCategory,
   ownerId: string,
   transactionId?: string,
+  projectId?: string | null,
 ): Promise<void> {
   if (category === 'RECEIPT') {
     if (ownerId !== managerId) {
       throw apiError('DOCUMENT_UPLOAD_RECEIPT_SELF_ONLY', HttpStatus.FORBIDDEN)
     }
-    // D-RECEIPT: the attach path's own scope read (an unknown, foreign, archived-project or legacy
-    // row is one 403), before any storage write; no row named is the same 403.
+    // D-RECEIPT (fix round 4, SR-M-5 + SO-3): only a row a bind path accepts for him and its own
+    // project; every refusal is one 403 before any storage write. No row named is the same 403.
     if (!transactionId) throw managerOutOfScopeError()
-    await assertManagerRowReadable(db.db, { id: managerId, role: 'MANAGER' }, transactionId)
+    await assertManagerReceiptUpload(db.db, managerId, transactionId, projectId)
     return
   }
   if ((category === 'RESUME' || category === 'SCAN') && ownerId !== managerId) {
