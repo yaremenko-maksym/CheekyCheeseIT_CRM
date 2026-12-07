@@ -17,7 +17,7 @@
  */
 import { useState } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 // task-i18n-stage3a (Task 2) — `ReceiptInput` mounts the shared
 // `UploadProgress`/`useUploadDocument`-adjacent surface which now calls
@@ -35,6 +35,12 @@ vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn().mockResolvedValue({ data: { url: 'https://cdn.example.com/receipt.png' } }),
   },
+}))
+
+// SO-4: the field reads the viewer's role; undefined = no signed-in user (the default context).
+let authRole: string | undefined
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: authRole ? { id: 'u-1', role: authRole } : null }),
 }))
 
 import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
@@ -243,5 +249,51 @@ describe('ReceiptInput — file-selected preview branches (mutation-gate coverag
     })
     expect(screen.getByLabelText('Видалити файл')).toBeInTheDocument()
     expect(screen.getByText('Замінити')).toBeInTheDocument()
+  })
+})
+
+// PR #1603 SO-4: RECEIPT upload is ADMIN / SENIOR only on the API, so for a MANAGER the field
+// is link mode only — no file picker, and no explorer wording (that belongs to `explorerOnly`).
+describe('ReceiptInput — MANAGER gets a link field only', () => {
+  afterEach(() => {
+    authRole = undefined
+  })
+
+  function renderWithRole(
+    role: string,
+    state: ReceiptState,
+    onChange: (s: ReceiptState) => void = () => {},
+  ) {
+    authRole = role
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    return render(
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>
+          <ReceiptInput state={state} onChange={onChange} />
+        </QueryClientProvider>
+      </I18nTestProvider>,
+    )
+  }
+
+  it('renders only the url field: no mode toggle, no file picker, no explorer hint', () => {
+    renderWithRole('MANAGER', { ...emptyReceiptState(), mode: 'url' })
+    expect(screen.queryByTestId('receipt-input-mode-file')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-input-mode-url')).not.toBeInTheDocument()
+    expect(screen.queryByText('Натисніть, щоб вибрати файл')).not.toBeInTheDocument()
+    expect(screen.getByTestId('receipt-input-url-field')).toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-input-explorer-hint')).not.toBeInTheDocument()
+  })
+
+  it('normalises a file-mode state to an empty url state', () => {
+    const onChange = vi.fn()
+    renderWithRole('MANAGER', emptyReceiptState(), onChange)
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: 'url', documentId: null }),
+    )
+  })
+
+  it.each(['ADMIN', 'SENIOR'])('%s keeps the file / link toggle', (role) => {
+    renderWithRole(role, emptyReceiptState())
+    expect(screen.getByTestId('receipt-input-mode-file')).toBeInTheDocument()
   })
 })

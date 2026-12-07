@@ -86,30 +86,42 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     expect(enabledFor('company-account')).toBe(false)
   })
 
+  // SO-4: RECEIPT upload is ADMIN / SENIOR only on the API, so he gets the link field only.
+  it('offers a receipt link only, never a file upload', () => {
+    renderDialog()
+    expect(screen.getByTestId('receipt-input-url-field')).toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-input-mode-file')).not.toBeInTheDocument()
+  })
+
   it('ADMIN_INCOME shows no receiver picker (the server pins the receiver to him)', () => {
     renderDialog()
     expect(screen.queryByTestId('admin-income-receiver-trigger')).not.toBeInTheDocument()
     expect(screen.getByTestId('create-transaction-project-trigger')).toBeInTheDocument()
   })
 
-  // SO-7 / SO-8: `GET /projects` already returns only his live projects (`managerId = me`, never
-  // archived), and he is never their senior — the pool is that list minus USDT.
-  it('ADMIN_INCOME lists his non-USDT projects (createAdminIncome rule)', async () => {
+  // createAdminIncome keeps the own-projects rule for a MANAGER (`project.seniorId === caller`,
+  // else FINANCE_INCOME_OWN_PROJECTS_ONLY): the pool is his manager-owned, non-USDT projects only.
+  it('ADMIN_INCOME lists only the non-USDT projects he is the senior of (createAdminIncome rule)', async () => {
     const projects = [
-      { id: 'p-own', name: 'Own Fiat', seniorId: 'senior-9', paymentType: 'BANK' },
-      { id: 'p-usdt', name: 'Own USDT', seniorId: 'senior-9', paymentType: 'USDT' },
+      { id: 'p-own', name: 'Own Fiat', seniorId: 'manager-1', paymentType: 'BANK' },
+      { id: 'p-usdt', name: 'Own USDT', seniorId: 'manager-1', paymentType: 'USDT' },
+      { id: 'p-team', name: 'Team Fiat', seniorId: 'senior-9', paymentType: 'BANK' },
     ]
     withData({ projects })
     renderDialog()
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
     expect(await screen.findByRole('option', { name: 'Own Fiat' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Own USDT' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Team Fiat' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('manager-income-no-projects-hint')).not.toBeInTheDocument()
   })
 
   it('ADMIN_INCOME explains an empty project list instead of an empty select', () => {
     withData({
-      projects: [{ id: 'p-usdt', name: 'Own USDT', seniorId: 'senior-9', paymentType: 'USDT' }],
+      projects: [
+        { id: 'p-usdt', name: 'Own USDT', seniorId: 'manager-1', paymentType: 'USDT' },
+        { id: 'p-team', name: 'Team Fiat', seniorId: 'senior-9', paymentType: 'BANK' },
+      ],
     })
     renderDialog()
     expect(screen.getByTestId('manager-income-no-projects-hint')).toHaveTextContent(

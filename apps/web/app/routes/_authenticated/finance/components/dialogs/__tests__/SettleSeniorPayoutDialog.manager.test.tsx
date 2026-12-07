@@ -87,6 +87,13 @@ describe('SettleSeniorPayoutDialog — MANAGER settles from his own pocket (PR 7
     expect(getAccountMock).not.toHaveBeenCalled()
   })
 
+  // SO-4: RECEIPT upload is ADMIN / SENIOR only on the API, so he gets the link field only.
+  it('offers a receipt link only, never a file upload (a UAH IOU, where an ADMIN gets the toggle)', async () => {
+    renderDialog({ ...SENIOR_IOU, currency: 'UAH' })
+    expect(await screen.findByTestId('receipt-input-url-field')).toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-input-mode-file')).not.toBeInTheDocument()
+  })
+
   it.each([
     ['a SENIOR IOU', SENIOR_IOU],
     ['a masked DROP IOU (cascade origin unknown)', DROP_IOU],

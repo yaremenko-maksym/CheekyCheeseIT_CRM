@@ -106,6 +106,22 @@ describe('PaySalaryDialog — MANAGER pays from his own pocket (PR 7b)', () => {
     expect(screen.queryByTestId('pay-salary-company-balance-hint')).not.toBeInTheDocument()
   })
 
+  // SO-4: RECEIPT upload is ADMIN / SENIOR only on the API, so he gets the link field only.
+  // Paid in USD, where an ADMIN gets the file / link toggle (USDT is explorer-link only for all).
+  it('offers a receipt link only, never a file upload (paid in USD)', async () => {
+    renderDialog()
+    await screen.findByTestId('pay-salary-account-admin-manager-id')
+    const currencyPicker = screen
+      .getAllByRole('combobox')
+      .find((el) => el.textContent?.includes('USDT'))
+    fireEvent.click(currencyPicker!)
+    fireEvent.click(await screen.findByRole('option', { name: 'USD' }))
+    await waitFor(() => expect(currencyPicker).toHaveTextContent('USD'))
+    expect(currencyPicker).not.toHaveTextContent('USDT')
+    expect(screen.getByTestId('receipt-input-url-field')).toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-input-mode-file')).not.toBeInTheDocument()
+  })
+
   it('never asks for the ADMIN directory or the company balance', async () => {
     renderDialog()
     await screen.findByTestId('pay-salary-account-admin-manager-id')

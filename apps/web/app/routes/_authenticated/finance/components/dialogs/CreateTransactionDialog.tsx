@@ -247,17 +247,15 @@ export function CreateTransactionDialog({
   // was never limited to the caller's own projects) rather than filtering USDT
   // projects OUT, which is what created the hole this task closes (a USDT
   // project silently missing from the list taught nobody why).
-  // PR 7b review round 1 (SO-7): a MANAGER is never his project's senior — `GET /projects`
-  // already returns only his live projects (`managerId = me`, never archived), so that list is his pool.
+  // PR 7b: createAdminIncome keeps the own-projects rule for a MANAGER too (`seniorId === caller`),
+  // so his pool is the same filter; `GET /projects` already drops archived ones for him.
   const adminOwnProjects =
     // Stryker disable next-line ConditionalExpression: forcing `true` only changes the value for SENIOR/DROP, who never read it (see the ArrayDeclaration note below) — equivalent.
-    isAdmin
+    isAdmin || isManager
       ? // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
         projects.filter((p) => p.seniorId === user?.id)
-      : isManager
-        ? projects
-        : // Stryker disable next-line ArrayDeclaration: reached only by SENIOR/DROP, for whom `adminOwnProjects` feeds `adminProjects`'s non-admin branch further down — but THAT branch only renders for `type === 'ADMIN_INCOME'`, a type SENIOR/DROP never have in `availableTypes`. Computed, never read.
-          []
+      : // Stryker disable next-line ArrayDeclaration: reached only by SENIOR/DROP, for whom `adminOwnProjects` feeds `adminProjects`'s non-admin branch further down — but THAT branch only renders for `type === 'ADMIN_INCOME'`, a type SENIOR/DROP never have in `availableTypes`. Computed, never read.
+        []
   // Stryker disable next-line ArrayDeclaration: same reasoning as `adminOwnProjects` above — SENIOR/DROP never render the ADMIN_INCOME project pool that reads this.
   const adminUsdtProjects = isAdmin ? projects.filter((p) => p.paymentType === 'USDT') : []
   const adminProjects = isAdmin
