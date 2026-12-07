@@ -402,6 +402,9 @@ describe('TransactionList — MANAGER (rows stripped by the API)', () => {
     expect(items[2]?.textContent).toContain('300')
     // No party and no project: the title falls back to the type label.
     expect(within(items[2]!).getByRole('button')).toHaveAccessibleName(/^Виплата менеджеру, /)
-    expect(within(items[2]!).getAllByText('Виплата менеджеру').length).toBeGreaterThanOrEqual(1)
+    expect(within(items[2]!).getAllByText('Виплата менеджеру')).toHaveLength(2)
+    // A row with a project keeps it as the title: the project twice, the type once.
+    expect(within(items[1]!).getAllByText('Альфа')).toHaveLength(2)
+    expect(within(items[1]!).getAllByText('Зарплата')).toHaveLength(1)
   })
 })
