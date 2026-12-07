@@ -38,6 +38,12 @@ export interface HttpResult {
   body: unknown
 }
 
+export interface UploadFile {
+  name: string
+  mimeType: string
+  content: Buffer
+}
+
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface RouteInfo {
@@ -57,6 +63,13 @@ export interface ManagerDenyApp {
   /** Every HTTP route the booted app serves (real controller metadata). */
   routes: RouteInfo[]
   call(who: Session, method: HttpMethod, url: string, body?: unknown): Promise<HttpResult>
+  /** A multipart `POST` (an upload handler): the text fields, then one file part. */
+  upload(
+    who: Session,
+    url: string,
+    fields: Record<string, string>,
+    file: UploadFile,
+  ): Promise<HttpResult>
   /** A provider of the booted app (e.g. to spy on what a route hands a service). */
   get<T>(type: abstract new (...args: never[]) => T): T
   close(): Promise<void>
@@ -128,13 +141,34 @@ export async function bootManagerDenyApp(ns: string): Promise<ManagerDenyApp> {
         cookies: { jwt: jwt.sign({ id: who.id, email: who.email, role: who.role }) },
         ...(body === undefined ? {} : { payload: body as object }),
       })
-      let parsed: unknown = res.body
-      try {
-        parsed = JSON.parse(res.body)
-      } catch {
-        // non-JSON body (PDF, empty) — keep the raw string
-      }
-      return { status: res.statusCode, body: parsed }
+      return toResult(res)
+    },
+    async upload(who, path, fields, file) {
+      const boundary = `----manager-deny-${Date.now().toString(16)}`
+      const part = (headers: string, value: Buffer | string) =>
+        Buffer.concat([
+          Buffer.from(`--${boundary}\r\n${headers}\r\n\r\n`),
+          Buffer.from(value),
+          Buffer.from('\r\n'),
+        ])
+      const payload = Buffer.concat([
+        ...Object.entries(fields).map(([k, v]) =>
+          part(`Content-Disposition: form-data; name="${k}"`, v),
+        ),
+        part(
+          `Content-Disposition: form-data; name="file"; filename="${file.name}"\r\nContent-Type: ${file.mimeType}`,
+          file.content,
+        ),
+        Buffer.from(`--${boundary}--\r\n`),
+      ])
+      const res = await app.inject({
+        method: 'POST',
+        url: path,
+        cookies: { jwt: jwt.sign({ id: who.id, email: who.email, role: who.role }) },
+        headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+        payload,
+      })
+      return toResult(res)
     },
     get: (type) => app.get(type, { strict: false }),
     async close() {
@@ -185,6 +219,16 @@ const isOnboardingBlock = (body: unknown) =>
 
 const errorCode = (body: unknown): string =>
   typeof body === 'object' && body !== null && 'code' in body ? String(body.code) : ''
+
+function toResult(res: { statusCode: number; body: string }): HttpResult {
+  let parsed: unknown = res.body
+  try {
+    parsed = JSON.parse(res.body)
+  } catch {
+    // non-JSON body (PDF, empty) — keep the raw string
+  }
+  return { status: res.statusCode, body: parsed }
+}
 
 /** 403 from the handler's own gate — never the onboarding block. */
 export function deniedReason(res: HttpResult): string | null {

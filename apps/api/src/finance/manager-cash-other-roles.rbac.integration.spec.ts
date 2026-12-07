@@ -166,10 +166,24 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — cash writes over HTTP, other roles
       managerId: app.manager.id,
       receiptExternalUrl: 'https://drive.google.com/file/pm7b-manager-payout',
     }
+    const answers: Record<string, string> = {}
     for (const route of createRoutes) {
       const res = await app.call(app.manager, 'POST', route.path, body)
-      expect(res.status, `${route.path}: ${JSON.stringify(res.body)}`).toBeLessThan(500)
+      answers[route.path] = `${res.status} ${codeOf(res) ?? ''}`
     }
+    // SPEC-L-3: the exact answer per route, not merely "< 500". A 400 is the body's Zod refusal
+    // (the MANAGER_PAYOUT-shaped body lacks the route's own fields): no service is reached.
+    expect(answers).toEqual({
+      '/api/finance/salary-month-backfill': '403 FORBIDDEN_INSUFFICIENT_ROLE',
+      '/api/finance/usdt-income': '400 ',
+      '/api/transactions/admin-income': '400 ',
+      '/api/transactions/admin-transfer': '403 FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN',
+      '/api/transactions/drop-income': '403 FORBIDDEN_INSUFFICIENT_ROLE',
+      '/api/transactions/expense': '400 ',
+      '/api/transactions/onchain-hash/release': '403 FORBIDDEN_INSUFFICIENT_ROLE',
+      '/api/transactions/salary': '400 ',
+      '/api/transactions/senior-income': '403 FORBIDDEN_INSUFFICIENT_ROLE',
+    })
     expect(await payouts()).toBe(before)
     // no row of any type booked by a MANAGER-sent body naming the type was a MANAGER_PAYOUT
     const types = await q<{ type: string }>(

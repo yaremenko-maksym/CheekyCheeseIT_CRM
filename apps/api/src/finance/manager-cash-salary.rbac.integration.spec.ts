@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
+  ABSENT_ID,
   bootManagerDenyApp,
   deniedReason,
   nsId,
@@ -246,6 +247,12 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       await expectPayRefused(app.manager, id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
     })
 
+    it('SR-M-2: a missing row is the same 403 as a foreign one', async () => {
+      const res = await pay(app.manager, ABSENT_ID)
+      expect(deniedReason(res)).toBeNull()
+      expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+    })
+
     it('AC 4: a legacy row of his junior (no snapshot) is refused by the service', async () => {
       const id = await seedPending(JUNIOR_MINE, LEGACY, null)
       await expectPayRefused(app.manager, id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
@@ -318,6 +325,42 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       // ADMIN unchanged: every live part of that person and month
       expect(await partsOf(app.admin, MONTH)).toEqual([mine, other].sort())
       expect(await partsOf(app.admin, LEGACY)).toContain(legacy)
+    })
+
+    it('item 1 (SR-M-4): a part on his archived project is absent for him, present for ADMIN', async () => {
+      const month = '2027-03'
+      const archived = await seedPending(JUNIOR_MINE, month, app.manager.id)
+      await q(`UPDATE transactions SET project_id = $1 WHERE id = $2`, [PROJECT_ARCHIVED, archived])
+      expect(await partsOf(app.manager, month)).toEqual([])
+      expect(await partsOf(app.admin, month)).toEqual([archived])
+    })
+  })
+
+  // D-PAYEE (owner, fix round 3): on a salary row he may pay, he sees who he pays; every other
+  // counterparty in his list stays masked.
+  describe('D-PAYEE: the receiver name in his list', () => {
+    it('shows the junior on his payable salary row and null on every other row', async () => {
+      const payable = await seedPending(JUNIOR_MINE, '2027-04', app.manager.id)
+      await q(`UPDATE transactions SET project_id = $1 WHERE id = $2`, [PROJECT_MINE, payable])
+      // His snapshot but no project: no live project to vouch for the payee, so it stays masked.
+      const noProject = await seedPending(JUNIOR_MINE, '2027-04', app.manager.id)
+
+      const res = await app.call(app.manager, 'GET', '/api/transactions')
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      const rows = res.body as {
+        id: string
+        type: string
+        projectId: string | null
+        receiverName: string | null
+      }[]
+      expect(rows.find((r) => r.id === payable)?.receiverName).toBe('PM7b junior')
+      expect(rows.find((r) => r.id === noProject)).toMatchObject({ receiverName: null })
+      // A name shows only on his salary rows of his live project (paid ones included: the owner's
+      // rule is the row's scope, not its status); every other row stays masked.
+      const named = rows.filter((r) => r.receiverName !== null)
+      expect(named.length).toBeGreaterThan(0)
+      expect(named.every((r) => r.type === 'SALARY' && r.projectId === PROJECT_MINE)).toBe(true)
+      expect(rows.filter((r) => r.projectId !== PROJECT_MINE).length).toBeGreaterThan(0)
     })
   })
 })

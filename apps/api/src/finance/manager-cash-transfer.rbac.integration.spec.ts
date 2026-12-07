@@ -2,7 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { BACKDATE_LIMIT_DAYS } from '@crm/shared'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
+  ABSENT_ID,
   bootManagerDenyApp,
+  deniedReason,
   nsId,
   type ManagerDenyApp,
   type Session,
@@ -147,6 +149,32 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER cash handover over HTTP', 
     expect(await managerTransfers()).toBe(n)
   })
 
+  it('SO-2: an unknown receiver is the same 403 as a non-ADMIN one', async () => {
+    const n = await managerTransfers()
+    const res = await transfer(app.manager, ABSENT_ID)
+    await expectHandoverRefused(res, 403, 'FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN')
+    expect(await managerTransfers()).toBe(n)
+  })
+
+  it('SPEC-M-2: a MANAGER booking the ADMIN -> MANAGER direction (an ADMIN sender, a MANAGER receiver) is a 403', async () => {
+    const booked = async () =>
+      Number(
+        (
+          await q<{ n: string }>(
+            `SELECT count(*) AS n FROM transactions WHERE type = 'ADMIN_TRANSFER' AND created_by = $1`,
+            [app.manager.id],
+          )
+        )[0]!.n,
+      )
+    const n = await booked()
+    for (const receiverId of [app.manager.id, app.otherManager.id]) {
+      const res = await transfer(app.manager, receiverId, { senderId: app.admin.id })
+      expect(deniedReason(res)).toBeNull()
+      expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_PARTY_NOT_SELF')
+    }
+    expect(await booked()).toBe(n)
+  })
+
   // SO-1: inside the backdate window but before the cutoff month, the handover is refused before
   // any insert. Runs only while 2026-11-30 is still inside the window; the unit spec pins the clock.
   it.skipIf(kyivDay(-BACKDATE_LIMIT_DAYS) > '2026-11-30')(
@@ -232,10 +260,11 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER cash handover over HTTP', 
       app.call(who, 'PATCH', `/api/transactions/${id}/receipt`, {
         receiptExternalUrl: `https://drive.google.com/file/pm7b-handover-swap-${n}`,
       })
+    // SO-2: another manager's swap is the scope 403, the same answer as for an unknown row.
     await expectHandoverRefused(
       await swap(app.otherManager, 1),
       403,
-      'FINANCE_RECEIPT_ATTACH_FORBIDDEN',
+      'FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
     )
     expect((await swap(app.manager, 2)).status).toBe(200)
     expect((await confirm(app.admin, id)).status).toBe(200)

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
+  ABSENT_ID,
   bootManagerDenyApp,
   deniedReason,
   nsId,
@@ -60,6 +61,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER payout confirmation over H
       [PROJECT_IDS],
     )
     await q(`DELETE FROM transactions WHERE project_id = ANY($1::uuid[])`, [PROJECT_IDS])
+    await q(`DELETE FROM payout_requests WHERE senior_id = $1`, [SENIOR_ID])
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECT_IDS])
     await q(`DELETE FROM users WHERE id = $1`, [SENIOR_ID])
   }
@@ -145,6 +147,41 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER payout confirmation over H
   it('SR-H-1: his own payout on an archived project is refused by the service', async () => {
     const id = await seedPayout(POST_CUTOFF, app.manager.id, ARCHIVED_PROJECT_ID)
     await expectRefused(id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+  })
+
+  it('SR-M-2: a missing payout is the same 403 as a foreign one', async () => {
+    const res = await confirm(app.manager, ABSENT_ID)
+    expect(deniedReason(res)).toBeNull()
+    expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+  })
+
+  it('SR-H-1: an archived project anywhere in his batch refuses it, not only the primary one', async () => {
+    /** A batch whose PAYOUT row carries his live project and one income on `incomeProject`. */
+    async function seedBatch(incomeProject: string) {
+      const requestId = randomUUID()
+      await q(
+        `INSERT INTO payout_requests (id, senior_id, income_amount, payable_amount, contract_address)
+         VALUES ($1, $2, 1000, 300, 'n/a')`,
+        [requestId, SENIOR_ID],
+      )
+      const id = await seedPayout(POST_CUTOFF, app.manager.id)
+      await q(
+        `INSERT INTO transactions (id, type, status, amount, currency, receiver_id, project_id, period_month,
+           tx_date, created_by, payout_request_id)
+         VALUES ($1, 'SENIOR_INCOME', 'PAID', 700, 'USD', $2, $3, $4, now(), $2, $5)`,
+        [randomUUID(), SENIOR_ID, incomeProject, POST_CUTOFF, requestId],
+      )
+      await q(`UPDATE transactions SET payout_request_id = $1 WHERE id = $2`, [requestId, id])
+      return id
+    }
+    await expectRefused(
+      await seedBatch(ARCHIVED_PROJECT_ID),
+      {},
+      'FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
+    )
+    // Control: the same batch with a live income project is confirmed, so the archive is the cause.
+    const live = await confirm(app.manager, await seedBatch(PROJECT_ID))
+    expect(live.status, JSON.stringify(live.body)).toBe(201)
   })
 
   it('AC 4: a legacy payout (no snapshot) is refused by the service', async () => {

@@ -1,8 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { requireCompiled } from '../test/__test-helpers__/compiled-api'
 import {
+  ABSENT_ID,
   bootManagerDenyApp,
   deniedReason,
   nsId,
@@ -33,6 +35,8 @@ const USDT_OTHER_MGR = nsId(NS, 0x24)
 const ADMIN_OWN = nsId(NS, 0x25)
 /** His own project, archived after he records income on it (item 3: attach-receipt scope). */
 const OWN_LATER_ARCHIVED = nsId(NS, 0x26)
+/** His own projects for the D-RECEIPT upload: one archived after the row, one kept live. */
+const UPLOAD_ARCHIVED = nsId(NS, 0x27)
 const PROJECTS = [
   OWN_MINE,
   OWN_OTHER_MGR,
@@ -41,6 +45,7 @@ const PROJECTS = [
   USDT_OTHER_MGR,
   ADMIN_OWN,
   OWN_LATER_ARCHIVED,
+  UPLOAD_ARCHIVED,
 ]
 const NOTE = 'pm7b-income'
 
@@ -78,6 +83,12 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       [PROJECTS],
     )
     await q(`DELETE FROM transactions WHERE id IN (${txs})`, [PROJECTS])
+    if (app) {
+      await q(
+        `DELETE FROM documents WHERE category = 'RECEIPT' AND uploaded_by = ANY($1::uuid[])`,
+        [[app.manager.id, app.admin.id]],
+      )
+    }
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
     await q(`DELETE FROM users WHERE id = $1`, [SENIOR_ID])
   }
@@ -98,6 +109,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       [USDT_OTHER_MGR, SENIOR_ID, app.otherManager.id, 'USDT'],
       [ADMIN_OWN, app.admin.id, null, 'FOP'],
       [OWN_LATER_ARCHIVED, app.manager.id, app.manager.id, 'FOP'],
+      [UPLOAD_ARCHIVED, app.manager.id, app.manager.id, 'FOP'],
     ] as const) {
       await q(
         `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id, payment_type)
@@ -293,6 +305,123 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       const again = await usdtIncome(app.manager, { idempotencyKey: mine.body.idempotencyKey })
       expect(again.res.status).toBe(201)
       expect((again.res.body as { id: string }).id).toBe((mine.res.body as { id: string }).id)
+    })
+  })
+
+  // SO-2 (fix round 3): a MANAGER hears one scope 403 for a project or row that does not exist,
+  // the same answer as for another manager's, so the answer never tells him whether an id exists.
+  describe('scope-first refusals (SO-2)', () => {
+    const OUT_OF_SCOPE = 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE'
+
+    it('createAdminIncome: an unknown project is the same 403 as a foreign one', async () => {
+      await expectRefused(adminIncome(app.manager, { projectId: ABSENT_ID }), OUT_OF_SCOPE)
+      await expectRefused(adminIncome(app.manager, { projectId: OWN_OTHER_MGR }), OUT_OF_SCOPE)
+    })
+
+    it('declareUsdtProjectIncome: a foreign non-USDT project is the scope 403, not a type mismatch', async () => {
+      await expectRefused(usdtIncome(app.manager, { projectId: OWN_OTHER_MGR }), OUT_OF_SCOPE)
+      await expectRefused(usdtIncome(app.manager, { projectId: ABSENT_ID }), OUT_OF_SCOPE)
+      // His own non-USDT project still answers the type mismatch: the scope check passed.
+      const own = await usdtIncome(app.manager, { projectId: OWN_MINE })
+      expect(own.res.status).toBe(400)
+      expect(codeOf(own.res)).toBe('FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH')
+    })
+
+    it('PATCH :id/receipt: an unknown row is the same 403 as a foreign one', async () => {
+      const foreign = await adminIncome(app.admin, { projectId: ADMIN_OWN })
+      expect(foreign.res.status, JSON.stringify(foreign.res.body)).toBe(201)
+      const foreignId = (foreign.res.body as { id: string }).id
+      for (const id of [ABSENT_ID, foreignId]) {
+        const res = await app.call(app.manager, 'PATCH', `/api/transactions/${id}/receipt`, {
+          receiptExternalUrl: 'https://example.com/pm7b-income-receipt-so2',
+        })
+        expect(deniedReason(res)).toBeNull()
+        expect(codeOf(res)).toBe(OUT_OF_SCOPE)
+      }
+    })
+  })
+
+  // D-RECEIPT (owner, fix round 3): a MANAGER uploads a RECEIPT file for a cash row he may attach
+  // to; the scope is the attach scope, checked before any storage write.
+  describe('RECEIPT upload (D-RECEIPT)', () => {
+    // A real 1x1 PNG: the upload sniffs the content, a fake file is refused before the scope matters.
+    const PNG = {
+      name: 'pm7b-receipt.png',
+      mimeType: 'image/png',
+      content: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    }
+    let s3Upload: ReturnType<typeof vi.fn>
+
+    beforeAll(() => {
+      const { S3Service } = requireCompiled<{
+        S3Service: abstract new (...a: never[]) => { upload: (...a: unknown[]) => Promise<void> }
+      }>('documents/s3.service')
+      s3Upload = vi.fn(async () => undefined)
+      vi.spyOn(app.get(S3Service), 'upload').mockImplementation(s3Upload)
+    })
+
+    const upload = (who: Session, transactionId?: string) =>
+      app.upload(
+        who,
+        '/api/documents',
+        {
+          category: 'RECEIPT',
+          ...(transactionId ? { transactionId } : {}),
+        },
+        PNG,
+      )
+
+    const ownIncome = async (projectId: string) => {
+      const { res } = await adminIncome(app.manager, { projectId })
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      return (res.body as { id: string }).id
+    }
+
+    async function expectNoStorage(res: { status: number; body: unknown }) {
+      expect(deniedReason(res)).toBeNull()
+      expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      expect(s3Upload).not.toHaveBeenCalled()
+    }
+
+    it('in scope: his own live row takes the file', async () => {
+      s3Upload.mockClear()
+      const res = await upload(app.manager, await ownIncome(OWN_MINE))
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect((res.body as { ownerId: string; category: string }).ownerId).toBe(app.manager.id)
+      expect(s3Upload).toHaveBeenCalled()
+    })
+
+    it('a foreign row, an unknown row and no row are refused before storage', async () => {
+      const foreign = await adminIncome(app.admin, { projectId: ADMIN_OWN })
+      expect(foreign.res.status).toBe(201)
+      for (const id of [(foreign.res.body as { id: string }).id, ABSENT_ID, undefined]) {
+        s3Upload.mockClear()
+        await expectNoStorage(await upload(app.manager, id))
+      }
+    })
+
+    it('a row of an archived project is refused before storage', async () => {
+      const id = await ownIncome(UPLOAD_ARCHIVED)
+      await q(`UPDATE projects SET archived_at = now() WHERE id = $1`, [UPLOAD_ARCHIVED])
+      s3Upload.mockClear()
+      await expectNoStorage(await upload(app.manager, id))
+    })
+
+    it('a row of a legacy month is refused before storage', async () => {
+      const id = await ownIncome(OWN_MINE)
+      await q(`UPDATE transactions SET period_month = '2026-11' WHERE id = $1`, [id])
+      s3Upload.mockClear()
+      await expectNoStorage(await upload(app.manager, id))
+    })
+
+    it('ADMIN unchanged: a RECEIPT with no row still uploads', async () => {
+      s3Upload.mockClear()
+      const res = await upload(app.admin)
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(s3Upload).toHaveBeenCalled()
     })
   })
 })
