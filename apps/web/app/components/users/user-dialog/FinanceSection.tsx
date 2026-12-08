@@ -8,6 +8,7 @@ import { ShareSlider } from '@/components/ui/share-slider'
 import { translateZodCode } from '@/lib/axios-utils'
 import { Field, Section } from '../section'
 import { NEW_SENIOR_SHARE_PERCENT } from './form-defaults'
+import { monthlySalaryError } from './validation'
 
 // TanStack Form render props require many generics — same suppression as
 // ContactsSection (the form instance is owned by UserDialog).
@@ -18,7 +19,10 @@ type AnyForm = ReactFormExtendedApi<any, any, any, any, any, any, any, any, any,
 interface FinanceSectionProps {
   form: Pick<AnyForm, 'Field' | 'Subscribe'>
   isCreate: boolean
-  editingUser: Pick<UserProfileDto, 'id' | 'pendingSeniorShare'> | null
+  editingUser:
+    | (Pick<UserProfileDto, 'id' | 'pendingSeniorShare'> &
+        Partial<Pick<UserProfileDto, 'role' | 'monthlySalary'>>)
+    | null
 }
 
 /**
@@ -29,9 +33,13 @@ interface FinanceSectionProps {
  */
 export function FinanceSection({ form, isCreate, editingUser }: FinanceSectionProps) {
   const { t } = useLingui()
+  // The stored row an edit starts from: a legacy JUNIOR / HR without a salary may resubmit as is.
+  const original = editingUser?.role
+    ? { role: editingUser.role, monthlySalary: editingUser.monthlySalary }
+    : undefined
   return (
-    <form.Subscribe selector={(s) => s.values.role}>
-      {(role) => (
+    <form.Subscribe selector={(s) => [s.values.role as string, s.submissionAttempts] as const}>
+      {([role, attempts]) => (
         <Section title={t`Фінанси`}>
           {role === 'SENIOR' ? (
             <form.Field
@@ -143,11 +151,17 @@ export function FinanceSection({ form, isCreate, editingUser }: FinanceSectionPr
               }}
             </form.Field>
           ) : (
-            <form.Field name="monthlySalary">
+            <form.Field
+              name="monthlySalary"
+              validators={{ onSubmit: ({ value }) => monthlySalaryError(role, value, original) }}
+            >
               {(field) => (
                 <form.Field name="salaryCurrency">
                   {(curField) => (
-                    <Field label={t`Місячна зарплата`}>
+                    <Field
+                      label={t`Місячна зарплата`}
+                      required={role === 'JUNIOR' || role === 'HR'}
+                    >
                       <AmountCurrencyInput
                         amount={String(field.state.value ?? '')}
                         currency={curField.state.value}
@@ -156,6 +170,13 @@ export function FinanceSection({ form, isCreate, editingUser }: FinanceSectionPr
                         label={t`Сума`}
                         currencyLabel={t`Валюта`}
                         placeholder="0"
+                        // Recomputed after the first submit, so the message follows every change.
+                        error={
+                          attempts > 0
+                            ? monthlySalaryError(role, field.state.value, original)
+                            : undefined
+                        }
+                        errorTestId="user-monthly-salary-error"
                       />
                     </Field>
                   )}

@@ -101,7 +101,6 @@ function salaryRulePredicate(set: Record<string, unknown>): SQL | undefined {
       ? and(eq(users.role, role), noSalary)
       : or(eq(users.role, role), gt(users.monthlySalary, '0'))
   }
-  if (!touchesSalary) return undefined
   return or(notInArray(users.role, [...SALARY_REQUIRED_ROLES] as User['role'][]), noSalary)
 }
 
@@ -115,8 +114,7 @@ export async function updateUserRow(
   if (changed.length > 0 && existing.archivedAt) {
     throw apiError(ARCHIVED_ENTITLEMENT_CODE, HttpStatus.BAD_REQUEST)
   }
-  // A snapshot without a role comes from a writer that touches neither role nor salary.
-  const salaryRule = existing.role !== undefined && ('role' in set || 'monthlySalary' in set)
+  const salaryRule = 'role' in set || 'monthlySalary' in set
   if (salaryRule) {
     const next = salaryOutcome(existing, set)
     if (isMonthlySalaryMissing(next.role, next.monthlySalary, salaryOutcome(existing, {})))
@@ -138,11 +136,10 @@ export async function updateUserRow(
   const predicates = [eq(users.id, id)]
   if (changed.length > 0) predicates.push(isNull(users.archivedAt))
   if (recheckSenior) predicates.push(eq(users.role, 'SENIOR'))
-  if (salaryPredicate) predicates.push(salaryPredicate)
   const rows = await db
     .update(users)
     .set(write)
-    .where(and(...predicates))
+    .where(and(...predicates, salaryPredicate))
     .returning()
 
   const updated = rows[0]

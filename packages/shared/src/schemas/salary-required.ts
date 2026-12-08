@@ -10,8 +10,7 @@ export const SALARY_REQUIRED_ROLES: ReadonlySet<string> = new Set(['JUNIOR', 'HR
 
 /** "Has a salary" = a finite amount above zero. Accepts a number or the numeric string Drizzle returns. */
 export function hasMonthlySalary(value: unknown): boolean {
-  if (value === null || value === undefined) return false
-  if (typeof value === 'string' && value.trim() === '') return false
+  // Number(null | undefined | '' | '  ') is 0 or NaN, never > 0.
   return Number(value) > 0
 }
 

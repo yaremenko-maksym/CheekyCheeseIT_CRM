@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import type { PaymentMethod, UserProfileDto } from '@crm/shared'
-import { seniorRolesSchema, updateProfileSchema } from '@crm/shared'
-import { translateZodMessage } from '@/lib/axios-utils'
+import { isMonthlySalaryMissing, seniorRolesSchema, updateProfileSchema } from '@crm/shared'
+import { translateZodCode, translateZodMessage } from '@/lib/axios-utils'
+import { parseStrictAmount } from '@/lib/utils'
 import type { Currency } from '@/components/ui/amount-currency-input'
 import { api } from '@/lib/axios'
 import type { Role } from '../constants'
@@ -24,6 +25,23 @@ export function seniorRolesError(
   return r.success
     ? undefined
     : r.error.issues.map((issue) => translateZodMessage(issue.message))[0]
+}
+
+/**
+ * Inline salary rule — the shared `isMonthlySalaryMissing`, so the form and the API refuse the same
+ * thing (`MONTHLY_SALARY_REQUIRED`): every JUNIOR / HR has a monthly salary above zero. `raw` is the
+ * form value as typed (any currency: only its sign matters). `original` is the stored user on edit:
+ * like the API, a legacy JUNIOR / HR saved without a salary can still save unrelated edits.
+ */
+export function monthlySalaryError(
+  role: string,
+  raw: unknown,
+  original?: { role: string; monthlySalary: unknown },
+): string | undefined {
+  const amount = raw === null || raw === undefined ? null : parseStrictAmount(String(raw))
+  return isMonthlySalaryMissing(role, amount, original)
+    ? translateZodCode('MONTHLY_SALARY_REQUIRED')
+    : undefined
 }
 
 export const telegramFieldSchema = updateProfileSchema.shape.telegram.unwrap().unwrap()

@@ -123,6 +123,7 @@ describe('updateUserRow — the salary rule is re-checked in the statement', () 
     expect(q.sql).toContain('"monthly_salary" > $')
     expect(q.sql).toContain(' or ')
     expect(q.params).toContain('JUNIOR')
+    expect(q.params).toContain('0')
   })
 
   it('a resubmit that keeps an HR without a salary requires the committed row to still be one', async () => {

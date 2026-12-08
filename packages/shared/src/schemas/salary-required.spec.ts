@@ -75,7 +75,7 @@ const ADMIN_CREATE_BASE = {
 function salaryIssues(result: { success: boolean; error?: { issues: unknown[] } }) {
   return (result.error?.issues ?? []).filter(
     (i) => (i as { message: string }).message === 'zod.MONTHLY_SALARY_REQUIRED',
-  ) as { path: unknown[] }[]
+  ) as { path: unknown[]; code: string }[]
 }
 
 describe('createUserSchema — monthly salary required for JUNIOR / HR', () => {
@@ -85,6 +85,7 @@ describe('createUserSchema — monthly salary required for JUNIOR / HR', () => {
     const issues = salaryIssues(r)
     expect(issues).toHaveLength(1)
     expect(issues[0]?.path).toEqual(['monthlySalary'])
+    expect(issues[0]?.code).toBe('custom')
   })
 
   it.each(['JUNIOR', 'HR'] as const)('refuses %s with a zero salary', (role) => {

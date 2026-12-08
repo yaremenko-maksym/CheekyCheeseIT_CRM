@@ -9,6 +9,7 @@ import {
   defaultPaymentMethod,
   fetchUsersForDialog,
   ibanPattern,
+  monthlySalaryError,
   phoneFieldSchema,
   rnokppPattern,
   seniorRolesError,
@@ -131,5 +132,39 @@ describe('seniorRolesError (shared SENIOR role floor, SENIOR_MIN_ROLES)', () => 
     expect(seniorRolesError('SENIOR', [], { role: 'JUNIOR', technicalRoles: [] })).toBe(
       MIN_ROLES_UK,
     )
+  })
+})
+
+describe('monthlySalaryError (every JUNIOR / HR has a monthly salary, MONTHLY_SALARY_REQUIRED)', () => {
+  const REQUIRED_UK = 'Для джуніора та HR вкажіть місячну зарплату більше нуля'
+
+  it.each(['JUNIOR', 'HR'])('flags a new %s with an empty, zero or non-numeric salary', (role) => {
+    for (const raw of ['', '0', '0.00', '   ', 'abc', null, undefined]) {
+      expect(monthlySalaryError(role, raw)).toBe(REQUIRED_UK)
+    }
+  })
+
+  it('passes a new JUNIOR / HR with a salary above zero, and any other role without one', () => {
+    expect(monthlySalaryError('JUNIOR', '0.01')).toBeUndefined()
+    expect(monthlySalaryError('HR', '1500')).toBeUndefined()
+    for (const role of ['SENIOR', 'ACCOUNTANT', 'MANAGER', 'DROP', 'ADMIN']) {
+      expect(monthlySalaryError(role, '')).toBeUndefined()
+    }
+  })
+
+  it('on edit: a promotion to JUNIOR / HR and a cleared salary are flagged', () => {
+    expect(monthlySalaryError('HR', '', { role: 'SENIOR', monthlySalary: '900.00' })).toBe(
+      REQUIRED_UK,
+    )
+    expect(monthlySalaryError('JUNIOR', '', { role: 'JUNIOR', monthlySalary: '900.00' })).toBe(
+      REQUIRED_UK,
+    )
+  })
+
+  it('on edit: a legacy JUNIOR / HR saved without a salary may still save unrelated edits', () => {
+    expect(
+      monthlySalaryError('JUNIOR', '', { role: 'JUNIOR', monthlySalary: null }),
+    ).toBeUndefined()
+    expect(monthlySalaryError('HR', '0', { role: 'HR', monthlySalary: '0.00' })).toBeUndefined()
   })
 })

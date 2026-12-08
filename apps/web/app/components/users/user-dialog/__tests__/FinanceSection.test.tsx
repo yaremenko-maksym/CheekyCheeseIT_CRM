@@ -45,6 +45,8 @@ vi.mock('@/components/ui/amount-currency-input', () => ({
     placeholder: string
     onAmountChange: (v: string) => void
     onCurrencyChange: (v: string) => void
+    error?: string
+    errorTestId?: string
   }) => (
     <div data-testid="amount-currency">
       <span data-testid="amount-label">{props.label}</span>
@@ -54,12 +56,14 @@ vi.mock('@/components/ui/amount-currency-input', () => ({
       <span data-testid="currency-value">{props.currency}</span>
       <button data-testid="set-amount" onClick={() => props.onAmountChange('1234')} />
       <button data-testid="set-currency" onClick={() => props.onCurrencyChange('EUR')} />
+      {props.error && <p data-testid={props.errorTestId}>{props.error}</p>}
     </div>
   ),
 }))
 
 type Pending = NonNullable<UserProfileDto['pendingSeniorShare']>
-type EditingUser = Pick<UserProfileDto, 'id' | 'pendingSeniorShare'>
+type EditingUser = Pick<UserProfileDto, 'id' | 'pendingSeniorShare'> &
+  Partial<Pick<UserProfileDto, 'role' | 'monthlySalary'>>
 
 interface Defaults {
   role?: string
@@ -73,10 +77,12 @@ function Harness({
   defaults = {},
   isCreate = false,
   editingUser = null,
+  onSubmit,
 }: {
   defaults?: Defaults
   isCreate?: boolean
   editingUser?: EditingUser | null
+  onSubmit?: () => void
 }) {
   const form = useForm({
     defaultValues: {
@@ -87,6 +93,7 @@ function Harness({
       salaryCurrency: 'USD',
       ...defaults,
     },
+    onSubmit: () => onSubmit?.(),
   })
   return (
     <>
@@ -98,6 +105,7 @@ function Harness({
         onClick={() => form.setFieldValue('seniorSharePercent', 0)}
       />
       <button data-testid="drop-out" onClick={() => form.setFieldValue('dropSharePercent', 101)} />
+      <button data-testid="submit" onClick={() => void form.handleSubmit()} />
       <form.Subscribe selector={(s) => s.values}>
         {(v) => <output data-testid="values">{JSON.stringify(v)}</output>}
       </form.Subscribe>
@@ -324,6 +332,78 @@ describe('FinanceSection — salary (every other role)', () => {
     fireEvent.click(screen.getByTestId('set-currency'))
     expect(values().monthlySalary).toBe('1234')
     expect(values().salaryCurrency).toBe('EUR')
+  })
+})
+
+// Owner decision: every JUNIOR / HR has a monthly salary (shared `isMonthlySalaryMissing`).
+describe('FinanceSection — salary required for JUNIOR / HR', () => {
+  const REQUIRED_UK = 'Для джуніора та HR вкажіть місячну зарплату більше нуля'
+  const salaryLabel = () => screen.getByText('Місячна зарплата')
+
+  it.each(['JUNIOR', 'HR'])(
+    '%s: the salary is marked required and an empty one is refused on submit',
+    async (role) => {
+      render(<Harness isCreate defaults={{ role }} />)
+      expect(salaryLabel()).toHaveTextContent('Місячна зарплата*')
+      expect(screen.queryByText(REQUIRED_UK)).not.toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('submit'))
+      expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(REQUIRED_UK)
+      // the message follows the value once shown
+      fireEvent.click(screen.getByTestId('set-amount'))
+      await waitFor(() => expect(screen.queryByText(REQUIRED_UK)).not.toBeInTheDocument())
+    },
+  )
+
+  it('a refused JUNIOR submits once a salary is entered, or once the role leaves the rule', async () => {
+    const paid = vi.fn()
+    const { unmount } = render(<Harness isCreate defaults={{ role: 'JUNIOR' }} onSubmit={paid} />)
+    fireEvent.click(screen.getByTestId('submit'))
+    await screen.findByTestId('user-monthly-salary-error')
+    fireEvent.click(screen.getByTestId('set-amount'))
+    fireEvent.click(screen.getByTestId('submit'))
+    await waitFor(() => expect(paid).toHaveBeenCalledTimes(1))
+    unmount()
+
+    const switched = vi.fn()
+    render(<Harness isCreate defaults={{ role: 'JUNIOR' }} onSubmit={switched} />)
+    fireEvent.click(screen.getByTestId('submit'))
+    await screen.findByTestId('user-monthly-salary-error')
+    fireEvent.click(screen.getByTestId('to-drop'))
+    fireEvent.click(screen.getByTestId('submit'))
+    await waitFor(() => expect(switched).toHaveBeenCalledTimes(1))
+  })
+
+  it.each(['ACCOUNTANT', 'MANAGER'])('%s: the salary stays optional', async (role) => {
+    render(<Harness isCreate defaults={{ role }} />)
+    expect(salaryLabel()).toHaveTextContent(/^Місячна зарплата$/)
+    fireEvent.click(screen.getByTestId('submit'))
+    await waitFor(() => expect(values().role).toBe(role))
+    expect(screen.queryByText(REQUIRED_UK)).not.toBeInTheDocument()
+  })
+
+  it('edit: a legacy JUNIOR saved without a salary is not refused', async () => {
+    const editingUser = {
+      id: 'u1',
+      pendingSeniorShare: null,
+      role: 'JUNIOR',
+      monthlySalary: null,
+    } as const
+    render(<Harness defaults={{ role: 'JUNIOR' }} editingUser={editingUser} />)
+    fireEvent.click(screen.getByTestId('submit'))
+    await waitFor(() => expect(values().role).toBe('JUNIOR'))
+    expect(screen.queryByText(REQUIRED_UK)).not.toBeInTheDocument()
+  })
+
+  it('edit: clearing the salary of a paid HR is refused', async () => {
+    const editingUser = {
+      id: 'u1',
+      pendingSeniorShare: null,
+      role: 'HR',
+      monthlySalary: '900.00',
+    } as const
+    render(<Harness defaults={{ role: 'HR', monthlySalary: '' }} editingUser={editingUser} />)
+    fireEvent.click(screen.getByTestId('submit'))
+    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(REQUIRED_UK)
   })
 })
 
