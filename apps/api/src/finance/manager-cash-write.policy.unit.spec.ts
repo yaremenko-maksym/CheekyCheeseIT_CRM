@@ -19,6 +19,7 @@ import {
   assertManagerRowReadable,
   assertManagerSettleRequest,
   managerClaimPredicates,
+  managerReceiptWriteGuard,
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
 
@@ -442,14 +443,56 @@ describe('managerClaimPredicates (CR-H-2)', () => {
     expect(managerClaimPredicates(undefined)).toEqual([])
   })
 
-  it('matches his snapshot and a post-cutoff period', () => {
+  it('matches his snapshot, a post-cutoff period and a live project (fix round 5, SO-4)', () => {
     const preds = managerClaimPredicates(MANAGER.id)
-    expect(preds).toHaveLength(2)
-    const [who, when] = preds.map((p) => new PgDialect().sqlToQuery(p))
+    expect(preds).toHaveLength(3)
+    const [who, when, live] = preds.map((p) => new PgDialect().sqlToQuery(p))
     expect(who!.sql).toBe(`"transactions"."${transactions.managerId.name}" = $1`)
     expect(who!.params).toEqual([MANAGER.id])
     expect(when!.sql).toBe(`"transactions"."${transactions.periodMonth.name}" > $1`)
     expect(when!.params).toEqual(['2026-11'])
+    expect(live!.sql).toBe(
+      'not exists (select 1 from "projects" ap where ap.id = "transactions"."project_id" and ap.archived_at is not null)',
+    )
+    expect(live!.params).toEqual([])
+  })
+})
+
+describe('managerReceiptWriteGuard (fix round 5, SO-4)', () => {
+  const none = { receiptDocumentId: null, receiptExternalUrl: null }
+
+  it('adds nothing for ADMIN', () => {
+    expect(managerReceiptWriteGuard(ADMIN, { ...none, receiptDocumentId: 'd-1' })).toBeUndefined()
+  })
+
+  it('re-asserts his scope and that the row still has no receipt (a first attach)', () => {
+    const q = new PgDialect().sqlToQuery(managerReceiptWriteGuard(MANAGER, none)!)
+    expect(q.sql).toContain('"transactions"."manager_id" = $')
+    expect(q.sql).toContain('"transactions"."receipt_document_id" is null')
+    expect(q.sql).toContain('"transactions"."receipt_external_url" is null')
+    expect(q.sql).not.toContain('"transactions"."status" <>')
+  })
+
+  it('compares-and-sets the receipt he read and refuses a row turned PAID (a replace)', () => {
+    const q = new PgDialect().sqlToQuery(
+      managerReceiptWriteGuard(MANAGER, { receiptDocumentId: 'd-1', receiptExternalUrl: null })!,
+    )
+    expect(q.sql).toContain('"transactions"."receipt_document_id" = $')
+    expect(q.sql).toContain('"transactions"."receipt_external_url" is null')
+    expect(q.sql).toContain('"transactions"."status" <> $')
+    expect(q.params).toEqual(expect.arrayContaining([MANAGER.id, 'd-1', 'PAID']))
+  })
+
+  it('compares-and-sets a link he read', () => {
+    const q = new PgDialect().sqlToQuery(
+      managerReceiptWriteGuard(MANAGER, {
+        receiptDocumentId: null,
+        receiptExternalUrl: 'https://r',
+      })!,
+    )
+    expect(q.sql).toContain('"transactions"."receipt_document_id" is null')
+    expect(q.sql).toContain('"transactions"."receipt_external_url" = $')
+    expect(q.params).toEqual(expect.arrayContaining(['https://r', 'PAID']))
   })
 })
 

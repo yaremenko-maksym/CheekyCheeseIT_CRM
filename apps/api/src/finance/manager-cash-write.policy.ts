@@ -325,8 +325,8 @@ export function isManagerSalaryPayable(row: ManagerRowFacts, managerId: string):
 /**
  * The receipt on this row is one he bound himself (fix round 5, SO-1, Master A1): a file he
  * uploaded, or a link his own write set. A link's writer is read off the row: the payer of a paid
- * SALARY (the pay overwrites the receipt), otherwise its author, or its payer once PAID; and no
- * later ATTACH / REPLACE by anyone else. A receipt an ADMIN or the company account put there is
+ * SALARY (the pay overwrites the receipt), otherwise its author, or its payer once PAID; and the
+ * latest journaled receipt write (ATTACH / REPLACE / PAY), if any, is his. A receipt an ADMIN or the company account put there is
  * never his. A row with no receipt has none.
  */
 export function isManagerOwnReceipt(row: ManagerRowFacts, managerId: string): boolean {
@@ -387,10 +387,15 @@ export async function assertManagerSalaryPayable(
   }
 }
 
-/** The latest ATTACH / REPLACE actor of a row (`receiptAttachActorId`); raw aliases, see below. */
+/**
+ * The actor of a row's latest receipt write (`receiptAttachActorId`; fix round 5, SO-1): an
+ * ATTACH / REPLACE (the attach path and an ADMIN edit) or a PAY (a pay or settle). `null` when the
+ * row has none; `''` when its actor was removed (`ON DELETE SET NULL`), never his. Raw aliases: in a
+ * relational `findMany` a column object renders with the root alias.
+ */
 export const receiptAttachActorSql = sql<
   string | null
->`(select tal.actor_id from ${transactionAuditLog} tal where tal.target_id = ${transactions.id} and tal.action in ('ATTACH', 'REPLACE') order by tal.created_at desc limit 1)`
+>`(select coalesce(tal.actor_id::text, '') from ${transactionAuditLog} tal where tal.target_id = ${transactions.id} and tal.action in ('ATTACH', 'REPLACE', 'PAY') order by tal.created_at desc limit 1)`
 
 /**
  * The `ManagerRowFacts` of one row inside his read scope (`managerMoneyScope`), or `undefined`.

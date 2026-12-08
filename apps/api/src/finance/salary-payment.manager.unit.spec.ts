@@ -25,7 +25,6 @@ function make(
   over: Record<string, unknown> | null,
   payer: Record<string, unknown>,
   project: { archivedAt: Date | null } | undefined = undefined,
-  receiver: { role: string } | null = { role: 'JUNIOR' },
 ) {
   const updateWheres: unknown[] = []
   const tx = {
@@ -50,12 +49,8 @@ function make(
     db: {
       query: {
         transactions: { findFirst: vi.fn(async () => (over === null ? undefined : tx)) },
-        // The receiver read names its columns (`assertManagerSalaryPayable`); the payer read none.
-        users: {
-          findFirst: vi.fn(async (q?: { columns?: unknown }) =>
-            q?.columns ? (receiver ?? undefined) : payer,
-          ),
-        },
+        // D-PAY-SCOPE: the MANAGER gate reads no receiver; the one users read is the payer.
+        users: { findFirst: vi.fn(async () => payer) },
         projects: { findFirst: vi.fn(async () => project) },
       },
       update: () => ({
@@ -143,14 +138,32 @@ describe('paySalary — MANAGER (PR 7b)', () => {
     expect(h.updateWheres).toHaveLength(0)
   })
 
-  // QA-MED-2: the pay path and his DTO's payee name share `isManagerSalaryRow`.
+  // Owner D-PAY-SCOPE (2026-12-08): any receiver in his scope but himself; the pay path and his
+  // DTO's payee name share `isManagerSalaryRow`.
   it.each([
-    ['a SENIOR receiver', { role: 'SENIOR' }],
-    ['a receiver that is gone', null],
-  ])('refuses a salary of %s and writes nothing', async (_label, receiver) => {
-    const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' }, undefined, receiver)
+    ['an HR receiver', 'hr-1'],
+    ['an ACCOUNTANT receiver', 'acc-1'],
+    ['a SENIOR receiver', 'sr-1'],
+  ])('pays a salary of %s', async (_label, receiverId) => {
+    const h = make({ receiverId }, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).resolves.toEqual({
+      id: 'salary-1',
+    })
+  })
+
+  it.each([
+    ['his own salary', MANAGER.id],
+    ['no receiver', null],
+  ])('refuses %s with the scope 403 and writes nothing', async (_label, receiverId) => {
+    const h = make({ receiverId }, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
     await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
     expect(h.updateWheres).toHaveLength(0)
+  })
+
+  it('claims only a row whose project is still live (fix round 5, SO-4)', async () => {
+    const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    expect(claimParams(h.updateWheres[0]).sql).toContain('ap.archived_at is not null')
   })
 
   it('keeps the 400 for his own row that is not a salary', async () => {
@@ -178,7 +191,6 @@ describe('paySalary — ADMIN keeps his rules (PR 7b)', () => {
       { projectId: 'project-1' },
       { id: ADMIN.id, role: 'ADMIN', displayName: 'A' },
       { archivedAt: new Date('2026-12-05T00:00:00.000Z') },
-      { role: 'SENIOR' },
     )
     await expect(h.svc.paySalary('salary-1', personal, ADMIN)).resolves.toEqual({
       id: 'salary-1',

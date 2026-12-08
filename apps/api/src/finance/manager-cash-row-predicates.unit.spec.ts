@@ -174,6 +174,14 @@ describe('isManagerOwnReceipt (SO-1)', () => {
       { ...authored, receiptExternalUrl: link, receiptAttachActorId: 'admin-1' },
     ],
     [
+      'a link on his row an ADMIN settled (PAY)',
+      { ...authored, status: 'PAID', receiptExternalUrl: link, receiptAttachActorId: 'admin-1' },
+    ],
+    [
+      'a link on his row whose last writer was removed',
+      { ...authored, receiptExternalUrl: link, receiptAttachActorId: '' },
+    ],
+    [
       'a link on his row whose attach actor was not read',
       { ...authored, receiptExternalUrl: link, receiptAttachActorId: undefined },
     ],
@@ -227,10 +235,10 @@ describe('isManagerReceiptBindable (SO-2, SO-5: one predicate for upload and att
 })
 
 describe('receiptAttachActorSql', () => {
-  it('reads the latest ATTACH / REPLACE actor of the row', () => {
+  it('reads the latest receipt-write actor of the row (a removed actor is never his)', () => {
     const q = new PgDialect().sqlToQuery(receiptAttachActorSql)
     expect(q.sql).toBe(
-      `(select tal.actor_id from "transaction_audit_log" tal where tal.target_id = "transactions"."id" and tal.action in ('ATTACH', 'REPLACE') order by tal.created_at desc limit 1)`,
+      `(select coalesce(tal.actor_id::text, '') from "transaction_audit_log" tal where tal.target_id = "transactions"."id" and tal.action in ('ATTACH', 'REPLACE', 'PAY') order by tal.created_at desc limit 1)`,
     )
   })
 })

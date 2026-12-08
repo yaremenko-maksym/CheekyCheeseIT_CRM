@@ -297,10 +297,10 @@ describe('mapTx — PR 5c expense category/scope and salary override flag: ADMIN
   })
 })
 
-// Owner D-PAYEE (PR 7b; fix round 4 SO-4 + QA-MED-2): on his salary row — his snapshot, after the
-// cutoff, a JUNIOR receiver, no project or a live one, any status (`isManagerSalaryRow`, the pay
-// path's own gate) — he sees the receiver's display name. Every other counterparty stays masked.
-describe('mapTxForManager — the payee of his own payable salary row (D-PAYEE)', () => {
+// Owner D-PAYEE / D-PAY-SCOPE (PR 7b; fix round 5): on his salary row — his snapshot, after the
+// cutoff, any receiver but himself, no project or a live one, any status (`isManagerSalaryRow`, the
+// pay path's own gate) — he sees the receiver's display name. Every other counterparty stays masked.
+describe('mapTxForManager — the payee of his own payable salary row (D-PAY-SCOPE)', () => {
   const MANAGER = viewer('MANAGER', 'manager-1')
   const payable = {
     type: 'SALARY',
@@ -319,12 +319,20 @@ describe('mapTxForManager — the payee of his own payable salary row (D-PAYEE)'
     expect(dto.senderId).toBeNull()
   })
 
+  it.each(['HR', 'ACCOUNTANT', 'SENIOR'])('shows the name of a %s receiver', (role) => {
+    const row = { ...payable, receiver: { displayName: 'Staff Name', role } }
+    expect(mapTxForManager(makeTx(row as never), MANAGER).receiverName).toBe('Staff Name')
+  })
+
   it.each([
     ['another manager’s snapshot', { managerId: 'manager-2' }],
     ['no snapshot', { managerId: null }],
     ['a legacy month', { periodMonth: '2026-11' }],
-    ['a SENIOR receiver', { receiver: { displayName: 'Senior Name', role: 'SENIOR' } }],
-    ['no receiver', { receiver: null }],
+    [
+      'his own salary',
+      { receiverId: 'manager-1', receiver: { displayName: 'Me', role: 'MANAGER' } },
+    ],
+    ['no receiver', { receiverId: null, receiver: null }],
     ['an archived project', { project: { name: 'Proj', archivedAt: new Date() } }],
     ['a project read without its archive flag', { project: { name: 'Proj' } }],
     ['no project', { project: null }],
@@ -352,9 +360,9 @@ describe('mapTxForManager — the payee of his own payable salary row (D-PAYEE)'
   })
 })
 
-// Fix round 4 (SO-1, QA-MED-3/4): on his receipt rows (`isManagerReceiptRow`) a MANAGER gets the
-// receipt pair, and `createdBy` only where it is his own id, so the web attach gate opens there.
-describe('mapTxForManager — receipt fields and author (fix round 4)', () => {
+// Fix round 5 (SO-1, Master A1): a MANAGER gets the receipt pair only where he bound the receipt
+// himself (`isManagerOwnReceipt`), and `createdBy` only where it is his own id.
+describe('mapTxForManager — receipt fields and author (fix round 5)', () => {
   const ME = 'manager-1'
   const MANAGER = viewer('MANAGER', ME)
   const live = { deletedAt: null, project: { name: 'Proj', archivedAt: null } }
@@ -367,14 +375,53 @@ describe('mapTxForManager — receipt fields and author (fix round 4)', () => {
     createdBy: 'admin-1',
     receiver: { displayName: 'Junior Name', role: 'JUNIOR' },
   }
+  const myFile = { receiptDocument: { uploadedBy: ME }, receiptAttachActorId: ME }
+  const linkOnly = { receiptDocumentId: null, receiptDocument: null }
 
   it.each([
-    ['a row he authored', authored],
-    ['his salary row he paid', { ...salary, status: 'PAID', senderId: ME }],
+    ['a row he authored, his file', { ...authored, ...myFile }],
+    ['his salary row he paid, his file', { ...salary, status: 'PAID', senderId: ME, ...myFile }],
   ])('carries the receipt on %s', (_label, row) => {
     const dto = mapTxForManager(makeTx(row as never), MANAGER)
     expect(dto.receiptDocumentId).toBe('doc-1')
     expect(dto.receiptExternalUrl).toBe('https://x.test/r')
+  })
+
+  it.each([
+    [
+      'a row he authored, no journaled writer',
+      { ...authored, ...linkOnly, receiptAttachActorId: null },
+    ],
+    ['a row he authored, his own attach', { ...authored, ...linkOnly, receiptAttachActorId: ME }],
+    [
+      'his salary he paid',
+      { ...salary, status: 'PAID', senderId: ME, ...linkOnly, receiptAttachActorId: ME },
+    ],
+  ])('carries the link on %s', (_label, row) => {
+    const dto = mapTxForManager(makeTx(row as never), MANAGER)
+    expect(dto.receiptExternalUrl).toBe('https://x.test/r')
+  })
+
+  it.each([
+    [
+      'an ADMIN’s file on a row he authored',
+      { ...authored, receiptDocument: { uploadedBy: 'admin-1' } },
+    ],
+    ['a file whose uploader was not loaded', { ...authored, receiptDocument: undefined }],
+    [
+      'a link an ADMIN replaced on his row',
+      { ...authored, ...linkOnly, receiptAttachActorId: 'admin-1' },
+    ],
+    ['a link whose writer was removed', { ...authored, ...linkOnly, receiptAttachActorId: '' }],
+    ['a company link on his salary', { ...salary, status: 'PAID', senderId: null, ...linkOnly }],
+    [
+      'an ADMIN-paid link on his salary',
+      { ...salary, status: 'PAID', senderId: 'admin-1', ...linkOnly },
+    ],
+  ])('blanks the receipt on %s', (_label, row) => {
+    const dto = mapTxForManager(makeTx(row as never), MANAGER)
+    expect(dto.receiptDocumentId).toBeNull()
+    expect(dto.receiptExternalUrl).toBeNull()
   })
 
   it('carries his own id as the author only where he is the author', () => {
@@ -400,8 +447,45 @@ describe('mapTxForManager — receipt fields and author (fix round 4)', () => {
   })
 
   it('gives a non-MANAGER viewer neither, even on a row he authored', () => {
-    const dto = mapTxForManager(makeTx(authored as never), viewer('SENIOR', ME))
+    const dto = mapTxForManager(makeTx({ ...authored, ...myFile } as never), viewer('SENIOR', ME))
     expect(dto.receiptDocumentId).toBeNull()
     expect(dto.createdBy).toBeNull()
+  })
+})
+
+// Fix round 5 (QA-LOW-5, Master A1): his own handover names himself and the ADMIN he picked.
+describe('mapTxForManager — his own handover (QA-LOW-5)', () => {
+  const ME = 'manager-1'
+  const handover = {
+    type: 'ADMIN_TRANSFER',
+    createdBy: ME,
+    senderId: ME,
+    sender: { displayName: 'Me Manager', role: 'MANAGER' },
+    ...adminReceiver,
+  }
+
+  it('shows the sender and the ADMIN receiver names, ids and labels masked', () => {
+    const dto = mapTxForManager(makeTx(handover as never), viewer('MANAGER', ME))
+    expect(dto.senderName).toBe('Me Manager')
+    expect(dto.receiverName).toBe('Max Admin')
+    expect(dto.senderId).toBeNull()
+    expect(dto.receiverId).toBeNull()
+    expect(dto.senderLabel).toBeNull()
+    expect(dto.receiverLabel).toBeNull()
+  })
+
+  it.each([
+    ['a handover another user sent', { senderId: 'manager-2' }],
+    ['a non-transfer row he sent', { type: 'PAYOUT' }],
+  ])('keeps both names masked on %s', (_label, over) => {
+    const dto = mapTxForManager(makeTx({ ...handover, ...over } as never), viewer('MANAGER', ME))
+    expect(dto.senderName).toBeNull()
+    expect(dto.receiverName).toBeNull()
+  })
+
+  it('shows nothing to a non-MANAGER viewer through this projection', () => {
+    const dto = mapTxForManager(makeTx(handover as never), viewer('SENIOR', ME))
+    expect(dto.senderName).toBeNull()
+    expect(dto.receiverName).toBeNull()
   })
 })

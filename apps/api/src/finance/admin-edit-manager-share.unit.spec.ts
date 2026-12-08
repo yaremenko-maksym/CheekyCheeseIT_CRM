@@ -185,7 +185,7 @@ function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>)
     inserts
       .filter((v) => v.action === 'AMOUNT_OR_RECEIVER_CHANGE')
       .map((v) => v.metadata as Record<string, unknown>)
-  return { svc, updates, journal, projectsFindFirst, ops, lockModes, selected }
+  return { svc, updates, journal, projectsFindFirst, ops, lockModes, selected, inserts }
 }
 
 describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR 5a)', () => {
@@ -372,5 +372,57 @@ describe('AdminEditService.adminUpdateTransaction — income IOU re-snapshot cas
     ).rejects.toThrow('FINANCE_EDIT_INCOME_CASH_SETTLED')
     expect(ctx.updates).toEqual([])
     expect(cashWriteMock).not.toHaveBeenCalled()
+  })
+})
+
+// PR 7b fix round 5 (SO-1): a receipt an ADMIN edit swaps is journaled like an attach, in the edit's
+// own transaction, so a MANAGER's DTO never reads that receipt as his own.
+describe('AdminEditService.adminUpdateTransaction — receipt journal (PR 7b fix round 5)', () => {
+  const receiptJournal = (inserts: Record<string, unknown>[]) =>
+    inserts.filter((v) => v.action === 'ATTACH' || v.action === 'REPLACE')
+
+  it('journals a first receipt as an ATTACH by the editing ADMIN', async () => {
+    const ctx = makeCtx({ currency: 'UAH' })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { receiptExternalUrl: 'https://r/new' }, ADMIN)
+    expect(receiptJournal(ctx.inserts)).toEqual([
+      {
+        actorId: ADMIN.id,
+        targetId: TX_ID,
+        action: 'ATTACH',
+        metadata: {
+          path: 'adminUpdateTransaction',
+          oldDocId: null,
+          oldExtUrl: null,
+          newDocId: null,
+          newExtUrl: 'https://r/new',
+        },
+      },
+    ])
+  })
+
+  it.each([
+    ['a link', { receiptExternalUrl: 'https://r/old' }],
+    ['a file', { receiptDocumentId: 'doc-old' }],
+  ])('journals a swap of %s as a REPLACE', async (_label, stored) => {
+    const ctx = makeCtx({ currency: 'UAH', ...stored })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { receiptExternalUrl: 'https://r/new' }, ADMIN)
+    const [entry] = receiptJournal(ctx.inserts)
+    expect(entry).toMatchObject({ action: 'REPLACE', actorId: ADMIN.id })
+  })
+
+  it('journals the impersonating ADMIN as the actor', async () => {
+    const ctx = makeCtx({ currency: 'UAH' })
+    const acting = { ...ADMIN, id: 'acted-as', impersonatorId: 'admin-real' }
+    await ctx.svc.adminUpdateTransaction(TX_ID, { receiptExternalUrl: 'https://r/new' }, acting)
+    expect(receiptJournal(ctx.inserts)[0]).toMatchObject({ actorId: 'admin-real' })
+  })
+
+  it.each([
+    ['the same link sent again', { receiptExternalUrl: 'https://r/old' }],
+    ['an edit that names no receipt', { notes: 'n' }],
+  ])('journals nothing for %s', async (_label, data) => {
+    const ctx = makeCtx({ currency: 'UAH', receiptExternalUrl: 'https://r/old' })
+    await ctx.svc.adminUpdateTransaction(TX_ID, data, ADMIN)
+    expect(receiptJournal(ctx.inserts)).toEqual([])
   })
 })
