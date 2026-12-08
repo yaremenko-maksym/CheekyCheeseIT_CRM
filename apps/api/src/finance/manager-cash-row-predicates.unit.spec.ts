@@ -29,6 +29,9 @@ import {
 const ME = 'manager-1'
 const MANAGER = { id: ME, role: 'MANAGER' } as const
 const OUT_OF_SCOPE = { status: 403, code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }
+// A fixed deleted / archived stamp: `it.each` prints it into the test name, and the mutation gate
+// matches tests by name, so a `new Date()` here makes the killing test unreachable to it.
+const GONE = new Date('2026-12-01T00:00:00.000Z')
 
 const salary: ManagerRowFacts = {
   type: 'SALARY',
@@ -83,7 +86,7 @@ describe('isManagerSalaryRow (D-PAY-SCOPE)', () => {
     ['a SENIOR receiver', { receiverId: 'sr-1' }],
     ['his manual salary with no project', { projectId: null, projectArchivedAt: undefined }],
     ['his PAID salary', { status: 'PAID' }],
-    ['his deleted salary (the pay path refuses it by its own check)', { deletedAt: new Date() }],
+    ['his deleted salary (the pay path refuses it by its own check)', { deletedAt: GONE }],
   ])('is true for %s', (_label, over) => {
     expect(isManagerSalaryRow({ ...salary, ...over }, ME)).toBe(true)
   })
@@ -95,10 +98,10 @@ describe('isManagerSalaryRow (D-PAY-SCOPE)', () => {
     ['the last legacy month', { periodMonth: '2026-11' }],
     ['his own salary', { receiverId: ME }],
     ['no receiver', { receiverId: null }],
-    ['an archived project', { projectArchivedAt: new Date() }],
+    ['an archived project', { projectArchivedAt: GONE }],
     ['a project read without its archive flag', { projectArchivedAt: undefined }],
     // Fix round 6 (SO-3): no Pay button, no name, no upload on an archived receiver.
-    ['an archived receiver', { receiverArchivedAt: new Date() }],
+    ['an archived receiver', { receiverArchivedAt: GONE }],
     ['a receiver read without its archive flag', { receiverArchivedAt: undefined }],
   ])('is false for %s', (_label, over) => {
     expect(isManagerSalaryRow({ ...salary, ...over }, ME)).toBe(false)
@@ -112,11 +115,11 @@ describe('isManagerSalaryPayable (SO-3)', () => {
 
   it.each([
     ['a PAID salary', { status: 'PAID' }],
-    ['a deleted salary', { deletedAt: new Date() }],
-    ['an archived receiver', { receiverArchivedAt: new Date() }],
+    ['a deleted salary', { deletedAt: GONE }],
+    ['an archived receiver', { receiverArchivedAt: GONE }],
     ['a receiver read without its archive flag', { receiverArchivedAt: undefined }],
     ['his own salary', { receiverId: ME }],
-    ['an archived project', { projectArchivedAt: new Date() }],
+    ['an archived project', { projectArchivedAt: GONE }],
   ])('is false for %s', (_label, over) => {
     expect(isManagerSalaryPayable({ ...salary, ...over }, ME)).toBe(false)
   })
@@ -287,14 +290,14 @@ describe('isManagerReceiptBindable (SO-2, SO-5: one predicate for upload and att
       false,
       false,
     ],
-    ['a deleted row he authored', { ...authored, deletedAt: new Date() }, false, false],
+    ['a deleted row he authored', { ...authored, deletedAt: GONE }, false, false],
     ['his PAID row with his own receipt', { ...ownLink, status: 'PAID' }, false, false],
     ['his salary he paid', { ...salary, status: 'PAID', senderId: ME }, false, false],
-    ['a deleted salary of his', { ...salary, deletedAt: new Date() }, false, false],
+    ['a deleted salary of his', { ...salary, deletedAt: GONE }, false, false],
     ['his own salary (SO-3)', { ...salary, receiverId: ME }, false, false],
     [
       'a salary of an archived receiver (SO-3)',
-      { ...salary, receiverArchivedAt: new Date() },
+      { ...salary, receiverArchivedAt: GONE },
       false,
       false,
     ],
@@ -383,7 +386,7 @@ describe('assertManagerSalaryPayable (D-PAY-SCOPE)', () => {
   })
 
   it.each([
-    ['an archived project', { archivedAt: new Date() }, salary],
+    ['an archived project', { archivedAt: GONE }, salary],
     ['a project that is gone', undefined, salary],
     ['his own salary', { archivedAt: null }, { ...salary, receiverId: ME }],
     ['no receiver', { archivedAt: null }, { ...salary, receiverId: null }],
@@ -474,12 +477,12 @@ describe('assertManagerReceiptUpload', () => {
   it.each([
     ['a row outside his read scope (or unknown)', [], undefined],
     ['a party row he did not author', [{ ...authored, createdBy: 'admin-1' }], undefined],
-    ['a deleted row of his', [{ ...authored, deletedAt: new Date() }], undefined],
+    ['a deleted row of his', [{ ...authored, deletedAt: GONE }], undefined],
     ['his salary he paid', [{ ...salary, status: 'PAID', senderId: ME }], undefined],
     ['his own salary (SO-3)', [{ ...salary, receiverId: ME }], undefined],
     [
       'a salary of an archived receiver (SO-3)',
-      [{ ...salary, receiverArchivedAt: new Date() }],
+      [{ ...salary, receiverArchivedAt: GONE }],
       undefined,
     ],
     [
@@ -546,7 +549,7 @@ describe('isManagerPayKeepingReceipt (the per-row payKeepsReceipt flag; fix roun
     ['another manager’s salary', { ...salary, ...adminFile, managerId: 'manager-2' }, false],
     ['another manager’s IOU', { ...iou, ...adminLink, managerId: 'manager-2' }, false],
     ['a settled IOU', { ...iou, ...adminLink, status: 'PAID' }, false],
-    ['a deleted IOU', { ...iou, ...adminLink, deletedAt: new Date() }, false],
+    ['a deleted IOU', { ...iou, ...adminLink, deletedAt: GONE }, false],
     ['a party row with an ADMIN’s file', { ...authored, ...adminFile }, false],
   ])('%s: %s', (_label, row, expected) => {
     expect(isManagerPayKeepingReceipt(row, ME)).toBe(expected)
