@@ -21,10 +21,22 @@ export interface SalaryRuleBefore {
 }
 
 /**
+ * Same stored salary: NULL only equals NULL (so NULL -> 0 is a change), numbers compare by value
+ * ('0.00' equals 0). Mirrors the API's `changedEntitlementFields` numeric comparison.
+ */
+function sameSalary(a: unknown, b: unknown): boolean {
+  const x = a ?? null
+  const y = b ?? null
+  if (x === null || y === null) return x === y
+  return Number(x) === Number(y)
+}
+
+/**
  * True when the write must be refused: the resulting role is JUNIOR / HR, the resulting salary is
- * missing, and the write either creates the user (`before` absent), changes the role, or removes a
- * salary the row has. A legacy JUNIOR / HR stored without a salary whose role stays and whose salary
- * stays missing is not refused, so its unrelated edits still save (no data migration).
+ * missing, and the write either creates the user (`before` absent), changes the role, or changes the
+ * stored salary (removing one, or NULL -> 0, QA-L-2). A legacy JUNIOR / HR stored without a salary
+ * whose role and salary value stay as they are is not refused, so its unrelated edits still save (no
+ * data migration).
  */
 export function isMonthlySalaryMissing(
   role: string,
@@ -33,7 +45,7 @@ export function isMonthlySalaryMissing(
 ): boolean {
   if (!SALARY_REQUIRED_ROLES.has(role) || hasMonthlySalary(monthlySalary)) return false
   if (!before) return true
-  return before.role !== role || hasMonthlySalary(before.monthlySalary)
+  return before.role !== role || !sameSalary(before.monthlySalary, monthlySalary)
 }
 
 /** `superRefine` step for the create schemas: the issue sits on `monthlySalary`. */

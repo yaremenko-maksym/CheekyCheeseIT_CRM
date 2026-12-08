@@ -31,7 +31,9 @@ function salaryOutcome(
 function salaryRulePredicate(set: Record<string, unknown>): SQL | undefined {
   const touchesSalary = 'monthlySalary' in set
   if (touchesSalary && hasMonthlySalary(set['monthlySalary'])) return undefined
-  const noSalary = sql`coalesce(${users.monthlySalary}, 0) <= 0`
+  // QA-L-2: a written missing salary is allowed only over that same stored value (NULL stays NULL,
+  // 0 stays 0), so NULL -> 0 or 0 -> NULL landing on a JUNIOR / HR is a change and refused.
+  const noSalary = sql`${users.monthlySalary} is not distinct from ${set['monthlySalary'] ?? null}::numeric`
   if ('role' in set) {
     const role = String(set['role']) as User['role']
     if (!SALARY_REQUIRED_ROLES.has(role)) return undefined

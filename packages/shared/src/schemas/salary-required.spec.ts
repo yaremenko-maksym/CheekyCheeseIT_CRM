@@ -59,6 +59,19 @@ describe('isMonthlySalaryMissing', () => {
       false,
     )
     expect(isMonthlySalaryMissing('HR', 0, { role: 'HR', monthlySalary: '0.00' })).toBe(false)
+    expect(isMonthlySalaryMissing('HR', '0', { role: 'HR', monthlySalary: '0.00' })).toBe(false)
+  })
+
+  it('QA-L-2: a legacy JUNIOR / HR whose missing salary is CHANGED to another missing value is missing', () => {
+    // NULL -> 0 writes a value: the write touches the salary, so the rule applies.
+    expect(isMonthlySalaryMissing('JUNIOR', 0, { role: 'JUNIOR', monthlySalary: null })).toBe(true)
+    expect(isMonthlySalaryMissing('HR', '0', { role: 'HR', monthlySalary: undefined })).toBe(true)
+    // 0.00 -> NULL clears it.
+    expect(isMonthlySalaryMissing('HR', null, { role: 'HR', monthlySalary: '0.00' })).toBe(true)
+    // A non-numeric value is not the stored NULL either.
+    expect(isMonthlySalaryMissing('JUNIOR', NaN, { role: 'JUNIOR', monthlySalary: null })).toBe(
+      true,
+    )
   })
 })
 

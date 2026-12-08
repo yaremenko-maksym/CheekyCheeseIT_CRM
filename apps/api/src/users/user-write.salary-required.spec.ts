@@ -108,6 +108,20 @@ describe('updateUserRow — a JUNIOR / HR keeps a monthly salary', () => {
     expect((await refusal(row('HR', '0.00'), { monthlySalary: 0 })).err).toEqual({ id: 'u1' })
   })
 
+  it.each([
+    ['NULL -> 0', row('JUNIOR', null), { monthlySalary: '0' }],
+    ['NULL -> 0 on a whole-form resubmit', row('HR', null), { role: 'HR', monthlySalary: '0' }],
+    ['0.00 -> NULL', row('HR', '0.00'), { monthlySalary: null }],
+  ])(
+    'QA-L-2: refuses a legacy JUNIOR / HR salary write %s, row untouched',
+    async (_n, existing, set) => {
+      const { err, updates } = await refusal(existing, set)
+      expect(err?.response?.code).toBe('MONTHLY_SALARY_REQUIRED')
+      expect(err?.status).toBe(400)
+      expect(updates).toBe(0)
+    },
+  )
+
   it('checks nothing for a write whose row snapshot carries no role (share writers)', async () => {
     const { err } = await refusal({ archivedAt: null } as Existing, { seniorSharePercent: 30 })
     expect(err).toEqual({ id: 'u1' })
@@ -131,9 +145,11 @@ describe('updateUserRow — the salary rule is re-checked in the statement', () 
     await updateUserRow(db, 'u1', row('HR', null), { role: 'HR', monthlySalary: null })
     const q = query(where())
     expect(q.sql).toContain('"role" = $')
-    expect(q.sql).toContain('coalesce("users"."monthly_salary", 0) <= 0')
+    // QA-L-2: the committed salary must still be exactly the one written (NULL), not merely "missing".
+    expect(q.sql).toMatch(/"monthly_salary" is not distinct from \$\d+::numeric/)
     expect(q.sql).not.toContain(' or ')
     expect(q.params).toContain('HR')
+    expect(q.params).toContain(null)
   })
 
   it('a salary clear without a role requires the committed row not to be a JUNIOR / HR with a salary', async () => {
@@ -141,7 +157,7 @@ describe('updateUserRow — the salary rule is re-checked in the statement', () 
     await updateUserRow(db, 'u1', row('SENIOR', '500'), { monthlySalary: null })
     const q = query(where())
     expect(q.sql).toContain('"role" not in (')
-    expect(q.sql).toContain('coalesce("users"."monthly_salary", 0) <= 0')
+    expect(q.sql).toMatch(/"monthly_salary" is not distinct from \$\d+::numeric/)
     expect(q.params).toEqual(expect.arrayContaining(['JUNIOR', 'HR']))
   })
 
