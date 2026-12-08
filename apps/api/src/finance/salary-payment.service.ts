@@ -28,9 +28,9 @@ import {
   assertManagerCashParty,
   assertManagerSalaryPayable,
   assertManagerRowInScope,
-  assertManagerPayReceiptOwn,
   managerClaimPredicates,
   managerOutOfScopeError,
+  managerPayKeepsReceipt,
   managerReceiptWriteGuard,
   resolveCashWriteTxDate,
   sameReceiptState,
@@ -139,21 +139,37 @@ export class SalaryPaymentService {
     const isCompanyFunded = data.fundingSource === 'COMPANY_ACCOUNT'
     assertAdminOnlyCash(currentUser, isCompanyFunded)
 
+    // Owner decision 2026-12-08 (fix round 7, SO-1): a MANAGER's pay of a row carrying a receipt he
+    // did not bind keeps it, and it meets the mandatory-receipt rule; a receipt he sends there is the
+    // scope 403, before any write. The claim below re-asserts the receipt (`managerReceiptWriteGuard`).
+    const keepReceipt =
+      currentUser.role === 'MANAGER' &&
+      (await managerPayKeepsReceipt(this.db.db, currentUser.id, tx.id, data, tx)).keep
     // task-receipts-backend (#7): defense-in-depth mandatory-receipt re-check.
     // Effective currency = USDT for a company-account payout (USDT-only account)
     // → explorer-only; else the chosen currency → file/url. Validate the doc
     // binding for a non-USDT file receipt.
     const effectiveReceiptCurrency = isCompanyFunded ? 'USDT' : data.currency
-    const receiptErr = receiptMandatoryError(
-      { receiptDocumentId: data.receiptDocumentId, receiptExternalUrl: data.receiptExternalUrl },
-      effectiveReceiptCurrency,
-    )
+    const receiptErr = keepReceipt
+      ? null
+      : receiptMandatoryError(
+          {
+            receiptDocumentId: data.receiptDocumentId,
+            receiptExternalUrl: data.receiptExternalUrl,
+          },
+          effectiveReceiptCurrency,
+        )
     if (receiptErr) throw zodErrorBadRequest(receiptErr)
     if (data.receiptDocumentId) {
       await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
     }
-    if (currentUser.role === 'MANAGER')
-      await assertManagerPayReceiptOwn(this.db.db, currentUser.id, tx)
+    // What this pay writes as the receipt: nothing when it keeps the row's own.
+    const writtenReceipt = keepReceipt
+      ? null
+      : {
+          receiptDocumentId: data.receiptDocumentId ?? null,
+          receiptExternalUrl: data.receiptExternalUrl ?? null,
+        }
 
     // Resolve sender + currency from the pay-time funding choice. The AMOUNT is
     // never converted — only the currency LABEL changes.
@@ -317,8 +333,7 @@ export class SalaryPaymentService {
       senderLabel,
       txHash: data.txHash ?? null,
       // task-receipts-backend (#7): stamp the pay-time proof on the row.
-      receiptDocumentId: data.receiptDocumentId ?? null,
-      receiptExternalUrl: data.receiptExternalUrl ?? null,
+      ...writtenReceipt,
       notes: data.notes ?? tx.notes,
       txDate: paymentTxDate,
       updatedAt: new Date(),
@@ -345,6 +360,29 @@ export class SalaryPaymentService {
       ...managerClaimPredicates(currentUser.role === 'MANAGER' ? currentUser.id : undefined),
       ...(receiptGuard ? [receiptGuard] : []),
     )
+
+    // task-soft-delete-and-money-audit (AC5): the "оплата" entry. It records the receipt this pay
+    // wrote, so a kept receipt is never journaled as the payer's (`receiptAttachActorSql`).
+    const payAudit = {
+      actorId: currentUser.impersonatorId ?? currentUser.id,
+      targetId: id,
+      action: 'PAY' as const,
+      metadata: {
+        type: 'SALARY',
+        // task-salary-pay-amount: `amount` stays the field an auditor already
+        // knows, now carrying the FACT that was paid; the obligation it
+        // settled is recorded next to it so the audit trail alone answers
+        // «what was owed and what actually went out».
+        amount: paidAmountProvided ? String(paidAmount) : tx.amount,
+        currency,
+        originalAmount: tx.amount,
+        originalCurrency: tx.currency,
+        exchangeRate,
+        fundingSource: paidSet.fundingSource,
+        newDocId: writtenReceipt?.receiptDocumentId ?? null,
+        newExtUrl: writtenReceipt?.receiptExternalUrl ?? null,
+      },
+    }
 
     if (isCompanyFunded) {
       // For a company-funded salary the money leaves the shared USDT account
@@ -422,20 +460,27 @@ export class SalaryPaymentService {
       //
       // security-review PR #456 (MED-1): also re-check deleted_at IS NULL —
       // a delete racing this pay must not leave a PAID+deleted row.
-      const flipped = await this.db.db
-        .update(transactions)
-        .set(paidSet)
-        .where(
-          and(
-            eq(transactions.id, id),
-            eq(transactions.status, 'PENDING'),
-            isNull(transactions.deletedAt),
-            ...paymentSnapshotPredicates,
-            // MED-3: same in-write archival re-assertion as the company path.
-            this.salaryService.salaryReceiverNotArchivedFilter(),
-          ),
-        )
-        .returning({ id: transactions.id })
+      const flip = async (conn: DatabaseService['db'] | DrizzleTx) => {
+        const rows = await conn
+          .update(transactions)
+          .set(paidSet)
+          .where(
+            and(
+              eq(transactions.id, id),
+              eq(transactions.status, 'PENDING'),
+              isNull(transactions.deletedAt),
+              ...paymentSnapshotPredicates,
+              // MED-3: same in-write archival re-assertion as the company path.
+              this.salaryService.salaryReceiverNotArchivedFilter(),
+            ),
+          )
+          .returning({ id: transactions.id })
+        // Owner decision 2026-12-08: a kept receipt's PAY entry commits with the flip; a lost
+        // best-effort entry would let the kept link read as the payer's (`isManagerOwnReceipt`).
+        if (keepReceipt && rows.length === 1) await this.insertPayAudit(conn, payAudit, false)
+        return rows
+      }
+      const flipped = keepReceipt ? await this.db.db.transaction(flip) : await flip(this.db.db)
       if (flipped.length !== 1) {
         // A concurrent paySalary already flipped this row, a concurrent archive
         // of the receiver made the guard reject it, or an edit moved the
@@ -456,40 +501,31 @@ export class SalaryPaymentService {
     // the company-account status re-check both throw on a lost race).
     await this.lifecycle.safeAutoCreateInvoice('SALARY', id)
 
-    // task-soft-delete-and-money-audit (AC5): "оплата". Best-effort, like the
-    // invoice trigger above — run AFTER the debit transaction has already
-    // committed (never inside the advisory-locked block: a logging hiccup
-    // must not turn a successful payment into a 500 or hold the company-
-    // account lock any longer than necessary).
+    // The PAY entry, best-effort after the commit (`insertPayAudit`); a kept receipt's is in the flip.
+    if (!keepReceipt) await this.insertPayAudit(this.db.db, payAudit, true)
+
+    return { id }
+  }
+
+  /**
+   * The PAY journal entry. Best-effort after the commit, like the invoice trigger: run outside the
+   * advisory-locked block, so a logging hiccup never turns a successful payment into a 500. Inside
+   * the flip's transaction (`bestEffort` false) it fails the pay.
+   */
+  private async insertPayAudit(
+    conn: DatabaseService['db'] | DrizzleTx,
+    values: typeof transactionAuditLog.$inferInsert,
+    bestEffort: boolean,
+  ): Promise<void> {
     try {
-      await this.db.db.insert(transactionAuditLog).values({
-        actorId: currentUser.impersonatorId ?? currentUser.id,
-        targetId: id,
-        action: 'PAY',
-        metadata: {
-          type: 'SALARY',
-          // task-salary-pay-amount: `amount` stays the field an auditor already
-          // knows, now carrying the FACT that was paid; the obligation it
-          // settled is recorded next to it so the audit trail alone answers
-          // «what was owed and what actually went out».
-          amount: paidAmountProvided ? String(paidAmount) : tx.amount,
-          currency,
-          originalAmount: tx.amount,
-          originalCurrency: tx.currency,
-          exchangeRate,
-          fundingSource: paidSet.fundingSource,
-          newDocId: paidSet.receiptDocumentId,
-          newExtUrl: paidSet.receiptExternalUrl,
-        },
-      })
+      await conn.insert(transactionAuditLog).values(values)
     } catch (auditErr) {
+      if (!bestEffort) throw auditErr
       this.logger.error(
-        `paySalary: failed to persist audit record for transaction=${id}: ${(auditErr as Error).message}`,
+        `paySalary: failed to persist audit record for transaction=${values.targetId}: ${(auditErr as Error).message}`,
         (auditErr as Error).stack,
       )
     }
-
-    return { id }
   }
 
   /**

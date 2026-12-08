@@ -298,8 +298,8 @@ export type ManagerRowFacts = {
  * His salary row (owner D-PAY-SCOPE, 2026-12-08; D-PAYEE): a SALARY with his snapshot, after the
  * cutoff, no project or a live one, whose receiver is anyone but himself (any role) and not archived
  * (fix round 6, SO-3); any status. His DTO shows the receiver's name, and so the Pay button, on
- * exactly these rows, and `paySalary` accepts a MANAGER only on one of them
- * (`isManagerSalaryPayable`), so the pay dialog, the upload gate and the pay path cannot drift.
+ * exactly these rows. `paySalary` accepts a MANAGER only on a payable one (`isManagerSalaryPayable`),
+ * and the upload gate admits a salary file only where that pay may bind it (`isManagerReceiptBindable`).
  */
 export function isManagerSalaryRow(
   row: Pick<
@@ -327,8 +327,9 @@ export function isManagerSalaryRow(
 
 /**
  * The whole MANAGER pay predicate (fix round 5, SO-3): his salary row (its receiver not archived
- * included), still PENDING and not deleted. The RECEIPT upload gate admits a salary file on exactly
- * these rows, so no upload is left without a pay.
+ * included), still PENDING and not deleted. The RECEIPT upload gate admits a salary file on these
+ * rows less those carrying a receipt he did not bind (`carriesForeignReceipt`), whose pay keeps it
+ * (owner decision 2026-12-08), so no upload is left without a pay.
  */
 export function isManagerSalaryPayable(row: ManagerRowFacts, managerId: string): boolean {
   return isManagerSalaryRow(row, managerId) && row.status === 'PENDING' && row.deletedAt === null
@@ -376,6 +377,18 @@ export function isManagerOwnReceipt(row: ManagerRowFacts, managerId: string): bo
 }
 
 /**
+ * The row carries a receipt he did not bind (an ADMIN's or another's; owner decision 2026-12-08,
+ * fix round 7, SO-1 + SO-2). His pay or settle of such a row keeps it as is: he sends none, and a
+ * receipt he sends is the scope 403, as is a file he uploads for it.
+ */
+export function carriesForeignReceipt(row: ManagerRowFacts, managerId: string): boolean {
+  return (
+    (row.receiptDocumentId !== null || row.receiptExternalUrl !== null) &&
+    !isManagerOwnReceipt(row, managerId)
+  )
+}
+
+/**
  * The rows a receipt of his can be bound to (fix round 4 SR-M-5; fix round 5 SO-2, SO-3, SO-5): the
  * one predicate of the RECEIPT upload gate and of the attach path (`attachOrReplaceReceipt` calls
  * it for a MANAGER).
@@ -383,7 +396,8 @@ export function isManagerOwnReceipt(row: ManagerRowFacts, managerId: string): bo
  *   receipt only while it is not PAID (a replace after pay is ADMIN only) and only when that
  *   receipt is his own (he never replaces, and so hard-deletes, an ADMIN's file).
  * - `upload` (a file): an `attach` row not in USDT (a USDT row takes an explorer link only), or a
- *   salary he may pay now (`isManagerSalaryPayable`; the pay path binds it).
+ *   salary he may pay now (`isManagerSalaryPayable`; the pay path binds it) that carries no receipt
+ *   he did not bind (`carriesForeignReceipt`: that pay keeps it).
  */
 export function isManagerReceiptBindable(
   row: ManagerRowFacts,
@@ -400,7 +414,10 @@ export function isManagerReceiptBindable(
     case 'attach':
       return attachBinds
     case 'upload':
-      return (attachBinds && row.currency !== 'USDT') || isManagerSalaryPayable(row, managerId)
+      return (
+        (attachBinds && row.currency !== 'USDT') ||
+        (isManagerSalaryPayable(row, managerId) && !carriesForeignReceipt(row, managerId))
+      )
   }
 }
 
@@ -500,19 +517,43 @@ export async function assertManagerReceiptUpload(
   if (projectId != null && projectId !== row.projectId) throw outOfScope()
 }
 
+type ReceiptRef = Pick<ManagerRowFacts, 'receiptDocumentId' | 'receiptExternalUrl'>
+
 /**
- * A MANAGER's salary pay writes the receipt, so it never overwrites one he did not bind (fix round
- * 6, SO-6): a row that carries an ADMIN's or another's receipt answers the scope 403. A row with no
- * receipt needs no read; its claim re-asserts the receipt by `managerReceiptWriteGuard`.
+ * A MANAGER's pay or company settle of a row that already carries a receipt (owner decision
+ * 2026-12-08; fix round 7, SO-1 + SO-2; supersedes the round-6 SO-6 403). One read of the row in his
+ * scope (`loadManagerRowFacts`) decides:
+ * - a receipt he did not bind (`carriesForeignReceipt`) is kept: `keep` is true, the pay writes no
+ *   receipt and the mandatory-receipt rule is met by the kept one; a receipt he sends is the scope 403;
+ * - his own receipt, or none: `keep` is false, and the receipt he sends is mandatory as before.
+ * `prev` is the receipt the claim re-asserts (`managerReceiptWriteGuard`). `read` is the row the pay
+ * already read: no receipt there needs no read; a receipt or status that moved since is the scope 403.
+ * A settle passes no `read`: its facts are the compare base. A row outside his scope is the scope 403.
  */
-export async function assertManagerPayReceiptOwn(
+export async function managerPayKeepsReceipt(
   conn: Pick<DrizzleTx, 'select'>,
   managerId: string,
-  tx: { id: string } & Pick<ManagerRowFacts, 'receiptDocumentId' | 'receiptExternalUrl' | 'status'>,
-): Promise<void> {
-  if (tx.receiptDocumentId === null && tx.receiptExternalUrl === null) return
-  const facts = await loadManagerRowFacts(conn, managerId, tx.id)
-  if (!facts || !sameReceiptState(facts, tx) || !isManagerOwnReceipt(facts, managerId)) {
-    throw managerOutOfScopeError()
+  rowId: string,
+  sent: {
+    receiptDocumentId?: string | null | undefined
+    receiptExternalUrl?: string | null | undefined
+  },
+  read?: ReceiptRef & Pick<ManagerRowFacts, 'status'>,
+): Promise<{ keep: boolean; prev: ReceiptRef }> {
+  if (read && read.receiptDocumentId === null && read.receiptExternalUrl === null) {
+    return { keep: false, prev: { receiptDocumentId: null, receiptExternalUrl: null } }
+  }
+  const facts = await loadManagerRowFacts(conn, managerId, rowId)
+  if (!facts || (read && !sameReceiptState(facts, read))) throw outOfScope()
+  const keep = carriesForeignReceipt(facts, managerId)
+  if (keep && (Boolean(sent.receiptDocumentId) || Boolean(sent.receiptExternalUrl))) {
+    throw outOfScope()
+  }
+  return {
+    keep,
+    prev: {
+      receiptDocumentId: facts.receiptDocumentId,
+      receiptExternalUrl: facts.receiptExternalUrl,
+    },
   }
 }

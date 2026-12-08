@@ -34,6 +34,7 @@ import {
   manualConfirmPayoutSchema,
   releaseOnChainHashSchema,
   payPayoutRequestSchema,
+  managerPaySalarySchema,
   paySalarySchema,
   restoreTransactionSchema,
   salaryMonthGapQuerySchema,
@@ -262,7 +263,10 @@ export class TransactionsController {
   @Patch(':id/pay')
   @Roles('ADMIN', 'MANAGER')
   paySalary(@Param('id') id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
-    return this.svc.paySalary(id, paySalarySchema.parse(body), user)
+    // Owner decision 2026-12-08: a MANAGER may omit the receipt when his pay keeps one he did not
+    // bind; the service re-applies the mandatory rule to every other pay.
+    const schema = user.role === 'MANAGER' ? managerPaySalarySchema : paySalarySchema
+    return this.svc.paySalary(id, schema.parse(body), user)
   }
 
   // SR-L-3 (security-review): `ParseUUIDPipe`, matching its two immediate

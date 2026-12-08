@@ -15,10 +15,12 @@ import { documents, projects, transactions } from '../database/schema'
 import {
   assertManagerReceiptUpload,
   assertManagerSalaryPayable,
+  carriesForeignReceipt,
   isManagerOwnReceipt,
   isManagerReceiptBindable,
   isManagerSalaryPayable,
   isManagerSalaryRow,
+  managerPayKeepsReceipt,
   receiptAttachActorSql,
   type ManagerRowFacts,
 } from './manager-cash-write.policy'
@@ -289,6 +291,26 @@ describe('isManagerReceiptBindable (SO-2, SO-5: one predicate for upload and att
     ],
     ['a party row an ADMIN booked to him', { ...authored, createdBy: 'admin-1' }, false, false],
     ['another manager’s salary', { ...salary, managerId: 'manager-2' }, false, false],
+    // Owner decision 2026-12-08 (SO-1): his pay keeps a receipt he did not bind, so no file of his
+    // is ever bound there (no orphaned upload).
+    [
+      'his PENDING salary with an ADMIN’s file',
+      { ...salary, receiptDocumentId: 'd-1', receiptUploadedBy: 'admin-1' },
+      false,
+      false,
+    ],
+    [
+      'his PENDING salary with an ADMIN’s link',
+      { ...salary, receiptExternalUrl: 'https://r', receiptAttachActorId: 'admin-1' },
+      false,
+      false,
+    ],
+    [
+      'his PENDING salary with his own file',
+      { ...salary, receiptDocumentId: 'd-1', receiptUploadedBy: ME },
+      false,
+      true,
+    ],
   ])('%s: attach %s, upload %s', (_label, row, attach, upload) => {
     expect(isManagerReceiptBindable(row, ME, 'attach')).toBe(attach)
     expect(isManagerReceiptBindable(row, ME, 'upload')).toBe(upload)
@@ -456,5 +478,145 @@ describe('assertManagerReceiptUpload', () => {
     expect(await asyncCodeOf(assertManagerReceiptUpload(h.conn, ME, 'tx-1', projectId))).toEqual(
       OUT_OF_SCOPE,
     )
+  })
+})
+
+describe('carriesForeignReceipt (owner decision 2026-12-08)', () => {
+  it.each([
+    [
+      'an ADMIN’s file',
+      { ...salary, receiptDocumentId: 'd-1', receiptUploadedBy: 'admin-1' },
+      true,
+    ],
+    [
+      'a link an ADMIN attached',
+      { ...salary, receiptExternalUrl: 'https://r', receiptAttachActorId: 'admin-1' },
+      true,
+    ],
+    [
+      'a file whose uploader was not read',
+      { ...salary, receiptDocumentId: 'd-1', receiptUploadedBy: undefined },
+      true,
+    ],
+    ['no receipt', salary, false],
+    ['his own file', { ...salary, receiptDocumentId: 'd-1', receiptUploadedBy: ME }, false],
+    ['his own link', { ...authored, receiptExternalUrl: 'https://r' }, false],
+  ])('%s: %s', (_label, row, expected) => {
+    expect(carriesForeignReceipt(row, ME)).toBe(expected)
+  })
+})
+
+describe('managerPayKeepsReceipt (owner decision 2026-12-08; SO-1, SO-2)', () => {
+  const adminLink = { receiptExternalUrl: 'https://admin/r', receiptAttachActorId: 'admin-1' }
+  const read = (over: Partial<ManagerRowFacts>) => ({
+    id: 'tx-1',
+    status: 'PENDING',
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    ...over,
+  })
+  function facts(row: ManagerRowFacts | undefined) {
+    const wheres: unknown[] = []
+    const chain = {
+      from: () => chain,
+      leftJoin: () => chain,
+      where: (w: unknown) => (wheres.push(w), { limit: async () => (row ? [row] : []) }),
+    }
+    const select = vi.fn(() => chain)
+    return { conn: { select } as never, select, wheres }
+  }
+  const none = { receiptDocumentId: null, receiptExternalUrl: null }
+
+  it('keeps a foreign link when he sends no receipt, reading the row in his scope', async () => {
+    const h = facts({ ...salary, ...adminLink })
+    const out = await managerPayKeepsReceipt(h.conn, ME, 'tx-1', none, read(adminLink))
+    expect(out).toEqual({
+      keep: true,
+      prev: { receiptDocumentId: null, receiptExternalUrl: 'https://admin/r' },
+    })
+    const where = new PgDialect().sqlToQuery(h.wheres[0] as never)
+    expect(where.params).toEqual(expect.arrayContaining(['tx-1', ME]))
+  })
+
+  it('keeps a foreign file when he sends no receipt', async () => {
+    const file = { receiptDocumentId: 'd-1', receiptUploadedBy: 'admin-1' }
+    const h = facts({ ...salary, ...file })
+    expect(
+      await managerPayKeepsReceipt(
+        h.conn,
+        ME,
+        'tx-1',
+        { ...none, receiptExternalUrl: '' },
+        read(file),
+      ),
+    ).toEqual({ keep: true, prev: { receiptDocumentId: 'd-1', receiptExternalUrl: null } })
+  })
+
+  it.each([
+    ['a link', { ...none, receiptExternalUrl: 'https://his/r' }],
+    ['a file', { ...none, receiptDocumentId: 'd-his' }],
+  ])('a foreign receipt plus %s he sends is the scope 403', async (_l, sent) => {
+    const h = facts({ ...salary, ...adminLink })
+    expect(
+      await asyncCodeOf(managerPayKeepsReceipt(h.conn, ME, 'tx-1', sent, read(adminLink))),
+    ).toEqual(OUT_OF_SCOPE)
+  })
+
+  it('a row with no receipt reads nothing and takes the receipt he sends', async () => {
+    const h = facts(undefined)
+    expect(await managerPayKeepsReceipt(h.conn, ME, 'tx-1', none, read({}))).toEqual({
+      keep: false,
+      prev: none,
+    })
+    expect(h.select).not.toHaveBeenCalled()
+  })
+
+  it('his own receipt is not kept: the mandatory receipt applies', async () => {
+    const own = { receiptDocumentId: 'd-1', receiptUploadedBy: ME }
+    const h = facts({ ...salary, ...own })
+    expect(await managerPayKeepsReceipt(h.conn, ME, 'tx-1', none, read(own))).toEqual({
+      keep: false,
+      prev: { receiptDocumentId: 'd-1', receiptExternalUrl: null },
+    })
+  })
+
+  it.each([
+    ['a row outside his scope', undefined, read(adminLink)],
+    [
+      'a receipt that moved since the caller read it',
+      { ...salary, ...adminLink },
+      read({ receiptExternalUrl: 'https://old/r' }),
+    ],
+    [
+      'a status that moved since the caller read it',
+      { ...salary, ...adminLink, status: 'PAID' },
+      read(adminLink),
+    ],
+  ])('%s is the scope 403', async (_l, row, caller) => {
+    const h = facts(row)
+    expect(await asyncCodeOf(managerPayKeepsReceipt(h.conn, ME, 'tx-1', none, caller))).toEqual(
+      OUT_OF_SCOPE,
+    )
+  })
+
+  it('with no caller read (a settle) the facts decide and are the compare base', async () => {
+    const h = facts({
+      ...salary,
+      type: 'SENIOR_PENDING_PAYOUT',
+      status: 'PENDING_PAYMENT',
+      ...adminLink,
+    })
+    expect(await managerPayKeepsReceipt(h.conn, ME, 'tx-1', none)).toEqual({
+      keep: true,
+      prev: { receiptDocumentId: null, receiptExternalUrl: 'https://admin/r' },
+    })
+    const empty = facts({ ...salary, type: 'SENIOR_PENDING_PAYOUT' })
+    expect(await managerPayKeepsReceipt(empty.conn, ME, 'tx-1', none)).toEqual({
+      keep: false,
+      prev: none,
+    })
+    expect(
+      await asyncCodeOf(managerPayKeepsReceipt(facts(undefined).conn, ME, 'tx-1', none)),
+    ).toEqual(OUT_OF_SCOPE)
   })
 })

@@ -391,7 +391,7 @@ export type AdminUpdateTransactionDto = z.infer<typeof adminUpdateTransactionSch
 //   - ADMIN_PERSONAL  → `payerAdminId` selects whose personal account pays
 //     (validated server-side: must be an ADMIN); currency may be any of the
 //     enum. The amount is NOT converted — only the currency LABEL changes.
-export const paySalarySchema = z
+const paySalaryFieldsSchema = z
   .object({
     // Reuse salaryFundingSourceSchema — the SAME COMPANY_ACCOUNT | ADMIN_PERSONAL
     // enum used by salary/expense/admin-income (DRY, single source of truth).
@@ -446,9 +446,15 @@ export const paySalarySchema = z
   // Reuse the shared COMPANY_ACCOUNT→USDT guard (same rule as create-salary /
   // expense / admin-income): a company-account payout is USDT-only.
   .superRefine(refineCompanyAccountUsdt)
-  .superRefine(
-    mandatoryReceiptRefine((d) => (d.fundingSource === 'COMPANY_ACCOUNT' ? 'USDT' : d.currency)),
-  )
+export const paySalarySchema = paySalaryFieldsSchema.superRefine(
+  mandatoryReceiptRefine((d) => (d.fundingSource === 'COMPANY_ACCOUNT' ? 'USDT' : d.currency)),
+)
+/**
+ * A MANAGER's pay body (owner decision 2026-12-08): the receipt may be omitted, since his pay keeps
+ * a receipt on the row he did not bind. The service decides (`managerPayKeepsReceipt`) and applies
+ * the mandatory-receipt rule to every other pay.
+ */
+export const managerPaySalarySchema = paySalaryFieldsSchema
 export type PaySalaryDto = z.infer<typeof paySalarySchema>
 
 // ---------------------------------------------------------------------------

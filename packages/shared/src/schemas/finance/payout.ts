@@ -389,7 +389,7 @@ export type SettleBySourceTransactionParamDto = z.infer<typeof settleBySourceTra
 // USDT in practice). It stays in the schema (not removed) so legacy/defensive
 // callers (e2e fixtures, the BIZ-03 unit specs) that still send an explicit
 // currency keep working byte-for-byte — see pending-settlement.service.ts.
-export const settleSeniorPayoutSchema = z
+const settleSeniorPayoutFieldsSchema = z
   .object({
     // Reuse salaryFundingSourceSchema — the SAME COMPANY_ACCOUNT | ADMIN_PERSONAL
     // enum used by salary/expense/admin-income (DRY, single source of truth).
@@ -423,11 +423,17 @@ export const settleSeniorPayoutSchema = z
   // Reuse the shared COMPANY_ACCOUNT→USDT guard (same rule as pay-salary /
   // create-salary / expense / admin-income): a company-account payout is USDT-only.
   .superRefine(refineCompanyAccountUsdt)
-  .superRefine(
-    mandatoryReceiptRefine((d) =>
-      d.fundingSource === 'COMPANY_ACCOUNT' ? 'USDT' : (d.currency ?? 'USDT'),
-    ),
-  )
+export const settleSeniorPayoutSchema = settleSeniorPayoutFieldsSchema.superRefine(
+  mandatoryReceiptRefine((d) =>
+    d.fundingSource === 'COMPANY_ACCOUNT' ? 'USDT' : (d.currency ?? 'USDT'),
+  ),
+)
+/**
+ * A MANAGER's company-settle body (owner decision 2026-12-08): the receipt may be omitted, since
+ * his settle keeps a receipt on the obligation he did not bind. The service decides
+ * (`managerPayKeepsReceipt`) and applies the mandatory-receipt rule to every other settle.
+ */
+export const managerSettleSeniorPayoutSchema = settleSeniorPayoutFieldsSchema
 // SR-809-M-2 = CR-809-H-1: an absolute `txDate > kyivToday()` refine USED to
 // stand here. Together with the service's lower bound (`selected >= sourceDate`)
 // it formed an unsatisfiable range for any obligation whose source row was
