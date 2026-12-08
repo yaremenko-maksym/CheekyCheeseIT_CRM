@@ -32,8 +32,9 @@ const personal = (payer: SessionUser) => ({
   receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
 })
 
-function build(payer: SessionUser) {
+function build(payer: SessionUser, flipped: Record<string, unknown> = {}) {
   const updates: Array<{ table: unknown; set: Record<string, unknown>; where: unknown }> = []
+  const inserts: Array<Record<string, unknown>> = []
   const dbtx = {
     update: (table: unknown) => ({
       set: (set: Record<string, unknown>) => ({
@@ -42,7 +43,7 @@ function build(payer: SessionUser) {
           const rows =
             table === pendingObligations
               ? [{ id: OB_ID, amount: '560' }]
-              : [{ id: SRC_ID, type: set['type'], amount: '560', currency: 'USDT' }]
+              : [{ id: SRC_ID, type: set['type'], amount: '560', currency: 'USDT', ...flipped }]
           return {
             returning: async () => rows,
             then: (res: (v: unknown) => unknown) => Promise.resolve([]).then(res),
@@ -95,7 +96,7 @@ function build(payer: SessionUser) {
         payoutRequests: { findFirst: vi.fn(async () => ({ seniorId: 'other-payer' })) },
         users: { findFirst: vi.fn(async () => ({ ...payer })) },
       },
-      insert: () => ({ values: async () => undefined }),
+      insert: () => ({ values: async (v: Record<string, unknown>) => void inserts.push(v) }),
       transaction: async (cb: (tx: unknown) => Promise<void>) => cb(dbtx),
     },
   }
@@ -106,7 +107,7 @@ function build(payer: SessionUser) {
     return new PgDialect().sqlToQuery(flip.where as never)
   }
   const flipSet = () => updates.find((u) => u.table === transactions)!.set
-  return { svc, obligationsFindFirst, flipWhere, flipSet }
+  return { svc, obligationsFindFirst, flipWhere, flipSet, inserts }
 }
 
 beforeEach(() => {
@@ -182,5 +183,20 @@ describe('settle date without txDate (PR 7b, CR-M-1)', () => {
     const h = build(ADMIN)
     await h.svc.settleByCompanySourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
     expect(h.flipSet()).not.toHaveProperty('txDate')
+  })
+})
+
+describe('settle PAY entry (fix round 6, SO-4)', () => {
+  it.each([
+    ['a file', { receiptDocumentId: 'doc-1', receiptExternalUrl: null }],
+    ['a link', { receiptDocumentId: null, receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' }],
+  ])('records the receipt the flip wrote (%s)', async (_label, receipt) => {
+    const h = build(MANAGER, receipt)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    const pay = h.inserts.find((v) => v['action'] === 'PAY')
+    expect(pay?.['metadata']).toMatchObject({
+      newDocId: receipt.receiptDocumentId,
+      newExtUrl: receipt.receiptExternalUrl,
+    })
   })
 })

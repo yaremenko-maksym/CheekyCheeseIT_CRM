@@ -318,6 +318,18 @@ describe('attachOrReplaceReceipt — MANAGER on a PAID row (fix round 6, SO-2 = 
     )
   })
 
+  // Only a PAID row keeps that answer: a row his scope read saw deleted (restored before the
+  // second read) is not bindable, and his own receipt on it is still the scope 403.
+  it('his own receipt on an unpaid row his scope read saw deleted is the scope 403', async () => {
+    const deleted = { deletedAt: new Date('2026-12-05T00:00:00.000Z') as never }
+    const h = make(
+      { status: 'PENDING', receiptExternalUrl: 'https://r/his', ...deleted },
+      { second: { deletedAt: null } },
+    )
+    expect(await outcome(h.svc.attachOrReplaceReceipt('tx-1', URL, MANAGER))).toBe(OUT)
+    expect(h.transaction).not.toHaveBeenCalled()
+  })
+
   it('leaves ADMIN unchanged: no scope read, his replace on a PAID row reaches the write', async () => {
     const h = make({ receiptDocumentId: 'doc-1', createdBy: 'someone-else' }, { inScope: false })
     expect(await outcome(h.svc.attachOrReplaceReceipt('tx-1', URL, ADMIN))).toBe('write')

@@ -359,11 +359,10 @@ export class IncomeReceiptService {
     // Fix round 6 (SO-2 = CR-L-1): that scope answer comes before the replace-after-PAID one, so a
     // row with a foreign receipt is the scope 403; his own receipt on a PAID row keeps the
     // replace-after-PAID answer (the author's rule, AC 8).
+    // `isManagerOwnReceipt` is false on a row with no receipt, so it alone carries "had a receipt".
     if (managerFacts && !isManagerReceiptBindable(managerFacts, currentUser.id, 'attach')) {
       const ownPaid =
-        hadReceipt &&
-        managerFacts.status === 'PAID' &&
-        isManagerOwnReceipt(managerFacts, currentUser.id)
+        managerFacts.status === 'PAID' && isManagerOwnReceipt(managerFacts, currentUser.id)
       if (!ownPaid) throw managerOutOfScopeError()
     }
     // Replace after PAID → only ADMIN (the author cannot).

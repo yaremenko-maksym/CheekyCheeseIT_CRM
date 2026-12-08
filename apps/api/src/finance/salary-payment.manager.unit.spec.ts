@@ -175,6 +175,16 @@ describe('paySalary — MANAGER (PR 7b)', () => {
     expect(h.updateWheres).toHaveLength(0)
   })
 
+  // The receipt guard's read scope also names him, but inside an OR with his party rows; the claim
+  // needs its own snapshot conjunct, so a row he only sent or received is never his to pay.
+  it('claims his snapshot as its own conjunct, not only inside the read scope', async () => {
+    const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    expect(claimParams(h.updateWheres[0]).sql).toMatch(
+      /"transactions"\."manager_id" = \$\d+ and "transactions"\."period_month" > \$\d+ and not exists/,
+    )
+  })
+
   it('claims only a row whose project is still live (fix round 5, SO-4)', async () => {
     const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
     await h.svc.paySalary('salary-1', personal, MANAGER)
@@ -219,6 +229,8 @@ describe('paySalary — ADMIN keeps his rules (PR 7b)', () => {
     expect(claim.sql).not.toContain('"manager_id"')
     expect(claim.sql).not.toContain('"period_month" > ')
     expect(claim.params).not.toContain('manager-2')
+    // No receipt compare-and-set either: exactly the snapshot he read, nothing appended.
+    expect(claim.params).toEqual(['salary-1', 'PENDING', '100.000000', 'USD', null])
   })
 
   it('still answers 404 for an unknown id', async () => {
