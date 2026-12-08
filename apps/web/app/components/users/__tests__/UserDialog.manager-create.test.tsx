@@ -203,6 +203,7 @@ describe('UserDialog — MANAGER create', () => {
     const onClose = vi.fn()
     render(<UserDialog mode="create" open={true} onClose={onClose} />)
     await fillBasics(user, 'junior@example.com')
+    await user.type(screen.getByTestId('amount-currency-amount-input'), '1000')
     await user.click(screen.getByTestId('user-dialog-submit'))
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
@@ -213,6 +214,7 @@ describe('UserDialog — MANAGER create', () => {
       email: 'junior@example.com',
       role: 'JUNIOR',
       legalFullName: 'New Legal Person',
+      monthlySalary: 1000,
     })
     for (const key of PRIVATE_KEYS) expect(key in body, key).toBe(false)
     expect(toastSuccess).toHaveBeenCalledWith('Користувача створено', { duration: 4500 })

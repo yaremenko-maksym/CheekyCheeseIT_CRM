@@ -196,7 +196,7 @@ const newUserResponse = {
 
 /**
  * Fill all Step 1 mandatory fields and click «Далее».
- * JUNIOR default role requires BANK_UAH_FOP requisites + legalFullName.
+ * JUNIOR default role requires BANK_UAH_FOP requisites + legalFullName + a monthly salary.
  */
 async function fillStep1AndAdvance(user: ReturnType<typeof userEvent.setup>) {
   // Identity
@@ -208,6 +208,8 @@ async function fillStep1AndAdvance(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Тестов Тест')
   await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
   await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
+  // A JUNIOR needs a monthly salary (owner decision).
+  await user.type(screen.getByTestId('amount-currency-amount-input'), '1000')
 
   await user.click(screen.getByTestId('wizard-next-btn'))
 }
@@ -689,6 +691,8 @@ describe('UserDialog — schema-level toast fallback is reachable (fix-round 2, 
     await user.type(screen.getByTestId('user-dialog-email'), 'norecipient@example.com')
     await user.type(screen.getByTestId('user-dialog-name'), 'Без Реквизитов')
     await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Валідне ПІБ Тест')
+    // A JUNIOR needs a salary, otherwise that field refusal fires first.
+    await user.type(screen.getByTestId('amount-currency-amount-input'), '1000')
     // Deliberately NOT touching bankUahRecipient/Iban/Rnokpp — their onBlur
     // validators no-op on an untouched field, so nothing blocks submit at
     // the field level; the schema-level check is what has to catch it.
