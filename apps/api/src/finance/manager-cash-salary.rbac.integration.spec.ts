@@ -456,4 +456,81 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       expect(rows.some((r) => r.projectId === PROJECT_ARCHIVED)).toBe(false)
     })
   })
+
+  // Fix round 6: a receipt already on his salary row (SO-6), and a PAY entry that lands after an
+  // ADMIN's REPLACE (SO-4).
+  describe('a receipt already on the row', () => {
+    const ADMIN_LINK = 'https://example.com/pm7b-admin-receipt'
+    const receiptOf = async (id: string) =>
+      (
+        await q<{ url: string | null }>(
+          `SELECT receipt_external_url AS url FROM transactions WHERE id = $1`,
+          [id],
+        )
+      )[0]?.url
+    const journal = (id: string, actor: string, action: string, newExtUrl: string, at = 'now()') =>
+      q(
+        `INSERT INTO transaction_audit_log (actor_id, target_id, action, metadata, created_at)
+         VALUES ($1, $2, $3, jsonb_build_object('newDocId', null, 'newExtUrl', $4::text), ${at})`,
+        [actor, id, action, newExtUrl],
+      )
+    async function seedWithAdminLink() {
+      const id = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
+      await q(`UPDATE transactions SET receipt_external_url = $1 WHERE id = $2`, [ADMIN_LINK, id])
+      await journal(id, app.admin.id, 'ATTACH', ADMIN_LINK)
+      return id
+    }
+    const listRow = async (id: string) => {
+      const res = await app.call(app.manager, 'GET', '/api/transactions')
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      return (
+        res.body as {
+          id: string
+          receiptExternalUrl: string | null
+          canAttachReceipt?: boolean | null
+        }[]
+      ).find((r) => r.id === id)
+    }
+
+    it("SO-6: he never pays over an ADMIN's receipt; it stays, and the row stays PENDING", async () => {
+      const id = await seedWithAdminLink()
+      await expectPayRefused(app.manager, id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      expect(await receiptOf(id)).toBe(ADMIN_LINK)
+    })
+
+    it('SO-6: sending no receipt is the 400 and keeps the existing one', async () => {
+      const id = await seedWithAdminLink()
+      const res = await pay(app.manager, id, { receiptExternalUrl: undefined })
+      expect(res.status, JSON.stringify(res.body)).toBe(400)
+      expect(await receiptOf(id)).toBe(ADMIN_LINK)
+      expect((await rowById(id))?.status).toBe('PENDING')
+    })
+
+    it('SO-6: ADMIN unchanged, he pays over any receipt', async () => {
+      const id = await seedWithAdminLink()
+      const res = await pay(app.admin, id)
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      expect(await receiptOf(id)).toBe(RECEIPT)
+    })
+
+    it("SO-4: his late PAY entry never makes an ADMIN's later receipt his", async () => {
+      const id = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
+      const paid = await pay(app.manager, id)
+      expect(paid.status, JSON.stringify(paid.body)).toBe(200)
+      const [entry] = await q<{ metadata: Record<string, unknown> }>(
+        `SELECT metadata FROM transaction_audit_log WHERE target_id = $1 AND action = 'PAY'`,
+        [id],
+      )
+      expect(entry?.metadata).toMatchObject({ newDocId: null, newExtUrl: RECEIPT })
+      expect((await listRow(id))?.receiptExternalUrl).toBe(RECEIPT)
+
+      // An ADMIN replaces it, then a PAY entry carrying his old value lands after (best-effort).
+      await q(`UPDATE transactions SET receipt_external_url = $1 WHERE id = $2`, [ADMIN_LINK, id])
+      await journal(id, app.admin.id, 'REPLACE', ADMIN_LINK)
+      await journal(id, app.manager.id, 'PAY', RECEIPT, "now() + interval '1 second'")
+      const row = await listRow(id)
+      expect(row?.receiptExternalUrl).toBeNull()
+      expect(row?.canAttachReceipt).toBe(false)
+    })
+  })
 })
