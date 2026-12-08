@@ -50,6 +50,7 @@ const personal = (payer: SessionUser) => ({
 const NO_RECEIPT = {
   type: 'SENIOR_PENDING_PAYOUT',
   status: 'PENDING_PAYMENT',
+  deletedAt: null,
   createdBy: ADMIN.id,
   senderId: null,
   receiptDocumentId: null,
@@ -312,11 +313,23 @@ describe('settle of an IOU carrying a receipt he did not bind (fix round 7, SO-2
     expect(h.inserts.filter((v) => v['action'] === 'PAY')).toHaveLength(0)
   })
 
-  it('a MANAGER settle that sends a receipt over it is the scope 403, before any write', async () => {
+  // Fix round 10 (CPY-L-1): his dialog showed no receipt, so the row's receipt changed: the 409.
+  it('a MANAGER settle that sends a receipt over it is the 409, before any write', async () => {
     const h = build(MANAGER, {}, adminLinked)
     await expect(
       h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER)),
-    ).rejects.toMatchObject(OUT_OF_SCOPE)
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_MANAGER_RECEIPT_CHANGED' }, status: 409 })
+    expect(h.flips()).toHaveLength(0)
+  })
+
+  it('the same on an IOU settled meanwhile answers its not-pending 400, before any write', async () => {
+    const h = build(MANAGER, {}, { ...adminLinked, status: 'PAID' })
+    await expect(
+      h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER)),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING' },
+      status: 400,
+    })
     expect(h.flips()).toHaveLength(0)
   })
 

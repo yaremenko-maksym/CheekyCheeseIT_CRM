@@ -20,6 +20,8 @@ import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 type CashActor = { id: string; role: string }
 type ProjectReader = { query: { projects: Pick<DrizzleTx['query']['projects'], 'findFirst'> } }
 const outOfScope = () => apiError('FINANCE_MANAGER_CASH_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+/** A row in his scope whose receipt is not the one his dialog decided on (fix round 10, CPY-L-1). */
+const receiptChanged = () => apiError('FINANCE_MANAGER_RECEIPT_CHANGED', HttpStatus.CONFLICT)
 
 /** ADMIN or MANAGER enters a cash write path; every other role keeps the bare 403 it always had. */
 export function assertCashWriterRole(user: CashActor): void {
@@ -167,7 +169,7 @@ export function managerReceiptWriteGuard(
 /**
  * Two reads of one row agree on the receipt and the status a MANAGER's receipt write decides from
  * (fix round 6, SR-H-1). A write that committed between them makes them disagree, and the caller
- * answers the scope 403 before any write. (The author and the deleted flag need no compare: each
+ * refuses before any write (`managerPayKeepsReceipt`: the not-pending 400 or the 409). (The author and the deleted flag need no compare: each
  * read is checked for them on its own.)
  */
 export function sameReceiptState(
@@ -379,7 +381,7 @@ export function isManagerOwnReceipt(row: ManagerRowFacts, managerId: string): bo
 /**
  * The row carries a receipt he did not bind (an ADMIN's or another's; owner decision 2026-12-08,
  * fix round 7, SO-1 + SO-2). His pay or settle of such a row keeps it as is: he sends none, and a
- * receipt he sends is the scope 403, as is a file he uploads for it.
+ * receipt he sends is refused, as is a file he uploads for it (the 409 since fix round 10).
  */
 export function carriesForeignReceipt(row: ManagerRowFacts, managerId: string): boolean {
   return (
@@ -521,7 +523,8 @@ export async function loadManagerRowFacts(
 /**
  * The RECEIPT upload gate of a MANAGER (D-RECEIPT; fix round 4, SR-M-5 + SO-3): the named row is in
  * his read scope and `isManagerReceiptBindable(…, 'upload')`, and a `projectId` the upload names is
- * that row's own project. Every refusal (an unknown row or project included) is the one scope 403,
+ * that row's own project. Every refusal (an unknown row or project included) is the one scope 403
+ * except his payable salary refused only for a receipt he did not bind (the 409; fix round 10),
  * before any storage write.
  */
 export async function assertManagerReceiptUpload(
@@ -531,8 +534,27 @@ export async function assertManagerReceiptUpload(
   projectId: string | null | undefined,
 ): Promise<void> {
   const row = await loadManagerRowFacts(conn, managerId, transactionId)
-  if (!row || !isManagerReceiptBindable(row, managerId, 'upload')) throw outOfScope()
-  if (projectId != null && projectId !== row.projectId) throw outOfScope()
+  if (!row || (projectId != null && projectId !== row.projectId)) throw outOfScope()
+  if (isManagerReceiptBindable(row, managerId, 'upload')) return
+  // Fix round 10 (CPY-L-1): his payable salary is refused only for the receipt now on it (a stale
+  // dialog), so the answer is the 409 that tells him to refresh.
+  throw isManagerSalaryPayable(row, managerId) && carriesForeignReceipt(row, managerId)
+    ? receiptChanged()
+    : outOfScope()
+}
+
+/**
+ * The claim his pay (a SALARY: PENDING) or settle (an IOU: PENDING_PAYMENT) needs, live. A row that
+ * left it keeps the answer its path gives a claim that matched nothing (fix round 10).
+ */
+function assertManagerRowStillPending(facts: ManagerRowFacts): void {
+  if (facts.type === 'SALARY') {
+    if (facts.status !== 'PENDING' || facts.deletedAt !== null) {
+      throw apiError('FINANCE_TRANSACTION_NOT_PENDING', HttpStatus.BAD_REQUEST)
+    }
+  } else if (facts.status !== 'PENDING_PAYMENT' || facts.deletedAt !== null) {
+    throw apiError('FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING', HttpStatus.BAD_REQUEST)
+  }
 }
 
 type ReceiptRef = Pick<ManagerRowFacts, 'receiptDocumentId' | 'receiptExternalUrl'>
@@ -542,11 +564,14 @@ type ReceiptRef = Pick<ManagerRowFacts, 'receiptDocumentId' | 'receiptExternalUr
  * 2026-12-08; fix round 7, SO-1 + SO-2; supersedes the round-6 SO-6 403). One read of the row in his
  * scope (`loadManagerRowFacts`) decides:
  * - a receipt he did not bind (`carriesForeignReceipt`) is kept: `keep` is true, the pay writes no
- *   receipt and the mandatory-receipt rule is met by the kept one; a receipt he sends is the scope 403;
+ *   receipt and the mandatory-receipt rule is met by the kept one; a receipt he sends is refused;
  * - his own receipt, or none: `keep` is false, and the receipt he sends is mandatory as before.
  * `prev` is the receipt the claim re-asserts (`managerReceiptWriteGuard`). `read` is the row the pay
- * already read: no receipt there needs no read; a receipt or status that moved since is the scope 403.
+ * already read: no receipt there needs no read; a receipt or status that moved since is refused.
  * A settle passes no `read`: its facts are the compare base. A row outside his scope is the scope 403.
+ * Fix round 10 (CPY-L-1): a refusal on a row in his scope is the receipt state, not his scope: a row
+ * no longer pending answers as its claim would (`assertManagerRowStillPending`), any other the 409
+ * `FINANCE_MANAGER_RECEIPT_CHANGED` (his dialog is stale). Nothing is written on any refusal.
  * A kept receipt stays as it is in every currency (fix round 9 withdraws the fix-8 USDT rule: an
  * ADMIN receipt edit applies no currency rule either); the receipt he sends is the caller's to check.
  */
@@ -564,10 +589,12 @@ export async function managerPayKeepsReceipt(
     return { keep: false, prev: { receiptDocumentId: null, receiptExternalUrl: null } }
   }
   const facts = await loadManagerRowFacts(conn, managerId, rowId)
-  if (!facts || (read && !sameReceiptState(facts, read))) throw outOfScope()
+  if (!facts) throw outOfScope()
   const keep = carriesForeignReceipt(facts, managerId)
-  if (keep && (Boolean(sent.receiptDocumentId) || Boolean(sent.receiptExternalUrl))) {
-    throw outOfScope()
+  const sends = Boolean(sent.receiptDocumentId) || Boolean(sent.receiptExternalUrl)
+  if ((read && !sameReceiptState(facts, read)) || (keep && sends)) {
+    assertManagerRowStillPending(facts)
+    throw receiptChanged()
   }
   return {
     keep,

@@ -282,6 +282,7 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
   const facts = (over: Record<string, unknown>) => ({
     type: 'SALARY',
     status: 'PENDING',
+    deletedAt: null,
     createdBy: ADMIN.id,
     receiptDocumentId: null,
     receiptExternalUrl: null,
@@ -292,22 +293,34 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
   const adminLink = { receiptExternalUrl: 'https://admin.test/r' }
   const hisFile = { receiptDocumentId: 'doc-his' }
 
+  // Fix round 10 (CPY-L-1): a row in his scope refused for its receipt state is the 409 (his dialog
+  // is stale), or the not-pending 400 once the row left PENDING; only a row out of scope is the 403.
+  const CHANGED = { response: { code: 'FINANCE_MANAGER_RECEIPT_CHANGED' }, status: 409 }
+  const NOT_PENDING = { response: { code: 'FINANCE_TRANSACTION_NOT_PENDING' }, status: 400 }
   it.each([
-    ['an ADMIN link', adminLink, facts({ ...adminLink, receiptAttachActorId: ADMIN.id })],
+    ['an ADMIN link', adminLink, facts({ ...adminLink, receiptAttachActorId: ADMIN.id }), CHANGED],
     [
       'an ADMIN file',
       { receiptDocumentId: 'doc-a' },
       facts({ receiptDocumentId: 'doc-a', receiptUploadedBy: ADMIN.id }),
+      CHANGED,
     ],
-    ['a row that left his scope', adminLink, undefined],
+    ['a row that left his scope', adminLink, undefined, OUT_OF_SCOPE],
     [
       'a receipt that changed between the reads',
       hisFile,
       facts({ receiptDocumentId: 'doc-new', receiptUploadedBy: MANAGER.id }),
+      CHANGED,
     ],
-  ])('a MANAGER never pays over %s: scope 403, no write', async (_l, row, read) => {
+    [
+      'a row paid between the reads',
+      hisFile,
+      facts({ ...hisFile, receiptUploadedBy: MANAGER.id, status: 'PAID' }),
+      NOT_PENDING,
+    ],
+  ])('a MANAGER never pays over %s, no write', async (_l, row, read, expected) => {
     const h = make(row, M, undefined, { facts: read })
-    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(expected)
     expect(h.updateWheres).toHaveLength(0)
   })
 

@@ -29,6 +29,7 @@ import {
 const ME = 'manager-1'
 const MANAGER = { id: ME, role: 'MANAGER' } as const
 const OUT_OF_SCOPE = { status: 403, code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }
+const RECEIPT_CHANGED = { status: 409, code: 'FINANCE_MANAGER_RECEIPT_CHANGED' }
 // A fixed deleted / archived stamp: `it.each` prints it into the test name, and the mutation gate
 // matches tests by name, so a `new Date()` here makes the killing test unreachable to it.
 const GONE = new Date('2026-12-01T00:00:00.000Z')
@@ -499,6 +500,35 @@ describe('assertManagerReceiptUpload', () => {
       OUT_OF_SCOPE,
     )
   })
+
+  // Fix round 10 (CPY-L-1): his payable salary refused only for the receipt now on it (a stale
+  // dialog) is the 409, not the scope 403; a mismatched project stays the 403.
+  it.each([
+    ['an ADMIN’s file', { receiptDocumentId: 'd-1', receiptUploadedBy: 'admin-1' }],
+    ['an ADMIN’s link', { receiptExternalUrl: 'https://r', receiptAttachActorId: 'admin-1' }],
+  ])('his payable salary carrying %s is the 409', async (_label, receipt) => {
+    const h = selectReturning([{ ...salary, ...receipt }])
+    expect(await asyncCodeOf(assertManagerReceiptUpload(h.conn, ME, 'tx-1', undefined))).toEqual(
+      RECEIPT_CHANGED,
+    )
+    const mismatch = selectReturning([{ ...salary, ...receipt }])
+    expect(await asyncCodeOf(assertManagerReceiptUpload(mismatch.conn, ME, 'tx-1', 'p-2'))).toEqual(
+      OUT_OF_SCOPE,
+    )
+  })
+
+  it('a PAID salary carrying an ADMIN’s file stays the scope 403', async () => {
+    const row = {
+      ...salary,
+      status: 'PAID',
+      receiptDocumentId: 'd-1',
+      receiptUploadedBy: 'admin-1',
+    }
+    const h = selectReturning([row])
+    expect(await asyncCodeOf(assertManagerReceiptUpload(h.conn, ME, 'tx-1', undefined))).toEqual(
+      OUT_OF_SCOPE,
+    )
+  })
 })
 
 describe('carriesForeignReceipt (owner decision 2026-12-08)', () => {
@@ -605,11 +635,11 @@ describe('managerPayKeepsReceipt (owner decision 2026-12-08; SO-1, SO-2)', () =>
   it.each([
     ['a link', { ...none, receiptExternalUrl: 'https://his/r' }],
     ['a file', { ...none, receiptDocumentId: 'd-his' }],
-  ])('a foreign receipt plus %s he sends is the scope 403', async (_l, sent) => {
+  ])('a foreign receipt plus %s he sends (a stale dialog) is the 409', async (_l, sent) => {
     const h = facts({ ...salary, ...adminLink })
     expect(
       await asyncCodeOf(managerPayKeepsReceipt(h.conn, ME, 'tx-1', sent, read(adminLink))),
-    ).toEqual(OUT_OF_SCOPE)
+    ).toEqual(RECEIPT_CHANGED)
   })
 
   it('a row with no receipt reads nothing and takes the receipt he sends', async () => {
@@ -630,23 +660,48 @@ describe('managerPayKeepsReceipt (owner decision 2026-12-08; SO-1, SO-2)', () =>
     })
   })
 
+  it('a row outside his scope is the scope 403, whatever he sends', async () => {
+    for (const sent of [none, { ...none, receiptExternalUrl: 'https://his/r' }]) {
+      expect(
+        await asyncCodeOf(
+          managerPayKeepsReceipt(facts(undefined).conn, ME, 'tx-1', sent, read(adminLink)),
+        ),
+      ).toEqual(OUT_OF_SCOPE)
+    }
+  })
+
+  const NOT_PENDING = { status: 400, code: 'FINANCE_TRANSACTION_NOT_PENDING' }
   it.each([
-    ['a row outside his scope', undefined, read(adminLink)],
     [
       'a receipt that moved since the caller read it',
       { ...salary, ...adminLink },
       read({ receiptExternalUrl: 'https://old/r' }),
+      RECEIPT_CHANGED,
     ],
+    ['a receipt removed since the caller read it', salary, read(adminLink), RECEIPT_CHANGED],
     [
       'a status that moved since the caller read it',
       { ...salary, ...adminLink, status: 'PAID' },
       read(adminLink),
+      NOT_PENDING,
     ],
-  ])('%s is the scope 403', async (_l, row, caller) => {
+    [
+      'a row deleted and re-receipted since the caller read it',
+      { ...salary, receiptExternalUrl: 'https://new/r', deletedAt: GONE },
+      read(adminLink),
+      NOT_PENDING,
+    ],
+  ])('%s: the not-pending 400 first, else the 409', async (_l, row, caller, expected) => {
     const h = facts(row)
     expect(await asyncCodeOf(managerPayKeepsReceipt(h.conn, ME, 'tx-1', none, caller))).toEqual(
-      OUT_OF_SCOPE,
+      expected,
     )
+  })
+
+  it('a salary no longer PENDING whose kept receipt he overrides is the not-pending 400', async () => {
+    const h = facts({ ...salary, ...adminLink, status: 'PAID' })
+    const sent = { ...none, receiptExternalUrl: 'https://his/r' }
+    expect(await asyncCodeOf(managerPayKeepsReceipt(h.conn, ME, 'tx-1', sent))).toEqual(NOT_PENDING)
   })
 
   it('with no caller read (a settle) the facts decide and are the compare base', async () => {
@@ -668,5 +723,35 @@ describe('managerPayKeepsReceipt (owner decision 2026-12-08; SO-1, SO-2)', () =>
     expect(
       await asyncCodeOf(managerPayKeepsReceipt(facts(undefined).conn, ME, 'tx-1', none)),
     ).toEqual(OUT_OF_SCOPE)
+  })
+
+  describe('a settle (fix round 10, CPY-L-1)', () => {
+    const pendingIou = { ...iou, ...adminLink }
+    const his = { ...none, receiptExternalUrl: 'https://his/r' }
+    it.each([
+      ['his live IOU (a stale dialog)', pendingIou, RECEIPT_CHANGED],
+      [
+        'his settled IOU',
+        { ...pendingIou, status: 'PAID' },
+        { status: 400, code: 'FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING' },
+      ],
+      [
+        'his deleted IOU',
+        { ...pendingIou, deletedAt: GONE },
+        { status: 400, code: 'FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING' },
+      ],
+    ])('a receipt he sends over a foreign one on %s', async (_l, row, expected) => {
+      expect(await asyncCodeOf(managerPayKeepsReceipt(facts(row).conn, ME, 'tx-1', his))).toEqual(
+        expected,
+      )
+    })
+
+    it('his own receipt replaced by his new one is no refusal', async () => {
+      const own = { ...iou, receiptDocumentId: 'd-1', receiptUploadedBy: ME }
+      expect(await managerPayKeepsReceipt(facts(own).conn, ME, 'tx-1', his)).toEqual({
+        keep: false,
+        prev: { receiptDocumentId: 'd-1', receiptExternalUrl: null },
+      })
+    })
   })
 })
