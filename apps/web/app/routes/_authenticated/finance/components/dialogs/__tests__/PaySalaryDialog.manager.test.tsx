@@ -160,6 +160,19 @@ describe('PaySalaryDialog — MANAGER pays from his own pocket (PR 7b)', () => {
     expect(screen.queryByTestId('pay-salary-error')).not.toBeInTheDocument()
   })
 
+  // QA-LOW-1 (fix round 9): a row that keeps its receipt pays in the default currency, no error.
+  it('pays a kept-receipt row in the default currency without a receipt or an error', async () => {
+    renderDialog({ ...TX, payKeepsReceipt: true } as TransactionDto)
+    await screen.findByTestId('pay-salary-receipt-kept')
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload).not.toHaveProperty('receiptDocumentId')
+    expect(payload).not.toHaveProperty('receiptExternalUrl')
+    expect(screen.queryByTestId('pay-salary-error-receipt')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('pay-salary-error')).not.toBeInTheDocument()
+  })
+
   it('never asks for the ADMIN directory or the company balance', async () => {
     renderDialog()
     await screen.findByTestId('pay-salary-account-admin-manager-id')
