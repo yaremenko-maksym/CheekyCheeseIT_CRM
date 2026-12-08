@@ -59,29 +59,25 @@ vi.mock('@/components/ui/date-picker', () => ({
   ),
 }))
 
+import type { TransactionDto } from '@crm/shared'
 import { PaySalaryDialog } from '../PaySalaryDialog'
+// SO-7 (fix round 5): DTOs produced by the real `mapTxForManager`.
+import { MANAGER_DTO as DTO } from '../../__tests__/__fixtures__/manager-mapped-dtos'
 
-// The masked row a MANAGER reads: no parties (D-PAYEE unmasks the payee name, see below).
-const TX = {
-  id: 'salary-tx-1',
-  type: 'SALARY',
-  status: 'PENDING',
-  amount: '500',
-  currency: 'USD',
-  receiverName: null,
-  salaryMonth: '2026-12',
-  txDate: '2026-12-01T00:00:00.000Z',
-  createdAt: '2026-12-01T00:00:00.000Z',
-} as never
+// The row he may pay (D-PAY-SCOPE: an HR receiver), named.
+const TX = DTO.payableSalary
 
-function renderDialog(tx = TX) {
+function dialog(tx: TransactionDto | null) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  return (
     <QueryClientProvider client={qc}>
       <PaySalaryDialog tx={tx} onClose={() => {}} />
-    </QueryClientProvider>,
-    { wrapper: I18nTestProvider },
+    </QueryClientProvider>
   )
+}
+
+function renderDialog(tx: TransactionDto = TX) {
+  return render(dialog(tx), { wrapper: I18nTestProvider })
 }
 
 beforeEach(async () => {
@@ -122,38 +118,46 @@ describe('PaySalaryDialog — MANAGER pays from his own pocket (PR 7b)', () => {
     expect(screen.getByTestId('receipt-input-mode-url')).toBeInTheDocument()
   })
 
-  // Owner D-PAYEE: the API unmasks the JUNIOR payee of a salary row he may pay; the dialog shows
-  // it as the ADMIN sees it, and shows no line while the name is masked.
-  it('shows the recipient line when the payee name reaches him, and none while masked', async () => {
-    const { unmount } = renderDialog({ ...(TX as object), receiverName: 'Junior Name' } as never)
-    await screen.findByTestId('pay-salary-account-admin-manager-id')
-    expect(screen.getByText('Отримувач')).toBeInTheDocument()
-    expect(screen.getByText('Junior Name')).toBeInTheDocument()
-    unmount()
+  // Owner D-PAY-SCOPE: the API names the payee of a salary row he may pay, whatever the receiver's
+  // role (here HR); the dialog shows it as the ADMIN sees it.
+  it('shows the recipient line on the row he may pay (an HR receiver)', async () => {
     renderDialog()
     await screen.findByTestId('pay-salary-account-admin-manager-id')
-    expect(screen.queryByText('Отримувач')).not.toBeInTheDocument()
+    expect(screen.getByText('Отримувач')).toBeInTheDocument()
+    expect(screen.getByText('Staff Name')).toBeInTheDocument()
   })
 
   // QA-MED-2 (fix round 4): the mapper names the payee on exactly the rows the pay path accepts
-  // (`isManagerSalaryRow`), a manual row with no project included; an archived-project row it
-  // refuses arrives masked. These are the shapes `transaction-mapper.util.spec.ts` asserts.
+  // (`isManagerSalaryRow`), a manual row with no project included.
   it('names the payee of his manual salary row with no project', async () => {
-    renderDialog({
-      ...(TX as object),
-      projectId: null,
-      projectName: null,
-      receiverName: 'Manual Junior',
-    } as never)
+    renderDialog(DTO.manualSalary)
     await screen.findByTestId('pay-salary-account-admin-manager-id')
     expect(screen.getByText('Отримувач')).toBeInTheDocument()
     expect(screen.getByText('Manual Junior')).toBeInTheDocument()
   })
 
-  it('names no payee on a row the pay path refuses (archived project: mapped masked)', async () => {
-    renderDialog({ ...(TX as object), projectId: 'p-archived', receiverName: null } as never)
+  it.each(['archivedProjectSalary', 'ownSalary'] as const)(
+    'names no payee on a row the pay path refuses (%s: mapped masked)',
+    async (name) => {
+      renderDialog(DTO[name])
+      await screen.findByTestId('pay-salary-account-admin-manager-id')
+      expect(screen.queryByText('Отримувач')).not.toBeInTheDocument()
+    },
+  )
+
+  // QA-LOW-4 (fix round 5): closing the dialog clears the server error of the row it showed.
+  it('opens the next row without the previous row’s server error', async () => {
+    paySalaryMock.mockRejectedValueOnce(new Error('Server said no'))
+    const view = renderDialog()
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByTestId('pay-salary-error')).toHaveTextContent('Server said no')
+    fireEvent.click(screen.getByTestId('pay-salary-cancel'))
+    view.rerender(dialog(DTO.manualSalary))
     await screen.findByTestId('pay-salary-account-admin-manager-id')
-    expect(screen.queryByText('Отримувач')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('pay-salary-error')).not.toBeInTheDocument()
   })
 
   it('never asks for the ADMIN directory or the company balance', async () => {
@@ -171,7 +175,7 @@ describe('PaySalaryDialog — MANAGER pays from his own pocket (PR 7b)', () => {
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
     const [id, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
-    expect(id).toBe('salary-tx-1')
+    expect(id).toBe(TX.id)
     expect(payload.fundingSource).toBe('ADMIN_PERSONAL')
     expect(payload.payerAdminId).toBe('manager-id')
   })

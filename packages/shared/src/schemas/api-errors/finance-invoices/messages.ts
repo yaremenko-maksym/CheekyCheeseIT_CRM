@@ -201,7 +201,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_MANAGER_CASH_OUT_OF_SCOPE: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
       message:
-        'Цей запис поза межами вашого доступу: проєкт архівний, невідомий або не ваш, або період раніший за грудень 2026 року. Як менеджер ви можете вносити записи лише на свої активні проєкти, починаючи з грудня 2026 року.',
+        'Цей запис поза межами вашого доступу: проєкт архівний, невідомий або не ваш, період раніший за грудень 2026 року, або ця дія із записом недоступна менеджеру. Як менеджер ви можете вносити записи лише на свої активні проєкти, починаючи з грудня 2026 року.',
     },
     FINANCE_MANAGER_CASH_PARTY_NOT_SELF: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF',

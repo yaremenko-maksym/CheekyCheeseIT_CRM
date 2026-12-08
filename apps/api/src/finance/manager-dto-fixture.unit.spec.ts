@@ -1,0 +1,168 @@
+/**
+ * PR 7b fix round 5 (SO-7 = SPEC-L-6): the MANAGER-mapped DTOs the web component tests render come
+ * from the real mapper. This spec maps each row through `mapTxForManager` and asserts the result
+ * against the JSON fixture the web tests import, so a mapper change that the web tests would not
+ * see fails here. `UPDATE_MANAGER_DTO_FIXTURE=1` rewrites the fixture from the mapper.
+ */
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { transactionSchema, type SessionUser } from '@crm/shared'
+import { mapTxForManager, type TxWithRelations } from './transaction-mapper.util'
+
+function repoRoot(): string {
+  let dir = __dirname
+  while (!existsSync(join(dir, 'pnpm-workspace.yaml'))) {
+    const parent = dirname(dir)
+    if (parent === dir) throw new Error('pnpm-workspace.yaml not found above the spec')
+    dir = parent
+  }
+  return dir
+}
+
+const FIXTURE = join(
+  repoRoot(),
+  'apps/web/app/routes/_authenticated/finance/components/__tests__/__fixtures__/manager-mapped-dtos.json',
+)
+
+const ME = '00000000-0000-4000-8000-0000000000bb'
+const MANAGER = { id: ME, role: 'MANAGER' } as SessionUser
+const D = new Date('2026-12-01T00:00:00.000Z')
+
+function row(over: Record<string, unknown>): TxWithRelations {
+  return {
+    id: '00000000-0000-4000-8000-000000000000',
+    type: 'SALARY',
+    status: 'PENDING',
+    amount: '500.00',
+    currency: 'USD',
+    originalAmount: null,
+    originalCurrency: null,
+    exchangeRate: null,
+    settledAmount: null,
+    settledCurrency: null,
+    senderId: null,
+    senderLabel: null,
+    receiverId: 'staff-id',
+    receiverLabel: 'Staff',
+    fundingSource: null,
+    projectId: '00000000-0000-4000-8000-0000000000aa',
+    payoutRequestId: null,
+    dropCascadeOrigin: false,
+    seniorSharePercent: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    txHash: null,
+    txFromAddress: null,
+    validatedBy: null,
+    validatedAt: null,
+    rejectionReason: null,
+    notes: null,
+    salaryMonth: '2026-12',
+    txDate: D,
+    recipientId: null,
+    createdBy: 'admin-id',
+    createdAt: D,
+    updatedAt: D,
+    deletedAt: null,
+    deletedBy: null,
+    deletionReason: null,
+    managerId: ME,
+    periodMonth: '2026-12',
+    sender: null,
+    receiver: { displayName: 'Staff Name', role: 'HR' },
+    project: { name: 'Project', archivedAt: null },
+    payoutRequest: null,
+    receiptDocument: null,
+    receiptAttachActorId: null,
+    ...over,
+  } as unknown as TxWithRelations
+}
+
+/** The rows the web tests render, by name. */
+const ROWS = {
+  // D-PAY-SCOPE: an HR receiver on his live-project salary — payable, named.
+  payableSalary: row({ id: '00000000-0000-4000-8000-000000000001' }),
+  // QA-MED-2: a hand-added salary with no project — payable, named.
+  manualSalary: row({
+    id: '00000000-0000-4000-8000-000000000002',
+    projectId: null,
+    project: null,
+    receiver: { displayName: 'Manual Junior', role: 'JUNIOR' },
+  }),
+  // The pay path refuses an archived project: masked.
+  archivedProjectSalary: row({
+    id: '00000000-0000-4000-8000-000000000003',
+    project: { name: 'Project', archivedAt: D },
+  }),
+  // D-PAY-SCOPE: his own salary is never his to pay: masked.
+  ownSalary: row({
+    id: '00000000-0000-4000-8000-000000000004',
+    receiverId: ME,
+    receiver: { displayName: 'Manager Name', role: 'MANAGER' },
+  }),
+  // QA-LOW-5: his own handover to an ADMIN names both sides.
+  ownHandover: row({
+    id: '00000000-0000-4000-8000-000000000005',
+    type: 'ADMIN_TRANSFER',
+    status: 'PAID',
+    managerId: null,
+    projectId: null,
+    project: null,
+    createdBy: ME,
+    senderId: ME,
+    sender: { displayName: 'Manager Name', role: 'MANAGER' },
+    receiverId: 'admin-id',
+    receiver: { displayName: 'Admin Name', role: 'ADMIN' },
+  }),
+  // SO-1: an ADMIN's file on a row he authored stays hidden.
+  authoredAdminFile: row({
+    id: '00000000-0000-4000-8000-000000000006',
+    type: 'ADMIN_INCOME',
+    status: 'PAID',
+    createdBy: ME,
+    receiptDocumentId: '00000000-0000-4000-8000-0000000000d1',
+    receiptDocument: { uploadedBy: 'admin-id' },
+  }),
+  // SO-1: his own file on a row he authored is shown.
+  authoredOwnFile: row({
+    id: '00000000-0000-4000-8000-000000000007',
+    type: 'ADMIN_INCOME',
+    status: 'PAID',
+    createdBy: ME,
+    receiptDocumentId: '00000000-0000-4000-8000-0000000000d2',
+    receiptDocument: { uploadedBy: ME },
+  }),
+}
+
+describe('the manager-mapped DTO fixture (SO-7)', () => {
+  const mapped = JSON.parse(
+    JSON.stringify(
+      Object.fromEntries(Object.entries(ROWS).map(([k, tx]) => [k, mapTxForManager(tx, MANAGER)])),
+    ),
+  ) as Record<string, unknown>
+
+  if (process.env.UPDATE_MANAGER_DTO_FIXTURE === '1') {
+    writeFileSync(FIXTURE, `${JSON.stringify(mapped, null, 2)}\n`)
+  }
+
+  it('matches what `mapTxForManager` produces today', () => {
+    expect(JSON.parse(readFileSync(FIXTURE, 'utf8'))).toEqual(mapped)
+  })
+
+  it('gives the web DTOs its own schema accepts', () => {
+    for (const dto of Object.values(mapped))
+      expect(() => transactionSchema.parse(dto)).not.toThrow()
+  })
+
+  it('carries the cases the web tests rely on', () => {
+    const f = mapped as Record<string, Record<string, unknown>>
+    expect(f.payableSalary?.receiverName).toBe('Staff Name')
+    expect(f.manualSalary?.receiverName).toBe('Manual Junior')
+    expect(f.archivedProjectSalary?.receiverName).toBeNull()
+    expect(f.ownSalary?.receiverName).toBeNull()
+    expect(f.ownHandover?.senderName).toBe('Manager Name')
+    expect(f.ownHandover?.receiverName).toBe('Admin Name')
+    expect(f.authoredAdminFile?.receiptDocumentId).toBeNull()
+    expect(f.authoredOwnFile?.receiptDocumentId).toBe('00000000-0000-4000-8000-0000000000d2')
+  })
+})

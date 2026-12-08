@@ -2982,7 +2982,7 @@ msgstr "Only an admin can record this kind of entry."
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
-msgstr "This entry is outside your scope: the project is archived, unknown or not yours, or the period is before December 2026. As a manager you can record only on your own active projects, from December 2026."
+msgstr "This entry is outside your scope: the project is archived, unknown or not yours, the period is before December 2026, or this action is not available to a manager for this entry. As a manager you can record only on your own active projects, from December 2026."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

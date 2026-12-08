@@ -161,6 +161,8 @@ export function PaySalaryDialog({
     setReceiptError(null)
     setNotes('')
     setPayoutDate(kyivToday())
+    // QA-LOW-4 (PR 7b fix round 5): the next row must not open with this row's server error.
+    mutation.reset()
   }
 
   const mutation = useMutation({

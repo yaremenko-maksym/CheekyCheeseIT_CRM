@@ -323,17 +323,24 @@ export function isManagerSalaryPayable(row: ManagerRowFacts, managerId: string):
 }
 
 /**
+ * The row types whose pay writes the receipt: `paySalary` (SALARY) and the company settle, which
+ * flips SENIOR_PENDING_PAYOUT to SENIOR_INCOME and DROP_PENDING_PAYOUT to PAYOUT_DROP.
+ */
+const PAY_WRITES_RECEIPT: ReadonlySet<string> = new Set(['SALARY', 'SENIOR_INCOME', 'PAYOUT_DROP'])
+
+/**
  * The receipt on this row is one he bound himself (fix round 5, SO-1, Master A1): a file he
  * uploaded, or a link his own write set. A link's writer is read off the row: the payer of a paid
- * SALARY (the pay overwrites the receipt), otherwise its author, or its payer once PAID; and the
- * latest journaled receipt write (ATTACH / REPLACE / PAY), if any, is his. A receipt an ADMIN or the company account put there is
- * never his. A row with no receipt has none.
+ * row whose pay writes the receipt (`PAY_WRITES_RECEIPT`), otherwise its author, or its payer once
+ * PAID; and the latest journaled receipt write (ATTACH / REPLACE / PAY), if any, is his. The row
+ * rule alone decides a paid pay-writes row, so a lost best-effort PAY audit row never shows him an
+ * ADMIN's or the company's receipt. A row with no receipt has none.
  */
 export function isManagerOwnReceipt(row: ManagerRowFacts, managerId: string): boolean {
   if (row.receiptDocumentId !== null) return row.receiptUploadedBy === managerId
   if (row.receiptExternalUrl === null) return false
   const linkWriterIsHim =
-    row.type === 'SALARY' && row.status === 'PAID'
+    PAY_WRITES_RECEIPT.has(row.type) && row.status === 'PAID'
       ? row.senderId === managerId
       : row.createdBy === managerId || (row.status === 'PAID' && row.senderId === managerId)
   return (

@@ -126,9 +126,36 @@ describe('isManagerOwnReceipt (SO-1)', () => {
       'a link on a salary he paid',
       { ...salary, status: 'PAID', senderId: ME, receiptExternalUrl: link },
     ],
+    ...(['SENIOR_INCOME', 'PAYOUT_DROP'] as const).map(
+      (type) =>
+        [
+          `a link on a ${type} he settled himself`,
+          { ...authored, type, status: 'PAID', senderId: ME, receiptExternalUrl: link },
+        ] as const,
+    ),
   ])('is true for %s', (_label, row) => {
     expect(isManagerOwnReceipt(row, ME)).toBe(true)
   })
+
+  // Security note (fix round 5): the settle's PAY audit row is best-effort after commit. A paid
+  // pay-writes row is decided by its payer alone, so his older ATTACH never vouches for the
+  // receipt the settle wrote.
+  it.each(['SALARY', 'SENIOR_INCOME', 'PAYOUT_DROP'] as const)(
+    'is false for a paid %s he authored and attached, settled by another payer',
+    (type) => {
+      for (const senderId of [null, 'admin-1']) {
+        const row = {
+          ...authored,
+          type,
+          status: 'PAID',
+          senderId,
+          receiptExternalUrl: link,
+          receiptAttachActorId: ME,
+        }
+        expect(isManagerOwnReceipt(row, ME)).toBe(false)
+      }
+    },
+  )
 
   it.each([
     ['a row with no receipt', authored],

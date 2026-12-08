@@ -44,6 +44,8 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 import { TransactionRow } from '../TransactionRow'
+// SO-7 (fix round 5): DTOs produced by the real `mapTxForManager`.
+import { MANAGER_DTO } from './__fixtures__/manager-mapped-dtos'
 
 const VIEWER_ID = '11111111-1111-4111-8111-111111111111'
 const TX_ID = '22222222-2222-4222-8222-222222222222'
@@ -114,31 +116,52 @@ function renderRow(tx: TransactionDto, role: string, onClick?: (t: TransactionDt
 
 const DELETED = { deletedAt: '2026-10-04T18:00:00.000Z' } as Partial<TransactionDto>
 
-describe('TransactionRow — MANAGER pays a PENDING salary (PR 7b)', () => {
+describe('TransactionRow — MANAGER pays a PENDING salary (PR 7b; D-PAY-SCOPE)', () => {
   const ID = `tx-row-pay-salary-${TX_ID}`
+  const payId = (tx: TransactionDto) => `tx-row-pay-salary-${tx.id}`
 
-  it.each(['ADMIN', 'MANAGER'])('%s sees pay salary on a PENDING SALARY row', (role) => {
-    renderRow(makeTx(), role)
+  it('ADMIN sees pay salary on a PENDING SALARY row', () => {
+    renderRow(makeTx(), 'ADMIN')
     expect(screen.getByTestId(ID)).toBeInTheDocument()
   })
 
+  // SPEC-L-7 / QA-MED-5 / SO-6: the button follows the server's pay predicate, which the mapper
+  // mirrors by naming the payee; any receiver role but himself.
+  it.each(['payableSalary', 'manualSalary'] as const)(
+    'MANAGER sees pay salary on the row the server lets him pay (%s)',
+    (name) => {
+      renderRow(MANAGER_DTO[name], 'MANAGER')
+      expect(screen.getByTestId(payId(MANAGER_DTO[name]))).toBeInTheDocument()
+    },
+  )
+
+  it.each(['archivedProjectSalary', 'ownSalary'] as const)(
+    'MANAGER does not see pay salary on a row the server refuses (%s)',
+    (name) => {
+      renderRow(MANAGER_DTO[name], 'MANAGER')
+      expect(screen.queryByTestId(payId(MANAGER_DTO[name]))).not.toBeInTheDocument()
+    },
+  )
+
   it.each(['SENIOR', 'HR', 'JUNIOR', 'DROP'])('%s does not see pay salary', (role) => {
-    renderRow(makeTx(), role)
-    expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
+    renderRow(MANAGER_DTO.payableSalary, role)
+    expect(screen.queryByTestId(payId(MANAGER_DTO.payableSalary))).not.toBeInTheDocument()
   })
 
   it.each([
     ['a PAID salary', { status: 'PAID' }],
     ['a deleted salary', DELETED],
-    ['a PENDING expense', { type: 'EXPENSE' }],
   ] as const)('MANAGER does not see pay salary on %s', (_label, over) => {
-    renderRow(makeTx(over as Partial<TransactionDto>), 'MANAGER')
-    expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
+    const tx = { ...MANAGER_DTO.payableSalary, ...(over as Partial<TransactionDto>) }
+    renderRow(tx, 'MANAGER')
+    expect(screen.queryByTestId(payId(tx))).not.toBeInTheDocument()
   })
 
   it('MANAGER does not get «add salary part» (ADMIN only)', () => {
-    renderRow(makeTx(), 'MANAGER')
-    expect(screen.queryByTestId(`tx-row-add-salary-part-${TX_ID}`)).not.toBeInTheDocument()
+    renderRow(MANAGER_DTO.payableSalary, 'MANAGER')
+    expect(
+      screen.queryByTestId(`tx-row-add-salary-part-${MANAGER_DTO.payableSalary.id}`),
+    ).not.toBeInTheDocument()
   })
 })
 

@@ -14,6 +14,8 @@ import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 import { TransactionDetailDialog } from '../TransactionDetailDialog'
+// SO-7 (fix round 5): DTOs produced by the real `mapTxForManager`.
+import { MANAGER_DTO } from '../../__tests__/__fixtures__/manager-mapped-dtos'
 
 beforeAll(async () => {
   await loadCatalog('uk')
@@ -100,5 +102,28 @@ describe('TransactionDetailDialog — MANAGER receipt on his rows (SO-1, QA-MED-
     renderDetail({})
     expect(await screen.findByTestId('receipt-panel-empty')).toBeInTheDocument()
     expect(screen.queryByTestId('detail-attach-receipt')).not.toBeInTheDocument()
+  })
+})
+
+describe('TransactionDetailDialog — MANAGER rows from the real mapper (fix round 5)', () => {
+  // SO-1: an ADMIN's file on a row he authored is not his receipt; the mapper strips it.
+  it('his authored row with an ADMIN-bound file: no receipt, no attach button', async () => {
+    renderDetail(MANAGER_DTO.authoredAdminFile)
+    expect(await screen.findByTestId('receipt-panel-empty')).toBeInTheDocument()
+    expect(screen.queryByTestId('detail-attach-receipt')).not.toBeInTheDocument()
+  })
+
+  // QA-LOW-5: on his own handover he is the sender and picked the receiving ADMIN in the form.
+  it('his own handover names him as the sender and the receiving ADMIN', async () => {
+    renderDetail(MANAGER_DTO.ownHandover)
+    expect(await screen.findByText('Manager Name')).toBeInTheDocument()
+    expect(screen.getByText('Admin Name')).toBeInTheDocument()
+  })
+
+  it('a handover he did not send keeps both parties masked', async () => {
+    renderDetail({ type: 'ADMIN_TRANSFER', status: 'PAID' })
+    expect(await screen.findByText('Відправник')).toBeInTheDocument()
+    expect(screen.queryByText('Manager Name')).not.toBeInTheDocument()
+    expect(screen.queryByText('Admin Name')).not.toBeInTheDocument()
   })
 })

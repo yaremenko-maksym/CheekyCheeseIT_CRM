@@ -213,8 +213,13 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
       tx.receiverId === currentUserId
     const canEdit =
       !isDeleted && isSenior && tx.type === 'SENIOR_INCOME' && tx.status === 'REJECTED'
+    // Owner D-PAY-SCOPE (PR 7b fix round 5): a MANAGER's DTO names the receiver exactly on the
+    // salary rows the server lets him pay (`isManagerSalaryRow`), so the button follows that name.
     const canPaySalary =
-      !isDeleted && isCashWriter && tx.type === 'SALARY' && tx.status === 'PENDING'
+      !isDeleted &&
+      (isAdmin || (role === 'MANAGER' && tx.receiverName !== null)) &&
+      tx.type === 'SALARY' &&
+      tx.status === 'PENDING'
     const canAddSalaryPart = !isDeleted && isAdmin && tx.type === 'SALARY'
     // task-senior-settle-in-tx-row. ADMIN see «Выплатить» on a
     // SENIOR_PENDING_PAYOUT row (the company's IOU to a senior from a
