@@ -329,6 +329,13 @@ describe('AdminEditService.adminUpdateTransaction — receipt XOR', () => {
     const ctx2 = makeCtx()
     await ctx2.svc.adminUpdateTransaction(TX_ID, { receiptExternalUrl: 'u9' }, ADMIN)
     expect(journal(ctx2, 'ATTACH')[0]!.values.metadata).toMatchObject({ newExtUrl: 'u9' })
+    // A file swapped for another file leaves the link as it was: still a REPLACE.
+    const ctx3 = makeCtx({ row: { receiptDocumentId: 'd0' } })
+    await ctx3.svc.adminUpdateTransaction(TX_ID, { receiptDocumentId: 'd1' }, ADMIN)
+    expect(journal(ctx3, 'REPLACE')[0]!.values.metadata).toMatchObject({
+      oldDocId: 'd0',
+      newDocId: 'd1',
+    })
   })
 
   it('asks the hash registry with the stored row and the resolved url', async () => {
