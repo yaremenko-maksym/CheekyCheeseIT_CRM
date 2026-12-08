@@ -77,6 +77,7 @@ export const ZOD_ERROR_CODES = [
   'EMAIL_TOO_LONG',
   'LEGAL_FULL_NAME_MIN',
   'LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT',
+  'MONTHLY_SALARY_REQUIRED',
   'PERSONAL_EMAIL_MUST_DIFFER',
   'JOIN_DROP_TEAM_SENIOR_ONLY',
   'SENIOR_MIN_ROLES',
@@ -327,6 +328,10 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
     id: 'zod-error.LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT',
     message: 'ПІБ обов’язкове для контракту',
   },
+  MONTHLY_SALARY_REQUIRED: /* i18n */ {
+    id: 'zod-error.MONTHLY_SALARY_REQUIRED',
+    message: 'Для джуніора та HR вкажіть місячну зарплату більше нуля',
+  },
   PERSONAL_EMAIL_MUST_DIFFER: /* i18n */ {
     id: 'zod-error.PERSONAL_EMAIL_MUST_DIFFER',
     message: 'Особистий email має відрізнятися від робочого',
@@ -552,6 +557,7 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   EMAIL_TOO_LONG: 'Email must not exceed 255 characters',
   LEGAL_FULL_NAME_MIN: 'Full name — at least 5 characters',
   LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT: 'Full name is required for the contract',
+  MONTHLY_SALARY_REQUIRED: 'Enter a monthly salary above zero for a junior or HR',
   PERSONAL_EMAIL_MUST_DIFFER: 'The personal email must differ from the work email',
   JOIN_DROP_TEAM_SENIOR_ONLY: 'Only a senior can be added to a drop team',
   SENIOR_MIN_ROLES: 'A senior needs at least one technical role',

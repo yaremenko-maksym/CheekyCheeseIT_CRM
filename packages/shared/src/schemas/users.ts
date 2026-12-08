@@ -6,6 +6,7 @@ import { pendingSeniorShareSchema } from './pending-share'
 import { localeSchema } from '../i18n/locales'
 import { seniorRolesSchema, technicalRoleSchema } from './technical-roles'
 import { contractTargetRoleSchema } from './contracts'
+import { refineMonthlySalaryRequired } from './salary-required'
 
 /** Review round 1 on PR #1559 (CR-M-4): bounds the per-id scope checks a request can trigger. */
 export const MAX_HR_IDS = 50
@@ -270,8 +271,9 @@ export const createUserSchema = z
     // `updateProjectFinanceSettingsSchema.juniorSalaryOverride` in `finance.ts`.
     // The floor rejects a value strictly BELOW one storable unit (numeric
     // (10,2)) — it does NOT make `0` unreachable: `.nonnegative()` accepts it
-    // by design (a deliberate "no salary yet" value), and an explicit `0`
-    // still reaches `paySalary` unchecked when `paidAmount` is omitted. See
+    // by design (still valid for a role with no salary), and an explicit `0`
+    // still reaches `paySalary` unchecked when `paidAmount` is omitted. A
+    // JUNIOR / HR must have one above zero (`refineMonthlySalaryRequired`). See
     // `./money`'s module comment for the full write-path map and that gap.
     monthlySalary: withSalaryFloor(z.number().nonnegative().max(500_000)).nullable().optional(), // BIZ-14
     salaryCurrency: currencyEnumSchema.optional(),
@@ -315,6 +317,8 @@ export const createUserSchema = z
   })
   .superRefine((data, ctx) => {
     refineRequisitePresence(data, ctx)
+    // Owner decision 2026-12-08: a JUNIOR / HR is created with a monthly salary.
+    refineMonthlySalaryRequired(data, ctx)
 
     // §4.4: a personal address identical to the work address is nonsensical
     // input (same DB unique index would reject it at insert time anyway,
@@ -442,6 +446,7 @@ export const managerCreateUserSchema = z
     locale: createUserSchema.shape.locale,
   })
   .superRefine((data, ctx) => {
+    refineMonthlySalaryRequired(data, ctx) // same salary rule as `createUserSchema`
     // Same contract rule as `createUserSchema`; SENIOR / JUNIOR / HR are all contract roles.
     if (!data.legalFullName?.trim()) {
       ctx.addIssue({

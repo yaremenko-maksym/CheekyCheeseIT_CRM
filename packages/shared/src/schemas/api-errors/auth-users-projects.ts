@@ -82,6 +82,7 @@ export const AUTH_USERS_PROJECTS_ERROR_CODES = [
   'MANAGER_TEAM_OUT_OF_SCOPE',
   'MANAGER_USER_NOT_EXCLUSIVE',
   'METHOD_DROP_ONLY',
+  'MONTHLY_SALARY_REQUIRED',
   'NO_HR_CONTACT_ACCESS',
   'PAYMENT_TYPE_CHANGE_FORBIDDEN',
   'PERSONAL_EMAIL_ALREADY_VERIFIED',
@@ -189,6 +190,7 @@ export const AUTH_USERS_PROJECTS_ERROR_PARAMS = {
   MANAGER_TEAM_OUT_OF_SCOPE: [],
   MANAGER_USER_NOT_EXCLUSIVE: [],
   METHOD_DROP_ONLY: [],
+  MONTHLY_SALARY_REQUIRED: [],
   NO_HR_CONTACT_ACCESS: [],
   PAYMENT_TYPE_CHANGE_FORBIDDEN: [],
   PERSONAL_EMAIL_ALREADY_VERIFIED: [],
@@ -505,6 +507,10 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
     id: 'api-error.MANAGER_TEAM_OUT_OF_SCOPE',
     message: 'Це не ваша команда',
   },
+  MONTHLY_SALARY_REQUIRED: /* i18n */ {
+    id: 'api-error.MONTHLY_SALARY_REQUIRED',
+    message: 'Для джуніора та HR вкажіть місячну зарплату більше нуля',
+  },
   METHOD_DROP_ONLY: /* i18n */ {
     id: 'api-error.METHOD_DROP_ONLY',
     message: 'Ця дія доступна лише для дропів',
@@ -726,6 +732,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
     "The manager role is set only when the profile is created and can't be changed",
   MANAGER_TEAM_OUT_OF_SCOPE: "This isn't your team",
   METHOD_DROP_ONLY: 'This action is only available for drops',
+  MONTHLY_SALARY_REQUIRED: 'Enter a monthly salary above zero for a junior or HR',
   NO_HR_CONTACT_ACCESS: 'No access to the HR contact',
   PAYMENT_TYPE_CHANGE_FORBIDDEN: "Only an admin can change the project's payment type",
   PERSONAL_EMAIL_ALREADY_VERIFIED:

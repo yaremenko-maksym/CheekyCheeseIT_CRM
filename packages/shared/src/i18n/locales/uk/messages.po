@@ -3917,6 +3917,11 @@ msgstr "Ця дія доступна лише для дропів"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MONTHLY_SALARY_REQUIRED"
+msgstr "Для джуніора та HR вкажіть місячну зарплату більше нуля"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.NO_HR_CONTACT_ACCESS"
 msgstr "Немає доступу до контакту HR"
 
@@ -15400,6 +15405,11 @@ msgstr "Введіть текст"
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.LOGO_SOURCE_XOR"
 msgstr "Логотип — це файл або посилання, не обидва одночасно"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.MONTHLY_SALARY_REQUIRED"
+msgstr "Для джуніора та HR вкажіть місячну зарплату більше нуля"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
