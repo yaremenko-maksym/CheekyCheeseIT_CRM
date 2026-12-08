@@ -161,10 +161,16 @@ describe('SettleSeniorPayoutDialog — MANAGER keeps a receipt already on the IO
 })
 
 describe('SettleSeniorPayoutDialog — a server error stays with its row (fix round 9, QA-LOW-2)', () => {
+  // One client per test, so a rerender keeps the mutation (and its error) of the dialog it renders.
+  let qc: QueryClient
+  beforeEach(() => {
+    qc = new QueryClient()
+  })
+
   function dialog(tx: unknown, onClose: () => void = () => {}) {
     return (
       <I18nTestProvider>
-        <QueryClientProvider client={new QueryClient()}>
+        <QueryClientProvider client={qc}>
           <SettleSeniorPayoutDialog tx={tx as never} onClose={onClose} />
         </QueryClientProvider>
       </I18nTestProvider>
@@ -182,10 +188,13 @@ describe('SettleSeniorPayoutDialog — a server error stays with its row (fix ro
     return view
   }
 
-  it('closing the dialog clears the server error of the row it showed', async () => {
+  // Fix round 10 (SO9 SO-2): Cancel closes (the page sets no row), then the SAME row reopens, so
+  // only the reset on close can clear the error: a row switch is not what clears it here.
+  it('closing the dialog clears the server error, even when the same row reopens', async () => {
     const view = await failOnce(SENIOR_IOU)
     fireEvent.click(screen.getByTestId('settle-senior-cancel'))
-    view.rerender(dialog({ ...SENIOR_IOU, id: 'senior-iou-2' }))
+    view.rerender(dialog(null))
+    view.rerender(dialog(SENIOR_IOU))
     await screen.findByTestId('receipt-input-url-field')
     expect(screen.queryByTestId('settle-senior-error')).not.toBeInTheDocument()
   })

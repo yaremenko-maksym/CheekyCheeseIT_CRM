@@ -306,8 +306,6 @@ export function SettleSeniorPayoutDialog({
     setReceipt(emptyReceiptState())
     setReceiptError(null)
     setAccountError(null)
-    // QA-LOW-2 (PR #1603 fix round 9): the next row must not open with this row's server error.
-    mutation.reset()
   }
 
   // HIGH-1: when the dialog opens for a NEW cascade-originated drop
@@ -409,7 +407,9 @@ export function SettleSeniorPayoutDialog({
     onError: (err) => toast.error(getApiErrorMessage(err)),
   })
 
-  // QA-LOW-2: a row switch without a close drops the previous row's server error as well.
+  // QA-LOW-2 (PR #1603 fix round 9): no row opens with another's server error, nor with its own
+  // from before a close. A close sets no row and a switch another, so this one reset covers both
+  // (fix round 10, SO9 SO-2: the reset `resetState` also made is dropped).
   const resetMutation = mutation.reset
   useEffect(() => {
     resetMutation()
