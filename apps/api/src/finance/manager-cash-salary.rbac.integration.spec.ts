@@ -32,6 +32,14 @@ const PROJECTS = [PROJECT_MINE, PROJECT_OTHER, PROJECT_ARCHIVED]
 const POST_CUTOFF = '2026-12'
 const LEGACY = '2026-11'
 const RECEIPT = 'https://example.com/pm7b-salary-receipt'
+const PNG = {
+  name: 'pm7b-salary-receipt.png',
+  mimeType: 'image/png',
+  content: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    'base64',
+  ),
+}
 
 const kyivDay = (offsetDays: number) =>
   new Date(Date.now() + offsetDays * 86_400_000).toLocaleDateString('sv-SE', {
@@ -344,16 +352,8 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       }>('documents/s3.service')
       const s3Upload = vi.fn(async () => undefined)
       const spy = vi.spyOn(app.get(S3Service), 'upload').mockImplementation(s3Upload)
-      const png = {
-        name: 'pm7b-salary-receipt.png',
-        mimeType: 'image/png',
-        content: Buffer.from(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-          'base64',
-        ),
-      }
       const upload = (transactionId: string) =>
-        app.upload(app.manager, '/api/documents', { category: 'RECEIPT', transactionId }, png)
+        app.upload(app.manager, '/api/documents', { category: 'RECEIPT', transactionId }, PNG)
       try {
         const id = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
         const pending = await upload(id)
@@ -498,12 +498,54 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       expect(await receiptOf(id)).toBe(ADMIN_LINK)
     })
 
-    it('SO-6: sending no receipt is the 400 and keeps the existing one', async () => {
+    // Owner decision 2026-12-08 (fix round 7, SO-1): without a receipt he pays it, and the ADMIN's
+    // receipt stays on the row unchanged; it is still never his to read (D-RECEIPT).
+    it('SO-1: without a receipt he pays it; the ADMIN receipt stays, still masked from him', async () => {
       const id = await seedWithAdminLink()
+      expect(await listRow(id)).toMatchObject({ payKeepsReceipt: true, receiptExternalUrl: null })
       const res = await pay(app.manager, id, { receiptExternalUrl: undefined })
-      expect(res.status, JSON.stringify(res.body)).toBe(400)
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      expect((await rowById(id))?.status).toBe('PAID')
       expect(await receiptOf(id)).toBe(ADMIN_LINK)
-      expect((await rowById(id))?.status).toBe('PENDING')
+      const [entry] = await q<{ metadata: Record<string, unknown> }>(
+        `SELECT metadata FROM transaction_audit_log WHERE target_id = $1 AND action = 'PAY'`,
+        [id],
+      )
+      expect(entry?.metadata).toMatchObject({ newDocId: null, newExtUrl: null })
+      expect((await listRow(id))?.receiptExternalUrl).toBeNull()
+    })
+
+    it('SO-1: a receipt upload on that row is the scope 403 before any storage write', async () => {
+      const { S3Service } = requireCompiled<{
+        S3Service: abstract new (...a: never[]) => { upload: (...a: unknown[]) => Promise<void> }
+      }>('documents/s3.service')
+      const s3Upload = vi.fn(async () => undefined)
+      const spy = vi.spyOn(app.get(S3Service), 'upload').mockImplementation(s3Upload)
+      const docs = async () =>
+        (
+          await q<{ n: number }>(
+            `SELECT count(*)::int AS n FROM documents WHERE uploaded_by = $1`,
+            [app.manager.id],
+          )
+        )[0]?.n
+      try {
+        const id = await seedWithAdminLink()
+        const before = await docs()
+        const res = await app.upload(
+          app.manager,
+          '/api/documents',
+          { category: 'RECEIPT', transactionId: id },
+          PNG,
+        )
+        expect(deniedReason(res)).toBeNull()
+        expect(res.status).toBe(403)
+        expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+        expect(s3Upload).not.toHaveBeenCalled()
+        expect(await docs()).toBe(before)
+        expect(await receiptOf(id)).toBe(ADMIN_LINK)
+      } finally {
+        spy.mockRestore()
+      }
     })
 
     it('SO-6: ADMIN unchanged, he pays over any receipt', async () => {

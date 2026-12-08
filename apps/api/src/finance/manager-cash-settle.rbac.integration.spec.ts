@@ -204,4 +204,54 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
       expect(await stateOf(id)).toEqual({ status: 'PAID', sender_id: app.admin.id, ob: 'PAID' })
     }
   })
+
+  // Fix round 7 (SO-2; owner decision 2026-12-08): an IOU that already carries a receipt he did not
+  // bind settles without a new one and keeps it; sending one is the scope 403 and the row is unchanged.
+  describe('a receipt already on his IOU', () => {
+    const ADMIN_LINK = 'https://example.com/pm7b-settle-admin-receipt'
+    const receiptOf = async (id: string) =>
+      (
+        await q<{ url: string | null }>(
+          `SELECT receipt_external_url AS url FROM transactions WHERE id = $1`,
+          [id],
+        )
+      )[0]?.url
+    async function seedWithAdminLink() {
+      const id = await seedIou(POST_CUTOFF, app.manager.id)
+      await q(`UPDATE transactions SET receipt_external_url = $1 WHERE id = $2`, [ADMIN_LINK, id])
+      await q(
+        `INSERT INTO transaction_audit_log (actor_id, target_id, action, metadata)
+         VALUES ($1, $2, 'ATTACH', jsonb_build_object('newDocId', null, 'newExtUrl', $3::text))`,
+        [app.admin.id, id, ADMIN_LINK],
+      )
+      return id
+    }
+
+    it('he settles it without a receipt; the ADMIN one stays and is still not his to read', async () => {
+      const id = await seedWithAdminLink()
+      const list = await app.call(app.manager, 'GET', '/api/transactions')
+      const row = (
+        list.body as { id: string; payKeepsReceipt?: boolean; receiptExternalUrl: string | null }[]
+      ).find((r) => r.id === id)
+      expect(row).toMatchObject({ payKeepsReceipt: true, receiptExternalUrl: null })
+
+      const res = await settle(app.manager, id, { receiptExternalUrl: undefined })
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(await stateOf(id)).toEqual({ status: 'PAID', sender_id: app.manager.id, ob: 'PAID' })
+      expect(await receiptOf(id)).toBe(ADMIN_LINK)
+    })
+
+    it('with a receipt it is the scope 403 and the row is unchanged', async () => {
+      const id = await seedWithAdminLink()
+      await expectSettleRefused(id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      expect(await receiptOf(id)).toBe(ADMIN_LINK)
+    })
+
+    it('ADMIN unchanged: he settles over it with his own receipt', async () => {
+      const id = await seedWithAdminLink()
+      const res = await settle(app.admin, id)
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(await receiptOf(id)).toBe(FILE_RECEIPT.receiptExternalUrl)
+    })
+  })
 })

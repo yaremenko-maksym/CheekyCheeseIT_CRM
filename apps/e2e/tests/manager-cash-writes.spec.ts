@@ -128,4 +128,51 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
     await expect.poll(() => payload, { timeout: 10_000 }).toBeDefined()
     expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: MANAGER.id })
   })
+
+  // Owner decision 2026-12-08 (fix round 7): a row that already carries a receipt he did not bind
+  // (`payKeepsReceipt`) is paid / settled without one; the existing receipt stays on the row.
+  test('he pays a salary that keeps an existing receipt without sending one', async ({ page }) => {
+    const uk = await loadMessages('uk')
+    await openFinanceWith(page, [{ ...SALARY, payKeepsReceipt: true }])
+    let payload: Record<string, unknown> | undefined
+    await page.route(`${API_GLOB}/transactions/${SALARY.id}/pay`, async (r) => {
+      payload = r.request().postDataJSON() as Record<string, unknown>
+      await r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ...SALARY, status: 'VALIDATED' }),
+      })
+    })
+    await page.getByTestId(`tx-row-pay-salary-${SALARY.id}`).click()
+
+    const dialog = page.getByTestId('pay-salary-dialog')
+    await expect(dialog.getByTestId('pay-salary-receipt-kept')).toContainText(
+      assertInCatalog(uk, 'Чек уже додано — він залишиться без змін. Новий додавати не потрібно.'),
+    )
+    await expect(dialog.getByTestId('receipt-input-url-field')).toHaveCount(0)
+    await dialog.getByRole('button', { name: assertInCatalog(uk, 'Позначити як оплачено') }).click()
+    await expect.poll(() => payload, { timeout: 10_000 }).toBeDefined()
+    expect(payload).not.toHaveProperty('receiptDocumentId')
+    expect(payload).not.toHaveProperty('receiptExternalUrl')
+  })
+
+  test('he settles an IOU that keeps an existing receipt without sending one', async ({ page }) => {
+    let payload: Record<string, unknown> | undefined
+    await page.route(
+      `${API_GLOB}/pending-settlements/by-source-transaction/${IOU.id}/settle-company`,
+      async (r) => {
+        payload = r.request().postDataJSON() as Record<string, unknown>
+        await r.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+      },
+    )
+    await openFinanceWith(page, [{ ...IOU, payKeepsReceipt: true }])
+    await page.getByTestId(`tx-row-settle-senior-payout-${IOU.id}`).click()
+
+    await expect(page.getByTestId('settle-senior-receipt-kept')).toBeVisible()
+    await expect(page.getByTestId('receipt-input-url-field')).toHaveCount(0)
+    await page.getByTestId('settle-senior-submit').click()
+    await expect.poll(() => payload, { timeout: 10_000 }).toBeDefined()
+    expect(payload).not.toHaveProperty('receiptDocumentId')
+    expect(payload).not.toHaveProperty('receiptExternalUrl')
+  })
 })
