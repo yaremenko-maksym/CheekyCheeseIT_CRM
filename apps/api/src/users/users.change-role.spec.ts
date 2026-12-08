@@ -212,7 +212,8 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
   })
 
   it('AC2f: successful role change SENIOR → HR by ADMIN (valid path)', async () => {
-    const existing = makeDbUser(SENIOR_ID, 'SENIOR')
+    // Every JUNIOR / HR has a monthly salary: the target already holds one.
+    const existing = { ...makeDbUser(SENIOR_ID, 'SENIOR'), monthlySalary: '900.00' }
     const updated = makeDbUser(SENIOR_ID, 'HR')
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
@@ -220,6 +221,19 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     const result = await service.changeRole(SENIOR_ID, 'HR', ADMIN_ID, ADMIN_ACTOR)
     expect(result.role).toBe('HR')
   })
+
+  it.each(['HR', 'JUNIOR'] as const)(
+    'a move to %s without a stored salary is refused (MONTHLY_SALARY_REQUIRED), nothing written',
+    async (role) => {
+      const db = makeDb({ existingUser: makeDbUser(SENIOR_ID, 'SENIOR') })
+      await expect(
+        makeUsersService(db).changeRole(SENIOR_ID, role, ADMIN_ID, ADMIN_ACTOR),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'MONTHLY_SALARY_REQUIRED', statusCode: 400 }),
+      })
+      expect(db.db.update).not.toHaveBeenCalled()
+    },
+  )
 
   it('AC2g: successful role change JUNIOR → SENIOR by ADMIN (valid path)', async () => {
     const juniorId = 'jjjjjjjj-jjjj-4jjj-jjjj-000000000001'
@@ -271,7 +285,11 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
 
   it('SENIOR floor: a SENIOR with 1 technology -> JUNIOR is unaffected', async () => {
     const seniorId = 'ssssssss-ssss-4sss-ssss-000000000001'
-    const existing = { ...makeDbUser(seniorId, 'SENIOR'), techStack: ['React'] }
+    const existing = {
+      ...makeDbUser(seniorId, 'SENIOR'),
+      techStack: ['React'],
+      monthlySalary: '900',
+    }
     const db = makeDb({ existingUser: existing, updatedUser: makeDbUser(seniorId, 'JUNIOR') })
     const service = makeUsersService(db)
     await expect(

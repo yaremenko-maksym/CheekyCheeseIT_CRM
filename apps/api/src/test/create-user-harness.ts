@@ -174,6 +174,8 @@ export function makeHarness(opts: HarnessOpts = {}) {
   }
 }
 
+const SALARY_DEFAULT_ROLES = { JUNIOR: true, HR: true }
+
 export const baseInput = (over: Partial<CreateUserInput> = {}): CreateUserInput => ({
   email: 'Input@CC.com',
   displayName: 'Input Name',
@@ -182,6 +184,8 @@ export const baseInput = (over: Partial<CreateUserInput> = {}): CreateUserInput 
   actorId: 'admin-1',
   // A SENIOR needs >= 1 technical role (SENIOR_MIN_ROLES): tests about other rules get valid roles.
   ...(over.role === 'SENIOR' && { technicalRoles: SENIOR_TECHNICAL_ROLES }),
+  // Every JUNIOR / HR has a monthly salary (MONTHLY_SALARY_REQUIRED); tests about other rules get one.
+  ...((over.role ?? 'JUNIOR') in SALARY_DEFAULT_ROLES && { monthlySalary: 1000 }),
   ...over,
 })
 

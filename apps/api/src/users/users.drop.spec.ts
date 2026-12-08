@@ -353,6 +353,7 @@ describe('UsersService.createUser — teamMode handling', () => {
         email: 'hr@cc.com',
         displayName: 'HR Bob',
         role: 'HR',
+        monthlySalary: 1000,
         teamMode: 'JOIN_DROP_TEAM',
         dropTeamId: '00000000-0000-0000-0000-000000000123',
       }),

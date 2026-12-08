@@ -204,17 +204,35 @@ describe('UsersService.changeSalary — the exact SET', () => {
   })
 
   it('0 is a real salary: kept as "0", NOT collapsed to null', async () => {
-    const h = makeHarness()
+    const h = makeHarness({ existing: makeUser({ role: 'ACCOUNTANT' }) })
     await run(h, { monthlySalary: 0 })
     expect(userUpdateSet(h.log)).toEqual({ updatedAt: FIXED_NOW, monthlySalary: '0' })
   })
 
   it('null clears the salary: key present with value null', async () => {
-    const h = makeHarness()
+    const h = makeHarness({ existing: makeUser({ role: 'ACCOUNTANT' }) })
     await run(h, { monthlySalary: null })
     const set = userUpdateSet(h.log)
     expect(set).toEqual({ updatedAt: FIXED_NOW, monthlySalary: null })
     expect('monthlySalary' in set).toBe(true)
+  })
+
+  // Owner decision: every JUNIOR / HR has a monthly salary (`updateUserRow` holds the rule).
+  it.each([
+    ['JUNIOR', null],
+    ['HR', 0],
+  ])('a %s salary set to %s is refused before the UPDATE', async (role, monthlySalary) => {
+    const h = makeHarness({ existing: makeUser({ role }) })
+    await expect(run(h, { monthlySalary })).rejects.toMatchObject(
+      code('MONTHLY_SALARY_REQUIRED', 400),
+    )
+    expect(ops(h.log)).toEqual(['select'])
+  })
+
+  it('a legacy JUNIOR without a salary may set it to 0 (nothing it had is taken away)', async () => {
+    const h = makeHarness({ existing: makeUser({ monthlySalary: null }) })
+    await run(h, { monthlySalary: 0 })
+    expect(userUpdateSet(h.log)).toEqual({ updatedAt: FIXED_NOW, monthlySalary: '0' })
   })
 
   it('salaryCurrency only: written verbatim, no monthlySalary key', async () => {
@@ -333,12 +351,13 @@ describe('UsersService.changeSalary — zero-row UPDATE', () => {
       code('ENTITLEMENT_TARGET_ARCHIVED', 400),
     )
     expect(ops(h.log)).toEqual(['select', 'update', 'select'])
-    // SR-L-2: `role` rides along in the same re-read (it tells a demotion apart from an archival).
+    // SR-L-2: `role` rides along in the same re-read and `monthlySalary` (MONTHLY_SALARY_REQUIRED)
+    // ride along in the same re-read: each tells its own refusal apart from an archival.
     expect(h.log[2]).toEqual({
       op: 'select',
       on: 'db',
       table: 'users',
-      fields: ['archivedAt', 'role'],
+      fields: ['archivedAt', 'role', 'monthlySalary'],
       where: PLAIN_WHERE,
       params: ['target-1'],
     })

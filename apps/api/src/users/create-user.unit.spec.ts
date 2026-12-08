@@ -230,6 +230,7 @@ describe('UsersService.createUser — users insert payload', () => {
       technicalRoles: [],
       locale: 'uk',
       seniorSharePercent: 40,
+      monthlySalary: '1000',
       createdById: 'admin-1',
     })
   })
@@ -302,6 +303,7 @@ describe('UsersService.createUser — users insert payload', () => {
       technicalRoles: [],
       locale: 'uk',
       seniorSharePercent: 40,
+      monthlySalary: '1000',
       createdById: 'admin-1',
       paymentMethod: 'BANK_UAH_FOP',
       bankUahRecipient: 'ФОП Іваненко',
@@ -344,7 +346,10 @@ describe('UsersService.createUser — users insert payload', () => {
 
   it('zero values are kept: seniorSharePercent=0 and monthlySalary=0 are written (not skipped as falsy)', async () => {
     const h = makeHarness()
-    await h.service.createUser(baseInput({ seniorSharePercent: 0, monthlySalary: 0 }))
+    // ACCOUNTANT: a JUNIOR / HR may not be created with a zero salary (MONTHLY_SALARY_REQUIRED).
+    await h.service.createUser(
+      baseInput({ role: 'ACCOUNTANT', seniorSharePercent: 0, monthlySalary: 0 }),
+    )
     const v = usersInsertValues(h.log)
     expect(v.seniorSharePercent).toBe(0)
     expect(v.monthlySalary).toBe('0')
@@ -352,7 +357,7 @@ describe('UsersService.createUser — users insert payload', () => {
 
   it('monthlySalary null / salaryCurrency omitted -> columns absent; seniorSharePercent omitted -> app default 40', async () => {
     const h = makeHarness()
-    await h.service.createUser(baseInput({ monthlySalary: null }))
+    await h.service.createUser(baseInput({ role: 'ACCOUNTANT', monthlySalary: null }))
     const v = usersInsertValues(h.log)
     expect(v).not.toHaveProperty('monthlySalary')
     expect(v).not.toHaveProperty('salaryCurrency')
@@ -397,6 +402,7 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
           technicalRoles: [],
           locale: 'uk',
           seniorSharePercent: 40,
+          monthlySalary: '1000',
           createdById: 'admin-1',
         },
       },

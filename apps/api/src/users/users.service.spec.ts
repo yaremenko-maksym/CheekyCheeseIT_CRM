@@ -602,6 +602,7 @@ describe('UsersService.createUser — JUNIOR', () => {
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
     })
 
     expect(result.role).toBe('JUNIOR')
@@ -623,6 +624,7 @@ describe('UsersService.createUser — JUNIOR', () => {
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
       projectId: 'proj-1',
     })
 
@@ -642,6 +644,7 @@ describe('UsersService.createUser — JUNIOR', () => {
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
       projectId: null,
     })
 
@@ -662,6 +665,7 @@ describe('UsersService.createUser — JUNIOR', () => {
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
       telegram: '@myhandle',
       phone: '+380991234567',
     })
@@ -680,6 +684,7 @@ describe('UsersService.createUser — JUNIOR', () => {
         email: junior.email,
         displayName: 'Dup',
         role: 'JUNIOR',
+        monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
       }),
@@ -698,6 +703,7 @@ describe('UsersService.createUser — JUNIOR', () => {
         email: junior.email,
         displayName: 'Dup',
         role: 'JUNIOR',
+        monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
       })
@@ -728,6 +734,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
     })
@@ -753,6 +760,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
     })
@@ -777,6 +785,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       personalEmail: 'personal@example.com',
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
     })
@@ -829,6 +838,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       personalEmail: 'personal@example.com',
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
     })
@@ -902,6 +912,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         personalEmail: 'personal@example.com',
         displayName: junior.displayName,
         role: 'JUNIOR',
+        monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
         ...(given !== undefined && { locale: given }),
@@ -944,6 +955,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         email: junior.email,
         displayName: junior.displayName,
         role: 'JUNIOR',
+        monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
       }),
@@ -972,6 +984,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         email: other.email,
         displayName: other.displayName,
         role: 'JUNIOR',
+        monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
       }),
@@ -993,6 +1006,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
     })
@@ -1026,6 +1040,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         email: junior.email,
         displayName: junior.displayName,
         role: 'JUNIOR',
+        monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
       }),
@@ -1072,6 +1087,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         personalEmail: 'personal@example.com',
         displayName: junior.displayName,
         role: 'JUNIOR',
+        monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
       }),
@@ -1101,6 +1117,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       personalEmail: 'personal@example.com',
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
     })
@@ -2117,6 +2134,7 @@ describe('UsersService.createUser — HR', () => {
         email: user.email,
         displayName: user.displayName,
         role,
+        monthlySalary: 1000,
       })
 
       expect(result.role).toBe(role)
@@ -2143,6 +2161,7 @@ describe('UsersService.createUser — profile fields', () => {
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
       techStack: 'JavaScript FE',
     })
 
@@ -2215,6 +2234,7 @@ describe('UsersService.createUser — profile fields', () => {
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
     })
 
     const insertValuesMock = (db.db.insert as ReturnType<typeof vi.fn>).mock.results[0]?.value
@@ -2233,6 +2253,7 @@ describe('UsersService.createUser — profile fields', () => {
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
       locale: 'en',
     })
 
@@ -2633,6 +2654,7 @@ describe('UsersService.createUser — avatarUrl', () => {
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
     })
 
     const insertMock = db.db.insert as ReturnType<typeof vi.fn>
@@ -2653,6 +2675,7 @@ describe('UsersService.createUser — avatarUrl', () => {
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
+      monthlySalary: 1000,
       avatarUrl: 'https://example.com/me.png',
     })
 

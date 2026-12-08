@@ -93,7 +93,7 @@ function salaryRulePredicate(set: Record<string, unknown>): SQL | undefined {
   if (touchesSalary && hasMonthlySalary(set['monthlySalary'])) return undefined
   const noSalary = sql`coalesce(${users.monthlySalary}, 0) <= 0`
   if ('role' in set) {
-    const role = String(set['role'])
+    const role = String(set['role']) as User['role']
     if (!SALARY_REQUIRED_ROLES.has(role)) return undefined
     // Without a salary in the write, the committed row must still be this role (legacy, already
     // allowed) or still hold a salary. With a cleared one, only an unpaid holder of the role may.
@@ -102,7 +102,7 @@ function salaryRulePredicate(set: Record<string, unknown>): SQL | undefined {
       : or(eq(users.role, role), gt(users.monthlySalary, '0'))
   }
   if (!touchesSalary) return undefined
-  return or(notInArray(users.role, [...SALARY_REQUIRED_ROLES]), noSalary)
+  return or(notInArray(users.role, [...SALARY_REQUIRED_ROLES] as User['role'][]), noSalary)
 }
 
 export async function updateUserRow(
