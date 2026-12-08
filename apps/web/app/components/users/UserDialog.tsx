@@ -152,6 +152,13 @@ export function UserDialog(props: UserDialogProps) {
 
   // ── Form ─────────────────────────────────────────────────────────────────
   const seededChannel = seededTeamChannel(isEdit, editingUser, allTeams)
+  // SO1 SO-1: after the wizard's first POST, «Далее» PATCHes without `role`, so the API judges the
+  // row as created; the salary rule in FinanceSection judges the same row.
+  const [createdRow, setCreatedRow] = useState<Pick<
+    UserProfileDto,
+    'role' | 'monthlySalary'
+  > | null>(null)
+
   const form = useForm({
     defaultValues: {
       ...buildUserDialogDefaults(editingUser, { hrOnly }),
@@ -250,6 +257,10 @@ export function UserDialog(props: UserDialogProps) {
           )
           return
         }
+        setCreatedRow({
+          role: result.data.role,
+          monthlySalary: String(result.data.monthlySalary ?? '') || null,
+        })
         createMutation.mutate(result.data)
       } else {
         // Edit
@@ -421,7 +432,16 @@ export function UserDialog(props: UserDialogProps) {
               <TechStackSection form={form} editingUser={editingUser} />
 
               {/* ── Section 4: Finance ──────────────────────────────────── */}
-              <FinanceSection form={form} isCreate={isCreate} editingUser={editingUser} />
+              <FinanceSection
+                form={form}
+                isCreate={isCreate}
+                editingUser={
+                  editingUser ??
+                  (createdUserId && createdRow
+                    ? { id: createdUserId, pendingSeniorShare: null, ...createdRow }
+                    : null)
+                }
+              />
 
               {!managerViewer && <PaymentRequisitesSection form={form} />}
 

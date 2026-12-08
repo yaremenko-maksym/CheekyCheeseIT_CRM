@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -105,6 +106,8 @@ export function AmountCurrencyInput({
   // cannot desync from AdminEditTransactionDialog/CreateTransactionDialog's
   // own future migration — it only ever improves on the Russian literal they
   // currently inherit too.
+  // QA-M-1: the error describes the amount input, so a blocked submit can focus it (`focusFirstInvalid`).
+  const errorId = useId()
   const resolvedLabel = label ?? i18n._(msg`Сума`)
   const resolvedCurrencyLabel = currencyLabel ?? i18n._(msg`Валюта`)
   const needsRate = currency === 'EUR' || currency === 'UAH' || currency === 'USD'
@@ -146,6 +149,8 @@ export function AmountCurrencyInput({
             inputMode="decimal"
             disabled={disabled || disableAmount}
             data-testid="amount-currency-amount-input"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             className={cn('h-9 text-sm', error && 'border-destructive', inputClassName)}
           />
         </div>
@@ -171,7 +176,7 @@ export function AmountCurrencyInput({
       </div>
 
       {error && (
-        <p className="text-[11px] text-destructive" data-testid={errorTestId}>
+        <p id={errorId} className="text-[11px] text-destructive" data-testid={errorTestId}>
           {error}
         </p>
       )}

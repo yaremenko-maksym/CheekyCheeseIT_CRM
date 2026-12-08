@@ -60,6 +60,7 @@ interface Persona {
   role: Role
   techStack?: string[] | null
   technicalRoles?: string[]
+  monthlySalary?: string
 }
 
 // Fixed personas, namespaced to this spec (`5e70…` = "senior roles").
@@ -98,6 +99,8 @@ const DEMOTE_VIA_ROLE: Persona = {
   role: 'SENIOR',
   techStack: STACK,
   technicalRoles: ['BACKEND_ENGINEER'],
+  // A demotion to HR needs a monthly salary (PR #1604); this row keeps one so only the roles are judged.
+  monthlySalary: '1000',
 }
 const DEMOTE_VIA_EDIT: Persona = {
   id: '5e700000-0000-4000-aa00-000000000008',
@@ -105,6 +108,7 @@ const DEMOTE_VIA_EDIT: Persona = {
   role: 'SENIOR',
   techStack: STACK,
   technicalRoles: ['QA_ENGINEER'],
+  monthlySalary: '1000',
 }
 const PROMOTE: Persona = {
   id: '5e700000-0000-4000-aa00-000000000009',
@@ -279,6 +283,7 @@ describe.skipIf(!hasDatabaseUrl())(
           role: p.role,
           techStack: p.techStack ?? null,
           technicalRoles: p.technicalRoles ?? [],
+          monthlySalary: p.monthlySalary ?? null,
           googleId: `srr-google-${p.id}`,
         })),
       )
@@ -363,6 +368,7 @@ describe.skipIf(!hasDatabaseUrl())(
           legalFullName: 'Тестовий Джуніор Іванович',
           paymentMethod: 'USDT_ERC20',
           walletUsdtErc20: WALLET,
+          monthlySalary: 1000,
           technicalRoles: ['BACKEND_ENGINEER'],
         })
         expect(res).toEqual({ status: 400, code: 'TECHNICAL_ROLES_SENIOR_ONLY' })

@@ -407,6 +407,7 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
         email: CREATED_EMAIL,
         displayName: 'Uwrites Created HR',
         role: 'HR',
+        monthlySalary: 1000,
         legalFullName: 'Uwrites Created Legal',
         registrationAddress: 'Uwrites created address',
         walletUsdtErc20: HIDDEN[0],

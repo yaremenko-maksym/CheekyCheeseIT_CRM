@@ -144,6 +144,7 @@ describe.skipIf(!hasDatabaseUrl())(
           email: EXISTING_PERSONAL_EMAIL, // collides with EXISTING_USER's PERSONAL row
           displayName: 'Attacker A',
           role: 'JUNIOR',
+          monthlySalary: 1000,
           actorRole: 'ADMIN',
           actorId: EXISTING_USER_ID,
         }),
@@ -174,6 +175,7 @@ describe.skipIf(!hasDatabaseUrl())(
           personalEmail: EXISTING_WORK_EMAIL, // collides with EXISTING_USER's WORK row
           displayName: 'Attacker B',
           role: 'JUNIOR',
+          monthlySalary: 1000,
           actorRole: 'ADMIN',
           actorId: EXISTING_USER_ID,
         }),
@@ -195,6 +197,7 @@ describe.skipIf(!hasDatabaseUrl())(
         personalEmail: 'uniq-new-user-b-personal@test.spec',
         displayName: 'Clean New User',
         role: 'JUNIOR',
+        monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: EXISTING_USER_ID,
       })
@@ -248,6 +251,7 @@ describe.skipIf(!hasDatabaseUrl())(
           personalEmail: mixedCase(EXISTING_PERSONAL_EMAIL), // e.g. "Uniq-Existing-Personal@Test.Spec" — same address, different case
           displayName: 'Bob (case-collision attempt)',
           role: 'JUNIOR',
+          monthlySalary: 1000,
           actorRole: 'ADMIN',
           actorId: EXISTING_USER_ID,
         }),
@@ -268,6 +272,7 @@ describe.skipIf(!hasDatabaseUrl())(
           personalEmail: EXISTING_PERSONAL_EMAIL.toUpperCase(),
           displayName: 'Carol (case-collision attempt)',
           role: 'JUNIOR',
+          monthlySalary: 1000,
           actorRole: 'ADMIN',
           actorId: EXISTING_USER_ID,
         }),
@@ -291,6 +296,7 @@ describe.skipIf(!hasDatabaseUrl())(
           email: EXISTING_PERSONAL_EMAIL.toUpperCase(),
           displayName: 'Takeover attempt',
           role: 'JUNIOR',
+          monthlySalary: 1000,
           actorRole: 'ADMIN',
           actorId: EXISTING_USER_ID,
         }),

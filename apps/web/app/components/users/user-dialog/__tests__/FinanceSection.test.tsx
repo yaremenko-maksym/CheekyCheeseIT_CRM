@@ -420,7 +420,12 @@ describe('FinanceSection — salary required for JUNIOR / HR', () => {
 
   // SO1 SO-1: an update PATCH sends no `role`, so the API judges the STORED role. The form does too.
   it('edit: a stored JUNIOR picked as ACCOUNTANT with a cleared salary is refused, no save', async () => {
-    const editingUser = { id: 'u1', pendingSeniorShare: null, role: 'JUNIOR', monthlySalary: '900' }
+    const editingUser = {
+      id: 'u1',
+      pendingSeniorShare: null,
+      role: 'JUNIOR' as const,
+      monthlySalary: '900',
+    }
     const saved = vi.fn()
     render(
       <Harness
@@ -436,7 +441,12 @@ describe('FinanceSection — salary required for JUNIOR / HR', () => {
   })
 
   it('edit: a stored SENIOR picked as HR without a salary is not asked for one', async () => {
-    const editingUser = { id: 'u1', pendingSeniorShare: null, role: 'SENIOR', monthlySalary: null }
+    const editingUser = {
+      id: 'u1',
+      pendingSeniorShare: null,
+      role: 'SENIOR' as const,
+      monthlySalary: null,
+    }
     const saved = vi.fn()
     render(<Harness defaults={{ role: 'HR' }} editingUser={editingUser} onSubmit={saved} />)
     expect(salaryLabel()).toHaveTextContent(/^Місячна зарплата$/)

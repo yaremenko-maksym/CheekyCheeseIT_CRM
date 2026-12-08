@@ -114,4 +114,17 @@ describe.skipIf(!hasDatabaseUrl())('monthly salary required for JUNIOR / HR (rea
     expect(row).toMatchObject({ id: USER_ID, role: 'JUNIOR' })
     expect(await stored()).toEqual({ role: 'JUNIOR', monthlySalary: '700.00' })
   })
+
+  // QA-L-2: a legacy JUNIOR / HR without a salary may keep it missing, but not change it to
+  // another missing value. `/users/:id/salary` and `PATCH /users/:id` both write through updateUserRow.
+  it.each([
+    ['NULL -> 0, caught by the pre-check', 'JUNIOR', null, null, '0'],
+    ['NULL -> 0 read as 0.00, caught by the UPDATE WHERE', 'HR', null, '0.00', '0'],
+    ['0.00 -> NULL, caught by the pre-check', 'JUNIOR', '0.00', '0.00', null],
+  ] as const)('QA-L-2: refuses %s, row untouched', async (_l, role, committed, read, written) => {
+    await seed(role, committed)
+    const err = await attempt(stale(role, read), { monthlySalary: written })
+    expect(err).toMatchObject({ status: 400, response: { code: 'MONTHLY_SALARY_REQUIRED' } })
+    expect(await stored()).toEqual({ role, monthlySalary: committed })
+  })
 })
