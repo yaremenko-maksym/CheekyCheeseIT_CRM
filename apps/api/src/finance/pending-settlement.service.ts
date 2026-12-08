@@ -47,9 +47,8 @@ import {
 } from '@crm/shared'
 import type {
   PendingSettlementItemDto,
-  PendingObligationDto,
   SessionUser,
-  TransactionDto,
+  SettleObligationResponseDto,
 } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
@@ -74,7 +73,8 @@ import { NbuCurrencyService } from './nbu-currency.service'
 import type { BalanceCurrency } from './balance.service'
 import { settledAmountError, throwSettledAmountError } from './exchange-rate.util'
 import { parseTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
-import { toObligationDto, toTransactionDto } from './pending-settlement-mapper.util'
+import { toObligationDto } from './pending-settlement-mapper.util'
+import { settleResponseFor } from './pending-settlement-response.util'
 import { loadTransactionForViewer } from './transaction-read.util'
 import {
   denormalise,
@@ -222,7 +222,7 @@ export class PendingSettlementService {
     obligationId: string,
     actor: SessionUser,
     funding?: SettleFunding,
-  ): Promise<{ obligation: PendingObligationDto; created: TransactionDto[] }> {
+  ): Promise<SettleObligationResponseDto> {
     // PR 7b: a MANAGER settles an IOU of his own snapshot, from his own pocket only.
     if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
       throw apiError('FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', HttpStatus.FORBIDDEN)
@@ -720,16 +720,14 @@ export class PendingSettlementService {
     const refreshed = await this.db.db.query.pendingObligations.findFirst({
       where: eq(pendingObligations.id, obligation.id),
     })
-    // Fix round 8 (SO7 SO-1): a MANAGER gets his rows as his finance list shows them
-    // (`mapTxForManager`), read after the PAY entry above, so a kept receipt never reaches him.
-    const createdDtos =
-      actor.role === 'MANAGER'
-        ? await Promise.all(created.map((c) => loadTransactionForViewer(this.db.db, c.id, actor)))
-        : created.map((c) => toTransactionDto(c))
-    return {
+    // A MANAGER's rows are read after the PAY entry above, as his finance list shows them.
+    return settleResponseFor({
+      actorRole: actor.role,
       obligation: toObligationDto(refreshed ?? { ...obligation, status: 'PAID' as const }),
-      created: createdDtos,
-    }
+      created,
+      readForManager: (id) => loadTransactionForViewer(this.db.db, id, actor),
+      warn: (message) => this.logger.warn(message),
+    })
   }
 
   /**
@@ -755,7 +753,7 @@ export class PendingSettlementService {
     sourceTransactionId: string,
     actor: SessionUser,
     funding?: SettleFunding,
-  ): Promise<{ obligation: PendingObligationDto; created: TransactionDto[] }> {
+  ): Promise<SettleObligationResponseDto> {
     if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
       throw apiError('FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', HttpStatus.FORBIDDEN)
     }

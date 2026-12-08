@@ -449,8 +449,13 @@ export type SettleSeniorPayoutDto = z.infer<typeof settleSeniorPayoutSchema>
 // Response after a successful settle: returns the updated obligation snapshot
 // plus the new SENIOR_PAID transaction. Frontend uses this to invalidate
 // balances / pending lists in one round-trip.
+// PR #1603 fix round 9: a MANAGER settle gets `creditorUserId`, `debtorUserId` and
+// `payoutRequestId` as `null` (he never sees the IOU's parties), so only this
+// response widens `creditorUserId`; the pending-list item keeps it required.
 export const settleObligationResponseSchema = z.object({
-  obligation: pendingObligationSchema,
+  obligation: pendingObligationSchema.extend({
+    creditorUserId: pendingObligationSchema.shape.creditorUserId.nullable(),
+  }),
   created: z.array(transactionSchema),
 })
 export type SettleObligationResponseDto = z.infer<typeof settleObligationResponseSchema>

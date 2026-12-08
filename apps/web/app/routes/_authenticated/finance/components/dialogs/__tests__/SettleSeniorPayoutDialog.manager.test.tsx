@@ -159,3 +159,57 @@ describe('SettleSeniorPayoutDialog — MANAGER keeps a receipt already on the IO
     expect(screen.getByTestId('receipt-input-url-field')).toHaveClass('border-destructive')
   })
 })
+
+describe('SettleSeniorPayoutDialog — a server error stays with its row (fix round 9, QA-LOW-2)', () => {
+  function dialog(tx: unknown, onClose: () => void = () => {}) {
+    return (
+      <I18nTestProvider>
+        <QueryClientProvider client={new QueryClient()}>
+          <SettleSeniorPayoutDialog tx={tx as never} onClose={onClose} />
+        </QueryClientProvider>
+      </I18nTestProvider>
+    )
+  }
+
+  async function failOnce(tx: unknown) {
+    settleMock.mockRejectedValueOnce(new Error('Server said no'))
+    const view = render(dialog(tx))
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(await screen.findByTestId('settle-senior-error')).toHaveTextContent('Server said no')
+    return view
+  }
+
+  it('closing the dialog clears the server error of the row it showed', async () => {
+    const view = await failOnce(SENIOR_IOU)
+    fireEvent.click(screen.getByTestId('settle-senior-cancel'))
+    view.rerender(dialog({ ...SENIOR_IOU, id: 'senior-iou-2' }))
+    await screen.findByTestId('receipt-input-url-field')
+    expect(screen.queryByTestId('settle-senior-error')).not.toBeInTheDocument()
+  })
+
+  it('switching to another row without closing clears the server error too', async () => {
+    const view = await failOnce(SENIOR_IOU)
+    view.rerender(dialog({ ...SENIOR_IOU, id: 'senior-iou-2' }))
+    await screen.findByTestId('receipt-input-url-field')
+    expect(screen.queryByTestId('settle-senior-error')).not.toBeInTheDocument()
+  })
+
+  // SO8 SO-2: a settle whose read-back is refused answers 201 with `created: []`.
+  it('a settle answered with no created rows still succeeds and closes', async () => {
+    const { toast } = await import('sonner')
+    vi.mocked(toast.success).mockClear()
+    settleMock.mockResolvedValueOnce({ obligation: {}, created: [] })
+    const onClose = vi.fn()
+    render(dialog(DROP_IOU, onClose))
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(toast.success).mock.calls[0]?.[0]).not.toContain(':')
+  })
+})
