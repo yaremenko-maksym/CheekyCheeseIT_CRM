@@ -141,14 +141,6 @@ export async function assertManagerRowReadable(
 }
 
 /**
- * SO-3: the predicate a MANAGER's write UPDATE re-asserts (`managerMoneyScope` itself, the
- * attach pre-read's own), so a row that left his scope in flight updates 0 rows. ADMIN: none.
- */
-export function managerRowScope(user: CashActor): SQL | undefined {
-  return user.role === 'MANAGER' ? managerMoneyScope(user.id) : undefined
-}
-
-/**
  * The WHERE of a MANAGER's receipt UPDATE (SO-3; fix round 5, SO-4): his read scope, the receipt
  * he read still there (compare-and-set, null-safe) and, for a replace, the row still not PAID. An
  * ADMIN confirm or attach that commits between his read and the UPDATE makes it match 0 rows, so
