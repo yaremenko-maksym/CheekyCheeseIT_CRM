@@ -79,6 +79,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       [JUNIORS],
     )
     await q(`DELETE FROM transactions WHERE receiver_id = ANY($1::uuid[])`, [JUNIORS])
+    await q(`DELETE FROM documents WHERE owner_id = ANY($1::uuid[])`, [JUNIORS])
     await q(`DELETE FROM salary_month_initializations WHERE receiver_id = ANY($1::uuid[])`, [
       JUNIORS,
     ])
@@ -513,6 +514,54 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       )
       expect(entry?.metadata).toMatchObject({ newDocId: null, newExtUrl: null })
       expect((await listRow(id))?.receiptExternalUrl).toBeNull()
+      // Fix round 8 (SO7 SO-1): the pay response is his list's projection too.
+      expect(res.body).toMatchObject({ id, status: 'PAID', receiptExternalUrl: null })
+    })
+
+    // Fix round 8 (QA-LOW-9, Master A1): the kept receipt meets the ADMIN pay rule for the currency.
+    describe('the USDT rule on a kept receipt', () => {
+      const EXPLORER = `https://etherscan.io/tx/0x${'c'.repeat(64)}`
+      async function seedKept(kept: { file: true } | { url: string }) {
+        const id = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
+        if ('file' in kept) {
+          const [doc] = await q<{ id: string }>(
+            `INSERT INTO documents (owner_id, category, name, s3_key, size_bytes, mime_type, uploaded_by)
+             VALUES ($1, 'RECEIPT', 'r.pdf', $2, 1, 'application/pdf', $3) RETURNING id`,
+            [JUNIOR_MINE, `pm8-salary/${id}`, app.admin.id],
+          )
+          await q(`UPDATE transactions SET receipt_document_id = $1 WHERE id = $2`, [doc!.id, id])
+        } else {
+          await q(`UPDATE transactions SET receipt_external_url = $1 WHERE id = $2`, [kept.url, id])
+          await journal(id, app.admin.id, 'ATTACH', kept.url)
+        }
+        return id
+      }
+      const payKept = (id: string, currency: string) =>
+        pay(app.manager, id, { receiptExternalUrl: undefined, currency })
+
+      it.each([
+        ['a kept file', { file: true } as const, 'RECEIPT_USDT_LINK_ONLY'],
+        ['a kept plain link', { url: ADMIN_LINK }, 'RECEIPT_USDT_LINK_REQUIRED'],
+      ])(
+        '%s in USDT is the 400 an ADMIN would get; the row stays PENDING',
+        async (_l, kept, code) => {
+          const id = await seedKept(kept)
+          const res = await payKept(id, 'USDT')
+          expect(res.status, JSON.stringify(res.body)).toBe(400)
+          expect(codeOf(res)).toBe(code)
+          expect((await rowById(id))?.status).toBe('PENDING')
+        },
+      )
+
+      it.each([
+        ['a kept explorer link in USDT', { url: EXPLORER }, 'USDT'],
+        ['a kept file in USD', { file: true } as const, 'USD'],
+      ])('%s is paid', async (_l, kept, currency) => {
+        const id = await seedKept(kept)
+        const res = await payKept(id, currency)
+        expect(res.status, JSON.stringify(res.body)).toBe(200)
+        expect((await rowById(id))?.status).toBe('PAID')
+      })
     })
 
     it('SO-1: a receipt upload on that row is the scope 403 before any storage write', async () => {

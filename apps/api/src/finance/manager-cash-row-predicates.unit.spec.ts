@@ -675,24 +675,15 @@ describe('managerPayKeepsReceipt (owner decision 2026-12-08; SO-1, SO-2)', () =>
   describe('the USDT rule on a kept receipt', () => {
     const explorer = { receiptExternalUrl: `https://etherscan.io/tx/0x${'a'.repeat(64)}` }
     const file = { receiptDocumentId: 'd-1', receiptUploadedBy: 'admin-1' }
-    async function zodCodeOf(promise: Promise<unknown>) {
-      try {
-        await promise
-        return null
-      } catch (error) {
-        if (!(error instanceof HttpException)) throw error
-        return { status: error.getStatus(), body: JSON.stringify(error.getResponse()) }
-      }
-    }
     it.each([
-      ['a kept file', file, 'zod.RECEIPT_USDT_LINK_ONLY'],
-      ['a kept plain link', adminLink, 'zod.RECEIPT_USDT_LINK_REQUIRED'],
+      ['a kept file', file, 'RECEIPT_USDT_LINK_ONLY'],
+      ['a kept plain link', adminLink, 'RECEIPT_USDT_LINK_REQUIRED'],
     ])('%s in USDT is the 400 an ADMIN would get', async (_l, kept, code) => {
-      const out = await zodCodeOf(
-        managerPayKeepsReceipt(facts({ ...salary, ...kept }).conn, ME, 'tx-1', none, 'USDT'),
-      )
-      expect(out?.status).toBe(400)
-      expect(out?.body).toContain(code)
+      expect(
+        await asyncCodeOf(
+          managerPayKeepsReceipt(facts({ ...salary, ...kept }).conn, ME, 'tx-1', none, 'USDT'),
+        ),
+      ).toEqual({ status: 400, code })
     })
     it.each([
       ['a kept explorer link in USDT', explorer, 'USDT'],

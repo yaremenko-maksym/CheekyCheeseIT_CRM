@@ -22,6 +22,15 @@ vi.mock('./manager-cash-write.policy', async (importOriginal) => {
       scope.noDecision ? Promise.resolve(undefined) : actual.managerPayKeepsReceipt(...args),
   }
 })
+// Fix round 8 (SO7 SO-1): a MANAGER's response rows are read back through his finance-list
+// projection; the real read is `transaction-read.util` (its own spec + the settle integration spec).
+const readBack = vi.hoisted(() =>
+  vi.fn(async (_db: unknown, id: string, viewer?: { role: string }) => ({
+    id,
+    maskedFor: viewer?.role,
+  })),
+)
+vi.mock('./transaction-read.util', () => ({ loadTransactionForViewer: readBack }))
 
 const NOW = new Date('2026-12-10T10:00:00.000Z')
 const OB_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -139,7 +148,17 @@ function build(
   }
   const flipSet = () => updates.find((u) => u.table === transactions)!.set
   const flips = () => updates.filter((u) => u.table === transactions)
-  return { svc, obligationsFindFirst, flipWhere, flipSet, flips, inserts, txInserts, select }
+  return {
+    svc,
+    db: db.db,
+    obligationsFindFirst,
+    flipWhere,
+    flipSet,
+    flips,
+    inserts,
+    txInserts,
+    select,
+  }
 }
 
 beforeEach(() => {
@@ -171,6 +190,29 @@ describe('settle role gate (PR 7b)', () => {
     await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
     expect(scope.iou).toHaveBeenNthCalledWith(1, expect.anything(), MANAGER, SRC_ID)
     expect(scope.iou).toHaveBeenNthCalledWith(2, expect.anything(), MANAGER, SRC_ID)
+  })
+})
+
+describe('settle response rows (fix round 8, SO7 SO-1)', () => {
+  beforeEach(() => readBack.mockClear())
+
+  it('a MANAGER gets each created row as his finance list shows it', async () => {
+    const h = build(MANAGER)
+    const res = await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    expect(readBack).toHaveBeenCalledTimes(1)
+    expect(readBack).toHaveBeenCalledWith(h.db, SRC_ID, MANAGER)
+    expect(res.created).toEqual([{ id: SRC_ID, maskedFor: 'MANAGER' }])
+  })
+
+  it('an ADMIN gets the full row, never the read-back', async () => {
+    const h = build(ADMIN, { receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
+    const res = await h.svc.settleByCompanySourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
+    expect(readBack).not.toHaveBeenCalled()
+    expect(res.created).toHaveLength(1)
+    expect(res.created[0]).toMatchObject({
+      id: SRC_ID,
+      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+    })
   })
 })
 

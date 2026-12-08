@@ -145,4 +145,17 @@ describe('SettleSeniorPayoutDialog — MANAGER keeps a receipt already on the IO
     expect(await screen.findByTestId('receipt-input-url-field')).toBeInTheDocument()
     expect(screen.queryByTestId('settle-senior-receipt-kept')).not.toBeInTheDocument()
   })
+
+  // Moved from SettleSeniorPayoutDialog.test.tsx (fix round 8, CR-L-2): the missing-receipt error
+  // also reaches the input itself (`error={receiptError ?? undefined}`): red border.
+  it('blocks submit without a receipt and marks the receipt input red when the flag is false', async () => {
+    renderDialog({ ...SENIOR_IOU, payKeepsReceipt: false })
+    await screen.findByTestId('receipt-input-url-field')
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(settleMock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(
+      'Чек обов’язковий — додайте файл або посилання',
+    )
+    expect(screen.getByTestId('receipt-input-url-field')).toHaveClass('border-destructive')
+  })
 })
