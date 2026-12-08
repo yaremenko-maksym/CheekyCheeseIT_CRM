@@ -317,6 +317,20 @@ describe('AdminEditService.adminUpdateTransaction — receipt XOR', () => {
     expect(set.receiptExternalUrl).toBe('u1')
   })
 
+  // PR 7b fix round 5 (SO-1): a swap is journaled like an attach, so a MANAGER never owns it.
+  it('journals a swap as REPLACE over a receipt and ATTACH onto none', async () => {
+    const ctx = makeCtx({ row: { receiptExternalUrl: 'u0' } })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { receiptDocumentId: 'd1' }, ADMIN)
+    expect(journal(ctx, 'REPLACE')[0]!.values).toMatchObject({
+      actorId: ADMIN.id,
+      targetId: TX_ID,
+      metadata: { oldDocId: null, oldExtUrl: 'u0', newDocId: 'd1', newExtUrl: null },
+    })
+    const ctx2 = makeCtx()
+    await ctx2.svc.adminUpdateTransaction(TX_ID, { receiptExternalUrl: 'u9' }, ADMIN)
+    expect(journal(ctx2, 'ATTACH')[0]!.values.metadata).toMatchObject({ newExtUrl: 'u9' })
+  })
+
   it('asks the hash registry with the stored row and the resolved url', async () => {
     const ctx = makeCtx({ row: { receiptExternalUrl: 'u0' } })
     await ctx.svc.adminUpdateTransaction(TX_ID, { receiptDocumentId: 'd1' }, ADMIN)

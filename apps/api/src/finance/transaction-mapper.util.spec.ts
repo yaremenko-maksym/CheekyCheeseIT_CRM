@@ -483,6 +483,13 @@ describe('mapTxForManager — his own handover (QA-LOW-5)', () => {
     expect(dto.receiverName).toBeNull()
   })
 
+  it('names nobody when a party user is gone (null relations), without throwing', () => {
+    const tx = makeTx({ ...handover, sender: null, receiver: null } as never)
+    const dto = mapTxForManager(tx, viewer('MANAGER', ME))
+    expect(dto.senderName).toBeNull()
+    expect(dto.receiverName).toBeNull()
+  })
+
   it('shows nothing to a non-MANAGER viewer through this projection', () => {
     const dto = mapTxForManager(makeTx(handover as never), viewer('SENIOR', ME))
     expect(dto.senderName).toBeNull()

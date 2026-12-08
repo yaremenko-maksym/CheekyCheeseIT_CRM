@@ -151,6 +151,7 @@ describe('TransactionRow — MANAGER pays a PENDING salary (PR 7b; D-PAY-SCOPE)'
   it.each([
     ['a PAID salary', { status: 'PAID' }],
     ['a deleted salary', DELETED],
+    ['a named PENDING row that is not a SALARY', { type: 'ADMIN_TRANSFER' }],
   ] as const)('MANAGER does not see pay salary on %s', (_label, over) => {
     const tx = { ...MANAGER_DTO.payableSalary, ...(over as Partial<TransactionDto>) }
     renderRow(tx, 'MANAGER')

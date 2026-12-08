@@ -368,8 +368,13 @@ export function isManagerReceiptBindable(
     row.deletedAt === null &&
     row.createdBy === managerId &&
     (!hasReceipt || (row.status !== 'PAID' && isManagerOwnReceipt(row, managerId)))
-  if (via === 'attach') return attachBinds
-  return (attachBinds && row.currency !== 'USDT') || isManagerSalaryPayable(row, managerId)
+  // A switch with no default: a mode outside the two answers undefined (refused), never one of them.
+  switch (via) {
+    case 'attach':
+      return attachBinds
+    case 'upload':
+      return (attachBinds && row.currency !== 'USDT') || isManagerSalaryPayable(row, managerId)
+  }
 }
 
 /**

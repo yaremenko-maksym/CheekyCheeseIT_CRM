@@ -126,6 +126,16 @@ describe('isManagerOwnReceipt (SO-1)', () => {
       'a link on a salary he paid',
       { ...salary, status: 'PAID', senderId: ME, receiptExternalUrl: link },
     ],
+    // Only a PAID pay-writes row is decided by its payer: his unpaid salary and his paid income
+    // row are decided by their author.
+    [
+      'a link on his unpaid salary he authored',
+      { ...salary, createdBy: ME, senderId: 'admin-1', receiptExternalUrl: link },
+    ],
+    [
+      'a link on his paid income row he authored',
+      { ...authored, type: 'ADMIN_INCOME', status: 'PAID', receiptExternalUrl: link },
+    ],
     ...(['SENIOR_INCOME', 'PAYOUT_DROP'] as const).map(
       (type) =>
         [
@@ -195,6 +205,16 @@ describe('isManagerOwnReceipt (SO-1)', () => {
     [
       'a link on an unpaid row he did not author',
       { ...authored, createdBy: 'admin-1', senderId: ME, receiptExternalUrl: link },
+    ],
+    [
+      'a link on a paid party row neither authored nor paid by him',
+      {
+        ...authored,
+        createdBy: 'admin-1',
+        status: 'PAID',
+        senderId: 'admin-1',
+        receiptExternalUrl: link,
+      },
     ],
     [
       'a link an ADMIN attached later on his row',

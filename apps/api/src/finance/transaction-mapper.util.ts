@@ -185,14 +185,16 @@ export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
   }
 }
 
-/** The `ManagerRowFacts` of a loaded row: a relation that was not loaded reads as `undefined`. */
+/**
+ * The `ManagerRowFacts` of a loaded row: a project that was not loaded reads as `undefined`; a
+ * receipt file whose uploader was not loaded reads as `null`, which is never his.
+ */
 function managerRowFacts(tx: TxWithRelations): ManagerRowFacts {
   return {
     ...tx,
     projectArchivedAt: tx.project?.archivedAt,
     receiverArchivedAt: undefined,
-    receiptUploadedBy:
-      tx.receiptDocument === undefined ? undefined : (tx.receiptDocument?.uploadedBy ?? null),
+    receiptUploadedBy: tx.receiptDocument?.uploadedBy ?? null,
     receiptAttachActorId: tx.receiptAttachActorId,
   }
 }
