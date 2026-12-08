@@ -62,8 +62,12 @@ import {
 } from '../database/schema'
 import { InvoicesService } from '../invoices/invoices.service'
 import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
-import { assertManagerIouScope, assertManagerSettleRequest } from './manager-cash-write.policy'
-import { settleObligationInTx } from './pending-settlement-tx.util'
+import {
+  assertManagerIouScope,
+  assertManagerSettleRequest,
+  managerPayKeepsReceipt,
+} from './manager-cash-write.policy'
+import { settleObligationInTx, settlePayAuditValues } from './pending-settlement-tx.util'
 import { assertNotRetainedShareIou, isSeniorPaidIou } from './retained-share.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { NbuCurrencyService } from './nbu-currency.service'
@@ -525,14 +529,27 @@ export class PendingSettlementService {
     // the doc binding for an ADMIN_PERSONAL file receipt. The legacy obligation-id
     // `:id/settle-company` route passes NO funding and keeps its pre-feature
     // behaviour (no receipt — backward compat; that route has no UI to attach one).
+    // Fix round 7 (SO-2; owner decision 2026-12-08): a MANAGER settle of an IOU carrying a receipt
+    // he did not bind keeps it (no receipt needed); one he sends there is the scope 403.
+    const managerReceipt =
+      actor.role === 'MANAGER'
+        ? await managerPayKeepsReceipt(
+            this.db.db,
+            actor.id,
+            obligation.sourceTransactionId,
+            funding ?? {},
+          )
+        : undefined
     if (funding) {
-      const receiptErr = receiptMandatoryError(
-        {
-          receiptDocumentId: funding.receiptDocumentId,
-          receiptExternalUrl: funding.receiptExternalUrl,
-        },
-        currency,
-      )
+      const receiptErr = managerReceipt?.keep
+        ? null
+        : receiptMandatoryError(
+            {
+              receiptDocumentId: funding.receiptDocumentId,
+              receiptExternalUrl: funding.receiptExternalUrl,
+            },
+            currency,
+          )
       if (receiptErr) throw zodErrorBadRequest(receiptErr)
       if (funding.receiptDocumentId) {
         await assertReceiptDocumentBindable(this.db.db, funding.receiptDocumentId, actor)
@@ -644,28 +661,28 @@ export class PendingSettlementService {
 
     // ONE transaction; the in-tx sequence (claim → amount re-check → lock+gate →
     // flip → closing link) lives in settleObligationInTx. Post-commit steps below.
-    const paidRow = await this.db.db.transaction((dbtx) =>
-      settleObligationInTx(dbtx, {
-        obligation,
-        actor,
-        funding,
-        isDropObligation,
-        debitsCompanyAccount,
-        currency,
-        senderId,
-        senderLabel,
-        priorSettledAmount,
-        settledAmountThisSettle,
-        sourceSettledAmount,
-        sourceSeniorSharePercent,
-        sourceDropSharePercent,
-        originalAmount,
-        originalCurrency,
-        exchangeRate,
-        txDateToWrite,
-        managerScopeId: actor.role === 'MANAGER' ? actor.id : undefined,
-      }),
-    )
+    const plan = {
+      obligation,
+      actor,
+      funding,
+      isDropObligation,
+      debitsCompanyAccount,
+      currency,
+      senderId,
+      senderLabel,
+      priorSettledAmount,
+      settledAmountThisSettle,
+      sourceSettledAmount,
+      sourceSeniorSharePercent,
+      sourceDropSharePercent,
+      originalAmount,
+      originalCurrency,
+      exchangeRate,
+      txDateToWrite,
+      managerScopeId: actor.role === 'MANAGER' ? actor.id : undefined,
+      managerReceipt,
+    }
+    const paidRow = await this.db.db.transaction((dbtx) => settleObligationInTx(dbtx, plan))
     const created: Transaction[] = [paidRow]
 
     // Fire-and-forget invoice trigger — outside the DB transaction so a
@@ -686,24 +703,11 @@ export class PendingSettlementService {
     // committed (same convention as the invoice trigger above and
     // TransactionsService.paySalary — a logging hiccup must not turn a
     // successful settlement into a 500).
+    // A kept receipt's PAY entry already committed with the flip (`settleObligationInTx`).
     const flippedRow = created[0]
-    if (flippedRow) {
+    if (flippedRow && !managerReceipt?.keep) {
       try {
-        await this.db.db.insert(transactionAuditLog).values({
-          actorId: actor.impersonatorId ?? actor.id,
-          targetId: flippedRow.id,
-          action: 'PAY',
-          metadata: {
-            type: flippedRow.type,
-            amount: flippedRow.amount,
-            currency: flippedRow.currency,
-            obligationId: obligation.id,
-            fundingSource: debitsCompanyAccount ? COMPANY_ACCOUNT_FUNDING_SOURCE : null,
-            // SO-4: the receipt this settle wrote, so a later entry order never misattributes it.
-            newDocId: flippedRow.receiptDocumentId ?? null,
-            newExtUrl: flippedRow.receiptExternalUrl ?? null,
-          },
-        })
+        await this.db.db.insert(transactionAuditLog).values(settlePayAuditValues(plan, flippedRow))
       } catch (auditErr) {
         this.logger.error(
           `settleByCompany: failed to persist audit record for transaction=${flippedRow.id}: ${(auditErr as Error).message}`,

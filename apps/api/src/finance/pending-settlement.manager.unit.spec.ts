@@ -32,10 +32,35 @@ const personal = (payer: SessionUser) => ({
   receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
 })
 
-function build(payer: SessionUser, flipped: Record<string, unknown> = {}) {
+// Fix round 7 (SO-2): the MANAGER's one read of the IOU source row (`loadManagerRowFacts`).
+const NO_RECEIPT = {
+  type: 'SENIOR_PENDING_PAYOUT',
+  status: 'PENDING_PAYMENT',
+  createdBy: ADMIN.id,
+  senderId: null,
+  receiptDocumentId: null,
+  receiptExternalUrl: null,
+  receiptUploadedBy: null,
+  receiptAttachActorId: null,
+}
+
+function build(
+  payer: SessionUser,
+  flipped: Record<string, unknown> = {},
+  facts: Record<string, unknown> | null = NO_RECEIPT,
+) {
   const updates: Array<{ table: unknown; set: Record<string, unknown>; where: unknown }> = []
   const inserts: Array<Record<string, unknown>> = []
+  // The PAY entries written inside the settle transaction (a kept receipt's).
+  const txInserts: Array<Record<string, unknown>> = []
+  const factsChain = {
+    from: () => factsChain,
+    leftJoin: () => factsChain,
+    where: () => ({ limit: async () => (facts ? [facts] : []) }),
+  }
+  const select = vi.fn(() => factsChain)
   const dbtx = {
+    insert: () => ({ values: async (v: Record<string, unknown>) => void txInserts.push(v) }),
     update: (table: unknown) => ({
       set: (set: Record<string, unknown>) => ({
         where: (where: unknown) => {
@@ -97,6 +122,7 @@ function build(payer: SessionUser, flipped: Record<string, unknown> = {}) {
         users: { findFirst: vi.fn(async () => ({ ...payer })) },
       },
       insert: () => ({ values: async (v: Record<string, unknown>) => void inserts.push(v) }),
+      select,
       transaction: async (cb: (tx: unknown) => Promise<void>) => cb(dbtx),
     },
   }
@@ -107,7 +133,8 @@ function build(payer: SessionUser, flipped: Record<string, unknown> = {}) {
     return new PgDialect().sqlToQuery(flip.where as never)
   }
   const flipSet = () => updates.find((u) => u.table === transactions)!.set
-  return { svc, obligationsFindFirst, flipWhere, flipSet, inserts }
+  const flips = () => updates.filter((u) => u.table === transactions)
+  return { svc, obligationsFindFirst, flipWhere, flipSet, flips, inserts, txInserts, select }
 }
 
 beforeEach(() => {
@@ -198,5 +225,70 @@ describe('settle PAY entry (fix round 6, SO-4)', () => {
       newDocId: receipt.receiptDocumentId,
       newExtUrl: receipt.receiptExternalUrl,
     })
+  })
+})
+
+// Owner decision 2026-12-08, applied by Master A1 to the IOU settle (fix round 7, SO-2).
+describe('settle of an IOU carrying a receipt he did not bind (fix round 7, SO-2)', () => {
+  const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
+  const ADMIN_LINK = 'https://etherscan.io/tx/0xadmin'
+  const adminLinked = {
+    ...NO_RECEIPT,
+    receiptExternalUrl: ADMIN_LINK,
+    receiptAttachActorId: ADMIN.id,
+  }
+  const noReceipt = { fundingSource: 'ADMIN_PERSONAL' as const, payerAdminId: MANAGER.id }
+
+  it('a MANAGER settle without a receipt keeps it, re-asserts it and journals no receipt in the tx', async () => {
+    const h = build(MANAGER, { receiptExternalUrl: ADMIN_LINK }, adminLinked)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, noReceipt)
+    expect(h.flipSet()).not.toHaveProperty('receiptDocumentId')
+    expect(h.flipSet()).not.toHaveProperty('receiptExternalUrl')
+    expect(h.flipWhere().params).toContain(ADMIN_LINK)
+    expect(h.txInserts).toHaveLength(1)
+    expect(h.txInserts[0]).toMatchObject({ action: 'PAY', targetId: SRC_ID, actorId: MANAGER.id })
+    expect(h.txInserts[0]?.['metadata']).toMatchObject({
+      obligationId: OB_ID,
+      fundingSource: null,
+      newDocId: null,
+      newExtUrl: null,
+    })
+    expect(h.inserts.filter((v) => v['action'] === 'PAY')).toHaveLength(0)
+  })
+
+  it('a MANAGER settle that sends a receipt over it is the scope 403, before any write', async () => {
+    const h = build(MANAGER, {}, adminLinked)
+    await expect(
+      h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER)),
+    ).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.flips()).toHaveLength(0)
+  })
+
+  it('a MANAGER settle of an IOU outside his read scope is the scope 403', async () => {
+    const h = build(MANAGER, {}, null)
+    await expect(
+      h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER)),
+    ).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.flips()).toHaveLength(0)
+  })
+
+  it('a MANAGER settle of an IOU with no receipt still needs one (400) and claims it receipt-free', async () => {
+    const none = build(MANAGER)
+    await expect(
+      none.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, noReceipt),
+    ).rejects.toMatchObject({ status: 400 })
+    const h = build(MANAGER)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    expect(h.flipWhere().sql).toContain('"transactions"."receipt_external_url" is null')
+    expect(h.flipSet()).toMatchObject({ receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
+    expect(h.txInserts).toHaveLength(0)
+  })
+
+  it('an ADMIN settle reads no facts and compares no receipt (ADMIN unchanged)', async () => {
+    const h = build(ADMIN, {}, adminLinked)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
+    expect(h.select).not.toHaveBeenCalled()
+    expect(h.flipWhere().sql).not.toContain('receipt_external_url')
+    expect(h.flipSet()).toMatchObject({ receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
   })
 })
