@@ -25,7 +25,12 @@ function make(
   over: Record<string, unknown> | null,
   payer: Record<string, unknown>,
   project: { archivedAt: Date | null } | undefined = undefined,
-  reads: { facts?: Record<string, unknown>; fresh?: Record<string, unknown>; flip?: boolean } = {},
+  reads: {
+    facts?: Record<string, unknown>
+    fresh?: Record<string, unknown>
+    flip?: boolean
+    auditFails?: boolean
+  } = {},
 ) {
   const updateWheres: unknown[] = []
   const sets: Array<Record<string, unknown>> = []
@@ -82,7 +87,11 @@ function make(
       ),
     }),
     insert: () => ({
-      values: async (v: Record<string, unknown>) => void (audit.push(v), auditInTx.push(inTx)),
+      values: async (v: Record<string, unknown>) => {
+        if (reads.auditFails) throw new Error('journal down')
+        audit.push(v)
+        auditInTx.push(inTx)
+      },
     }),
     select: (cols: unknown) => (selected.push(cols), chain()),
     transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => {
@@ -361,6 +370,15 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
       expect(h.audit[0]?.metadata).toMatchObject({ newDocId: null, newExtUrl: null })
     },
   )
+
+  it('a kept-receipt pay fails when its PAY entry cannot be written (it commits with the flip)', async () => {
+    const h = make(adminLink, M, undefined, {
+      facts: facts({ ...adminLink, receiptAttachActorId: ADMIN.id }),
+      auditFails: true,
+    })
+    await expect(h.svc.paySalary('salary-1', none, MANAGER)).rejects.toThrow('journal down')
+    expect(h.transaction).toHaveBeenCalledTimes(1)
+  })
 
   it('a kept-receipt claim lost to a receipt change answers the scope 403 and journals nothing', async () => {
     const h = make(adminLink, M, undefined, {

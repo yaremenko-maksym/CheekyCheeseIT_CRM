@@ -12,11 +12,16 @@ import type { SessionUser } from '@crm/shared'
 import { pendingObligations, transactions } from '../database/schema'
 import { PendingSettlementService } from './pending-settlement.service'
 
-const scope = vi.hoisted(() => ({ iou: vi.fn(async () => undefined) }))
-vi.mock('./manager-cash-write.policy', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./manager-cash-write.policy')>()),
-  assertManagerIouScope: scope.iou,
-}))
+const scope = vi.hoisted(() => ({ iou: vi.fn(async () => undefined), noDecision: false }))
+vi.mock('./manager-cash-write.policy', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./manager-cash-write.policy')>()
+  return {
+    ...actual,
+    assertManagerIouScope: scope.iou,
+    managerPayKeepsReceipt: (...args: Parameters<typeof actual.managerPayKeepsReceipt>) =>
+      scope.noDecision ? Promise.resolve(undefined) : actual.managerPayKeepsReceipt(...args),
+  }
+})
 
 const NOW = new Date('2026-12-10T10:00:00.000Z')
 const OB_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -282,6 +287,18 @@ describe('settle of an IOU carrying a receipt he did not bind (fix round 7, SO-2
     expect(h.flipWhere().sql).toContain('"transactions"."receipt_external_url" is null')
     expect(h.flipSet()).toMatchObject({ receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
     expect(h.txInserts).toHaveLength(0)
+  })
+
+  it('a MANAGER flip without a receipt decision carries no receipt guard', async () => {
+    scope.noDecision = true
+    try {
+      const h = build(MANAGER)
+      await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+      expect(h.flipWhere().sql).toContain('"transactions"."manager_id" = ')
+      expect(h.flipWhere().sql).not.toContain('receipt_external_url')
+    } finally {
+      scope.noDecision = false
+    }
   })
 
   it('an ADMIN settle reads no facts and compares no receipt (ADMIN unchanged)', async () => {

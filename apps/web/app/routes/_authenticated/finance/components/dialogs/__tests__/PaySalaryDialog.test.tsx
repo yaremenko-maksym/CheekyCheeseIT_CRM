@@ -192,6 +192,8 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(
       'Чек обов’язковий — додайте файл або посилання',
     )
+    // The error also reaches the input itself (`error={receiptError ?? undefined}`): red border.
+    expect(screen.getByTestId('receipt-input-url-field')).toHaveClass('border-destructive')
   })
 
   it('submitting with a partner → paySalary(ADMIN_PERSONAL, payerAdminId set)', async () => {
