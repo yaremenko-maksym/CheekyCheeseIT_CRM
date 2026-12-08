@@ -922,6 +922,10 @@ msgstr "{0, plural, one {# field} other {# fields}}"
 msgid "Вакансію не знайдено"
 msgstr "Vacancy not found"
 
+#: apps/web/app/routes/_authenticated/finance/components/KeptReceiptNote.tsx
+msgid "Чек уже додано — він залишиться без змін. Новий додавати не потрібно."
+msgstr "A receipt is already attached and stays as is. You don't need to add a new one."
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Країна"

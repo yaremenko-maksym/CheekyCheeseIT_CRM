@@ -922,6 +922,10 @@ msgstr "{0, plural, one {# поле} few {# поля} many {# полів} other 
 msgid "Вакансію не знайдено"
 msgstr "Вакансію не знайдено"
 
+#: apps/web/app/routes/_authenticated/finance/components/KeptReceiptNote.tsx
+msgid "Чек уже додано — він залишиться без змін. Новий додавати не потрібно."
+msgstr "Чек уже додано — він залишиться без змін. Новий додавати не потрібно."
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Країна"

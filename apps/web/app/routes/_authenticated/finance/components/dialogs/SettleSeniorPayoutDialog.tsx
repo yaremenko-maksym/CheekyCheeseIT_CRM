@@ -30,6 +30,7 @@ import {
   type Currency,
 } from './FundingSourceFields'
 import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
+import { KeptReceiptNote } from '../KeptReceiptNote'
 
 /**
  * task-i18n-stage3d-pr4 (COPY-M-fin-7 — dedup with `usePayoutPaymentForm.ts`'s
@@ -155,6 +156,9 @@ export function SettleSeniorPayoutDialog({
   // funding logic is identical for both SENIOR_PENDING_PAYOUT and
   // DROP_PENDING_PAYOUT source rows.
   const isDropPayout = tx?.type === 'DROP_PENDING_PAYOUT'
+  // Owner decision (fix round 7, SO-2): a MANAGER settles an IOU that already carries a receipt
+  // he did not bind without a new one; the server keeps that receipt on the row unchanged.
+  const keepsReceipt = tx?.payKeepsReceipt === true
   // task-drop-payout-currency: «Счёт компании» is a USDT-only account (the
   // backend re-forces this) — mirrors PaySalaryDialog's `effectiveCurrency`.
   // Meaningless for a SENIOR settle (no currency picker renders there), but
@@ -370,8 +374,7 @@ export function SettleSeniorPayoutDialog({
         ...(isCompany ? {} : { payerAdminId: account }),
         ...(isDropPayout ? { currency: effectiveCurrency } : {}),
         txDate,
-        receiptDocumentId,
-        receiptExternalUrl,
+        ...(keepsReceipt ? {} : { receiptDocumentId, receiptExternalUrl }),
       })
     },
     onSuccess: (data) => {
@@ -436,7 +439,9 @@ export function SettleSeniorPayoutDialog({
     }
     const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
     const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
-    const err = receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, effectiveCurrency)
+    const err = keepsReceipt
+      ? null
+      : receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, effectiveCurrency)
     if (err) {
       // fix-round 1 (CR-M-1): `err` is now a `zod.<CODE>` key — translate
       // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).
@@ -669,23 +674,30 @@ export function SettleSeniorPayoutDialog({
               the effective currency is USDT — always true for a SENIOR settle
               (task-remove-settle-currency); true for a DROP settle until the
               owner switches away from the obligation's own currency. */}
-          <div className="space-y-1.5">
-            <ReceiptInput
-              state={receipt}
-              onChange={(s) => {
-                setReceipt(s)
-                setReceiptError(null)
-              }}
-              label={t`Чек / підтвердження *`}
-              explorerOnly={effectiveCurrency === 'USDT'}
-              error={receiptError ?? undefined}
-            />
-            {receiptError && (
-              <p className="text-[11px] text-destructive" data-testid="settle-senior-error-receipt">
-                {receiptError}
-              </p>
-            )}
-          </div>
+          {keepsReceipt ? (
+            <KeptReceiptNote testId="settle-senior-receipt-kept" />
+          ) : (
+            <div className="space-y-1.5">
+              <ReceiptInput
+                state={receipt}
+                onChange={(s) => {
+                  setReceipt(s)
+                  setReceiptError(null)
+                }}
+                label={t`Чек / підтвердження *`}
+                explorerOnly={effectiveCurrency === 'USDT'}
+                error={receiptError ?? undefined}
+              />
+              {receiptError && (
+                <p
+                  className="text-[11px] text-destructive"
+                  data-testid="settle-senior-error-receipt"
+                >
+                  {receiptError}
+                </p>
+              )}
+            </div>
+          )}
 
           {error && (
             <p className="text-xs text-destructive" data-testid="settle-senior-error">

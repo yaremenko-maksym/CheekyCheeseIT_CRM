@@ -355,3 +355,55 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     )
   })
 })
+
+// Fix round 7 (owner decision 2026-12-08, SO-1): a MANAGER's row that carries a receipt he did not
+// bind (`payKeepsReceipt` from the server) is paid without one: the existing receipt stays.
+describe('PaySalaryDialog — a row whose pay keeps its receipt (fix round 7)', () => {
+  const KEEPS = { ...(TX as object), payKeepsReceipt: true } as never
+
+  beforeEach(() => {
+    paySalaryMock.mockClear()
+    paySalaryMock.mockResolvedValue({})
+  })
+
+  it('shows the kept-receipt note instead of the receipt input', async () => {
+    renderDialog(KEEPS)
+    expect(await screen.findByTestId('pay-salary-receipt-kept')).toHaveTextContent(
+      'Чек уже додано — він залишиться без змін. Новий додавати не потрібно.',
+    )
+    expect(screen.queryByTestId('receipt-input-url-field')).not.toBeInTheDocument()
+  })
+
+  it('submits with no receipt and no client-side receipt error', async () => {
+    renderDialog(KEEPS)
+    await screen.findByTestId('pay-salary-account-company')
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload).not.toHaveProperty('receiptDocumentId')
+    expect(payload).not.toHaveProperty('receiptExternalUrl')
+    expect(screen.queryByTestId('pay-salary-error-receipt')).not.toBeInTheDocument()
+  })
+
+  it('keeps the receipt input on a row without the flag', async () => {
+    renderDialog({ ...(TX as object), payKeepsReceipt: false } as never)
+    expect(await screen.findByTestId('receipt-input-url-field')).toBeInTheDocument()
+    expect(screen.queryByTestId('pay-salary-receipt-kept')).not.toBeInTheDocument()
+  })
+})
+
+// QA-LOW-8 (fix round 7): the server error sits outside the scrolling body, beside the submit
+// button, so it is in view at 1440x900 however long the form is.
+describe('PaySalaryDialog — server error placement (QA-LOW-8)', () => {
+  it('renders the server error outside the scrolling body, announced as an alert', async () => {
+    paySalaryMock.mockRejectedValueOnce(new Error('Server says no'))
+    renderDialog({ ...(TX as object), payKeepsReceipt: true } as never)
+    await screen.findByTestId('pay-salary-account-company')
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    const error = await screen.findByTestId('pay-salary-error')
+    expect(error).toHaveTextContent('Server says no')
+    expect(error).toHaveAttribute('role', 'alert')
+    // eslint-disable-next-line testing-library/no-node-access -- the scroll body has no role; its class is what scrolls
+    expect(error.closest('.overflow-y-auto')).toBeNull()
+  })
+})

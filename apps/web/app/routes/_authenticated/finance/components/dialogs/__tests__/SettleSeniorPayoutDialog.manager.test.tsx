@@ -117,3 +117,32 @@ describe('SettleSeniorPayoutDialog — MANAGER settles from his own pocket (PR 7
     expect(screen.queryByTestId('settle-senior-company-disabled-reason')).not.toBeInTheDocument()
   })
 })
+
+// Owner decision (fix round 7, SO-2): an IOU that already carries a receipt he did not bind is
+// settled without a new one; the existing receipt stays on the row unchanged.
+describe('SettleSeniorPayoutDialog — MANAGER keeps a receipt already on the IOU (fix round 7)', () => {
+  it('shows the kept-receipt note and no receipt input', async () => {
+    renderDialog({ ...SENIOR_IOU, payKeepsReceipt: true })
+    expect(await screen.findByTestId('settle-senior-receipt-kept')).toHaveTextContent(
+      'Чек уже додано',
+    )
+    expect(screen.queryByTestId('receipt-input-url-field')).not.toBeInTheDocument()
+  })
+
+  it('submits without any receipt key and without the mandatory-receipt error', async () => {
+    renderDialog({ ...SENIOR_IOU, payKeepsReceipt: true })
+    await screen.findByTestId('settle-senior-receipt-kept')
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
+    const [, payload] = settleMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload).not.toHaveProperty('receiptDocumentId')
+    expect(payload).not.toHaveProperty('receiptExternalUrl')
+    expect(screen.queryByTestId('settle-senior-error-receipt')).not.toBeInTheDocument()
+  })
+
+  it('keeps the receipt input when the flag is false', async () => {
+    renderDialog({ ...SENIOR_IOU, payKeepsReceipt: false })
+    expect(await screen.findByTestId('receipt-input-url-field')).toBeInTheDocument()
+    expect(screen.queryByTestId('settle-senior-receipt-kept')).not.toBeInTheDocument()
+  })
+})
