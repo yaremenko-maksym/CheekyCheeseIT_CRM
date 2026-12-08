@@ -142,14 +142,17 @@ export class SalaryPaymentService {
     // Owner decision 2026-12-08 (fix round 7, SO-1): a MANAGER's pay of a row carrying a receipt he
     // did not bind keeps it, and it meets the mandatory-receipt rule; a receipt he sends there is the
     // scope 403, before any write. The claim below re-asserts the receipt (`managerReceiptWriteGuard`).
-    const keepReceipt =
-      currentUser.role === 'MANAGER' &&
-      (await managerPayKeepsReceipt(this.db.db, currentUser.id, tx.id, data, tx)).keep
+    // A kept receipt meets the effective currency's receipt rule too (fix round 8, QA-LOW-9).
+    const receiptCurrency = isCompanyFunded ? 'USDT' : data.currency
+    const managerReceipt =
+      currentUser.role === 'MANAGER'
+        ? await managerPayKeepsReceipt(this.db.db, currentUser.id, id, data, receiptCurrency, tx)
+        : undefined
+    const keepReceipt = managerReceipt?.keep === true
     // task-receipts-backend (#7): defense-in-depth mandatory-receipt re-check.
     // Effective currency = USDT for a company-account payout (USDT-only account)
     // → explorer-only; else the chosen currency → file/url. Validate the doc
     // binding for a non-USDT file receipt.
-    const effectiveReceiptCurrency = isCompanyFunded ? 'USDT' : data.currency
     const receiptErr = keepReceipt
       ? null
       : receiptMandatoryError(
@@ -157,7 +160,7 @@ export class SalaryPaymentService {
             receiptDocumentId: data.receiptDocumentId,
             receiptExternalUrl: data.receiptExternalUrl,
           },
-          effectiveReceiptCurrency,
+          receiptCurrency,
         )
     if (receiptErr) throw zodErrorBadRequest(receiptErr)
     if (data.receiptDocumentId) {

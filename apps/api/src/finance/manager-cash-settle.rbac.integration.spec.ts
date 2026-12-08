@@ -32,6 +32,9 @@ const kyivDay = (offsetDays: number) =>
     timeZone: 'Europe/Kyiv',
   })
 const codeOf = (res: { body: unknown }) => (res.body as { code?: string }).code
+/** The settled row in a settle response body (`created[0]`). */
+const createdOf = (res: { body: unknown }) =>
+  (res.body as { created: Record<string, unknown>[] }).created[0]
 
 describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTTP', () => {
   let app: ManagerDenyApp
@@ -59,6 +62,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
       [PROJECT_ID],
     )
     await q(`DELETE FROM transactions WHERE project_id = $1`, [PROJECT_ID])
+    await q(`DELETE FROM documents WHERE owner_id = $1`, [SENIOR_ID])
     await q(`DELETE FROM projects WHERE id = $1`, [PROJECT_ID])
     await q(`DELETE FROM users WHERE id = $1`, [SENIOR_ID])
   }
@@ -135,6 +139,15 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
       const res = await settle(app.manager, id, extra)
       expect(res.status, JSON.stringify(res.body)).toBe(201)
       expect(await stateOf(id)).toEqual({ status: 'PAID', sender_id: app.manager.id, ob: 'PAID' })
+      // Fix round 8 (SO7 SO-1): the response row is his list's projection; his own receipt shows.
+      expect(createdOf(res)).toMatchObject({
+        id,
+        status: 'PAID',
+        receiptExternalUrl: FILE_RECEIPT.receiptExternalUrl,
+        receiverId: null,
+        senderId: null,
+        notes: null,
+      })
     }
   })
 
@@ -239,6 +252,16 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
       expect(res.status, JSON.stringify(res.body)).toBe(201)
       expect(await stateOf(id)).toEqual({ status: 'PAID', sender_id: app.manager.id, ob: 'PAID' })
       expect(await receiptOf(id)).toBe(ADMIN_LINK)
+      // Fix round 8 (SO7 SO-1): the 201 body names no field of the kept receipt either.
+      expect(createdOf(res)).toMatchObject({
+        id,
+        receiptExternalUrl: null,
+        receiptDocumentId: null,
+        receiverId: null,
+        senderId: null,
+        createdBy: null,
+        notes: null,
+      })
     })
 
     it('with a receipt it is the scope 403 and the row is unchanged', async () => {
@@ -252,6 +275,57 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
       const res = await settle(app.admin, id)
       expect(res.status, JSON.stringify(res.body)).toBe(201)
       expect(await receiptOf(id)).toBe(FILE_RECEIPT.receiptExternalUrl)
+      expect(createdOf(res)).toMatchObject({
+        receiptExternalUrl: FILE_RECEIPT.receiptExternalUrl,
+        receiverId: SENIOR_ID,
+        createdBy: app.admin.id,
+      })
+    })
+  })
+
+  // Fix round 8 (QA-LOW-9, Master A1): a kept receipt meets the same USDT rule an ADMIN settle's
+  // receipt does (`receiptMandatoryError`); a refusal leaves the row as it was.
+  describe('the USDT rule on a kept receipt', () => {
+    const EXPLORER = `https://etherscan.io/tx/0x${'a'.repeat(64)}`
+    async function seedKept(kept: { file: true } | { url: string }) {
+      const id = await seedIou(POST_CUTOFF, app.manager.id)
+      if ('file' in kept) {
+        const [doc] = await q<{ id: string }>(
+          `INSERT INTO documents (owner_id, category, name, s3_key, size_bytes, mime_type, uploaded_by)
+           VALUES ($1, 'RECEIPT', 'r.pdf', $2, 1, 'application/pdf', $3) RETURNING id`,
+          [SENIOR_ID, `pm8-settle/${id}`, app.admin.id],
+        )
+        await q(`UPDATE transactions SET receipt_document_id = $1 WHERE id = $2`, [doc!.id, id])
+      } else {
+        await q(`UPDATE transactions SET receipt_external_url = $1 WHERE id = $2`, [kept.url, id])
+      }
+      return id
+    }
+    const noReceipt = { receiptExternalUrl: undefined }
+
+    it('a kept file in USDT is RECEIPT_USDT_LINK_ONLY; a kept plain link is LINK_REQUIRED', async () => {
+      for (const [kept, code] of [
+        [{ file: true }, 'RECEIPT_USDT_LINK_ONLY'],
+        [{ url: 'https://example.com/pm8-plain' }, 'RECEIPT_USDT_LINK_REQUIRED'],
+      ] as const) {
+        const id = await seedKept(kept)
+        const res = await settle(app.manager, id, { ...noReceipt, currency: 'USDT' })
+        expect(res.status, JSON.stringify(res.body)).toBe(400)
+        expect(JSON.stringify(res.body)).toContain(code)
+        expect(await stateOf(id)).toMatchObject({ status: 'PENDING_PAYMENT', ob: 'PENDING' })
+      }
+    })
+
+    it('a kept explorer link settles in USDT; a kept file settles in USD', async () => {
+      for (const [kept, currency] of [
+        [{ url: EXPLORER }, 'USDT'],
+        [{ file: true }, 'USD'],
+      ] as const) {
+        const id = await seedKept(kept)
+        const res = await settle(app.manager, id, { ...noReceipt, currency })
+        expect(res.status, JSON.stringify(res.body)).toBe(201)
+        expect(await stateOf(id)).toMatchObject({ status: 'PAID', ob: 'PAID' })
+      }
     })
   })
 })

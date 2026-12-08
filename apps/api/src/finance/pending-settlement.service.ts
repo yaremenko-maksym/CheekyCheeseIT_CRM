@@ -75,6 +75,7 @@ import type { BalanceCurrency } from './balance.service'
 import { settledAmountError, throwSettledAmountError } from './exchange-rate.util'
 import { parseTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { toObligationDto, toTransactionDto } from './pending-settlement-mapper.util'
+import { loadTransactionForViewer } from './transaction-read.util'
 import {
   denormalise,
   loadObligation as loadObligationRead,
@@ -538,6 +539,7 @@ export class PendingSettlementService {
             actor.id,
             obligation.sourceTransactionId,
             funding ?? {},
+            currency,
           )
         : undefined
     if (funding) {
@@ -719,9 +721,15 @@ export class PendingSettlementService {
     const refreshed = await this.db.db.query.pendingObligations.findFirst({
       where: eq(pendingObligations.id, obligation.id),
     })
+    // Fix round 8 (SO7 SO-1): a MANAGER gets his rows as his finance list shows them
+    // (`mapTxForManager`), read after the PAY entry above, so a kept receipt never reaches him.
+    const createdDtos =
+      actor.role === 'MANAGER'
+        ? await Promise.all(created.map((c) => loadTransactionForViewer(this.db.db, c.id, actor)))
+        : created.map((c) => toTransactionDto(c))
     return {
       obligation: toObligationDto(refreshed ?? { ...obligation, status: 'PAID' as const }),
-      created: created.map((c) => toTransactionDto(c)),
+      created: createdDtos,
     }
   }
 

@@ -30,7 +30,12 @@ import {
   computeCompanyAccountBalanceFromLedger,
   lockCompanyAccount,
 } from './company-account-balance'
-import { managerClaimPredicates, managerReceiptWriteGuard } from './manager-cash-write.policy'
+import {
+  managerClaimPredicates,
+  managerOutOfScopeError,
+  managerReceiptWriteGuard,
+  sameReceiptState,
+} from './manager-cash-write.policy'
 import { remainingOwed } from './pending-settlement-arithmetic.util'
 
 type SettleCurrency = 'USDT' | 'USD' | 'EUR' | 'UAH'
@@ -99,6 +104,37 @@ export function settlePayAuditValues(
       newExtUrl: wrote ? (row.receiptExternalUrl ?? null) : null,
     },
   }
+}
+
+/**
+ * The flip matched zero rows (fix round 8, SO7 SO-2; mirrors salary pay's `throwPayClaimFailure`):
+ * a MANAGER's source row still live and PENDING_PAYMENT whose receipt moved from the `prev` his
+ * decision read now carries one he did not bind, so the scope 403; every other cause is the 400.
+ */
+export async function throwSettleClaimFailure(
+  dbtx: Pick<DrizzleTx, 'select'>,
+  sourceTransactionId: string,
+  managerPrev: ManagerReceiptRef | undefined,
+): Promise<never> {
+  if (managerPrev) {
+    const [fresh] = await dbtx
+      .select({
+        status: transactions.status,
+        deletedAt: transactions.deletedAt,
+        receiptDocumentId: transactions.receiptDocumentId,
+        receiptExternalUrl: transactions.receiptExternalUrl,
+      })
+      .from(transactions)
+      .where(eq(transactions.id, sourceTransactionId))
+    if (
+      fresh?.deletedAt === null &&
+      fresh.status === 'PENDING_PAYMENT' &&
+      !sameReceiptState({ ...managerPrev, status: fresh.status }, fresh)
+    ) {
+      throw managerOutOfScopeError()
+    }
+  }
+  throw apiError('FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING', HttpStatus.BAD_REQUEST)
 }
 
 /** Runs inside the caller's single `db.transaction`; returns the flipped source row. */
@@ -403,7 +439,7 @@ export async function settleObligationInTx(
     // have been PENDING_PAYMENT. Zero rows here means a corrupted invariant
     // (source flipped / deleted out of band) — abort so we never leave the
     // obligation PAID with no closing row (rolls back the claim too).
-    throw apiError('FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING', HttpStatus.BAD_REQUEST)
+    return throwSettleClaimFailure(dbtx, obligation.sourceTransactionId, plan.managerReceipt?.prev)
   }
   if (plan.managerReceipt?.keep) {
     await dbtx.insert(transactionAuditLog).values(settlePayAuditValues(plan, paidRow))

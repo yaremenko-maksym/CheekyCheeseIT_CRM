@@ -579,7 +579,7 @@ describe('managerPayKeepsReceipt (owner decision 2026-12-08; SO-1, SO-2)', () =>
 
   it('keeps a foreign link when he sends no receipt, reading the row in his scope', async () => {
     const h = facts({ ...salary, ...adminLink })
-    const out = await managerPayKeepsReceipt(h.conn, ME, 'tx-1', none, read(adminLink))
+    const out = await managerPayKeepsReceipt(h.conn, ME, 'tx-1', none, 'USD', read(adminLink))
     expect(out).toEqual({
       keep: true,
       prev: { receiptDocumentId: null, receiptExternalUrl: 'https://admin/r' },
@@ -597,6 +597,7 @@ describe('managerPayKeepsReceipt (owner decision 2026-12-08; SO-1, SO-2)', () =>
         ME,
         'tx-1',
         { ...none, receiptExternalUrl: '' },
+        'USD',
         read(file),
       ),
     ).toEqual({ keep: true, prev: { receiptDocumentId: 'd-1', receiptExternalUrl: null } })
@@ -608,13 +609,13 @@ describe('managerPayKeepsReceipt (owner decision 2026-12-08; SO-1, SO-2)', () =>
   ])('a foreign receipt plus %s he sends is the scope 403', async (_l, sent) => {
     const h = facts({ ...salary, ...adminLink })
     expect(
-      await asyncCodeOf(managerPayKeepsReceipt(h.conn, ME, 'tx-1', sent, read(adminLink))),
+      await asyncCodeOf(managerPayKeepsReceipt(h.conn, ME, 'tx-1', sent, 'USD', read(adminLink))),
     ).toEqual(OUT_OF_SCOPE)
   })
 
   it('a row with no receipt reads nothing and takes the receipt he sends', async () => {
     const h = facts(undefined)
-    expect(await managerPayKeepsReceipt(h.conn, ME, 'tx-1', none, read({}))).toEqual({
+    expect(await managerPayKeepsReceipt(h.conn, ME, 'tx-1', none, 'USD', read({}))).toEqual({
       keep: false,
       prev: none,
     })
@@ -624,7 +625,7 @@ describe('managerPayKeepsReceipt (owner decision 2026-12-08; SO-1, SO-2)', () =>
   it('his own receipt is not kept: the mandatory receipt applies', async () => {
     const own = { receiptDocumentId: 'd-1', receiptUploadedBy: ME }
     const h = facts({ ...salary, ...own })
-    expect(await managerPayKeepsReceipt(h.conn, ME, 'tx-1', none, read(own))).toEqual({
+    expect(await managerPayKeepsReceipt(h.conn, ME, 'tx-1', none, 'USD', read(own))).toEqual({
       keep: false,
       prev: { receiptDocumentId: 'd-1', receiptExternalUrl: null },
     })
@@ -644,9 +645,9 @@ describe('managerPayKeepsReceipt (owner decision 2026-12-08; SO-1, SO-2)', () =>
     ],
   ])('%s is the scope 403', async (_l, row, caller) => {
     const h = facts(row)
-    expect(await asyncCodeOf(managerPayKeepsReceipt(h.conn, ME, 'tx-1', none, caller))).toEqual(
-      OUT_OF_SCOPE,
-    )
+    expect(
+      await asyncCodeOf(managerPayKeepsReceipt(h.conn, ME, 'tx-1', none, 'USD', caller)),
+    ).toEqual(OUT_OF_SCOPE)
   })
 
   it('with no caller read (a settle) the facts decide and are the compare base', async () => {
@@ -656,17 +657,67 @@ describe('managerPayKeepsReceipt (owner decision 2026-12-08; SO-1, SO-2)', () =>
       status: 'PENDING_PAYMENT',
       ...adminLink,
     })
-    expect(await managerPayKeepsReceipt(h.conn, ME, 'tx-1', none)).toEqual({
+    expect(await managerPayKeepsReceipt(h.conn, ME, 'tx-1', none, 'USD')).toEqual({
       keep: true,
       prev: { receiptDocumentId: null, receiptExternalUrl: 'https://admin/r' },
     })
     const empty = facts({ ...salary, type: 'SENIOR_PENDING_PAYOUT' })
-    expect(await managerPayKeepsReceipt(empty.conn, ME, 'tx-1', none)).toEqual({
+    expect(await managerPayKeepsReceipt(empty.conn, ME, 'tx-1', none, 'USD')).toEqual({
       keep: false,
       prev: none,
     })
     expect(
-      await asyncCodeOf(managerPayKeepsReceipt(facts(undefined).conn, ME, 'tx-1', none)),
+      await asyncCodeOf(managerPayKeepsReceipt(facts(undefined).conn, ME, 'tx-1', none, 'USD')),
     ).toEqual(OUT_OF_SCOPE)
+  })
+  // Fix round 8 (QA-LOW-9, Master A1): the kept receipt meets the rule an ADMIN pay's receipt meets
+  // (`receiptMandatoryError` for the effective currency); a receipt he binds is checked by the caller.
+  describe('the USDT rule on a kept receipt', () => {
+    const explorer = { receiptExternalUrl: `https://etherscan.io/tx/0x${'a'.repeat(64)}` }
+    const file = { receiptDocumentId: 'd-1', receiptUploadedBy: 'admin-1' }
+    async function zodCodeOf(promise: Promise<unknown>) {
+      try {
+        await promise
+        return null
+      } catch (error) {
+        if (!(error instanceof HttpException)) throw error
+        return { status: error.getStatus(), body: JSON.stringify(error.getResponse()) }
+      }
+    }
+    it.each([
+      ['a kept file', file, 'zod.RECEIPT_USDT_LINK_ONLY'],
+      ['a kept plain link', adminLink, 'zod.RECEIPT_USDT_LINK_REQUIRED'],
+    ])('%s in USDT is the 400 an ADMIN would get', async (_l, kept, code) => {
+      const out = await zodCodeOf(
+        managerPayKeepsReceipt(facts({ ...salary, ...kept }).conn, ME, 'tx-1', none, 'USDT'),
+      )
+      expect(out?.status).toBe(400)
+      expect(out?.body).toContain(code)
+    })
+    it.each([
+      ['a kept explorer link in USDT', explorer, 'USDT'],
+      ['a kept file in USD', file, 'USD'],
+      ['a kept plain link in UAH', adminLink, 'UAH'],
+    ])('%s is kept', async (_l, kept, currency) => {
+      const out = await managerPayKeepsReceipt(
+        facts({ ...salary, ...kept }).conn,
+        ME,
+        'tx-1',
+        none,
+        currency,
+      )
+      expect(out.keep).toBe(true)
+    })
+    it('his own file in USDT is not checked here (the caller checks the one he sends)', async () => {
+      const own = { receiptDocumentId: 'd-1', receiptUploadedBy: ME }
+      const out = await managerPayKeepsReceipt(
+        facts({ ...salary, ...own }).conn,
+        ME,
+        'tx-1',
+        none,
+        'USDT',
+      )
+      expect(out.keep).toBe(false)
+    })
   })
 })
