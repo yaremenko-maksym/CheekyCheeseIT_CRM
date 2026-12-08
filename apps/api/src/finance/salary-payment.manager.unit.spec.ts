@@ -15,6 +15,8 @@ const base = { displayName: 'U', email: 'u@x.com', avatarUrl: null, seniorShareP
 const ADMIN: SessionUser = { ...base, id: 'admin-1', role: 'ADMIN' }
 const MANAGER: SessionUser = { ...base, id: 'manager-1', role: 'MANAGER' }
 const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
+// Fix round 9 (CPY-M-2): a claim lost to a receipt change names that cause.
+const RECEIPT_CHANGED = { response: { code: 'FINANCE_MANAGER_RECEIPT_CHANGED' }, status: 409 }
 const personal = {
   fundingSource: 'ADMIN_PERSONAL' as const,
   currency: 'USD' as const,
@@ -329,12 +331,14 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
     expect(claim).toContain('"receipt_external_url" is null')
   })
 
-  it('a MANAGER claim lost to a receipt an ADMIN attached meanwhile answers the scope 403', async () => {
+  it('a MANAGER claim lost to a receipt an ADMIN attached meanwhile answers the 409', async () => {
     const h = make({}, M, undefined, {
       flip: false,
       fresh: { status: 'PENDING', deletedAt: null, ...adminLink },
     })
-    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(
+      RECEIPT_CHANGED,
+    )
   })
 
   // Owner decision 2026-12-08 (fix round 7, SO-1 = QA-MED-7): his pay of a row carrying a receipt
@@ -380,7 +384,7 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
     expect(h.transaction).toHaveBeenCalledTimes(1)
   })
 
-  it('a kept-receipt claim lost to a receipt change answers the scope 403 and journals nothing', async () => {
+  it('a kept-receipt claim lost to a receipt change answers the 409 and journals nothing', async () => {
     const h = make(adminLink, M, undefined, {
       facts: facts({ ...adminLink, receiptAttachActorId: ADMIN.id }),
       flip: false,
@@ -391,7 +395,7 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
         receiptExternalUrl: 'https://other/r',
       },
     })
-    await expect(h.svc.paySalary('salary-1', none, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    await expect(h.svc.paySalary('salary-1', none, MANAGER)).rejects.toMatchObject(RECEIPT_CHANGED)
     expect(h.audit).toHaveLength(0)
   })
 

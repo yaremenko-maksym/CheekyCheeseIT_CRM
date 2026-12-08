@@ -29,7 +29,6 @@ import {
   assertManagerSalaryPayable,
   assertManagerRowInScope,
   managerClaimPredicates,
-  managerOutOfScopeError,
   managerPayKeepsReceipt,
   managerReceiptWriteGuard,
   resolveCashWriteTxDate,
@@ -142,17 +141,14 @@ export class SalaryPaymentService {
     // Owner decision 2026-12-08 (fix round 7, SO-1): a MANAGER's pay of a row carrying a receipt he
     // did not bind keeps it, and it meets the mandatory-receipt rule; a receipt he sends there is the
     // scope 403, before any write. The claim below re-asserts the receipt (`managerReceiptWriteGuard`).
-    // A kept receipt meets the effective currency's receipt rule too (fix round 8, QA-LOW-9).
-    const receiptCurrency = isCompanyFunded ? 'USDT' : data.currency
-    const managerReceipt =
-      currentUser.role === 'MANAGER'
-        ? await managerPayKeepsReceipt(this.db.db, currentUser.id, id, data, receiptCurrency, tx)
-        : undefined
-    const keepReceipt = managerReceipt?.keep === true
+    const keepReceipt =
+      currentUser.role === 'MANAGER' &&
+      (await managerPayKeepsReceipt(this.db.db, currentUser.id, id, data, tx)).keep
     // task-receipts-backend (#7): defense-in-depth mandatory-receipt re-check.
     // Effective currency = USDT for a company-account payout (USDT-only account)
     // → explorer-only; else the chosen currency → file/url. Validate the doc
     // binding for a non-USDT file receipt.
+    const receiptCurrency = isCompanyFunded ? 'USDT' : data.currency
     const receiptErr = keepReceipt
       ? null
       : receiptMandatoryError(
@@ -547,7 +543,7 @@ export class SalaryPaymentService {
    *                                   for exactly this cause.
    *
    * A MANAGER's claim also re-asserts the receipt (SO-6): a row still PENDING whose receipt moved
-   * from `managerReceipt` now carries one he did not bind, so the scope 403.
+   * from `managerReceipt` answers the 409 `FINANCE_MANAGER_RECEIPT_CHANGED` (fix round 9, CPY-M-2).
    *
    * Returns `never`: every branch throws.
    */
@@ -574,7 +570,9 @@ export class SalaryPaymentService {
     if (!fresh || fresh.deletedAt !== null || fresh.status !== 'PENDING') {
       throw apiError('FINANCE_TRANSACTION_NOT_PENDING', HttpStatus.BAD_REQUEST)
     }
-    if (managerReceipt && !sameReceiptState(managerReceipt, fresh)) throw managerOutOfScopeError()
+    if (managerReceipt && !sameReceiptState(managerReceipt, fresh)) {
+      throw apiError('FINANCE_MANAGER_RECEIPT_CHANGED', HttpStatus.CONFLICT)
+    }
     throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
   }
 

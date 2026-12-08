@@ -2,9 +2,7 @@ import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { and, eq, gt, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 
-import { receiptMandatoryError } from '@crm/shared'
 import { apiError } from '../common/api-error'
-import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { documents, projects, transactionAuditLog, transactions, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { canWriteBatchCash } from './cash-manager-snapshot.util'
@@ -549,9 +547,8 @@ type ReceiptRef = Pick<ManagerRowFacts, 'receiptDocumentId' | 'receiptExternalUr
  * `prev` is the receipt the claim re-asserts (`managerReceiptWriteGuard`). `read` is the row the pay
  * already read: no receipt there needs no read; a receipt or status that moved since is the scope 403.
  * A settle passes no `read`: its facts are the compare base. A row outside his scope is the scope 403.
- * A kept receipt meets the rule an ADMIN pay's receipt meets for `effectiveCurrency`
- * (`receiptMandatoryError`: a USDT pay takes an explorer link only), else that 400 (fix round 8,
- * QA-LOW-9); the receipt he sends is the caller's to check.
+ * A kept receipt stays as it is in every currency (fix round 9 withdraws the fix-8 USDT rule: an
+ * ADMIN receipt edit applies no currency rule either); the receipt he sends is the caller's to check.
  */
 export async function managerPayKeepsReceipt(
   conn: Pick<DrizzleTx, 'select'>,
@@ -561,7 +558,6 @@ export async function managerPayKeepsReceipt(
     receiptDocumentId?: string | null | undefined
     receiptExternalUrl?: string | null | undefined
   },
-  effectiveCurrency: string,
   read?: ReceiptRef & Pick<ManagerRowFacts, 'status'>,
 ): Promise<{ keep: boolean; prev: ReceiptRef }> {
   if (read && read.receiptDocumentId === null && read.receiptExternalUrl === null) {
@@ -573,8 +569,6 @@ export async function managerPayKeepsReceipt(
   if (keep && (Boolean(sent.receiptDocumentId) || Boolean(sent.receiptExternalUrl))) {
     throw outOfScope()
   }
-  const keptErr = keep ? receiptMandatoryError(facts, effectiveCurrency) : null
-  if (keptErr) throw zodErrorBadRequest(keptErr)
   return {
     keep,
     prev: {

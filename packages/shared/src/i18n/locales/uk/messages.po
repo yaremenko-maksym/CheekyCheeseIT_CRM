@@ -2995,6 +2995,11 @@ msgstr "Як менеджер ви можете вносити лише грош
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_RECEIPT_CHANGED"
+msgstr "Чек у цьому записі щойно змінився. Оновіть сторінку й спробуйте ще раз."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_NBU_RATE_UNAVAILABLE"
 msgstr "Курс НБУ недоступний — спробуйте пізніше"
 

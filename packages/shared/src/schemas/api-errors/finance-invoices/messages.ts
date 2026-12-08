@@ -211,6 +211,10 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY',
       message: 'Такий запис може внести лише адміністратор.',
     },
+    FINANCE_MANAGER_RECEIPT_CHANGED: /* i18n */ {
+      id: 'api-error.FINANCE_MANAGER_RECEIPT_CHANGED',
+      message: 'Чек у цьому записі щойно змінився. Оновіть сторінку й спробуйте ще раз.',
+    },
     FINANCE_HANDOVER_NOT_PENDING: /* i18n */ {
       id: 'api-error.FINANCE_HANDOVER_NOT_PENDING',
       message: 'Ця передача не очікує вашого підтвердження.',

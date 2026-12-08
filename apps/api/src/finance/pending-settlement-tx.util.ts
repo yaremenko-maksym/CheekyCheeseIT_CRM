@@ -32,7 +32,6 @@ import {
 } from './company-account-balance'
 import {
   managerClaimPredicates,
-  managerOutOfScopeError,
   managerReceiptWriteGuard,
   sameReceiptState,
 } from './manager-cash-write.policy'
@@ -109,7 +108,8 @@ export function settlePayAuditValues(
 /**
  * The flip matched zero rows (fix round 8, SO7 SO-2; mirrors salary pay's `throwPayClaimFailure`):
  * a MANAGER's source row still live and PENDING_PAYMENT whose receipt moved from the `prev` his
- * decision read now carries one he did not bind, so the scope 403; every other cause is the 400.
+ * decision read is the 409 `FINANCE_MANAGER_RECEIPT_CHANGED` (fix round 9, CPY-M-2); every other
+ * cause is the 400.
  */
 export async function throwSettleClaimFailure(
   dbtx: Pick<DrizzleTx, 'select'>,
@@ -131,7 +131,7 @@ export async function throwSettleClaimFailure(
       fresh.status === 'PENDING_PAYMENT' &&
       !sameReceiptState({ ...managerPrev, status: fresh.status }, fresh)
     ) {
-      throw managerOutOfScopeError()
+      throw apiError('FINANCE_MANAGER_RECEIPT_CHANGED', HttpStatus.CONFLICT)
     }
   }
   throw apiError('FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING', HttpStatus.BAD_REQUEST)

@@ -283,17 +283,17 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
     })
   })
 
-  // Fix round 8 (QA-LOW-9, Master A1): a kept receipt meets the same USDT rule an ADMIN settle's
-  // receipt does (`receiptMandatoryError`); a refusal leaves the row as it was.
-  describe('the USDT rule on a kept receipt', () => {
-    const EXPLORER = `https://etherscan.io/tx/0x${'a'.repeat(64)}`
+  // Fix round 9 (SO8 SO-1, CPY-M-1; Master A1 withdraws the fix-8 QA-LOW-9 rule): the kept receipt
+  // stays unchanged in every currency. A web-shaped senior settle sends no `currency`; the server
+  // resolves the IOU's own USDT, and the kept ADMIN receipt stays on the row.
+  describe('a kept receipt on a USDT IOU (web-shaped settle, no currency)', () => {
     async function seedKept(kept: { file: true } | { url: string }) {
       const id = await seedIou(POST_CUTOFF, app.manager.id)
       if ('file' in kept) {
         const [doc] = await q<{ id: string }>(
           `INSERT INTO documents (owner_id, category, name, s3_key, size_bytes, mime_type, uploaded_by)
            VALUES ($1, 'RECEIPT', 'r.pdf', $2, 1, 'application/pdf', $3) RETURNING id`,
-          [SENIOR_ID, `pm8-settle/${id}`, app.admin.id],
+          [SENIOR_ID, `pm9-settle/${id}`, app.admin.id],
         )
         await q(`UPDATE transactions SET receipt_document_id = $1 WHERE id = $2`, [doc!.id, id])
       } else {
@@ -301,31 +301,74 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
       }
       return id
     }
-    const noReceipt = { receiptExternalUrl: undefined }
+    const receiptRow = async (id: string) =>
+      (
+        await q<{ doc: string | null; url: string | null }>(
+          `SELECT receipt_document_id AS doc, receipt_external_url AS url FROM transactions WHERE id = $1`,
+          [id],
+        )
+      )[0]
 
-    it('a kept file in USDT is RECEIPT_USDT_LINK_ONLY; a kept plain link is LINK_REQUIRED', async () => {
-      for (const [kept, code] of [
-        [{ file: true }, 'RECEIPT_USDT_LINK_ONLY'],
-        [{ url: 'https://example.com/pm8-plain' }, 'RECEIPT_USDT_LINK_REQUIRED'],
-      ] as const) {
-        const id = await seedKept(kept)
-        const res = await settle(app.manager, id, { ...noReceipt, currency: 'USDT' })
-        expect(res.status, JSON.stringify(res.body)).toBe(400)
-        expect(JSON.stringify(res.body)).toContain(code)
-        expect(await stateOf(id)).toMatchObject({ status: 'PENDING_PAYMENT', ob: 'PENDING' })
-      }
+    it.each([
+      ['a kept file', { file: true } as const],
+      ['a kept plain link', { url: 'https://example.com/pm9-plain' }],
+    ])('%s settles and the row keeps the ADMIN receipt', async (_l, kept) => {
+      const id = await seedKept(kept)
+      const before = await receiptRow(id)
+      const res = await settle(app.manager, id, {
+        receiptExternalUrl: undefined,
+        currency: undefined,
+      })
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(await stateOf(id)).toMatchObject({ status: 'PAID', ob: 'PAID' })
+      expect(await receiptRow(id)).toEqual(before)
+      expect(before?.doc ?? before?.url).toBeTruthy()
+    })
+  })
+
+  // Fix round 9 (QA-MED-1 = SO8 SO-3 widened, SR-M-1): his settle response names no payee and no
+  // payout request: `creditorUserId`, `debtorUserId` and `payoutRequestId` are always null for
+  // him. ADMIN unchanged.
+  describe('the obligation in the settle response', () => {
+    async function seedLinkedIou(managerId: string | null) {
+      const id = await seedIou(POST_CUTOFF, managerId)
+      const [pr] = await q<{ id: string }>(
+        `INSERT INTO payout_requests (senior_id, income_amount, payable_amount, contract_address)
+         VALUES ($1, 100, 100, 'pm9-contract') RETURNING id`,
+        [app.admin.id],
+      )
+      await q(
+        `UPDATE pending_obligations SET payout_request_id = $1, debtor_user_id = $2
+         WHERE source_transaction_id = $3`,
+        [pr!.id, app.admin.id, id],
+      )
+      return { id, payoutRequestId: pr!.id }
+    }
+    const obligationOf = (res: { body: unknown }) =>
+      (res.body as { obligation: Record<string, unknown> }).obligation
+
+    it('MANAGER: creditorUserId, debtorUserId and payoutRequestId are null', async () => {
+      const { id } = await seedLinkedIou(app.manager.id)
+      const res = await settle(app.manager, id)
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(obligationOf(res)).toMatchObject({
+        status: 'PAID',
+        creditorUserId: null,
+        debtorUserId: null,
+        payoutRequestId: null,
+      })
     })
 
-    it('a kept explorer link settles in USDT; a kept file settles in USD', async () => {
-      for (const [kept, currency] of [
-        [{ url: EXPLORER }, 'USDT'],
-        [{ file: true }, 'USD'],
-      ] as const) {
-        const id = await seedKept(kept)
-        const res = await settle(app.manager, id, { ...noReceipt, currency })
-        expect(res.status, JSON.stringify(res.body)).toBe(201)
-        expect(await stateOf(id)).toMatchObject({ status: 'PAID', ob: 'PAID' })
-      }
+    it('ADMIN: the real values', async () => {
+      const { id, payoutRequestId } = await seedLinkedIou(app.manager.id)
+      const res = await settle(app.admin, id)
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(obligationOf(res)).toMatchObject({
+        status: 'PAID',
+        creditorUserId: SENIOR_ID,
+        debtorUserId: app.admin.id,
+        payoutRequestId,
+      })
     })
   })
 })

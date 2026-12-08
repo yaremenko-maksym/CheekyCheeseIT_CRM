@@ -539,7 +539,6 @@ export class PendingSettlementService {
             actor.id,
             obligation.sourceTransactionId,
             funding ?? {},
-            currency,
           )
         : undefined
     if (funding) {

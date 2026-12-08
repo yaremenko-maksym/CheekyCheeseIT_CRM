@@ -1,7 +1,8 @@
 /**
- * Fix round 8 (SO7 SO-2): a settle whose source flip matched zero rows answers the MANAGER scope
- * 403 only when his source row is still live and PENDING_PAYMENT and its receipt moved from the
- * one his keep decision read; every other cause stays the 400 `CLOSE_SOURCE_NOT_PENDING`.
+ * Fix round 8 (SO7 SO-2), round 9 (CPY-M-2): a settle whose source flip matched zero rows answers
+ * the MANAGER 409 `FINANCE_MANAGER_RECEIPT_CHANGED` only when his source row is still live and
+ * PENDING_PAYMENT and its receipt moved from the one his keep decision read; every other cause
+ * stays the 400 `CLOSE_SOURCE_NOT_PENDING`.
  */
 import { describe, expect, it, vi } from 'vitest'
 import { HttpException } from '@nestjs/common'
@@ -10,7 +11,7 @@ import type { SQL } from 'drizzle-orm'
 import { throwSettleClaimFailure } from './pending-settlement-tx.util'
 
 const SOURCE = 'source-tx-1'
-const OUT_OF_SCOPE = { status: 403, code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }
+const RECEIPT_CHANGED = { status: 409, code: 'FINANCE_MANAGER_RECEIPT_CHANGED' }
 const NOT_PENDING = { status: 400, code: 'FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING' }
 const GONE = new Date('2026-12-01T00:00:00.000Z')
 
@@ -39,9 +40,9 @@ describe('throwSettleClaimFailure (SO7 SO-2)', () => {
     ['a link replaced the one he read', { ...live, receiptExternalUrl: 'https://other/r' }],
     ['a file joined the link he read', { ...live, receiptDocumentId: 'd-new' }],
     ['the receipt he read was removed', { ...live, receiptExternalUrl: null }],
-  ])('a live pending source whose receipt moved (%s) is the scope 403', async (_l, fresh) => {
+  ])('a live pending source whose receipt moved (%s) is the 409', async (_l, fresh) => {
     const h = fakeTx([fresh])
-    expect(await codeOf(throwSettleClaimFailure(h.tx, SOURCE, prev))).toEqual(OUT_OF_SCOPE)
+    expect(await codeOf(throwSettleClaimFailure(h.tx, SOURCE, prev))).toEqual(RECEIPT_CHANGED)
   })
 
   it.each([

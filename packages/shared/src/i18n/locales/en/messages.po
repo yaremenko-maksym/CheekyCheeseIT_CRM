@@ -2995,6 +2995,11 @@ msgstr "As a manager you can record only money you pay or receive yourself."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_RECEIPT_CHANGED"
+msgstr "The receipt on this entry has just changed. Refresh the page and try again."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_NBU_RATE_UNAVAILABLE"
 msgstr "The NBU exchange rate is unavailable — try again later"
 
