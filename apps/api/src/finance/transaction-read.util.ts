@@ -30,7 +30,7 @@ export async function loadTransactionForViewer(
     with: {
       // task-counterparty-role-masking: `role` drives ADMIN-party masking in mapTx.
       sender: { columns: { displayName: true, role: true } },
-      receiver: { columns: { displayName: true, role: true } },
+      receiver: { columns: { displayName: true, role: true, archivedAt: true } },
       project: { columns: { name: true, archivedAt: true } },
       payoutRequest: {
         columns: { seniorId: true, incomeAmount: true, payableAmount: true },

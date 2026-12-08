@@ -220,8 +220,8 @@ describe('assertManagerMayUpload', () => {
 })
 
 // Owner D-RECEIPT (PR 7b; fix round 4 SR-M-5 + SO-3): a MANAGER uploads a RECEIPT file for himself on
-// a row a bind path accepts for him (`isManagerReceiptRow`), naming no project but that row's own,
-// before any storage write. No row named is out of scope.
+// a row a bind path accepts for him (`isManagerReceiptBindable(…, 'upload')`), naming no project but
+// that row's own, before any storage write. No row named is out of scope.
 describe('assertManagerMayUpload — RECEIPT (D-RECEIPT)', () => {
   const db = { db: { tag: 'drizzle' } }
   const OUT_OF_SCOPE = {

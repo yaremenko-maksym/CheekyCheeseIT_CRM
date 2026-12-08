@@ -388,7 +388,7 @@ export class TransactionsService {
       with: {
         // task-counterparty-role-masking: `role` drives ADMIN-party masking in mapTx.
         sender: { columns: { displayName: true, role: true } },
-        receiver: { columns: { displayName: true, role: true } },
+        receiver: { columns: { displayName: true, role: true, archivedAt: true } },
         project: { columns: { name: true, archivedAt: true } },
         // Fix round 5 (SO-1): who bound the receipt, read for a MANAGER only (`isManagerOwnReceipt`).
         ...(isManager ? { receiptDocument: { columns: { uploadedBy: true } } } : {}),

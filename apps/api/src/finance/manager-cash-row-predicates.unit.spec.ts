@@ -73,7 +73,6 @@ describe('isManagerSalaryRow (D-PAY-SCOPE)', () => {
     ['his manual salary with no project', { projectId: null, projectArchivedAt: undefined }],
     ['his PAID salary', { status: 'PAID' }],
     ['his deleted salary (the pay path refuses it by its own check)', { deletedAt: new Date() }],
-    ['an archived receiver (the pay path answers that itself)', { receiverArchivedAt: new Date() }],
   ])('is true for %s', (_label, over) => {
     expect(isManagerSalaryRow({ ...salary, ...over }, ME)).toBe(true)
   })
@@ -87,6 +86,9 @@ describe('isManagerSalaryRow (D-PAY-SCOPE)', () => {
     ['no receiver', { receiverId: null }],
     ['an archived project', { projectArchivedAt: new Date() }],
     ['a project read without its archive flag', { projectArchivedAt: undefined }],
+    // Fix round 6 (SO-3): no Pay button, no name, no upload on an archived receiver.
+    ['an archived receiver', { receiverArchivedAt: new Date() }],
+    ['a receiver read without its archive flag', { receiverArchivedAt: undefined }],
   ])('is false for %s', (_label, over) => {
     expect(isManagerSalaryRow({ ...salary, ...over }, ME)).toBe(false)
   })

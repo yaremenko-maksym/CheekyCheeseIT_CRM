@@ -2,8 +2,8 @@
  * PR 7b fix round 4 (SO-1, QA-MED-3/4): the detail dialog of a MANAGER-mapped row. `mapTxForManager`
  * keeps the receipt and his own `createdBy` only on a row of his receipt scope, so the dialog shows
  * the receipt and the attach button on his authored row, the receipt alone on his salary he paid,
- * and neither on a party-only or foreign row. The fixtures are the mapped shapes
- * `transaction-mapper.util.spec.ts` › "receipt fields and author" asserts.
+ * and neither on a party-only or foreign row. Fix round 6 (SPEC-L-9): every row is a DTO the real
+ * `mapTxForManager` produced (`manager-dto-fixture.unit.spec.ts` keeps the fixture in step).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
@@ -21,9 +21,9 @@ beforeAll(async () => {
   await loadCatalog('uk')
 })
 
-const MANAGER_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', role: 'MANAGER' } }),
+  // The MANAGER the fixture rows were mapped for (`manager-dto-fixture.unit.spec.ts` › ME).
+  useAuth: () => ({ user: { id: '00000000-0000-4000-8000-0000000000bb', role: 'MANAGER' } }),
 }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
@@ -39,42 +39,7 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
-// The masked shape `mapTxForManager` returns: every party field null.
-const MAPPED = {
-  id: '99999999-9999-4999-8999-999999999999',
-  type: 'ADMIN_TRANSFER',
-  status: 'PENDING_CASH_CONFIRM',
-  amount: '300.000000',
-  currency: 'USD',
-  senderId: null,
-  senderLabel: null,
-  senderName: null,
-  receiverId: null,
-  receiverLabel: null,
-  receiverName: null,
-  projectId: null,
-  projectName: null,
-  payoutRequestId: null,
-  seniorSharePercent: null,
-  receiptDocumentId: null,
-  receiptExternalUrl: null,
-  txHash: null,
-  validatedBy: null,
-  validatedAt: null,
-  rejectionReason: null,
-  notes: null,
-  salaryMonth: null,
-  txDate: null,
-  createdBy: null,
-  createdAt: '2026-12-02T00:00:00.000Z',
-  updatedAt: '2026-12-02T00:00:00.000Z',
-} as unknown as TransactionDto
-
-// An external PDF renders the «external» card (an https image would render inline).
-const RECEIPT = { receiptExternalUrl: 'https://x.test/receipt.pdf' }
-
-function renderDetail(over: Partial<TransactionDto>) {
-  const tx = { ...MAPPED, ...over } as TransactionDto
+function renderDetail(tx: TransactionDto) {
   currentTx = tx
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -87,19 +52,19 @@ function renderDetail(over: Partial<TransactionDto>) {
 
 describe('TransactionDetailDialog — MANAGER receipt on his rows (SO-1, QA-MED-3/4)', () => {
   it('his authored handover: the receipt and the replace button', async () => {
-    renderDetail({ createdBy: MANAGER_ID, ...RECEIPT })
+    renderDetail(MANAGER_DTO.authoredHandoverOwnLink)
     expect(await screen.findByTestId('receipt-panel-external')).toBeInTheDocument()
     expect(screen.getByTestId('detail-attach-receipt')).toHaveTextContent('Замінити чек')
   })
 
   it('his salary he paid (not the author): the receipt, no attach button', async () => {
-    renderDetail({ type: 'SALARY', status: 'PAID', ...RECEIPT })
+    renderDetail(MANAGER_DTO.paidSalaryOwnLink)
     expect(await screen.findByTestId('receipt-panel-external')).toBeInTheDocument()
     expect(screen.queryByTestId('detail-attach-receipt')).not.toBeInTheDocument()
   })
 
   it('a party-only or foreign row: no receipt, no attach button', async () => {
-    renderDetail({})
+    renderDetail(MANAGER_DTO.foreignHandover)
     expect(await screen.findByTestId('receipt-panel-empty')).toBeInTheDocument()
     expect(screen.queryByTestId('detail-attach-receipt')).not.toBeInTheDocument()
   })
@@ -113,6 +78,14 @@ describe('TransactionDetailDialog — MANAGER rows from the real mapper (fix rou
     expect(screen.queryByTestId('detail-attach-receipt')).not.toBeInTheDocument()
   })
 
+  // Fix round 6 (SO-2 = QA-MED-6): the same on an unpaid row, where the author rule alone would
+  // have offered the attach the server refuses.
+  it('his unpaid row with an ADMIN-bound file: no receipt, no attach button', async () => {
+    renderDetail(MANAGER_DTO.authoredPendingAdminFile)
+    expect(await screen.findByTestId('receipt-panel-empty')).toBeInTheDocument()
+    expect(screen.queryByTestId('detail-attach-receipt')).not.toBeInTheDocument()
+  })
+
   // QA-LOW-5: on his own handover he is the sender and picked the receiving ADMIN in the form.
   it('his own handover names him as the sender and the receiving ADMIN', async () => {
     renderDetail(MANAGER_DTO.ownHandover)
@@ -121,9 +94,26 @@ describe('TransactionDetailDialog — MANAGER rows from the real mapper (fix rou
   })
 
   it('a handover he did not send keeps both parties masked', async () => {
-    renderDetail({ type: 'ADMIN_TRANSFER', status: 'PAID' })
+    renderDetail(MANAGER_DTO.foreignHandover)
     expect(await screen.findByText('Відправник')).toBeInTheDocument()
     expect(screen.queryByText('Manager Name')).not.toBeInTheDocument()
     expect(screen.queryByText('Admin Name')).not.toBeInTheDocument()
+  })
+})
+
+// Fix round 6 (QA-LOW-7): his own expense names him as the creator and shows its category.
+describe('TransactionDetailDialog — MANAGER expense (fix round 6)', () => {
+  it('his own expense: himself as the creator, the category', async () => {
+    renderDetail(MANAGER_DTO.ownExpense)
+    expect(await screen.findByText('Хто створив')).toBeInTheDocument()
+    expect(screen.getByText('Manager Name')).toBeInTheDocument()
+    expect(screen.getByText('Office rent')).toBeInTheDocument()
+  })
+
+  it('an expense he did not author: no creator name, no category', async () => {
+    renderDetail(MANAGER_DTO.foreignExpense)
+    expect(await screen.findByText('Хто створив')).toBeInTheDocument()
+    expect(screen.queryByText('Admin Name')).not.toBeInTheDocument()
+    expect(screen.queryByText('Office rent')).not.toBeInTheDocument()
   })
 })

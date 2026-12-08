@@ -3,6 +3,7 @@ import type { Transaction } from '../database/schema'
 import { isInternalCompanySide, isTxDateLocked } from './finance-predicates.util'
 import {
   isManagerOwnReceipt,
+  isManagerReceiptBindable,
   isManagerSalaryRow,
   type ManagerRowFacts,
 } from './manager-cash-write.policy'
@@ -13,7 +14,8 @@ export type TxWithRelations = Transaction & {
   // non-privileged viewers. Nullable to stay resilient if a legacy row points
   // at a since-deleted user (the relation resolves to null).
   sender: { displayName: string; role: string } | null
-  receiver: { displayName: string; role: string } | null
+  // `archivedAt` is loaded only by the reads a MANAGER reaches (fix round 6, SO-3); absent elsewhere.
+  receiver: { displayName: string; role: string; archivedAt?: Date | null } | null
   // `archivedAt` is loaded only by the reads a MANAGER reaches (D-PAYEE); absent elsewhere.
   project: { name: string; archivedAt?: Date | null } | null
   // Fix round 5 (SO-1): loaded only by the reads a MANAGER reaches, for `isManagerOwnReceipt`;
@@ -193,7 +195,7 @@ function managerRowFacts(tx: TxWithRelations): ManagerRowFacts {
   return {
     ...tx,
     projectArchivedAt: tx.project?.archivedAt,
-    receiverArchivedAt: undefined,
+    receiverArchivedAt: tx.receiver?.archivedAt,
     receiptUploadedBy: tx.receiptDocument?.uploadedBy ?? null,
     receiptAttachActorId: tx.receiptAttachActorId,
   }
@@ -218,6 +220,14 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
   // Fix round 5 (QA-LOW-5, Master A1): his own handover names both parties, himself and the ADMIN
   // he picked in the form; ids stay masked.
   const ownHandover = isManager && tx.type === 'ADMIN_TRANSFER' && tx.senderId === viewer.id
+  // Fix round 6 (QA-LOW-7): an expense he authored and paid himself names him as its creator and
+  // keeps its category (the receiver label); every other expense stays as masked as before.
+  const ownExpense =
+    isManager &&
+    tx.type === 'EXPENSE' &&
+    tx.deletedAt === null &&
+    tx.createdBy === viewer.id &&
+    tx.senderId === viewer.id
   const blank = Object.fromEntries(Object.keys(full).map((k) => [k, null])) as {
     [K in keyof typeof full]: null
   }
@@ -233,7 +243,9 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
     exchangeRate: full.exchangeRate,
     projectId: full.projectId,
     projectName: full.projectName,
-    senderName: ownHandover ? (tx.sender?.displayName ?? null) : null,
+    senderId: ownExpense ? viewer.id : null,
+    senderName: ownHandover || ownExpense ? (tx.sender?.displayName ?? null) : null,
+    receiverLabel: ownExpense ? full.receiverLabel : null,
     // Owner D-PAYEE / D-PAY-SCOPE: the receiver of a salary he may pay.
     receiverName:
       isManager && isManagerSalaryRow(facts, viewer.id)
@@ -245,6 +257,9 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
     createdBy: isManager && tx.deletedAt === null && tx.createdBy === viewer.id ? viewer.id : null,
     receiptDocumentId: ownReceipt ? full.receiptDocumentId : null,
     receiptExternalUrl: ownReceipt ? full.receiptExternalUrl : null,
+    // Fix round 6 (SO-2 = CR-L-1 = QA-MED-6): the server's answer to "may he attach here", from the
+    // one predicate the attach path and the RECEIPT upload gate use; the web shows the control on it.
+    canAttachReceipt: isManager && isManagerReceiptBindable(facts, viewer.id, 'attach'),
     salaryMonth: full.salaryMonth,
     txDate: full.txDate,
     validatedAt: full.validatedAt,

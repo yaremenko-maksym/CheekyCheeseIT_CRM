@@ -92,3 +92,25 @@ describe('canAttachReceipt — non-privileged, non-author', () => {
     expect(canAttachReceipt(tx({ status: 'PENDING' }), OTHER_ID, 'JUNIOR')).toBe(false)
   })
 })
+
+// Fix round 6 (SO-2 = CR-L-1 = QA-MED-6): a MANAGER's gate is the server's per-row answer only.
+describe('canAttachReceipt — MANAGER (server flag)', () => {
+  it('shows the control where the server says so', () => {
+    expect(
+      canAttachReceipt(tx({ canAttachReceipt: true, createdBy: null }), AUTHOR_ID, 'MANAGER'),
+    ).toBe(true)
+  })
+
+  it.each([
+    ['false', false],
+    ['null', null],
+    ['absent', undefined],
+  ])('hides it when the flag is %s, even on a row he authored with no receipt', (_l, flag) => {
+    expect(canAttachReceipt(tx({ canAttachReceipt: flag }), AUTHOR_ID, 'MANAGER')).toBe(false)
+  })
+
+  it('leaves the other roles on the author rule: the flag is ignored', () => {
+    expect(canAttachReceipt(tx({ canAttachReceipt: false }), AUTHOR_ID, 'SENIOR')).toBe(true)
+    expect(canAttachReceipt(tx({ canAttachReceipt: true }), OTHER_ID, 'SENIOR')).toBe(false)
+  })
+})

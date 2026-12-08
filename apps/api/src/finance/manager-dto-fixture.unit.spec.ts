@@ -69,13 +69,37 @@ function row(over: Record<string, unknown>): TxWithRelations {
     managerId: ME,
     periodMonth: '2026-12',
     sender: null,
-    receiver: { displayName: 'Staff Name', role: 'HR' },
+    receiver: { displayName: 'Staff Name', role: 'HR', archivedAt: null },
     project: { name: 'Project', archivedAt: null },
     payoutRequest: null,
     receiptDocument: null,
     receiptAttachActorId: null,
     ...over,
   } as unknown as TxWithRelations
+}
+
+const HANDOVER = {
+  type: 'ADMIN_TRANSFER',
+  status: 'PENDING_CASH_CONFIRM',
+  managerId: null,
+  projectId: null,
+  project: null,
+  createdBy: ME,
+  senderId: ME,
+  sender: { displayName: 'Manager Name', role: 'MANAGER' },
+  receiverId: 'admin-id',
+  receiver: { displayName: 'Admin Name', role: 'ADMIN' },
+}
+
+const EXPENSE = {
+  type: 'EXPENSE',
+  status: 'PAID',
+  managerId: null,
+  projectId: null,
+  project: null,
+  receiverId: null,
+  receiverLabel: 'Office rent',
+  receiver: null,
 }
 
 /** The rows the web tests render, by name. */
@@ -87,7 +111,7 @@ const ROWS = {
     id: '00000000-0000-4000-8000-000000000002',
     projectId: null,
     project: null,
-    receiver: { displayName: 'Manual Junior', role: 'JUNIOR' },
+    receiver: { displayName: 'Manual Junior', role: 'JUNIOR', archivedAt: null },
   }),
   // The pay path refuses an archived project: masked.
   archivedProjectSalary: row({
@@ -132,6 +156,65 @@ const ROWS = {
     receiptDocumentId: '00000000-0000-4000-8000-0000000000d2',
     receiptDocument: { uploadedBy: ME },
   }),
+  // Fix round 6 (SPEC-L-9): the receipt cases the row and detail tests render.
+  // His authored handover with his own link: receipt shown, attach (replace) offered.
+  authoredHandoverOwnLink: row({
+    ...HANDOVER,
+    id: '00000000-0000-4000-8000-000000000008',
+    receiptExternalUrl: 'https://x.test/receipt.pdf',
+    receiptAttachActorId: ME,
+  }),
+  // His authored handover with no receipt yet: attach offered.
+  authoredHandoverNoReceipt: row({ ...HANDOVER, id: '00000000-0000-4000-8000-000000000009' }),
+  // His salary he paid (an ADMIN authored it): receipt shown, no attach.
+  paidSalaryOwnLink: row({
+    id: '00000000-0000-4000-8000-000000000010',
+    status: 'PAID',
+    senderId: ME,
+    receiptExternalUrl: 'https://x.test/receipt.pdf',
+    receiptAttachActorId: ME,
+  }),
+  // A handover an ADMIN booked with him as the receiver (party-only): neither.
+  foreignHandover: row({
+    ...HANDOVER,
+    id: '00000000-0000-4000-8000-000000000011',
+    status: 'PAID',
+    createdBy: 'admin-id',
+    senderId: 'admin-id',
+    sender: { displayName: 'Admin Name', role: 'ADMIN' },
+    receiverId: ME,
+    receiver: { displayName: 'Manager Name', role: 'MANAGER' },
+  }),
+  // Fix round 6 (SO-2, QA-MED-6): his unpaid row with an ADMIN's file: the file is hidden, and so
+  // is the attach control (the server refuses that replace).
+  authoredPendingAdminFile: row({
+    id: '00000000-0000-4000-8000-000000000012',
+    type: 'ADMIN_INCOME',
+    createdBy: ME,
+    receiptDocumentId: '00000000-0000-4000-8000-0000000000d3',
+    receiptDocument: { uploadedBy: 'admin-id' },
+  }),
+  // Fix round 6 (SO-3): an archived receiver: no name, no Pay button.
+  archivedReceiverSalary: row({
+    id: '00000000-0000-4000-8000-000000000013',
+    receiver: { displayName: 'Archived Staff', role: 'HR', archivedAt: D },
+  }),
+  // Fix round 6 (QA-LOW-7): his own expense names him and keeps the category.
+  ownExpense: row({
+    ...EXPENSE,
+    id: '00000000-0000-4000-8000-000000000014',
+    createdBy: ME,
+    senderId: ME,
+    sender: { displayName: 'Manager Name', role: 'MANAGER' },
+  }),
+  // An expense an ADMIN booked and paid: masked.
+  foreignExpense: row({
+    ...EXPENSE,
+    id: '00000000-0000-4000-8000-000000000015',
+    createdBy: 'admin-id',
+    senderId: 'admin-id',
+    sender: { displayName: 'Admin Name', role: 'ADMIN' },
+  }),
 }
 
 describe('the manager-mapped DTO fixture (SO-7)', () => {
@@ -164,5 +247,20 @@ describe('the manager-mapped DTO fixture (SO-7)', () => {
     expect(f.ownHandover?.receiverName).toBe('Admin Name')
     expect(f.authoredAdminFile?.receiptDocumentId).toBeNull()
     expect(f.authoredOwnFile?.receiptDocumentId).toBe('00000000-0000-4000-8000-0000000000d2')
+    expect(f.authoredHandoverOwnLink?.receiptExternalUrl).toBe('https://x.test/receipt.pdf')
+    expect(f.authoredHandoverOwnLink?.canAttachReceipt).toBe(true)
+    expect(f.authoredHandoverNoReceipt?.canAttachReceipt).toBe(true)
+    expect(f.paidSalaryOwnLink?.receiptExternalUrl).toBe('https://x.test/receipt.pdf')
+    expect(f.paidSalaryOwnLink?.canAttachReceipt).toBe(false)
+    expect(f.foreignHandover?.senderName).toBeNull()
+    expect(f.foreignHandover?.createdBy).toBeNull()
+    expect(f.authoredPendingAdminFile?.receiptDocumentId).toBeNull()
+    expect(f.authoredPendingAdminFile?.createdBy).toBe(ME)
+    expect(f.authoredPendingAdminFile?.canAttachReceipt).toBe(false)
+    expect(f.archivedReceiverSalary?.receiverName).toBeNull()
+    expect(f.ownExpense?.senderName).toBe('Manager Name')
+    expect(f.ownExpense?.receiverLabel).toBe('Office rent')
+    expect(f.foreignExpense?.senderName).toBeNull()
+    expect(f.foreignExpense?.receiverLabel).toBeNull()
   })
 })

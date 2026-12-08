@@ -14,15 +14,22 @@
  *   - The author (`tx.createdBy === currentUserId`) — may attach when there is
  *     no receipt yet (any status), and may replace while status !== 'PAID'.
  *     Once PAID, only ADMIN may replace an author's receipt.
+ *   - MANAGER — exactly where the server's per-row `canAttachReceipt` says so
+ *     (fix round 6, SO-2): his DTO hides a receipt he did not bind, so the author
+ *     rule above would offer an attach the server refuses.
  *   - Everyone else — no attach/replace.
  */
 import type { TransactionDto } from '@crm/shared'
 
 export function canAttachReceipt(
-  tx: Pick<TransactionDto, 'createdBy' | 'receiptDocumentId' | 'receiptExternalUrl' | 'status'>,
+  tx: Pick<
+    TransactionDto,
+    'createdBy' | 'receiptDocumentId' | 'receiptExternalUrl' | 'status' | 'canAttachReceipt'
+  >,
   currentUserId: string | null | undefined,
   role: string,
 ): boolean {
+  if (role === 'MANAGER') return tx.canAttachReceipt === true
   const isPrivileged = role === 'ADMIN'
   const hasReceipt = !!(tx.receiptDocumentId || tx.receiptExternalUrl)
   const isAuthor = !!currentUserId && tx.createdBy === currentUserId

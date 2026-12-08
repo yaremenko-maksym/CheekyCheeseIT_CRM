@@ -1,4 +1,5 @@
 import type { SessionUser } from '@crm/shared'
+import { isManagerReceiptBindable } from './manager-cash-write.policy'
 import { mapTx, mapTxForManager, type TxWithRelations } from './transaction-mapper.util'
 
 const ADMIN_ID = 'admin-1'
@@ -306,7 +307,7 @@ describe('mapTxForManager — the payee of his own payable salary row (D-PAY-SCO
     type: 'SALARY',
     managerId: 'manager-1',
     periodMonth: '2026-12',
-    receiver: { displayName: 'Junior Name', role: 'JUNIOR' },
+    receiver: { displayName: 'Junior Name', role: 'JUNIOR', archivedAt: null },
     project: { name: 'Proj', archivedAt: null },
   }
 
@@ -320,7 +321,7 @@ describe('mapTxForManager — the payee of his own payable salary row (D-PAY-SCO
   })
 
   it.each(['HR', 'ACCOUNTANT', 'SENIOR'])('shows the name of a %s receiver', (role) => {
-    const row = { ...payable, receiver: { displayName: 'Staff Name', role } }
+    const row = { ...payable, receiver: { displayName: 'Staff Name', role, archivedAt: null } }
     expect(mapTxForManager(makeTx(row as never), MANAGER).receiverName).toBe('Staff Name')
   })
 
@@ -333,6 +334,15 @@ describe('mapTxForManager — the payee of his own payable salary row (D-PAY-SCO
       { receiverId: 'manager-1', receiver: { displayName: 'Me', role: 'MANAGER' } },
     ],
     ['no receiver', { receiverId: null, receiver: null }],
+    // Fix round 6 (SO-3): an archived receiver has no Pay button, so no name either.
+    [
+      'an archived receiver',
+      { receiver: { displayName: 'Junior Name', role: 'JUNIOR', archivedAt: new Date() } },
+    ],
+    [
+      'a receiver read without its archive flag',
+      { receiver: { displayName: 'Junior Name', role: 'JUNIOR' } },
+    ],
     ['an archived project', { project: { name: 'Proj', archivedAt: new Date() } }],
     ['a project read without its archive flag', { project: { name: 'Proj' } }],
     ['no project', { project: null }],
@@ -494,5 +504,100 @@ describe('mapTxForManager — his own handover (QA-LOW-5)', () => {
     const dto = mapTxForManager(makeTx(handover as never), viewer('SENIOR', ME))
     expect(dto.senderName).toBeNull()
     expect(dto.receiverName).toBeNull()
+  })
+})
+
+// Fix round 6 (SO-2 = CR-L-1 = QA-MED-6): the per-viewer attach flag is the attach path's own
+// predicate over the row the DTO came from.
+describe('mapTxForManager — canAttachReceipt (fix round 6)', () => {
+  const ME = 'manager-1'
+  const MANAGER = viewer('MANAGER', ME)
+  const mine = {
+    type: 'ADMIN_INCOME',
+    status: 'PENDING',
+    createdBy: ME,
+    deletedAt: null,
+    project: { name: 'Proj', archivedAt: null },
+  }
+  const none = { receiptDocumentId: null, receiptExternalUrl: null, receiptDocument: null }
+  const link = { receiptDocumentId: null, receiptDocument: null, receiptAttachActorId: ME }
+
+  it.each([
+    ['his row with no receipt', { ...mine, ...none }, true],
+    ['his unpaid row with his own link', { ...mine, ...link }, true],
+    ['his unpaid row with his own file', { ...mine, receiptDocument: { uploadedBy: ME } }, true],
+    [
+      'his unpaid row with an ADMIN’s file',
+      { ...mine, receiptDocument: { uploadedBy: 'admin-1' } },
+      false,
+    ],
+    ['his PAID row with his own link', { ...mine, ...link, status: 'PAID' }, false],
+    ['a row by another author', { ...mine, ...none, createdBy: 'admin-1' }, false],
+    ['his deleted row', { ...mine, ...none, deletedAt: new Date() }, false],
+  ])('is %s → %s, as `isManagerReceiptBindable(…, attach)` answers', (_l, over, expected) => {
+    const tx = makeTx(over as never)
+    const dto = mapTxForManager(tx, MANAGER)
+    expect(dto.canAttachReceipt).toBe(expected)
+    const facts = {
+      ...tx,
+      projectArchivedAt: tx.project?.archivedAt,
+      receiverArchivedAt: tx.receiver?.archivedAt,
+      receiptUploadedBy: tx.receiptDocument?.uploadedBy ?? null,
+      receiptAttachActorId: tx.receiptAttachActorId,
+    }
+    expect(dto.canAttachReceipt).toBe(isManagerReceiptBindable(facts, ME, 'attach'))
+  })
+
+  it('is false for any other viewer handed this projection', () => {
+    const dto = mapTxForManager(makeTx({ ...mine, ...none } as never), viewer('SENIOR', ME))
+    expect(dto.canAttachReceipt).toBe(false)
+  })
+
+  it('is absent from the full DTO of every other role', () => {
+    expect(mapTx(makeTx({ ...mine, ...none } as never), viewer('ADMIN'))).not.toHaveProperty(
+      'canAttachReceipt',
+    )
+  })
+})
+
+// Fix round 6 (QA-LOW-7): an expense he authored and paid names him and keeps its category.
+describe('mapTxForManager — his own expense (fix round 6)', () => {
+  const ME = 'manager-1'
+  const MANAGER = viewer('MANAGER', ME)
+  const expense = {
+    type: 'EXPENSE',
+    createdBy: ME,
+    senderId: ME,
+    deletedAt: null,
+    sender: { displayName: 'Manager Name', role: 'MANAGER' },
+    receiverId: null,
+    receiverLabel: 'Office rent',
+    receiver: null,
+  }
+
+  it('shows him as the creator and the category', () => {
+    const dto = mapTxForManager(makeTx(expense as never), MANAGER)
+    expect(dto.senderId).toBe(ME)
+    expect(dto.senderName).toBe('Manager Name')
+    expect(dto.receiverLabel).toBe('Office rent')
+    expect(dto.receiverName).toBeNull()
+  })
+
+  it.each([
+    ['an expense by another author', { createdBy: 'admin-1', senderId: 'admin-1' }],
+    ['an expense he authored for another payer', { senderId: 'admin-1' }],
+    ['an expense another author booked on him', { createdBy: 'admin-1' }],
+    ['his deleted expense', { deletedAt: new Date() }],
+    ['a non-expense row he authored and sent', { type: 'ADMIN_TRANSFER_OUT' }],
+  ])('keeps %s masked', (_l, over) => {
+    const dto = mapTxForManager(makeTx({ ...expense, ...over } as never), MANAGER)
+    expect(dto.senderId).toBeNull()
+    expect(dto.receiverLabel).toBeNull()
+  })
+
+  it('never names him to another viewer through this projection', () => {
+    const dto = mapTxForManager(makeTx(expense as never), viewer('SENIOR', ME))
+    expect(dto.senderName).toBeNull()
+    expect(dto.receiverLabel).toBeNull()
   })
 })

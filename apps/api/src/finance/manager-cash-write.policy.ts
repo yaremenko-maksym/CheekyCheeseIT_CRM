@@ -296,14 +296,21 @@ export type ManagerRowFacts = {
 
 /**
  * His salary row (owner D-PAY-SCOPE, 2026-12-08; D-PAYEE): a SALARY with his snapshot, after the
- * cutoff, no project or a live one, whose receiver is anyone but himself (any role); any status.
- * His DTO shows the receiver's name on exactly these rows, and `paySalary` accepts a MANAGER only
- * on one of them (`isManagerSalaryPayable`), so the pay dialog and the pay path cannot drift.
+ * cutoff, no project or a live one, whose receiver is anyone but himself (any role) and not archived
+ * (fix round 6, SO-3); any status. His DTO shows the receiver's name, and so the Pay button, on
+ * exactly these rows, and `paySalary` accepts a MANAGER only on one of them
+ * (`isManagerSalaryPayable`), so the pay dialog, the upload gate and the pay path cannot drift.
  */
 export function isManagerSalaryRow(
   row: Pick<
     ManagerRowFacts,
-    'type' | 'managerId' | 'periodMonth' | 'projectId' | 'projectArchivedAt' | 'receiverId'
+    | 'type'
+    | 'managerId'
+    | 'periodMonth'
+    | 'projectId'
+    | 'projectArchivedAt'
+    | 'receiverId'
+    | 'receiverArchivedAt'
   >,
   managerId: string,
 ): boolean {
@@ -313,22 +320,18 @@ export function isManagerSalaryRow(
     row.periodMonth > LEGACY_LAST_PERIOD_MONTH &&
     row.receiverId !== null &&
     row.receiverId !== managerId &&
+    row.receiverArchivedAt === null &&
     (row.projectId === null || row.projectArchivedAt === null)
   )
 }
 
 /**
- * The whole MANAGER pay predicate (fix round 5, SO-3): his salary row, still PENDING, not deleted,
- * and its receiver not archived (the pay path's own `assertSalaryReceiverNotArchived`). The RECEIPT
- * upload gate admits a salary file on exactly these rows, so no upload is left without a pay.
+ * The whole MANAGER pay predicate (fix round 5, SO-3): his salary row (its receiver not archived
+ * included), still PENDING and not deleted. The RECEIPT upload gate admits a salary file on exactly
+ * these rows, so no upload is left without a pay.
  */
 export function isManagerSalaryPayable(row: ManagerRowFacts, managerId: string): boolean {
-  return (
-    isManagerSalaryRow(row, managerId) &&
-    row.status === 'PENDING' &&
-    row.deletedAt === null &&
-    row.receiverArchivedAt === null
-  )
+  return isManagerSalaryRow(row, managerId) && row.status === 'PENDING' && row.deletedAt === null
 }
 
 /**
@@ -389,7 +392,8 @@ export function isManagerReceiptBindable(
 /**
  * `paySalary`'s MANAGER gate on a SALARY row (D-PAY-SCOPE): `isManagerSalaryRow` over the row and
  * its project's archive flag; anything else (his own salary included) is the scope 403. The status,
- * deleted and archived-receiver answers stay the pay path's own. ADMIN: no read.
+ * deleted and archived-receiver answers stay the pay path's own: the receiver is passed as live
+ * here, so an archived one keeps `FINANCE_SALARY_PAYOUT_RECEIVER_ARCHIVED`. ADMIN: no read.
  */
 export async function assertManagerSalaryPayable(
   conn: ProjectReader,
@@ -403,7 +407,12 @@ export async function assertManagerSalaryPayable(
         columns: { archivedAt: true },
       })
     : undefined
-  if (!isManagerSalaryRow({ ...tx, projectArchivedAt: project?.archivedAt }, user.id)) {
+  if (
+    !isManagerSalaryRow(
+      { ...tx, projectArchivedAt: project?.archivedAt, receiverArchivedAt: null },
+      user.id,
+    )
+  ) {
     throw outOfScope()
   }
 }

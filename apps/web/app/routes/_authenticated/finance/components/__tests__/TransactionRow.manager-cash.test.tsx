@@ -47,7 +47,8 @@ import { TransactionRow } from '../TransactionRow'
 // SO-7 (fix round 5): DTOs produced by the real `mapTxForManager`.
 import { MANAGER_DTO } from './__fixtures__/manager-mapped-dtos'
 
-const VIEWER_ID = '11111111-1111-4111-8111-111111111111'
+// The MANAGER the fixture rows were mapped for (`manager-dto-fixture.unit.spec.ts` › ME).
+const VIEWER_ID = '00000000-0000-4000-8000-0000000000bb'
 const TX_ID = '22222222-2222-4222-8222-222222222222'
 
 // The masked shape a MANAGER reads (`mapTxForManager`): every party field is null.
@@ -135,7 +136,8 @@ describe('TransactionRow — MANAGER pays a PENDING salary (PR 7b; D-PAY-SCOPE)'
     },
   )
 
-  it.each(['archivedProjectSalary', 'ownSalary'] as const)(
+  // Fix round 6 (SO-3): an archived receiver is no salary of his to pay.
+  it.each(['archivedProjectSalary', 'ownSalary', 'archivedReceiverSalary'] as const)(
     'MANAGER does not see pay salary on a row the server refuses (%s)',
     (name) => {
       renderRow(MANAGER_DTO[name], 'MANAGER')
@@ -232,51 +234,60 @@ describe('TransactionRow — the income label names no admin for a MANAGER (QA-L
 // pay; the row names him then, and stays party-free otherwise.
 describe('TransactionRow — MANAGER sees the payee of a salary he may pay (D-PAYEE)', () => {
   it('names the receiver when the row carries one', () => {
-    renderRow(makeTx({ receiverName: 'PM7b junior' }), 'MANAGER')
-    expect(screen.getByTestId('tx-row-manager-payee')).toHaveTextContent('PM7b junior')
+    renderRow(MANAGER_DTO.payableSalary, 'MANAGER')
+    expect(screen.getByTestId('tx-row-manager-payee')).toHaveTextContent('Staff Name')
   })
 
-  it('renders no payee line on a masked row', () => {
-    renderRow(makeTx(), 'MANAGER')
-    expect(screen.queryByTestId('tx-row-manager-payee')).not.toBeInTheDocument()
-  })
+  // Fix round 6 (SO-3): one rule for the name and the Pay button.
+  it.each(['archivedReceiverSalary', 'ownSalary'] as const)(
+    'renders no payee line on a masked row (%s)',
+    (name) => {
+      renderRow(MANAGER_DTO[name], 'MANAGER')
+      expect(screen.queryByTestId('tx-row-manager-payee')).not.toBeInTheDocument()
+    },
+  )
 })
 
-// SO-1 + QA-MED-3/4 (fix round 4): `mapTxForManager` copies back `createdBy` (as his own id) and the
-// receipt fields only on a row of his receipt scope (`isManagerReceiptRow`). These fixtures are the
-// exact mapped shapes `transaction-mapper.util.spec.ts` › "receipt fields and author" asserts.
+// SO-1 + QA-MED-3/4 (fix round 4); fix round 6 (SO-2, SPEC-L-9): `mapTxForManager` copies back
+// `createdBy` (as his own id) and the receipt fields only where he bound the receipt
+// (`isManagerOwnReceipt`), and answers the attach control with `canAttachReceipt`
+// (`isManagerReceiptBindable(…, 'attach')`). These rows come from the real mapper.
 describe('TransactionRow — MANAGER receipt on his rows (SO-1, QA-MED-3/4)', () => {
-  const RECEIPT = { receiptExternalUrl: 'https://x.test/r' }
-  const attach = `tx-row-attach-receipt-${TX_ID}`
-  const indicator = `tx-row-receipt-indicator-${TX_ID}`
+  const attach = (tx: TransactionDto) => `tx-row-attach-receipt-${tx.id}`
+  const indicator = (tx: TransactionDto) => `tx-row-receipt-indicator-${tx.id}`
 
-  it('his authored handover: the attach control, the receipt marked on it', () => {
-    renderRow(
-      makeTx({
-        type: 'ADMIN_TRANSFER',
-        status: 'PENDING_CASH_CONFIRM',
-        createdBy: VIEWER_ID,
-        ...RECEIPT,
-      }),
-      'MANAGER',
-    )
-    expect(screen.getByTestId(attach)).toHaveAccessibleName('Замінити чек')
+  it('his authored handover with his own link: the replace control', () => {
+    const tx = MANAGER_DTO.authoredHandoverOwnLink
+    renderRow(tx, 'MANAGER')
+    expect(screen.getByTestId(attach(tx))).toHaveAccessibleName('Замінити чек')
   })
 
   it('his authored row with no receipt yet: the attach control', () => {
-    renderRow(makeTx({ type: 'ADMIN_TRANSFER', createdBy: VIEWER_ID }), 'MANAGER')
-    expect(screen.getByTestId(attach)).toHaveAccessibleName('Прикріпити чек')
+    const tx = MANAGER_DTO.authoredHandoverNoReceipt
+    renderRow(tx, 'MANAGER')
+    expect(screen.getByTestId(attach(tx))).toHaveAccessibleName('Прикріпити чек')
   })
 
   it('his salary he paid (not the author): the receipt shows, no attach control', () => {
-    renderRow(makeTx({ status: 'PAID', ...RECEIPT }), 'MANAGER')
-    expect(screen.getByTestId(indicator)).toBeInTheDocument()
-    expect(screen.queryByTestId(attach)).not.toBeInTheDocument()
+    const tx = MANAGER_DTO.paidSalaryOwnLink
+    renderRow(tx, 'MANAGER')
+    expect(screen.getByTestId(indicator(tx))).toBeInTheDocument()
+    expect(screen.queryByTestId(attach(tx))).not.toBeInTheDocument()
   })
 
   it('a party-only or foreign row (mapped: no author, no receipt): neither', () => {
-    renderRow(makeTx({ type: 'ADMIN_TRANSFER' }), 'MANAGER')
-    expect(screen.queryByTestId(attach)).not.toBeInTheDocument()
-    expect(screen.queryByTestId(indicator)).not.toBeInTheDocument()
+    const tx = MANAGER_DTO.foreignHandover
+    renderRow(tx, 'MANAGER')
+    expect(screen.queryByTestId(attach(tx))).not.toBeInTheDocument()
+    expect(screen.queryByTestId(indicator(tx))).not.toBeInTheDocument()
+  })
+
+  // Fix round 6 (SO-2 = CR-L-1 = QA-MED-6): the hidden ADMIN file made the author rule offer an
+  // attach the server refuses; the server flag is false there.
+  it('his unpaid row with an ADMIN’s file: no receipt, no attach control', () => {
+    const tx = MANAGER_DTO.authoredPendingAdminFile
+    renderRow(tx, 'MANAGER')
+    expect(screen.queryByTestId(attach(tx))).not.toBeInTheDocument()
+    expect(screen.queryByTestId(indicator(tx))).not.toBeInTheDocument()
   })
 })
