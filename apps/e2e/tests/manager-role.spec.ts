@@ -493,6 +493,8 @@ test.describe('MANAGER role (PR 3): real API', () => {
         await expect(ownOption).toBeVisible()
         await expect(page.getByRole('option', { name: projB.label })).toHaveCount(0)
         await ownOption.click()
+        // A JUNIOR needs a monthly salary (owner decision).
+        await dialog.getByTestId('amount-currency-amount-input').fill('1000')
 
         const created = page.waitForResponse(
           (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/users',
