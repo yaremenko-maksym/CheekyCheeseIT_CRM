@@ -229,10 +229,19 @@ describe('UsersService.changeSalary — the exact SET', () => {
     expect(ops(h.log)).toEqual(['select'])
   })
 
-  it('a legacy JUNIOR without a salary may set it to 0 (nothing it had is taken away)', async () => {
+  // QA-L-2: NULL -> 0 is a salary change that still leaves the JUNIOR unpaid, so it is refused.
+  it('a legacy JUNIOR without a salary may not set it to 0', async () => {
     const h = makeHarness({ existing: makeUser({ monthlySalary: null }) })
-    await run(h, { monthlySalary: 0 })
-    expect(userUpdateSet(h.log)).toEqual({ updatedAt: FIXED_NOW, monthlySalary: '0' })
+    await expect(run(h, { monthlySalary: 0 })).rejects.toMatchObject(
+      code('MONTHLY_SALARY_REQUIRED', 400),
+    )
+    expect(ops(h.log)).toEqual(['select'])
+  })
+
+  it('a legacy JUNIOR without a salary may re-send the same missing salary (NULL -> NULL)', async () => {
+    const h = makeHarness({ existing: makeUser({ monthlySalary: null }) })
+    await run(h, { monthlySalary: null })
+    expect(userUpdateSet(h.log)).toEqual({ updatedAt: FIXED_NOW, monthlySalary: null })
   })
 
   it('salaryCurrency only: written verbatim, no monthlySalary key', async () => {
