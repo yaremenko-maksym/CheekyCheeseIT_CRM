@@ -376,10 +376,11 @@ describe('FinanceSection — salary required for JUNIOR / HR', () => {
   })
 
   it.each(['ACCOUNTANT', 'MANAGER'])('%s: the salary stays optional', async (role) => {
-    render(<Harness isCreate defaults={{ role }} />)
+    const saved = vi.fn()
+    render(<Harness isCreate defaults={{ role }} onSubmit={saved} />)
     expect(salaryLabel()).toHaveTextContent(/^Місячна зарплата$/)
     fireEvent.click(screen.getByTestId('submit'))
-    await waitFor(() => expect(values().role).toBe(role))
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
     expect(screen.queryByText(REQUIRED_UK)).not.toBeInTheDocument()
   })
 
@@ -390,9 +391,10 @@ describe('FinanceSection — salary required for JUNIOR / HR', () => {
       role: 'JUNIOR',
       monthlySalary: null,
     } as const
-    render(<Harness defaults={{ role: 'JUNIOR' }} editingUser={editingUser} />)
+    const saved = vi.fn()
+    render(<Harness defaults={{ role: 'JUNIOR' }} editingUser={editingUser} onSubmit={saved} />)
     fireEvent.click(screen.getByTestId('submit'))
-    await waitFor(() => expect(values().role).toBe('JUNIOR'))
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
     expect(screen.queryByText(REQUIRED_UK)).not.toBeInTheDocument()
   })
 
@@ -403,9 +405,44 @@ describe('FinanceSection — salary required for JUNIOR / HR', () => {
       role: 'HR',
       monthlySalary: '900.00',
     } as const
-    render(<Harness defaults={{ role: 'HR', monthlySalary: '' }} editingUser={editingUser} />)
+    const saved = vi.fn()
+    render(
+      <Harness
+        defaults={{ role: 'HR', monthlySalary: '' }}
+        editingUser={editingUser}
+        onSubmit={saved}
+      />,
+    )
     fireEvent.click(screen.getByTestId('submit'))
     expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(REQUIRED_UK)
+    expect(saved).not.toHaveBeenCalled()
+  })
+
+  // SO1 SO-1: an update PATCH sends no `role`, so the API judges the STORED role. The form does too.
+  it('edit: a stored JUNIOR picked as ACCOUNTANT with a cleared salary is refused, no save', async () => {
+    const editingUser = { id: 'u1', pendingSeniorShare: null, role: 'JUNIOR', monthlySalary: '900' }
+    const saved = vi.fn()
+    render(
+      <Harness
+        defaults={{ role: 'ACCOUNTANT', monthlySalary: '' }}
+        editingUser={editingUser}
+        onSubmit={saved}
+      />,
+    )
+    expect(salaryLabel()).toHaveTextContent('Місячна зарплата*')
+    fireEvent.click(screen.getByTestId('submit'))
+    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(REQUIRED_UK)
+    expect(saved).not.toHaveBeenCalled()
+  })
+
+  it('edit: a stored SENIOR picked as HR without a salary is not asked for one', async () => {
+    const editingUser = { id: 'u1', pendingSeniorShare: null, role: 'SENIOR', monthlySalary: null }
+    const saved = vi.fn()
+    render(<Harness defaults={{ role: 'HR' }} editingUser={editingUser} onSubmit={saved} />)
+    expect(salaryLabel()).toHaveTextContent(/^Місячна зарплата$/)
+    fireEvent.click(screen.getByTestId('submit'))
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText(REQUIRED_UK)).not.toBeInTheDocument()
   })
 })
 

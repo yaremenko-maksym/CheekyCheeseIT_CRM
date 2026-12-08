@@ -166,5 +166,16 @@ describe('monthlySalaryError (every JUNIOR / HR has a monthly salary, MONTHLY_SA
       monthlySalaryError('JUNIOR', '', { role: 'JUNIOR', monthlySalary: null }),
     ).toBeUndefined()
     expect(monthlySalaryError('HR', '0', { role: 'HR', monthlySalary: '0.00' })).toBeUndefined()
+    expect(
+      monthlySalaryError('JUNIOR', '  ', { role: 'JUNIOR', monthlySalary: null }),
+    ).toBeUndefined()
+  })
+
+  it('QA-L-2: on edit, typing 0 over a legacy NULL salary (or clearing a stored 0) is refused', () => {
+    // the edit PATCH sends 0 for "0" and null for an empty field, so both are a salary write
+    expect(monthlySalaryError('JUNIOR', '0', { role: 'JUNIOR', monthlySalary: null })).toBe(
+      REQUIRED_UK,
+    )
+    expect(monthlySalaryError('HR', '', { role: 'HR', monthlySalary: '0.00' })).toBe(REQUIRED_UK)
   })
 })

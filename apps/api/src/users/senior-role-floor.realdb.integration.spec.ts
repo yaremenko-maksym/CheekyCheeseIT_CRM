@@ -62,6 +62,7 @@ interface Persona {
   role: Role
   techStack?: string[] | null
   technicalRoles?: string[]
+  monthlySalary?: string
 }
 
 // Fixed personas, namespaced to this spec (`5f5f…` = "stf").
@@ -101,6 +102,8 @@ const LEGACY1: Persona = {
   email: 'stf-legacy1@test.spec',
   role: 'SENIOR',
   techStack: ['React'],
+  // A JUNIOR needs a monthly salary (PR #1604), so the demotion below is not refused for that.
+  monthlySalary: '1000',
 }
 const SELF3: Persona = {
   id: '5f5f0000-0000-4000-aa00-000000000008',
@@ -262,6 +265,7 @@ describe.skipIf(!hasDatabaseUrl())(
           role: p.role,
           techStack: p.techStack ?? null,
           technicalRoles: p.technicalRoles ?? [],
+          monthlySalary: p.monthlySalary ?? null,
           googleId: `stf-google-${p.id}`,
         })),
       )

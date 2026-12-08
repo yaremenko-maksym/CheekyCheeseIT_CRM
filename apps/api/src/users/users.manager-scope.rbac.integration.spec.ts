@@ -96,6 +96,7 @@ const body = (local: string, over: Record<string, unknown> = {}) => ({
   email: `${local}${DOMAIN}`,
   displayName: `Created ${local}`,
   role: 'JUNIOR',
+  monthlySalary: 1000,
   legalFullName: 'Шевченко Тарас Григорович',
   ...over,
 })

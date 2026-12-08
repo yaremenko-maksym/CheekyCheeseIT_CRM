@@ -38,8 +38,10 @@ export function monthlySalaryError(
   raw: unknown,
   original?: { role: string; monthlySalary: unknown },
 ): string | undefined {
-  // String(null | undefined) parses to NaN, which is "missing" like an empty field.
-  return isMonthlySalaryMissing(role, parseStrictAmount(String(raw)), original)
+  // An empty field is sent as null (`payloads.ts`), so it is null here too: the shared rule tells a
+  // legacy NULL resubmitted as is from NULL -> 0 (QA-L-2). Other text parses (NaN = not a salary).
+  const text = String(raw ?? '').trim()
+  return isMonthlySalaryMissing(role, text === '' ? null : parseStrictAmount(text), original)
     ? translateZodCode('MONTHLY_SALARY_REQUIRED')
     : undefined
 }

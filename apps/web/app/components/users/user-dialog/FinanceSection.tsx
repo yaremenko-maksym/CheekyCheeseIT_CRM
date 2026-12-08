@@ -1,7 +1,7 @@
 import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Percent } from 'lucide-react'
-import type { UserProfileDto } from '@crm/shared'
+import { SALARY_REQUIRED_ROLES, type UserProfileDto } from '@crm/shared'
 import { PendingShareEditNotice } from '@/components/pending-share/cancel-pending-share'
 import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { ShareSlider } from '@/components/ui/share-slider'
@@ -37,6 +37,9 @@ export function FinanceSection({ form, isCreate, editingUser }: FinanceSectionPr
   const original = editingUser?.role
     ? { role: editingUser.role, monthlySalary: editingUser.monthlySalary }
     : undefined
+  // SO1 SO-1: an update PATCH sends no `role` (`payloads.ts`), so the API judges the stored role; the
+  // salary rule here does too. Only a create writes the role picked in the form.
+  const salaryRole = (formRole: string) => original?.role ?? formRole
   return (
     <form.Subscribe selector={(s) => [s.values.role as string, s.submissionAttempts] as const}>
       {([role, attempts]) => (
@@ -153,14 +156,16 @@ export function FinanceSection({ form, isCreate, editingUser }: FinanceSectionPr
           ) : (
             <form.Field
               name="monthlySalary"
-              validators={{ onSubmit: ({ value }) => monthlySalaryError(role, value, original) }}
+              validators={{
+                onSubmit: ({ value }) => monthlySalaryError(salaryRole(role), value, original),
+              }}
             >
               {(field) => (
                 <form.Field name="salaryCurrency">
                   {(curField) => (
                     <Field
                       label={t`Місячна зарплата`}
-                      required={role === 'JUNIOR' || role === 'HR'}
+                      required={SALARY_REQUIRED_ROLES.has(salaryRole(role))}
                     >
                       <AmountCurrencyInput
                         amount={String(field.state.value ?? '')}
@@ -173,7 +178,7 @@ export function FinanceSection({ form, isCreate, editingUser }: FinanceSectionPr
                         // Recomputed after the first submit, so the message follows every change.
                         error={
                           attempts > 0
-                            ? monthlySalaryError(role, field.state.value, original)
+                            ? monthlySalaryError(salaryRole(role), field.state.value, original)
                             : undefined
                         }
                         errorTestId="user-monthly-salary-error"

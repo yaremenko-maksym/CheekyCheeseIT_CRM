@@ -759,6 +759,7 @@ describe.skipIf(!hasDatabaseUrl())(
         personalEmail: CREATE_EN_PERSONAL,
         displayName: 'John Smith',
         role: 'JUNIOR',
+        monthlySalary: 1000,
         locale: 'en',
         actorRole: 'ADMIN',
         actorId: LOCALE_ACTOR_ID,
@@ -779,6 +780,7 @@ describe.skipIf(!hasDatabaseUrl())(
         personalEmail: CREATE_DEFAULT_PERSONAL,
         displayName: 'Іван Петров',
         role: 'JUNIOR',
+        monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: LOCALE_ACTOR_ID,
       })
