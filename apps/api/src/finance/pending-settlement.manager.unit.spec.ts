@@ -6,7 +6,7 @@
  * `manager-cash-settle.rbac.integration.spec.ts`. This file is what the mutation gate sees.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Logger } from '@nestjs/common'
+import { ForbiddenException, Logger } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { pendingObligations, transactions } from '../database/schema'
@@ -213,6 +213,15 @@ describe('settle response rows (fix round 8, SO7 SO-1)', () => {
       id: SRC_ID,
       receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
     })
+  })
+
+  // Fix round 9 (SO8 SO-2 / SR-L-1): the settle is committed; a refused read-back is logged, not thrown.
+  it('a MANAGER whose read-back is refused gets no rows, and the service logs it at warn', async () => {
+    const h = build(MANAGER)
+    readBack.mockRejectedValueOnce(new ForbiddenException())
+    const res = await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    expect(res.created).toEqual([])
+    expect(Logger.prototype.warn).toHaveBeenCalledWith(expect.stringContaining(OB_ID))
   })
 })
 
