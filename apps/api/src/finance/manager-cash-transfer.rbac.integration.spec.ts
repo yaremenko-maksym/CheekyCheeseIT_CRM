@@ -372,5 +372,53 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER cash handover over HTTP', 
       expect(await read(own)).toMatchObject({ createdBy: app.manager.id, receiptExternalUrl: url })
       expect(await read(partyOnly)).toMatchObject({ createdBy: null, receiptExternalUrl: null })
     })
+
+    // QA-LOW-5 (fix round 5): on his own handover he is the sender and picked the receiving ADMIN, so
+    // both names show; a handover an ADMIN booked to him keeps every counterparty masked.
+    it('his own handover names him and the receiving ADMIN; a party-only one stays masked', async () => {
+      const own = idOf(await transfer(app.manager, admin2.id))
+      const partyOnly = idOf(await transfer(app.admin, app.manager.id))
+      const [me] = await q<{ display_name: string }>(
+        `SELECT display_name FROM users WHERE id = $1`,
+        [app.manager.id],
+      )
+      const read = async (id: string) =>
+        (await app.call(app.manager, 'GET', `/api/transactions/${id}`)).body as Record<
+          string,
+          unknown
+        >
+      expect(await read(own)).toMatchObject({
+        senderName: me!.display_name,
+        receiverName: 'PM7b admin 2',
+        senderId: null,
+        receiverId: null,
+      })
+      expect(await read(partyOnly)).toMatchObject({ senderName: null, receiverName: null })
+    })
+
+    // SO-1 + SO-2 (fix round 5): once an ADMIN replaces the link on his handover, the receipt is no
+    // longer his: his read hides it and his own swap is refused, the ADMIN's link kept.
+    it('an ADMIN-replaced link on his handover is hidden from him and he cannot swap it', async () => {
+      const id = idOf(await transfer(app.manager, app.admin.id))
+      const adminUrl = 'https://drive.google.com/file/pm7b-admin-replaced'
+      const adminSwap = await app.call(app.admin, 'PATCH', `/api/transactions/${id}/receipt`, {
+        receiptExternalUrl: adminUrl,
+      })
+      expect(adminSwap.status, JSON.stringify(adminSwap.body)).toBe(200)
+      const read = (await app.call(app.manager, 'GET', `/api/transactions/${id}`)).body as Record<
+        string,
+        unknown
+      >
+      expect(read).toMatchObject({ receiptExternalUrl: null, receiptDocumentId: null })
+      const mine = await app.call(app.manager, 'PATCH', `/api/transactions/${id}/receipt`, {
+        receiptExternalUrl: 'https://drive.google.com/file/pm7b-manager-takeback',
+      })
+      await expectHandoverRefused(mine, 403, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      const [row] = await q<{ receipt_external_url: string | null }>(
+        `SELECT receipt_external_url FROM transactions WHERE id = $1`,
+        [id],
+      )
+      expect(row!.receipt_external_url).toBe(adminUrl)
+    })
   })
 })

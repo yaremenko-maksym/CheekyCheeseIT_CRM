@@ -243,15 +243,36 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       expect(res.status, JSON.stringify(res.body)).toBe(200)
     })
 
-    // QA-MED-2 (fix round 4): `isManagerSalaryRow` is the pay gate and the payee-name gate alike, so
-    // a row whose receiver is no longer a JUNIOR is refused (the name is masked on it too).
-    it('QA-MED-2: a row whose receiver is no longer a JUNIOR is refused and stays PENDING', async () => {
-      const id = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
-      await q(`UPDATE users SET role = 'SENIOR' WHERE id = $1`, [JUNIOR_MINE])
+    // Owner D-PAY-SCOPE (fix round 5): any receiver role in his scope, except himself, is payable
+    // and named in his list; this reverts the fix-4 JUNIOR-only narrowing.
+    it.each(['HR', 'SENIOR'])(
+      'D-PAY-SCOPE: a row whose receiver is %s is paid (200) and named in his list',
+      async (role) => {
+        const id = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
+        await q(`UPDATE users SET role = $1 WHERE id = $2`, [role, JUNIOR_MINE])
+        try {
+          const list = await app.call(app.manager, 'GET', '/api/transactions')
+          const rows = list.body as { id: string; receiverName: string | null }[]
+          expect(rows.find((r) => r.id === id)?.receiverName).toBe('PM7b junior')
+          const res = await pay(app.manager, id)
+          expect(res.status, JSON.stringify(res.body)).toBe(200)
+          expect((await rowById(id))?.status).toBe('PAID')
+        } finally {
+          await q(`UPDATE users SET role = 'JUNIOR' WHERE id = $1`, [JUNIOR_MINE])
+        }
+      },
+    )
+
+    it('D-PAY-SCOPE: his own salary is refused, stays PENDING and is not named', async () => {
+      const id = await seedPending(app.manager.id, POST_CUTOFF, app.manager.id)
       try {
         await expectPayRefused(app.manager, id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+        const list = await app.call(app.manager, 'GET', '/api/transactions')
+        const rows = list.body as { id: string; receiverName: string | null }[]
+        expect(rows.find((r) => r.id === id)?.receiverName ?? null).toBeNull()
       } finally {
-        await q(`UPDATE users SET role = 'JUNIOR' WHERE id = $1`, [JUNIOR_MINE])
+        await q(`DELETE FROM transaction_audit_log WHERE target_id = $1`, [id])
+        await q(`DELETE FROM transactions WHERE id = $1`, [id])
       }
     })
 
@@ -346,6 +367,19 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
         expect(paid.status).toBe(403)
         expect(codeOf(paid)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
         expect(s3Upload).not.toHaveBeenCalled()
+
+        // SO-3 (fix round 5): the gate is the full pay predicate, so a PENDING row whose receiver is
+        // archived (pay answers RECEIVER_ARCHIVED) takes no file either.
+        const archived = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
+        await q(`UPDATE users SET archived_at = now() WHERE id = $1`, [JUNIOR_MINE])
+        try {
+          const refused = await upload(archived)
+          expect(refused.status).toBe(403)
+          expect(codeOf(refused)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+          expect(s3Upload).not.toHaveBeenCalled()
+        } finally {
+          await q(`UPDATE users SET archived_at = NULL WHERE id = $1`, [JUNIOR_MINE])
+        }
       } finally {
         spy.mockRestore()
       }

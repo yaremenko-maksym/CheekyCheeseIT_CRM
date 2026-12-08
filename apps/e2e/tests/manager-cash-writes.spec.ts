@@ -43,7 +43,15 @@ const MASKED = {
   createdAt: '2026-12-02T00:00:00.000Z',
   updatedAt: '2026-12-02T00:00:00.000Z',
 }
-const SALARY = { ...MASKED, id: 'tx-manager-salary-1', type: 'SALARY', status: 'PENDING' }
+// D-PAY-SCOPE (fix round 5): the mapper names the payee on exactly the salary rows he may pay, and
+// the Pay button follows that name, so his payable reminder carries it.
+const SALARY = {
+  ...MASKED,
+  id: 'tx-manager-salary-1',
+  type: 'SALARY',
+  status: 'PENDING',
+  receiverName: 'Payee Junior',
+}
 const IOU = {
   ...MASKED,
   id: 'tx-manager-iou-1',
