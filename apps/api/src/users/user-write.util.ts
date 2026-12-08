@@ -114,12 +114,11 @@ export async function updateUserRow(
   if (changed.length > 0 && existing.archivedAt) {
     throw apiError(ARCHIVED_ENTITLEMENT_CODE, HttpStatus.BAD_REQUEST)
   }
+  // A write that touches neither role nor salary leaves `next` equal to the stored row: never refused.
+  const next = salaryOutcome(existing, set)
+  if (isMonthlySalaryMissing(next.role, next.monthlySalary, salaryOutcome(existing, {})))
+    throw apiError('MONTHLY_SALARY_REQUIRED', HttpStatus.BAD_REQUEST)
   const salaryRule = 'role' in set || 'monthlySalary' in set
-  if (salaryRule) {
-    const next = salaryOutcome(existing, set)
-    if (isMonthlySalaryMissing(next.role, next.monthlySalary, salaryOutcome(existing, {})))
-      throw apiError('MONTHLY_SALARY_REQUIRED', HttpStatus.BAD_REQUEST)
-  }
   const salaryPredicate = salaryRule ? salaryRulePredicate(set) : undefined
 
   // Senior roles: only a SENIOR holds technical roles, so a role write away from SENIOR clears them

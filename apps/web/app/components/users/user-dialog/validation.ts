@@ -38,8 +38,8 @@ export function monthlySalaryError(
   raw: unknown,
   original?: { role: string; monthlySalary: unknown },
 ): string | undefined {
-  const amount = raw === null || raw === undefined ? null : parseStrictAmount(String(raw))
-  return isMonthlySalaryMissing(role, amount, original)
+  // String(null | undefined) parses to NaN, which is "missing" like an empty field.
+  return isMonthlySalaryMissing(role, parseStrictAmount(String(raw)), original)
     ? translateZodCode('MONTHLY_SALARY_REQUIRED')
     : undefined
 }
