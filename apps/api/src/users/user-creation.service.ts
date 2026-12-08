@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common'
-import type { Locale } from '@crm/shared'
+import { isMonthlySalaryMissing, type Locale } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { assertAssignableManager } from '../common/manager-assign'
 import type { DatabaseService } from '../database/database.service'
@@ -134,6 +134,11 @@ export class UserCreationService {
     // reaches the legacy endpoint.
     if (data.role === 'DROP') {
       throw apiError('DROP_CREATE_VIA_DEDICATED_ENDPOINT', HttpStatus.BAD_REQUEST)
+    }
+    // Owner decision: every JUNIOR / HR has a monthly salary. The create schemas refuse it first;
+    // this repeats it for any caller that reaches the service without that parse.
+    if (isMonthlySalaryMissing(data.role, data.monthlySalary)) {
+      throw apiError('MONTHLY_SALARY_REQUIRED', HttpStatus.BAD_REQUEST)
     }
     // Allowlist on the ACTOR: the HR and MANAGER branches below narrow those actors, and any other
     // actor would be treated like ADMIN; a role this check does not name creates nobody.
