@@ -219,7 +219,8 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
   })
 
   // Fix round 7 (SO-2; owner decision 2026-12-08): an IOU that already carries a receipt he did not
-  // bind settles without a new one and keeps it; sending one is the scope 403 and the row is unchanged.
+  // bind settles without a new one and keeps it; sending one is refused and the row is unchanged
+  // (the 409 since fix round 10, CPY-L-1: his dialog is stale).
   describe('a receipt already on his IOU', () => {
     const ADMIN_LINK = 'https://example.com/pm7b-settle-admin-receipt'
     const receiptOf = async (id: string) =>
@@ -264,9 +265,12 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
       })
     })
 
-    it('with a receipt it is the scope 403 and the row is unchanged', async () => {
+    it('with a receipt it is the 409 and the row is unchanged', async () => {
       const id = await seedWithAdminLink()
-      await expectSettleRefused(id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      const res = await settle(app.manager, id, {})
+      expect(res.status, JSON.stringify(res.body)).toBe(409)
+      expect(codeOf(res)).toBe('FINANCE_MANAGER_RECEIPT_CHANGED')
+      expect(await stateOf(id)).toMatchObject({ status: 'PENDING_PAYMENT', ob: 'PENDING' })
       expect(await receiptOf(id)).toBe(ADMIN_LINK)
     })
 

@@ -493,10 +493,20 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       ).find((r) => r.id === id)
     }
 
-    it("SO-6: he never pays over an ADMIN's receipt; it stays, and the row stays PENDING", async () => {
+    // Fix round 10 (CPY-L-1): his stale dialog sends his own receipt over the ADMIN's one that landed
+    // meanwhile: the 409 that tells him to refresh, not the scope 403; nothing is written.
+    it("SO-6: he never pays over an ADMIN's receipt (409); it stays, and the row stays PENDING", async () => {
       const id = await seedWithAdminLink()
-      await expectPayRefused(app.manager, id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      const res = await pay(app.manager, id)
+      expect(res.status, JSON.stringify(res.body)).toBe(409)
+      expect(codeOf(res)).toBe('FINANCE_MANAGER_RECEIPT_CHANGED')
+      expect((await rowById(id))?.status).toBe('PENDING')
       expect(await receiptOf(id)).toBe(ADMIN_LINK)
+      const journaled = await q<{ action: string }>(
+        `SELECT action FROM transaction_audit_log WHERE target_id = $1 ORDER BY created_at`,
+        [id],
+      )
+      expect(journaled.map((r) => r.action)).toEqual(['ATTACH'])
     })
 
     // Owner decision 2026-12-08 (fix round 7, SO-1): without a receipt he pays it, and the ADMIN's
@@ -558,7 +568,9 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       })
     })
 
-    it('SO-1: a receipt upload on that row is the scope 403 before any storage write', async () => {
+    // Fix round 10 (CPY-L-1): the ADMIN link landed after his dialog opened, so the answer is the 409
+    // (refresh), not the scope 403; nothing is stored either way.
+    it('SO-1: a receipt upload on that row is the 409 before any storage write', async () => {
       const { S3Service } = requireCompiled<{
         S3Service: abstract new (...a: never[]) => { upload: (...a: unknown[]) => Promise<void> }
       }>('documents/s3.service')
@@ -580,9 +592,8 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
           { category: 'RECEIPT', transactionId: id },
           PNG,
         )
-        expect(deniedReason(res)).toBeNull()
-        expect(res.status).toBe(403)
-        expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+        expect(res.status, JSON.stringify(res.body)).toBe(409)
+        expect(codeOf(res)).toBe('FINANCE_MANAGER_RECEIPT_CHANGED')
         expect(s3Upload).not.toHaveBeenCalled()
         expect(await docs()).toBe(before)
         expect(await receiptOf(id)).toBe(ADMIN_LINK)

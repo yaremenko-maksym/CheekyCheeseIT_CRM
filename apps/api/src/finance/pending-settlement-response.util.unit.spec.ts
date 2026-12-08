@@ -83,6 +83,32 @@ describe('settleResponseFor — MANAGER', () => {
     })
   })
 
+  // Fix round 10 (SR-L-2): an allowlist, so a field the obligation DTO gains later never reaches him.
+  it('copies only the allowlisted fields: a new obligation field never reaches him', async () => {
+    const wider = { ...OBLIGATION, creditorName: 'Senior One' } as PendingObligationDto
+    const { obligation } = await settleResponseFor({
+      actorRole: 'MANAGER',
+      obligation: wider,
+      created: [],
+      readForManager: vi.fn(),
+      warn: vi.fn(),
+    })
+    expect(Object.keys(obligation).sort()).toEqual([
+      'amount',
+      'closingTransactionId',
+      'createdAt',
+      'creditorUserId',
+      'currency',
+      'debtorType',
+      'debtorUserId',
+      'id',
+      'payoutRequestId',
+      'sourceTransactionId',
+      'status',
+      'updatedAt',
+    ])
+  })
+
   it('returns each settled row as his read-back shows it', async () => {
     const read = vi.fn(() => Promise.resolve(MANAGER_VIEW))
     const { result, warn } = run('MANAGER', read)
