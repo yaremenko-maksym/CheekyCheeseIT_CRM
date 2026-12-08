@@ -26,6 +26,15 @@ export const MANAGER_PARTY_READ_TYPES = typesWithRule('CASH')
 /** The expense scopes whose rows carry a manager's profit (design §4.5); GENERAL never does. */
 export const MANAGER_READ_EXPENSE_SCOPES = ['PROJECT', 'MANAGER_SETTLEMENT'] as const
 
+/**
+ * The row's project is not archived (a row with no project passes). Raw alias, not `${projects.id}`:
+ * a relational `findMany` renders every column object with the root table alias, so
+ * `projects.archived_at` would become `transactions.archived_at`. Also the claim UPDATEs' clause.
+ */
+export function projectNotArchived(): SQL {
+  return sql`not exists (select 1 from ${projects} ap where ap.id = ${transactions.projectId} and ap.archived_at is not null)`
+}
+
 export function managerMoneyScope(managerId: string): SQL {
   return scoped(
     or(
@@ -62,9 +71,7 @@ function snapshotBranch(managerId: string): SQL | undefined {
 function scoped(rows: SQL | undefined): SQL {
   return and(
     gt(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
-    // Raw alias, not `${projects.id}`: a relational `findMany` renders every column object with
-    // the root table alias, so `projects.archived_at` would become `transactions.archived_at`.
-    sql`not exists (select 1 from ${projects} ap where ap.id = ${transactions.projectId} and ap.archived_at is not null)`,
+    projectNotArchived(),
     rows,
   ) as SQL
 }

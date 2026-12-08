@@ -52,6 +52,7 @@ import { roundShareAmount } from '@crm/shared'
 // above, not a second implementation.
 export { roundShareAmount }
 import { managerMoneyScope, managerSnapshotScope } from './manager-money-scope.util'
+import { receiptAttachActorSql } from './manager-cash-write.policy'
 import { mapTx, mapTxForManager, type TxWithRelations } from './transaction-mapper.util'
 import { loadTransactionForViewer } from './transaction-read.util'
 import {
@@ -389,7 +390,12 @@ export class TransactionsService {
         sender: { columns: { displayName: true, role: true } },
         receiver: { columns: { displayName: true, role: true } },
         project: { columns: { name: true, archivedAt: true } },
+        // Fix round 5 (SO-1): who bound the receipt, read for a MANAGER only (`isManagerOwnReceipt`).
+        ...(isManager ? { receiptDocument: { columns: { uploadedBy: true } } } : {}),
       },
+      ...(isManager
+        ? { extras: { receiptAttachActorId: receiptAttachActorSql.as('receipt_attach_actor_id') } }
+        : {}),
     })) as TxWithRelations[]
 
     let result = allTxs

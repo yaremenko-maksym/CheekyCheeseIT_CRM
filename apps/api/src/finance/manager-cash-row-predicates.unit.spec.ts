@@ -1,22 +1,25 @@
 /**
- * PR 7b fix round 4: the MANAGER row predicates every surface shares — `isManagerSalaryRow`
- * (D-PAYEE and the pay path, SO-4 + QA-MED-2), `isManagerReceiptRow` (the DTO receipt fields,
- * SO-1 + QA-MED-3/4) and `isManagerReceiptBindable` (the RECEIPT upload gate, SR-M-5) — and the
- * two DB gates built on them.
- * The real-DB proof is `documents.manager-scope.rbac.integration.spec.ts`; this is what the
+ * The MANAGER row predicates every surface shares — `isManagerSalaryRow` (D-PAYEE and the pay
+ * path; owner D-PAY-SCOPE, fix round 5), `isManagerSalaryPayable` (the whole pay predicate, SO-3),
+ * `isManagerOwnReceipt` (the DTO receipt fields, SO-1) and `isManagerReceiptBindable` (the one
+ * predicate of the RECEIPT upload gate and the attach path, SO-2 + SO-5) — and the DB gates built
+ * on them. The real-DB proof is the `manager-cash-*.rbac.integration.spec.ts` set; this is what the
  * mutation gate sees.
  */
 import { HttpException } from '@nestjs/common'
+import { sql } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 
-import { projects, transactions, users } from '../database/schema'
+import { documents, projects, transactions } from '../database/schema'
 import {
   assertManagerReceiptUpload,
   assertManagerSalaryPayable,
+  isManagerOwnReceipt,
   isManagerReceiptBindable,
-  isManagerReceiptRow,
+  isManagerSalaryPayable,
   isManagerSalaryRow,
+  receiptAttachActorSql,
   type ManagerRowFacts,
 } from './manager-cash-write.policy'
 
@@ -31,13 +34,25 @@ const salary: ManagerRowFacts = {
   periodMonth: '2026-12',
   projectId: 'p-1',
   projectArchivedAt: null,
-  receiverRole: 'JUNIOR',
+  receiverId: 'jr-1',
+  receiverArchivedAt: null,
   createdBy: 'admin-1',
   senderId: null,
   deletedAt: null,
+  currency: 'UAH',
+  receiptDocumentId: null,
+  receiptExternalUrl: null,
+  receiptUploadedBy: null,
+  receiptAttachActorId: null,
 }
-// The upload-gate facts beyond `ManagerRowFacts`: no receipt yet, a currency that takes a file.
-const noReceipt = { receiptDocumentId: null, receiptExternalUrl: null, currency: 'UAH' }
+// A party row he booked himself (no salary snapshot).
+const authored: ManagerRowFacts = {
+  ...salary,
+  type: 'ADMIN_TRANSFER',
+  managerId: null,
+  receiverId: 'admin-1',
+  createdBy: ME,
+}
 
 async function asyncCodeOf(promise: Promise<unknown>) {
   try {
@@ -49,12 +64,16 @@ async function asyncCodeOf(promise: Promise<unknown>) {
   }
 }
 
-describe('isManagerSalaryRow', () => {
+describe('isManagerSalaryRow (D-PAY-SCOPE)', () => {
   it.each([
-    ['his salary on a live project', {}],
+    ['his salary on a live project (a JUNIOR receiver)', {}],
+    ['an HR receiver', { receiverId: 'hr-1' }],
+    ['an ACCOUNTANT receiver', { receiverId: 'acc-1' }],
+    ['a SENIOR receiver', { receiverId: 'sr-1' }],
     ['his manual salary with no project', { projectId: null, projectArchivedAt: undefined }],
     ['his PAID salary', { status: 'PAID' }],
     ['his deleted salary (the pay path refuses it by its own check)', { deletedAt: new Date() }],
+    ['an archived receiver (the pay path answers that itself)', { receiverArchivedAt: new Date() }],
   ])('is true for %s', (_label, over) => {
     expect(isManagerSalaryRow({ ...salary, ...over }, ME)).toBe(true)
   })
@@ -64,9 +83,8 @@ describe('isManagerSalaryRow', () => {
     ['another manager’s snapshot', { managerId: 'manager-2' }],
     ['no snapshot', { managerId: null }],
     ['the last legacy month', { periodMonth: '2026-11' }],
-    ['a SENIOR receiver', { receiverRole: 'SENIOR' }],
-    ['a receiver not read', { receiverRole: undefined }],
-    ['no receiver', { receiverRole: null }],
+    ['his own salary', { receiverId: ME }],
+    ['no receiver', { receiverId: null }],
     ['an archived project', { projectArchivedAt: new Date() }],
     ['a project read without its archive flag', { projectArchivedAt: undefined }],
   ])('is false for %s', (_label, over) => {
@@ -74,140 +92,199 @@ describe('isManagerSalaryRow', () => {
   })
 })
 
-describe('isManagerReceiptRow', () => {
-  const authored = { ...salary, type: 'ADMIN_TRANSFER', managerId: null, createdBy: ME }
-
-  it.each([
-    ['a live row he authored', authored],
-    ['his salary he may pay', salary],
-    ['his salary he paid', { ...salary, status: 'PAID', senderId: ME }],
-  ])('is true for %s', (_label, row) => {
-    expect(isManagerReceiptRow(row, ME)).toBe(true)
+describe('isManagerSalaryPayable (SO-3)', () => {
+  it('is true for his PENDING salary of a live receiver', () => {
+    expect(isManagerSalaryPayable(salary, ME)).toBe(true)
   })
 
   it.each([
-    ['a deleted row he authored', { ...authored, deletedAt: new Date() }],
-    ['a deleted salary of his', { ...salary, deletedAt: new Date() }],
-    ['a party row an ADMIN booked to him', { ...authored, createdBy: 'admin-1' }],
-    ['his salary an ADMIN paid', { ...salary, status: 'PAID', senderId: 'admin-1' }],
-    ['his salary the company paid', { ...salary, status: 'PAID', senderId: null }],
-    ['his salary of a SENIOR receiver', { ...salary, receiverRole: 'SENIOR' }],
-    ['another manager’s salary', { ...salary, managerId: 'manager-2' }],
-  ])('is false for %s', (_label, row) => {
-    expect(isManagerReceiptRow(row, ME)).toBe(false)
+    ['a PAID salary', { status: 'PAID' }],
+    ['a deleted salary', { deletedAt: new Date() }],
+    ['an archived receiver', { receiverArchivedAt: new Date() }],
+    ['a receiver read without its archive flag', { receiverArchivedAt: undefined }],
+    ['his own salary', { receiverId: ME }],
+    ['an archived project', { projectArchivedAt: new Date() }],
+  ])('is false for %s', (_label, over) => {
+    expect(isManagerSalaryPayable({ ...salary, ...over }, ME)).toBe(false)
   })
 })
 
-describe('isManagerReceiptBindable', () => {
-  const authored = {
-    ...salary,
-    ...noReceipt,
-    type: 'ADMIN_TRANSFER',
-    managerId: null,
-    createdBy: ME,
-  }
-  const pending = { ...salary, ...noReceipt }
-
+describe('isManagerOwnReceipt (SO-1)', () => {
+  const link = 'https://explorer/tx'
   it.each([
-    ['a live row he authored', authored],
-    ['his PAID row with no receipt yet', { ...authored, status: 'PAID' }],
-    ['his unpaid row with a receipt (a replace)', { ...authored, receiptExternalUrl: 'https://r' }],
-    ['his salary while PENDING (the pay path binds it)', pending],
+    ['a file he uploaded', { ...salary, receiptDocumentId: 'd-1', receiptUploadedBy: ME }],
+    ['a link on a row he authored', { ...authored, receiptExternalUrl: link }],
     [
-      'his USDT salary while PENDING (the pay path checks the currency it pays in)',
-      { ...pending, currency: 'USDT' },
+      'a link on his authored row he attached himself',
+      { ...authored, receiptExternalUrl: link, receiptAttachActorId: ME },
+    ],
+    [
+      'a link on a party row he paid',
+      { ...authored, createdBy: 'admin-1', status: 'PAID', senderId: ME, receiptExternalUrl: link },
+    ],
+    [
+      'a link on a salary he paid',
+      { ...salary, status: 'PAID', senderId: ME, receiptExternalUrl: link },
     ],
   ])('is true for %s', (_label, row) => {
-    expect(isManagerReceiptBindable(row, ME)).toBe(true)
+    expect(isManagerOwnReceipt(row, ME)).toBe(true)
   })
 
   it.each([
-    ['a deleted row he authored', { ...authored, deletedAt: new Date() }],
+    ['a row with no receipt', authored],
+    ['a row with no receipt that he paid', { ...authored, status: 'PAID', senderId: ME }],
     [
-      'a USDT row he authored (the attach path takes a link only)',
+      'a file an ADMIN put on a salary he paid',
+      {
+        ...salary,
+        status: 'PAID',
+        senderId: ME,
+        receiptDocumentId: 'd-1',
+        receiptUploadedBy: 'admin-1',
+      },
+    ],
+    [
+      'a file on his salary an ADMIN paid',
+      {
+        ...salary,
+        status: 'PAID',
+        senderId: 'admin-1',
+        receiptDocumentId: 'd-1',
+        receiptUploadedBy: 'admin-1',
+      },
+    ],
+    [
+      'a file whose uploader was not read',
+      { ...authored, receiptDocumentId: 'd-1', receiptUploadedBy: undefined },
+    ],
+    [
+      'a link on his salary the company account paid',
+      { ...salary, status: 'PAID', senderId: 'company-1', receiptExternalUrl: link },
+    ],
+    [
+      'a link on a salary he authored but an ADMIN paid',
+      { ...salary, createdBy: ME, status: 'PAID', senderId: 'admin-1', receiptExternalUrl: link },
+    ],
+    [
+      'a link on an unpaid row he did not author',
+      { ...authored, createdBy: 'admin-1', senderId: ME, receiptExternalUrl: link },
+    ],
+    [
+      'a link an ADMIN attached later on his row',
+      { ...authored, receiptExternalUrl: link, receiptAttachActorId: 'admin-1' },
+    ],
+    [
+      'a link on his row whose attach actor was not read',
+      { ...authored, receiptExternalUrl: link, receiptAttachActorId: undefined },
+    ],
+  ])('is false for %s', (_label, row) => {
+    expect(isManagerOwnReceipt(row, ME)).toBe(false)
+  })
+})
+
+describe('isManagerReceiptBindable (SO-2, SO-5: one predicate for upload and attach)', () => {
+  const ownLink = { ...authored, receiptExternalUrl: 'https://r' }
+  const adminFile = { ...authored, receiptDocumentId: 'd-1', receiptUploadedBy: 'admin-1' }
+
+  it.each([
+    ['a live row he authored', authored, true, true],
+    ['his PAID row with no receipt yet', { ...authored, status: 'PAID' }, true, true],
+    ['his unpaid row with his own receipt (a replace)', ownLink, true, true],
+    ['his unpaid row with his own file', { ...adminFile, receiptUploadedBy: ME }, true, true],
+    [
+      'a USDT row he authored (a file never binds to it)',
       { ...authored, currency: 'USDT' },
+      true,
+      false,
     ],
-    ['his PAID USDT row with no receipt yet', { ...authored, status: 'PAID', currency: 'USDT' }],
+    ['his salary while PENDING (the pay path binds it)', salary, false, true],
+    ['his salary of an HR receiver while PENDING', { ...salary, receiverId: 'hr-1' }, false, true],
+    ['his USDT salary while PENDING', { ...salary, currency: 'USDT' }, false, true],
+    ['his unpaid row with an ADMIN’s file (SO-2)', adminFile, false, false],
     [
-      'his PAID row with a receipt document',
-      { ...authored, status: 'PAID', receiptDocumentId: 'd-1' },
+      'his unpaid row with a link an ADMIN replaced (SO-2)',
+      { ...ownLink, receiptAttachActorId: 'admin-1' },
+      false,
+      false,
     ],
+    ['a deleted row he authored', { ...authored, deletedAt: new Date() }, false, false],
+    ['his PAID row with his own receipt', { ...ownLink, status: 'PAID' }, false, false],
+    ['his salary he paid', { ...salary, status: 'PAID', senderId: ME }, false, false],
+    ['a deleted salary of his', { ...salary, deletedAt: new Date() }, false, false],
+    ['his own salary (SO-3)', { ...salary, receiverId: ME }, false, false],
     [
-      'his PAID row with a receipt link',
-      { ...authored, status: 'PAID', receiptExternalUrl: 'https://r' },
+      'a salary of an archived receiver (SO-3)',
+      { ...salary, receiverArchivedAt: new Date() },
+      false,
+      false,
     ],
-    [
-      'his salary he paid (only an ADMIN attaches after pay)',
-      { ...pending, status: 'PAID', senderId: ME },
-    ],
-    ['a deleted salary of his', { ...pending, deletedAt: new Date() }],
-    ['a party row an ADMIN booked to him', { ...authored, createdBy: 'admin-1' }],
-    ['another manager’s salary', { ...pending, managerId: 'manager-2' }],
-  ])('is false for %s', (_label, row) => {
-    expect(isManagerReceiptBindable(row, ME)).toBe(false)
+    ['a party row an ADMIN booked to him', { ...authored, createdBy: 'admin-1' }, false, false],
+    ['another manager’s salary', { ...salary, managerId: 'manager-2' }, false, false],
+  ])('%s: attach %s, upload %s', (_label, row, attach, upload) => {
+    expect(isManagerReceiptBindable(row, ME, 'attach')).toBe(attach)
+    expect(isManagerReceiptBindable(row, ME, 'upload')).toBe(upload)
   })
 })
 
-describe('assertManagerSalaryPayable', () => {
-  const tx = { ...salary, receiverId: 'jr-1' } as const
-  function conn(project: unknown, receiver: unknown) {
+describe('receiptAttachActorSql', () => {
+  it('reads the latest ATTACH / REPLACE actor of the row', () => {
+    const q = new PgDialect().sqlToQuery(receiptAttachActorSql)
+    expect(q.sql).toBe(
+      `(select tal.actor_id from "transaction_audit_log" tal where tal.target_id = "transactions"."id" and tal.action in ('ATTACH', 'REPLACE') order by tal.created_at desc limit 1)`,
+    )
+  })
+})
+
+describe('assertManagerSalaryPayable (D-PAY-SCOPE)', () => {
+  function conn(project: unknown) {
     const projectRead = vi.fn().mockResolvedValue(project)
-    const userRead = vi.fn().mockResolvedValue(receiver)
     return {
-      conn: { query: { projects: { findFirst: projectRead }, users: { findFirst: userRead } } },
+      conn: { query: { projects: { findFirst: projectRead } } } as never,
       projectRead,
-      userRead,
-    } as never as { conn: never; projectRead: typeof projectRead; userRead: typeof userRead }
+    }
   }
 
   it('never reads for ADMIN', async () => {
-    const h = conn(undefined, undefined)
+    const h = conn(undefined)
     expect(
-      await asyncCodeOf(assertManagerSalaryPayable(h.conn, { id: 'a', role: 'ADMIN' }, tx)),
+      await asyncCodeOf(assertManagerSalaryPayable(h.conn, { id: 'a', role: 'ADMIN' }, salary)),
     ).toBeNull()
     expect(h.projectRead).not.toHaveBeenCalled()
-    expect(h.userRead).not.toHaveBeenCalled()
   })
 
-  it('passes his salary, reading the project flag and the receiver role', async () => {
-    const h = conn({ archivedAt: null }, { role: 'JUNIOR' })
-    expect(await asyncCodeOf(assertManagerSalaryPayable(h.conn, MANAGER, tx))).toBeNull()
-    const dialect = new PgDialect()
+  it.each([
+    ['a JUNIOR receiver', 'jr-1'],
+    ['an HR receiver', 'hr-1'],
+    ['an ACCOUNTANT receiver', 'acc-1'],
+  ])('passes his salary of %s, reading only the project flag', async (_label, receiverId) => {
+    const h = conn({ archivedAt: null })
+    const row = { ...salary, receiverId }
+    expect(await asyncCodeOf(assertManagerSalaryPayable(h.conn, MANAGER, row))).toBeNull()
     const p = h.projectRead.mock.calls[0]![0] as { where: never; columns: unknown }
-    expect(dialect.sqlToQuery(p.where).sql).toContain(`"${projects.id.name}" = $1`)
-    expect(dialect.sqlToQuery(p.where).params).toEqual(['p-1'])
+    const where = new PgDialect().sqlToQuery(p.where)
+    expect(where.sql).toContain(`"${projects.id.name}" = $1`)
+    expect(where.params).toEqual(['p-1'])
     expect(p.columns).toEqual({ archivedAt: true })
-    const u = h.userRead.mock.calls[0]![0] as { where: never; columns: unknown }
-    expect(dialect.sqlToQuery(u.where).sql).toContain(`"${users.id.name}" = $1`)
-    expect(dialect.sqlToQuery(u.where).params).toEqual(['jr-1'])
-    expect(u.columns).toEqual({ role: true })
   })
 
   it('passes his manual salary with no project, without a project read', async () => {
-    const h = conn(undefined, { role: 'JUNIOR' })
-    const manual = { ...tx, projectId: null }
+    const h = conn(undefined)
+    const manual = { ...salary, projectId: null }
     expect(await asyncCodeOf(assertManagerSalaryPayable(h.conn, MANAGER, manual))).toBeNull()
     expect(h.projectRead).not.toHaveBeenCalled()
   })
 
   it.each([
-    ['an archived project', { archivedAt: new Date() }, { role: 'JUNIOR' }, tx],
-    ['a project that is gone', undefined, { role: 'JUNIOR' }, tx],
-    ['a SENIOR receiver', { archivedAt: null }, { role: 'SENIOR' }, tx],
-  ])('is the scope 403 for %s', async (_label, project, receiver, row) => {
-    const h = conn(project, receiver)
+    ['an archived project', { archivedAt: new Date() }, salary],
+    ['a project that is gone', undefined, salary],
+    ['his own salary', { archivedAt: null }, { ...salary, receiverId: ME }],
+    ['no receiver', { archivedAt: null }, { ...salary, receiverId: null }],
+    ['another manager’s salary', { archivedAt: null }, { ...salary, managerId: 'manager-2' }],
+  ])('is the scope 403 for %s', async (_label, project, row) => {
+    const h = conn(project)
     expect(await asyncCodeOf(assertManagerSalaryPayable(h.conn, MANAGER, row))).toEqual(
       OUT_OF_SCOPE,
     )
-  })
-
-  it('is the scope 403 for no receiver, without a user read', async () => {
-    const h = conn({ archivedAt: null }, { role: 'JUNIOR' })
-    const row = { ...tx, receiverId: null }
-    expect(await asyncCodeOf(assertManagerSalaryPayable(h.conn, MANAGER, row))).toEqual(
-      OUT_OF_SCOPE,
-    )
-    expect(h.userRead).not.toHaveBeenCalled()
   })
 })
 
@@ -215,10 +292,12 @@ describe('assertManagerReceiptUpload', () => {
   function selectReturning(rows: unknown[]) {
     const wheres: unknown[] = []
     const joins: unknown[] = []
+    const joinOns: unknown[] = []
     const chain = {
       from: () => chain,
-      leftJoin: (table: unknown) => {
+      leftJoin: (table: unknown, on: unknown) => {
         joins.push(table)
+        joinOns.push(on)
         return chain
       },
       where: (w: unknown) => {
@@ -227,31 +306,47 @@ describe('assertManagerReceiptUpload', () => {
       },
     }
     const select = vi.fn((_fields: Record<string, unknown>) => chain)
-    return { conn: { select } as never, select, wheres, joins }
+    return { conn: { select } as never, select, wheres, joins, joinOns }
   }
 
-  const row = { ...salary, ...noReceipt }
-
-  it('passes a receipt row of his, reading it through his read scope', async () => {
-    const h = selectReturning([row])
+  it('passes his payable salary, reading every fact through his read scope', async () => {
+    const h = selectReturning([salary])
     expect(await asyncCodeOf(assertManagerReceiptUpload(h.conn, ME, 'tx-1', undefined))).toBeNull()
-    const read = new PgDialect().sqlToQuery(h.wheres[0] as never)
+    const dialect = new PgDialect()
+    const read = dialect.sqlToQuery(h.wheres[0] as never)
     expect(read.sql).toContain(`"${transactions.id.name}" = $1`)
     expect(read.params).toEqual(expect.arrayContaining(['tx-1', ME, '2026-11']))
     expect(read.sql).toContain('ap.archived_at is not null')
-    expect(h.joins).toEqual([projects, users])
+    expect(h.joins).toHaveLength(3)
+    expect(h.joins[0]).toBe(projects)
+    expect(h.joins[2]).toBe(documents)
+    const ons = h.joinOns.map((on) => dialect.sqlToQuery(on as never).sql)
+    expect(ons).toEqual([
+      '"projects"."id" = "transactions"."project_id"',
+      '"facts_receiver"."id" = "transactions"."receiver_id"',
+      '"documents"."id" = "transactions"."receipt_document_id"',
+    ])
     const fields = h.select.mock.calls[0]![0]
     expect(fields).toMatchObject({
+      type: transactions.type,
+      status: transactions.status,
+      managerId: transactions.managerId,
+      periodMonth: transactions.periodMonth,
+      projectId: transactions.projectId,
       projectArchivedAt: projects.archivedAt,
-      receiverRole: users.role,
+      receiverId: transactions.receiverId,
       createdBy: transactions.createdBy,
       senderId: transactions.senderId,
       deletedAt: transactions.deletedAt,
-      status: transactions.status,
+      currency: transactions.currency,
       receiptDocumentId: transactions.receiptDocumentId,
       receiptExternalUrl: transactions.receiptExternalUrl,
-      currency: transactions.currency,
+      receiptUploadedBy: documents.uploadedBy,
+      receiptAttachActorId: receiptAttachActorSql,
     })
+    expect(dialect.sqlToQuery(sql`${fields.receiverArchivedAt}`).sql).toBe(
+      '"facts_receiver"."archived_at"',
+    )
   })
 
   it.each([
@@ -259,35 +354,34 @@ describe('assertManagerReceiptUpload', () => {
     ['a null project', null],
     ['the row’s own project', 'p-1'],
   ])('passes with %s', async (_label, projectId) => {
-    const h = selectReturning([row])
+    const h = selectReturning([salary])
     expect(await asyncCodeOf(assertManagerReceiptUpload(h.conn, ME, 'tx-1', projectId))).toBeNull()
+  })
+
+  it('passes his authored row with no receipt', async () => {
+    const h = selectReturning([authored])
+    expect(await asyncCodeOf(assertManagerReceiptUpload(h.conn, ME, 'tx-1', undefined))).toBeNull()
   })
 
   it.each([
     ['a row outside his read scope (or unknown)', [], undefined],
+    ['a party row he did not author', [{ ...authored, createdBy: 'admin-1' }], undefined],
+    ['a deleted row of his', [{ ...authored, deletedAt: new Date() }], undefined],
+    ['his salary he paid', [{ ...salary, status: 'PAID', senderId: ME }], undefined],
+    ['his own salary (SO-3)', [{ ...salary, receiverId: ME }], undefined],
     [
-      'a party row he did not author',
-      [{ ...row, type: 'ADMIN_TRANSFER', managerId: null }],
-      undefined,
-    ],
-    ['a deleted row of his', [{ ...row, deletedAt: new Date() }], undefined],
-    [
-      'his salary he paid (no path binds the upload)',
-      [{ ...row, status: 'PAID', senderId: ME }],
-      undefined,
-    ],
-    [
-      'his PAID row that has a receipt (a replace only an ADMIN may make)',
-      [{ ...row, createdBy: ME, status: 'PAID', receiptExternalUrl: 'https://r' }],
+      'a salary of an archived receiver (SO-3)',
+      [{ ...salary, receiverArchivedAt: new Date() }],
       undefined,
     ],
     [
-      'a USDT row he authored (a file never binds to it)',
-      [{ ...row, type: 'ADMIN_TRANSFER', managerId: null, createdBy: ME, currency: 'USDT' }],
+      'his unpaid row with an ADMIN’s file (SO-2)',
+      [{ ...authored, receiptDocumentId: 'd-1', receiptUploadedBy: 'admin-1' }],
       undefined,
     ],
-    ['another project than the row’s (SO-3)', [row], 'p-2'],
-    ['a project on a row with none (SO-3)', [{ ...row, projectId: null }], 'p-1'],
+    ['a USDT row he authored', [{ ...authored, currency: 'USDT' }], undefined],
+    ['another project than the row’s', [salary], 'p-2'],
+    ['a project on a row with none', [{ ...authored, projectId: null }], 'p-1'],
   ])('is the scope 403 for %s', async (_label, rows, projectId) => {
     const h = selectReturning(rows)
     expect(await asyncCodeOf(assertManagerReceiptUpload(h.conn, ME, 'tx-1', projectId))).toEqual(

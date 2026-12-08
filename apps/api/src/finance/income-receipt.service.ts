@@ -19,9 +19,10 @@ import { consumeTxHash } from './onchain-tx'
 import { OnChainClaimService } from './onchain-claim.service'
 import { isRegistryConflict } from './finance-predicates.util'
 import {
-  assertManagerRowReadable,
+  isManagerReceiptBindable,
+  loadManagerRowFacts,
   managerOutOfScopeError,
-  managerRowScope,
+  managerReceiptWriteGuard,
 } from './manager-cash-write.policy'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
@@ -324,7 +325,11 @@ export class IncomeReceiptService {
     // SO-2 (PR 7b): a MANAGER's first answer — an unknown id and another manager's row are the
     // same scope 403, before not-found / deleted / author checks could tell them apart. It also
     // refuses his own row that left his read scope (its project archived since he wrote it).
-    await assertManagerRowReadable(this.db.db, currentUser, id)
+    const managerFacts =
+      currentUser.role === 'MANAGER'
+        ? await loadManagerRowFacts(this.db.db, currentUser.id, id)
+        : undefined
+    if (currentUser.role === 'MANAGER' && !managerFacts) throw managerOutOfScopeError()
     const tx = await this.db.db.query.transactions.findFirst({
       where: eq(transactions.id, id),
     })
@@ -344,6 +349,11 @@ export class IncomeReceiptService {
     // Replace after PAID → only ADMIN (the author cannot).
     if (hadReceipt && tx.status === 'PAID' && !isPrivileged) {
       throw apiError('FINANCE_RECEIPT_REPLACE_AFTER_PAID_FORBIDDEN', HttpStatus.FORBIDDEN)
+    }
+    // Fix round 5 (SO-5 = SPEC-M-4, SO-2): a MANAGER attaches through the one predicate the RECEIPT
+    // upload gate uses; it also refuses his replace of a receipt he did not bind (an ADMIN's file).
+    if (managerFacts && !isManagerReceiptBindable(managerFacts, currentUser.id, 'attach')) {
+      throw managerOutOfScopeError()
     }
 
     // XOR — exactly one of doc / url (attachReceiptSchema enforces this at the
@@ -433,7 +443,7 @@ export class IncomeReceiptService {
             },
           })
         },
-        managerRowScope(currentUser),
+        managerReceiptWriteGuard(currentUser, tx),
       )
     } catch (err) {
       // MED-L (round 5): the pre-check is a fast-fail read; under a race the

@@ -1,11 +1,12 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
-import { and, eq, gt, isNotNull, type SQL } from 'drizzle-orm'
+import { and, eq, gt, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 
 import { apiError } from '../common/api-error'
-import { projects, transactions, users } from '../database/schema'
+import { documents, projects, transactionAuditLog, transactions, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { canWriteBatchCash } from './cash-manager-snapshot.util'
-import { managerMoneyScope } from './manager-money-scope.util'
+import { managerMoneyScope, projectNotArchived } from './manager-money-scope.util'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 import { resolveTransactionDate } from './transaction-date.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
@@ -52,14 +53,16 @@ export function assertManagerPeriodOpen(user: CashActor, periodMonth: string): v
 }
 
 /**
- * The predicates a MANAGER's final claim UPDATE carries (CR-H-2): the row is still his snapshot
- * and still after the cutoff, so 0 rows updated is the claim's own refusal. ADMIN: none.
+ * The predicates a MANAGER's final claim UPDATE carries (CR-H-2; fix round 5, SO-4): the row is
+ * still his snapshot, still after the cutoff and its project still not archived, so an archive or
+ * re-snapshot that commits first makes the claim update 0 rows, the claim's own refusal. ADMIN: none.
  */
 export function managerClaimPredicates(managerScopeId: string | undefined): SQL[] {
   if (!managerScopeId) return []
   return [
     eq(transactions.managerId, managerScopeId),
     gt(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
+    projectNotArchived(),
   ]
 }
 
@@ -143,6 +146,30 @@ export async function assertManagerRowReadable(
  */
 export function managerRowScope(user: CashActor): SQL | undefined {
   return user.role === 'MANAGER' ? managerMoneyScope(user.id) : undefined
+}
+
+/**
+ * The WHERE of a MANAGER's receipt UPDATE (SO-3; fix round 5, SO-4): his read scope, the receipt
+ * he read still there (compare-and-set, null-safe) and, for a replace, the row still not PAID. An
+ * ADMIN confirm or attach that commits between his read and the UPDATE makes it match 0 rows, so
+ * he never overwrites, or hard-deletes, a receipt he did not see. ADMIN: none.
+ */
+export function managerReceiptWriteGuard(
+  user: CashActor,
+  prev: { receiptDocumentId: string | null; receiptExternalUrl: string | null },
+): SQL | undefined {
+  if (user.role !== 'MANAGER') return undefined
+  const hadReceipt = prev.receiptDocumentId !== null || prev.receiptExternalUrl !== null
+  return and(
+    managerMoneyScope(user.id),
+    prev.receiptDocumentId === null
+      ? isNull(transactions.receiptDocumentId)
+      : eq(transactions.receiptDocumentId, prev.receiptDocumentId),
+    prev.receiptExternalUrl === null
+      ? isNull(transactions.receiptExternalUrl)
+      : eq(transactions.receiptExternalUrl, prev.receiptExternalUrl),
+    hadReceipt ? ne(transactions.status, 'PAID') : undefined,
+  )
 }
 
 /** The scope 403 for a guarded UPDATE that matched no row (SO-3). */
@@ -233,9 +260,11 @@ export function assertManagerSettleRequest(
 }
 
 /**
- * The facts of one cash row the two MANAGER row predicates below read. `projectArchivedAt` is the
- * archive flag of the row's project and `receiverRole` the receiver's role: `undefined` means "not
- * read", which fails closed (a row with no project needs no flag).
+ * The facts of one cash row the MANAGER row predicates below read. A relation that was not read is
+ * `undefined` and fails closed: `projectArchivedAt` (the row's project; a row with no project needs
+ * none), `receiverArchivedAt` (its receiver), `receiptUploadedBy` (the uploader of its receipt
+ * document) and `receiptAttachActorId` (the actor of its latest ATTACH / REPLACE audit entry,
+ * `null` when there is none).
  */
 export type ManagerRowFacts = {
   type: string
@@ -244,22 +273,28 @@ export type ManagerRowFacts = {
   periodMonth: string
   projectId: string | null
   projectArchivedAt: Date | null | undefined
-  receiverRole: string | null | undefined
+  receiverId: string | null
+  receiverArchivedAt: Date | null | undefined
   createdBy: string | null
   senderId: string | null
   deletedAt: Date | null
+  currency: string
+  receiptDocumentId: string | null
+  receiptExternalUrl: string | null
+  receiptUploadedBy: string | null | undefined
+  receiptAttachActorId: string | null | undefined
 }
 
 /**
- * His salary row (owner D-PAYEE; fix round 4, SO-4 + QA-MED-2): a SALARY with his snapshot, after
- * the cutoff, a JUNIOR receiver, and no project or a live one; any status. `paySalary` accepts a
- * MANAGER only on such a row (its PENDING / not-deleted checks aside), and his DTO shows the
- * receiver's name on exactly these rows, so the pay dialog and the pay path cannot drift.
+ * His salary row (owner D-PAY-SCOPE, 2026-12-08; D-PAYEE): a SALARY with his snapshot, after the
+ * cutoff, no project or a live one, whose receiver is anyone but himself (any role); any status.
+ * His DTO shows the receiver's name on exactly these rows, and `paySalary` accepts a MANAGER only
+ * on one of them (`isManagerSalaryPayable`), so the pay dialog and the pay path cannot drift.
  */
 export function isManagerSalaryRow(
   row: Pick<
     ManagerRowFacts,
-    'type' | 'managerId' | 'periodMonth' | 'projectId' | 'projectArchivedAt' | 'receiverRole'
+    'type' | 'managerId' | 'periodMonth' | 'projectId' | 'projectArchivedAt' | 'receiverId'
   >,
   managerId: string,
 ): boolean {
@@ -267,86 +302,106 @@ export function isManagerSalaryRow(
     row.type === 'SALARY' &&
     row.managerId === managerId &&
     row.periodMonth > LEGACY_LAST_PERIOD_MONTH &&
-    row.receiverRole === 'JUNIOR' &&
+    row.receiverId !== null &&
+    row.receiverId !== managerId &&
     (row.projectId === null || row.projectArchivedAt === null)
   )
 }
 
 /**
- * A receipt row of his (fix round 4, SO-1 / QA-MED-3/4): a live row he authored, or his salary row
- * while he may pay it (PENDING) or after he paid it (he is its sender). His DTO carries the receipt
- * fields on exactly these rows; an ADMIN- or company-paid salary keeps its receipt hidden. The
- * upload gate is the narrower `isManagerReceiptBindable`.
+ * The whole MANAGER pay predicate (fix round 5, SO-3): his salary row, still PENDING, not deleted,
+ * and its receiver not archived (the pay path's own `assertSalaryReceiverNotArchived`). The RECEIPT
+ * upload gate admits a salary file on exactly these rows, so no upload is left without a pay.
  */
-export function isManagerReceiptRow(row: ManagerRowFacts, managerId: string): boolean {
-  if (row.deletedAt !== null) return false
-  if (row.createdBy === managerId) return true
+export function isManagerSalaryPayable(row: ManagerRowFacts, managerId: string): boolean {
   return (
-    isManagerSalaryRow(row, managerId) && (row.status === 'PENDING' || row.senderId === managerId)
+    isManagerSalaryRow(row, managerId) &&
+    row.status === 'PENDING' &&
+    row.deletedAt === null &&
+    row.receiverArchivedAt === null
   )
 }
 
 /**
- * A row a receipt he uploads can be bound to (fix round 4, SR-M-5 = CR-L-10 = SO-2): the attach
- * path's author rule (a live row he authored and not in USDT, which takes an explorer link only;
- * once PAID only while it has no receipt, a replace after pay being ADMIN-only), or his salary row
- * while PENDING (the pay path binds it and checks the currency it pays in, not the row's). His
- * salary he already paid is not one: no path of his binds a receipt to it, so an upload would be
- * orphaned.
+ * The receipt on this row is one he bound himself (fix round 5, SO-1, Master A1): a file he
+ * uploaded, or a link his own write set. A link's writer is read off the row: the payer of a paid
+ * SALARY (the pay overwrites the receipt), otherwise its author, or its payer once PAID; and no
+ * later ATTACH / REPLACE by anyone else. A receipt an ADMIN or the company account put there is
+ * never his. A row with no receipt has none.
+ */
+export function isManagerOwnReceipt(row: ManagerRowFacts, managerId: string): boolean {
+  if (row.receiptDocumentId !== null) return row.receiptUploadedBy === managerId
+  if (row.receiptExternalUrl === null) return false
+  const linkWriterIsHim =
+    row.type === 'SALARY' && row.status === 'PAID'
+      ? row.senderId === managerId
+      : row.createdBy === managerId || (row.status === 'PAID' && row.senderId === managerId)
+  return (
+    linkWriterIsHim && (row.receiptAttachActorId === null || row.receiptAttachActorId === managerId)
+  )
+}
+
+/**
+ * The rows a receipt of his can be bound to (fix round 4 SR-M-5; fix round 5 SO-2, SO-3, SO-5): the
+ * one predicate of the RECEIPT upload gate and of the attach path (`attachOrReplaceReceipt` calls
+ * it for a MANAGER).
+ * - `attach`: the attach path's author rule: a live row he authored; a row that already has a
+ *   receipt only while it is not PAID (a replace after pay is ADMIN only) and only when that
+ *   receipt is his own (he never replaces, and so hard-deletes, an ADMIN's file).
+ * - `upload` (a file): an `attach` row not in USDT (a USDT row takes an explorer link only), or a
+ *   salary he may pay now (`isManagerSalaryPayable`; the pay path binds it).
  */
 export function isManagerReceiptBindable(
-  row: ManagerRowFacts & {
-    receiptDocumentId: string | null
-    receiptExternalUrl: string | null
-    currency: string
-  },
+  row: ManagerRowFacts,
   managerId: string,
+  via: 'attach' | 'upload',
 ): boolean {
-  if (row.deletedAt !== null) return false
+  const hasReceipt = row.receiptDocumentId !== null || row.receiptExternalUrl !== null
   const attachBinds =
+    row.deletedAt === null &&
     row.createdBy === managerId &&
-    row.currency !== 'USDT' &&
-    (row.status !== 'PAID' || (row.receiptDocumentId === null && row.receiptExternalUrl === null))
-  return attachBinds || (isManagerSalaryRow(row, managerId) && row.status === 'PENDING')
+    (!hasReceipt || (row.status !== 'PAID' && isManagerOwnReceipt(row, managerId)))
+  if (via === 'attach') return attachBinds
+  return (attachBinds && row.currency !== 'USDT') || isManagerSalaryPayable(row, managerId)
 }
 
 /**
- * `paySalary`'s MANAGER gate on a SALARY row (QA-MED-2): `isManagerSalaryRow` over the row, its
- * project's archive flag and its receiver's role; anything else is the scope 403. ADMIN: no read.
+ * `paySalary`'s MANAGER gate on a SALARY row (D-PAY-SCOPE): `isManagerSalaryRow` over the row and
+ * its project's archive flag; anything else (his own salary included) is the scope 403. The status,
+ * deleted and archived-receiver answers stay the pay path's own. ADMIN: no read.
  */
 export async function assertManagerSalaryPayable(
-  conn: ProjectReader & { query: { users: Pick<DrizzleTx['query']['users'], 'findFirst'> } },
+  conn: ProjectReader,
   user: CashActor,
-  tx: Omit<ManagerRowFacts, 'projectArchivedAt' | 'receiverRole'> & { receiverId: string | null },
+  tx: Pick<ManagerRowFacts, 'type' | 'managerId' | 'periodMonth' | 'projectId' | 'receiverId'>,
 ): Promise<void> {
   if (user.role !== 'MANAGER') return
-  const [project, receiver] = await Promise.all([
-    tx.projectId
-      ? conn.query.projects.findFirst({
-          where: eq(projects.id, tx.projectId),
-          columns: { archivedAt: true },
-        })
-      : undefined,
-    tx.receiverId
-      ? conn.query.users.findFirst({ where: eq(users.id, tx.receiverId), columns: { role: true } })
-      : undefined,
-  ])
-  const facts = { ...tx, projectArchivedAt: project?.archivedAt, receiverRole: receiver?.role }
-  if (!isManagerSalaryRow(facts, user.id)) throw outOfScope()
+  const project = tx.projectId
+    ? await conn.query.projects.findFirst({
+        where: eq(projects.id, tx.projectId),
+        columns: { archivedAt: true },
+      })
+    : undefined
+  if (!isManagerSalaryRow({ ...tx, projectArchivedAt: project?.archivedAt }, user.id)) {
+    throw outOfScope()
+  }
 }
 
+/** The latest ATTACH / REPLACE actor of a row (`receiptAttachActorId`); raw aliases, see below. */
+export const receiptAttachActorSql = sql<
+  string | null
+>`(select tal.actor_id from ${transactionAuditLog} tal where tal.target_id = ${transactions.id} and tal.action in ('ATTACH', 'REPLACE') order by tal.created_at desc limit 1)`
+
 /**
- * The RECEIPT upload gate of a MANAGER (D-RECEIPT; fix round 4, SR-M-5 + SO-3): the named row is in
- * his read scope and `isManagerReceiptBindable`, and a `projectId` the upload names is that row's own
- * project. Every refusal (an unknown row or project included) is the one scope 403, before any
- * storage write.
+ * The `ManagerRowFacts` of one row inside his read scope (`managerMoneyScope`), or `undefined`.
+ * The one read of the RECEIPT upload gate and the MANAGER attach path, so the two see one row.
  */
-export async function assertManagerReceiptUpload(
+export async function loadManagerRowFacts(
   conn: Pick<DrizzleTx, 'select'>,
   managerId: string,
   transactionId: string,
-  projectId: string | null | undefined,
-): Promise<void> {
+): Promise<ManagerRowFacts | undefined> {
+  const receiver = alias(users, 'facts_receiver')
   const [row] = await conn
     .select({
       type: transactions.type,
@@ -355,19 +410,39 @@ export async function assertManagerReceiptUpload(
       periodMonth: transactions.periodMonth,
       projectId: transactions.projectId,
       projectArchivedAt: projects.archivedAt,
-      receiverRole: users.role,
+      receiverId: transactions.receiverId,
+      receiverArchivedAt: receiver.archivedAt,
       createdBy: transactions.createdBy,
       senderId: transactions.senderId,
       deletedAt: transactions.deletedAt,
+      currency: transactions.currency,
       receiptDocumentId: transactions.receiptDocumentId,
       receiptExternalUrl: transactions.receiptExternalUrl,
-      currency: transactions.currency,
+      receiptUploadedBy: documents.uploadedBy,
+      receiptAttachActorId: receiptAttachActorSql,
     })
     .from(transactions)
     .leftJoin(projects, eq(projects.id, transactions.projectId))
-    .leftJoin(users, eq(users.id, transactions.receiverId))
+    .leftJoin(receiver, eq(receiver.id, transactions.receiverId))
+    .leftJoin(documents, eq(documents.id, transactions.receiptDocumentId))
     .where(and(eq(transactions.id, transactionId), managerMoneyScope(managerId)))
     .limit(1)
-  if (!row || !isManagerReceiptBindable(row, managerId)) throw outOfScope()
+  return row
+}
+
+/**
+ * The RECEIPT upload gate of a MANAGER (D-RECEIPT; fix round 4, SR-M-5 + SO-3): the named row is in
+ * his read scope and `isManagerReceiptBindable(…, 'upload')`, and a `projectId` the upload names is
+ * that row's own project. Every refusal (an unknown row or project included) is the one scope 403,
+ * before any storage write.
+ */
+export async function assertManagerReceiptUpload(
+  conn: Pick<DrizzleTx, 'select'>,
+  managerId: string,
+  transactionId: string,
+  projectId: string | null | undefined,
+): Promise<void> {
+  const row = await loadManagerRowFacts(conn, managerId, transactionId)
+  if (!row || !isManagerReceiptBindable(row, managerId, 'upload')) throw outOfScope()
   if (projectId != null && projectId !== row.projectId) throw outOfScope()
 }
