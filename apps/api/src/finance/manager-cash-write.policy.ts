@@ -389,6 +389,24 @@ export function carriesForeignReceipt(row: ManagerRowFacts, managerId: string): 
 }
 
 /**
+ * His pay or settle of this row keeps the receipt on it (owner decision 2026-12-08, fix round 7): a
+ * salary he may pay now, or a live senior / drop IOU of his snapshot the company still owes, that
+ * carries a receipt he did not bind. His DTO carries it as `payKeepsReceipt` (the web shows no
+ * receipt input there); the pay and settle paths decide it again on the row they claim
+ * (`managerPayKeepsReceipt`).
+ */
+export function isManagerPayKeepingReceipt(row: ManagerRowFacts, managerId: string): boolean {
+  const pendingIou =
+    SETTLE_REVERTED_TYPES.has(row.type) &&
+    row.status === 'PENDING_PAYMENT' &&
+    row.managerId === managerId &&
+    row.deletedAt === null
+  return (
+    (pendingIou || isManagerSalaryPayable(row, managerId)) && carriesForeignReceipt(row, managerId)
+  )
+}
+
+/**
  * The rows a receipt of his can be bound to (fix round 4 SR-M-5; fix round 5 SO-2, SO-3, SO-5): the
  * one predicate of the RECEIPT upload gate and of the attach path (`attachOrReplaceReceipt` calls
  * it for a MANAGER).

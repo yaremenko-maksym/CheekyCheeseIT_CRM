@@ -17,6 +17,7 @@ import {
   assertManagerSalaryPayable,
   carriesForeignReceipt,
   isManagerOwnReceipt,
+  isManagerPayKeepingReceipt,
   isManagerReceiptBindable,
   isManagerSalaryPayable,
   isManagerSalaryRow,
@@ -46,6 +47,14 @@ const salary: ManagerRowFacts = {
   receiptExternalUrl: null,
   receiptUploadedBy: null,
   receiptAttachActorId: null,
+}
+// A senior IOU of his snapshot the company still owes (his settle flips it to SENIOR_INCOME).
+const iou: ManagerRowFacts = {
+  ...salary,
+  type: 'SENIOR_PENDING_PAYOUT',
+  status: 'PENDING_PAYMENT',
+  receiverId: 'sr-1',
+  currency: 'USDT',
 }
 // A party row he booked himself (no salary snapshot).
 const authored: ManagerRowFacts = {
@@ -311,6 +320,14 @@ describe('isManagerReceiptBindable (SO-2, SO-5: one predicate for upload and att
       false,
       true,
     ],
+    // SO-2 (fix round 7): his settle keeps an IOU's foreign receipt, so no file of his binds there,
+    // even on an IOU he authored.
+    [
+      'his pending IOU with an ADMIN’s file',
+      { ...iou, createdBy: ME, receiptDocumentId: 'd-1', receiptUploadedBy: 'admin-1' },
+      false,
+      false,
+    ],
   ])('%s: attach %s, upload %s', (_label, row, attach, upload) => {
     expect(isManagerReceiptBindable(row, ME, 'attach')).toBe(attach)
     expect(isManagerReceiptBindable(row, ME, 'upload')).toBe(upload)
@@ -503,6 +520,36 @@ describe('carriesForeignReceipt (owner decision 2026-12-08)', () => {
     ['his own link', { ...authored, receiptExternalUrl: 'https://r' }, false],
   ])('%s: %s', (_label, row, expected) => {
     expect(carriesForeignReceipt(row, ME)).toBe(expected)
+  })
+})
+
+describe('isManagerPayKeepingReceipt (the per-row payKeepsReceipt flag; fix round 7)', () => {
+  const adminFile = { receiptDocumentId: 'd-1', receiptUploadedBy: 'admin-1' }
+  const adminLink = { receiptExternalUrl: 'https://r', receiptAttachActorId: 'admin-1' }
+  it.each([
+    ['his PENDING salary with an ADMIN’s file', { ...salary, ...adminFile }, true],
+    ['his PENDING salary with an ADMIN’s link', { ...salary, ...adminLink }, true],
+    ['his pending senior IOU with an ADMIN’s link', { ...iou, ...adminLink }, true],
+    [
+      'his pending drop IOU with an ADMIN’s file',
+      { ...iou, type: 'DROP_PENDING_PAYOUT', ...adminFile },
+      true,
+    ],
+    ['his PENDING salary with no receipt', salary, false],
+    ['his pending IOU with no receipt', iou, false],
+    [
+      'his PENDING salary with his own file',
+      { ...salary, ...adminFile, receiptUploadedBy: ME },
+      false,
+    ],
+    ['his salary already PAID', { ...salary, ...adminFile, status: 'PAID', senderId: ME }, false],
+    ['another manager’s salary', { ...salary, ...adminFile, managerId: 'manager-2' }, false],
+    ['another manager’s IOU', { ...iou, ...adminLink, managerId: 'manager-2' }, false],
+    ['a settled IOU', { ...iou, ...adminLink, status: 'PAID' }, false],
+    ['a deleted IOU', { ...iou, ...adminLink, deletedAt: new Date() }, false],
+    ['a party row with an ADMIN’s file', { ...authored, ...adminFile }, false],
+  ])('%s: %s', (_label, row, expected) => {
+    expect(isManagerPayKeepingReceipt(row, ME)).toBe(expected)
   })
 })
 

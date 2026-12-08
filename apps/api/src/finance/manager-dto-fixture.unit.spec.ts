@@ -215,6 +215,13 @@ const ROWS = {
     senderId: 'admin-id',
     sender: { displayName: 'Admin Name', role: 'ADMIN' },
   }),
+  // Fix round 7 (owner decision 2026-12-08): his PENDING salary with an ADMIN's file: his pay keeps
+  // it, so the dialog asks for no receipt; the file itself stays hidden.
+  payableSalaryAdminFile: row({
+    id: '00000000-0000-4000-8000-000000000016',
+    receiptDocumentId: '00000000-0000-4000-8000-0000000000d4',
+    receiptDocument: { uploadedBy: 'admin-id' },
+  }),
 }
 
 describe('the manager-mapped DTO fixture (SO-7)', () => {
@@ -262,5 +269,8 @@ describe('the manager-mapped DTO fixture (SO-7)', () => {
     expect(f.ownExpense?.receiverLabel).toBe('Office rent')
     expect(f.foreignExpense?.senderName).toBeNull()
     expect(f.foreignExpense?.receiverLabel).toBeNull()
+    expect(f.payableSalaryAdminFile?.payKeepsReceipt).toBe(true)
+    expect(f.payableSalaryAdminFile?.receiptDocumentId).toBeNull()
+    expect(f.payableSalary?.payKeepsReceipt).toBe(false)
   })
 })

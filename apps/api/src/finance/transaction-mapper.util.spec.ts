@@ -1,5 +1,5 @@
 import type { SessionUser } from '@crm/shared'
-import { isManagerReceiptBindable } from './manager-cash-write.policy'
+import { isManagerPayKeepingReceipt, isManagerReceiptBindable } from './manager-cash-write.policy'
 import { mapTx, mapTxForManager, type TxWithRelations } from './transaction-mapper.util'
 
 const ADMIN_ID = 'admin-1'
@@ -599,5 +599,73 @@ describe('mapTxForManager — his own expense (fix round 6)', () => {
     const dto = mapTxForManager(makeTx(expense as never), viewer('SENIOR', ME))
     expect(dto.senderName).toBeNull()
     expect(dto.receiverLabel).toBeNull()
+  })
+})
+
+// Fix round 7 (owner decision 2026-12-08; SO-1, SO-2): his pay or settle keeps a receipt he did not
+// bind. The flag is the policy predicate over the row the DTO came from; the receipt stays masked.
+describe('mapTxForManager — payKeepsReceipt (fix round 7)', () => {
+  const ME = 'manager-1'
+  const MANAGER = viewer('MANAGER', ME)
+  const salary = {
+    type: 'SALARY',
+    status: 'PENDING',
+    managerId: ME,
+    periodMonth: '2026-12',
+    createdBy: 'admin-1',
+    senderId: null,
+    deletedAt: null,
+    receiverId: 'jr-1',
+    receiver: { displayName: 'Junior', role: 'JUNIOR', archivedAt: null },
+    projectId: 'p-1',
+    project: { name: 'Proj', archivedAt: null },
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    receiptDocument: null,
+    receiptAttachActorId: null,
+  }
+  const adminFile = { receiptDocumentId: 'd-1', receiptDocument: { uploadedBy: 'admin-1' } }
+  const iou = { ...salary, type: 'SENIOR_PENDING_PAYOUT', status: 'PENDING_PAYMENT' }
+
+  it.each([
+    ['his PENDING salary with an ADMIN’s file', { ...salary, ...adminFile }, true],
+    ['his pending IOU with an ADMIN’s file', { ...iou, ...adminFile }, true],
+    ['his PENDING salary with no receipt', salary, false],
+    [
+      'his PENDING salary with his own file',
+      { ...salary, ...adminFile, receiptDocument: { uploadedBy: ME } },
+      false,
+    ],
+    ['another manager’s salary', { ...salary, ...adminFile, managerId: 'manager-2' }, false],
+  ])('is %s → %s, as `isManagerPayKeepingReceipt` answers', (_l, over, expected) => {
+    const tx = makeTx(over as never)
+    const dto = mapTxForManager(tx, MANAGER)
+    expect(dto.payKeepsReceipt).toBe(expected)
+    const facts = {
+      ...tx,
+      projectArchivedAt: tx.project?.archivedAt,
+      receiverArchivedAt: tx.receiver?.archivedAt,
+      receiptUploadedBy: tx.receiptDocument?.uploadedBy ?? null,
+      receiptAttachActorId: tx.receiptAttachActorId,
+    }
+    expect(dto.payKeepsReceipt).toBe(isManagerPayKeepingReceipt(facts, ME))
+  })
+
+  it('names no receipt field: the foreign receipt itself stays masked (D-RECEIPT)', () => {
+    const dto = mapTxForManager(makeTx({ ...salary, ...adminFile } as never), MANAGER)
+    expect(dto.payKeepsReceipt).toBe(true)
+    expect(dto.receiptDocumentId).toBeNull()
+    expect(dto.receiptExternalUrl).toBeNull()
+  })
+
+  it('is false for any other viewer handed this projection', () => {
+    const dto = mapTxForManager(makeTx({ ...salary, ...adminFile } as never), viewer('SENIOR', ME))
+    expect(dto.payKeepsReceipt).toBe(false)
+  })
+
+  it('is absent from the full DTO of every other role', () => {
+    expect(mapTx(makeTx({ ...salary, ...adminFile } as never), viewer('ADMIN'))).not.toHaveProperty(
+      'payKeepsReceipt',
+    )
   })
 })

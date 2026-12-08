@@ -44,7 +44,8 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": false
+    "canAttachReceipt": false,
+    "payKeepsReceipt": false
   },
   "manualSalary": {
     "id": "00000000-0000-4000-8000-000000000002",
@@ -91,7 +92,8 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": false
+    "canAttachReceipt": false,
+    "payKeepsReceipt": false
   },
   "archivedProjectSalary": {
     "id": "00000000-0000-4000-8000-000000000003",
@@ -138,7 +140,8 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": false
+    "canAttachReceipt": false,
+    "payKeepsReceipt": false
   },
   "ownSalary": {
     "id": "00000000-0000-4000-8000-000000000004",
@@ -185,7 +188,8 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": false
+    "canAttachReceipt": false,
+    "payKeepsReceipt": false
   },
   "ownHandover": {
     "id": "00000000-0000-4000-8000-000000000005",
@@ -232,7 +236,8 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": true
+    "canAttachReceipt": true,
+    "payKeepsReceipt": false
   },
   "authoredAdminFile": {
     "id": "00000000-0000-4000-8000-000000000006",
@@ -279,7 +284,8 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": false
+    "canAttachReceipt": false,
+    "payKeepsReceipt": false
   },
   "authoredOwnFile": {
     "id": "00000000-0000-4000-8000-000000000007",
@@ -326,7 +332,8 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": false
+    "canAttachReceipt": false,
+    "payKeepsReceipt": false
   },
   "authoredHandoverOwnLink": {
     "id": "00000000-0000-4000-8000-000000000008",
@@ -373,7 +380,8 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": true
+    "canAttachReceipt": true,
+    "payKeepsReceipt": false
   },
   "authoredHandoverNoReceipt": {
     "id": "00000000-0000-4000-8000-000000000009",
@@ -420,7 +428,8 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": true
+    "canAttachReceipt": true,
+    "payKeepsReceipt": false
   },
   "paidSalaryOwnLink": {
     "id": "00000000-0000-4000-8000-000000000010",
@@ -467,7 +476,8 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": false
+    "canAttachReceipt": false,
+    "payKeepsReceipt": false
   },
   "foreignHandover": {
     "id": "00000000-0000-4000-8000-000000000011",
@@ -514,7 +524,8 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": false
+    "canAttachReceipt": false,
+    "payKeepsReceipt": false
   },
   "authoredPendingAdminFile": {
     "id": "00000000-0000-4000-8000-000000000012",
@@ -561,7 +572,8 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": false
+    "canAttachReceipt": false,
+    "payKeepsReceipt": false
   },
   "archivedReceiverSalary": {
     "id": "00000000-0000-4000-8000-000000000013",
@@ -608,7 +620,8 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": false
+    "canAttachReceipt": false,
+    "payKeepsReceipt": false
   },
   "ownExpense": {
     "id": "00000000-0000-4000-8000-000000000014",
@@ -655,7 +668,8 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": true
+    "canAttachReceipt": true,
+    "payKeepsReceipt": false
   },
   "foreignExpense": {
     "id": "00000000-0000-4000-8000-000000000015",
@@ -702,6 +716,55 @@
     "expenseCategory": null,
     "expenseScope": null,
     "salaryOverrideConflict": null,
-    "canAttachReceipt": false
+    "canAttachReceipt": false,
+    "payKeepsReceipt": false
+  },
+  "payableSalaryAdminFile": {
+    "id": "00000000-0000-4000-8000-000000000016",
+    "type": "SALARY",
+    "status": "PENDING",
+    "amount": "500.00",
+    "currency": "USD",
+    "originalAmount": null,
+    "originalCurrency": null,
+    "exchangeRate": null,
+    "settledAmount": null,
+    "settledCurrency": null,
+    "senderId": null,
+    "senderLabel": null,
+    "senderName": null,
+    "receiverId": null,
+    "receiverLabel": null,
+    "receiverName": "Staff Name",
+    "projectId": "00000000-0000-4000-8000-0000000000aa",
+    "projectName": "Project",
+    "payoutRequestId": null,
+    "dropCascadeOrigin": null,
+    "payoutRequest": null,
+    "seniorSharePercent": null,
+    "seniorSharePercentSource": null,
+    "receiptDocumentId": null,
+    "receiptExternalUrl": null,
+    "txHash": null,
+    "txFromAddress": null,
+    "validatedBy": null,
+    "validatedAt": null,
+    "rejectionReason": null,
+    "notes": null,
+    "salaryMonth": "2026-12",
+    "txDate": "2026-12-01T00:00:00.000Z",
+    "isDateLocked": false,
+    "recipientId": null,
+    "createdBy": null,
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z",
+    "deletedAt": null,
+    "deletedBy": null,
+    "deletionReason": null,
+    "expenseCategory": null,
+    "expenseScope": null,
+    "salaryOverrideConflict": null,
+    "canAttachReceipt": false,
+    "payKeepsReceipt": true
   }
 }

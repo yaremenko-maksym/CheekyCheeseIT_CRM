@@ -3,6 +3,7 @@ import type { Transaction } from '../database/schema'
 import { isInternalCompanySide, isTxDateLocked } from './finance-predicates.util'
 import {
   isManagerOwnReceipt,
+  isManagerPayKeepingReceipt,
   isManagerReceiptBindable,
   isManagerSalaryRow,
   type ManagerRowFacts,
@@ -260,6 +261,9 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
     // Fix round 6 (SO-2 = CR-L-1 = QA-MED-6): the server's answer to "may he attach here", from the
     // one predicate the attach path and the RECEIPT upload gate use; the web shows the control on it.
     canAttachReceipt: isManager && isManagerReceiptBindable(facts, viewer.id, 'attach'),
+    // Fix round 7 (owner decision 2026-12-08): his pay or settle keeps the receipt on this row (one he
+    // did not bind); the web then asks for none. The flag names no receipt field (D-RECEIPT).
+    payKeepsReceipt: isManager && isManagerPayKeepingReceipt(facts, viewer.id),
     salaryMonth: full.salaryMonth,
     txDate: full.txDate,
     validatedAt: full.validatedAt,
