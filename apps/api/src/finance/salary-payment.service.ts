@@ -28,8 +28,12 @@ import {
   assertManagerCashParty,
   assertManagerSalaryPayable,
   assertManagerRowInScope,
+  assertManagerPayReceiptOwn,
   managerClaimPredicates,
+  managerOutOfScopeError,
+  managerReceiptWriteGuard,
   resolveCashWriteTxDate,
+  sameReceiptState,
 } from './manager-cash-write.policy'
 import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
@@ -148,6 +152,8 @@ export class SalaryPaymentService {
     if (data.receiptDocumentId) {
       await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
     }
+    if (currentUser.role === 'MANAGER')
+      await assertManagerPayReceiptOwn(this.db.db, currentUser.id, tx)
 
     // Resolve sender + currency from the pay-time funding choice. The AMOUNT is
     // never converted — only the currency LABEL changes.
@@ -333,8 +339,11 @@ export class SalaryPaymentService {
     }
     // PR 7b + CR-H-2: a re-snapshot racing a MANAGER's payment must not let him pay a row no
     // longer his, nor one no longer after the cutoff.
+    // SO-6: his pay re-asserts the receipt he decided on, so an ADMIN's attach in between wins.
+    const receiptGuard = managerReceiptWriteGuard(currentUser, tx)
     paymentSnapshotPredicates.push(
       ...managerClaimPredicates(currentUser.role === 'MANAGER' ? currentUser.id : undefined),
+      ...(receiptGuard ? [receiptGuard] : []),
     )
 
     if (isCompanyFunded) {
@@ -432,7 +441,12 @@ export class SalaryPaymentService {
         // of the receiver made the guard reject it, or an edit moved the
         // snapshot this payment was derived from. This path runs in no
         // transaction, so the base connection is correct here.
-        await this.throwPayClaimFailure(this.db.db, id, tx.receiverId)
+        await this.throwPayClaimFailure(
+          this.db.db,
+          id,
+          tx.receiverId,
+          currentUser.role === 'MANAGER' ? tx : undefined,
+        )
       }
     }
 
@@ -464,6 +478,8 @@ export class SalaryPaymentService {
           originalCurrency: tx.currency,
           exchangeRate,
           fundingSource: paidSet.fundingSource,
+          newDocId: paidSet.receiptDocumentId,
+          newExtUrl: paidSet.receiptExternalUrl,
         },
       })
     } catch (auditErr) {
@@ -491,25 +507,35 @@ export class SalaryPaymentService {
    *                                   the code `AdminEditService` already uses
    *                                   for exactly this cause.
    *
+   * A MANAGER's claim also re-asserts the receipt (SO-6): a row still PENDING whose receipt moved
+   * from `managerReceipt` now carries one he did not bind, so the scope 403.
+   *
    * Returns `never`: every branch throws.
    */
   private async throwPayClaimFailure(
     db: DatabaseService['db'] | DrizzleTx,
     id: string,
     receiverId: string | null,
+    managerReceipt?: Parameters<typeof sameReceiptState>[0],
   ): Promise<never> {
     // Unchanged behaviour: a racing archive is named first, by the assertion's
     // own error, rather than being folded into either code below.
     await this.salaryService.assertSalaryReceiverNotArchived(db, receiverId)
 
     const [fresh] = await db
-      .select({ status: transactions.status, deletedAt: transactions.deletedAt })
+      .select({
+        status: transactions.status,
+        deletedAt: transactions.deletedAt,
+        receiptDocumentId: transactions.receiptDocumentId,
+        receiptExternalUrl: transactions.receiptExternalUrl,
+      })
       .from(transactions)
       .where(eq(transactions.id, id))
 
     if (!fresh || fresh.deletedAt !== null || fresh.status !== 'PENDING') {
       throw apiError('FINANCE_TRANSACTION_NOT_PENDING', HttpStatus.BAD_REQUEST)
     }
+    if (managerReceipt && !sameReceiptState(managerReceipt, fresh)) throw managerOutOfScopeError()
     throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
   }
 

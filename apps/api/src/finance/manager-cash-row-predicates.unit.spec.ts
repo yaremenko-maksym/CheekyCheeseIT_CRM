@@ -237,6 +237,18 @@ describe('isManagerOwnReceipt (SO-1)', () => {
   ])('is false for %s', (_label, row) => {
     expect(isManagerOwnReceipt(row, ME)).toBe(false)
   })
+
+  // SO-5 (fix round 6): a reverted IOU keeps the receipt its company settle wrote. With no journal
+  // entry left (the best-effort PAY was lost) his authorship never vouches for it; his own
+  // matching attach still does.
+  it.each(['SENIOR_PENDING_PAYOUT', 'DROP_PENDING_PAYOUT'] as const)(
+    'a link on his reverted %s: false with no entry, true when his entry matches',
+    (type) => {
+      const row = { ...authored, type, status: 'PENDING_PAYMENT', receiptExternalUrl: link }
+      expect(isManagerOwnReceipt({ ...row, receiptAttachActorId: null }, ME)).toBe(false)
+      expect(isManagerOwnReceipt({ ...row, receiptAttachActorId: ME }, ME)).toBe(true)
+    },
+  )
 })
 
 describe('isManagerReceiptBindable (SO-2, SO-5: one predicate for upload and attach)', () => {
@@ -284,10 +296,10 @@ describe('isManagerReceiptBindable (SO-2, SO-5: one predicate for upload and att
 })
 
 describe('receiptAttachActorSql', () => {
-  it('reads the latest receipt-write actor of the row (a removed actor is never his)', () => {
+  it('reads the latest receipt-write actor only when its recorded value is the row receipt (SO-4)', () => {
     const q = new PgDialect().sqlToQuery(receiptAttachActorSql)
     expect(q.sql).toBe(
-      `(select coalesce(tal.actor_id::text, '') from "transaction_audit_log" tal where tal.target_id = "transactions"."id" and tal.action in ('ATTACH', 'REPLACE', 'PAY') order by tal.created_at desc limit 1)`,
+      `(select case when (tal.metadata->>'newDocId') is not distinct from "transactions"."receipt_document_id"::text and (tal.metadata->>'newExtUrl') is not distinct from "transactions"."receipt_external_url" then coalesce(tal.actor_id::text, '') else '' end from "transaction_audit_log" tal where tal.target_id = "transactions"."id" and tal.action in ('ATTACH', 'REPLACE', 'PAY') order by tal.created_at desc limit 1)`,
     )
   })
 })

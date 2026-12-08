@@ -25,8 +25,10 @@ function make(
   over: Record<string, unknown> | null,
   payer: Record<string, unknown>,
   project: { archivedAt: Date | null } | undefined = undefined,
+  reads: { facts?: Record<string, unknown>; fresh?: Record<string, unknown>; flip?: boolean } = {},
 ) {
   const updateWheres: unknown[] = []
+  const audit: Array<Record<string, unknown>> = []
   const tx = {
     id: 'salary-1',
     type: 'SALARY',
@@ -43,8 +45,20 @@ function make(
     txDate: new Date('2026-12-02T00:00:00.000Z'),
     createdAt: new Date('2026-12-02T00:00:00.000Z'),
     deletedAt: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
     ...over,
   }
+  // SO-6: `loadManagerRowFacts` (select…limit) and the claim-failure re-read (select…where).
+  const selected: unknown[] = []
+  const rows = (r: unknown) =>
+    Object.assign(Promise.resolve(r ? [r] : []), { limit: async () => (r ? [r] : []) })
+  // Only the facts read joins; the re-read selects the bare row.
+  const chain = (joined = false): Record<string, unknown> => ({
+    from: () => chain(joined),
+    leftJoin: () => chain(true),
+    where: () => rows(joined ? reads.facts : reads.fresh),
+  })
   const db = {
     db: {
       query: {
@@ -57,11 +71,12 @@ function make(
         set: () => ({
           where: (w: unknown) => {
             updateWheres.push(w)
-            return { returning: async () => [{ id: 'salary-1' }] }
+            return { returning: async () => (reads.flip === false ? [] : [{ id: 'salary-1' }]) }
           },
         }),
       }),
-      insert: () => ({ values: async () => undefined }),
+      insert: () => ({ values: async (v: Record<string, unknown>) => void audit.push(v) }),
+      select: (cols: unknown) => (selected.push(cols), chain()),
     },
   }
   const salary = {
@@ -70,7 +85,7 @@ function make(
   }
   const lifecycle = { safeAutoCreateInvoice: vi.fn(async () => undefined) }
   const svc = new SalaryPaymentService(db as never, salary as never, lifecycle as never)
-  return { svc, updateWheres }
+  return { svc, updateWheres, audit, selected }
 }
 
 const claimParams = (where: unknown) => new PgDialect().sqlToQuery(where as never)
@@ -220,5 +235,99 @@ describe('paySalary — ADMIN keeps his rules (PR 7b)', () => {
       h.svc.paySalary('salary-1', { ...personal, payerAdminId: MANAGER.id }, ADMIN),
     ).rejects.toMatchObject({ response: { code: 'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN' } })
     expect(h.updateWheres).toHaveLength(0)
+  })
+})
+
+describe('paySalary — a receipt already on the row (fix round 6, SO-6)', () => {
+  const M = { id: MANAGER.id, role: 'MANAGER', displayName: 'M' }
+  const facts = (over: Record<string, unknown>) => ({
+    type: 'SALARY',
+    status: 'PENDING',
+    createdBy: ADMIN.id,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    receiptUploadedBy: null,
+    receiptAttachActorId: null,
+    ...over,
+  })
+  const adminLink = { receiptExternalUrl: 'https://admin.test/r' }
+  const hisFile = { receiptDocumentId: 'doc-his' }
+
+  it.each([
+    ['an ADMIN link', adminLink, facts({ ...adminLink, receiptAttachActorId: ADMIN.id })],
+    [
+      'an ADMIN file',
+      { receiptDocumentId: 'doc-a' },
+      facts({ receiptDocumentId: 'doc-a', receiptUploadedBy: ADMIN.id }),
+    ],
+    ['a row that left his scope', adminLink, undefined],
+    [
+      'a receipt that changed between the reads',
+      hisFile,
+      facts({ receiptDocumentId: 'doc-new', receiptUploadedBy: MANAGER.id }),
+    ],
+  ])('a MANAGER never pays over %s: scope 403, no write', async (_l, row, read) => {
+    const h = make(row, M, undefined, { facts: read })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
+  it('a MANAGER pays over his own file; the claim re-asserts it (compare-and-set)', async () => {
+    const h = make(hisFile, M, undefined, {
+      facts: facts({ ...hisFile, receiptUploadedBy: MANAGER.id }),
+    })
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    const claim = claimParams(h.updateWheres[0])
+    expect(claim.sql).toContain('"receipt_document_id" = ')
+    expect(claim.params).toContain('doc-his')
+    expect(claim.sql).toContain('"receipt_external_url" is null')
+  })
+
+  it('a MANAGER pay of a row with no receipt reads no facts and claims a row still without one', async () => {
+    const h = make({}, M)
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    expect(h.selected).toHaveLength(0)
+    const claim = claimParams(h.updateWheres[0]).sql
+    expect(claim).toContain('"receipt_document_id" is null')
+    expect(claim).toContain('"receipt_external_url" is null')
+  })
+
+  it('a MANAGER claim lost to a receipt an ADMIN attached meanwhile answers the scope 403', async () => {
+    const h = make({}, M, undefined, {
+      flip: false,
+      fresh: { status: 'PENDING', deletedAt: null, ...adminLink },
+    })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+  })
+
+  it('a MANAGER who sends no receipt gets the 400 and the row keeps its receipt', async () => {
+    const h = make(adminLink, M)
+    await expect(
+      h.svc.paySalary('salary-1', { ...personal, receiptExternalUrl: undefined }, MANAGER),
+    ).rejects.toMatchObject({ status: 400 })
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
+  it('an ADMIN pays over any receipt: no facts read, no receipt compare', async () => {
+    const h = make(adminLink, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
+    await h.svc.paySalary('salary-1', personal, ADMIN)
+    expect(h.selected).toHaveLength(0)
+    expect(claimParams(h.updateWheres[0]).sql).not.toContain('"receipt_external_url"')
+  })
+
+  it('an ADMIN claim lost while still PENDING keeps FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', async () => {
+    const h = make({}, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' }, undefined, {
+      flip: false,
+      fresh: { status: 'PENDING', deletedAt: null, ...adminLink },
+    })
+    await expect(h.svc.paySalary('salary-1', personal, ADMIN)).rejects.toMatchObject({
+      response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+    })
+  })
+
+  it('the PAY entry records the receipt it wrote (SO-4)', async () => {
+    const h = make({}, M)
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    expect(h.audit[0]?.metadata).toMatchObject({ newDocId: null, newExtUrl: 'https://x.io/r' })
   })
 })

@@ -341,20 +341,35 @@ export function isManagerSalaryPayable(row: ManagerRowFacts, managerId: string):
 const PAY_WRITES_RECEIPT: ReadonlySet<string> = new Set(['SALARY', 'SENIOR_INCOME', 'PAYOUT_DROP'])
 
 /**
+ * The IOU types a cascade revert returns a settled row to (`edit-cascade-apply.util.ts`). The
+ * revert keeps the receipt the settle wrote, so the row's author never vouches for it.
+ */
+const SETTLE_REVERTED_TYPES: ReadonlySet<string> = new Set([
+  'SENIOR_PENDING_PAYOUT',
+  'DROP_PENDING_PAYOUT',
+])
+
+/**
  * The receipt on this row is one he bound himself (fix round 5, SO-1, Master A1): a file he
  * uploaded, or a link his own write set. A link's writer is read off the row: the payer of a paid
  * row whose pay writes the receipt (`PAY_WRITES_RECEIPT`), otherwise its author, or its payer once
- * PAID; and the latest journaled receipt write (ATTACH / REPLACE / PAY), if any, is his. The row
- * rule alone decides a paid pay-writes row, so a lost best-effort PAY audit row never shows him an
- * ADMIN's or the company's receipt. A row with no receipt has none.
+ * PAID; and the latest journaled receipt write (ATTACH / REPLACE / PAY) that recorded the current
+ * receipt, if any, is his (`receiptAttachActorSql`). The row rule alone decides a paid pay-writes
+ * row. A reverted IOU (`SETTLE_REVERTED_TYPES`) is his only through his own matching entry: there
+ * the author fallback never applies, since its receipt came from a settle (fix round 6, SO-5). So a
+ * lost best-effort PAY entry never shows him an ADMIN's or the company's receipt. A row with no
+ * receipt has none.
  */
 export function isManagerOwnReceipt(row: ManagerRowFacts, managerId: string): boolean {
   if (row.receiptDocumentId !== null) return row.receiptUploadedBy === managerId
   if (row.receiptExternalUrl === null) return false
+  const authorVouches =
+    row.createdBy === managerId &&
+    (row.receiptAttachActorId === managerId || !SETTLE_REVERTED_TYPES.has(row.type))
   const linkWriterIsHim =
     PAY_WRITES_RECEIPT.has(row.type) && row.status === 'PAID'
       ? row.senderId === managerId
-      : row.createdBy === managerId || (row.status === 'PAID' && row.senderId === managerId)
+      : authorVouches || (row.status === 'PAID' && row.senderId === managerId)
   return (
     linkWriterIsHim && (row.receiptAttachActorId === null || row.receiptAttachActorId === managerId)
   )
@@ -420,12 +435,15 @@ export async function assertManagerSalaryPayable(
 /**
  * The actor of a row's latest receipt write (`receiptAttachActorId`; fix round 5, SO-1): an
  * ATTACH / REPLACE (the attach path and an ADMIN edit) or a PAY (a pay or settle). `null` when the
- * row has none; `''` when its actor was removed (`ON DELETE SET NULL`), never his. Raw aliases: in a
- * relational `findMany` a column object renders with the root alias.
+ * row has none; `''` when its actor was removed (`ON DELETE SET NULL`), never his. Fail closed (fix
+ * round 6, SO-4): an entry whose recorded `newDocId` / `newExtUrl` is not the row's current
+ * receipt also reads `''`, since a best-effort PAY entry lands after commit and can follow a later
+ * ADMIN REPLACE. Raw aliases: in a relational `findMany` a column object renders with the root
+ * alias.
  */
 export const receiptAttachActorSql = sql<
   string | null
->`(select coalesce(tal.actor_id::text, '') from ${transactionAuditLog} tal where tal.target_id = ${transactions.id} and tal.action in ('ATTACH', 'REPLACE', 'PAY') order by tal.created_at desc limit 1)`
+>`(select case when (tal.metadata->>'newDocId') is not distinct from ${transactions.receiptDocumentId}::text and (tal.metadata->>'newExtUrl') is not distinct from ${transactions.receiptExternalUrl} then coalesce(tal.actor_id::text, '') else '' end from ${transactionAuditLog} tal where tal.target_id = ${transactions.id} and tal.action in ('ATTACH', 'REPLACE', 'PAY') order by tal.created_at desc limit 1)`
 
 /**
  * The `ManagerRowFacts` of one row inside his read scope (`managerMoneyScope`), or `undefined`.
@@ -480,4 +498,21 @@ export async function assertManagerReceiptUpload(
   const row = await loadManagerRowFacts(conn, managerId, transactionId)
   if (!row || !isManagerReceiptBindable(row, managerId, 'upload')) throw outOfScope()
   if (projectId != null && projectId !== row.projectId) throw outOfScope()
+}
+
+/**
+ * A MANAGER's salary pay writes the receipt, so it never overwrites one he did not bind (fix round
+ * 6, SO-6): a row that carries an ADMIN's or another's receipt answers the scope 403. A row with no
+ * receipt needs no read; its claim re-asserts the receipt by `managerReceiptWriteGuard`.
+ */
+export async function assertManagerPayReceiptOwn(
+  conn: Pick<DrizzleTx, 'select'>,
+  managerId: string,
+  tx: { id: string } & Pick<ManagerRowFacts, 'receiptDocumentId' | 'receiptExternalUrl' | 'status'>,
+): Promise<void> {
+  if (tx.receiptDocumentId === null && tx.receiptExternalUrl === null) return
+  const facts = await loadManagerRowFacts(conn, managerId, tx.id)
+  if (!facts || !sameReceiptState(facts, tx) || !isManagerOwnReceipt(facts, managerId)) {
+    throw managerOutOfScopeError()
+  }
 }

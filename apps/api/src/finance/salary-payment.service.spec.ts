@@ -711,7 +711,7 @@ describe('SalaryPaymentService.paySalary — ADMIN_PERSONAL flip', () => {
         actorId: 'real-admin',
         targetId: SALARY_ID,
         action: 'PAY',
-        metadata: {
+        metadata: expect.objectContaining({
           type: 'SALARY',
           amount: '100.000000',
           currency: 'EUR',
@@ -719,7 +719,7 @@ describe('SalaryPaymentService.paySalary — ADMIN_PERSONAL flip', () => {
           originalCurrency: 'USD',
           exchangeRate: '1.00000000',
           fundingSource: 'ADMIN_PERSONAL',
-        },
+        }),
       },
     ])
   })

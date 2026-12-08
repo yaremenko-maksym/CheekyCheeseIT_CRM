@@ -699,6 +699,9 @@ export class PendingSettlementService {
             currency: flippedRow.currency,
             obligationId: obligation.id,
             fundingSource: debitsCompanyAccount ? COMPANY_ACCOUNT_FUNDING_SOURCE : null,
+            // SO-4: the receipt this settle wrote, so a later entry order never misattributes it.
+            newDocId: flippedRow.receiptDocumentId ?? null,
+            newExtUrl: flippedRow.receiptExternalUrl ?? null,
           },
         })
       } catch (auditErr) {

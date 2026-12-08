@@ -147,6 +147,7 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
       expenseCategory: null,
       expenseScope: null,
       salaryOverrideConflict: null,
+      canAttachReceipt: false,
     })
   })
 

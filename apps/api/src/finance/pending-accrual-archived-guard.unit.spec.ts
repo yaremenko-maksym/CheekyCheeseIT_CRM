@@ -255,8 +255,7 @@ describe('transactions.service.ts — every PENDING-accrual site is accounted fo
   it('the scan is not vacuous — it really finds createSeniorIncome', () => {
     const sites = scanPendingAccrualSites()
     expect(sites.some((s) => s.method === 'createSeniorIncome')).toBe(true)
-    // Sanity on total count: 2 (income create) + 1 (manual salary) +
-    // 1 shared cron insert + 2 (income resubmit-update, round 2 / MED-3) + 1 handover (PR 7b) = 7.
+    // Sanity count: 2 income creates + 1 manual salary + 1 cron + 2 resubmits + 1 handover = 7.
     expect(sites).toHaveLength(7)
   })
 
