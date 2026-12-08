@@ -783,9 +783,28 @@ describe('UsersService.adminUpdateUser — exact users SET per field group', () 
       monthlySalary: '1234.5',
       salaryCurrency: 'UAH',
     })
-    const h2 = makeHarness()
+    const h2 = makeHarness({ existing: makeUser({ role: 'ACCOUNTANT' }) })
     await edit(h2, { monthlySalary: null }, 'a')
     expect(userUpdateSet(h2.log)).toEqual({ updatedAt: FIXED_NOW, monthlySalary: null })
+  })
+
+  // Owner decision: every JUNIOR / HR has a monthly salary (`updateUserRow` holds the rule).
+  it('a JUNIOR / HR salary cannot be cleared or zeroed; a legacy unpaid one may resubmit it', async () => {
+    for (const monthlySalary of [null, 0]) {
+      const h = makeHarness()
+      await expect(edit(h, { monthlySalary }, 'a')).rejects.toMatchObject(
+        code('MONTHLY_SALARY_REQUIRED', 400),
+      )
+      expect(userUpdate(h.log)).toBeUndefined()
+    }
+    const legacy = makeHarness({ existing: makeUser({ role: 'HR', monthlySalary: null }) })
+    await expect(
+      edit(legacy, { role: 'HR', monthlySalary: null, phone: '1' }, 'a'),
+    ).resolves.toBeDefined()
+    const promote = makeHarness({ existing: makeUser({ role: 'SENIOR', monthlySalary: null }) })
+    await expect(edit(promote, { role: 'JUNIOR' }, 'admin-1')).rejects.toMatchObject(
+      code('MONTHLY_SALARY_REQUIRED', 400),
+    )
   })
 
   it('dropSharePercent is written only for an effective DROP role', async () => {
@@ -904,7 +923,7 @@ describe('UsersService.adminUpdateUser — updateUserRow choke point (archived r
 
   it('role change: the UPDATE gains `archived_at is null`', async () => {
     const h = makeHarness()
-    await edit(h, { role: 'HR' }, 'admin-1')
+    await edit(h, { role: 'ACCOUNTANT' }, 'admin-1')
     const u = userUpdate(h.log)!
     expect(u.where).toBe('("users"."id" = $1 and "users"."archived_at" is null)')
     expect(u.params).toEqual(['target-1'])
@@ -974,14 +993,15 @@ describe('UsersService.adminUpdateUser — updateUserRow choke point (archived r
       op: 'select',
       on: 'tx',
       table: 'users',
-      fields: ['archivedAt', 'role'],
+      fields: ['archivedAt', 'role', 'monthlySalary'],
       where: '"users"."id" = $1',
       params: ['target-1'],
     })
   })
 
   it('zero rows with an entitlement change + row not archived -> 404 USER_NOT_FOUND', async () => {
-    const h = makeHarness({ updated: [], reread: { archivedAt: null } })
+    const reread = { archivedAt: null, role: 'JUNIOR', monthlySalary: '1000.00' }
+    const h = makeHarness({ updated: [], reread })
     await expect(edit(h, { role: 'HR' }, 'a')).rejects.toMatchObject(code('USER_NOT_FOUND', 404))
   })
 

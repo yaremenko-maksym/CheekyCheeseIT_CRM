@@ -62,6 +62,8 @@ describe('UsersController.createUser — MANAGER', () => {
       displayName: 'New HR',
       role: 'HR',
       technicalRoles: ['BACKEND_ENGINEER'],
+      // An HR is created with a monthly salary (MONTHLY_SALARY_REQUIRED); it is forwarded as given.
+      monthlySalary: 900,
       legalFullName: 'Коваль Ірина Петрівна',
     })
     expect(createUser).toHaveBeenCalledTimes(1)
@@ -75,7 +77,7 @@ describe('UsersController.createUser — MANAGER', () => {
       avatarUrl: null,
       techStack: null,
       technicalRoles: ['BACKEND_ENGINEER'],
-      monthlySalary: null,
+      monthlySalary: 900,
       hrIds: [],
       projectId: null,
       walletUsdtErc20: null,

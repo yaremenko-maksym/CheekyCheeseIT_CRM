@@ -9,6 +9,7 @@ import {
   defaultPaymentMethod,
   fetchUsersForDialog,
   ibanPattern,
+  monthlySalaryError,
   phoneFieldSchema,
   rnokppPattern,
   seniorRolesError,
@@ -131,5 +132,56 @@ describe('seniorRolesError (shared SENIOR role floor, SENIOR_MIN_ROLES)', () => 
     expect(seniorRolesError('SENIOR', [], { role: 'JUNIOR', technicalRoles: [] })).toBe(
       MIN_ROLES_UK,
     )
+  })
+})
+
+describe('monthlySalaryError (every JUNIOR / HR has a monthly salary, MONTHLY_SALARY_REQUIRED)', () => {
+  const REQUIRED_UK = 'Вкажіть місячну зарплату більше нуля для джуніора та HR'
+
+  it.each(['JUNIOR', 'HR'])('flags a new %s with an empty, zero or non-numeric salary', (role) => {
+    for (const raw of ['', '0', '0.00', '   ', 'abc', null, undefined]) {
+      expect(monthlySalaryError(role, raw)).toBe(REQUIRED_UK)
+    }
+  })
+
+  it('passes a new JUNIOR / HR with a salary above zero, and any other role without one', () => {
+    expect(monthlySalaryError('JUNIOR', '0.01')).toBeUndefined()
+    expect(monthlySalaryError('HR', '1500')).toBeUndefined()
+    for (const role of ['SENIOR', 'ACCOUNTANT', 'MANAGER', 'DROP', 'ADMIN']) {
+      expect(monthlySalaryError(role, '')).toBeUndefined()
+    }
+  })
+
+  it('on edit: a promotion to JUNIOR / HR and a cleared salary are flagged', () => {
+    expect(monthlySalaryError('HR', '', { role: 'SENIOR', monthlySalary: '900.00' })).toBe(
+      REQUIRED_UK,
+    )
+    expect(monthlySalaryError('JUNIOR', '', { role: 'JUNIOR', monthlySalary: '900.00' })).toBe(
+      REQUIRED_UK,
+    )
+  })
+
+  it('on edit: a legacy JUNIOR / HR saved without a salary may still save unrelated edits', () => {
+    expect(
+      monthlySalaryError('JUNIOR', '', { role: 'JUNIOR', monthlySalary: null }),
+    ).toBeUndefined()
+    expect(monthlySalaryError('HR', '0', { role: 'HR', monthlySalary: '0.00' })).toBeUndefined()
+    expect(
+      monthlySalaryError('JUNIOR', '  ', { role: 'JUNIOR', monthlySalary: null }),
+    ).toBeUndefined()
+  })
+
+  it('QA-L-2: on edit, typing 0 over a legacy NULL salary (or clearing a stored 0) is refused', () => {
+    // the edit PATCH sends 0 for "0" and null for an empty field, so both are a salary write
+    expect(monthlySalaryError('JUNIOR', '0', { role: 'JUNIOR', monthlySalary: null })).toBe(
+      REQUIRED_UK,
+    )
+    expect(monthlySalaryError('HR', '', { role: 'HR', monthlySalary: '0.00' })).toBe(REQUIRED_UK)
+  })
+
+  it('an unset field value (null / undefined) on a legacy NULL salary is the same NULL, not refused', () => {
+    const legacy = { role: 'JUNIOR', monthlySalary: null }
+    expect(monthlySalaryError('JUNIOR', null, legacy)).toBeUndefined()
+    expect(monthlySalaryError('JUNIOR', undefined, legacy)).toBeUndefined()
   })
 })

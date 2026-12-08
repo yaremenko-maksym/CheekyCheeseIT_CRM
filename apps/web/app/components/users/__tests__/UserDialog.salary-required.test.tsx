@@ -1,0 +1,219 @@
+/**
+ * PR #1604 round 1 — the monthly-salary rule at the dialog level.
+ *
+ * QA-M-1: a save blocked by the salary rule takes the user to the salary input.
+ * SO1 SO-1: after the wizard's first POST, «Далее» sends a PATCH without `role`, so the API judges the
+ * role the user was created with; the dialog must judge that role too, not the one picked since.
+ */
+import {
+  render as rtlRender,
+  screen,
+  waitFor,
+  within,
+  type RenderOptions,
+} from '@testing-library/react'
+import type { ReactElement } from 'react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '@lingui/core'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
+
+function render(ui: ReactElement, options?: RenderOptions) {
+  return rtlRender(ui, { wrapper: I18nTestProvider, ...options })
+}
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+})
+
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' } }),
+}))
+
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>()
+  return {
+    ...actual,
+    Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
+      <a href={to ?? '#'}>{children}</a>
+    ),
+    useNavigate: () => vi.fn(),
+  }
+})
+
+const mockPost = vi.fn()
+const mockPatch = vi.fn()
+const mockGet = vi.fn()
+vi.mock('@/lib/axios', () => ({
+  api: {
+    post: (...args: unknown[]) => mockPost(...args),
+    patch: (...args: unknown[]) => mockPatch(...args),
+    get: (...args: unknown[]) => mockGet(...args),
+  },
+}))
+
+vi.mock('@/components/user-profile/contract/useEmployeeContract', () => ({
+  useEmployeeContract: vi.fn().mockReturnValue({ data: null, isLoading: false, error: null }),
+  useSaveContractBody: vi.fn().mockReturnValue({ mutate: vi.fn(), isPending: false }),
+  useMarkContractReady: vi.fn().mockReturnValue({ mutate: vi.fn(), isPending: false }),
+  useResetContractToTemplate: vi.fn().mockReturnValue({ mutate: vi.fn(), isPending: false }),
+  useRevertContract: vi.fn().mockReturnValue({ mutate: vi.fn(), isPending: false }),
+  contractActionState: vi.fn().mockReturnValue({}),
+  contractKeys: { detail: (id: string) => ['employee-contract', id] },
+}))
+vi.mock('@/components/user-profile/contract/ContractEditor', () => ({
+  ContractEditor: () => <div data-testid="contract-editor-mock" />,
+}))
+vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
+  ContractActionBar: () => <div data-testid="contract-action-bar-mock" />,
+}))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
+// Real mutation lifecycle (onSuccess sets the wizard's created user id); aux queries return nothing.
+vi.mock('@tanstack/react-query', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-query')>()
+  return {
+    ...actual,
+    useQuery: vi.fn().mockReturnValue({ data: undefined, isLoading: false, error: null }),
+    useQueryClient: vi
+      .fn()
+      .mockReturnValue({ invalidateQueries: vi.fn().mockResolvedValue(undefined) }),
+    useMutation: vi
+      .fn()
+      .mockImplementation(
+        ({
+          mutationFn,
+          onSuccess,
+          onError,
+        }: {
+          mutationFn: (data: unknown) => Promise<unknown>
+          onSuccess?: (res: unknown, vars: unknown) => void
+          onError?: (err: unknown, vars: unknown) => void
+        }) => {
+          const mutate = vi.fn(async (data: unknown) => {
+            try {
+              await onSuccess?.(await mutationFn(data), data)
+            } catch (e) {
+              await onError?.(e, data)
+            }
+          })
+          return { mutate, isPending: false }
+        },
+      ),
+  }
+})
+
+import { UserDialog } from '../UserDialog'
+
+const storedJunior = {
+  id: 'junior-7',
+  email: 'junior@example.com',
+  displayName: 'Джуніор Тест',
+  role: 'JUNIOR',
+  avatarUrl: null,
+  avatarDocumentId: null,
+  googleId: null,
+  telegram: null,
+  phone: null,
+  techStack: ['React'],
+  paymentMethod: 'BANK_UAH_FOP',
+  walletUsdtErc20: null,
+  walletUsdtLabel: null,
+  bankUahRecipient: 'Іваненко Іван',
+  bankUahIban: 'UA903052992990004149123456789',
+  bankUahRnokpp: '1234567890',
+  bankUahBankName: null,
+  seniorSharePercent: 0,
+  dropSharePercent: null,
+  legalFullName: 'Іваненко Іван Іванович',
+  monthlySalary: '1000.00',
+  salaryCurrency: 'USD',
+  archivedAt: null,
+  adminNote: null,
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+}
+
+const salaryInput = () => screen.getByTestId('amount-currency-amount-input')
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mockGet.mockResolvedValue({ data: [] })
+  mockPost.mockResolvedValue({ data: { ...storedJunior, id: 'new-user-1' } })
+  mockPatch.mockResolvedValue({ data: storedJunior })
+})
+
+describe('UserDialog — monthly salary required (PR #1604 r1)', () => {
+  it('QA-M-1: a save blocked by a cleared salary focuses the salary input and sends nothing', async () => {
+    const user = userEvent.setup()
+    render(<UserDialog mode="edit" user={storedJunior as never} onClose={vi.fn()} />)
+
+    await user.clear(salaryInput())
+    await user.click(screen.getByTestId('user-dialog-submit'))
+
+    await waitFor(() => expect(salaryInput()).toHaveFocus())
+    expect(salaryInput()).toHaveAttribute('aria-invalid', 'true')
+    expect(mockPatch).not.toHaveBeenCalled()
+  })
+
+  it('SO-1: back in the wizard, a created JUNIOR picked as MANAGER with a cleared salary is refused, no PATCH', async () => {
+    const user = userEvent.setup()
+    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
+
+    await user.type(screen.getByTestId('user-dialog-email'), 'test@example.com')
+    await user.type(screen.getByTestId('user-dialog-name'), 'Тест Тестов')
+    await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Тестов Тест Тестович')
+    await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Тестов Тест')
+    await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
+    await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
+    await user.type(salaryInput(), '1000')
+    await user.click(screen.getByTestId('wizard-next-btn'))
+    await waitFor(
+      () => expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
+      { timeout: 3000 },
+    )
+
+    await user.click(screen.getByTestId('wizard-back-btn'))
+    await waitFor(() =>
+      expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active'),
+    )
+    await user.click(screen.getByTestId('user-dialog-role-trigger'))
+    const listbox = await screen.findByRole('listbox')
+    await user.click(
+      within(listbox).getByRole('option', { name: i18n._(ROLE_LABEL_MESSAGES.MANAGER) }),
+    )
+    await user.clear(salaryInput())
+    await user.click(screen.getByTestId('wizard-next-btn'))
+
+    expect(await screen.findByTestId('user-monthly-salary-error')).toBeInTheDocument()
+    expect(mockPatch).not.toHaveBeenCalled()
+  })
+
+  it('SO-1: after a refused first POST nothing was created, so the next save is judged as a create', async () => {
+    mockPost.mockRejectedValueOnce({ response: { status: 409, data: { code: 'EMAIL_TAKEN' } } })
+    const user = userEvent.setup()
+    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
+
+    await user.type(screen.getByTestId('user-dialog-email'), 'test@example.com')
+    await user.type(screen.getByTestId('user-dialog-name'), 'Тест Тестов')
+    await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Тестов Тест Тестович')
+    await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Тестов Тест')
+    await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
+    await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
+    await user.type(salaryInput(), '1000')
+    await user.click(screen.getByTestId('wizard-next-btn'))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
+
+    await user.click(screen.getByTestId('user-dialog-role-trigger'))
+    const listbox = await screen.findByRole('listbox')
+    await user.click(
+      within(listbox).getByRole('option', { name: i18n._(ROLE_LABEL_MESSAGES.MANAGER) }),
+    )
+    await user.clear(salaryInput())
+    await user.click(screen.getByTestId('wizard-next-btn'))
+
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2))
+    expect(screen.queryByTestId('user-monthly-salary-error')).not.toBeInTheDocument()
+  })
+})

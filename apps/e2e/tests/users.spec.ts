@@ -247,6 +247,8 @@ test.describe('Users management page', () => {
       const dialog = page.getByTestId('user-dialog')
       await dialog.getByTestId('user-dialog-payment-method-USDT_ERC20').click()
       await page.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
+      // A JUNIOR needs a monthly salary (owner decision).
+      await page.getByTestId('amount-currency-amount-input').fill('1000')
 
       // A3-3: create mode uses wizard — step 1 «Далее» (wizard-next-btn) fires
       // POST /api/users. The old user-dialog-submit is edit-mode only.
@@ -257,6 +259,7 @@ test.describe('Users management page', () => {
       expect(body).toMatchObject({
         email: 'newuser@cheekycheese.dev',
         displayName: 'New User',
+        monthlySalary: 1000,
       })
     })
 
@@ -517,6 +520,8 @@ test.describe('Users management page', () => {
       const dialog = page.getByTestId('user-dialog')
       await dialog.getByTestId('user-dialog-payment-method-USDT_ERC20').click()
       await page.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
+      // A JUNIOR needs a monthly salary, otherwise no POST leaves.
+      await page.getByTestId('amount-currency-amount-input').fill('1000')
       // A3-3: wizard step 1 «Далее» (wizard-next-btn) fires POST.
       await page.getByTestId('wizard-next-btn').click()
 

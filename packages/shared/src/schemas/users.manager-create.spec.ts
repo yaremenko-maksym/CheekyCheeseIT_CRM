@@ -7,6 +7,7 @@ const base = {
   displayName: 'New Person',
   role: 'JUNIOR',
   legalFullName: 'Шевченко Тарас Григорович',
+  monthlySalary: 1000, // a JUNIOR / HR needs one (salary-required.ts)
 }
 
 describe('managerCreateUserSchema', () => {

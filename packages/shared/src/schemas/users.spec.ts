@@ -301,7 +301,12 @@ describe('createDropSchema — legalFullName/registrationAddress persistence', (
 // module comment for the full write-path map.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const juniorWithLegalName = { ...juniorBase, legalFullName: 'Петренко Петро Петрович' }
+// A JUNIOR is created with a monthly salary (owner decision 2026-12-08, `salary-required.ts`).
+const juniorWithLegalName = {
+  ...juniorBase,
+  legalFullName: 'Петренко Петро Петрович',
+  monthlySalary: 1000,
+}
 
 describe('createUserSchema.monthlySalary — floor (security-review MED-1)', () => {
   it('rejects an amount below the smallest storable unit (0.001 would round to 0.00)', () => {
@@ -325,14 +330,17 @@ describe('createUserSchema.monthlySalary — floor (security-review MED-1)', () 
     expect(message).toBe('zod.SALARY_AMOUNT_TOO_MANY_DECIMALS')
   })
 
-  it('still accepts 0 — a deliberate "no salary yet" value, and null/omitted', () => {
-    expect(createUserSchema.safeParse({ ...juniorWithLegalName, monthlySalary: 0 }).success).toBe(
-      true,
-    )
-    expect(
-      createUserSchema.safeParse({ ...juniorWithLegalName, monthlySalary: null }).success,
-    ).toBe(true)
-    expect(createUserSchema.safeParse(juniorWithLegalName).success).toBe(true)
+  it('0, null and omitted pass the floor; for a JUNIOR only the salary-required rule refuses them', () => {
+    const { monthlySalary: _omitted, ...withoutSalary } = juniorWithLegalName
+    for (const input of [
+      { ...juniorWithLegalName, monthlySalary: 0 },
+      { ...juniorWithLegalName, monthlySalary: null },
+      withoutSalary,
+    ]) {
+      const result = createUserSchema.safeParse(input)
+      const messages = result.success ? [] : result.error.issues.map((i) => i.message)
+      expect(messages).toEqual(['zod.MONTHLY_SALARY_REQUIRED'])
+    }
   })
 })
 

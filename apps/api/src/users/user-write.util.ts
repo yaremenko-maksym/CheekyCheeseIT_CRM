@@ -1,5 +1,6 @@
 import { HttpStatus } from '@nestjs/common'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, gt, isNull, notInArray, or, sql, type SQL } from 'drizzle-orm'
+import { hasMonthlySalary, isMonthlySalaryMissing, SALARY_REQUIRED_ROLES } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import type { DrizzleTx } from '../database/types'
@@ -9,6 +10,41 @@ import {
   changedEntitlementFields,
   type EntitlementSnapshot,
 } from './archived-entitlement'
+
+/** The role and salary the row ends up with once `set` is applied over `row`. */
+function salaryOutcome(
+  row: { role?: unknown; monthlySalary?: unknown },
+  set: Record<string, unknown>,
+) {
+  return {
+    role: String('role' in set ? set['role'] : row.role),
+    monthlySalary: 'monthlySalary' in set ? set['monthlySalary'] : row.monthlySalary,
+  }
+}
+
+/**
+ * Owner decision: every JUNIOR and HR has a monthly salary (`isMonthlySalaryMissing`). The check
+ * against `existing` runs in `updateUserRow`; this is its second layer, re-stated against the
+ * committed row so a role or salary change landing after the read cannot slip a JUNIOR / HR past
+ * the rule. Undefined when the write cannot break the rule whatever the row holds now.
+ */
+function salaryRulePredicate(set: Record<string, unknown>): SQL | undefined {
+  const touchesSalary = 'monthlySalary' in set
+  if (touchesSalary && hasMonthlySalary(set['monthlySalary'])) return undefined
+  // QA-L-2: a written missing salary is allowed only over that same stored value (NULL stays NULL,
+  // 0 stays 0), so NULL -> 0 or 0 -> NULL landing on a JUNIOR / HR is a change and refused.
+  const noSalary = sql`${users.monthlySalary} is not distinct from ${set['monthlySalary'] ?? null}::numeric`
+  if ('role' in set) {
+    const role = String(set['role']) as User['role']
+    if (!SALARY_REQUIRED_ROLES.has(role)) return undefined
+    // Without a salary in the write, the committed row must still be this role (legacy, already
+    // allowed) or still hold a salary. With a cleared one, only an unpaid holder of the role may.
+    return touchesSalary
+      ? and(eq(users.role, role), noSalary)
+      : or(eq(users.role, role), gt(users.monthlySalary, '0'))
+  }
+  return or(notInArray(users.role, [...SALARY_REQUIRED_ROLES] as User['role'][]), noSalary)
+}
 
 /**
  * task-archived-user-completeness (AC2) — the single write path for every
@@ -80,6 +116,12 @@ export async function updateUserRow(
   if (changed.length > 0 && existing.archivedAt) {
     throw apiError(ARCHIVED_ENTITLEMENT_CODE, HttpStatus.BAD_REQUEST)
   }
+  // A write that touches neither role nor salary leaves `next` equal to the stored row: never refused.
+  const next = salaryOutcome(existing, set)
+  if (isMonthlySalaryMissing(next.role, next.monthlySalary, salaryOutcome(existing, {})))
+    throw apiError('MONTHLY_SALARY_REQUIRED', HttpStatus.BAD_REQUEST)
+  const salaryRule = 'role' in set || 'monthlySalary' in set
+  const salaryPredicate = salaryRule ? salaryRulePredicate(set) : undefined
 
   // Senior roles: only a SENIOR holds technical roles, so a role write away from SENIOR clears them
   // in the same UPDATE; a stale list would otherwise come back silently on a re-promotion.
@@ -98,7 +140,7 @@ export async function updateUserRow(
   const rows = await db
     .update(users)
     .set(write)
-    .where(and(...predicates))
+    .where(and(...predicates, salaryPredicate))
     .returning()
 
   const updated = rows[0]
@@ -108,9 +150,13 @@ export async function updateUserRow(
   // the row may be missing, or it may have been archived since `existing`
   // was read. Re-read (same executor, so it sees this transaction's own
   // writes) rather than guess, so the operator gets the true reason.
-  if (changed.length > 0 || recheckSenior) {
+  if (changed.length > 0 || recheckSenior || salaryPredicate) {
     const [current] = await db
-      .select({ archivedAt: users.archivedAt, role: users.role })
+      .select({
+        archivedAt: users.archivedAt,
+        role: users.role,
+        monthlySalary: users.monthlySalary,
+      })
       .from(users)
       .where(eq(users.id, id))
     if (changed.length > 0 && current?.archivedAt)
@@ -119,6 +165,12 @@ export async function updateUserRow(
     // `existing` was read, so the roles belong to nobody. Same refusal as the self-edit path.
     if (recheckSenior && current && current.role !== 'SENIOR')
       throw apiError('TECHNICAL_ROLES_SENIOR_ONLY', HttpStatus.BAD_REQUEST)
+    // The row survives but a role or salary change committed after the read: re-judge against it.
+    if (salaryPredicate && current) {
+      const next = salaryOutcome(current, set)
+      if (isMonthlySalaryMissing(next.role, next.monthlySalary, salaryOutcome(current, {})))
+        throw apiError('MONTHLY_SALARY_REQUIRED', HttpStatus.BAD_REQUEST)
+    }
   }
   throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
 }

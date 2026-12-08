@@ -167,3 +167,35 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
     expect(converted).toHaveTextContent('≈ 10,84 USD')
   })
 })
+
+describe('AmountCurrencyInput — error is announced on the amount input (QA-M-1)', () => {
+  function renderWithError(error?: string) {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AmountCurrencyInput
+          amount=""
+          currency="USDT"
+          onAmountChange={() => {}}
+          onCurrencyChange={() => {}}
+          error={error}
+          errorTestId="amount-error"
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    return screen.getByTestId('amount-currency-amount-input')
+  }
+
+  it('marks the input invalid and describes it by the error, so focusFirstInvalid can find it', () => {
+    const input = renderWithError('Enter an amount')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAccessibleDescription('Enter an amount')
+  })
+
+  it('carries no invalid state and no description without an error', () => {
+    const input = renderWithError()
+    expect(input).not.toHaveAttribute('aria-invalid')
+    expect(input).not.toHaveAttribute('aria-describedby')
+  })
+})

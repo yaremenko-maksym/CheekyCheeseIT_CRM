@@ -97,6 +97,8 @@ async function fillStep1(page: import('@playwright/test').Page) {
   await page.getByTestId('user-dialog-bank-recipient').fill('Юніор Тестовий')
   await page.getByTestId('user-dialog-bank-iban').fill('UA213223130000026007233566001')
   await page.getByTestId('user-dialog-bank-rnokpp').fill('1234567890')
+  // A JUNIOR needs a monthly salary (owner decision).
+  await page.getByTestId('amount-currency-amount-input').fill('1000')
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────

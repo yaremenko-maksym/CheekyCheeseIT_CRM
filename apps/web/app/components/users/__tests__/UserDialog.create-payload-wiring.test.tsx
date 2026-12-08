@@ -348,6 +348,7 @@ describe('UserDialog — SENIOR role floor (>= 1 technical role)', () => {
     await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Junior Person')
     await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
     await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
+    await user.type(screen.getByTestId('amount-currency-amount-input'), '1000')
     await user.click(screen.getByTestId('wizard-next-btn'))
 
     await waitFor(() => {

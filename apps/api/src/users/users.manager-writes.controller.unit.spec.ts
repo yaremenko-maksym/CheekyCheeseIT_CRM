@@ -71,6 +71,7 @@ describe('UsersController user writes — what a MANAGER gets back (review round
       email: 'j@test.spec',
       displayName: 'New Junior',
       role: 'JUNIOR',
+      monthlySalary: 900,
       legalFullName: 'Шевченко Тарас Григорович',
     })
     expect(created).toEqual(PROJECTED)

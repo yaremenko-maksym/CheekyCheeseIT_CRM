@@ -181,6 +181,7 @@ class SentinelController {
       bankUahIban: dto.bankUahIban,
       bankUahRnokpp: dto.bankUahRnokpp,
       legalFullName: dto.legalFullName,
+      monthlySalary: dto.monthlySalary,
       ...(dto.locale !== undefined && { locale: dto.locale }),
       actorRole: user.role,
       actorId: user.id,
@@ -407,6 +408,7 @@ describe.skipIf(!hasDatabaseUrl())(
           // superRefine — required, or the whole payload 400s before
           // `locale` is ever reached.
           legalFullName: 'Тестов Тест Тестович',
+          monthlySalary: 1000,
         },
       })
       expect(res.statusCode).toBe(201)

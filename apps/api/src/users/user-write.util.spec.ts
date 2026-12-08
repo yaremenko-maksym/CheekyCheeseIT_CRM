@@ -28,8 +28,13 @@ const ACTIVE = { archivedAt: null }
 describe('updateUserRow — technical roles follow the role', () => {
   it('a role write away from SENIOR clears technicalRoles in the same UPDATE', async () => {
     const { db, written } = captureSet()
-    await updateUserRow(db, 'u1', ACTIVE, { role: 'JUNIOR', updatedAt: 1 })
-    expect(written()).toEqual({ role: 'JUNIOR', updatedAt: 1, technicalRoles: [] })
+    await updateUserRow(db, 'u1', ACTIVE, { role: 'JUNIOR', monthlySalary: 900, updatedAt: 1 })
+    expect(written()).toEqual({
+      role: 'JUNIOR',
+      monthlySalary: 900,
+      updatedAt: 1,
+      technicalRoles: [],
+    })
   })
 
   it('a SENIOR role write keeps the technicalRoles the caller sent', async () => {
