@@ -509,7 +509,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   MONTHLY_SALARY_REQUIRED: /* i18n */ {
     id: 'api-error.MONTHLY_SALARY_REQUIRED',
-    message: 'Для джуніора та HR вкажіть місячну зарплату більше нуля',
+    message: 'Вкажіть місячну зарплату більше нуля для джуніора та HR',
   },
   METHOD_DROP_ONLY: /* i18n */ {
     id: 'api-error.METHOD_DROP_ONLY',

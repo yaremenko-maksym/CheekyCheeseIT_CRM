@@ -330,7 +330,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   MONTHLY_SALARY_REQUIRED: /* i18n */ {
     id: 'zod-error.MONTHLY_SALARY_REQUIRED',
-    message: 'Для джуніора та HR вкажіть місячну зарплату більше нуля',
+    message: 'Вкажіть місячну зарплату більше нуля для джуніора та HR',
   },
   PERSONAL_EMAIL_MUST_DIFFER: /* i18n */ {
     id: 'zod-error.PERSONAL_EMAIL_MUST_DIFFER',

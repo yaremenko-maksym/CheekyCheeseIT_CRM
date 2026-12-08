@@ -11,6 +11,39 @@ import {
   type EntitlementSnapshot,
 } from './archived-entitlement'
 
+/** The role and salary the row ends up with once `set` is applied over `row`. */
+function salaryOutcome(
+  row: { role?: unknown; monthlySalary?: unknown },
+  set: Record<string, unknown>,
+) {
+  return {
+    role: String('role' in set ? set['role'] : row.role),
+    monthlySalary: 'monthlySalary' in set ? set['monthlySalary'] : row.monthlySalary,
+  }
+}
+
+/**
+ * Owner decision: every JUNIOR and HR has a monthly salary (`isMonthlySalaryMissing`). The check
+ * against `existing` runs in `updateUserRow`; this is its second layer, re-stated against the
+ * committed row so a role or salary change landing after the read cannot slip a JUNIOR / HR past
+ * the rule. Undefined when the write cannot break the rule whatever the row holds now.
+ */
+function salaryRulePredicate(set: Record<string, unknown>): SQL | undefined {
+  const touchesSalary = 'monthlySalary' in set
+  if (touchesSalary && hasMonthlySalary(set['monthlySalary'])) return undefined
+  const noSalary = sql`coalesce(${users.monthlySalary}, 0) <= 0`
+  if ('role' in set) {
+    const role = String(set['role']) as User['role']
+    if (!SALARY_REQUIRED_ROLES.has(role)) return undefined
+    // Without a salary in the write, the committed row must still be this role (legacy, already
+    // allowed) or still hold a salary. With a cleared one, only an unpaid holder of the role may.
+    return touchesSalary
+      ? and(eq(users.role, role), noSalary)
+      : or(eq(users.role, role), gt(users.monthlySalary, '0'))
+  }
+  return or(notInArray(users.role, [...SALARY_REQUIRED_ROLES] as User['role'][]), noSalary)
+}
+
 /**
  * task-archived-user-completeness (AC2) — the single write path for every
  * UPDATE that can move an entitlement column, and the only place the
@@ -71,39 +104,6 @@ import {
  * statement stays exactly what it was, so settlement-time edits (requisites,
  * contacts, a resubmitted unchanged role) are untouched.
  */
-/** The role and salary the row ends up with once `set` is applied over `row`. */
-function salaryOutcome(
-  row: { role?: unknown; monthlySalary?: unknown },
-  set: Record<string, unknown>,
-) {
-  return {
-    role: String('role' in set ? set['role'] : row.role),
-    monthlySalary: 'monthlySalary' in set ? set['monthlySalary'] : row.monthlySalary,
-  }
-}
-
-/**
- * Owner decision: every JUNIOR and HR has a monthly salary (`isMonthlySalaryMissing`). The check
- * against `existing` runs in `updateUserRow`; this is its second layer, re-stated against the
- * committed row so a role or salary change landing after the read cannot slip a JUNIOR / HR past
- * the rule. Undefined when the write cannot break the rule whatever the row holds now.
- */
-function salaryRulePredicate(set: Record<string, unknown>): SQL | undefined {
-  const touchesSalary = 'monthlySalary' in set
-  if (touchesSalary && hasMonthlySalary(set['monthlySalary'])) return undefined
-  const noSalary = sql`coalesce(${users.monthlySalary}, 0) <= 0`
-  if ('role' in set) {
-    const role = String(set['role']) as User['role']
-    if (!SALARY_REQUIRED_ROLES.has(role)) return undefined
-    // Without a salary in the write, the committed row must still be this role (legacy, already
-    // allowed) or still hold a salary. With a cleared one, only an unpaid holder of the role may.
-    return touchesSalary
-      ? and(eq(users.role, role), noSalary)
-      : or(eq(users.role, role), gt(users.monthlySalary, '0'))
-  }
-  return or(notInArray(users.role, [...SALARY_REQUIRED_ROLES] as User['role'][]), noSalary)
-}
-
 export async function updateUserRow(
   db: DatabaseService['db'] | DrizzleTx,
   id: string,

@@ -9,7 +9,7 @@
 import { test, expect, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
-const REQUIRED = 'Для джуніора та HR вкажіть місячну зарплату більше нуля'
+const REQUIRED = 'Вкажіть місячну зарплату більше нуля для джуніора та HR'
 
 function isCreateUserPost(url: string, method: string) {
   return (

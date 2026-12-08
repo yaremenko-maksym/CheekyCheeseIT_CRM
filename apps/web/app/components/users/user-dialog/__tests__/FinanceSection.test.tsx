@@ -337,7 +337,7 @@ describe('FinanceSection — salary (every other role)', () => {
 
 // Owner decision: every JUNIOR / HR has a monthly salary (shared `isMonthlySalaryMissing`).
 describe('FinanceSection — salary required for JUNIOR / HR', () => {
-  const REQUIRED_UK = 'Для джуніора та HR вкажіть місячну зарплату більше нуля'
+  const REQUIRED_UK = 'Вкажіть місячну зарплату більше нуля для джуніора та HR'
   const salaryLabel = () => screen.getByText('Місячна зарплата')
 
   it.each(['JUNIOR', 'HR'])(

@@ -136,7 +136,7 @@ describe('seniorRolesError (shared SENIOR role floor, SENIOR_MIN_ROLES)', () => 
 })
 
 describe('monthlySalaryError (every JUNIOR / HR has a monthly salary, MONTHLY_SALARY_REQUIRED)', () => {
-  const REQUIRED_UK = 'Для джуніора та HR вкажіть місячну зарплату більше нуля'
+  const REQUIRED_UK = 'Вкажіть місячну зарплату більше нуля для джуніора та HR'
 
   it.each(['JUNIOR', 'HR'])('flags a new %s with an empty, zero or non-numeric salary', (role) => {
     for (const raw of ['', '0', '0.00', '   ', 'abc', null, undefined]) {
