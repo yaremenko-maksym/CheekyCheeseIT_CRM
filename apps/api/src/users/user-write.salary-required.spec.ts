@@ -161,6 +161,15 @@ describe('updateUserRow — the salary rule is re-checked in the statement', () 
     expect(q.params).toEqual(expect.arrayContaining(['JUNIOR', 'HR']))
   })
 
+  it('a stored 0 kept as 0 requires the committed salary to still be that written 0, not NULL', async () => {
+    const { db, where } = capture()
+    await updateUserRow(db, 'u1', row('HR', '0.00'), { monthlySalary: '0' })
+    const q = query(where())
+    expect(q.sql).toMatch(/"monthly_salary" is not distinct from \$\d+::numeric/)
+    expect(q.params).toContain('0')
+    expect(q.params).not.toContain(null)
+  })
+
   it.each([
     ['a role write to a role without the rule', row('JUNIOR', '500'), { role: 'SENIOR' }],
     ['a role write that brings a salary', row('SENIOR', null), { role: 'HR', monthlySalary: '1' }],

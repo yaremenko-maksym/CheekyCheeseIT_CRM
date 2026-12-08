@@ -189,4 +189,31 @@ describe('UserDialog — monthly salary required (PR #1604 r1)', () => {
     expect(await screen.findByTestId('user-monthly-salary-error')).toBeInTheDocument()
     expect(mockPatch).not.toHaveBeenCalled()
   })
+
+  it('SO-1: after a refused first POST nothing was created, so the next save is judged as a create', async () => {
+    mockPost.mockRejectedValueOnce({ response: { status: 409, data: { code: 'EMAIL_TAKEN' } } })
+    const user = userEvent.setup()
+    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
+
+    await user.type(screen.getByTestId('user-dialog-email'), 'test@example.com')
+    await user.type(screen.getByTestId('user-dialog-name'), 'Тест Тестов')
+    await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Тестов Тест Тестович')
+    await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Тестов Тест')
+    await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
+    await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
+    await user.type(salaryInput(), '1000')
+    await user.click(screen.getByTestId('wizard-next-btn'))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
+
+    await user.click(screen.getByTestId('user-dialog-role-trigger'))
+    const listbox = await screen.findByRole('listbox')
+    await user.click(
+      within(listbox).getByRole('option', { name: i18n._(ROLE_LABEL_MESSAGES.MANAGER) }),
+    )
+    await user.clear(salaryInput())
+    await user.click(screen.getByTestId('wizard-next-btn'))
+
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2))
+    expect(screen.queryByTestId('user-monthly-salary-error')).not.toBeInTheDocument()
+  })
 })

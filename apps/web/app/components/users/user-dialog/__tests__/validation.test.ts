@@ -178,4 +178,10 @@ describe('monthlySalaryError (every JUNIOR / HR has a monthly salary, MONTHLY_SA
     )
     expect(monthlySalaryError('HR', '', { role: 'HR', monthlySalary: '0.00' })).toBe(REQUIRED_UK)
   })
+
+  it('an unset field value (null / undefined) on a legacy NULL salary is the same NULL, not refused', () => {
+    const legacy = { role: 'JUNIOR', monthlySalary: null }
+    expect(monthlySalaryError('JUNIOR', null, legacy)).toBeUndefined()
+    expect(monthlySalaryError('JUNIOR', undefined, legacy)).toBeUndefined()
+  })
 })

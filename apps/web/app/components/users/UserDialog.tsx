@@ -259,6 +259,7 @@ export function UserDialog(props: UserDialogProps) {
         }
         setCreatedRow({
           role: result.data.role,
+          // Stryker disable next-line ConditionalExpression,StringLiteral: the rule reads the created salary only as set or unset, and a JUNIOR / HR create always carries one, so its spelling cannot be observed
           monthlySalary: String(result.data.monthlySalary ?? '') || null,
         })
         createMutation.mutate(result.data)
