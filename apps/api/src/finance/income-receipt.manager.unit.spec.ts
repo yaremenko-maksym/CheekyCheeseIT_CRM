@@ -36,7 +36,13 @@ const baseRow = {
  */
 function make(
   over: Partial<typeof baseRow> & Partial<ManagerRowFacts> = {},
-  opts: { missing?: boolean; inScope?: boolean; updated?: unknown[] } = {},
+  opts: {
+    missing?: boolean
+    inScope?: boolean
+    updated?: unknown[]
+    // What `findFirst` sees when a write committed after the scope facts read (SR-H-1).
+    second?: Partial<typeof baseRow>
+  } = {},
 ) {
   const row = { ...baseRow, ...over }
   const facts: ManagerRowFacts = {
@@ -57,7 +63,11 @@ function make(
   }
   const select = vi.fn(() => chain)
   const update: { where?: unknown } = {}
+  const deleteDoc = vi.fn(() => ({ where: async () => undefined }))
+  const audit: unknown[] = []
   const dbtx = {
+    delete: deleteDoc,
+    insert: () => ({ values: async (v: unknown) => void audit.push(v) }),
     update: () => ({
       set: () => ({
         where: (w: unknown) => {
@@ -71,10 +81,11 @@ function make(
     if (opts.updated === undefined) throw REACHED_WRITE
     await cb(dbtx)
   })
-  const findFirst = vi.fn(async () => (opts.missing ? undefined : row))
+  const findFirst = vi.fn(async () => (opts.missing ? undefined : { ...row, ...opts.second }))
+  const findDoc = vi.fn(async () => ({ s3Key: 'k', thumbnailS3Key: null }))
   const db = {
     db: {
-      query: { transactions: { findFirst }, documents: { findFirst: async () => undefined } },
+      query: { transactions: { findFirst }, documents: { findFirst: findDoc } },
       select,
       transaction,
     },
@@ -86,8 +97,24 @@ function make(
       staleClaim: false,
     })),
   }
-  const svc = new IncomeReceiptService(db as never, {} as never, onChainClaim as never)
-  return { svc, select, transaction, findFirst, update, facts }
+  const documentsService = { deleteS3Keys: vi.fn(async () => undefined) }
+  const svc = new IncomeReceiptService(
+    db as never,
+    documentsService as never,
+    onChainClaim as never,
+  )
+  return {
+    svc,
+    select,
+    transaction,
+    findFirst,
+    update,
+    facts,
+    deleteDoc,
+    findDoc,
+    documentsService,
+    audit,
+  }
 }
 
 async function outcome(promise: Promise<unknown>) {
@@ -211,5 +238,88 @@ describe('attachOrReplaceReceipt — MANAGER replace (fix round 5, SO-2 / SO-4 /
     const h = make(over)
     const expected = isManagerReceiptBindable(h.facts, MANAGER.id, 'attach') ? 'write' : OUT
     expect(await outcome(h.svc.attachOrReplaceReceipt('tx-1', URL, MANAGER))).toBe(expected)
+  })
+})
+
+describe('attachOrReplaceReceipt — MANAGER, one read (fix round 6, SR-H-1 = CR-H-1 = SO-1)', () => {
+  const unpaid = { status: 'PENDING' }
+  const adminDoc = { receiptDocumentId: 'doc-admin' }
+
+  it.each([
+    ['an ADMIN attach of a file to his receipt-less row', {}, adminDoc],
+    [
+      'an ADMIN replace of his own link with a file',
+      { ...unpaid, receiptExternalUrl: 'https://r/his' },
+      { ...adminDoc, receiptExternalUrl: null },
+    ],
+    [
+      'an ADMIN replace of his own link with another link',
+      { ...unpaid, receiptExternalUrl: 'https://r/his' },
+      { receiptExternalUrl: 'https://r/admin' },
+    ],
+    [
+      'an ADMIN confirm of his row',
+      { ...unpaid, receiptExternalUrl: 'https://r/his' },
+      { status: 'PAID' },
+    ],
+  ])('refuses when %s lands between his two reads, before any write', async (_l, over, second) => {
+    const h = make(over, { second, updated: [{ id: 'tx-1' }] })
+    expect(await outcome(h.svc.attachOrReplaceReceipt('tx-1', URL, MANAGER))).toBe(OUT)
+    expect(h.transaction).not.toHaveBeenCalled()
+    expect(h.findDoc).not.toHaveBeenCalled()
+    expect(h.deleteDoc).not.toHaveBeenCalled()
+    expect(h.documentsService.deleteS3Keys).not.toHaveBeenCalled()
+  })
+
+  it('an ADMIN replace after both reads: the compare-and-set on the read he checked matches 0 rows, nothing deleted', async () => {
+    const h = make(
+      { ...unpaid, receiptDocumentId: 'doc-his', receiptUploadedBy: MANAGER.id },
+      { updated: [] },
+    )
+    expect(await outcome(h.svc.attachOrReplaceReceipt('tx-1', URL, MANAGER))).toBe(OUT)
+    const where = compileWhere(h.update.where)
+    expect(where.sql).toContain('"transactions"."receipt_document_id" = ')
+    expect(where.params).toContain('doc-his')
+    expect(h.deleteDoc).not.toHaveBeenCalled()
+    expect(h.documentsService.deleteS3Keys).not.toHaveBeenCalled()
+  })
+
+  it('his own file replace deletes exactly the file he read', async () => {
+    const h = make(
+      { ...unpaid, receiptDocumentId: 'doc-his', receiptUploadedBy: MANAGER.id },
+      { updated: [{ id: 'tx-1' }] },
+    )
+    expect(await outcome(h.svc.attachOrReplaceReceipt('tx-1', URL, MANAGER))).toBe('resolved')
+    expect(h.deleteDoc).toHaveBeenCalledTimes(1)
+    expect(h.findDoc).toHaveBeenCalledTimes(1)
+    expect(h.documentsService.deleteS3Keys).toHaveBeenCalledWith('k', null)
+    expect(h.audit).toEqual([
+      expect.objectContaining({
+        action: 'REPLACE',
+        metadata: expect.objectContaining({ oldDocId: 'doc-his', oldExtUrl: null }),
+      }),
+    ])
+  })
+})
+
+describe('attachOrReplaceReceipt — MANAGER on a PAID row (fix round 6, SO-2 = CR-L-1 = QA-MED-6)', () => {
+  it.each([
+    ['an ADMIN’s file', { receiptDocumentId: 'doc-1', receiptUploadedBy: ADMIN.id }],
+    ['a link an ADMIN wrote', { receiptExternalUrl: 'https://r', receiptAttachActorId: ADMIN.id }],
+  ])('a foreign receipt (%s) is the scope 403, not REPLACE_AFTER_PAID', async (_l, over) => {
+    const h = make(over)
+    expect(await outcome(h.svc.attachOrReplaceReceipt('tx-1', URL, MANAGER))).toBe(OUT)
+  })
+
+  it('his own receipt keeps the replace-after-PAID answer', async () => {
+    const h = make({ receiptExternalUrl: 'https://r/his' })
+    expect(await outcome(h.svc.attachOrReplaceReceipt('tx-1', URL, MANAGER))).toBe(
+      'FINANCE_RECEIPT_REPLACE_AFTER_PAID_FORBIDDEN',
+    )
+  })
+
+  it('leaves ADMIN unchanged: no scope read, his replace on a PAID row reaches the write', async () => {
+    const h = make({ receiptDocumentId: 'doc-1', createdBy: 'someone-else' }, { inScope: false })
+    expect(await outcome(h.svc.attachOrReplaceReceipt('tx-1', URL, ADMIN))).toBe('write')
   })
 })

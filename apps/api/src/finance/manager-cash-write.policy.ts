@@ -164,6 +164,23 @@ export function managerReceiptWriteGuard(
   )
 }
 
+/**
+ * Two reads of one row agree on the receipt and the status a MANAGER's receipt write decides from
+ * (fix round 6, SR-H-1). A write that committed between them makes them disagree, and the caller
+ * answers the scope 403 before any write. (The author and the deleted flag need no compare: each
+ * read is checked for them on its own.)
+ */
+export function sameReceiptState(
+  a: Pick<ManagerRowFacts, 'receiptDocumentId' | 'receiptExternalUrl' | 'status'>,
+  b: Pick<ManagerRowFacts, 'receiptDocumentId' | 'receiptExternalUrl' | 'status'>,
+): boolean {
+  return (
+    a.receiptDocumentId === b.receiptDocumentId &&
+    a.receiptExternalUrl === b.receiptExternalUrl &&
+    a.status === b.status
+  )
+}
+
 /** The scope 403 for a guarded UPDATE that matched no row (SO-3). */
 export function managerOutOfScopeError(): ReturnType<typeof outOfScope> {
   return outOfScope()

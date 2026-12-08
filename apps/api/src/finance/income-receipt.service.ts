@@ -19,10 +19,12 @@ import { consumeTxHash } from './onchain-tx'
 import { OnChainClaimService } from './onchain-claim.service'
 import { isRegistryConflict } from './finance-predicates.util'
 import {
+  isManagerOwnReceipt,
   isManagerReceiptBindable,
   loadManagerRowFacts,
   managerOutOfScopeError,
   managerReceiptWriteGuard,
+  sameReceiptState,
 } from './manager-cash-write.policy'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
@@ -344,16 +346,29 @@ export class IncomeReceiptService {
     if (!isPrivileged && !isAuthor) {
       throw apiError('FINANCE_RECEIPT_ATTACH_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
+    // Fix round 6 (SR-H-1 = CR-H-1 = SO-1): a MANAGER's bindable check, compare-and-set guard and
+    // old document id all come from ONE read, the scope facts. A write that committed between the
+    // two reads (an ADMIN attach or replace) makes them disagree, and that is the scope 403: he
+    // never overwrites, nor hard-deletes, a receipt his check did not see.
+    if (managerFacts && !sameReceiptState(managerFacts, tx)) throw managerOutOfScopeError()
+    const prev = managerFacts ?? tx
 
-    const hadReceipt = !!tx.receiptDocumentId || !!tx.receiptExternalUrl
-    // Replace after PAID → only ADMIN (the author cannot).
-    if (hadReceipt && tx.status === 'PAID' && !isPrivileged) {
-      throw apiError('FINANCE_RECEIPT_REPLACE_AFTER_PAID_FORBIDDEN', HttpStatus.FORBIDDEN)
-    }
+    const hadReceipt = !!prev.receiptDocumentId || !!prev.receiptExternalUrl
     // Fix round 5 (SO-5 = SPEC-M-4, SO-2): a MANAGER attaches through the one predicate the RECEIPT
     // upload gate uses; it also refuses his replace of a receipt he did not bind (an ADMIN's file).
+    // Fix round 6 (SO-2 = CR-L-1): that scope answer comes before the replace-after-PAID one, so a
+    // row with a foreign receipt is the scope 403; his own receipt on a PAID row keeps the
+    // replace-after-PAID answer (the author's rule, AC 8).
     if (managerFacts && !isManagerReceiptBindable(managerFacts, currentUser.id, 'attach')) {
-      throw managerOutOfScopeError()
+      const ownPaid =
+        hadReceipt &&
+        managerFacts.status === 'PAID' &&
+        isManagerOwnReceipt(managerFacts, currentUser.id)
+      if (!ownPaid) throw managerOutOfScopeError()
+    }
+    // Replace after PAID → only ADMIN (the author cannot).
+    if (hadReceipt && prev.status === 'PAID' && !isPrivileged) {
+      throw apiError('FINANCE_RECEIPT_REPLACE_AFTER_PAID_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
 
     // XOR — exactly one of doc / url (attachReceiptSchema enforces this at the
@@ -370,7 +385,7 @@ export class IncomeReceiptService {
 
     // The receipt document must be a RECEIPT owned by the caller — you can only
     // attach a document you uploaded (self-ownership, no cross-owner binding).
-    if (nextDocId && nextDocId !== tx.receiptDocumentId) {
+    if (nextDocId && nextDocId !== prev.receiptDocumentId) {
       await assertReceiptDocumentBindable(this.db.db, nextDocId, currentUser)
     }
 
@@ -392,7 +407,7 @@ export class IncomeReceiptService {
     try {
       await this.replaceReceiptAtomic(
         id,
-        tx.receiptDocumentId,
+        prev.receiptDocumentId,
         nextDocId,
         {
           receiptDocumentId: nextDocId,
@@ -435,15 +450,15 @@ export class IncomeReceiptService {
             targetId: id,
             action,
             metadata: {
-              oldDocId: tx.receiptDocumentId,
-              oldExtUrl: tx.receiptExternalUrl,
+              oldDocId: prev.receiptDocumentId,
+              oldExtUrl: prev.receiptExternalUrl,
               newDocId: nextDocId,
               newExtUrl: nextExtUrl,
               receiptKind: nextDocId ? 'document' : 'url',
             },
           })
         },
-        managerReceiptWriteGuard(currentUser, tx),
+        managerReceiptWriteGuard(currentUser, prev),
       )
     } catch (err) {
       // MED-L (round 5): the pre-check is a fast-fail read; under a race the
