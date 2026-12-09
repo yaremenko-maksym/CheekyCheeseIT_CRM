@@ -480,7 +480,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS: /* i18n */ {
       id: 'api-error.PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
-      message: 'Неможливо обчислити старий баланс: має бути рівно один інший партнер',
+      message: 'Неможливо обчислити попередній баланс: має бути рівно один інший партнер',
     },
     FINANCE_ACCOUNTANT_SUMMARY_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_ACCOUNTANT_SUMMARY_FORBIDDEN',

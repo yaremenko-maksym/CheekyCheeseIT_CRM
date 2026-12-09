@@ -3330,16 +3330,6 @@ msgstr "Фінансове зведення бачить лише адмініс
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.PARTNER_ACCOUNT_NOT_FOUND"
-msgstr "У цього користувача немає партнерського рахунку"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS"
-msgstr "Неможливо обчислити старий баланс: має бути рівно один інший партнер"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TOTAL_EARNED_FORBIDDEN"
 msgstr "Показник «всього зароблено» бачить лише адміністратор"
 
@@ -3987,6 +3977,16 @@ msgstr "Сповіщення не знайдено"
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.NOTIFICATION_PREFERENCES_IMPERSONATION"
 msgstr "Ви увійшли як інший співробітник — налаштування сповіщень лише для перегляду"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS"
+msgstr "Неможливо обчислити попередній баланс: має бути рівно один інший партнер"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.PARTNER_ACCOUNT_NOT_FOUND"
+msgstr "У цього користувача немає партнерського рахунку"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts

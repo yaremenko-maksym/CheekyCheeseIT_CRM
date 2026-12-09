@@ -3330,16 +3330,6 @@ msgstr "Only an admin can see the finance summary"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.PARTNER_ACCOUNT_NOT_FOUND"
-msgstr "This user has no partner account"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS"
-msgstr "Can't compute the legacy balance: there must be exactly one other partner"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TOTAL_EARNED_FORBIDDEN"
 msgstr "Only an admin can see the “total earned” figure"
 
@@ -3987,6 +3977,16 @@ msgstr "Notification not found"
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.NOTIFICATION_PREFERENCES_IMPERSONATION"
 msgstr "You're signed in as another employee — notification preferences are view-only"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS"
+msgstr "Can't compute the earlier balance: there must be exactly one other partner"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.PARTNER_ACCOUNT_NOT_FOUND"
+msgstr "This user has no partner account"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
