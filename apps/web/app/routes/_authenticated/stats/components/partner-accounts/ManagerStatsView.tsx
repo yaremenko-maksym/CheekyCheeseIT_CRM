@@ -28,7 +28,7 @@ export function ManagerStatsView() {
   if (isPending)
     body = (
       <div className="space-y-4" aria-hidden="true" data-testid="manager-stats-skeleton">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-[118px] rounded-xl" />
           ))}
@@ -53,7 +53,7 @@ export function ManagerStatsView() {
     const s = partnerStatus(a)
     body = (
       <div className="space-y-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <StatCard
             title={t`Попередній баланс`}
             sub={t`Частка менеджера в спільних грошах адмінів до ${month}.`}

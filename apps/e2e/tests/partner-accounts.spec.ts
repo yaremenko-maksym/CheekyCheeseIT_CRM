@@ -64,6 +64,20 @@ function account(over: Record<string, unknown> = {}) {
   }
 }
 
+/** SO-R3-3: the widest row the table can get — a 7-digit negative in every amount, every badge. */
+const WIDE_FORMER = account({
+  userId: 'a0000000-0000-4000-8000-0000000000e3',
+  displayName: 'Former Wide Manager',
+  earned: -1234567.89,
+  inHand: -1234567.89,
+  balance: -1234567.89,
+  negative: true,
+  stale: true,
+  archived: true,
+  drilldown: [],
+  lateLegacyRows: [],
+})
+
 const NEGATIVE_OLHA = account({
   userId: OLHA,
   displayName: 'Olha Manager',
@@ -169,7 +183,7 @@ test.describe('Partner accounts — ADMIN /stats', () => {
     }) => {
       await asAdmin.setViewportSize({ width, height: 900 })
       await mockAdminStats(asAdmin)
-      await mockPartnerList(asAdmin, [account({ stale: true }), NEGATIVE_OLHA])
+      await mockPartnerList(asAdmin, [account({ stale: true }), NEGATIVE_OLHA, WIDE_FORMER])
 
       await asAdmin.goto('/stats')
 
@@ -178,6 +192,13 @@ test.describe('Partner accounts — ADMIN /stats', () => {
       )
       const section = asAdmin.getByTestId('stats-partner-accounts')
       await expect(section.getByTestId(`partner-account-balance-${OLHA}`)).toBeVisible()
+      await expect(
+        section.getByTestId(`partner-account-balance-${WIDE_FORMER.userId}`),
+      ).toContainText(/1[\s,]?234[\s,]?567[.,]89/)
+      for (const badge of ['archived', 'stale', 'negative'])
+        await expect(
+          section.getByTestId(`partner-account-${badge}-${WIDE_FORMER.userId}`),
+        ).toBeVisible()
       for (const id of [KOSTYA, OLHA]) {
         const details = section.getByTestId(`partner-account-details-${id}`)
         // Re-focus on retry: a late layout shift above the section can move it after the first scroll.
@@ -195,6 +216,10 @@ test.describe('Partner accounts — ADMIN /stats', () => {
           .map((el) => `${el.tagName} ${el.scrollWidth}>${el.clientWidth}`),
       )
       expect(sideways).toEqual([])
+      const pageScroll = await asAdmin.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      expect(pageScroll).toBeLessThanOrEqual(0)
     })
   }
 })
@@ -247,6 +272,75 @@ test.describe('Partner accounts — MANAGER /stats', () => {
     await page.waitForLoadState('networkidle')
     expect([...requested].sort()).toEqual(MANAGER_STATS_ALLOWED)
   })
+
+  // QA-R3-M-2: at 1024 the four cards sat in four columns, so an 8-digit amount ran under the icon,
+  // wrapped its sign and spilled past the card. Now one column below 1024 and 2×2 from it: every value,
+  // "≈ " prefix included, stays on one line,
+  // inside its card, clear of the icon, with no sideways page scroll.
+  for (const width of [375, 768, 1024, 1280, 1440]) {
+    test(`${width}px: 8-digit signed amounts stay on one line inside their stat cards`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await mockAuthAs(page, MANAGER)
+      await page.route(new RegExp(`${API_RE}/finance/summary(\\?.*)?$`), (r) =>
+        jsonOk(r, {
+          partnerAccount: account({
+            userId: MANAGER.id,
+            displayName: 'Manager User',
+            legacy: -12345678.9,
+            earned: -12345678.9,
+            inHand: 12345678.9,
+            balance: -12345678.9,
+            negative: true,
+            stale: true,
+            lateLegacyRows: undefined,
+          }),
+        }),
+      )
+
+      await page.goto('/stats')
+
+      const view = page.getByTestId('stats-page-manager')
+      await expect(page.getByTestId('manager-partner-balance')).toContainText(
+        /12[\s,]?345[\s,]?678[.,]90/,
+      )
+      const problems = await view.evaluate((root) =>
+        [...root.querySelectorAll('[data-slot="stat-value"]')].flatMap((value) => {
+          const card = value.closest('[data-slot="stat-card"]')!
+          const icon = card.querySelector('[data-slot="stat-icon"]')
+          const v = value.getBoundingClientRect()
+          const c = card.getBoundingClientRect()
+          const i = icon?.getBoundingClientRect()
+          const lineHeight = parseFloat(getComputedStyle(value).lineHeight)
+          const out: string[] = []
+          const label = value.textContent ?? ''
+          if (value.scrollWidth > value.clientWidth)
+            out.push(`${label}: scroll ${value.scrollWidth}>${value.clientWidth}`)
+          if (v.height > lineHeight * 1.5) out.push(`${label}: wraps (${v.height}px)`)
+          if (v.left < c.left || v.right > c.right) out.push(`${label}: outside card`)
+          const range = document.createRange()
+          range.selectNodeContents(value)
+          const text = range.getBoundingClientRect()
+          if (text.right > c.right) out.push(`${label}: text spills ${text.right}>${c.right}`)
+          if (
+            i &&
+            text.right > i.left &&
+            text.left < i.right &&
+            text.bottom > i.top &&
+            text.top < i.bottom
+          )
+            out.push(`${label}: text under icon`)
+          return out
+        }),
+      )
+      expect(problems).toEqual([])
+      const pageScroll = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      expect(pageScroll).toBeLessThanOrEqual(0)
+    })
+  }
 })
 
 test.describe('Partner accounts — MANAGER_PAYOUT warning', () => {

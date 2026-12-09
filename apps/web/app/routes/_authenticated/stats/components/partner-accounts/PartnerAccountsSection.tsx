@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, HelpCircle, Users } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -36,6 +36,15 @@ import { partnerStatus, sortAccounts } from './partner-format'
 // 6.5rem, not the spec's 7.5rem: four 7.5rem columns pushed the table past the card at 768 / 1024 (QA-R2-L-1).
 // Stryker disable next-line StringLiteral: pure layout (column min width and right alignment); happy-dom computes no layout, so no test can tell these classes from none.
 const NUM = 'min-w-[6.5rem] text-right'
+
+// The Status column only from 80rem (xl): at 1024 a wide row plus that column overflowed the card (SO-R3-3).
+const WIDE_QUERY = '(min-width: 80rem)'
+function subscribeWide(onChange: () => void): () => void {
+  const mql = window.matchMedia(WIDE_QUERY)
+  mql.addEventListener('change', onChange)
+  return () => mql.removeEventListener('change', onChange)
+}
+const isWide = () => window.matchMedia(WIDE_QUERY).matches
 
 /** Sorted accounts (§3.1) plus the id → name map the late rows resolve people with (§4.4). */
 function withPeople(list: PartnerAccountsListDto) {
@@ -156,13 +165,20 @@ function AccountsTable({
         {accounts.map((a) => {
           const s = partnerStatus(a)
           const msgId = `partner-account-legacy-error-${a.userId}`
+          const markersId = `partner-account-markers-${a.userId}`
+          // Without the Status column the markers get their own full-width row: inside the name
+          // cell their width pushed a wide row past the card at 768 / 1024 (SO-R3-3).
+          const markersRow = !withStatus && (s.negative || s.stale || s.unknown || a.archived)
+          const describedBy = [markersRow && markersId, s.unknown && msgId]
+            .filter(Boolean)
+            .join(' ')
           const name = a.displayName
           return [
             <TableRow key={a.userId} data-testid={`partner-account-row-${a.userId}`}>
               <TableHead
                 scope="row"
                 className="h-auto py-2 font-medium"
-                aria-describedby={s.unknown ? msgId : undefined}
+                aria-describedby={describedBy || undefined}
               >
                 {/* The name is the drill-down trigger: a trailing action column overflowed the card at 768 / 1024 (QA-R2-L-1). */}
                 <button
@@ -178,7 +194,6 @@ function AccountsTable({
                 >
                   {name}
                 </button>
-                {!withStatus && <PartnerAccountMarkers account={a} className="mt-1" />}
               </TableHead>
               <TableCell className={NUM}>
                 <PartnerBalanceFigure value={a.legacy} />
@@ -196,6 +211,14 @@ function AccountsTable({
                 </TableCell>
               )}
             </TableRow>,
+            markersRow && (
+              // Stryker disable next-line StringLiteral: a React key only; the row renders the same under any key.
+              <TableRow key={`${a.userId}-markers`} className="hover:bg-transparent">
+                <TableCell colSpan={cols} id={markersId} data-testid={markersId} className="pt-0">
+                  <PartnerAccountMarkers account={a} />
+                </TableCell>
+              </TableRow>
+            ),
             s.unknown && (
               // Stryker disable next-line StringLiteral: a React key only; the row renders the same under any key, and one account id never repeats in the list.
               <TableRow key={`${a.userId}-unknown`} className="hover:bg-transparent">
@@ -322,6 +345,7 @@ function SectionSkeleton() {
 /** ADMIN `/stats`: every manager's partner account + the owner block (§3), with the drill-down sheet (§4). */
 export function PartnerAccountsSection() {
   const device = useDeviceClass()
+  const wide = useSyncExternalStore(subscribeWide, isWide, isWide)
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
   // The last opened account stays in the sheet through its exit animation (title and body).
   const [lastShown, setLastShown] = useState<PartnerAccountDto | undefined>(undefined)
@@ -369,11 +393,7 @@ export function PartnerAccountsSection() {
         ) : device === 'mobile' ? (
           <AccountCards accounts={data.accounts} onOpen={setSelectedUserId} />
         ) : (
-          <AccountsTable
-            accounts={data.accounts}
-            withStatus={device === 'desktop'}
-            onOpen={setSelectedUserId}
-          />
+          <AccountsTable accounts={data.accounts} withStatus={wide} onOpen={setSelectedUserId} />
         )}
         {data.accounts.some((a) => a.stale) && (
           <p className="text-xs text-muted-foreground">

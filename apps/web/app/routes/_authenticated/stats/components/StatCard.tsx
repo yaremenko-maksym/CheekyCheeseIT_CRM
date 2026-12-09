@@ -51,7 +51,7 @@ export function StatCard({
   }
 
   return (
-    <Card {...(testId ? { 'data-testid': testId } : {})}>
+    <Card data-slot="stat-card" {...(testId ? { 'data-testid': testId } : {})}>
       <CardContent className="pt-5">
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-1 min-w-0">
@@ -70,7 +70,12 @@ export function StatCard({
                 </TooltipProvider>
               )}
             </div>
-            <p className={cn('text-2xl font-bold tabular-nums', colorMap[color])}>{value}</p>
+            <p
+              data-slot="stat-value"
+              className={cn('text-2xl font-bold tabular-nums', colorMap[color])}
+            >
+              {value}
+            </p>
             {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
             {trend && (
               <div
@@ -89,7 +94,12 @@ export function StatCard({
               </div>
             )}
           </div>
-          <div className={cn('rounded-lg p-2 shrink-0', bgMap[color], colorMap[color])}>{icon}</div>
+          <div
+            data-slot="stat-icon"
+            className={cn('rounded-lg p-2 shrink-0', bgMap[color], colorMap[color])}
+          >
+            {icon}
+          </div>
         </div>
       </CardContent>
     </Card>

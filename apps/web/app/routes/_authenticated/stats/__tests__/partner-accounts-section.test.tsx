@@ -38,9 +38,13 @@ beforeAll(async () => {
 })
 
 const realMatchMedia = window.matchMedia
-function setDevice(device: DeviceClass) {
+/** `wide` = the 80rem query the Status column waits for (a 1280+ screen); a 1024 laptop is not wide. */
+function setDevice(device: DeviceClass, wide = device === 'desktop') {
   window.matchMedia = ((query: string) => ({
-    matches: device === 'desktop' || (device === 'tablet' && query === DEVICE_QUERIES.tablet),
+    matches:
+      query === '(min-width: 80rem)'
+        ? wide
+        : device === 'desktop' || (device === 'tablet' && query === DEVICE_QUERIES.tablet),
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -162,19 +166,28 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('tablet: the same table without the Status column', async () => {
-    setDevice('tablet')
+  // SO-R3-3: below 80rem the Status column and markers under the name pushed a wide row past the card.
+  it.each([
+    { label: 'tablet', device: 'tablet' as const },
+    { label: 'laptop below 1280', device: 'desktop' as const },
+  ])('$label: the same table without the Status column', async ({ device }) => {
+    setDevice(device, false)
     listMock.mockResolvedValue(list(rows()))
     renderSection()
     const table = await screen.findByRole('table')
     expect(within(table).queryByRole('columnheader', { name: 'Status' })).not.toBeInTheDocument()
-    // Tablet: no Status cell, so the markers sit under the name.
+    // No Status cell: the markers get a full-width row of their own, which the name cell points at.
     const archivedRow = screen.getByTestId(`partner-account-row-${B}`)
-    expect(
-      within(within(archivedRow).getByRole('rowheader')).getByTestId(
-        `partner-account-archived-${B}`,
-      ),
-    ).toBeInTheDocument()
+    const markers = screen.getByTestId(`partner-account-markers-${B}`)
+    expect(within(markers).getByTestId(`partner-account-archived-${B}`)).toBeInTheDocument()
+    expect(markers).toHaveAttribute('colspan', '5')
+    expect(archivedRow).not.toContainElement(markers)
+    expect(within(archivedRow).getByRole('rowheader')).toHaveAttribute(
+      'aria-describedby',
+      `partner-account-markers-${B}`,
+    )
+    // A row with no marker gets no empty row.
+    expect(screen.queryByTestId(`partner-account-markers-${A}`)).not.toBeInTheDocument()
     // QA-R2-L-1: no trailing action column (it overflowed at 768); the row name opens the account.
     expect(within(archivedRow).getAllByRole('cell')).toHaveLength(4)
     expect(within(table).getAllByRole('columnheader')).toHaveLength(5)
@@ -288,6 +301,33 @@ describe('PartnerAccountsSection — drill-down sheet (§4)', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('partner-account-sheet')).not.toBeInTheDocument(),
     )
+  })
+
+  // CR-R3-M-1 / QA-R3-M-1: the side sheet (tablet/desktop) returned focus to <body> on close.
+  it.each(['desktop', 'tablet'] as const)(
+    '%s: closing with Escape returns focus to the name button that opened the sheet',
+    async (device) => {
+      setDevice(device)
+      listMock.mockResolvedValue(list([account(), account({ userId: B, displayName: 'Other' })]))
+      renderSection()
+      const name = await screen.findByTestId(`partner-account-details-${A}`)
+      await userEvent.click(name)
+      await screen.findByRole('dialog', { name: 'Account: Kostya' })
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(name).toHaveFocus()
+    },
+  )
+
+  it('closing with the footer Close returns focus to the name button that opened the sheet', async () => {
+    listMock.mockResolvedValue(list([account(), account({ userId: B, displayName: 'Other' })]))
+    renderSection()
+    const name = await screen.findByTestId(`partner-account-details-${B}`)
+    await userEvent.click(name)
+    const dialog = await screen.findByRole('dialog', { name: 'Account: Other' })
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(name).toHaveFocus()
   })
 
   it('closing keeps the last account in the sheet through the exit animation', async () => {
