@@ -3,7 +3,7 @@
  * states, the table vs card layouts, the unknown row, the stale footnote and the drill-down sheet.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ComponentProps, ReactNode } from 'react'
@@ -196,6 +196,62 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
         name: 'Account details for Former',
       }),
     ).toHaveAttribute('data-testid', `partner-account-details-${B}`)
+  })
+
+  // Each marker alone earns the markers row below 80rem, not only the archived one.
+  it.each([
+    { label: 'negative', over: { balance: -5 }, badge: 'negative' },
+    { label: 'stale', over: { stale: true }, badge: 'stale' },
+  ])('below 1280 a $label-only row gets the markers row', async ({ over, badge }) => {
+    setDevice('tablet', false)
+    listMock.mockResolvedValue(list([account(over)]))
+    renderSection()
+    const markers = await screen.findByTestId(`partner-account-markers-${A}`)
+    expect(within(markers).getByTestId(`partner-account-${badge}-${A}`)).toBeInTheDocument()
+    expect(screen.getByRole('rowheader')).toHaveAttribute(
+      'aria-describedby',
+      `partner-account-markers-${A}`,
+    )
+  })
+
+  it('below 1280 an unknown row points the name cell at both the markers and the message rows', async () => {
+    setDevice('tablet', false)
+    listMock.mockResolvedValue(list([account({ legacy: null, balance: null })]))
+    renderSection()
+    await screen.findByTestId(`partner-account-legacy-error-${A}`)
+    expect(screen.getByTestId(`partner-account-markers-${A}`)).toBeInTheDocument()
+    expect(screen.getByRole('rowheader')).toHaveAttribute(
+      'aria-describedby',
+      `partner-account-markers-${A} partner-account-legacy-error-${A}`,
+    )
+  })
+
+  it('the Status column follows the 80rem query as it changes, and stops listening on unmount', async () => {
+    let wide = false
+    const listeners = new Map<string, () => void>()
+    const removed: [string, () => void][] = []
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return query === '(min-width: 80rem)' ? wide : true
+      },
+      media: query,
+      addEventListener: (type: string, fn: () => void) => {
+        if (query === '(min-width: 80rem)' && type === 'change') listeners.set(query, fn)
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        if (query === '(min-width: 80rem)') removed.push([type, fn])
+      },
+    })) as unknown as typeof window.matchMedia
+    listMock.mockResolvedValue(list(rows()))
+    const { unmount } = renderSection()
+    const table = await screen.findByRole('table')
+    expect(within(table).queryByRole('columnheader', { name: 'Status' })).not.toBeInTheDocument()
+    wide = true
+    act(() => listeners.get('(min-width: 80rem)')?.())
+    expect(within(table).getByRole('columnheader', { name: 'Status' })).toBeInTheDocument()
+    const listener = listeners.get('(min-width: 80rem)')
+    unmount()
+    expect(removed).toContainEqual(['change', listener])
   })
 
   it('mobile: a card per manager with a full-width Details button', async () => {
