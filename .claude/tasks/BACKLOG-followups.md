@@ -9200,3 +9200,40 @@ without changing the laptop and large layouts.
 (Playwright bounding box); at 1440 px the table layout is unchanged.
 
 Sources: PR #1601 QA review round 3 (pre-existing).
+
+## 513. `SegmentedToggle` tabs 24 px tall on mobile (2026-12-09)
+
+**Open (low, Coder + ui-ux-designer).** The shared `SegmentedToggle` renders tabs 24 px tall on a 375 px viewport,
+below the 44 px mobile target of `responsive-design.md`. It is shared by many callers, so the fix is one change in
+the component (a larger hit box on mobile, not a larger font), checked on every caller.
+**Verify:** at 375 px every `SegmentedToggle` tab has a hit area of at least 44 × 44 px (Playwright bounding box);
+the laptop layout is unchanged.
+
+Sources: PR #1608 QA review round 2 (QA-R2-L-2, accepted under the stop rule).
+
+## 514. Show the manager's share of net profit on the MANAGER profile (2026-12-09)
+
+**Open (low, Coder).** An ADMIN sets a MANAGER's share of net profit when creating the user, but the user profile
+does not show it afterwards; the only way to see it is the edit dialog.
+**Verify:** an ADMIN opening a MANAGER profile sees the share; no other role sees it (unit + E2E).
+
+Sources: PR #1611 QA review round 1 (QA-LOW-2, accepted under the stop rule).
+
+## 515. Partner-accounts row header reads as the button label (2026-12-09)
+
+**Open (low, Coder).** In the ADMIN partner-accounts table the manager's name is a button whose accessible name is
+"Account details for {name}". Because the button sits in the row header, a screen reader announces that whole
+phrase before every amount in the row. Label-in-name holds, so it is not a WCAG failure; it is noise.
+**Verify:** a screen reader (or the accessibility tree) announces the row header as the manager's name, and the
+button still announces that it opens the details.
+
+Sources: PR #1608 second-opinion round 3 (SO-R3-2, accepted under the stop rule).
+
+## 516. Harden the MANAGER E2E helpers (2026-12-09)
+
+**Open (low, AutoTest).** The MANAGER helpers in `apps/e2e/tests/manager-role.spec.ts` have small gaps: the
+not-onboarded ToS case does not assert the accept form itself, the `/tos/current` mock uses non-UUID ids, the
+real-stack helper does not assert the onboarding status after the ToS, and the ADMIN re-login is not in a `finally`.
+**Verify:** each gap is closed in the spec, and the spec passes `--repeat-each=3`.
+
+Sources: PR #1610 review rounds 2–4 (SPEC-R2-L-1, SO-R3-1..3, SO-R4-1, SO-R4-2, accepted under the stop rule).
