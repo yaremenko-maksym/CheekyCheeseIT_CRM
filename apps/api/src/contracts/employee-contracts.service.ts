@@ -151,21 +151,22 @@ export class EmployeeContractsService {
    */
   async markReady(userId: string, viewer: SessionUser): Promise<EmployeeContract> {
     await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
-    const contract = await this.getActiveOrThrow(userId)
-
-    if (contract.status !== 'DRAFT') {
-      throw apiError('CONTRACT_NOT_DRAFT', HttpStatus.CONFLICT)
-    }
-
     // CR-M-1 / SO2-M-1 / QA-HIGH-1: render exactly what `sign` would snapshot (same inputs,
     // same resolution as the preview) and never offer a contract for signing while it still
     // holds an unfilled custom variable, a leftover `{{key}}` or a `[ВПИШИ` stub.
     const user = await this.db.db.query.users.findFirst({
       where: (tbl, { eq: eqOp }) => eqOp(tbl.id, userId),
     })
-    if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    if (user.role === 'MANAGER')
+    // SO-3: a MANAGER target is refused before the contract lookup, so it never reads as 404/409.
+    if (user?.role === 'MANAGER')
       throw apiError('CONTRACT_MANAGER_NOT_ALLOWED', HttpStatus.BAD_REQUEST)
+    const contract = await this.getActiveOrThrow(userId)
+
+    if (contract.status !== 'DRAFT') {
+      throw apiError('CONTRACT_NOT_DRAFT', HttpStatus.CONFLICT)
+    }
+
+    if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
     const companyRow = await this.db.db.query.companyAccount.findFirst()
 
     // task-notification-types-producers (позиция 6): DRAFT → READY_TO_SIGN —
@@ -331,18 +332,19 @@ export class EmployeeContractsService {
    */
   async resetToTemplate(userId: string, viewer: SessionUser): Promise<EmployeeContract> {
     await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
+    const user = await this.db.db.query.users.findFirst({
+      where: (tbl, { eq }) => eq(tbl.id, userId),
+    })
+    // SO-3: a MANAGER target is refused before the contract lookup, so it never reads as 404/409.
+    if (user?.role === 'MANAGER')
+      throw apiError('CONTRACT_MANAGER_NOT_ALLOWED', HttpStatus.BAD_REQUEST)
     const contract = await this.getActiveOrThrow(userId)
 
     if (contract.status !== 'DRAFT') {
       throw apiError('CONTRACT_NOT_DRAFT', HttpStatus.CONFLICT)
     }
 
-    const user = await this.db.db.query.users.findFirst({
-      where: (tbl, { eq }) => eq(tbl.id, userId),
-    })
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    if (user.role === 'MANAGER')
-      throw apiError('CONTRACT_MANAGER_NOT_ALLOWED', HttpStatus.BAD_REQUEST)
 
     const template = await this.contractTemplatesService.getCurrentForRole(
       user.role as ContractTargetRole,
