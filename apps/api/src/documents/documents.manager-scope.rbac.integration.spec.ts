@@ -79,7 +79,7 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
          ($6::uuid, $6::text || '@documents.spec', 'Documents spec HR', 'HR', NULL)`,
       [JUN_A, JUN_B, SEN_SHARED, app.manager.id, app.otherManager.id, HR],
     )
-    // the HR session passes the onboarding guard the way the managers do (signed contract + ToS)
+    // the HR session passes the onboarding guard: a signed contract (his role needs one) + ToS
     await q(
       `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
        VALUES ($1, $2, 'documents scope spec', 'SIGNED', $3)`,
@@ -320,9 +320,11 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
       }
       // the profile Documents tab of an in-scope junior / the `/documents` owner filter
       expect(await contractOwners(`?ownerId=${JUN_A}`), who.role).toEqual([])
-      // his own profile, and the unfiltered list, still show his own signed contract
-      expect(await contractOwners(`?ownerId=${who.id}`), who.role).toEqual([who.id])
-      expect(await contractOwners(''), who.role).toEqual([who.id])
+      // his own profile, and the unfiltered list, still show his own signed contract; a MANAGER
+      // holds none (owner decision 2026-12-09), so his lists carry no contract at all
+      const own = who.role === 'MANAGER' ? [] : [who.id]
+      expect(await contractOwners(`?ownerId=${who.id}`), who.role).toEqual(own)
+      expect(await contractOwners(''), who.role).toEqual(own)
     }
   })
 })

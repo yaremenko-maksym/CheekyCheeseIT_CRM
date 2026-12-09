@@ -20,7 +20,7 @@ import {
  */
 
 const NS = 'b2a10005-0005'
-const TEMPLATE_ID = nsId(NS, 3) // the harness's MANAGER template
+const TEMPLATE_ID = nsId(NS, 3) // the harness's inactive SENIOR template
 const SENIOR_ID = nsId(NS, 10)
 const SENIOR_DOC = nsId(NS, 11)
 const MANAGER_DOC = nsId(NS, 12)

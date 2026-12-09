@@ -56,13 +56,8 @@ describe.skipIf(!hasDatabaseUrl())('PR 9a — partner accounts over HTTP', () =>
         s.role,
       ])
     }
-    // onboarded like the MANAGER: a signed contract and the active ToS
-    await q(
-      `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
-       SELECT u, source_template_id, 'pm9a spec', 'SIGNED', $2
-       FROM employee_contracts, unnest($1::uuid[]) AS u WHERE user_id = $3`,
-      [otherIds, app.admin.id, app.manager.id],
-    )
+    // onboarded: a signed contract (their roles need one) and the active ToS
+    await app.signContracts(otherIds)
     await q(
       `INSERT INTO tos_acceptances (user_id, tos_version_id)
        SELECT u, id FROM tos_versions, unnest($1::uuid[]) AS u WHERE is_active

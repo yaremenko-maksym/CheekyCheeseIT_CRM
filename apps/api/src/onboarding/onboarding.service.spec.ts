@@ -296,13 +296,12 @@ describe('OnboardingService.getStatus', () => {
     expect(result.latestTosVersion?.id).toBe(newTos.id)
   })
 
-  it('every non-ADMIN role, MANAGER included, gets its own role template', async () => {
-    const roles: Array<Exclude<SessionUser['role'], 'ADMIN'>> = [
+  it('every contract-bearing role gets its own role template', async () => {
+    const roles: Array<Exclude<SessionUser['role'], 'ADMIN' | 'MANAGER'>> = [
       'HR',
       'SENIOR',
       'JUNIOR',
       'DROP',
-      'MANAGER',
     ]
     for (const role of roles) {
       const tmpl = makeTemplate(role)
@@ -321,6 +320,57 @@ describe('OnboardingService.getStatus', () => {
       ).getCurrentForRole.mock.calls[0]
       expect(callArgs?.[0]).toBe(role)
     }
+  })
+
+  it('MANAGER without a contract: no contract step, no template, ToS still required', async () => {
+    const contractsSvc = makeContractsSvc(makeTemplate('MANAGER'))
+    // hasReadyContract would answer true: the MANAGER branch must not ask it
+    const employeeContracts = makeEmployeeContractsSvc(true, false)
+    const service = new OnboardingService(
+      makeDb() as unknown as DatabaseService,
+      contractsSvc,
+      makeTosSvc(),
+      employeeContracts,
+    )
+    const result = await service.getStatus('mgr-1', 'MANAGER')
+    expect(result).toMatchObject({
+      requiresContract: false,
+      contractReady: false,
+      contractTemplate: null,
+      requiresTos: true,
+    })
+    const mocks = employeeContracts as unknown as Record<string, { mock: { calls: unknown[] } }>
+    expect(mocks.hasSignedContract!.mock.calls).toHaveLength(0)
+    expect(mocks.hasReadyContract!.mock.calls).toHaveLength(0)
+    expect(
+      (contractsSvc as unknown as { getCurrentForRole: { mock: { calls: unknown[] } } })
+        .getCurrentForRole.mock.calls,
+    ).toHaveLength(0)
+  })
+
+  it('MANAGER with ToS accepted: nothing pending', async () => {
+    const service = new OnboardingService(
+      makeDb({
+        acceptances: [{ id: 'acc-1', tosVersionId: 'tos-1', version: 1 }],
+      }) as unknown as DatabaseService,
+      makeContractsSvc(null),
+      makeTosSvc(),
+      makeEmployeeContractsSvc(),
+    )
+    const result = await service.getStatus('mgr-1', 'MANAGER')
+    expect(result).toMatchObject({ requiresContract: false, requiresTos: false })
+  })
+
+  it('JUNIOR without a contract still requires the contract (unchanged)', async () => {
+    const service = new OnboardingService(
+      makeDb() as unknown as DatabaseService,
+      makeContractsSvc(makeTemplate('JUNIOR')),
+      makeTosSvc(),
+      makeEmployeeContractsSvc(false, false),
+    )
+    const result = await service.getStatus('jun-1', 'JUNIOR')
+    expect(result.requiresContract).toBe(true)
+    expect(result.contractTemplate?.targetRole).toBe('JUNIOR')
   })
 
   it('A3-4: requiresContract driven by personal contract SIGNED state (not template existence)', async () => {
