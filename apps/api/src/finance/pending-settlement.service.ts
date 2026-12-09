@@ -531,7 +531,8 @@ export class PendingSettlementService {
     // `:id/settle-company` route passes NO funding and keeps its pre-feature
     // behaviour (no receipt — backward compat; that route has no UI to attach one).
     // Fix round 7 (SO-2; owner decision 2026-12-08): a MANAGER settle of an IOU carrying a receipt
-    // he did not bind keeps it (no receipt needed); one he sends there is the scope 403.
+    // he did not bind keeps it (no receipt needed); one he sends there is the 409
+    // `FINANCE_MANAGER_RECEIPT_CHANGED` (fix round 10).
     const managerReceipt =
       actor.role === 'MANAGER'
         ? await managerPayKeepsReceipt(

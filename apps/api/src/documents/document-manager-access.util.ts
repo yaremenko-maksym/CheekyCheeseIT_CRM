@@ -90,8 +90,9 @@ export function managerSeesDocument(
 }
 
 /**
- * Upload RBAC for a MANAGER; 403 when refused. `transactionId`: the cash row a RECEIPT is for;
- * `projectId`: the project the upload names (a RECEIPT's must be that row's own).
+ * Upload RBAC for a MANAGER; 403 when refused, except a RECEIPT for his payable salary that carries
+ * a receipt he did not bind (409 `FINANCE_MANAGER_RECEIPT_CHANGED`). `transactionId`: the cash row
+ * a RECEIPT is for; `projectId`: the project the upload names (a RECEIPT's must be that row's own).
  */
 export async function assertManagerMayUpload(
   db: DatabaseService,
@@ -106,7 +107,9 @@ export async function assertManagerMayUpload(
       throw apiError('DOCUMENT_UPLOAD_RECEIPT_SELF_ONLY', HttpStatus.FORBIDDEN)
     }
     // D-RECEIPT (fix round 4, SR-M-5 + SO-3): only a row a bind path accepts for him and its own
-    // project; every refusal is one 403 before any storage write. No row named is the same 403.
+    // project; every refusal is before any storage write, the scope 403 except his payable salary
+    // carrying a receipt he did not bind (the 409 `FINANCE_MANAGER_RECEIPT_CHANGED`, fix round 10).
+    // No row named is the scope 403.
     if (!transactionId) throw managerOutOfScopeError()
     await assertManagerReceiptUpload(db.db, managerId, transactionId, projectId)
     return

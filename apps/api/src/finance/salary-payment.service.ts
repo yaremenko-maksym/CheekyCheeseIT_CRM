@@ -140,7 +140,8 @@ export class SalaryPaymentService {
 
     // Owner decision 2026-12-08 (fix round 7, SO-1): a MANAGER's pay of a row carrying a receipt he
     // did not bind keeps it, and it meets the mandatory-receipt rule; a receipt he sends there is the
-    // scope 403, before any write. The claim below re-asserts the receipt (`managerReceiptWriteGuard`).
+    // 409 `FINANCE_MANAGER_RECEIPT_CHANGED` (fix round 10), before any write. The claim below
+    // re-asserts the receipt (`managerReceiptWriteGuard`).
     const keepReceipt =
       currentUser.role === 'MANAGER' &&
       (await managerPayKeepsReceipt(this.db.db, currentUser.id, id, data, tx)).keep
