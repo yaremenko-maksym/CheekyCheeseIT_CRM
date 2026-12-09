@@ -1,13 +1,14 @@
 import { eq, inArray, isNotNull, or, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MAKSYM_ID } from '@crm/shared'
 
 import * as schema from '../database/schema'
 import {
   payoutRequests,
   pendingObligations,
+  projectMembers,
   projects,
   transactions,
   users,
@@ -42,8 +43,30 @@ const PARTNER = id('02')
 const SENIOR = id('03')
 const DROP = id('04')
 const SECOND_ADMIN = id('05')
+const JUNIOR = id('06')
 const [P1, P2, P3, P4] = [id('11'), id('12'), id('13'), id('14')]
+// A project outside the migration: it keeps no manager.
+const P5 = id('15')
 const REQUEST = id('21')
+const [REQ_AGREE, REQ_SHARE, REQ_MANAGER] = [id('22'), id('23'), id('24')]
+
+/**
+ * The BALANCE_CHANGED seam: no real-DB write can land between the two balance reads (the run
+ * holds the table locks), so the second read is shifted here instead. Zero drift by default.
+ */
+const balanceSeam = vi.hoisted(() => ({ drift: 0, reads: 0 }))
+vi.mock('../finance/company-account-balance', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../finance/company-account-balance')>()
+  return {
+    ...actual,
+    computeCompanyAccountBalanceFromLedger: async (
+      db: Parameters<typeof actual.computeCompanyAccountBalanceFromLedger>[0],
+    ) => {
+      const total = await actual.computeCompanyAccountBalanceFromLedger(db)
+      return balanceSeam.reads++ === 1 ? total + balanceSeam.drift : total
+    },
+  }
+})
 
 type Row = typeof transactions.$inferInsert & { id: string; type: TransactionType }
 
@@ -113,6 +136,49 @@ const ROWS: Row[] = [
     ...DEC,
   }),
 ]
+const user = (uid: string, role: typeof users.$inferInsert.role) => ({
+  id: uid,
+  email: `${uid}@former-partner.spec`,
+  displayName: `Former-partner spec ${role}`,
+  role,
+})
+
+const project = (pid: string, dropId: string | null) =>
+  ({
+    id: pid,
+    name: 'Former-partner spec project',
+    companyName: 'Spec Co',
+    domain: 'Other',
+    startDate: new Date('2026-01-01T00:00:00Z'),
+    seniorId: SENIOR,
+    dropId,
+    rate: '1000',
+    status: 'ACTIVE',
+  }) as typeof projects.$inferInsert
+
+const payoutRequest = (rid: string, incomeAmount: string) => ({
+  id: rid,
+  seniorId: SENIOR,
+  incomeAmount,
+  payableAmount: incomeAmount,
+  contractAddress: `0x${'0'.repeat(40)}`,
+})
+
+/** A December senior income in a payout request, with no IOU (so no IOU check applies). */
+const decSeniorIncome = (seq: string, projectId: string, payoutRequestId: string) =>
+  row(seq, {
+    type: 'SENIOR_INCOME',
+    amount: '100',
+    receiverId: SENIOR,
+    projectId,
+    payoutRequestId,
+    ...DEC,
+  })
+
+/** A December batch-sized cash row: its manager comes from its payout request's incomes. */
+const decPayout = (seq: string, payoutRequestId: string) =>
+  row(seq, { type: 'PAYOUT', amount: '80', receiverId: SENIOR, payoutRequestId, ...DEC })
+
 const DEC_INCOMES = [id('41'), id('43')]
 const MY_ROW_IDS = ROWS.map((r) => r.id)
 
@@ -160,12 +226,6 @@ describe.skipIf(!hasDatabaseUrl())('former-partner migration (PR 10, real DB)', 
           .update(transactions)
           .set({ periodMonth: '2026-11' })
           .where(sql`${transactions.periodMonth} > '2026-11'`)
-        const user = (uid: string, role: typeof users.$inferInsert.role) => ({
-          id: uid,
-          email: `${uid}@former-partner.spec`,
-          displayName: `Former-partner spec ${role}`,
-          role,
-        })
         await tx
           .insert(users)
           .values([
@@ -174,18 +234,6 @@ describe.skipIf(!hasDatabaseUrl())('former-partner migration (PR 10, real DB)', 
             { ...user(SENIOR, 'SENIOR'), seniorSharePercent: 20 },
             { ...user(DROP, 'DROP'), dropSharePercent: 10 },
           ])
-        const project = (pid: string, dropId: string | null) =>
-          ({
-            id: pid,
-            name: 'Former-partner spec project',
-            companyName: 'Spec Co',
-            domain: 'Other',
-            startDate: new Date('2026-01-01T00:00:00Z'),
-            seniorId: SENIOR,
-            dropId,
-            rate: '1000',
-            status: 'ACTIVE',
-          }) as typeof projects.$inferInsert
         await tx
           .insert(projects)
           .values([project(P1, DROP), project(P2, null), project(P3, null), project(P4, null)])
@@ -262,6 +310,8 @@ describe.skipIf(!hasDatabaseUrl())('former-partner migration (PR 10, real DB)', 
         // row 44 takes row 43's snapshot
         cashViaIncome: 1,
         cashViaBatch: 0,
+        cashBatchShareConflicts: 0,
+        cashBatchManagerConflicts: 0,
         mixedPayoutRequests: 1,
         refusedRows: 0,
       })
@@ -322,6 +372,8 @@ describe.skipIf(!hasDatabaseUrl())('former-partner migration (PR 10, real DB)', 
         shareSnapshots: 0,
         cashViaIncome: 0,
         cashViaBatch: 0,
+        cashBatchShareConflicts: 0,
+        cashBatchManagerConflicts: 0,
         // a listing, not a write: the request is still open
         mixedPayoutRequests: 1,
         refusedRows: 0,
@@ -379,6 +431,156 @@ describe.skipIf(!hasDatabaseUrl())('former-partner migration (PR 10, real DB)', 
         reason: 'PREFLIGHT',
         summary: 'LEGACY_OWNER_AMBIGUOUS',
       })
+      expect(await partnerState(tx)).toEqual(stateBefore)
+    })
+  })
+
+  const managerOf = async (tx: DrizzleTx, seq: string) => {
+    const [found] = await tx
+      .select({
+        managerId: transactions.managerId,
+        managerSharePercent: transactions.managerSharePercent,
+        managerSharePercentSource: transactions.managerSharePercentSource,
+      })
+      .from(transactions)
+      .where(eq(transactions.id, id(seq)))
+    return found
+  }
+
+  it('stamps a batch cash row whose all-December incomes agree on one manager', async () => {
+    await inSeededRollback(async (tx) => {
+      await tx.insert(payoutRequests).values(payoutRequest(REQ_AGREE, '100'))
+      await tx
+        .insert(transactions)
+        .values([decSeniorIncome('51', P1, REQ_AGREE), decPayout('52', REQ_AGREE)])
+      const result = await runMigration(tx, ARGS)
+      expect(result.counts).toMatchObject({
+        cashViaBatch: 1,
+        cashBatchShareConflicts: 0,
+        cashBatchManagerConflicts: 0,
+      })
+      const income = await managerOf(tx, '51')
+      expect(income).toMatchObject({ managerId: PARTNER, managerSharePercent: 50 })
+      expect(await managerOf(tx, '52')).toEqual(income)
+    })
+  })
+
+  it('a batch whose incomes disagree on the share is not stamped, but listed and counted', async () => {
+    await inSeededRollback(async (tx) => {
+      await tx.insert(payoutRequests).values(payoutRequest(REQ_SHARE, '200'))
+      await tx.insert(transactions).values([
+        decSeniorIncome('53', P1, REQ_SHARE),
+        // the same manager, already snapshotted at another share
+        {
+          ...decSeniorIncome('54', P1, REQ_SHARE),
+          managerId: PARTNER,
+          managerSharePercent: 40,
+          managerSharePercentSource: 'ADMIN',
+        },
+        decPayout('55', REQ_SHARE),
+      ])
+      const result = await runMigration(tx, ARGS)
+      expect(result.counts).toMatchObject({
+        cashViaBatch: 0,
+        cashBatchShareConflicts: 1,
+        cashBatchManagerConflicts: 0,
+      })
+      expect(result.details).toEqual([
+        `mixed-payout-request id=${REQUEST}`,
+        `batch-share-conflict ${REQ_SHARE}`,
+      ])
+      expect((await managerOf(tx, '55'))?.managerId).toBeNull()
+    })
+  })
+
+  it('a batch whose incomes disagree on the manager is not stamped, but listed and counted', async () => {
+    await inSeededRollback(async (tx) => {
+      await tx.insert(projects).values(project(P5, DROP))
+      await tx.insert(payoutRequests).values(payoutRequest(REQ_MANAGER, '200'))
+      await tx.insert(transactions).values([
+        // P1 gets the partner as manager; P5 keeps none
+        decSeniorIncome('56', P1, REQ_MANAGER),
+        decSeniorIncome('57', P5, REQ_MANAGER),
+        decPayout('58', REQ_MANAGER),
+        // a December payout of the mixed November/December request: no manager by design (§4.4a),
+        // listed as mixed only, never as a manager conflict
+        decPayout('59', REQUEST),
+      ])
+      const result = await runMigration(tx, ARGS)
+      expect(result.counts).toMatchObject({
+        cashViaBatch: 0,
+        cashBatchShareConflicts: 0,
+        cashBatchManagerConflicts: 1,
+        mixedPayoutRequests: 1,
+      })
+      expect(result.details).toEqual([
+        `mixed-payout-request id=${REQUEST}`,
+        `batch-manager-conflict ${REQ_MANAGER}`,
+      ])
+      expect((await managerOf(tx, '58'))?.managerId).toBeNull()
+      expect((await managerOf(tx, '59'))?.managerId).toBeNull()
+    })
+  })
+
+  it('a December junior SALARY takes the manager of the project the junior works on', async () => {
+    await inSeededRollback(async (tx) => {
+      await tx.insert(users).values(user(JUNIOR, 'JUNIOR'))
+      await tx
+        .insert(projectMembers)
+        .values({ projectId: P1, userId: JUNIOR, joinedAt: new Date('2026-10-01T00:00:00Z') })
+      await tx.insert(transactions).values(
+        row('60', {
+          type: 'SALARY',
+          amount: '10',
+          receiverId: JUNIOR,
+          salaryMonth: '2026-12',
+          ...DEC,
+        }),
+      )
+      const result = await runMigration(tx, ARGS)
+      // rows 41, 42, 43 and the salary
+      expect(result.counts.managerSnapshots).toBe(4)
+      expect(await managerOf(tx, '60')).toMatchObject({
+        managerId: PARTNER,
+        managerSharePercent: 50,
+      })
+    })
+  })
+
+  it('an IOU already stamped with another manager aborts with CASH_MISMATCH, nothing written', async () => {
+    await inSeededRollback(async (tx) => {
+      await tx
+        .update(transactions)
+        .set({ managerId: OWNER, managerSharePercent: 10, managerSharePercentSource: 'ADMIN' })
+        .where(eq(transactions.id, id('44')))
+      const rowsBefore = await snapshots(tx)
+      const stateBefore = await partnerState(tx)
+      const error = await runMigration(tx, ARGS).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(MigrationAborted)
+      expect(error).toMatchObject({
+        reason: 'CASH_MISMATCH',
+        details: [`cash-mismatch transaction=${id('44')}`],
+      })
+      expect(await snapshots(tx)).toEqual(rowsBefore)
+      expect(await partnerState(tx)).toEqual(stateBefore)
+    })
+  })
+
+  it('a company-account balance change inside the run aborts with BALANCE_CHANGED', async () => {
+    await inSeededRollback(async (tx) => {
+      const rowsBefore = await snapshots(tx)
+      const stateBefore = await partnerState(tx)
+      balanceSeam.reads = 0
+      balanceSeam.drift = 1
+      const error = await runMigration(tx, ARGS)
+        .catch((e: unknown) => e)
+        .finally(() => {
+          balanceSeam.drift = 0
+        })
+      expect(balanceSeam.reads).toBe(2)
+      expect(error).toBeInstanceOf(MigrationAborted)
+      expect(error).toMatchObject({ reason: 'BALANCE_CHANGED' })
+      expect(await snapshots(tx)).toEqual(rowsBefore)
       expect(await partnerState(tx)).toEqual(stateBefore)
     })
   })

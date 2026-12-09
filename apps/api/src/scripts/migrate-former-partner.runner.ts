@@ -2,15 +2,17 @@
  * Former-partner migration — the database run (manager-role plan PR 10, spec §6.3-6.7).
  *
  * ONE transaction, in this order (task AC 1-5):
- *   0. lock_timeout 5s; the company-account advisory lock; a SHARE ROW EXCLUSIVE lock on
- *      `transactions` / `pending_obligations` (live writers wait, readers do not); the company
- *      balance is read.
- *   1. Preflight on the locked user and project rows, then the user becomes MANAGER with
+ *   0. lock_timeout 5s, statement_timeout 30s; an EXCLUSIVE lock on `transactions` /
+ *      `pending_obligations` (live writers and `FOR UPDATE` wait, plain reads do not), THEN the
+ *      company-account advisory lock; the company balance is read.
+ *   1. Preflight on the locked user, legacy-partner and project rows, then the user becomes MANAGER with
  *      `adminUntil` in ONE statement (no window where the user is ADMIN with `adminUntil`
  *      set) and the four projects get the user as manager at 50 %.
  *   2. Every new-period row (`periodMonth > '2026-11'`) still without a snapshot gets it from the
  *      same resolvers a new write uses, read against the state set in step 1; per-income IOUs are
- *      checked; cash rows take their income's / batch's manager snapshot (12-07 backfill logic).
+ *      checked; cash rows take their income's / batch's manager snapshot (12-07 backfill logic,
+ *      except that a batch whose incomes disagree on the manager or the share is listed, not
+ *      stamped).
  *   3. Open payout requests mixing November and December income are listed.
  *   4. The company balance is read again: any change aborts.
  * Any refusal aborts the whole transaction; `--dry-run` runs the same path and rolls back.
@@ -40,6 +42,7 @@ import {
   preflight,
   resolveIncomeCuts,
   type CutLoaders,
+  type CutPerson,
   type CutProject,
   type IouRow,
   type SnapshotIncomeType,
@@ -57,6 +60,15 @@ export interface MigrationResult {
   counts: MigrationCounts
   details: readonly string[]
 }
+
+/** A lock the run cannot take within this fails it (55P03) with nothing written. */
+const LOCK_TIMEOUT = '5s'
+/**
+ * Per statement, not per run (57014 on expiry). The largest statement is one set-based UPDATE
+ * over the new-period rows, milliseconds at today's volume; 30 s caps how long a runaway
+ * statement can hold the table locks every live finance write waits on.
+ */
+const STATEMENT_TIMEOUT = '30s'
 
 const emptyCounts = (): MigrationCounts => ({
   userUpdated: 0,
@@ -87,6 +99,8 @@ const CASH_VIA_INCOME = sql`
       FROM transactions i
      WHERE t.source_income_transaction_id = i.id
        AND t.period_month > ${NEW_PERIOD}
+       AND t.deleted_at IS NULL
+       AND i.deleted_at IS NULL
        AND t.manager_id IS NULL
        AND i.manager_id IS NOT NULL
        AND t.type IN ${IOU_TYPES}
@@ -95,27 +109,38 @@ const CASH_VIA_INCOME = sql`
   )
   SELECT count(*)::int AS n FROM updated`
 
-/** 12-07 backfill: the batch snapshot of each payout request whose incomes agree on one manager. */
+/**
+ * 12-07 backfill: the batch snapshot of each payout request whose live incomes are all after the
+ * cutoff (a batch with a November income is old-model: no manager, design §4.4a).
+ *   bm — per request: the manager and share its incomes agree on, and whether they agree.
+ *   bc — every new-period batch-sized cash row of such a request.
+ *   br — the rows to stamp: one manager on every income and one share. Unlike the 12-07 backfill
+ *        and the live `batchManagerSnapshot`, a batch whose incomes disagree on the share is NOT
+ *        stamped with a NULL share here (SO-1): the script never writes a manager with an unknown
+ *        cut; it lists the batch instead (BATCH_CONFLICTS).
+ */
 const BATCH_ROWS = sql`
   bm AS (
     SELECT i.payout_request_id AS request_id,
            (array_agg(i.manager_id))[1] AS manager_id,
            (array_agg(i.manager_share_percent))[1] AS manager_share_percent,
            (array_agg(i.manager_share_percent_source))[1] AS manager_share_percent_source,
-           bool_and(i.manager_id IS NOT NULL AND i.period_month > ${NEW_PERIOD}) AS all_after_cutoff,
+           bool_and(i.period_month > ${NEW_PERIOD}) AS all_after_cutoff,
+           bool_or(i.manager_id IS NULL) AS has_unmanaged,
            count(DISTINCT i.manager_id) AS managers,
            count(DISTINCT coalesce(i.manager_share_percent::text, '-') || '|' ||
                           coalesce(i.manager_share_percent_source, '-')) AS shares
       FROM transactions i
      WHERE i.payout_request_id IS NOT NULL
+       AND i.deleted_at IS NULL
        AND i.type IN ('SENIOR_INCOME', 'DROP_INCOME')
        AND NOT EXISTS (SELECT 1 FROM pending_obligations o WHERE o.source_transaction_id = i.id)
      GROUP BY i.payout_request_id
   ),
-  br AS (
-    SELECT t.id, b.manager_id,
-           CASE WHEN b.shares = 1 THEN b.manager_share_percent END AS manager_share_percent,
-           CASE WHEN b.shares = 1 THEN b.manager_share_percent_source END AS manager_share_percent_source
+  bc AS (
+    SELECT t.id, t.manager_id AS row_manager_id, b.request_id, b.manager_id,
+           b.manager_share_percent, b.manager_share_percent_source,
+           b.has_unmanaged, b.managers, b.shares
       FROM transactions t
       JOIN bm b
         ON b.request_id = coalesce(
@@ -123,10 +148,15 @@ const BATCH_ROWS = sql`
              (SELECT o.payout_request_id FROM pending_obligations o
                WHERE o.source_transaction_id = t.id LIMIT 1))
      WHERE b.all_after_cutoff
-       AND b.managers = 1
        AND t.period_month > ${NEW_PERIOD}
+       AND t.deleted_at IS NULL
        AND t.source_income_transaction_id IS NULL
        AND (t.type IN ('PAYOUT', 'PAYOUT_CONFIRMED') OR (t.type IN ${IOU_TYPES} AND ${HAS_OBLIGATION}))
+  ),
+  br AS (
+    SELECT id, manager_id, manager_share_percent, manager_share_percent_source
+      FROM bc
+     WHERE managers = 1 AND NOT has_unmanaged AND shares = 1
   )`
 
 /** 12-07 backfill, step 2: a batch-sized cash row takes its payout request's snapshot. */
@@ -152,6 +182,8 @@ const CASH_MISMATCHES = sql`
     FROM transactions t
     JOIN transactions i ON i.id = t.source_income_transaction_id
    WHERE t.period_month > ${NEW_PERIOD}
+     AND t.deleted_at IS NULL
+     AND i.deleted_at IS NULL
      AND i.manager_id IS NOT NULL
      AND t.type IN ${IOU_TYPES}
      AND ${HAS_OBLIGATION}
@@ -165,6 +197,21 @@ const CASH_MISMATCHES = sql`
    WHERE t.manager_id IS DISTINCT FROM r.manager_id
       OR t.manager_share_percent IS DISTINCT FROM r.manager_share_percent
       OR t.manager_share_percent_source IS DISTINCT FROM r.manager_share_percent_source`
+
+/**
+ * SO-1 / SO-2: the batches the run leaves unstamped although their incomes are all after the
+ * cutoff, while a cash row of theirs still has no manager. `manager` = the incomes name two
+ * managers, or one manager and none; `share` = one manager, two shares. Listed, never aborted.
+ */
+const BATCH_CONFLICTS = sql`
+  WITH ${BATCH_ROWS}
+  SELECT DISTINCT request_id AS id,
+         CASE WHEN managers > 1 OR has_unmanaged THEN 'manager' ELSE 'share' END AS kind
+    FROM bc
+   WHERE row_manager_id IS NULL
+     AND managers > 0
+     AND (managers > 1 OR has_unmanaged OR shares <> 1)
+   ORDER BY kind, id`
 
 /** Spec §6.5 / §4.4a: open payout requests whose incomes sit on both sides of the cutoff. */
 const MIXED_PAYOUT_REQUESTS = sql`
@@ -199,10 +246,14 @@ async function migrateUserAndProjects(
   counts: MigrationCounts,
 ): Promise<void> {
   const [target] = await tx.select().from(users).where(eq(users.id, args.userId)).for('update')
+  // Locked (SR-L-2): no API edit or archive of a legacy partner lands before the commit. No API
+  // path makes a user ADMIN (the ADMIN pool is fixed), so the set cannot grow either.
   const partners = await tx
     .select({ id: users.id, role: users.role, adminUntil: users.adminUntil })
     .from(users)
     .where(sql`${users.role} = 'ADMIN' OR ${users.adminUntil} IS NOT NULL`)
+    .orderBy(users.id)
+    .for('update')
   const found = await tx
     .select({ id: projects.id, managerId: projects.managerId })
     .from(projects)
@@ -292,23 +343,38 @@ async function fillManagerSnapshots(
   }
 }
 
+/** Created after step 1, so a cached user is the state the run itself set (CR-L-5). */
 function cutLoaders(tx: DrizzleTx): CutLoaders {
+  const people = new Map<string, CutPerson | undefined>()
   return {
-    person: async (id) =>
-      id === null
-        ? undefined
-        : tx.query.users.findFirst({
+    person: async (id) => {
+      if (id === null) return undefined
+      if (!people.has(id)) {
+        people.set(
+          id,
+          await tx.query.users.findFirst({
             where: eq(users.id, id),
             columns: { id: true, role: true, seniorSharePercent: true, dropSharePercent: true },
           }),
+        )
+      }
+      return people.get(id)
+    },
     seniorShare: (project, senior) =>
       resolveSeniorShareSnapshot(tx as unknown as Db, project, senior),
   }
 }
 
-async function loadIous(tx: DrizzleTx, incomeId: string): Promise<IouRow[]> {
+/** The live per-income IOUs of every given income, in one query (CR-L-5). */
+async function loadIous(
+  tx: DrizzleTx,
+  incomeIds: readonly string[],
+): Promise<Map<string, IouRow[]>> {
+  const byIncome = new Map<string, IouRow[]>()
+  if (incomeIds.length === 0) return byIncome
   const rows = await tx
     .select({
+      incomeId: transactions.sourceIncomeTransactionId,
       type: transactions.type,
       amount: transactions.amount,
       seniorSharePercent: transactions.seniorSharePercent,
@@ -317,7 +383,7 @@ async function loadIous(tx: DrizzleTx, incomeId: string): Promise<IouRow[]> {
     .from(transactions)
     .where(
       and(
-        eq(transactions.sourceIncomeTransactionId, incomeId),
+        inArray(transactions.sourceIncomeTransactionId, [...incomeIds]),
         isNull(transactions.deletedAt),
         inArray(transactions.type, [
           'SENIOR_PENDING_PAYOUT',
@@ -327,14 +393,18 @@ async function loadIous(tx: DrizzleTx, incomeId: string): Promise<IouRow[]> {
         ]),
       ),
     )
-  return rows.map((r) => {
+  for (const r of rows) {
+    if (r.incomeId === null) continue
     const senior = r.type === 'SENIOR_PENDING_PAYOUT' || r.type === 'SENIOR_INCOME'
-    return {
+    const list = byIncome.get(r.incomeId) ?? []
+    list.push({
       kind: senior ? 'SENIOR' : 'DROP',
       amount: r.amount,
       percent: senior ? r.seniorSharePercent : r.dropSharePercent,
-    }
-  })
+    })
+    byIncome.set(r.incomeId, list)
+  }
+  return byIncome
 }
 
 /** Step 2b: senior% / drop% of every new-period income still without them, and the IOU check. */
@@ -357,6 +427,10 @@ async function fillShareSnapshots(
     .where(and(NEW_PERIOD_ROW, inArray(transactions.type, [...SNAPSHOT_INCOME_TYPES])))
     .orderBy(transactions.id)
   const loaders = cutLoaders(tx)
+  const iousByIncome = await loadIous(
+    tx,
+    incomes.map((income) => income.id),
+  )
   const projectCache = new Map<string, CutProject | undefined>()
   const loadProject = async (id: string | null): Promise<CutProject | null> => {
     if (id === null) return null
@@ -404,7 +478,7 @@ async function fillShareSnapshots(
         patch.dropSharePercentSource = cuts.drop.source
       }
     }
-    const kind = iouDisagreement(income.amount, { senior, drop }, await loadIous(tx, income.id))
+    const kind = iouDisagreement(income.amount, { senior, drop }, iousByIncome.get(income.id) ?? [])
     if (kind !== null) {
       refusals.push(`refused IOU_DISAGREES_${kind} transaction=${income.id}`)
       continue
@@ -423,9 +497,14 @@ async function runInTransaction(
   args: MigrationArgs,
   counts: MigrationCounts,
 ): Promise<string[]> {
-  await tx.execute(sql`SELECT set_config('lock_timeout', '5s', true)`)
+  await tx.execute(
+    sql`SELECT set_config('lock_timeout', ${LOCK_TIMEOUT}, true),
+               set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true)`,
+  )
+  // Tables first, EXCLUSIVE (SR-M-1): it also conflicts with the ROW SHARE a `SELECT … FOR UPDATE`
+  // takes, so a writer that row-locks before the company-account lock holds no row we touch.
+  await tx.execute(sql`LOCK TABLE transactions, pending_obligations IN EXCLUSIVE MODE`)
   await lockCompanyAccount(tx)
-  await tx.execute(sql`LOCK TABLE transactions, pending_obligations IN SHARE ROW EXCLUSIVE MODE`)
   const balanceBefore = await computeCompanyAccountBalanceFromLedger(tx)
 
   await migrateUserAndProjects(tx, args, counts)
@@ -450,6 +529,10 @@ async function runInTransaction(
     )
   }
 
+  const conflicts = await rowsOf<{ id: string; kind: 'manager' | 'share' }>(tx, BATCH_CONFLICTS)
+  counts.cashBatchManagerConflicts = conflicts.filter((c) => c.kind === 'manager').length
+  counts.cashBatchShareConflicts = conflicts.filter((c) => c.kind === 'share').length
+
   const mixed = await rowsOf<{ id: string }>(tx, MIXED_PAYOUT_REQUESTS)
   counts.mixedPayoutRequests = mixed.length
 
@@ -459,7 +542,10 @@ async function runInTransaction(
       'company-account balance changed inside the migration',
     ])
   }
-  return mixed.map((r) => `mixed-payout-request id=${r.id}`)
+  return [
+    ...mixed.map((r) => `mixed-payout-request id=${r.id}`),
+    ...conflicts.map((c) => `batch-${c.kind}-conflict ${c.id}`),
+  ]
 }
 
 /**
