@@ -11269,13 +11269,13 @@ msgstr "{0, plural, one {# без доходу} few {# без доходу} many
 msgid "Старий:"
 msgstr "Старий:"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
-msgid "Компанія винна менеджеру"
-msgstr "Компанія винна менеджеру"
-
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 msgid "Спробуйте зберегти частку ще раз"
 msgstr "Спробуйте зберегти частку ще раз"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
+msgid "Компанія винна менеджеру"
+msgstr "Компанія винна менеджеру"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Частина тексту не читається з PDF. Скоротіть поля зі списку або оберіть інший шаблон."
