@@ -2996,7 +2996,7 @@ msgstr "Як менеджер ви можете вносити лише грош
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_RECEIPT_CHANGED"
-msgstr "Чек у цьому записі щойно змінився. Оновіть сторінку й спробуйте ще раз."
+msgstr "Чек цього запису не можна замінити з вашого облікового запису. Оновіть сторінку, щоб побачити його поточний стан."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

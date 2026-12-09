@@ -213,7 +213,8 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_MANAGER_RECEIPT_CHANGED: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_RECEIPT_CHANGED',
-      message: 'Чек у цьому записі щойно змінився. Оновіть сторінку й спробуйте ще раз.',
+      message:
+        'Чек цього запису не можна замінити з вашого облікового запису. Оновіть сторінку, щоб побачити його поточний стан.',
     },
     FINANCE_HANDOVER_NOT_PENDING: /* i18n */ {
       id: 'api-error.FINANCE_HANDOVER_NOT_PENDING',

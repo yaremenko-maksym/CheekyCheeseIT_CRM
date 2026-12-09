@@ -135,6 +135,16 @@ describe('api-errors', () => {
     )
   })
 
+  // CPY-R10-M1 (PR #1603): the refusal is permanent, so the text must not invite a retry.
+  it('FINANCE_MANAGER_RECEIPT_CHANGED reads as a permanent refusal, not "try again" (uk + en fallback)', () => {
+    expect(API_ERROR_FALLBACK_EN.FINANCE_MANAGER_RECEIPT_CHANGED).toBe(
+      "This entry's receipt can't be replaced from your account. Refresh the page to see its current state.",
+    )
+    expect(API_ERROR_MESSAGES.FINANCE_MANAGER_RECEIPT_CHANGED.message).toBe(
+      'Чек цього запису не можна замінити з вашого облікового запису. Оновіть сторінку, щоб побачити його поточний стан.',
+    )
+  })
+
   it('every code has a non-empty English fallback', () => {
     for (const code of API_ERROR_CODES) {
       expect(API_ERROR_FALLBACK_EN[code].length).toBeGreaterThan(0)

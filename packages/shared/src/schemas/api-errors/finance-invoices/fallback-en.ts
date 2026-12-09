@@ -75,7 +75,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     'As a manager you can record only money you pay or receive yourself.',
   FINANCE_MANAGER_CASH_ADMIN_ONLY: 'Only an admin can record this kind of entry.',
   FINANCE_MANAGER_RECEIPT_CHANGED:
-    'The receipt on this entry has just changed. Refresh the page and try again.',
+    "This entry's receipt can't be replaced from your account. Refresh the page to see its current state.",
   FINANCE_HANDOVER_NOT_PENDING: 'This handover is not waiting for your confirmation.',
   FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE:
     "Declare income on a USDT project as USDT income so the senior's and drop's shares are booked with it",
