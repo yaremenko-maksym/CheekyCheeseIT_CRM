@@ -881,6 +881,11 @@ describe('EmployeeContractsService', () => {
 
       const result = await service.resetToTemplate('user-uuid', mockViewer)
       expect(result.bodyMarkdown).toBe(newBody)
+      // The role the template is picked by is THIS user's: the lookup filters by the target id.
+      const { where } = db.db.query.users.findFirst.mock.calls[0]![0] as {
+        where: (tbl: { id: string }, ops: { eq: (a: unknown, b: unknown) => unknown }) => unknown
+      }
+      expect(where({ id: 'users.id' }, { eq: (a, b) => [a, b] })).toEqual(['users.id', 'user-uuid'])
     })
 
     it('throws 409 when not DRAFT', async () => {
