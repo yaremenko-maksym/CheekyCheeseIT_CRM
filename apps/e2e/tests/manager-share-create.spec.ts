@@ -53,11 +53,16 @@ test.describe('MANAGER create — share of net profit instead of a salary', () =
   }) => {
     const contractRequests: string[] = []
     const track = (req: Request) => {
-      if (new URL(req.url()).pathname.includes('contract')) contractRequests.push(req.url())
+      // API calls only: the dev server also serves source modules whose paths say "contract".
+      const { pathname } = new URL(req.url())
+      if (pathname.startsWith('/api/') && pathname.includes('contract'))
+        contractRequests.push(req.url())
     }
 
     await openCreateAsManager(page, uniqueEmail('create'))
     await page.getByTestId('user-dialog-legal-full-name').fill('Менеджер Частка Тестовий')
+    // A MANAGER is not USDT-only, so the payout method starts on the FOP tab.
+    await page.getByTestId('user-dialog-payment-method-USDT_ERC20').click()
     await page.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
 
     // One step: no wizard, no salary, the slider starts at 0.
@@ -107,7 +112,10 @@ test.describe('MANAGER create — share of net profit instead of a salary', () =
       expect(box, 'the slider has a box').not.toBeNull()
       expect(box!.x).toBeGreaterThanOrEqual(0)
       expect(box!.x + box!.width).toBeLessThanOrEqual(width)
-      await page.screenshot({ path: `/tmp/autotest-msl/manager-share-${width}.png` })
+      await shareSlider(page).scrollIntoViewIfNeeded()
+      await expect(page.getByRole('listbox')).toHaveCount(0)
+      const runId = process.env['GITHUB_RUN_ID'] ?? 'local'
+      await page.screenshot({ path: `/tmp/autotest-${runId}/manager-share-${width}.png` })
     })
   }
 })
