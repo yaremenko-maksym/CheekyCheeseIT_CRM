@@ -50,6 +50,9 @@ export const dropSelfSummarySchema = z.object({
   debtToCompany: z.number(),
   pendingObligationAmount: z.number(),
   pendingObligationCount: z.number().int().min(0),
+  // PR #1606 review (SO-1): true when a row of this figure was converted at a stale or fallback
+  // NBU rate (approximate). Optional, like `adminBalances.stale`, so older fixtures keep parsing.
+  stale: z.boolean().optional(),
 })
 export type DropSelfSummaryDto = z.infer<typeof dropSelfSummarySchema>
 
@@ -242,6 +245,7 @@ export const financeSummarySchema = z.object({
         balance: z.number(),
         dropSharePercent: z.number().int().min(0).max(100),
         pendingCount: z.number().int().min(0),
+        stale: z.boolean().optional(),
       }),
     )
     .default([]),
@@ -252,8 +256,12 @@ export const financeSummarySchema = z.object({
       expenses: z.number(),
       salaries: z.number(),
       profit: z.number(),
+      stale: z.boolean().optional(),
     }),
   ),
+  // PR #1606 review (SO-1): true when a row of this figure was converted at a stale or fallback
+  // NBU rate (approximate). Optional, like `adminBalances.stale`, so older fixtures keep parsing.
+  stale: z.boolean().optional(),
 })
 export type FinanceSummaryDto = z.infer<typeof financeSummarySchema>
 

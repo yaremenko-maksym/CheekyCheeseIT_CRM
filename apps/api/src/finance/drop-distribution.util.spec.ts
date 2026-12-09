@@ -149,6 +149,7 @@ describe('computeDropAggregate', () => {
       debtToCompany: 0,
       pendingObligationAmount: 0,
       pendingObligationCount: 0,
+      stale: false,
     })
   })
 

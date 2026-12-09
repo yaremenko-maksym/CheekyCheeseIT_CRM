@@ -6,7 +6,7 @@ import type { DrizzleTx } from '../database/types'
 import { convertToBase, type BalanceCurrency } from './balance.service'
 import type { ExchangeRateResult, NbuCurrencyService } from './nbu-currency.service'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
-import { holdingRowRates } from './row-day-rates'
+import { holdingRowRates, pricedStale } from './row-day-rates'
 
 /**
  * HOLDING (design §4.6): the cash a user holds = Σ money received by him − Σ money paid by him,
@@ -86,7 +86,7 @@ export function holdingBalance<T extends HoldingRow>(
     .reduce((sum, tx) => sum + scaled(tx), 0)
   return {
     balance: (receivedScaled - sentScaled) / MONEY_SCALE,
-    stale: rows.some((tx) => countsForHolding(tx, userId) && rowRates.get(tx)?.stale === true),
+    stale: pricedStale(rows, (tx) => countsForHolding(tx, userId), rowRates),
   }
 }
 

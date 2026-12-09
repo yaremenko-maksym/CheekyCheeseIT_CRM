@@ -92,6 +92,7 @@ describe('BalanceService — PR 7b part 3: per-day rate', () => {
       balance: 46,
       currency: 'USD',
       breakdown: { income: 50, dividends: 12, expenses: 16 },
+      stale: false,
     })
     expect(batchDays(nbu)).toEqual(['20260302', '20260601'])
   })
@@ -270,6 +271,7 @@ describe('BalanceService — PR 7b part 3: per-day rate', () => {
       balance: 100,
       currency: 'USD',
       breakdown: { income: 100, dividends: 0, expenses: 0 },
+      stale: false,
     })
   })
 
@@ -291,6 +293,7 @@ describe('BalanceService — PR 7b part 3: per-day rate', () => {
       balance: 50,
       currency: 'USD',
       breakdown: { crypto_income: 0, paid_income: 0, platform_income: 50, expenses: 0 },
+      stale: false,
     })
   })
 

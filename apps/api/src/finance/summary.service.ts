@@ -21,6 +21,7 @@ import { convertToBase, type BalanceCurrency } from './balance.service'
 import { resolveSeniorShare } from './senior-share-resolver'
 import { transactionBusinessMonth } from './transaction-date.util'
 import { countsForHolding, holdingBalance, holdingRowRates } from './holding'
+import { pricedStale } from './row-day-rates'
 import { getOwnSalaryStates } from './salary-status.helper'
 import { findActiveTeamsForUser } from './active-teams.util'
 import { CRON_ELIGIBLE_SALARY_ROLES } from './salary-roles.const'
@@ -131,12 +132,19 @@ export class SummaryService {
     const drops = await this.db.db.query.users.findMany({
       where: eq(users.role, 'DROP'),
     })
+    // PR #1606 review: HOLDING reads PAID rows only (CR-L-1). Both memberships key on the row's
+    // sender / receiver, so only those ids are looked up, in a `Set` (O(n), CR-L-2); the
+    // membership itself stays `countsForHolding` / `countsForDropAggregate`.
+    const adminIds = new Set(admins.map((admin) => admin.id))
+    const dropIds = new Set(drops.map((drop) => drop.id))
+    const parties = (ids: ReadonlySet<string | null>, tx: TxWithRelations): string[] =>
+      [tx.senderId, tx.receiverId].filter((id): id is string => ids.has(id))
     const rowRates = await holdingRowRates(
       allTxs,
       (tx) =>
         countsForTotals(tx) ||
-        admins.some((admin) => countsForHolding(tx, admin.id)) ||
-        drops.some((drop) => countsForDropAggregate(tx, drop.id)),
+        (tx.status === 'PAID' && parties(adminIds, tx).some((id) => countsForHolding(tx, id))) ||
+        parties(dropIds, tx).some((id) => countsForDropAggregate(tx, id)),
       this.nbuCurrency,
       rates,
       'getSummary',
@@ -236,13 +244,14 @@ export class SummaryService {
         balance: aggregate.balance,
         dropSharePercent: aggregate.dropSharePercent,
         pendingCount: aggregate.pendingCount,
+        stale: aggregate.stale,
       }
     })
 
     // Monthly breakdown — scaled-integer accumulation (MED-5).
     const monthMap = new Map<
       string,
-      { incomeScaled: number; expensesScaled: number; salariesScaled: number }
+      { incomeScaled: number; expensesScaled: number; salariesScaled: number; stale: boolean }
     >()
 
     for (const tx of paid) {
@@ -257,10 +266,12 @@ export class SummaryService {
       // exactly that and disagreed with this graph by the backdated amounts.
       const month = transactionBusinessMonth(tx) // YYYY-MM
       if (!monthMap.has(month))
-        monthMap.set(month, { incomeScaled: 0, expensesScaled: 0, salariesScaled: 0 })
+        monthMap.set(month, { incomeScaled: 0, expensesScaled: 0, salariesScaled: 0, stale: false })
       const entry = monthMap.get(month)!
       // A row no series reads is never converted (it has no day rate in `rowRates`).
       if (!countsForTotals(tx)) continue
+      // SO-1: the month is approximate when one of its rows was priced on a stale rate.
+      if (rowRates.get(tx)?.stale === true) entry.stale = true
       // Audit 2026-06-28 (#4): convert to base before scaling (mixed-currency safe).
       const amtScaled = Math.round(toBase(tx) * SCALE)
 
@@ -286,6 +297,7 @@ export class SummaryService {
           expenses,
           salaries,
           profit: (v.incomeScaled - v.expensesScaled - v.salariesScaled) / SCALE,
+          stale: v.stale,
         }
       })
 
@@ -294,6 +306,8 @@ export class SummaryService {
       totalExpenses,
       totalSalaries,
       netBalance: totalIncome - totalExpenses - totalSalaries,
+      // SO-1: the totals (and so `netBalance`) read a row priced on a stale or fallback rate.
+      stale: pricedStale(allTxs, countsForTotals, rowRates),
       adminBalances,
       dropBalances,
       monthly,

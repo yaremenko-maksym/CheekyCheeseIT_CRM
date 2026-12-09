@@ -5,6 +5,7 @@ import { apiError } from '../common/api-error'
 import { convertToBase, type BalanceCurrency } from './balance.service'
 import { DEFAULT_DROP_SHARE_PERCENT } from './drop-share-resolver'
 import type { ExchangeRateResult } from './nbu-currency.service'
+import { pricedStale } from './row-day-rates'
 
 // Pure drop-distribution math extracted VERBATIM from TransactionsService
 // (giant-decomposition leaf T-L2). No DB, no side effects, no logging.
@@ -174,6 +175,8 @@ export function computeDropAggregate<T extends DropAggregateRow>(
   debtToCompany: number
   pendingObligationAmount: number
   pendingObligationCount: number
+  /** PR #1606 review (SO-1): a money figure above read a row priced on a stale or fallback rate. */
+  stale: boolean
 } {
   const paid = allTxs.filter((tx) => tx.status === 'PAID')
 
@@ -246,5 +249,6 @@ export function computeDropAggregate<T extends DropAggregateRow>(
     debtToCompany: debtScaled / MONEY_SCALE,
     pendingObligationAmount: pendingObligationScaled / MONEY_SCALE,
     pendingObligationCount: pendingObligationRows.length,
+    stale: pricedStale(allTxs, (tx) => countsForDropAggregate(tx, drop.id), rowRates ?? new Map()),
   }
 }

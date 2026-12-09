@@ -205,6 +205,7 @@ describe('getDropSelfSummary — RBAC (self-only)', () => {
       debtToCompany: 0,
       pendingObligationAmount: 0,
       pendingObligationCount: 0,
+      stale: false,
     })
   })
 

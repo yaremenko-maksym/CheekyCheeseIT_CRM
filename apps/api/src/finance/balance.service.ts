@@ -39,7 +39,7 @@ import { DatabaseService } from '../database/database.service'
 // covers every read in this file.
 import { nonDeletedTransactions, pendingObligations, users } from '../database/schema'
 import { NbuCurrencyService, type ExchangeRateResult } from './nbu-currency.service'
-import { holdingRowRates } from './row-day-rates'
+import { holdingRowRates, pricedStale } from './row-day-rates'
 
 export type BalanceCurrency = 'USDT' | 'USD' | 'EUR' | 'UAH'
 
@@ -47,6 +47,8 @@ export interface BalanceResult {
   balance: number
   currency: BalanceCurrency
   breakdown: Record<string, number>
+  /** PR #1606 review (SO-1): a summed row was converted at a stale or fallback NBU rate. */
+  stale: boolean
 }
 
 export interface PendingObligationsFilter {
@@ -255,6 +257,7 @@ export class BalanceService {
         dividends,
         expenses,
       },
+      stale: pricedStale(allTxs, (tx) => bucket(tx) !== null, rowRates),
     }
   }
 
@@ -352,6 +355,7 @@ export class BalanceService {
         platform_income: platformIncome,
         expenses,
       },
+      stale: pricedStale(allTxs, (tx) => bucket(tx) !== null, rowRates),
     }
   }
 
@@ -396,6 +400,7 @@ export class BalanceService {
     totalEarned: number
     currency: BalanceCurrency
     breakdown: Record<string, number>
+    stale: boolean
   }> {
     const target = await this.db.db.query.users.findFirst({
       where: eq(users.id, targetUserId),
@@ -531,7 +536,8 @@ export class BalanceService {
       Object.entries(breakdownScaled).map(([key, scaled]) => [key, scaled / MONEY_SCALE]),
     )
 
-    return { userId: targetUserId, role, totalEarned, currency, breakdown }
+    const stale = pricedStale(paidTxs, (tx) => entries(tx).length > 0, rowRates)
+    return { userId: targetUserId, role, totalEarned, currency, breakdown, stale }
   }
 
   /**

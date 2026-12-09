@@ -177,6 +177,9 @@ export const balanceSchema = z.object({
   balance: z.number(),
   currency: z.string(),
   breakdown: z.record(z.string(), z.number()),
+  // PR #1606 review (SO-1): true when a row of this figure was converted at a stale or fallback
+  // NBU rate (approximate). Optional, like `adminBalances.stale`, so older fixtures keep parsing.
+  stale: z.boolean().optional(),
 })
 export type BalanceDto = z.infer<typeof balanceSchema>
 
@@ -201,6 +204,8 @@ export const totalEarnedSchema = z.object({
   currency: z.string(),
   /** Per-source split (e.g. { salary, income, payout }). Always finite numbers. */
   breakdown: z.record(z.string(), z.number()),
+  /** PR #1606 review (SO-1): a summed row was converted at a stale or fallback NBU rate. */
+  stale: z.boolean().optional(),
 })
 export type TotalEarnedDto = z.infer<typeof totalEarnedSchema>
 

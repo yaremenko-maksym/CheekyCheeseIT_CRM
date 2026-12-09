@@ -75,6 +75,7 @@ export class DropSelfService {
     debtToCompany: number
     pendingObligationAmount: number
     pendingObligationCount: number
+    stale: boolean
   }> {
     if (currentUser.role !== 'DROP') {
       throw apiError('FINANCE_DROP_SUMMARY_FORBIDDEN', HttpStatus.FORBIDDEN)
@@ -130,6 +131,7 @@ export class DropSelfService {
       debtToCompany: aggregate.debtToCompany,
       pendingObligationAmount: aggregate.pendingObligationAmount,
       pendingObligationCount: aggregate.pendingObligationCount,
+      stale: aggregate.stale,
     }
   }
 

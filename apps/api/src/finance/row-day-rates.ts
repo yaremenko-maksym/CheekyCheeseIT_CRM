@@ -41,3 +41,16 @@ export async function holdingRowRates<
   )
   return new Map(dayRows.map(([tx, day]) => [tx, dayRates.get(day) ?? live]))
 }
+
+/**
+ * PR #1606 review (SO-1): a figure is `stale` when a row IT reads (`counts`) was priced on a stale
+ * or fallback rate, so a per-day stand-in never passes silently and a row another figure reads
+ * never marks this one.
+ */
+export function pricedStale<T>(
+  rows: readonly T[],
+  counts: (tx: T) => boolean,
+  rowRates: ReadonlyMap<T, ExchangeRateResult>,
+): boolean {
+  return rows.some((tx) => counts(tx) && rowRates.get(tx)?.stale === true)
+}

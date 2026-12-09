@@ -364,9 +364,16 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
 
     // months are emitted sorted ascending although the ledger starts in June
     expect(r.monthly).toEqual([
-      { month: '2026-04', income: 100, expenses: 0, salaries: 0, profit: 100 },
-      { month: '2026-05', income: 300, expenses: 0, salaries: 0, profit: 300 },
-      { month: '2026-06', income: 1455, expenses: 120.5, salaries: 80.25, profit: 1254.25 },
+      { month: '2026-04', income: 100, expenses: 0, salaries: 0, profit: 100, stale: false },
+      { month: '2026-05', income: 300, expenses: 0, salaries: 0, profit: 300, stale: false },
+      {
+        month: '2026-06',
+        income: 1455,
+        expenses: 120.5,
+        salaries: 80.25,
+        profit: 1254.25,
+        stale: false,
+      },
     ])
 
     // the closing-transaction lookup selects exactly the `id` column
@@ -375,61 +382,6 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
     expect(cap.usersFindMany.map((c) => c.params)).toEqual([['ADMIN'], ['DROP']])
     // the ledger read is soft-delete scoped
     expect(compileWhere(cap.txFindMany[0]!.where).sql).toContain('"deleted_at" is null')
-  })
-
-  // Manager-role plan PR 8 (design §4.6 currency): the HOLDING balance converts each row at the
-  // NBU rate of its own business day (PR 7b part 3: so do the totals and the monthly series).
-  it("converts each admin HOLDING row at its own day's rate, in one batch per distinct day", async () => {
-    const { svc, nbu } = makeDb({
-      txs: [
-        stx({
-          type: 'ADMIN_INCOME',
-          amount: '4000',
-          currency: 'UAH',
-          receiverId: 'a1',
-          txDate: new Date('2026-03-02T00:00:00Z'),
-        }),
-        stx({
-          type: 'ADMIN_INCOME',
-          amount: '1000',
-          currency: 'UAH',
-          receiverId: 'a1',
-          txDate: new Date('2026-06-01T00:00:00Z'),
-        }),
-        stx({
-          type: 'EXPENSE',
-          amount: '20',
-          currency: 'EUR',
-          senderId: 'a1',
-          txDate: new Date('2026-06-01T00:00:00Z'),
-        }),
-        stx({ type: 'PAYOUT_ADMIN', amount: '7', currency: 'USDT', receiverId: 'a2' }),
-      ],
-      admins: ADMINS,
-      ratesByDay: {
-        '20260302': { usdUah: '40', usdtUah: '40', eurUah: '44' },
-        '20260601': { usdUah: '50', usdtUah: '50', eurUah: '55' },
-      },
-    })
-    const r = await svc.getSummary(user('ADMIN'))
-    // a1: 4000/40 + 1000/50 - 20*55/50 = 100 + 20 - 22 = 98 (today's rate would give 100)
-    expect(r.adminBalances).toEqual([
-      { userId: 'a1', displayName: 'Alice', balance: 98, stale: false },
-      { userId: 'a2', displayName: 'Bob', balance: 7, stale: false },
-    ])
-    // one batch: each distinct day of a non-USD admin row; never the USDT row's day
-    expect(nbu.getRatesForDays).toHaveBeenCalledTimes(1)
-    expect([...new Set(nbu.getRatesForDays.mock.calls[0]![0])].sort()).toEqual([
-      '20260302',
-      '20260601',
-    ])
-    // CR-M-1: the summary hands over its own live rate, so the prefetch never asks NBU again
-    expect(nbu.getRates).toHaveBeenCalledTimes(1)
-    expect(nbu.getRatesForDays.mock.calls[0]![1]).toBe(RATES)
-    // PR 7b part 3: the totals read the same per-day rates (today's would give 125 / 25):
-    // 4000/40 + 1000/50 = 120 income, 20*55/50 = 22 expenses
-    expect(r.totalIncome).toBe(120)
-    expect(r.totalExpenses).toBe(22)
   })
 
   it('marks an admin balance stale when one of its rows needed a stale or fallback rate', async () => {
@@ -453,47 +405,6 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
     expect(r.adminBalances).toEqual([
       { userId: 'a1', displayName: 'Alice', balance: 100, stale: true },
       { userId: 'a2', displayName: 'Bob', balance: 9, stale: false },
-    ])
-  })
-
-  // CR-M-3: a row HOLDING ignores neither costs an NBU fetch nor marks the balance stale.
-  it('a non-USD row the admin balance ignores never marks it stale; one no figure reads is never priced', async () => {
-    const { svc, nbu } = makeDb({
-      txs: [
-        // company-account income goes to the shared pool, not the admin's balance
-        stx({
-          type: 'ADMIN_INCOME',
-          amount: '4150',
-          currency: 'UAH',
-          receiverId: 'a1',
-          fundingSource: 'COMPANY_ACCOUNT',
-          txDate: new Date('2026-03-02T00:00:00Z'),
-        }),
-        // a plain PAYOUT received by an admin is not a HOLDING credit either
-        stx({
-          type: 'PAYOUT',
-          amount: '415',
-          currency: 'UAH',
-          receiverId: 'a2',
-          txDate: new Date('2026-03-03T00:00:00Z'),
-        }),
-        stx({ type: 'PAYOUT_ADMIN', amount: '9', currency: 'USD', receiverId: 'a1' }),
-      ],
-      admins: ADMINS,
-      ratesByDay: {
-        '20260302': { usdUah: '41.5', usdtUah: '41.5', eurUah: '44.8', stale: true },
-        '20260303': { usdUah: '41.5', usdtUah: '41.5', eurUah: '44.8', stale: true },
-      },
-    })
-    const r = await svc.getSummary(user('ADMIN'))
-    // PR 7b part 3: the company-account income still counts in totalIncome, so its day is
-    // priced (4150 / 41.5 = 100) — but the PAYOUT no figure reads never is.
-    expect(nbu.getRatesForDays).toHaveBeenCalledTimes(1)
-    expect([...new Set(nbu.getRatesForDays.mock.calls[0]![0])]).toEqual(['20260302'])
-    expect(r.totalIncome).toBe(100)
-    expect(r.adminBalances).toEqual([
-      { userId: 'a1', displayName: 'Alice', balance: 9, stale: false },
-      { userId: 'a2', displayName: 'Bob', balance: 0, stale: false },
     ])
   })
 
@@ -525,7 +436,14 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
     })
     const r = await svc.getSummary(user('ADMIN'))
     expect(r.dropBalances).toEqual([
-      { userId: 'd1', displayName: 'Dan', balance: 50, dropSharePercent: 7, pendingCount: 1 },
+      {
+        userId: 'd1',
+        displayName: 'Dan',
+        balance: 50,
+        dropSharePercent: 7,
+        pendingCount: 1,
+        stale: false,
+      },
     ])
   })
 
@@ -539,7 +457,7 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
     expect(r.totalExpenses).toBe(0)
     expect(r.totalSalaries).toBe(0)
     expect(r.monthly).toEqual([
-      { month: '2026-06', income: 0, expenses: 0, salaries: 0, profit: 0 },
+      { month: '2026-06', income: 0, expenses: 0, salaries: 0, profit: 0, stale: false },
     ])
   })
 
@@ -587,7 +505,7 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
     })
     const r = await svc.getSummary(user('ADMIN'))
     expect(r.monthly).toEqual([
-      { month: '2026-01', income: 43, expenses: 12.75, salaries: 7, profit: 23.25 },
+      { month: '2026-01', income: 43, expenses: 12.75, salaries: 7, profit: 23.25, stale: false },
     ])
     expect(r.totalIncome).toBe(43)
     expect(r.totalExpenses).toBe(12.75)
