@@ -249,6 +249,10 @@ msgstr "External sources"
 msgid "Текст резюме"
 msgstr "Resume text"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Про баланс"
+msgstr "About Balance"
+
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Дрібний"
 msgstr "Small"
@@ -5727,7 +5731,7 @@ msgstr "Owner — in hand since {month}"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountMarkers.tsx
 msgid "Винен компанії"
-msgstr "Owes company"
+msgstr "Owes the company"
 
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "— виберіть сеньйора —"
@@ -8937,7 +8941,7 @@ msgstr "Interview saved"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
 msgid "Вплив, USD"
-msgstr "Effect, USD"
+msgstr "Impact, USD"
 
 #: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 #: apps/web/app/components/projects/ProjectApprovalActions.tsx
@@ -11387,6 +11391,10 @@ msgstr "Work format"
 msgid "Посилання на Telegram-чат команди"
 msgstr "Link to the team's Telegram chat"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
+msgid "Частка прибутку з проєктів від {month}, мінус розрахунки менеджера."
+msgstr "Share of project profit from {month} on, minus the manager's settlements."
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Усе одно записати"
 msgstr "Log anyway"
@@ -11602,10 +11610,6 @@ msgstr "characters missing in the PDF"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "підставити"
 msgstr "use this value"
-
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
-msgid "Пояснення: Баланс"
-msgstr "Explain: Balance"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "За періодами"
@@ -12327,6 +12331,10 @@ msgstr "Cancel this submission?"
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
 msgid "Дані змінилися з моменту перегляду — оновіть перегляд"
 msgstr "Data changed since the preview — refresh the preview"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
+msgid "Ваша частка прибутку з проєктів від {month}, мінус ваші розрахунки."
+msgstr "Your share of project profit from {month} on, minus your settlements."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Замінити наявний чек?"
@@ -14285,11 +14293,6 @@ msgstr "Earnings history by month"
 msgid "Відкрийте сторінку вакансії."
 msgstr "Open a vacancy page."
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
-msgid "Його частка прибутку з проєктів від {month}, мінус розрахунки менеджера."
-msgstr "His share of project profit from {month} on, minus manager settlements."
-
 #: apps/web/app/components/documents/document-labels.ts
 msgid "Аватар"
 msgstr "Avatar"
@@ -15031,6 +15034,7 @@ msgstr "Remaining to pay"
 msgid "Не вдалося повернути вакансію. Спробуйте ще раз."
 msgstr "Could not restore the vacancy. Please try again."
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Партнерські рахунки"
 msgstr "Partner accounts"

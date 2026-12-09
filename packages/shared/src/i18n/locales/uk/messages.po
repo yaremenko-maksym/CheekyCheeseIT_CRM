@@ -249,6 +249,10 @@ msgstr "Зовнішні джерела"
 msgid "Текст резюме"
 msgstr "Текст резюме"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Про баланс"
+msgstr "Про баланс"
+
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Дрібний"
 msgstr "Дрібний"
@@ -11387,6 +11391,10 @@ msgstr "Формат роботи"
 msgid "Посилання на Telegram-чат команди"
 msgstr "Посилання на Telegram-чат команди"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
+msgid "Частка прибутку з проєктів від {month}, мінус розрахунки менеджера."
+msgstr "Частка прибутку з проєктів від {month}, мінус розрахунки менеджера."
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Усе одно записати"
 msgstr "Усе одно записати"
@@ -11602,10 +11610,6 @@ msgstr "символи випали з PDF"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "підставити"
 msgstr "підставити"
-
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
-msgid "Пояснення: Баланс"
-msgstr "Пояснення: Баланс"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "За періодами"
@@ -12327,6 +12331,10 @@ msgstr "Скасувати подачу?"
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
 msgid "Дані змінилися з моменту перегляду — оновіть перегляд"
 msgstr "Дані змінилися з моменту перегляду — оновіть перегляд"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
+msgid "Ваша частка прибутку з проєктів від {month}, мінус ваші розрахунки."
+msgstr "Ваша частка прибутку з проєктів від {month}, мінус ваші розрахунки."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Замінити наявний чек?"
@@ -14285,11 +14293,6 @@ msgstr "Історія заробітку по місяцях"
 msgid "Відкрийте сторінку вакансії."
 msgstr "Відкрийте сторінку вакансії."
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
-msgid "Його частка прибутку з проєктів від {month}, мінус розрахунки менеджера."
-msgstr "Його частка прибутку з проєктів від {month}, мінус розрахунки менеджера."
-
 #: apps/web/app/components/documents/document-labels.ts
 msgid "Аватар"
 msgstr "Аватар"
@@ -15031,6 +15034,7 @@ msgstr "До доплати"
 msgid "Не вдалося повернути вакансію. Спробуйте ще раз."
 msgstr "Не вдалося повернути вакансію. Спробуйте ще раз."
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Партнерські рахунки"
 msgstr "Партнерські рахунки"

@@ -132,9 +132,11 @@ describe('PartnerAccountMarkers (§3.2)', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('negative: Owes company', () => {
+  it('negative: Owes the company', () => {
     render(<PartnerAccountMarkers account={account({ balance: -5, negative: true })} />)
-    expect(screen.getByTestId(`partner-account-negative-${ID}`)).toHaveTextContent('Owes company')
+    expect(screen.getByTestId(`partner-account-negative-${ID}`)).toHaveTextContent(
+      'Owes the company',
+    )
     expect(screen.getByTestId(`partner-account-negative-${ID}`)).toHaveClass('text-destructive')
   })
 
@@ -213,7 +215,7 @@ describe('LateLegacyRows (§4.4)', () => {
     const headers = within(block)
       .getAllByRole('columnheader')
       .map((h) => h.textContent)
-    expect(headers).toEqual(['Date', 'Person', 'Type', 'Amount', 'Effect, USD'])
+    expect(headers).toEqual(['Date', 'Person', 'Type', 'Amount', 'Impact, USD'])
     let body = within(block).getAllByRole('row').slice(1)
     expect(body).toHaveLength(5)
     expect(body[0]).toHaveTextContent('$6.00')
@@ -316,7 +318,9 @@ describe('PartnerAccountDetail (§4.2)', () => {
       "The manager's share of the admins' shared money up to December 2026.",
     )
     expect(terms[1]).toContain('Earned')
-    expect(terms[1]).toContain('from December 2026 on')
+    expect(terms[1]).toContain(
+      "Share of project profit from December 2026 on, minus the manager's settlements.",
+    )
     expect(terms[2]).toContain('In hand')
     expect(terms.map((t) => t?.charAt(0))).toEqual(['E', '+', '−', '='])
     // The Balance line has no hint: its term is the op and the label, no empty hint line.
@@ -342,8 +346,28 @@ describe('PartnerAccountDetail (§4.2)', () => {
 
   it('no late rows: the Earlier-balance group holds only its equation line', () => {
     render(<PartnerAccountDetail account={account({ lateLegacyRows: [] })} viewer="ADMIN" />)
-    const earlier = screen.getAllByRole('term')[0]!.closest('dl')!.firstElementChild!
+    const earlier = screen.getAllByRole('term')[0]!.closest('dl')!.parentElement!
     expect(earlier.children).toHaveLength(1)
+  })
+
+  it('late rows sit under the Earlier-balance line, outside every <dl> (only dt + dd inside)', () => {
+    setDevice('desktop')
+    const { container } = render(
+      <PartnerAccountDetail account={account({ lateLegacyRows: [lateRow(1)] })} viewer="ADMIN" />,
+    )
+    const late = screen.getByTestId('partner-account-late-rows')
+    expect(late.closest('dl')).toBeNull()
+    // Visual order kept: the late rows follow the Earlier-balance line and precede the Earned line.
+    const [earlierTerm, earnedTerm] = screen.getAllByRole('term')
+    expect(
+      earlierTerm!.compareDocumentPosition(late) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      late.compareDocumentPosition(earnedTerm!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    for (const group of container.querySelectorAll('dl > *')) {
+      expect([...group.children].map((c) => c.tagName)).toEqual(['DT', 'DD'])
+    }
   })
 
   it('empty drill-down shows the empty line and still the total', () => {
@@ -399,4 +423,29 @@ describe('PartnerAccountDetail (§4.2)', () => {
     render(<PartnerAccountDetail account={a} viewer="MANAGER" />)
     expect(screen.queryByTestId('partner-account-late-rows')).toBeNull()
   })
+})
+
+describe('SO-1: every consumer follows the displayed cents, not the server flag', () => {
+  it.each([
+    [-0.004, false, '$0.00', 'Settled'],
+    [-0.005, true, '−$0.01', 'The manager owes the company'],
+  ] as const)(
+    'balance %s: negative=%s, shown as %s, says %s',
+    (balance, negative, text, sentence) => {
+      // the server flag says the opposite of the displayed cents
+      const a = account({ balance, negative: !negative })
+      render(
+        <>
+          <PartnerAccountMarkers account={a} />
+          <DirectionSentence account={a} viewer="ADMIN" />
+          <PartnerBalanceFigure value={a.balance} emphasis="strong" testId="fig" />
+        </>,
+      )
+      const figure = screen.getByTestId('fig')
+      expect(figure).toHaveTextContent(text)
+      expect(figure.classList.contains('text-destructive')).toBe(negative)
+      expect(screen.queryByTestId(`partner-account-negative-${ID}`) !== null).toBe(negative)
+      expect(screen.getByText(sentence)).toBeInTheDocument()
+    },
+  )
 })

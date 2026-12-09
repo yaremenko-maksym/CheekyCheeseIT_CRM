@@ -129,6 +129,9 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     listMock.mockResolvedValue(list(rows()))
     renderSection()
     const table = await screen.findByRole('table')
+    // §10: a visually hidden caption names the table for screen readers.
+    expect(table).toHaveAccessibleName('Partner accounts')
+    expect(within(table).getByText('Partner accounts')).toHaveClass('sr-only')
     expect(within(table).getByRole('columnheader', { name: 'Status' })).toBeInTheDocument()
     const names = within(table)
       .getAllByRole('rowheader')
@@ -139,7 +142,7 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     // The Balance header explains the formula.
     expect(
       within(within(table).getByRole('columnheader', { name: /Balance/ })).getByRole('button', {
-        name: 'Explain: Balance',
+        name: 'About Balance',
       }),
     ).toBeInTheDocument()
     // Archived names are muted, active ones are not.
@@ -182,6 +185,9 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
       'w-full',
     )
     expect(within(card).getByText('Active')).toHaveClass('text-foreground')
+    // §10: the card heading is the manager name, one level under the section's h3 title.
+    expect(within(card).getByRole('heading', { level: 4, name: 'Active' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'Partner accounts' })).toBeInTheDocument()
     expect(within(screen.getByTestId(`partner-account-row-${B}`)).getByText('Former')).toHaveClass(
       'text-muted-foreground',
     )
@@ -259,6 +265,28 @@ describe('PartnerAccountsSection — drill-down sheet (§4)', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('partner-account-sheet')).not.toBeInTheDocument(),
     )
+  })
+
+  it('closing keeps the last account in the sheet through the exit animation', async () => {
+    listMock.mockResolvedValue(list([account()]))
+    renderSection()
+    await userEvent.click(await screen.findByTestId(`partner-account-details-${A}`))
+    const dialog = await screen.findByRole('dialog', { name: 'Account: Kostya' })
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!)
+    const { open, title, children: body } = sheetProps.at(-1)!
+    expect(open).toBe(false)
+    // The closing sheet still carries the account: its title and body never go blank or "undefined".
+    render(
+      <div data-testid="closing-sheet">
+        {title}
+        {body}
+      </div>,
+      { wrapper: I18nTestProvider },
+    )
+    const closed = screen.getByTestId('closing-sheet')
+    expect(closed).toHaveTextContent(/^Account: Kostya/)
+    expect(closed).not.toHaveTextContent('undefined')
+    expect(within(closed).getByTestId('partner-account-sheet')).toHaveTextContent('Kostya')
   })
 
   it('the sheet opens at half height with a full detent, and the footer Close is a 44px outline button', async () => {

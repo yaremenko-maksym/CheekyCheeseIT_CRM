@@ -117,6 +117,15 @@ describe('partnerStatus — marker exclusivity (§3.2)', () => {
     expect(partnerStatus(account({ balance: null })).unknown).toBe(true)
   })
 
+  // SO-1: negative follows the displayed cents, never the raw server flag.
+  it('-0.004 prints $0.00 and is not negative, whatever the server flag says', () => {
+    expect(partnerStatus(account({ balance: -0.004, negative: true })).negative).toBe(false)
+  })
+
+  it('-0.005 prints −$0.01 and is negative, whatever the server flag says', () => {
+    expect(partnerStatus(account({ balance: -0.005, negative: false })).negative).toBe(true)
+  })
+
   it('stale passes through and co-exists with negative', () => {
     expect(partnerStatus(account({ stale: true, balance: -1, negative: true }))).toEqual({
       negative: true,

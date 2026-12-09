@@ -52,6 +52,13 @@ describe('warningReasons', () => {
     expect(reasons).toHaveLength(2)
     expect(reasons[0]!.id).not.toBe(reasons[1]!.id)
   })
+
+  it.each([
+    [-0.004, 0],
+    [-0.005, 1],
+  ] as const)('SO-1: balance %s gives %s reasons, whatever the server flag says', (balance, n) => {
+    expect(warningReasons(account({ balance, negative: n === 0 }))).toHaveLength(n)
+  })
 })
 
 describe('PartnerBalanceWarning', () => {

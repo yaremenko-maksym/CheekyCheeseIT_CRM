@@ -106,7 +106,7 @@ describe('ManagerStatsView (§5)', () => {
     [0, () => `The manager's share of the admins' shared money up to ${cutoffMonthLabel()}.`],
     [
       1,
-      () => `His share of project profit from ${cutoffMonthLabel()} on, minus manager settlements.`,
+      () => `Your share of project profit from ${cutoffMonthLabel()} on, minus your settlements.`,
     ],
     [2, () => 'Money the manager received and has not yet handed over or spent.'],
     [
@@ -126,7 +126,22 @@ describe('ManagerStatsView (§5)', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(hint())
   })
 
-  it('a negative balance is red and says he owes the company', async () => {
+  it.each([
+    [-0.004, '$0.00', 'text-blue-500'],
+    [-0.005, '−$0.01', 'text-red-500'],
+  ] as const)(
+    'SO-1: balance %s follows the displayed cents, not the server flag (%s)',
+    async (balance, text, colour) => {
+      // the server flag says the opposite of the displayed cents
+      const negative = colour === 'text-blue-500'
+      summaryMock.mockResolvedValue({ partnerAccount: account({ balance, negative }) })
+      renderView()
+      const figure = await screen.findByTestId('manager-partner-balance')
+      expect(within(figure).getByText(text)).toHaveClass(colour)
+    },
+  )
+
+  it('a negative balance is red and says the manager owes the company', async () => {
     summaryMock.mockResolvedValue({ partnerAccount: account({ balance: -40, negative: true }) })
     renderView()
     const balance = await screen.findByTestId('manager-partner-balance')
