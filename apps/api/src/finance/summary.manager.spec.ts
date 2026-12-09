@@ -20,6 +20,7 @@ const ACCOUNT = {
   balance: 187.5,
   negative: false,
   stale: true,
+  archived: false,
   drilldown: [],
 }
 
@@ -59,6 +60,7 @@ describe('SummaryService.getSummary — MANAGER branch (PR 9)', () => {
       displayName: 'Partner',
       role: 'MANAGER',
       adminUntil: '2026-11-30',
+      archivedAt: null,
     }
     const admins = [
       { id: 'o1', role: 'ADMIN', adminUntil: null },
@@ -87,6 +89,7 @@ describe('SummaryService.getSummary — MANAGER branch (PR 9)', () => {
         balance: null,
         negative: false,
         stale: false,
+        archived: false,
         drilldown: [],
         legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
       },

@@ -32,26 +32,40 @@ export const legacyLateRowSchema = z.object({
 })
 export type LegacyLateRow = z.infer<typeof legacyLateRowSchema>
 
-export const partnerAccountSchema = z.object({
-  userId: z.string().uuid(),
-  displayName: z.string(),
-  /** `(legacy HOLDING(owner) − legacy HOLDING(partner)) / 2`; 0 without `adminUntil`; null when
-   * it cannot be computed (`legacyError` says why). */
-  legacy: z.number().nullable(),
-  earned: z.number(),
-  inHand: z.number(),
-  /** `legacy + earned − inHand`; null with `legacy`, never a sum that silently drops a term. */
-  balance: z.number().nullable(),
-  /** The balance is below zero: the partner owes the company (a payout warns, never blocks). */
-  negative: z.boolean(),
-  /** Set only when `legacy` is null: the legacy owner is not exactly one other partner. */
-  legacyError: z.literal('PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS').optional(),
-  /** A row of a figure was converted at a stale or fallback NBU rate (approximate). */
-  stale: z.boolean(),
-  drilldown: z.array(partnerAccountDrilldownRowSchema),
-  /** ADMIN viewer only. */
-  lateLegacyRows: z.array(legacyLateRowSchema).optional(),
-})
+export const partnerAccountSchema = z
+  .object({
+    userId: z.string().uuid(),
+    displayName: z.string(),
+    /** `(legacy HOLDING(owner) − legacy HOLDING(partner)) / 2`; 0 without `adminUntil`; null when
+     * it cannot be computed (`legacyError` says why). */
+    legacy: z.number().nullable(),
+    earned: z.number(),
+    inHand: z.number(),
+    /** `legacy + earned − inHand`; null with `legacy`, never a sum that silently drops a term. */
+    balance: z.number().nullable(),
+    /** The balance is below zero: the partner owes the company (a payout warns, never blocks). */
+    negative: z.boolean(),
+    /** Set only when `legacy` is null: the legacy owner is not exactly one other partner. */
+    legacyError: z.literal('PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS').optional(),
+    /** A row of a figure was converted at a stale or fallback NBU rate (approximate). */
+    stale: z.boolean(),
+    /** The manager is archived (`users.archived_at` set); the ADMIN list sorts him last (PR 9b Q1). */
+    archived: z.boolean(),
+    drilldown: z.array(partnerAccountDrilldownRowSchema),
+    /** ADMIN viewer only. */
+    lateLegacyRows: z.array(legacyLateRowSchema).optional(),
+  })
+  // PR 9b (SO2-3 of #1607): one consistent unknown shape, so a client never reads a null figure as
+  // known (or a known one as unknown) because the three fields disagree.
+  .superRefine((a, ctx) => {
+    const unknown = a.legacyError !== undefined
+    if ((a.legacy === null) !== unknown || (a.balance === null) !== unknown) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'legacy and balance must be null exactly when legacyError is set',
+      })
+    }
+  })
 export type PartnerAccountDto = z.infer<typeof partnerAccountSchema>
 
 /** An owner (ADMIN without `adminUntil`): no partner account, his HOLDING from 2026-12 on. */

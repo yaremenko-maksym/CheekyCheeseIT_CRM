@@ -175,12 +175,14 @@ describe('buildPartnerAccount', () => {
     displayName: 'K',
     role: 'MANAGER',
     adminUntil: '2026-11-30',
+    archivedAt: null,
   }
   const HIRED_LATER: PartnerAccountTarget = {
     id: 'later',
     displayName: 'L',
     role: 'MANAGER',
     adminUntil: null,
+    archivedAt: null,
   }
 
   function deps(over: Partial<PartnerAccountDeps> = {}): PartnerAccountDeps {
@@ -208,6 +210,7 @@ describe('buildPartnerAccount', () => {
       balance: 120,
       negative: false,
       stale: false,
+      archived: false,
     })
     // Both partners' legacy HOLDING is read through the `<= '2026-11'` reader.
     expect(d.legacyHolding).toHaveBeenCalledWith('owner')
@@ -226,6 +229,17 @@ describe('buildPartnerAccount', () => {
     expect(acc.stale).toBe(false)
   })
 
+  it('archived is true exactly when the target has archivedAt (PR 9b Q1)', async () => {
+    const archived = await buildPartnerAccount(
+      { ...HIRED_LATER, archivedAt: new Date('2026-12-05T00:00:00Z') },
+      deps(),
+      { includeLateRows: false },
+    )
+    expect(archived.archived).toBe(true)
+    const active = await buildPartnerAccount(HIRED_LATER, deps(), { includeLateRows: false })
+    expect(active.archived).toBe(false)
+  })
+
   it('an ambiguous legacy owner degrades this account: legacy and balance null with the reason', async () => {
     const second = { id: 'second', role: 'ADMIN' as const, adminUntil: null }
     const d = deps({ legacyPartners: vi.fn(async () => [OWNER, second, KOSTYA]) })
@@ -239,6 +253,7 @@ describe('buildPartnerAccount', () => {
       balance: null,
       negative: false,
       stale: false,
+      archived: false,
       drilldown: [{ projectId: 'p-1', projectName: 'Alpha', periodMonth: '2026-12', earned: 50 }],
       legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
       lateLegacyRows: [],
@@ -333,7 +348,7 @@ describe('buildPartnerAccount', () => {
 
   it('refuses a target that has no partner account (404)', async () => {
     const err = await buildPartnerAccount(
-      { id: 'owner', displayName: 'O', role: 'ADMIN', adminUntil: null },
+      { id: 'owner', displayName: 'O', role: 'ADMIN', adminUntil: null, archivedAt: null },
       deps(),
       { includeLateRows: false },
     ).then(
@@ -368,7 +383,7 @@ describe('readPartnerAccount (the database wiring)', () => {
     ),
   }
   const RATES = { nbu, live: LIVE }
-  const later = { id: 'm1', displayName: 'M', role: 'MANAGER', adminUntil: null }
+  const later = { id: 'm1', displayName: 'M', role: 'MANAGER', adminUntil: null, archivedAt: null }
 
   it('404 PARTNER_ACCOUNT_NOT_FOUND for an unknown user', async () => {
     const err = await readPartnerAccount(dbStub([[]], []) as never, RATES, 'nobody', {
@@ -418,7 +433,13 @@ describe('readPartnerAccount (the database wiring)', () => {
   })
 
   it('reads the legacy partners for a former admin and degrades when the owner is ambiguous', async () => {
-    const kostya = { id: 'k', displayName: 'K', role: 'MANAGER', adminUntil: '2026-11-30' }
+    const kostya = {
+      id: 'k',
+      displayName: 'K',
+      role: 'MANAGER',
+      adminUntil: '2026-11-30',
+      archivedAt: null,
+    }
     const owner = { id: 'o', role: 'ADMIN', adminUntil: null }
     const ok = await readPartnerAccount(
       dbStub([[kostya], [owner, kostya]], []) as never,

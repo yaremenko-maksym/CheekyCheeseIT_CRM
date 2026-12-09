@@ -39,6 +39,7 @@ function account(userId: string, extra: Record<string, unknown> = {}) {
     balance: 6,
     negative: false,
     stale: false,
+    archived: false,
     drilldown: [],
     ...extra,
   }
@@ -130,8 +131,8 @@ describe('PartnerAccountsService.list — ADMIN only', () => {
 
   it('every MANAGER gets an account with late rows; each owner gets his post-cutoff HOLDING', async () => {
     const managers = [
-      { id: ID_M1, displayName: 'A', role: 'MANAGER', adminUntil: '2026-11-30' },
-      { id: ID_M2, displayName: 'B', role: 'MANAGER', adminUntil: null },
+      { id: ID_M1, displayName: 'A', role: 'MANAGER', adminUntil: '2026-11-30', archivedAt: null },
+      { id: ID_M2, displayName: 'B', role: 'MANAGER', adminUntil: null, archivedAt: null },
     ]
     m.buildPartnerAccount
       .mockResolvedValueOnce(account(ID_M1, { lateLegacyRows: [] }))
@@ -183,8 +184,14 @@ describe('PartnerAccountsService.list — ADMIN only', () => {
     m.computeInHand.mockResolvedValueOnce({ usd: 1, stale: false })
     const { svc } = build([
       [
-        { id: ID_M1, displayName: 'A', role: 'MANAGER', adminUntil: '2026-11-30' },
-        { id: ID_M2, displayName: 'B', role: 'MANAGER', adminUntil: null },
+        {
+          id: ID_M1,
+          displayName: 'A',
+          role: 'MANAGER',
+          adminUntil: '2026-11-30',
+          archivedAt: null,
+        },
+        { id: ID_M2, displayName: 'B', role: 'MANAGER', adminUntil: null, archivedAt: null },
       ],
       [{ id: ID_OWNER, displayName: 'Owner' }],
     ])
@@ -197,6 +204,7 @@ describe('PartnerAccountsService.list — ADMIN only', () => {
         legacy: null,
         balance: null,
         negative: false,
+        archived: false,
         legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
         lateLegacyRows: [],
       }),
