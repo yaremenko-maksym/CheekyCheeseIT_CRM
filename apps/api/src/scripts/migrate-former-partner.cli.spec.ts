@@ -75,6 +75,12 @@ describe('parseMigrationArgs', () => {
     expect(parseError(args).message).toBe('exactly 4 distinct --project ids are required')
   })
 
+  it('refuses four distinct project ids plus a repeat', () => {
+    const ids = [...P, P[0]]
+    const args = ['--user', USER, ...ids.flatMap((p) => ['--project', p]), '--details-file', FILE]
+    expect(parseError(args).message).toBe('exactly 4 distinct --project ids are required')
+  })
+
   it('refuses a malformed user id without echoing it', () => {
     const args = argv()
     args[1] = 'secret-name@example.com'
