@@ -61,6 +61,7 @@ describe('route-access · MANAGER (manager-role plan PR 2 default-deny + PR 3 gr
         '/profile',
         '/projects',
         '/routing',
+        '/stats',
         '/team',
         '/vacancies',
       ].sort(),
@@ -78,13 +79,14 @@ describe('route-access · MANAGER (manager-role plan PR 2 default-deny + PR 3 gr
       '/documents',
       // Manager-role plan PR 7a (item 9): his scoped money list.
       '/finance',
+      // Manager-role plan PR 9: his own partner account.
+      '/stats',
     ]) {
       expect(isRouteAllowed(path, 'MANAGER'), path).toBe(true)
     }
     for (const path of [
       '/users',
       '/project',
-      '/stats',
       '/admin',
       '/admin/contracts',
       '/admin/job-sourcing',
@@ -206,7 +208,7 @@ const EXPECTED_TABLE: ReadonlyArray<{ prefix: string; roles: Role[] }> = [
   { prefix: '/legend', roles: ['JUNIOR'] },
   { prefix: '/routing', roles: ['DROP', 'MANAGER'] },
   { prefix: '/users', roles: ['ADMIN'] },
-  { prefix: '/stats', roles: ['ADMIN'] },
+  { prefix: '/stats', roles: ['ADMIN', 'MANAGER'] },
   { prefix: '/team', roles: ['ADMIN', 'SENIOR', 'HR', 'DROP', 'MANAGER'] },
   { prefix: '/projects', roles: ['ADMIN', 'SENIOR', 'HR', 'MANAGER'] },
   { prefix: '/interviews', roles: ['ADMIN', 'SENIOR', 'HR', 'MANAGER'] },
@@ -308,10 +310,10 @@ describe('route-access · navRolesFor (nav sync source-of-truth)', () => {
     expect(DASHBOARD_NAV_ROLES).toContain('DROP')
     expect(DASHBOARD_NAV_ROLES).not.toContain('JUNIOR')
   })
-  // «Статистика» nav item is ADMIN-only and STAYS hidden for everyone else.
-  it('/stats nav roles = ADMIN only', () => {
+  // «Статистика» nav item: ADMIN + MANAGER (own partner account, PR 9); hidden for everyone else.
+  it('/stats nav roles = ADMIN + MANAGER only', () => {
     const statsRoles = navRolesFor('/stats')
-    expect(statsRoles).toEqual(['ADMIN'])
+    expect(statsRoles).toEqual(['ADMIN', 'MANAGER'])
     for (const r of ['SENIOR', 'JUNIOR', 'HR', 'DROP'] as Role[]) {
       expect(statsRoles).not.toContain(r)
     }

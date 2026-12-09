@@ -162,6 +162,11 @@ describe('receiver', () => {
     ).toBeUndefined()
   })
 
+  it('MANAGER_PAYOUT needs a manager', () => {
+    expect(validate({ type: 'MANAGER_PAYOUT', receiverId: '' }).receiver).toBe('Виберіть менеджера')
+    expect(validate({ type: 'MANAGER_PAYOUT', receiverId: 'mgr-1' }).receiver).toBeUndefined()
+  })
+
   it('other types never inspect the transfer receiver', () => {
     expect(validate({ type: 'EXPENSE', transferReceiverId: '' }).receiver).toBeUndefined()
   })

@@ -104,6 +104,16 @@ vi.mock('./finance/api', () => ({
   companyAccountApi: { getAccount: vi.fn() },
 }))
 
+// Manager-role plan PR 9: the partner-account views have their own suites
+// (stats/__tests__/partner-accounts-section.test.tsx, manager-stats-view.test.tsx);
+// here only the page's role split and placement are pinned.
+vi.mock('./stats/components/partner-accounts/PartnerAccountsSection', () => ({
+  PartnerAccountsSection: () => <div data-testid="stats-partner-accounts" />,
+}))
+vi.mock('./stats/components/partner-accounts/ManagerStatsView', () => ({
+  ManagerStatsView: () => <div data-testid="stats-page-manager" />,
+}))
+
 import { StatsPage, receiverStatus } from './stats'
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -904,36 +914,16 @@ describe('StatsPage — income-compliance «Контроль приходов»'
   })
 })
 
-describe('StatsPage — partner section with no admin balances', () => {
-  it.each<SessionUser['role']>(['ADMIN'])(
-    '%s sees the company balance but no partner section when adminBalances is empty',
-    (role) => {
-      setup(role, { adminBalances: [] })
-      expect(screen.getByTestId('stats-company-account-balance')).toBeInTheDocument()
-      expect(screen.queryByTestId('stats-partner-balances')).not.toBeInTheDocument()
-      expect(screen.queryByText('Баланси партнерів')).not.toBeInTheDocument()
-    },
-  )
-
-  it('lists partners by balance, richest first, regardless of input order', () => {
-    setup('ADMIN', {
-      adminBalances: [
-        { userId: 'a-low', displayName: 'Low Admin', balance: 100 },
-        { userId: 'a-high', displayName: 'High Admin', balance: 900 },
-        { userId: 'a-mid', displayName: 'Mid Admin', balance: 500 },
-      ],
-    })
-    const text = screen.getByTestId('stats-partner-balances').textContent ?? ''
-    expect(text.indexOf('High Admin')).toBeGreaterThanOrEqual(0)
-    expect(text.indexOf('High Admin')).toBeLessThan(text.indexOf('Mid Admin'))
-    expect(text.indexOf('Mid Admin')).toBeLessThan(text.indexOf('Low Admin'))
-  })
-
-  it('a single admin balance renders the partner list without a settlement transfer', () => {
-    setup('ADMIN', {
-      adminBalances: [{ userId: 'admin-1', displayName: 'Admin One', balance: 4000 }],
-    })
-    expect(screen.getByTestId('stats-partner-balances')).toHaveTextContent('Admin One')
+// PR 9b: the admin-balances settlement card is gone; the partner accounts section replaces it.
+describe('StatsPage — company account without the old partner balances', () => {
+  it.each<{ adminBalances: { userId: string; displayName: string; balance: number }[] }>([
+    { adminBalances: [] },
+    { adminBalances: [{ userId: 'admin-1', displayName: 'Admin One', balance: 4000 }] },
+  ])('ADMIN sees the company balance and no partner-balances card', (summary) => {
+    setup('ADMIN', summary)
+    expect(screen.getByTestId('stats-company-account-balance')).toBeInTheDocument()
+    expect(screen.queryByTestId('stats-partner-balances')).not.toBeInTheDocument()
+    expect(screen.queryByText('Баланси партнерів')).not.toBeInTheDocument()
     expect(screen.queryByText('Для вирівнювання')).not.toBeInTheDocument()
   })
 })
@@ -944,13 +934,10 @@ describe('StatsPage — ADMIN full surface (no regression)', () => {
     expect(screen.getByTestId('stats-page-admin')).toBeInTheDocument()
   })
 
-  it('renders the partner-balances settlement card', () => {
+  it('renders the partner accounts section instead of the partner-balances card', () => {
     setup('ADMIN')
-    expect(screen.getByText('Баланси партнерів')).toBeInTheDocument()
-    // total = sum of adminBalances (4000 + 1000) — exact "Разом: $5,000" so a
-    // StringLiteral mutant on the "Разом" label fails.
-    const totalRow = screen.getByText('Разом', { exact: false })
-    expect(totalRow).toHaveTextContent('Разом: $5,000')
+    expect(screen.getByTestId('stats-partner-accounts')).toBeInTheDocument()
+    expect(screen.queryByText('Баланси партнерів')).not.toBeInTheDocument()
   })
 
   it('renders the HR/Команда/Проекты placeholders', () => {
@@ -1010,7 +997,7 @@ describe('StatsPage — Rules of Hooks (backlog #132 regression)', () => {
   // would fall through the guard and render the finance page — the exact
   // leak this early return exists to prevent.
   it.each(['JUNIOR', 'SENIOR', 'HR', 'DROP'] as const)(
-    'renders nothing for a signed-in non-privileged viewer (%s)',
+    'renders nothing for a signed-in viewer without /stats access (%s)',
     (role) => {
       useAuthMock.mockReturnValue({ user: makeUser(role), isLoading: false })
       mockResolvedQueries()
@@ -1018,9 +1005,10 @@ describe('StatsPage — Rules of Hooks (backlog #132 regression)', () => {
       render(<StatsPage />)
 
       expect(screen.queryByTestId('stats-page-admin')).not.toBeInTheDocument()
-      // The company + partner balances card must not leak to any other role.
-      expect(screen.queryByTestId('stats-company-partners-card')).not.toBeInTheDocument()
-      expect(screen.queryByText('Баланси партнерів')).not.toBeInTheDocument()
+      // Neither the company account nor any partner account leaks to another role.
+      expect(screen.queryByTestId('stats-company-account-balance')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('stats-partner-accounts')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('stats-page-manager')).not.toBeInTheDocument()
     },
   )
 
@@ -1047,6 +1035,13 @@ describe('StatsPage — non-admin redirect', () => {
     mockResolvedQueries()
     render(<StatsPage />)
     expect(navigateMock).toHaveBeenCalledWith({ to: '/' })
+  })
+
+  it('MANAGER is not redirected', () => {
+    useAuthMock.mockReturnValue({ user: makeUser('MANAGER'), isLoading: false })
+    mockResolvedQueries()
+    render(<StatsPage />)
+    expect(navigateMock).not.toHaveBeenCalled()
   })
 
   it('ADMIN is not redirected', () => {
@@ -1144,5 +1139,30 @@ describe('receiverStatus (pure) — coverage boundary, mutation-gate', () => {
     ],
   ])('%s', (_label, overrides, expectedStatus) => {
     expect(receiverStatus(r(overrides))).toBe(expectedStatus)
+  })
+})
+
+// Manager-role plan PR 9 (AC 1, AC 3): ADMIN gets the company account plus every partner account;
+// a MANAGER gets only his own account view and never fires the company-wide summary query.
+describe('StatsPage — partner accounts role split', () => {
+  it('ADMIN sees the company-account card and the full-width partner-accounts section', () => {
+    setup('ADMIN')
+    const finance = screen.getByTestId('stats-finance-section')
+    expect(within(finance).getByTestId('stats-company-account-balance')).toBeInTheDocument()
+    expect(within(finance).getByTestId('stats-partner-accounts')).toBeInTheDocument()
+    expect(screen.queryByTestId('stats-page-manager')).not.toBeInTheDocument()
+  })
+
+  it('MANAGER sees only his own account view, with the company-wide summary query disabled', () => {
+    setup('MANAGER')
+    expect(screen.getByTestId('stats-page-manager')).toBeInTheDocument()
+    expect(screen.queryByTestId('stats-page-admin')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('stats-partner-accounts')).not.toBeInTheDocument()
+    expect(useQueryMock).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ['finance-summary'], enabled: false }),
+    )
+    expect(useQueryMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ['finance-summary'], enabled: true }),
+    )
   })
 })

@@ -337,8 +337,10 @@ describe('PartnerAccountDetail (§4.2)', () => {
         viewer="ADMIN"
       />,
     )
-    expect(screen.getByTestId(`partner-account-legacy-error-${ID}`)).toHaveTextContent(
-      "Can't compute the earlier balance: there must be exactly one other partner The balance is not shown until this is fixed.",
+    // The section's table row owns the `partner-account-legacy-error-*` testid; the sheet must not repeat it.
+    expect(screen.queryByTestId(`partner-account-legacy-error-${ID}`)).toBeNull()
+    expect(screen.getByText(/Can't compute the earlier balance/).closest('p')).toHaveTextContent(
+      "Can't compute the earlier balance: there must be exactly one other partner. The balance is not shown until this is fixed.",
     )
     expect(screen.queryByText(/owes/)).toBeNull()
     const defs = screen.getAllByRole('definition').map((d) => d.textContent)
@@ -349,7 +351,8 @@ describe('PartnerAccountDetail (§4.2)', () => {
     render(
       <PartnerAccountDetail account={account({ legacy: null, balance: null })} viewer="MANAGER" />,
     )
-    expect(screen.getByTestId(`partner-account-legacy-error-${ID}`)).toHaveTextContent(
+    expect(screen.getByText('The earlier balance is unavailable.')).toBeInTheDocument()
+    expect(screen.getByText('The earlier balance is unavailable.').closest('p')).toHaveTextContent(
       'The earlier balance is unavailable.',
     )
   })

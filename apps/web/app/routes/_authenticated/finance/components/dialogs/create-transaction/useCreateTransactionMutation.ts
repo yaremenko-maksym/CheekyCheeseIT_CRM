@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { parseStrictAmount } from '@/lib/utils'
-import { financeApi, companyAccountApi } from '../../../api'
+import { financeApi, companyAccountApi, PARTNER_ACCOUNTS_QUERY_KEY } from '../../../api'
 import type { ReceiptState } from '../../ReceiptInput'
 import type { Currency, DialogTxType, FundingSourceUI } from './shared'
 
@@ -200,6 +200,19 @@ export function useCreateTransactionMutation({
           txDate: txDate || null,
         })
       }
+      if (type === 'MANAGER_PAYOUT') {
+        // Manager-role plan PR 9: ADMIN pays a MANAGER from own funds — the ADMIN_TRANSFER
+        // payload without a sender (the server books the caller). Receipt mandatory, currency-aware.
+        return financeApi.createManagerPayout({
+          receiverId,
+          amount: amt,
+          currency,
+          receiptDocumentId,
+          receiptExternalUrl,
+          notes: notes || null,
+          txDate: txDate || null,
+        })
+      }
       if (type === 'DIVIDEND') {
         // Company-account dividend (ADMIN-only). Always USDT; receiver is an
         // ADMIN partner (adminId). Currency / project fields are irrelevant
@@ -223,6 +236,9 @@ export function useCreateTransactionMutation({
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+      if (type === 'MANAGER_PAYOUT') {
+        void qc.invalidateQueries({ queryKey: PARTNER_ACCOUNTS_QUERY_KEY })
+      }
       // Drop role - phase 2. Confirm the new flow loudly so the DROP user
       // knows their tx is registered + queued for validation. Other types
       // already surface via the table refresh so a toast would be noise.

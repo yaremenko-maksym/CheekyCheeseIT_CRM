@@ -49,7 +49,7 @@ export function DirectionSentence({
 export function LegacyErrorText({ account }: { account: PartnerAccountDto }) {
   return account.legacyError ? (
     <>
-      {translateApiError(account.legacyError, undefined)}{' '}
+      {translateApiError(account.legacyError, undefined)}.{' '}
       <Trans>Баланс не показується, доки це не виправлено.</Trans>
     </>
   ) : (
@@ -152,10 +152,7 @@ export function PartnerAccountDetail({
         <PartnerAccountMarkers account={account} />
         <DirectionSentence account={account} viewer={viewer} />
         {status.unknown && (
-          <p
-            className="flex gap-1.5 text-xs text-muted-foreground"
-            data-testid={`partner-account-legacy-error-${account.userId}`}
-          >
+          <p className="flex gap-1.5 text-xs text-muted-foreground">
             <HelpCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
               <LegacyErrorText account={account} />

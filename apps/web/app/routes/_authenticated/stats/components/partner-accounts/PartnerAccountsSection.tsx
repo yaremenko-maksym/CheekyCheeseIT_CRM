@@ -1,0 +1,407 @@
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { AlertTriangle, HelpCircle, Users } from 'lucide-react'
+import { Trans, useLingui } from '@lingui/react/macro'
+import type { PartnerAccountDto } from '@crm/shared'
+
+import { cn } from '@/lib/utils'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { ResponsiveSheet, ResponsiveSheetClose } from '@/components/ui/responsive-sheet'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import {
+  Tooltip as UITooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
+import { ByDevice, useDeviceClass } from '@/hooks/use-device-class'
+import { PARTNER_ACCOUNTS_QUERY_KEY, partnerAccountsApi } from '../../../finance/api'
+import { LegacyErrorText, PartnerAccountDetail } from './PartnerAccountDetail'
+import { OwnerHoldings } from './OwnerHoldings'
+import { PartnerAccountMarkers } from './PartnerAccountMarkers'
+import { PartnerBalanceFigure } from './PartnerBalanceFigure'
+import { partnerStatus, sortAccounts } from './partner-format'
+
+const NUM = 'min-w-[7.5rem] text-right'
+
+function BalanceHint() {
+  const { t } = useLingui()
+  return (
+    <TooltipProvider delayDuration={200}>
+      <UITooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={t`Пояснення: Баланс`}
+          >
+            <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="max-w-64 text-xs leading-relaxed">
+          <Trans>
+            Баланс = попередній баланс + зароблено − на руках. Додатний: компанія винна менеджеру.
+            Від’ємний: менеджер винен компанії.
+          </Trans>
+        </TooltipContent>
+      </UITooltip>
+    </TooltipProvider>
+  )
+}
+
+function DetailsButton({
+  account,
+  onOpen,
+  className,
+}: {
+  account: PartnerAccountDto
+  onOpen: (userId: string) => void
+  className?: string
+}) {
+  const { t } = useLingui()
+  const name = account.displayName
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className={className}
+      aria-label={t`Деталі рахунку ${name}`}
+      data-testid={`partner-account-details-${account.userId}`}
+      onClick={() => onOpen(account.userId)}
+    >
+      <Trans>Деталі</Trans>
+    </Button>
+  )
+}
+
+function balanceOf(account: PartnerAccountDto) {
+  const s = partnerStatus(account)
+  return (
+    <PartnerBalanceFigure
+      value={s.unknown ? null : account.balance}
+      approximate={s.stale}
+      emphasis="strong"
+      testId={`partner-account-balance-${account.userId}`}
+    />
+  )
+}
+
+function AccountsTable({
+  accounts,
+  withStatus,
+  onOpen,
+}: {
+  accounts: PartnerAccountDto[]
+  withStatus: boolean
+  onOpen: (userId: string) => void
+}) {
+  const cols = withStatus ? 7 : 6
+  return (
+    <Table className="text-sm">
+      <TableHeader>
+        <TableRow>
+          <TableHead scope="col">
+            <Trans>Менеджер</Trans>
+          </TableHead>
+          <TableHead scope="col" className={NUM}>
+            <Trans>Попередній баланс</Trans>
+          </TableHead>
+          <TableHead scope="col" className={NUM}>
+            <Trans>Зароблено</Trans>
+          </TableHead>
+          <TableHead scope="col" className={NUM}>
+            <Trans>На руках</Trans>
+          </TableHead>
+          <TableHead scope="col" className={NUM}>
+            <span className="inline-flex items-center justify-end gap-1">
+              <Trans>Баланс</Trans>
+              <BalanceHint />
+            </span>
+          </TableHead>
+          {withStatus && (
+            <TableHead scope="col">
+              <Trans>Статус</Trans>
+            </TableHead>
+          )}
+          <TableHead scope="col" className="text-right">
+            <span className="sr-only">
+              <Trans>Дії</Trans>
+            </span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {accounts.map((a) => {
+          const s = partnerStatus(a)
+          const msgId = `partner-account-legacy-error-${a.userId}`
+          return [
+            <TableRow key={a.userId} data-testid={`partner-account-row-${a.userId}`}>
+              <TableHead
+                scope="row"
+                className="h-auto py-2 align-top font-medium"
+                aria-describedby={s.unknown ? msgId : undefined}
+              >
+                <span className={a.archived ? 'text-muted-foreground' : 'text-foreground'}>
+                  {a.displayName}
+                </span>
+                {!withStatus && <PartnerAccountMarkers account={a} className="mt-1" />}
+              </TableHead>
+              <TableCell className={NUM}>
+                <PartnerBalanceFigure value={a.legacy} />
+              </TableCell>
+              <TableCell className={NUM}>
+                <PartnerBalanceFigure value={a.earned} />
+              </TableCell>
+              <TableCell className={NUM}>
+                <PartnerBalanceFigure value={a.inHand} />
+              </TableCell>
+              <TableCell className={NUM}>{balanceOf(a)}</TableCell>
+              {withStatus && (
+                <TableCell>
+                  <PartnerAccountMarkers account={a} />
+                </TableCell>
+              )}
+              <TableCell className="text-right">
+                <DetailsButton account={a} onOpen={onOpen} />
+              </TableCell>
+            </TableRow>,
+            s.unknown && (
+              <TableRow key={`${a.userId}-unknown`} className="hover:bg-transparent">
+                <TableCell
+                  colSpan={cols}
+                  id={msgId}
+                  data-testid={msgId}
+                  className="pt-0 text-xs text-muted-foreground"
+                >
+                  <span className="flex gap-1.5">
+                    <HelpCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      <LegacyErrorText account={a} />
+                    </span>
+                  </span>
+                </TableCell>
+              </TableRow>
+            ),
+          ]
+        })}
+      </TableBody>
+    </Table>
+  )
+}
+
+function AccountCards({
+  accounts,
+  onOpen,
+}: {
+  accounts: PartnerAccountDto[]
+  onOpen: (userId: string) => void
+}) {
+  return (
+    <ul className="space-y-3">
+      {accounts.map((a) => {
+        const s = partnerStatus(a)
+        return (
+          <li
+            key={a.userId}
+            className="space-y-2 rounded-lg border border-border p-3"
+            data-testid={`partner-account-row-${a.userId}`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <span
+                className={cn(
+                  'min-w-0 font-medium',
+                  a.archived ? 'text-muted-foreground' : 'text-foreground',
+                )}
+              >
+                {a.displayName}
+              </span>
+              {balanceOf(a)}
+            </div>
+            <PartnerAccountMarkers account={a} />
+            {s.unknown && (
+              <p
+                className="flex gap-1.5 text-xs text-muted-foreground"
+                data-testid={`partner-account-legacy-error-${a.userId}`}
+              >
+                <HelpCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  <LegacyErrorText account={a} />
+                </span>
+              </p>
+            )}
+            <dl className="space-y-1 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">
+                  <Trans>Попередній баланс</Trans>
+                </dt>
+                <dd>
+                  <PartnerBalanceFigure value={a.legacy} />
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">
+                  <Trans>Зароблено</Trans>
+                </dt>
+                <dd>
+                  <PartnerBalanceFigure value={a.earned} />
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">
+                  <Trans>На руках</Trans>
+                </dt>
+                <dd>
+                  <PartnerBalanceFigure value={a.inHand} />
+                </dd>
+              </div>
+            </dl>
+            <DetailsButton account={a} onOpen={onOpen} className="min-h-11 w-full" />
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function SectionSkeleton() {
+  return (
+    <div className="space-y-2" data-testid="partner-accounts-skeleton" aria-hidden="true">
+      <ByDevice
+        mobile={
+          <>
+            <Skeleton className="h-[172px] w-full" />
+            <Skeleton className="h-[172px] w-full" />
+          </>
+        }
+        desktop={
+          <>
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+          </>
+        }
+      />
+      <Skeleton className="h-12 w-full" />
+    </div>
+  )
+}
+
+/** ADMIN `/stats`: every manager's partner account + the owner block (§3), with the drill-down sheet (§4). */
+export function PartnerAccountsSection() {
+  const device = useDeviceClass()
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: PARTNER_ACCOUNTS_QUERY_KEY,
+    queryFn: partnerAccountsApi.list,
+  })
+
+  const accounts = useMemo(() => (data ? sortAccounts(data.accounts) : []), [data])
+  const people = useMemo(
+    () =>
+      new Map(
+        [...(data?.accounts ?? []), ...(data?.owners ?? [])].map((p) => [p.userId, p.displayName]),
+      ),
+    [data],
+  )
+  // A background refetch that drops the account closes the sheet (§4.1).
+  const selected = accounts.find((a) => a.userId === selectedUserId) ?? null
+  const selectedName = selected?.displayName ?? ''
+
+  let body
+  if (isPending) body = <SectionSkeleton />
+  else if (isError)
+    body = (
+      <Alert variant="destructive" data-testid="partner-accounts-error">
+        <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+        <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+          <Trans>Не вдалося завантажити партнерські рахунки</Trans>
+          <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
+            <Trans>Спробувати ще раз</Trans>
+          </Button>
+        </AlertDescription>
+      </Alert>
+    )
+  else
+    body = (
+      <>
+        {accounts.length === 0 ? (
+          <div
+            className="flex flex-col items-center gap-2 py-6 text-center"
+            data-testid="partner-accounts-empty"
+          >
+            <Users className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+            <p className="text-sm font-medium text-foreground">
+              <Trans>Менеджерів ще немає</Trans>
+            </p>
+            <p className="text-xs text-muted-foreground">
+              <Trans>Партнерські рахунки з’являться, коли в команді буде менеджер.</Trans>
+            </p>
+          </div>
+        ) : device === 'mobile' ? (
+          <AccountCards accounts={accounts} onOpen={setSelectedUserId} />
+        ) : (
+          <AccountsTable
+            accounts={accounts}
+            withStatus={device === 'desktop'}
+            onOpen={setSelectedUserId}
+          />
+        )}
+        {accounts.some((a) => a.stale) && (
+          <p className="text-xs text-muted-foreground">
+            <Trans>≈ Баланс розраховано за приблизним курсом НБУ; сума може трохи змінитися.</Trans>
+          </p>
+        )}
+        <OwnerHoldings owners={data.owners} />
+      </>
+    )
+
+  return (
+    <Card data-testid="stats-partner-accounts">
+      <CardHeader className="px-4 pb-2 pt-4">
+        <CardTitle className="text-sm font-semibold">
+          <Trans>Партнерські рахунки</Trans>
+        </CardTitle>
+        <p className="text-xs text-muted-foreground">
+          <Trans>
+            Рахунок кожного менеджера з компанією: попередній баланс + зароблено − на руках. Додатне
+            значення — компанія винна менеджеру.
+          </Trans>
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-4 px-4 pb-4">{body}</CardContent>
+      <ResponsiveSheet
+        open={selected !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedUserId(null)
+        }}
+        title={<Trans>Рахунок: {selectedName}</Trans>}
+        description={<Trans>Усі суми в USD.</Trans>}
+        detents={['half', 'full']}
+        footer={
+          <ResponsiveSheetClose
+            className={cn(buttonVariants({ variant: 'outline' }), 'min-h-11 w-full sm:w-auto')}
+          >
+            <Trans>Закрити</Trans>
+          </ResponsiveSheetClose>
+        }
+      >
+        {selected && (
+          <div data-testid="partner-account-sheet">
+            <PartnerAccountDetail account={selected} viewer="ADMIN" people={people} />
+          </div>
+        )}
+      </ResponsiveSheet>
+    </Card>
+  )
+}

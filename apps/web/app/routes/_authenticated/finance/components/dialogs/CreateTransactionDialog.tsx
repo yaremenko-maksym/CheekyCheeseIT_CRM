@@ -46,6 +46,10 @@ import {
 } from './create-transaction/shared'
 import { AdminIncomeReceiverField } from './create-transaction/AdminIncomeReceiverField'
 import { DividendFields } from './create-transaction/DividendFields'
+import {
+  ManagerPayoutBalanceWarning,
+  ManagerPayoutReceiverField,
+} from './create-transaction/ManagerPayoutFields'
 import { ExpenseCategoryField } from './create-transaction/ExpenseCategoryField'
 import { ObligationPreviewBanner } from './create-transaction/ObligationPreviewBanner'
 import { ReceiptField } from './create-transaction/ReceiptField'
@@ -98,7 +102,7 @@ export function CreateTransactionDialog({
   // gated to ADMIN-only by `isSelectedProjectUsdt`'s project pool below
   // (declareUsdtProjectIncome stays ADMIN-only server-side, unchanged).
   const availableTypes: DialogTxType[] = isAdmin
-    ? ['ADMIN_INCOME', 'EXPENSE', 'SALARY', 'ADMIN_TRANSFER', 'DIVIDEND']
+    ? ['ADMIN_INCOME', 'EXPENSE', 'SALARY', 'ADMIN_TRANSFER', 'MANAGER_PAYOUT', 'DIVIDEND']
     : isSenior
       ? ['SENIOR_INCOME']
       : isDrop
@@ -231,6 +235,7 @@ export function CreateTransactionDialog({
 
   const adminUsers = allUsers.filter((u) => u.role === 'ADMIN')
   const adminUserIds = new Set(adminUsers.map((u) => u.id))
+  const managerUsers = allUsers.filter((u) => u.role === 'MANAGER')
 
   // task-drop-share-override-and-receiver (Surface B, ADR D2). USDT-payment
   // projects are excluded from the SENIOR/DROP self-declare pools — on a USDT
@@ -332,6 +337,7 @@ export function CreateTransactionDialog({
     type === 'DROP_INCOME' ||
     type === 'EXPENSE' ||
     type === 'ADMIN_TRANSFER' ||
+    type === 'MANAGER_PAYOUT' ||
     type === 'DIVIDEND'
 
   // Fetch NBU rates when non-USD/USDT currency selected, keyed by date
@@ -622,6 +628,16 @@ export function CreateTransactionDialog({
             />
           )}
 
+          {type === 'MANAGER_PAYOUT' && (
+            <ManagerPayoutReceiverField
+              receiverId={receiverId}
+              setReceiverId={setReceiverId}
+              clearFieldError={clearFieldError}
+              fieldErrors={fieldErrors}
+              managers={managerUsers}
+            />
+          )}
+
           {type === 'EXPENSE' && (
             <ExpenseCategoryField category={category} setCategory={setCategory} />
           )}
@@ -657,6 +673,11 @@ export function CreateTransactionDialog({
               error={fieldErrors.amount}
               errorTestId="create-transaction-error-amount"
             />
+          )}
+
+          {/* §7: a warning, never a block — the submit stays enabled. */}
+          {type === 'MANAGER_PAYOUT' && (
+            <ManagerPayoutBalanceWarning receiver={managerUsers.find((u) => u.id === receiverId)} />
           )}
 
           {/* Business date — every manually-created transaction, including dividends. */}

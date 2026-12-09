@@ -1,0 +1,118 @@
+/**
+ * `ManagerStatsView` (MANAGER `/stats`, `docs/design/partner-accounts.md` §5): his own account only —
+ * the company-wide list is never requested.
+ */
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import type { ManagerFinanceSummaryDto, PartnerAccountDto } from '@crm/shared'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+
+const summaryMock = vi.fn<() => Promise<ManagerFinanceSummaryDto>>()
+const listMock = vi.fn()
+vi.mock('../../finance/api', () => ({
+  PARTNER_ACCOUNTS_QUERY_KEY: ['finance', 'partner-accounts'],
+  partnerAccountsApi: { managerSummary: () => summaryMock(), list: () => listMock() },
+}))
+
+import {
+  MANAGER_SUMMARY_QUERY_KEY,
+  ManagerStatsView,
+} from '../components/partner-accounts/ManagerStatsView'
+
+beforeAll(async () => {
+  await loadCatalog('en')
+})
+beforeEach(() => {
+  summaryMock.mockReset()
+  listMock.mockReset()
+})
+
+const ID = '00000000-0000-4000-8000-000000000001'
+
+function account(over: Partial<PartnerAccountDto> = {}): PartnerAccountDto {
+  return {
+    userId: ID,
+    displayName: 'Kostya',
+    legacy: 100,
+    earned: 50,
+    inHand: 30,
+    balance: 120,
+    negative: false,
+    stale: false,
+    archived: false,
+    drilldown: [],
+    ...over,
+  }
+}
+
+function renderView() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={qc}>
+      <I18nTestProvider>{children}</I18nTestProvider>
+    </QueryClientProvider>
+  )
+  return { qc, ...render(<ManagerStatsView />, { wrapper }) }
+}
+
+describe('ManagerStatsView (§5)', () => {
+  it('keys under finance-summary so a payout invalidates it', () => {
+    expect(MANAGER_SUMMARY_QUERY_KEY).toEqual(['finance-summary', 'manager'])
+  })
+
+  it('shows his four figures and the direction, and never requests the company-wide list', async () => {
+    summaryMock.mockResolvedValue({ partnerAccount: account() })
+    renderView()
+    const balance = await screen.findByTestId('manager-partner-balance')
+    expect(balance).toHaveTextContent('$120.00')
+    expect(screen.getByText('$100.00')).toBeInTheDocument()
+    // Earned shows twice: the stat card and the breakdown total under it.
+    expect(screen.getAllByText('$50.00')).toHaveLength(2)
+    expect(screen.getByText('$30.00')).toBeInTheDocument()
+    expect(screen.getByText('The company owes you')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('My partner account')
+    expect(listMock).not.toHaveBeenCalled()
+  })
+
+  it('a negative balance is red and says he owes the company', async () => {
+    summaryMock.mockResolvedValue({ partnerAccount: account({ balance: -40, negative: true }) })
+    renderView()
+    const balance = await screen.findByTestId('manager-partner-balance')
+    expect(balance).toHaveTextContent('−$40.00')
+    expect(screen.getByText('You owe the company')).toBeInTheDocument()
+  })
+
+  it('a stale balance is approximate', async () => {
+    summaryMock.mockResolvedValue({ partnerAccount: account({ stale: true }) })
+    renderView()
+    expect(await screen.findByTestId('manager-partner-balance')).toHaveTextContent('≈ $120.00')
+  })
+
+  it('an unknown balance shows Unknown and the status note, never $0.00', async () => {
+    summaryMock.mockResolvedValue({
+      partnerAccount: account({
+        legacy: null,
+        balance: null,
+        legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
+      }),
+    })
+    renderView()
+    const balance = await screen.findByTestId('manager-partner-balance')
+    expect(balance).toHaveTextContent('Unknown')
+    expect(balance).not.toHaveTextContent('$0.00')
+    expect(screen.getByRole('status')).toHaveTextContent(/temporarily unavailable/)
+  })
+
+  it('a failed load shows the error with a retry', async () => {
+    summaryMock.mockRejectedValueOnce(new Error('boom'))
+    renderView()
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent("Couldn't load your account")
+    summaryMock.mockResolvedValueOnce({ partnerAccount: account() })
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByTestId('manager-partner-balance')).toHaveTextContent('$120.00')
+  })
+})
