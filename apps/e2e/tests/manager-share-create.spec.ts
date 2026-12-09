@@ -126,9 +126,17 @@ test.describe('MANAGER create — share of net profit instead of a salary', () =
     // 12 is where a segment first renders its labelled form; 50 and 88 cover the middle and the far side.
     for (const share of [12, 50, 88]) {
       await shareSlider(page).fill(String(share))
-      for (const title of [`${share}% менеджера`, `${100 - share}% компанії`]) {
+      for (const [pct, title] of [
+        [share, `${share}% менеджера`],
+        [100 - share, `${100 - share}% компанії`],
+      ] as const) {
         const segment = page.getByTitle(title, { exact: true })
         await expect(segment).toBeVisible()
+        // innerText skips the `display:none` form, so an empty or hidden label fails here, not just the clip check.
+        await expect(segment, `label "${title}" renders its text`).toHaveText(
+          new RegExp(`^${pct}\\s?%`),
+          { useInnerText: true },
+        )
         const { scrollWidth, clientWidth } = await segment.evaluate((el) => ({
           scrollWidth: el.scrollWidth,
           clientWidth: el.clientWidth,
