@@ -72,7 +72,8 @@ export function StatCard({
             </div>
             <p
               data-slot="stat-value"
-              className={cn('text-2xl font-bold tabular-nums', colorMap[color])}
+              // Below `sm` an 8-digit signed amount at text-2xl wraps beside the icon (320/375, classic scrollbar).
+              className={cn('text-lg font-bold tabular-nums sm:text-2xl', colorMap[color])}
             >
               {value}
             </p>

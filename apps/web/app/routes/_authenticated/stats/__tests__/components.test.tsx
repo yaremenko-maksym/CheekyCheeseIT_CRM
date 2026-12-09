@@ -187,7 +187,7 @@ describe('StatCard', () => {
   ])('color %s -> value %s / icon box %s', (color, text, bg) => {
     render(<StatCard {...base} {...(color ? { color } : {})} />)
     const value = screen.getByText('$1.00')
-    expect(value).toHaveClass('text-2xl', 'font-bold', 'tabular-nums', text)
+    expect(value).toHaveClass('text-lg', 'sm:text-2xl', 'font-bold', 'tabular-nums', text)
     const iconBox = screen.getByTestId('ico').parentElement!
     expect(iconBox).toHaveClass('rounded-lg', 'p-2', 'shrink-0', bg, text)
   })

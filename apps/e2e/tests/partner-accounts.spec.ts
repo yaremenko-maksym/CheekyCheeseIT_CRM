@@ -276,8 +276,9 @@ test.describe('Partner accounts — MANAGER /stats', () => {
   // QA-R3-M-2: at 1024 the four cards sat in four columns, so an 8-digit amount ran under the icon,
   // wrapped its sign and spilled past the card. Now one column below 1024 and 2×2 from it: every value,
   // "≈ " prefix included, stays on one line,
-  // inside its card, clear of the icon, with no sideways page scroll.
-  for (const width of [375, 768, 1024, 1280, 1440]) {
+  // inside its card, clear of the icon, with no sideways page scroll. Measured after the web font
+  // swaps in (the fallback is narrower, so an early read passed while Inter wrapped).
+  for (const width of [320, 375, 768, 1024, 1280, 1440]) {
     test(`${width}px: 8-digit signed amounts stay on one line inside their stat cards`, async ({
       page,
     }) => {
@@ -305,6 +306,7 @@ test.describe('Partner accounts — MANAGER /stats', () => {
       await expect(page.getByTestId('manager-partner-balance')).toContainText(
         /12[\s,]?345[\s,]?678[.,]90/,
       )
+      await page.evaluate(() => document.fonts.ready)
       const { count, problems } = await view.evaluate((root) => {
         const values = [...root.querySelectorAll('[data-slot="stat-value"]')]
         const problems = values.flatMap((value) => {

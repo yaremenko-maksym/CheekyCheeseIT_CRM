@@ -220,7 +220,12 @@ export function StatsPage() {
                 {/* Chart + the company USDT account card. Chart is always lg:col-span-2. */}
                 <div className="grid items-stretch gap-4 lg:grid-cols-3">
                   <div className="lg:col-span-2 h-full">
-                    <Suspense fallback={<Skeleton className="h-72 w-full rounded-xl" />}>
+                    <Suspense
+                      // The loaded chart's height (header + 280px plot), so the partner accounts
+                      // below do not jump 66px when the lazy chunk lands.
+                      // Stryker disable next-line StringLiteral: layout height only; happy-dom computes no layout (E2E partner-accounts drill-down guards it).
+                      fallback={<Skeleton className="h-[354px] w-full rounded-xl" />}
+                    >
                       <FinanceChart summary={summary} className="h-full" />
                     </Suspense>
                   </div>
