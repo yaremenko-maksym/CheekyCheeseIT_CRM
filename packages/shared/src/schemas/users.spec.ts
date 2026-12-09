@@ -90,7 +90,11 @@ describe('createUserSchema — legalFullName superRefine (A3-3 / A2c)', () => {
     expect(missing.success).toBe(false)
     const legal = (missing.error?.issues ?? []).filter((i) => i.path.join('.') === 'legalFullName')
     expect(legal.map((i) => i.message)).toEqual(['zod.LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT'])
-    const ok = createUserSchema.safeParse({ ...managerBase, legalFullName: 'Тестовий Менеджер' })
+    const ok = createUserSchema.safeParse({
+      ...managerBase,
+      legalFullName: 'Тестовий Менеджер',
+      managerSharePercent: 40,
+    })
     expect(ok.success).toBe(true)
   })
 

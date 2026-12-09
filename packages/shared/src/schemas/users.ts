@@ -227,6 +227,33 @@ export type TeamMode = z.infer<typeof teamModeSchema>
  */
 export const CONTRACT_ROLES: ReadonlySet<string> = new Set(contractTargetRoleSchema.options)
 
+/**
+ * Owner 2026-12-09: a MANAGER is created with a share of net profit and without a salary; no
+ * other role carries that share. The range (1-100) is on the field itself.
+ */
+function refineManagerShare(
+  data: { role: string; managerSharePercent?: number | undefined; monthlySalary?: number | null },
+  ctx: z.RefinementCtx,
+): void {
+  if (data.role !== 'MANAGER') {
+    if (data.managerSharePercent !== undefined)
+      ctx.addIssue({
+        code: 'custom',
+        message: 'zod.MANAGER_SHARE_MANAGER_ONLY',
+        path: ['managerSharePercent'],
+      })
+    return
+  }
+  if (data.managerSharePercent === undefined)
+    ctx.addIssue({
+      code: 'custom',
+      message: 'zod.MANAGER_SHARE_REQUIRED',
+      path: ['managerSharePercent'],
+    })
+  if (data.monthlySalary != null)
+    ctx.addIssue({ code: 'custom', message: 'zod.MANAGER_NO_SALARY', path: ['monthlySalary'] })
+}
+
 export const createUserSchema = z
   .object({
     // security-review PR #623 (SR-M-1): `.max(255)` matches the `varchar(255)`
@@ -264,6 +291,17 @@ export const createUserSchema = z
     /** Senior roles: optional; SENIOR only (`TECHNICAL_ROLES_SENIOR_ONLY`). */
     technicalRoles: seniorRolesSchema.optional(),
     seniorSharePercent: z.number().int().min(0).max(100).optional(),
+    /**
+     * Owner 2026-12-09: a MANAGER's share of net profit, set at creation (he has no salary).
+     * Required for MANAGER, refused for every other role (superRefine below). A NULL stored
+     * percent makes the manager cut "unknown" in finance, so creation never leaves it unset.
+     */
+    managerSharePercent: z
+      .number()
+      .int('zod.SHARE_PERCENT_RANGE_1_100')
+      .min(1, 'zod.SHARE_PERCENT_RANGE_1_100')
+      .max(100, 'zod.SHARE_PERCENT_RANGE_1_100')
+      .optional(),
     // BIZ-14. task-money-floor-and-lying-comments (security-review MED-1):
     // this is the OTHER operand of `createMonthlySalaries`' `juniorSalaryOverride
     // ?? user.monthlySalary` — an unfloored value here reached the SAME direct
@@ -319,6 +357,7 @@ export const createUserSchema = z
     refineRequisitePresence(data, ctx)
     // Owner decision 2026-12-08: a JUNIOR / HR is created with a monthly salary.
     refineMonthlySalaryRequired(data, ctx)
+    refineManagerShare(data, ctx)
 
     // §4.4: a personal address identical to the work address is nonsensical
     // input (same DB unique index would reject it at insert time anyway,
