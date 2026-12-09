@@ -39,7 +39,7 @@ function tx(o: Row & { type: string; txDate: Date }): Row {
   }
 }
 
-function makeService(rows: Row[], target?: { id: string; role: string }) {
+function makeService(rows: Row[], target?: { id: string; role: string }, live: object = LIVE) {
   const db = {
     db: {
       query: { users: { findFirst: () => Promise.resolve(target) } },
@@ -47,7 +47,7 @@ function makeService(rows: Row[], target?: { id: string; role: string }) {
     },
   }
   const nbu = {
-    getRates: vi.fn().mockResolvedValue(LIVE),
+    getRates: vi.fn().mockResolvedValue(live),
     getRatesForDays: vi.fn((days: readonly string[]) =>
       Promise.resolve(
         new Map(days.map((d) => [d, { stale: false, ...(BY_DAY[d] ?? LIVE), date: d }])),
@@ -59,7 +59,7 @@ function makeService(rows: Row[], target?: { id: string; role: string }) {
 
 function batchDays(nbu: ReturnType<typeof makeService>['nbu']): string[] {
   expect(nbu.getRatesForDays).toHaveBeenCalledTimes(1)
-  expect(nbu.getRatesForDays.mock.calls[0]![1]).toBe(LIVE)
+  expect(nbu.getRatesForDays.mock.calls[0]![1]).toEqual(LIVE)
   return [...new Set(nbu.getRatesForDays.mock.calls[0]![0])].sort()
 }
 
@@ -247,4 +247,91 @@ describe('BalanceService — PR 7b part 3: per-day rate', () => {
     expect((await svc.getAdminBalance('a1')).balance).toBe(69.5)
     expect(nbu.getRatesForDays).not.toHaveBeenCalled()
   })
+
+  /** Today's rate with a broken EUR leg: converting any EUR row at it throws. */
+  const NO_EUR_LIVE = { ...LIVE, eurUah: 'n/a' }
+
+  it('getAdminBalance reads only its own rows, skips a non-numeric amount, prices no other row', async () => {
+    const { svc } = makeService(
+      [
+        tx({ type: 'ADMIN_INCOME', amount: '100', receiverId: 'a1', txDate: D_JUN_01 }),
+        tx({ type: 'ADMIN_INCOME', amount: 'abc', receiverId: 'a1', txDate: D_JUN_01 }),
+        tx({ type: 'DIVIDEND_TO_ADMIN', amount: '7', recipientId: 'a2', txDate: D_JUN_01 }),
+        tx({ type: 'EXPENSE', amount: '5', senderId: 'a2', txDate: D_JUN_01 }),
+        tx({ type: 'EXPENSE', status: 'PENDING', amount: '4', senderId: 'a1', txDate: D_JUN_01 }),
+        tx({ type: 'PAYOUT', amount: '3', senderId: 'a1', txDate: D_JUN_01 }),
+        // read by no figure: converting it at today's broken EUR rate would throw
+        tx({ type: 'PAYOUT', amount: '9', currency: 'EUR', receiverId: 'a1', txDate: D_JUL_01 }),
+      ],
+      undefined,
+      NO_EUR_LIVE,
+    )
+    expect(await svc.getAdminBalance('a1')).toEqual({
+      balance: 100,
+      currency: 'USD',
+      breakdown: { income: 100, dividends: 0, expenses: 0 },
+    })
+  })
+
+  it('getSeniorBalance reads only its own rows, skips a non-numeric amount, prices no other row', async () => {
+    const { svc } = makeService(
+      [
+        tx({ type: 'SENIOR_INCOME', amount: '50', receiverId: 's1', txDate: D_JUN_01 }),
+        tx({ type: 'SENIOR_INCOME', amount: 'abc', receiverId: 's1', txDate: D_JUN_01 }),
+        tx({ type: 'SENIOR_INCOME_CRYPTO', amount: '7', recipientId: 's2', txDate: D_JUN_01 }),
+        tx({ type: 'EXPENSE', amount: '5', senderId: 's2', txDate: D_JUN_01 }),
+        tx({ type: 'EXPENSE', status: 'PENDING', amount: '4', senderId: 's1', txDate: D_JUN_01 }),
+        tx({ type: 'PAYOUT', amount: '3', senderId: 's1', txDate: D_JUN_01 }),
+        tx({ type: 'PAYOUT', amount: '9', currency: 'EUR', receiverId: 's1', txDate: D_JUL_01 }),
+      ],
+      undefined,
+      NO_EUR_LIVE,
+    )
+    expect(await svc.getSeniorBalance('s1')).toEqual({
+      balance: 50,
+      currency: 'USD',
+      breakdown: { crypto_income: 0, paid_income: 0, platform_income: 50, expenses: 0 },
+    })
+  })
+
+  it('getTotalEarned reads only the role rows, skips a non-numeric amount, names its key', async () => {
+    const junior = makeService(
+      [
+        tx({ type: 'SALARY', amount: '16', receiverId: 'j1', txDate: D_JUN_01 }),
+        tx({ type: 'SALARY', amount: 'abc', receiverId: 'j1', txDate: D_JUN_01 }),
+        tx({ type: 'PAYOUT', amount: '5', receiverId: 'j1', txDate: D_JUN_01 }),
+      ],
+      { id: 'j1', role: 'JUNIOR' },
+    )
+    const j = await junior.svc.getTotalEarned('j1')
+    expect(j.totalEarned).toBe(16)
+    expect(j.breakdown).toEqual({ salary: 16 })
+
+    const admin = makeService(
+      [tx({ type: 'PAYOUT_ADMIN', amount: '12', recipientId: 'a1', txDate: D_JUN_01 })],
+      { id: 'a1', role: 'ADMIN' },
+    )
+    expect((await admin.svc.getTotalEarned('a1')).breakdown).toEqual({ admin_income: 12 })
+  })
+
+  it.each([
+    ['getAdminBalance', (s: BalanceService) => s.getAdminBalance('a1')],
+    ['getSeniorBalance', (s: BalanceService) => s.getSeniorBalance('a1')],
+    ['getTotalEarned', (s: BalanceService) => s.getTotalEarned('a1')],
+  ] as const)(
+    '%s fails loud, naming itself, on a NULL txDate it must price',
+    async (name, read) => {
+      const row = {
+        ...tx({ type: 'EXPENSE', amount: '1', currency: 'UAH', senderId: 'a1', txDate: D_JUN_01 }),
+        id: 'tx-null',
+        txDate: null,
+      }
+      const income = { ...row, type: 'PAYOUT_ADMIN', senderId: null, recipientId: 'a1' }
+      const { svc } = makeService([name === 'getTotalEarned' ? income : row], {
+        id: 'a1',
+        role: 'ADMIN',
+      })
+      await expect(read(svc)).rejects.toThrow(`${name}: transaction tx-null has a NULL tx_date`)
+    },
+  )
 })

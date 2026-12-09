@@ -94,7 +94,9 @@ function setup(opts: Setup = {}) {
   const userFindFirst = vi.fn(async (_args: { where: unknown }) => opts.dropUser ?? null)
   const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(dbtx))
   const preReadWhere = vi.fn(async (_cond: unknown) => opts.preRows ?? rows)
-  const preRead = vi.fn(() => ({ from: vi.fn(() => ({ where: preReadWhere })) }))
+  const preRead = vi.fn((_projection: object) => ({
+    from: vi.fn(() => ({ where: preReadWhere })),
+  }))
   const db = {
     db: { transaction, select: preRead, query: { users: { findFirst: userFindFirst } } },
   } as unknown as DatabaseService
@@ -123,6 +125,7 @@ function setup(opts: Setup = {}) {
     getRates,
     getRatesForDays,
     preReadWhere,
+    preRead,
     findPayoutRequest,
     companyAccountFindFirst,
     projectsFindMany,
@@ -687,9 +690,19 @@ describe('PayoutRequestService.createPayoutRequest', () => {
     expect(text).toContain('"id" in')
     expect(text).toContain('"receiver_id" =')
     expect(params).toEqual(['tx-1', 'senior-id'])
+    // the day batch needs exactly the id, the currency and the business day
+    expect(Object.keys(s.preRead.mock.calls[0]![0]).sort()).toEqual(['currency', 'id', 'txDate'])
     expect(s.preReadWhere.mock.invocationCallOrder[0]).toBeLessThan(
       s.transaction.mock.invocationCallOrder[0]!,
     )
+  })
+
+  it('AC 9: the pre-read fails loud, naming itself, on a NULL txDate it must price', async () => {
+    const s = setup({ preRows: [income({ id: 'tx-null', currency: 'UAH', txDate: null })] })
+    await expect(s.svc.createPayoutRequest(['tx-null'], user('SENIOR'))).rejects.toThrow(
+      'createPayoutRequest: transaction tx-null has a NULL tx_date',
+    )
+    expect(s.transaction).not.toHaveBeenCalled()
   })
 
   it('locks the candidate rows FOR UPDATE and links exactly the locked ids', async () => {

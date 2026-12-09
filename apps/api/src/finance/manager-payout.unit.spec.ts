@@ -13,6 +13,8 @@ import { RolesGuard } from '../common/guards/roles.guard'
 import { computeInHand } from './holding'
 import { TransactionEntryService } from './transaction-entry.service'
 import { TransactionsController } from './transactions.controller'
+import type { TransactionsService } from './transactions.service'
+import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 
 const bindMock = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('./receipt.util', async (orig) => ({
@@ -42,11 +44,13 @@ const LEGACY = { response: { code: 'FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD' }, sta
 function make(recipient: unknown = { role: 'MANAGER', archivedAt: null }) {
   const inserted: Record<string, unknown>[] = []
   const lockModes: string[] = []
+  const projections: unknown[] = []
   const dbtx = {
-    select: () => ({
+    select: (projection: unknown) => ({
       from: () => ({
         where: () => ({
           for: async (mode: string) => {
+            projections.push(projection)
             lockModes.push(mode)
             return recipient === null ? [] : [recipient]
           },
@@ -64,7 +68,7 @@ function make(recipient: unknown = { role: 'MANAGER', archivedAt: null }) {
   const db = { db: { transaction } }
   const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
   const svc = new TransactionEntryService(db as never, lifecycle as never)
-  return { svc, inserted, lockModes, transaction, lifecycle, db }
+  return { svc, inserted, lockModes, projections, transaction, lifecycle, db }
 }
 
 describe('TransactionEntryService.createManagerPayout (PR 7b part 3, item 3)', () => {
@@ -80,9 +84,11 @@ describe('TransactionEntryService.createManagerPayout (PR 7b part 3, item 3)', (
   )
 
   it('books one PAID MANAGER_PAYOUT from the paying ADMIN, the recipient locked FOR SHARE', async () => {
-    const { svc, inserted, lockModes, lifecycle } = make()
+    const { svc, inserted, lockModes, projections, lifecycle } = make()
     await expect(svc.createManagerPayout(BODY, ADMIN)).resolves.toEqual({ id: 'tx-1' })
     expect(lockModes).toEqual(['share'])
+    // the recipient checks read exactly these two columns
+    expect(Object.keys(projections[0] as object).sort()).toEqual(['archivedAt', 'role'])
     expect(inserted).toEqual([
       {
         type: 'MANAGER_PAYOUT',
@@ -209,4 +215,32 @@ describe('POST /transactions/manager-payout: the route guard admits ADMIN only',
       expect(decide(role)).toBe(role === 'ADMIN' ? 'allow' : 403)
     },
   )
+})
+
+describe('manager-payout delegation (PR 7b part 3)', () => {
+  it('the controller parses the body, defaults the currency and passes the caller', async () => {
+    const createManagerPayout = vi.fn().mockResolvedValue({ id: 'tx-1' })
+    const ctrl = new TransactionsController({
+      createManagerPayout,
+    } as unknown as TransactionsService)
+    const body = { ...BODY, receiverId: '7b3a0000-0000-4000-8000-000000000001' }
+    await expect(ctrl.createManagerPayout(body, ADMIN)).resolves.toEqual({ id: 'tx-1' })
+    expect(createManagerPayout).toHaveBeenCalledWith(
+      expect.objectContaining({ receiverId: body.receiverId, amount: 250, currency: 'USDT' }),
+      ADMIN,
+    )
+    expect(() => ctrl.createManagerPayout({ ...body, amount: -1 }, ADMIN)).toThrow()
+    expect(createManagerPayout).toHaveBeenCalledTimes(1)
+  })
+
+  it('the facade books through the entry service, then reads the row back', async () => {
+    const svc = makeTransactionsService({ db: {} as never })
+    const book = vi.fn().mockResolvedValue({ id: 'tx-1' })
+    ;(svc as unknown as { entry: { createManagerPayout: typeof book } }).entry.createManagerPayout =
+      book
+    const findOne = vi.spyOn(svc, 'findOne').mockResolvedValue({ id: 'tx-1' } as never)
+    await expect(svc.createManagerPayout(BODY, ADMIN)).resolves.toEqual({ id: 'tx-1' })
+    expect(book).toHaveBeenCalledWith(BODY, ADMIN)
+    expect(findOne).toHaveBeenCalledWith('tx-1', ADMIN)
+  })
 })

@@ -286,6 +286,7 @@ export class BalanceService {
         return 'platform'
       // BIZ-12: mirror the admin-balance guard — only debit settled EXPENSEs.
       if (tx.type === 'EXPENSE' && tx.senderId === seniorId && tx.status === 'PAID')
+        // Stryker disable next-line StringLiteral: the accumulation loop's final else is the expenses bucket, so any non-null key here lands there and the literal is unobservable
         return 'expenses'
       return null
     }

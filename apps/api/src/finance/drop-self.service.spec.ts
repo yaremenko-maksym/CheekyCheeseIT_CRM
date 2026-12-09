@@ -157,6 +157,27 @@ describe('DropSelfService.getDropSelfSummary — query shape', () => {
     expect([...new Set(days)].sort()).toEqual(['20260302', '20260601'])
     expect(live).toBe(LIVE)
   })
+
+  it('fails loud, naming itself, on a NULL txDate in a row it must price', async () => {
+    const { svc } = makeService(
+      [
+        {
+          id: 'tx-null',
+          type: 'PAYOUT_DROP',
+          status: 'PAID',
+          amount: '800',
+          currency: 'UAH',
+          senderId: null,
+          receiverId: DROP_ID,
+          txDate: null,
+        },
+      ],
+      { id: DROP_ID, displayName: 'Drop A', dropSharePercent: 30 },
+    )
+    await expect(svc.getDropSelfSummary(dropUser)).rejects.toThrow(
+      'getDropSelfSummary: transaction tx-null has a NULL tx_date',
+    )
+  })
 })
 
 describe('DropSelfService.getDropSelfIncomes — query shape', () => {

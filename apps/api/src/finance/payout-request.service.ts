@@ -271,6 +271,7 @@ export class PayoutRequestService {
       // stale, no rateDate), so it is refused exactly like an outage, and so is a row whose
       // day the pre-read above did not price.
       const rowRates = (tx: (typeof lockedRows)[number]) => {
+        // Stryker disable next-line ObjectLiteral: convertToUsdtMinor returns a USD / USDT amount unchanged and never reads its rate, so this placeholder is unobservable
         if (tx.currency === 'USDT' || tx.currency === 'USD') return { usdUah: 1, eurUah: 1 } // identity
         const rate = tx.txDate ? dayRates.get(rateDayKey(tx.txDate)) : undefined
         if (!rate || (rate.stale && rate.rateDate === undefined)) {

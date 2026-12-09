@@ -402,6 +402,10 @@ describe('createManagerPayoutSchema', () => {
     expect(createManagerPayoutSchema.safeParse({ ...base, amount: 0 }).success).toBe(false)
   })
 
+  it.each(['USDT', 'USD', 'EUR', 'UAH'])('accepts an explicit %s currency', (currency) => {
+    expect(createManagerPayoutSchema.parse({ ...base, currency }).currency).toBe(currency)
+  })
+
   it('carries no sender: the ADMIN caller is always the payer', () => {
     const parsed = createManagerPayoutSchema.parse({ ...base, senderId: UUID2, notes: 'x' })
     expect(parsed).not.toHaveProperty('senderId')

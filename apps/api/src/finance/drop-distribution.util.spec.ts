@@ -345,6 +345,10 @@ describe('countsForDropAggregate', () => {
       'a DROP_INCOME (counted, never priced)',
       row({ type: 'DROP_INCOME', status: 'PENDING', receiverId: 'd1' }),
     ],
+    [
+      'a PENDING_PAYMENT row of another type owed to the drop',
+      row({ type: 'DROP_INCOME', status: 'PENDING_PAYMENT', receiverId: 'd1' }),
+    ],
   ])('does not count %s', (_label, tx) => {
     expect(countsForDropAggregate(tx, 'd1')).toBe(false)
   })

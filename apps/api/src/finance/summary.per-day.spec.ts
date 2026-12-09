@@ -37,6 +37,7 @@ interface Data {
   admins?: Row[]
   drops?: Row[]
   ratesByDay?: Record<string, { usdUah: string; usdtUah: string; eurUah: string; stale?: boolean }>
+  live?: object
 }
 
 function makeDb(data: Data) {
@@ -60,7 +61,7 @@ function makeDb(data: Data) {
     }),
   }
   const nbu = {
-    getRates: vi.fn().mockResolvedValue(LIVE),
+    getRates: vi.fn().mockResolvedValue(data.live ?? LIVE),
     getRatesForDays: vi.fn((days: readonly string[]) =>
       Promise.resolve(
         new Map(days.map((d) => [d, { stale: false, ...(data.ratesByDay?.[d] ?? LIVE), date: d }])),
@@ -265,5 +266,42 @@ describe('getSummary — PR 7b part 3: per-day rate for totals, monthly and drop
     await expect(svc.getSummary(ADMIN)).rejects.toThrow(
       'getSummary: transaction tx-null has a NULL tx_date',
     )
+  })
+
+  it('prices a row only an admin HOLDING reads at its own day rate', async () => {
+    const { svc } = makeDb({
+      txs: [
+        // PAYOUT_ADMIN feeds no total, only the HOLDING: 800 UAH / 80 = 10 (today: 20)
+        tx({
+          type: 'PAYOUT_ADMIN',
+          amount: '800',
+          currency: 'UAH',
+          receiverId: 'a1',
+          txDate: D_MAR_02,
+        }),
+      ],
+      admins: [{ id: 'a1', displayName: 'Alice' }],
+      ratesByDay: { '20260302': MAR_02 },
+    })
+    const r = await svc.getSummary(ADMIN)
+    expect(r.totalIncome).toBe(0)
+    expect(r.adminBalances).toEqual([
+      { userId: 'a1', displayName: 'Alice', balance: 10, stale: false },
+    ])
+  })
+
+  it('never converts a PAID row the monthly series does not read', async () => {
+    const { svc } = makeDb({
+      txs: [
+        tx({ type: 'EXPENSE', amount: '6', currency: 'USD', txDate: D_JUN_01 }),
+        // read by no figure: converting it at today's broken EUR rate would throw
+        tx({ type: 'PAYOUT', amount: '5', currency: 'EUR', receiverId: 'x', txDate: D_JUN_01 }),
+      ],
+      live: { ...LIVE, eurUah: 'n/a' },
+    })
+    const r = await svc.getSummary(ADMIN)
+    expect(r.monthly).toEqual([
+      { month: '2026-06', income: 0, expenses: 6, salaries: 0, profit: -6 },
+    ])
   })
 })
