@@ -365,6 +365,10 @@ msgstr "Default: {0}"
 msgid "Ім’я в шапці резюме має бути латиницею. Виправте його в шапці"
 msgstr "The resume header name must use Latin letters. Fix it in the header"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountMarkers.tsx
+msgid "Борг перед компанією"
+msgstr "Owes the company"
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Увімкнути"
 msgstr "Enable"
@@ -5728,10 +5732,6 @@ msgstr "Classic"
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/OwnerHoldings.tsx
 msgid "Власник — на руках з {month}"
 msgstr "Owner — in hand since {month}"
-
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountMarkers.tsx
-msgid "Винен компанії"
-msgstr "Owes the company"
 
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "— виберіть сеньйора —"

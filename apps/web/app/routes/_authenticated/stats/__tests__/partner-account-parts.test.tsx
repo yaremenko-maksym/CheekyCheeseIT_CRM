@@ -140,6 +140,18 @@ describe('PartnerAccountMarkers (§3.2)', () => {
     expect(screen.getByTestId(`partner-account-negative-${ID}`)).toHaveClass('text-destructive')
   })
 
+  it('negative (uk): the gender-neutral «Борг перед компанією»', async () => {
+    await loadCatalog('uk')
+    try {
+      render(<PartnerAccountMarkers account={account({ balance: -5, negative: true })} />)
+      expect(screen.getByTestId(`partner-account-negative-${ID}`)).toHaveTextContent(
+        /^Борг перед компанією$/,
+      )
+    } finally {
+      await loadCatalog('en')
+    }
+  })
+
   it('unknown replaces negative, never both', () => {
     render(
       <PartnerAccountMarkers

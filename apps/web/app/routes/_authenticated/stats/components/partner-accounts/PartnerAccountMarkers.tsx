@@ -60,7 +60,7 @@ export function PartnerAccountMarkers({
           className="border-destructive/50 text-destructive"
           testId={`partner-account-negative-${id}`}
         >
-          <Trans>Винен компанії</Trans>
+          <Trans>Борг перед компанією</Trans>
         </Marker>
       )}
       {s.unknown && (
