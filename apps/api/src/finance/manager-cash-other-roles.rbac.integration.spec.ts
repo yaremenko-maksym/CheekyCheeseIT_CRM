@@ -180,6 +180,8 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — cash writes over HTTP, other roles
       '/api/transactions/admin-transfer': '403 FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN',
       '/api/transactions/drop-income': '403 FORBIDDEN_INSUFFICIENT_ROLE',
       '/api/transactions/expense': '400 ',
+      // PR 7b part 3: the MANAGER_PAYOUT writer is ADMIN only; the guard refuses a MANAGER.
+      '/api/transactions/manager-payout': '403 FORBIDDEN_INSUFFICIENT_ROLE',
       '/api/transactions/onchain-hash/release': '403 FORBIDDEN_INSUFFICIENT_ROLE',
       '/api/transactions/salary': '400 ',
       '/api/transactions/senior-income': '403 FORBIDDEN_INSUFFICIENT_ROLE',

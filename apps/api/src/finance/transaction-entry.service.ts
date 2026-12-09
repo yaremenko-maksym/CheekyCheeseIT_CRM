@@ -39,7 +39,7 @@ import {
   assertManagerProjectLive,
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
-import { kyivPeriodMonth, withPeriodMonth } from './period-month.util'
+import { kyivPeriodMonth, LEGACY_LAST_PERIOD_MONTH, withPeriodMonth } from './period-month.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 
 /**
@@ -549,6 +549,80 @@ export class TransactionEntryService {
 
     await this.lifecycle.afterTransactionCreated(tx!.id, tx!, currentUser)
     return { id: tx!.id }
+  }
+
+  // ── Create MANAGER_PAYOUT ─────────────────────────────────────────────────
+
+  /**
+   * Manager-role plan PR 7b part 3 (AC 7): an ADMIN pays a MANAGER his share. ADMIN only, in the
+   * service body as well as on the route. The recipient row is locked `FOR SHARE` for the check
+   * and the insert, so a concurrent archive or role change of that manager commits before or
+   * after this booking, never between the check and the row (`## Concurrency design` of the PR).
+   */
+  async createManagerPayout(
+    data: {
+      receiverId: string
+      amount: number
+      currency?: string | undefined
+      receiptDocumentId?: string | null | undefined
+      receiptExternalUrl?: string | null | undefined
+      notes?: string | null | undefined
+      txDate?: string | null | undefined
+    },
+    currentUser: SessionUser,
+  ): Promise<{ id: string }> {
+    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    const currency = data.currency ?? 'USDT'
+    const receiptErr = receiptMandatoryError(
+      { receiptDocumentId: data.receiptDocumentId, receiptExternalUrl: data.receiptExternalUrl },
+      currency,
+    )
+    if (receiptErr) throw zodErrorBadRequest(receiptErr)
+    const txDate = resolveCashWriteTxDate(currentUser, data.txDate)
+    // `in hand` starts in December 2026: a payout dated earlier would land in the legacy HOLDING.
+    if (kyivPeriodMonth(txDate) <= LEGACY_LAST_PERIOD_MONTH) {
+      throw apiError('FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD', HttpStatus.BAD_REQUEST)
+    }
+    if (data.receiptDocumentId) {
+      await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
+    }
+
+    const tx = await this.db.db.transaction(async (dbtx) => {
+      const [receiver] = await dbtx
+        .select({ role: users.role, archivedAt: users.archivedAt })
+        .from(users)
+        .where(eq(users.id, data.receiverId))
+        .for('share')
+      if (!receiver) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+      if (receiver.role !== 'MANAGER') {
+        throw apiError('FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER', HttpStatus.BAD_REQUEST)
+      }
+      if (receiver.archivedAt) {
+        throw apiError('FINANCE_TRANSFER_RECEIVER_ARCHIVED', HttpStatus.BAD_REQUEST)
+      }
+      const [row] = await dbtx
+        .insert(transactions)
+        .values(
+          withPeriodMonth({
+            type: 'MANAGER_PAYOUT',
+            status: 'PAID',
+            amount: String(data.amount),
+            currency: currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
+            senderId: currentUser.id,
+            receiverId: data.receiverId,
+            receiptDocumentId: data.receiptDocumentId ?? null,
+            receiptExternalUrl: data.receiptExternalUrl ?? null,
+            notes: data.notes ?? null,
+            txDate,
+            createdBy: currentUser.id,
+          }),
+        )
+        .returning()
+      return row!
+    })
+
+    await this.lifecycle.afterTransactionCreated(tx.id, tx, currentUser)
+    return { id: tx.id }
   }
 
   /**
