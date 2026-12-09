@@ -214,7 +214,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_MANAGER_RECEIPT_CHANGED: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_RECEIPT_CHANGED',
       message:
-        'Чек цього запису не можна замінити з вашого облікового запису. Оновіть сторінку, щоб побачити його поточний стан.',
+        'Чек у цьому записі не дозволяє виконати цю дію. Оновіть сторінку, щоб побачити поточний стан запису.',
     },
     FINANCE_HANDOVER_NOT_PENDING: /* i18n */ {
       id: 'api-error.FINANCE_HANDOVER_NOT_PENDING',
