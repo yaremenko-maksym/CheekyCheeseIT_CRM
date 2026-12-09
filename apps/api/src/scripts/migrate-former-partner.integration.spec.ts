@@ -658,7 +658,7 @@ describe.skipIf(!hasDatabaseUrl())('former-partner migration (PR 10, real DB)', 
       const filled = [...after.keys()].filter((key) => after.get(key) !== before.get(key))
       expect(filled.length).toBeGreaterThan(0)
       expect(filled.filter((key) => !listed.has(key))).toEqual([])
-      expect(await reviewRows(tx, 5)).toEqual([])
+      expect(await reviewRows(tx, 4)).toEqual([])
       const handSettled = (await reviewRows(tx, 6)).map((r) => [r['kind'], r['id']])
       expect(handSettled).toEqual([
         ['manager', REQ_MANAGER],

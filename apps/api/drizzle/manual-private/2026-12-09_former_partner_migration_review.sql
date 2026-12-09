@@ -21,8 +21,8 @@
 -- Sections are labelled [pre-run], [post-run] or [both]:
 --   pre-run  (after the dry-run, before the real run): still ADMIN; section 3 lists every row the
 --            run fills (selected by the NULL snapshot columns, not by a manager it does not have yet).
---   post-run (after the real run): MANAGER, 2026-11-30, 50; section 4 lists the user's rows;
---            section 5 is EMPTY.
+--   post-run (after the real run): MANAGER, 2026-11-30, 50; section 4 is EMPTY; section 5 lists
+--            the user's rows.
 -- =============================================================================
 
 BEGIN TRANSACTION READ ONLY;
@@ -109,18 +109,7 @@ SELECT t.id, t.type, t.status, t.period_month, t.amount, t.currency, t.project_i
        )
  ORDER BY fills, t.period_month, t.id;
 
--- 4. [post-run] Every new-period row carrying the user's manager snapshot.
-SELECT t.id, t.type, t.status, t.period_month, t.amount, t.currency,
-       t.senior_share_percent, t.drop_share_percent,
-       t.manager_share_percent, t.manager_share_percent_source,
-       t.source_income_transaction_id, t.payout_request_id
-  FROM transactions t
- WHERE t.manager_id = :'user_id'
-   AND t.period_month > '2026-11'
-   AND t.deleted_at IS NULL
- ORDER BY t.period_month, t.type, t.id;
-
--- 5. [post-run] Stragglers on EVERY project the run fills. Expected EMPTY after the real run.
+-- 4. [post-run] Stragglers on EVERY project the run fills. Expected EMPTY after the real run.
 --    It mirrors the run's own predicates: an income / project expense on a project with a manager
 --    and no manager snapshot; an income on any project without its senior / drop cut; a cash row
 --    whose income has a manager and it has not; a batch-sized cash row of an agreeing batch. A row
@@ -183,6 +172,17 @@ SELECT t.id, t.type, t.status, t.period_month, t.amount, t.currency,
           AND b.managers = 1 AND NOT b.has_unmanaged AND b.shares = 1)
        )
  ORDER BY straggler, t.period_month, t.id;
+
+-- 5. [post-run] Every new-period row carrying the user's manager snapshot.
+SELECT t.id, t.type, t.status, t.period_month, t.amount, t.currency,
+       t.senior_share_percent, t.drop_share_percent,
+       t.manager_share_percent, t.manager_share_percent_source,
+       t.source_income_transaction_id, t.payout_request_id
+  FROM transactions t
+ WHERE t.manager_id = :'user_id'
+   AND t.period_month > '2026-11'
+   AND t.deleted_at IS NULL
+ ORDER BY t.period_month, t.type, t.id;
 
 -- 6. [both] Payout requests the run lists for settling by hand (spec §6.5): `mixed` = an open
 --    request with November and December income; `manager` / `share` = all December, but the
