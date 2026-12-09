@@ -345,6 +345,13 @@ describe('computeInHand / computeLegacyHolding (the two wrappers)', () => {
     expect(days.getRatesForDays).toHaveBeenCalledTimes(1)
   })
 
+  it('fails loud on a NULL txDate, naming computeHolding', async () => {
+    const { db } = dbStub([row({ id: 'tx-null', currency: 'UAH', receiverId: ME, txDate: null })])
+    await expect(computeInHand(db, ME, { nbu, live: LIVE })).rejects.toThrow(
+      'computeHolding: transaction tx-null has a NULL tx_date',
+    )
+  })
+
   it('carries a stale per-day rate to the result', async () => {
     const staleNbu = {
       getRatesForDays: vi.fn((ds: readonly string[], live: ExchangeRateResult) =>
