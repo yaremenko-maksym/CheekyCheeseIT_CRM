@@ -91,12 +91,13 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER cash handover over HTTP', 
       )
     )[0]
 
+  // manager-role plan PR 9: the summary's partner HOLDING reads legacy months (<= 2026-11) only;
+  // the owner's HOLDING after the cutoff is the partner-accounts `owners[].holdingAfterCutoff`
   const holdingOf = async (adminId: string) => {
-    const res = await app.call(app.admin, 'GET', '/api/finance/summary')
+    const res = await app.call(app.admin, 'GET', '/api/finance/partner-accounts')
     expect(res.status, JSON.stringify(res.body)).toBe(200)
-    const rows = (res.body as { adminBalances: { userId: string; balance: number }[] })
-      .adminBalances
-    return rows.find((r) => r.userId === adminId)?.balance ?? 0
+    const rows = (res.body as { owners: { userId: string; holdingAfterCutoff: number }[] }).owners
+    return rows.find((r) => r.userId === adminId)?.holdingAfterCutoff ?? 0
   }
 
   const managerTransfers = async () =>
