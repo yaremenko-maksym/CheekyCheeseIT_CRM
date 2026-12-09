@@ -89,7 +89,8 @@ export function toUsd(amount: number, currency: Currency, rates: ExchangeRates):
  * starts at 0, so an untouched value is refused here before anything is sent.
  */
 export function managerShareError(value: number | undefined): string | undefined {
-  if (value === undefined || !Number.isInteger(value) || value < 1 || value > 100) {
+  const pct = value ?? Number.NaN
+  if (!Number.isInteger(pct) || pct < 1 || pct > 100) {
     return translateZodCode('MANAGER_SHARE_REQUIRED')
   }
   return undefined

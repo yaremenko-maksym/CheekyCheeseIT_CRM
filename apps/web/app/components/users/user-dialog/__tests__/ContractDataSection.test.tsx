@@ -6,7 +6,7 @@
  */
 import { render as rtlRender, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { useForm } from '@tanstack/react-form'
-import type { ReactElement } from 'react'
+import { useEffect, type ReactElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ContractDataSection } from '../ContractDataSection'
@@ -29,7 +29,9 @@ function Harness({
   registrationAddress?: string
 }) {
   const form = useForm({ defaultValues: { role, legalFullName, registrationAddress } })
-  submit = () => form.handleSubmit()
+  useEffect(() => {
+    submit = () => form.handleSubmit()
+  })
   return (
     <>
       <ContractDataSection form={form} isCreate={isCreate} />

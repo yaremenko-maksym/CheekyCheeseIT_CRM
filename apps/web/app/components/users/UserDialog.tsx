@@ -281,11 +281,11 @@ export function UserDialog(props: UserDialogProps) {
           )
           return
         }
-        // The manager share has its own ADMIN-only endpoint; only a changed value is sent.
-        const share = me?.role === 'ADMIN' ? managerShareChange(value, editingUser) : undefined
+        // The manager share has its own ADMIN-only endpoint; only a changed value is sent. A
+        // non-ADMIN viewer never receives the stored share, so `managerShareChange` gives him none.
         updateMutation.mutate({
           ...result.data,
-          ...(share !== undefined && { managerSharePercent: share }),
+          managerSharePercent: managerShareChange(value, editingUser),
         })
       }
     },
@@ -295,6 +295,7 @@ export function UserDialog(props: UserDialogProps) {
   // wizard has created the row, its stored role decides (the wizard PATCH sends no role).
   const formRole = useStore(form.store, (s) => s.values.role)
   const oneStepCreate =
+    // Stryker disable next-line OptionalChaining: createdRow is set by the same submit before createdUserId (set only on that create's success), so it is never null here; `?.` only satisfies the type
     managerViewer || ((createdUserId && createdRow?.role) || formRole) === 'MANAGER'
 
   // ── Team selection (SENIOR/DROP HR) ─────────────────────────

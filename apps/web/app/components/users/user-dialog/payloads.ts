@@ -172,13 +172,16 @@ export function buildCreateUserPayload(
       value.projectId && {
         projectId: value.projectId,
       }),
-    // Contract data — legal full name for MSA contract (optional at create time).
-    ...(value.legalFullName.trim() && {
-      legalFullName: value.legalFullName.trim(),
-    }),
-    ...(value.registrationAddress.trim() && {
-      registrationAddress: value.registrationAddress.trim(),
-    }),
+    // Contract data — legal full name for MSA contract (optional at create time). A MANAGER signs
+    // no contract and his form hides these fields, so text typed under another role is dropped.
+    ...(!isManager &&
+      value.legalFullName.trim() && {
+        legalFullName: value.legalFullName.trim(),
+      }),
+    ...(!isManager &&
+      value.registrationAddress.trim() && {
+        registrationAddress: value.registrationAddress.trim(),
+      }),
   }
   return payload
 }

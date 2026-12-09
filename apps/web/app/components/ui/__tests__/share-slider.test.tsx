@@ -106,3 +106,20 @@ describe('ShareSlider — role prop', () => {
     >()
   })
 })
+
+describe('ShareSlider — bar widths and the invalid flag', () => {
+  it('sizes each bar segment to its own percentage', async () => {
+    await loadCatalog('uk')
+    renderSlider({ value: 30 })
+    expect(screen.getByTitle('70% компанії')).toHaveStyle({ width: '70%' })
+    expect(screen.getByTitle('30% сеньйора')).toHaveStyle({ width: '30%' })
+  })
+
+  it('marks the number input invalid only while an error is shown', async () => {
+    await loadCatalog('uk')
+    const { rerender } = renderSlider({ inputTestId: 'share-input' })
+    expect(screen.getByTestId('share-input')).not.toHaveAttribute('aria-invalid')
+    rerender(<ShareSlider value={50} onChange={vi.fn()} inputTestId="share-input" error />)
+    expect(screen.getByTestId('share-input')).toHaveAttribute('aria-invalid', 'true')
+  })
+})

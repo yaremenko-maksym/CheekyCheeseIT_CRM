@@ -17,12 +17,13 @@ import { getApiErrorMessage } from '@/lib/axios-utils'
 import type { WizardStep } from './useCreateWizard'
 
 /** The edit submit: the PATCH body plus a changed manager share (`managerShareChange`). */
-export type EditUserSubmit = AdminUpdateUserDto & { managerSharePercent?: number }
+export type EditUserSubmit = AdminUpdateUserDto & { managerSharePercent?: number | undefined }
 
 /** The profile PATCH of an edit saved; only the manager-share PATCH after it failed. */
 class ManagerShareNotSavedError extends Error {
   constructor(readonly original: AxiosError<{ message?: string }>) {
-    super('manager share not saved')
+    // no message: the hook's onError reads the type and `original`, never the text
+    super()
   }
 }
 

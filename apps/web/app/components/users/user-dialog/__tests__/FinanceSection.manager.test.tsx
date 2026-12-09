@@ -30,7 +30,7 @@ function Harness({
 }: {
   role?: string
   managerSharePercent?: number
-  canSetManagerShare?: boolean
+  canSetManagerShare?: boolean | 'omit'
   isCreate?: boolean
   onSubmit?: () => void
 }) {
@@ -51,7 +51,7 @@ function Harness({
         form={form}
         isCreate={isCreate}
         editingUser={null}
-        canSetManagerShare={canSetManagerShare}
+        {...(canSetManagerShare !== 'omit' && { canSetManagerShare })}
       />
       <button data-testid="to-manager" onClick={() => form.setFieldValue('role', 'MANAGER')} />
       <button data-testid="to-junior" onClick={() => form.setFieldValue('role', 'JUNIOR')} />
@@ -75,6 +75,20 @@ describe('FinanceSection — MANAGER', () => {
     expect(slider()).toHaveAttribute('min', '0')
     expect(slider()).toHaveAttribute('max', '100')
     expect(screen.queryByTestId('amount-currency')).not.toBeInTheDocument()
+  })
+
+  it('shows the hint, and no error before the first submit even at 0', () => {
+    render(<Harness />)
+    expect(screen.getByText('Скільки чистого прибутку отримує менеджер')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Вкажіть частку менеджера від чистого прибутку: від 1 до 100%'),
+    ).not.toBeInTheDocument()
+    expect(numberInput()).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('hides the share when the caller does not grant it (the default)', () => {
+    render(<Harness canSetManagerShare="omit" />)
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument()
   })
 
   it('refuses a submit at 0 with a field error and marks the input invalid', async () => {

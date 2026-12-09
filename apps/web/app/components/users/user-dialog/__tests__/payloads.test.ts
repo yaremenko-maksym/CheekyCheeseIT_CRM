@@ -424,6 +424,25 @@ describe('buildCreateUserPayload', () => {
     })
   })
 
+  it('MANAGER: a legal name and address typed under another role are not sent', () => {
+    const typedAsSenior = makeValue({
+      role: 'SENIOR',
+      legalFullName: 'Senior Legal Name',
+      registrationAddress: 'Kyiv, Street 1',
+    })
+    const payload = buildCreateUserPayload(
+      { ...typedAsSenior, role: 'MANAGER', managerSharePercent: 40 },
+      NO_TEAM,
+    )
+    expect(payload).not.toHaveProperty('legalFullName')
+    expect(payload).not.toHaveProperty('registrationAddress')
+    const senior = buildCreateUserPayload(typedAsSenior, NO_TEAM)
+    expect(senior).toMatchObject({
+      legalFullName: 'Senior Legal Name',
+      registrationAddress: 'Kyiv, Street 1',
+    })
+  })
+
   describe('monthly salary (non-SENIOR)', () => {
     it('is omitted when blank', () => {
       const payload = buildCreateUserPayload(makeValue({ monthlySalary: '   ' }), NO_TEAM)
@@ -1101,6 +1120,14 @@ describe('buildEditUpdatePayload', () => {
       editingUser: null,
     })
     expect('seniorSharePercent' in p).toBe(false)
+  })
+
+  it('salary: a non-SENIOR edit without a server snapshot still sends the salary', () => {
+    const p = buildEditUpdatePayload(makeEditValue({ role: 'JUNIOR', monthlySalary: '900' }), {
+      ...EDIT_DEPS,
+      editingUser: null,
+    })
+    expect(p.monthlySalary).toBe(900)
   })
 
   it('share % is never sent for a non-SENIOR role', () => {
