@@ -42,8 +42,8 @@ SELECT p.id, p.name, p.manager_id IS NULL AS no_manager, p.manager_id = :'user_i
  ORDER BY p.name;
 
 -- 3. [pre-run] Every new-period row the run fills, by what is still NULL:
---    manager — an income / project expense on one of the 4 projects or on a project that already
---              has a manager, and every SALARY (its junior attribution may still find no manager);
+--    manager — an income / project expense on one of the 4 projects or on a project whose manager
+--              is an active MANAGER, and every SALARY (its junior attribution may still find no manager);
 --    cut     — an income on ANY project without its senior / drop cut;
 --    cash    — a per-income IOU / settled row whose income is or will be stamped;
 --    batch   — a batch-sized cash row of an all-December payout request (stamped when its incomes
@@ -63,7 +63,7 @@ SELECT t.id, t.type, t.status, t.period_month, t.amount, t.currency, t.project_i
          WHEN t.source_income_transaction_id IS NOT NULL THEN 'cash'
          WHEN b.request_id IS NOT NULL THEN 'batch'
          WHEN t.manager_id IS NULL
-              AND (t.type = 'SALARY' OR p.manager_id IS NOT NULL
+              AND (t.type = 'SALARY' OR pm.id IS NOT NULL
                    OR p.id IN (:'p1', :'p2', :'p3', :'p4'))
            THEN 'manager'
          ELSE 'cut'
@@ -72,8 +72,10 @@ SELECT t.id, t.type, t.status, t.period_month, t.amount, t.currency, t.project_i
        t.drop_share_percent IS NULL AS no_drop_cut
   FROM transactions t
   LEFT JOIN projects p ON p.id = t.project_id
+  LEFT JOIN users pm ON pm.id = p.manager_id AND pm.role = 'MANAGER' AND pm.archived_at IS NULL
   LEFT JOIN transactions i ON i.id = t.source_income_transaction_id
   LEFT JOIN projects ip ON ip.id = i.project_id
+  LEFT JOIN users ipm ON ipm.id = ip.manager_id AND ipm.role = 'MANAGER' AND ipm.archived_at IS NULL
   LEFT JOIN bm b
     ON b.all_after_cutoff
    AND t.manager_id IS NULL
@@ -94,7 +96,7 @@ SELECT t.id, t.type, t.status, t.period_month, t.amount, t.currency, t.project_i
           AND (t.type = 'SALARY'
                OR ((t.type IN ('SENIOR_INCOME', 'DROP_INCOME', 'ADMIN_INCOME')
                     OR (t.type = 'EXPENSE' AND t.expense_scope = 'PROJECT'))
-                   AND (p.manager_id IS NOT NULL OR p.id IN (:'p1', :'p2', :'p3', :'p4')))))
+                   AND (pm.id IS NOT NULL OR p.id IN (:'p1', :'p2', :'p3', :'p4')))))
       OR (t.source_income_transaction_id IS NULL
           AND NOT EXISTS (SELECT 1 FROM pending_obligations c WHERE c.closing_transaction_id = t.id)
           AND t.type IN ('SENIOR_INCOME', 'DROP_INCOME', 'ADMIN_INCOME')
@@ -104,17 +106,18 @@ SELECT t.id, t.type, t.status, t.period_month, t.amount, t.currency, t.project_i
           AND i.deleted_at IS NULL
           AND t.type IN ('SENIOR_PENDING_PAYOUT', 'DROP_PENDING_PAYOUT', 'SENIOR_INCOME', 'PAYOUT_DROP')
           AND EXISTS (SELECT 1 FROM pending_obligations o WHERE o.source_transaction_id = t.id)
-          AND (i.manager_id IS NOT NULL OR ip.manager_id IS NOT NULL
+          AND (i.manager_id IS NOT NULL OR ipm.id IS NOT NULL
                OR ip.id IN (:'p1', :'p2', :'p3', :'p4')))
        )
  ORDER BY fills, t.period_month, t.id;
 
 -- 4. [post-run] Stragglers on EVERY project the run fills. Expected EMPTY after the real run.
---    It mirrors the run's own predicates: an income / project expense on a project with a manager
---    and no manager snapshot; an income on any project without its senior / drop cut; a cash row
---    whose income has a manager and it has not; a batch-sized cash row of an agreeing batch. A row
---    the run deliberately skips (a project with no manager, a SALARY no junior attribution reaches,
---    a batch listed in section 6) is not a straggler and is not listed. No psql variable.
+--    It mirrors the run's own predicates: an income / project expense with no manager snapshot on
+--    a project whose manager is an active MANAGER; an income on any project without its senior /
+--    drop cut; a cash row whose income has a manager and it has not; a batch-sized cash row of an
+--    agreeing batch. A row the run deliberately skips (a project without an active MANAGER, a
+--    SALARY no junior attribution reaches, a batch listed in section 6) is not a straggler and is
+--    not listed. No psql variable.
 WITH bm AS (
   SELECT i.payout_request_id AS request_id,
          bool_and(i.period_month > '2026-11') AS all_after_cutoff,
@@ -133,11 +136,12 @@ SELECT t.id, t.type, t.status, t.period_month, t.amount, t.currency,
        CASE
          WHEN t.source_income_transaction_id IS NOT NULL THEN 'cash'
          WHEN t.type IN ('PAYOUT', 'PAYOUT_CONFIRMED') OR b.request_id IS NOT NULL THEN 'batch'
-         WHEN t.manager_id IS NULL AND p.manager_id IS NOT NULL THEN 'no_manager'
+         WHEN t.manager_id IS NULL AND pm.id IS NOT NULL THEN 'no_manager'
          ELSE 'no_cut'
        END AS straggler
   FROM transactions t
   LEFT JOIN projects p ON p.id = t.project_id
+  LEFT JOIN users pm ON pm.id = p.manager_id AND pm.role = 'MANAGER' AND pm.archived_at IS NULL
   LEFT JOIN transactions i ON i.id = t.source_income_transaction_id
   LEFT JOIN bm b
     ON t.source_income_transaction_id IS NULL
@@ -154,7 +158,7 @@ SELECT t.id, t.type, t.status, t.period_month, t.amount, t.currency,
          (t.source_income_transaction_id IS NULL
           AND NOT EXISTS (SELECT 1 FROM pending_obligations c WHERE c.closing_transaction_id = t.id)
           AND t.manager_id IS NULL
-          AND p.manager_id IS NOT NULL
+          AND pm.id IS NOT NULL
           AND (t.type IN ('SENIOR_INCOME', 'DROP_INCOME', 'ADMIN_INCOME')
                OR (t.type = 'EXPENSE' AND t.expense_scope = 'PROJECT')))
       OR (t.source_income_transaction_id IS NULL

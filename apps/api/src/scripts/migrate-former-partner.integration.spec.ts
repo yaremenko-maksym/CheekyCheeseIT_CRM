@@ -49,6 +49,8 @@ const JUNIOR = id('06')
 const [P1, P2, P3, P4] = [id('11'), id('12'), id('13'), id('14')]
 // A project outside the migration: it keeps no manager.
 const P5 = id('15')
+// A project whose manager is not an active MANAGER: the run skips its manager snapshot.
+const P6 = id('16')
 const REQUEST = id('21')
 const [REQ_AGREE, REQ_SHARE, REQ_MANAGER] = [id('22'), id('23'), id('24')]
 
@@ -609,7 +611,9 @@ describe.skipIf(!hasDatabaseUrl())('former-partner migration (PR 10, real DB)', 
 
   it('the review SQL lists every row the run fills before it and no straggler after it', async () => {
     await inSeededRollback(async (tx) => {
-      await tx.insert(projects).values(project(P5, DROP))
+      await tx
+        .insert(projects)
+        .values([project(P5, DROP), { ...project(P6, DROP), managerId: SENIOR }])
       await tx
         .insert(payoutRequests)
         .values([
@@ -637,6 +641,14 @@ describe.skipIf(!hasDatabaseUrl())('former-partner migration (PR 10, real DB)', 
           amount: '100',
           receiverId: SENIOR,
           projectId: P5,
+          ...DEC,
+        }),
+        // a December income on a project whose manager is a SENIOR: the run skips its manager
+        row('62', {
+          type: 'SENIOR_INCOME',
+          amount: '100',
+          receiverId: SENIOR,
+          projectId: P6,
           ...DEC,
         }),
       ])
