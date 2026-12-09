@@ -1,4 +1,4 @@
-import { inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, notInArray, or } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -9,6 +9,9 @@ import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { buildPartnerAccount, partnerAccountDeps } from './partner-account'
 import { BalanceService } from './balance.service'
+import { computeLegacyHolding } from './holding'
+import { PartnerAccountsService } from './partner-accounts.service'
+import { SummaryService } from './summary.service'
 import type { TransactionType } from './profit-layer'
 
 /**
@@ -22,8 +25,9 @@ import type { TransactionType } from './profit-layer'
  *     pnpm --filter @crm/api exec vitest run partner-account.cutoff.integration
  *
  * SEED: own rows in namespace 9a0c0f0f-9a9a-4a9a-8a00-<seq>. The legacy partner set of a shared
- * scratch DB holds every seeded ADMIN, so the owner is pinned through `legacyPartners` (the
- * resolution itself is `partner-account.spec.ts`); every other read is the real SQL.
+ * scratch DB holds every seeded ADMIN, so most cases pin the owner through `legacyPartners`; the
+ * SO-5 case reads the real partner set inside a rolled-back transaction that hides the seeded
+ * admins. Every other read is the real SQL.
  */
 
 const NS = '9a0c0f0f-9a9a-4a9a-8a00-0000000000'
@@ -34,7 +38,8 @@ const PARTNER = id('02')
 const HIRED = id('03')
 const SENIOR = id('04')
 const HR = id('05')
-const OWN_USER_IDS = [OWNER, PARTNER, HIRED, SENIOR, HR]
+const SECOND_ADMIN = id('06')
+const OWN_USER_IDS = [OWNER, PARTNER, HIRED, SENIOR, HR, SECOND_ADMIN]
 const P1 = id('11')
 
 type Row = typeof transactions.$inferInsert & { id: string; type: TransactionType }
@@ -240,5 +245,70 @@ describe.skipIf(!hasDatabaseUrl())('partner account across the cutoff (PR 9a, re
     expect(r.role).toBe('MANAGER')
     expect(r.totalEarned).toBe(430)
     expect(r.breakdown).toMatchObject({ admin_income: 400, manager_payout: 30 })
+  })
+
+  // SO-5: the real `legacyPartners` query, no pinning. The scratch DB's seeded admins are hidden
+  // inside a transaction that is always rolled back, so the partner set is exactly OWNER + PARTNER.
+  it('the real partner set: the figure is correct; a second ADMIN degrades only that account', async () => {
+    const ROLLBACK = new Error('rollback')
+    await expect(
+      db.transaction(async (tx) => {
+        await tx
+          .update(users)
+          .set({ role: 'SENIOR', adminUntil: null })
+          .where(
+            and(
+              or(eq(users.role, 'ADMIN'), isNotNull(users.adminUntil)),
+              notInArray(users.id, [OWNER, PARTNER]),
+            ),
+          )
+        const deps = partnerAccountDeps(tx as never, rates)
+        const partnerIds = (await deps.legacyPartners()).map((p) => p.id).sort()
+        expect(partnerIds).toEqual([OWNER, PARTNER].sort())
+        const acc = await buildPartnerAccount(target(PARTNER, '2026-11-30'), deps, {
+          includeLateRows: false,
+        })
+        expect(acc.legacy).toBe(575)
+        expect(acc.legacyError).toBeUndefined()
+
+        await tx.insert(users).values({
+          id: SECOND_ADMIN,
+          email: `${SECOND_ADMIN}@cutoff.spec`,
+          displayName: 'Cutoff second ADMIN',
+          role: 'ADMIN',
+        })
+        const svc = new PartnerAccountsService({ db: tx } as never, nbu as never)
+        const list = await svc.list({ id: OWNER, role: 'ADMIN' } as never)
+        const byId = new Map(list.accounts.map((a) => [a.userId, a]))
+        expect(byId.get(PARTNER)).toMatchObject({
+          legacy: null,
+          balance: null,
+          legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
+          earned: 337.5,
+          inHand: 230,
+        })
+        expect(byId.get(HIRED)).toMatchObject({ legacy: 0, balance: 0 })
+        expect(byId.get(HIRED)?.legacyError).toBeUndefined()
+        expect(list.owners.map((o) => o.userId).sort()).toEqual([OWNER, SECOND_ADMIN].sort())
+        throw ROLLBACK
+      }),
+    ).rejects.toBe(ROLLBACK)
+  })
+
+  // SO-6: one definition of the legacy HOLDING. The admin balances of the summary and the
+  // legacy figure's per-partner input must agree for every partner, on the same rates.
+  it('summary adminBalances equal computeLegacyHolding for every partner', async () => {
+    const summary = new SummaryService({ db } as never, nbu as never)
+    const { adminBalances } = (await summary.getSummary({ id: OWNER, role: 'ADMIN' } as never)) as {
+      adminBalances: { userId: string; balance: number }[]
+    }
+    expect(adminBalances.map((b) => b.userId)).toEqual(expect.arrayContaining([OWNER, PARTNER]))
+    for (const b of adminBalances) {
+      const legacy = await computeLegacyHolding(db as never, b.userId, rates)
+      expect({ userId: b.userId, balance: b.balance }).toEqual({
+        userId: b.userId,
+        balance: legacy.usd,
+      })
+    }
   })
 })
