@@ -109,7 +109,7 @@ not fire (§6.2). The nav item stays «Статистика» (same label for bo
 | 3   | Earned          | Зароблено         | right | `earned`                                                                                                                                                                                         |
 | 4   | In hand         | На руках          | right | `inHand`                                                                                                                                                                                         |
 | 5   | Balance         | Баланс            | right | `balance`, `font-semibold`; this column is the only emphasised one                                                                                                                               |
-| 6   | Status          | Статус            | left  | markers (§3.2); hidden as a column below `lg`, markers move into column 1                                                                                                                        |
+| 6   | Status          | Статус            | left  | markers (§3.2); hidden as a column below `xl` (1280), markers move into a full-width row under the manager row (`aria-describedby` from the name)                                                |
 
 - Revision 2026-12-09 (PR #1608 review round 2, QA-R2-L-1): the separate actions column is gone so the table fits at
   768/1024 without sideways scrolling; the manager's name opens the details on tablet/desktop, the mobile card keeps its
@@ -129,12 +129,12 @@ not fire (§6.2). The nav item stays «Статистика» (same label for bo
 All markers are `Badge variant="outline"` with a leading 12 px lucide icon (`aria-hidden`) and visible text. Colour
 is reinforcement only. Several can co-exist; they wrap.
 
-| Marker (en)      | Marker (uk)      | When                         | Icon (lucide)  | Classes (tokens only)                               |
-| ---------------- | ---------------- | ---------------------------- | -------------- | --------------------------------------------------- |
-| Owes company     | Винен компанії   | `negative === true`          | `TrendingDown` | `border-destructive/50 text-destructive`            |
-| Approximate rate | Приблизний курс  | `stale === true`             | `Clock`        | `border-yellow-muted bg-yellow-subtle text-primary` |
-| Balance unknown  | Баланс невідомий | `balance === null`           | `HelpCircle`   | `border-input-border text-foreground`               |
-| Archived         | В архіві         | account is archived (**Q1**) | `Archive`      | `border-border text-muted-foreground`               |
+| Marker (en)      | Marker (uk)          | When                         | Icon (lucide)  | Classes (tokens only)                               |
+| ---------------- | -------------------- | ---------------------------- | -------------- | --------------------------------------------------- |
+| Owes company     | Борг перед компанією | `negative === true`          | `TrendingDown` | `border-destructive/50 text-destructive`            |
+| Approximate rate | Приблизний курс      | `stale === true`             | `Clock`        | `border-yellow-muted bg-yellow-subtle text-primary` |
+| Balance unknown  | Баланс невідомий     | `balance === null`           | `HelpCircle`   | `border-input-border text-foreground`               |
+| Archived         | В архіві             | account is archived (**Q1**) | `Archive`      | `border-border text-muted-foreground`               |
 
 Rules:
 
@@ -256,7 +256,7 @@ Data: `GET /api/finance/summary` → `managerFinanceSummarySchema` → `partnerA
 
 ```
 h2  [Wallet icon] Мій партнерський рахунок / My partner account       (same h2 style as «Фінанси»)
-KPI grid (grid-cols-2 gap-4 lg:grid-cols-4) — existing StatCard ×4:
+KPI grid (MANAGER view: grid-cols-1 gap-4 lg:grid-cols-2, revision 2026-12-09 QA-R3-M-2 — four columns cut amounts at 1024/1280) — existing StatCard ×4:
    Попередній баланс · Зароблено · На руках · Баланс
 markers row  : direction sentence (§4.2, MANAGER wording) + markers (§3.2)
 Card         : «Зароблено» breakdown — the §4.2 item 3 table inside a Card (SegmentedToggle project | period)
@@ -415,7 +415,7 @@ Pure helpers (unit-testable): `formatPartnerAmount`, `groupDrilldown(rows, 'proj
   message row (§6.2) is an ordinary `<tr><td colSpan>`; no `role` overrides.
 - **Mobile cards:** a `<ul>` of `<li>`; the figures are a `<dl>` (`dt` label / `dd` value) — the same label↔value
   pairing a screen reader gets from the table. The card heading is the manager name (`h4`).
-- **Not colour-only (SC 1.4.1):** negative = `−` glyph + «Винен компанії» badge with icon + the direction sentence in the
+- **Not colour-only (SC 1.4.1):** negative = `−` glyph + «Борг перед компанією» badge with icon + the direction sentence in the
   panel; stale = `≈` + «Приблизний курс» badge; unknown = the word «Невідомо» + icon. Colour only reinforces.
 - **Contrast (SC 1.4.3 / 1.4.11):** token pairs in §8 are intended ≥ 4.5:1 on `--card`; badges are outline variants
   with token text. The solid destructive `Badge` is deliberately avoided (white on `--destructive` is about 3.9:1 at
@@ -441,7 +441,7 @@ Pure helpers (unit-testable): `formatPartnerAmount`, `groupDrilldown(rows, 'proj
 | **320** (mobile) | **Cards**, not a table. Per account: line 1 = name (wraps) + Balance (right, strong); line 2 = markers (wrap); then a `dl` of Earlier / Earned / In hand as `justify-between` rows; full-width **Details** button (`min-h-11`). The unknown message paragraph sits inside the card. Owner block: stacked `dl`. No horizontal scroll. | Bottom sheet, detents `half` → `full`; equation rows `justify-between`; the 2-column breakdown fits; late rows as 2-line stacked items. | KPI grid 2 columns (as the existing KPI grids); table card full width. |
 | **375**          | Same as 320.                                                                                                                                                                                                                                                                                                                         | Same.                                                                                                                                   | Same.                                                                  |
 | **768** (tablet) | **Table**, columns 1–5 (name = details button); markers move under the name (Status column hidden). Names wrap; numeric columns `min-w-[6.5rem]`.                                                                                                                                                                                    | Right `Sheet` via `ResponsiveSheet` (`side="right"`).                                                                                   | KPI grid 2 columns; table card full width.                             |
-| **1024**         | Full table incl. Status column. The chart + company-card grid above is `lg:grid-cols-3` as today; this section spans the full width under it.                                                                                                                                                                                        | Right sheet.                                                                                                                            | KPI grid 4 columns.                                                    |
+| **1024**         | Table, columns 1–5; markers in a row under the name as at 768 (Status column from 1280, revision 2026-12-09 SO-R3-3). The chart + company-card grid above is `lg:grid-cols-3` as today; this section spans the full width under it.                                                                                                  | Right sheet.                                                                                                                            | KPI grid 4 columns.                                                    |
 | **1440**         | As 1024; the Card is full width like the other stats cards (dashboard exception to the `max-w` cap: a financial table reads better full-width, the name column absorbs the extra space).                                                                                                                                             | Right sheet.                                                                                                                            | As 1024.                                                               |
 
 Before "done" the coder runs 320/375/768/1024/1280/1440/1920: `document.scrollWidth <= clientWidth`, Details targets
@@ -467,7 +467,7 @@ Wrap all in Lingui macros (`<Trans>`, `` t`…` ``; string props needing plurals
 | 9     | Дії                                                                                                                            | Actions                                                                                                                             |
 | 10    | Деталі                                                                                                                         | Details                                                                                                                             |
 | 11    | Деталі рахунку {name}                                                                                                          | Account details for {name}                                                                                                          |
-| 12    | Винен компанії                                                                                                                 | Owes company                                                                                                                        |
+| 12    | Борг перед компанією                                                                                                           | Owes company                                                                                                                        |
 | 13    | Приблизний курс                                                                                                                | Approximate rate                                                                                                                    |
 | 14    | Баланс невідомий                                                                                                               | Balance unknown                                                                                                                     |
 | 15    | В архіві                                                                                                                       | Archived                                                                                                                            |
