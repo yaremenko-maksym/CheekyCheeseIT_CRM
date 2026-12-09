@@ -12,7 +12,6 @@ import { PartnerBalanceFigure } from './PartnerBalanceFigure'
 import {
   cutoffMonthLabel,
   groupDrilldown,
-  isNegativeAmount,
   partnerStatus,
   type DrilldownGrouping,
 } from './partner-format'
@@ -27,12 +26,12 @@ export function DirectionSentence({
   account: PartnerAccountDto
   viewer: PartnerViewer
 }) {
-  const balance = partnerStatus(account).unknown ? null : account.balance
-  if (balance === null) return null
-  const cents = Math.round(Math.abs(balance) * 100)
+  const status = partnerStatus(account)
+  if (status.unknown || account.balance === null) return null
+  const cents = Math.round(Math.abs(account.balance) * 100)
   let text
   if (cents === 0) text = <Trans>Розрахунок завершено</Trans>
-  else if (isNegativeAmount(balance))
+  else if (status.negative)
     text =
       viewer === 'ADMIN' ? <Trans>Менеджер винен компанії</Trans> : <Trans>Ви винні компанії</Trans>
   else
@@ -163,15 +162,18 @@ export function PartnerAccountDetail({
         )}
       </div>
 
-      <dl className="divide-y divide-border">
+      {/* Two <dl>s: the late-rows table is not a dt/dd, so it sits between them, under the first row. */}
+      <div className="divide-y divide-border">
         <div>
-          <EquationRow
-            op=""
-            label={<Trans>Попередній баланс</Trans>}
-            hint={<Trans>Частка менеджера в спільних грошах адмінів до {month}.</Trans>}
-          >
-            <PartnerBalanceFigure value={account.legacy} />
-          </EquationRow>
+          <dl>
+            <EquationRow
+              op=""
+              label={<Trans>Попередній баланс</Trans>}
+              hint={<Trans>Частка менеджера в спільних грошах адмінів до {month}.</Trans>}
+            >
+              <PartnerBalanceFigure value={account.legacy} />
+            </EquationRow>
+          </dl>
           {lateRows.length > 0 && (
             <div className="pb-2">
               <LateLegacyRows
@@ -181,30 +183,32 @@ export function PartnerAccountDetail({
             </div>
           )}
         </div>
-        <EquationRow
-          op="+"
-          label={<Trans>Зароблено</Trans>}
-          hint={
-            <Trans>Його частка прибутку з проєктів від {month}, мінус розрахунки менеджера.</Trans>
-          }
-        >
-          <PartnerBalanceFigure value={account.earned} />
-        </EquationRow>
-        <EquationRow
-          op={'−'}
-          label={<Trans>На руках</Trans>}
-          hint={<Trans>Гроші, які менеджер отримав і ще не передав або не витратив.</Trans>}
-        >
-          <PartnerBalanceFigure value={account.inHand} />
-        </EquationRow>
-        <EquationRow op="=" label={<Trans>Баланс</Trans>}>
-          <PartnerBalanceFigure
-            value={status.unknown ? null : account.balance}
-            approximate={status.stale}
-            emphasis="strong"
-          />
-        </EquationRow>
-      </dl>
+        <dl className="divide-y divide-border">
+          <EquationRow
+            op="+"
+            label={<Trans>Зароблено</Trans>}
+            hint={
+              <Trans>Частка прибутку з проєктів від {month}, мінус розрахунки менеджера.</Trans>
+            }
+          >
+            <PartnerBalanceFigure value={account.earned} />
+          </EquationRow>
+          <EquationRow
+            op={'−'}
+            label={<Trans>На руках</Trans>}
+            hint={<Trans>Гроші, які менеджер отримав і ще не передав або не витратив.</Trans>}
+          >
+            <PartnerBalanceFigure value={account.inHand} />
+          </EquationRow>
+          <EquationRow op="=" label={<Trans>Баланс</Trans>}>
+            <PartnerBalanceFigure
+              value={status.unknown ? null : account.balance}
+              approximate={status.stale}
+              emphasis="strong"
+            />
+          </EquationRow>
+        </dl>
+      </div>
 
       <section className="space-y-2">
         <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

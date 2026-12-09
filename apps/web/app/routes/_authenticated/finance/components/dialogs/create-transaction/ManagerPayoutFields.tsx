@@ -79,6 +79,11 @@ export function ManagerPayoutBalanceWarning({ receiver }: { receiver: UserOption
     enabled: receiver !== undefined,
   })
   if (!receiver) return null
-  const account = isError ? 'error' : data?.accounts.find((a) => a.userId === receiver.id)
+  // Loaded data wins over a failed background refetch; a manager missing from a loaded list was not checked.
+  const account = data
+    ? (data.accounts.find((a) => a.userId === receiver.id) ?? 'error')
+    : isError
+      ? 'error'
+      : undefined
   return <PartnerBalanceWarning account={account} name={receiver.displayName} />
 }

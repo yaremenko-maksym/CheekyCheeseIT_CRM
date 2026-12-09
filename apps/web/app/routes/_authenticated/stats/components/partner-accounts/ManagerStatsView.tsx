@@ -15,7 +15,7 @@ import { cutoffMonthLabel, formatPartnerAmount, partnerStatus } from './partner-
 /** The MANAGER-shaped `GET /finance/summary`; a sub-key of `['finance-summary']` so a payout invalidates it. */
 export const MANAGER_SUMMARY_QUERY_KEY = ['finance-summary', 'manager'] as const
 
-/** MANAGER `/stats` (§5): his own partner account only — nothing company-wide is fetched or rendered. */
+/** MANAGER `/stats` (§5): the manager's own partner account only — nothing company-wide is fetched or rendered. */
 export function ManagerStatsView() {
   const { t } = useLingui()
   const { data, isPending, isError, refetch } = useQuery({
@@ -63,7 +63,7 @@ export function ManagerStatsView() {
           />
           <StatCard
             title={t`Зароблено`}
-            hint={t`Його частка прибутку з проєктів від ${month}, мінус розрахунки менеджера.`}
+            hint={t`Ваша частка прибутку з проєктів від ${month}, мінус ваші розрахунки.`}
             value={formatPartnerAmount(a.earned)}
             icon={<Wallet className="h-5 w-5" />}
             color="blue"

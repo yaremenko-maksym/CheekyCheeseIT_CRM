@@ -66,11 +66,17 @@ export interface PartnerStatus {
   unknown: boolean
 }
 
-/** §3.2: unknown wins over negative — an unknown balance is never shown as "not negative". */
+/**
+ * §3.2: unknown wins over negative — an unknown balance is never shown as "not negative".
+ * `negative` follows the displayed cents, not the server flag, so a `-0.004` balance (`$0.00`)
+ * never gets a red badge next to a non-negative figure.
+ */
 export function partnerStatus(account: PartnerAccountDto): PartnerStatus {
-  const unknown =
-    account.legacyError !== undefined || account.legacy === null || account.balance === null
-  return { negative: !unknown && account.negative, stale: account.stale, unknown }
+  const { balance } = account
+  if (account.legacyError !== undefined || account.legacy === null || balance === null) {
+    return { negative: false, stale: account.stale, unknown: true }
+  }
+  return { negative: isNegativeAmount(balance), stale: account.stale, unknown: false }
 }
 
 /** §3.1: active managers first, archived last; API order kept inside each group. */

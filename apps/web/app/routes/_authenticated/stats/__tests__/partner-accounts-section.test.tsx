@@ -14,7 +14,7 @@ import type { ResponsiveSheet as RealSheet } from '@/components/ui/responsive-sh
 
 const listMock = vi.fn<() => Promise<PartnerAccountsListDto>>()
 vi.mock('../../finance/api', () => ({
-  PARTNER_ACCOUNTS_QUERY_KEY: ['finance', 'partner-accounts'],
+  PARTNER_ACCOUNTS_QUERY_KEY: ['finance-summary', 'partner-accounts'],
   partnerAccountsApi: { list: () => listMock() },
 }))
 

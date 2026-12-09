@@ -1,9 +1,9 @@
 /**
  * Manager-role plan PR 9b (`docs/design/partner-accounts.md` §7): an ADMIN records a payout to a
- * manager from his own funds. The form picks a MANAGER only, and the manager's partner balance
+ * manager from the ADMIN's own funds. The form picks a MANAGER only, and the manager's partner balance
  * shows as a warning under the amount — a warning, never a block.
  */
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -32,7 +32,8 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
   }
 })
 
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { api } from '@/lib/axios'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 
 const USERS = [
@@ -65,6 +66,7 @@ const FINE_OLYA = {
 }
 
 let partnerAccounts: { data?: unknown; isError: boolean }
+const mutate = vi.fn()
 
 beforeEach(async () => {
   await loadCatalog('uk')
@@ -75,7 +77,7 @@ beforeEach(async () => {
   vi.mocked(useQuery)
     .mockReset()
     .mockImplementation(((opts: { queryKey: unknown[] }) => {
-      if (opts.queryKey[0] === 'finance' && opts.queryKey[1] === 'partner-accounts') {
+      if (opts.queryKey[0] === 'finance-summary' && opts.queryKey[1] === 'partner-accounts') {
         return { ...partnerAccounts, isLoading: false, isFetching: false, error: null }
       }
       return {
@@ -85,6 +87,20 @@ beforeEach(async () => {
         error: null,
       }
     }) as never)
+  // `mutate` runs the dialog's real `mutationFn`, so a submit reaches the (mocked) HTTP layer.
+  mutate.mockReset()
+  vi.mocked(api.post).mockClear()
+  vi.mocked(useMutation)
+    .mockReset()
+    .mockImplementation(((opts: { mutationFn: () => Promise<unknown> }) => ({
+      // Each hook call keeps its own `mutationFn` (the receipt upload has one too).
+      mutate: () => {
+        mutate()
+        void opts.mutationFn().catch(() => {})
+      },
+      isPending: false,
+      error: null,
+    })) as never)
 })
 
 function openManagerPayout() {
@@ -186,5 +202,42 @@ describe('CreateTransactionDialog — MANAGER_PAYOUT (PR 9b)', () => {
     await pickKostya()
     expect(screen.queryByTestId('manager-payout-balance-warning')).not.toBeInTheDocument()
     expect(screen.getByTestId('create-transaction-submit')).toBeEnabled()
+  })
+
+  it('loaded balances survive a failed background refetch', async () => {
+    partnerAccounts = { ...partnerAccounts, isError: true }
+    openManagerPayout()
+    await pickKostya()
+    expect(screen.getByTestId('manager-payout-balance-warning')).toHaveTextContent(
+      'Баланс Kostya від’ємний',
+    )
+  })
+
+  it('a picked manager missing from the loaded list says the balance was not checked', async () => {
+    partnerAccounts = { data: { accounts: [FINE_OLYA], owners: [] }, isError: false }
+    openManagerPayout()
+    await pickKostya()
+    expect(screen.getByTestId('manager-payout-balance-warning')).toHaveTextContent(
+      'Не вдалося перевірити баланс Kostya',
+    )
+  })
+
+  it('the warning never blocks: submit posts the payout with the picked receiver', async () => {
+    openManagerPayout()
+    await pickKostya()
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '25' } })
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://example.com/receipt.png' },
+    })
+    expect(screen.getByTestId('manager-payout-balance-warning')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(mutate).toHaveBeenCalledTimes(1)
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/transactions/manager-payout',
+        expect.objectContaining({ receiverId: 'mgr-1', amount: 25 }),
+      ),
+    )
   })
 })

@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { parseStrictAmount } from '@/lib/utils'
-import { financeApi, companyAccountApi, PARTNER_ACCOUNTS_QUERY_KEY } from '../../../api'
+import { financeApi, companyAccountApi } from '../../../api'
 import type { ReceiptState } from '../../ReceiptInput'
 import type { Currency, DialogTxType, FundingSourceUI } from './shared'
 
@@ -235,10 +235,8 @@ export function useCreateTransactionMutation({
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
+      // Also refreshes the partner accounts: their key sits under this prefix.
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      if (type === 'MANAGER_PAYOUT') {
-        void qc.invalidateQueries({ queryKey: PARTNER_ACCOUNTS_QUERY_KEY })
-      }
       // Drop role - phase 2. Confirm the new flow loudly so the DROP user
       // knows their tx is registered + queued for validation. Other types
       // already surface via the table refresh so a toast would be noise.

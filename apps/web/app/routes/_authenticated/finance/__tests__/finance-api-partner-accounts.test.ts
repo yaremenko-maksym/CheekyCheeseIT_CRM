@@ -51,7 +51,7 @@ describe('partnerAccountsApi.list', () => {
 })
 
 describe('partnerAccountsApi.managerSummary', () => {
-  it('reads his own summary and returns the parsed body', async () => {
+  it("reads the manager's own summary and returns the parsed body", async () => {
     get.mockResolvedValue({ data: { partnerAccount: ACCOUNT } })
     await expect(partnerAccountsApi.managerSummary()).resolves.toEqual({ partnerAccount: ACCOUNT })
     expect(get).toHaveBeenCalledWith('/finance/summary')

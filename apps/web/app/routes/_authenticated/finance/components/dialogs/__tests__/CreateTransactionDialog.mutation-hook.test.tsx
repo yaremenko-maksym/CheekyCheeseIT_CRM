@@ -37,7 +37,6 @@ vi.mock('../../../api', () => ({
     createAdminTransfer: (...a: unknown[]) => createAdminTransfer(...a),
     createManagerPayout: (...a: unknown[]) => createManagerPayout(...a),
   },
-  PARTNER_ACCOUNTS_QUERY_KEY: ['finance', 'partner-accounts'],
   companyAccountApi: { createDividend: (...a: unknown[]) => createDividend(...a) },
 }))
 
@@ -392,15 +391,10 @@ describe('onSuccess', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['company-account'] })
   })
 
-  it('MANAGER_PAYOUT refreshes the partner accounts (the manager balance moved)', async () => {
+  it('MANAGER_PAYOUT refreshes the finance-summary prefix (the partner accounts live under it)', async () => {
     await submit({ type: 'MANAGER_PAYOUT' })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['finance', 'partner-accounts'] })
-    expect(invalidate).toHaveBeenCalledTimes(3)
-  })
-
-  it('other types leave the partner accounts alone', async () => {
-    await submit({ type: 'ADMIN_TRANSFER' })
-    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['finance', 'partner-accounts'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['finance-summary'] })
+    expect(invalidate).toHaveBeenCalledTimes(2)
   })
 
   it('a plain EXPENSE leaves the company balance alone', async () => {

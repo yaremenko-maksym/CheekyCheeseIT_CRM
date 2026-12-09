@@ -230,8 +230,9 @@ export const companyAccountApi = {
 }
 
 // Manager-role plan PR 9 — partner accounts. `list` is ADMIN-only (company-wide); a MANAGER
-// reads only his own account through `/finance/summary`. Both are Zod-parsed at the boundary.
-export const PARTNER_ACCOUNTS_QUERY_KEY = ['finance', 'partner-accounts'] as const
+// reads only the manager's own account through `/finance/summary`. Both are Zod-parsed at the boundary.
+// Under the `finance-summary` prefix so every money-mutation invalidation refreshes it too; not persisted.
+export const PARTNER_ACCOUNTS_QUERY_KEY = ['finance-summary', 'partner-accounts'] as const
 
 export const partnerAccountsApi = {
   list: () =>

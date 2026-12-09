@@ -13,7 +13,7 @@ import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 const summaryMock = vi.fn<() => Promise<ManagerFinanceSummaryDto>>()
 const listMock = vi.fn()
 vi.mock('../../finance/api', () => ({
-  PARTNER_ACCOUNTS_QUERY_KEY: ['finance', 'partner-accounts'],
+  PARTNER_ACCOUNTS_QUERY_KEY: ['finance-summary', 'partner-accounts'],
   partnerAccountsApi: { managerSummary: () => summaryMock(), list: () => listMock() },
 }))
 

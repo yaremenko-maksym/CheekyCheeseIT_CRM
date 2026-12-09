@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import {
   Table,
   TableBody,
+  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
@@ -53,7 +54,7 @@ function BalanceHint() {
           <button
             type="button"
             className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={t`Пояснення: Баланс`}
+            aria-label={t`Про баланс`}
           >
             <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -119,6 +120,9 @@ function AccountsTable({
   const cols = withStatus ? 7 : 6
   return (
     <Table className="text-sm">
+      <TableCaption className="sr-only">
+        <Trans>Партнерські рахунки</Trans>
+      </TableCaption>
       <TableHeader>
         <TableRow>
           <TableHead scope="col">
@@ -159,7 +163,7 @@ function AccountsTable({
             <TableRow key={a.userId} data-testid={`partner-account-row-${a.userId}`}>
               <TableHead
                 scope="row"
-                className="h-auto py-2 align-top font-medium"
+                className="h-auto py-2 font-medium"
                 aria-describedby={s.unknown ? msgId : undefined}
               >
                 <span className={a.archived ? 'text-muted-foreground' : 'text-foreground'}>
@@ -229,7 +233,7 @@ function AccountCards({
             data-testid={`partner-account-row-${a.userId}`}
           >
             <div className="flex items-start justify-between gap-3">
-              <span
+              <h4
                 className={cn(
                   // Stryker disable next-line StringLiteral: pure layout and weight (shrink below content width, medium weight); happy-dom computes no layout or font.
                   'min-w-0 font-medium',
@@ -237,7 +241,7 @@ function AccountCards({
                 )}
               >
                 {a.displayName}
-              </span>
+              </h4>
               {balanceOf(a)}
             </div>
             <PartnerAccountMarkers account={a} />
@@ -313,6 +317,8 @@ function SectionSkeleton() {
 export function PartnerAccountsSection() {
   const device = useDeviceClass()
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
+  // The last opened account stays in the sheet through its exit animation (title and body).
+  const [lastShown, setLastShown] = useState<PartnerAccountDto | undefined>(undefined)
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: PARTNER_ACCOUNTS_QUERY_KEY,
     queryFn: partnerAccountsApi.list,
@@ -336,7 +342,9 @@ export function PartnerAccountsSection() {
   else {
     // A background refetch that drops the account closes the sheet (§4.1).
     const selected = data.accounts.find((a) => a.userId === selectedUserId)
-    const selectedName = selected?.displayName
+    if (selected !== undefined && selected !== lastShown) setLastShown(selected)
+    const shown = selected ?? lastShown
+    const selectedName = shown?.displayName ?? ''
     body = (
       <>
         {data.accounts.length === 0 ? (
@@ -382,9 +390,9 @@ export function PartnerAccountsSection() {
             </ResponsiveSheetClose>
           }
         >
-          {selected && (
+          {shown && (
             <div data-testid="partner-account-sheet">
-              <PartnerAccountDetail account={selected} viewer="ADMIN" people={data.people} />
+              <PartnerAccountDetail account={shown} viewer="ADMIN" people={data.people} />
             </div>
           )}
         </ResponsiveSheet>
