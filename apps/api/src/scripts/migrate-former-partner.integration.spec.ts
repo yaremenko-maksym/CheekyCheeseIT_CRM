@@ -147,18 +147,17 @@ const user = (uid: string, role: typeof users.$inferInsert.role) => ({
   role,
 })
 
-const project = (pid: string, dropId: string | null) =>
-  ({
-    id: pid,
-    name: 'Former-partner spec project',
-    companyName: 'Spec Co',
-    domain: 'Other',
-    startDate: new Date('2026-01-01T00:00:00Z'),
-    seniorId: SENIOR,
-    dropId,
-    rate: '1000',
-    status: 'ACTIVE',
-  }) as typeof projects.$inferInsert
+const project = (pid: string, dropId: string | null): typeof projects.$inferInsert => ({
+  id: pid,
+  name: 'Former-partner spec project',
+  companyName: 'Spec Co',
+  domain: 'Other',
+  startDate: new Date('2026-01-01T00:00:00Z'),
+  seniorId: SENIOR,
+  dropId,
+  rate: 1000,
+  status: 'ACTIVE',
+})
 
 const payoutRequest = (rid: string, incomeAmount: string) => ({
   id: rid,
@@ -360,7 +359,7 @@ describe.skipIf(!hasDatabaseUrl())('former-partner migration (PR 10, real DB)', 
       expect(acc.earned).toBe(70 + 350 - 20)
       // the partner holds row 41's cash
       expect(acc.inHand).toBe(200)
-      expect(acc.balance).toBe(acc.legacy + acc.earned - acc.inHand)
+      expect(acc.balance).toBe(before.usd + acc.earned - acc.inHand)
     })
   })
 

@@ -30,7 +30,7 @@ const P = [
   '1a2b3c4d-2222-4aaa-8bbb-000000000002',
   '1a2b3c4d-3333-4aaa-8bbb-000000000003',
   '1a2b3c4d-4444-4aaa-8bbb-000000000004',
-]
+] as const
 const FILE = '/root/pm10-details.txt'
 
 function argv(...extra: string[]): string[] {
