@@ -96,13 +96,14 @@ function makeDefaultDocumentsStub(): DocumentsService {
  *  currency (USDT/USD) fixtures are unaffected. Tests that need a SPECIFIC
  *  cross-rate (EUR/UAH conversion assertions) MUST still pass their own stub. */
 function makeDefaultNbuStub(): NbuCurrencyService {
+  const snapshot = { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '2026-06-28' }
   return {
-    getRates: vi.fn().mockResolvedValue({
-      usdUah: '41.50',
-      usdtUah: '41.50',
-      eurUah: '44.80',
-      date: '2026-06-28',
-    }),
+    getRates: vi.fn().mockResolvedValue(snapshot),
+    // PR 7b part 3 (AC 9): per-day figures batch the rows' own days; the default stub prices
+    // every day at the same snapshot, so a spec that pins a day-specific rate passes its own stub.
+    getRatesForDays: vi.fn((days: readonly string[]) =>
+      Promise.resolve(new Map(days.map((day) => [day, snapshot]))),
+    ),
   } as unknown as NbuCurrencyService
 }
 

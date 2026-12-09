@@ -49,6 +49,7 @@ interface MockTransactionRow {
   seniorSharePercent?: number | null
   /** C-2: company-pool routing marker (getAdminBalance's ADMIN_INCOME filter). */
   fundingSource?: string | null
+  txDate?: Date
 }
 
 interface MockObligationRow {
@@ -79,6 +80,8 @@ function makeTx(overrides: Partial<MockTransactionRow>): MockTransactionRow {
     projectId: null,
     seniorSharePercent: null,
     fundingSource: null,
+    // NOT NULL in the schema; every row on one day, priced at the harness rate (PR 7b part 3)
+    txDate: new Date('2026-05-31T00:00:00Z'),
     type: 'TOV_INCOME',
     ...overrides,
   }
@@ -115,6 +118,9 @@ function makeService(
   const db = { db: drizzleClient } as never
   const nbu = {
     getRates: async () => rates,
+    // PR 7b part 3: every per-day rate is the harness rate, so these figures stay unchanged.
+    getRatesForDays: async (days: readonly string[]) =>
+      new Map(days.map((d) => [d, { ...rates, date: d }])),
   } as never
   return new BalanceService(db, nbu)
 }

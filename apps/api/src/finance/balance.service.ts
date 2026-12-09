@@ -39,6 +39,7 @@ import { DatabaseService } from '../database/database.service'
 // covers every read in this file.
 import { nonDeletedTransactions, pendingObligations, users } from '../database/schema'
 import { NbuCurrencyService, type ExchangeRateResult } from './nbu-currency.service'
+import { holdingRowRates } from './row-day-rates'
 
 export type BalanceCurrency = 'USDT' | 'USD' | 'EUR' | 'UAH'
 
@@ -107,6 +108,24 @@ export function convertToBase(
   if (toCurrency === 'USD' || toCurrency === 'USDT') return inUah / usdUah
   if (toCurrency === 'EUR') return inUah / eurUah
   return inUah
+}
+
+/** A non-deleted ledger row the balance readers scan. */
+type LedgerRow = typeof nonDeletedTransactions.$inferSelect
+
+/**
+ * Manager-role plan PR 7b part 3 (AC 9, rest): `amount` of `tx` in `currency`, at the NBU rate
+ * of the row's own business day (`rowRates`, one `holdingRowRates` batch per read); a row
+ * absent from the map (the pair is an identity) converts at the read's live rate.
+ */
+function toTarget(
+  tx: LedgerRow,
+  amount: number,
+  currency: BalanceCurrency,
+  rowRates: ReadonlyMap<LedgerRow, ExchangeRateResult>,
+  live: ExchangeRateResult,
+): number {
+  return convertToBase(amount, tx.currency as BalanceCurrency, currency, rowRates.get(tx) ?? live)
 }
 
 /** Roles `getTotalEarned` has a branch for; every other role is refused. */
@@ -189,35 +208,45 @@ export class BalanceService {
     // `isNull(transactions.deletedAt)` filter).
     const allTxs = await this.db.db.select().from(nonDeletedTransactions)
 
-    // C-4 (AC9/AC10): scaled-integer accumulation instead of float `+=`.
-    let incomeScaled = 0
-    let dividendsScaled = 0
-    let expensesScaled = 0
-    for (const tx of allTxs) {
-      const amt = parseFloat(tx.amount)
-      if (!Number.isFinite(amt)) continue
-      const converted = convertToBase(amt, tx.currency as BalanceCurrency, currency, rates)
+    // Which figure a row feeds for this admin; `null` = the row is not read.
+    const bucket = (tx: LedgerRow): 'income' | 'dividends' | 'expenses' | null => {
       const recipient = tx.recipientId ?? tx.receiverId
       if (
         tx.type === 'ADMIN_INCOME' &&
         recipient === adminId &&
         tx.fundingSource !== 'COMPANY_ACCOUNT'
-      ) {
-        incomeScaled += Math.round(converted * MONEY_SCALE)
-      } else if (tx.type === 'DIVIDEND_TO_ADMIN' && recipient === adminId) {
-        dividendsScaled += Math.round(converted * MONEY_SCALE)
-      } else if (tx.type === 'EXPENSE' && tx.senderId === adminId && tx.status === 'PAID') {
-        // BIZ-12: EXPENSE is only a real cash debit once PAID. A PENDING/REJECTED
-        // EXPENSE represents an intent that hasn't cleared yet; counting it early
-        // would understate the admin's available balance.
-        expensesScaled += Math.round(converted * MONEY_SCALE)
-      }
+      )
+        return 'income'
+      if (tx.type === 'DIVIDEND_TO_ADMIN' && recipient === adminId) return 'dividends'
+      // BIZ-12: EXPENSE is only a real cash debit once PAID. A PENDING/REJECTED
+      // EXPENSE represents an intent that hasn't cleared yet; counting it early
+      // would understate the admin's available balance.
+      if (tx.type === 'EXPENSE' && tx.senderId === adminId && tx.status === 'PAID')
+        return 'expenses'
+      return null
+    }
+    const rowRates = await holdingRowRates(
+      allTxs,
+      (tx) => bucket(tx) !== null,
+      this.nbu,
+      rates,
+      'getAdminBalance',
+      currency,
+    )
+
+    // C-4 (AC9/AC10): scaled-integer accumulation instead of float `+=`.
+    const scaled = { income: 0, dividends: 0, expenses: 0 }
+    for (const tx of allTxs) {
+      const key = bucket(tx)
+      const amt = parseFloat(tx.amount)
+      if (key === null || !Number.isFinite(amt)) continue
+      scaled[key] += Math.round(toTarget(tx, amt, currency, rowRates, rates) * MONEY_SCALE)
     }
 
-    const income = incomeScaled / MONEY_SCALE
-    const dividends = dividendsScaled / MONEY_SCALE
-    const expenses = expensesScaled / MONEY_SCALE
-    const balance = (incomeScaled + dividendsScaled - expensesScaled) / MONEY_SCALE
+    const income = scaled.income / MONEY_SCALE
+    const dividends = scaled.dividends / MONEY_SCALE
+    const expenses = scaled.expenses / MONEY_SCALE
+    const balance = (scaled.income + scaled.dividends - scaled.expenses) / MONEY_SCALE
     return {
       balance,
       currency,
@@ -248,21 +277,42 @@ export class BalanceService {
     // `isNull(transactions.deletedAt)` filter).
     const allTxs = await this.db.db.select().from(nonDeletedTransactions)
 
+    // Which figure a row feeds for this senior; `null` = the row is not read.
+    const bucket = (tx: LedgerRow): 'crypto' | 'paid' | 'platform' | 'expenses' | null => {
+      const recipient = tx.recipientId ?? tx.receiverId
+      if (tx.type === 'SENIOR_INCOME_CRYPTO' && recipient === seniorId) return 'crypto'
+      if (tx.type === 'SENIOR_PAID' && recipient === seniorId) return 'paid'
+      if (tx.type === 'SENIOR_INCOME' && tx.status === 'PAID' && recipient === seniorId)
+        return 'platform'
+      // BIZ-12: mirror the admin-balance guard — only debit settled EXPENSEs.
+      if (tx.type === 'EXPENSE' && tx.senderId === seniorId && tx.status === 'PAID')
+        return 'expenses'
+      return null
+    }
+    const rowRates = await holdingRowRates(
+      allTxs,
+      (tx) => bucket(tx) !== null,
+      this.nbu,
+      rates,
+      'getSeniorBalance',
+      currency,
+    )
+
     // C-4 (AC9/AC10): scaled-integer accumulation instead of float `+=`.
     let cryptoIncomeScaled = 0
     let paidIncomeScaled = 0
     let platformIncomeScaled = 0
     let expensesScaled = 0
     for (const tx of allTxs) {
+      const key = bucket(tx)
       const amt = parseFloat(tx.amount)
-      if (!Number.isFinite(amt)) continue
-      const converted = convertToBase(amt, tx.currency as BalanceCurrency, currency, rates)
-      const recipient = tx.recipientId ?? tx.receiverId
-      if (tx.type === 'SENIOR_INCOME_CRYPTO' && recipient === seniorId) {
+      if (key === null || !Number.isFinite(amt)) continue
+      const converted = toTarget(tx, amt, currency, rowRates, rates)
+      if (key === 'crypto') {
         cryptoIncomeScaled += Math.round(converted * MONEY_SCALE)
-      } else if (tx.type === 'SENIOR_PAID' && recipient === seniorId) {
+      } else if (key === 'paid') {
         paidIncomeScaled += Math.round(converted * MONEY_SCALE)
-      } else if (tx.type === 'SENIOR_INCOME' && tx.status === 'PAID' && recipient === seniorId) {
+      } else if (key === 'platform') {
         // Audit 2026-06-28 (#10): SENIOR_INCOME is the senior's REAL platform
         // earnings (the only senior-credit type actually emitted today — the
         // SENIOR_PAID / SENIOR_INCOME_CRYPTO branches above are never produced in
@@ -281,8 +331,7 @@ export class BalanceService {
         const share =
           tx.seniorSharePercent !== null ? converted * (tx.seniorSharePercent / 100) : converted
         platformIncomeScaled += Math.round(share * MONEY_SCALE)
-      } else if (tx.type === 'EXPENSE' && tx.senderId === seniorId && tx.status === 'PAID') {
-        // BIZ-12: mirror the admin-balance guard — only debit settled EXPENSEs.
+      } else {
         expensesScaled += Math.round(converted * MONEY_SCALE)
       }
     }
@@ -377,15 +426,14 @@ export class BalanceService {
       breakdownScaled[key] = (breakdownScaled[key] ?? 0) + Math.round(amount * MONEY_SCALE)
     }
 
-    for (const tx of paidTxs) {
-      const amt = parseFloat(tx.amount)
-      if (!Number.isFinite(amt)) continue
+    // The (breakdown key, factor on the converted amount) entries a PAID row adds for this
+    // user's role; [] = the row is not read (so it is never priced either).
+    const entries = (tx: LedgerRow): Array<readonly [string, number]> => {
       const recipient = tx.recipientId ?? tx.receiverId
-      const converted = convertToBase(amt, tx.currency as BalanceCurrency, currency, rates)
-
+      const out: Array<readonly [string, number]> = []
       if (role === 'JUNIOR' || role === 'HR') {
         // Company pays these roles only via SALARY.
-        if (tx.type === 'SALARY' && tx.receiverId === targetUserId) add('salary', converted)
+        if (tx.type === 'SALARY' && tx.receiverId === targetUserId) out.push(['salary', 1])
       } else if (role === 'SENIOR') {
         // Only PAID SENIOR_INCOME counts — consistent with getSeniorBalance.paidIncome.
         // Phase 4-B types (SENIOR_PAID, SENIOR_INCOME_CRYPTO) are excluded: they
@@ -398,9 +446,7 @@ export class BalanceService {
           // BIZ-04 (MED): two-semantic rule — same as getSeniorBalance:
           //   seniorSharePercent NOT NULL → GROSS row (createSeniorIncome); apply pct.
           //   seniorSharePercent NULL → NET row (settleByCompany); use amount as-is.
-          const seniorShare =
-            tx.seniorSharePercent !== null ? converted * (tx.seniorSharePercent / 100) : converted
-          add('income', seniorShare)
+          out.push(['income', tx.seniorSharePercent !== null ? tx.seniorSharePercent / 100 : 1])
         }
       } else if (role === 'DROP') {
         if (tx.type === 'PAYOUT_DROP') {
@@ -432,8 +478,8 @@ export class BalanceService {
           // one of the two columns would silently reopen the exact
           // disagreement C-1 closes. Reading the SAME column both readers key
           // on removes that dependency on writer behaviour entirely.
-          if (tx.receiverId === targetUserId) add('payout', converted)
-          if (tx.senderId === targetUserId) add('payout', -converted)
+          if (tx.receiverId === targetUserId) out.push(['payout', 1])
+          if (tx.senderId === targetUserId) out.push(['payout', -1])
         } else if (
           tx.type === 'DROP_INCOME' &&
           recipient === targetUserId &&
@@ -446,7 +492,7 @@ export class BalanceService {
           // PAYOUT_DROP slice and the income would otherwise be lost.
           tx.senderId != null
         ) {
-          add('income', converted)
+          out.push(['income', 1])
         }
       } else if (role === 'ADMIN') {
         if (
@@ -456,8 +502,25 @@ export class BalanceService {
             tx.type === 'ADMIN_INCOME_CRYPTO') &&
           recipient === targetUserId
         ) {
-          add('admin_income', converted)
+          out.push(['admin_income', 1])
         }
+      }
+      return out
+    }
+    const rowRates = await holdingRowRates(
+      paidTxs,
+      (tx) => entries(tx).length > 0,
+      this.nbu,
+      rates,
+      'getTotalEarned',
+      currency,
+    )
+
+    for (const tx of paidTxs) {
+      const amt = parseFloat(tx.amount)
+      if (!Number.isFinite(amt)) continue
+      for (const [key, factor] of entries(tx)) {
+        add(key, toTarget(tx, amt, currency, rowRates, rates) * factor)
       }
     }
 
