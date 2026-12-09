@@ -64,7 +64,8 @@ describe('SummaryService — RBAC gate per method (before any DB access)', () =>
     allowed: SessionUser['role'][]
     code: string
   }[] = [
-    { method: 'getSummary', allowed: ['ADMIN'], code: 'FINANCE_SUMMARY_FORBIDDEN' },
+    // PR 9: a MANAGER reads his own partner account here (its own describe below).
+    { method: 'getSummary', allowed: ['ADMIN', 'MANAGER'], code: 'FINANCE_SUMMARY_FORBIDDEN' },
     {
       method: 'getSeniorSummary',
       allowed: ['ADMIN', 'SENIOR'],
@@ -191,7 +192,7 @@ interface DbData {
 function makeDb(data: DbData = {}) {
   const cap = {
     txFindMany: [] as Array<{ where?: unknown; columns?: unknown }>,
-    usersFindMany: [] as Array<{ params: unknown[]; columns?: unknown }>,
+    usersFindMany: [] as Array<{ params: unknown[]; columns?: unknown; where?: unknown }>,
     usersFindFirst: [] as Array<{ where?: unknown }>,
     payoutsFindMany: [] as Array<{ where?: unknown }>,
     pendingSelectArg: undefined as unknown,
@@ -208,7 +209,7 @@ function makeDb(data: DbData = {}) {
       users: {
         findMany: (args?: { where?: unknown; columns?: unknown }) => {
           const params = collectParamValues(args?.where)
-          cap.usersFindMany.push({ params, columns: args?.columns })
+          cap.usersFindMany.push({ params, columns: args?.columns, where: args?.where })
           if (params.includes('ADMIN')) return Promise.resolve(data.admins ?? [])
           if (params.includes('DROP')) return Promise.resolve(data.drops ?? [])
           return Promise.resolve(data.owners ?? [])
@@ -290,6 +291,7 @@ function stx(o: Row & { type: string }): Row {
     // backlog 338: every stored row carries a business date (no NULL fallback)
     txDate: new Date('2026-06-01T00:00:00Z'),
     createdAt: new Date('2026-06-01T00:00:00Z'),
+    periodMonth: '2026-06',
     sender: null,
     receiver: null,
     project: null,
@@ -406,6 +408,50 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
       { userId: 'a1', displayName: 'Alice', balance: 100, stale: true },
       { userId: 'a2', displayName: 'Bob', balance: 9, stale: false },
     ])
+  })
+
+  it('the legacy DEBT inputs: partners are ADMIN or adminUntil set, HOLDING reads periodMonth <= 2026-11 only (PR 9)', async () => {
+    const { svc, cap, nbu } = makeDb({
+      txs: [
+        // a November row booked in December still splits 50/50 (spec §6.1)
+        stx({
+          type: 'ADMIN_INCOME',
+          amount: '100',
+          receiverId: 'a1',
+          periodMonth: '2026-11',
+          txDate: new Date('2026-12-03T00:00:00Z'),
+        }),
+        stx({ type: 'ADMIN_INCOME', amount: '50', receiverId: 'a1', periodMonth: '2026-12' }),
+        stx({ type: 'PAYOUT_ADMIN', amount: '70', receiverId: 'a2', periodMonth: '2026-11' }),
+        stx({
+          type: 'EXPENSE',
+          amount: '20',
+          senderId: 'a2',
+          periodMonth: '2026-12',
+          status: 'PENDING',
+        }),
+        // a December UAH row only an admin HOLDING would read is neither counted nor priced
+        stx({
+          type: 'PAYOUT_ADMIN',
+          amount: '4000',
+          currency: 'UAH',
+          receiverId: 'a2',
+          periodMonth: '2026-12',
+          txDate: new Date('2026-12-04T00:00:00Z'),
+        }),
+      ],
+      admins: ADMINS,
+    })
+    const r = await svc.getSummary(user('ADMIN'))
+    expect(r.adminBalances).toEqual([
+      { userId: 'a1', displayName: 'Alice', balance: 100, stale: false },
+      { userId: 'a2', displayName: 'Bob', balance: 70, stale: false },
+    ])
+    expect(nbu.getRatesForDays).not.toHaveBeenCalled()
+    const partnersWhere = compileWhere(cap.usersFindMany[0]!.where).sql
+    expect(partnersWhere).toContain('"role" = $1')
+    expect(partnersWhere).toContain(' or ')
+    expect(partnersWhere).toContain('"admin_until" is not null')
   })
 
   it('a USD/USDT-only ledger makes no historical rate lookup at all', async () => {

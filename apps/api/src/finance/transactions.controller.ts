@@ -541,8 +541,10 @@ export class FinanceSummaryController {
   // comment above for why RolesGuard has to be told about routes explicitly,
   // and transactions.summary.roles-guard.spec.ts for a test that proves the
   // guard alone (not the service) rejects a forbidden role.
+  // Manager-role plan PR 9 (AC 5): a MANAGER is admitted too — the service returns him his own
+  // partner account only, never a company figure (summary.manager.spec.ts).
   @Get('summary')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   getSummary(@CurrentUser() user: SessionUser) {
     return this.svc.getSummary(user)
   }

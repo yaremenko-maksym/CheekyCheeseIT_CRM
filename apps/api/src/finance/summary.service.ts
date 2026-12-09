@@ -1,12 +1,12 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
-import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm'
+import { and, desc, eq, isNotNull, isNull, or } from 'drizzle-orm'
 import type {
   SessionUser,
   SeniorSummaryDto,
   IncomeComplianceOverviewDto,
   MySalaryStatusDto,
 } from '@crm/shared'
-import { MONEY_SCALE, addCalendarMonths, kyivDayOf } from '@crm/shared'
+import { MONEY_SCALE, addCalendarMonths, kyivDayOf, managerFinanceSummarySchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import {
@@ -22,6 +22,8 @@ import { resolveSeniorShare } from './senior-share-resolver'
 import { transactionBusinessMonth } from './transaction-date.util'
 import { countsForHolding, holdingBalance, holdingRowRates } from './holding'
 import { pricedStale } from './row-day-rates'
+import { readPartnerAccount } from './partner-account'
+import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 import { getOwnSalaryStates } from './salary-status.helper'
 import { findActiveTeamsForUser } from './active-teams.util'
 import { CRON_ELIGIBLE_SALARY_ROLES } from './salary-roles.const'
@@ -51,6 +53,17 @@ export class SummaryService {
   // ── Finance Summary (stats) ───────────────────────────────────────────────
 
   async getSummary(currentUser: SessionUser) {
+    // Manager-role plan PR 9 (AC 5, design §4.6): a MANAGER reads his own partner account here
+    // and nothing else — no company totals, no admin / drop balances, no monthly series.
+    if (currentUser.role === 'MANAGER') {
+      const rates = { nbu: this.nbuCurrency, live: await this.nbuCurrency.getRates() }
+      return managerFinanceSummarySchema.parse({
+        partnerAccount: await readPartnerAccount(this.db.db, rates, currentUser.id, {
+          includeLateRows: false,
+        }),
+      })
+    }
+
     // RBAC: only ADMIN may see the full financial summary
     // (adminBalances, dropBalances, totalIncome, dropSharePercent).
     // Any other authenticated role (SENIOR / JUNIOR / HR / DROP) reaching
@@ -126,9 +139,14 @@ export class SummaryService {
     // today's rate. ONE `getRatesForDays` batch per read (persisted days cost no NBU call),
     // handed this read's live rate; only a row some figure reads AND that needs a rate (not
     // USD/USDT — the peg is an identity) is looked up (code review PR #1523, CR-M-3).
+    // Manager-role plan PR 9 (design §6.2): the legacy partners are `role = 'ADMIN' OR adminUntil
+    // IS NOT NULL`, and their HOLDING reads `periodMonth <= '2026-11'` rows only, so a December row
+    // of either partner never moves the legacy DEBT card (the owner's own post-cutoff HOLDING is
+    // `holdingAfterCutoff` of GET /finance/partner-accounts).
     const admins = await this.db.db.query.users.findMany({
-      where: eq(users.role, 'ADMIN'),
+      where: or(eq(users.role, 'ADMIN'), isNotNull(users.adminUntil)),
     })
+    const legacyPaid = paid.filter((tx) => tx.periodMonth <= LEGACY_LAST_PERIOD_MONTH)
     const drops = await this.db.db.query.users.findMany({
       where: eq(users.role, 'DROP'),
     })
@@ -143,7 +161,9 @@ export class SummaryService {
       allTxs,
       (tx) =>
         countsForTotals(tx) ||
-        (tx.status === 'PAID' && parties(adminIds, tx).some((id) => countsForHolding(tx, id))) ||
+        (tx.status === 'PAID' &&
+          tx.periodMonth <= LEGACY_LAST_PERIOD_MONTH &&
+          parties(adminIds, tx).some((id) => countsForHolding(tx, id))) ||
         parties(dropIds, tx).some((id) => countsForDropAggregate(tx, id)),
       this.nbuCurrency,
       rates,
@@ -196,7 +216,7 @@ export class SummaryService {
     // here at all.
     //
     // No `archivedAt` filter here — EXPLICIT, not an oversight (review round
-    // 2, LOW-1): `eq(users.role, 'ADMIN')` alone includes archived admins,
+    // 2, LOW-1): the partner filter above includes archived admins,
     // exactly as it already did before this PR for the ADMIN viewer — this
     // task widens WHO can see the array, it does not change WHAT rows are in
     // it. An archived admin can still carry a nonzero HOLDING balance the
@@ -215,7 +235,7 @@ export class SummaryService {
     // day never marks an admin balance stale. The received / paid sets and the scaled sum live
     // in `holding.ts` (one definition, shared with `in hand`, manager-role plan PR 7b part 2).
     const adminBalances = admins.map((admin) => {
-      const { balance, stale } = holdingBalance(paid, admin.id, rowRates, rates)
+      const { balance, stale } = holdingBalance(legacyPaid, admin.id, rowRates, rates)
       return { userId: admin.id, displayName: admin.displayName, balance, stale }
     })
 

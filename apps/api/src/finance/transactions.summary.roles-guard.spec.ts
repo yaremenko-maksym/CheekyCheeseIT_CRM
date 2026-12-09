@@ -71,6 +71,7 @@ const SENIOR = persona('SENIOR', '03')
 const JUNIOR = persona('JUNIOR', '04')
 const HR = persona('HR', '05')
 const DROP = persona('DROP', '06')
+const MANAGER = persona('MANAGER', '07')
 
 // The exact payload shape is irrelevant to this spec (fidelity to
 // FinanceSummaryDto is pinned elsewhere — the unit spec + the real-DB RBAC
@@ -175,7 +176,12 @@ describe('GET /api/finance/summary — @Roles guard layer (stub service, never t
     })
   }
 
-  const allowed: Array<[string, SessionUser]> = [['ADMIN', ADMIN]]
+  // Manager-role plan PR 9 (AC 5): the guard admits a MANAGER; the service returns him his own
+  // partner account only (summary.manager.spec.ts).
+  const allowed: Array<[string, SessionUser]> = [
+    ['ADMIN', ADMIN],
+    ['MANAGER', MANAGER],
+  ]
   for (const [label, user] of allowed) {
     it(`${label} → 200, handler reached (guard lets it through)`, async () => {
       const res = await summary(user)
