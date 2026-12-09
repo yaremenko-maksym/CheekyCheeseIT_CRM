@@ -60,6 +60,9 @@ function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): Sessio
 
 // ── DB stub builder ─────────────────────────────────────────────────────────
 
+/** Business day of every stub row: 2026-08-13 (`20260813`). */
+const TX_DATE = new Date('2026-08-13T00:00:00Z')
+
 type TxStub = {
   id: string
   type: string
@@ -97,7 +100,10 @@ function makeSvc(
           findFirst: () => Promise.resolve(self),
         },
         transactions: {
-          findMany: () => Promise.resolve(txs),
+          // Both columns are NOT NULL in the schema (currency defaults to USDT); the stub rows
+          // mirror what the DB returns, so the per-day rate batch (PR 7b part 3) can read them.
+          findMany: () =>
+            Promise.resolve(txs.map((tx) => ({ currency: 'USDT', txDate: TX_DATE, ...tx }))),
         },
       },
     },
@@ -199,6 +205,7 @@ describe('getDropSelfSummary — RBAC (self-only)', () => {
       debtToCompany: 0,
       pendingObligationAmount: 0,
       pendingObligationCount: 0,
+      stale: false,
     })
   })
 
@@ -619,23 +626,35 @@ describe('getDropSelfSummary — #3: PAYOUT_DROP self-loop regression', () => {
 // different numbers in different parts of the app (this endpoint pinned to
 // the booked snapshot; getTotalEarned / adminBalances.sent kept
 // reconverting at today's rate), and the owner chose uniformity over
-// pinning: «везде по сегодняшнему курсу». `computeDropAggregate` now ALWAYS
-// reconverts at the CURRENT rate, same as every other balance reader —
-// `original_amount`/`original_currency` stay on the schema as a fact record
-// (see settleByCompany) but are no longer consulted here.
-describe('getDropSelfSummary — MED-B: uniform current-rate reconversion (no pinning)', () => {
-  function rateStub(usdUah: string): NbuCurrencyService {
+// pinning. `original_amount`/`original_currency` stay on the schema as a fact
+// record (see settleByCompany) but are not consulted here.
+//
+// Manager-role plan PR 7b part 3 (AC 9, rest; owner decision 2026-11-28 superseding
+// «везде по сегодняшнему курсу»): every reader now converts a row at the NBU rate of
+// ITS OWN business day — still uniform across the app, still no snapshot pinning, but
+// no longer drifting with today's rate.
+describe('getDropSelfSummary — MED-B: uniform own-day-rate reconversion (no pinning)', () => {
+  /** Today's rate is 40.00; the row's own business day (`20260813`) priced at `dayUsdUah`. */
+  function rateStub(dayUsdUah: string, stale = false): NbuCurrencyService {
+    const live = { usdUah: '40.00', usdtUah: '40.00', eurUah: '44.80', date: '2026-12-09' }
     return {
-      getRates: vi.fn().mockResolvedValue({
-        usdUah,
-        usdtUah: usdUah,
-        eurUah: '44.80',
-        date: '2026-08-13',
-      }),
+      getRates: vi.fn().mockResolvedValue(live),
+      getRatesForDays: vi.fn((days: readonly string[]) =>
+        Promise.resolve(
+          new Map(
+            days.map((d) => [
+              d,
+              d === '20260813'
+                ? { usdUah: dayUsdUah, usdtUah: dayUsdUah, eurUah: '44.80', date: d, stale }
+                : live,
+            ]),
+          ),
+        ),
+      ),
     } as unknown as NbuCurrencyService
   }
 
-  it('a UAH-settled PAYOUT_DROP reconverts at the CURRENT rate — an original_amount/original_currency snapshot is a fact record only, never read here', async () => {
+  it('a UAH-settled PAYOUT_DROP converts at its OWN day rate — an original_amount/original_currency snapshot is a fact record only, never read here', async () => {
     // Settled when 1000 USDT ≈ 41 500 UAH (rate 41.50) — the row the real
     // settleByCompany would have written (original_amount/original_currency
     // stamped as the fact of what was originally owed).
@@ -650,13 +669,17 @@ describe('getDropSelfSummary — MED-B: uniform current-rate reconversion (no pi
       senderId: null,
       receiverId: DROP_ID,
     }
-    // The rate has since moved to 50.00 (a month later, say). Per the
-    // owner's decision, this is the CORRECT reading — every balance reader
-    // uniformly reconverts at today's rate, matching getTotalEarned /
-    // adminBalances.sent, which never pinned in the first place.
+    // The NBU rate of the row's own business day is 50.00; today's is 40.00.
+    // Every balance reader uniformly converts at the row's own day rate.
     const svc = makeSvc(selfRow, [row], rateStub('50.00'))
     const res = await svc.getDropSelfSummary(user('DROP', DROP_ID))
-    expect(res.balance).toBe(830) // 41500 / 50.00 — the current-rate figure
+    expect(res.balance).toBe(830) // 41500 / 50.00 — the own-day figure (today: 1037.5)
+    expect(res.stale).toBe(false)
+    // PR #1606 SO-1: a stand-in rate on that day marks the summary stale
+    const staleRes = await makeSvc(selfRow, [row], rateStub('50.00', true)).getDropSelfSummary(
+      user('DROP', DROP_ID),
+    )
+    expect(staleRes.stale).toBe(true)
   })
 
   it('the SAME reconversion happens whether or not an original_amount/original_currency snapshot is present on the row', async () => {

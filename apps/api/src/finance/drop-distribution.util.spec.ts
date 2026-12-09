@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   computeDropAggregate,
   computeDropDistribution,
+  countsForDropAggregate,
   DEFAULT_SENIOR_SHARE_PERCENT,
 } from './drop-distribution.util'
 import { DEFAULT_DROP_SHARE_PERCENT } from './drop-share-resolver'
@@ -148,6 +149,7 @@ describe('computeDropAggregate', () => {
       debtToCompany: 0,
       pendingObligationAmount: 0,
       pendingObligationCount: 0,
+      stale: false,
     })
   })
 
@@ -258,5 +260,137 @@ describe('computeDropAggregate', () => {
     expect(a.balance).toBeCloseTo(-31.4, 6)
     expect(a.debtToCompany).toBe(2)
     expect(a.pendingObligationAmount).toBe(3)
+  })
+
+  // Manager-role plan PR 7b part 3 (AC 9, rest): a per-row rate map prices each row at the
+  // NBU rate of its own business day; a row missing from the map falls back to `rates`.
+  it('with a per-row rate map: every figure uses the row own rate, the rest uses `rates`', () => {
+    const live = { usdUah: '40', usdtUah: '40', eurUah: '50', date: '2026-12-09' }
+    const day = { usdUah: '80', usdtUah: '80', eurUah: '88', date: '20260302', stale: false }
+    const received = tx({ amount: '800', currency: 'UAH', receiverId: 'drop-1' })
+    const sent = tx({ amount: '10', currency: 'EUR', senderId: 'drop-1' })
+    const debt = tx({
+      type: 'PAYOUT',
+      status: 'PENDING_PAYMENT',
+      amount: '160',
+      currency: 'UAH',
+      senderId: 'drop-1',
+    })
+    const owed = tx({
+      type: 'DROP_PENDING_PAYOUT',
+      status: 'PENDING_PAYMENT',
+      amount: '240',
+      currency: 'UAH',
+      receiverId: 'drop-1',
+    })
+    const liveOnly = tx({ amount: '40', currency: 'UAH', receiverId: 'drop-1' })
+    const rowRates = new Map([
+      [received, day],
+      [sent, day],
+      [debt, day],
+      [owed, day],
+    ])
+    const a = computeDropAggregate(D, [received, sent, debt, owed, liveOnly], live, rowRates)
+    // received 800/80 + 40/40 = 11 (today: 21) ; sent 10*88/80 = 11 (today: 12.5)
+    expect(a.balance).toBe(0)
+    expect(a.debtToCompany).toBe(2) // 160/80 (today: 4)
+    expect(a.pendingObligationAmount).toBe(3) // 240/80 (today: 6)
+  })
+
+  // PR #1606 SO-1: the aggregate is stale only when a row IT reads took a stand-in rate.
+  it('is stale only when a row the drop reads took a stand-in rate', () => {
+    const live = { usdUah: '40', usdtUah: '40', eurUah: '50', date: '2026-12-09' }
+    const day = { usdUah: '80', usdtUah: '80', eurUah: '88', date: '20260302', stale: false }
+    const standIn = { ...live, stale: true }
+    const received = tx({ amount: '800', currency: 'UAH', receiverId: 'drop-1' })
+    const sent = tx({ amount: '10', currency: 'EUR', senderId: 'drop-1' })
+    const otherDrop = tx({ amount: '40', currency: 'UAH', receiverId: 'drop-2' })
+    const rows = [received, sent, otherDrop]
+    const read = (rates: Map<unknown, typeof day>) =>
+      computeDropAggregate(D, rows, live, rates as never)
+
+    expect(
+      read(
+        new Map([
+          [received, standIn],
+          [sent, day],
+        ]),
+      ).stale,
+    ).toBe(true)
+    expect(
+      read(
+        new Map([
+          [received, day],
+          [sent, standIn],
+        ]),
+      ).stale,
+    ).toBe(true)
+    expect(
+      read(
+        new Map([
+          [received, day],
+          [sent, day],
+          [otherDrop, standIn],
+        ]),
+      ).stale,
+    ).toBe(false)
+    expect(computeDropAggregate(D, rows, live).stale).toBe(false)
+  })
+})
+
+describe('countsForDropAggregate', () => {
+  const row = (
+    over: Partial<{
+      type: string
+      status: string
+      senderId: string | null
+      receiverId: string | null
+    }>,
+  ) => ({
+    type: 'PAYOUT_DROP',
+    status: 'PAID',
+    senderId: null,
+    receiverId: null,
+    ...over,
+  })
+
+  it.each([
+    ['a PAID PAYOUT_DROP received', row({ receiverId: 'd1' })],
+    ['a PAID PAYOUT_DROP sent', row({ senderId: 'd1' })],
+    [
+      'a PENDING_PAYMENT PAYOUT the drop owes',
+      row({ type: 'PAYOUT', status: 'PENDING_PAYMENT', senderId: 'd1' }),
+    ],
+    [
+      'a PENDING_PAYMENT DROP_PENDING_PAYOUT owed to the drop',
+      row({ type: 'DROP_PENDING_PAYOUT', status: 'PENDING_PAYMENT', receiverId: 'd1' }),
+    ],
+  ])('counts %s', (_label, tx) => {
+    expect(countsForDropAggregate(tx, 'd1')).toBe(true)
+  })
+
+  it.each([
+    ['a PAYOUT_DROP of another drop', row({ receiverId: 'd2', senderId: 'd3' })],
+    ['a PAYOUT_DROP not PAID', row({ status: 'PENDING', receiverId: 'd1' })],
+    [
+      'a PAYOUT the drop receives',
+      row({ type: 'PAYOUT', status: 'PENDING_PAYMENT', receiverId: 'd1' }),
+    ],
+    ['a PAID PAYOUT the drop sent', row({ type: 'PAYOUT', senderId: 'd1' })],
+    [
+      'a DROP_PENDING_PAYOUT the drop sent',
+      row({ type: 'DROP_PENDING_PAYOUT', status: 'PENDING_PAYMENT', senderId: 'd1' }),
+    ],
+    ['a PAID DROP_PENDING_PAYOUT', row({ type: 'DROP_PENDING_PAYOUT', receiverId: 'd1' })],
+    [
+      'a DROP_INCOME (counted, never priced)',
+      row({ type: 'DROP_INCOME', status: 'PENDING', receiverId: 'd1' }),
+    ],
+    [
+      'a PENDING_PAYMENT row of another type owed to the drop',
+      row({ type: 'DROP_INCOME', status: 'PENDING_PAYMENT', receiverId: 'd1' }),
+    ],
+  ])('does not count %s', (_label, tx) => {
+    expect(countsForDropAggregate(tx, 'd1')).toBe(false)
   })
 })

@@ -12,6 +12,7 @@ import { PayoutRequestReadService } from './payout-request-read.service'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { convertToUsdtMinor } from './usdt-conversion.util'
+import { holdingRowRates, rateDayKey } from './row-day-rates'
 import { kyivPeriodMonth, latestIncomePeriodMonth } from './period-month.util'
 import { mixesSharesAcrossCurrencies } from './income-share-snapshot.util'
 import { assertBatchOnOneSideOfCutoff, batchManagerSnapshot } from './cash-manager-snapshot.util'
@@ -103,10 +104,44 @@ export class PayoutRequestService {
     // row lock during a network call. getRates never throws (hardcoded
     // fallback), so this can't break the txn.
     const rateResult = await this.nbuCurrency.getRates()
-    const rates = {
-      usdUah: parseFloat(rateResult.usdUah),
-      eurUah: parseFloat(rateResult.eurUah),
-    }
+    // Manager-role plan PR 7b part 3 (AC 9): each income converts at the NBU rate of its OWN
+    // business day, not today's. The days come from an UNLOCKED pre-read of the caller's own
+    // candidates, priced in one batch here, so no NBU call ever runs under the row lock below.
+    // The lock re-reads every row; a row whose day this pre-read did not price (edited in
+    // between) is refused there, never priced at another day.
+    // The pre-read and the lock below share ONE predicate (PR #1606 SO-5): a row the lock would
+    // refuse (already paid out, soft-deleted, wrong type or status) never costs a rate fetch.
+    const batchable = and(
+      inArray(transactions.id, transactionIds),
+      // task-drop-payout-company-account: DROP_INCOME for a DROP caller,
+      // SENIOR_INCOME for a SENIOR. The receiverId filter still pins the
+      // batch to the caller's OWN incomes, so a DROP can never bundle
+      // another drop's (or a senior's) income — Forbidden by count-mismatch.
+      eq(transactions.type, incomeType),
+      eq(transactions.status, 'VALIDATED'),
+      eq(transactions.receiverId, currentUser.id),
+      isNull(transactions.payoutRequestId),
+      // task-soft-delete-and-money-audit: a soft-deleted income must not
+      // be batchable into a fresh payout — it is excluded from every
+      // balance/summary already, so paying it out would credit the
+      // ledger for money a row that "does not exist" supposedly earned.
+      isNull(transactions.deletedAt),
+    )
+    const candidates = await this.db.db
+      .select({ id: transactions.id, currency: transactions.currency, txDate: transactions.txDate })
+      .from(transactions)
+      .where(batchable)
+    const candidateRates = await holdingRowRates(
+      candidates,
+      () => true,
+      this.nbuCurrency,
+      rateResult,
+      'createPayoutRequest',
+      'USDT',
+    )
+    const dayRates = new Map(
+      [...candidateRates].map(([tx, rate]) => [rateDayKey(tx.txDate!), rate] as const),
+    )
 
     // ── SECURITY (HIGH): atomic SELECT-FOR-UPDATE + full mutation inside one
     // DB transaction to prevent TOCTOU race. Two concurrent POST requests on
@@ -122,28 +157,7 @@ export class PayoutRequestService {
       // .for('update'). Conditions mirror the findMany filter below so that
       // both use the same predicate and the lock covers exactly the candidate
       // rows.
-      const lockedRows = await dbtx
-        .select()
-        .from(transactions)
-        .where(
-          and(
-            inArray(transactions.id, transactionIds),
-            // task-drop-payout-company-account: DROP_INCOME for a DROP caller,
-            // SENIOR_INCOME for a SENIOR. The receiverId filter still pins the
-            // batch to the caller's OWN incomes, so a DROP can never bundle
-            // another drop's (or a senior's) income — Forbidden by count-mismatch.
-            eq(transactions.type, incomeType),
-            eq(transactions.status, 'VALIDATED'),
-            eq(transactions.receiverId, currentUser.id),
-            isNull(transactions.payoutRequestId),
-            // task-soft-delete-and-money-audit: a soft-deleted income must not
-            // be batchable into a fresh payout — it is excluded from every
-            // balance/summary already, so paying it out would credit the
-            // ledger for money a row that "does not exist" supposedly earned.
-            isNull(transactions.deletedAt),
-          ),
-        )
-        .for('update')
+      const lockedRows = await dbtx.select().from(transactions).where(batchable).for('update')
 
       // Step 2: count-mismatch guard — any already-linked or disqualified tx
       // makes the batch invalid. Also applied after the lock so the decision
@@ -246,12 +260,21 @@ export class PayoutRequestService {
       // has no column for the rate, its date or a note, so an accepted
       // conversion leaves no provenance behind — see the task report (AC10);
       // adding one is a schema change, deliberately out of scope here.
-      const needsRateConversion = lockedRows.some(
-        (tx) => tx.currency !== 'USDT' && tx.currency !== 'USD',
-      )
-      if (needsRateConversion && rateResult.stale && rateResult.rateDate === undefined) {
-        throw apiError('FINANCE_NBU_RATE_UNAVAILABLE', HttpStatus.BAD_REQUEST)
+      //
+      // PR 7b part 3 (AC 9): both conditions are checked on the rate APPLIED to each row — its
+      // own day's. A day the batch could not fetch comes back as a stand-in (today's rate,
+      // stale, no rateDate), so it is refused exactly like an outage, and so is a row whose
+      // day the pre-read above did not price.
+      const rowRates = (tx: (typeof lockedRows)[number]) => {
+        // Stryker disable next-line ObjectLiteral: convertToUsdtMinor returns a USD / USDT amount unchanged and never reads its rate, so this placeholder is unobservable
+        if (tx.currency === 'USDT' || tx.currency === 'USD') return { usdUah: 1, eurUah: 1 } // identity
+        const rate = tx.txDate ? dayRates.get(rateDayKey(tx.txDate)) : undefined
+        if (!rate || (rate.stale && rate.rateDate === undefined)) {
+          throw apiError('FINANCE_NBU_RATE_UNAVAILABLE', HttpStatus.BAD_REQUEST)
+        }
+        return { usdUah: parseFloat(rate.usdUah), eurUah: parseFloat(rate.eurUah) }
       }
+      const appliedRates = new Map(lockedRows.map((tx) => [tx, rowRates(tx)]))
 
       const SCALE = 1_000_000
       let incomeUsdtMinor = 0
@@ -275,6 +298,7 @@ export class PayoutRequestService {
         const companyShareMinor = Math.round((amountMinor * (100 - sharePercent)) / 100)
         // Convert BOTH the gross income and the company-share to USDT so the
         // recorded incomeAmount/payableAmount are coherent in one currency.
+        const rates = appliedRates.get(tx)!
         incomeUsdtMinor += convertToUsdtMinor(amountMinor, tx.currency, rates)
         payableUsdtMinor += convertToUsdtMinor(companyShareMinor, tx.currency, rates)
       }

@@ -6,7 +6,7 @@ import type { DrizzleTx } from '../database/types'
 import { convertToBase, type BalanceCurrency } from './balance.service'
 import type { ExchangeRateResult, NbuCurrencyService } from './nbu-currency.service'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
-import { formatTransactionBusinessDate } from './transaction-date.util'
+import { holdingRowRates, pricedStale } from './row-day-rates'
 
 /**
  * HOLDING (design §4.6): the cash a user holds = Σ money received by him − Σ money paid by him,
@@ -57,32 +57,9 @@ export function countsForHolding(tx: HoldingRow, userId: string): boolean {
   return creditsHolding(tx, userId) || debitsHolding(tx, userId)
 }
 
-/**
- * Manager-role plan PR 8 (design §4.6 currency): the NBU rate of each counted non-USD row's own
- * business day, in ONE batch of distinct days; the caller's live rate is handed over so the
- * prefetch never asks NBU for today again. USD / USDT need no rate (the peg is an identity).
- * A NULL txDate is a broken invariant (backlog 338): fail loud, never price it at another day.
- */
-export async function holdingRowRates<T extends HoldingRow>(
-  rows: readonly T[],
-  counts: (tx: T) => boolean,
-  nbu: Pick<NbuCurrencyService, 'getRatesForDays'>,
-  live: ExchangeRateResult,
-  caller: string,
-): Promise<Map<T, ExchangeRateResult>> {
-  const dayRows = rows
-    .filter((tx) => tx.currency !== 'USD' && tx.currency !== 'USDT' && counts(tx))
-    .map((tx) => {
-      if (!tx.txDate) throw new Error(`${caller}: transaction ${tx.id} has a NULL tx_date`)
-      return [tx, formatTransactionBusinessDate(tx.txDate).replace(/-/g, '')] as const
-    })
-  if (dayRows.length === 0) return new Map()
-  const dayRates = await nbu.getRatesForDays(
-    dayRows.map(([, day]) => day),
-    live,
-  )
-  return new Map(dayRows.map(([tx, day]) => [tx, dayRates.get(day) ?? live]))
-}
+// The per-day rate batch lives in `row-day-rates.ts` (it needs no `convertToBase`, so
+// `BalanceService` can import it without an import cycle back into this module).
+export { holdingRowRates }
 
 /** Received − paid for `userId` in USD, scaled-integer per row; `stale` when a counted row was
  * priced on a stale or fallback per-day rate. */
@@ -109,7 +86,7 @@ export function holdingBalance<T extends HoldingRow>(
     .reduce((sum, tx) => sum + scaled(tx), 0)
   return {
     balance: (receivedScaled - sentScaled) / MONEY_SCALE,
-    stale: rows.some((tx) => countsForHolding(tx, userId) && rowRates.get(tx)?.stale === true),
+    stale: pricedStale(rows, (tx) => countsForHolding(tx, userId), rowRates),
   }
 }
 

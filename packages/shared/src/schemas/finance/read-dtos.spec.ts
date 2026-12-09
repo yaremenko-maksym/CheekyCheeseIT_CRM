@@ -119,7 +119,12 @@ describe('payout-side read DTOs', () => {
 
   it('balanceSchema / totalEarnedSchema keep every field; totalEarned accepts all six roles', () => {
     expect(
-      roundTrips(balanceSchema, { balance: 1.5, currency: 'USD', breakdown: { income: 2 } }),
+      roundTrips(balanceSchema, {
+        balance: 1.5,
+        currency: 'USD',
+        breakdown: { income: 2 },
+        stale: true,
+      }),
     ).toEqual([])
     for (const role of ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP']) {
       expect(
@@ -129,6 +134,7 @@ describe('payout-side read DTOs', () => {
           totalEarned: 7,
           currency: 'USD',
           breakdown: { salary: 7 },
+          stale: true,
         }),
       ).toEqual([])
     }
@@ -385,9 +391,17 @@ describe('reports.ts DTOs', () => {
       netBalance: 4,
       adminBalances: [{ userId: UUID, displayName: 'A', balance: 5 }],
       dropBalances: [
-        { userId: UUID2, displayName: 'D', balance: 6, dropSharePercent: 10, pendingCount: 1 },
+        {
+          userId: UUID2,
+          displayName: 'D',
+          balance: 6,
+          dropSharePercent: 10,
+          pendingCount: 1,
+          stale: true,
+        },
       ],
-      monthly: [{ month: '2026-06', income: 1, expenses: 2, salaries: 3, profit: 4 }],
+      monthly: [{ month: '2026-06', income: 1, expenses: 2, salaries: 3, profit: 4, stale: true }],
+      stale: true,
     }
     expect(roundTrips(financeSummarySchema, summary)).toEqual([])
     expect(

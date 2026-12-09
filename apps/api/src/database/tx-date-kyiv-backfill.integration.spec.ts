@@ -386,6 +386,7 @@ describe.skipIf(!hasDatabaseUrl())(
         expenses: 0,
         salaries: 0,
         profit: amount,
+        stale: false, // NBU stub returns no rates and every row is UAH
       })
       expect(await graph()).toEqual([
         income('2026-01', 3), // year-boundary

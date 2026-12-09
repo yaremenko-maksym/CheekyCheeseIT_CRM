@@ -651,6 +651,15 @@ export class TransactionsService {
     return this.findOne(id, currentUser)
   }
 
+  /** PR 7b part 3: an ADMIN pays a MANAGER (`MANAGER_PAYOUT`), then reads it back. */
+  async createManagerPayout(
+    data: Parameters<TransactionEntryService['createManagerPayout']>[0],
+    currentUser: SessionUser,
+  ) {
+    const { id } = await this.entry.createManagerPayout(data, currentUser)
+    return this.findOne(id, currentUser)
+  }
+
   /** PR 7b: the receiving ADMIN confirms a MANAGER handover, then reads it back. */
   async confirmHandover(id: string, currentUser: SessionUser) {
     await this.entry.confirmHandover(id, currentUser)

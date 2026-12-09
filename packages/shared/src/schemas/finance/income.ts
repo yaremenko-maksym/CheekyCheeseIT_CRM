@@ -316,6 +316,21 @@ export const createAdminTransferSchema = z
   .superRefine(mandatoryReceiptRefine((d) => d.currency))
 export type CreateAdminTransferDto = z.infer<typeof createAdminTransferSchema>
 
+// Manager-role plan PR 7b part 3: MANAGER_PAYOUT, an ADMIN paying a MANAGER from his own pocket
+// (design §4.5: an ordinary transfer, not a dividend). No senderId: the caller is the payer.
+// Receipt mandatory and currency-aware, as on ADMIN_TRANSFER.
+export const createManagerPayoutSchema = z
+  .object({
+    receiverId: z.string().uuid(),
+    amount: withMoneyFloor(z.number().positive().max(MAX_TRANSACTION_AMOUNT)),
+    currency: z.enum(['USDT', 'USD', 'EUR', 'UAH']).default('USDT'),
+    ...receiptFields,
+    notes: z.string().max(1000).optional().nullable(),
+    ...transactionBusinessDateFields,
+  })
+  .superRefine(mandatoryReceiptRefine((d) => d.currency))
+export type CreateManagerPayoutDto = z.infer<typeof createManagerPayoutSchema>
+
 // Validate or reject SENIOR_INCOME
 export const validateTransactionSchema = z.object({
   action: z.enum(['validate', 'reject']),

@@ -26,6 +26,7 @@
 import { describe, expect, it } from 'vitest'
 import { BalanceService, convertToBase } from './balance.service'
 import { computeDropAggregate } from './drop-distribution.util'
+import { SAME_DAY_ROW, sameRateNbu } from './__test-helpers__/same-rate-nbu'
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
@@ -79,6 +80,7 @@ function makeTx(overrides: Partial<MockTransactionRow>): MockTransactionRow {
     projectId: null,
     seniorSharePercent: null,
     fundingSource: null,
+    ...SAME_DAY_ROW,
     type: 'TOV_INCOME',
     ...overrides,
   }
@@ -113,9 +115,7 @@ function makeService(
     }),
   }
   const db = { db: drizzleClient } as never
-  const nbu = {
-    getRates: async () => rates,
-  } as never
+  const nbu = sameRateNbu(rates) as never
   return new BalanceService(db, nbu)
 }
 

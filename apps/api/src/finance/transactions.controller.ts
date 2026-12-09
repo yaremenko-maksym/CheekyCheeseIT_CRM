@@ -22,6 +22,7 @@ import {
   confirmPayoutSchema,
   createAdminIncomeSchema,
   createAdminTransferSchema,
+  createManagerPayoutSchema,
   createDropIncomeSchema,
   createExpenseSchema,
   createPayoutRequestSchema,
@@ -215,6 +216,14 @@ export class TransactionsController {
       >[0],
       user,
     )
+  }
+
+  // Manager-role plan PR 7b part 3 (AC 7): an ADMIN pays a MANAGER. ADMIN only, here and in the
+  // service body (`TransactionEntryService.createManagerPayout`).
+  @Post('manager-payout')
+  @Roles('ADMIN')
+  createManagerPayout(@Body() body: unknown, @CurrentUser() user: SessionUser) {
+    return this.svc.createManagerPayout(createManagerPayoutSchema.parse(body), user)
   }
 
   @Patch(':id/confirm-handover')

@@ -178,6 +178,40 @@ describe('holdingRowRates (one batch of row days, PR 8 rule)', () => {
     )
     expect(nbu.getRatesForDays).not.toHaveBeenCalled()
   })
+
+  it('PR 7b part 3: a UAH target prices USD / USDT / EUR rows by their day and skips UAH rows', async () => {
+    const nbu = nbuStub()
+    const usd = row({ currency: 'USD', txDate: new Date('2026-12-02T00:00:00Z') })
+    const usdt = row({ currency: 'USDT', txDate: new Date('2026-12-03T00:00:00Z') })
+    const eur = row({ currency: 'EUR', txDate: new Date('2026-12-04T00:00:00Z') })
+    const uah = row({ currency: 'UAH', txDate: new Date('2026-12-05T00:00:00Z') })
+    const rates = await holdingRowRates([usd, usdt, eur, uah], () => true, nbu, LIVE, 'spec', 'UAH')
+    expect(nbu.getRatesForDays.mock.calls[0]![0]).toEqual(['20261202', '20261203', '20261204'])
+    expect(rates.has(uah)).toBe(false)
+    expect(rates.get(usd)?.date).toBe('20261202')
+  })
+
+  it('PR 7b part 3: an EUR target prices a USDT row but not an EUR row', async () => {
+    const nbu = nbuStub()
+    const usdt = row({ currency: 'USDT', txDate: new Date('2026-12-02T00:00:00Z') })
+    const eur = row({ currency: 'EUR', txDate: new Date('2026-12-03T00:00:00Z') })
+    const rates = await holdingRowRates([usdt, eur], () => true, nbu, LIVE, 'spec', 'EUR')
+    expect([...rates.keys()]).toEqual([usdt])
+  })
+
+  it('PR 7b part 3: a USDT target needs no rate for a USD row (the peg)', async () => {
+    const nbu = nbuStub()
+    const rates = await holdingRowRates(
+      [row({ currency: 'USD' })],
+      () => true,
+      nbu,
+      LIVE,
+      'spec',
+      'USDT',
+    )
+    expect(rates.size).toBe(0)
+    expect(nbu.getRatesForDays).not.toHaveBeenCalled()
+  })
 })
 
 describe('holdingBalance', () => {

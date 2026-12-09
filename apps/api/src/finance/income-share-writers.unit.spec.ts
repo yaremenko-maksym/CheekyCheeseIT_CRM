@@ -395,7 +395,13 @@ describe('AC 2: the company keeps gross × (1 − senior% − drop%), money-exac
         projects: { findMany: async () => [] },
       },
     }
-    const db = { db: { transaction: async (fn: (tx: unknown) => unknown) => fn(dbtx) } }
+    const db = {
+      db: {
+        // PR 7b part 3 (AC 9): the pre-read of the candidates' days, before the transaction.
+        select: () => ({ from: () => ({ where: async () => [locked] }) }),
+        transaction: async (fn: (tx: unknown) => unknown) => fn(dbtx),
+      },
+    }
     await new PayoutRequestService(
       db as never,
       { findPayoutRequest: async () => ({ id: 'req-1' }) } as never,
