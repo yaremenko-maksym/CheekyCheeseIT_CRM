@@ -17,8 +17,8 @@ import { computeLegacyHolding } from '../finance/holding'
 import { buildPartnerAccount, legacyFigure, partnerAccountDeps } from '../finance/partner-account'
 import type { TransactionType } from '../finance/profit-layer'
 import { hasDatabaseUrl } from '../test/require-real-db'
-import type { MigrationArgs } from './migrate-former-partner.cli'
-import { MigrationAborted, runMigration } from './migrate-former-partner.runner'
+import { MigrationAborted, type MigrationArgs } from './migrate-former-partner.cli'
+import { runMigration } from './migrate-former-partner.runner'
 
 /**
  * Manager-role plan PR 10 — real-DB integration: the former partner's migration over a

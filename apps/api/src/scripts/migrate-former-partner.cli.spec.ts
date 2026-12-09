@@ -1,16 +1,17 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { fstatSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
+  MigrationAborted,
   MigrationArgsError,
   failureLine,
   formatCounts,
   openDetailsFile,
   parseMigrationArgs,
   writeDetails,
+  type MigrationCounts,
 } from './migrate-former-partner.cli'
-import { MigrationAborted, type MigrationCounts } from './migrate-former-partner.runner'
 
 const USER = '0f6c1a52-9a3e-4b8e-8f6e-2b7d7c1e0a01'
 const P = [
@@ -170,6 +171,12 @@ describe('failureLine', () => {
     expect(line).not.toContain(SECRET)
   })
 
+  it('names only the reason in the abort error message itself', () => {
+    expect(new MigrationAborted('CASH_MISMATCH', 'x', COUNTS, [SECRET]).message).toBe(
+      'migration aborted: CASH_MISMATCH',
+    )
+  })
+
   it('prints a database or file error by its code only, never its message', () => {
     const pgError = Object.assign(new Error(`Key (id)=(${SECRET}) already exists`), {
       code: '23505',
@@ -190,6 +197,13 @@ describe('failureLine', () => {
       'failed: unexpected error',
     )
     expect(failureLine('a string')).toBe('failed: unexpected error')
+    expect(failureLine(null)).toBe('failed: unexpected error')
+    expect(failureLine(Object.assign(new Error('x'), { code: 23505 }))).toBe(
+      'failed: unexpected error',
+    )
+    expect(failureLine(Object.assign(new Error('x'), { code: `23505 Key (id)=(${SECRET})` }))).toBe(
+      'failed: unexpected error',
+    )
   })
 })
 
@@ -206,6 +220,7 @@ describe('details file', () => {
     const path = join(dir, 'details.txt')
     const fd = openDetailsFile(path)
     writeDetails(fd, ['refused NO_PROJECT transaction=a', 'mixed-payout-request id=b'])
+    expect(() => fstatSync(fd)).toThrow(expect.objectContaining({ code: 'EBADF' }))
     expect(statSync(path).mode & 0o777).toBe(0o600)
     expect(readFileSync(path, 'utf8')).toBe(
       'refused NO_PROJECT transaction=a\nmixed-payout-request id=b\n',

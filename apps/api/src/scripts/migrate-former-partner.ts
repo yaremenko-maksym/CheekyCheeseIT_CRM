@@ -12,6 +12,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import * as schema from '../database/schema'
 import {
+  MigrationAborted,
   MigrationArgsError,
   failureLine,
   formatCounts,
@@ -19,7 +20,7 @@ import {
   parseMigrationArgs,
   writeDetails,
 } from './migrate-former-partner.cli'
-import { MigrationAborted, runMigration } from './migrate-former-partner.runner'
+import { runMigration } from './migrate-former-partner.runner'
 
 const print = (lines: readonly string[], stream: NodeJS.WriteStream): void => {
   stream.write(lines.map((line) => `${line}\n`).join(''))

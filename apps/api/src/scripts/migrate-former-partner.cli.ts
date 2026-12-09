@@ -10,7 +10,6 @@
 import { closeSync, fchmodSync, openSync, writeSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
-import { MigrationAborted, type MigrationCounts } from './migrate-former-partner.runner'
 
 export const PROJECT_COUNT = 4
 
@@ -19,6 +18,31 @@ export interface MigrationArgs {
   projectIds: readonly string[]
   dryRun: boolean
   detailsFile: string
+}
+
+export interface MigrationCounts {
+  userUpdated: number
+  projectsUpdated: number
+  managerSnapshots: number
+  shareSnapshots: number
+  cashViaIncome: number
+  cashViaBatch: number
+  mixedPayoutRequests: number
+  refusedRows: number
+}
+
+export type AbortReason = 'PREFLIGHT' | 'REFUSED' | 'CASH_MISMATCH' | 'BALANCE_CHANGED'
+
+/** The transaction was rolled back; `details` (row ids) go only to the root-only file. */
+export class MigrationAborted extends Error {
+  constructor(
+    readonly reason: AbortReason,
+    readonly summary: string,
+    readonly counts: MigrationCounts,
+    readonly details: readonly string[],
+  ) {
+    super(`migration aborted: ${reason}`)
+  }
 }
 
 /** A refusal of the command line itself; its message is safe to print. */

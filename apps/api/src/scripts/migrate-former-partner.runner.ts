@@ -27,7 +27,11 @@ import { LEGACY_LAST_PERIOD_MONTH } from '../finance/period-month.util'
 import { resnapshotManagerShare } from '../finance/manager-share-resnapshot.util'
 import { resolveSeniorShareSnapshot } from '../finance/senior-share-snapshot.util'
 import { updateUserRow } from '../users/user-write.util'
-import type { MigrationArgs } from './migrate-former-partner.cli'
+import {
+  MigrationAborted,
+  type MigrationArgs,
+  type MigrationCounts,
+} from './migrate-former-partner.cli'
 import {
   ADMIN_UNTIL,
   SNAPSHOT_INCOME_TYPES,
@@ -45,31 +49,6 @@ type Db = DatabaseService['db']
 
 /** Spec §6.4: the former partner's manager share and his projects' override. */
 export const MANAGER_SHARE_PERCENT = 50
-
-export interface MigrationCounts {
-  userUpdated: number
-  projectsUpdated: number
-  managerSnapshots: number
-  shareSnapshots: number
-  cashViaIncome: number
-  cashViaBatch: number
-  mixedPayoutRequests: number
-  refusedRows: number
-}
-
-export type AbortReason = 'PREFLIGHT' | 'REFUSED' | 'CASH_MISMATCH' | 'BALANCE_CHANGED'
-
-/** The transaction was rolled back; `details` (row ids) go only to the root-only file. */
-export class MigrationAborted extends Error {
-  constructor(
-    readonly reason: AbortReason,
-    readonly summary: string,
-    readonly counts: MigrationCounts,
-    readonly details: readonly string[],
-  ) {
-    super(`migration aborted: ${reason}`)
-  }
-}
 
 class DryRunRollback extends Error {}
 
