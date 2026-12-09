@@ -57,7 +57,25 @@ function makeNbuStub(): NbuCurrencyService {
       eurUah: '44.0000',
       date: '20260620',
     }),
+    // PR 7b part 3 (AC 9): a payout prices each income at its own day; every day answers 40 / 44.
+    getRatesForDays: vi.fn((days: readonly string[]) =>
+      Promise.resolve(
+        new Map(
+          days.map((day) => [
+            day,
+            { usdUah: '40.0000', usdtUah: '40.0000', eurUah: '44.0000', date: day, stale: false },
+          ]),
+        ),
+      ),
+    ),
   } as unknown as NbuCurrencyService
+}
+
+/** PR 7b part 3 (AC 9): `db.db.select` — the pre-read of the candidates' days, before the transaction. */
+function preRead(rows: unknown[]) {
+  return vi.fn().mockReturnValue({
+    from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(rows) }),
+  })
 }
 
 // Default Etherscan stub — happy on-chain confirm (only exercised by
@@ -106,6 +124,7 @@ function makeTx(overrides: Record<string, unknown> = {}) {
     payoutRequestId: null,
     seniorSharePercent: 26,
     createdBy: 'senior-1',
+    txDate: new Date('2026-06-19T09:00:00Z'),
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -276,6 +295,7 @@ function makeServiceWithTransaction(
         // to recover settled obligations the live relation above drops.
         pendingObligations: { findMany: vi.fn().mockResolvedValue([]) },
       },
+      select: preRead(lockedRows),
       // db.transaction(fn) — execute the callback with our dbtx stub
       transaction: vi.fn().mockImplementation((fn: (tx: unknown) => Promise<unknown>) => fn(dbtx)),
       // Top-level select/insert/update stubs (not called by createPayoutRequest
@@ -534,6 +554,7 @@ describe('createPayoutRequest (#7)', () => {
           transactions: { findFirst: vi.fn(), findMany: vi.fn() },
           payoutRequests: { findFirst: vi.fn() },
         },
+        select: preRead([lockedRow]),
         transaction: vi
           .fn()
           .mockImplementation((fn: (tx: unknown) => Promise<unknown>) => fn(dbtx)),
@@ -906,6 +927,7 @@ describe('createPayoutRequest (#7)', () => {
           transactions: { findFirst: vi.fn(), findMany: vi.fn() },
           payoutRequests: { findFirst: vi.fn() },
         },
+        select: preRead([tx]),
         transaction: vi
           .fn()
           .mockImplementation((fn: (tx: unknown) => Promise<unknown>) => fn(dbtx)),
@@ -958,6 +980,7 @@ describe('createPayoutRequest — duplicate guard (belt-and-suspenders, #7)', ()
           transactions: { findFirst: vi.fn(), findMany: vi.fn() },
           payoutRequests: { findFirst: vi.fn() },
         },
+        select: preRead([]),
         transaction: vi
           .fn()
           .mockImplementation((fn: (tx: unknown) => Promise<unknown>) => fn(dbtx)),

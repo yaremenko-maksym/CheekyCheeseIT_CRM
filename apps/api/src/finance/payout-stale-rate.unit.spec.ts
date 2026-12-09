@@ -63,7 +63,13 @@ function makeNbuStub(kind: 'live' | 'weekend' | 'outage'): NbuCurrencyService {
       : kind === 'weekend'
         ? { ...base, stale: true, rateDate: '20260814' }
         : { ...base, stale: true } // rateDate absent — genuine outage
-  return { getRates: vi.fn().mockResolvedValue(result) } as unknown as NbuCurrencyService
+  // PR 7b part 3 (AC 9): a payout prices each income at its own day; every day answers `result`.
+  return {
+    getRates: vi.fn().mockResolvedValue(result),
+    getRatesForDays: vi.fn((days: readonly string[]) =>
+      Promise.resolve(new Map(days.map((day) => [day, result]))),
+    ),
+  } as unknown as NbuCurrencyService
 }
 
 function makeEtherscanStub(): EtherscanService {
@@ -85,6 +91,7 @@ function makeIncome(overrides: Record<string, unknown> = {}) {
     deletedAt: null,
     seniorSharePercent: 26,
     createdBy: SENIOR_USER.id,
+    txDate: new Date('2026-08-14T09:00:00Z'),
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -138,6 +145,10 @@ function makeService(lockedRows: unknown[], nbu: 'live' | 'weekend' | 'outage') 
 
   const db = {
     db: {
+      // PR 7b part 3 (AC 9): the pre-read of the candidates' days, before the transaction.
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(lockedRows) }),
+      }),
       query: {
         transactions: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
         users: { findFirst: vi.fn() },
