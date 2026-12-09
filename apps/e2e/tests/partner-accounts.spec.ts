@@ -3,10 +3,12 @@
  *
  *  - ADMIN /stats: the company account card plus the partner accounts list; Details opens the
  *    drill-down sheet (by project / by period) with the late legacy rows (ADMIN only).
- *  - MANAGER /stats: his own account only — the company-wide list and the company account are
- *    never requested.
+ *  - MANAGER /stats: the manager's own account only. Every `/api` request is recorded, and only
+ *    `/finance/summary` plus the listed auth/nav calls may appear: the company-wide list and the
+ *    company account are never requested.
  *  - A stale balance carries the approximate marker and the footnote.
- *  - MANAGER_PAYOUT in the create dialog warns about a negative balance; submit stays enabled.
+ *  - MANAGER_PAYOUT in the create dialog warns about a negative balance; submit still posts the
+ *    payout with the picked receiver.
  *
  * Mock-based: the API side (RBAC, figures) is proved by the PR 9a integration specs.
  */
@@ -161,18 +163,34 @@ test.describe('Partner accounts — ADMIN /stats', () => {
   })
 })
 
+/**
+ * SO-6: the only API calls a MANAGER's /stats may make — the shell's auth/nav calls and the
+ * manager's own summary. A new call (the company-wide list, the company account, anything else)
+ * fails the test until it is listed here on purpose.
+ */
+const MANAGER_STATS_ALLOWED = [
+  'GET /auth/me', // session
+  'GET /finance/summary', // the manager's own partner account
+  'GET /notifications', // header bell
+  'GET /onboarding/status', // onboarding gate
+  'GET /pending', // sidebar pending badge
+  'GET /teams', // sidebar
+].sort()
+
 test.describe('Partner accounts — MANAGER /stats', () => {
-  test('sees only his own account; the company-wide list and account are never requested', async ({
+  test("sees only the manager's own account; no other finance endpoint is requested", async ({
     page,
   }) => {
     await mockAuthAs(page, MANAGER)
-    const forbidden: string[] = []
+    // Every API call the page makes, as `METHOD /path` (query string dropped).
+    const requested = new Set<string>()
+    page.on('request', (req) => {
+      const { pathname } = new URL(req.url())
+      if (pathname.startsWith('/api/')) requested.add(`${req.method()} ${pathname.slice(4)}`)
+    })
     await page.route(
       new RegExp(`${API_RE}/(finance/partner-accounts|company-account)(\\?.*)?$`),
-      (r) => {
-        forbidden.push(r.request().url())
-        return jsonOk(r, {}, 403)
-      },
+      (r) => jsonOk(r, {}, 403),
     )
     await page.route(new RegExp(`${API_RE}/finance/summary(\\?.*)?$`), (r) =>
       jsonOk(r, {
@@ -190,12 +208,13 @@ test.describe('Partner accounts — MANAGER /stats', () => {
     await expect(page.getByTestId('manager-partner-balance')).toContainText(/\$120[.,]00/)
     await expect(page.getByTestId('stats-page-admin')).toHaveCount(0)
     await expect(page.getByTestId('partner-account-late-rows')).toHaveCount(0)
-    expect(forbidden).toEqual([])
+    await page.waitForLoadState('networkidle')
+    expect([...requested].sort()).toEqual(MANAGER_STATS_ALLOWED)
   })
 })
 
 test.describe('Partner accounts — MANAGER_PAYOUT warning', () => {
-  test('a negative manager balance warns; submit stays enabled', async ({ asAdmin }) => {
+  test('a negative manager balance warns; submit still posts the payout', async ({ asAdmin }) => {
     await asAdmin.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) => {
       if (r.request().method() === 'POST') return jsonOk(r, {}, 201)
       return jsonOk(r, [])
@@ -221,5 +240,18 @@ test.describe('Partner accounts — MANAGER_PAYOUT warning', () => {
     await expect(warning).toContainText('Olha Manager')
     await expect(warning).toContainText(/−\$40[.,]00/)
     await expect(dialog.getByTestId('create-transaction-submit')).toBeEnabled()
+
+    // §7: a warning, never a block — submit still posts the payout to the picked manager.
+    await asAdmin.route(`${API_GLOB}/transactions/manager-payout`, (r) => jsonOk(r, {}, 201))
+    await dialog.getByTestId('amount-currency-amount-input').fill('25')
+    await dialog.getByTestId('receipt-input-mode-url').click()
+    await dialog.getByTestId('receipt-input-url-field').fill('https://example.com/receipt.png')
+    const [payout] = await Promise.all([
+      asAdmin.waitForRequest(
+        (req) => req.method() === 'POST' && req.url().endsWith('/api/transactions/manager-payout'),
+      ),
+      dialog.getByTestId('create-transaction-submit').click(),
+    ])
+    expect(payout.postDataJSON()).toMatchObject({ receiverId: OLHA })
   })
 })

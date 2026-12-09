@@ -270,7 +270,15 @@ describe('PartnerAccountsSection — drill-down sheet (§4)', () => {
   it('closing keeps the last account in the sheet through the exit animation', async () => {
     listMock.mockResolvedValue(list([account()]))
     renderSection()
-    await userEvent.click(await screen.findByTestId(`partner-account-details-${A}`))
+    const details = await screen.findByTestId(`partner-account-details-${A}`)
+    // Before any account is opened, the closed sheet's title names nobody.
+    const { title: firstTitle } = sheetProps.at(-1)!
+    const unopened = render(<div data-testid="unopened-title">{firstTitle}</div>, {
+      wrapper: I18nTestProvider,
+    })
+    expect(screen.getByTestId('unopened-title')).toHaveTextContent(/^Account:$/)
+    unopened.unmount()
+    await userEvent.click(details)
     const dialog = await screen.findByRole('dialog', { name: 'Account: Kostya' })
     await userEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!)
     const { open, title, children: body } = sheetProps.at(-1)!

@@ -27,8 +27,9 @@ export function DirectionSentence({
   viewer: PartnerViewer
 }) {
   const status = partnerStatus(account)
-  if (status.unknown || account.balance === null) return null
-  const cents = Math.round(Math.abs(account.balance) * 100)
+  if (status.unknown) return null
+  // partnerStatus reports a null balance as unknown, so the `?? 0` never applies here.
+  const cents = Math.round(Math.abs(account.balance ?? 0) * 100)
   let text
   if (cents === 0) text = <Trans>Розрахунок завершено</Trans>
   else if (status.negative)
