@@ -1,4 +1,12 @@
-import { fstatSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import {
+  fstatSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -6,11 +14,14 @@ import {
   MigrationAborted,
   MigrationArgsError,
   failureLine,
+  finishFailure,
+  finishRun,
   formatCounts,
   openDetailsFile,
   parseMigrationArgs,
   writeDetails,
   type MigrationCounts,
+  type RunOutput,
 } from './migrate-former-partner.cli'
 
 const USER = '0f6c1a52-9a3e-4b8e-8f6e-2b7d7c1e0a01'
@@ -130,6 +141,8 @@ const COUNTS: MigrationCounts = {
   shareSnapshots: 2,
   cashViaIncome: 1,
   cashViaBatch: 0,
+  cashBatchShareConflicts: 2,
+  cashBatchManagerConflicts: 1,
   mixedPayoutRequests: 1,
   refusedRows: 0,
 }
@@ -144,6 +157,8 @@ describe('formatCounts', () => {
       'shareSnapshots=2',
       'cashViaIncome=1',
       'cashViaBatch=0',
+      'cashBatchShareConflicts=2',
+      'cashBatchManagerConflicts=1',
       'mixedPayoutRequests=1',
       'refusedRows=0',
     ])
@@ -239,5 +254,105 @@ describe('details file', () => {
     writeDetails(openDetailsFile(path), ['first'])
     expect(() => openDetailsFile(path)).toThrow(expect.objectContaining({ code: 'EEXIST' }))
     expect(readFileSync(path, 'utf8')).toBe('first\n')
+  })
+})
+
+describe('finishing a run', () => {
+  const SECRET = USER
+  let dir: string
+  let out: string[]
+  let err: string[]
+  let io: RunOutput
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'pm10-finish-'))
+    out = []
+    err = []
+    io = { out: (lines) => out.push(...lines), err: (lines) => err.push(...lines) }
+  })
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  /** A descriptor whose write fails with EBADF: the file is open read-only. */
+  function unwritableFd(): number {
+    const path = join(dir, 'read-only.txt')
+    writeFileSync(path, '')
+    return openSync(path, 'r')
+  }
+
+  it('prints the mode and counts before it writes the details file, then exits 0', () => {
+    const path = join(dir, 'details.txt')
+    const fileWhenPrinted: string[] = []
+    io.out = (lines) => {
+      fileWhenPrinted.push(readFileSync(path, 'utf8'))
+      out.push(...lines)
+    }
+    const fd = openDetailsFile(path)
+    expect(finishRun(fd, 'applied', COUNTS, ['mixed-payout-request id=a'], io)).toBe(0)
+    expect(fileWhenPrinted).toEqual([''])
+    expect(out).toEqual(formatCounts('applied', COUNTS))
+    expect(err).toEqual([])
+    expect(readFileSync(path, 'utf8')).toBe('mixed-payout-request id=a\n')
+  })
+
+  it('a details-write failure after the commit says so and exits 3', () => {
+    expect(finishRun(unwritableFd(), 'applied', COUNTS, ['x'], io)).toBe(3)
+    expect(out).toEqual(formatCounts('applied', COUNTS))
+    expect(err).toEqual(['applied; details write failed: code=EBADF'])
+  })
+
+  it('a details-write failure after a dry run exits 1: nothing was written', () => {
+    expect(finishRun(unwritableFd(), 'dry-run (rolled back)', COUNTS, ['x'], io)).toBe(1)
+    expect(out).toEqual(formatCounts('dry-run (rolled back)', COUNTS))
+    expect(err).toEqual(['failed: details write failed: code=EBADF (nothing written)'])
+  })
+
+  it('an abort prints its counts, then lists its rows in the file only, and exits 1', () => {
+    const path = join(dir, 'abort.txt')
+    const abort = new MigrationAborted('REFUSED', '1 row(s) refused', COUNTS, [
+      `refused NO_PROJECT transaction=${SECRET}`,
+    ])
+    expect(finishFailure(openDetailsFile(path), abort, io)).toBe(1)
+    expect(out).toEqual(formatCounts('aborted (rolled back)', COUNTS))
+    expect(err).toEqual([failureLine(abort)])
+    expect(readFileSync(path, 'utf8')).toBe(`refused NO_PROJECT transaction=${SECRET}\n`)
+    expect([...out, ...err].join('\n')).not.toContain(SECRET)
+  })
+
+  it('an error without a code: name, message and stack go to the details file only', () => {
+    const path = join(dir, 'unexpected.txt')
+    const error = new TypeError(`boom ${SECRET}`)
+    expect(finishFailure(openDetailsFile(path), error, io)).toBe(1)
+    expect(out).toEqual([])
+    expect(err).toEqual(['failed: unexpected error'])
+    const file = readFileSync(path, 'utf8').split('\n')
+    expect(file.slice(0, 2)).toEqual(['unexpected-error name=TypeError', `message=boom ${SECRET}`])
+    expect(file).toContain(`TypeError: boom ${SECRET}`)
+    expect(file.some((line) => line.trimStart().startsWith('at '))).toBe(true)
+  })
+
+  it('a thrown non-error value is still recorded in the details file', () => {
+    const path = join(dir, 'value.txt')
+    expect(finishFailure(openDetailsFile(path), 'a string', io)).toBe(1)
+    expect(readFileSync(path, 'utf8')).toBe('unexpected-error value=a string\n')
+  })
+
+  it('a coded error leaves the details file empty and prints only its code', () => {
+    const path = join(dir, 'coded.txt')
+    const error = Object.assign(new Error(`Key (id)=(${SECRET})`), { code: '23505' })
+    expect(finishFailure(openDetailsFile(path), error, io)).toBe(1)
+    expect(err).toEqual(['failed: code=23505'])
+    expect(readFileSync(path, 'utf8')).toBe('')
+  })
+
+  it('an argument refusal exits 2 without a details file', () => {
+    expect(finishFailure(undefined, new MigrationArgsError('--user is required'), io)).toBe(2)
+    expect(err).toEqual(['refused: --user is required'])
+  })
+
+  it('a details-write failure on the failure path is reported and keeps the exit code', () => {
+    const abort = new MigrationAborted('REFUSED', '1 row(s) refused', COUNTS, ['x'])
+    expect(finishFailure(unwritableFd(), abort, io)).toBe(1)
+    expect(err).toEqual(['details write failed: code=EBADF', failureLine(abort)])
   })
 })

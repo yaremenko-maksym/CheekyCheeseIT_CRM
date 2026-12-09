@@ -65,6 +65,8 @@ const emptyCounts = (): MigrationCounts => ({
   shareSnapshots: 0,
   cashViaIncome: 0,
   cashViaBatch: 0,
+  cashBatchShareConflicts: 0,
+  cashBatchManagerConflicts: 0,
   mixedPayoutRequests: 0,
   refusedRows: 0,
 })

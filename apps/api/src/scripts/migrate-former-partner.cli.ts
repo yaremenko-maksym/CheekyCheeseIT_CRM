@@ -27,6 +27,10 @@ export interface MigrationCounts {
   shareSnapshots: number
   cashViaIncome: number
   cashViaBatch: number
+  /** Batches left unstamped: their incomes agree on the manager, not on the share (listed). */
+  cashBatchShareConflicts: number
+  /** Batches left unstamped: their incomes disagree on the manager (listed). */
+  cashBatchManagerConflicts: number
   mixedPayoutRequests: number
   refusedRows: number
 }
@@ -108,9 +112,75 @@ export function failureLine(error: unknown): string {
   if (error instanceof MigrationAborted) {
     return `aborted: ${error.reason} ${error.summary} (nothing written; details in the details file)`
   }
+  const code = errorCode(error)
+  return code === undefined ? 'failed: unexpected error' : `failed: code=${code}`
+}
+
+function errorCode(error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null)?.code
-  if (typeof code === 'string' && ERROR_CODE.test(code)) return `failed: code=${code}`
-  return 'failed: unexpected error'
+  return typeof code === 'string' && ERROR_CODE.test(code) ? code : undefined
+}
+
+/**
+ * What a failure leaves in the details file: an abort's rows; for an error without a code (CR-L-3)
+ * its name, message and stack, which may quote row values, so they go only to the owner-only file.
+ */
+function failureDetails(error: unknown): readonly string[] {
+  if (error instanceof MigrationAborted) return error.details
+  if (error instanceof MigrationArgsError || errorCode(error) !== undefined) return []
+  if (!(error instanceof Error)) return [`unexpected-error value=${String(error)}`]
+  return [
+    `unexpected-error name=${error.name}`,
+    `message=${error.message}`,
+    ...(error.stack?.split('\n') ?? []),
+  ]
+}
+
+/** Where the command prints; injected so the order of output and file is testable. */
+export interface RunOutput {
+  out(lines: readonly string[]): void
+  err(lines: readonly string[]): void
+}
+
+/**
+ * A finished run: the mode and counts go to stdout BEFORE the details file is written, so a
+ * failing write cannot hide them. Exit 0; 3 = applied but the details file is missing; a
+ * dry run wrote nothing, so its write failure is 1.
+ */
+export function finishRun(
+  fd: number,
+  mode: RunMode,
+  counts: MigrationCounts,
+  details: readonly string[],
+  io: RunOutput,
+): number {
+  io.out(formatCounts(mode, counts))
+  try {
+    writeDetails(fd, details)
+    return 0
+  } catch (error) {
+    const code = errorCode(error) ?? 'unknown'
+    if (mode === 'applied') {
+      io.err([`applied; details write failed: code=${code}`])
+      return 3
+    }
+    io.err([`failed: details write failed: code=${code} (nothing written)`])
+    return 1
+  }
+}
+
+/** A failed run (nothing written): counts first, then the details file, then the reason. */
+export function finishFailure(fd: number | undefined, error: unknown, io: RunOutput): number {
+  if (error instanceof MigrationAborted) io.out(formatCounts('aborted (rolled back)', error.counts))
+  if (fd !== undefined) {
+    try {
+      writeDetails(fd, failureDetails(error))
+    } catch (writeError) {
+      io.err([`details write failed: code=${errorCode(writeError) ?? 'unknown'}`])
+    }
+  }
+  io.err([failureLine(error)])
+  return error instanceof MigrationArgsError ? 2 : 1
 }
 
 /**
