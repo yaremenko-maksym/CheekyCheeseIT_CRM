@@ -27,7 +27,7 @@ export function ManagerStatsView() {
   let body
   if (isPending)
     body = (
-      <div className="space-y-4" aria-hidden="true">
+      <div className="space-y-4" aria-hidden="true" data-testid="manager-stats-skeleton">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-[118px] rounded-xl" />

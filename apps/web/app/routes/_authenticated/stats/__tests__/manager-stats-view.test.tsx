@@ -17,6 +17,7 @@ vi.mock('../../finance/api', () => ({
   partnerAccountsApi: { managerSummary: () => summaryMock(), list: () => listMock() },
 }))
 
+import { cutoffMonthLabel } from '../components/partner-accounts/partner-format'
 import {
   MANAGER_SUMMARY_QUERY_KEY,
   ManagerStatsView,
@@ -59,6 +60,15 @@ function renderView() {
 }
 
 describe('ManagerStatsView (§5)', () => {
+  it('loads behind four tile skeletons and a breakdown skeleton, hidden from assistive tech', () => {
+    summaryMock.mockReturnValue(new Promise(() => {}))
+    renderView()
+    const skeleton = screen.getByTestId('manager-stats-skeleton')
+    expect(skeleton).toHaveAttribute('aria-hidden', 'true')
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(skeleton.firstElementChild!.children).toHaveLength(4)
+  })
+
   it('keys under finance-summary so a payout invalidates it', () => {
     expect(MANAGER_SUMMARY_QUERY_KEY).toEqual(['finance-summary', 'manager'])
   })
@@ -77,11 +87,51 @@ describe('ManagerStatsView (§5)', () => {
     expect(listMock).not.toHaveBeenCalled()
   })
 
+  it('titles the four tiles in order, and a positive balance stays blue', async () => {
+    summaryMock.mockResolvedValue({ partnerAccount: account() })
+    renderView()
+    const balance = await screen.findByTestId('manager-partner-balance')
+    // eslint-disable-next-line testing-library/no-node-access
+    const tiles = [...balance.parentElement!.children].map((c) => c.textContent)
+    expect(tiles).toEqual([
+      'Earlier balance$100.00',
+      'Earned$50.00',
+      'In hand$30.00',
+      'Balance$120.00',
+    ])
+    expect(within(balance).getByText('$120.00')).toHaveClass('text-blue-500')
+  })
+
+  it.each([
+    [0, () => `The manager's share of the admins' shared money up to ${cutoffMonthLabel()}.`],
+    [
+      1,
+      () => `His share of project profit from ${cutoffMonthLabel()} on, minus manager settlements.`,
+    ],
+    [2, () => 'Money the manager received and has not yet handed over or spent.'],
+    [
+      3,
+      () =>
+        'Balance = earlier balance + earned − in hand. Positive: the company owes the manager. Negative: the manager owes the company.',
+    ],
+  ])('tile %i explains itself in its hint', async (index, hint) => {
+    // The month label reads the active locale, so it is built after the en catalog loads.
+    summaryMock.mockResolvedValue({ partnerAccount: account() })
+    renderView()
+    const balance = await screen.findByTestId('manager-partner-balance')
+    // eslint-disable-next-line testing-library/no-node-access
+    const tile = balance.parentElement!.children[index]!
+    // eslint-disable-next-line testing-library/no-node-access
+    await userEvent.hover(tile.querySelector('.cursor-help')!)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(hint())
+  })
+
   it('a negative balance is red and says he owes the company', async () => {
     summaryMock.mockResolvedValue({ partnerAccount: account({ balance: -40, negative: true }) })
     renderView()
     const balance = await screen.findByTestId('manager-partner-balance')
     expect(balance).toHaveTextContent('−$40.00')
+    expect(within(balance).getByText('−$40.00')).toHaveClass('text-red-500')
     expect(screen.getByText('You owe the company')).toBeInTheDocument()
   })
 

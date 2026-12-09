@@ -12,16 +12,21 @@ const STALE = msg`Баланс {name} розраховано за приблиз
 const UNKNOWN = msg`Баланс {name} невідомий — попередній баланс не вдалося розрахувати. Виплату не заблоковано.`
 const FAILED = msg`Не вдалося перевірити баланс {name}. Виплату не заблоковано.`
 
-/** The reasons to warn, in display order; empty = a healthy (or not yet loaded) balance. */
+/**
+ * The reasons to warn, in display order; empty = a healthy (or not yet loaded) balance. The negative
+ * reason carries its own `amount` (a negative balance is never null), so no caller formats one.
+ */
 export function warningReasons(
   account: PartnerAccountDto | 'error' | undefined,
 ): MessageDescriptor[] {
   if (account === 'error') return [FAILED]
   if (!account) return []
   const s = partnerStatus(account)
-  return [s.negative && NEGATIVE, s.unknown && UNKNOWN, s.stale && STALE].filter(
-    (r): r is MessageDescriptor => r !== false,
-  )
+  return [
+    s.negative && { ...NEGATIVE, values: { amount: formatPartnerAmount(account.balance) } },
+    s.unknown && UNKNOWN,
+    s.stale && STALE,
+  ].filter((r): r is MessageDescriptor => r !== false)
 }
 
 /**
@@ -38,10 +43,6 @@ export function PartnerBalanceWarning({
   const { i18n } = useLingui()
   const reasons = warningReasons(account)
   if (reasons.length === 0) return null
-  const amount =
-    account && account !== 'error' && account.balance !== null
-      ? formatPartnerAmount(account.balance)
-      : ''
   return (
     // role="status" overrides Alert's built-in role="alert": the content changes with the receiver.
     <Alert
@@ -52,7 +53,7 @@ export function PartnerBalanceWarning({
       <AlertTriangle className="h-4 w-4" aria-hidden="true" />
       <AlertDescription className="space-y-1">
         {reasons.map((r) => (
-          <p key={r.id}>{i18n._(r.id, { name, amount })}</p>
+          <p key={r.id}>{i18n._(r.id, { name, ...r.values })}</p>
         ))}
       </AlertDescription>
     </Alert>

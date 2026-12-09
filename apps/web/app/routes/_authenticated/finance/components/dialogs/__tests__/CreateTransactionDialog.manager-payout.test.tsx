@@ -39,6 +39,7 @@ const USERS = [
   { id: 'admin-1', displayName: 'Admin User', role: 'ADMIN' },
   { id: 'admin-2', displayName: 'Second Admin', role: 'ADMIN' },
   { id: 'mgr-1', displayName: 'Kostya', role: 'MANAGER' },
+  { id: 'mgr-2', displayName: 'Olya', role: 'MANAGER' },
   { id: 'jr-1', displayName: 'Junior User', role: 'JUNIOR' },
 ]
 
@@ -55,11 +56,22 @@ const NEGATIVE_KOSTYA = {
   drilldown: [],
 }
 
+const FINE_OLYA = {
+  ...NEGATIVE_KOSTYA,
+  userId: 'mgr-2',
+  displayName: 'Olya',
+  balance: 5,
+  negative: false,
+}
+
 let partnerAccounts: { data?: unknown; isError: boolean }
 
 beforeEach(async () => {
   await loadCatalog('uk')
-  partnerAccounts = { data: { accounts: [NEGATIVE_KOSTYA], owners: [] }, isError: false }
+  partnerAccounts = {
+    data: { accounts: [NEGATIVE_KOSTYA, FINE_OLYA], owners: [] },
+    isError: false,
+  }
   vi.mocked(useQuery)
     .mockReset()
     .mockImplementation(((opts: { queryKey: unknown[] }) => {
@@ -98,7 +110,13 @@ function partnerQueryEnabled(): unknown {
 describe('CreateTransactionDialog — MANAGER_PAYOUT (PR 9b)', () => {
   it('the picker lists managers only', async () => {
     openManagerPayout()
-    fireEvent.click(screen.getByTestId('manager-payout-receiver-trigger'))
+    const trigger = screen.getByTestId('manager-payout-receiver-trigger')
+    expect(trigger).toHaveAttribute('aria-label', 'Менеджер')
+    expect(trigger).toHaveTextContent('Виберіть менеджера')
+    expect(screen.getByTestId('create-transaction-type-manager_payout')).toHaveTextContent(
+      'Виплата менеджеру з власних коштів',
+    )
+    fireEvent.click(trigger)
     expect(await screen.findByRole('option', { name: 'Kostya' })).toBeInTheDocument()
     for (const other of ['Admin User', 'Second Admin', 'Junior User']) {
       expect(screen.queryByRole('option', { name: other })).not.toBeInTheDocument()
@@ -137,5 +155,36 @@ describe('CreateTransactionDialog — MANAGER_PAYOUT (PR 9b)', () => {
     expect(screen.getByTestId('create-transaction-error-receiver')).toHaveTextContent(
       'Виберіть менеджера',
     )
+    // A payout carries a receipt like every other money-moving type.
+    expect(screen.getByTestId('create-transaction-error-receipt')).toBeInTheDocument()
+    expect(screen.getByTestId('manager-payout-receiver-trigger')).toHaveClass('border-destructive')
+  })
+
+  it('picking a manager clears the receiver error', async () => {
+    openManagerPayout()
+    expect(screen.getByTestId('manager-payout-receiver-trigger')).not.toHaveClass(
+      'border-destructive',
+    )
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await pickKostya()
+    expect(screen.queryByTestId('create-transaction-error-receiver')).not.toBeInTheDocument()
+    expect(screen.getByTestId('manager-payout-receiver-trigger')).not.toHaveClass(
+      'border-destructive',
+    )
+  })
+
+  it('warns about the picked manager only, not about another one in the list', async () => {
+    openManagerPayout()
+    fireEvent.click(screen.getByTestId('manager-payout-receiver-trigger'))
+    fireEvent.click(await screen.findByRole('option', { name: 'Olya' }))
+    expect(screen.queryByTestId('manager-payout-balance-warning')).not.toBeInTheDocument()
+  })
+
+  it('while the balances are still loading, a picked manager shows no warning yet', async () => {
+    partnerAccounts = { data: undefined, isError: false }
+    openManagerPayout()
+    await pickKostya()
+    expect(screen.queryByTestId('manager-payout-balance-warning')).not.toBeInTheDocument()
+    expect(screen.getByTestId('create-transaction-submit')).toBeEnabled()
   })
 })

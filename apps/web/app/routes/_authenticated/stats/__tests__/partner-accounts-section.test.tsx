@@ -6,16 +6,30 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import type { PartnerAccountDto, PartnerAccountsListDto } from '@crm/shared'
 import { DEVICE_QUERIES, type DeviceClass } from '@/hooks/use-device-class'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import type { ResponsiveSheet as RealSheet } from '@/components/ui/responsive-sheet'
 
 const listMock = vi.fn<() => Promise<PartnerAccountsListDto>>()
 vi.mock('../../finance/api', () => ({
   PARTNER_ACCOUNTS_QUERY_KEY: ['finance', 'partner-accounts'],
   partnerAccountsApi: { list: () => listMock() },
 }))
+
+// The real sheet, wrapped only to read the mobile-only `detents` prop happy-dom cannot show.
+const sheetProps: ComponentProps<typeof RealSheet>[] = []
+vi.mock('@/components/ui/responsive-sheet', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/ui/responsive-sheet')>()
+  return {
+    ...actual,
+    ResponsiveSheet: (props: ComponentProps<typeof RealSheet>) => {
+      sheetProps.push(props)
+      return <actual.ResponsiveSheet {...props} />
+    },
+  }
+})
 
 import { PartnerAccountsSection } from '../components/partner-accounts/PartnerAccountsSection'
 
@@ -34,6 +48,7 @@ function setDevice(device: DeviceClass) {
 }
 beforeEach(() => {
   listMock.mockReset()
+  sheetProps.length = 0
   setDevice('desktop')
 })
 afterEach(() => {
@@ -106,7 +121,7 @@ describe('PartnerAccountsSection — states (§3.3)', () => {
 
 describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
   const rows = () => [
-    account({ userId: B, displayName: 'Archived', archived: true }),
+    account({ userId: B, displayName: 'Former', archived: true }),
     account({ userId: A, displayName: 'Active' }),
   ]
 
@@ -119,8 +134,24 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
       .getAllByRole('rowheader')
       .map((h) => h.textContent)
     expect(names[0]).toContain('Active')
-    expect(names[1]).toContain('Archived')
+    expect(names[1]).toContain('Former')
     expect(screen.getByTestId(`partner-account-balance-${A}`)).toHaveTextContent('$120.00')
+    // The Balance header explains the formula.
+    expect(
+      within(within(table).getByRole('columnheader', { name: /Balance/ })).getByRole('button', {
+        name: 'Explain: Balance',
+      }),
+    ).toBeInTheDocument()
+    // Archived names are muted, active ones are not.
+    expect(within(table).getByText('Former')).toHaveClass('text-muted-foreground')
+    expect(within(table).getByText('Active')).toHaveClass('text-foreground')
+    // Desktop: the markers live in the Status cell, not under the name.
+    const archivedRow = screen.getByTestId(`partner-account-row-${B}`)
+    const archivedName = within(archivedRow).getByRole('rowheader')
+    expect(within(archivedName).queryByTestId(`partner-account-archived-${B}`)).toBeNull()
+    expect(within(archivedRow).getByTestId(`partner-account-archived-${B}`)).toBeInTheDocument()
+    expect(within(archivedRow).getAllByRole('cell')).toHaveLength(6)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('tablet: the same table without the Status column', async () => {
@@ -129,6 +160,14 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     renderSection()
     const table = await screen.findByRole('table')
     expect(within(table).queryByRole('columnheader', { name: 'Status' })).not.toBeInTheDocument()
+    // Tablet: no Status cell, so the markers sit under the name.
+    const archivedRow = screen.getByTestId(`partner-account-row-${B}`)
+    expect(
+      within(within(archivedRow).getByRole('rowheader')).getByTestId(
+        `partner-account-archived-${B}`,
+      ),
+    ).toBeInTheDocument()
+    expect(within(archivedRow).getAllByRole('cell')).toHaveLength(5)
   })
 
   it('mobile: a card per manager with a full-width Details button', async () => {
@@ -142,6 +181,23 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
       'min-h-11',
       'w-full',
     )
+    expect(within(card).getByText('Active')).toHaveClass('text-foreground')
+    expect(within(screen.getByTestId(`partner-account-row-${B}`)).getByText('Former')).toHaveClass(
+      'text-muted-foreground',
+    )
+    expect(screen.queryByTestId(`partner-account-legacy-error-${A}`)).not.toBeInTheDocument()
+  })
+
+  it('mobile: an unknown balance gets its reason inside the card', async () => {
+    setDevice('mobile')
+    listMock.mockResolvedValue(
+      list([account(), account({ userId: B, displayName: 'Lost', legacy: null, balance: null })]),
+    )
+    renderSection()
+    const msg = await screen.findByTestId(`partner-account-legacy-error-${B}`)
+    expect(msg).toHaveTextContent('The earlier balance is unavailable.')
+    expect(screen.getByTestId(`partner-account-row-${B}`)).toContainElement(msg)
+    expect(screen.queryByTestId(`partner-account-legacy-error-${A}`)).not.toBeInTheDocument()
   })
 })
 
@@ -175,6 +231,13 @@ describe('PartnerAccountsSection — unknown and stale (§3.2)', () => {
     expect(screen.getByText(/approximate NBU exchange rate/)).toBeInTheDocument()
   })
 
+  it('one stale account among fresh ones is enough for the footnote', async () => {
+    listMock.mockResolvedValue(list([account(), account({ userId: B, stale: true })]))
+    renderSection()
+    await screen.findByTestId(`partner-account-row-${A}`)
+    expect(screen.getByText(/approximate NBU exchange rate/)).toBeInTheDocument()
+  })
+
   it('no footnote when nothing is stale', async () => {
     listMock.mockResolvedValue(list([account()]))
     renderSection()
@@ -196,5 +259,44 @@ describe('PartnerAccountsSection — drill-down sheet (§4)', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('partner-account-sheet')).not.toBeInTheDocument(),
     )
+  })
+
+  it('the sheet opens at half height with a full detent, and the footer Close is a 44px outline button', async () => {
+    listMock.mockResolvedValue(list([account()]))
+    renderSection()
+    await userEvent.click(await screen.findByTestId(`partner-account-details-${A}`))
+    const dialog = await screen.findByRole('dialog', { name: 'Account: Kostya' })
+    expect(sheetProps.at(-1)?.detents).toEqual(['half', 'full'])
+    expect(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)).toHaveClass(
+      'border-border',
+      'min-h-11',
+      'w-full',
+      'sm:w-auto',
+    )
+  })
+
+  it('late rows in the sheet name owners as well as managers', async () => {
+    listMock.mockResolvedValue(
+      list([
+        account({
+          lateLegacyRows: [
+            {
+              transactionId: '00000000-0000-4000-8000-000000000101',
+              userId: OWNER,
+              type: 'ADMIN_INCOME',
+              periodMonth: '2026-11',
+              txDate: '2026-12-02T10:00:00.000Z',
+              amount: '10.00',
+              currency: 'USD',
+              usd: 10,
+            },
+          ],
+        }),
+      ]),
+    )
+    renderSection()
+    await userEvent.click(await screen.findByTestId(`partner-account-details-${A}`))
+    const late = await screen.findByTestId('partner-account-late-rows')
+    expect(within(late).getAllByRole('row')[1]).toHaveTextContent('Owner')
   })
 })

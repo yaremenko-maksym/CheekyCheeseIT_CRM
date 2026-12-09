@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, HelpCircle, Users } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { PartnerAccountDto } from '@crm/shared'
+import type { PartnerAccountDto, PartnerAccountsListDto } from '@crm/shared'
 
 import { cn } from '@/lib/utils'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -32,7 +32,17 @@ import { PartnerAccountMarkers } from './PartnerAccountMarkers'
 import { PartnerBalanceFigure } from './PartnerBalanceFigure'
 import { partnerStatus, sortAccounts } from './partner-format'
 
+// Stryker disable next-line StringLiteral: pure layout (column min width and right alignment); happy-dom computes no layout, so no test can tell these classes from none.
 const NUM = 'min-w-[7.5rem] text-right'
+
+/** Sorted accounts (§3.1) plus the id → name map the late rows resolve people with (§4.4). */
+function withPeople(list: PartnerAccountsListDto) {
+  return {
+    owners: list.owners,
+    accounts: sortAccounts(list.accounts),
+    people: new Map([...list.accounts, ...list.owners].map((p) => [p.userId, p.displayName])),
+  }
+}
 
 function BalanceHint() {
   const { t } = useLingui()
@@ -177,6 +187,7 @@ function AccountsTable({
               </TableCell>
             </TableRow>,
             s.unknown && (
+              // Stryker disable next-line StringLiteral: a React key only; the row renders the same under any key, and one account id never repeats in the list.
               <TableRow key={`${a.userId}-unknown`} className="hover:bg-transparent">
                 <TableCell
                   colSpan={cols}
@@ -220,6 +231,7 @@ function AccountCards({
             <div className="flex items-start justify-between gap-3">
               <span
                 className={cn(
+                  // Stryker disable next-line StringLiteral: pure layout and weight (shrink below content width, medium weight); happy-dom computes no layout or font.
                   'min-w-0 font-medium',
                   a.archived ? 'text-muted-foreground' : 'text-foreground',
                 )}
@@ -304,19 +316,8 @@ export function PartnerAccountsSection() {
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: PARTNER_ACCOUNTS_QUERY_KEY,
     queryFn: partnerAccountsApi.list,
+    select: withPeople,
   })
-
-  const accounts = useMemo(() => (data ? sortAccounts(data.accounts) : []), [data])
-  const people = useMemo(
-    () =>
-      new Map(
-        [...(data?.accounts ?? []), ...(data?.owners ?? [])].map((p) => [p.userId, p.displayName]),
-      ),
-    [data],
-  )
-  // A background refetch that drops the account closes the sheet (§4.1).
-  const selected = accounts.find((a) => a.userId === selectedUserId) ?? null
-  const selectedName = selected?.displayName ?? ''
 
   let body
   if (isPending) body = <SectionSkeleton />
@@ -332,10 +333,13 @@ export function PartnerAccountsSection() {
         </AlertDescription>
       </Alert>
     )
-  else
+  else {
+    // A background refetch that drops the account closes the sheet (§4.1).
+    const selected = data.accounts.find((a) => a.userId === selectedUserId)
+    const selectedName = selected?.displayName
     body = (
       <>
-        {accounts.length === 0 ? (
+        {data.accounts.length === 0 ? (
           <div
             className="flex flex-col items-center gap-2 py-6 text-center"
             data-testid="partner-accounts-empty"
@@ -349,22 +353,44 @@ export function PartnerAccountsSection() {
             </p>
           </div>
         ) : device === 'mobile' ? (
-          <AccountCards accounts={accounts} onOpen={setSelectedUserId} />
+          <AccountCards accounts={data.accounts} onOpen={setSelectedUserId} />
         ) : (
           <AccountsTable
-            accounts={accounts}
+            accounts={data.accounts}
             withStatus={device === 'desktop'}
             onOpen={setSelectedUserId}
           />
         )}
-        {accounts.some((a) => a.stale) && (
+        {data.accounts.some((a) => a.stale) && (
           <p className="text-xs text-muted-foreground">
             <Trans>≈ Баланс розраховано за приблизним курсом НБУ; сума може трохи змінитися.</Trans>
           </p>
         )}
         <OwnerHoldings owners={data.owners} />
+        <ResponsiveSheet
+          open={selected !== undefined}
+          // No trigger opens this sheet (Details sets the id), so it only ever reports a close.
+          onOpenChange={() => setSelectedUserId(null)}
+          title={<Trans>Рахунок: {selectedName}</Trans>}
+          description={<Trans>Усі суми в USD.</Trans>}
+          detents={['half', 'full']}
+          footer={
+            <ResponsiveSheetClose
+              className={cn(buttonVariants({ variant: 'outline' }), 'min-h-11 w-full sm:w-auto')}
+            >
+              <Trans>Закрити</Trans>
+            </ResponsiveSheetClose>
+          }
+        >
+          {selected && (
+            <div data-testid="partner-account-sheet">
+              <PartnerAccountDetail account={selected} viewer="ADMIN" people={data.people} />
+            </div>
+          )}
+        </ResponsiveSheet>
       </>
     )
+  }
 
   return (
     <Card data-testid="stats-partner-accounts">
@@ -380,28 +406,6 @@ export function PartnerAccountsSection() {
         </p>
       </CardHeader>
       <CardContent className="space-y-4 px-4 pb-4">{body}</CardContent>
-      <ResponsiveSheet
-        open={selected !== null}
-        onOpenChange={(open) => {
-          if (!open) setSelectedUserId(null)
-        }}
-        title={<Trans>Рахунок: {selectedName}</Trans>}
-        description={<Trans>Усі суми в USD.</Trans>}
-        detents={['half', 'full']}
-        footer={
-          <ResponsiveSheetClose
-            className={cn(buttonVariants({ variant: 'outline' }), 'min-h-11 w-full sm:w-auto')}
-          >
-            <Trans>Закрити</Trans>
-          </ResponsiveSheetClose>
-        }
-      >
-        {selected && (
-          <div data-testid="partner-account-sheet">
-            <PartnerAccountDetail account={selected} viewer="ADMIN" people={people} />
-          </div>
-        )}
-      </ResponsiveSheet>
     </Card>
   )
 }

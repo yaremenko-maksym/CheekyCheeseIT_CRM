@@ -21,7 +21,7 @@ export function PartnerBalanceFigure({
   value,
   approximate = false,
   unknownLabel,
-  emphasis = 'normal',
+  emphasis,
   className,
   testId,
 }: PartnerBalanceFigureProps) {
@@ -44,7 +44,7 @@ export function PartnerBalanceFigure({
     <span
       className={cn(
         'tabular-nums whitespace-nowrap',
-        strong ? 'font-semibold' : '',
+        strong && 'font-semibold',
         strong && isNegativeAmount(value) ? 'text-destructive' : 'text-foreground',
         className,
       )}

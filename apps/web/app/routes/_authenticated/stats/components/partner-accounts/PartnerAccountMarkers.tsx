@@ -19,6 +19,7 @@ function Marker({
   children: ReactNode
 }) {
   return (
+    // Stryker disable next-line StringLiteral: pure layout (icon-to-text gap); happy-dom computes no layout, so no test can tell this class from none.
     <Badge variant="outline" className={cn('gap-1', className)} data-testid={testId}>
       {icon}
       {children}
@@ -51,6 +52,7 @@ export function PartnerAccountMarkers({
   const id = account.userId
   if (!s.negative && !s.stale && !s.unknown && !account.archived) return null
   return (
+    // Stryker disable next-line StringLiteral: pure layout (wrapping row of badges); happy-dom computes no layout, so no test can tell these classes from none.
     <div className={cn('flex flex-wrap gap-1.5', className)}>
       {s.negative && (
         <Marker

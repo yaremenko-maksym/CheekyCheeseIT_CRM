@@ -27,11 +27,12 @@ export function DirectionSentence({
   account: PartnerAccountDto
   viewer: PartnerViewer
 }) {
-  if (partnerStatus(account).unknown || account.balance === null) return null
-  const cents = Math.round(Math.abs(account.balance) * 100)
+  const balance = partnerStatus(account).unknown ? null : account.balance
+  if (balance === null) return null
+  const cents = Math.round(Math.abs(balance) * 100)
   let text
   if (cents === 0) text = <Trans>Розрахунок завершено</Trans>
-  else if (isNegativeAmount(account.balance))
+  else if (isNegativeAmount(balance))
     text =
       viewer === 'ADMIN' ? <Trans>Менеджер винен компанії</Trans> : <Trans>Ви винні компанії</Trans>
   else
@@ -68,6 +69,8 @@ export function EarnedBreakdown({ account }: { account: PartnerAccountDto }) {
         onChange={setBy}
         size="sm"
         ariaLabel={t`Розбивка зароблених сум`}
+        testId="partner-breakdown"
+        // Stryker disable next-line StringLiteral: layoutId only scopes framer-motion's sliding-pill animation between toggles; it reaches no DOM attribute, and happy-dom runs no animation.
         layoutId={`partner-breakdown-${account.userId}`}
         options={[
           { value: 'project', label: t`За проєктами` },

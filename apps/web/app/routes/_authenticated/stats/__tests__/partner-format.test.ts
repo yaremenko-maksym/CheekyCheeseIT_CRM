@@ -113,6 +113,10 @@ describe('partnerStatus — marker exclusivity (§3.2)', () => {
     expect(partnerStatus(account({ legacy: null })).unknown).toBe(true)
   })
 
+  it('a null balance alone is unknown, even with a known legacy and no error', () => {
+    expect(partnerStatus(account({ balance: null })).unknown).toBe(true)
+  })
+
   it('stale passes through and co-exists with negative', () => {
     expect(partnerStatus(account({ stale: true, balance: -1, negative: true }))).toEqual({
       negative: true,

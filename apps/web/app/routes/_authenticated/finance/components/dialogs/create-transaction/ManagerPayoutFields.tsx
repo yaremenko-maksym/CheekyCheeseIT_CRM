@@ -44,7 +44,11 @@ export function ManagerPayoutReceiverField({
         }}
       >
         <SelectTrigger
-          className={cn('h-9 text-sm', fieldErrors.receiver && 'border-destructive')}
+          className={cn(
+            // Stryker disable next-line StringLiteral: trigger height and font size are pure layout; happy-dom computes no layout.
+            'h-9 text-sm',
+            fieldErrors.receiver && 'border-destructive',
+          )}
           aria-label={t`Менеджер`}
           data-testid="manager-payout-receiver-trigger"
         >

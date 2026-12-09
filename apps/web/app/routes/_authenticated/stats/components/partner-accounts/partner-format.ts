@@ -40,7 +40,7 @@ export function activeLocale(): Locale {
 
 /** Negative once rounded to cents: `-0.004` is not negative (it prints `$0.00`), `-0.005` is. */
 export function isNegativeAmount(value: number): boolean {
-  return value < 0 && Math.round(Math.abs(value) * 100) > 0
+  return Math.round(-value * 100) > 0
 }
 
 /**

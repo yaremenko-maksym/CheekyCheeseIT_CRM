@@ -220,6 +220,7 @@ describe('LateLegacyRows (§4.4)', () => {
     expect(body[4]).toHaveTextContent('$2.00')
     expect(body[0]).toHaveTextContent('Kostya')
     expect(body[0]).toHaveTextContent('Admin income')
+    expect(within(body[0]!).getAllByRole('cell')[0]).toHaveTextContent(/^06\/12\/26$/)
     const toggle = within(block).getByRole('button', { name: 'Show all (6)' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(toggle)
@@ -287,6 +288,16 @@ describe('DirectionSentence (§4.2 item 1)', () => {
     )
     expect(container).toBeEmptyDOMElement()
   })
+
+  it('says nothing for a legacy error even when the DTO still carries a balance', () => {
+    const { container } = render(
+      <DirectionSentence
+        account={account({ legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS' })}
+        viewer="ADMIN"
+      />,
+    )
+    expect(container).toBeEmptyDOMElement()
+  })
 })
 
 describe('PartnerAccountDetail (§4.2)', () => {
@@ -307,15 +318,32 @@ describe('PartnerAccountDetail (§4.2)', () => {
     expect(terms[1]).toContain('Earned')
     expect(terms[1]).toContain('from December 2026 on')
     expect(terms[2]).toContain('In hand')
-    expect(terms[3]).toContain('Balance')
+    expect(terms.map((t) => t?.charAt(0))).toEqual(['E', '+', '−', '='])
+    // The Balance line has no hint: its term is the op and the label, no empty hint line.
+    expect(screen.getAllByRole('term')[3]).toHaveTextContent(/^=Balance$/)
+    expect(screen.getAllByRole('term')[3]!.children).toHaveLength(1)
     const defs = screen.getAllByRole('definition').map((d) => d.textContent)
     expect(defs).toEqual(['$100.00', '$50.00', '$30.00', '$120.00'])
     expect(screen.getByText('The company owes the manager')).toBeInTheDocument()
 
+    expect(screen.getByRole('radiogroup', { name: 'Earnings breakdown' })).toBeInTheDocument()
+    const byProject = screen.getByTestId('partner-breakdown-project')
+    const byPeriod = screen.getByTestId('partner-breakdown-period')
+    expect(byProject).toHaveAccessibleName('By project')
+    expect(byProject).toHaveAttribute('aria-checked', 'true')
+    expect(byPeriod).toHaveAccessibleName('By period')
     const rows = () => screen.getAllByRole('row').map((r) => r.textContent)
     expect(rows()).toEqual(['Alpha$40.00', 'Beta$10.00', 'Total$50.00'])
-    fireEvent.click(screen.getByRole('radio', { name: 'By period' }))
+    fireEvent.click(byPeriod)
     expect(rows()).toEqual(['January 2027$20.00', 'December 2026$30.00', 'Total$50.00'])
+    fireEvent.click(byProject)
+    expect(rows()).toEqual(['Alpha$40.00', 'Beta$10.00', 'Total$50.00'])
+  })
+
+  it('no late rows: the Earlier-balance group holds only its equation line', () => {
+    render(<PartnerAccountDetail account={account({ lateLegacyRows: [] })} viewer="ADMIN" />)
+    const earlier = screen.getAllByRole('term')[0]!.closest('dl')!.firstElementChild!
+    expect(earlier.children).toHaveLength(1)
   })
 
   it('empty drill-down shows the empty line and still the total', () => {
