@@ -6160,6 +6160,10 @@ msgstr "No access to this queue"
 msgid "Покинути"
 msgstr "Leave"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/partner-format.ts
+msgid "Без проєкту"
+msgstr "No project"
+
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
@@ -11383,6 +11387,7 @@ msgstr "Your contract"
 #: apps/web/app/components/pending/pending-title.ts
 #: apps/web/app/components/projects/legend-author.ts
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/partner-format.ts
 msgid "Невідомо"
 msgstr "Unknown"
 

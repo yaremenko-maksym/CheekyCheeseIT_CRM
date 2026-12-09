@@ -1,0 +1,86 @@
+import { msg } from '@lingui/core/macro'
+import { i18n } from '@lingui/core'
+import {
+  DEFAULT_LOCALE,
+  formatMonthLabel,
+  formatNumber,
+  type Locale,
+  type PartnerAccountDto,
+} from '@crm/shared'
+
+/** The first month of the partner-account era (`docs/design/partner-accounts.md` §12 #20, #29, #30). */
+export const PARTNER_CUTOFF_MONTH = '2026-12'
+/** The last month that feeds the earlier (legacy) balance (§12 #37, #38). */
+export const LEGACY_LAST_MONTH = '2026-11'
+
+const MINUS = '−'
+
+/** Same singleton read `finance/constants.ts` uses for a plain (non-component) function. */
+export function activeLocale(): Locale {
+  return (i18n.locale as Locale) ?? DEFAULT_LOCALE
+}
+
+/**
+ * The one string form of a partner-account figure (§3.4): `$` + locale grouping + two decimals,
+ * U+2212 minus before the `$`, never `−$0.00`, `≈ ` when approximate, the Unknown label for null.
+ */
+export function formatPartnerAmount(
+  value: number | null,
+  opts: { approximate?: boolean } = {},
+): string {
+  if (value === null) return i18n._(msg`Невідомо`)
+  const cents = Math.round(Math.abs(value) * 100)
+  const sign = value < 0 && cents > 0 ? MINUS : ''
+  const digits = formatNumber(cents / 100, activeLocale(), {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  return `${opts.approximate ? '≈ ' : ''}${sign}$${digits}`
+}
+
+export interface PartnerStatus {
+  negative: boolean
+  stale: boolean
+  unknown: boolean
+}
+
+/** §3.2: unknown wins over negative — an unknown balance is never shown as "not negative". */
+export function partnerStatus(account: PartnerAccountDto): PartnerStatus {
+  const unknown =
+    account.legacyError !== undefined || account.legacy === null || account.balance === null
+  return { negative: !unknown && account.negative, stale: account.stale, unknown }
+}
+
+/** §3.1: active managers first, archived last; API order kept inside each group. */
+export function sortAccounts(accounts: readonly PartnerAccountDto[]): PartnerAccountDto[] {
+  return [...accounts.filter((a) => !a.archived), ...accounts.filter((a) => a.archived)]
+}
+
+export type DrilldownGrouping = 'project' | 'period'
+
+export interface DrilldownGroup {
+  key: string
+  label: string
+  earned: number
+}
+
+/** §4.2 item 3: by project (earned desc) or by period (newest first). */
+export function groupDrilldown(
+  rows: PartnerAccountDto['drilldown'],
+  by: DrilldownGrouping,
+): DrilldownGroup[] {
+  const groups = new Map<string, DrilldownGroup>()
+  for (const row of rows) {
+    const key = by === 'project' ? (row.projectId ?? 'none') : row.periodMonth
+    const label =
+      by === 'project'
+        ? (row.projectName ?? i18n._(msg`Без проєкту`))
+        : formatMonthLabel(row.periodMonth, activeLocale())
+    const prev = groups.get(key)
+    groups.set(key, { key, label, earned: (prev?.earned ?? 0) + row.earned })
+  }
+  const list = [...groups.values()]
+  return by === 'project'
+    ? list.sort((a, b) => b.earned - a.earned)
+    : list.sort((a, b) => b.key.localeCompare(a.key))
+}
