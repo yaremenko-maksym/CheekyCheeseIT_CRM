@@ -9237,3 +9237,34 @@ real-stack helper does not assert the onboarding status after the ToS, and the A
 **Verify:** each gap is closed in the spec, and the spec passes `--repeat-each=3`.
 
 Sources: PR #1610 review rounds 2–4 (SPEC-R2-L-1, SO-R3-1..3, SO-R4-1, SO-R4-2, accepted under the stop rule).
+
+## 517. Partner-accounts badge row has no row header below 1280 (2026-12-09)
+
+**Open (low, Coder + a11y).** Below `xl` (1280) the status badges of a manager sit in their own full-width row
+under the manager row, with no row header. A screen-reader user moving by cell hears the badges without the
+manager's name; the only link is `aria-describedby` on the name cell, and each flagged manager adds a second row
+to the table's row count. The "balance unknown" row uses the same pattern.
+**Verify:** at 768 and 1024 a screen reader announces the manager's name with the badges (row header or
+`headers` attribute), and the unknown-balance row follows the same fix.
+
+Source: PR #1608 review round 4 (SO-R4-3).
+
+## 518. Shared CRM dialog does not return focus to its opener (2026-12-09)
+
+**Open (low, Coder + a11y).** `CrmDialogContent` (43 callers) does not return focus to the element that opened
+it when the dialog was opened by state, not by a Radix trigger: focus drops to `<body>` on close.
+`DialogContent` and `SheetContent` already do this through the `useReturnFocus` hook (PR #1608).
+**Verify:** a state-opened `CrmDialogContent` returns focus to its opener on Esc and on the close button, and a
+caller that prevents the close auto-focus keeps control (unit test).
+
+Source: PR #1608 review round 4 (QA-R4-L-2, pre-existing).
+
+## 519. Finance row "attach receipt" opens the detail dialog from the keyboard (2026-12-09)
+
+**Open (low, Coder).** On a finance transaction row, Enter or Space on the «Attach receipt» button opens the
+transaction detail dialog instead of the attach-receipt sheet; a mouse click works. The row's keyboard handler
+most likely catches the key event before the button does.
+**Verify:** Enter and Space on the button open the attach-receipt sheet and not the detail dialog (unit or E2E
+test), and Enter on the row itself still opens the detail.
+
+Source: PR #1608 review round 4 (QA-R4-L-3, pre-existing).
