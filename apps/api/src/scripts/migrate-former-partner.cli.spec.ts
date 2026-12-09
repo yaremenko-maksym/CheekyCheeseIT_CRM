@@ -331,6 +331,14 @@ describe('finishing a run', () => {
     expect(file.some((line) => line.trimStart().startsWith('at '))).toBe(true)
   })
 
+  it('an error without a stack still records its name and message', () => {
+    const path = join(dir, 'no-stack.txt')
+    const error = Object.assign(new Error('boom'), { stack: undefined })
+    expect(finishFailure(openDetailsFile(path), error, io)).toBe(1)
+    expect(err).toEqual(['failed: unexpected error'])
+    expect(readFileSync(path, 'utf8')).toBe('unexpected-error name=Error\nmessage=boom\n')
+  })
+
   it('a thrown non-error value is still recorded in the details file', () => {
     const path = join(dir, 'value.txt')
     expect(finishFailure(openDetailsFile(path), 'a string', io)).toBe(1)
