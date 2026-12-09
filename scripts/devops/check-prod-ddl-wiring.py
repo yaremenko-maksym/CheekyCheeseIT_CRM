@@ -1293,6 +1293,8 @@ PINNED_SINGLE_TX_FILES = {
     "2026-12-06_expense_attribution.sql",
     "2026-12-07_transaction_type_manager_payout.sql",
     "2026-12-07_cash_manager_snapshot_backfill.sql",
+    "2026-12-09_users_admin_until.sql",
+    "2026-12-09_transactions_party_indexes.sql",
 }
 
 

@@ -13,6 +13,7 @@ import {
   debitsHolding,
   holdingBalance,
   holdingRowRates,
+  lateLegacyRows,
   type HoldingRow,
 } from './holding'
 import type { ExchangeRateResult } from './nbu-currency.service'
@@ -318,9 +319,11 @@ describe('computeInHand / computeLegacyHolding (the two wrappers)', () => {
     expect(Object.keys(cap.columns ?? {}).sort()).toEqual(
       [
         'amount',
+        'createdAt',
         'currency',
         'fundingSource',
         'id',
+        'periodMonth',
         'receiverId',
         'senderId',
         'txDate',
@@ -396,7 +399,91 @@ describe('computeInHand / computeLegacyHolding (the two wrappers)', () => {
     await expect(computeLegacyHolding(db, ME, { nbu: staleNbu, live: LIVE })).resolves.toEqual({
       usd: 10,
       stale: true,
+      // The row is dated 2026-12-05, so it is also listed as a late legacy row.
+      lateRows: [expect.objectContaining({ usd: 10, txDate: '2026-12-05' })],
     })
+  })
+})
+
+describe('lateLegacyRows (design §6.2: November-period rows entered or dated after the cutoff)', () => {
+  // `row` spreads `over` last, so a given `createdAt` / `periodMonth` overrides the default.
+  function detail(over: Partial<HoldingRow> & { periodMonth?: string; createdAt?: Date } = {}) {
+    return {
+      periodMonth: '2026-11',
+      createdAt: new Date('2026-11-20T10:00:00Z'),
+      ...row({ txDate: new Date('2026-11-20T00:00:00Z'), ...over }),
+    }
+  }
+  const noRates = new Map<HoldingRow, ExchangeRateResult>()
+
+  it('lists a row dated in December, signed and in USD', () => {
+    const tx = detail({
+      id: 'tx-dec',
+      type: 'ADMIN_INCOME',
+      receiverId: ME,
+      txDate: new Date('2026-12-01T00:00:00Z'),
+    })
+    expect(lateLegacyRows([tx], ME, noRates, LIVE)).toEqual([
+      {
+        transactionId: 'tx-dec',
+        userId: ME,
+        type: 'ADMIN_INCOME',
+        periodMonth: '2026-11',
+        txDate: '2026-12-01',
+        amount: '10',
+        currency: 'USD',
+        usd: 10,
+      },
+    ])
+  })
+
+  it('lists a November-dated row entered in December (Kyiv day of createdAt)', () => {
+    // 22:30 UTC on 30 Nov is already 1 Dec in Kyiv.
+    const tx = detail({
+      senderId: ME,
+      receiverId: OTHER,
+      type: 'SALARY',
+      createdAt: new Date('2026-11-30T22:30:00Z'),
+    })
+    const out = lateLegacyRows([tx], ME, noRates, LIVE)
+    expect(out).toHaveLength(1)
+    expect(out[0]!.usd).toBe(-10)
+    expect(out[0]!.txDate).toBe('2026-11-20')
+  })
+
+  it('omits a row dated and entered in November', () => {
+    const tx = detail({ receiverId: ME, createdAt: new Date('2026-11-30T21:30:00Z') })
+    expect(lateLegacyRows([tx], ME, noRates, LIVE)).toEqual([])
+  })
+
+  it('omits a late row he both sent and received (it nets to zero)', () => {
+    const tx = detail({
+      type: 'ADMIN_INCOME',
+      senderId: ME,
+      receiverId: ME,
+      txDate: new Date('2026-12-02T00:00:00Z'),
+    })
+    expect(lateLegacyRows([tx], ME, noRates, LIVE)).toEqual([])
+  })
+
+  it('omits a late row that does not move his HOLDING', () => {
+    const tx = detail({
+      senderId: OTHER,
+      receiverId: 'u-third',
+      txDate: new Date('2026-12-02T00:00:00Z'),
+    })
+    expect(lateLegacyRows([tx], ME, noRates, LIVE)).toEqual([])
+  })
+
+  it('prices a late row at its own day rate', () => {
+    const tx = detail({
+      currency: 'UAH',
+      amount: '500',
+      receiverId: ME,
+      txDate: new Date('2026-12-03T00:00:00Z'),
+    })
+    const rates = new Map<HoldingRow, ExchangeRateResult>([[tx, { ...LIVE, usdUah: '50' }]])
+    expect(lateLegacyRows([tx], ME, rates, LIVE)[0]!.usd).toBe(10)
   })
 })
 

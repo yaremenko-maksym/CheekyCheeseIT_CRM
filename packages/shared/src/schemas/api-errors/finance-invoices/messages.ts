@@ -474,6 +474,14 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_SUMMARY_FORBIDDEN',
       message: 'Фінансове зведення бачить лише адміністратор',
     },
+    PARTNER_ACCOUNT_NOT_FOUND: /* i18n */ {
+      id: 'api-error.PARTNER_ACCOUNT_NOT_FOUND',
+      message: 'У цього користувача немає партнерського рахунку',
+    },
+    PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS: /* i18n */ {
+      id: 'api-error.PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
+      message: 'Неможливо обчислити попередній баланс: має бути рівно один інший партнер',
+    },
     FINANCE_ACCOUNTANT_SUMMARY_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_ACCOUNTANT_SUMMARY_FORBIDDEN',
       message: 'Цей розділ недоступний для вашої ролі',

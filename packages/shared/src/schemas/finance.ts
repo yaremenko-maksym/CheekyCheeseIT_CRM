@@ -240,3 +240,19 @@ export type {
   ManagerSharePercentResponse,
   TransactionManagerAttributionBody,
 } from './finance/manager-share'
+export {
+  partnerAccountDrilldownRowSchema,
+  legacyLateRowSchema,
+  partnerAccountSchema,
+  ownerHoldingSchema,
+  partnerAccountsListSchema,
+  managerFinanceSummarySchema,
+} from './finance/partner-accounts'
+export type {
+  PartnerAccountDrilldownRow,
+  LegacyLateRow,
+  PartnerAccountDto,
+  OwnerHoldingDto,
+  PartnerAccountsListDto,
+  ManagerFinanceSummaryDto,
+} from './finance/partner-accounts'

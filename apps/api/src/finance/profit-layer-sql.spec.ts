@@ -5,9 +5,11 @@ import type { DatabaseService } from '../database/database.service'
 import {
   PROFIT_CLASS_SQL,
   earnedRowIdsSql,
+  managerEarnedRowsSql,
   managerEarnedSql,
   projectNetProfitSql,
   readManagerEarned,
+  readManagerEarnedRows,
   readProjectNetProfit,
 } from './profit-layer-sql'
 
@@ -178,5 +180,51 @@ describe('readers map the rows', () => {
       { projectId: 'p', periodMonth: '2027-01', currency: 'UAH', netProfit: '100' },
     ])
     expect(render(execute.mock.calls[0][0]).sql).toContain('AS net_profit')
+  })
+  // CR-H-1: a raw `execute` returns `timestamptz` as TEXT (Drizzle's node-postgres parsers), never
+  // a Date; the reader parses it, so `rateDayKey` can format it.
+  it('readManagerEarnedRows parses the pg text tx_date into a Date', async () => {
+    const { db, execute } = fakeDb([
+      {
+        id: 't1',
+        project_id: 'p1',
+        project_name: 'P',
+        period_month: '2026-12',
+        effect_currency: 'UAH',
+        earned: '1845',
+        tx_date: '2026-12-10 14:00:00+02',
+      },
+    ])
+    const [row] = await readManagerEarnedRows(db, 'mgr-1')
+    expect(row).toEqual({
+      id: 't1',
+      projectId: 'p1',
+      projectName: 'P',
+      periodMonth: '2026-12',
+      currency: 'UAH',
+      earned: '1845',
+      txDate: new Date('2026-12-10T12:00:00.000Z'),
+    })
+    expect(row!.txDate!.toISOString()).toBe('2026-12-10T12:00:00.000Z')
+    expect(render(execute.mock.calls[0][0]).params).toEqual(['mgr-1'])
+  })
+})
+
+describe('managerEarnedRowsSql', () => {
+  it("lists one manager's earned rows with the transaction day and the project name", () => {
+    const q = render(managerEarnedRowsSql('mgr-1'))
+    const text = squash(q.sql)
+    expect(text.startsWith('WITH classified AS ( SELECT t.id,')).toBe(true)
+    expect(text).toContain(
+      'SELECT e.id, e.project_id, p.name AS project_name, e.period_month, e.effect_currency, trim_scale(e.effect * e.manager_share_percent * 0.01)::text AS earned, t.tx_date',
+    )
+    expect(text).toContain(
+      'FROM (SELECT * FROM counted WHERE manager_id IS NOT NULL AND manager_share_percent IS NOT NULL AND manager_id = $1) e',
+    )
+    expect(text).toContain(
+      'JOIN transactions t ON t.id = e.id LEFT JOIN projects p ON p.id = e.project_id ORDER BY e.period_month, e.id',
+    )
+    expect(text.endsWith('ORDER BY e.period_month, e.id')).toBe(true)
+    expect(q.params).toEqual(['mgr-1'])
   })
 })

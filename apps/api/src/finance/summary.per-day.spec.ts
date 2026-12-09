@@ -83,6 +83,8 @@ function tx(o: Row & { type: string; txDate: Date }): Row {
     receiverId: null,
     fundingSource: null,
     createdAt: o.txDate,
+    // PR 9: the admin HOLDING reads `periodMonth <= '2026-11'` rows only; every fixture day is legacy.
+    periodMonth: o.txDate.toISOString().slice(0, 7),
     sender: null,
     receiver: null,
     project: null,

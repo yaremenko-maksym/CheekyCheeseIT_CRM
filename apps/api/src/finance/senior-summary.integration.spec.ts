@@ -744,13 +744,13 @@ describe.skipIf(!hasDatabaseUrl())(
     // removed @Roles from getSummary — restore it, do not "fix" this test
     // back to `toBeUndefined()` (see transactions.controller.ts's own comment
     // above `getSummary` before touching either side).
-    it('getSummary now ships @Roles(ADMIN) too; exchange-rate stays open (service-side RBAC unchanged there)', () => {
+    it('getSummary ships @Roles(ADMIN, MANAGER) (manager-role plan PR 9: the MANAGER branch answers his partner account only); exchange-rate stays open', () => {
       expect(
         reflector.get<string[] | undefined>(
           ROLES_KEY,
           FinanceSummaryController.prototype.getSummary,
         ),
-      ).toEqual(['ADMIN'])
+      ).toEqual(['ADMIN', 'MANAGER'])
       // exchange-rate is semi-public (NBU rates, no per-user data) and was NOT
       // touched by item 121 — the class-level guard must stay inert for it.
       expect(

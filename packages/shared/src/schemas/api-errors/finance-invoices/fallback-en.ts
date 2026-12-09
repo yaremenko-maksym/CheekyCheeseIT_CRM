@@ -160,6 +160,9 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_DROP_INCOMES_FORBIDDEN: 'Only a drop can see drop income',
   FINANCE_DROP_PAYMENTS_FORBIDDEN: 'Only a drop can see drop payouts',
   FINANCE_SUMMARY_FORBIDDEN: 'Only an admin can see the finance summary',
+  PARTNER_ACCOUNT_NOT_FOUND: 'This user has no partner account',
+  PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS:
+    "Can't compute the earlier balance: there must be exactly one other partner",
   FINANCE_ACCOUNTANT_SUMMARY_FORBIDDEN: 'This section is not available for your role',
   FINANCE_SENIOR_SUMMARY_FORBIDDEN: 'Only an admin or a senior can see the senior summary',
   FINANCE_INCOME_COMPLIANCE_FORBIDDEN: 'Only an admin can see the income compliance overview',

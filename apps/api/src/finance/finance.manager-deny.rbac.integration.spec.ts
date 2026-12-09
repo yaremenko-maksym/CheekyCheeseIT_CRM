@@ -11,7 +11,7 @@ import {
 /**
  * Finance controllers: MANAGER default deny over the real app (manager-role plan PR 2).
  *
- * 1. Sweep: every handler of the eight finance controllers answers the ONBOARDED MANAGER with
+ * 1. Sweep: every handler of the nine finance controllers answers the ONBOARDED MANAGER with
  *    the handler's own 403 — RolesGuard for `@Roles` handlers, the service assert for the rest.
  * 2. The handlers the sweep cannot judge on absent ids get a seeded row the ADMIN control sees:
  *    the lists are empty for the MANAGER, the row reads / writes are refused.
@@ -28,6 +28,7 @@ const FINANCE_CONTROLLERS = [
   'PayoutRequestsController',
   'FinanceSummaryController',
   'ProjectFinanceSettingsController',
+  'PartnerAccountsController',
 ] as const
 
 const EXCEPT = {
@@ -56,6 +57,11 @@ const EXCEPT = {
   // QA-MED-1: a scoped read (his own post-cutoff snapshot only) behind the salary create form.
   'FinanceSummaryController.getSalaryParts':
     'PR 7b grant (scoped read) — manager-cash-salary.rbac.integration.spec.ts',
+  // Manager-role plan PR 9a: his own partner account (summary + by id), a foreign id is 403.
+  'FinanceSummaryController.getSummary':
+    'PR 9 grant (his own partner account) — partner-accounts.rbac.integration.spec.ts',
+  'PartnerAccountsController.getOne':
+    'PR 9 grant (his own id only) — partner-accounts.rbac.integration.spec.ts',
 }
 
 const NS = 'b2a10002-0002'

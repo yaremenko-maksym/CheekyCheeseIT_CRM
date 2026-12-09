@@ -3979,6 +3979,16 @@ msgid "api-error.NOTIFICATION_PREFERENCES_IMPERSONATION"
 msgstr "You're signed in as another employee — notification preferences are view-only"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS"
+msgstr "Can't compute the earlier balance: there must be exactly one other partner"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.PARTNER_ACCOUNT_NOT_FOUND"
+msgstr "This user has no partner account"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.PAYMENT_TYPE_CHANGE_FORBIDDEN"
 msgstr "Only an admin can change the project's payment type"

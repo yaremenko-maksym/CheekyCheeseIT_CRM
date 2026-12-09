@@ -157,6 +157,14 @@ function tx(overrides: Partial<TxStub> & { type: string }): TxStub {
     // backlog 338: every stored row carries a business date; a row written on
     // `createdAt`'s day is dated that day unless the override says otherwise.
     txDate: overrides.createdAt ?? new Date('2026-06-01T00:00:00Z'),
+    // manager-role plan PR 9: the partner HOLDING reads legacy months (<= 2026-11) only
+    periodMonth: (
+      (overrides.txDate as Date | undefined) ??
+      overrides.createdAt ??
+      new Date('2026-06-01T00:00:00Z')
+    )
+      .toISOString()
+      .slice(0, 7),
     recipientId: null,
     ...overrides,
   }

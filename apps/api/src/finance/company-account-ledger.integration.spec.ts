@@ -23,6 +23,7 @@ import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
+import { computeInHand, type HoldingRates } from './holding'
 
 /**
  * task-salary-company-account — company-account LEDGER + RECONCILIATION (real DB).
@@ -190,6 +191,17 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: resolveTransactionDate(null),
         }),
       )
+    }
+
+    // The ADMIN persona's PERSONAL HOLDING. Manager-role plan PR 9: the summary's partner HOLDING
+    // reads legacy months (<= 2026-11) only, so a row booked today is read where the design shows
+    // the owner's HOLDING after the cutoff (`computeInHand`). Every row here is USDT/USD (peg).
+    const PEG_RATES: HoldingRates = {
+      nbu: { getRatesForDays: async () => new Map() },
+      live: { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '2026-12-01' },
+    }
+    async function personalHolding(): Promise<number> {
+      return (await computeInHand(dbSvc.db, ADMIN.id, PEG_RATES)).usd
     }
 
     // DISPLAY balance via the public endpoint service (GLOBAL aggregate).
@@ -474,9 +486,7 @@ describe.skipIf(!hasDatabaseUrl())(
     describe('ADMIN_INCOME — company account (AC5)', () => {
       it('USDT-forced, CREDITS company balance, EXCLUDED from admin personal balance', async () => {
         const companyBefore = await myContribution()
-        const summaryBefore = await txSvc.getSummary(ADMIN)
-        const adminBalBefore =
-          summaryBefore.adminBalances.find((b) => b.userId === ADMIN.id)?.balance ?? 0
+        const adminBalBefore = await personalHolding()
 
         const tx = await txSvc.createAdminIncome(
           {
@@ -498,19 +508,15 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(await myContribution()).toBe(companyBefore + 700)
 
         // Admin PERSONAL balance is UNCHANGED (income went to the pool). The
-        // getSummary admin balance only counts rows with receiverId=ADMIN.id,
+        // personal HOLDING only counts rows with receiverId=ADMIN.id,
         // which are our persona's rows — already isolated from other specs.
-        const summaryAfter = await txSvc.getSummary(ADMIN)
-        const adminBalAfter =
-          summaryAfter.adminBalances.find((b) => b.userId === ADMIN.id)?.balance ?? 0
+        const adminBalAfter = await personalHolding()
         expect(adminBalAfter).toBe(adminBalBefore)
       })
 
       it('legacy ADMIN_INCOME credits the admin personal balance (company balance untouched)', async () => {
         const companyBefore = await myContribution()
-        const summaryBefore = await txSvc.getSummary(ADMIN)
-        const adminBalBefore =
-          summaryBefore.adminBalances.find((b) => b.userId === ADMIN.id)?.balance ?? 0
+        const adminBalBefore = await personalHolding()
 
         await txSvc.createAdminIncome(
           { projectId: PROJECT_ID, amount: 250, currency: 'USDT', ...RECEIPT },
@@ -518,9 +524,7 @@ describe.skipIf(!hasDatabaseUrl())(
         )
 
         expect(await myContribution()).toBe(companyBefore) // pool unaffected
-        const summaryAfter = await txSvc.getSummary(ADMIN)
-        const adminBalAfter =
-          summaryAfter.adminBalances.find((b) => b.userId === ADMIN.id)?.balance ?? 0
+        const adminBalAfter = await personalHolding()
         expect(adminBalAfter).toBe(adminBalBefore + 250) // personal credited
       })
     })
