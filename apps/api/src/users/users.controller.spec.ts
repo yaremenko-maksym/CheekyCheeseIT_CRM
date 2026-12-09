@@ -330,6 +330,7 @@ describe('UsersController.createUser — role MANAGER (plan PR 2)', () => {
     role: 'MANAGER',
     paymentMethod: 'USDT_ERC20',
     walletUsdtErc20: '0xAbCd1234567890aBcDeF1234567890AbCdEf1234',
+    managerSharePercent: 40,
   }
 
   it('ADMIN actor: a MANAGER is created with role MANAGER', async () => {
@@ -337,7 +338,12 @@ describe('UsersController.createUser — role MANAGER (plan PR 2)', () => {
     await controller.createUser(session(makeUser({ id: 'admin-1', role: 'ADMIN' })), managerBody)
     expect(usersService.createUser).toHaveBeenCalledTimes(1)
     expect(usersService.createUser).toHaveBeenCalledWith(
-      expect.objectContaining({ role: 'MANAGER', email: 'manager@test.com', actorId: 'admin-1' }),
+      expect.objectContaining({
+        role: 'MANAGER',
+        email: 'manager@test.com',
+        actorId: 'admin-1',
+        managerSharePercent: 40,
+      }),
     )
   })
 
