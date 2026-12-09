@@ -704,6 +704,15 @@ describe('PayoutRequestService.createPayoutRequest', () => {
     )
   })
 
+  it('SO-5: an already-paid-out or deleted UAH income the predicate drops costs no rate fetch', async () => {
+    const s = setup({ rows: [], preRows: [] })
+    expect(await codeOf(s.svc.createPayoutRequest(['tx-1'], user('SENIOR')))).toBe(
+      'FINANCE_PAYOUT_TRANSACTIONS_UNAVAILABLE',
+    )
+    expect(s.getRatesForDays).not.toHaveBeenCalled()
+    expect(s.insert).not.toHaveBeenCalled()
+  })
+
   it('AC 9: the pre-read fails loud, naming itself, on a NULL txDate it must price', async () => {
     const s = setup({ preRows: [income({ id: 'tx-null', currency: 'UAH', txDate: null })] })
     await expect(s.svc.createPayoutRequest(['tx-null'], user('SENIOR'))).rejects.toThrow(

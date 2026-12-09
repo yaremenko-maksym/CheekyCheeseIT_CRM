@@ -420,6 +420,11 @@ describe('dropSelfSummarySchema', () => {
     expect(() => dropSelfSummarySchema.parse(base)).not.toThrow()
   })
 
+  it('keeps the optional SO-1 stale flag (PR #1606)', () => {
+    expect(dropSelfSummarySchema.parse({ ...base, stale: true }).stale).toBe(true)
+    expect(dropSelfSummarySchema.parse(base).stale).toBeUndefined()
+  })
+
   it('rejects a negative pendingObligationCount (kills the .min(0) mutant)', () => {
     expect(() => dropSelfSummarySchema.parse({ ...base, pendingObligationCount: -1 })).toThrow()
   })
