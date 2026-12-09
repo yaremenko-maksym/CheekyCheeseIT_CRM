@@ -59,7 +59,7 @@ const codes = (body: unknown): string[] => {
 
 describe.skipIf(!hasDatabaseUrl())('MANAGER share on create (real app + DB)', () => {
   beforeAll(async () => {
-    // seven admin creates in one minute pass `@AdminWriteThrottle()` only with the relaxed
+    // eight admin creates in one minute pass `@AdminWriteThrottle()` only with the relaxed
     // non-production limits (the flag is ignored in production)
     process.env['THROTTLE_RELAXED'] ||= 'true'
     t = await bootManagerDenyApp(NS)
@@ -96,6 +96,16 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER share on create (real app + DB)', ()
     expect(res.status).toBe(400)
     expect(codes(res.body)).toEqual(['MANAGER_NO_SALARY'])
     expect(await storedShare('salary')).toEqual([])
+  })
+
+  it('ADMIN: a MANAGER without a legal name is created with his share 40', async () => {
+    const { legalFullName: _omit, ...body } = managerBody('no-legal', { managerSharePercent: 40 })
+    const res = await t.call(t.admin, 'POST', '/api/users', body)
+    expect(res.status).toBeGreaterThanOrEqual(200)
+    expect(res.status).toBeLessThan(300)
+    const rows = await storedShare('no-legal')
+    expect(rows).toHaveLength(1)
+    expect(Number(rows[0]!.manager_share_percent)).toBe(40)
   })
 
   it('ADMIN: the share on another role is refused with 400, no row', async () => {

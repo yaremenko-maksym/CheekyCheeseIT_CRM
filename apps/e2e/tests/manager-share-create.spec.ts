@@ -119,4 +119,22 @@ test.describe('MANAGER create — share of net profit instead of a salary', () =
       await page.screenshot({ path: `/tmp/autotest-${runId}/manager-share-${width}.png` })
     })
   }
+
+  test('at 375px every split-bar label fits inside its segment', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 900 })
+    await openCreateAsManager(page, uniqueEmail('labels'))
+    // 12 is where a segment first renders its labelled form; 50 and 88 cover the middle and the far side.
+    for (const share of [12, 50, 88]) {
+      await shareSlider(page).fill(String(share))
+      for (const title of [`${share}% менеджера`, `${100 - share}% компанії`]) {
+        const segment = page.getByTitle(title, { exact: true })
+        await expect(segment).toBeVisible()
+        const { scrollWidth, clientWidth } = await segment.evaluate((el) => ({
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+        }))
+        expect(scrollWidth, `label "${title}" is not clipped`).toBeLessThanOrEqual(clientWidth)
+      }
+    }
+  })
 })
