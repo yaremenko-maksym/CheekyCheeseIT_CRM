@@ -21,7 +21,7 @@ import { buildPartnerAccount, legacyFigure, partnerAccountDeps } from '../financ
 import type { TransactionType } from '../finance/profit-layer'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { MigrationAborted, type MigrationArgs } from './migrate-former-partner.cli'
-import { runMigration } from './migrate-former-partner.runner'
+import { loadIous, runMigration } from './migrate-former-partner.runner'
 
 /**
  * Manager-role plan PR 10 — real-DB integration: the former partner's migration over a
@@ -46,13 +46,18 @@ const SENIOR = id('03')
 const DROP = id('04')
 const SECOND_ADMIN = id('05')
 const JUNIOR = id('06')
+// An active MANAGER without a share of his own: the resolver passes his NULL percent through.
+const NO_SHARE_MANAGER = id('07')
 const [P1, P2, P3, P4] = [id('11'), id('12'), id('13'), id('14')]
 // A project outside the migration: it keeps no manager.
 const P5 = id('15')
 // A project whose manager is not an active MANAGER: the run skips its manager snapshot.
 const P6 = id('16')
+// Managed by NO_SHARE_MANAGER, no override: every row of it resolves to an unknown cut.
+const P7 = id('17')
 const REQUEST = id('21')
 const [REQ_AGREE, REQ_SHARE, REQ_MANAGER] = [id('22'), id('23'), id('24')]
+const [REQ_UNKNOWN, REQ_DELETED, REQ_TWO] = [id('25'), id('26'), id('27')]
 
 /**
  * The BALANCE_CHANGED seam: no real-DB write can land between the two balance reads (the run
@@ -378,6 +383,7 @@ describe.skipIf(!hasDatabaseUrl())('former-partner migration (PR 10, real DB)', 
         cashViaBatch: 0,
         cashBatchShareConflicts: 0,
         cashBatchManagerConflicts: 0,
+        managerUnknownCut: 0,
         // a listing, not a write: the request is still open
         mixedPayoutRequests: 1,
         refusedRows: 0,
@@ -586,6 +592,113 @@ describe.skipIf(!hasDatabaseUrl())('former-partner migration (PR 10, real DB)', 
       expect(error).toMatchObject({ reason: 'BALANCE_CHANGED' })
       expect(await snapshots(tx)).toEqual(rowsBefore)
       expect(await partnerState(tx)).toEqual(stateBefore)
+    })
+  })
+
+  it('a manager with a NULL percent is written as the API writes it, counted and listed', async () => {
+    await inSeededRollback(async (tx) => {
+      await tx
+        .insert(users)
+        .values({ ...user(NO_SHARE_MANAGER, 'MANAGER'), managerSharePercent: null })
+      await tx.insert(projects).values({ ...project(P7, DROP), managerId: NO_SHARE_MANAGER })
+      await tx.insert(payoutRequests).values(payoutRequest(REQ_UNKNOWN, '100'))
+      await tx.insert(transactions).values([
+        row('71', {
+          type: 'SENIOR_INCOME',
+          amount: '100',
+          receiverId: SENIOR,
+          projectId: P7,
+          ...DEC,
+        }),
+        row('72', {
+          type: 'DROP_PENDING_PAYOUT',
+          amount: '10',
+          status: 'PENDING',
+          receiverId: DROP,
+          projectId: P7,
+          sourceIncomeTransactionId: id('71'),
+          dropSharePercent: 10,
+          ...DEC,
+        }),
+        decSeniorIncome('73', P7, REQ_UNKNOWN),
+        decPayout('74', REQ_UNKNOWN),
+      ])
+      await tx.insert(pendingObligations).values({
+        creditorUserId: DROP,
+        debtorType: 'COMPANY',
+        sourceTransactionId: id('72'),
+        amount: '10',
+      })
+      const result = await runMigration(tx, ARGS)
+      expect(result.counts).toMatchObject({
+        managerSnapshots: 5,
+        cashViaIncome: 2,
+        cashViaBatch: 1,
+        managerUnknownCut: 4,
+      })
+      // the resolver's rows (71, 73), then the IOU copied from 71, then the batch row
+      expect(result.details).toEqual([
+        `mixed-payout-request id=${REQUEST}`,
+        ...['71', '73', '72', '74'].map((seq) => `manager-unknown-cut ${id(seq)}`),
+      ])
+      const unknown = { managerId: NO_SHARE_MANAGER, managerSharePercent: null }
+      for (const seq of ['71', '72', '73', '74'])
+        expect(await managerOf(tx, seq)).toMatchObject(unknown)
+      expect((await runMigration(tx, ARGS)).counts.managerUnknownCut).toBe(0)
+    })
+  })
+
+  it('an IOU that disagrees with its income cut aborts with REFUSED, nothing written', async () => {
+    await inSeededRollback(async (tx) => {
+      // the batched loader (CR-L-5) returns the agreeing IOU: an empty one would pass every check
+      expect((await loadIous(tx, [id('43')])).get(id('43'))).toMatchObject([
+        { kind: 'DROP', percent: 10 },
+      ])
+      await tx
+        .update(transactions)
+        .set({ amount: '90' })
+        .where(eq(transactions.id, id('44')))
+      const rowsBefore = await snapshots(tx)
+      const stateBefore = await partnerState(tx)
+      const error = await runMigration(tx, ARGS).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(MigrationAborted)
+      expect(error).toMatchObject({
+        reason: 'REFUSED',
+        details: [`refused IOU_DISAGREES_DROP transaction=${id('43')}`],
+      })
+      expect(await snapshots(tx)).toEqual(rowsBefore)
+      expect(await partnerState(tx)).toEqual(stateBefore)
+    })
+  })
+
+  it('batch guards: a soft-deleted income of another manager is ignored; two managers conflict', async () => {
+    await inSeededRollback(async (tx) => {
+      await tx
+        .insert(payoutRequests)
+        .values([payoutRequest(REQ_DELETED, '200'), payoutRequest(REQ_TWO, '200')])
+      const otherManager = {
+        managerId: OWNER,
+        managerSharePercent: 10,
+        managerSharePercentSource: 'ADMIN',
+      } as const
+      await tx
+        .insert(transactions)
+        .values([
+          decSeniorIncome('75', P1, REQ_DELETED),
+          { ...decSeniorIncome('76', P1, REQ_DELETED), ...otherManager, deletedAt: DEC.txDate },
+          decPayout('77', REQ_DELETED),
+          decSeniorIncome('78', P1, REQ_TWO),
+          { ...decSeniorIncome('79', P1, REQ_TWO), ...otherManager },
+          decPayout('80', REQ_TWO),
+        ])
+      const result = await runMigration(tx, ARGS)
+      expect(result.counts).toMatchObject({ cashViaBatch: 1, cashBatchManagerConflicts: 1 })
+      expect(result.details).toEqual([
+        `mixed-payout-request id=${REQUEST}`,
+        `batch-manager-conflict ${REQ_TWO}`,
+      ])
+      expect((await managerOf(tx, '77'))?.managerId).toBe(PARTNER)
+      expect((await managerOf(tx, '80'))?.managerId).toBeNull()
     })
   })
 

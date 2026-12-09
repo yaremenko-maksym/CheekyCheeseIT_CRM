@@ -48,6 +48,9 @@ SELECT p.id, p.name, p.manager_id IS NULL AS no_manager, p.manager_id = :'user_i
 --    cash    — a per-income IOU / settled row whose income is or will be stamped;
 --    batch   — a batch-sized cash row of an all-December payout request (stamped when its incomes
 --              agree on one manager and one share, else listed in section 6).
+--    Pre-run this section labels EVERY row of an all-December request `batch`, including the rows
+--    of requests whose incomes are unmanaged or disagree on the manager / share, which the run will
+--    NOT stamp: those requests show up in section 6 only post-run (and in the details file).
 WITH bm AS (
   SELECT i.payout_request_id AS request_id,
          bool_and(i.period_month > '2026-11') AS all_after_cutoff

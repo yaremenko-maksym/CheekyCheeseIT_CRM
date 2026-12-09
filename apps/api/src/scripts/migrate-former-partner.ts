@@ -13,7 +13,9 @@
  *   3 = applied (committed) but the details file could not be written: the counts on stdout
  *       stand; rebuild the row list with the review query
  * A run that fails with `code=40P01` (deadlock), `55P03` (lock timeout) or `57014` (statement
- * timeout) wrote nothing: re-run it.
+ * timeout) wrote nothing: re-run it. Any other exit 1 that is not `aborted:` / `refused:` (e.g. the
+ * connection dropped during COMMIT) may or may not have committed: run the dry-run; every write
+ * count 0 means it committed (or there was nothing to do).
  */
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
