@@ -1,5 +1,7 @@
 import { eq, inArray, isNotNull, or, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MAKSYM_ID } from '@crm/shared'
@@ -582,6 +584,87 @@ describe.skipIf(!hasDatabaseUrl())('former-partner migration (PR 10, real DB)', 
       expect(error).toMatchObject({ reason: 'BALANCE_CHANGED' })
       expect(await snapshots(tx)).toEqual(rowsBefore)
       expect(await partnerState(tx)).toEqual(stateBefore)
+    })
+  })
+
+  /** One numbered section of the private review SQL, its psql variables bound to this spec's ids. */
+  function reviewSection(n: number): string {
+    const text = readFileSync(
+      join(
+        __dirname,
+        '../../drizzle/manual-private/2026-12-09_former_partner_migration_review.sql',
+      ),
+      'utf8',
+    )
+    const start = text.indexOf(`\n-- ${n}. `)
+    const next = text.indexOf(`\n-- ${n + 1}. `)
+    const body = text.slice(start, next === -1 ? text.indexOf('\nROLLBACK;') : next)
+    const vars: Record<string, string> = { user_id: PARTNER, p1: P1, p2: P2, p3: P3, p4: P4 }
+    return body.replace(/:'(\w+)'/g, (_, name: string) => `'${vars[name]}'`)
+  }
+
+  async function reviewRows(tx: DrizzleTx, n: number): Promise<Record<string, unknown>[]> {
+    return (await tx.execute<Record<string, unknown>>(sql.raw(reviewSection(n)))).rows
+  }
+
+  it('the review SQL lists every row the run fills before it and no straggler after it', async () => {
+    await inSeededRollback(async (tx) => {
+      await tx.insert(projects).values(project(P5, DROP))
+      await tx
+        .insert(payoutRequests)
+        .values([
+          payoutRequest(REQ_AGREE, '100'),
+          payoutRequest(REQ_SHARE, '200'),
+          payoutRequest(REQ_MANAGER, '200'),
+        ])
+      await tx.insert(transactions).values([
+        decSeniorIncome('51', P1, REQ_AGREE),
+        decPayout('52', REQ_AGREE),
+        decSeniorIncome('53', P1, REQ_SHARE),
+        {
+          ...decSeniorIncome('54', P1, REQ_SHARE),
+          managerId: PARTNER,
+          managerSharePercent: 40,
+          managerSharePercentSource: 'ADMIN',
+        },
+        decPayout('55', REQ_SHARE),
+        decSeniorIncome('56', P1, REQ_MANAGER),
+        decSeniorIncome('57', P5, REQ_MANAGER),
+        decPayout('58', REQ_MANAGER),
+        // a December income on a project without a manager: the run fills its cut, never a manager
+        row('61', {
+          type: 'SENIOR_INCOME',
+          amount: '100',
+          receiverId: SENIOR,
+          projectId: P5,
+          ...DEC,
+        }),
+      ])
+      const state = async () =>
+        new Map(
+          (
+            await tx.execute<{ id: string; state: string }>(
+              sql`SELECT t.id, row_to_json(t)::text AS state FROM transactions t
+                   WHERE t.period_month > '2026-11'`,
+            )
+          ).rows.map((r) => [r.id, r.state]),
+        )
+      const before = await state()
+      const listed = new Set((await reviewRows(tx, 3)).map((r) => r['id']))
+
+      await runMigration(tx, ARGS)
+
+      const after = await state()
+      const filled = [...after.keys()].filter((key) => after.get(key) !== before.get(key))
+      expect(filled.length).toBeGreaterThan(0)
+      expect(filled.filter((key) => !listed.has(key))).toEqual([])
+      expect(await reviewRows(tx, 5)).toEqual([])
+      const handSettled = (await reviewRows(tx, 6)).map((r) => [r['kind'], r['id']])
+      expect(handSettled).toEqual([
+        ['manager', REQ_MANAGER],
+        ['mixed', REQUEST],
+        ['share', REQ_SHARE],
+      ])
     })
   })
 })
