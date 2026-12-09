@@ -160,8 +160,8 @@ export function FinanceSection({
                 )
               }}
             </form.Field>
-          ) : role === 'MANAGER' ? (
-            // task-manager-share-slider: a MANAGER has no salary. A non-ADMIN viewer gets nothing
+          ) : salaryRole(role) === 'MANAGER' ? (
+            // task-manager-share-slider: a MANAGER has no salary (judged by the stored role, like the salary). A non-ADMIN viewer gets nothing
             // here, so no validator is mounted that he could not satisfy.
             canSetManagerShare && (
               <form.Field

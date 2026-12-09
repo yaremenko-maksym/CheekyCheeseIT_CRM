@@ -1478,13 +1478,21 @@ describe('manager share (task-manager-share-slider)', () => {
     expect('managerSharePercent' in p).toBe(false)
   })
 
-  it('a MANAGER edit sends no salary', () => {
-    const p = buildEditUpdatePayload(
-      makeEditValue({ role: 'MANAGER', monthlySalary: '500' }),
-      EDIT_DEPS,
-    )
+  it('a stored MANAGER edit sends no salary', () => {
+    const p = buildEditUpdatePayload(makeEditValue({ role: 'MANAGER', monthlySalary: '500' }), {
+      ...EDIT_DEPS,
+      editingUser: { ...SNAPSHOT, role: 'MANAGER' } as never,
+    })
     expect('monthlySalary' in p).toBe(false)
     expect('salaryCurrency' in p).toBe(false)
+  })
+
+  it('the PATCH sends no role, so a stored JUNIOR picked as MANAGER still sends its salary', () => {
+    const p = buildEditUpdatePayload(makeEditValue({ role: 'MANAGER', monthlySalary: '500' }), {
+      ...EDIT_DEPS,
+      editingUser: { ...SNAPSHOT, role: 'JUNIOR' } as never,
+    })
+    expect(p.monthlySalary).toBe(500)
   })
 
   const manager = (stored: number | null | undefined) =>
@@ -1506,8 +1514,11 @@ describe('manager share (task-manager-share-slider)', () => {
       managerShareChange({ role: 'MANAGER', managerSharePercent: 25 }, manager(undefined)),
     ).toBe(undefined)
     expect(managerShareChange({ role: 'MANAGER', managerSharePercent: 25 }, null)).toBe(undefined)
-    expect(managerShareChange({ role: 'JUNIOR', managerSharePercent: 25 }, manager(40))).toBe(
+    // the stored role decides, not the form role (the user PATCH sends no role)
+    const storedJunior = { ...manager(40), role: 'JUNIOR' } as UserProfileDto
+    expect(managerShareChange({ role: 'MANAGER', managerSharePercent: 25 }, storedJunior)).toBe(
       undefined,
     )
+    expect(managerShareChange({ role: 'JUNIOR', managerSharePercent: 25 }, manager(40))).toBe(25)
   })
 })

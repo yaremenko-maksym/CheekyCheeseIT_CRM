@@ -208,7 +208,7 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
   // (the component takes no `userId`; the endpoint resolves the session
   // user). The render gate below adds the matching `mode === 'self'` check on
   // the other side of the same belief.
-  const visibleTabs: TabKey[] = !permissions
+  const roleTabs: TabKey[] = !permissions
     ? []
     : mode === 'self'
       ? [
@@ -216,6 +216,9 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
           'notifications',
         ]
       : permissions.tabs.filter((t) => t !== 'notifications')
+  // A MANAGER has no contract (task-manager-share-slider AC 9), whoever views the profile.
+  const visibleTabs =
+    profileUser?.role === 'MANAGER' ? roleTabs.filter((t) => t !== 'contract') : roleTabs
 
   const activeTab = visibleTabs.includes(tab as never) ? tab : (visibleTabs[0] ?? 'overview')
 

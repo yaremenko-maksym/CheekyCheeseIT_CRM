@@ -237,4 +237,23 @@ describe('UserDialog — ADMIN creates a MANAGER', () => {
     expect(body).toMatchObject({ role: 'JUNIOR', monthlySalary: 1000 })
     expect('managerSharePercent' in body).toBe(false)
   })
+
+  it('a JUNIOR the wizard already created stays a JUNIOR when MANAGER is picked after Back', async () => {
+    const user = userEvent.setup()
+    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
+    await fillBasics(user, 'junior@example.com')
+    await user.type(screen.getByTestId('amount-currency-amount-input'), '1000')
+    await user.click(screen.getByTestId('wizard-next-btn'))
+    await waitFor(() =>
+      expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
+    )
+
+    await user.click(screen.getByTestId('wizard-back-btn'))
+    await selectRole(user, label('MANAGER'))
+
+    // the wizard PATCH sends no role, so the stored JUNIOR keeps the wizard and the salary
+    expect(screen.getByTestId('wizard-step-1')).toBeTruthy()
+    expect(screen.queryByRole('slider', { name: 'Частка менеджера у відсотках' })).toBeNull()
+    expect(screen.getByTestId('amount-currency-amount-input')).toBeTruthy()
+  })
 })

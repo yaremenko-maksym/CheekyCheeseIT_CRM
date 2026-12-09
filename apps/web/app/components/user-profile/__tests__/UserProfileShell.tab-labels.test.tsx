@@ -234,19 +234,13 @@ describe('UserProfileShell — dirty-guard title interpolates the LEAVING tab’
     expect(onTabChange).not.toHaveBeenCalled()
   })
 
-  // manager-role plan PR 2: a MANAGER profile viewed by ADMIN — the contract tab gets the target
-  // role as is and ADMIN may edit; leaving it dirty opens the same guard
-  it('MANAGER profile: ContractTab gets targetRole MANAGER and canEdit for an ADMIN viewer; the guard opens', async () => {
-    const onTabChange = vi.fn()
+  // task-manager-share-slider AC 9: a MANAGER has no contract, so even an ADMIN viewer gets no
+  // contract tab on his profile (the API may still list it until fix/manager-no-contract lands)
+  it('MANAGER profile: no contract tab and no ContractTab for an ADMIN viewer', () => {
     queryData = makeData('MANAGER', ['overview', 'contract'])
-    renderShell('contract', onTabChange)
-    expect(contractProps).toEqual({ targetRole: 'MANAGER', canEdit: true })
-
-    fireEvent.click(screen.getByRole('button', { name: 'Огляд' }))
-
-    const dialog = await screen.findByTestId('contract-dirty-guard-dialog')
-    expect(dialog).toHaveTextContent('Покинути вкладку «Контракт»?')
-    expect(onTabChange).not.toHaveBeenCalled()
+    renderShell('contract', vi.fn())
+    expect(screen.queryByRole('button', { name: 'Контракт' })).toBeNull()
+    expect(screen.queryByTestId('stub-contract')).toBeNull()
   })
 
   // manager-role plan PR 2: the teamless banner is a SENIOR-only branch of the self profile

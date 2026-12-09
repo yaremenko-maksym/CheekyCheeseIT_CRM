@@ -455,7 +455,8 @@ export function buildEditUpdatePayload(
     // for a role that never had a salary to begin with.
     ...(!isSenior &&
       value.role !== 'DROP' &&
-      value.role !== 'MANAGER' && {
+      // the PATCH sends no role, so the stored role decides (a MANAGER has no salary)
+      (editingUser?.role ?? value.role) !== 'MANAGER' && {
         monthlySalary: value.monthlySalary
           ? computeMonthlySalaryUsd({
               monthlySalary: value.monthlySalary,
@@ -500,9 +501,12 @@ export function buildEditUpdatePayload(
  */
 export function managerShareChange(
   value: { role: string; managerSharePercent: number },
-  editingUser: Pick<UserProfileDto, 'managerSharePercent'> | null,
+  editingUser:
+    (Pick<UserProfileDto, 'managerSharePercent'> & Partial<Pick<UserProfileDto, 'role'>>) | null,
 ): number | undefined {
-  if (value.role !== 'MANAGER' || editingUser?.managerSharePercent === undefined) return undefined
+  // the user PATCH sends no role, so the stored role decides
+  const role = editingUser?.role ?? value.role
+  if (role !== 'MANAGER' || editingUser?.managerSharePercent === undefined) return undefined
   return value.managerSharePercent === (editingUser.managerSharePercent ?? 0)
     ? undefined
     : value.managerSharePercent

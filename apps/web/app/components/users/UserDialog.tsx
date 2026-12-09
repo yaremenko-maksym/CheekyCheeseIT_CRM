@@ -291,9 +291,11 @@ export function UserDialog(props: UserDialogProps) {
     },
   })
 
-  // A MANAGER has no contract: his create is one step, like a create by a MANAGER viewer.
+  // A MANAGER has no contract: his create is one step, like a create by a MANAGER viewer. Once the
+  // wizard has created the row, its stored role decides (the wizard PATCH sends no role).
   const formRole = useStore(form.store, (s) => s.values.role)
-  const oneStepCreate = managerViewer || formRole === 'MANAGER'
+  const oneStepCreate =
+    managerViewer || ((createdUserId && createdRow?.role) || formRole) === 'MANAGER'
 
   // ── Team selection (SENIOR/DROP HR) ─────────────────────────
   // Must stay after `useUserDialogData` (reads its lists) and `useForm` (takes `form`).
