@@ -59,6 +59,21 @@ async function mockNotOnboarded(page: Page): Promise<void> {
       }),
     }),
   )
+  // The ToS step loads the current ToS; unmocked it reaches the real API, gets 401 and logs him out.
+  await page.route(`${API_GLOB}/tos/current`, (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: 'tos-v1',
+        version: 1,
+        bodyMarkdown: '# Terms of Service',
+        isActive: true,
+        createdByUserId: 'admin-id',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      }),
+    }),
+  )
 }
 
 test.describe('MANAGER role (PR 2)', () => {
