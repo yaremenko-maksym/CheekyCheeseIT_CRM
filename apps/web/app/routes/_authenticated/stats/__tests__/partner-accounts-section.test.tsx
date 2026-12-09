@@ -206,6 +206,17 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     expect(screen.queryByTestId(`partner-account-legacy-error-${A}`)).not.toBeInTheDocument()
   })
 
+  it("mobile: the card's Details button opens the sheet for that card's manager", async () => {
+    setDevice('mobile')
+    listMock.mockResolvedValue(list(rows()))
+    renderSection()
+    const card = await screen.findByTestId(`partner-account-row-${B}`)
+    const details = within(card).getByRole('button', { name: 'Account details for Former' })
+    expect(details).toHaveAttribute('data-testid', `partner-account-details-${B}`)
+    await userEvent.click(details)
+    expect(await screen.findByRole('dialog', { name: 'Account: Former' })).toBeInTheDocument()
+  })
+
   it('mobile: an unknown balance gets its reason inside the card', async () => {
     setDevice('mobile')
     listMock.mockResolvedValue(
