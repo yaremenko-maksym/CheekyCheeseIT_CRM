@@ -12,6 +12,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ChartTooltip, FinanceChart } from './FinanceChart'
+import { FINANCE_CHART_HEIGHT } from './finance-chart-height'
 
 // Recharts measures a 0x0 container under happy-dom and renders nothing, so the data keys and
 // the Y-axis domain the component computes would be unobservable. Thin stand-ins expose them.
@@ -72,6 +73,23 @@ describe('FinanceChart — labels', () => {
       expect(screen.getByRole('combobox')).toHaveTextContent(label)
       expect(screen.getByTestId('finance-chart-swatch')).toHaveStyle({ background: color })
     }
+  })
+})
+
+// SO-R7-M-1: the header never wraps (a second line would grow the card past its skeleton height):
+// the title truncates, the mode select keeps its width, and the card holds the shared height.
+describe('FinanceChart — fixed height', () => {
+  it('keeps the header on one line and the card at the shared height', () => {
+    render(<FinanceChart summary={SUMMARY} className="h-full" />)
+
+    expect(screen.getByTestId('finance-chart')).toHaveClass(FINANCE_CHART_HEIGHT, 'h-full')
+    expect(screen.getByTestId('finance-chart-header')).toHaveClass('flex-nowrap')
+    expect(screen.getByTestId('finance-chart-header')).not.toHaveClass('flex-wrap')
+    expect(screen.getByTestId('finance-chart-title')).toHaveClass('truncate')
+    // eslint-disable-next-line testing-library/no-node-access -- CardTitle has no role or test id; it is the title span's parent that must shrink
+    expect(screen.getByTestId('finance-chart-title').parentElement).toHaveClass('min-w-0')
+    expect(screen.getByTestId('finance-chart-swatch')).toHaveClass('shrink-0')
+    expect(screen.getByRole('combobox')).toHaveClass('w-32', 'shrink-0')
   })
 })
 

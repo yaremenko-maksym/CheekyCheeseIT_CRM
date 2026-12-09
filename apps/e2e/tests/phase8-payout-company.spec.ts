@@ -16,6 +16,8 @@
 
 import { test, expect, USERS, API_GLOB, API_RE } from './fixtures'
 import type { Page, Route } from '@playwright/test'
+// By path: apps/e2e has no @crm/shared dependency (see fixtures/job-queue.ts).
+import { partnerAccountsListSchema } from '../../../packages/shared/src/schemas/finance/partner-accounts'
 
 function jsonOk(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -581,7 +583,8 @@ test.describe('AC5 — Company balance KPI on /stats', () => {
     // Manager-role plan PR 9b: ADMIN /stats also reads the partner accounts list. Unmocked it
     // reaches the real API, 401s and the axios interceptor sends the page to /login.
     await page.route(new RegExp(`${API_RE}/finance/partner-accounts(\\?.*)?$`), (r) =>
-      jsonOk(r, { accounts: [], owners: [] }),
+      // Parsed, so the empty list cannot drift from the contract the web client parses.
+      jsonOk(r, partnerAccountsListSchema.parse({ accounts: [], owners: [] })),
     )
   }
 

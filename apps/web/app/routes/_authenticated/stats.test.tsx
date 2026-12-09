@@ -89,13 +89,18 @@ vi.mock('recharts', () => {
 // FinanceChart is now lazy (React.lazy + Suspense). Mock the module so the
 // component resolves synchronously in the test environment — avoids the need
 // for act()/waitFor() wrappers in existing synchronous assertions.
+// `chartSuspense.pending`: a promise the stub throws, so a test can hold the Suspense fallback.
+const chartSuspense = vi.hoisted(() => ({ pending: null as Promise<void> | null }))
 vi.mock('@/components/stats/FinanceChart', () => ({
-  FinanceChart: ({ summary }: { summary: { monthly: unknown[] } }) => (
-    <div data-testid="finance-chart-stub">
-      <span>Динаміка за місяцями</span>
-      <span data-testid="chart-month-count">{summary.monthly.length}</span>
-    </div>
-  ),
+  FinanceChart: ({ summary }: { summary: { monthly: unknown[] } }) => {
+    if (chartSuspense.pending) throw chartSuspense.pending
+    return (
+      <div data-testid="finance-chart-stub">
+        <span>Динаміка за місяцями</span>
+        <span data-testid="chart-month-count">{summary.monthly.length}</span>
+      </div>
+    )
+  },
 }))
 
 vi.mock('./finance/api', () => ({
@@ -115,6 +120,7 @@ vi.mock('./stats/components/partner-accounts/ManagerStatsView', () => ({
 }))
 
 import { StatsPage, receiverStatus } from './stats'
+import { FINANCE_CHART_HEIGHT } from '@/components/stats/finance-chart-height'
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -293,14 +299,14 @@ describe('StatsPage — loading reserves the loaded height', () => {
       // Heights measured on the loaded uk layout at 375/768/1440 (primary grid, secondary grid,
       // then chart + side card), so nothing moves when the data lands.
       const heights = [
-        'h-[182px] sm:h-[118px]',
-        'h-[182px] sm:h-[118px]',
-        'h-[114px] sm:h-[98px] lg:h-[118px]',
-        'h-[114px] sm:h-[98px] lg:h-[118px]',
-        'h-[182px] sm:h-[118px] lg:h-[134px]',
-        'h-[182px] sm:h-[118px] lg:h-[134px]',
-        'h-[166px] sm:h-[118px] lg:h-[134px]',
-        'h-[166px] sm:h-[118px] lg:h-[134px]',
+        'h-[138px] xl:h-[134px]',
+        'h-[118px] sm:h-[138px] xl:h-[134px]',
+        'h-[118px] xl:h-[134px]',
+        'h-[118px] xl:h-[134px]',
+        'h-[138px] xl:h-[134px]',
+        'h-[138px] xl:h-[134px]',
+        'h-[138px] xl:h-[134px]',
+        'h-[138px] xl:h-[134px]',
       ]
       const blocks = skeletonBlockClasses(reserved)
       expect(blocks).toHaveLength(10)
@@ -308,6 +314,10 @@ describe('StatsPage — loading reserves the loaded height', () => {
         expect(blocks[i]).toContain(height)
         expect(blocks[i]).toContain('rounded-xl')
       })
+      // The chart block holds the chart's own height (SO-R7-M-1), the side card its measured one.
+      expect(blocks[8]).toContain(FINANCE_CHART_HEIGHT)
+      expect(blocks[8]).toContain('lg:h-[387px]')
+      expect(blocks[9]).toContain('h-[387px]')
 
       act(() => vi.advanceTimersByTime(180))
 
@@ -333,6 +343,22 @@ describe('StatsPage — economic data', () => {
       expect(await screen.findByText('Динаміка за місяцями')).toBeInTheDocument()
     },
   )
+
+  // SO-R7-M-1 / SO-R7-L-1: while the chart chunk loads, its fallback holds the chart's own height.
+  it('holds the chart height while the lazy chart loads', () => {
+    chartSuspense.pending = new Promise<void>(() => {})
+    try {
+      setup('ADMIN')
+      expect(screen.getByTestId('finance-chart-fallback')).toHaveClass(
+        FINANCE_CHART_HEIGHT,
+        'w-full',
+        'rounded-xl',
+      )
+      expect(screen.queryByTestId('finance-chart-stub')).not.toBeInTheDocument()
+    } finally {
+      chartSuspense.pending = null
+    }
+  })
 
   // Phase 8 v2: company USDT account balance moved from the Финансы page card to
   // this KPI strip — ADMIN must see it.

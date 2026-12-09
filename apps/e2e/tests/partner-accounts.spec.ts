@@ -15,7 +15,7 @@
 
 import { test, expect, USERS, API_GLOB, API_RE, mockAuthAs } from './fixtures'
 import type { MockUser } from './fixtures/mock-data'
-import type { Page, Route } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 
 function jsonOk(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -88,7 +88,7 @@ const NEGATIVE_OLHA = account({
 })
 
 /** Everything /stats (ADMIN) reads besides the partner list; unmocked it 401s to /login. */
-async function mockAdminStats(page: Page) {
+async function mockAdminStats(page: Page, summary: Record<string, unknown> = {}) {
   await page.route(new RegExp(`${API_RE}/company-account$`), (r) =>
     jsonOk(r, {
       walletAddress: '0xDeAdBeEf1234567890AbCdEf1234567890AbCdEf',
@@ -123,6 +123,7 @@ async function mockAdminStats(page: Page) {
       adminBalances: [],
       dropBalances: [],
       monthly: [{ month: '2026-12', income: 6000, expenses: 1200, salaries: 1800, profit: 3000 }],
+      ...summary,
     }),
   )
 }
@@ -131,6 +132,49 @@ async function mockPartnerList(page: Page, accounts: unknown[]) {
   await page.route(new RegExp(`${API_RE}/finance/partner-accounts(\\?.*)?$`), (r) =>
     jsonOk(r, { accounts, owners: [] }),
   )
+}
+
+/**
+ * Every StatCard value under `root` that wraps, scrolls, leaves its card or runs under its icon.
+ * Measured after the web font swaps in (the fallback is narrower, so an early read passed while
+ * Inter wrapped). Returns the value count too: an empty selector result makes the checks vacuous.
+ */
+async function statValueProblems(page: Page, root: Locator) {
+  await page.evaluate(() => document.fonts.ready)
+  return root.evaluate((el) => {
+    const values = [...el.querySelectorAll('[data-slot="stat-value"]')]
+    const problems = values.flatMap((value) => {
+      const card = value.closest('[data-slot="stat-card"]')!
+      const icon = card.querySelector('[data-slot="stat-icon"]')
+      const v = value.getBoundingClientRect()
+      const c = card.getBoundingClientRect()
+      const i = icon?.getBoundingClientRect()
+      const style = getComputedStyle(value)
+      // `line-height: normal` computes to the keyword, so parseFloat gives NaN and `>` is always false.
+      const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2
+      const out: string[] = []
+      const label = value.textContent ?? ''
+      if (value.scrollWidth > value.clientWidth)
+        out.push(`${label}: scroll ${value.scrollWidth}>${value.clientWidth}`)
+      if (v.height > lineHeight * 1.5) out.push(`${label}: wraps (${v.height}px)`)
+      if (v.left < c.left || v.right > c.right) out.push(`${label}: outside card`)
+      const range = document.createRange()
+      range.selectNodeContents(value)
+      const text = range.getBoundingClientRect()
+      if (text.left < c.left || text.right > c.right)
+        out.push(`${label}: text spills ${text.left}..${text.right} vs ${c.left}..${c.right}`)
+      if (
+        i &&
+        text.right > i.left &&
+        text.left < i.right &&
+        text.bottom > i.top &&
+        text.top < i.bottom
+      )
+        out.push(`${label}: text under icon`)
+      return out
+    })
+    return { count: values.length, problems }
+  })
 }
 
 test.describe('Partner accounts — ADMIN /stats', () => {
@@ -222,6 +266,47 @@ test.describe('Partner accounts — ADMIN /stats', () => {
       expect(pageScroll).toBeLessThanOrEqual(0)
     })
   }
+
+  // QA-R7-HIGH-1 / MED-2 / LOW-3, SO-R7-L-2: 8-digit company totals ran past the card at 320/375,
+  // over the icon at 375 and 1440, with ~6px to spare in the 2-column grid at 640. The icon now
+  // sits in the title row, so each value has the card's full width: one line, inside the card,
+  // clear of the icon, no sideways page scroll.
+  for (const width of [320, 375, 640, 768, 1024, 1440, 1920]) {
+    test(`${width}px: 8-digit company totals stay on one line inside their stat cards`, async ({
+      asAdmin,
+    }) => {
+      await asAdmin.setViewportSize({ width, height: 900 })
+      await mockAdminStats(asAdmin, {
+        totalIncome: 67985733,
+        totalExpenses: 1509,
+        totalSalaries: 4500,
+        netBalance: -67979724,
+        monthly: [
+          { month: '2026-11', income: 83000, expenses: 0, salaries: 0, profit: 83000 },
+          {
+            month: '2026-12',
+            income: 67902733,
+            expenses: 1509,
+            salaries: 4500,
+            profit: -67896724,
+          },
+        ],
+      })
+      await mockPartnerList(asAdmin, [])
+
+      await asAdmin.goto('/stats')
+
+      const view = asAdmin.getByTestId('stats-page-admin')
+      await expect(view.locator('[data-slot="stat-value"]').first()).toContainText(/67,985,733\.00/)
+      const { count, problems } = await statValueProblems(asAdmin, view)
+      expect(count).toBe(8)
+      expect(problems).toEqual([])
+      const pageScroll = await asAdmin.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      expect(pageScroll).toBeLessThanOrEqual(0)
+    })
+  }
 })
 
 /**
@@ -278,7 +363,7 @@ test.describe('Partner accounts — MANAGER /stats', () => {
   // "≈ " prefix included, stays on one line,
   // inside its card, clear of the icon, with no sideways page scroll. Measured after the web font
   // swaps in (the fallback is narrower, so an early read passed while Inter wrapped).
-  for (const width of [320, 375, 768, 1024, 1280, 1440]) {
+  for (const width of [320, 375, 640, 768, 1024, 1280, 1440]) {
     test(`${width}px: 8-digit signed amounts stay on one line inside their stat cards`, async ({
       page,
     }) => {
@@ -306,40 +391,7 @@ test.describe('Partner accounts — MANAGER /stats', () => {
       await expect(page.getByTestId('manager-partner-balance')).toContainText(
         /12[\s,]?345[\s,]?678[.,]90/,
       )
-      await page.evaluate(() => document.fonts.ready)
-      const { count, problems } = await view.evaluate((root) => {
-        const values = [...root.querySelectorAll('[data-slot="stat-value"]')]
-        const problems = values.flatMap((value) => {
-          const card = value.closest('[data-slot="stat-card"]')!
-          const icon = card.querySelector('[data-slot="stat-icon"]')
-          const v = value.getBoundingClientRect()
-          const c = card.getBoundingClientRect()
-          const i = icon?.getBoundingClientRect()
-          const style = getComputedStyle(value)
-          // `line-height: normal` computes to the keyword, so parseFloat gives NaN and `>` is always false.
-          const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2
-          const out: string[] = []
-          const label = value.textContent ?? ''
-          if (value.scrollWidth > value.clientWidth)
-            out.push(`${label}: scroll ${value.scrollWidth}>${value.clientWidth}`)
-          if (v.height > lineHeight * 1.5) out.push(`${label}: wraps (${v.height}px)`)
-          if (v.left < c.left || v.right > c.right) out.push(`${label}: outside card`)
-          const range = document.createRange()
-          range.selectNodeContents(value)
-          const text = range.getBoundingClientRect()
-          if (text.right > c.right) out.push(`${label}: text spills ${text.right}>${c.right}`)
-          if (
-            i &&
-            text.right > i.left &&
-            text.left < i.right &&
-            text.bottom > i.top &&
-            text.top < i.bottom
-          )
-            out.push(`${label}: text under icon`)
-          return out
-        })
-        return { count: values.length, problems }
-      })
+      const { count, problems } = await statValueProblems(page, view)
       // An empty selector result would make the checks below vacuous.
       expect(count).toBe(4)
       expect(problems).toEqual([])

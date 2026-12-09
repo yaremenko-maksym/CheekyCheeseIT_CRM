@@ -52,7 +52,7 @@ export function StatCard({
 
   return (
     <Card data-slot="stat-card" {...(testId ? { 'data-testid': testId } : {})}>
-      <CardContent className="pt-5">
+      <CardContent className="@container pt-5">
         {/* The icon sits in the title row, so the value below gets the card's full width. */}
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
@@ -80,9 +80,10 @@ export function StatCard({
         <div className="mt-1 space-y-1">
           <p
             data-slot="stat-value"
-            // One line: a money figure never wraps or truncates; the grids keep every card wide enough.
+            // One line: a money figure never wraps or truncates. Sized by the card, not the viewport:
+            // a signed 8-digit amount (15 chars) needs ~205px at text-2xl, so that size waits for 14rem.
             className={cn(
-              'text-lg font-bold tabular-nums whitespace-nowrap sm:text-2xl',
+              'text-lg font-bold tabular-nums whitespace-nowrap @min-[14rem]:text-2xl',
               colorMap[color],
             )}
           >

@@ -187,9 +187,25 @@ describe('StatCard', () => {
   ])('color %s -> value %s / icon box %s', (color, text, bg) => {
     render(<StatCard {...base} {...(color ? { color } : {})} />)
     const value = screen.getByText('$1.00')
-    expect(value).toHaveClass('text-lg', 'sm:text-2xl', 'font-bold', 'tabular-nums', text)
+    expect(value).toHaveClass(
+      'text-lg',
+      '@min-[14rem]:text-2xl',
+      'whitespace-nowrap',
+      'font-bold',
+      'tabular-nums',
+      text,
+    )
     const iconBox = screen.getByTestId('ico').parentElement!
     expect(iconBox).toHaveClass('rounded-lg', 'p-2', 'shrink-0', bg, text)
+  })
+
+  // QA-R7-HIGH-1: the icon shares the title row, never the value's row, so the value gets the full width.
+  it('puts the icon in the title row and the value below it', () => {
+    render(<StatCard {...base} />)
+    const titleRow = screen.getByTestId('ico').parentElement!.parentElement!
+    expect(titleRow).toContainElement(screen.getByText('Title'))
+    expect(titleRow).not.toContainElement(screen.getByText('$1.00'))
+    expect(screen.getByText('$1.00').closest('.\\@container')).not.toBeNull()
   })
 
   it('hint: a hover tooltip on the help icon', async () => {
