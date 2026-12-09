@@ -77,7 +77,7 @@ export function StatsPage() {
   const navigate = useNavigate()
 
   // /stats: ADMIN sees the economic part (P&L + charts + monthly breakdown), the company
-  // account and every partner account. Manager-role plan PR 9: a MANAGER sees only his own
+  // account and every partner account. Manager-role plan PR 9: a MANAGER sees only the manager's own
   // partner account (`ManagerStatsView`, no company-wide query). The server backs both
   // (`getSummary` is role-shaped; `/finance/partner-accounts` is ADMIN-only). Other roles are
   // bounced to the dashboard at / (defense-in-depth over the route-access guard).

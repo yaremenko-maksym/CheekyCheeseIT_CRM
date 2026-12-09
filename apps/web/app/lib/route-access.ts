@@ -80,7 +80,7 @@ export const ROUTE_ACCESS: ReadonlyArray<{ prefix: string; roles: readonly Role[
 
   // Пользователи — только ADMIN.
   { prefix: '/users', roles: ['ADMIN'] },
-  // Stats — ADMIN (whole company); MANAGER sees only his own partner account (manager-role plan PR 9).
+  // Stats — ADMIN (whole company); MANAGER sees only the manager's own partner account (manager-role plan PR 9).
   { prefix: '/stats', roles: ['ADMIN', 'MANAGER'] },
 
   // Команда — ADMIN/SENIOR/HR/DROP (DROP видит свою команду).

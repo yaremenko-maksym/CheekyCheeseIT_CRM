@@ -1143,7 +1143,7 @@ describe('receiverStatus (pure) — coverage boundary, mutation-gate', () => {
 })
 
 // Manager-role plan PR 9 (AC 1, AC 3): ADMIN gets the company account plus every partner account;
-// a MANAGER gets only his own account view and never fires the company-wide summary query.
+// a MANAGER gets only the manager's own account view and never fires the company-wide summary query.
 describe('StatsPage — partner accounts role split', () => {
   it('ADMIN sees the company-account card and the full-width partner-accounts section', () => {
     setup('ADMIN')
@@ -1153,7 +1153,7 @@ describe('StatsPage — partner accounts role split', () => {
     expect(screen.queryByTestId('stats-page-manager')).not.toBeInTheDocument()
   })
 
-  it('MANAGER sees only his own account view, with the company-wide summary query disabled', () => {
+  it("MANAGER sees only the manager's own account view, with the company-wide summary query disabled", () => {
     setup('MANAGER')
     expect(screen.getByTestId('stats-page-manager')).toBeInTheDocument()
     expect(screen.queryByTestId('stats-page-admin')).not.toBeInTheDocument()

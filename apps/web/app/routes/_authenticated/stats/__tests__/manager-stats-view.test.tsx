@@ -1,5 +1,5 @@
 /**
- * `ManagerStatsView` (MANAGER `/stats`, `docs/design/partner-accounts.md` §5): his own account only —
+ * `ManagerStatsView` (MANAGER `/stats`, `docs/design/partner-accounts.md` §5): the manager's own account only —
  * the company-wide list is never requested.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -73,7 +73,7 @@ describe('ManagerStatsView (§5)', () => {
     expect(MANAGER_SUMMARY_QUERY_KEY).toEqual(['finance-summary', 'manager'])
   })
 
-  it('shows his four figures and the direction, and never requests the company-wide list', async () => {
+  it('shows the four figures and the direction, and never requests the company-wide list', async () => {
     summaryMock.mockResolvedValue({ partnerAccount: account() })
     renderView()
     const balance = await screen.findByTestId('manager-partner-balance')

@@ -79,7 +79,7 @@ describe('route-access · MANAGER (manager-role plan PR 2 default-deny + PR 3 gr
       '/documents',
       // Manager-role plan PR 7a (item 9): his scoped money list.
       '/finance',
-      // Manager-role plan PR 9: his own partner account.
+      // Manager-role plan PR 9: the manager's own partner account.
       '/stats',
     ]) {
       expect(isRouteAllowed(path, 'MANAGER'), path).toBe(true)

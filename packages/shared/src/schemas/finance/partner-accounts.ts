@@ -49,7 +49,7 @@ export const partnerAccountSchema = z
     legacyError: z.literal('PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS').optional(),
     /** A row of a figure was converted at a stale or fallback NBU rate (approximate). */
     stale: z.boolean(),
-    /** The manager is archived (`users.archived_at` set); the ADMIN list sorts him last (PR 9b Q1). */
+    /** The manager is archived (`users.archived_at` set); the ADMIN list sorts the row last (PR 9b Q1). */
     archived: z.boolean(),
     drilldown: z.array(partnerAccountDrilldownRowSchema),
     /** ADMIN viewer only. */
