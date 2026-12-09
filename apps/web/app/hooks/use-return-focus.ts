@@ -24,6 +24,8 @@ export function useReturnFocus(
     onCloseAutoFocus: (event) => {
       onCloseAutoFocus?.(event)
       const opener = openerRef.current
+      // Radix skips onOpenAutoFocus when focus is already inside the content, so a kept opener would be stale on the next close.
+      openerRef.current = null
       if (event.defaultPrevented || !opener?.isConnected) return
       event.preventDefault()
       opener.focus()

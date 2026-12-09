@@ -174,7 +174,12 @@ function AccountsTable({
             .join(' ')
           const name = a.displayName
           return [
-            <TableRow key={a.userId} data-testid={`partner-account-row-${a.userId}`}>
+            <TableRow
+              key={a.userId}
+              data-testid={`partner-account-row-${a.userId}`}
+              // The divider belongs under the badge row, not between a manager and their own badges (QA-R4-L-1).
+              className={cn(markersRow && 'border-b-0')}
+            >
               <TableHead
                 scope="row"
                 className="h-auto py-2 font-medium"

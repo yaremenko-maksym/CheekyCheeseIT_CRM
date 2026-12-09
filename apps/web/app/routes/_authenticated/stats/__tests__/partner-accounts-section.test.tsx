@@ -214,6 +214,28 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     )
   })
 
+  // QA-R4-L-1: a divider between a manager row and that manager's own badge row cut one account in two.
+  it('below 1280 the manager row has no bottom border when its badge row follows; the badge row keeps it', async () => {
+    setDevice('tablet', false)
+    listMock.mockResolvedValue(list(rows()))
+    renderSection()
+    const archivedRow = await screen.findByTestId(`partner-account-row-${B}`)
+    const tableRows = screen.getAllByRole('row')
+    const markersRow = tableRows[tableRows.indexOf(archivedRow) + 1]!
+    expect(within(markersRow).getByTestId(`partner-account-markers-${B}`)).toBeInTheDocument()
+    expect(archivedRow).toHaveClass('border-b-0')
+    expect(markersRow).not.toHaveClass('border-b-0')
+    // A row without a badge row keeps its divider.
+    expect(screen.getByTestId(`partner-account-row-${A}`)).not.toHaveClass('border-b-0')
+  })
+
+  it('at 1280+ no manager row drops its bottom border', async () => {
+    setDevice('desktop', true)
+    listMock.mockResolvedValue(list(rows()))
+    renderSection()
+    expect(await screen.findByTestId(`partner-account-row-${B}`)).not.toHaveClass('border-b-0')
+  })
+
   it('below 1280 an unknown row points the name cell at both the markers and the message rows', async () => {
     setDevice('tablet', false)
     listMock.mockResolvedValue(list([account({ legacy: null, balance: null })]))

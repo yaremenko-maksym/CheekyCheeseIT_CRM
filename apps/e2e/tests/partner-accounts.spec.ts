@@ -177,7 +177,7 @@ test.describe('Partner accounts — ADMIN /stats', () => {
   })
 
   // QA-R2-L-1: at 768 / 1024 the trailing Details column sat behind a horizontal scroll.
-  for (const width of [375, 768, 1024, 1440]) {
+  for (const width of [375, 768, 1024, 1280, 1440]) {
     test(`${width}px: the focused drill-down control is fully visible, no sideways scroll`, async ({
       asAdmin,
     }) => {
@@ -305,14 +305,17 @@ test.describe('Partner accounts — MANAGER /stats', () => {
       await expect(page.getByTestId('manager-partner-balance')).toContainText(
         /12[\s,]?345[\s,]?678[.,]90/,
       )
-      const problems = await view.evaluate((root) =>
-        [...root.querySelectorAll('[data-slot="stat-value"]')].flatMap((value) => {
+      const { count, problems } = await view.evaluate((root) => {
+        const values = [...root.querySelectorAll('[data-slot="stat-value"]')]
+        const problems = values.flatMap((value) => {
           const card = value.closest('[data-slot="stat-card"]')!
           const icon = card.querySelector('[data-slot="stat-icon"]')
           const v = value.getBoundingClientRect()
           const c = card.getBoundingClientRect()
           const i = icon?.getBoundingClientRect()
-          const lineHeight = parseFloat(getComputedStyle(value).lineHeight)
+          const style = getComputedStyle(value)
+          // `line-height: normal` computes to the keyword, so parseFloat gives NaN and `>` is always false.
+          const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2
           const out: string[] = []
           const label = value.textContent ?? ''
           if (value.scrollWidth > value.clientWidth)
@@ -332,8 +335,11 @@ test.describe('Partner accounts — MANAGER /stats', () => {
           )
             out.push(`${label}: text under icon`)
           return out
-        }),
-      )
+        })
+        return { count: values.length, problems }
+      })
+      // An empty selector result would make the checks below vacuous.
+      expect(count).toBe(4)
       expect(problems).toEqual([])
       const pageScroll = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
