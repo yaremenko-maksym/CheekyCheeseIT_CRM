@@ -232,7 +232,11 @@ export const CONTRACT_ROLES: ReadonlySet<string> = new Set(contractTargetRoleSch
  * other role carries that share. The range (1-100) is on the field itself.
  */
 function refineManagerShare(
-  data: { role: string; managerSharePercent?: number | undefined; monthlySalary?: number | null },
+  data: {
+    role: string
+    managerSharePercent?: number | undefined
+    monthlySalary?: number | null | undefined
+  },
   ctx: z.RefinementCtx,
 ): void {
   if (data.role !== 'MANAGER') {

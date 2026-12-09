@@ -3890,6 +3890,11 @@ msgstr "Це поле може змінити лише адміністрато�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_NO_SALARY"
+msgstr "Менеджер не отримує зарплату — приберіть суму"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_OWN_SENIOR_SHARE_FORBIDDEN"
 msgstr "Пропозицію частки, зроблену для вас, розглядає адміністратор"
 
@@ -3902,6 +3907,16 @@ msgstr "Це не ваш проєкт"
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_ROLE_CHANGE_FORBIDDEN"
 msgstr "Роль менеджера задають лише під час створення профілю — змінити її не можна"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_SHARE_MANAGER_ONLY"
+msgstr "Частку від чистого прибутку можна задати лише менеджеру"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_SHARE_REQUIRED"
+msgstr "Вкажіть частку менеджера від чистого прибутку: від 1 до 100%"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -15466,6 +15481,21 @@ msgstr "Введіть текст"
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.LOGO_SOURCE_XOR"
 msgstr "Логотип — це файл або посилання, не обидва одночасно"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.MANAGER_NO_SALARY"
+msgstr "Менеджер не отримує зарплату — приберіть суму"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.MANAGER_SHARE_MANAGER_ONLY"
+msgstr "Частку від чистого прибутку можна задати лише менеджеру"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.MANAGER_SHARE_REQUIRED"
+msgstr "Вкажіть частку менеджера від чистого прибутку: від 1 до 100%"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

@@ -36,6 +36,8 @@ export interface CreateUserInput {
   /** Senior roles PR 2: optional, SENIOR only. */
   technicalRoles?: string[] | undefined
   seniorSharePercent?: number
+  /** Owner 2026-12-09: a MANAGER's share of net profit, 1-100; required for MANAGER, refused otherwise. */
+  managerSharePercent?: number | undefined
   monthlySalary?: number | null
   salaryCurrency?: 'USDT' | 'USD' | 'EUR' | 'UAH'
   hrIds?: string[]
@@ -114,6 +116,22 @@ export interface UserCreationHelpers {
  * UsersService's lazy `userCreation` getter so prototype-built spec factories keep working; not a
  * Nest provider (its last constructor argument is a plain callback bag).
  */
+/**
+ * Owner 2026-12-09: a MANAGER is created with a share of net profit (1-100) and no salary; no other
+ * role carries the share. `createUserSchema` refuses the same at the controller; this repeats it for
+ * any caller that reaches the service without that parse (a NULL percent reads as "unknown" in finance).
+ */
+function assertManagerShareOnCreate(data: CreateUserInput): void {
+  const share = data.managerSharePercent
+  if (data.role !== 'MANAGER') {
+    if (share !== undefined) throw apiError('MANAGER_SHARE_MANAGER_ONLY', HttpStatus.BAD_REQUEST)
+    return
+  }
+  if (share === undefined || !Number.isInteger(share) || share < 1 || share > 100)
+    throw apiError('MANAGER_SHARE_REQUIRED', HttpStatus.BAD_REQUEST)
+  if (data.monthlySalary != null) throw apiError('MANAGER_NO_SALARY', HttpStatus.BAD_REQUEST)
+}
+
 export class UserCreationService {
   constructor(
     private db: DatabaseService,
@@ -140,6 +158,7 @@ export class UserCreationService {
     if (isMonthlySalaryMissing(data.role, data.monthlySalary)) {
       throw apiError('MONTHLY_SALARY_REQUIRED', HttpStatus.BAD_REQUEST)
     }
+    assertManagerShareOnCreate(data)
     // Allowlist on the ACTOR: the HR and MANAGER branches below narrow those actors, and any other
     // actor would be treated like ADMIN; a role this check does not name creates nobody.
     if (data.actorRole !== 'ADMIN' && data.actorRole !== 'HR' && data.actorRole !== 'MANAGER') {

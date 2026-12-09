@@ -156,6 +156,10 @@ export class UsersController {
       techStack: dto.techStack ?? null,
       technicalRoles: dto.technicalRoles,
       ...(dto.seniorSharePercent !== undefined && { seniorSharePercent: dto.seniorSharePercent }),
+      // Owner 2026-12-09: written in the same insert (no create-then-PATCH); ADMIN-only path.
+      ...(dto.managerSharePercent !== undefined && {
+        managerSharePercent: dto.managerSharePercent,
+      }),
       monthlySalary: dto.monthlySalary ?? null,
       ...(dto.salaryCurrency !== undefined && { salaryCurrency: dto.salaryCurrency }),
       hrIds: dto.hrIds ?? [],
