@@ -5,6 +5,7 @@ import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import * as schema from '../database/schema'
 import { transactions, type Transaction } from '../database/schema'
+import { receiptAttachActorSql } from './manager-cash-write.policy'
 import { managerMoneyScope } from './manager-money-scope.util'
 import { mapTx, mapTxForManager, type TxWithRelations } from './transaction-mapper.util'
 import {
@@ -29,12 +30,15 @@ export async function loadTransactionForViewer(
     with: {
       // task-counterparty-role-masking: `role` drives ADMIN-party masking in mapTx.
       sender: { columns: { displayName: true, role: true } },
-      receiver: { columns: { displayName: true, role: true } },
-      project: { columns: { name: true } },
+      receiver: { columns: { displayName: true, role: true, archivedAt: true } },
+      project: { columns: { name: true, archivedAt: true } },
       payoutRequest: {
         columns: { seniorId: true, incomeAmount: true, payableAmount: true },
       },
+      // Fix round 5 (SO-1): who bound the receipt (`isManagerOwnReceipt`, MANAGER only).
+      receiptDocument: { columns: { uploadedBy: true } },
     },
+    extras: { receiptAttachActorId: receiptAttachActorSql.as('receipt_attach_actor_id') },
   })) as TxWithRelations | undefined
 
   if (!tx) throw apiError('FINANCE_TRANSACTION_NOT_FOUND', HttpStatus.NOT_FOUND)

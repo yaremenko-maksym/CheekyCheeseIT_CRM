@@ -117,6 +117,21 @@ describe('DocumentsController.upload — part collection', () => {
     )
   })
 
+  it('passes the cash row a RECEIPT is for to the service (D-RECEIPT)', async () => {
+    const txId = '11111111-1111-4111-8111-111111111111'
+    const { service, run } = upload(async function* () {
+      yield { type: 'field', fieldname: 'category', value: 'RECEIPT' }
+      yield { type: 'field', fieldname: 'transactionId', value: txId }
+      yield { type: 'file', fieldname: 'file', toBuffer: buf('r') }
+    })
+    await run()
+    expect(service.upload).toHaveBeenCalledWith(
+      user,
+      expect.anything(),
+      expect.objectContaining({ category: 'RECEIPT', transactionId: txId }),
+    )
+  })
+
   // Backlog 450 fix 1: req.parts() waits for each file stream, so an unread skipped file hangs the request.
   it('drains every skipped file part and stores the real file', async () => {
     const skippedOther = { resume: vi.fn() }

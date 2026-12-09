@@ -1,0 +1,375 @@
+/**
+ * Manager-role plan PR 7b (AC 8) at the PendingSettlementService seam: a MANAGER passes the
+ * settle role gate (other non-ADMIN roles do not), and his IOU flip also matches his snapshot so
+ * a racing re-snapshot loses him the row. The snapshot scope itself is
+ * `manager-cash-write.policy.unit.spec.ts`; the real-DB proof is
+ * `manager-cash-settle.rbac.integration.spec.ts`. This file is what the mutation gate sees.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ForbiddenException, Logger } from '@nestjs/common'
+import { PgDialect } from 'drizzle-orm/pg-core'
+import type { SessionUser } from '@crm/shared'
+import { pendingObligations, transactions } from '../database/schema'
+import { PendingSettlementService } from './pending-settlement.service'
+
+const scope = vi.hoisted(() => ({ iou: vi.fn(async () => undefined), noDecision: false }))
+vi.mock('./manager-cash-write.policy', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./manager-cash-write.policy')>()
+  return {
+    ...actual,
+    assertManagerIouScope: scope.iou,
+    managerPayKeepsReceipt: (...args: Parameters<typeof actual.managerPayKeepsReceipt>) =>
+      scope.noDecision ? Promise.resolve(undefined) : actual.managerPayKeepsReceipt(...args),
+  }
+})
+// Fix round 8 (SO7 SO-1): a MANAGER's response rows are read back through his finance-list
+// projection; the real read is `transaction-read.util` (its own spec + the settle integration spec).
+const readBack = vi.hoisted(() =>
+  vi.fn(async (_db: unknown, id: string, viewer?: { role: string }) => ({
+    id,
+    maskedFor: viewer?.role,
+  })),
+)
+vi.mock('./transaction-read.util', () => ({ loadTransactionForViewer: readBack }))
+
+const NOW = new Date('2026-12-10T10:00:00.000Z')
+const OB_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const SRC_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+const base = { displayName: 'U', email: 'u@x.com', avatarUrl: null, seniorSharePercent: 26 }
+const ADMIN: SessionUser = { ...base, id: 'admin-1', role: 'ADMIN' }
+const MANAGER: SessionUser = { ...base, id: 'manager-1', role: 'MANAGER' }
+const SENIOR: SessionUser = { ...base, id: 'senior-1', role: 'SENIOR' }
+const FORBIDDEN = { response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN' }, status: 403 }
+const personal = (payer: SessionUser) => ({
+  fundingSource: 'ADMIN_PERSONAL' as const,
+  payerAdminId: payer.id,
+  receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+})
+
+// Fix round 7 (SO-2): the MANAGER's one read of the IOU source row (`loadManagerRowFacts`).
+const NO_RECEIPT = {
+  type: 'SENIOR_PENDING_PAYOUT',
+  status: 'PENDING_PAYMENT',
+  deletedAt: null,
+  createdBy: ADMIN.id,
+  senderId: null,
+  receiptDocumentId: null,
+  receiptExternalUrl: null,
+  receiptUploadedBy: null,
+  receiptAttachActorId: null,
+}
+
+function build(
+  payer: SessionUser,
+  flipped: Record<string, unknown> = {},
+  facts: Record<string, unknown> | null = NO_RECEIPT,
+) {
+  const updates: Array<{ table: unknown; set: Record<string, unknown>; where: unknown }> = []
+  const inserts: Array<Record<string, unknown>> = []
+  // The PAY entries written inside the settle transaction (a kept receipt's).
+  const txInserts: Array<Record<string, unknown>> = []
+  const factsChain = {
+    from: () => factsChain,
+    leftJoin: () => factsChain,
+    where: () => ({ limit: async () => (facts ? [facts] : []) }),
+  }
+  const select = vi.fn(() => factsChain)
+  const dbtx = {
+    insert: () => ({ values: async (v: Record<string, unknown>) => void txInserts.push(v) }),
+    update: (table: unknown) => ({
+      set: (set: Record<string, unknown>) => ({
+        where: (where: unknown) => {
+          updates.push({ table, set, where })
+          const rows =
+            table === pendingObligations
+              ? [{ id: OB_ID, amount: '560' }]
+              : [{ id: SRC_ID, type: set['type'], amount: '560', currency: 'USDT', ...flipped }]
+          return {
+            returning: async () => rows,
+            then: (res: (v: unknown) => unknown) => Promise.resolve([]).then(res),
+          }
+        },
+      }),
+    }),
+  }
+  const obligationsFindFirst = vi.fn(async () => ({
+    id: OB_ID,
+    creditorUserId: 'senior-2',
+    debtorType: 'COMPANY' as const,
+    debtorUserId: null,
+    sourceTransactionId: SRC_ID,
+    closingTransactionId: null,
+    amount: '560',
+    currency: 'USDT' as const,
+    status: 'PENDING' as const,
+    createdAt: new Date('2026-12-02T12:00:00Z'),
+    updatedAt: new Date('2026-12-02T12:00:00Z'),
+  }))
+  const source = {
+    id: SRC_ID,
+    type: 'SENIOR_PENDING_PAYOUT',
+    projectId: null,
+    amount: '560',
+    currency: 'USDT',
+    senderId: null,
+    senderLabel: 'COMPANY',
+    receiverId: 'senior-2',
+    status: 'PENDING_PAYMENT',
+    payoutRequestId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    seniorSharePercent: 26,
+    dropSharePercent: null,
+    dropCascadeOrigin: false,
+    settledAmount: null,
+    settledCurrency: null,
+    fundingSource: null,
+    managerId: MANAGER.id,
+    periodMonth: '2026-12',
+    txDate: null,
+    createdAt: new Date('2026-12-02T12:00:00Z'),
+  }
+  const db = {
+    db: {
+      query: {
+        pendingObligations: { findFirst: obligationsFindFirst },
+        transactions: { findFirst: vi.fn(async () => source), findMany: vi.fn(async () => []) },
+        projects: { findFirst: vi.fn(async () => null) },
+        payoutRequests: { findFirst: vi.fn(async () => ({ seniorId: 'other-payer' })) },
+        users: { findFirst: vi.fn(async () => ({ ...payer })) },
+      },
+      insert: () => ({ values: async (v: Record<string, unknown>) => void inserts.push(v) }),
+      select,
+      transaction: async (cb: (tx: unknown) => Promise<void>) => cb(dbtx),
+    },
+  }
+  const invoices = { autoCreateForSeniorPayout: vi.fn(async () => undefined) }
+  const svc = new PendingSettlementService(db as never, invoices as never, {} as never)
+  const flipWhere = () => {
+    const flip = updates.find((u) => u.table === transactions)!
+    return new PgDialect().sqlToQuery(flip.where as never)
+  }
+  const flipSet = () => updates.find((u) => u.table === transactions)!.set
+  const flips = () => updates.filter((u) => u.table === transactions)
+  return {
+    svc,
+    db: db.db,
+    obligationsFindFirst,
+    flipWhere,
+    flipSet,
+    flips,
+    inserts,
+    txInserts,
+    select,
+  }
+}
+
+beforeEach(() => {
+  scope.iou.mockClear()
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+  vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('settle role gate (PR 7b)', () => {
+  it('refuses a SENIOR on both settle routes before any read', async () => {
+    const h = build(SENIOR)
+    await expect(h.svc.settleByCompany(OB_ID, SENIOR, personal(SENIOR))).rejects.toMatchObject(
+      FORBIDDEN,
+    )
+    await expect(
+      h.svc.settleByCompanySourceTransaction(SRC_ID, SENIOR, personal(SENIOR)),
+    ).rejects.toMatchObject(FORBIDDEN)
+    expect(scope.iou).not.toHaveBeenCalled()
+    expect(h.obligationsFindFirst).not.toHaveBeenCalled()
+  })
+
+  it('lets a MANAGER through to the snapshot scope check on both routes', async () => {
+    const h = build(MANAGER)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    expect(scope.iou).toHaveBeenNthCalledWith(1, expect.anything(), MANAGER, SRC_ID)
+    expect(scope.iou).toHaveBeenNthCalledWith(2, expect.anything(), MANAGER, SRC_ID)
+  })
+})
+
+describe('settle response rows (fix round 8, SO7 SO-1)', () => {
+  beforeEach(() => readBack.mockClear())
+
+  it('a MANAGER gets each created row as his finance list shows it', async () => {
+    const h = build(MANAGER)
+    const res = await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    expect(readBack).toHaveBeenCalledTimes(1)
+    expect(readBack).toHaveBeenCalledWith(h.db, SRC_ID, MANAGER)
+    expect(res.created).toEqual([{ id: SRC_ID, maskedFor: 'MANAGER' }])
+  })
+
+  it('an ADMIN gets the full row, never the read-back', async () => {
+    const h = build(ADMIN, { receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
+    const res = await h.svc.settleByCompanySourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
+    expect(readBack).not.toHaveBeenCalled()
+    expect(res.created).toHaveLength(1)
+    expect(res.created[0]).toMatchObject({
+      id: SRC_ID,
+      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+    })
+  })
+
+  // Fix round 9 (SO8 SO-2 / SR-L-1): the settle is committed; a refused read-back is logged, not thrown.
+  it('a MANAGER whose read-back is refused gets no rows, and the service logs it at warn', async () => {
+    const h = build(MANAGER)
+    readBack.mockRejectedValueOnce(new ForbiddenException())
+    const res = await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    expect(res.created).toEqual([])
+    expect(Logger.prototype.warn).toHaveBeenCalledWith(expect.stringContaining(OB_ID))
+  })
+})
+
+describe('settle IOU flip predicate (PR 7b)', () => {
+  it('a MANAGER flips the IOU only while its snapshot is still his', async () => {
+    const h = build(MANAGER)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    const where = h.flipWhere()
+    expect(where.params).toContain(MANAGER.id)
+    expect(where.sql).toContain('"transactions"."manager_id" = ')
+  })
+
+  it('an ADMIN flip carries no manager predicate', async () => {
+    const h = build(ADMIN)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
+    expect(h.flipWhere().sql).not.toContain('manager_id')
+  })
+
+  it('a MANAGER flip also re-checks the post-cutoff period (CR-H-2)', async () => {
+    const h = build(MANAGER)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    const where = h.flipWhere()
+    expect(where.sql).toContain('"transactions"."period_month" > ')
+    expect(where.params).toContain('2026-11')
+  })
+
+  it('an ADMIN flip carries no period predicate', async () => {
+    const h = build(ADMIN)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
+    expect(h.flipWhere().sql).not.toContain('period_month')
+  })
+})
+
+describe('settle date without txDate (PR 7b, CR-M-1)', () => {
+  it('a MANAGER settle without txDate stores today, not the source booking date', async () => {
+    const h = build(MANAGER)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    expect(h.flipSet()['txDate']).toEqual(new Date('2026-12-10T00:00:00.000Z'))
+  })
+
+  it('an ADMIN settle without txDate leaves the stored date untouched', async () => {
+    const h = build(ADMIN)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
+    expect(h.flipSet()).not.toHaveProperty('txDate')
+  })
+})
+
+describe('settle PAY entry (fix round 6, SO-4)', () => {
+  it.each([
+    ['a file', { receiptDocumentId: 'doc-1', receiptExternalUrl: null }],
+    ['a link', { receiptDocumentId: null, receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' }],
+  ])('records the receipt the flip wrote (%s)', async (_label, receipt) => {
+    const h = build(MANAGER, receipt)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    const pay = h.inserts.find((v) => v['action'] === 'PAY')
+    expect(pay?.['metadata']).toMatchObject({
+      newDocId: receipt.receiptDocumentId,
+      newExtUrl: receipt.receiptExternalUrl,
+    })
+  })
+})
+
+// Owner decision 2026-12-08, applied by Master A1 to the IOU settle (fix round 7, SO-2).
+describe('settle of an IOU carrying a receipt he did not bind (fix round 7, SO-2)', () => {
+  const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
+  const ADMIN_LINK = 'https://etherscan.io/tx/0xadmin'
+  const adminLinked = {
+    ...NO_RECEIPT,
+    receiptExternalUrl: ADMIN_LINK,
+    receiptAttachActorId: ADMIN.id,
+  }
+  const noReceipt = { fundingSource: 'ADMIN_PERSONAL' as const, payerAdminId: MANAGER.id }
+
+  it('a MANAGER settle without a receipt keeps it, re-asserts it and journals no receipt in the tx', async () => {
+    const h = build(MANAGER, { receiptExternalUrl: ADMIN_LINK }, adminLinked)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, noReceipt)
+    expect(h.flipSet()).not.toHaveProperty('receiptDocumentId')
+    expect(h.flipSet()).not.toHaveProperty('receiptExternalUrl')
+    expect(h.flipWhere().params).toContain(ADMIN_LINK)
+    expect(h.txInserts).toHaveLength(1)
+    expect(h.txInserts[0]).toMatchObject({ action: 'PAY', targetId: SRC_ID, actorId: MANAGER.id })
+    expect(h.txInserts[0]?.['metadata']).toMatchObject({
+      obligationId: OB_ID,
+      fundingSource: null,
+      newDocId: null,
+      newExtUrl: null,
+    })
+    expect(h.inserts.filter((v) => v['action'] === 'PAY')).toHaveLength(0)
+  })
+
+  // Fix round 10 (CPY-L-1): his dialog showed no receipt, so the row's receipt changed: the 409.
+  it('a MANAGER settle that sends a receipt over it is the 409, before any write', async () => {
+    const h = build(MANAGER, {}, adminLinked)
+    await expect(
+      h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER)),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_MANAGER_RECEIPT_CHANGED' }, status: 409 })
+    expect(h.flips()).toHaveLength(0)
+  })
+
+  it('the same on an IOU settled meanwhile answers its not-pending 400, before any write', async () => {
+    const h = build(MANAGER, {}, { ...adminLinked, status: 'PAID' })
+    await expect(
+      h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER)),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING' },
+      status: 400,
+    })
+    expect(h.flips()).toHaveLength(0)
+  })
+
+  it('a MANAGER settle of an IOU outside his read scope is the scope 403', async () => {
+    const h = build(MANAGER, {}, null)
+    await expect(
+      h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER)),
+    ).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.flips()).toHaveLength(0)
+  })
+
+  it('a MANAGER settle of an IOU with no receipt still needs one (400) and claims it receipt-free', async () => {
+    const none = build(MANAGER)
+    await expect(
+      none.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, noReceipt),
+    ).rejects.toMatchObject({ status: 400 })
+    const h = build(MANAGER)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    expect(h.flipWhere().sql).toContain('"transactions"."receipt_external_url" is null')
+    expect(h.flipSet()).toMatchObject({ receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
+    expect(h.txInserts).toHaveLength(0)
+  })
+
+  it('a MANAGER flip without a receipt decision carries no receipt guard', async () => {
+    scope.noDecision = true
+    try {
+      const h = build(MANAGER)
+      await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+      expect(h.flipWhere().sql).toContain('"transactions"."manager_id" = ')
+      expect(h.flipWhere().sql).not.toContain('receipt_external_url')
+    } finally {
+      scope.noDecision = false
+    }
+  })
+
+  it('an ADMIN settle reads no facts and compares no receipt (ADMIN unchanged)', async () => {
+    const h = build(ADMIN, {}, adminLinked)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
+    expect(h.select).not.toHaveBeenCalled()
+    expect(h.flipWhere().sql).not.toContain('receipt_external_url')
+    expect(h.flipSet()).toMatchObject({ receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
+  })
+})

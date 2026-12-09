@@ -176,7 +176,9 @@ test.describe('MANAGER role (PR 2)', () => {
   // Manager-role plan PR 7a (AC 5): /finance opens for him with the list the API scopes and strips
   // (`managerMoneyScope`, proved by `manager-money-read.rbac.integration.spec.ts`); he gets no
   // create button.
-  test('onboarded: /finance opens with his scoped rows and no create button', async ({ page }) => {
+  // Manager-role plan PR 7b: he now creates ADMIN_INCOME and SALARY, so the create button shows
+  // (what the dialog offers him: manager-cash-writes.spec.ts).
+  test('onboarded: /finance opens with his scoped rows and the create button', async ({ page }) => {
     await mockAuthAs(page, MANAGER)
     const row = {
       id: 'tx-manager-scope-1',
@@ -205,7 +207,7 @@ test.describe('MANAGER role (PR 2)', () => {
     await page.goto('/finance')
     await expect(page).toHaveURL(/\/finance(\?|$)/, { timeout: 10_000 })
     await expect(page.getByTestId(`tx-row-${row.id}`)).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByTestId('finance-create-transaction-button')).toHaveCount(0)
+    await expect(page.getByTestId('finance-create-transaction-button')).toBeVisible()
   })
 
   // Manager-role plan PR 3 part 2b: a foreign profile opens for him (only a JUNIOR is held to his

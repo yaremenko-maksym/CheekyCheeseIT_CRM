@@ -4,7 +4,7 @@ import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { TransactionType } from '@crm/shared'
 import { addCalendarMonths, currencySchema, kyivDayOf, roundShareAmount } from '@crm/shared'
-import { TYPE_LABEL_MESSAGES } from '../../../constants'
+import { typeLabelMessage } from '../../../constants'
 
 // UI-level transaction kind for THIS dialog. `DIVIDEND` is a synthetic option —
 // it is NOT a `TransactionType` enum value (the dividend flows through the
@@ -30,9 +30,13 @@ export type DialogTxType = TransactionType | 'DIVIDEND'
 const DIVIDEND_LABEL_MESSAGE = msg`Дивіденд` // en: Dividend
 const DIVIDEND_DESCRIPTION_MESSAGE = msg`Виведення дивідендів із балансу рахунку компанії` // en: Withdraw dividends from the company account balance
 
-export function typeLabel(t: DialogTxType, i18n: { _: (d: MessageDescriptor) => string }): string {
+export function typeLabel(
+  t: DialogTxType,
+  i18n: { _: (d: MessageDescriptor) => string },
+  role?: string,
+): string {
   if (t === 'DIVIDEND') return i18n._(DIVIDEND_LABEL_MESSAGE)
-  return i18n._(TYPE_LABEL_MESSAGES[t])
+  return i18n._(typeLabelMessage(t, role))
 }
 
 // task-salary-company-account. UI-only funding source sentinel:
@@ -126,6 +130,17 @@ export function getRate(currency: Currency, rates: ExchangeRate | undefined): nu
 // 31 Oct gave 2026-10).
 export function defaultSalaryMonth(now: Date = new Date()): string {
   return addCalendarMonths(kyivDayOf(now), -1).slice(0, 7)
+}
+
+// PR 7b review round 1 (QA-LOW-1): a MANAGER writes only months after the legacy model — the
+// API's `LEGACY_LAST_PERIOD_MONTH` ('2026-11', apps/api/src/finance/period-month.util.ts).
+const MANAGER_FIRST_WRITABLE_MONTH = '2026-12'
+
+/** The salary month the form opens on: never one the viewer's role cannot write. */
+export function defaultSalaryMonthFor(isManager: boolean, now: Date = new Date()): string {
+  const month = defaultSalaryMonth(now)
+  // Stryker disable next-line EqualityOperator: `<=` is equivalent, month === the first writable month returns that same month
+  return isManager && month < MANAGER_FIRST_WRITABLE_MONTH ? MANAGER_FIRST_WRITABLE_MONTH : month
 }
 
 // "Add salary part" prefill: the NOMINAL currency of the source row

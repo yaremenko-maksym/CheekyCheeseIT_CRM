@@ -39,6 +39,7 @@ import { forwardRef, HttpStatus, Inject, Injectable, Logger } from '@nestjs/comm
 import { and, eq, inArray } from 'drizzle-orm'
 import {
   COMPANY_ACCOUNT_LABEL,
+  kyivToday,
   latestSettleBusinessDay,
   MAX_TRANSACTION_AMOUNT,
   receiptMandatoryError,
@@ -46,9 +47,8 @@ import {
 } from '@crm/shared'
 import type {
   PendingSettlementItemDto,
-  PendingObligationDto,
   SessionUser,
-  TransactionDto,
+  SettleObligationResponseDto,
 } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
@@ -61,14 +61,21 @@ import {
 } from '../database/schema'
 import { InvoicesService } from '../invoices/invoices.service'
 import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
-import { settleObligationInTx } from './pending-settlement-tx.util'
+import {
+  assertManagerIouScope,
+  assertManagerSettleRequest,
+  managerPayKeepsReceipt,
+} from './manager-cash-write.policy'
+import { settleObligationInTx, settlePayAuditValues } from './pending-settlement-tx.util'
 import { assertNotRetainedShareIou, isSeniorPaidIou } from './retained-share.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { NbuCurrencyService } from './nbu-currency.service'
 import type { BalanceCurrency } from './balance.service'
 import { settledAmountError, throwSettledAmountError } from './exchange-rate.util'
 import { parseTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
-import { toObligationDto, toTransactionDto } from './pending-settlement-mapper.util'
+import { toObligationDto } from './pending-settlement-mapper.util'
+import { settleResponseFor } from './pending-settlement-response.util'
+import { loadTransactionForViewer } from './transaction-read.util'
 import {
   denormalise,
   loadObligation as loadObligationRead,
@@ -215,12 +222,15 @@ export class PendingSettlementService {
     obligationId: string,
     actor: SessionUser,
     funding?: SettleFunding,
-  ): Promise<{ obligation: PendingObligationDto; created: TransactionDto[] }> {
-    if (actor.role !== 'ADMIN') {
+  ): Promise<SettleObligationResponseDto> {
+    // PR 7b: a MANAGER settles an IOU of his own snapshot, from his own pocket only.
+    if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
       throw apiError('FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
+    assertManagerSettleRequest(actor, funding)
 
     const obligation = await this.loadObligation(obligationId)
+    await assertManagerIouScope(this.db.db, actor, obligation.sourceTransactionId)
     if (obligation.debtorType !== 'COMPANY' && obligation.debtorType !== 'DROP') {
       // Keep legacy 'DROP'-debt closeable through this endpoint so admins
       // can clean up pre-refactor rows the same way.
@@ -333,7 +343,9 @@ export class PendingSettlementService {
       const payer = await this.db.db.query.users.findFirst({
         where: eq(users.id, payerAdminId),
       })
-      if (!payer || payer.role !== 'ADMIN') {
+      // PR 7b: a MANAGER's payerAdminId is his own id (assertManagerSettleRequest above), so a
+      // non-ADMIN payer is him.
+      if (!payer || (payer.role !== 'ADMIN' && actor.role !== 'MANAGER')) {
         throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
       }
       senderId = payer.id
@@ -406,7 +418,9 @@ export class PendingSettlementService {
     // SENIOR and DROP settlements; legacy callers that omit it keep the
     // existing source row date untouched.
     let txDateToWrite: Date | undefined
-    const selectedDateStr = funding?.txDate ?? undefined
+    // CR-M-1: a MANAGER settle always stores a date, today by default, so the
+    // policy window checked in assertManagerSettleRequest is the stored date.
+    const selectedDateStr = funding?.txDate ?? (actor.role === 'MANAGER' ? kyivToday() : undefined)
     if (selectedDateStr) {
       // Backlog 338: a NULL-txDate source floors on the KYIV day of createdAt.
       const sourceBusinessDate = sourceBusinessDay({
@@ -516,14 +530,28 @@ export class PendingSettlementService {
     // the doc binding for an ADMIN_PERSONAL file receipt. The legacy obligation-id
     // `:id/settle-company` route passes NO funding and keeps its pre-feature
     // behaviour (no receipt — backward compat; that route has no UI to attach one).
+    // Fix round 7 (SO-2; owner decision 2026-12-08): a MANAGER settle of an IOU carrying a receipt
+    // he did not bind keeps it (no receipt needed); one he sends there is the 409
+    // `FINANCE_MANAGER_RECEIPT_CHANGED` (fix round 10).
+    const managerReceipt =
+      actor.role === 'MANAGER'
+        ? await managerPayKeepsReceipt(
+            this.db.db,
+            actor.id,
+            obligation.sourceTransactionId,
+            funding ?? {},
+          )
+        : undefined
     if (funding) {
-      const receiptErr = receiptMandatoryError(
-        {
-          receiptDocumentId: funding.receiptDocumentId,
-          receiptExternalUrl: funding.receiptExternalUrl,
-        },
-        currency,
-      )
+      const receiptErr = managerReceipt?.keep
+        ? null
+        : receiptMandatoryError(
+            {
+              receiptDocumentId: funding.receiptDocumentId,
+              receiptExternalUrl: funding.receiptExternalUrl,
+            },
+            currency,
+          )
       if (receiptErr) throw zodErrorBadRequest(receiptErr)
       if (funding.receiptDocumentId) {
         await assertReceiptDocumentBindable(this.db.db, funding.receiptDocumentId, actor)
@@ -635,27 +663,28 @@ export class PendingSettlementService {
 
     // ONE transaction; the in-tx sequence (claim → amount re-check → lock+gate →
     // flip → closing link) lives in settleObligationInTx. Post-commit steps below.
-    const paidRow = await this.db.db.transaction((dbtx) =>
-      settleObligationInTx(dbtx, {
-        obligation,
-        actor,
-        funding,
-        isDropObligation,
-        debitsCompanyAccount,
-        currency,
-        senderId,
-        senderLabel,
-        priorSettledAmount,
-        settledAmountThisSettle,
-        sourceSettledAmount,
-        sourceSeniorSharePercent,
-        sourceDropSharePercent,
-        originalAmount,
-        originalCurrency,
-        exchangeRate,
-        txDateToWrite,
-      }),
-    )
+    const plan = {
+      obligation,
+      actor,
+      funding,
+      isDropObligation,
+      debitsCompanyAccount,
+      currency,
+      senderId,
+      senderLabel,
+      priorSettledAmount,
+      settledAmountThisSettle,
+      sourceSettledAmount,
+      sourceSeniorSharePercent,
+      sourceDropSharePercent,
+      originalAmount,
+      originalCurrency,
+      exchangeRate,
+      txDateToWrite,
+      managerScopeId: actor.role === 'MANAGER' ? actor.id : undefined,
+      managerReceipt,
+    }
+    const paidRow = await this.db.db.transaction((dbtx) => settleObligationInTx(dbtx, plan))
     const created: Transaction[] = [paidRow]
 
     // Fire-and-forget invoice trigger — outside the DB transaction so a
@@ -676,21 +705,11 @@ export class PendingSettlementService {
     // committed (same convention as the invoice trigger above and
     // TransactionsService.paySalary — a logging hiccup must not turn a
     // successful settlement into a 500).
+    // A kept receipt's PAY entry already committed with the flip (`settleObligationInTx`).
     const flippedRow = created[0]
-    if (flippedRow) {
+    if (flippedRow && !managerReceipt?.keep) {
       try {
-        await this.db.db.insert(transactionAuditLog).values({
-          actorId: actor.impersonatorId ?? actor.id,
-          targetId: flippedRow.id,
-          action: 'PAY',
-          metadata: {
-            type: flippedRow.type,
-            amount: flippedRow.amount,
-            currency: flippedRow.currency,
-            obligationId: obligation.id,
-            fundingSource: debitsCompanyAccount ? COMPANY_ACCOUNT_FUNDING_SOURCE : null,
-          },
-        })
+        await this.db.db.insert(transactionAuditLog).values(settlePayAuditValues(plan, flippedRow))
       } catch (auditErr) {
         this.logger.error(
           `settleByCompany: failed to persist audit record for transaction=${flippedRow.id}: ${(auditErr as Error).message}`,
@@ -702,10 +721,14 @@ export class PendingSettlementService {
     const refreshed = await this.db.db.query.pendingObligations.findFirst({
       where: eq(pendingObligations.id, obligation.id),
     })
-    return {
+    // A MANAGER's rows are read after the PAY entry above, as his finance list shows them.
+    return settleResponseFor({
+      actorRole: actor.role,
       obligation: toObligationDto(refreshed ?? { ...obligation, status: 'PAID' as const }),
-      created: created.map((c) => toTransactionDto(c)),
-    }
+      created,
+      readForManager: (id) => loadTransactionForViewer(this.db.db, id, actor),
+      warn: (message) => this.logger.warn(message),
+    })
   }
 
   /**
@@ -722,7 +745,7 @@ export class PendingSettlementService {
    * cascade). RBAC, money gate and double-settle protection are all inherited
    * verbatim from settleByCompany — this method adds NO new money path.
    *
-   * RBAC is checked HERE first (ADMIN only) so a non-privileged
+   * RBAC is checked HERE first (ADMIN, or a MANAGER in scope — PR 7b) so a non-privileged
    * caller gets 403 BEFORE we reveal whether any obligation exists (no
    * enumeration oracle). settleByCompany re-checks the same gate (defense in
    * depth).
@@ -731,10 +754,12 @@ export class PendingSettlementService {
     sourceTransactionId: string,
     actor: SessionUser,
     funding?: SettleFunding,
-  ): Promise<{ obligation: PendingObligationDto; created: TransactionDto[] }> {
-    if (actor.role !== 'ADMIN') {
+  ): Promise<SettleObligationResponseDto> {
+    if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
       throw apiError('FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
+    // PR 7b: scope before the lookup, so a MANAGER learns nothing about rows outside it.
+    await assertManagerIouScope(this.db.db, actor, sourceTransactionId)
 
     // A retained IOU's obligation is CANCELLED, so the lookup below would answer 404.
     await assertNotRetainedShareIou(this.db.db, sourceTransactionId)

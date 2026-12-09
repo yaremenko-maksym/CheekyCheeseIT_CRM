@@ -34,6 +34,7 @@ import {
   manualConfirmPayoutSchema,
   releaseOnChainHashSchema,
   payPayoutRequestSchema,
+  managerPaySalarySchema,
   paySalarySchema,
   restoreTransactionSchema,
   salaryMonthGapQuerySchema,
@@ -104,8 +105,10 @@ export class TransactionsController {
     return this.svc.findOne(id, user)
   }
 
+  // Manager-role plan PR 7b: a MANAGER reaches the service, which pins him to his own snapshot
+  // and to himself as the receiver (`manager-cash-write.policy.ts`).
   @Post('admin-income')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   createAdminIncome(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.svc.createAdminIncome(
       createAdminIncomeSchema.parse(body) as Parameters<
@@ -179,8 +182,10 @@ export class TransactionsController {
     )
   }
 
+  // Manager-role plan PR 7b: a MANAGER reaches the service, which pins him to a PROJECT expense
+  // of his own snapshot (`manager-cash-write.policy.ts`).
   @Post('expense')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   createExpense(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.svc.createExpense(
       createExpenseSchema.parse(body) as Parameters<TransactionsService['createExpense']>[0],
@@ -188,8 +193,10 @@ export class TransactionsController {
     )
   }
 
+  // Manager-role plan PR 7b: a MANAGER reaches the service, which holds him to a row of his own
+  // post-cutoff snapshot and to himself as the payer (`manager-cash-write.policy.ts`).
   @Post('salary')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   createSalary(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.svc.createSalary(
       createSalarySchema.parse(body) as Parameters<TransactionsService['createSalary']>[0],
@@ -197,8 +204,10 @@ export class TransactionsController {
     )
   }
 
+  // Manager-role plan PR 7b: a MANAGER hands cash over to an ADMIN as himself; the row stays
+  // PENDING until that ADMIN confirms it below (`manager-cash-write.policy.ts`).
   @Post('admin-transfer')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   createAdminTransfer(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.svc.createAdminTransfer(
       createAdminTransferSchema.parse(body) as Parameters<
@@ -206,6 +215,12 @@ export class TransactionsController {
       >[0],
       user,
     )
+  }
+
+  @Patch(':id/confirm-handover')
+  @Roles('ADMIN')
+  confirmHandover(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
+    return this.svc.confirmHandover(id, user)
   }
 
   @Patch(':id/validate')
@@ -220,8 +235,10 @@ export class TransactionsController {
   // PAYOUT and the backend records both halves in one transaction (PAYOUT →
   // PAID + new PAYOUT_CONFIRMED row crediting the chosen admin). See
   // `confirmPayout` in transactions.service.ts for the full contract.
+  // Manager-role plan PR 7b: a MANAGER confirms a payout of his own post-cutoff snapshot as landed
+  // with himself only (`manager-cash-write.policy.ts`).
   @Post(':id/confirm-payout')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   confirmPayout(@Param('id') id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
     const data = confirmPayoutSchema.parse(body)
     return this.svc.confirmPayout(id, data.recipientAdminId, user, {
@@ -241,10 +258,15 @@ export class TransactionsController {
   // is KEPT; the class-level RolesGuard now enforces this @Roles (the previous
   // method-level @UseGuards(RolesGuard) is redundant and was removed — audit
   // 2026-06-27).
+  // Manager-role plan PR 7b: a MANAGER reaches the service, which holds him to a row of his own
+  // post-cutoff snapshot and to himself as the payer (`manager-cash-write.policy.ts`).
   @Patch(':id/pay')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   paySalary(@Param('id') id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
-    return this.svc.paySalary(id, paySalarySchema.parse(body), user)
+    // Owner decision 2026-12-08: a MANAGER may omit the receipt when his pay keeps one he did not
+    // bind; the service re-applies the mandatory rule to every other pay.
+    const schema = user.role === 'MANAGER' ? managerPaySalarySchema : paySalarySchema
+    return this.svc.paySalary(id, schema.parse(body), user)
   }
 
   // SR-L-3 (security-review): `ParseUUIDPipe`, matching its two immediate
@@ -524,8 +546,10 @@ export class FinanceSummaryController {
   // Body validated via createUsdtIncomeSchema (receiverId = an ADMIN uuid OR the
   // 'COMPANY_ACCOUNT' marker). The gross lands on the receiver; the company books
   // atomic obligations to the senior (unless ADMIN) and drop (if bound).
+  // Manager-role plan PR 7b: a MANAGER reaches the service, which pins him to his own snapshot
+  // and to himself as the receiver (`manager-cash-write.policy.ts`).
   @Post('usdt-income')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   declareUsdtProjectIncome(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.svc.declareUsdtProjectIncome(
       createUsdtIncomeSchema.parse(body) as Parameters<
@@ -580,13 +604,14 @@ export class FinanceSummaryController {
   // SR-795-M-1 / owner decision D-3. What an operator could not see is half of
   // why the double-salary defect was reachable: nothing told them another part
   // for this person and month already existed. GET
-  // /api/finance/salary-parts?receiverId=…&month=YYYY-MM — ADMIN,
+  // /api/finance/salary-parts?receiverId=…&month=YYYY-MM — ADMIN, and (PR 7b, QA-MED-1) a MANAGER
+  // scoped in the service to his own post-cutoff snapshot rows,
   // the same pair `createSalary` admits, with the role check also in the service
   // body (the project's standing pattern: `@Roles` is the guard layer, never the
   // only layer). Read-only and narrow; both roles already see these rows in the
   // finance table.
   @Get('salary-parts')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   getSalaryParts(@CurrentUser() user: SessionUser, @Query() query: unknown) {
     return this.svc.getSalaryParts(user, salaryPartsQuerySchema.parse(query ?? {}))
   }

@@ -519,5 +519,26 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
       await d.svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)
       expect(d.invoices.autoCreateForSeniorPayout).not.toHaveBeenCalled()
     })
+
+    it('the PAY entry records the receipt the flipped row carries (fix round 6, SO-4)', async () => {
+      const url = 'https://etherscan.io/tx/0xabc123'
+      const s = build({
+        flipRows: [
+          {
+            id: SRC_ID,
+            type: 'SENIOR_INCOME',
+            amount: '560',
+            currency: 'USDT',
+            receiptDocumentId: null,
+            receiptExternalUrl: url,
+          },
+        ],
+      })
+      await s.svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)
+      expect(s.inserts[0]).toMatchObject({
+        action: 'PAY',
+        metadata: { newDocId: null, newExtUrl: url },
+      })
+    })
   })
 })

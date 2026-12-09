@@ -84,19 +84,20 @@ describe('/finance — «Нова транзакція» visibility', () => {
     navigateMock.mockReset()
   })
 
-  it.each<SessionUser['role']>(['ADMIN', 'SENIOR'])('%s sees the create button', async (role) => {
-    renderPage(role)
-    expect(await screen.findByTestId(CREATE)).toBeInTheDocument()
-  })
-
-  it.each<SessionUser['role']>(['JUNIOR', 'MANAGER'])(
-    '%s does not see the create button',
+  // Manager-role plan PR 7b: a MANAGER now creates ADMIN_INCOME and SALARY.
+  it.each<SessionUser['role']>(['ADMIN', 'SENIOR', 'MANAGER'])(
+    '%s sees the create button',
     async (role) => {
       renderPage(role)
-      await waitFor(() => expect(screen.getByTestId('finance-page')).toBeInTheDocument())
-      expect(screen.queryByTestId(CREATE)).not.toBeInTheDocument()
+      expect(await screen.findByTestId(CREATE)).toBeInTheDocument()
     },
   )
+
+  it.each<SessionUser['role']>(['JUNIOR'])('%s does not see the create button', async (role) => {
+    renderPage(role)
+    await waitFor(() => expect(screen.getByTestId('finance-page')).toBeInTheDocument())
+    expect(screen.queryByTestId(CREATE)).not.toBeInTheDocument()
+  })
 
   // No user yet: the guard does not deny (nothing to check), so the shared
   // table renders, and it must not offer a create action to nobody.

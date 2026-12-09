@@ -171,7 +171,8 @@ function FinancePage() {
     setSettleSeniorTx(tx)
   }, [])
 
-  const canCreate = isAdmin || isSenior || isDrop
+  // Manager-role plan PR 7b: a MANAGER creates ADMIN_INCOME and SALARY (CreateTransactionDialog).
+  const canCreate = isAdmin || isSenior || isDrop || role === 'MANAGER'
   // task-soft-delete-and-money-audit (AC2/AC3). Only ADMIN may
   // ever request `includeDeleted` — the server ignores it for every other
   // role regardless, but gating the toggle's very existence here means a

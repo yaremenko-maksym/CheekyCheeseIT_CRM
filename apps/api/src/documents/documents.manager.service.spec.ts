@@ -85,9 +85,22 @@ describe('DocumentsService.upload — MANAGER', () => {
     access.assertManagerMayUpload.mockRejectedValue(refused)
     const { service, db, compression } = makeService()
     await expect(
-      service.upload(manager, file, { category: 'RESUME', ownerId: 'u-1' } as never),
+      service.upload(manager, file, {
+        category: 'RECEIPT',
+        ownerId: manager.id,
+        transactionId: 'tx-1',
+        projectId: 'p-1',
+      } as never),
     ).rejects.toBe(refused)
-    expect(access.assertManagerMayUpload).toHaveBeenCalledWith(db, manager.id, 'RESUME', 'u-1')
+    // D-RECEIPT: the cash row the receipt is for and the project it names reach the gate (SO-3).
+    expect(access.assertManagerMayUpload).toHaveBeenCalledWith(
+      db,
+      manager.id,
+      'RECEIPT',
+      manager.id,
+      'tx-1',
+      'p-1',
+    )
     expect(compression.compress).not.toHaveBeenCalled()
   })
 
@@ -97,7 +110,14 @@ describe('DocumentsService.upload — MANAGER', () => {
     await expect(service.upload(manager, file, { category: 'AVATAR' } as never)).rejects.toThrow(
       'stop after the gate',
     )
-    expect(access.assertManagerMayUpload).toHaveBeenCalledWith(db, manager.id, 'AVATAR', manager.id)
+    expect(access.assertManagerMayUpload).toHaveBeenCalledWith(
+      db,
+      manager.id,
+      'AVATAR',
+      manager.id,
+      undefined,
+      undefined,
+    )
     expect(compression.compress).toHaveBeenCalled()
   })
 

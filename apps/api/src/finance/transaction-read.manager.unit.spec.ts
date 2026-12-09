@@ -121,6 +121,8 @@ describe('loadTransactionForViewer — MANAGER', () => {
       txDate: '2026-10-15T00:00:00.000Z',
       validatedAt: '2026-10-16T00:00:00.000Z',
       isDateLocked: false,
+      canAttachReceipt: false,
+      payKeepsReceipt: false,
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-02T00:00:00.000Z',
     })

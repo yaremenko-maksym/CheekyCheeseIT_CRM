@@ -14,6 +14,8 @@ import {
   createUsdtIncomeSchema,
   createAdminTransferSchema,
   createDividendSchema,
+  managerPaySalarySchema,
+  managerSettleSeniorPayoutSchema,
   paySalarySchema,
   settleSeniorPayoutSchema,
 } from './finance'
@@ -513,5 +515,38 @@ describe('attachReceiptSchema — https-only scheme for new input (fix/external-
       receiptExternalUrl: 'http://example.com/receipt.pdf',
     })
     expect(result.success).toBe(false)
+  })
+})
+
+// Owner decision 2026-12-08 (fix round 7, SO-1 + SO-2): a MANAGER's pay or settle may send no
+// receipt when it keeps one he did not bind. The boundary lets him omit it; the service decides
+// (`managerPayKeepsReceipt`) and re-applies the mandatory rule otherwise.
+describe('MANAGER pay/settle schemas: receipt optional at the boundary', () => {
+  const pay = { fundingSource: 'ADMIN_PERSONAL', currency: 'UAH' } as const
+  it.each([
+    ['pay', paySalarySchema, managerPaySalarySchema, pay],
+    [
+      'settle',
+      settleSeniorPayoutSchema,
+      managerSettleSeniorPayoutSchema,
+      { fundingSource: 'ADMIN_PERSONAL' },
+    ],
+  ] as const)(
+    '%s: the ADMIN schema requires a receipt, the MANAGER one does not',
+    (_l, admin, manager, body) => {
+      expect(admin.safeParse(body).success).toBe(false)
+      expect(manager.safeParse(body)).toMatchObject({ success: true, data: body })
+    },
+  )
+
+  it.each([
+    ['pay', managerPaySalarySchema, { ...pay, fundingSource: 'COMPANY_ACCOUNT' }],
+    [
+      'settle',
+      managerSettleSeniorPayoutSchema,
+      { fundingSource: 'COMPANY_ACCOUNT', currency: 'UAH' },
+    ],
+  ] as const)('%s: the MANAGER schema keeps the company-account USDT guard', (_l, schema, body) => {
+    expect(schema.safeParse(body).success).toBe(false)
   })
 })

@@ -245,6 +245,11 @@ export const createDocumentMetadataSchema = z
      * `req.user.id` as the owner.
      */
     ownerId: z.string().uuid().optional(),
+    /**
+     * The cash row a RECEIPT is uploaded for. A MANAGER's RECEIPT upload is gated on it (owner
+     * D-RECEIPT): the row must be in his money scope. Every other role ignores it.
+     */
+    transactionId: z.string().uuid().optional(),
   })
   .refine((data) => data.category !== 'CONTRACT' || Boolean(data.projectId), {
     message: 'zod.CONTRACT_DOCUMENT_PROJECT_REQUIRED',

@@ -84,6 +84,7 @@ export {
   restoreTransactionSchema,
   adminUpdateTransactionSchema,
   paySalarySchema,
+  managerPaySalarySchema,
   salaryMonthGapQuerySchema,
   salaryMonthGapReasonSchema,
   salaryMonthGapReceiverSchema,
@@ -138,6 +139,7 @@ export {
   pendingSettlementListResponseSchema,
   settleBySourceTransactionParamSchema,
   settleSeniorPayoutSchema,
+  managerSettleSeniorPayoutSchema,
   settleObligationResponseSchema,
 } from './finance/payout'
 export type {

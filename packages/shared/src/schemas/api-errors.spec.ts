@@ -135,6 +135,21 @@ describe('api-errors', () => {
     )
   })
 
+  // CPY-R10-M1 / CPY-R11-M1 (PR #1603): one 409 code covers a permanent refusal (upload over a receipt
+  // someone else attached) and transient races (the receipt was removed or changed mid-request), so the
+  // text must fit both: neither "try again" nor "can't be replaced". Pinned in the TS sources and both .po.
+  it('FINANCE_MANAGER_RECEIPT_CHANGED reads as a neutral refusal that fits every path (uk + en, TS + .po)', () => {
+    const en =
+      "This entry's receipt doesn't allow this action. Refresh the page to see the entry's current state."
+    const uk =
+      'Чек у цьому записі не дозволяє виконати цю дію. Оновіть сторінку, щоб побачити поточний стан запису.'
+    expect(API_ERROR_FALLBACK_EN.FINANCE_MANAGER_RECEIPT_CHANGED).toBe(en)
+    expect(API_ERROR_MESSAGES.FINANCE_MANAGER_RECEIPT_CHANGED.message).toBe(uk)
+    const msgid = 'msgid "api-error.FINANCE_MANAGER_RECEIPT_CHANGED"\n'
+    expect(readFileSync(EN_CATALOG_PATH, 'utf-8')).toContain(`${msgid}msgstr "${en}"`)
+    expect(readFileSync(UK_CATALOG_PATH, 'utf-8')).toContain(`${msgid}msgstr "${uk}"`)
+  })
+
   it('every code has a non-empty English fallback', () => {
     for (const code of API_ERROR_CODES) {
       expect(API_ERROR_FALLBACK_EN[code].length).toBeGreaterThan(0)

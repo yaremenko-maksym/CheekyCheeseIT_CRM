@@ -1,0 +1,468 @@
+/**
+ * Manager-role plan PR 7b (AC 6, 8) at the SalaryPaymentService seam: a MANAGER pays a SALARY
+ * of his own post-cutoff snapshot from his own pocket, and his PENDING→PAID claim also matches
+ * his snapshot so a racing re-snapshot loses him the row. The real-DB proof is
+ * `manager-cash-salary.rbac.integration.spec.ts`; this file is what the mutation gate sees.
+ */
+import { PgDialect } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SessionUser } from '@crm/shared'
+import { SalaryPaymentService } from './salary-payment.service'
+
+const NOW = new Date('2026-12-10T10:00:00.000Z')
+const base = { displayName: 'U', email: 'u@x.com', avatarUrl: null, seniorSharePercent: 0 }
+const ADMIN: SessionUser = { ...base, id: 'admin-1', role: 'ADMIN' }
+const MANAGER: SessionUser = { ...base, id: 'manager-1', role: 'MANAGER' }
+const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
+// Fix round 9 (CPY-M-2): a claim lost to a receipt change names that cause.
+const RECEIPT_CHANGED = { response: { code: 'FINANCE_MANAGER_RECEIPT_CHANGED' }, status: 409 }
+const personal = {
+  fundingSource: 'ADMIN_PERSONAL' as const,
+  currency: 'USD' as const,
+  receiptExternalUrl: 'https://x.io/r',
+}
+
+function make(
+  over: Record<string, unknown> | null,
+  payer: Record<string, unknown>,
+  project: { archivedAt: Date | null } | undefined = undefined,
+  reads: {
+    facts?: Record<string, unknown>
+    fresh?: Record<string, unknown>
+    flip?: boolean
+    auditFails?: boolean
+  } = {},
+) {
+  const updateWheres: unknown[] = []
+  const sets: Array<Record<string, unknown>> = []
+  const audit: Array<Record<string, unknown>> = []
+  // Owner decision 2026-12-08: whether each PAY entry was written inside a `transaction` callback.
+  const auditInTx: boolean[] = []
+  let inTx = false
+  const tx = {
+    id: 'salary-1',
+    type: 'SALARY',
+    status: 'PENDING',
+    amount: '100.000000',
+    currency: 'USD',
+    receiverId: 'jr-1',
+    notes: null,
+    periodMonth: '2026-12',
+    managerId: MANAGER.id,
+    projectId: null,
+    createdBy: ADMIN.id,
+    senderId: null,
+    txDate: new Date('2026-12-02T00:00:00.000Z'),
+    createdAt: new Date('2026-12-02T00:00:00.000Z'),
+    deletedAt: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    ...over,
+  }
+  // SO-6: `loadManagerRowFacts` (select…limit) and the claim-failure re-read (select…where).
+  const selected: unknown[] = []
+  const rows = (r: unknown) =>
+    Object.assign(Promise.resolve(r ? [r] : []), { limit: async () => (r ? [r] : []) })
+  // Only the facts read joins; the re-read selects the bare row.
+  const chain = (joined = false): Record<string, unknown> => ({
+    from: () => chain(joined),
+    leftJoin: () => chain(true),
+    where: () => rows(joined ? reads.facts : reads.fresh),
+  })
+  const conn = {
+    query: {
+      transactions: { findFirst: vi.fn(async () => (over === null ? undefined : tx)) },
+      // D-PAY-SCOPE: the MANAGER gate reads no receiver; the one users read is the payer.
+      users: { findFirst: vi.fn(async () => payer) },
+      projects: { findFirst: vi.fn(async () => project) },
+    },
+    update: () => ({
+      set: (v: Record<string, unknown>) => (
+        sets.push(v),
+        {
+          where: (w: unknown) => {
+            updateWheres.push(w)
+            return { returning: async () => (reads.flip === false ? [] : [{ id: 'salary-1' }]) }
+          },
+        }
+      ),
+    }),
+    insert: () => ({
+      values: async (v: Record<string, unknown>) => {
+        if (reads.auditFails) throw new Error('journal down')
+        audit.push(v)
+        auditInTx.push(inTx)
+      },
+    }),
+    select: (cols: unknown) => (selected.push(cols), chain()),
+    transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => {
+      inTx = true
+      try {
+        return await fn(conn)
+      } finally {
+        inTx = false
+      }
+    }),
+  }
+  const db = { db: conn }
+  const salary = {
+    assertSalaryReceiverNotArchived: vi.fn(async () => undefined),
+    salaryReceiverNotArchivedFilter: vi.fn(() => sql`true`),
+  }
+  const lifecycle = { safeAutoCreateInvoice: vi.fn(async () => undefined) }
+  const svc = new SalaryPaymentService(db as never, salary as never, lifecycle as never)
+  return { svc, updateWheres, sets, audit, auditInTx, selected, transaction: conn.transaction }
+}
+
+const claimParams = (where: unknown) => new PgDialect().sqlToQuery(where as never)
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('paySalary — MANAGER (PR 7b)', () => {
+  it('pays a salary of his own snapshot, claiming only a row still his', async () => {
+    const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).resolves.toEqual({
+      id: 'salary-1',
+    })
+    const claim = claimParams(h.updateWheres[0])
+    expect(claim.params).toContain(MANAGER.id)
+    expect(claim.sql).toContain('"manager_id" = ')
+  })
+
+  it('claims only a row still after the cutoff (CR-H-2)', async () => {
+    const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    const claim = claimParams(h.updateWheres[0])
+    expect(claim.sql).toContain('"period_month" > ')
+    expect(claim.params).toContain('2026-11')
+  })
+
+  it.each([
+    ['an unknown id', null],
+    ['another manager, already paid', { managerId: 'manager-2', status: 'PAID' }],
+    ['another manager, not a salary', { managerId: 'manager-2', type: 'EXPENSE' }],
+    ['a legacy month, already paid', { periodMonth: '2026-11', status: 'PAID' }],
+  ])('answers the scope 403 first for %s (SR-M-2)', async (_label, over) => {
+    const h = make(over, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
+  it.each([
+    ['another manager', { managerId: 'manager-2' }],
+    ['no manager', { managerId: null }],
+    ['a legacy month', { periodMonth: '2026-11' }],
+  ])('refuses a salary of %s and writes nothing', async (_label, over) => {
+    const h = make(over, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
+  // Item 3 (fix round 2): the read-back is `findOne`, which hides an archived project's row from
+  // him; the write must refuse first, never commit and then answer 403.
+  it.each([
+    ['an archived project', { archivedAt: new Date('2026-12-05T00:00:00.000Z') }],
+    ['a project that is gone', undefined],
+  ])('refuses a cron salary row of %s and writes nothing', async (_label, project) => {
+    const h = make(
+      { projectId: 'project-1' },
+      { id: MANAGER.id, role: 'MANAGER', displayName: 'M' },
+      project,
+    )
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
+  // Owner D-PAY-SCOPE (2026-12-08): any receiver in his scope but himself; the pay path and his
+  // DTO's payee name share `isManagerSalaryRow`.
+  it.each([
+    ['an HR receiver', 'hr-1'],
+    ['an ACCOUNTANT receiver', 'acc-1'],
+    ['a SENIOR receiver', 'sr-1'],
+  ])('pays a salary of %s', async (_label, receiverId) => {
+    const h = make({ receiverId }, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).resolves.toEqual({
+      id: 'salary-1',
+    })
+  })
+
+  it.each([
+    ['his own salary', MANAGER.id],
+    ['no receiver', null],
+  ])('refuses %s with the scope 403 and writes nothing', async (_label, receiverId) => {
+    const h = make({ receiverId }, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
+  // The receipt guard's read scope also names him, but inside an OR with his party rows; the claim
+  // needs its own snapshot conjunct, so a row he only sent or received is never his to pay.
+  it('claims his snapshot as its own conjunct, not only inside the read scope', async () => {
+    const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    expect(claimParams(h.updateWheres[0]).sql).toMatch(
+      /"transactions"\."manager_id" = \$\d+ and "transactions"\."period_month" > \$\d+ and not exists/,
+    )
+  })
+
+  it('claims only a row whose project is still live (fix round 5, SO-4)', async () => {
+    const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    expect(claimParams(h.updateWheres[0]).sql).toContain('ap.archived_at is not null')
+  })
+
+  it('keeps the 400 for his own row that is not a salary', async () => {
+    const h = make({ type: 'EXPENSE' }, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject({
+      response: { code: 'FINANCE_PAY_SALARY_ONLY' },
+    })
+  })
+
+  it('pays a cron salary row of a live project', async () => {
+    const h = make(
+      { projectId: 'project-1' },
+      { id: MANAGER.id, role: 'MANAGER', displayName: 'M' },
+      { archivedAt: null },
+    )
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).resolves.toEqual({
+      id: 'salary-1',
+    })
+  })
+})
+
+describe('paySalary — ADMIN keeps his rules (PR 7b)', () => {
+  it('pays a salary row of an archived project, to any receiver', async () => {
+    const h = make(
+      { projectId: 'project-1' },
+      { id: ADMIN.id, role: 'ADMIN', displayName: 'A' },
+      { archivedAt: new Date('2026-12-05T00:00:00.000Z') },
+    )
+    await expect(h.svc.paySalary('salary-1', personal, ADMIN)).resolves.toEqual({
+      id: 'salary-1',
+    })
+  })
+
+  it('claims any snapshot without a manager predicate', async () => {
+    const h = make({ managerId: 'manager-2' }, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
+    await h.svc.paySalary('salary-1', personal, ADMIN)
+    const claim = claimParams(h.updateWheres[0])
+    expect(claim.sql).not.toContain('"manager_id"')
+    expect(claim.sql).not.toContain('"period_month" > ')
+    expect(claim.params).not.toContain('manager-2')
+    // No receipt compare-and-set either: exactly the snapshot he read, nothing appended.
+    expect(claim.params).toEqual(['salary-1', 'PENDING', '100.000000', 'USD', null])
+  })
+
+  it('still answers 404 for an unknown id', async () => {
+    const h = make(null, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
+    await expect(h.svc.paySalary('salary-1', personal, ADMIN)).rejects.toMatchObject({
+      response: { code: 'FINANCE_TRANSACTION_NOT_FOUND' },
+      status: 404,
+    })
+  })
+
+  it('still refuses a non-ADMIN payer', async () => {
+    const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await expect(
+      h.svc.paySalary('salary-1', { ...personal, payerAdminId: MANAGER.id }, ADMIN),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN' } })
+    expect(h.updateWheres).toHaveLength(0)
+  })
+})
+
+describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix round 7, SO-1)', () => {
+  const M = { id: MANAGER.id, role: 'MANAGER', displayName: 'M' }
+  const facts = (over: Record<string, unknown>) => ({
+    type: 'SALARY',
+    status: 'PENDING',
+    deletedAt: null,
+    createdBy: ADMIN.id,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    receiptUploadedBy: null,
+    receiptAttachActorId: null,
+    ...over,
+  })
+  const adminLink = { receiptExternalUrl: 'https://admin.test/r' }
+  const hisFile = { receiptDocumentId: 'doc-his' }
+
+  // Fix round 10 (CPY-L-1): a row in his scope refused for its receipt state is the 409 (his dialog
+  // is stale), or the not-pending 400 once the row left PENDING; only a row out of scope is the 403.
+  const CHANGED = { response: { code: 'FINANCE_MANAGER_RECEIPT_CHANGED' }, status: 409 }
+  const NOT_PENDING = { response: { code: 'FINANCE_TRANSACTION_NOT_PENDING' }, status: 400 }
+  it.each([
+    ['an ADMIN link', adminLink, facts({ ...adminLink, receiptAttachActorId: ADMIN.id }), CHANGED],
+    [
+      'an ADMIN file',
+      { receiptDocumentId: 'doc-a' },
+      facts({ receiptDocumentId: 'doc-a', receiptUploadedBy: ADMIN.id }),
+      CHANGED,
+    ],
+    ['a row that left his scope', adminLink, undefined, OUT_OF_SCOPE],
+    [
+      'a receipt that changed between the reads',
+      hisFile,
+      facts({ receiptDocumentId: 'doc-new', receiptUploadedBy: MANAGER.id }),
+      CHANGED,
+    ],
+    [
+      'a row paid between the reads',
+      hisFile,
+      facts({ ...hisFile, receiptUploadedBy: MANAGER.id, status: 'PAID' }),
+      NOT_PENDING,
+    ],
+  ])('a MANAGER never pays over %s, no write', async (_l, row, read, expected) => {
+    const h = make(row, M, undefined, { facts: read })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(expected)
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
+  it('a MANAGER pays over his own file; the claim re-asserts it (compare-and-set)', async () => {
+    const h = make(hisFile, M, undefined, {
+      facts: facts({ ...hisFile, receiptUploadedBy: MANAGER.id }),
+    })
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    const claim = claimParams(h.updateWheres[0])
+    expect(claim.sql).toContain('"receipt_document_id" = ')
+    expect(claim.params).toContain('doc-his')
+    expect(claim.sql).toContain('"receipt_external_url" is null')
+  })
+
+  it('a MANAGER pay of a row with no receipt reads no facts and claims a row still without one', async () => {
+    const h = make({}, M)
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    expect(h.selected).toHaveLength(0)
+    const claim = claimParams(h.updateWheres[0]).sql
+    expect(claim).toContain('"receipt_document_id" is null')
+    expect(claim).toContain('"receipt_external_url" is null')
+  })
+
+  it('a MANAGER claim lost to a receipt an ADMIN attached meanwhile answers the 409', async () => {
+    const h = make({}, M, undefined, {
+      flip: false,
+      fresh: { status: 'PENDING', deletedAt: null, ...adminLink },
+    })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(
+      RECEIPT_CHANGED,
+    )
+  })
+
+  // Owner decision 2026-12-08 (fix round 7, SO-1 = QA-MED-7): his pay of a row carrying a receipt
+  // he did not bind sends none and keeps it.
+  const none = { ...personal, receiptExternalUrl: undefined }
+  it.each([
+    [
+      'an ADMIN link',
+      adminLink,
+      facts({ ...adminLink, receiptAttachActorId: ADMIN.id }),
+      'https://admin.test/r',
+    ],
+    [
+      'an ADMIN file',
+      { receiptDocumentId: 'doc-a' },
+      facts({ receiptDocumentId: 'doc-a', receiptUploadedBy: ADMIN.id }),
+      'doc-a',
+    ],
+  ])(
+    'a MANAGER pays over %s with no receipt: kept, re-asserted, no receipt journaled as his',
+    async (_l, row, read, kept) => {
+      const h = make(row, M, undefined, { facts: read })
+      await expect(h.svc.paySalary('salary-1', none, MANAGER)).resolves.toEqual({ id: 'salary-1' })
+      expect(h.sets[0]).toMatchObject({ status: 'PAID', senderId: MANAGER.id })
+      expect(h.sets[0]).not.toHaveProperty('receiptDocumentId')
+      expect(h.sets[0]).not.toHaveProperty('receiptExternalUrl')
+      expect(claimParams(h.updateWheres[0]).params).toContain(kept)
+      // The PAY entry commits with the flip and records no receipt, so the kept one never reads as his.
+      expect(h.transaction).toHaveBeenCalledTimes(1)
+      expect(h.audit).toHaveLength(1)
+      expect(h.auditInTx).toEqual([true])
+      expect(h.audit[0]).toMatchObject({ action: 'PAY', targetId: 'salary-1', actorId: MANAGER.id })
+      expect(h.audit[0]?.metadata).toMatchObject({ newDocId: null, newExtUrl: null })
+    },
+  )
+
+  it('a kept-receipt pay fails when its PAY entry cannot be written (it commits with the flip)', async () => {
+    const h = make(adminLink, M, undefined, {
+      facts: facts({ ...adminLink, receiptAttachActorId: ADMIN.id }),
+      auditFails: true,
+    })
+    await expect(h.svc.paySalary('salary-1', none, MANAGER)).rejects.toThrow('journal down')
+    expect(h.transaction).toHaveBeenCalledTimes(1)
+  })
+
+  it('a kept-receipt claim lost to a receipt change answers the 409 and journals nothing', async () => {
+    const h = make(adminLink, M, undefined, {
+      facts: facts({ ...adminLink, receiptAttachActorId: ADMIN.id }),
+      flip: false,
+      fresh: {
+        status: 'PENDING',
+        deletedAt: null,
+        receiptDocumentId: null,
+        receiptExternalUrl: 'https://other/r',
+      },
+    })
+    await expect(h.svc.paySalary('salary-1', none, MANAGER)).rejects.toMatchObject(RECEIPT_CHANGED)
+    expect(h.audit).toHaveLength(0)
+  })
+
+  it.each([
+    ['his own file', hisFile, facts({ ...hisFile, receiptUploadedBy: MANAGER.id })],
+    ['no receipt', {}, undefined],
+  ])(
+    'a MANAGER who sends no receipt over %s still gets the mandatory-receipt 400, no write',
+    async (_l, row, read) => {
+      const h = make(row, M, undefined, { facts: read })
+      await expect(h.svc.paySalary('salary-1', none, MANAGER)).rejects.toMatchObject({
+        status: 400,
+      })
+      expect(h.updateWheres).toHaveLength(0)
+    },
+  )
+
+  it('an ADMIN who sends no receipt over an ADMIN link still gets the 400 (ADMIN unchanged)', async () => {
+    const h = make(adminLink, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
+    await expect(h.svc.paySalary('salary-1', none, ADMIN)).rejects.toMatchObject({ status: 400 })
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
+  it('a pay that writes its own receipt opens no transaction and journals after the flip', async () => {
+    const h = make({}, M)
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    expect(h.transaction).not.toHaveBeenCalled()
+    expect(h.auditInTx).toEqual([false])
+    expect(h.sets[0]).toMatchObject({
+      receiptDocumentId: null,
+      receiptExternalUrl: 'https://x.io/r',
+    })
+  })
+
+  it('an ADMIN pays over any receipt: no facts read, no receipt compare', async () => {
+    const h = make(adminLink, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
+    await h.svc.paySalary('salary-1', personal, ADMIN)
+    expect(h.selected).toHaveLength(0)
+    expect(claimParams(h.updateWheres[0]).sql).not.toContain('"receipt_external_url"')
+  })
+
+  it('an ADMIN claim lost while still PENDING keeps FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', async () => {
+    const h = make({}, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' }, undefined, {
+      flip: false,
+      fresh: { status: 'PENDING', deletedAt: null, ...adminLink },
+    })
+    await expect(h.svc.paySalary('salary-1', personal, ADMIN)).rejects.toMatchObject({
+      response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+    })
+  })
+
+  it('the PAY entry records the receipt it wrote (SO-4)', async () => {
+    const h = make({}, M)
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    expect(h.audit[0]?.metadata).toMatchObject({ newDocId: null, newExtUrl: 'https://x.io/r' })
+  })
+})

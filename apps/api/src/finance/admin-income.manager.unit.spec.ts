@@ -1,0 +1,266 @@
+/**
+ * Manager-role plan PR 7b (AC 4, 7) at the AdminIncomeService seam: a MANAGER records an income
+ * (FOP/GIG `createAdminIncome`, USDT `declareUsdtProjectIncome`) only as its receiver, never for
+ * the company pool or another ADMIN, and only on a live project of his own post-cutoff snapshot.
+ * The real-DB proof is `manager-cash-income.rbac.integration.spec.ts`; this file is what the
+ * mutation gate sees. The ADMIN paths are pinned in `admin-income.service.spec.ts`.
+ */
+import { getTableName } from 'drizzle-orm'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SessionUser } from '@crm/shared'
+import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
+import { AdminIncomeService } from './admin-income.service'
+
+const managerShareMock = vi.hoisted(() => vi.fn())
+vi.mock('./manager-share-snapshot.util', () => ({ resolveManagerShareSnapshot: managerShareMock }))
+vi.mock('./onchain-tx', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./onchain-tx')>()),
+  consumeTxHash: vi.fn(async () => ({ claimed: true, reclaimedAfterRelease: false })),
+}))
+vi.mock('./receipt.util', () => ({ assertReceiptDocumentBindable: vi.fn() }))
+vi.mock('./company-obligations.util', () => ({ bookCompanyObligations: vi.fn() }))
+vi.mock('./senior-share-snapshot.util', () => ({
+  resolveSeniorShareSnapshot: vi.fn(async () => ({ value: 30, source: 'USER_DEFAULT' })),
+}))
+vi.mock('./drop-share-resolver', () => ({ resolveDropShare: vi.fn() }))
+
+const ADMIN: SessionUser = {
+  id: 'admin-1',
+  role: 'ADMIN',
+  displayName: 'Admin',
+  email: 'admin@x.com',
+  avatarUrl: null,
+  seniorSharePercent: 0,
+}
+const MANAGER: SessionUser = { ...ADMIN, id: 'manager-1', role: 'MANAGER' }
+const MANAGER_ROW = { id: MANAGER.id, role: 'MANAGER', archivedAt: null, seniorSharePercent: 0 }
+const HASH = '0x' + 'cd'.repeat(32)
+const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
+const ADMIN_ONLY = { response: { code: 'FINANCE_MANAGER_CASH_ADMIN_ONLY' }, status: 403 }
+const NOT_SELF = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_SELF' }, status: 403 }
+
+function make(
+  opts: {
+    paymentType?: string
+    live?: unknown
+    users?: unknown[]
+    project?: Record<string, unknown> | null
+  } = {},
+) {
+  const inserted: Record<string, unknown>[] = []
+  const project = {
+    id: 'p-1',
+    seniorId: MANAGER.id,
+    dropId: null,
+    companyName: 'Co',
+    paymentType: opts.paymentType ?? 'FOP',
+    status: 'ACTIVE',
+    managerId: MANAGER.id,
+    archivedAt: null,
+    ...opts.project,
+  }
+  const liveFindFirst = vi.fn(async () => ('live' in opts ? opts.live : { archivedAt: null }))
+  const dbtx = {
+    query: { projects: { findFirst: liveFindFirst } },
+    insert: (table: unknown) => ({
+      values: (row: Record<string, unknown>) => {
+        if (getTableName(table as never) === 'transactions') inserted.push(row)
+        return { returning: async () => [{ id: 'tx-1', ...row }] }
+      },
+    }),
+  }
+  const userQueue = [...(opts.users ?? [MANAGER_ROW])]
+  const usersFindFirst = vi.fn(async () => userQueue.shift())
+  const db = {
+    db: {
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(dbtx)),
+      query: {
+        projects: { findFirst: vi.fn(async () => (opts.project === null ? undefined : project)) },
+        users: { findFirst: usersFindFirst },
+        transactions: { findFirst: vi.fn(async () => undefined) },
+      },
+    },
+  }
+  const onChainClaim = {
+    recordUnclaimedCredit: vi.fn(async () => undefined),
+    recordReclaimAfterRelease: vi.fn(async () => undefined),
+  }
+  const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
+  const svc = new AdminIncomeService(db as never, onChainClaim as never, lifecycle as never)
+  return { svc, inserted, liveFindFirst, usersFindFirst }
+}
+
+const snapshot = (managerId: string | null) => ({
+  managerId,
+  managerSharePercent: managerId ? 50 : null,
+  managerSharePercentSource: managerId ? 'USER_DEFAULT' : null,
+})
+
+beforeEach(() => {
+  managerShareMock.mockReset()
+  managerShareMock.mockResolvedValue(snapshot(MANAGER.id))
+})
+
+describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
+  const income = {
+    projectId: 'p-1',
+    amount: 100,
+    currency: 'UAH',
+    receiptExternalUrl: 'https://drive.google.com/file/x',
+  }
+
+  it.each([
+    ['by default', {}],
+    ['naming himself', { receiverId: MANAGER.id }],
+  ])('credits himself %s, on a live project of his own snapshot', async (_label, extra) => {
+    const h = make()
+    await expect(h.svc.createAdminIncome({ ...income, ...extra }, MANAGER)).resolves.toEqual({
+      id: 'tx-1',
+    })
+    expect(h.liveFindFirst).toHaveBeenCalledTimes(1)
+    expect(h.usersFindFirst).not.toHaveBeenCalled()
+    expect(h.inserted).toHaveLength(1)
+    expect(h.inserted[0]).toMatchObject({
+      type: 'ADMIN_INCOME',
+      receiverId: MANAGER.id,
+      fundingSource: null,
+      managerId: MANAGER.id,
+    })
+  })
+
+  it('refuses the company pool (ADMIN only) and another receiver (himself only)', async () => {
+    const pool = make()
+    await expect(
+      pool.svc.createAdminIncome({ ...income, receiverId: COMPANY_ACCOUNT_RECEIVER }, MANAGER),
+    ).rejects.toMatchObject(ADMIN_ONLY)
+    const other = make()
+    await expect(
+      other.svc.createAdminIncome({ ...income, receiverId: ADMIN.id }, MANAGER),
+    ).rejects.toMatchObject(NOT_SELF)
+    expect([...pool.inserted, ...other.inserted]).toHaveLength(0)
+  })
+
+  it.each([
+    ['another manager', snapshot('manager-2'), { archivedAt: null }],
+    ['an archived project', snapshot(MANAGER.id), { archivedAt: new Date() }],
+  ])('refuses the snapshot of %s and writes nothing', async (_label, share, live) => {
+    managerShareMock.mockResolvedValue(share)
+    const h = make({ live })
+    await expect(h.svc.createAdminIncome(income, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.inserted).toHaveLength(0)
+  })
+
+  it('never reads the project liveness for ADMIN', async () => {
+    managerShareMock.mockResolvedValue(snapshot('manager-2'))
+    const h = make({ live: undefined })
+    // The ADMIN owns this project here.
+    await h.svc.createAdminIncome(income, { ...ADMIN, id: MANAGER.id })
+    expect(h.liveFindFirst).not.toHaveBeenCalled()
+    expect(h.inserted).toHaveLength(1)
+  })
+})
+
+describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () => {
+  const usdt = {
+    projectId: 'p-1',
+    amount: 100,
+    idempotencyKey: 'a1a2a3a4-0000-4000-8000-000000000009',
+    receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
+  }
+
+  it('credits himself personally without looking a receiver up', async () => {
+    // The only user read is the project's senior (himself); a receiver lookup would take it.
+    const h = make({ paymentType: 'USDT' })
+    await expect(
+      h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: MANAGER.id }, MANAGER),
+    ).resolves.toEqual({ id: 'tx-1' })
+    expect(h.usersFindFirst).toHaveBeenCalledTimes(1)
+    expect(h.inserted[0]).toMatchObject({
+      type: 'ADMIN_INCOME',
+      receiverId: MANAGER.id,
+      fundingSource: null,
+    })
+  })
+
+  it('refuses the company pool and another receiver before any read', async () => {
+    const pool = make({ paymentType: 'USDT' })
+    await expect(
+      pool.svc.declareUsdtProjectIncome({ ...usdt, receiverId: COMPANY_ACCOUNT_RECEIVER }, MANAGER),
+    ).rejects.toMatchObject(ADMIN_ONLY)
+    const other = make({ paymentType: 'USDT' })
+    await expect(
+      other.svc.declareUsdtProjectIncome({ ...usdt, receiverId: ADMIN.id }, MANAGER),
+    ).rejects.toMatchObject(NOT_SELF)
+    expect([...pool.inserted, ...other.inserted]).toHaveLength(0)
+  })
+
+  it('refuses another manager’s snapshot and writes nothing', async () => {
+    managerShareMock.mockResolvedValue(snapshot('manager-2'))
+    const h = make({ paymentType: 'USDT' })
+    await expect(
+      h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: MANAGER.id }, MANAGER),
+    ).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.inserted).toHaveLength(0)
+  })
+})
+
+// SO-2 (PR 7b): a MANAGER hears one scope 403 for an unknown, archived or other manager's project,
+// before any project-status / payment-type answer, and nothing is written.
+describe('AdminIncomeService — MANAGER scope-first on the named project (SO-2)', () => {
+  const income = {
+    projectId: 'p-1',
+    amount: 100,
+    currency: 'UAH',
+    receiptExternalUrl: 'https://drive.google.com/file/x',
+  }
+  const declare = {
+    projectId: 'p-1',
+    amount: 100,
+    receiverId: MANAGER.id,
+    idempotencyKey: '11111111-1111-4111-8111-111111111111',
+    receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
+  }
+  const cases: [string, Record<string, unknown> | null][] = [
+    ['an unknown project', null],
+    ['another manager’s project', { managerId: 'manager-2' }],
+    ['an archived project', { archivedAt: new Date() }],
+    ['a project without a manager', { managerId: null }],
+  ]
+
+  it.each(cases)('createAdminIncome: %s is the scope 403', async (_label, project) => {
+    const h = make({ project })
+    await expect(h.svc.createAdminIncome(income as never, MANAGER)).rejects.toMatchObject(
+      OUT_OF_SCOPE,
+    )
+    expect(h.inserted).toHaveLength(0)
+  })
+
+  it.each(cases)('declareUsdtProjectIncome: %s is the scope 403', async (_label, project) => {
+    const h = make({ project, paymentType: 'USDT' })
+    await expect(h.svc.declareUsdtProjectIncome(declare as never, MANAGER)).rejects.toMatchObject(
+      OUT_OF_SCOPE,
+    )
+    expect(h.inserted).toHaveLength(0)
+  })
+
+  it('declareUsdtProjectIncome: another manager’s non-USDT project is the scope 403, not a type mismatch', async () => {
+    const h = make({ project: { managerId: 'manager-2' }, paymentType: 'FOP' })
+    await expect(h.svc.declareUsdtProjectIncome(declare as never, MANAGER)).rejects.toMatchObject(
+      OUT_OF_SCOPE,
+    )
+  })
+
+  it('declareUsdtProjectIncome: his own non-USDT project still answers the type mismatch', async () => {
+    const h = make({ paymentType: 'FOP' })
+    await expect(h.svc.declareUsdtProjectIncome(declare as never, MANAGER)).rejects.toMatchObject({
+      response: { code: 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH' },
+    })
+  })
+
+  it('ADMIN: an unknown project keeps its not-found answer, not the scope 403', async () => {
+    const h = make({ project: null, users: [] })
+    await expect(h.svc.createAdminIncome(income as never, ADMIN)).rejects.not.toMatchObject(
+      OUT_OF_SCOPE,
+    )
+  })
+})

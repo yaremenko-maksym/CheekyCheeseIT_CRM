@@ -1,0 +1,206 @@
+/**
+ * Manager-role plan PR 7b (item 5): a MANAGER pays a salary of his own snapshot from his own
+ * pocket only. The API refuses the company account and any other payer for him, so the dialog
+ * offers exactly one payer — himself — and never asks for the ADMIN directory or the company
+ * balance he cannot read.
+ */
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+const MANAGER = { id: 'manager-id', displayName: 'Менеджер', role: 'MANAGER' }
+const ADMIN = { id: 'maksym-id', displayName: 'Максим', role: 'ADMIN' }
+let currentUser: typeof MANAGER = MANAGER
+
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: currentUser }),
+}))
+
+const getMock = vi.fn().mockImplementation((url: string) => {
+  if (url.startsWith('/users')) {
+    return Promise.resolve({
+      data: [ADMIN, { id: 'kostya-id', displayName: 'Костя', role: 'ADMIN' }],
+    })
+  }
+  return Promise.resolve({ data: [] })
+})
+vi.mock('@/lib/axios', () => ({
+  api: {
+    get: (...args: unknown[]) => getMock(...(args as [string])),
+    post: vi.fn().mockResolvedValue({ data: {} }),
+    patch: vi.fn().mockResolvedValue({ data: {} }),
+  },
+}))
+
+const paySalaryMock = vi.fn().mockResolvedValue({})
+const getAccountMock = vi.fn().mockResolvedValue({ balance: 5000 })
+vi.mock('../../../api', () => ({
+  financeApi: { paySalary: (...args: unknown[]) => paySalaryMock(...args) },
+  companyAccountApi: { getAccount: () => getAccountMock() },
+}))
+
+vi.mock('@/components/ui/date-picker', () => ({
+  DatePickerField: ({
+    value,
+    onChange,
+    'data-testid': dataTestId,
+  }: {
+    value: string
+    onChange: (value: string) => void
+    'data-testid'?: string
+  }) => (
+    <input
+      type="date"
+      value={value}
+      data-testid={dataTestId}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
+}))
+
+import type { TransactionDto } from '@crm/shared'
+import { PaySalaryDialog } from '../PaySalaryDialog'
+// SO-7 (fix round 5): DTOs produced by the real `mapTxForManager`.
+import { MANAGER_DTO as DTO } from '../../__tests__/__fixtures__/manager-mapped-dtos'
+
+// The row he may pay (D-PAY-SCOPE: an HR receiver), named.
+const TX = DTO.payableSalary
+
+function dialog(tx: TransactionDto | null) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return (
+    <QueryClientProvider client={qc}>
+      <PaySalaryDialog tx={tx} onClose={() => {}} />
+    </QueryClientProvider>
+  )
+}
+
+function renderDialog(tx: TransactionDto = TX) {
+  return render(dialog(tx), { wrapper: I18nTestProvider })
+}
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  currentUser = MANAGER
+  paySalaryMock.mockClear()
+  getAccountMock.mockClear()
+  getMock.mockClear()
+})
+
+describe('PaySalaryDialog — MANAGER pays from his own pocket (PR 7b)', () => {
+  it('offers only himself as the payer: no company account, no ADMIN partners', async () => {
+    renderDialog()
+    expect(await screen.findByTestId('pay-salary-account-admin-manager-id')).toHaveTextContent(
+      'Менеджер',
+    )
+    expect(screen.getByTestId('pay-salary-account-admin-manager-id')).toHaveTextContent(
+      'З вашого особистого рахунку',
+    )
+    expect(screen.queryByTestId('pay-salary-account-company')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('pay-salary-account-admin-maksym-id')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('pay-salary-company-balance-hint')).not.toBeInTheDocument()
+  })
+
+  // Owner D-RECEIPT: he may upload a receipt file for the salary row he pays, so paid in USD he
+  // gets the file / link toggle as an ADMIN does (USDT is explorer-link only for all).
+  it('offers the receipt file / link toggle on the row he pays (paid in USD)', async () => {
+    renderDialog()
+    await screen.findByTestId('pay-salary-account-admin-manager-id')
+    const currencyPicker = screen
+      .getAllByRole('combobox')
+      .find((el) => el.textContent?.includes('USDT'))
+    fireEvent.click(currencyPicker!)
+    fireEvent.click(await screen.findByRole('option', { name: 'USD' }))
+    await waitFor(() => expect(currencyPicker).toHaveTextContent('USD'))
+    expect(currencyPicker).not.toHaveTextContent('USDT')
+    expect(screen.getByTestId('receipt-input-mode-file')).toBeInTheDocument()
+    expect(screen.getByTestId('receipt-input-mode-url')).toBeInTheDocument()
+  })
+
+  // Owner D-PAY-SCOPE: the API names the payee of a salary row he may pay, whatever the receiver's
+  // role (here HR); the dialog shows it as the ADMIN sees it.
+  it('shows the recipient line on the row he may pay (an HR receiver)', async () => {
+    renderDialog()
+    await screen.findByTestId('pay-salary-account-admin-manager-id')
+    expect(screen.getByText('Отримувач')).toBeInTheDocument()
+    expect(screen.getByText('Staff Name')).toBeInTheDocument()
+  })
+
+  // QA-MED-2 (fix round 4): the mapper names the payee on exactly the rows the pay path accepts
+  // (`isManagerSalaryRow`), a manual row with no project included.
+  it('names the payee of his manual salary row with no project', async () => {
+    renderDialog(DTO.manualSalary)
+    await screen.findByTestId('pay-salary-account-admin-manager-id')
+    expect(screen.getByText('Отримувач')).toBeInTheDocument()
+    expect(screen.getByText('Manual Junior')).toBeInTheDocument()
+  })
+
+  it.each(['archivedProjectSalary', 'ownSalary'] as const)(
+    'names no payee on a row the pay path refuses (%s: mapped masked)',
+    async (name) => {
+      renderDialog(DTO[name])
+      await screen.findByTestId('pay-salary-account-admin-manager-id')
+      expect(screen.queryByText('Отримувач')).not.toBeInTheDocument()
+    },
+  )
+
+  // QA-LOW-4 (fix round 5): closing the dialog clears the server error of the row it showed.
+  it('opens the next row without the previous row’s server error', async () => {
+    paySalaryMock.mockRejectedValueOnce(new Error('Server said no'))
+    const view = renderDialog()
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByTestId('pay-salary-error')).toHaveTextContent('Server said no')
+    fireEvent.click(screen.getByTestId('pay-salary-cancel'))
+    view.rerender(dialog(DTO.manualSalary))
+    await screen.findByTestId('pay-salary-account-admin-manager-id')
+    expect(screen.queryByTestId('pay-salary-error')).not.toBeInTheDocument()
+  })
+
+  // QA-LOW-1 (fix round 9): a row that keeps its receipt pays in the default currency, no error.
+  it('pays a kept-receipt row in the default currency without a receipt or an error', async () => {
+    renderDialog({ ...TX, payKeepsReceipt: true } as TransactionDto)
+    await screen.findByTestId('pay-salary-receipt-kept')
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload).not.toHaveProperty('receiptDocumentId')
+    expect(payload).not.toHaveProperty('receiptExternalUrl')
+    expect(screen.queryByTestId('pay-salary-error-receipt')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('pay-salary-error')).not.toBeInTheDocument()
+  })
+
+  it('never asks for the ADMIN directory or the company balance', async () => {
+    renderDialog()
+    await screen.findByTestId('pay-salary-account-admin-manager-id')
+    expect(getMock.mock.calls.filter(([url]) => String(url).startsWith('/users'))).toHaveLength(0)
+    expect(getAccountMock).not.toHaveBeenCalled()
+  })
+
+  it('submits ADMIN_PERSONAL with himself as payerAdminId', async () => {
+    renderDialog()
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    const [id, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(id).toBe(TX.id)
+    expect(payload.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(payload.payerAdminId).toBe('manager-id')
+  })
+})
+
+describe('PaySalaryDialog — ADMIN keeps the full payer list (PR 7b control)', () => {
+  it('an ADMIN still sees the company account and every partner', async () => {
+    currentUser = ADMIN
+    renderDialog()
+    expect(screen.getByTestId('pay-salary-account-company')).toBeInTheDocument()
+    expect(await screen.findByTestId('pay-salary-account-admin-kostya-id')).toHaveTextContent(
+      'З особистого рахунку партнера',
+    )
+  })
+})

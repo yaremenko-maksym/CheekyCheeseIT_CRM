@@ -1,0 +1,208 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { hasDatabaseUrl } from '../test/require-real-db'
+import {
+  bootManagerDenyApp,
+  deniedReason,
+  nsId,
+  type ManagerDenyApp,
+  type Session,
+} from '../test/__test-helpers__/manager-deny-app'
+
+/**
+ * Manager-role plan PR 7b (AC 4, 6, 7, 8) over the real app and a real DB: the MANAGER expense
+ * write path. In scope (PROJECT scope, a project he manages) he gets 201 and the row is his;
+ * every other shape passes the `@Roles` guard and is refused by the service with a code.
+ *
+ * Run (NEVER against crm_db):
+ *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa_pm7b \
+ *     pnpm --filter @crm/api exec vitest run src/finance/manager-cash-expense.rbac.integration.spec.ts
+ */
+
+const NS = 'b2a1007b-0e01'
+const SENIOR_ID = nsId(NS, 0x10)
+const PROJECT_MINE = nsId(NS, 0x20)
+const PROJECT_OTHER = nsId(NS, 0x21)
+const PROJECT_NONE = nsId(NS, 0x22)
+const PROJECT_ARCHIVED = nsId(NS, 0x23)
+const NOTE = 'pm7b-expense'
+const RECEIPT = 'https://example.com/pm7b-expense-receipt'
+
+const kyivDay = (offsetDays: number) =>
+  new Date(Date.now() + offsetDays * 86_400_000).toLocaleDateString('sv-SE', {
+    timeZone: 'Europe/Kyiv',
+  })
+
+describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER expense write path over HTTP', () => {
+  let app: ManagerDenyApp
+  let seq = 0
+
+  const q = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) =>
+    (await app.pool.query(sql, params)).rows as T[]
+
+  const rowsByNote = (note: string) =>
+    q<{
+      sender_id: string | null
+      manager_id: string | null
+      expense_scope: string
+      project_id: string | null
+    }>(
+      `SELECT sender_id, manager_id, expense_scope, project_id FROM transactions WHERE notes = $1`,
+      [note],
+    )
+
+  /** One expense body; each call gets its own note so a refusal can prove no row was written. */
+  const expense = (extra: Record<string, unknown>) => ({
+    amount: 25,
+    currency: 'USD',
+    category: 'Hosting',
+    receiptExternalUrl: RECEIPT,
+    notes: `${NOTE}-${++seq}`,
+    ...extra,
+  })
+
+  async function cleanup() {
+    const scope = `notes LIKE '${NOTE}-%'`
+    await q(
+      `DELETE FROM transaction_audit_log WHERE target_id IN (SELECT id FROM transactions WHERE ${scope})`,
+    )
+    await q(
+      `DELETE FROM notifications WHERE subject_type = 'TRANSACTION'
+         AND subject_id IN (SELECT id FROM transactions WHERE ${scope})`,
+    )
+    await q(`DELETE FROM transactions WHERE ${scope}`)
+    const projects = [PROJECT_MINE, PROJECT_OTHER, PROJECT_NONE, PROJECT_ARCHIVED]
+    await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [projects])
+    await q(`DELETE FROM users WHERE id = $1`, [SENIOR_ID])
+  }
+
+  beforeAll(async () => {
+    app = await bootManagerDenyApp(NS)
+    await cleanup()
+    await q(
+      `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'PM7b senior', 'SENIOR')`,
+      [SENIOR_ID, `senior-${NS}@pm7b.spec`],
+    )
+    for (const [id, managerId, archived] of [
+      [PROJECT_MINE, app.manager.id, false],
+      [PROJECT_OTHER, app.otherManager.id, false],
+      [PROJECT_NONE, null, false],
+      [PROJECT_ARCHIVED, app.manager.id, true],
+    ] as const) {
+      await q(
+        `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id, archived_at)
+         VALUES ($1, $2, 'PM7b Co', 'Other', now(), $3, 1000, 'ACTIVE', $4, CASE WHEN $5 THEN now() END)`,
+        [id, `PM7b expense ${id.slice(-2)}`, SENIOR_ID, managerId, archived],
+      )
+    }
+  }, 300_000)
+
+  afterAll(async () => {
+    if (app) await cleanup()
+    await app?.close()
+  })
+
+  const post = (who: Session, body: Record<string, unknown>) =>
+    app.call(who, 'POST', '/api/transactions/expense', body)
+
+  async function expectRefused(who: Session, body: Record<string, unknown>, code: string) {
+    const res = await post(who, body)
+    expect(deniedReason(res)).toBeNull()
+    expect((res.body as { code?: string }).code).toBe(code)
+    expect(await rowsByNote(body.notes as string)).toEqual([])
+  }
+
+  it('AC 4: a PROJECT expense on his own project is written, paid by him, with his snapshot', async () => {
+    const body = expense({ expenseScope: 'PROJECT', projectId: PROJECT_MINE })
+    const res = await post(app.manager, body)
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    expect(await rowsByNote(body.notes)).toEqual([
+      {
+        sender_id: app.manager.id,
+        manager_id: app.manager.id,
+        expense_scope: 'PROJECT',
+        project_id: PROJECT_MINE,
+      },
+    ])
+  })
+
+  it("AC 4: another manager's project is refused by the service", async () => {
+    await expectRefused(
+      app.manager,
+      expense({ expenseScope: 'PROJECT', projectId: PROJECT_OTHER }),
+      'FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
+    )
+  })
+
+  it('AC 4: a project with no manager is refused by the service', async () => {
+    await expectRefused(
+      app.manager,
+      expense({ expenseScope: 'PROJECT', projectId: PROJECT_NONE }),
+      'FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
+    )
+  })
+
+  it('AC 4: his own archived project is refused (out of his scope, owner Q1)', async () => {
+    await expectRefused(
+      app.manager,
+      expense({ expenseScope: 'PROJECT', projectId: PROJECT_ARCHIVED }),
+      'FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
+    )
+  })
+
+  it('AC 7: a GENERAL expense, explicit or by an absent scope, is ADMIN only', async () => {
+    await expectRefused(
+      app.manager,
+      expense({ expenseScope: 'GENERAL' }),
+      'FINANCE_MANAGER_CASH_ADMIN_ONLY',
+    )
+    await expectRefused(app.manager, expense({}), 'FINANCE_MANAGER_CASH_ADMIN_ONLY')
+  })
+
+  it('AC 7: a MANAGER_SETTLEMENT expense is ADMIN only, even for himself', async () => {
+    await expectRefused(
+      app.manager,
+      expense({ expenseScope: 'MANAGER_SETTLEMENT', managerId: app.manager.id }),
+      'FINANCE_MANAGER_CASH_ADMIN_ONLY',
+    )
+  })
+
+  it('AC 8: company-account funding is ADMIN only', async () => {
+    await expectRefused(
+      app.manager,
+      expense({
+        expenseScope: 'PROJECT',
+        projectId: PROJECT_MINE,
+        fundingSource: 'COMPANY_ACCOUNT',
+        currency: 'USDT',
+        receiptExternalUrl: `https://etherscan.io/tx/0x${'a'.repeat(64)}`,
+      }),
+      'FINANCE_MANAGER_CASH_ADMIN_ONLY',
+    )
+  })
+
+  it('AC 6: a date older than the policy window is refused (400), as for any non-exempt role', async () => {
+    const body = expense({ expenseScope: 'PROJECT', projectId: PROJECT_MINE, txDate: kyivDay(-40) })
+    const res = await post(app.manager, body)
+    expect(res.status).toBe(400)
+    expect((res.body as { code?: string }).code).toBe('FINANCE_TX_DATE_TOO_OLD')
+    expect(await rowsByNote(body.notes)).toEqual([])
+  })
+
+  it('ADMIN unchanged: a GENERAL expense and one on any project are written as before', async () => {
+    const general = expense({})
+    expect((await post(app.admin, general)).status).toBe(201)
+    expect((await rowsByNote(general.notes))[0]).toMatchObject({
+      sender_id: app.admin.id,
+      expense_scope: 'GENERAL',
+      manager_id: null,
+    })
+    const other = expense({ expenseScope: 'PROJECT', projectId: PROJECT_OTHER })
+    expect((await post(app.admin, other)).status).toBe(201)
+    expect((await rowsByNote(other.notes))[0]).toMatchObject({ manager_id: app.otherManager.id })
+  })
+
+  it('ADMIN unchanged: an old date with no reason still passes the legacy resolver', async () => {
+    const body = expense({ txDate: kyivDay(-40) })
+    expect((await post(app.admin, body)).status).toBe(201)
+  })
+})

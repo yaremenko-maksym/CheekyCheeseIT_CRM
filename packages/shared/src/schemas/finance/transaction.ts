@@ -278,6 +278,12 @@ export const transactionSchema = z.object({
    * differing salary overrides, so the amount fell back to the monthly salary. ADMIN only.
    */
   salaryOverrideConflict: z.boolean().nullable().optional(),
+  // MANAGER only (fix round 6, SO-2): the server's per-row answer to "may this viewer attach a
+  // receipt here"; absent for every other role, whose web gate stays the author rule.
+  canAttachReceipt: z.boolean().nullable().optional(),
+  // MANAGER only (fix round 7): his pay / settle of this row keeps the receipt already on it (one he
+  // did not bind), so his dialog sends none; absent for every other role.
+  payKeepsReceipt: z.boolean().nullable().optional(),
 })
 export type TransactionDto = z.infer<typeof transactionSchema>
 

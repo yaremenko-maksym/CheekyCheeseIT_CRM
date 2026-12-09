@@ -123,6 +123,7 @@ export class DocumentsController {
       projectId: fields['projectId'] || undefined,
       ownerId: fields['ownerId'] || undefined,
       name: fields['name'] || undefined,
+      transactionId: fields['transactionId'] || undefined,
     })
 
     return this.documentsService.upload(user, file, meta)

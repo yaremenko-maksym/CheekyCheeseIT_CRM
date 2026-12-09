@@ -10,6 +10,13 @@ import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
+import {
+  assertCashWriterRole,
+  assertManagerBatchProjectsLive,
+  assertManagerCashParty,
+  assertManagerRowInScope,
+  managerClaimPredicates,
+} from './manager-cash-write.policy'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
 
@@ -204,9 +211,10 @@ export class PayoutConfirmationService {
     } = {},
     readBack: (id: string) => Promise<T>,
   ): Promise<{ payout: T; confirmed: T | null }> {
-    if (currentUser.role !== 'ADMIN') {
-      throw new ForbiddenException()
-    }
+    // Manager-role plan PR 7b: ADMIN, or the MANAGER of this payout's post-cutoff snapshot
+    // confirming that the money landed with himself.
+    assertCashWriterRole(currentUser)
+    assertManagerCashParty(currentUser, recipientAdminId)
 
     // Drop role - phase 4 refactor (task-drop-phase4-refactor-remove-tov.md
     // AC4). PAYOUT_CONFIRMED rows now carry an explicit payment method:
@@ -223,7 +231,12 @@ export class PayoutConfirmationService {
     const payoutTx = await this.db.db.query.transactions.findFirst({
       where: eq(transactions.id, payoutTxId),
     })
+    // SR-M-2: a MANAGER learns nothing about a row outside his scope, not even that it exists.
+    assertManagerRowInScope(currentUser, payoutTx)
     if (!payoutTx) throw apiError('FINANCE_TRANSACTION_NOT_FOUND', HttpStatus.NOT_FOUND)
+    // SR-H-1, CR-L-7: every project of the batch is live, not only the primary one this row
+    // carries — and a MANAGER hears that scope 403 before any type / status answer.
+    await assertManagerBatchProjectsLive(this.db.db, currentUser, payoutTx)
     if (payoutTx.type !== 'PAYOUT') {
       throw apiError('FINANCE_CONFIRM_PAYOUT_ONLY', HttpStatus.BAD_REQUEST)
     }
@@ -257,7 +270,9 @@ export class PayoutConfirmationService {
       where: eq(users.id, recipientAdminId),
     })
     if (!recipient) throw apiError('FINANCE_RECIPIENT_ADMIN_NOT_FOUND', HttpStatus.BAD_REQUEST)
-    if (recipient.role !== 'ADMIN') {
+    // PR 7b: the one non-ADMIN recipient is a MANAGER naming himself — a MANAGER's
+    // recipientAdminId is his own id (assertManagerCashParty above), so this row is him.
+    if (recipient.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
       throw apiError('FINANCE_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
     }
     if (recipient.archivedAt) {
@@ -300,7 +315,14 @@ export class PayoutConfirmationService {
           updatedAt: now,
           ...(recordedTxHash ? { txHash: recordedTxHash } : {}),
         })
-        .where(and(eq(transactions.id, payoutTxId), eq(transactions.status, 'PENDING_PAYMENT')))
+        .where(
+          and(
+            eq(transactions.id, payoutTxId),
+            eq(transactions.status, 'PENDING_PAYMENT'),
+            // PR 7b + CR-H-2: a re-snapshot racing a MANAGER's confirmation loses him the claim.
+            ...managerClaimPredicates(currentUser.role === 'MANAGER' ? currentUser.id : undefined),
+          ),
+        )
         .returning({ id: transactions.id })
 
       if (claimed.length === 0) {

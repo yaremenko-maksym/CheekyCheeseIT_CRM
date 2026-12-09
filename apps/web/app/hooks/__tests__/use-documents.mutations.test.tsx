@@ -95,6 +95,27 @@ describe('useUploadDocument', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalled())
     expect(callsAtPost).toEqual([[0]])
   })
+
+  // Owner D-RECEIPT (PR 7b): the cash row a RECEIPT is for travels with the file; absent, no field.
+  it('sends the transactionId field only when one is given', async () => {
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { id: 'doc-1' } })
+    renderProbe(() => useUploadDocument(), {
+      file: new File(['x'], 'r.pdf'),
+      category: 'RECEIPT' as const,
+      transactionId: 'tx-1',
+    })
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(api.post).toHaveBeenCalled())
+    const sent = (api.post as ReturnType<typeof vi.fn>).mock.calls[0]![1] as FormData
+    expect(sent.get('transactionId')).toBe('tx-1')
+
+    ;(api.post as ReturnType<typeof vi.fn>).mockClear()
+    renderProbe(() => useUploadDocument(), input)
+    await userEvent.click(screen.getAllByTestId('fire')[1]!)
+    await waitFor(() => expect(api.post).toHaveBeenCalled())
+    const bare = (api.post as ReturnType<typeof vi.fn>).mock.calls[0]![1] as FormData
+    expect(bare.has('transactionId')).toBe(false)
+  })
 })
 
 describe('useDeleteDocument', () => {

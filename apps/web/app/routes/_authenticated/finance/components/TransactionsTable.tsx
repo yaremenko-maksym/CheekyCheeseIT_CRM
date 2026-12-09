@@ -15,7 +15,12 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES, type ExchangeRates } from '../constants'
+import {
+  STATUS_LABEL_MESSAGES,
+  TYPE_LABEL_MESSAGES,
+  typeLabelMessage,
+  type ExchangeRates,
+} from '../constants'
 import { compareTxByAmount, compareTxByDate } from '../sort'
 import { usePaginatedFilter } from '../hooks/usePaginatedFilter'
 import { TransactionRow } from './TransactionRow'
@@ -255,9 +260,9 @@ export function TransactionsTable({
     () =>
       Object.keys(TYPE_LABEL_MESSAGES).map((value) => ({
         value,
-        label: t(TYPE_LABEL_MESSAGES[value as keyof typeof TYPE_LABEL_MESSAGES]),
+        label: t(typeLabelMessage(value as keyof typeof TYPE_LABEL_MESSAGES, role)),
       })),
-    [t],
+    [t, role],
   )
   const STATUS_OPTIONS = useMemo(
     () =>

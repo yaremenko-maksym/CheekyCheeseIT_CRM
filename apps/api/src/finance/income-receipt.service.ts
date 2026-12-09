@@ -6,7 +6,7 @@ import {
   Logger,
   forwardRef,
 } from '@nestjs/common'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, type SQL } from 'drizzle-orm'
 import { receiptMandatoryError } from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
@@ -18,6 +18,14 @@ import { DocumentsService } from '../documents/documents.service'
 import { consumeTxHash } from './onchain-tx'
 import { OnChainClaimService } from './onchain-claim.service'
 import { isRegistryConflict } from './finance-predicates.util'
+import {
+  isManagerOwnReceipt,
+  isManagerReceiptBindable,
+  loadManagerRowFacts,
+  managerOutOfScopeError,
+  managerReceiptWriteGuard,
+  sameReceiptState,
+} from './manager-cash-write.policy'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
 
@@ -66,6 +74,8 @@ export class IncomeReceiptService {
     nextDocId: string | null,
     set: Partial<typeof transactions.$inferInsert>,
     runInTx?: (dbtx: DrizzleTx) => Promise<void>,
+    // SO-3: a MANAGER's scope predicate, re-asserted by the UPDATE itself (no write on 0 rows).
+    managerScope?: SQL,
   ): Promise<void> {
     // Fetch the old document's S3 keys BEFORE the transaction (post-commit
     // cleanup needs them without another DB read).
@@ -93,9 +103,10 @@ export class IncomeReceiptService {
       const updated = await dbtx
         .update(transactions)
         .set(set)
-        .where(and(eq(transactions.id, txId), isNull(transactions.deletedAt)))
+        .where(and(eq(transactions.id, txId), isNull(transactions.deletedAt), managerScope))
         .returning({ id: transactions.id })
       if (updated.length === 0) {
+        if (managerScope) throw managerOutOfScopeError()
         throw apiError('FINANCE_TRANSACTION_DELETED_RESTORE_FIRST', HttpStatus.BAD_REQUEST)
       }
       if (oldDocId && oldDocId !== nextDocId) {
@@ -313,6 +324,14 @@ export class IncomeReceiptService {
     },
     currentUser: SessionUser,
   ) {
+    // SO-2 (PR 7b): a MANAGER's first answer — an unknown id and another manager's row are the
+    // same scope 403, before not-found / deleted / author checks could tell them apart. It also
+    // refuses his own row that left his read scope (its project archived since he wrote it).
+    const managerFacts =
+      currentUser.role === 'MANAGER'
+        ? await loadManagerRowFacts(this.db.db, currentUser.id, id)
+        : undefined
+    if (currentUser.role === 'MANAGER' && !managerFacts) throw managerOutOfScopeError()
     const tx = await this.db.db.query.transactions.findFirst({
       where: eq(transactions.id, id),
     })
@@ -327,10 +346,27 @@ export class IncomeReceiptService {
     if (!isPrivileged && !isAuthor) {
       throw apiError('FINANCE_RECEIPT_ATTACH_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
+    // Fix round 6 (SR-H-1 = CR-H-1 = SO-1): a MANAGER's bindable check, compare-and-set guard and
+    // old document id all come from ONE read, the scope facts. A write that committed between the
+    // two reads (an ADMIN attach or replace) makes them disagree, and that is the scope 403: he
+    // never overwrites, nor hard-deletes, a receipt his check did not see.
+    if (managerFacts && !sameReceiptState(managerFacts, tx)) throw managerOutOfScopeError()
+    const prev = managerFacts ?? tx
 
-    const hadReceipt = !!tx.receiptDocumentId || !!tx.receiptExternalUrl
+    const hadReceipt = !!prev.receiptDocumentId || !!prev.receiptExternalUrl
+    // Fix round 5 (SO-5 = SPEC-M-4, SO-2): a MANAGER attaches through the one predicate the RECEIPT
+    // upload gate uses; it also refuses his replace of a receipt he did not bind (an ADMIN's file).
+    // Fix round 6 (SO-2 = CR-L-1): that scope answer comes before the replace-after-PAID one, so a
+    // row with a foreign receipt is the scope 403; his own receipt on a PAID row keeps the
+    // replace-after-PAID answer (the author's rule, AC 8).
+    // `isManagerOwnReceipt` is false on a row with no receipt, so it alone carries "had a receipt".
+    if (managerFacts && !isManagerReceiptBindable(managerFacts, currentUser.id, 'attach')) {
+      const ownPaid =
+        managerFacts.status === 'PAID' && isManagerOwnReceipt(managerFacts, currentUser.id)
+      if (!ownPaid) throw managerOutOfScopeError()
+    }
     // Replace after PAID → only ADMIN (the author cannot).
-    if (hadReceipt && tx.status === 'PAID' && !isPrivileged) {
+    if (hadReceipt && prev.status === 'PAID' && !isPrivileged) {
       throw apiError('FINANCE_RECEIPT_REPLACE_AFTER_PAID_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
 
@@ -348,7 +384,7 @@ export class IncomeReceiptService {
 
     // The receipt document must be a RECEIPT owned by the caller — you can only
     // attach a document you uploaded (self-ownership, no cross-owner binding).
-    if (nextDocId && nextDocId !== tx.receiptDocumentId) {
+    if (nextDocId && nextDocId !== prev.receiptDocumentId) {
       await assertReceiptDocumentBindable(this.db.db, nextDocId, currentUser)
     }
 
@@ -370,7 +406,7 @@ export class IncomeReceiptService {
     try {
       await this.replaceReceiptAtomic(
         id,
-        tx.receiptDocumentId,
+        prev.receiptDocumentId,
         nextDocId,
         {
           receiptDocumentId: nextDocId,
@@ -413,14 +449,15 @@ export class IncomeReceiptService {
             targetId: id,
             action,
             metadata: {
-              oldDocId: tx.receiptDocumentId,
-              oldExtUrl: tx.receiptExternalUrl,
+              oldDocId: prev.receiptDocumentId,
+              oldExtUrl: prev.receiptExternalUrl,
               newDocId: nextDocId,
               newExtUrl: nextExtUrl,
               receiptKind: nextDocId ? 'document' : 'url',
             },
           })
         },
+        managerReceiptWriteGuard(currentUser, prev),
       )
     } catch (err) {
       // MED-L (round 5): the pre-check is a fast-fail read; under a race the

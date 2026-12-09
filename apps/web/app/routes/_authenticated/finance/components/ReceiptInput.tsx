@@ -21,6 +21,7 @@ import { useEffect, useRef, useState } from 'react'
 import { m } from 'motion/react'
 import { FileImage, FileText, Link as LinkIcon, Paperclip, X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
+import { useAuth } from '@/context/auth'
 import { cn } from '@/lib/utils'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { Input } from '@/components/ui/input'
@@ -115,6 +116,11 @@ interface ReceiptInputProps {
    */
   explorerOnly?: boolean
   /**
+   * Owner D-RECEIPT (PR 7b): the existing cash row this receipt is for. The API scopes a MANAGER's
+   * RECEIPT upload by it, so a MANAGER gets the file mode only where a row id is passed.
+   */
+  transactionId?: string | undefined
+  /**
    * task-receipts-frontend. External validation error (e.g. a non-allowlist
    * domain) — renders a red ring on the url-input. The caller renders the
    * error TEXT itself (existing `fieldErrors.receipt` pattern); this prop
@@ -128,9 +134,14 @@ export function ReceiptInput({
   onChange,
   label,
   explorerOnly = false,
+  transactionId,
   error,
 }: ReceiptInputProps) {
   const { t } = useLingui()
+  const { user } = useAuth()
+  // Owner D-RECEIPT (PR 7b): the API lets a MANAGER upload a RECEIPT only for a cash row in his
+  // scope, so he gets the file mode where a row id is passed and the link field alone elsewhere.
+  const urlOnly = explorerOnly || (user?.role === 'MANAGER' && !transactionId)
   // Default moved from the destructuring default (a module-level string
   // would freeze at import time — `t` only works inside the component body).
   const resolvedLabel = label ?? t`Чек / підтвердження`
@@ -177,7 +188,7 @@ export function ReceiptInput({
   // the currency switches to USDT. Narrow trigger (only `explorerOnly`, not
   // the whole `state`) mirrors the existing resolvedUrl effect above.
   useEffect(() => {
-    if (!explorerOnly) return
+    if (!urlOnly) return
     cancelPick()
     if (state.mode === 'file') {
       if (state.previewUrl && state.previewUrl.startsWith('blob:')) {
@@ -192,9 +203,9 @@ export function ReceiptInput({
         mimeType: '',
       })
     }
-    // Trigger by explorerOnly only (pattern mirrors the resolvedUrl effect below —
+    // Trigger by urlOnly only (pattern mirrors the resolvedUrl effect below —
     // `state`/`onChange` are read but intentionally not in the dep array).
-  }, [explorerOnly])
+  }, [urlOnly])
 
   // For existing receipt docs (edit flow), fetch the presigned URL so we
   // can show the preview. Enabled only when we have a documentId but no
@@ -279,6 +290,7 @@ export function ReceiptInput({
       const doc = await uploadMutation.mutateAsync({
         file,
         category: 'RECEIPT',
+        transactionId: transactionId ?? null,
         // A stale upload must not bring the bar back after cancelPick() reset it.
         onProgress: (percent) => {
           if (pick === pickRef.current) progress.onProgress(percent)
@@ -356,7 +368,7 @@ export function ReceiptInput({
       {/* Tab toggle — sliding pill. Hidden entirely in explorerOnly mode: a
           single remaining tab in a 2-way toggle reads as broken, so the
           whole toggle disappears and only the url-input below renders. */}
-      {!explorerOnly && (
+      {!urlOnly && (
         <div className="relative flex rounded-md border border-border bg-muted/20 text-xs h-8 p-0.5 overflow-hidden">
           {/* Pill: always 50% wide, slides via x transform — no size glitch */}
           <m.div
@@ -391,7 +403,7 @@ export function ReceiptInput({
       )}
 
       {/* File mode */}
-      {!explorerOnly && state.mode === 'file' && (
+      {!urlOnly && state.mode === 'file' && (
         <div>
           <input
             ref={fileInputRef}
@@ -506,7 +518,7 @@ export function ReceiptInput({
           regardless of state.mode (the effect above normalizes state.mode to
           'url' as soon as explorerOnly flips true, but we don't gate the
           render on that timing — explorerOnly alone is enough to show it). */}
-      {(explorerOnly || state.mode === 'url') && (
+      {(urlOnly || state.mode === 'url') && (
         <div>
           <Input
             type="url"

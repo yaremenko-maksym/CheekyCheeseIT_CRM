@@ -16,8 +16,8 @@
  *    callers own the error text, existing `fieldErrors.receipt` pattern).
  */
 import { useState } from 'react'
-import { render, screen, fireEvent } from '@testing-library/react'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 // task-i18n-stage3a (Task 2) — `ReceiptInput` mounts the shared
 // `UploadProgress`/`useUploadDocument`-adjacent surface which now calls
@@ -34,7 +34,14 @@ beforeEach(async () => {
 vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn().mockResolvedValue({ data: { url: 'https://cdn.example.com/receipt.png' } }),
+    post: vi.fn().mockResolvedValue({ data: { id: 'doc-1' } }),
   },
+}))
+
+// SO-4: the field reads the viewer's role; undefined = no signed-in user (the default context).
+let authRole: string | undefined
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: authRole ? { id: 'u-1', role: authRole } : null }),
 }))
 
 import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
@@ -243,5 +250,94 @@ describe('ReceiptInput — file-selected preview branches (mutation-gate coverag
     })
     expect(screen.getByLabelText('Видалити файл')).toBeInTheDocument()
     expect(screen.getByText('Замінити')).toBeInTheDocument()
+  })
+})
+
+// Owner D-RECEIPT (PR 7b): the API lets a MANAGER upload a RECEIPT only for a cash row in his scope,
+// so without a row id the field is link mode only — no file picker, and no explorer wording (that
+// belongs to `explorerOnly`). With a row id he gets the file / link toggle back.
+describe('ReceiptInput — MANAGER without a cash row gets a link field only', () => {
+  afterEach(() => {
+    authRole = undefined
+  })
+
+  function renderWithRole(
+    role: string,
+    state: ReceiptState,
+    onChange: (s: ReceiptState) => void = () => {},
+    transactionId?: string,
+  ) {
+    authRole = role
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    return render(
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>
+          <ReceiptInput state={state} onChange={onChange} transactionId={transactionId} />
+        </QueryClientProvider>
+      </I18nTestProvider>,
+    )
+  }
+
+  it('renders only the url field: no mode toggle, no file picker, no explorer hint', () => {
+    renderWithRole('MANAGER', { ...emptyReceiptState(), mode: 'url' })
+    expect(screen.queryByTestId('receipt-input-mode-file')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-input-mode-url')).not.toBeInTheDocument()
+    expect(screen.queryByText('Натисніть, щоб вибрати файл')).not.toBeInTheDocument()
+    expect(screen.getByTestId('receipt-input-url-field')).toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-input-explorer-hint')).not.toBeInTheDocument()
+  })
+
+  it('normalises a file-mode state to an empty url state', () => {
+    const onChange = vi.fn()
+    renderWithRole('MANAGER', emptyReceiptState(), onChange)
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: 'url', documentId: null }),
+    )
+  })
+
+  it('shows the url field, never the file picker, even for a file-mode state not yet normalised', () => {
+    renderWithRole('MANAGER', emptyReceiptState())
+    expect(screen.queryByTestId('receipt-input-file')).not.toBeInTheDocument()
+    expect(screen.getByTestId('receipt-input-url-field')).toBeInTheDocument()
+  })
+
+  it('a MANAGER with a cash row gets the file / link toggle and the file picker back', () => {
+    const onChange = vi.fn()
+    renderWithRole('MANAGER', emptyReceiptState(), onChange, 'tx-1')
+    expect(screen.getByTestId('receipt-input-mode-file')).toBeInTheDocument()
+    expect(screen.getByTestId('receipt-input-file')).toBeInTheDocument()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it.each(['ADMIN', 'SENIOR'])('%s keeps the file / link toggle', (role) => {
+    renderWithRole(role, emptyReceiptState())
+    expect(screen.getByTestId('receipt-input-mode-file')).toBeInTheDocument()
+  })
+
+  it('ADMIN in file mode gets the file picker and no url field', () => {
+    renderWithRole('ADMIN', emptyReceiptState())
+    expect(screen.getByTestId('receipt-input-file')).toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-input-url-field')).not.toBeInTheDocument()
+  })
+
+  it('ADMIN in url mode gets the url field and no file picker', () => {
+    renderWithRole('ADMIN', { ...emptyReceiptState(), mode: 'url' })
+    expect(screen.getByTestId('receipt-input-url-field')).toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-input-file')).not.toBeInTheDocument()
+  })
+
+  // The API scopes a MANAGER's RECEIPT by this id, so the upload must carry it.
+  it('the picked file is uploaded with the cash row id', async () => {
+    const { api } = await import('@/lib/axios')
+    const post = vi.mocked(api.post)
+    post.mockClear()
+    renderWithRole('MANAGER', emptyReceiptState(), vi.fn(), 'tx-1')
+    const file = new File(['%PDF-1.4'], 'receipt.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByTestId('receipt-input-file'), { target: { files: [file] } })
+    await waitFor(() => expect(post).toHaveBeenCalled())
+    const [url, form] = post.mock.calls[0] as [string, FormData]
+    expect(url).toBe('/documents')
+    expect(form.get('category')).toBe('RECEIPT')
+    expect(form.get('transactionId')).toBe('tx-1')
   })
 })

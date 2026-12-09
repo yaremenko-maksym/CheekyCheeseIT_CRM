@@ -24,6 +24,7 @@ import {
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { resolveJuniorSalaryAmount } from './junior-salary-attribution.util'
+import { managerMoneyScope } from './manager-money-scope.util'
 import { previousSalaryMonthKey } from './salary-month.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 
@@ -467,9 +468,23 @@ export class SalaryService {
     currentUser: SessionUser,
     query: SalaryPartsQuery,
   ): Promise<SalaryPartsResponseDto> {
-    if (currentUser.role !== 'ADMIN') {
+    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
       throw apiError('FINANCE_SALARY_MONTH_GAP_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
+    // QA-MED-1, SR-M-4 (PR 7b): a MANAGER sees only the parts inside his money scope. The one
+    // predicate (`managerMoneyScope`, archived projects included), not a copy that could drift.
+    const managerScope =
+      currentUser.role === 'MANAGER'
+        ? [
+            inArray(
+              nonDeletedTransactions.id,
+              new QueryBuilder()
+                .select({ id: transactions.id })
+                .from(transactions)
+                .where(managerMoneyScope(currentUser.id)),
+            ),
+          ]
+        : []
 
     const rows = await this.db.db
       .select({
@@ -487,6 +502,7 @@ export class SalaryService {
           eq(nonDeletedTransactions.type, 'SALARY'),
           eq(nonDeletedTransactions.receiverId, query.receiverId),
           eq(nonDeletedTransactions.salaryMonth, query.month),
+          ...managerScope,
         ),
       )
       .orderBy(asc(nonDeletedTransactions.createdAt), asc(nonDeletedTransactions.id))
@@ -509,7 +525,8 @@ export class SalaryService {
           // Same wire shape `mapTx` gives `txDate` everywhere else: an ISO
           // string, never a Date instance.
           txDate: row.txDate ? row.txDate.toISOString() : null,
-          notes: row.notes ?? null,
+          // SR-M-6 (fix round 4): free text, blanked for a MANAGER as his list and detail blank it.
+          notes: currentUser.role === 'MANAGER' ? null : (row.notes ?? null),
         })),
     }
   }

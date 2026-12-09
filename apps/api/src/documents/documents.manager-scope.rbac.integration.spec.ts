@@ -241,7 +241,10 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
       // #1595 SO-1: no such user gets the same 403 as a stranger (no existence oracle)
       ['RESUME', nsId(NS, 99), 'MANAGER_USER_NOT_EXCLUSIVE'],
       ['CONTRACT', SEN_SHARED, 'DOCUMENT_UPLOAD_CONTRACT_RESTRICTED'],
-      ['RECEIPT', JUN_A, 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
+      // D-RECEIPT (PR 7b): a RECEIPT is his own, for a cash row of his scope; another owner is
+      // refused first, and his own with no row named is the scope 403.
+      ['RECEIPT', JUN_A, 'DOCUMENT_UPLOAD_RECEIPT_SELF_ONLY'],
+      ['RECEIPT', app.manager.id, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE'],
     ] as const) {
       await expect(
         service.upload(sessionUser(app.manager), file, {

@@ -37,6 +37,25 @@ const EXCEPT = {
   'TransactionsController.attachReceipt': 'row write — proved with a seeded row and a valid body',
   'PayoutRequestsController.findAll': 'list — empty for MANAGER, proved with a seeded row',
   'FinanceSummaryController.getExchangeRate': 'public FX rate, no person or ledger data',
+  // Manager-role plan PR 7b part 1: granted cash writes, each proved in its own spec.
+  'TransactionsController.createExpense':
+    'PR 7b grant — manager-cash-expense.rbac.integration.spec.ts',
+  'TransactionsController.createAdminIncome':
+    'PR 7b grant — manager-cash-income.rbac.integration.spec.ts',
+  'FinanceSummaryController.declareUsdtProjectIncome':
+    'PR 7b grant — manager-cash-income.rbac.integration.spec.ts',
+  'TransactionsController.createSalary':
+    'PR 7b grant — manager-cash-salary.rbac.integration.spec.ts',
+  'TransactionsController.paySalary': 'PR 7b grant — manager-cash-salary.rbac.integration.spec.ts',
+  'TransactionsController.confirmPayout':
+    'PR 7b grant — manager-cash-payout.rbac.integration.spec.ts',
+  'PendingSettlementController.settleCompanyBySourceTransaction':
+    'PR 7b grant — manager-cash-settle.rbac.integration.spec.ts',
+  'TransactionsController.createAdminTransfer':
+    'PR 7b grant — manager-cash-transfer.rbac.integration.spec.ts',
+  // QA-MED-1: a scoped read (his own post-cutoff snapshot only) behind the salary create form.
+  'FinanceSummaryController.getSalaryParts':
+    'PR 7b grant (scoped read) — manager-cash-salary.rbac.integration.spec.ts',
 }
 
 const NS = 'b2a10002-0002'
@@ -78,7 +97,8 @@ describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
       except: EXCEPT,
     })
     expect(unknownKeys).toEqual([])
-    expect(swept.length).toBeGreaterThan(40)
+    // A non-vacuity floor, not a count: PR 7b moved eight finance handlers to MANAGER grants.
+    expect(swept.length).toBeGreaterThan(35)
     expect(failures).toEqual([])
   })
 

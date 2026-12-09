@@ -19,6 +19,7 @@ export function ProjectSelectSection({
   dropProjects,
   myProjects,
   projects,
+  isManager,
   userId,
   onProjectChange,
 }: {
@@ -29,6 +30,7 @@ export function ProjectSelectSection({
   dropProjects: ProjectOption[]
   myProjects: ProjectOption[]
   projects: ProjectOption[]
+  isManager?: boolean
   userId: string | undefined
   onProjectChange: (v: string) => void
 }) {
@@ -79,6 +81,20 @@ export function ProjectSelectSection({
             </p>
           )}
         </div>
+      )}
+
+      {/* PR 7b review round 1 (SO-7): a MANAGER with no project he may book income on reads
+              why, instead of an empty select. */}
+      {type === 'ADMIN_INCOME' && isManager && adminProjects.length === 0 && (
+        <p
+          className="text-xs text-muted-foreground italic"
+          data-testid="manager-income-no-projects-hint"
+        >
+          <Trans>
+            У вас немає активного проєкту, на який можна внести дохід. Тут можна внести дохід лише
+            за вашими активними проєктами, оплата яких не в USDT.
+          </Trans>
+        </p>
       )}
 
       {/* task-drop-share-override-and-receiver (Surface B, ADR D2). Gate

@@ -191,6 +191,20 @@ describe('payout-side read DTOs', () => {
     expect(r).toEqual({ obligation, created: [] })
   })
 
+  it('settleObligationResponseSchema takes the MANAGER-masked obligation (no party ids)', () => {
+    const masked = { ...obligation, creditorUserId: null, debtorUserId: null }
+    const r = settleObligationResponseSchema.parse({ obligation: masked, created: [] })
+    expect(r.obligation).toEqual(masked)
+    // The widening is the settle response's only: a pending item still needs its creditor.
+    expect(pendingObligationSchema.safeParse(masked).success).toBe(false)
+    expect(
+      settleObligationResponseSchema.safeParse({
+        obligation: { ...obligation, creditorUserId: 'not-a-uuid' },
+        created: [],
+      }).success,
+    ).toBe(false)
+  })
+
   describe('UUID-like id fields', () => {
     const lax = '00000000-0000-0000-0000-000000000001'
     const bad = [

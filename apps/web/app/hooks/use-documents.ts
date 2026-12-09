@@ -215,6 +215,8 @@ export interface UploadDocumentInput {
   category: DocumentCategory
   projectId?: string | null
   ownerId?: string | null
+  /** The cash row a RECEIPT is for; a MANAGER's receipt upload is gated on it (D-RECEIPT). */
+  transactionId?: string | null
   /** Optional progress callback — receives 0..100 integer. */
   onProgress?: (percent: number) => void
 }
@@ -227,12 +229,13 @@ export function useUploadDocument(): UseMutationResult<
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation<Document, Error, UploadDocumentInput>({
-    mutationFn: async ({ file, category, projectId, ownerId, onProgress }) => {
+    mutationFn: async ({ file, category, projectId, ownerId, transactionId, onProgress }) => {
       const form = new FormData()
       form.append('file', file, file.name)
       form.append('category', category)
       if (projectId) form.append('projectId', projectId)
       if (ownerId) form.append('ownerId', ownerId)
+      if (transactionId) form.append('transactionId', transactionId)
 
       // The request starts now: 0% moves the caller off «Підготовка файлу»
       // (nothing sent yet) before the first XHR progress event, if one comes.

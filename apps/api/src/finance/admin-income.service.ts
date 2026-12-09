@@ -1,14 +1,24 @@
-import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
+import { HttpStatus, Injectable } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_RECEIVER, extractOnChainTxHash, receiptMandatoryError } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
+import type { DrizzleTx } from '../database/types'
 import { isUniqueViolation } from '../database/pg-errors'
 import { projects, transactionAuditLog, transactions, users } from '../database/schema'
 import { assertProjectActive } from '../projects/project-status.util'
 import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
+import {
+  assertAdminOnlyCash,
+  assertCashWriterRole,
+  assertManagerCashParty,
+  assertManagerCashScope,
+  assertManagerOwnReplay,
+  assertManagerProjectInScope,
+  assertManagerProjectLive,
+} from './manager-cash-write.policy'
 import { bookCompanyObligations } from './company-obligations.util'
 import { resolveDropShare } from './drop-share-resolver'
 import { consumeTxHash, settlementConsumesTransfer } from './onchain-tx'
@@ -43,6 +53,22 @@ export class AdminIncomeService {
     private readonly lifecycle: TransactionLifecycleService,
   ) {}
 
+  /** PR 7b: a MANAGER writes an income only on a live project whose snapshot (stamped by this
+   * insert, read on its own transaction) is his, in the new period. ADMIN: no-op. */
+  private async assertManagerIncomeScope(
+    dbtx: DrizzleTx,
+    currentUser: SessionUser,
+    projectId: string,
+    managerShare: { managerId: string | null },
+    txDate: Date,
+  ): Promise<void> {
+    if (currentUser.role !== 'MANAGER') return
+    await assertManagerProjectLive(dbtx, projectId)
+    assertManagerCashScope(currentUser, [
+      { managerId: managerShare.managerId, periodMonth: kyivPeriodMonth(txDate) },
+    ])
+  }
+
   async createAdminIncome(
     data: {
       projectId: string
@@ -64,8 +90,14 @@ export class AdminIncomeService {
     },
     currentUser: SessionUser,
   ) {
-    // ADMIN only; the project must be the caller's own (seniorId === self).
-    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    // ADMIN, or (PR 7b) a MANAGER on his own snapshot; the project must be the caller's own
+    // (seniorId === self).
+    assertCashWriterRole(currentUser)
+    // PR 7b: a MANAGER is the receiver himself, never another ADMIN or the company pool.
+    assertAdminOnlyCash(currentUser, data.receiverId === COMPANY_ACCOUNT_RECEIVER)
+    assertManagerCashParty(currentUser, data.receiverId ?? currentUser.id)
+    // SO-2: an unknown project answers a MANAGER the same 403 as another manager's.
+    await assertManagerProjectInScope(this.db.db, currentUser, data.projectId)
 
     // task-project-draft-status (Д2): fused fetch+status guard — a DRAFT or
     // REJECTED project must never accrue income. See project-status.util.ts's
@@ -94,8 +126,9 @@ export class AdminIncomeService {
     // credited is a SEPARATE choice from project eligibility above.
     let receiverId: string
     let fundingSource: 'COMPANY_ACCOUNT' | null
-    if (data.receiverId === undefined) {
-      // Legacy default — unchanged behaviour: credit the project's owner.
+    if (data.receiverId === undefined || currentUser.role === 'MANAGER') {
+      // Legacy default — unchanged behaviour: credit the project's owner. A MANAGER's receiver
+      // was pinned to himself above, and he is the project's owner.
       receiverId = projectOwnerId
       fundingSource = null
     } else if (data.receiverId === COMPANY_ACCOUNT_RECEIVER) {
@@ -206,6 +239,13 @@ export class AdminIncomeService {
       tx = await this.db.db.transaction(async (dbtx) => {
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
+        await this.assertManagerIncomeScope(
+          dbtx,
+          currentUser,
+          project.id,
+          managerShare,
+          dateDecision.txDate,
+        )
         // PR 5b (AC 1): the project's senior is the calling ADMIN and it has no drop (refused
         // above), so the company books no cut: both snapshots are 0 from the new period on.
         const shareSnapshots = await shareSnapshotColumns(
@@ -334,7 +374,10 @@ export class AdminIncomeService {
     },
     currentUser: SessionUser,
   ) {
-    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    // ADMIN, or (PR 7b) a MANAGER on his own snapshot, receiving the money himself.
+    assertCashWriterRole(currentUser)
+    assertAdminOnlyCash(currentUser, data.receiverId === COMPANY_ACCOUNT_RECEIVER)
+    assertManagerCashParty(currentUser, data.receiverId)
 
     // PR #367 (MED-1): idempotency replay guard. A double-submit (double click /
     // network retry) carries the SAME key — return the EXISTING ADMIN_INCOME row
@@ -347,7 +390,7 @@ export class AdminIncomeService {
     // Key = INTENT (same contract as dividend BIZ-19): replaying a key with a
     // DIFFERENT payload (amount/project/receiver) still returns the FIRST
     // committed row — a silent no-op, not a 409; the new payload is ignored.
-    // Acceptable by design: the endpoint is ADMIN-only and the dialog generates
+    // Acceptable by design: the caller is an ADMIN or a MANAGER replaying his own row, and the dialog generates
     // a fresh UUID per open, so a key/payload mismatch can only come from a
     // stale client retry, where returning the original row is the safe answer.
     const replay = await this.db.db.query.transactions.findFirst({
@@ -356,7 +399,14 @@ export class AdminIncomeService {
         eq(transactions.idempotencyKey, data.idempotencyKey),
       ),
     })
-    if (replay) return { id: replay.id }
+    if (replay) {
+      // PR 7b: a MANAGER replays only a declaration he made himself.
+      assertManagerOwnReplay(currentUser, replay)
+      return { id: replay.id }
+    }
+    // SO-2: an unknown or another manager's project (a non-USDT one included) answers a MANAGER
+    // the scope 403, before the receipt / project-status / payment-type answers below.
+    await assertManagerProjectInScope(this.db.db, currentUser, data.projectId)
 
     // task-receipts-backend (#4) defense-in-depth: re-validate the mandatory
     // receipt (USDT → explorer-only) on the service, not only in Zod. Runs AFTER
@@ -400,6 +450,10 @@ export class AdminIncomeService {
     if (toCompanyPool) {
       receiverId = currentUser.id
       fundingSource = 'COMPANY_ACCOUNT'
+    } else if (currentUser.role === 'MANAGER') {
+      // PR 7b: pinned to himself above.
+      receiverId = currentUser.id
+      fundingSource = null
     } else {
       const receiver = await this.db.db.query.users.findFirst({
         where: eq(users.id, data.receiverId),
@@ -456,6 +510,13 @@ export class AdminIncomeService {
       txId = await this.db.db.transaction(async (dbtx) => {
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
+        await this.assertManagerIncomeScope(
+          dbtx,
+          currentUser,
+          project.id,
+          managerShare,
+          dateDecision.txDate,
+        )
         // PR 5b (AC 1): the cuts this income books, snapshotted on the income itself.
         const shareSnapshots = await shareSnapshotColumns(
           kyivPeriodMonth(dateDecision.txDate),
@@ -593,7 +654,10 @@ export class AdminIncomeService {
             eq(transactions.idempotencyKey, data.idempotencyKey),
           ),
         })
-        if (committed) return { id: committed.id }
+        if (committed) {
+          assertManagerOwnReplay(currentUser, committed)
+          return { id: committed.id }
+        }
         // MED-1: no row for this key ⇒ the 23505 came from the OTHER unique
         // index in this transaction — `uq_consumed_tx_hashes_tx_hash`, i.e. the
         // receipt link points at a transfer already settled elsewhere (a payout

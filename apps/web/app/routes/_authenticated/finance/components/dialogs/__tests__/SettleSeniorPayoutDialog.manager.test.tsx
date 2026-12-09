@@ -1,0 +1,224 @@
+/**
+ * Manager-role plan PR 7b (item 5): a MANAGER settles a company IOU of his own snapshot from his
+ * own pocket only (ADMIN_PERSONAL, payer = himself). His row is masked — `dropCascadeOrigin`
+ * arrives null — so a DROP IOU reads as cascade-origin and the company account is off anyway;
+ * the dialog must still submit with him as the payer rather than demand an ADMIN pick.
+ */
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+const MANAGER = { id: 'manager-id', displayName: 'Менеджер', role: 'MANAGER' }
+
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: MANAGER }),
+}))
+
+const FAKE_RATES = { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '20261201' }
+const getMock = vi.fn().mockImplementation((url: string) => {
+  if (url.startsWith('/users')) {
+    return Promise.resolve({ data: [{ id: 'maksym-id', displayName: 'Максим', role: 'ADMIN' }] })
+  }
+  if (url.startsWith('/finance/exchange-rate')) return Promise.resolve({ data: FAKE_RATES })
+  return Promise.resolve({ data: [] })
+})
+vi.mock('@/lib/axios', () => ({
+  api: {
+    get: (...args: unknown[]) => getMock(...(args as [string])),
+    post: vi.fn().mockResolvedValue({ data: {} }),
+    patch: vi.fn().mockResolvedValue({ data: {} }),
+  },
+}))
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
+const settleMock = vi.fn().mockResolvedValue({})
+const getAccountMock = vi.fn().mockResolvedValue({ balance: 5000 })
+vi.mock('../../../api', () => ({
+  financeApi: {
+    settleSeniorPayoutFromTransaction: (...args: unknown[]) => settleMock(...args),
+  },
+  companyAccountApi: { getAccount: () => getAccountMock() },
+}))
+
+import { SettleSeniorPayoutDialog } from '../SettleSeniorPayoutDialog'
+
+// The masked rows a MANAGER reads: no parties, no cascade-origin flag.
+const masked = {
+  status: 'PENDING_PAYMENT',
+  amount: '560',
+  currency: 'USDT',
+  receiverName: null,
+  projectName: 'Managed Project',
+  dropCascadeOrigin: null,
+  createdAt: '2026-12-01T00:00:00.000Z',
+}
+const SENIOR_IOU = { ...masked, id: 'senior-iou-1', type: 'SENIOR_PENDING_PAYOUT' }
+const DROP_IOU = { ...masked, id: 'drop-iou-1', type: 'DROP_PENDING_PAYOUT' }
+
+function renderDialog(tx: unknown) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <I18nTestProvider>
+      <QueryClientProvider client={qc}>
+        <SettleSeniorPayoutDialog tx={tx as never} onClose={() => {}} />
+      </QueryClientProvider>
+    </I18nTestProvider>,
+  )
+}
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  settleMock.mockClear()
+  getAccountMock.mockClear()
+  getMock.mockClear()
+})
+
+describe('SettleSeniorPayoutDialog — MANAGER settles from his own pocket (PR 7b)', () => {
+  it('offers only himself as the payer and never asks for the ADMIN directory', async () => {
+    renderDialog(SENIOR_IOU)
+    expect(await screen.findByTestId('settle-senior-account-admin-manager-id')).toHaveTextContent(
+      'З вашого особистого рахунку',
+    )
+    expect(screen.queryByTestId('settle-senior-account-company')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('settle-senior-account-admin-maksym-id')).not.toBeInTheDocument()
+    expect(getMock.mock.calls.filter(([url]) => String(url).startsWith('/users'))).toHaveLength(0)
+    expect(getAccountMock).not.toHaveBeenCalled()
+  })
+
+  // D-RECEIPT: the API scopes his receipt upload by an existing cash row in his scope; a settlement
+  // books new rows, so no row id reaches the field and he gets the link field only.
+  it('offers a receipt link only, never a file upload (a UAH IOU, where an ADMIN gets the toggle)', async () => {
+    renderDialog({ ...SENIOR_IOU, currency: 'UAH' })
+    expect(await screen.findByTestId('receipt-input-url-field')).toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-input-mode-file')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['a SENIOR IOU', SENIOR_IOU],
+    ['a masked DROP IOU (cascade origin unknown)', DROP_IOU],
+  ])('submits %s as ADMIN_PERSONAL with himself as payerAdminId', async (_label, tx) => {
+    renderDialog(tx)
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
+    const [id, payload] = settleMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(id).toBe(tx.id)
+    expect(payload.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(payload.payerAdminId).toBe('manager-id')
+  })
+
+  it('shows no company-account warning on a masked DROP IOU (no company option to warn about)', async () => {
+    renderDialog(DROP_IOU)
+    await screen.findByTestId('settle-senior-account-admin-manager-id')
+    expect(screen.queryByTestId('settle-senior-company-disabled-reason')).not.toBeInTheDocument()
+  })
+})
+
+// Owner decision (fix round 7, SO-2): an IOU that already carries a receipt he did not bind is
+// settled without a new one; the existing receipt stays on the row unchanged.
+describe('SettleSeniorPayoutDialog — MANAGER keeps a receipt already on the IOU (fix round 7)', () => {
+  it('shows the kept-receipt note and no receipt input', async () => {
+    renderDialog({ ...SENIOR_IOU, payKeepsReceipt: true })
+    expect(await screen.findByTestId('settle-senior-receipt-kept')).toHaveTextContent(
+      'Чек уже додано',
+    )
+    expect(screen.queryByTestId('receipt-input-url-field')).not.toBeInTheDocument()
+  })
+
+  it('submits without any receipt key and without the mandatory-receipt error', async () => {
+    renderDialog({ ...SENIOR_IOU, payKeepsReceipt: true })
+    await screen.findByTestId('settle-senior-receipt-kept')
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
+    const [, payload] = settleMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload).not.toHaveProperty('receiptDocumentId')
+    expect(payload).not.toHaveProperty('receiptExternalUrl')
+    expect(screen.queryByTestId('settle-senior-error-receipt')).not.toBeInTheDocument()
+  })
+
+  it('keeps the receipt input when the flag is false', async () => {
+    renderDialog({ ...SENIOR_IOU, payKeepsReceipt: false })
+    expect(await screen.findByTestId('receipt-input-url-field')).toBeInTheDocument()
+    expect(screen.queryByTestId('settle-senior-receipt-kept')).not.toBeInTheDocument()
+  })
+
+  // Moved from SettleSeniorPayoutDialog.test.tsx (fix round 8, CR-L-2): the missing-receipt error
+  // also reaches the input itself (`error={receiptError ?? undefined}`): red border.
+  it('blocks submit without a receipt and marks the receipt input red when the flag is false', async () => {
+    renderDialog({ ...SENIOR_IOU, payKeepsReceipt: false })
+    await screen.findByTestId('receipt-input-url-field')
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(settleMock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(
+      'Чек обов’язковий — додайте файл або посилання',
+    )
+    expect(screen.getByTestId('receipt-input-url-field')).toHaveClass('border-destructive')
+  })
+})
+
+describe('SettleSeniorPayoutDialog — a server error stays with its row (fix round 9, QA-LOW-2)', () => {
+  // One client per test, so a rerender keeps the mutation (and its error) of the dialog it renders.
+  let qc: QueryClient
+  beforeEach(() => {
+    qc = new QueryClient()
+  })
+
+  function dialog(tx: unknown, onClose: () => void = () => {}) {
+    return (
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>
+          <SettleSeniorPayoutDialog tx={tx as never} onClose={onClose} />
+        </QueryClientProvider>
+      </I18nTestProvider>
+    )
+  }
+
+  async function failOnce(tx: unknown) {
+    settleMock.mockRejectedValueOnce(new Error('Server said no'))
+    const view = render(dialog(tx))
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(await screen.findByTestId('settle-senior-error')).toHaveTextContent('Server said no')
+    return view
+  }
+
+  // Fix round 10 (SO9 SO-2): Cancel closes (the page sets no row), then the SAME row reopens, so
+  // only the reset on close can clear the error: a row switch is not what clears it here.
+  it('closing the dialog clears the server error, even when the same row reopens', async () => {
+    const view = await failOnce(SENIOR_IOU)
+    fireEvent.click(screen.getByTestId('settle-senior-cancel'))
+    view.rerender(dialog(null))
+    view.rerender(dialog(SENIOR_IOU))
+    await screen.findByTestId('receipt-input-url-field')
+    expect(screen.queryByTestId('settle-senior-error')).not.toBeInTheDocument()
+  })
+
+  it('switching to another row without closing clears the server error too', async () => {
+    const view = await failOnce(SENIOR_IOU)
+    view.rerender(dialog({ ...SENIOR_IOU, id: 'senior-iou-2' }))
+    await screen.findByTestId('receipt-input-url-field')
+    expect(screen.queryByTestId('settle-senior-error')).not.toBeInTheDocument()
+  })
+
+  // SO8 SO-2: a settle whose read-back is refused answers 201 with `created: []`.
+  it('a settle answered with no created rows still succeeds and closes', async () => {
+    const { toast } = await import('sonner')
+    vi.mocked(toast.success).mockClear()
+    settleMock.mockResolvedValueOnce({ obligation: {}, created: [] })
+    const onClose = vi.fn()
+    render(dialog(DROP_IOU, onClose))
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(toast.success).mock.calls[0]?.[0]).not.toContain(':')
+  })
+})

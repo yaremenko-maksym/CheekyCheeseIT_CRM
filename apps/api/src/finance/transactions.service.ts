@@ -52,6 +52,7 @@ import { roundShareAmount } from '@crm/shared'
 // above, not a second implementation.
 export { roundShareAmount }
 import { managerMoneyScope, managerSnapshotScope } from './manager-money-scope.util'
+import { receiptAttachActorSql } from './manager-cash-write.policy'
 import { mapTx, mapTxForManager, type TxWithRelations } from './transaction-mapper.util'
 import { loadTransactionForViewer } from './transaction-read.util'
 import {
@@ -387,9 +388,14 @@ export class TransactionsService {
       with: {
         // task-counterparty-role-masking: `role` drives ADMIN-party masking in mapTx.
         sender: { columns: { displayName: true, role: true } },
-        receiver: { columns: { displayName: true, role: true } },
-        project: { columns: { name: true } },
+        receiver: { columns: { displayName: true, role: true, archivedAt: true } },
+        project: { columns: { name: true, archivedAt: true } },
+        // Fix round 5 (SO-1): who bound the receipt, read for a MANAGER only (`isManagerOwnReceipt`).
+        ...(isManager ? { receiptDocument: { columns: { uploadedBy: true } } } : {}),
       },
+      ...(isManager
+        ? { extras: { receiptAttachActorId: receiptAttachActorSql.as('receipt_attach_actor_id') } }
+        : {}),
     })) as TxWithRelations[]
 
     let result = allTxs
@@ -642,6 +648,12 @@ export class TransactionsService {
     currentUser: SessionUser,
   ) {
     const { id } = await this.entry.createAdminTransfer(data, currentUser)
+    return this.findOne(id, currentUser)
+  }
+
+  /** PR 7b: the receiving ADMIN confirms a MANAGER handover, then reads it back. */
+  async confirmHandover(id: string, currentUser: SessionUser) {
+    await this.entry.confirmHandover(id, currentUser)
     return this.findOne(id, currentUser)
   }
 

@@ -1,6 +1,13 @@
 import type { SessionUser } from '@crm/shared'
 import type { Transaction } from '../database/schema'
 import { isInternalCompanySide, isTxDateLocked } from './finance-predicates.util'
+import {
+  isManagerOwnReceipt,
+  isManagerPayKeepingReceipt,
+  isManagerReceiptBindable,
+  isManagerSalaryRow,
+  type ManagerRowFacts,
+} from './manager-cash-write.policy'
 
 export type TxWithRelations = Transaction & {
   // task-counterparty-role-masking: `role` is joined so mapTx can tell whether
@@ -8,8 +15,14 @@ export type TxWithRelations = Transaction & {
   // non-privileged viewers. Nullable to stay resilient if a legacy row points
   // at a since-deleted user (the relation resolves to null).
   sender: { displayName: string; role: string } | null
-  receiver: { displayName: string; role: string } | null
-  project: { name: string } | null
+  // `archivedAt` is loaded only by the reads a MANAGER reaches (fix round 6, SO-3); absent elsewhere.
+  receiver: { displayName: string; role: string; archivedAt?: Date | null } | null
+  // `archivedAt` is loaded only by the reads a MANAGER reaches (D-PAYEE); absent elsewhere.
+  project: { name: string; archivedAt?: Date | null } | null
+  // Fix round 5 (SO-1): loaded only by the reads a MANAGER reaches, for `isManagerOwnReceipt`;
+  // absent elsewhere (fails closed).
+  receiptDocument?: { uploadedBy: string } | null
+  receiptAttachActorId?: string | null
   payoutRequest?: {
     seniorId: string
     incomeAmount: string
@@ -176,16 +189,46 @@ export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
 }
 
 /**
+ * The `ManagerRowFacts` of a loaded row: a project that was not loaded reads as `undefined`; a
+ * receipt file whose uploader was not loaded reads as `null`, which is never his.
+ */
+function managerRowFacts(tx: TxWithRelations): ManagerRowFacts {
+  return {
+    ...tx,
+    projectArchivedAt: tx.project?.archivedAt,
+    receiverArchivedAt: tx.receiver?.archivedAt,
+    receiptUploadedBy: tx.receiptDocument?.uploadedBy ?? null,
+    receiptAttachActorId: tx.receiptAttachActorId,
+  }
+}
+
+/**
  * Every row a MANAGER reads (`managerMoneyScope`: rows with his snapshot, and his own party cash
  * rows) reaches him stripped of counterparties. Allowlist projection (security-review
  * pattern 3): every key of the full DTO starts as null and only the fields named below are copied
- * back — the amount, its denomination, the status, the project and the dates. A field added to
- * `mapTx` later reaches him as null until it is named here. Keys stay present because the web
- * schema requires them; `isDateLocked` is the one non-nullable flag and is `false` for every
- * non-ADMIN already.
+ * back — the amount, its denomination, the status, the project and the dates, plus the row-gated
+ * fields (the party names, `createdBy`, the receipt pair). A field added to `mapTx` later reaches
+ * him as null until it is named here. Keys stay present because the web schema requires them;
+ * `isDateLocked` is the one non-nullable flag and is `false` for every non-ADMIN already.
  */
 export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
   const full = mapTx(tx, viewer)
+  const facts = managerRowFacts(tx)
+  // Fail closed for any other viewer this projection might ever be handed.
+  const isManager = viewer.role === 'MANAGER'
+  // Fix round 5 (SO-1, Master A1): the receipt only where he bound it himself.
+  const ownReceipt = isManager && isManagerOwnReceipt(facts, viewer.id)
+  // Fix round 5 (QA-LOW-5, Master A1): his own handover names both parties, himself and the ADMIN
+  // he picked in the form; ids stay masked.
+  const ownHandover = isManager && tx.type === 'ADMIN_TRANSFER' && tx.senderId === viewer.id
+  // Fix round 6 (QA-LOW-7): an expense he authored and paid himself names him as its creator and
+  // keeps its category (the receiver label); every other expense stays as masked as before.
+  const ownExpense =
+    isManager &&
+    tx.type === 'EXPENSE' &&
+    tx.deletedAt === null &&
+    tx.createdBy === viewer.id &&
+    tx.senderId === viewer.id
   const blank = Object.fromEntries(Object.keys(full).map((k) => [k, null])) as {
     [K in keyof typeof full]: null
   }
@@ -201,6 +244,26 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
     exchangeRate: full.exchangeRate,
     projectId: full.projectId,
     projectName: full.projectName,
+    senderId: ownExpense ? viewer.id : null,
+    senderName: ownHandover || ownExpense ? (tx.sender?.displayName ?? null) : null,
+    receiverLabel: ownExpense ? full.receiverLabel : null,
+    // Owner D-PAYEE / D-PAY-SCOPE: the receiver of a salary he may pay.
+    receiverName:
+      isManager && isManagerSalaryRow(facts, viewer.id)
+        ? full.receiverName
+        : ownHandover
+          ? (tx.receiver?.displayName ?? null)
+          : null,
+    // His own authorship only (the web attach gate).
+    createdBy: isManager && tx.deletedAt === null && tx.createdBy === viewer.id ? viewer.id : null,
+    receiptDocumentId: ownReceipt ? full.receiptDocumentId : null,
+    receiptExternalUrl: ownReceipt ? full.receiptExternalUrl : null,
+    // Fix round 6 (SO-2 = CR-L-1 = QA-MED-6): the server's answer to "may he attach here", from the
+    // one predicate the attach path and the RECEIPT upload gate use; the web shows the control on it.
+    canAttachReceipt: isManager && isManagerReceiptBindable(facts, viewer.id, 'attach'),
+    // Fix round 7 (owner decision 2026-12-08): his pay or settle keeps the receipt on this row (one he
+    // did not bind); the web then asks for none. The flag names no receipt field (D-RECEIPT).
+    payKeepsReceipt: isManager && isManagerPayKeepingReceipt(facts, viewer.id),
     salaryMonth: full.salaryMonth,
     txDate: full.txDate,
     validatedAt: full.validatedAt,

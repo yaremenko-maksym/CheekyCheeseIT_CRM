@@ -805,6 +805,10 @@ msgstr "Створити новий проєкт на основі співбе�
 msgid "Проєктна робота"
 msgstr "Проєктна робота"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
+msgid "З вашого особистого рахунку"
+msgstr "З вашого особистого рахунку"
+
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Шаблон змінено"
 msgstr "Шаблон змінено"
@@ -917,6 +921,10 @@ msgstr "{0, plural, one {# поле} few {# поля} many {# полів} other 
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Вакансію не знайдено"
 msgstr "Вакансію не знайдено"
+
+#: apps/web/app/routes/_authenticated/finance/components/KeptReceiptNote.tsx
+msgid "Чек уже додано — він залишиться без змін. Новий додавати не потрібно."
+msgstr "Чек уже додано — він залишиться без змін. Новий додавати не потрібно."
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
@@ -2179,7 +2187,7 @@ msgstr "HR"
 msgid "Заповнено не все"
 msgstr "Заповнено не все"
 
-#. placeholder {0}: i18n._(TYPE_LABEL_MESSAGES[tx.type])
+#. placeholder {0}: i18n._(typeLabelMessage(tx.type, role))
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Відкрити транзакцію: {0}"
 msgstr "Відкрити транзакцію: {0}"
@@ -2947,6 +2955,11 @@ msgstr "Редагувати можна лише дохід сеньйора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_HANDOVER_NOT_PENDING"
+msgstr "Ця передача не очікує вашого підтвердження."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_INCOME_COMPLIANCE_FORBIDDEN"
 msgstr "Огляд відповідності доходів бачить лише адміністратор"
 
@@ -2964,6 +2977,26 @@ msgstr "Отримувача заархівовано — заявити дох�
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN"
 msgstr "Отримувач має бути активним адміністратором"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY"
+msgstr "Такий запис може внести лише адміністратор."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
+msgstr "Цей запис поза межами вашого доступу: проєкт архівний, невідомий або не ваш, період раніший за грудень 2026 року, або ця дія із записом недоступна менеджеру. Як менеджер ви можете вносити записи лише на свої активні проєкти, починаючи з грудня 2026 року."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF"
+msgstr "Як менеджер ви можете вносити лише гроші, які платите або отримуєте самі."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_RECEIPT_CHANGED"
+msgstr "Чек у цьому записі не дозволяє виконати цю дію. Оновіть сторінку, щоб побачити поточний стан запису."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -5939,6 +5972,10 @@ msgstr "Деталі співбесіди"
 msgid "Сторінку не знайдено"
 msgstr "Сторінку не знайдено"
 
+#: apps/web/app/routes/_authenticated/finance/constants.ts
+msgid "Дохід з проєкту"
+msgstr "Дохід з проєкту"
+
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Тип команди"
 msgstr "Тип команди"
@@ -6766,6 +6803,10 @@ msgstr "Не вдалося завантажити PDF"
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 msgid "Без реквізитів ми не зможемо вам заплатити — вкажіть гаманець USDT або банківський рахунок"
 msgstr "Без реквізитів ми не зможемо вам заплатити — вкажіть гаманець USDT або банківський рахунок"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+msgid "У вас немає активного проєкту, на який можна внести дохід. Тут можна внести дохід лише за вашими активними проєктами, оплата яких не в USDT."
+msgstr "У вас немає активного проєкту, на який можна внести дохід. Тут можна внести дохід лише за вашими активними проєктами, оплата яких не в USDT."
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "ATS не прочитав PDF"

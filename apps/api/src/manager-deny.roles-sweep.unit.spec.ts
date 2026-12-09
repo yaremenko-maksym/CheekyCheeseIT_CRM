@@ -369,6 +369,26 @@ const ROLES_GRANTED: Record<string, string> = {
   'EmployeeContractsController.updateCustomValues': CONTRACT_WRITES,
   'EmployeeContractsController.getVariables':
     'his read scope — employee-contracts.manager-gates.spec.ts + contracts.manager-scope.rbac.integration.spec.ts',
+  // Manager-role plan PR 7b part 1 (AC 4, 6, 7, 8): his own snapshot and himself as the cash party.
+  'TransactionsController.createExpense':
+    'PROJECT scope on his live project only — manager-cash-write.policy.unit.spec.ts + manager-cash-expense.rbac.integration.spec.ts',
+  'TransactionsController.createAdminIncome':
+    'his own project of his snapshot, himself as the receiver — manager-cash-income.rbac.integration.spec.ts',
+  'FinanceSummaryController.declareUsdtProjectIncome':
+    'a USDT project of his snapshot, himself as the receiver — manager-cash-income.rbac.integration.spec.ts',
+  'TransactionsController.createSalary':
+    'a junior salary of his post-cutoff snapshot — manager-cash-salary.rbac.integration.spec.ts',
+  'TransactionsController.paySalary':
+    'a salary row of his post-cutoff snapshot, paid by himself — manager-cash-salary.rbac.integration.spec.ts',
+  'TransactionsController.confirmPayout':
+    'a payout of his post-cutoff snapshot, landed with himself — manager-cash-payout.rbac.integration.spec.ts',
+  'PendingSettlementController.settleCompanyBySourceTransaction':
+    'an IOU of his post-cutoff snapshot, paid by himself — manager-cash-write.policy.unit.spec.ts + manager-cash-settle.rbac.integration.spec.ts',
+  'TransactionsController.createAdminTransfer':
+    'a PENDING handover from himself to an ADMIN — transaction-entry.handover.unit.spec.ts + manager-cash-transfer.rbac.integration.spec.ts',
+  // PR 7b review round 1 (QA-MED-1): the duplicate-salary warning of his own salary form.
+  'FinanceSummaryController.getSalaryParts':
+    'salary parts of his post-cutoff snapshot only — salary-month-gap.unit.spec.ts + salary-month-gap.integration.spec.ts',
 }
 
 describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {

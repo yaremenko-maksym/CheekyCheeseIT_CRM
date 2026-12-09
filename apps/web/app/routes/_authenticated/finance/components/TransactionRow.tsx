@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import {
-  TYPE_LABEL_MESSAGES,
+  typeLabelMessage,
   TYPE_COLORS,
   STATUS_LABEL_MESSAGES,
   STATUS_COLORS,
@@ -31,7 +31,7 @@ import { settlementSplit } from '../cascade-preview'
 import { canAttachReceipt } from './receipt-permissions'
 import { FromTo } from './transaction-row/FromTo'
 
-function TypeBadge({ type }: { type: TransactionDto['type'] }) {
+function TypeBadge({ type, role }: { type: TransactionDto['type']; role: string }) {
   const { i18n } = useLingui()
   return (
     <span
@@ -40,7 +40,7 @@ function TypeBadge({ type }: { type: TransactionDto['type'] }) {
         TYPE_COLORS[type],
       )}
     >
-      {i18n._(TYPE_LABEL_MESSAGES[type])}
+      {i18n._(typeLabelMessage(type, role))}
     </span>
   )
 }
@@ -182,6 +182,9 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     const locale = useLocale()
     const isAdmin = role === 'ADMIN'
     const isSenior = role === 'SENIOR'
+    // Manager-role plan PR 7b: a MANAGER pays a salary and settles a company IOU of his own
+    // snapshot. His rows are masked, so the server decides scope (localized 403 otherwise).
+    const isCashWriter = isAdmin || role === 'MANAGER'
     // task-soft-delete-and-money-audit. This row can only ever be a deleted
     // one when the viewer is ADMIN AND explicitly toggled
     // «показать удалённые» — every other viewer never receives it (AC2/AC3).
@@ -210,7 +213,13 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
       tx.receiverId === currentUserId
     const canEdit =
       !isDeleted && isSenior && tx.type === 'SENIOR_INCOME' && tx.status === 'REJECTED'
-    const canPaySalary = !isDeleted && isAdmin && tx.type === 'SALARY' && tx.status === 'PENDING'
+    // Owner D-PAY-SCOPE (PR 7b fix round 5): a MANAGER's DTO names the receiver exactly on the
+    // salary rows the server lets him pay (`isManagerSalaryRow`), so the button follows that name.
+    const canPaySalary =
+      !isDeleted &&
+      (isAdmin || (role === 'MANAGER' && tx.receiverName !== null)) &&
+      tx.type === 'SALARY' &&
+      tx.status === 'PENDING'
     const canAddSalaryPart = !isDeleted && isAdmin && tx.type === 'SALARY'
     // task-senior-settle-in-tx-row. ADMIN see «Выплатить» on a
     // SENIOR_PENDING_PAYOUT row (the company's IOU to a senior from a
@@ -228,7 +237,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // restriction is introduced for the drop mirror.
     const canSettleSeniorPayout =
       !isDeleted &&
-      isAdmin &&
+      isCashWriter &&
       (tx.type === 'SENIOR_PENDING_PAYOUT' || tx.type === 'DROP_PENDING_PAYOUT') &&
       tx.status === 'PENDING_PAYMENT'
     const canAdminEdit =
@@ -301,14 +310,14 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
         }
         tabIndex={onClick ? 0 : undefined}
         aria-label={
-          onClick ? t`Відкрити транзакцію: ${i18n._(TYPE_LABEL_MESSAGES[tx.type])}` : undefined
+          onClick ? t`Відкрити транзакцію: ${i18n._(typeLabelMessage(tx.type, role))}` : undefined
         }
         data-testid={`tx-row-${tx.id}`}
         data-tx-type={tx.type}
         data-tx-deleted={isDeleted ? 'true' : undefined}
       >
         <td className="py-3 px-4 whitespace-nowrap">
-          <TypeBadge type={tx.type} />
+          <TypeBadge type={tx.type} role={role} />
         </td>
 
         {/* From → To */}
@@ -316,6 +325,12 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
           {/* QA-LOW-3: a MANAGER's rows arrive with every party stripped (owner Q3), so the
               sender -> receiver pair would read "<project> → —"; the project link below is the cell. */}
           {role !== 'MANAGER' && <FromTo tx={tx} />}
+          {/* D-PAYEE: the mapper unmasks a receiver for a MANAGER only on a salary he may pay. */}
+          {role === 'MANAGER' && tx.receiverName && (
+            <p className="text-sm truncate" data-testid="tx-row-manager-payee">
+              {tx.receiverName}
+            </p>
+          )}
           {/* Project link below the pair. ADMIN_INCOME's pair already names the project, so it is
               skipped there — except for a MANAGER, who has no pair (PR #1601 QA-LOW-1). */}
           {tx.projectName && tx.projectId && (tx.type !== 'ADMIN_INCOME' || role === 'MANAGER') && (

@@ -55,7 +55,8 @@ export function resolveJuniorSalaryAmount(
  * legacy month, get the empty snapshot (no backfill). The percent is the manager's user default.
  */
 export async function resolveJuniorSalaryAttribution(
-  conn: DrizzleTx,
+  // Reads only: the insert's own transaction, or the pool for the MANAGER pre-check (SR-M-2).
+  conn: Pick<DrizzleTx, 'query'>,
   receiverId: string,
   salaryMonth: string,
 ): Promise<ManagerShareSnapshot> {

@@ -40,7 +40,11 @@
  * already sequenced as follow-up commits per the task's own plan).
  */
 import { Body, Controller, Get, Inject, Param, Post, UseGuards } from '@nestjs/common'
-import { settleBySourceTransactionParamSchema, settleSeniorPayoutSchema } from '@crm/shared'
+import {
+  managerSettleSeniorPayoutSchema,
+  settleBySourceTransactionParamSchema,
+  settleSeniorPayoutSchema,
+} from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { Roles } from '../common/decorators/roles.decorator'
@@ -95,7 +99,8 @@ export class PendingSettlementController {
   // @UseGuards(RolesGuard) is redundant and was removed (the class guard already
   // enforces this @Roles). Audit 2026-06-27.
   @Post('by-source-transaction/:sourceTransactionId/settle-company')
-  @Roles('ADMIN')
+  // PR 7b: a MANAGER settles an IOU of his own snapshot from his own pocket (service-scoped).
+  @Roles('ADMIN', 'MANAGER')
   settleCompanyBySourceTransaction(
     @Param('sourceTransactionId') sourceTransactionId: string,
     @Body() body: unknown,
@@ -104,7 +109,11 @@ export class PendingSettlementController {
     const { sourceTransactionId: id } = settleBySourceTransactionParamSchema.parse({
       sourceTransactionId,
     })
-    const funding = settleSeniorPayoutSchema.parse(body)
+    // Owner decision 2026-12-08: a MANAGER may omit the receipt when his settle keeps one he did
+    // not bind; the service re-applies the mandatory rule to every other settle.
+    const schema =
+      user.role === 'MANAGER' ? managerSettleSeniorPayoutSchema : settleSeniorPayoutSchema
+    const funding = schema.parse(body)
     return this.svc.settleByCompanySourceTransaction(id, user, funding)
   }
 }

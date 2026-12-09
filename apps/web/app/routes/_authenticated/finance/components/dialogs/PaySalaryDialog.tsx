@@ -33,8 +33,14 @@ import { parseStrictAmount } from '@/lib/utils'
 import { financeApi } from '../../api'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { convertAmount, fmtAmount, type ExchangeRates } from '../../constants'
-import { FundingSourceFields, COMPANY_ACCOUNT_VALUE, type Currency } from './FundingSourceFields'
+import {
+  FundingSourceFields,
+  COMPANY_ACCOUNT_VALUE,
+  useSelfPayer,
+  type Currency,
+} from './FundingSourceFields'
 import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
+import { KeptReceiptNote } from '../KeptReceiptNote'
 
 export function PaySalaryDialog({
   tx,
@@ -47,7 +53,10 @@ export function PaySalaryDialog({
   const locale = useLocale()
   const qc = useQueryClient()
   // account = COMPANY_ACCOUNT_VALUE (company account, default) OR an ADMIN partner id.
-  const [account, setAccount] = useState<string>(COMPANY_ACCOUNT_VALUE)
+  // Manager-role plan PR 7b: a MANAGER is pinned to himself as the payer.
+  const selfPayer = useSelfPayer()
+  const [pickedAccount, setAccount] = useState<string>(COMPANY_ACCOUNT_VALUE)
+  const account = selfPayer?.id ?? pickedAccount
   const [currency, setCurrency] = useState<Currency>('USDT')
   // task-salary-pay-amount: the amount ACTUALLY paid, in `currency`. Prefilled
   // from the rate-derived expectation and editable — see the sync effect below.
@@ -66,6 +75,9 @@ export function PaySalaryDialog({
   const [payoutDate, setPayoutDate] = useState(kyivToday)
 
   const isCompany = account === COMPANY_ACCOUNT_VALUE
+  // Fix round 7 (owner decision 2026-12-08): the server marks a MANAGER's row whose pay keeps the
+  // receipt already on it; then there is no receipt input, no receipt rule and none is sent.
+  const keepsReceipt = tx?.payKeepsReceipt === true
   // The company account is a USDT-only account — the backend re-forces this, so
   // every conversion below must reason about what will ACTUALLY be paid.
   const effectiveCurrency: Currency = isCompany ? 'USDT' : currency
@@ -153,6 +165,8 @@ export function PaySalaryDialog({
     setReceiptError(null)
     setNotes('')
     setPayoutDate(kyivToday())
+    // QA-LOW-4 (PR 7b fix round 5): the next row must not open with this row's server error.
+    mutation.reset()
   }
 
   const mutation = useMutation({
@@ -173,8 +187,7 @@ export function PaySalaryDialog({
         currency: effectiveCurrency,
         paidAmount: parsedPaidAmount,
         txDate: payoutDate,
-        receiptDocumentId,
-        receiptExternalUrl,
+        ...(keepsReceipt ? {} : { receiptDocumentId, receiptExternalUrl }),
         notes: notes || null,
       })
     },
@@ -214,10 +227,9 @@ export function PaySalaryDialog({
     //
     // task-salary-pay-amount: the deviation WARNING is deliberately NOT
     // consulted here — it must never block a payment.
-    const receiptErr = receiptMandatoryError(
-      { receiptDocumentId, receiptExternalUrl },
-      effectiveCurrency,
-    )
+    const receiptErr = keepsReceipt
+      ? null
+      : receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, effectiveCurrency)
     // fix-round 1 (CR-M-1 sweep): `receiptErr` is now a `zod.<CODE>` key —
     // translate before rendering (this dialog already imports
     // `translateZodMessage` for `transactionAmountError` above; same fix).
@@ -349,6 +361,7 @@ export function PaySalaryDialog({
             enabled={!!tx}
             testIdPrefix="pay-salary"
             hideCurrency
+            selfPayer={selfPayer}
           />
 
           {/* task-salary-pay-amount (AC1 + AC2). The SHARED money input — it owns
@@ -431,24 +444,29 @@ export function PaySalaryDialog({
               replaces the old optional TX Hash text field. Explorer-only when
               the effective currency is USDT (COMPANY_ACCOUNT always forces it;
               ADMIN_PERSONAL defaults to USDT until the currency is switched). */}
-          <div className="space-y-1.5">
-            <ReceiptInput
-              state={receipt}
-              onChange={(s) => {
-                setReceipt(s)
-                setReceiptError(null)
-              }}
-              // Stryker disable next-line StringLiteral: label override passed to `ReceiptInput`, which has its own default pinned by that component's own tests — this override string is not independently asserted here.
-              label={t`Чек / підтвердження *`}
-              explorerOnly={effectiveCurrency === 'USDT'}
-              error={receiptError ?? undefined}
-            />
-            {receiptError && (
-              <p className="text-[11px] text-destructive" data-testid="pay-salary-error-receipt">
-                {receiptError}
-              </p>
-            )}
-          </div>
+          {keepsReceipt ? (
+            <KeptReceiptNote testId="pay-salary-receipt-kept" />
+          ) : (
+            <div className="space-y-1.5">
+              <ReceiptInput
+                state={receipt}
+                onChange={(s) => {
+                  setReceipt(s)
+                  setReceiptError(null)
+                }}
+                // Stryker disable next-line StringLiteral: label override passed to `ReceiptInput`, which has its own default pinned by that component's own tests — this override string is not independently asserted here.
+                label={t`Чек / підтвердження *`}
+                explorerOnly={effectiveCurrency === 'USDT'}
+                transactionId={tx.id}
+                error={receiptError ?? undefined}
+              />
+              {receiptError && (
+                <p className="text-[11px] text-destructive" data-testid="pay-salary-error-receipt">
+                  {receiptError}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="space-y-1">
             <Label className="text-xs">
@@ -464,13 +482,19 @@ export function PaySalaryDialog({
               data-testid="pay-salary-notes"
             />
           </div>
-
-          {error && (
-            <p className="text-xs text-destructive" data-testid="pay-salary-error">
-              {error}
-            </p>
-          )}
         </CrmDialogBody>
+
+        {/* QA-LOW-8 (fix round 7): outside the scrolling body, beside the submit button, so the
+            server's answer is in view however far down the form runs. */}
+        {error && (
+          <p
+            role="alert"
+            className="shrink-0 px-6 pt-3 text-xs text-destructive"
+            data-testid="pay-salary-error"
+          >
+            {error}
+          </p>
+        )}
 
         <CrmDialogFooter>
           <Button variant="outline" onClick={handleClose} data-testid="pay-salary-cancel">

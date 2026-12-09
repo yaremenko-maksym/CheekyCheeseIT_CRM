@@ -18,13 +18,23 @@ import { HttpStatus } from '@nestjs/common'
 import { and, eq, sql } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
-import { pendingObligations, transactions, type Transaction } from '../database/schema'
+import {
+  pendingObligations,
+  transactionAuditLog,
+  transactions,
+  type Transaction,
+} from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import {
   COMPANY_ACCOUNT_FUNDING_SOURCE,
   computeCompanyAccountBalanceFromLedger,
   lockCompanyAccount,
 } from './company-account-balance'
+import {
+  managerClaimPredicates,
+  managerReceiptWriteGuard,
+  sameReceiptState,
+} from './manager-cash-write.policy'
 import { remainingOwed } from './pending-settlement-arithmetic.util'
 
 type SettleCurrency = 'USDT' | 'USD' | 'EUR' | 'UAH'
@@ -55,6 +65,76 @@ export interface SettleObligationPlan {
   originalCurrency: SettleCurrency | undefined
   exchangeRate: string | null | undefined
   txDateToWrite: Date | undefined
+  /** PR 7b: a MANAGER settle re-asserts his snapshot in the flip, so a concurrent re-snapshot aborts it. */
+  managerScopeId?: string | undefined
+  /**
+   * Fix round 7 (SO-2; owner decision 2026-12-08): a MANAGER settle's receipt decision
+   * (`managerPayKeepsReceipt`). The flip re-asserts `prev` (compare-and-set); on `keep` it writes no
+   * receipt, and its PAY entry commits with the flip, so a lost entry never shows him the kept one.
+   */
+  managerReceipt?: { keep: boolean; prev: ManagerReceiptRef } | undefined
+}
+
+type ManagerReceiptRef = { receiptDocumentId: string | null; receiptExternalUrl: string | null }
+
+/** The settle's PAY entry: the receipt it wrote, none when it kept the row's (SO-4; fix round 7). */
+export function settlePayAuditValues(
+  plan: Pick<
+    SettleObligationPlan,
+    'actor' | 'obligation' | 'debitsCompanyAccount' | 'managerReceipt'
+  >,
+  row: Pick<
+    Transaction,
+    'id' | 'type' | 'amount' | 'currency' | 'receiptDocumentId' | 'receiptExternalUrl'
+  >,
+): typeof transactionAuditLog.$inferInsert {
+  const wrote = plan.managerReceipt?.keep !== true
+  return {
+    actorId: plan.actor.impersonatorId ?? plan.actor.id,
+    targetId: row.id,
+    action: 'PAY',
+    metadata: {
+      type: row.type,
+      amount: row.amount,
+      currency: row.currency,
+      obligationId: plan.obligation.id,
+      fundingSource: plan.debitsCompanyAccount ? COMPANY_ACCOUNT_FUNDING_SOURCE : null,
+      newDocId: wrote ? (row.receiptDocumentId ?? null) : null,
+      newExtUrl: wrote ? (row.receiptExternalUrl ?? null) : null,
+    },
+  }
+}
+
+/**
+ * The flip matched zero rows (fix round 8, SO7 SO-2; mirrors salary pay's `throwPayClaimFailure`):
+ * a MANAGER's source row still live and PENDING_PAYMENT whose receipt moved from the `prev` his
+ * decision read is the 409 `FINANCE_MANAGER_RECEIPT_CHANGED` (fix round 9, CPY-M-2); every other
+ * cause is the 400.
+ */
+export async function throwSettleClaimFailure(
+  dbtx: Pick<DrizzleTx, 'select'>,
+  sourceTransactionId: string,
+  managerPrev: ManagerReceiptRef | undefined,
+): Promise<never> {
+  if (managerPrev) {
+    const [fresh] = await dbtx
+      .select({
+        status: transactions.status,
+        deletedAt: transactions.deletedAt,
+        receiptDocumentId: transactions.receiptDocumentId,
+        receiptExternalUrl: transactions.receiptExternalUrl,
+      })
+      .from(transactions)
+      .where(eq(transactions.id, sourceTransactionId))
+    if (
+      fresh?.deletedAt === null &&
+      fresh.status === 'PENDING_PAYMENT' &&
+      !sameReceiptState({ ...managerPrev, status: fresh.status }, fresh)
+    ) {
+      throw apiError('FINANCE_MANAGER_RECEIPT_CHANGED', HttpStatus.CONFLICT)
+    }
+  }
+  throw apiError('FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING', HttpStatus.BAD_REQUEST)
 }
 
 /** Runs inside the caller's single `db.transaction`; returns the flipped source row. */
@@ -80,6 +160,7 @@ export async function settleObligationInTx(
     originalCurrency,
     exchangeRate,
     txDateToWrite,
+    managerScopeId,
   } = plan
   // SECURITY (TOCTOU, MED — PR #262): the PENDING→PAID transition is the
   // money gate and MUST be atomic + idempotent, else two concurrent / repeated
@@ -259,9 +340,14 @@ export async function settleObligationInTx(
       // marker (the shared balance must not move).
       fundingSource: debitsCompanyAccount ? COMPANY_ACCOUNT_FUNDING_SOURCE : null,
       // task-receipts-backend (#10): stamp the settle proof (only the
-      // user-facing funding-carrying flow supplies one; legacy → null).
-      receiptDocumentId: funding?.receiptDocumentId ?? null,
-      receiptExternalUrl: funding?.receiptExternalUrl ?? null,
+      // user-facing funding-carrying flow supplies one; legacy → null). A MANAGER
+      // settle that keeps a receipt he did not bind writes none (fix round 7).
+      ...(plan.managerReceipt?.keep
+        ? {}
+        : {
+            receiptDocumentId: funding?.receiptDocumentId ?? null,
+            receiptExternalUrl: funding?.receiptExternalUrl ?? null,
+          }),
       // CRITICAL (ADR): a cascade-sourced IOU (applyPayoutPaidCascade) carries
       // `payoutRequestId`. Keeping it on a flipped SENIOR_INCOME would bleed the
       // row into autoCreateForPayout's payoutRequestId aggregation AND the
@@ -336,6 +422,15 @@ export async function settleObligationInTx(
         // on a first-ever settle, and `NULL = NULL` is NULL, which would
         // match nothing and break every first settle in the system.
         sql`${transactions.settledAmount} IS NOT DISTINCT FROM ${sourceSettledAmount}::numeric`,
+        // CR-H-2: a MANAGER claim re-checks his snapshot AND the post-cutoff period.
+        ...managerClaimPredicates(managerScopeId),
+        // Fix round 7 (SO-2): his flip re-asserts the receipt he decided on (compare-and-set).
+        managerScopeId && plan.managerReceipt
+          ? managerReceiptWriteGuard(
+              { id: managerScopeId, role: 'MANAGER' },
+              plan.managerReceipt.prev,
+            )
+          : undefined,
       ),
     )
     .returning()
@@ -344,7 +439,10 @@ export async function settleObligationInTx(
     // have been PENDING_PAYMENT. Zero rows here means a corrupted invariant
     // (source flipped / deleted out of band) — abort so we never leave the
     // obligation PAID with no closing row (rolls back the claim too).
-    throw apiError('FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING', HttpStatus.BAD_REQUEST)
+    return throwSettleClaimFailure(dbtx, obligation.sourceTransactionId, plan.managerReceipt?.prev)
+  }
+  if (plan.managerReceipt?.keep) {
+    await dbtx.insert(transactionAuditLog).values(settlePayAuditValues(plan, paidRow))
   }
   // Point closingTransactionId at the SAME row we just flipped (self-
   // reference). This keeps the C4 discriminator working: the flipped

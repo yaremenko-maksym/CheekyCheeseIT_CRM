@@ -23,8 +23,14 @@ import { financeApi } from '../../api'
 import { settlementSplit } from '../../cascade-preview'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, fmtYyyymmdd, convertAmount, type ExchangeRates } from '../../constants'
-import { FundingSourceFields, COMPANY_ACCOUNT_VALUE, type Currency } from './FundingSourceFields'
+import {
+  FundingSourceFields,
+  COMPANY_ACCOUNT_VALUE,
+  useSelfPayer,
+  type Currency,
+} from './FundingSourceFields'
 import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
+import { KeptReceiptNote } from '../KeptReceiptNote'
 
 /**
  * task-i18n-stage3d-pr4 (COPY-M-fin-7 — dedup with `usePayoutPaymentForm.ts`'s
@@ -121,7 +127,11 @@ export function SettleSeniorPayoutDialog({
   // partner id OR '' (no valid selection — forced for a cascade-originated
   // drop obligation, see the HIGH-1 note above; the accountant must actively
   // pick an admin partner, never guessed).
-  const [account, setAccount] = useState<string>(COMPANY_ACCOUNT_VALUE)
+  // Manager-role plan PR 7b: a MANAGER is pinned to himself as the payer, so the cascade
+  // reset to '' below never leaves him without one.
+  const selfPayer = useSelfPayer()
+  const [pickedAccount, setAccount] = useState<string>(COMPANY_ACCOUNT_VALUE)
+  const account = selfPayer?.id ?? pickedAccount
   // task-drop-payout-currency: the DROP payout's currency (SENIOR unaffected
   // — its `<AmountCurrencyInput>` block never renders, see below). Defaults
   // to the obligation's own currency (see the reset effect keyed on tx.id).
@@ -146,6 +156,9 @@ export function SettleSeniorPayoutDialog({
   // funding logic is identical for both SENIOR_PENDING_PAYOUT and
   // DROP_PENDING_PAYOUT source rows.
   const isDropPayout = tx?.type === 'DROP_PENDING_PAYOUT'
+  // Owner decision (fix round 7, SO-2): a MANAGER settles an IOU that already carries a receipt
+  // he did not bind without a new one; the server keeps that receipt on the row unchanged.
+  const keepsReceipt = tx?.payKeepsReceipt === true
   // task-drop-payout-currency: «Счёт компании» is a USDT-only account (the
   // backend re-forces this) — mirrors PaySalaryDialog's `effectiveCurrency`.
   // Meaningless for a SENIOR settle (no currency picker renders there), but
@@ -361,8 +374,7 @@ export function SettleSeniorPayoutDialog({
         ...(isCompany ? {} : { payerAdminId: account }),
         ...(isDropPayout ? { currency: effectiveCurrency } : {}),
         txDate,
-        receiptDocumentId,
-        receiptExternalUrl,
+        ...(keepsReceipt ? {} : { receiptDocumentId, receiptExternalUrl }),
       })
     },
     onSuccess: (data) => {
@@ -394,6 +406,14 @@ export function SettleSeniorPayoutDialog({
     },
     onError: (err) => toast.error(getApiErrorMessage(err)),
   })
+
+  // QA-LOW-2 (PR #1603 fix round 9): no row opens with another's server error, nor with its own
+  // from before a close. A close sets no row and a switch another, so this one reset covers both
+  // (fix round 10, SO9 SO-2: the reset `resetState` also made is dropped).
+  const resetMutation = mutation.reset
+  useEffect(() => {
+    resetMutation()
+  }, [tx?.id, resetMutation])
 
   function handleClose() {
     onClose()
@@ -427,7 +447,9 @@ export function SettleSeniorPayoutDialog({
     }
     const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
     const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
-    const err = receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, effectiveCurrency)
+    const err = keepsReceipt
+      ? null
+      : receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, effectiveCurrency)
     if (err) {
       // fix-round 1 (CR-M-1): `err` is now a `zod.<CODE>` key — translate
       // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).
@@ -550,6 +572,7 @@ export function SettleSeniorPayoutDialog({
             hideCurrency
             disableCompanyAccount={isCascadeDropObligation}
             disableCompanyAccountReason={companyAccountDisabledReason}
+            selfPayer={selfPayer}
           />
           {accountError && (
             <p className="text-xs text-destructive" data-testid="settle-senior-error-account">
@@ -659,23 +682,30 @@ export function SettleSeniorPayoutDialog({
               the effective currency is USDT — always true for a SENIOR settle
               (task-remove-settle-currency); true for a DROP settle until the
               owner switches away from the obligation's own currency. */}
-          <div className="space-y-1.5">
-            <ReceiptInput
-              state={receipt}
-              onChange={(s) => {
-                setReceipt(s)
-                setReceiptError(null)
-              }}
-              label={t`Чек / підтвердження *`}
-              explorerOnly={effectiveCurrency === 'USDT'}
-              error={receiptError ?? undefined}
-            />
-            {receiptError && (
-              <p className="text-[11px] text-destructive" data-testid="settle-senior-error-receipt">
-                {receiptError}
-              </p>
-            )}
-          </div>
+          {keepsReceipt ? (
+            <KeptReceiptNote testId="settle-senior-receipt-kept" />
+          ) : (
+            <div className="space-y-1.5">
+              <ReceiptInput
+                state={receipt}
+                onChange={(s) => {
+                  setReceipt(s)
+                  setReceiptError(null)
+                }}
+                label={t`Чек / підтвердження *`}
+                explorerOnly={effectiveCurrency === 'USDT'}
+                error={receiptError ?? undefined}
+              />
+              {receiptError && (
+                <p
+                  className="text-[11px] text-destructive"
+                  data-testid="settle-senior-error-receipt"
+                >
+                  {receiptError}
+                </p>
+              )}
+            </div>
+          )}
 
           {error && (
             <p className="text-xs text-destructive" data-testid="settle-senior-error">

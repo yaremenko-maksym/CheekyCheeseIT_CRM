@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import type { ExpenseCategory, ExpenseScope, SessionUser } from '@crm/shared'
 import {
   COMPANY_ACCOUNT_LABEL,
@@ -11,7 +11,12 @@ import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import { uniqueViolationConstraint } from '../database/pg-errors'
-import { salaryMonthInitializations, transactions, users } from '../database/schema'
+import {
+  salaryMonthInitializations,
+  transactionAuditLog,
+  transactions,
+  users,
+} from '../database/schema'
 import {
   computeCompanyAccountBalanceFromLedger,
   lockCompanyAccount,
@@ -24,8 +29,17 @@ import {
   assertSalaryReplayTargetLive,
   buildSalaryCreationIntent,
 } from './salary-creation-intent'
-import { resolveTransactionDate } from './transaction-date.util'
-import { withPeriodMonth } from './period-month.util'
+import {
+  assertAdminOnlyCash,
+  assertCashWriterRole,
+  assertManagerCashParty,
+  assertManagerCashScope,
+  assertManagerOwnReplay,
+  assertManagerPeriodOpen,
+  assertManagerProjectLive,
+  resolveCashWriteTxDate,
+} from './manager-cash-write.policy'
+import { kyivPeriodMonth, withPeriodMonth } from './period-month.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 
 /**
@@ -63,8 +77,14 @@ export class TransactionEntryService {
     },
     currentUser: SessionUser,
   ) {
-    // ADMIN only. senderId = currentUser.id records who booked the expense.
-    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    // ADMIN, or (PR 7b) a MANAGER on a PROJECT expense of his own snapshot. senderId =
+    // currentUser.id records who booked (and, for a MANAGER, paid) the expense.
+    assertCashWriterRole(currentUser)
+    // PR 7b: GENERAL (also an absent scope), MANAGER_SETTLEMENT and company funding are ADMIN only.
+    assertAdminOnlyCash(
+      currentUser,
+      data.fundingSource === 'COMPANY_ACCOUNT' || data.expenseScope !== 'PROJECT',
+    )
 
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
     // receipt re-check on the service, not only in Zod at the controller
@@ -111,7 +131,7 @@ export class TransactionEntryService {
       receiptDocumentId: data.receiptDocumentId ?? null,
       receiptExternalUrl: data.receiptExternalUrl ?? null,
       fundingSource,
-      txDate: resolveTransactionDate(data.txDate),
+      txDate: resolveCashWriteTxDate(currentUser, data.txDate),
       createdBy: currentUser.id,
     })
 
@@ -138,7 +158,14 @@ export class TransactionEntryService {
           throw apiError('FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', HttpStatus.BAD_REQUEST)
         }
       }
+      // PR 7b, SR-M-2: a MANAGER gets the scope 403 for an unknown or archived project before
+      // the attribution could answer 404, then writes only the snapshot this insert stamps.
+      const isManager = currentUser.role === 'MANAGER'
+      if (isManager) await assertManagerProjectLive(dbtx, data.projectId ?? null)
       const attribution = await resolveExpenseAttribution(dbtx, scopeInput)
+      assertManagerCashScope(currentUser, [
+        { managerId: attribution.managerId, periodMonth: values.periodMonth },
+      ])
       const expenseRow = {
         ...values,
         expenseCategory: data.expenseCategory ?? ('OTHER' as const),
@@ -171,13 +198,17 @@ export class TransactionEntryService {
     // allow-list covers every salaried role: JUNIOR, HR (salaried
     // employees), SENIOR and DROP (project-based contractors who may also
     // receive a flat salary).
-    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    // Manager-role plan PR 7b: a MANAGER records the salary of a junior whose snapshot for that
+    // month names him (asserted in the write below, where the snapshot is resolved).
+    assertCashWriterRole(currentUser)
 
     if (!data.idempotencyKey) {
       throw new BadRequestException('idempotencyKey is required for manual salary creation')
     }
 
     const creationIntent = buildSalaryCreationIntent(data)
+    // PR 7b, AC 6: resolved before any write so a refused date leaves nothing behind.
+    const txDate = resolveCashWriteTxDate(currentUser, data.txDate)
 
     // One key represents one manual salary-part intent. The public schema
     // requires it, and the DB CHECK below rejects any MANUAL SALARY write that
@@ -190,12 +221,26 @@ export class TransactionEntryService {
       ),
     })
     if (replay) {
+      assertManagerOwnReplay(currentUser, replay)
       // SR-795-L-2: the key may belong to a part that has since been deleted.
       // Answering 200 with its id names a row every read path hides.
       assertSalaryReplayTargetLive(replay)
       // SR-795-M-2 (PR #868): a replay is honoured only for the same request.
       assertSalaryCreationIntent(replay, creationIntent)
       return { id: replay.id }
+    }
+
+    // SR-M-2: a MANAGER gets the scope 403 before the not-found / role / archived answers below,
+    // so they tell him nothing about a person outside his scope. Re-checked inside the write.
+    if (currentUser.role === 'MANAGER') {
+      const snapshot = await resolveJuniorSalaryAttribution(
+        this.db.db,
+        data.receiverId,
+        data.salaryMonth,
+      )
+      assertManagerCashScope(currentUser, [
+        { managerId: snapshot.managerId, periodMonth: data.salaryMonth },
+      ])
     }
 
     const receiver = await this.db.db.query.users.findFirst({
@@ -334,6 +379,10 @@ export class TransactionEntryService {
           data.receiverId,
           data.salaryMonth,
         )
+        // PR 7b: a throw here rolls the month marker above back with the row.
+        assertManagerCashScope(currentUser, [
+          { managerId: attribution.managerId, periodMonth: data.salaryMonth },
+        ])
         const [created] = await dbtx
           .insert(transactions)
           .values(
@@ -351,7 +400,7 @@ export class TransactionEntryService {
               idempotencyKey: data.idempotencyKey,
               notes: data.notes ?? null,
               fundingSource: null,
-              txDate: resolveTransactionDate(data.txDate),
+              txDate,
               createdBy: currentUser.id,
               ...attribution,
             }),
@@ -368,6 +417,7 @@ export class TransactionEntryService {
           ),
         })
         if (committed) {
+          assertManagerOwnReplay(currentUser, committed)
           // SR-795-L-2 — same reasoning as the pre-insert lookup above.
           assertSalaryReplayTargetLive(committed)
           assertSalaryCreationIntent(committed, creationIntent)
@@ -398,8 +448,10 @@ export class TransactionEntryService {
     },
     currentUser: SessionUser,
   ) {
-    // ADMIN only; BOTH transfer parties are ADMIN.
-    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    // ADMIN, or (PR 7b) a MANAGER handing cash over to an ADMIN. An ADMIN may also pay a MANAGER.
+    assertCashWriterRole(currentUser)
+    // PR 7b: a MANAGER names no one but himself as the sender (refused, not silently replaced).
+    if (data.senderId !== undefined) assertManagerCashParty(currentUser, data.senderId)
 
     // BIZ-06: ADMIN callers ALWAYS send from themselves — they cannot debit a
     // partner by supplying senderId=partnerB.id. The supplied senderId is
@@ -410,9 +462,18 @@ export class TransactionEntryService {
     const receiver = await this.db.db.query.users.findFirst({
       where: eq(users.id, data.receiverId),
     })
+    // PR 7b: a MANAGER hands cash to an ADMIN only (plan AC 7: a refusal of his role, 403). SO-2:
+    // an unknown receiver is the same refusal, so the answer does not reveal whether an id exists.
+    if (currentUser.role === 'MANAGER' && receiver?.role !== 'ADMIN') {
+      throw apiError('FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN', HttpStatus.FORBIDDEN)
+    }
     if (!receiver) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    if (receiver.role !== 'ADMIN')
-      throw apiError('FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
+    if (receiver.role !== 'ADMIN') {
+      // SPEC-H-1: an ADMIN -> MANAGER transfer is PAID at once; any other receiver stays a 400.
+      if (receiver.role !== 'MANAGER') {
+        throw apiError('FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
+      }
+    }
     // task-sender-receiver-invariant (backlog A-2): friendly 400 BEFORE the
     // DB CHECK (ck_transactions_sender_ne_receiver) would reject the insert
     // below with an opaque constraint-violation error. Shared with every
@@ -462,13 +523,17 @@ export class TransactionEntryService {
     if (data.receiptDocumentId) {
       await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
     }
+    const txDate = resolveCashWriteTxDate(currentUser, data.txDate)
+    // SO-1: a MANAGER handover dated in a legacy period is refused before the insert.
+    assertManagerPeriodOpen(currentUser, kyivPeriodMonth(txDate))
 
     const [tx] = await this.db.db
       .insert(transactions)
       .values(
         withPeriodMonth({
           type: 'ADMIN_TRANSFER',
-          status: 'PAID',
+          // PR 7b, AC 8: a MANAGER handover moves nothing until the receiving ADMIN confirms it.
+          status: currentUser.role === 'MANAGER' ? 'PENDING' : 'PAID',
           amount: String(data.amount),
           currency: transferCurrency as 'USDT' | 'USD' | 'EUR' | 'UAH',
           senderId: effectiveSenderId,
@@ -476,7 +541,7 @@ export class TransactionEntryService {
           receiptDocumentId: data.receiptDocumentId ?? null,
           receiptExternalUrl: data.receiptExternalUrl ?? null,
           notes: data.notes ?? null,
-          txDate: resolveTransactionDate(data.txDate),
+          txDate,
           createdBy: currentUser.id,
         }),
       )
@@ -484,5 +549,38 @@ export class TransactionEntryService {
 
     await this.lifecycle.afterTransactionCreated(tx!.id, tx!, currentUser)
     return { id: tx!.id }
+  }
+
+  /**
+   * PR 7b, AC 8: the receiving ADMIN confirms a MANAGER handover (PENDING → PAID). One
+   * conditional UPDATE is the whole check: a row that is not a pending handover to this ADMIN,
+   * or is gone, answers the same 409 — no existence oracle, and a second confirm cannot double it.
+   */
+  async confirmHandover(id: string, currentUser: SessionUser): Promise<void> {
+    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    const actorId = currentUser.impersonatorId ?? currentUser.id
+    const now = new Date()
+    await this.db.db.transaction(async (dbtx) => {
+      const [row] = await dbtx
+        .update(transactions)
+        .set({ status: 'PAID', validatedBy: actorId, validatedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(transactions.id, id),
+            eq(transactions.type, 'ADMIN_TRANSFER'),
+            eq(transactions.status, 'PENDING'),
+            eq(transactions.receiverId, currentUser.id),
+            isNull(transactions.deletedAt),
+          ),
+        )
+        .returning({ amount: transactions.amount, currency: transactions.currency })
+      if (!row) throw apiError('FINANCE_HANDOVER_NOT_PENDING', HttpStatus.CONFLICT)
+      await dbtx.insert(transactionAuditLog).values({
+        actorId,
+        targetId: id,
+        action: 'CONFIRM_HANDOVER',
+        metadata: { type: 'ADMIN_TRANSFER', amount: row.amount, currency: row.currency },
+      })
+    })
   }
 }

@@ -704,6 +704,28 @@ export class AdminEditService {
           })
         }
 
+        // PR 7b fix round 5 (SO-1): a receipt this edit swaps is journaled like an attach, so a
+        // MANAGER never reads an ADMIN's receipt as his own (`receiptAttachActorSql`).
+        const nextDoc = receiptPatch.receiptDocumentId ?? null
+        const nextUrl = receiptPatch.receiptExternalUrl ?? null
+        if (
+          (receiptDocChanged || receiptUrlChanged) &&
+          (nextDoc !== tx.receiptDocumentId || nextUrl !== tx.receiptExternalUrl)
+        ) {
+          await dbtx.insert(transactionAuditLog).values({
+            actorId: currentUser.impersonatorId ?? currentUser.id,
+            targetId: id,
+            action: tx.receiptDocumentId || tx.receiptExternalUrl ? 'REPLACE' : 'ATTACH',
+            metadata: {
+              path: 'adminUpdateTransaction',
+              oldDocId: tx.receiptDocumentId,
+              oldExtUrl: tx.receiptExternalUrl,
+              newDocId: nextDoc,
+              newExtUrl: nextUrl,
+            },
+          })
+        }
+
         // D-2: an out-of-window backdate carries its justification on the
         // trail, in the same transaction as the date it justifies.
         if (dateDecision?.backdateReason) {
