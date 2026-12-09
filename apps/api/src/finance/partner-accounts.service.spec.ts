@@ -76,7 +76,8 @@ beforeEach(() => {
 })
 
 describe('PartnerAccountsService.getOne — who reads whose account', () => {
-  it.each(['SENIOR', 'JUNIOR', 'HR', 'DROP'] as const)(
+  // SR-M-1: ACCOUNTANT is retired (#1529); a stale session with it is refused all the same.
+  it.each(['SENIOR', 'JUNIOR', 'HR', 'DROP', 'ACCOUNTANT'] as SessionUser['role'][])(
     '%s is refused with FORBIDDEN_INSUFFICIENT_ROLE before any read',
     async (role) => {
       const { svc, nbu } = build()
@@ -115,7 +116,7 @@ describe('PartnerAccountsService.getOne — who reads whose account', () => {
 })
 
 describe('PartnerAccountsService.list — ADMIN only', () => {
-  it.each(['MANAGER', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] as const)(
+  it.each(['MANAGER', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'ACCOUNTANT'] as SessionUser['role'][])(
     '%s is refused with FORBIDDEN_INSUFFICIENT_ROLE before any read',
     async (role) => {
       const { svc, nbu, wheres } = build()
@@ -160,6 +161,52 @@ describe('PartnerAccountsService.list — ADMIN only', () => {
     expect(ownersWhere.params).toEqual(['ADMIN'])
     expect(ownersWhere.sql).toContain('"admin_until" is null')
     expect(selections[1]).toEqual({ id: users.id, displayName: users.displayName })
+  })
+
+  // SO-1: one ambiguous legacy owner degrades that account only; the list still answers.
+  it('an account with an ambiguous legacy owner is degraded; the other accounts are unaffected', async () => {
+    const actual = await vi.importActual<typeof import('./partner-account')>('./partner-account')
+    m.buildPartnerAccount.mockImplementation(actual.buildPartnerAccount)
+    const legacyPartners = vi.fn(async () => [
+      { id: ID_OWNER, role: 'ADMIN' as const, adminUntil: null },
+      { id: 'second-admin', role: 'ADMIN' as const, adminUntil: null },
+      { id: ID_M1, role: 'MANAGER' as const, adminUntil: '2026-11-30' },
+    ])
+    m.partnerAccountDeps.mockReturnValue({
+      earnedRows: async () => [],
+      rowRates: async () => new Map(),
+      inHand: async () => ({ usd: 4, stale: false }),
+      legacyHolding: vi.fn(),
+      legacyPartners,
+      live: LIVE,
+    })
+    m.computeInHand.mockResolvedValueOnce({ usd: 1, stale: false })
+    const { svc } = build([
+      [
+        { id: ID_M1, displayName: 'A', role: 'MANAGER', adminUntil: '2026-11-30' },
+        { id: ID_M2, displayName: 'B', role: 'MANAGER', adminUntil: null },
+      ],
+      [{ id: ID_OWNER, displayName: 'Owner' }],
+    ])
+
+    const r = await svc.list(viewer('ADMIN', ID_OWNER))
+
+    expect(r.accounts).toEqual([
+      expect.objectContaining({
+        userId: ID_M1,
+        legacy: null,
+        balance: null,
+        negative: false,
+        legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
+        lateLegacyRows: [],
+      }),
+      expect.objectContaining({ userId: ID_M2, legacy: 0, earned: 0, inHand: 4, balance: -4 }),
+    ])
+    expect(r.accounts[1]).not.toHaveProperty('legacyError')
+    expect(r.owners).toEqual([
+      { userId: ID_OWNER, displayName: 'Owner', holdingAfterCutoff: 1, stale: false },
+    ])
+    expect(legacyPartners).toHaveBeenCalledTimes(1)
   })
 
   it('no managers and no owners is an empty list, not an error', async () => {

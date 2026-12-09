@@ -35,14 +35,17 @@ export type LegacyLateRow = z.infer<typeof legacyLateRowSchema>
 export const partnerAccountSchema = z.object({
   userId: z.string().uuid(),
   displayName: z.string(),
-  /** `(legacy HOLDING(owner) − legacy HOLDING(partner)) / 2`; 0 without `adminUntil`. */
-  legacy: z.number(),
+  /** `(legacy HOLDING(owner) − legacy HOLDING(partner)) / 2`; 0 without `adminUntil`; null when
+   * it cannot be computed (`legacyError` says why). */
+  legacy: z.number().nullable(),
   earned: z.number(),
   inHand: z.number(),
-  /** `legacy + earned − inHand`. */
-  balance: z.number(),
+  /** `legacy + earned − inHand`; null with `legacy`, never a sum that silently drops a term. */
+  balance: z.number().nullable(),
   /** The balance is below zero: the partner owes the company (a payout warns, never blocks). */
   negative: z.boolean(),
+  /** Set only when `legacy` is null: the legacy owner is not exactly one other partner. */
+  legacyError: z.literal('PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS').optional(),
   /** A row of a figure was converted at a stale or fallback NBU rate (approximate). */
   stale: z.boolean(),
   drilldown: z.array(partnerAccountDrilldownRowSchema),

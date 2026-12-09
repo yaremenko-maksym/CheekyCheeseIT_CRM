@@ -72,6 +72,9 @@ const JUNIOR = persona('JUNIOR', '04')
 const HR = persona('HR', '05')
 const DROP = persona('DROP', '06')
 const MANAGER = persona('MANAGER', '07')
+// PR #1607 SR-M-1: ACCOUNTANT was retired (#1529, manager-role plan PR 1d); a token still carrying
+// it is pinned out: the JWT payload schema refuses the unknown role before any role check.
+const ACCOUNTANT = persona('ACCOUNTANT' as SessionUser['role'], '08')
 
 // The exact payload shape is irrelevant to this spec (fidelity to
 // FinanceSummaryDto is pinned elsewhere — the unit spec + the real-DB RBAC
@@ -175,6 +178,12 @@ describe('GET /api/finance/summary — @Roles guard layer (stub service, never t
       expect(getSummaryCalls).toBe(0)
     })
   }
+
+  it('a retired ACCOUNTANT token → 401 AND the handler is never called', async () => {
+    const res = await summary(ACCOUNTANT)
+    expect(res.statusCode).toBe(401)
+    expect(getSummaryCalls).toBe(0)
+  })
 
   // Manager-role plan PR 9 (AC 5): the guard admits a MANAGER; the service returns him his own
   // partner account only (summary.manager.spec.ts).

@@ -113,22 +113,19 @@ describe('resolveLegacyOwner (partners = ADMIN or adminUntil set)', () => {
     expect(resolveLegacyOwner([owner, kostya, later], 'kostya')).toBe(owner)
   })
 
-  it('fails loud (409) with no other partner', () => {
-    const err = captureHttp(() => resolveLegacyOwner([kostya], 'kostya'))
-    expect(err.getStatus()).toBe(409)
-    expect(err.getResponse()).toMatchObject({ code: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS' })
+  // SO-1: never picks one; `null` makes the caller report the legacy figure as unknown.
+  it('is null with no other partner', () => {
+    expect(resolveLegacyOwner([kostya], 'kostya')).toBeNull()
   })
 
-  it('fails loud (409) with two other partners: the split is two-partner only', () => {
+  it('is null with two other partners: the split is two-partner only', () => {
     const second = { id: 'second', role: 'ADMIN' as const, adminUntil: null }
-    const err = captureHttp(() => resolveLegacyOwner([owner, second, kostya], 'kostya'))
-    expect(err.getStatus()).toBe(409)
+    expect(resolveLegacyOwner([owner, second, kostya], 'kostya')).toBeNull()
   })
 
   it('counts another former admin (MANAGER with adminUntil) as a partner, so the split is ambiguous', () => {
     const formerToo = { id: 'former', role: 'MANAGER' as const, adminUntil: '2026-10-31' }
-    const err = captureHttp(() => resolveLegacyOwner([owner, formerToo, kostya], 'kostya'))
-    expect(err.getStatus()).toBe(409)
+    expect(resolveLegacyOwner([owner, formerToo, kostya], 'kostya')).toBeNull()
   })
 })
 
@@ -227,6 +224,52 @@ describe('buildPartnerAccount', () => {
     expect(d.legacyPartners).not.toHaveBeenCalled()
     expect(acc.lateLegacyRows).toEqual([])
     expect(acc.stale).toBe(false)
+  })
+
+  it('an ambiguous legacy owner degrades this account: legacy and balance null with the reason', async () => {
+    const second = { id: 'second', role: 'ADMIN' as const, adminUntil: null }
+    const d = deps({ legacyPartners: vi.fn(async () => [OWNER, second, KOSTYA]) })
+    const acc = await buildPartnerAccount(KOSTYA, d, { includeLateRows: true })
+    expect(acc).toEqual({
+      userId: 'kostya',
+      displayName: 'K',
+      legacy: null,
+      earned: 50,
+      inHand: 30,
+      balance: null,
+      negative: false,
+      stale: false,
+      drilldown: [{ projectId: 'p-1', projectName: 'Alpha', periodMonth: '2026-12', earned: 50 }],
+      legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
+      lateLegacyRows: [],
+    })
+    expect(d.legacyHolding).not.toHaveBeenCalled()
+  })
+
+  it('a degraded account is still stale when earned or in hand is stale', async () => {
+    const d = deps({
+      legacyPartners: async () => [KOSTYA],
+      inHand: async () => ({ usd: 30, stale: true }),
+    })
+    const acc = await buildPartnerAccount(KOSTYA, d, { includeLateRows: false })
+    expect(acc).toMatchObject({ legacy: null, balance: null, stale: true })
+    expect(acc).not.toHaveProperty('lateLegacyRows')
+  })
+
+  it('any other failure still throws (only the ambiguous owner degrades)', async () => {
+    const boom = new Error('holding read failed')
+    const d = deps({ legacyHolding: () => Promise.reject(boom) })
+    await expect(buildPartnerAccount(KOSTYA, d, { includeLateRows: false })).rejects.toBe(boom)
+    await expect(
+      buildPartnerAccount(KOSTYA, deps({ legacyPartners: () => Promise.reject(boom) }), {
+        includeLateRows: false,
+      }),
+    ).rejects.toBe(boom)
+  })
+
+  it('a computed account carries no legacyError', async () => {
+    const acc = await buildPartnerAccount(KOSTYA, deps(), { includeLateRows: false })
+    expect(acc).not.toHaveProperty('legacyError')
   })
 
   it('flags a negative balance and still returns it', async () => {
@@ -351,7 +394,8 @@ describe('readPartnerAccount (the database wiring)', () => {
           period_month: '2026-12',
           effect_currency: 'UAH',
           earned: '500',
-          tx_date: new Date('2026-12-02T00:00:00Z'),
+          // CR-H-1: a raw `execute` returns a timestamptz as text, as here.
+          tx_date: '2026-12-02 02:00:00+02',
         },
         {
           id: 't2',
@@ -360,7 +404,7 @@ describe('readPartnerAccount (the database wiring)', () => {
           period_month: '2027-01',
           effect_currency: 'USD',
           earned: '2.5',
-          tx_date: new Date('2027-01-03T00:00:00Z'),
+          tx_date: '2027-01-03 02:00:00+02',
         },
       ],
     )
@@ -373,7 +417,7 @@ describe('readPartnerAccount (the database wiring)', () => {
     expect(db.execute).toHaveBeenCalledTimes(1)
   })
 
-  it('reads the legacy partners for a former admin and fails loud when the owner is ambiguous', async () => {
+  it('reads the legacy partners for a former admin and degrades when the owner is ambiguous', async () => {
     const kostya = { id: 'k', displayName: 'K', role: 'MANAGER', adminUntil: '2026-11-30' }
     const owner = { id: 'o', role: 'ADMIN', adminUntil: null }
     const ok = await readPartnerAccount(
@@ -383,7 +427,7 @@ describe('readPartnerAccount (the database wiring)', () => {
       { includeLateRows: true },
     )
     expect(ok).toMatchObject({ legacy: 0, balance: 0, lateLegacyRows: [] })
-    const err = await readPartnerAccount(
+    const degraded = await readPartnerAccount(
       dbStub(
         [[kostya], [owner, { id: 'o2', role: 'ADMIN', adminUntil: null }, kostya]],
         [],
@@ -391,23 +435,14 @@ describe('readPartnerAccount (the database wiring)', () => {
       RATES,
       'k',
       { includeLateRows: false },
-    ).then(
-      () => null,
-      (e: unknown) => e,
     )
-    expect((err as HttpException).getStatus()).toBe(409)
+    expect(degraded).toMatchObject({
+      legacy: null,
+      balance: null,
+      legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
+    })
   })
 })
-
-function captureHttp(fn: () => unknown): HttpException {
-  try {
-    fn()
-  } catch (e) {
-    if (e instanceof HttpException) return e
-    throw e
-  }
-  throw new Error('expected an HttpException')
-}
 
 describe('partnerAccountDeps', () => {
   const rates = (): HoldingRates => ({
@@ -438,6 +473,19 @@ describe('partnerAccountDeps', () => {
     expect(where.sql).toContain('"admin_until" is not null')
     expect(where.sql).toMatch(/ or /)
     expect(where.params).toEqual(['ADMIN'])
+  })
+
+  it('legacyPartners reads the partner set once per deps (one request), however many accounts', async () => {
+    const where = vi.fn(() => Promise.resolve([{ id: 'o', role: 'ADMIN', adminUntil: null }]))
+    const db = { select: () => ({ from: () => ({ where }) }) }
+    const deps = partnerAccountDeps(db as never, rates())
+    const [a, b] = await Promise.all([deps.legacyPartners(), deps.legacyPartners()])
+    expect(await deps.legacyPartners()).toBe(a)
+    expect(b).toBe(a)
+    expect(where).toHaveBeenCalledTimes(1)
+    // a new deps (the next request) reads again
+    await partnerAccountDeps(db as never, rates()).legacyPartners()
+    expect(where).toHaveBeenCalledTimes(2)
   })
 
   it('rowRates names the earned caller on a row without tx_date', async () => {

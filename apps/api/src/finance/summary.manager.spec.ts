@@ -6,6 +6,7 @@ import type { SessionUser } from '@crm/shared'
 const readPartnerAccount = vi.hoisted(() => vi.fn())
 vi.mock('./partner-account', () => ({ readPartnerAccount }))
 
+import { users } from '../database/schema'
 import { SummaryService } from './summary.service'
 
 const LIVE = { usdUah: '40', usdtUah: '40', eurUah: '50', date: '2026-12-09' }
@@ -47,5 +48,48 @@ describe('SummaryService.getSummary — MANAGER branch (PR 9)', () => {
     const svc = new SummaryService({ db: {} } as never, nbu as never)
     const r = (await svc.getSummary(manager('m1'))) as { partnerAccount: Record<string, unknown> }
     expect(r.partnerAccount).not.toHaveProperty('secret')
+  })
+
+  // SO-1: an ambiguous legacy owner degrades his legacy figure and balance, never the summary.
+  it('degrades, not fails, when his legacy owner is ambiguous (the real account builder)', async () => {
+    const actual = await vi.importActual<typeof import('./partner-account')>('./partner-account')
+    readPartnerAccount.mockImplementationOnce(actual.readPartnerAccount)
+    const me = {
+      id: ACCOUNT.userId,
+      displayName: 'Partner',
+      role: 'MANAGER',
+      adminUntil: '2026-11-30',
+    }
+    const admins = [
+      { id: 'o1', role: 'ADMIN', adminUntil: null },
+      { id: 'o2', role: 'ADMIN', adminUntil: null },
+      { id: ACCOUNT.userId, role: 'MANAGER', adminUntil: '2026-11-30' },
+    ]
+    const usersReads = [[me], admins]
+    const db = {
+      select: () => ({
+        from: (table: unknown) => ({
+          where: () => Promise.resolve(table === users ? (usersReads.shift() ?? []) : []),
+        }),
+      }),
+      execute: () => Promise.resolve({ rows: [] }),
+    }
+    const nbu = { getRates: vi.fn().mockResolvedValue(LIVE), getRatesForDays: vi.fn() }
+    const svc = new SummaryService({ db } as never, nbu as never)
+
+    await expect(svc.getSummary(manager(ACCOUNT.userId))).resolves.toEqual({
+      partnerAccount: {
+        userId: ACCOUNT.userId,
+        displayName: 'Partner',
+        legacy: null,
+        earned: 0,
+        inHand: 0,
+        balance: null,
+        negative: false,
+        stale: false,
+        drilldown: [],
+        legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
+      },
+    })
   })
 })

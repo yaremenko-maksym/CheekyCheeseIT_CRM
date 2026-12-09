@@ -30,7 +30,7 @@ const codeOf = (res: { body: unknown }) => (res.body as { code?: string }).code
 
 describe.skipIf(!hasDatabaseUrl())('PR 9a — partner accounts over HTTP', () => {
   let app: ManagerDenyApp
-  const others: Session[] = (['SENIOR', 'JUNIOR', 'HR'] as const).map((role, i) => ({
+  const others: Session[] = (['SENIOR', 'JUNIOR', 'HR', 'DROP'] as const).map((role, i) => ({
     id: nsId(NS, 0x40 + i),
     email: `${role.toLowerCase()}-${NS}@pm9a.spec`,
     role,
@@ -104,7 +104,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 9a — partner accounts over HTTP', () =>
     expect(deniedReason(list)).toBeNull()
   })
 
-  it('SENIOR, JUNIOR and HR are refused both routes', async () => {
+  it('SENIOR, JUNIOR, HR and DROP are refused both routes', async () => {
     const refusals = []
     for (const who of others) {
       for (const url of [LIST, one(who.id), one(app.manager.id)]) {
@@ -113,7 +113,26 @@ describe.skipIf(!hasDatabaseUrl())('PR 9a — partner accounts over HTTP', () =>
       }
     }
     expect(refusals.filter((r) => r.denied !== null)).toEqual([])
-    expect(refusals).toHaveLength(9)
+    expect(refusals).toHaveLength(12)
+  })
+
+  // PR #1607 SR-M-1: ACCOUNTANT was retired (#1529): no user can hold it, and a token that still
+  // carries it is refused by the JWT payload schema (401) before any role check, on every route.
+  it('a retired ACCOUNTANT token is refused (401) on both routes and on GET /finance/summary', async () => {
+    const accountant = {
+      id: nsId(NS, 0x4f),
+      email: `accountant-${NS}@pm9a.spec`,
+      role: 'ACCOUNTANT',
+    } as unknown as Session
+    const statuses = []
+    for (const url of [LIST, one(app.manager.id), '/api/finance/summary']) {
+      statuses.push({ url, status: (await app.call(accountant, 'GET', url)).status })
+    }
+    expect(statuses).toEqual([
+      { url: LIST, status: 401 },
+      { url: one(app.manager.id), status: 401 },
+      { url: '/api/finance/summary', status: 401 },
+    ])
   })
 
   it('GET /api/finance/summary for a MANAGER answers his partner account only', async () => {

@@ -73,19 +73,17 @@ export function partnerBalance(f: { legacy: number; earned: number; inHand: numb
 /**
  * The owner of a partner's legacy split: the one OTHER user selected as a partner
  * (`role = 'ADMIN' OR adminUntil IS NOT NULL`, archived included, design §6.2). The split is
- * two-partner only, so any other count fails loud instead of picking one.
+ * two-partner only, so any other count is `null` instead of picking one: the caller reports the
+ * legacy figure as unknown (`legacyError`, PR #1607 SO-1).
  */
 export function resolveLegacyOwner<T extends PartnerCandidate>(
   candidates: readonly T[],
   partnerId: string,
-): T {
+): T | null {
   const others = candidates.filter(
     (c) => c.id !== partnerId && (c.role === 'ADMIN' || c.adminUntil !== null),
   )
-  if (others.length !== 1) {
-    throw apiError('PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS', HttpStatus.CONFLICT)
-  }
-  return others[0]!
+  return others.length === 1 ? others[0]! : null
 }
 
 /**
@@ -133,6 +131,7 @@ export interface PartnerAccountDeps {
   inHand(userId: string): Promise<Money>
   /** HOLDING over `periodMonth <= '2026-11'` only (`computeLegacyHolding`), with its late rows. */
   legacyHolding(userId: string): Promise<LegacyHolding>
+  /** The partner set; `partnerAccountDeps` reads it once per deps (one request). */
   legacyPartners(): Promise<PartnerCandidate[]>
   live: ExchangeRateResult
 }
@@ -150,35 +149,40 @@ export async function buildPartnerAccount(
   const inHand = await deps.inHand(target.id)
 
   // AC 2: a legacy figure only for a former admin partner; a manager hired after the cutoff has 0.
-  let legacy: Money = { usd: 0, stale: false }
+  // SO-1: an ambiguous owner leaves it (and so the balance) unknown, for this account only.
+  let legacy: Money | null = { usd: 0, stale: false }
   let lateRows: LegacyLateRow[] = []
   if (target.adminUntil !== null) {
     const owner = resolveLegacyOwner(await deps.legacyPartners(), target.id)
-    // Design §6.2: BOTH partners' rows are restricted to `periodMonth <= '2026-11'`, so the
-    // owner's own December rows never move the legacy figure.
-    const [ownerHolding, partnerHolding] = await Promise.all([
-      deps.legacyHolding(owner.id),
-      deps.legacyHolding(target.id),
-    ])
-    legacy = legacyFigure(ownerHolding, partnerHolding)
-    lateRows = [...ownerHolding.lateRows, ...partnerHolding.lateRows]
+    if (owner === null) {
+      legacy = null
+    } else {
+      // Design §6.2: BOTH partners' rows are restricted to `periodMonth <= '2026-11'`, so the
+      // owner's own December rows never move the legacy figure.
+      const [ownerHolding, partnerHolding] = await Promise.all([
+        deps.legacyHolding(owner.id),
+        deps.legacyHolding(target.id),
+      ])
+      legacy = legacyFigure(ownerHolding, partnerHolding)
+      lateRows = [...ownerHolding.lateRows, ...partnerHolding.lateRows]
+    }
   }
 
-  const { balance, negative } = partnerBalance({
-    legacy: legacy.usd,
-    earned: earned.earned,
-    inHand: inHand.usd,
-  })
+  const total =
+    legacy === null
+      ? { balance: null, negative: false }
+      : partnerBalance({ legacy: legacy.usd, earned: earned.earned, inHand: inHand.usd })
   return {
     userId: target.id,
     displayName: target.displayName,
-    legacy: legacy.usd,
+    legacy: legacy === null ? null : legacy.usd,
     earned: earned.earned,
     inHand: inHand.usd,
-    balance,
-    negative,
-    stale: earned.stale || inHand.stale || legacy.stale,
+    balance: total.balance,
+    negative: total.negative,
+    stale: earned.stale || inHand.stale || legacy?.stale === true,
     drilldown: earned.drilldown,
+    ...(legacy === null ? { legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS' as const } : {}),
     ...(opts.includeLateRows ? { lateLegacyRows: lateRows } : {}),
   }
 }
@@ -186,6 +190,8 @@ export async function buildPartnerAccount(
 type Db = DatabaseService['db']
 
 export function partnerAccountDeps(db: Db, rates: HoldingRates): PartnerAccountDeps {
+  // SO-1: one partner-set read per request, however many accounts the request builds.
+  let partners: Promise<PartnerCandidate[]> | undefined
   return {
     earnedRows: (managerId) => readManagerEarnedRows(db, managerId),
     rowRates: (rows) =>
@@ -193,10 +199,12 @@ export function partnerAccountDeps(db: Db, rates: HoldingRates): PartnerAccountD
     inHand: (userId) => computeInHand(db, userId, rates),
     legacyHolding: (userId) => computeLegacyHolding(db, userId, rates),
     legacyPartners: () =>
-      db
-        .select({ id: users.id, role: users.role, adminUntil: users.adminUntil })
-        .from(users)
-        .where(or(eq(users.role, 'ADMIN'), isNotNull(users.adminUntil))),
+      (partners ??= Promise.resolve(
+        db
+          .select({ id: users.id, role: users.role, adminUntil: users.adminUntil })
+          .from(users)
+          .where(or(eq(users.role, 'ADMIN'), isNotNull(users.adminUntil))),
+      )),
     live: rates.live,
   }
 }

@@ -77,6 +77,21 @@ describe('partner-account schemas (manager-role plan PR 9a)', () => {
     expect(legacyLateRowSchema.safeParse({ ...late, periodMonth }).success).toBe(false)
   })
 
+  // SO-1: an ambiguous legacy owner degrades this one account, never the response.
+  it('a degraded account: legacy and balance null with the reason; any other reason is refused', () => {
+    const degraded = {
+      ...account,
+      legacy: null,
+      balance: null,
+      negative: false,
+      legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS' as const,
+    }
+    expect(partnerAccountSchema.parse(degraded)).toEqual(degraded)
+    expect(partnerAccountSchema.safeParse({ ...degraded, legacyError: 'OTHER' }).success).toBe(
+      false,
+    )
+  })
+
   it('rejects a missing figure', () => {
     const { balance: _b, ...noBalance } = account
     expect(partnerAccountSchema.safeParse(noBalance).success).toBe(false)
