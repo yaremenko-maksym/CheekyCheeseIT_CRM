@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  managerShareChange,
   buildCreateDropPayload,
   buildCreateUserPayload,
   buildEditUpdatePayload,
@@ -91,6 +92,7 @@ function makeValue(overrides: Partial<CreateUserFormValue> = {}): CreateUserForm
     techStack: [],
     technicalRoles: [],
     seniorSharePercent: 26,
+    managerSharePercent: 0,
     monthlySalary: '',
     salaryCurrency: 'USD',
     projectId: '',
@@ -384,10 +386,10 @@ describe('buildCreateUserPayload', () => {
     })
   })
 
-  // manager-role plan PR 2: a MANAGER is created like the generic roles — his own payment
-  // method (not forced to USDT like SENIOR / ADMIN), an optional salary, no team, no project
+  // manager-role plan PR 2: a MANAGER keeps his own payment method (not forced to USDT like
+  // SENIOR / ADMIN), no team, no project. task-manager-share-slider: no salary, his share instead.
   describe('MANAGER', () => {
-    it('keeps a bank method, converts the salary, carries no team / share / project field', () => {
+    it('keeps a bank method, carries his share, no salary / team / senior share / project', () => {
       const payload = buildCreateUserPayload(
         makeValue({
           role: 'MANAGER',
@@ -401,6 +403,7 @@ describe('buildCreateUserPayload', () => {
           teamMode: 'JOIN_DROP_TEAM',
           dropTeamId: 'drop-9',
           seniorSharePercent: 40,
+          managerSharePercent: 35,
         }),
         { hrIds: ['hr-1'], exchangeRates: RATES },
       )
@@ -416,9 +419,27 @@ describe('buildCreateUserPayload', () => {
         bankUahRecipient: 'Recipient',
         bankUahIban: 'UA123',
         bankUahRnokpp: '1234567890',
-        monthlySalary: 100,
-        salaryCurrency: 'USD',
+        managerSharePercent: 35,
       })
+    })
+  })
+
+  it('MANAGER: a legal name and address typed under another role are not sent', () => {
+    const typedAsSenior = makeValue({
+      role: 'SENIOR',
+      legalFullName: 'Senior Legal Name',
+      registrationAddress: 'Kyiv, Street 1',
+    })
+    const payload = buildCreateUserPayload(
+      { ...typedAsSenior, role: 'MANAGER', managerSharePercent: 40 },
+      NO_TEAM,
+    )
+    expect(payload).not.toHaveProperty('legalFullName')
+    expect(payload).not.toHaveProperty('registrationAddress')
+    const senior = buildCreateUserPayload(typedAsSenior, NO_TEAM)
+    expect(senior).toMatchObject({
+      legalFullName: 'Senior Legal Name',
+      registrationAddress: 'Kyiv, Street 1',
     })
   })
 
@@ -1036,6 +1057,7 @@ function makeEditValue(overrides: Partial<EditUserFormValue> = {}): EditUserForm
     technicalRoles: [],
     seniorSharePercent: 26,
     dropSharePercent: 30,
+    managerSharePercent: 0,
     teamTelegramChannel: '',
     monthlySalary: '',
     salaryCurrency: 'USD',
@@ -1098,6 +1120,14 @@ describe('buildEditUpdatePayload', () => {
       editingUser: null,
     })
     expect('seniorSharePercent' in p).toBe(false)
+  })
+
+  it('salary: a non-SENIOR edit without a server snapshot still sends the salary', () => {
+    const p = buildEditUpdatePayload(makeEditValue({ role: 'JUNIOR', monthlySalary: '900' }), {
+      ...EDIT_DEPS,
+      editingUser: null,
+    })
+    expect(p.monthlySalary).toBe(900)
   })
 
   it('share % is never sent for a non-SENIOR role', () => {
@@ -1453,5 +1483,69 @@ describe('technical roles in the payloads', () => {
     )
     expect(payload.techStack).toStrictEqual(['ts'])
     expect('technicalRoles' in payload).toBe(false)
+  })
+})
+
+describe('manager share (task-manager-share-slider)', () => {
+  it('a MANAGER create carries the share and no salary', () => {
+    const p = buildCreateUserPayload(
+      makeValue({ role: 'MANAGER', managerSharePercent: 40, monthlySalary: '1000' }),
+      NO_TEAM,
+    )
+    expect(p.managerSharePercent).toBe(40)
+    expect('monthlySalary' in p).toBe(false)
+    expect('salaryCurrency' in p).toBe(false)
+  })
+
+  it('switching away from MANAGER drops the share from the create payload', () => {
+    const p = buildCreateUserPayload(
+      makeValue({ role: 'JUNIOR', managerSharePercent: 40 }),
+      NO_TEAM,
+    )
+    expect('managerSharePercent' in p).toBe(false)
+  })
+
+  it('a stored MANAGER edit sends no salary', () => {
+    const p = buildEditUpdatePayload(makeEditValue({ role: 'MANAGER', monthlySalary: '500' }), {
+      ...EDIT_DEPS,
+      editingUser: { ...SNAPSHOT, role: 'MANAGER' } as never,
+    })
+    expect('monthlySalary' in p).toBe(false)
+    expect('salaryCurrency' in p).toBe(false)
+  })
+
+  it('the PATCH sends no role, so a stored JUNIOR picked as MANAGER still sends its salary', () => {
+    const p = buildEditUpdatePayload(makeEditValue({ role: 'MANAGER', monthlySalary: '500' }), {
+      ...EDIT_DEPS,
+      editingUser: { ...SNAPSHOT, role: 'JUNIOR' } as never,
+    })
+    expect(p.monthlySalary).toBe(500)
+  })
+
+  const manager = (stored: number | null | undefined) =>
+    ({ ...SNAPSHOT, role: 'MANAGER', managerSharePercent: stored }) as unknown as UserProfileDto
+
+  it('returns the new percent only when it differs from the stored one', () => {
+    expect(managerShareChange({ role: 'MANAGER', managerSharePercent: 45 }, manager(40))).toBe(45)
+    expect(managerShareChange({ role: 'MANAGER', managerSharePercent: 40 }, manager(40))).toBe(
+      undefined,
+    )
+  })
+
+  it('a stored NULL counts as 0, so any value above 0 is a change', () => {
+    expect(managerShareChange({ role: 'MANAGER', managerSharePercent: 25 }, manager(null))).toBe(25)
+  })
+
+  it('sends nothing without a loaded stored value or for a non-MANAGER', () => {
+    expect(
+      managerShareChange({ role: 'MANAGER', managerSharePercent: 25 }, manager(undefined)),
+    ).toBe(undefined)
+    expect(managerShareChange({ role: 'MANAGER', managerSharePercent: 25 }, null)).toBe(undefined)
+    // the stored role decides, not the form role (the user PATCH sends no role)
+    const storedJunior = { ...manager(40), role: 'JUNIOR' } as UserProfileDto
+    expect(managerShareChange({ role: 'MANAGER', managerSharePercent: 25 }, storedJunior)).toBe(
+      undefined,
+    )
+    expect(managerShareChange({ role: 'JUNIOR', managerSharePercent: 25 }, manager(40))).toBe(25)
   })
 })

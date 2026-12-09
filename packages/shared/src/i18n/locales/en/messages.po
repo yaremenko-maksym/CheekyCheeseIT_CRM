@@ -3895,6 +3895,11 @@ msgstr "Only an administrator can change this field"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_NO_SALARY"
+msgstr "A manager has no salary. Remove the amount"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_OWN_SENIOR_SHARE_FORBIDDEN"
 msgstr "An administrator handles a share proposal made for you"
 
@@ -3907,6 +3912,16 @@ msgstr "This isn't your project"
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_ROLE_CHANGE_FORBIDDEN"
 msgstr "The manager role is set only when the profile is created and can't be changed"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_SHARE_MANAGER_ONLY"
+msgstr "A share of net profit can be set only for a manager"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_SHARE_REQUIRED"
+msgstr "Set the manager's share of net profit: 1 to 100%"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4872,6 +4887,10 @@ msgstr "project name"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Скопіювати Webhook URL"
 msgstr "Copy webhook URL"
+
+#: apps/web/app/components/ui/share-slider.tsx
+msgid "менеджера"
+msgstr "manager"
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -5988,6 +6007,10 @@ msgstr "Payout transaction"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Медіа"
 msgstr "Media"
+
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Частка менеджера (%)"
+msgstr "Manager's share (%)"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Деталі співбесіди"
@@ -8058,6 +8081,10 @@ msgstr "Notes"
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Очікують вашого рішення"
 msgstr "Awaiting your decision"
+
+#: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
+msgid "Профіль збережено, але частку менеджера не збережено"
+msgstr "The profile is saved, but the manager's share is not"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Джерело зображення"
@@ -11098,6 +11125,10 @@ msgstr "{0, plural, one {# without income} other {# without income}}"
 msgid "Старий:"
 msgstr "Old:"
 
+#: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
+msgid "Спробуйте зберегти частку ще раз"
+msgstr "Try saving the share again"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Частина тексту не читається з PDF. Скоротіть поля зі списку або оберіть інший шаблон."
 msgstr "Part of the text cannot be read from the PDF. Shorten the fields in the list or choose another template."
@@ -12427,6 +12458,10 @@ msgstr "Your legal name isn’t filled in yet — message an admin, and signing 
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Скопійовано"
 msgstr "Copied"
+
+#: apps/web/app/components/ui/share-slider.tsx
+msgid "Частка менеджера у відсотках"
+msgstr "Manager's share, percent"
 
 #: apps/web/app/components/crm/nav-sidebar.tsx
 #: apps/web/app/components/shell/TabletRail.tsx
@@ -14700,6 +14735,10 @@ msgstr "Deletion reason (required)"
 msgid "Створити media token"
 msgstr "Create media token"
 
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Скільки чистого прибутку отримує менеджер"
+msgstr "How much of the net profit the manager receives"
+
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
 msgid "Не вказано"
@@ -15471,6 +15510,21 @@ msgstr "Enter the text"
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.LOGO_SOURCE_XOR"
 msgstr "The logo is either an uploaded file or a link, not both"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.MANAGER_NO_SALARY"
+msgstr "A manager has no salary. Remove the amount"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.MANAGER_SHARE_MANAGER_ONLY"
+msgstr "A share of net profit can be set only for a manager"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.MANAGER_SHARE_REQUIRED"
+msgstr "Set the manager's share of net profit: 1 to 100%"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

@@ -110,3 +110,32 @@ describe('UserProfileService.buildProfileView — requisites_read audit', () => 
     expect(auditRecord).not.toHaveBeenCalled()
   })
 })
+
+describe('UserProfileService.buildProfileView — manager share (task-manager-share-slider AC 3)', () => {
+  const managerTarget = { ...baseTarget, role: 'MANAGER', managerSharePercent: 40 }
+
+  it('carries the stored share when the managerShare field flag is set', async () => {
+    const { service } = makeService(managerTarget, {
+      tabs: ['projects'],
+      actions: [],
+      fields: { managerShare: true },
+    })
+    const result = await service.buildProfileView(viewerOf('admin-id', 'ADMIN'), 'target-id')
+    expect(result.user).toMatchObject({ managerSharePercent: 40 })
+  })
+
+  it('carries a stored NULL as null when the flag is set', async () => {
+    const { service } = makeService(
+      { ...managerTarget, managerSharePercent: null },
+      { tabs: ['projects'], actions: [], fields: { managerShare: true } },
+    )
+    const result = await service.buildProfileView(viewerOf('admin-id', 'ADMIN'), 'target-id')
+    expect(result.user).toMatchObject({ managerSharePercent: null })
+  })
+
+  it('omits the key entirely without the flag', async () => {
+    const { service } = makeService(managerTarget, { tabs: ['projects'], actions: [], fields: {} })
+    const result = await service.buildProfileView(viewerOf('manager-id', 'MANAGER'), 'target-id')
+    expect('managerSharePercent' in result.user).toBe(false)
+  })
+})

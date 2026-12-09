@@ -9,6 +9,7 @@ import {
   defaultPaymentMethod,
   fetchUsersForDialog,
   ibanPattern,
+  managerShareError,
   monthlySalaryError,
   phoneFieldSchema,
   rnokppPattern,
@@ -183,5 +184,15 @@ describe('monthlySalaryError (every JUNIOR / HR has a monthly salary, MONTHLY_SA
     const legacy = { role: 'JUNIOR', monthlySalary: null }
     expect(monthlySalaryError('JUNIOR', null, legacy)).toBeUndefined()
     expect(monthlySalaryError('JUNIOR', undefined, legacy)).toBeUndefined()
+  })
+})
+
+describe('managerShareError', () => {
+  it.each([1, 40, 100])('accepts a whole share of %s', (value) => {
+    expect(managerShareError(value)).toBeUndefined()
+  })
+
+  it.each([undefined, 0, 101, 40.5])('refuses a share of %s', (value) => {
+    expect(managerShareError(value)).toEqual(expect.any(String))
   })
 })

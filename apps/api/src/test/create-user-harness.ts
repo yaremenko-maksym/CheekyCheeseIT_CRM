@@ -186,6 +186,8 @@ export const baseInput = (over: Partial<CreateUserInput> = {}): CreateUserInput 
   ...(over.role === 'SENIOR' && { technicalRoles: SENIOR_TECHNICAL_ROLES }),
   // Every JUNIOR / HR has a monthly salary (MONTHLY_SALARY_REQUIRED); tests about other rules get one.
   ...((over.role ?? 'JUNIOR') in SALARY_DEFAULT_ROLES && { monthlySalary: 1000 }),
+  // Every MANAGER has a share of net profit (MANAGER_SHARE_REQUIRED); tests about other rules get one.
+  ...(over.role === 'MANAGER' && { managerSharePercent: 40 }),
   ...over,
 })
 

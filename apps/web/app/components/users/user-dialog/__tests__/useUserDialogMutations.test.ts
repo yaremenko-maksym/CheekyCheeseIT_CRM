@@ -63,8 +63,8 @@ describe('useUserDialogMutations', () => {
   })
 
   describe('createMutation', () => {
-    // manager-role plan PR 2: a MANAGER create takes the generic path (step 2, no drop toast)
-    it.each(['JUNIOR', 'MANAGER'])(
+    // task-manager-share-slider AC 8: a MANAGER create is one step (no contract), see below.
+    it.each(['JUNIOR'])(
       'POSTs /users for %s, stores the id, advances to step 2, no toast for non-drop',
       async (role) => {
         postMock.mockResolvedValue({ data: { id: 'new-1' } })
@@ -78,6 +78,22 @@ describe('useUserDialogMutations', () => {
         expect(args.onClose).not.toHaveBeenCalled()
       },
     )
+
+    // task-manager-share-slider AC 8: a MANAGER signs no contract, so creating one ends at step 1.
+    it('an ADMIN creating a MANAGER closes on success and never opens the contract step', async () => {
+      postMock.mockResolvedValue({ data: { id: 'new-1' } })
+      const { result, args } = setup()
+      await act(() =>
+        result.current.createMutation.mutateAsync({ role: 'MANAGER', email: 'a@b.c' } as never),
+      )
+      expect(postMock).toHaveBeenCalledOnce()
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Користувача створено', {
+        duration: 4500,
+      })
+      expect(args.onClose).toHaveBeenCalledOnce()
+      expect(args.setCreatedUserId).not.toHaveBeenCalled()
+      expect(args.setCurrentStep).not.toHaveBeenCalled()
+    })
 
     // manager-role plan PR 3 part 2b: a MANAGER create is one step — refresh the lists, toast, close.
     describe('closeOnCreate (a MANAGER create)', () => {
@@ -247,6 +263,29 @@ describe('useUserDialogMutations', () => {
       expect(args.onClose).toHaveBeenCalledOnce()
     })
 
+    // task-manager-share-slider AC 3: a changed manager share goes through the existing setter.
+    it('a changed manager share is sent to PATCH /users/:id/manager-share after the profile', async () => {
+      patchMock.mockResolvedValue({ data: {} })
+      const { result } = setup()
+      await act(() =>
+        result.current.updateMutation.mutateAsync({
+          displayName: 'Y',
+          managerSharePercent: 45,
+        } as never),
+      )
+      expect(patchMock.mock.calls).toEqual([
+        ['/users/edit-1', { displayName: 'Y' }],
+        ['/users/edit-1/manager-share', { managerSharePercent: 45 }],
+      ])
+    })
+
+    it('without a manager share change only the profile PATCH runs', async () => {
+      patchMock.mockResolvedValue({ data: {} })
+      const { result } = setup()
+      await act(() => result.current.updateMutation.mutateAsync({ displayName: 'Y' } as never))
+      expect(patchMock).toHaveBeenCalledExactlyOnceWith('/users/edit-1', { displayName: 'Y' })
+    })
+
     it('survives the dialog closing mid-PATCH: onSuccess sees editingUser === null', async () => {
       let resolvePatch: (v: { data: object }) => void = () => {}
       patchMock.mockReturnValue(new Promise((r) => (resolvePatch = r)))
@@ -304,6 +343,57 @@ describe('useUserDialogMutations', () => {
       await act(() => result.current.updateMutation.mutateAsync({} as never).catch(() => {}))
       expect(toastError).toHaveBeenCalledExactlyOnceWith(SAVE_FALLBACK)
       expect(args.onClose).not.toHaveBeenCalled()
+    })
+
+    // PR #1611 round 1 (SO-4, CR-M-2): the profile PATCH saved, the share PATCH after it failed.
+    it('a failed share PATCH after a saved profile refreshes the lists and says only the share was not saved', async () => {
+      patchMock
+        .mockResolvedValueOnce({ data: {} })
+        .mockRejectedValueOnce(axiosErr({ message: 'boom' }))
+      const { result, args, invalidate } = setup()
+      await act(() =>
+        result.current.updateMutation
+          .mutateAsync({ displayName: 'Y', managerSharePercent: 45 } as never)
+          .catch(() => {}),
+      )
+      expect(keys(invalidate)).toEqual([
+        ['users-admin'],
+        ['users'],
+        ['teams'],
+        ['user-profile', 'edit-1'],
+      ])
+      expect(toastError).toHaveBeenCalledExactlyOnceWith(
+        'Профіль збережено, але частку менеджера не збережено',
+        { description: 'boom' },
+      )
+      expect(toastSuccess).not.toHaveBeenCalled()
+      expect(args.onClose).not.toHaveBeenCalled()
+    })
+
+    it('a failed share PATCH without a backend message falls back to a retry hint', async () => {
+      patchMock.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(axiosErr())
+      const { result } = setup()
+      await act(() =>
+        result.current.updateMutation
+          .mutateAsync({ displayName: 'Y', managerSharePercent: 45 } as never)
+          .catch(() => {}),
+      )
+      expect(toastError).toHaveBeenCalledExactlyOnceWith(
+        'Профіль збережено, але частку менеджера не збережено',
+        { description: 'Спробуйте зберегти частку ще раз' },
+      )
+    })
+
+    it('a failed profile PATCH still refreshes the lists', async () => {
+      patchMock.mockRejectedValue(axiosErr())
+      const { result, invalidate } = setup()
+      await act(() => result.current.updateMutation.mutateAsync({} as never).catch(() => {}))
+      expect(keys(invalidate)).toEqual([
+        ['users-admin'],
+        ['users'],
+        ['teams'],
+        ['user-profile', 'edit-1'],
+      ])
     })
   })
 

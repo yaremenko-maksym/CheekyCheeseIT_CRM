@@ -28,6 +28,7 @@ const BLANK_COMMON = {
   teamMode: 'CREATE_NEW',
   dropTeamId: '',
   dropSharePercent: 5,
+  managerSharePercent: 0,
   teamTelegramChannelDrop: '',
   legalFullName: '',
   registrationAddress: '',
@@ -100,6 +101,7 @@ describe('buildUserDialogDefaults', () => {
       teamMode: 'CREATE_NEW',
       dropTeamId: '',
       dropSharePercent: 12,
+      managerSharePercent: 0,
       teamTelegramChannelDrop: '',
       legalFullName: 'Ann Legal',
       registrationAddress: 'Kyiv',
@@ -163,5 +165,18 @@ describe('buildUserDialogDefaults', () => {
     expect(buildUserDialogDefaults(u, { hrOnly: false }).paymentMethod).toBe('BANK_UAH_FOP')
     const j = { ...FULL_USER, role: 'JUNIOR', paymentMethod: 'USDT_ERC20' } as UserProfileDto
     expect(buildUserDialogDefaults(j, { hrOnly: false }).paymentMethod).toBe('USDT_ERC20')
+  })
+})
+
+describe('buildUserDialogDefaults — manager share (task-manager-share-slider)', () => {
+  it('starts at 0 on create', () => {
+    expect(buildUserDialogDefaults(null, { hrOnly: false }).managerSharePercent).toBe(0)
+  })
+
+  it('shows the stored percent on edit, and a stored NULL as 0', () => {
+    const stored = { ...FULL_USER, role: 'MANAGER', managerSharePercent: 30 } as typeof FULL_USER
+    expect(buildUserDialogDefaults(stored, { hrOnly: false }).managerSharePercent).toBe(30)
+    const none = { ...FULL_USER, role: 'MANAGER', managerSharePercent: null } as typeof FULL_USER
+    expect(buildUserDialogDefaults(none, { hrOnly: false }).managerSharePercent).toBe(0)
   })
 })

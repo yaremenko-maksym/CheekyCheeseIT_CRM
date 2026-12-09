@@ -8,7 +8,7 @@ import { ShareSlider } from '@/components/ui/share-slider'
 import { translateZodCode } from '@/lib/axios-utils'
 import { Field, Section } from '../section'
 import { NEW_SENIOR_SHARE_PERCENT } from './form-defaults'
-import { monthlySalaryError } from './validation'
+import { managerShareError, monthlySalaryError } from './validation'
 
 // TanStack Form render props require many generics — same suppression as
 // ContactsSection (the form instance is owned by UserDialog).
@@ -23,6 +23,8 @@ interface FinanceSectionProps {
     | (Pick<UserProfileDto, 'id' | 'pendingSeniorShare'> &
         Partial<Pick<UserProfileDto, 'role' | 'monthlySalary'>>)
     | null
+  /** ADMIN viewer: only he sees and sets a MANAGER's share of net profit (#1578 SR-H-1). */
+  canSetManagerShare?: boolean
 }
 
 /**
@@ -31,7 +33,12 @@ interface FinanceSectionProps {
  * out of UserDialog — role gating, defaults and validators unchanged. Payload
  * building stays in the parent `onSubmit`.
  */
-export function FinanceSection({ form, isCreate, editingUser }: FinanceSectionProps) {
+export function FinanceSection({
+  form,
+  isCreate,
+  editingUser,
+  canSetManagerShare = false,
+}: FinanceSectionProps) {
   const { t } = useLingui()
   // The stored row an edit starts from: a legacy JUNIOR / HR without a salary may resubmit as is.
   const original = editingUser?.role
@@ -153,6 +160,37 @@ export function FinanceSection({ form, isCreate, editingUser }: FinanceSectionPr
                 )
               }}
             </form.Field>
+          ) : salaryRole(role) === 'MANAGER' ? (
+            // task-manager-share-slider: a MANAGER has no salary (judged by the stored role, like the salary). A non-ADMIN viewer gets nothing
+            // here, so no validator is mounted that he could not satisfy.
+            canSetManagerShare && (
+              <form.Field
+                name="managerSharePercent"
+                validators={{ onSubmit: ({ value }) => managerShareError(value) }}
+              >
+                {(field) => {
+                  const err = attempts > 0 ? managerShareError(field.state.value) : undefined
+                  return (
+                    <Field
+                      label={t`Частка менеджера (%)`}
+                      hint={t`Скільки чистого прибутку отримує менеджер`}
+                      error={err}
+                      required
+                    >
+                      <ShareSlider
+                        value={field.state.value ?? 0}
+                        onChange={(v) => field.handleChange(v)}
+                        onBlur={field.handleBlur}
+                        error={!!err}
+                        min={0}
+                        role="MANAGER"
+                        inputTestId="user-manager-share-input"
+                      />
+                    </Field>
+                  )
+                }}
+              </form.Field>
+            )
           ) : (
             <form.Field
               name="monthlySalary"

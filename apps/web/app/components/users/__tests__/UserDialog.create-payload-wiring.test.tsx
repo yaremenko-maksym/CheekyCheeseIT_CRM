@@ -8,6 +8,7 @@
  * salary — and sends the result to the API.
  */
 import {
+  fireEvent,
   render as rtlRender,
   screen,
   waitFor,
@@ -252,32 +253,40 @@ describe('UserDialog — create payload wiring', () => {
   })
 
   // manager-role plan PR 2: onSubmit takes neither the SENIOR nor the DROP branch for a MANAGER —
-  // one POST /users with the salary and the bank method, no HR, no team, no technical roles
-  it('MANAGER create: POST /users carries the salary and bank method, no HR or team fields', async () => {
+  // one POST /users with the share and the bank method, no salary, no HR, no team, no technical roles
+  it('MANAGER create: POST /users carries the share and bank method, no salary, HR or team fields', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
 
     await user.type(screen.getByTestId('user-dialog-email'), 'manager@example.com')
     await user.type(screen.getByTestId('user-dialog-name'), 'Manager Person')
     await selectRole(user, 'Менеджер')
-    await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Manager Legal Person')
+    // A MANAGER signs no contract (owner 2026-12-09): the dialog asks no legal name of him.
+    expect(screen.queryByTestId('user-dialog-legal-full-name')).toBeNull()
     await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Manager Person')
     await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
     await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
-    await user.type(screen.getByTestId('amount-currency-amount-input'), '900')
-    await user.click(screen.getByTestId('wizard-next-btn'))
+    expect(screen.queryByTestId('amount-currency-amount-input')).toBeNull()
+    fireEvent.change(screen.getByRole('slider', { name: 'Частка менеджера у відсотках' }), {
+      target: { value: '40' },
+    })
+    await user.click(screen.getByTestId('user-dialog-submit'))
 
     await waitFor(() => expect(postBody()).toBeDefined())
     expect(mockPost.mock.calls.map((c) => String(c[0]))).not.toContain('/users/drops')
     expect(postBody()).toMatchObject({
       email: 'manager@example.com',
       role: 'MANAGER',
-      legalFullName: 'Manager Legal Person',
       paymentMethod: 'BANK_UAH_FOP',
-      monthlySalary: 900,
-      salaryCurrency: 'USD',
+      managerSharePercent: 40,
     })
-    for (const key of ['hrIds', 'teamMode', 'technicalRoles', 'seniorSharePercent']) {
+    for (const key of [
+      'monthlySalary',
+      'hrIds',
+      'teamMode',
+      'technicalRoles',
+      'seniorSharePercent',
+    ]) {
       expect(key in postBody()).toBe(false)
     }
   })

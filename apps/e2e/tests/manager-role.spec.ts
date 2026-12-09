@@ -312,6 +312,8 @@ async function createOnboardedManager(
       walletUsdtErc20: VALID_USDT_WALLET,
       legalFullName: `E2E Manager Testovych ${tag}`,
       locale: 'uk',
+      // a MANAGER create needs his share of net profit (task-manager-share-slider)
+      managerSharePercent: 40,
     },
   })
   await expectOk(created, `create MANAGER ${tag}`)

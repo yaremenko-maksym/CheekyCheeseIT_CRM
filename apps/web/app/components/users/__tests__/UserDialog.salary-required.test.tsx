@@ -6,6 +6,7 @@
  * role the user was created with; the dialog must judge that role too, not the one picked since.
  */
 import {
+  fireEvent,
   render as rtlRender,
   screen,
   waitFor,
@@ -210,10 +211,15 @@ describe('UserDialog — monthly salary required (PR #1604 r1)', () => {
     await user.click(
       within(listbox).getByRole('option', { name: i18n._(ROLE_LABEL_MESSAGES.MANAGER) }),
     )
-    await user.clear(salaryInput())
-    await user.click(screen.getByTestId('wizard-next-btn'))
+    // nothing was created, so the form is judged as a MANAGER create: no salary, the share instead
+    expect(screen.queryByTestId('amount-currency-amount-input')).toBeNull()
+    fireEvent.change(screen.getByRole('slider', { name: 'Частка менеджера у відсотках' }), {
+      target: { value: '40' },
+    })
+    await user.click(screen.getByTestId('user-dialog-submit'))
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2))
+    expect(mockPost.mock.calls[1]?.[1]).toMatchObject({ role: 'MANAGER', managerSharePercent: 40 })
     expect(screen.queryByTestId('user-monthly-salary-error')).not.toBeInTheDocument()
   })
 })
