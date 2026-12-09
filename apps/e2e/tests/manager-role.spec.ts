@@ -1,11 +1,11 @@
 /**
  * manager-role.spec.ts — manager-role plan PR 2, web side.
  *
- * Owner decision 2026-11-29: a MANAGER signs his own contract before he works (the MANAGER
- * contract template, manager-role plan contract PR). So:
+ * Owner decision 2026-12-09: a MANAGER signs no employee contract; his onboarding is the ToS only
+ * (`requiresContract: false`, no contract template, no contract row). So:
  *   - a NON-onboarded MANAGER is sent to /onboarding from `/`;
- *   - a not-onboarded MANAGER whose contract ADMIN marked ready sees the contract step and its
- *     sign form (the real path over HTTP: `manager-onboarding.integration.spec.ts`);
+ *   - there he sees the ToS step and never the contract step (the real path over HTTP:
+ *     `manager-onboarding.integration.spec.ts`);
  *   - an onboarded MANAGER (the "onboarded" fixture, the mock status) lands on his home
  *     `resolveRoleHome('MANAGER')` = /profile, and an ADMIN-only route sends him back there.
  *
@@ -26,7 +26,6 @@ import {
   VALID_USDT_WALLET,
   loginViaApi,
   createSeniorProjectViaAPI,
-  signContractAndAcceptTosViaAPI,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { buildMinimalPdf } from '../fixtures/minimal-pdf'
@@ -50,7 +49,7 @@ async function mockNotOnboarded(page: Page): Promise<void> {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        requiresContract: true,
+        requiresContract: false,
         requiresTos: true,
         contractReady: false,
         contractTemplate: null,
@@ -91,37 +90,13 @@ test.describe('MANAGER role (PR 2)', () => {
     })
   }
 
-  test('not onboarded, contract ready: /onboarding shows the contract step and its sign form', async ({
-    page,
-  }) => {
+  test('not onboarded: /onboarding shows the ToS step and no contract step', async ({ page }) => {
     await mockAuthAs(page, MANAGER)
-    await page.unroute(`${API_GLOB}/onboarding/status`)
-    await page.route(`${API_GLOB}/onboarding/status`, (r) =>
-      r.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          requiresContract: true,
-          requiresTos: true,
-          contractReady: true,
-          contractTemplate: null,
-          tosVersion: null,
-          tosUpdateAvailable: false,
-          latestTosVersion: null,
-        }),
-      }),
-    )
-    await page.route(`${API_GLOB}/onboarding/contract/pdf`, (r) =>
-      r.fulfill({
-        status: 200,
-        contentType: 'application/pdf',
-        body: Buffer.from('%PDF-1.4 mock'),
-      }),
-    )
+    await mockNotOnboarded(page)
     await page.goto('/')
     await expect(page).toHaveURL(/\/onboarding/, { timeout: 10_000 })
-    await expect(page.getByTestId('onboarding-step-contract')).toBeVisible()
-    await expect(page.getByTestId('sign-contract-form')).toBeVisible({ timeout: 6000 })
+    await expect(page.getByTestId('onboarding-step-tos')).toBeVisible()
+    await expect(page.getByTestId('onboarding-step-contract')).toHaveCount(0)
     await expect(page.getByTestId('contract-wait-screen')).toHaveCount(0)
   })
 
@@ -297,13 +272,6 @@ test.describe('MANAGER role (PR 3): his projects', () => {
 // `/team` dialog into his project, and the API refuses him the other manager's project.
 // ---------------------------------------------------------------------------
 
-/** Values for the MANAGER template variables whose default is a `[ВПИШИ` stub (mark-ready refuses those). */
-const CONTRACT_STUB_VALUES: Record<string, string> = {
-  managerSharePercent: '17',
-  companyEmail: 'notices@company.test',
-  privacyNoticeRef: 'https://company.test/privacy',
-}
-
 async function expectOk(res: { status(): number; text(): Promise<string> }, what: string) {
   if (res.status() !== 200 && res.status() !== 201) {
     throw new Error(`${what}: HTTP ${res.status()} — ${await res.text()}`)
@@ -311,7 +279,7 @@ async function expectOk(res: { status(): number; text(): Promise<string> }, what
 }
 
 /**
- * ADMIN session in, ADMIN session out: create a MANAGER, prepare his contract, he signs and accepts the ToS.
+ * ADMIN session in, ADMIN session out: create a MANAGER, he accepts the ToS (a MANAGER signs no contract).
  * The id goes into `createdUserIds` as soon as the row exists, so cleanup runs even if a later step throws.
  */
 async function createOnboardedManager(
@@ -337,37 +305,10 @@ async function createOnboardedManager(
   if (!id) throw new Error(`create MANAGER ${tag}: no id in ${JSON.stringify(body)}`)
   createdUserIds.push(id)
 
-  // GET lazy-creates the DRAFT contract row from the active MANAGER template.
-  await expectOk(
-    await page.request.get(`${REAL_API_BASE}/api/users/${id}/contract`),
-    'contract draft',
-  )
-  const tmplRes = await page.request.get(`${REAL_API_BASE}/api/contracts/templates/current/MANAGER`)
-  await expectOk(tmplRes, 'MANAGER template')
-  const tmpl = (await tmplRes.json()) as {
-    customVariables?: Array<{ key: string; defaultValue?: string | null }>
-  }
-  const customValues = Object.fromEntries(
-    (tmpl.customVariables ?? []).map((v) => {
-      const value = v.defaultValue ?? ''
-      return [
-        v.key,
-        value.includes('[ВПИШИ') || !value ? (CONTRACT_STUB_VALUES[v.key] ?? 'E2E') : value,
-      ]
-    }),
-  )
-  await expectOk(
-    await page.request.patch(`${REAL_API_BASE}/api/users/${id}/contract/custom-values`, {
-      data: { customValues },
-    }),
-    'contract custom values',
-  )
-  // No JSON content type on an empty body (Fastify refuses it).
-  await expectOk(
-    await page.request.post(`${REAL_API_BASE}/api/users/${id}/contract/ready`),
-    'contract ready',
-  )
-  await signContractAndAcceptTosViaAPI(page, email)
+  // A MANAGER signs no contract: accepting the ToS is his whole onboarding.
+  await loginViaApi(page, email)
+  await expectOk(await page.request.post(`${REAL_API_BASE}/api/tos/accept`), 'ToS accept')
+  await loginViaApi(page, SEED_ADMIN_EMAIL)
   return { id, email }
 }
 
