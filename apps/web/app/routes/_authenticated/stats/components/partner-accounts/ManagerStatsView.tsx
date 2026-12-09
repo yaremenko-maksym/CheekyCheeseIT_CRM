@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, HelpCircle, Wallet } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { formatMonthLabel } from '@crm/shared'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -11,12 +10,7 @@ import { partnerAccountsApi } from '../../../finance/api'
 import { StatCard } from '../StatCard'
 import { DirectionSentence, EarnedBreakdown } from './PartnerAccountDetail'
 import { PartnerAccountMarkers } from './PartnerAccountMarkers'
-import {
-  PARTNER_CUTOFF_MONTH,
-  activeLocale,
-  formatPartnerAmount,
-  partnerStatus,
-} from './partner-format'
+import { cutoffMonthLabel, formatPartnerAmount, partnerStatus } from './partner-format'
 
 /** The MANAGER-shaped `GET /finance/summary`; a sub-key of `['finance-summary']` so a payout invalidates it. */
 export const MANAGER_SUMMARY_QUERY_KEY = ['finance-summary', 'manager'] as const
@@ -28,13 +22,13 @@ export function ManagerStatsView() {
     queryKey: MANAGER_SUMMARY_QUERY_KEY,
     queryFn: partnerAccountsApi.managerSummary,
   })
-  const month = formatMonthLabel(PARTNER_CUTOFF_MONTH, activeLocale())
+  const month = cutoffMonthLabel()
 
   let body
   if (isPending)
     body = (
       <div className="space-y-4" aria-hidden="true">
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-[118px] rounded-xl" />
           ))}
@@ -59,7 +53,7 @@ export function ManagerStatsView() {
     const s = partnerStatus(a)
     body = (
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             title={t`Попередній баланс`}
             hint={t`Частка менеджера в спільних грошах адмінів до ${month}.`}

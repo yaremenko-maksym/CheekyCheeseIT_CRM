@@ -7,6 +7,7 @@ import { describe, expect, it, beforeEach } from 'vitest'
 import type { PartnerAccountDto } from '@crm/shared'
 import { loadCatalog } from '@/test/i18n'
 import {
+  cutoffMonthLabel,
   formatPartnerAmount,
   groupDrilldown,
   isNegativeAmount,
@@ -162,5 +163,15 @@ describe('groupDrilldown (§4.2 item 3)', () => {
 
   it('empty rows give an empty list', () => {
     expect(groupDrilldown([], 'project')).toEqual([])
+  })
+})
+
+describe('cutoffMonthLabel — "since / up to {month}" (§12 #20, #29, #30)', () => {
+  it('uk: the genitive month without the «р.» suffix', () => {
+    expect(cutoffMonthLabel('uk')).toBe('грудня 2026')
+  })
+
+  it('en: the plain month and year', () => {
+    expect(cutoffMonthLabel('en')).toBe('December 2026')
   })
 })

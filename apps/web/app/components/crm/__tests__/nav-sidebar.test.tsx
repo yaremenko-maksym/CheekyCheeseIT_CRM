@@ -315,7 +315,8 @@ describe('NAV_ITEMS — label + route target, per role (MUT-1)', () => {
   // manager-role plan PR 2 + PR 3: MANAGER's route map is /profile, /onboarding, /pending, /team
   // and /projects, so the menu shows no other item and no role-specific nav testid.
   // v2 shell: the profile is the footer user row, outside the group nav.
-  it('MANAGER sees his self routes, the team, the projects and the PR 3b modules', async () => {
+  // Manager-role plan PR 9b: `/stats` opens to MANAGER (his own partner account only).
+  it('MANAGER sees his self routes, the team, the projects, the PR 3b modules and /stats', async () => {
     renderSidebar({ user: { ...seniorUser, role: 'MANAGER' } })
     const nav = await screen.findByRole('navigation')
     const hrefs = within(nav)
@@ -330,6 +331,7 @@ describe('NAV_ITEMS — label + route target, per role (MUT-1)', () => {
         '/job-queue',
         '/pending',
         '/projects',
+        '/stats',
         '/team',
         '/vacancies',
       ].sort(),

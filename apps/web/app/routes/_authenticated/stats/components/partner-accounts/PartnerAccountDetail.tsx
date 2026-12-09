@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { HelpCircle } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { formatMonthLabel, type PartnerAccountDto } from '@crm/shared'
+import type { PartnerAccountDto } from '@crm/shared'
 
 import { translateApiError } from '@/lib/axios-utils'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
@@ -10,8 +10,7 @@ import { LateLegacyRows } from './LateLegacyRows'
 import { PartnerAccountMarkers } from './PartnerAccountMarkers'
 import { PartnerBalanceFigure } from './PartnerBalanceFigure'
 import {
-  PARTNER_CUTOFF_MONTH,
-  activeLocale,
+  cutoffMonthLabel,
   groupDrilldown,
   isNegativeAmount,
   partnerStatus,
@@ -143,7 +142,7 @@ export function PartnerAccountDetail({
   people?: ReadonlyMap<string, string>
 }) {
   const status = partnerStatus(account)
-  const month = formatMonthLabel(PARTNER_CUTOFF_MONTH, activeLocale())
+  const month = cutoffMonthLabel()
   const lateRows = viewer === 'ADMIN' ? (account.lateLegacyRows ?? []) : []
   return (
     <div className="space-y-5">

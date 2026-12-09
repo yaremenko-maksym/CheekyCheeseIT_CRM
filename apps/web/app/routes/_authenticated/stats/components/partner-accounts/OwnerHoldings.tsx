@@ -1,14 +1,14 @@
 import { Trans } from '@lingui/react/macro'
-import { formatMonthLabel, type PartnerAccountsListDto } from '@crm/shared'
+import type { PartnerAccountsListDto } from '@crm/shared'
 
 import { PartnerBalanceFigure } from './PartnerBalanceFigure'
-import { PARTNER_CUTOFF_MONTH, activeLocale } from './partner-format'
+import { cutoffMonthLabel } from './partner-format'
 import { StaleBadge } from './PartnerAccountMarkers'
 
 /** §3.3: what the owner holds from the cutoff on — for reference, never a debt, no drill-down. */
 export function OwnerHoldings({ owners }: { owners: PartnerAccountsListDto['owners'] }) {
   if (owners.length === 0) return null
-  const month = formatMonthLabel(PARTNER_CUTOFF_MONTH, activeLocale())
+  const month = cutoffMonthLabel()
   return (
     <div className="space-y-2 border-t border-border pt-4" data-testid="stats-owner-holdings">
       <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

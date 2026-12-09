@@ -590,29 +590,33 @@ test.describe('AC5 — Company balance KPI on /stats', () => {
     await expect(asAdmin.getByTestId('stats-company-account-balance')).toContainText(/12[\s,.]?345/)
   })
 
-  async function expectCompanyAndPartnerBalances(page: Page) {
-    await mockStatsRoutes(page)
+  // Manager-role plan PR 9b: the old company + partner-balances card became the company account
+  // card plus the partner accounts section (`docs/design/partner-accounts.md`).
+  test('ADMIN sees the company account card and the partner accounts section on /stats', async ({
+    asAdmin,
+  }) => {
+    await mockStatsRoutes(asAdmin)
+    await asAdmin.route(new RegExp(`${API_RE}/finance/partner-accounts(\\?.*)?$`), (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ accounts: [], owners: [] }),
+      }),
+    )
 
-    await page.goto('/stats')
+    await asAdmin.goto('/stats')
 
-    const card = page.getByTestId('stats-company-partners-card')
-    await expect(card).toBeVisible()
-    await expect(card.getByTestId('stats-company-account-balance')).toContainText(/12[\s,.]?345/)
-    const partners = card.getByTestId('stats-partner-balances')
-    await expect(partners).toContainText('Admin One')
-    await expect(partners).toContainText('Admin Two')
-  }
-
-  test('ADMIN sees company + partner balances card on /stats', async ({ asAdmin }) => {
-    await expectCompanyAndPartnerBalances(asAdmin)
+    await expect(asAdmin.getByTestId('stats-company-account-balance')).toContainText(/12[\s,.]?345/)
+    await expect(asAdmin.getByTestId('stats-partner-accounts')).toBeVisible()
+    await expect(asAdmin.getByTestId('partner-accounts-empty')).toBeVisible()
   })
 
-  test('JUNIOR does NOT see the company + partner balances card', async ({ asJunior }) => {
+  test('JUNIOR does NOT see the company account or the partner accounts', async ({ asJunior }) => {
     await mockStatsRoutes(asJunior)
 
     await asJunior.goto('/stats')
 
-    await expect(asJunior.getByTestId('stats-company-partners-card')).toHaveCount(0)
-    await expect(asJunior.getByTestId('stats-partner-balances')).toHaveCount(0)
+    await expect(asJunior.getByTestId('stats-company-account-balance')).toHaveCount(0)
+    await expect(asJunior.getByTestId('stats-partner-accounts')).toHaveCount(0)
   })
 })

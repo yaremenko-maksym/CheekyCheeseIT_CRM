@@ -13,6 +13,24 @@ export const PARTNER_CUTOFF_MONTH = '2026-12'
 /** The last month that feeds the earlier (legacy) balance (§12 #37, #38). */
 export const LEGACY_LAST_MONTH = '2026-11'
 
+/**
+ * The cutoff month inside "since / up to / from {month}" (§12 #20, #29, #30). uk needs the genitive
+ * («до грудня 2026», not «до грудень 2026 р.»); Intl gives the genitive only next to a day, so the
+ * day is formatted and dropped.
+ */
+export function cutoffMonthLabel(locale: Locale = activeLocale()): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+    .formatToParts(new Date(`${PARTNER_CUTOFF_MONTH}-01T00:00:00Z`))
+    .filter((p) => p.type === 'month' || p.type === 'year')
+    .map((p) => p.value)
+    .join(' ')
+}
+
 const MINUS = '−'
 
 /** Same singleton read `finance/constants.ts` uses for a plain (non-component) function. */
