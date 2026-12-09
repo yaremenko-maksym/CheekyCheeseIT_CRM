@@ -9,6 +9,37 @@ import type { ExchangeRateResult } from './nbu-currency.service'
 // Pure drop-distribution math extracted VERBATIM from TransactionsService
 // (giant-decomposition leaf T-L2). No DB, no side effects, no logging.
 
+/** A ledger row `computeDropAggregate` reads. */
+export interface DropAggregateRow {
+  type: string
+  status: string
+  amount: string
+  // Audit 2026-06-28 (#4): the row currency is required so the balance is
+  // aggregated in a single base. Optional for older callers/stubs that pass
+  // USD/USDT-only ledgers; absent → treated as USD (identity). The admin
+  // summary + drop self-summary now always pass it.
+  currency?: string
+  senderId: string | null
+  receiverId: string | null
+}
+
+/**
+ * True when `computeDropAggregate` converts this row's amount for the drop: the money
+ * figures (balance, debtToCompany, pendingObligationAmount), never the `pendingCount`
+ * row count. The per-day rate batch prices exactly these rows (PR 7b part 3).
+ */
+export function countsForDropAggregate(
+  tx: Pick<DropAggregateRow, 'type' | 'status' | 'senderId' | 'receiverId'>,
+  dropId: string,
+): boolean {
+  if (tx.type === 'PAYOUT_DROP')
+    return tx.status === 'PAID' && (tx.receiverId === dropId || tx.senderId === dropId)
+  if (tx.type === 'PAYOUT') return tx.status === 'PENDING_PAYMENT' && tx.senderId === dropId
+  if (tx.type === 'DROP_PENDING_PAYOUT')
+    return tx.status === 'PENDING_PAYMENT' && tx.receiverId === dropId
+  return false
+}
+
 /**
  * Default senior share percent when no per-user override is set (app default 40, set at user create; the DB column default stays 26).
  * Single source of truth — used in computeDropDistribution, getSeniorSummary,
@@ -123,24 +154,17 @@ export function computeDropDistribution(
  * sum of the drop's DROP_PENDING_PAYOUT rows still in 'PENDING_PAYMENT'.
  * Deliberately NOT added into `balance` (§AC2 — accrued ≠ paid).
  */
-export function computeDropAggregate(
+export function computeDropAggregate<T extends DropAggregateRow>(
   drop: { id: string; displayName: string; dropSharePercent: number | null },
-  allTxs: Array<{
-    type: string
-    status: string
-    amount: string
-    // Audit 2026-06-28 (#4): the row currency is required so the balance is
-    // aggregated in a single base. Optional for older callers/stubs that pass
-    // USD/USDT-only ledgers; absent → treated as USD (identity). The admin
-    // summary + drop self-summary now always pass it.
-    currency?: string
-    senderId: string | null
-    receiverId: string | null
-  }>,
+  allTxs: readonly T[],
   // NBU rate snapshot for the cross-currency → USD conversion. Optional so a
   // single-currency (prod USDT/USD) caller can omit it; convertToBase short-
   // circuits USD/USDT to identity, so omitting rates only affects EUR/UAH rows.
   rates?: ExchangeRateResult,
+  // Manager-role plan PR 7b part 3 (AC 9, rest): the rate of each row's OWN business day,
+  // from one `holdingRowRates` batch over the rows `countsForDropAggregate` keeps. A row
+  // absent from the map converts at `rates`.
+  rowRates?: ReadonlyMap<T, ExchangeRateResult>,
 ): {
   userId: string
   displayName: string
@@ -156,28 +180,22 @@ export function computeDropAggregate(
   // Audit 2026-06-28 (#4): convert each amount to base (USD) BEFORE scaling so a
   // mixed-currency drop ledger sums coherently. USD/USDT → byte-exact identity.
   //
-  // security-review PR #521 round 3 (MED-B): a DROP settle's `amount` is
-  // ALWAYS re-converted at the CURRENT rate on every read here — uniformly
-  // with every other reader (`getTotalEarned`, `adminBalances.sent` in this
-  // same file). An earlier revision pinned a currency-converted settle to
-  // its booked `original_amount`/`original_currency` snapshot (USDT) so an
-  // already-closed obligation would not drift as NBU rates moved. Per the
-  // owner's explicit decision ("везде по сегодняшнему курсу"), that pinning
-  // is reverted: the SAME transaction must read as the SAME number
-  // everywhere in the app, and every OTHER balance reader already
-  // reconverts at today's rate — pinning only this one path made it the
-  // odd one out, not the correct one. `original_amount`/`original_currency`
-  // stay on the schema as a fact record of what was actually paid (see
-  // settleByCompany) — just no longer consulted by aggregation.
-  const baseAmount = (tx: { amount: string; currency?: string }): number =>
-    rates
-      ? convertToBase(
-          parseFloat(tx.amount),
-          (tx.currency ?? 'USD') as BalanceCurrency,
-          'USD',
-          rates,
-        )
+  // security-review PR #521 round 3 (MED-B): a DROP settle's `amount` is never pinned to
+  // its booked `original_amount`/`original_currency` snapshot — the SAME transaction must
+  // read as the SAME number everywhere in the app. `original_amount`/`original_currency`
+  // stay on the schema as a fact record of what was actually paid (see settleByCompany) —
+  // just not consulted by aggregation.
+  //
+  // Manager-role plan PR 7b part 3 (AC 9, rest; owner decision 2026-11-28 in the manager-role
+  // plan, superseding the earlier "today's rate everywhere"): each row converts at the NBU
+  // rate of its own business day (`rowRates`), as every other balance reader now does, so
+  // the sameness above still holds and a figure no longer drifts with today's rate.
+  const baseAmount = (tx: T): number => {
+    const rate = rowRates?.get(tx) ?? rates
+    return rate
+      ? convertToBase(parseFloat(tx.amount), (tx.currency ?? 'USD') as BalanceCurrency, 'USD', rate)
       : parseFloat(tx.amount)
+  }
 
   const receivedScaled = paid
     .filter((tx) => tx.receiverId === drop.id && tx.type === 'PAYOUT_DROP')

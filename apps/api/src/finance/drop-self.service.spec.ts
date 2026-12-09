@@ -35,13 +35,27 @@ function q(overrides: Partial<DropIncomesQuery> = {}): DropIncomesQuery {
   return dropIncomesQuerySchema.parse(overrides)
 }
 
-function makeService(rows: unknown[] = [], self: unknown = undefined) {
+/** Today's (live) rate for the per-day test: 1 USD = 40 UAH, 1 EUR = 50 UAH. */
+const LIVE = { usdUah: '40', usdtUah: '40', eurUah: '50', date: '2026-12-09' }
+
+function makeService(
+  rows: unknown[] = [],
+  self: unknown = undefined,
+  ratesByDay: Record<string, { usdUah: string; usdtUah: string; eurUah: string }> = {},
+) {
   const findMany = vi.fn((_args?: unknown) => Promise.resolve(rows))
   const findFirst = vi.fn((_args?: unknown) => Promise.resolve(self))
   const db = { db: { query: { transactions: { findMany }, users: { findFirst } } } }
-  const nbu = { getRates: () => Promise.resolve({}) }
+  const nbu = {
+    getRates: vi.fn(() => Promise.resolve(LIVE)),
+    getRatesForDays: vi.fn((days: readonly string[]) =>
+      Promise.resolve(
+        new Map(days.map((d) => [d, { stale: false, ...(ratesByDay[d] ?? LIVE), date: d }])),
+      ),
+    ),
+  }
   const svc = new DropSelfService(db as never, nbu as never)
-  return { svc, findMany, findFirst }
+  return { svc, findMany, findFirst, nbu }
 }
 
 function lastArgs(mock: { mock: { calls: unknown[][] } }): {
@@ -77,6 +91,71 @@ describe('DropSelfService.getDropSelfSummary — query shape', () => {
     })
     await svc.getDropSelfSummary(dropUser)
     expect(collectParamValues(lastArgs(findFirst).where)).toEqual([DROP_ID])
+  })
+
+  // Manager-role plan PR 7b part 3 (AC 9, rest): every money figure converts each row at the
+  // NBU rate of its own business day, in ONE batch handed the read's live rate.
+  it('prices balance, debt and obligation at each row own day rate, in one batch', async () => {
+    const row = (o: Record<string, unknown>) => ({
+      id: `r-${String(o.type)}-${String(o.amount)}`,
+      status: 'PAID',
+      senderId: null,
+      receiverId: null,
+      ...o,
+    })
+    const { svc, nbu } = makeService(
+      [
+        // 4000 UAH / 80 = 50 (today: 100)
+        row({
+          type: 'PAYOUT_DROP',
+          amount: '4000',
+          currency: 'UAH',
+          receiverId: DROP_ID,
+          txDate: new Date('2026-03-02T00:00:00Z'),
+        }),
+        // 800 UAH / 50 = 16 (today: 20)
+        row({
+          type: 'PAYOUT',
+          status: 'PENDING_PAYMENT',
+          amount: '800',
+          currency: 'UAH',
+          senderId: DROP_ID,
+          txDate: new Date('2026-06-01T00:00:00Z'),
+        }),
+        // 10 EUR * 60 / 50 = 12 (today: 12.5)
+        row({
+          type: 'DROP_PENDING_PAYOUT',
+          status: 'PENDING_PAYMENT',
+          amount: '10',
+          currency: 'EUR',
+          receiverId: DROP_ID,
+          txDate: new Date('2026-06-01T00:00:00Z'),
+        }),
+        // a DROP_INCOME is only counted, never priced
+        row({
+          type: 'DROP_INCOME',
+          status: 'PENDING',
+          amount: '999',
+          currency: 'UAH',
+          receiverId: DROP_ID,
+          txDate: new Date('2026-07-01T00:00:00Z'),
+        }),
+      ],
+      { id: DROP_ID, displayName: 'Drop A', dropSharePercent: 30 },
+      {
+        '20260302': { usdUah: '80', usdtUah: '80', eurUah: '88' },
+        '20260601': { usdUah: '50', usdtUah: '50', eurUah: '60' },
+      },
+    )
+    const r = await svc.getDropSelfSummary(dropUser)
+    expect(r.balance).toBe(50)
+    expect(r.debtToCompany).toBe(16)
+    expect(r.pendingObligationAmount).toBe(12)
+    expect(r.pendingIncomesCount).toBe(1)
+    expect(nbu.getRatesForDays).toHaveBeenCalledTimes(1)
+    const [days, live] = nbu.getRatesForDays.mock.calls[0]!
+    expect([...new Set(days)].sort()).toEqual(['20260302', '20260601'])
+    expect(live).toBe(LIVE)
   })
 })
 

@@ -17,7 +17,12 @@ import {
   mapDropObligationStatus,
   mapDropPaymentStatus,
 } from './drop-status.util'
-import { computeDropAggregate } from './drop-distribution.util'
+import {
+  computeDropAggregate,
+  countsForDropAggregate,
+  type DropAggregateRow,
+} from './drop-distribution.util'
+import { holdingRowRates } from './holding'
 
 /**
  * CR-809-M-6: the business date of a transaction — the operator-chosen
@@ -97,22 +102,25 @@ export class DropSelfService {
         or(eq(transactions.receiverId, self.id), eq(transactions.senderId, self.id)),
         inArray(transactions.type, ['PAYOUT_DROP', 'DROP_INCOME', 'PAYOUT', 'DROP_PENDING_PAYOUT']),
       ),
-    })) as Array<{
-      type: string
-      status: string
-      amount: string
-      currency?: string
-      senderId: string | null
-      receiverId: string | null
-    }>
+    })) as Array<DropAggregateRow & { id: string; currency: string; txDate: Date | null }>
 
     // Audit 2026-06-28 (#4): pass the NBU snapshot so a mixed-currency drop ledger
     // aggregates in one base. USD/USDT short-circuits to identity in convertToBase.
+    // Manager-role plan PR 7b part 3 (AC 9, rest): each row the aggregate converts is priced
+    // at the NBU rate of its own business day, in ONE batch handed this read's live rate.
     const rates = await this.nbuCurrency.getRates()
+    const rowRates = await holdingRowRates(
+      allTxs,
+      (tx) => countsForDropAggregate(tx, self.id),
+      this.nbuCurrency,
+      rates,
+      'getDropSelfSummary',
+    )
     const aggregate = computeDropAggregate(
       { id: self.id, displayName: self.displayName, dropSharePercent: self.dropSharePercent },
       allTxs,
       rates,
+      rowRates,
     )
 
     return {

@@ -26,7 +26,11 @@ import { findActiveTeamsForUser } from './active-teams.util'
 import { CRON_ELIGIBLE_SALARY_ROLES } from './salary-roles.const'
 import { type TxWithRelations } from './transaction-mapper.util'
 import { getIncomeComplianceOverview } from './income-compliance.util'
-import { computeDropAggregate, DEFAULT_SENIOR_SHARE_PERCENT } from './drop-distribution.util'
+import {
+  computeDropAggregate,
+  countsForDropAggregate,
+  DEFAULT_SENIOR_SHARE_PERCENT,
+} from './drop-distribution.util'
 
 /**
  * Read-only finance summaries (admin summary, senior
@@ -71,8 +75,6 @@ export class SummaryService {
     // USD ⇄ USDT is a byte-exact identity in convertToBase (peg short-circuit),
     // so the prod USDT/USD ledger totals are unchanged to the cent.
     const rates = await this.nbuCurrency.getRates()
-    const toBase = (tx: { amount: string; currency: string }): number =>
-      convertToBase(parseFloat(tx.amount), tx.currency as BalanceCurrency, 'USD', rates)
 
     // task-soft-delete-and-money-audit (AC4): the single most consequential
     // filter in this task — every totalIncome/totalExpenses/totalSalaries/
@@ -106,23 +108,53 @@ export class SummaryService {
         .filter((id): id is string => typeof id === 'string' && id.length > 0),
     )
 
+    // The income set of totalIncome and the monthly income series. C4: count a
+    // SENIOR_INCOME only when it is NOT a settlement of a company/admin IOU (its gross
+    // was already counted as the linked DROP_INCOME / admin-USDT ADMIN_INCOME). Real
+    // external income (not a closing transaction) still counts, at any funding.
+    const isIncome = (tx: TxWithRelations): boolean =>
+      tx.type === 'ADMIN_INCOME' ||
+      (tx.type === 'SENIOR_INCOME' && !settlementTxIds.has(tx.id)) ||
+      tx.type === 'DROP_INCOME'
+    const countsForTotals = (tx: TxWithRelations): boolean =>
+      tx.status === 'PAID' && (isIncome(tx) || tx.type === 'EXPENSE' || tx.type === 'SALARY')
+
+    // Manager-role plan PR 7b part 3 (AC 9, rest; design §4.6 currency): EVERY figure below —
+    // the totals, the admin HOLDING balances, the drop aggregates and the monthly series —
+    // converts a non-USD row at the NBU rate of ITS OWN business day, so no figure drifts with
+    // today's rate. ONE `getRatesForDays` batch per read (persisted days cost no NBU call),
+    // handed this read's live rate; only a row some figure reads AND that needs a rate (not
+    // USD/USDT — the peg is an identity) is looked up (code review PR #1523, CR-M-3).
+    const admins = await this.db.db.query.users.findMany({
+      where: eq(users.role, 'ADMIN'),
+    })
+    const drops = await this.db.db.query.users.findMany({
+      where: eq(users.role, 'DROP'),
+    })
+    const rowRates = await holdingRowRates(
+      allTxs,
+      (tx) =>
+        countsForTotals(tx) ||
+        admins.some((admin) => countsForHolding(tx, admin.id)) ||
+        drops.some((drop) => countsForDropAggregate(tx, drop.id)),
+      this.nbuCurrency,
+      rates,
+      'getSummary',
+    )
+    const toBase = (tx: TxWithRelations): number =>
+      convertToBase(
+        parseFloat(tx.amount),
+        tx.currency as BalanceCurrency,
+        'USD',
+        rowRates.get(tx) ?? rates,
+      )
+
     // Drop role - phase 2: DROP_INCOME counts toward total income for
     // reporting purposes (gross money that came in through DROPs).
     // Scaled-integer reduce to avoid float accumulation (MED-5).
     const totalIncome =
       Math.round(
-        paid
-          .filter(
-            (tx) =>
-              tx.type === 'ADMIN_INCOME' ||
-              // C4: count a SENIOR_INCOME only when it is NOT a settlement of a
-              // company/admin IOU (its gross was already counted as the linked
-              // DROP_INCOME / admin-USDT ADMIN_INCOME). Real external income
-              // (not a closing transaction) still counts, at any funding.
-              (tx.type === 'SENIOR_INCOME' && !settlementTxIds.has(tx.id)) ||
-              tx.type === 'DROP_INCOME',
-          )
-          .reduce((sum, tx) => sum + Math.round(toBase(tx) * SCALE), 0),
+        paid.filter(isIncome).reduce((sum, tx) => sum + Math.round(toBase(tx) * SCALE), 0),
       ) / SCALE
 
     const totalExpenses =
@@ -169,27 +201,11 @@ export class SummaryService {
     // scope of "who may see `adminBalances`".
     //
     // Manager-role plan PR 8 (design §4.6 currency): HOLDING converts each row at the NBU rate
-    // of ITS OWN business day, not today's, so a balance over non-USD rows no longer drifts
-    // with the rate. Only rows that need a rate (not USD/USDT — the peg is an identity) are
-    // looked up, in ONE batch of distinct days (`getRatesForDays`: persisted days cost no NBU
-    // call). A row priced on a stale or fallback rate marks its admin's balance `stale`.
-    // Totals, the monthly series and the drop aggregate stay on today's rate (out of scope).
-    const admins = await this.db.db.query.users.findMany({
-      where: eq(users.role, 'ADMIN'),
-    })
-    // The received / paid sets, the per-row-day rate batch and the scaled sum live in
-    // `holding.ts` (one definition, shared with `in hand`, manager-role plan PR 7b part 2).
-    // `needsRate`, `stale` and both sums read the same predicate (code review PR #1523,
-    // CR-M-3), so a row the balance ignores never costs an NBU fetch nor marks it stale.
-    // Resolved once per row: the admin loop below reads it for every admin.
-    const rowRates = await holdingRowRates(
-      paid,
-      (tx) => admins.some((admin) => countsForHolding(tx, admin.id)),
-      this.nbuCurrency,
-      rates,
-      'getSummary',
-    )
-
+    // of ITS OWN business day (the one `rowRates` batch above). A row priced on a stale or
+    // fallback rate marks its admin's balance `stale`; `holdingBalance` reads only the rows
+    // `countsForHolding` keeps for that admin, so a totals-only or drop-only row on a stale
+    // day never marks an admin balance stale. The received / paid sets and the scaled sum live
+    // in `holding.ts` (one definition, shared with `in hand`, manager-role plan PR 7b part 2).
     const adminBalances = admins.map((admin) => {
       const { balance, stale } = holdingBalance(paid, admin.id, rowRates, rates)
       return { userId: admin.id, displayName: admin.displayName, balance, stale }
@@ -207,15 +223,12 @@ export class SummaryService {
     // DTO is unchanged — `debtToCompany` (returned by the helper) is mapped
     // away here so `financeSummarySchema.dropBalances` and its existing unit
     // tests stay byte-for-byte identical.
-    const dropBalances = (
-      await this.db.db.query.users.findMany({
-        where: eq(users.role, 'DROP'),
-      })
-    ).map((drop) => {
+    const dropBalances = drops.map((drop) => {
       const aggregate = computeDropAggregate(
         { id: drop.id, displayName: drop.displayName, dropSharePercent: drop.dropSharePercent },
         allTxs,
         rates,
+        rowRates,
       )
       return {
         userId: aggregate.userId,
@@ -246,18 +259,16 @@ export class SummaryService {
       if (!monthMap.has(month))
         monthMap.set(month, { incomeScaled: 0, expensesScaled: 0, salariesScaled: 0 })
       const entry = monthMap.get(month)!
+      // A row no series reads is never converted (it has no day rate in `rowRates`).
+      if (!countsForTotals(tx)) continue
       // Audit 2026-06-28 (#4): convert to base before scaling (mixed-currency safe).
       const amtScaled = Math.round(toBase(tx) * SCALE)
 
-      if (
-        tx.type === 'ADMIN_INCOME' ||
-        // task-drop-share-override-and-receiver (C4): exclude settlement
-        // SENIOR_INCOME (closing an IOU) from the monthly income series too —
-        // same closing-tx discriminator as totalIncome above (regardless of
-        // funding, so ADMIN_PERSONAL settlements are excluded as well).
-        (tx.type === 'SENIOR_INCOME' && !settlementTxIds.has(tx.id)) ||
-        tx.type === 'DROP_INCOME'
-      ) {
+      // task-drop-share-override-and-receiver (C4): exclude settlement
+      // SENIOR_INCOME (closing an IOU) from the monthly income series too —
+      // same closing-tx discriminator as totalIncome above (regardless of
+      // funding, so ADMIN_PERSONAL settlements are excluded as well).
+      if (isIncome(tx)) {
         entry.incomeScaled += amtScaled
       } else if (tx.type === 'EXPENSE') entry.expensesScaled += amtScaled
       else if (tx.type === 'SALARY') entry.salariesScaled += amtScaled

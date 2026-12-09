@@ -378,7 +378,7 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
   })
 
   // Manager-role plan PR 8 (design §4.6 currency): the HOLDING balance converts each row at the
-  // NBU rate of its own business day; totals and the monthly series stay on today's rate.
+  // NBU rate of its own business day (PR 7b part 3: so do the totals and the monthly series).
   it("converts each admin HOLDING row at its own day's rate, in one batch per distinct day", async () => {
     const { svc, nbu } = makeDb({
       txs: [
@@ -426,9 +426,10 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
     // CR-M-1: the summary hands over its own live rate, so the prefetch never asks NBU again
     expect(nbu.getRates).toHaveBeenCalledTimes(1)
     expect(nbu.getRatesForDays.mock.calls[0]![1]).toBe(RATES)
-    // totals keep today's rate: 4000/40 + 1000/40 = 125 income, 20*50/40 = 25 expenses
-    expect(r.totalIncome).toBe(125)
-    expect(r.totalExpenses).toBe(25)
+    // PR 7b part 3: the totals read the same per-day rates (today's would give 125 / 25):
+    // 4000/40 + 1000/50 = 120 income, 20*55/50 = 22 expenses
+    expect(r.totalIncome).toBe(120)
+    expect(r.totalExpenses).toBe(22)
   })
 
   it('marks an admin balance stale when one of its rows needed a stale or fallback rate', async () => {
@@ -456,7 +457,7 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
   })
 
   // CR-M-3: a row HOLDING ignores neither costs an NBU fetch nor marks the balance stale.
-  it('a non-USD row the admin balance ignores is never priced and never marks it stale', async () => {
+  it('a non-USD row the admin balance ignores never marks it stale; one no figure reads is never priced', async () => {
     const { svc, nbu } = makeDb({
       txs: [
         // company-account income goes to the shared pool, not the admin's balance
@@ -485,7 +486,11 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
       },
     })
     const r = await svc.getSummary(user('ADMIN'))
-    expect(nbu.getRatesForDays).not.toHaveBeenCalled()
+    // PR 7b part 3: the company-account income still counts in totalIncome, so its day is
+    // priced (4150 / 41.5 = 100) — but the PAYOUT no figure reads never is.
+    expect(nbu.getRatesForDays).toHaveBeenCalledTimes(1)
+    expect([...new Set(nbu.getRatesForDays.mock.calls[0]![0])]).toEqual(['20260302'])
+    expect(r.totalIncome).toBe(100)
     expect(r.adminBalances).toEqual([
       { userId: 'a1', displayName: 'Alice', balance: 9, stale: false },
       { userId: 'a2', displayName: 'Bob', balance: 0, stale: false },
