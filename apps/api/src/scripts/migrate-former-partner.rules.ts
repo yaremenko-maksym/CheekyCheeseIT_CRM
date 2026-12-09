@@ -49,11 +49,8 @@ export function preflight(
   const isAdmin = target.role === 'ADMIN' && target.adminUntil === null
   if (!alreadyMigrated && !isAdmin) return { ok: false, refusal: 'TARGET_NOT_ADMIN' }
 
-  const after = [
-    ...partners.filter((p) => p.id !== target.id),
-    { id: target.id, role: 'MANAGER' as const, adminUntil: ADMIN_UNTIL },
-  ]
-  if (resolveLegacyOwner(after, target.id) === null) {
+  // The target is excluded by id, so its own before/after state does not matter here.
+  if (resolveLegacyOwner(partners, target.id) === null) {
     return { ok: false, refusal: 'LEGACY_OWNER_AMBIGUOUS' }
   }
   if (projects.length !== projectIds.length) return { ok: false, refusal: 'PROJECT_NOT_FOUND' }
@@ -83,7 +80,8 @@ export interface CutPerson {
 }
 
 export interface CutLoaders {
-  person(id: string): Promise<CutPerson | undefined>
+  /** The user row; undefined for a null id or a missing row. */
+  person(id: string | null): Promise<CutPerson | undefined>
   /** `resolveSeniorShareSnapshot`: project override, then the senior's one active team, then the user default. */
   seniorShare(project: CutProject, senior: CutPerson): Promise<SeniorCutSnapshot>
 }
@@ -144,10 +142,7 @@ export async function resolveIncomeCuts(
   loaders: CutLoaders,
 ): Promise<CutResult> {
   if (!project) return { ok: false, refusal: 'NO_PROJECT' }
-  const needsReceiver =
-    type === 'DROP_INCOME' || (type === 'SENIOR_INCOME' && !isManagerOwnedProject(project))
-  const receiver =
-    needsReceiver && receiverId !== null ? await loaders.person(receiverId) : undefined
+  const receiver = await loaders.person(receiverId)
   const senior = await seniorCut(type, receiver, project, loaders)
   if (!senior.ok) return senior
   const drop = await dropCut(type, receiver, project, loaders)

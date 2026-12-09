@@ -146,7 +146,7 @@ function loaders(people: CutPerson[]): CutLoaders & { seniorShare: ReturnType<ty
     source: 'USER_DEFAULT' as const,
   }))
   return {
-    person: async (id: string) => people.find((p) => p.id === id),
+    person: async (id: string | null) => people.find((p) => p.id === id),
     seniorShare,
   }
 }
@@ -312,6 +312,14 @@ describe('iouDisagreement', () => {
 
   it('flags an IOU whose own percent differs even when the amount agrees', () => {
     const ious = [{ kind: 'SENIOR' as const, amount: '400', percent: 41 }]
+    expect(iouDisagreement('1000', cuts, ious)).toBe('SENIOR')
+  })
+
+  it('flags one IOU part with a wrong percent beside a part without one', () => {
+    const ious = [
+      { kind: 'SENIOR' as const, amount: '150', percent: 41 },
+      { kind: 'SENIOR' as const, amount: '250', percent: null },
+    ]
     expect(iouDisagreement('1000', cuts, ious)).toBe('SENIOR')
   })
 
