@@ -2996,12 +2996,12 @@ msgstr "As a manager you can record only money you pay or receive yourself."
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD"
-msgstr "A manager payout can be dated from December 2026 only."
+msgstr "A settlement can only be dated from December 2026 onward."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER"
-msgstr "A manager payout can go only to a manager."
+msgstr "The recipient must be a manager."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

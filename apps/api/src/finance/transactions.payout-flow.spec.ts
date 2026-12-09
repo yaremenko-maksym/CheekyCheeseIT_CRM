@@ -39,6 +39,7 @@ import { ForbiddenException } from '@nestjs/common'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import { preRead, sameRateNbu } from './__test-helpers__/same-rate-nbu'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import type { EtherscanService } from './etherscan.service'
 
@@ -49,34 +50,8 @@ const COMPANY_WALLET = '0xC0FFEE0000000000000000000000000000000001'
 // Stubbed NBU snapshot. usdtUah === usdUah (USDT pegged 1:1 to USD). Picked
 // round-ish rates so the EUR/UAH→USDT conversions in the assertions are easy to
 // reason about: 1 USD = 40 UAH, 1 EUR = 44 UAH ⇒ 1 EUR = 1.1 USDT.
-function makeNbuStub(): NbuCurrencyService {
-  return {
-    getRates: vi.fn().mockResolvedValue({
-      usdUah: '40.0000',
-      usdtUah: '40.0000',
-      eurUah: '44.0000',
-      date: '20260620',
-    }),
-    // PR 7b part 3 (AC 9): a payout prices each income at its own day; every day answers 40 / 44.
-    getRatesForDays: vi.fn((days: readonly string[]) =>
-      Promise.resolve(
-        new Map(
-          days.map((day) => [
-            day,
-            { usdUah: '40.0000', usdtUah: '40.0000', eurUah: '44.0000', date: day, stale: false },
-          ]),
-        ),
-      ),
-    ),
-  } as unknown as NbuCurrencyService
-}
-
-/** PR 7b part 3 (AC 9): `db.db.select` — the pre-read of the candidates' days, before the transaction. */
-function preRead(rows: unknown[]) {
-  return vi.fn().mockReturnValue({
-    from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(rows) }),
-  })
-}
+const NBU_RATES = { usdUah: '40.0000', usdtUah: '40.0000', eurUah: '44.0000', date: '20260620' }
+const makeNbuStub = (): NbuCurrencyService => sameRateNbu(NBU_RATES) as never
 
 // Default Etherscan stub — happy on-chain confirm (only exercised by
 // payPayoutRequest tests; createPayoutRequest never calls it).

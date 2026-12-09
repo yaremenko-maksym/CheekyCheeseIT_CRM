@@ -26,6 +26,7 @@
 import { describe, expect, it } from 'vitest'
 import { BalanceService, convertToBase } from './balance.service'
 import { computeDropAggregate } from './drop-distribution.util'
+import { SAME_DAY_ROW, sameRateNbu } from './__test-helpers__/same-rate-nbu'
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
@@ -49,7 +50,6 @@ interface MockTransactionRow {
   seniorSharePercent?: number | null
   /** C-2: company-pool routing marker (getAdminBalance's ADMIN_INCOME filter). */
   fundingSource?: string | null
-  txDate?: Date
 }
 
 interface MockObligationRow {
@@ -80,8 +80,7 @@ function makeTx(overrides: Partial<MockTransactionRow>): MockTransactionRow {
     projectId: null,
     seniorSharePercent: null,
     fundingSource: null,
-    // NOT NULL in the schema; every row on one day, priced at the harness rate (PR 7b part 3)
-    txDate: new Date('2026-05-31T00:00:00Z'),
+    ...SAME_DAY_ROW,
     type: 'TOV_INCOME',
     ...overrides,
   }
@@ -116,12 +115,7 @@ function makeService(
     }),
   }
   const db = { db: drizzleClient } as never
-  const nbu = {
-    getRates: async () => rates,
-    // PR 7b part 3: every per-day rate is the harness rate, so these figures stay unchanged.
-    getRatesForDays: async (days: readonly string[]) =>
-      new Map(days.map((d) => [d, { ...rates, date: d }])),
-  } as never
+  const nbu = sameRateNbu(rates) as never
   return new BalanceService(db, nbu)
 }
 

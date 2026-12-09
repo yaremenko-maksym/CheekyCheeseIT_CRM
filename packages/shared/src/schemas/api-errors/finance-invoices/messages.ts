@@ -209,11 +209,11 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER',
-      message: 'Виплату менеджеру можна зробити лише менеджеру.',
+      message: 'Отримувач має бути менеджером.',
     },
     FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD',
-      message: 'Виплату менеджеру можна датувати лише з грудня 2026 року.',
+      message: 'Розрахунок можна датувати лише з грудня 2026 року.',
     },
     FINANCE_MANAGER_CASH_ADMIN_ONLY: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY',
