@@ -341,7 +341,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   MANAGER_SHARE_MANAGER_ONLY: /* i18n */ {
     id: 'zod-error.MANAGER_SHARE_MANAGER_ONLY',
-    message: 'Частку від чистого прибутку можна задати лише менеджеру',
+    message: 'Частку чистого прибутку можна задати лише менеджеру',
   },
   MANAGER_NO_SALARY: /* i18n */ {
     id: 'zod-error.MANAGER_NO_SALARY',
@@ -574,7 +574,7 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT: 'Full name is required for the contract',
   MONTHLY_SALARY_REQUIRED: 'Enter a monthly salary above zero for a junior or HR',
   MANAGER_SHARE_REQUIRED: "Set the manager's share of net profit: 1 to 100%",
-  MANAGER_SHARE_MANAGER_ONLY: 'Only a manager has a share of net profit',
+  MANAGER_SHARE_MANAGER_ONLY: 'A share of net profit can be set only for a manager',
   MANAGER_NO_SALARY: 'A manager has no salary. Remove the amount',
   PERSONAL_EMAIL_MUST_DIFFER: 'The personal email must differ from the work email',
   JOIN_DROP_TEAM_SENIOR_ONLY: 'Only a senior can be added to a drop team',

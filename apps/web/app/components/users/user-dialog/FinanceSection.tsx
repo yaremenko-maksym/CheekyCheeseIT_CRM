@@ -173,7 +173,7 @@ export function FinanceSection({
                   return (
                     <Field
                       label={t`Частка менеджера (%)`}
-                      hint={t`Частка менеджера від чистого прибутку`}
+                      hint={t`Скільки чистого прибутку отримує менеджер`}
                       error={err}
                       required
                     >

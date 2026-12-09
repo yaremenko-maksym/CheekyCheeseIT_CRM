@@ -32,3 +32,31 @@ describe('UsersAccessService.getViewPermissions — managerShare field', () => {
     expect(p.fields.managerShare).not.toBe(true)
   })
 })
+
+// PR #1611 round 1 (SR-M-2): every viewer of a MANAGER profile, one table. The db answers every
+// scope probe with no rows, so each viewer is judged with the least standing his role allows.
+describe('UsersAccessService.getViewPermissions — managerShare on a MANAGER profile, per viewer', () => {
+  const emptyDb = (): unknown =>
+    new Proxy(() => undefined, {
+      get: (_t, key) =>
+        key === 'then' ? (resolve: (rows: unknown[]) => void) => resolve([]) : emptyDb(),
+      apply: () => emptyDb(),
+    })
+  const scoped = new UsersAccessService({ db: emptyDb() } as never)
+  const target = user('manager-target', 'MANAGER')
+
+  it.each([
+    ['ADMIN', 'admin-1', true],
+    ['HR', 'hr-1', false],
+    ['ACCOUNTANT', 'accountant-1', false],
+    ['SENIOR', 'senior-1', false],
+    ['JUNIOR', 'junior-1', false],
+    ['DROP', 'drop-1', false],
+    ['MANAGER', 'manager-other', false],
+    ['MANAGER', 'manager-target', false],
+  ])('%s viewer %s: managerShare is %s', async (role, id, expected) => {
+    const p = await scoped.getViewPermissions(user(id, role), target)
+    expect('managerShare' in p.fields).toBe(expected)
+    expect(p.fields.managerShare).toBe(expected ? true : undefined)
+  })
+})

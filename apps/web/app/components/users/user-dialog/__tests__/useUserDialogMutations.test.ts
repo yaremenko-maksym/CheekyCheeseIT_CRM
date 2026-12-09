@@ -344,6 +344,57 @@ describe('useUserDialogMutations', () => {
       expect(toastError).toHaveBeenCalledExactlyOnceWith(SAVE_FALLBACK)
       expect(args.onClose).not.toHaveBeenCalled()
     })
+
+    // PR #1611 round 1 (SO-4, CR-M-2): the profile PATCH saved, the share PATCH after it failed.
+    it('a failed share PATCH after a saved profile refreshes the lists and says only the share was not saved', async () => {
+      patchMock
+        .mockResolvedValueOnce({ data: {} })
+        .mockRejectedValueOnce(axiosErr({ message: 'boom' }))
+      const { result, args, invalidate } = setup()
+      await act(() =>
+        result.current.updateMutation
+          .mutateAsync({ displayName: 'Y', managerSharePercent: 45 } as never)
+          .catch(() => {}),
+      )
+      expect(keys(invalidate)).toEqual([
+        ['users-admin'],
+        ['users'],
+        ['teams'],
+        ['user-profile', 'edit-1'],
+      ])
+      expect(toastError).toHaveBeenCalledExactlyOnceWith(
+        'Профіль збережено, але частку менеджера не збережено',
+        { description: 'boom' },
+      )
+      expect(toastSuccess).not.toHaveBeenCalled()
+      expect(args.onClose).not.toHaveBeenCalled()
+    })
+
+    it('a failed share PATCH without a backend message falls back to a retry hint', async () => {
+      patchMock.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(axiosErr())
+      const { result } = setup()
+      await act(() =>
+        result.current.updateMutation
+          .mutateAsync({ displayName: 'Y', managerSharePercent: 45 } as never)
+          .catch(() => {}),
+      )
+      expect(toastError).toHaveBeenCalledExactlyOnceWith(
+        'Профіль збережено, але частку менеджера не збережено',
+        { description: 'Спробуйте зберегти частку ще раз' },
+      )
+    })
+
+    it('a failed profile PATCH still refreshes the lists', async () => {
+      patchMock.mockRejectedValue(axiosErr())
+      const { result, invalidate } = setup()
+      await act(() => result.current.updateMutation.mutateAsync({} as never).catch(() => {}))
+      expect(keys(invalidate)).toEqual([
+        ['users-admin'],
+        ['users'],
+        ['teams'],
+        ['user-profile', 'edit-1'],
+      ])
+    })
   })
 
   describe('explainUserMutationError', () => {

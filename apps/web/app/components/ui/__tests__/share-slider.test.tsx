@@ -7,10 +7,11 @@
  * scoped `mutation:changed` run) as pre-existing debt from Steps 1-7.
  *
  * `companyPct = 100 - value` (`value` is the role's own share). The bar
- * shows "N% <label>" once there's room (≥ 12%), otherwise a bare "N%".
+ * shows "N% <label>" once there's room (≥ 12%), otherwise a bare "N%". From 12% the bare form
+ * is rendered too, for a segment narrower than the label (container query).
  * 12 is the EXACT boundary where `>=` and `>` first disagree.
  */
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ShareSlider } from '../share-slider'
@@ -66,8 +67,20 @@ describe('ShareSlider — company/role percentage labels (MUT-1)', () => {
   it('carries the same label in the title attribute (tooltip on truncation)', async () => {
     await loadCatalog('uk')
     renderSlider({ value: 50 })
-    expect(screen.getByText('50% компанії')).toHaveAttribute('title', '50% компанії')
-    expect(screen.getByText('50% сеньйора')).toHaveAttribute('title', '50% сеньйора')
+    expect(within(screen.getByTitle('50% компанії')).getByText('50% компанії')).toBeInTheDocument()
+    expect(within(screen.getByTitle('50% сеньйора')).getByText('50% сеньйора')).toBeInTheDocument()
+  })
+
+  // PR #1611 round 1 (QA-LOW-1): "15% менеджера" was cut to "15% менедж" at 375 px. From 12% the
+  // segment renders both forms and its own width picks one; jsdom applies no CSS, so the classes
+  // that make the pick are the contract here (the real width is checked in a browser).
+  it('lets a narrow segment fall back to the bare percentage (container query)', async () => {
+    await loadCatalog('uk')
+    renderSlider({ value: 15, min: 0, role: 'MANAGER' })
+    const segment = screen.getByTitle('15% менеджера')
+    expect(segment).toHaveClass('@container')
+    expect(within(segment).getByText('15% менеджера')).toHaveClass('hidden', '@min-[6rem]:inline')
+    expect(within(segment).getByText('15%')).toHaveClass('@min-[6rem]:hidden')
   })
 
   it('uses the DROP role label instead of the default SENIOR one', async () => {

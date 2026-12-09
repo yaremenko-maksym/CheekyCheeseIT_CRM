@@ -523,7 +523,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   MANAGER_SHARE_MANAGER_ONLY: /* i18n */ {
     id: 'api-error.MANAGER_SHARE_MANAGER_ONLY',
-    message: 'Частку від чистого прибутку можна задати лише менеджеру',
+    message: 'Частку чистого прибутку можна задати лише менеджеру',
   },
   MANAGER_NO_SALARY: /* i18n */ {
     id: 'api-error.MANAGER_NO_SALARY',
@@ -752,7 +752,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   METHOD_DROP_ONLY: 'This action is only available for drops',
   MONTHLY_SALARY_REQUIRED: 'Enter a monthly salary above zero for a junior or HR',
   MANAGER_SHARE_REQUIRED: "Set the manager's share of net profit: 1 to 100%",
-  MANAGER_SHARE_MANAGER_ONLY: 'Only a manager has a share of net profit',
+  MANAGER_SHARE_MANAGER_ONLY: 'A share of net profit can be set only for a manager',
   MANAGER_NO_SALARY: 'A manager has no salary. Remove the amount',
   NO_HR_CONTACT_ACCESS: 'No access to the HR contact',
   PAYMENT_TYPE_CHANGE_FORBIDDEN: "Only an admin can change the project's payment type",

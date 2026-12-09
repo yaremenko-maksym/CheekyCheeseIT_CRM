@@ -76,8 +76,13 @@ describe('ContractDataSection', () => {
     expect(legal().getAttribute('autocomplete')).toBe('off')
   })
 
-  it('renders nothing for the ADMIN role', () => {
-    render(<Harness role="ADMIN" />)
+  // Owner 2026-12-09 (PR #1611 round 1, SPEC-M-1): a MANAGER signs no contract either.
+  it.each([
+    ['ADMIN', false],
+    ['MANAGER', true],
+    ['MANAGER', false],
+  ])('renders nothing for the %s role (create %s)', (role, isCreate) => {
+    render(<Harness role={role} isCreate={isCreate} />)
     expect(screen.queryByText('Дані для контракту')).not.toBeInTheDocument()
     expect(screen.queryByTestId('user-dialog-legal-full-name')).not.toBeInTheDocument()
     expect(screen.queryByTestId('user-dialog-registration-address')).not.toBeInTheDocument()
@@ -141,7 +146,7 @@ describe('ContractDataSection', () => {
     await waitFor(() => expect(legal().getAttribute('aria-invalid')).toBeNull())
   })
 
-  it.each(['SENIOR', 'HR', 'JUNIOR', 'DROP', 'MANAGER'])(
+  it.each(['SENIOR', 'HR', 'JUNIOR', 'DROP'])(
     'on submit with an empty legal name, role %s is required in create mode',
     async (role) => {
       render(<Harness role={role} isCreate />)
@@ -149,13 +154,6 @@ describe('ContractDataSection', () => {
       await waitFor(() => expect(legal().getAttribute('aria-invalid')).toBe('true'))
     },
   )
-
-  // manager-role plan, contract PR: MANAGER signs his own contract, so the section shows and the
-  // legal name is required at create like the other contract roles (it.each above)
-  it('MANAGER: the section renders', () => {
-    render(<Harness role="MANAGER" isCreate />)
-    expect(screen.getByText('Дані для контракту')).toBeInTheDocument()
-  })
 
   it('on submit with an empty legal name, edit mode shows no required error', async () => {
     render(<Harness role="SENIOR" isCreate={false} />)

@@ -19,6 +19,13 @@ import type { WizardStep } from './useCreateWizard'
 /** The edit submit: the PATCH body plus a changed manager share (`managerShareChange`). */
 export type EditUserSubmit = AdminUpdateUserDto & { managerSharePercent?: number }
 
+/** The profile PATCH of an edit saved; only the manager-share PATCH after it failed. */
+class ManagerShareNotSavedError extends Error {
+  constructor(readonly original: AxiosError<{ message?: string }>) {
+    super('manager share not saved')
+  }
+}
+
 type UseUserDialogMutationsArgs = {
   queryClient: QueryClient
   createdUserId: string | null
@@ -195,15 +202,23 @@ export function useUserDialogMutations({
       const id = editingUser!.id
       const res = await api.patch<UserProfileDto>(`/users/${id}`, data)
       if (managerSharePercent !== undefined) {
-        await api.patch(`/users/${id}/manager-share`, { managerSharePercent })
+        try {
+          await api.patch(`/users/${id}/manager-share`, { managerSharePercent })
+        } catch (err) {
+          throw new ManagerShareNotSavedError(err as AxiosError<{ message?: string }>)
+        }
       }
       return res
     },
-    onSuccess: (response) => {
+    // PR #1611 round 1 (CR-M-2): a failed share PATCH comes after a saved profile PATCH, so the
+    // lists refresh on any outcome, not only on success.
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
       void queryClient.invalidateQueries({ queryKey: ['users'] })
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
       void queryClient.invalidateQueries({ queryKey: ['user-profile', editingUser?.id] })
+    },
+    onSuccess: (response) => {
       // task-648-fix-round-2 (COPY-H-6): «Пользователь обновлён» is a lie for
       // the one field this whole PR exists for — the live column was NOT
       // updated, a proposal was opened. Every other field on the same form
@@ -227,7 +242,13 @@ export function useUserDialogMutations({
       }
       onClose()
     },
-    onError: (err: AxiosError<{ message?: string }>) => {
+    onError: (err: AxiosError<{ message?: string }> | ManagerShareNotSavedError) => {
+      if (err instanceof ManagerShareNotSavedError) {
+        toast.error(t`Профіль збережено, але частку менеджера не збережено`, {
+          description: explainUserMutationError(err.original, t`Спробуйте зберегти частку ще раз`),
+        })
+        return
+      }
       // Edit can hit 409 too if admin changes email to an already-taken one.
       toast.error(
         explainUserMutationError(

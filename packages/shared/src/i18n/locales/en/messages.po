@@ -237,10 +237,6 @@ msgstr "Failed"
 msgid "Зовнішні джерела"
 msgstr "External sources"
 
-#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
-msgid "Частка менеджера від чистого прибутку"
-msgstr "The manager's share of net profit"
-
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Текст резюме"
 msgstr "Resume text"
@@ -3915,7 +3911,7 @@ msgstr "The manager role is set only when the profile is created and can't be ch
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_SHARE_MANAGER_ONLY"
-msgstr "Only a manager has a share of net profit"
+msgstr "A share of net profit can be set only for a manager"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -8081,6 +8077,10 @@ msgstr "Notes"
 msgid "Очікують вашого рішення"
 msgstr "Awaiting your decision"
 
+#: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
+msgid "Профіль збережено, але частку менеджера не збережено"
+msgstr "The profile is saved, but the manager's share is not"
+
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Джерело зображення"
 msgstr "Image source"
@@ -11119,6 +11119,10 @@ msgstr "{0, plural, one {# without income} other {# without income}}"
 #: apps/web/app/components/users/user-dialog/EmailChangeWarningDialog.tsx
 msgid "Старий:"
 msgstr "Old:"
+
+#: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
+msgid "Спробуйте зберегти частку ще раз"
+msgstr "Try saving the share again"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Частина тексту не читається з PDF. Скоротіть поля зі списку або оберіть інший шаблон."
@@ -14726,6 +14730,10 @@ msgstr "Deletion reason (required)"
 msgid "Створити media token"
 msgstr "Create media token"
 
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Скільки чистого прибутку отримує менеджер"
+msgstr "How much of the net profit the manager receives"
+
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
 msgid "Не вказано"
@@ -15506,7 +15514,7 @@ msgstr "A manager has no salary. Remove the amount"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.MANAGER_SHARE_MANAGER_ONLY"
-msgstr "Only a manager has a share of net profit"
+msgstr "A share of net profit can be set only for a manager"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

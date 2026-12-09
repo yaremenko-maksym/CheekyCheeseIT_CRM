@@ -237,10 +237,6 @@ msgstr "Не пройшов"
 msgid "Зовнішні джерела"
 msgstr "Зовнішні джерела"
 
-#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
-msgid "Частка менеджера від чистого прибутку"
-msgstr "Частка менеджера від чистого прибутку"
-
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Текст резюме"
 msgstr "Текст резюме"
@@ -3915,7 +3911,7 @@ msgstr "Роль менеджера задають лише під час ств
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_SHARE_MANAGER_ONLY"
-msgstr "Частку від чистого прибутку можна задати лише менеджеру"
+msgstr "Частку чистого прибутку можна задати лише менеджеру"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -8081,6 +8077,10 @@ msgstr "Замітки"
 msgid "Очікують вашого рішення"
 msgstr "Очікують вашого рішення"
 
+#: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
+msgid "Профіль збережено, але частку менеджера не збережено"
+msgstr "Профіль збережено, але частку менеджера не збережено"
+
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Джерело зображення"
 msgstr "Джерело зображення"
@@ -11119,6 +11119,10 @@ msgstr "{0, plural, one {# без доходу} few {# без доходу} many
 #: apps/web/app/components/users/user-dialog/EmailChangeWarningDialog.tsx
 msgid "Старий:"
 msgstr "Старий:"
+
+#: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
+msgid "Спробуйте зберегти частку ще раз"
+msgstr "Спробуйте зберегти частку ще раз"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Частина тексту не читається з PDF. Скоротіть поля зі списку або оберіть інший шаблон."
@@ -14726,6 +14730,10 @@ msgstr "Причина видалення (обов’язково)"
 msgid "Створити media token"
 msgstr "Створити media token"
 
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Скільки чистого прибутку отримує менеджер"
+msgstr "Скільки чистого прибутку отримує менеджер"
+
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
 msgid "Не вказано"
@@ -15506,7 +15514,7 @@ msgstr "Менеджер не отримує зарплату — прибері
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.MANAGER_SHARE_MANAGER_ONLY"
-msgstr "Частку від чистого прибутку можна задати лише менеджеру"
+msgstr "Частку чистого прибутку можна задати лише менеджеру"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
