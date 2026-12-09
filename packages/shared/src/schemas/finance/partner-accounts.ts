@@ -1,0 +1,74 @@
+import { z } from 'zod'
+
+// ---------------------------------------------------------------------------
+// Manager-role plan PR 9a (design §4.6, §6): partner accounts. Every figure is USD, signed,
+// computed live (never stored); positive = the company owes the partner.
+// ---------------------------------------------------------------------------
+
+const periodMonth = z.string().regex(/^\d{4}-\d{2}$/)
+
+/** One drill-down row: his `earned` on one project in one period (`projectId` null = no project). */
+export const partnerAccountDrilldownRowSchema = z.object({
+  projectId: z.string().uuid().nullable(),
+  projectName: z.string().nullable(),
+  periodMonth,
+  earned: z.number(),
+})
+export type PartnerAccountDrilldownRow = z.infer<typeof partnerAccountDrilldownRowSchema>
+
+/**
+ * A November-period (`periodMonth <= '2026-11'`) row booked or dated on or after 2026-12-01 that
+ * moves the legacy figure (design §6.7). `usd` is its signed effect on `userId`'s legacy HOLDING.
+ */
+export const legacyLateRowSchema = z.object({
+  transactionId: z.string().uuid(),
+  userId: z.string().uuid(),
+  type: z.string(),
+  periodMonth,
+  txDate: z.string(),
+  amount: z.string(),
+  currency: z.string(),
+  usd: z.number(),
+})
+export type LegacyLateRow = z.infer<typeof legacyLateRowSchema>
+
+export const partnerAccountSchema = z.object({
+  userId: z.string().uuid(),
+  displayName: z.string(),
+  /** `(legacy HOLDING(owner) − legacy HOLDING(partner)) / 2`; 0 without `adminUntil`. */
+  legacy: z.number(),
+  earned: z.number(),
+  inHand: z.number(),
+  /** `legacy + earned − inHand`. */
+  balance: z.number(),
+  /** The balance is below zero: the partner owes the company (a payout warns, never blocks). */
+  negative: z.boolean(),
+  /** A row of a figure was converted at a stale or fallback NBU rate (approximate). */
+  stale: z.boolean(),
+  drilldown: z.array(partnerAccountDrilldownRowSchema),
+  /** ADMIN viewer only. */
+  lateLegacyRows: z.array(legacyLateRowSchema).optional(),
+})
+export type PartnerAccountDto = z.infer<typeof partnerAccountSchema>
+
+/** An owner (ADMIN without `adminUntil`): no partner account, his HOLDING from 2026-12 on. */
+export const ownerHoldingSchema = z.object({
+  userId: z.string().uuid(),
+  displayName: z.string(),
+  holdingAfterCutoff: z.number(),
+  stale: z.boolean(),
+})
+export type OwnerHoldingDto = z.infer<typeof ownerHoldingSchema>
+
+/** `GET /finance/partner-accounts` (ADMIN only). */
+export const partnerAccountsListSchema = z.object({
+  accounts: z.array(partnerAccountSchema),
+  owners: z.array(ownerHoldingSchema),
+})
+export type PartnerAccountsListDto = z.infer<typeof partnerAccountsListSchema>
+
+/** `GET /finance/summary` for a MANAGER: his own partner account only. */
+export const managerFinanceSummarySchema = z.object({
+  partnerAccount: partnerAccountSchema,
+})
+export type ManagerFinanceSummaryDto = z.infer<typeof managerFinanceSummarySchema>

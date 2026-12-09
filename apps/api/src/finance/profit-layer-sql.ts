@@ -102,6 +102,22 @@ WHERE ${sql.raw(EARNED_ROW_FILTER)}${one}
 ${GROUPED}`
 }
 
+/**
+ * Manager-role plan PR 9a (AC 4, AC 7): one manager's `earned` row by row, with the row's business
+ * date (so it is converted at its own day's NBU rate) and its project (the drill-down). The same
+ * counted rows and the same `effect × manager_share_percent × 0.01` as `managerEarnedSql`; the
+ * earned filter runs inside the subquery because its columns are unqualified.
+ */
+export function managerEarnedRowsSql(managerId: string): SQL {
+  return sql`${COUNTED_CTE}
+SELECT e.id, e.project_id, p.name AS project_name, e.period_month, e.effect_currency,
+  trim_scale(e.effect * e.manager_share_percent * 0.01)::text AS earned, t.tx_date
+FROM (SELECT * FROM counted WHERE ${sql.raw(EARNED_ROW_FILTER)} AND manager_id = ${managerId}) e
+JOIN transactions t ON t.id = e.id
+LEFT JOIN projects p ON p.id = e.project_id
+ORDER BY e.period_month, e.id`
+}
+
 /** Net profit per project per period per currency, for reports. A junior salary belongs to a
  * manager, not a project (design §4.4), and a settlement expense to a manager: neither is here. */
 export function projectNetProfitSql(filter: { projectId?: string }): SQL {
@@ -136,6 +152,17 @@ export interface ProjectNetProfitRow {
   netProfit: string
 }
 
+/** One row of `managerEarnedRowsSql`: exact `earned` text in `currency`, unconverted. */
+export interface ManagerEarnedRowDetail {
+  id: string
+  projectId: string | null
+  projectName: string | null
+  periodMonth: string
+  currency: Currency
+  earned: string
+  txDate: Date | null
+}
+
 type Db = Pick<DatabaseService['db'], 'execute'>
 
 export async function readManagerEarned(
@@ -161,5 +188,21 @@ export async function readProjectNetProfit(
     periodMonth: row.period_month as string,
     currency: row.effect_currency as Currency,
     netProfit: row.net_profit as string,
+  }))
+}
+
+export async function readManagerEarnedRows(
+  db: Db,
+  managerId: string,
+): Promise<ManagerEarnedRowDetail[]> {
+  const { rows } = await db.execute(managerEarnedRowsSql(managerId))
+  return rows.map((row) => ({
+    id: row.id as string,
+    projectId: (row.project_id as string | null) ?? null,
+    projectName: (row.project_name as string | null) ?? null,
+    periodMonth: row.period_month as string,
+    currency: row.effect_currency as Currency,
+    earned: row.earned as string,
+    txDate: row.tx_date == null ? null : new Date(row.tx_date as string | Date),
   }))
 }
