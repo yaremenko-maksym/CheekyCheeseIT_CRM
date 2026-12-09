@@ -315,6 +315,7 @@ describe.skipIf(!hasDatabaseUrl())('former-partner migration (PR 10, real DB)', 
         cashViaBatch: 0,
         cashBatchShareConflicts: 0,
         cashBatchManagerConflicts: 0,
+        managerUnknownCut: 0,
         mixedPayoutRequests: 1,
         refusedRows: 0,
       })

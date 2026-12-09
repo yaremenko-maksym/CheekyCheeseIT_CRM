@@ -12,7 +12,9 @@
  *      same resolvers a new write uses, read against the state set in step 1; per-income IOUs are
  *      checked; cash rows take their income's / batch's manager snapshot (12-07 backfill logic,
  *      except that a batch whose incomes disagree on the manager or the share is listed, not
- *      stamped).
+ *      stamped). A manager with a NULL percent is written only where the API itself writes one
+ *      (the resolver's pass-through, an income's own snapshot); every such row is counted and
+ *      listed (`managerUnknownCut`).
  *   3. Open payout requests mixing November and December income are listed.
  *   4. The company balance is read again: any change aborts.
  * Any refusal aborts the whole transaction; `--dry-run` runs the same path and rolls back.
@@ -79,6 +81,7 @@ const emptyCounts = (): MigrationCounts => ({
   cashViaBatch: 0,
   cashBatchShareConflicts: 0,
   cashBatchManagerConflicts: 0,
+  managerUnknownCut: 0,
   mixedPayoutRequests: 0,
   refusedRows: 0,
 })
@@ -87,6 +90,16 @@ const emptyCounts = (): MigrationCounts => ({
 const NEW_PERIOD = sql.raw(`'${LEGACY_LAST_PERIOD_MONTH}'`)
 const IOU_TYPES = sql`('SENIOR_PENDING_PAYOUT', 'DROP_PENDING_PAYOUT', 'SENIOR_INCOME', 'PAYOUT_DROP')`
 const HAS_OBLIGATION = sql`EXISTS (SELECT 1 FROM pending_obligations o WHERE o.source_transaction_id = t.id)`
+
+/**
+ * The stamped rows: their count, and those left with a manager but a NULL percent (an unknown cut,
+ * copied as the API holds it). Ids are text: node-postgres parses a text[] but not a uuid[].
+ */
+const STAMPED = sql`
+  SELECT count(*)::int AS n,
+         coalesce(array_agg(id::text ORDER BY id) FILTER (WHERE manager_share_percent IS NULL),
+                  '{}') AS unknown_cut
+    FROM updated`
 
 /** 12-07 backfill, step 1: a per-income IOU / its settled row takes its income's snapshot. */
 const CASH_VIA_INCOME = sql`
@@ -105,9 +118,9 @@ const CASH_VIA_INCOME = sql`
        AND i.manager_id IS NOT NULL
        AND t.type IN ${IOU_TYPES}
        AND ${HAS_OBLIGATION}
-    RETURNING 1
+    RETURNING t.id, t.manager_share_percent
   )
-  SELECT count(*)::int AS n FROM updated`
+  ${STAMPED}`
 
 /**
  * 12-07 backfill: the batch snapshot of each payout request whose live incomes are all after the
@@ -116,8 +129,10 @@ const CASH_VIA_INCOME = sql`
  *   bc — every new-period batch-sized cash row of such a request.
  *   br — the rows to stamp: one manager on every income and one share. Unlike the 12-07 backfill
  *        and the live `batchManagerSnapshot`, a batch whose incomes disagree on the share is NOT
- *        stamped with a NULL share here (SO-1): the script never writes a manager with an unknown
- *        cut; it lists the batch instead (BATCH_CONFLICTS).
+ *        stamped here (SO-1): no conflicting batch is stamped; it is listed instead
+ *        (BATCH_CONFLICTS). A batch whose incomes agree on one manager with a NULL percent IS
+ *        stamped with that NULL, as the live batch stamp does, and the row is listed as an
+ *        unknown cut (STAMPED).
  */
 const BATCH_ROWS = sql`
   bm AS (
@@ -171,9 +186,9 @@ const CASH_VIA_BATCH = sql`
       FROM br r
      WHERE t.id = r.id
        AND t.manager_id IS NULL
-    RETURNING 1
+    RETURNING t.id, t.manager_share_percent
   )
-  SELECT count(*)::int AS n FROM updated`
+  ${STAMPED}`
 
 /** 12-07 backfill, verify: every row of both sets holds the snapshot its source gives. */
 const CASH_MISMATCHES = sql`
@@ -234,9 +249,15 @@ async function rowsOf<T extends Record<string, unknown>>(
   return result.rows
 }
 
-async function countOf(tx: DrizzleTx, query: ReturnType<typeof sql>): Promise<number> {
-  const [row] = await rowsOf<{ n: number }>(tx, query)
-  return row?.n ?? 0
+/** Runs a cash stamp; its unknown-cut rows join `unknownCut`. Returns how many rows it stamped. */
+async function stampCash(
+  tx: DrizzleTx,
+  query: ReturnType<typeof sql>,
+  unknownCut: string[],
+): Promise<number> {
+  const [row] = await rowsOf<{ n: number; unknown_cut: string[] }>(tx, query)
+  unknownCut.push(...row!.unknown_cut)
+  return row!.n
 }
 
 /** Step 1: preflight on locked rows, then the user and project updates. */
@@ -302,7 +323,7 @@ const NEW_PERIOD_ROW = and(
 async function fillManagerSnapshots(
   tx: DrizzleTx,
   counts: MigrationCounts,
-  refusals: string[],
+  unknownCut: string[],
 ): Promise<void> {
   const rows = await tx
     .select({
@@ -331,10 +352,7 @@ async function fillManagerSnapshots(
     )
     const action = managerSnapshotAction(resnapshot?.patch ?? null)
     if (action === 'SKIP') continue
-    if (action === 'REFUSE') {
-      refusals.push(`refused MANAGER_SHARE_UNRESOLVED transaction=${row.id}`)
-      continue
-    }
+    if (action === 'APPLY_UNKNOWN_CUT') unknownCut.push(row.id)
     await tx
       .update(transactions)
       .set({ ...resnapshot!.patch, updatedAt: new Date() })
@@ -366,7 +384,7 @@ function cutLoaders(tx: DrizzleTx): CutLoaders {
 }
 
 /** The live per-income IOUs of every given income, in one query (CR-L-5). */
-async function loadIous(
+export async function loadIous(
   tx: DrizzleTx,
   incomeIds: readonly string[],
 ): Promise<Map<string, IouRow[]>> {
@@ -509,16 +527,18 @@ async function runInTransaction(
 
   await migrateUserAndProjects(tx, args, counts)
 
+  const unknownCut: string[] = []
+  await fillManagerSnapshots(tx, counts, unknownCut)
   const refusals: string[] = []
-  await fillManagerSnapshots(tx, counts, refusals)
   await fillShareSnapshots(tx, counts, refusals)
   counts.refusedRows = refusals.length
   if (refusals.length > 0) {
     throw new MigrationAborted('REFUSED', `${refusals.length} row(s) refused`, counts, refusals)
   }
 
-  counts.cashViaIncome = await countOf(tx, CASH_VIA_INCOME)
-  counts.cashViaBatch = await countOf(tx, CASH_VIA_BATCH)
+  counts.cashViaIncome = await stampCash(tx, CASH_VIA_INCOME, unknownCut)
+  counts.cashViaBatch = await stampCash(tx, CASH_VIA_BATCH, unknownCut)
+  counts.managerUnknownCut = unknownCut.length
   const mismatched = await rowsOf<{ id: string }>(tx, CASH_MISMATCHES)
   if (mismatched.length > 0) {
     throw new MigrationAborted(
@@ -545,6 +565,7 @@ async function runInTransaction(
   return [
     ...mixed.map((r) => `mixed-payout-request id=${r.id}`),
     ...conflicts.map((c) => `batch-${c.kind}-conflict ${c.id}`),
+    ...unknownCut.map((txId) => `manager-unknown-cut ${txId}`),
   ]
 }
 

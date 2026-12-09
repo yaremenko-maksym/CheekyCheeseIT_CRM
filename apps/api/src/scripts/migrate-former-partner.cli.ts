@@ -10,6 +10,7 @@
 import { closeSync, fchmodSync, openSync, writeSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
+import { findErrorCode } from '../database/pg-errors'
 
 export const PROJECT_COUNT = 4
 
@@ -31,6 +32,8 @@ export interface MigrationCounts {
   cashBatchShareConflicts: number
   /** Batches left unstamped: their incomes disagree on the manager (listed). */
   cashBatchManagerConflicts: number
+  /** Rows stamped with a manager but a NULL percent, as the live API writes them (listed). */
+  managerUnknownCut: number
   mixedPayoutRequests: number
   refusedRows: number
 }
@@ -116,9 +119,9 @@ export function failureLine(error: unknown): string {
   return code === undefined ? 'failed: unexpected error' : `failed: code=${code}`
 }
 
+/** drizzle wraps every query error (begin and commit too): the SQLSTATE sits on `.cause`. */
 function errorCode(error: unknown): string | undefined {
-  const code = (error as { code?: unknown } | null)?.code
-  return typeof code === 'string' && ERROR_CODE.test(code) ? code : undefined
+  return findErrorCode(error, ERROR_CODE) ?? undefined
 }
 
 /**

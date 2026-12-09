@@ -143,6 +143,7 @@ const COUNTS: MigrationCounts = {
   cashViaBatch: 0,
   cashBatchShareConflicts: 2,
   cashBatchManagerConflicts: 1,
+  managerUnknownCut: 2,
   mixedPayoutRequests: 1,
   refusedRows: 0,
 }
@@ -159,6 +160,7 @@ describe('formatCounts', () => {
       'cashViaBatch=0',
       'cashBatchShareConflicts=2',
       'cashBatchManagerConflicts=1',
+      'managerUnknownCut=2',
       'mixedPayoutRequests=1',
       'refusedRows=0',
     ])
@@ -204,6 +206,16 @@ describe('failureLine', () => {
       },
     )
     expect(failureLine(fsError)).toBe('failed: code=EEXIST')
+  })
+
+  it('finds the code on .cause: drizzle wraps every query error (CR-R2-M-1)', () => {
+    const wrapped = Object.assign(
+      new Error(`Failed query: LOCK TABLE transactions params: ${SECRET}`),
+      {
+        cause: { code: '55P03' },
+      },
+    )
+    expect(failureLine(wrapped)).toBe('failed: code=55P03')
   })
 
   it('prints anything else as a generic failure', () => {
@@ -351,6 +363,35 @@ describe('finishing a run', () => {
     expect(finishFailure(openDetailsFile(path), error, io)).toBe(1)
     expect(err).toEqual(['failed: code=23505'])
     expect(readFileSync(path, 'utf8')).toBe('')
+  })
+
+  it('a wrapped driver error prints the code from its cause, nothing of its message', () => {
+    const path = join(dir, 'wrapped.txt')
+    const error = Object.assign(new Error(`Failed query: LOCK TABLE … params: ${SECRET}`), {
+      cause: { code: '55P03' },
+    })
+    expect(finishFailure(openDetailsFile(path), error, io)).toBe(1)
+    expect(out).toEqual([])
+    expect(err).toEqual(['failed: code=55P03'])
+    expect(readFileSync(path, 'utf8')).toBe('')
+  })
+
+  /** Details whose write throws an error without a code (the file is still closed). */
+  const UNCODED_DETAILS = {
+    map: () => {
+      throw new Error('no code')
+    },
+  } as unknown as readonly string[]
+
+  it('a details-write failure without a code is reported as code=unknown', () => {
+    expect(
+      finishRun(openDetailsFile(join(dir, 'a.txt')), 'applied', COUNTS, UNCODED_DETAILS, io),
+    ).toBe(3)
+    expect(err).toEqual(['applied; details write failed: code=unknown'])
+    const abort = new MigrationAborted('REFUSED', '1 row(s) refused', COUNTS, UNCODED_DETAILS)
+    err.length = 0
+    expect(finishFailure(openDetailsFile(join(dir, 'b.txt')), abort, io)).toBe(1)
+    expect(err).toEqual(['details write failed: code=unknown', failureLine(abort)])
   })
 
   it('an argument refusal exits 2 without a details file', () => {

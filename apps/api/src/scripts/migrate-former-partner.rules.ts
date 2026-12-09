@@ -188,11 +188,12 @@ export function iouDisagreement(
 
 /**
  * What to do with a row's resolved manager snapshot (`resnapshotManagerShare`, null when its writer
- * snapshots none): nothing without a manager, refuse a manager whose share did not resolve.
+ * snapshots none): nothing without a manager. A manager whose share did not resolve is written as
+ * the live resolver passes it through (NULL percent, never 0) and flagged, so the run lists it.
  */
 export function managerSnapshotAction(
   patch: ManagerShareSnapshot | null,
-): 'SKIP' | 'REFUSE' | 'APPLY' {
+): 'SKIP' | 'APPLY_UNKNOWN_CUT' | 'APPLY' {
   if (patch === null || patch.managerId === null) return 'SKIP'
-  return patch.managerSharePercent === null ? 'REFUSE' : 'APPLY'
+  return patch.managerSharePercent === null ? 'APPLY_UNKNOWN_CUT' : 'APPLY'
 }

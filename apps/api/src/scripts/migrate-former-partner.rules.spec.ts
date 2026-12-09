@@ -340,13 +340,13 @@ describe('managerSnapshotAction', () => {
     expect(managerSnapshotAction(none)).toBe('SKIP')
   })
 
-  it('refuses a manager without a resolved percent', () => {
+  it('applies a manager without a resolved percent as the API does, flagged as an unknown cut', () => {
     const unresolved = {
       managerId: 'm',
       managerSharePercent: null,
       managerSharePercentSource: null,
     }
-    expect(managerSnapshotAction(unresolved)).toBe('REFUSE')
+    expect(managerSnapshotAction(unresolved)).toBe('APPLY_UNKNOWN_CUT')
   })
 
   it('applies a resolved manager share, including 0', () => {
