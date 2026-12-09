@@ -120,15 +120,15 @@ _Avoid_: «выплата админу», «доля учредителя»
 
 **Partner account** (product term: «Партнерський рахунок» / partner account; `PartnerAccountDto`, `buildPartnerAccount`):
 A manager's running account with the company: his **earned** share of his projects' income, plus the
-**earlier balance** if he was an admin partner before the cutoff, minus the cash he holds (**in hand**).
+**legacy balance** if he was an admin partner before the cutoff, minus the cash he holds (**in hand**).
 The owner (an admin without `adminUntil`) has no partner account.
 _Avoid_: «баланс менеджера», «кошелёк менеджера»
 
-**Earlier balance** (product term: «Попередній баланс» / earlier balance; code `legacy`, `computeLegacyHolding`):
+**Legacy balance** (product term: «Попередній баланс» / earlier balance; code `legacy`, `legacyFigure`, `computeLegacyHolding`):
 A former admin partner's share of the admin HOLDING up to the cutoff month, carried into his partner
 account. It is computed against exactly one other partner; with any other count it is not shown and the
 account reports why (`legacyError`).
-_Avoid_: «старий баланс», «legacy balance» (in product text)
+_Avoid_: «старий баланс» (product text says «попередній баланс» / earlier balance)
 
 ## Work
 
