@@ -180,14 +180,19 @@ describe.skipIf(!hasDatabaseUrl())('in hand: received / paid sets (real DB)', ()
     })
 
     it('a salary he pays lowers it; a PENDING salary does not', async () => {
-      const salary = { type: 'SALARY' as const, receiverId: JUNIOR, salaryMonth: '2026-12' }
+      // both rows are his (senderId = him): only the status can keep the PENDING one out
+      const salary = {
+        type: 'SALARY' as const,
+        senderId: MANAGER,
+        managerId: MANAGER,
+        receiverId: JUNIOR,
+        salaryMonth: '2026-12',
+      }
       expect(await inHandDelta([cash({ ...salary, status: 'PENDING' })])).toEqual({
         manager: 0,
         admin: 0,
       })
-      expect(
-        await inHandDelta([cash({ ...salary, senderId: MANAGER, managerId: MANAGER })]),
-      ).toEqual({ manager: -100, admin: 0 })
+      expect(await inHandDelta([cash(salary)])).toEqual({ manager: -100, admin: 0 })
     })
 
     it('a senior IOU he settles lowers it', async () => {
