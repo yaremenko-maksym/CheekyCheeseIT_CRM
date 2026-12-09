@@ -51,6 +51,10 @@ interface Setup {
   dropUser?: { dropSharePercent: number | null } | null
   /** Projects of the batch that have a drop (PR 5b mixed-currency guard). */
   dropProjects?: string[]
+  /** The unlocked pre-read the day rates are priced from (defaults to `rows`). */
+  preRows?: unknown[]
+  /** Day (YYYYMMDD) → its rate; a day missing here is priced at the live rate. */
+  dayRates?: Record<string, { usdUah: string; eurUah: string; stale?: boolean; rateDate?: string }>
 }
 
 function setup(opts: Setup = {}) {
@@ -89,11 +93,17 @@ function setup(opts: Setup = {}) {
 
   const userFindFirst = vi.fn(async (_args: { where: unknown }) => opts.dropUser ?? null)
   const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(dbtx))
+  const preReadWhere = vi.fn(async (_cond: unknown) => opts.preRows ?? rows)
+  const preRead = vi.fn(() => ({ from: vi.fn(() => ({ where: preReadWhere })) }))
   const db = {
-    db: { transaction, query: { users: { findFirst: userFindFirst } } },
+    db: { transaction, select: preRead, query: { users: { findFirst: userFindFirst } } },
   } as unknown as DatabaseService
   const getRates = vi.fn(async () => rate)
-  const nbu = { getRates } as unknown as NbuCurrencyService
+  const getRatesForDays = vi.fn(
+    async (days: readonly string[], live: unknown) =>
+      new Map(days.map((d) => [d, opts.dayRates?.[d] ?? live])),
+  )
+  const nbu = { getRates, getRatesForDays } as unknown as NbuCurrencyService
   const findPayoutRequest = vi.fn(async () => ({ id: 'read-back' }))
   const payoutRead = { findPayoutRequest } as unknown as PayoutRequestReadService
 
@@ -111,6 +121,8 @@ function setup(opts: Setup = {}) {
     selectWhere,
     updateWhere,
     getRates,
+    getRatesForDays,
+    preReadWhere,
     findPayoutRequest,
     companyAccountFindFirst,
     projectsFindMany,
@@ -598,6 +610,86 @@ describe('PayoutRequestService.createPayoutRequest', () => {
     await s.svc.createPayoutRequest(['tx-1'], user('SENIOR'))
     expect(order).toEqual(['rates', 'transaction'])
     expect(s.getRates).toHaveBeenCalledTimes(1)
+  })
+
+  // Manager-role plan PR 7b part 3 (AC 9): each income converts at the NBU rate of its own
+  // business day. Today's rate (40 / 44) would give income 100 + 110 = 210.
+  it('AC 9: converts each income at its own day rate, prefetched in one batch', async () => {
+    const s = setup({
+      rows: [
+        income({ id: 'a', currency: 'UAH', amount: '4000', seniorSharePercent: 25 }),
+        income({
+          id: 'b',
+          currency: 'EUR',
+          amount: '100',
+          seniorSharePercent: 25,
+          txDate: new Date('2026-03-12T00:00:00.000Z'),
+        }),
+      ],
+      dayRates: {
+        '20260310': { usdUah: '80', eurUah: '90', stale: false, rateDate: '2026-03-10' },
+        '20260312': { usdUah: '40', eurUah: '50', stale: false, rateDate: '2026-03-12' },
+      },
+    })
+    await s.svc.createPayoutRequest(['a', 'b'], user('SENIOR'))
+    // income: 4000 / 80 = 50, 100 × 50 / 40 = 125 → 175; payable 75 %: 37.5 + 93.75 = 131.25.
+    expect(s.requestValues).toHaveBeenCalledWith(
+      expect.objectContaining({ incomeAmount: '175.000000', payableAmount: '131.250000' }),
+    )
+    expect(s.getRatesForDays).toHaveBeenCalledTimes(1)
+    expect(s.getRatesForDays).toHaveBeenCalledWith(
+      ['20260310', '20260312'],
+      expect.objectContaining({ usdUah: '40', eurUah: '44' }),
+    )
+  })
+
+  it('AC 9: refuses a day priced by a stand-in (stale, no rate date) even on a fresh live rate', async () => {
+    const s = setup({
+      rows: [income({ currency: 'UAH' })],
+      dayRates: { '20260310': { usdUah: '40', eurUah: '44', stale: true } },
+    })
+    expect(await codeOf(s.svc.createPayoutRequest(['tx-1'], user('SENIOR')))).toBe(
+      'FINANCE_NBU_RATE_UNAVAILABLE',
+    )
+    expect(s.insert).not.toHaveBeenCalled()
+  })
+
+  it('AC 9: refuses a locked row whose day was not prefetched, without asking NBU under the lock', async () => {
+    const s = setup({
+      preRows: [income({ currency: 'USDT' })],
+      rows: [income({ currency: 'UAH' })],
+    })
+    expect(await codeOf(s.svc.createPayoutRequest(['tx-1'], user('SENIOR')))).toBe(
+      'FINANCE_NBU_RATE_UNAVAILABLE',
+    )
+    expect(s.getRatesForDays).not.toHaveBeenCalled()
+    expect(s.insert).not.toHaveBeenCalled()
+  })
+
+  it('AC 9: a USDT/USD batch asks NBU for no day and stays byte-exact', async () => {
+    const s = setup({
+      rows: [
+        income({ amount: '1000.01', seniorSharePercent: 30 }),
+        income({ id: 'tx-2', currency: 'USD', amount: '10', seniorSharePercent: 30 }),
+      ],
+    })
+    await s.svc.createPayoutRequest(['tx-1', 'tx-2'], user('SENIOR'))
+    expect(s.getRatesForDays).not.toHaveBeenCalled()
+    expect(s.requestValues).toHaveBeenCalledWith(
+      expect.objectContaining({ incomeAmount: '1010.010000', payableAmount: '707.007000' }),
+    )
+  })
+
+  it('pre-reads only the caller own candidate ids, before the transaction', async () => {
+    const s = setup()
+    await s.svc.createPayoutRequest(['tx-1'], user('SENIOR'))
+    const { sql: text, params } = render(s.preReadWhere.mock.calls[0]![0])
+    expect(text).toContain('"id" in')
+    expect(text).toContain('"receiver_id" =')
+    expect(params).toEqual(['tx-1', 'senior-id'])
+    expect(s.preReadWhere.mock.invocationCallOrder[0]).toBeLessThan(
+      s.transaction.mock.invocationCallOrder[0]!,
+    )
   })
 
   it('locks the candidate rows FOR UPDATE and links exactly the locked ids', async () => {

@@ -2995,6 +2995,16 @@ msgstr "Як менеджер ви можете вносити лише грош
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD"
+msgstr "Виплату менеджеру можна датувати лише з грудня 2026 року."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER"
+msgstr "Виплату менеджеру можна зробити лише менеджеру."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_RECEIPT_CHANGED"
 msgstr "Чек у цьому записі не дозволяє виконати цю дію. Оновіть сторінку, щоб побачити поточний стан запису."
 

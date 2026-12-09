@@ -2,6 +2,11 @@ import type { BalanceCurrency } from './balance.service'
 import type { ExchangeRateResult, NbuCurrencyService } from './nbu-currency.service'
 import { formatTransactionBusinessDate } from './transaction-date.util'
 
+/** The `getRatesForDays` key of a row's business day (`YYYYMMDD`, Kyiv calendar). */
+export function rateDayKey(txDate: Date): string {
+  return formatTransactionBusinessDate(txDate).replace(/-/g, '')
+}
+
 /**
  * Manager-role plan PR 8 (design §4.6 currency): the NBU rate of each counted non-USD row's own
  * business day, in ONE batch of distinct days; the caller's live rate is handed over so the
@@ -27,7 +32,7 @@ export async function holdingRowRates<
     .filter((tx) => needsRate(tx.currency) && counts(tx))
     .map((tx) => {
       if (!tx.txDate) throw new Error(`${caller}: transaction ${tx.id} has a NULL tx_date`)
-      return [tx, formatTransactionBusinessDate(tx.txDate).replace(/-/g, '')] as const
+      return [tx, rateDayKey(tx.txDate)] as const
     })
   if (dayRows.length === 0) return new Map()
   const dayRates = await nbu.getRatesForDays(

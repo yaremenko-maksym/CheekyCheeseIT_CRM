@@ -74,6 +74,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_MANAGER_CASH_PARTY_NOT_SELF:
     'As a manager you can record only money you pay or receive yourself.',
   FINANCE_MANAGER_CASH_ADMIN_ONLY: 'Only an admin can record this kind of entry.',
+  FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER: 'A manager payout can go only to a manager.',
+  FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD: 'A manager payout can be dated from December 2026 only.',
   FINANCE_MANAGER_RECEIPT_CHANGED:
     "This entry's receipt doesn't allow this action. Refresh the page to see the entry's current state.",
   FINANCE_HANDOVER_NOT_PENDING: 'This handover is not waiting for your confirmation.',

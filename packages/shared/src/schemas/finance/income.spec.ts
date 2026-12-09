@@ -10,6 +10,7 @@ import {
   createAdminTransferSchema,
   createDropIncomeSchema,
   createExpenseSchema,
+  createManagerPayoutSchema,
   createSalarySchema,
   createSeniorIncomeSchema,
   createUsdtIncomeSchema,
@@ -372,5 +373,38 @@ describe('salary-parts schemas (SR-795-M-1)', () => {
         }).success,
       ).toBe(false)
     })
+  })
+})
+
+// Manager-role plan PR 7b part 3: the ADMIN-only MANAGER_PAYOUT write.
+describe('createManagerPayoutSchema', () => {
+  const base = { receiverId: UUID, amount: 10, receiptExternalUrl: EXPLORER_LINK }
+
+  it('defaults to USDT, so a plain (non-explorer) link is refused', () => {
+    const parsed = createManagerPayoutSchema.parse(base)
+    expect(parsed.currency).toBe('USDT')
+    const plain = createManagerPayoutSchema.safeParse({ ...base, receiptExternalUrl: PLAIN_LINK })
+    expect(messages(plain)).toEqual(['zod.RECEIPT_USDT_LINK_REQUIRED'])
+    expect(
+      createManagerPayoutSchema.safeParse({
+        ...base,
+        currency: 'UAH',
+        receiptExternalUrl: PLAIN_LINK,
+      }).success,
+    ).toBe(true)
+  })
+
+  it('requires a receipt, a uuid receiver and a positive amount', () => {
+    expect(createManagerPayoutSchema.safeParse({ receiverId: UUID, amount: 10 }).success).toBe(
+      false,
+    )
+    expect(createManagerPayoutSchema.safeParse({ ...base, receiverId: 'nope' }).success).toBe(false)
+    expect(createManagerPayoutSchema.safeParse({ ...base, amount: 0 }).success).toBe(false)
+  })
+
+  it('carries no sender: the ADMIN caller is always the payer', () => {
+    const parsed = createManagerPayoutSchema.parse({ ...base, senderId: UUID2, notes: 'x' })
+    expect(parsed).not.toHaveProperty('senderId')
+    expect(parsed.notes).toBe('x')
   })
 })
