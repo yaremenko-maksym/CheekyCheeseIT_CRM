@@ -60,7 +60,8 @@ test.describe('MANAGER create — share of net profit instead of a salary', () =
     }
 
     await openCreateAsManager(page, uniqueEmail('create'))
-    await page.getByTestId('user-dialog-legal-full-name').fill('Менеджер Частка Тестовий')
+    // A MANAGER signs no contract (owner 2026-12-09), so the dialog asks no legal name.
+    await expect(page.getByTestId('user-dialog-legal-full-name')).toHaveCount(0)
     // A MANAGER is not USDT-only, so the payout method starts on the FOP tab.
     await page.getByTestId('user-dialog-payment-method-USDT_ERC20').click()
     await page.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
