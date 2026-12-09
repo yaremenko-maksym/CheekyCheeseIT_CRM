@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
+import { users } from '../database/schema'
 
 const m = vi.hoisted(() => ({
   buildPartnerAccount: vi.fn(),
@@ -49,20 +50,24 @@ function viewer(role: SessionUser['role'], id = ID_M1): SessionUser {
 
 function build(selects: unknown[][] = []) {
   const wheres: unknown[] = []
+  const selections: unknown[] = []
   const queue = [...selects]
   const db = {
-    select: () => ({
-      from: () => ({
-        where: (w: unknown) => {
-          wheres.push(w)
-          return { orderBy: () => Promise.resolve(queue.shift() ?? []) }
-        },
-      }),
-    }),
+    select: (columns: unknown) => {
+      selections.push(columns)
+      return {
+        from: () => ({
+          where: (w: unknown) => {
+            wheres.push(w)
+            return { orderBy: () => Promise.resolve(queue.shift() ?? []) }
+          },
+        }),
+      }
+    },
   }
   const nbu = { getRates: vi.fn().mockResolvedValue(LIVE) }
   const svc = new PartnerAccountsService({ db } as never, nbu as never)
-  return { svc, db, nbu, wheres }
+  return { svc, db, nbu, wheres, selections }
 }
 
 beforeEach(() => {
@@ -131,7 +136,10 @@ describe('PartnerAccountsService.list — ADMIN only', () => {
       .mockResolvedValueOnce(account(ID_M1, { lateLegacyRows: [] }))
       .mockResolvedValueOnce(account(ID_M2, { lateLegacyRows: [] }))
     m.computeInHand.mockResolvedValueOnce({ usd: -42.5, stale: true })
-    const { svc, db, nbu, wheres } = build([managers, [{ id: ID_OWNER, displayName: 'Owner' }]])
+    const { svc, db, nbu, wheres, selections } = build([
+      managers,
+      [{ id: ID_OWNER, displayName: 'Owner' }],
+    ])
 
     const r = await svc.list(viewer('ADMIN', ID_OWNER))
 
@@ -151,6 +159,7 @@ describe('PartnerAccountsService.list — ADMIN only', () => {
     const ownersWhere = compileWhere(wheres[1])
     expect(ownersWhere.params).toEqual(['ADMIN'])
     expect(ownersWhere.sql).toContain('"admin_until" is null')
+    expect(selections[1]).toEqual({ id: users.id, displayName: users.displayName })
   })
 
   it('no managers and no owners is an empty list, not an error', async () => {

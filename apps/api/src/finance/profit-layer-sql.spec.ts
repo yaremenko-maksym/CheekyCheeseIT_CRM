@@ -5,6 +5,7 @@ import type { DatabaseService } from '../database/database.service'
 import {
   PROFIT_CLASS_SQL,
   earnedRowIdsSql,
+  managerEarnedRowsSql,
   managerEarnedSql,
   projectNetProfitSql,
   readManagerEarned,
@@ -178,5 +179,24 @@ describe('readers map the rows', () => {
       { projectId: 'p', periodMonth: '2027-01', currency: 'UAH', netProfit: '100' },
     ])
     expect(render(execute.mock.calls[0][0]).sql).toContain('AS net_profit')
+  })
+})
+
+describe('managerEarnedRowsSql', () => {
+  it("lists one manager's earned rows with the transaction day and the project name", () => {
+    const q = render(managerEarnedRowsSql('mgr-1'))
+    const text = squash(q.sql)
+    expect(text.startsWith('WITH classified AS ( SELECT t.id,')).toBe(true)
+    expect(text).toContain(
+      'SELECT e.id, e.project_id, p.name AS project_name, e.period_month, e.effect_currency, trim_scale(e.effect * e.manager_share_percent * 0.01)::text AS earned, t.tx_date',
+    )
+    expect(text).toContain(
+      'FROM (SELECT * FROM counted WHERE manager_id IS NOT NULL AND manager_share_percent IS NOT NULL AND manager_id = $1) e',
+    )
+    expect(text).toContain(
+      'JOIN transactions t ON t.id = e.id LEFT JOIN projects p ON p.id = e.project_id ORDER BY e.period_month, e.id',
+    )
+    expect(text.endsWith('ORDER BY e.period_month, e.id')).toBe(true)
+    expect(q.params).toEqual(['mgr-1'])
   })
 })

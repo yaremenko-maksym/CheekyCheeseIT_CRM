@@ -1,12 +1,14 @@
 import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { LegacyHolding, Money } from './holding'
+import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
+import type { HoldingRates, LegacyHolding, Money } from './holding'
 import type { ExchangeRateResult } from './nbu-currency.service'
 import {
   buildPartnerAccount,
   hasPartnerAccount,
   legacyFigure,
+  partnerAccountDeps,
   partnerBalance,
   readPartnerAccount,
   resolveLegacyOwner,
@@ -406,3 +408,42 @@ function captureHttp(fn: () => unknown): HttpException {
   }
   throw new Error('expected an HttpException')
 }
+
+describe('partnerAccountDeps', () => {
+  const rates = (): HoldingRates => ({
+    nbu: { getRatesForDays: vi.fn().mockResolvedValue(new Map()) },
+    live: LIVE,
+  })
+
+  it('legacyPartners reads id, role and adminUntil of ADMIN or adminUntil users', async () => {
+    const selections: unknown[] = []
+    const wheres: unknown[] = []
+    const db = {
+      select: (columns: unknown) => {
+        selections.push(columns)
+        return {
+          from: () => ({
+            where: (w: unknown) => {
+              wheres.push(w)
+              return Promise.resolve([])
+            },
+          }),
+        }
+      },
+    }
+    await partnerAccountDeps(db as never, rates()).legacyPartners()
+    expect(selections).toEqual([{ id: users.id, role: users.role, adminUntil: users.adminUntil }])
+    const where = compileWhere(wheres[0])
+    expect(where.sql).toContain('"role" = $1')
+    expect(where.sql).toContain('"admin_until" is not null')
+    expect(where.sql).toMatch(/ or /)
+    expect(where.params).toEqual(['ADMIN'])
+  })
+
+  it('rowRates names the earned caller on a row without tx_date', async () => {
+    const deps = partnerAccountDeps({} as never, rates())
+    await expect(
+      deps.rowRates([{ id: 'row-x', currency: 'UAH', txDate: null }] as never),
+    ).rejects.toThrow('partnerAccount.earned: transaction row-x has a NULL tx_date')
+  })
+})

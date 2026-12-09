@@ -505,6 +505,7 @@ export class BalanceService {
         ) {
           out.push(['income', 1])
         }
+        // Stryker disable next-line ConditionalExpression: equivalent mutant: TOTAL_EARNED_ROLES refuses every role without a branch above, so only ADMIN and MANAGER reach this test
       } else if (role === 'ADMIN' || role === 'MANAGER') {
         const adminIncome =
           (tx.type === 'PAYOUT_ADMIN' ||

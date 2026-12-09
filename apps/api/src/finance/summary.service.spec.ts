@@ -454,6 +454,32 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
     expect(partnersWhere).toContain('"admin_until" is not null')
   })
 
+  it('a 2026-11 UAH row of an admin HOLDING converts at its own day rate (the last legacy month)', async () => {
+    const { svc, nbu } = makeDb({
+      txs: [
+        stx({
+          type: 'PAYOUT_ADMIN',
+          amount: '4000',
+          currency: 'UAH',
+          receiverId: 'a2',
+          periodMonth: '2026-11',
+          txDate: new Date('2026-11-20T00:00:00Z'),
+        }),
+      ],
+      admins: ADMINS,
+      ratesByDay: { '20261120': { usdUah: '50', usdtUah: '50', eurUah: '55' } },
+    })
+    const r = await svc.getSummary(user('ADMIN'))
+    expect(nbu.getRatesForDays).toHaveBeenCalledWith(['20261120'], expect.anything())
+    // 4000 UAH / 50 (the 20 Nov rate), not / 40 (the live rate)
+    expect(r.adminBalances[1]).toEqual({
+      userId: 'a2',
+      displayName: 'Bob',
+      balance: 80,
+      stale: false,
+    })
+  })
+
   it('a USD/USDT-only ledger makes no historical rate lookup at all', async () => {
     const { svc, nbu } = makeDb({
       txs: [
