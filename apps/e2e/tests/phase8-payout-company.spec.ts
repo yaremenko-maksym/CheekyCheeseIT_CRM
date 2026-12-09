@@ -578,6 +578,11 @@ test.describe('AC5 — Company balance KPI on /stats', () => {
         monthly: [{ month: '2026-06', income: 6000, expenses: 1200, salaries: 1800, profit: 3000 }],
       }),
     )
+    // Manager-role plan PR 9b: ADMIN /stats also reads the partner accounts list. Unmocked it
+    // reaches the real API, 401s and the axios interceptor sends the page to /login.
+    await page.route(new RegExp(`${API_RE}/finance/partner-accounts(\\?.*)?$`), (r) =>
+      jsonOk(r, { accounts: [], owners: [] }),
+    )
   }
 
   test('ADMIN sees company balance KPI on /stats', async ({ asAdmin }) => {
@@ -596,13 +601,6 @@ test.describe('AC5 — Company balance KPI on /stats', () => {
     asAdmin,
   }) => {
     await mockStatsRoutes(asAdmin)
-    await asAdmin.route(new RegExp(`${API_RE}/finance/partner-accounts(\\?.*)?$`), (r) =>
-      r.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ accounts: [], owners: [] }),
-      }),
-    )
 
     await asAdmin.goto('/stats')
 

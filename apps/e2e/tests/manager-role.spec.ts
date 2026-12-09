@@ -40,7 +40,7 @@ const MANAGER = {
 } as unknown as MockUser
 
 /** Every sidebar item outside his route map (`nav-sidebar.tsx` items). */
-const HIDDEN_NAV = ['/', '/project', '/legend', '/users', '/admin', '/stats'] as const
+const HIDDEN_NAV = ['/', '/project', '/legend', '/users', '/admin'] as const
 
 async function mockNotOnboarded(page: Page): Promise<void> {
   await page.unroute(`${API_GLOB}/onboarding/status`)
@@ -127,9 +127,10 @@ test.describe('MANAGER role (PR 2)', () => {
     await expect(page).toHaveURL(/\/profile(\?|$)/, { timeout: 10_000 })
   })
 
-  // SPEC-M-1 + PR 3 + PR 3b part 4 + PR 7a: the nav shows his self routes, /projects, /team, the
-  // PR 3b modules (/interviews, /vacancies, /job-queue, /documents) and /finance, and hides the rest.
-  test('onboarded: the nav shows his self routes, /projects, /team, the PR 3b modules and /finance, every other item is hidden', async ({
+  // SPEC-M-1 + PR 3 + PR 3b part 4 + PR 7a + PR 9: the nav shows his self routes, /projects, /team,
+  // the PR 3b modules (/interviews, /vacancies, /job-queue, /documents), /finance and /stats (his own
+  // partner account), and hides the rest.
+  test('onboarded: the nav shows his self routes, /projects, /team, the PR 3b modules, /finance and /stats, every other item is hidden', async ({
     page,
   }) => {
     // v2 shell (#1532): the desktop sidebar holds the group nav, and /profile is its footer user
@@ -140,7 +141,7 @@ test.describe('MANAGER role (PR 2)', () => {
     const sidebar = page.getByTestId('desktop-sidebar')
     const nav = sidebar.getByRole('navigation', { name: 'Основна навігація' })
     await expect(nav.locator('a[href="/pending"]')).toBeVisible({ timeout: 10_000 })
-    await expect(nav.getByRole('link')).toHaveCount(8)
+    await expect(nav.getByRole('link')).toHaveCount(9)
     await expect(sidebar.locator('a[href="/profile"]').first()).toBeVisible()
     for (const href of HIDDEN_NAV) {
       await expect(sidebar.locator(`a[href="${href}"]`), href).toHaveCount(0)
@@ -157,6 +158,7 @@ test.describe('MANAGER role (PR 2)', () => {
         '/pending',
         '/profile',
         '/projects',
+        '/stats',
         '/team',
         '/vacancies',
       ].sort(),
