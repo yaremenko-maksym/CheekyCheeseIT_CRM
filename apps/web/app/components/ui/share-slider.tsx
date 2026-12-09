@@ -44,7 +44,7 @@ import { cn } from '@/lib/utils'
  * matching the already-canon `ArchivePendingTransactionsList.tsx` pattern
  * (`Дохід синьйора`, `Дохід дропа`).
  */
-type ShareSliderRole = 'SENIOR' | 'DROP'
+type ShareSliderRole = 'SENIOR' | 'DROP' | 'MANAGER'
 
 const ROLE_LABEL_MESSAGES: Record<
   ShareSliderRole,
@@ -52,6 +52,7 @@ const ROLE_LABEL_MESSAGES: Record<
 > = {
   SENIOR: { side: msg`сеньйора`, aria: msg`Частка сеньйора у відсотках` },
   DROP: { side: msg`дропа`, aria: msg`Частка дропа у відсотках` },
+  MANAGER: { side: msg`менеджера`, aria: msg`Частка менеджера у відсотках` },
 }
 
 export function ShareSlider({
@@ -134,6 +135,8 @@ export function ShareSlider({
           onBlur={onBlur}
           disabled={disabled}
           data-testid={inputTestId}
+          // Lets `focusFirstInvalid` land on the share when the form refuses it.
+          aria-invalid={error || undefined}
           className={cn(
             'w-16 rounded-md border border-input bg-background px-2 py-1 text-sm text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
             error && 'border-destructive',

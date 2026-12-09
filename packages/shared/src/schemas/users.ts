@@ -61,6 +61,8 @@ export const userProfileSchema = z.object({
   bankUahRnokpp: z.string().nullable(),
   bankUahBankName: z.string().nullable(),
   seniorSharePercent: z.number().int().min(0).max(100),
+  /** A MANAGER's share of net profit; present only for an ADMIN viewer (`fields.managerShare`). */
+  managerSharePercent: z.number().int().min(0).max(100).nullable().optional(),
   /**
    * task-pending-share (position 5, design spec §4.3). A proposed new value
    * for `seniorSharePercent` above, awaiting THIS person's own confirmation

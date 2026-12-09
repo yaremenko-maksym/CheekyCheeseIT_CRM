@@ -47,6 +47,7 @@ export type CreateUserFormValue = {
   techStack: string[]
   technicalRoles: SeniorSelectableRole[]
   seniorSharePercent: number
+  managerSharePercent: number
   monthlySalary: unknown
   salaryCurrency: Currency
   projectId: string
@@ -94,6 +95,7 @@ export function buildCreateUserPayload(
   { hrIds, exchangeRates }: CreateUserPayloadDeps,
 ): CreateUserPayload {
   const isSenior = value.role === 'SENIOR'
+  const isManager = value.role === 'MANAGER'
   const isJoinDropTeam = isSenior && value.teamMode === 'JOIN_DROP_TEAM'
   const computeSalaryUsd = () =>
     computeMonthlySalaryUsd({
@@ -156,7 +158,11 @@ export function buildCreateUserPayload(
         dropTeamId: value.dropTeamId,
       }),
     }),
+    // task-manager-share-slider: a MANAGER has no salary; his share of net profit goes in the
+    // same create request instead.
+    ...(isManager && { managerSharePercent: value.managerSharePercent }),
     ...(!isSenior &&
+      !isManager &&
       String(value.monthlySalary).trim() && {
         monthlySalary: computeSalaryUsd() ?? undefined,
         salaryCurrency: 'USD',
@@ -336,6 +342,7 @@ export type EditUserFormValue = {
   technicalRoles: SeniorSelectableRole[]
   seniorSharePercent: number
   dropSharePercent: number
+  managerSharePercent: number
   teamTelegramChannel: string
   monthlySalary: unknown
   salaryCurrency: Currency
@@ -447,7 +454,8 @@ export function buildEditUpdatePayload(
     // exclude it here so the payload doesn't re-send/clamp salaryCurrency
     // for a role that never had a salary to begin with.
     ...(!isSenior &&
-      value.role !== 'DROP' && {
+      value.role !== 'DROP' &&
+      value.role !== 'MANAGER' && {
         monthlySalary: value.monthlySalary
           ? computeMonthlySalaryUsd({
               monthlySalary: value.monthlySalary,
@@ -482,4 +490,20 @@ export function buildEditUpdatePayload(
     }),
   }
   return payload
+}
+
+/**
+ * task-manager-share-slider (AC 3): the new manager share for `PATCH users/:id/manager-share`, or
+ * undefined when nothing is to be sent. Compares against the SERVER snapshot, where a stored NULL
+ * counts as 0. No loaded snapshot value (a non-ADMIN viewer, or the full profile still loading)
+ * means no evidence of a change, so nothing is sent.
+ */
+export function managerShareChange(
+  value: { role: string; managerSharePercent: number },
+  editingUser: Pick<UserProfileDto, 'managerSharePercent'> | null,
+): number | undefined {
+  if (value.role !== 'MANAGER' || editingUser?.managerSharePercent === undefined) return undefined
+  return value.managerSharePercent === (editingUser.managerSharePercent ?? 0)
+    ? undefined
+    : value.managerSharePercent
 }

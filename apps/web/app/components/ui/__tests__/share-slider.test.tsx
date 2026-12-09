@@ -84,12 +84,12 @@ describe('ShareSlider — company/role percentage labels (MUT-1)', () => {
   })
 })
 
-// manager-role plan PR 2: the slider knows only the two share roles. A MANAGER has no share, so
-// the role prop cannot name him (checked by `pnpm typecheck`, which covers test files)
+// manager-role plan PR 2 pinned the share roles; task-manager-share-slider adds the MANAGER's share
+// of net profit (checked by `pnpm typecheck`, which covers test files)
 describe('ShareSlider — role prop', () => {
-  it('accepts only SENIOR or DROP', () => {
+  it('accepts only SENIOR, DROP or MANAGER', () => {
     expectTypeOf<Parameters<typeof ShareSlider>[0]['role']>().toEqualTypeOf<
-      'SENIOR' | 'DROP' | undefined
+      'SENIOR' | 'DROP' | 'MANAGER' | undefined
     >()
   })
 })

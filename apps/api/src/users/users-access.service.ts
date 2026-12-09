@@ -127,6 +127,8 @@ export class UsersAccessService {
       // `fields.sharePending` staying unset (false) in their own branches
       // below, and `buildProfileView`'s use of this flag instead of `share`.
       fields.sharePending = !isSelf && targetIsShareRole
+      // task-manager-share-slider AC 3: a MANAGER's share of net profit, ADMIN only (#1578 SR-H-1).
+      fields.managerShare = target.role === 'MANAGER'
       fields.paymentMethodKpi = !isSelf
       fields.registrationDate = !isSelf
       fields.techStack = targetHasTechStack

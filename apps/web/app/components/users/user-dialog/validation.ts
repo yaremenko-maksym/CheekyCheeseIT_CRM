@@ -83,3 +83,14 @@ export function toUsd(amount: number, currency: Currency, rates: ExchangeRates):
   if (currency === 'UAH') return amount / parseFloat(rates.usdUah)
   return amount
 }
+
+/**
+ * task-manager-share-slider (AC 1, 3): a MANAGER's share of net profit must be 1-100. The slider
+ * starts at 0, so an untouched value is refused here before anything is sent.
+ */
+export function managerShareError(value: number | undefined): string | undefined {
+  if (value === undefined || !Number.isInteger(value) || value < 1 || value > 100) {
+    return translateZodCode('MANAGER_SHARE_REQUIRED')
+  }
+  return undefined
+}

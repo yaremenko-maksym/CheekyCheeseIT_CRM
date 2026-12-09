@@ -94,6 +94,9 @@ export function buildUserDialogDefaults(
     // DROP role — share % the drop keeps from each payout. Default 5
     // matches the spec and `createDropSchema` default.
     dropSharePercent: editingUser?.dropSharePercent ?? 5,
+    // task-manager-share-slider: a MANAGER's share of net profit starts at 0 (refused on submit);
+    // edit shows the stored percent, a stored NULL as 0.
+    managerSharePercent: editingUser?.managerSharePercent ?? 0,
     // DROP role — optional Telegram channel of the drop-team (same
     // regex as the SENIOR team telegram channel).
     teamTelegramChannelDrop: '' as string,

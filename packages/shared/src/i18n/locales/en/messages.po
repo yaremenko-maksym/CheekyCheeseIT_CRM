@@ -237,6 +237,10 @@ msgstr "Failed"
 msgid "Зовнішні джерела"
 msgstr "External sources"
 
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Частка менеджера від чистого прибутку"
+msgstr "The manager's share of net profit"
+
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Текст резюме"
 msgstr "Resume text"
@@ -4883,6 +4887,10 @@ msgstr "project name"
 msgid "Скопіювати Webhook URL"
 msgstr "Copy webhook URL"
 
+#: apps/web/app/components/ui/share-slider.tsx
+msgid "менеджера"
+msgstr "manager"
+
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
@@ -5998,6 +6006,10 @@ msgstr "Payout transaction"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Медіа"
 msgstr "Media"
+
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Частка менеджера (%)"
+msgstr "Manager's share (%)"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Деталі співбесіди"
@@ -12437,6 +12449,10 @@ msgstr "Your legal name isn’t filled in yet — message an admin, and signing 
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Скопійовано"
 msgstr "Copied"
+
+#: apps/web/app/components/ui/share-slider.tsx
+msgid "Частка менеджера у відсотках"
+msgstr "Manager's share, percent"
 
 #: apps/web/app/components/crm/nav-sidebar.tsx
 #: apps/web/app/components/shell/TabletRail.tsx

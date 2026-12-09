@@ -16,6 +16,9 @@ import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import type { WizardStep } from './useCreateWizard'
 
+/** The edit submit: the PATCH body plus a changed manager share (`managerShareChange`). */
+export type EditUserSubmit = AdminUpdateUserDto & { managerSharePercent?: number }
+
 type UseUserDialogMutationsArgs = {
   queryClient: QueryClient
   createdUserId: string | null
@@ -76,7 +79,8 @@ export function useUserDialogMutations({
       api.post<UserProfileDto>('/users', data),
     onSuccess: (res, variables) => {
       const isJoinDrop = variables.role === 'SENIOR' && variables.teamMode === 'JOIN_DROP_TEAM'
-      if (closeOnCreate) {
+      // task-manager-share-slider AC 8: a MANAGER signs no contract, so his create ends at step 1 too.
+      if (closeOnCreate || variables.role === 'MANAGER') {
         // The contract endpoints are ADMIN-only, so a MANAGER's create ends at step 1.
         void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
         void queryClient.invalidateQueries({ queryKey: ['users'] })
@@ -185,8 +189,16 @@ export function useUserDialogMutations({
   })
 
   const updateMutation = useMutation({
-    mutationFn: (data: AdminUpdateUserDto) =>
-      api.patch<UserProfileDto>(`/users/${editingUser!.id}`, data),
+    // task-manager-share-slider AC 3: a changed manager share rides along and goes through the
+    // existing ADMIN-only setter after the profile PATCH (no second write path).
+    mutationFn: async ({ managerSharePercent, ...data }: EditUserSubmit) => {
+      const id = editingUser!.id
+      const res = await api.patch<UserProfileDto>(`/users/${id}`, data)
+      if (managerSharePercent !== undefined) {
+        await api.patch(`/users/${id}/manager-share`, { managerSharePercent })
+      }
+      return res
+    },
     onSuccess: (response) => {
       void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
       void queryClient.invalidateQueries({ queryKey: ['users'] })

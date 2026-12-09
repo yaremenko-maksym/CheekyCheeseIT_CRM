@@ -26,6 +26,7 @@ const value = (over: Partial<EditUserFormValue> = {}): EditUserFormValue => ({
   technicalRoles: [],
   seniorSharePercent: 26,
   dropSharePercent: 30,
+  managerSharePercent: 0,
   teamTelegramChannel: 'chan',
   monthlySalary: '',
   salaryCurrency: 'USD',

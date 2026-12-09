@@ -237,6 +237,10 @@ msgstr "Не пройшов"
 msgid "Зовнішні джерела"
 msgstr "Зовнішні джерела"
 
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Частка менеджера від чистого прибутку"
+msgstr "Частка менеджера від чистого прибутку"
+
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Текст резюме"
 msgstr "Текст резюме"
@@ -4883,6 +4887,10 @@ msgstr "назва проєкту"
 msgid "Скопіювати Webhook URL"
 msgstr "Скопіювати Webhook URL"
 
+#: apps/web/app/components/ui/share-slider.tsx
+msgid "менеджера"
+msgstr "менеджера"
+
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
@@ -5998,6 +6006,10 @@ msgstr "Транзакція виплати"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Медіа"
 msgstr "Медіа"
+
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Частка менеджера (%)"
+msgstr "Частка менеджера (%)"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Деталі співбесіди"
@@ -12437,6 +12449,10 @@ msgstr "Юридичне ПІБ ще не заповнено — напишіт�
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Скопійовано"
 msgstr "Скопійовано"
+
+#: apps/web/app/components/ui/share-slider.tsx
+msgid "Частка менеджера у відсотках"
+msgstr "Частка менеджера у відсотках"
 
 #: apps/web/app/components/crm/nav-sidebar.tsx
 #: apps/web/app/components/shell/TabletRail.tsx
