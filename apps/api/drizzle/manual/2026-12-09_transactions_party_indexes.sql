@@ -24,5 +24,9 @@
 --   DROP INDEX IF EXISTS idx_transactions_receiver_id;
 -- =============================================================================
 
+-- A busy `transactions` / `users` must fail this deploy step loud, never queue every API
+-- query behind the DDL lock (the deploy applies the file with --single-transaction).
+SET LOCAL lock_timeout = '10s';
+
 CREATE INDEX IF NOT EXISTS idx_transactions_sender_id ON transactions (sender_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_receiver_id ON transactions (receiver_id);

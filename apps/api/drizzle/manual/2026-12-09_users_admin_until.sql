@@ -23,4 +23,8 @@
 --   (only after the API is rolled back below PR 9, and before PR 10 has set any value)
 -- =============================================================================
 
+-- A busy `transactions` / `users` must fail this deploy step loud, never queue every API
+-- query behind the DDL lock (the deploy applies the file with --single-transaction).
+SET LOCAL lock_timeout = '10s';
+
 ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_until date;
