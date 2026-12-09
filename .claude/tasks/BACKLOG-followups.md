@@ -9251,13 +9251,14 @@ Source: PR #1608 review round 4 (SO-R4-3).
 
 ## 518. Shared CRM dialog does not return focus to its opener (2026-12-09)
 
-**Open (low, Coder + a11y).** `CrmDialogContent` (43 callers) does not return focus to the element that opened
-it when the dialog was opened by state, not by a Radix trigger: focus drops to `<body>` on close.
+**Open (low, Coder + a11y).** `CrmDialogContent` (43 callers) and `AlertDialogContent` (19 callers) do not return
+focus to the element that opened them when the dialog was opened by state, not by a Radix trigger: focus drops to
+`<body>` on close.
 `DialogContent` and `SheetContent` already do this through the `useReturnFocus` hook (PR #1608).
-**Verify:** a state-opened `CrmDialogContent` returns focus to its opener on Esc and on the close button, and a
+**Verify:** a state-opened `CrmDialogContent` or `AlertDialogContent` returns focus to its opener on Esc and on the close button, and a
 caller that prevents the close auto-focus keeps control (unit test).
 
-Source: PR #1608 review round 4 (QA-R4-L-2, pre-existing).
+Sources: PR #1608 review rounds 4–5 (QA-R4-L-2, QA-R5-L-2, pre-existing).
 
 ## 519. Finance row "attach receipt" opens the detail dialog from the keyboard (2026-12-09)
 
