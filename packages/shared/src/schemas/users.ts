@@ -380,8 +380,10 @@ export const createUserSchema = z
       })
     }
 
-    // A3-3 / A2c: legalFullName required for contract-eligible roles.
-    if (CONTRACT_ROLES.has(data.role) && !data.legalFullName?.trim()) {
+    // A3-3 / A2c: legalFullName required for contract-eligible roles. Owner 2026-12-09: a MANAGER
+    // signs no contract, so his create needs no legal name (CONTRACT_ROLES still lists him for the
+    // contract templates).
+    if (data.role !== 'MANAGER' && CONTRACT_ROLES.has(data.role) && !data.legalFullName?.trim()) {
       ctx.addIssue({
         code: 'custom',
         message: 'zod.LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT',

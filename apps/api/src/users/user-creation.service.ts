@@ -283,6 +283,10 @@ export class UserCreationService {
       changes: {
         displayName: { before: null, after: created.displayName },
         role: { before: null, after: created.role },
+        // A MANAGER's share is set at creation, so the first trail entry carries it.
+        ...(created.role === 'MANAGER' && {
+          managerSharePercent: { before: null, after: created.managerSharePercent },
+        }),
       },
     })
 

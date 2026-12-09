@@ -4,7 +4,13 @@
  * before any read or write, so a NULL percent (finance reads it as "unknown") is never inserted.
  */
 import { describe, expect, it, vi } from 'vitest'
-import { baseInput, code, makeHarness, usersInsertValues } from '../test/create-user-harness'
+import {
+  baseInput,
+  code,
+  CREATED,
+  makeHarness,
+  usersInsertValues,
+} from '../test/create-user-harness'
 
 vi.mock('../job-sourcing/dirty-producers')
 
@@ -55,5 +61,36 @@ describe('UsersService.createUser — a MANAGER carries a share of net profit', 
     const h = makeHarness()
     await h.service.createUser(baseInput({ role: 'JUNIOR', monthlySalary: 900 }))
     expect(usersInsertValues(h.log)).not.toHaveProperty('managerSharePercent')
+  })
+
+  it('records the share in the profile_created audit entry of a MANAGER', async () => {
+    const h = makeHarness({ created: { ...CREATED, role: 'MANAGER', managerSharePercent: 40 } })
+    await h.service.createUser(
+      baseInput({ role: 'MANAGER', monthlySalary: null, managerSharePercent: 40 }),
+    )
+    expect(h.auditRecord).toHaveBeenCalledWith({
+      actorId: null,
+      targetId: CREATED.id,
+      action: 'profile_created',
+      changes: {
+        displayName: { before: null, after: CREATED.displayName },
+        role: { before: null, after: 'MANAGER' },
+        managerSharePercent: { before: null, after: 40 },
+      },
+    })
+  })
+
+  it('keeps the share out of the profile_created audit entry of any other role', async () => {
+    const h = makeHarness()
+    await h.service.createUser(baseInput({ role: 'JUNIOR', monthlySalary: 900 }))
+    expect(h.auditRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'profile_created',
+        changes: {
+          displayName: { before: null, after: CREATED.displayName },
+          role: { before: null, after: 'JUNIOR' },
+        },
+      }),
+    )
   })
 })
