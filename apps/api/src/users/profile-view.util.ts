@@ -74,12 +74,14 @@ export type FilteredUser = Omit<
   // createdById: manager-role plan PR 3, a scope input for the server, not part of the profile.
   // managerSharePercent: manager-role plan PR 5a, finance data read only through the ADMIN
   // manager-share setter's response; the profile view does not carry it.
+  // adminUntil: manager-role plan PR 9, a partner-account input read only by the finance layer.
   | 'email'
   | 'googleId'
   | 'pendingSeniorSharePercent'
   | 'locale'
   | 'createdById'
   | 'managerSharePercent'
+  | 'adminUntil'
 > & {
   email: string | null
   personalEmail: string | null

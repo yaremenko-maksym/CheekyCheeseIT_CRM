@@ -5,6 +5,7 @@ import { relations, sql, type SQL } from 'drizzle-orm'
 import {
   boolean,
   check,
+  date,
   integer,
   numeric,
   pgEnum,
@@ -106,6 +107,11 @@ export const users = pgTable(
     // no default and no backfill: unset means "not configured", and the income snapshot then
     // records the manager with a null percent. Written only by the ADMIN manager-share setter.
     managerSharePercent: integer('manager_share_percent'),
+    // Manager-role plan PR 9 (design §6.2): the last day a former admin partner was an ADMIN. Set
+    // only for that partner (PR 10); a partner with it has a legacy figure, a manager hired after
+    // the cutoff has none. The legacy computation selects partners as `role = 'ADMIN' OR
+    // adminUntil IS NOT NULL`.
+    adminUntil: date('admin_until'),
     // For JUNIOR/HR: fixed monthly salary (currency set separately)
     monthlySalary: numeric('monthly_salary', { precision: 10, scale: 2 }),
     salaryCurrency: currencyEnum('salary_currency').default('USD'),

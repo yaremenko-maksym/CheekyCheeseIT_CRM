@@ -562,6 +562,11 @@ export const transactions = pgTable(
     index('idx_transactions_active_created_at')
       .on(t.createdAt)
       .where(sql`${t.deletedAt} IS NULL`),
+    // Manager-role plan PR 9 (carry-over from PR #1605, CR-L-2): HOLDING / `in hand` / the legacy
+    // figure read one user's rows by `sender_id = $1 OR receiver_id = $1`; a BitmapOr over these
+    // two indexes replaces the sequential scan of every transaction.
+    index('idx_transactions_sender_id').on(t.senderId),
+    index('idx_transactions_receiver_id').on(t.receiverId),
     // PR-3: 1:1 receipt ↔ income invariant — one receipt document can be linked
     // to at most one transaction. Partial index (WHERE IS NOT NULL) so that
     // multiple transactions with no receipt (NULL) are still allowed.
