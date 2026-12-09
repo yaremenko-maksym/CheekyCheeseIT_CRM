@@ -24,7 +24,7 @@ const PROBE = '/api/contracts/me'
 const isOnboardingBlock = (body: unknown) =>
   JSON.stringify(body ?? '').includes('ONBOARDING_REQUIRED')
 
-describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGER template', () => {
+describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: ToS only, no employee contract', () => {
   let app: ManagerDenyApp
   let publishedTemplateId: string | null = null
   let previousActiveTemplateId: string | null = null
@@ -129,6 +129,33 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGE
     const after = await app.call(app.manager, 'GET', PROBE)
     expect(after.status).toBe(200)
     expect(isOnboardingBlock(after.body)).toBe(false)
+  })
+
+  // Control: the exemption is MANAGER-only. A JUNIOR with the ToS accepted and no contract
+  // is still blocked for the contract.
+  it('a JUNIOR with the ToS accepted and no contract still gets 403 ONBOARDING_REQUIRED', async () => {
+    const junior = {
+      id: nsId(NS, 0x51),
+      email: `${nsId(NS, 0x51)}@deny.test`,
+      role: 'JUNIOR' as const,
+    }
+    try {
+      await app.pool.query(
+        `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Onboarding spec JUNIOR', 'JUNIOR')`,
+        [junior.id, junior.email],
+      )
+      const tos = await app.call(junior, 'POST', '/api/tos/accept')
+      expect(tos.status).toBe(200)
+      const res = await app.call(junior, 'GET', PROBE)
+      expect(res.status).toBe(403)
+      expect(isOnboardingBlock(res.body)).toBe(true)
+      expect(JSON.stringify(res.body)).toContain('contract')
+      const status = await app.call(junior, 'GET', '/api/onboarding/status')
+      expect(status.body).toMatchObject({ requiresContract: true, requiresTos: false })
+    } finally {
+      await app.pool.query(`DELETE FROM tos_acceptances WHERE user_id = $1`, [junior.id])
+      await app.pool.query(`DELETE FROM users WHERE id = $1`, [junior.id])
+    }
   })
 
   // SO-3: onboarded, so a refusal here is the ADMIN-only role gate, not the onboarding block.

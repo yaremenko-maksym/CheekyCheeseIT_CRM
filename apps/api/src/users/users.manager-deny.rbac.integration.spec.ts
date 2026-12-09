@@ -204,19 +204,22 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER deny over HTTP', () => {
     ])
   })
 
+  // A MANAGER needs no contract (owner decision 2026-12-09): the ToS is his only onboarding step.
   it('a self read by a NON-onboarded MANAGER is the onboarding block, not a 2xx', async () => {
-    await app.pool.query(`UPDATE employee_contracts SET status = 'DRAFT' WHERE user_id = $1`, [
+    const saved = await app.pool.query(`SELECT * FROM tos_acceptances WHERE user_id = $1`, [
       app.manager.id,
     ])
+    await app.pool.query(`DELETE FROM tos_acceptances WHERE user_id = $1`, [app.manager.id])
     try {
       const res = await app.call(app.manager, 'GET', '/api/users/me/salary-meta')
       expect(res.status).toBe(403)
       expect(JSON.stringify(res.body)).toContain('ONBOARDING_REQUIRED')
       expect(deniedReason(res)).not.toBeNull()
     } finally {
-      await app.pool.query(`UPDATE employee_contracts SET status = 'SIGNED' WHERE user_id = $1`, [
-        app.manager.id,
-      ])
+      await app.pool.query(
+        `INSERT INTO tos_acceptances SELECT * FROM json_populate_recordset(null::tos_acceptances, $1)`,
+        [JSON.stringify(saved.rows)],
+      )
     }
   })
 
