@@ -24,6 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { financeApi } from './finance/api'
 import { StatCard } from './stats/components/StatCard'
+import { FINANCE_CHART_HEIGHT } from '@/components/stats/finance-chart-height'
 import { CompanyAccountCard } from './stats/components/CompanyAccountCard'
 import { ManagerStatsView } from './stats/components/partner-accounts/ManagerStatsView'
 import { PartnerAccountsSection } from './stats/components/partner-accounts/PartnerAccountsSection'
@@ -129,21 +130,23 @@ export function StatsPage() {
                 data-testid="stats-skeleton"
               >
                 {STATS_SKELETON_GRIDS.map((cards, grid) => (
-                  <div key={grid} className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                  <div key={grid} className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     {cards.map((height, i) => (
                       <Skeleton key={i} className={cn('rounded-xl', height)} />
                     ))}
                   </div>
                 ))}
                 <div className="grid gap-4 lg:grid-cols-3">
-                  <Skeleton className="h-[354px] rounded-xl lg:col-span-2 lg:h-[387px]" />
+                  <Skeleton
+                    className={cn(FINANCE_CHART_HEIGHT, 'rounded-xl lg:col-span-2 lg:h-[387px]')}
+                  />
                   <Skeleton className="h-[387px] rounded-xl" />
                 </div>
               </div>
             ) : summary ? (
               <>
                 {/* Primary KPIs */}
-                <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                   <StatCard
                     title={t`Загальний дохід`}
                     hint={t`Сума всіх оплачених надходжень та доходу сеньйорів і адмінів за весь час.`}
@@ -179,7 +182,7 @@ export function StatsPage() {
 
                 {/* Secondary KPIs */}
                 {extra && (
-                  <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     <StatCard
                       title={t`Дохід за останній місяць`}
                       hint={t`Виручка за ${formatMonthLabel(extra.lastMonth.month, locale)}. Включає доходи всіх сеньйорів і адмінів.`}
@@ -221,10 +224,14 @@ export function StatsPage() {
                 <div className="grid items-stretch gap-4 lg:grid-cols-3">
                   <div className="lg:col-span-2 h-full">
                     <Suspense
-                      // The loaded chart's height (header + 280px plot), so the partner accounts
-                      // below do not jump 66px when the lazy chunk lands.
-                      // Stryker disable next-line StringLiteral: layout height only; happy-dom computes no layout (E2E partner-accounts drill-down guards it).
-                      fallback={<Skeleton className="h-[354px] w-full rounded-xl" />}
+                      // The loaded chart's height, so the partner accounts below do not jump when
+                      // the lazy chunk lands.
+                      fallback={
+                        <Skeleton
+                          className={cn(FINANCE_CHART_HEIGHT, 'w-full rounded-xl')}
+                          data-testid="finance-chart-fallback"
+                        />
+                      }
                     >
                       <FinanceChart summary={summary} className="h-full" />
                     </Suspense>

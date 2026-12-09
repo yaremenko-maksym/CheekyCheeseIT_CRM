@@ -220,11 +220,7 @@ function AccountsTable({
               <TableRow
                 // Stryker disable next-line StringLiteral: a React key only; the row renders the same under any key.
                 key={`${a.userId}-markers`}
-                className={cn(
-                  // Stryker disable next-line StringLiteral: hover tint only; happy-dom computes no paint.
-                  'hover:bg-transparent',
-                  s.unknown && 'border-b-0',
-                )}
+                className={cn('hover:bg-transparent', s.unknown && 'border-b-0')}
               >
                 <TableCell colSpan={cols} id={markersId} data-testid={markersId} className="pt-0">
                   <PartnerAccountMarkers account={a} />

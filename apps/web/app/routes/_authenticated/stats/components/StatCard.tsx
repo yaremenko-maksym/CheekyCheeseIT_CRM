@@ -53,46 +53,21 @@ export function StatCard({
   return (
     <Card data-slot="stat-card" {...(testId ? { 'data-testid': testId } : {})}>
       <CardContent className="pt-5">
+        {/* The icon sits in the title row, so the value below gets the card's full width. */}
         <div className="flex items-start justify-between gap-2">
-          <div className="space-y-1 min-w-0">
-            <div className="flex items-center gap-1">
-              <p className="text-xs text-muted-foreground">{title}</p>
-              {hint && (
-                <TooltipProvider delayDuration={200}>
-                  <UITooltip>
-                    <TooltipTrigger asChild>
-                      <HelpCircle className="h-3 w-3 text-muted-foreground/50 cursor-help shrink-0" />
-                    </TooltipTrigger>
-                    <TooltipContent side="top" className="max-w-56 text-xs leading-relaxed">
-                      {hint}
-                    </TooltipContent>
-                  </UITooltip>
-                </TooltipProvider>
-              )}
-            </div>
-            <p
-              data-slot="stat-value"
-              // Below `sm` an 8-digit signed amount at text-2xl wraps beside the icon (320/375, classic scrollbar).
-              className={cn('text-lg font-bold tabular-nums sm:text-2xl', colorMap[color])}
-            >
-              {value}
-            </p>
-            {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
-            {trend && (
-              <div
-                className={cn(
-                  'flex items-center gap-1 text-xs font-medium',
-                  trend.value >= 0 ? 'text-green-500' : 'text-red-500',
-                )}
-              >
-                {trend.value >= 0 ? (
-                  <TrendingUp className="h-3 w-3" />
-                ) : (
-                  <TrendingDown className="h-3 w-3" />
-                )}
-                {trend.value >= 0 ? '+' : ''}
-                {trend.value.toFixed(1)}% {trend.label}
-              </div>
+          <div className="flex min-w-0 items-center gap-1">
+            <p className="text-xs text-muted-foreground">{title}</p>
+            {hint && (
+              <TooltipProvider delayDuration={200}>
+                <UITooltip>
+                  <TooltipTrigger asChild>
+                    <HelpCircle className="h-3 w-3 text-muted-foreground/50 cursor-help shrink-0" />
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="max-w-56 text-xs leading-relaxed">
+                    {hint}
+                  </TooltipContent>
+                </UITooltip>
+              </TooltipProvider>
             )}
           </div>
           <div
@@ -101,6 +76,35 @@ export function StatCard({
           >
             {icon}
           </div>
+        </div>
+        <div className="mt-1 space-y-1">
+          <p
+            data-slot="stat-value"
+            // One line: a money figure never wraps or truncates; the grids keep every card wide enough.
+            className={cn(
+              'text-lg font-bold tabular-nums whitespace-nowrap sm:text-2xl',
+              colorMap[color],
+            )}
+          >
+            {value}
+          </p>
+          {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
+          {trend && (
+            <div
+              className={cn(
+                'flex items-center gap-1 text-xs font-medium',
+                trend.value >= 0 ? 'text-green-500' : 'text-red-500',
+              )}
+            >
+              {trend.value >= 0 ? (
+                <TrendingUp className="h-3 w-3" />
+              ) : (
+                <TrendingDown className="h-3 w-3" />
+              )}
+              {trend.value >= 0 ? '+' : ''}
+              {trend.value.toFixed(1)}% {trend.label}
+            </div>
+          )}
         </div>
       </CardContent>
     </Card>

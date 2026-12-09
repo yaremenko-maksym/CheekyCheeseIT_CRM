@@ -225,6 +225,8 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     expect(within(markersRow).getByTestId(`partner-account-markers-${B}`)).toBeInTheDocument()
     expect(archivedRow).toHaveClass('border-b-0')
     expect(markersRow).not.toHaveClass('border-b-0')
+    // SO-R7-L-1: the badge row reads as part of its manager row, so it takes no hover tint of its own.
+    expect(markersRow).toHaveClass('hover:bg-transparent')
     // A row without a badge row keeps its divider.
     expect(screen.getByTestId(`partner-account-row-${A}`)).not.toHaveClass('border-b-0')
   })
