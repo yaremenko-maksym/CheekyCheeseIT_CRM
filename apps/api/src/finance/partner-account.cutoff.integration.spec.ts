@@ -93,6 +93,31 @@ const ROWS: Row[] = [
   }),
   // His December MANAGER_PAYOUT: cash he took, never an admin dividend.
   row('32', { type: 'MANAGER_PAYOUT', amount: '30', receiverId: PARTNER, ...DEC }),
+  // CR-H-1: non-USD earned rows need their own day's rate, so the raw reader's `tx_date` is read.
+  // The owner holds the cash: `in hand` of the partner does not move. 4100 UAH × 90% × 50% / 41 =
+  // 45 USD; 410 EUR × 90% × 50% × 45 / 41 = 202.5 USD.
+  row('35', {
+    type: 'ADMIN_INCOME',
+    amount: '4100',
+    currency: 'UAH',
+    receiverId: OWNER,
+    projectId: P1,
+    managerId: PARTNER,
+    managerSharePercent: 50,
+    ...adminIncome,
+    ...DEC,
+  }),
+  row('36', {
+    type: 'ADMIN_INCOME',
+    amount: '410',
+    currency: 'EUR',
+    receiverId: OWNER,
+    projectId: P1,
+    managerId: PARTNER,
+    managerSharePercent: 50,
+    ...adminIncome,
+    ...DEC,
+  }),
   // The owner's own December rows: never the legacy figure.
   row('33', { type: 'ADMIN_INCOME', amount: '700', receiverId: OWNER, ...DEC }),
   row('34', { type: 'EXPENSE', amount: '40', senderId: OWNER, ...DEC }),
@@ -176,14 +201,14 @@ describe.skipIf(!hasDatabaseUrl())('partner account across the cutoff (PR 9a, re
     })
     // legacy = (1500 − 350) / 2; the owner's December 700 − 40 and row 31 are not in it.
     expect(acc.legacy).toBe(575)
-    // earned: row 31 only (row 25 carries the snapshot but is November).
-    expect(acc.earned).toBe(90)
+    // earned: rows 31, 35 (UAH) and 36 (EUR); row 25 carries the snapshot but is November.
+    expect(acc.earned).toBe(90 + 45 + 202.5)
     expect(acc.drilldown).toEqual([
-      { projectId: P1, projectName: 'Cutoff spec project', periodMonth: '2026-12', earned: 90 },
+      { projectId: P1, projectName: 'Cutoff spec project', periodMonth: '2026-12', earned: 337.5 },
     ])
     // in hand: December rows only — row 31 received, row 32 received.
     expect(acc.inHand).toBe(230)
-    expect(acc.balance).toBe(575 + 90 - 230)
+    expect(acc.balance).toBe(575 + 337.5 - 230)
     expect(acc.negative).toBe(false)
     expect(acc.stale).toBe(false)
     // the late legacy row: November period, paid 5 December, −50 on the partner's legacy HOLDING

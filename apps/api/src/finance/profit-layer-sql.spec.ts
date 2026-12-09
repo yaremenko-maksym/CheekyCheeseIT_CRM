@@ -9,6 +9,7 @@ import {
   managerEarnedSql,
   projectNetProfitSql,
   readManagerEarned,
+  readManagerEarnedRows,
   readProjectNetProfit,
 } from './profit-layer-sql'
 
@@ -179,6 +180,33 @@ describe('readers map the rows', () => {
       { projectId: 'p', periodMonth: '2027-01', currency: 'UAH', netProfit: '100' },
     ])
     expect(render(execute.mock.calls[0][0]).sql).toContain('AS net_profit')
+  })
+  // CR-H-1: a raw `execute` returns `timestamptz` as TEXT (Drizzle's node-postgres parsers), never
+  // a Date; the reader parses it, so `rateDayKey` can format it.
+  it('readManagerEarnedRows parses the pg text tx_date into a Date', async () => {
+    const { db, execute } = fakeDb([
+      {
+        id: 't1',
+        project_id: 'p1',
+        project_name: 'P',
+        period_month: '2026-12',
+        effect_currency: 'UAH',
+        earned: '1845',
+        tx_date: '2026-12-10 14:00:00+02',
+      },
+    ])
+    const [row] = await readManagerEarnedRows(db, 'mgr-1')
+    expect(row).toEqual({
+      id: 't1',
+      projectId: 'p1',
+      projectName: 'P',
+      periodMonth: '2026-12',
+      currency: 'UAH',
+      earned: '1845',
+      txDate: new Date('2026-12-10T12:00:00.000Z'),
+    })
+    expect(row!.txDate!.toISOString()).toBe('2026-12-10T12:00:00.000Z')
+    expect(render(execute.mock.calls[0][0]).params).toEqual(['mgr-1'])
   })
 })
 

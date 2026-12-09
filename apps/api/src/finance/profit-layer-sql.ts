@@ -203,7 +203,8 @@ export async function readManagerEarnedRows(
     periodMonth: row.period_month as string,
     currency: row.effect_currency as Currency,
     earned: row.earned as string,
-    // `tx_date` is a NOT NULL timestamptz: node-pg returns a Date.
-    txDate: row.tx_date as Date,
+    // CR-H-1: `tx_date` is a NOT NULL timestamptz, but a raw `execute` returns it as TEXT
+    // (Drizzle's node-postgres type parsers), so it is parsed here, as Drizzle's own column does.
+    txDate: new Date(row.tx_date as string),
   }))
 }
