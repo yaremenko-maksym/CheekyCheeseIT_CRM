@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
   bootManagerDenyApp,
+  ensureActiveTos,
   deniedReason,
   nsId,
   sweepManagerDeny,
@@ -206,11 +207,14 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER deny over HTTP', () => {
 
   // A MANAGER needs no contract (owner decision 2026-12-09): the ToS is his only onboarding step.
   it('a self read by a NON-onboarded MANAGER is the onboarding block, not a 2xx', async () => {
+    const dropTos = await ensureActiveTos(app)
     const saved = await app.pool.query(`SELECT * FROM tos_acceptances WHERE user_id = $1`, [
       app.manager.id,
     ])
-    await app.pool.query(`DELETE FROM tos_acceptances WHERE user_id = $1`, [app.manager.id])
     try {
+      // SO-1: with no acceptance to delete the case could pass or fail for the wrong reason.
+      expect(saved.rowCount).toBeGreaterThan(0)
+      await app.pool.query(`DELETE FROM tos_acceptances WHERE user_id = $1`, [app.manager.id])
       const res = await app.call(app.manager, 'GET', '/api/users/me/salary-meta')
       expect(res.status).toBe(403)
       expect(JSON.stringify(res.body)).toContain('ONBOARDING_REQUIRED')
@@ -220,6 +224,7 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER deny over HTTP', () => {
         `INSERT INTO tos_acceptances SELECT * FROM json_populate_recordset(null::tos_acceptances, $1)`,
         [JSON.stringify(saved.rows)],
       )
+      await dropTos()
     }
   })
 
@@ -274,13 +279,8 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER deny over HTTP', () => {
          WHERE id = $1`,
         [app.manager.id],
       )
-      // onboarded like the MANAGER: a signed contract and the active ToS
-      await app.pool.query(
-        `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
-         SELECT u, source_template_id, 'deny spec', 'SIGNED', $2
-         FROM employee_contracts, unnest($1::uuid[]) AS u WHERE user_id = $3`,
-        [onboarded, app.admin.id, app.manager.id],
-      )
+      // onboarded: a signed contract (their roles need one) and the active ToS
+      await app.signContracts(onboarded)
       await app.pool.query(
         `INSERT INTO tos_acceptances (user_id, tos_version_id)
          SELECT u, id FROM tos_versions, unnest($1::uuid[]) AS u WHERE is_active

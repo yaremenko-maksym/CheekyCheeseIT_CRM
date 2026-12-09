@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
   bootManagerDenyApp,
+  ensureActiveTos,
   deniedReason,
   reachedReason,
   type ManagerDenyApp,
@@ -49,11 +50,14 @@ describe.skipIf(!hasDatabaseUrl())('balance — MANAGER deny over HTTP', () => {
 
   // A MANAGER needs no contract (owner decision 2026-12-09): the ToS is his only onboarding step.
   it('a non-onboarded MANAGER is still held at the onboarding gate', async () => {
+    const dropTos = await ensureActiveTos(app)
     const saved = await app.pool.query(`SELECT * FROM tos_acceptances WHERE user_id = $1`, [
       app.manager.id,
     ])
-    await app.pool.query(`DELETE FROM tos_acceptances WHERE user_id = $1`, [app.manager.id])
     try {
+      // SO-1: with no acceptance to delete the case could pass or fail for the wrong reason.
+      expect(saved.rowCount).toBeGreaterThan(0)
+      await app.pool.query(`DELETE FROM tos_acceptances WHERE user_id = $1`, [app.manager.id])
       const res = await app.call(app.manager, 'GET', '/api/pending-obligations')
       expect(res.status).toBe(403)
       expect(JSON.stringify(res.body)).toContain('ONBOARDING_REQUIRED')
@@ -62,6 +66,7 @@ describe.skipIf(!hasDatabaseUrl())('balance — MANAGER deny over HTTP', () => {
         `INSERT INTO tos_acceptances SELECT * FROM json_populate_recordset(null::tos_acceptances, $1)`,
         [JSON.stringify(saved.rows)],
       )
+      await dropTos()
     }
   })
 })

@@ -67,13 +67,9 @@ describe.skipIf(!hasDatabaseUrl())('team — a MANAGER member row grants nothing
        VALUES ($1, $2, 'Member spec SENIOR', 'SENIOR'), ($3, $4, 'Member spec HR', 'HR')`,
       [SENIOR_ID, senior.email, HR_ID, hr.email],
     )
-    // onboarded like the MANAGER: a signed contract and the active ToS each
+    // onboarded: a signed contract (their roles need one) and the active ToS each
+    await app.signContracts(PEERS)
     for (const id of PEERS) {
-      await app.pool.query(
-        `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
-         SELECT $1, source_template_id, 'member spec', 'SIGNED', $2 FROM employee_contracts WHERE user_id = $3`,
-        [id, app.admin.id, app.manager.id],
-      )
       await app.pool.query(
         `INSERT INTO tos_acceptances (user_id, tos_version_id)
          SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,

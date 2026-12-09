@@ -13,8 +13,8 @@ import { MANAGER_CONTRACT } from '../database/seed-templates/contract-manager'
  * employee contract. He only accepts the ToS, and then `OnboardingGuard` stops answering
  * `ONBOARDING_REQUIRED`; the ADMIN cannot create a personal contract for him (400).
  *
- * The harness seeds an onboarded MANAGER (a SIGNED `employee_contracts` row and a ToS
- * acceptance, no `signed_contracts` row); this spec deletes both first.
+ * The harness seeds an onboarded MANAGER (a ToS acceptance, no contract of any kind); this spec
+ * deletes the acceptance first.
  */
 
 const NS = 'b2a1000c-000c'
@@ -49,9 +49,8 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: ToS only, no employee co
 
   beforeAll(async () => {
     app = await bootManagerDenyApp(NS)
-    // Not onboarded: delete the harness's ToS acceptance and SIGNED employee contract.
+    // Not onboarded: delete the harness's ToS acceptance (it seeds no employee contract).
     await app.pool.query(`DELETE FROM tos_acceptances WHERE user_id = $1`, [app.manager.id])
-    await app.pool.query(`DELETE FROM employee_contracts WHERE user_id = $1`, [app.manager.id])
     const active = await app.pool.query<{ id: string }>(
       `SELECT id FROM contract_templates WHERE target_role = 'MANAGER' AND is_active`,
     )
@@ -76,9 +75,9 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: ToS only, no employee co
   it('without the ToS a gated route answers 403 ONBOARDING_REQUIRED for the ToS only', async () => {
     const res = await app.call(app.manager, 'GET', PROBE)
     expect(res.status).toBe(403)
-    expect(isOnboardingBlock(res.body)).toBe(true)
-    expect(JSON.stringify(res.body)).toContain('tos')
-    expect(JSON.stringify(res.body)).not.toContain('contract')
+    // SO-4 / CR-L-2: the real body shape, not a substring: the ToS is the only missing step.
+    expect(res.body).toMatchObject({ error: 'ONBOARDING_REQUIRED' })
+    expect((res.body as { missing?: unknown }).missing).toEqual(['tos'])
     const status = await app.call(app.manager, 'GET', '/api/onboarding/status')
     expect(status.status).toBe(200)
     expect(status.body).toMatchObject({

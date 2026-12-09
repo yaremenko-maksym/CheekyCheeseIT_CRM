@@ -13,13 +13,13 @@ import { ensureCompiledApi, requireCompiled, requireFromApi } from './compiled-a
  *
  * Boots the COMPILED `AppModule` (every real controller, all three `APP_GUARD`s, the real
  * services) on a scratch DB and seeds two sessions:
- *   - MANAGER, ONBOARDED: a SIGNED employee contract (and the active ToS accepted, if one
- *     exists). Without it `OnboardingGuard` answers `ONBOARDING_REQUIRED` on every route and a
- *     403 would prove nothing about the handler. `expectDenied` refuses that body for the
- *     same reason.
+ *   - MANAGER, ONBOARDED: the active ToS accepted, if one exists. A MANAGER needs no employee
+ *     contract (owner decision 2026-12-09), so none is seeded, as in production. Without the
+ *     acceptance `OnboardingGuard` answers `ONBOARDING_REQUIRED` on every route and a 403 would
+ *     prove nothing about the handler. `expectDenied` refuses that body for the same reason.
  *   - ADMIN, the control: the same request must not be refused for him.
  *
- * The onboarded state is a fixture only. The real path (MANAGER template, sign, ToS) is proved
+ * The onboarded state is a fixture only. The real path (ToS only, no contract) is proved
  * by `onboarding/manager-onboarding.integration.spec.ts`.
  *
  * Each spec passes its own id namespace (`<8 hex>-<4 hex>`) so parallel spec files never share
@@ -70,6 +70,11 @@ export interface ManagerDenyApp {
     fields: Record<string, string>,
     file: UploadFile,
   ): Promise<HttpResult>
+  /**
+   * Onboards non-MANAGER users a spec creates (HR, SENIOR, JUNIOR...): a SIGNED employee contract
+   * from a harness-owned inactive template. Their contracts are removed in `close()`.
+   */
+  signContracts(userIds: string[]): Promise<void>
   /** A provider of the booted app (e.g. to spy on what a route hands a service). */
   get<T>(type: abstract new (...args: never[]) => T): T
   close(): Promise<void>
@@ -92,12 +97,12 @@ export async function bootManagerDenyApp(ns: string): Promise<ManagerDenyApp> {
   const pool = new Pool({ connectionString: url })
   const manager: Session = { id: nsId(ns, 1), email: `manager-${ns}@deny.spec`, role: 'MANAGER' }
   const admin: Session = { id: nsId(ns, 2), email: `admin-${ns}@deny.spec`, role: 'ADMIN' }
-  const templateId = nsId(ns, 3)
   const otherManager: Session = {
     id: nsId(ns, 0xfff0),
     email: `manager2-${ns}@deny.spec`,
     role: 'MANAGER',
   }
+  const templateId = nsId(ns, 3)
   const sessionIds = [manager.id, otherManager.id, admin.id]
   await seedSessions(pool, [manager, otherManager], admin, templateId)
 
@@ -170,6 +175,13 @@ export async function bootManagerDenyApp(ns: string): Promise<ManagerDenyApp> {
       })
       return toResult(res)
     },
+    async signContracts(userIds) {
+      await pool.query(
+        `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
+         SELECT u, $2, 'deny spec', 'SIGNED', $3 FROM unnest($1::uuid[]) AS u`,
+        [userIds, templateId, admin.id],
+      )
+    },
     get: (type) => app.get(type, { strict: false }),
     async close() {
       await app.close()
@@ -187,18 +199,14 @@ async function seedSessions(pool: Pool, managers: Session[], admin: Session, tem
       [u.id, u.email, `Deny spec ${u.role}`, u.role],
     )
   }
-  // version far above any real one: (target_role, version) is unique
+  // Source of `signContracts` rows, never of a MANAGER's. Version far above any real one:
+  // (target_role, version) is unique.
   await pool.query(
     `INSERT INTO contract_templates (id, target_role, version, body_markdown, is_active, created_by_user_id)
-     VALUES ($1, 'MANAGER', 900000 + (random() * 99999)::int, 'deny spec', false, $2)`,
+     VALUES ($1, 'SENIOR', 900000 + (random() * 99999)::int, 'deny spec', false, $2)`,
     [templateId, admin.id],
   )
   for (const manager of managers) {
-    await pool.query(
-      `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
-       VALUES ($1, $2, 'deny spec', 'SIGNED', $3)`,
-      [manager.id, templateId, admin.id],
-    )
     await pool.query(
       `INSERT INTO tos_acceptances (user_id, tos_version_id)
        SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
@@ -210,8 +218,35 @@ async function seedSessions(pool: Pool, managers: Session[], admin: Session, tem
 async function cleanupSessions(pool: Pool, ids: string[], templateId: string) {
   await pool.query(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [ids])
   await pool.query(`DELETE FROM employee_contracts WHERE user_id = ANY($1::uuid[])`, [ids])
+  await pool.query(`DELETE FROM employee_contracts WHERE source_template_id = $1`, [templateId])
   await pool.query(`DELETE FROM contract_templates WHERE id = $1`, [templateId])
   await pool.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [ids])
+}
+
+/**
+ * A case that un-onboards a MANAGER by deleting his ToS acceptance only proves something when an
+ * active ToS exists and he had accepted it. Makes both true: inserts a spec-owned active ToS when
+ * the DB has none and has both seeded MANAGERs accept it. Returns the undo for that insert.
+ */
+export async function ensureActiveTos(app: ManagerDenyApp): Promise<() => Promise<void>> {
+  const active = await app.pool.query(`SELECT 1 FROM tos_versions WHERE is_active`)
+  if (active.rowCount !== 0) return async () => {}
+  const inserted = await app.pool.query<{ id: string }>(
+    `INSERT INTO tos_versions (version, body_markdown, is_active, created_by_user_id)
+     VALUES (900000 + (random() * 99999)::int, 'manager deny spec ToS', true, $1)
+     RETURNING id`,
+    [app.admin.id],
+  )
+  const tosId = inserted.rows[0]!.id
+  await app.pool.query(
+    `INSERT INTO tos_acceptances (user_id, tos_version_id)
+     SELECT u, $2 FROM unnest($1::uuid[]) AS u ON CONFLICT DO NOTHING`,
+    [[app.manager.id, app.otherManager.id], tosId],
+  )
+  return async () => {
+    await app.pool.query(`DELETE FROM tos_acceptances WHERE tos_version_id = $1`, [tosId])
+    await app.pool.query(`DELETE FROM tos_versions WHERE id = $1`, [tosId])
+  }
 }
 
 const isOnboardingBlock = (body: unknown) =>
