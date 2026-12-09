@@ -27,8 +27,8 @@ export type Role = (typeof ROLES)[number]
  * slider + mandatory team section when DROP is picked, and submits to
  * `POST /api/users/drops` which provisions the drop-team atomically.
  *
- * MANAGER (manager-role PR 2) takes the generic path: optional salary and contract data, no team.
- * His own fields (profit share) arrive with the compensation PR.
+ * MANAGER takes a one-step create: no salary, no contract, no team; a required share of net
+ * profit (ShareSlider, 1-100 %) instead (task-manager-share-slider).
  */
 export const CREATE_ALLOWED_ROLES = ['SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as const
 export type CreateAllowedRole = (typeof CREATE_ALLOWED_ROLES)[number]

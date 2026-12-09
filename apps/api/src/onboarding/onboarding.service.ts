@@ -19,7 +19,7 @@ import { TosService } from '../tos/tos.service'
  *   - soft-notify banner (ToS update available)
  *   - onboarding wizard payload (current template + ToS)
  *
- * ADMIN bypasses entirely.
+ * ADMIN bypasses entirely. MANAGER skips the contract step (ToS still applies).
  *
  * Soft-notify semantics (`tosUpdateAvailable`):
  *   - `true` when user has at least one acceptance row for an older version
@@ -50,9 +50,12 @@ export class OnboardingService {
       }
     }
 
+    // MANAGER needs no employee contract (owner decision 2026-12-09): no contract
+    // step, no template, no contract queries. ToS stays required as for any non-ADMIN.
+    const contractExempt = userRole === 'MANAGER'
     const contractTargetRole = userRole as ContractTargetRole
     const [activeTemplate, activeTos] = await Promise.all([
-      this.templates.getCurrentForRole(contractTargetRole),
+      contractExempt ? null : this.templates.getCurrentForRole(contractTargetRole),
       this.tos.getCurrent(),
     ])
 
@@ -62,10 +65,12 @@ export class OnboardingService {
     // until their personal contract is SIGNED. contractReady (READY_TO_SIGN)
     // distinguishes "ready to sign" from "still being prepared by ADMIN" (wait
     // screen). This replaces the legacy signed_contracts template-row check.
-    const [hasSigned, contractReady] = await Promise.all([
-      this.employeeContracts.hasSignedContract(userId),
-      this.employeeContracts.hasReadyContract(userId),
-    ])
+    const [hasSigned, contractReady] = contractExempt
+      ? [true, false]
+      : await Promise.all([
+          this.employeeContracts.hasSignedContract(userId),
+          this.employeeContracts.hasReadyContract(userId),
+        ])
     const requiresContract = !hasSigned
 
     // contractTemplate is kept in the DTO for backward compatibility with ToS /

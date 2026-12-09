@@ -319,8 +319,8 @@ describe('FinanceSection — salary (every other role)', () => {
     expect(screen.getByTestId('amount-value')).toBeEmptyDOMElement()
   })
 
-  // manager-role plan PR 2: MANAGER gets the generic optional salary (his share comes later)
-  it.each(['ADMIN', 'HR', 'MANAGER'])('%s sees the salary field, not a share slider', (role) => {
+  // task-manager-share-slider: a MANAGER has no salary (FinanceSection.manager.test.tsx).
+  it.each(['ADMIN', 'HR'])('%s sees the salary field, not a share slider', (role) => {
     render(<Harness defaults={{ role }} />)
     expect(screen.getByTestId('amount-currency')).toBeInTheDocument()
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()
@@ -375,7 +375,7 @@ describe('FinanceSection — salary required for JUNIOR / HR', () => {
     await waitFor(() => expect(switched).toHaveBeenCalledTimes(1))
   })
 
-  it.each(['ACCOUNTANT', 'MANAGER'])('%s: the salary stays optional', async (role) => {
+  it.each(['ACCOUNTANT'])('%s: the salary stays optional', async (role) => {
     const saved = vi.fn()
     render(<Harness isCreate defaults={{ role }} onSubmit={saved} />)
     expect(salaryLabel()).toHaveTextContent(/^Місячна зарплата$/)

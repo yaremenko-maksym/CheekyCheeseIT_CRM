@@ -82,16 +82,12 @@ const juniorBase = {
 }
 
 describe('createUserSchema — legalFullName superRefine (A3-3 / A2c)', () => {
-  // manager-role plan, contract PR: a MANAGER signs his own contract, so creating one needs
-  // the legal name exactly like SENIOR / HR.
-  it('fails when MANAGER has no legalFullName, passes with one', () => {
+  // Owner 2026-12-09 (PR #1611 round 1, SPEC-M-1): a MANAGER signs no contract, so creating one
+  // needs no legal name; the SENIOR / HR / JUNIOR cases below keep the requirement.
+  it('passes when MANAGER has no legalFullName', () => {
     const managerBase = { ...juniorBase, email: 'manager@example.com', role: 'MANAGER' as const }
-    const missing = createUserSchema.safeParse(managerBase)
-    expect(missing.success).toBe(false)
-    const legal = (missing.error?.issues ?? []).filter((i) => i.path.join('.') === 'legalFullName')
-    expect(legal.map((i) => i.message)).toEqual(['zod.LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT'])
-    const ok = createUserSchema.safeParse({ ...managerBase, legalFullName: 'Тестовий Менеджер' })
-    expect(ok.success).toBe(true)
+    const result = createUserSchema.safeParse({ ...managerBase, managerSharePercent: 40 })
+    expect(result.success).toBe(true)
   })
 
   it('fails when SENIOR has no legalFullName', () => {

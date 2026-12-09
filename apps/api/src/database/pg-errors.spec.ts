@@ -20,6 +20,7 @@ import { describe, expect, it } from 'vitest'
 import {
   PG_DEADLOCK_DETECTED,
   PG_UNIQUE_VIOLATION,
+  findErrorCode,
   isDeadlock,
   isUniqueViolation,
   uniqueViolationConstraint,
@@ -124,5 +125,32 @@ describe('uniqueViolationConstraint / isUniqueViolation', () => {
 
   it('PG_UNIQUE_VIOLATION is the literal Postgres unique-violation SQLSTATE', () => {
     expect(PG_UNIQUE_VIOLATION).toBe('23505')
+  })
+})
+
+describe('findErrorCode', () => {
+  const CODE = /^[A-Z0-9]{2,16}$/
+
+  it('the code on the error itself', () => {
+    expect(findErrorCode(Object.assign(new Error('x'), { code: 'EEXIST' }), CODE)).toBe('EEXIST')
+  })
+
+  it('the code on .cause when drizzle wraps the driver error', () => {
+    const wrapped = Object.assign(new Error('Failed query: params: secret'), {
+      cause: { code: '55P03' },
+    })
+    expect(findErrorCode(wrapped, CODE)).toBe('55P03')
+  })
+
+  it('skips a code the pattern refuses and keeps walking the chain', () => {
+    const err = { code: 'Key (id)=(secret)', cause: { code: 23505, cause: { code: '40P01' } } }
+    expect(findErrorCode(err, CODE)).toBe('40P01')
+  })
+
+  it('null when no error in the chain has an admitted code', () => {
+    expect(findErrorCode(new Error('x'), CODE)).toBeNull()
+    expect(findErrorCode({ cause: { code: 'lower' } }, CODE)).toBeNull()
+    expect(findErrorCode(null, CODE)).toBeNull()
+    expect(findErrorCode('a string', CODE)).toBeNull()
   })
 })

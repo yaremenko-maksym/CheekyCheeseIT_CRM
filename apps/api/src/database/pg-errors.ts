@@ -200,6 +200,15 @@ export function findPgError(err: unknown): Record<string, unknown> | null {
   return findInChain(err, isPgNode)
 }
 
+/**
+ * The first string `.code` in `err`'s cause chain (`err` included) that `pattern` admits, or null.
+ * drizzle puts the SQLSTATE one level down, on `.cause`; a Node error carries its code on itself.
+ */
+export function findErrorCode(err: unknown, pattern: RegExp): string | null {
+  const node = findInChain(err, (n) => typeof n['code'] === 'string' && pattern.test(n['code']))
+  return node === null ? null : (node['code'] as string)
+}
+
 /** drizzle's `DrizzleQueryError`: the SQL text and the params array. */
 function isDrizzleNode(node: Dict): boolean {
   return typeof node['query'] === 'string' && node['query'] !== '' && Array.isArray(node['params'])

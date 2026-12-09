@@ -156,6 +156,10 @@ export class UsersController {
       techStack: dto.techStack ?? null,
       technicalRoles: dto.technicalRoles,
       ...(dto.seniorSharePercent !== undefined && { seniorSharePercent: dto.seniorSharePercent }),
+      // Owner 2026-12-09: written in the same insert (no create-then-PATCH); ADMIN-only path.
+      ...(dto.managerSharePercent !== undefined && {
+        managerSharePercent: dto.managerSharePercent,
+      }),
       monthlySalary: dto.monthlySalary ?? null,
       ...(dto.salaryCurrency !== undefined && { salaryCurrency: dto.salaryCurrency }),
       hrIds: dto.hrIds ?? [],
@@ -170,7 +174,7 @@ export class UsersController {
       bankUahBankName: dto.bankUahBankName ?? null,
       ...(dto.teamMode !== undefined && { teamMode: dto.teamMode }),
       ...(dto.dropTeamId !== undefined && { dropTeamId: dto.dropTeamId }),
-      // Stryker disable next-line ConditionalExpression: createUserSchema's superRefine requires legalFullName for every role that reaches here (ADMIN/DROP are rejected above), so the undefined branch is unreachable; the conditional only satisfies exactOptionalPropertyTypes
+      // A MANAGER may be created without a legal name (createUserSchema exempts him); the key is then left out.
       ...(dto.legalFullName !== undefined && { legalFullName: dto.legalFullName }),
       // task-i18n-stage2 (Task 3).
       ...(dto.locale !== undefined && { locale: dto.locale }),

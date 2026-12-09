@@ -330,6 +330,7 @@ describe('UsersController.createUser — role MANAGER (plan PR 2)', () => {
     role: 'MANAGER',
     paymentMethod: 'USDT_ERC20',
     walletUsdtErc20: '0xAbCd1234567890aBcDeF1234567890AbCdEf1234',
+    managerSharePercent: 40,
   }
 
   it('ADMIN actor: a MANAGER is created with role MANAGER', async () => {
@@ -337,8 +338,35 @@ describe('UsersController.createUser — role MANAGER (plan PR 2)', () => {
     await controller.createUser(session(makeUser({ id: 'admin-1', role: 'ADMIN' })), managerBody)
     expect(usersService.createUser).toHaveBeenCalledTimes(1)
     expect(usersService.createUser).toHaveBeenCalledWith(
-      expect.objectContaining({ role: 'MANAGER', email: 'manager@test.com', actorId: 'admin-1' }),
+      expect.objectContaining({
+        role: 'MANAGER',
+        email: 'manager@test.com',
+        actorId: 'admin-1',
+        managerSharePercent: 40,
+      }),
     )
+  })
+
+  it('ADMIN actor: a MANAGER without a legal name reaches the service without the key', async () => {
+    const { controller, usersService } = makeController()
+    const { legalFullName: _omit, ...noLegalName } = managerBody
+    await controller.createUser(session(makeUser({ id: 'admin-1', role: 'ADMIN' })), noLegalName)
+    const dto = usersService.createUser.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(dto).toMatchObject({ role: 'MANAGER', managerSharePercent: 40 })
+    expect(dto).not.toHaveProperty('legalFullName')
+  })
+
+  it('ADMIN actor: a non-MANAGER body without a share reaches the service without the key', async () => {
+    const { controller, usersService } = makeController()
+    const { managerSharePercent: _omit, ...junior } = managerBody
+    await controller.createUser(session(makeUser({ id: 'admin-1', role: 'ADMIN' })), {
+      ...junior,
+      role: 'JUNIOR',
+      monthlySalary: 900,
+    })
+    const dto = usersService.createUser.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(dto).toMatchObject({ role: 'JUNIOR' })
+    expect(dto).not.toHaveProperty('managerSharePercent')
   })
 
   it('HR actor: a body asking for MANAGER is refused with 403 and never reaches the service', async () => {

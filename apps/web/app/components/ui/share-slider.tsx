@@ -16,6 +16,9 @@ import { cn } from '@/lib/utils'
  * синьйора (%)" / «Частка дропа (%)» describes what `value` controls.
  * The number badge inside each bar is suffixed with the role label when
  * there's enough room (≥ 12%); below that it's shown as a bare percentage.
+ * The ≥ 12% rule alone cut the label on a phone ("15% manag" at 375 px, PR #1611
+ * round 1), so each segment is also a size container: the labeled
+ * text shows only while the segment itself is at least 6rem wide.
  *
  * The component is form-agnostic — it owns no state and accepts:
  *  - `value`: current role share % (must be within [min, max])
@@ -44,7 +47,7 @@ import { cn } from '@/lib/utils'
  * matching the already-canon `ArchivePendingTransactionsList.tsx` pattern
  * (`Дохід синьйора`, `Дохід дропа`).
  */
-type ShareSliderRole = 'SENIOR' | 'DROP'
+type ShareSliderRole = 'SENIOR' | 'DROP' | 'MANAGER'
 
 const ROLE_LABEL_MESSAGES: Record<
   ShareSliderRole,
@@ -52,6 +55,35 @@ const ROLE_LABEL_MESSAGES: Record<
 > = {
   SENIOR: { side: msg`сеньйора`, aria: msg`Частка сеньйора у відсотках` },
   DROP: { side: msg`дропа`, aria: msg`Частка дропа у відсотках` },
+  MANAGER: { side: msg`менеджера`, aria: msg`Частка менеджера у відсотках` },
+}
+
+/**
+ * One side of the split bar. Below 12% it shows a bare percentage. From 12% it renders
+ * both forms and lets the segment's own width pick one (`@container`), because the
+ * label fits by pixels, not by percent. `@min-[6rem]` holds the widest form, "100% компанії".
+ */
+function BarSegment({ pct, label, className }: { pct: number; label: string; className: string }) {
+  const full = `${pct}% ${label}`
+  return (
+    <div
+      className={cn(
+        '@container flex items-center justify-center transition-all duration-150 whitespace-nowrap overflow-hidden',
+        className,
+      )}
+      style={{ width: `${pct}%` }}
+      title={full}
+    >
+      {pct >= 12 ? (
+        <>
+          <span className="@min-[6rem]:hidden">{`${pct}%`}</span>
+          <span className="hidden @min-[6rem]:inline">{full}</span>
+        </>
+      ) : (
+        `${pct}%`
+      )}
+    </div>
+  )
 }
 
 export function ShareSlider({
@@ -88,20 +120,12 @@ export function ShareSlider({
   return (
     <div className={cn('space-y-3', disabled && 'opacity-60')}>
       <div className="relative h-7 rounded-md overflow-hidden flex text-[11px] font-medium select-none">
-        <div
-          className="flex items-center justify-center bg-primary/20 text-primary transition-all duration-150 whitespace-nowrap overflow-hidden"
-          style={{ width: `${companyPct}%` }}
-          title={`${companyPct}% ${companyLabel}`}
-        >
-          {companyPct >= 12 ? `${companyPct}% ${companyLabel}` : `${companyPct}%`}
-        </div>
-        <div
-          className="flex items-center justify-center bg-emerald-500/20 text-emerald-400 transition-all duration-150 whitespace-nowrap overflow-hidden"
-          style={{ width: `${seniorPct}%` }}
-          title={`${seniorPct}% ${sideLabel}`}
-        >
-          {seniorPct >= 12 ? `${seniorPct}% ${sideLabel}` : `${seniorPct}%`}
-        </div>
+        <BarSegment pct={companyPct} label={companyLabel} className="bg-primary/20 text-primary" />
+        <BarSegment
+          pct={seniorPct}
+          label={sideLabel}
+          className="bg-emerald-500/20 text-emerald-400"
+        />
       </div>
       <div className="flex items-center gap-3">
         <input
@@ -134,6 +158,8 @@ export function ShareSlider({
           onBlur={onBlur}
           disabled={disabled}
           data-testid={inputTestId}
+          // Lets `focusFirstInvalid` land on the share when the form refuses it.
+          aria-invalid={error || undefined}
           className={cn(
             'w-16 rounded-md border border-input bg-background px-2 py-1 text-sm text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
             error && 'border-destructive',

@@ -120,6 +120,11 @@ export class UserProfileService {
     }
     // Other tabs (finance, projects, team, interviews, requisites) — wired in later tasks
 
-    return { user: filteredUser, permissions, data }
+    // task-manager-share-slider AC 3: projectProfileUser never carries the manager share (#1578
+    // SR-H-1); only the ADMIN-only `managerShare` flag attaches it, so every other viewer gets no key.
+    const user = permissions.fields.managerShare
+      ? { ...filteredUser, managerSharePercent: target.managerSharePercent }
+      : filteredUser
+    return { user, permissions, data }
   }
 }

@@ -49,6 +49,8 @@ export interface CreateUserInsertInput extends PaymentRequisitesInput {
   techStack?: string[] | null
   technicalRoles?: string[] | undefined
   seniorSharePercent?: number
+  /** Owner 2026-12-09: MANAGER only; `UserCreationService.createUser` checks the role and range. */
+  managerSharePercent?: number | undefined
   monthlySalary?: number | null
   salaryCurrency?: 'USDT' | 'USD' | 'EUR' | 'UAH'
   legalFullName?: string
@@ -79,6 +81,8 @@ export function buildCreateUserInsertValues(
   }
   // The DB column default stays 26 on purpose (no prod DDL); the app gives a new user 40.
   insertValues.seniorSharePercent = data.seniorSharePercent ?? DEFAULT_SENIOR_SHARE_PERCENT
+  if (data.managerSharePercent !== undefined)
+    insertValues.managerSharePercent = data.managerSharePercent
   if (data.monthlySalary != null) insertValues.monthlySalary = String(data.monthlySalary)
   if (data.salaryCurrency) insertValues.salaryCurrency = data.salaryCurrency
   if (data.legalFullName?.trim()) insertValues.legalFullName = data.legalFullName.trim()

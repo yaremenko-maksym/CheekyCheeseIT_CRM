@@ -9200,3 +9200,72 @@ without changing the laptop and large layouts.
 (Playwright bounding box); at 1440 px the table layout is unchanged.
 
 Sources: PR #1601 QA review round 3 (pre-existing).
+
+## 513. `SegmentedToggle` tabs 24 px tall on mobile (2026-12-09)
+
+**Open (low, Coder + ui-ux-designer).** The shared `SegmentedToggle` renders tabs 24 px tall on a 375 px viewport,
+below the 44 px mobile target of `responsive-design.md`. It is shared by many callers, so the fix is one change in
+the component (a larger hit box on mobile, not a larger font), checked on every caller.
+**Verify:** at 375 px every `SegmentedToggle` tab has a hit area of at least 44 × 44 px (Playwright bounding box);
+the laptop layout is unchanged.
+
+Sources: PR #1608 QA review round 2 (QA-R2-L-2, accepted under the stop rule).
+
+## 514. Show the manager's share of net profit on the MANAGER profile (2026-12-09)
+
+**Open (low, Coder).** An ADMIN sets a MANAGER's share of net profit when creating the user, but the user profile
+does not show it afterwards; the only way to see it is the edit dialog.
+**Verify:** an ADMIN opening a MANAGER profile sees the share; no other role sees it (unit + E2E).
+
+Sources: PR #1611 QA review round 1 (QA-LOW-2, accepted under the stop rule).
+
+## 515. Partner-accounts row header reads as the button label (2026-12-09)
+
+**Open (low, Coder).** In the ADMIN partner-accounts table the manager's name is a button whose accessible name is
+"Account details for {name}". Because the button sits in the row header, a screen reader announces that whole
+phrase before every amount in the row. Label-in-name holds, so it is not a WCAG failure; it is noise.
+**Verify:** a screen reader (or the accessibility tree) announces the row header as the manager's name, and the
+button still announces that it opens the details.
+
+Sources: PR #1608 second-opinion round 3 (SO-R3-2, accepted under the stop rule).
+
+## 516. Harden the MANAGER E2E helpers (2026-12-09)
+
+**Open (low, AutoTest).** The MANAGER helpers in `apps/e2e/tests/manager-role.spec.ts` have small gaps: the
+not-onboarded ToS case does not assert the accept form itself, the `/tos/current` mock uses non-UUID ids, the
+real-stack helper does not assert the onboarding status after the ToS, and the ADMIN re-login is not in a `finally`.
+**Verify:** each gap is closed in the spec, and the spec passes `--repeat-each=3`.
+
+Sources: PR #1610 review rounds 2–4 (SPEC-R2-L-1, SO-R3-1..3, SO-R4-1, SO-R4-2, accepted under the stop rule).
+
+## 517. Partner-accounts badge row has no row header below 1280 (2026-12-09)
+
+**Open (low, Coder + a11y).** Below `xl` (1280) the status badges of a manager sit in their own full-width row
+under the manager row, with no row header. A screen-reader user moving by cell hears the badges without the
+manager's name; the only link is `aria-describedby` on the name cell, and each flagged manager adds a second row
+to the table's row count. The "balance unknown" row uses the same pattern.
+**Verify:** at 768 and 1024 a screen reader announces the manager's name with the badges (row header or
+`headers` attribute), and the unknown-balance row follows the same fix.
+
+Source: PR #1608 review round 4 (SO-R4-3).
+
+## 518. Shared CRM dialog does not return focus to its opener (2026-12-09)
+
+**Open (low, Coder + a11y).** `CrmDialogContent` (43 callers) and `AlertDialogContent` (19 callers) do not return
+focus to the element that opened them when the dialog was opened by state, not by a Radix trigger: focus drops to
+`<body>` on close.
+`DialogContent` and `SheetContent` already do this through the `useReturnFocus` hook (PR #1608).
+**Verify:** a state-opened `CrmDialogContent` or `AlertDialogContent` returns focus to its opener on Esc and on the close button, and a
+caller that prevents the close auto-focus keeps control (unit test).
+
+Sources: PR #1608 review rounds 4–5 (QA-R4-L-2, QA-R5-L-2, pre-existing).
+
+## 519. Finance row "attach receipt" opens the detail dialog from the keyboard (2026-12-09)
+
+**Open (low, Coder).** On a finance transaction row, Enter or Space on the «Attach receipt» button opens the
+transaction detail dialog instead of the attach-receipt sheet; a mouse click works. The row's keyboard handler
+most likely catches the key event before the button does.
+**Verify:** Enter and Space on the button open the attach-receipt sheet and not the detail dialog (unit or E2E
+test), and Enter on the row itself still opens the detail.
+
+Source: PR #1608 review round 4 (QA-R4-L-3, pre-existing).

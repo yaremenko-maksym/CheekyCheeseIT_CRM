@@ -78,6 +78,9 @@ export const ZOD_ERROR_CODES = [
   'LEGAL_FULL_NAME_MIN',
   'LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT',
   'MONTHLY_SALARY_REQUIRED',
+  'MANAGER_SHARE_REQUIRED',
+  'MANAGER_SHARE_MANAGER_ONLY',
+  'MANAGER_NO_SALARY',
   'PERSONAL_EMAIL_MUST_DIFFER',
   'JOIN_DROP_TEAM_SENIOR_ONLY',
   'SENIOR_MIN_ROLES',
@@ -332,6 +335,18 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
     id: 'zod-error.MONTHLY_SALARY_REQUIRED',
     message: 'Вкажіть місячну зарплату більше нуля для джуніора та HR',
   },
+  MANAGER_SHARE_REQUIRED: /* i18n */ {
+    id: 'zod-error.MANAGER_SHARE_REQUIRED',
+    message: 'Вкажіть частку менеджера від чистого прибутку: від 1 до 100%',
+  },
+  MANAGER_SHARE_MANAGER_ONLY: /* i18n */ {
+    id: 'zod-error.MANAGER_SHARE_MANAGER_ONLY',
+    message: 'Частку чистого прибутку можна задати лише менеджеру',
+  },
+  MANAGER_NO_SALARY: /* i18n */ {
+    id: 'zod-error.MANAGER_NO_SALARY',
+    message: 'Менеджер не отримує зарплату — приберіть суму',
+  },
   PERSONAL_EMAIL_MUST_DIFFER: /* i18n */ {
     id: 'zod-error.PERSONAL_EMAIL_MUST_DIFFER',
     message: 'Особистий email має відрізнятися від робочого',
@@ -558,6 +573,9 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   LEGAL_FULL_NAME_MIN: 'Full name — at least 5 characters',
   LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT: 'Full name is required for the contract',
   MONTHLY_SALARY_REQUIRED: 'Enter a monthly salary above zero for a junior or HR',
+  MANAGER_SHARE_REQUIRED: "Set the manager's share of net profit: 1 to 100%",
+  MANAGER_SHARE_MANAGER_ONLY: 'A share of net profit can be set only for a manager',
+  MANAGER_NO_SALARY: 'A manager has no salary. Remove the amount',
   PERSONAL_EMAIL_MUST_DIFFER: 'The personal email must differ from the work email',
   JOIN_DROP_TEAM_SENIOR_ONLY: 'Only a senior can be added to a drop team',
   SENIOR_MIN_ROLES: 'A senior needs at least one technical role',

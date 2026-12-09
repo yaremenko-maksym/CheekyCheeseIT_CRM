@@ -19,7 +19,7 @@ interface ContractDataSectionProps {
 }
 
 /**
- * Contract data section of UserDialog (non-ADMIN only): legalFullName +
+ * Contract data section of UserDialog (not for an ADMIN or a MANAGER): legalFullName +
  * registrationAddress form fields. Pure move out of UserDialog — behavior and
  * validators unchanged.
  */
@@ -28,7 +28,8 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
   return (
     <form.Subscribe selector={(s) => s.values.role}>
       {(role) =>
-        role !== 'ADMIN' ? (
+        // Owner 2026-12-09: a MANAGER signs no contract, so the dialog asks no contract data of him.
+        role !== 'ADMIN' && role !== 'MANAGER' ? (
           <Section title={t`Дані для контракту`}>
             <form.Field
               name="legalFullName"

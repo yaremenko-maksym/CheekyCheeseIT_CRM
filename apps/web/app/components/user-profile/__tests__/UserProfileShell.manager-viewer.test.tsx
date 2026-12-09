@@ -175,7 +175,9 @@ describe('UserProfileShell — a MANAGER on a foreign profile (item 7)', () => {
     expect(tab).toHaveAttribute('data-signed-pdf', 'false')
   })
 
-  it('his own SIGNED contract PDF stays visible to him', () => {
+  // task-manager-share-slider AC 9: a MANAGER has no contract, so his own profile shows no
+  // contract tab (the signed-PDF access above is for a non-MANAGER target)
+  it('his own profile has no contract tab', () => {
     queryData = { ...makeData([]), user: { ...makeData([]).user, id: 'viewer-1', role: 'MANAGER' } }
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -183,7 +185,7 @@ describe('UserProfileShell — a MANAGER on a foreign profile (item 7)', () => {
       </QueryClientProvider>,
       { wrapper: I18nTestProvider },
     )
-    expect(screen.getByTestId('stub-contract')).toHaveAttribute('data-signed-pdf', 'true')
+    expect(screen.queryByTestId('stub-contract')).not.toBeInTheDocument()
   })
 
   it('the resume tab offers him no erase (the API refuses it)', () => {

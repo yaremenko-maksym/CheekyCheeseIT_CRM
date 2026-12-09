@@ -2532,6 +2532,11 @@ msgstr "{source, select, requisites {У реквізитах компанії} p
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_MANAGER_NOT_ALLOWED"
+msgstr "Менеджеру не потрібен трудовий контракт"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_NOT_DRAFT"
 msgstr "Контракт більше не чернетка — оновіть сторінку"
 
@@ -3942,6 +3947,11 @@ msgstr "Це поле може змінити лише адміністрато�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_NO_SALARY"
+msgstr "Менеджер не отримує зарплату — приберіть суму"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_OWN_SENIOR_SHARE_FORBIDDEN"
 msgstr "Пропозицію частки, зроблену для вас, розглядає адміністратор"
 
@@ -3954,6 +3964,16 @@ msgstr "Це не ваш проєкт"
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_ROLE_CHANGE_FORBIDDEN"
 msgstr "Роль менеджера задають лише під час створення профілю — змінити її не можна"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_SHARE_MANAGER_ONLY"
+msgstr "Частку чистого прибутку можна задати лише менеджеру"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_SHARE_REQUIRED"
+msgstr "Вкажіть частку менеджера від чистого прибутку: від 1 до 100%"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4932,6 +4952,10 @@ msgstr "назва проєкту"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Скопіювати Webhook URL"
 msgstr "Скопіювати Webhook URL"
+
+#: apps/web/app/components/ui/share-slider.tsx
+msgid "менеджера"
+msgstr "менеджера"
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -6068,6 +6092,10 @@ msgstr "Транзакція виплати"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Медіа"
 msgstr "Медіа"
+
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Частка менеджера (%)"
+msgstr "Частка менеджера (%)"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Деталі співбесіди"
@@ -8173,6 +8201,10 @@ msgstr "Замітки"
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Очікують вашого рішення"
 msgstr "Очікують вашого рішення"
+
+#: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
+msgid "Профіль збережено, але частку менеджера не збережено"
+msgstr "Профіль збережено, але частку менеджера не збережено"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Джерело зображення"
@@ -11241,6 +11273,10 @@ msgstr "Старий:"
 msgid "Компанія винна менеджеру"
 msgstr "Компанія винна менеджеру"
 
+#: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
+msgid "Спробуйте зберегти частку ще раз"
+msgstr "Спробуйте зберегти частку ще раз"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Частина тексту не читається з PDF. Скоротіть поля зі списку або оберіть інший шаблон."
 msgstr "Частина тексту не читається з PDF. Скоротіть поля зі списку або оберіть інший шаблон."
@@ -12589,6 +12625,10 @@ msgstr "Юридичне ПІБ ще не заповнено — напишіт�
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Скопійовано"
 msgstr "Скопійовано"
+
+#: apps/web/app/components/ui/share-slider.tsx
+msgid "Частка менеджера у відсотках"
+msgstr "Частка менеджера у відсотках"
 
 #: apps/web/app/components/crm/nav-sidebar.tsx
 #: apps/web/app/components/shell/TabletRail.tsx
@@ -14884,6 +14924,10 @@ msgstr "Причина видалення (обов’язково)"
 msgid "Створити media token"
 msgstr "Створити media token"
 
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Скільки чистого прибутку отримує менеджер"
+msgstr "Скільки чистого прибутку отримує менеджер"
+
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
 msgid "Не вказано"
@@ -15677,6 +15721,21 @@ msgstr "Введіть текст"
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.LOGO_SOURCE_XOR"
 msgstr "Логотип — це файл або посилання, не обидва одночасно"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.MANAGER_NO_SALARY"
+msgstr "Менеджер не отримує зарплату — приберіть суму"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.MANAGER_SHARE_MANAGER_ONLY"
+msgstr "Частку чистого прибутку можна задати лише менеджеру"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.MANAGER_SHARE_REQUIRED"
+msgstr "Вкажіть частку менеджера від чистого прибутку: від 1 до 100%"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

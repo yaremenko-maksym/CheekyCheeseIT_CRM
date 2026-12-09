@@ -1,4 +1,4 @@
-import { useForm } from '@tanstack/react-form'
+import { useForm, useStore } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Pencil, UserPlus } from 'lucide-react'
@@ -50,6 +50,7 @@ import {
   buildCreateUserPayload,
   buildEditUpdatePayload,
   buildWizardUpdatePayload,
+  managerShareChange,
 } from './user-dialog/payloads'
 
 type CommonProps = {
@@ -280,10 +281,22 @@ export function UserDialog(props: UserDialogProps) {
           )
           return
         }
-        updateMutation.mutate(result.data)
+        // The manager share has its own ADMIN-only endpoint; only a changed value is sent. A
+        // non-ADMIN viewer never receives the stored share, so `managerShareChange` gives him none.
+        updateMutation.mutate({
+          ...result.data,
+          managerSharePercent: managerShareChange(value, editingUser),
+        })
       }
     },
   })
+
+  // A MANAGER has no contract: his create is one step, like a create by a MANAGER viewer. Once the
+  // wizard has created the row, its stored role decides (the wizard PATCH sends no role).
+  const formRole = useStore(form.store, (s) => s.values.role)
+  const oneStepCreate =
+    // Stryker disable next-line OptionalChaining: createdRow is set by the same submit before createdUserId (set only on that create's success), so it is never null here; `?.` only satisfies the type
+    managerViewer || ((createdUserId && createdRow?.role) || formRole) === 'MANAGER'
 
   // ── Team selection (SENIOR/DROP HR) ─────────────────────────
   // Must stay after `useUserDialogData` (reads its lists) and `useForm` (takes `form`).
@@ -377,7 +390,7 @@ export function UserDialog(props: UserDialogProps) {
 
           <CrmDialogBody>
             {/* ── Wizard Stepper (create-mode only) ─────────────────────── */}
-            {isCreate && !managerViewer && (
+            {isCreate && !oneStepCreate && (
               <div className="px-1 pt-2">
                 <CreateWizardStepper current={currentStep} />
               </div>
@@ -436,6 +449,7 @@ export function UserDialog(props: UserDialogProps) {
               <FinanceSection
                 form={form}
                 isCreate={isCreate}
+                canSetManagerShare={me?.role === 'ADMIN'}
                 editingUser={
                   editingUser ??
                   (createdUserId && createdRow
@@ -466,7 +480,7 @@ export function UserDialog(props: UserDialogProps) {
           <UserDialogFooter
             form={form}
             // A MANAGER create is one step: the footer shows the plain submit button.
-            isCreate={isCreate && !managerViewer}
+            isCreate={isCreate && !oneStepCreate}
             currentStep={currentStep}
             setCurrentStep={setCurrentStep}
             isPending={isPending}

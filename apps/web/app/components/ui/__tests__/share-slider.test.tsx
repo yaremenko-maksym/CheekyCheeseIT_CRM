@@ -7,10 +7,11 @@
  * scoped `mutation:changed` run) as pre-existing debt from Steps 1-7.
  *
  * `companyPct = 100 - value` (`value` is the role's own share). The bar
- * shows "N% <label>" once there's room (≥ 12%), otherwise a bare "N%".
+ * shows "N% <label>" once there's room (≥ 12%), otherwise a bare "N%". From 12% the bare form
+ * is rendered too, for a segment narrower than the label (container query).
  * 12 is the EXACT boundary where `>=` and `>` first disagree.
  */
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ShareSlider } from '../share-slider'
@@ -66,8 +67,20 @@ describe('ShareSlider — company/role percentage labels (MUT-1)', () => {
   it('carries the same label in the title attribute (tooltip on truncation)', async () => {
     await loadCatalog('uk')
     renderSlider({ value: 50 })
-    expect(screen.getByText('50% компанії')).toHaveAttribute('title', '50% компанії')
-    expect(screen.getByText('50% сеньйора')).toHaveAttribute('title', '50% сеньйора')
+    expect(within(screen.getByTitle('50% компанії')).getByText('50% компанії')).toBeInTheDocument()
+    expect(within(screen.getByTitle('50% сеньйора')).getByText('50% сеньйора')).toBeInTheDocument()
+  })
+
+  // PR #1611 round 1 (QA-LOW-1): "15% менеджера" was cut to "15% менедж" at 375 px. From 12% the
+  // segment renders both forms and its own width picks one; jsdom applies no CSS, so the classes
+  // that make the pick are the contract here (the real width is checked in a browser).
+  it('lets a narrow segment fall back to the bare percentage (container query)', async () => {
+    await loadCatalog('uk')
+    renderSlider({ value: 15, min: 0, role: 'MANAGER' })
+    const segment = screen.getByTitle('15% менеджера')
+    expect(segment).toHaveClass('@container')
+    expect(within(segment).getByText('15% менеджера')).toHaveClass('hidden', '@min-[6rem]:inline')
+    expect(within(segment).getByText('15%')).toHaveClass('@min-[6rem]:hidden')
   })
 
   it('uses the DROP role label instead of the default SENIOR one', async () => {
@@ -84,12 +97,29 @@ describe('ShareSlider — company/role percentage labels (MUT-1)', () => {
   })
 })
 
-// manager-role plan PR 2: the slider knows only the two share roles. A MANAGER has no share, so
-// the role prop cannot name him (checked by `pnpm typecheck`, which covers test files)
+// manager-role plan PR 2 pinned the share roles; task-manager-share-slider adds the MANAGER's share
+// of net profit (checked by `pnpm typecheck`, which covers test files)
 describe('ShareSlider — role prop', () => {
-  it('accepts only SENIOR or DROP', () => {
+  it('accepts only SENIOR, DROP or MANAGER', () => {
     expectTypeOf<Parameters<typeof ShareSlider>[0]['role']>().toEqualTypeOf<
-      'SENIOR' | 'DROP' | undefined
+      'SENIOR' | 'DROP' | 'MANAGER' | undefined
     >()
+  })
+})
+
+describe('ShareSlider — bar widths and the invalid flag', () => {
+  it('sizes each bar segment to its own percentage', async () => {
+    await loadCatalog('uk')
+    renderSlider({ value: 30 })
+    expect(screen.getByTitle('70% компанії')).toHaveStyle({ width: '70%' })
+    expect(screen.getByTitle('30% сеньйора')).toHaveStyle({ width: '30%' })
+  })
+
+  it('marks the number input invalid only while an error is shown', async () => {
+    await loadCatalog('uk')
+    const { rerender } = renderSlider({ inputTestId: 'share-input' })
+    expect(screen.getByTestId('share-input')).not.toHaveAttribute('aria-invalid')
+    rerender(<ShareSlider value={50} onChange={vi.fn()} inputTestId="share-input" error />)
+    expect(screen.getByTestId('share-input')).toHaveAttribute('aria-invalid', 'true')
   })
 })
