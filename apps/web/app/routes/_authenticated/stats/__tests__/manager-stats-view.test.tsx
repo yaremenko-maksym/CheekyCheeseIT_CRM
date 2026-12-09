@@ -93,11 +93,12 @@ describe('ManagerStatsView (§5)', () => {
     const balance = await screen.findByTestId('manager-partner-balance')
     // eslint-disable-next-line testing-library/no-node-access
     const tiles = [...balance.parentElement!.children].map((c) => c.textContent)
+    // Title, then value; the visible hint follows (checked per tile below).
     expect(tiles).toEqual([
-      'Earlier balance$100.00',
-      'Earned$50.00',
-      'In hand$30.00',
-      'Balance$120.00',
+      expect.stringMatching(/^Earlier balance\$100\.00/),
+      expect.stringMatching(/^Earned\$50\.00/),
+      expect.stringMatching(/^In hand\$30\.00/),
+      expect.stringMatching(/^Balance\$120\.00/),
     ])
     expect(within(balance).getByText('$120.00')).toHaveClass('text-blue-500')
   })
@@ -114,16 +115,18 @@ describe('ManagerStatsView (§5)', () => {
       () =>
         'Balance = earlier balance + earned − in hand. Positive: the company owes the manager. Negative: the manager owes the company.',
     ],
-  ])('tile %i explains itself in its hint', async (index, hint) => {
+  ])('tile %i explains itself in visible text, not a hover-only tooltip', async (index, hint) => {
+    // QA-R2-L-3: a tooltip on a bare icon never reaches keyboard, screen reader or touch.
     // The month label reads the active locale, so it is built after the en catalog loads.
     summaryMock.mockResolvedValue({ partnerAccount: account() })
     renderView()
     const balance = await screen.findByTestId('manager-partner-balance')
     // eslint-disable-next-line testing-library/no-node-access
-    const tile = balance.parentElement!.children[index]!
+    const tile = balance.parentElement!.children[index]! as HTMLElement
+    expect(within(tile).getByText(hint())).toBeVisible()
     // eslint-disable-next-line testing-library/no-node-access
-    await userEvent.hover(tile.querySelector('.cursor-help')!)
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(hint())
+    expect(tile.querySelector('.cursor-help')).toBeNull()
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
 
   it.each([

@@ -161,6 +161,42 @@ test.describe('Partner accounts — ADMIN /stats', () => {
     )
     await expect(section.getByTestId(`partner-account-stale-${KOSTYA}`)).toBeVisible()
   })
+
+  // QA-R2-L-1: at 768 / 1024 the trailing Details column sat behind a horizontal scroll.
+  for (const width of [375, 768, 1024, 1440]) {
+    test(`${width}px: the focused drill-down control is fully visible, no sideways scroll`, async ({
+      asAdmin,
+    }) => {
+      await asAdmin.setViewportSize({ width, height: 900 })
+      await mockAdminStats(asAdmin)
+      await mockPartnerList(asAdmin, [account({ stale: true }), NEGATIVE_OLHA])
+
+      await asAdmin.goto('/stats')
+
+      await expect(asAdmin.getByTestId('stats-company-account-balance')).toContainText(
+        /12[\s,.]?345/,
+      )
+      const section = asAdmin.getByTestId('stats-partner-accounts')
+      await expect(section.getByTestId(`partner-account-balance-${OLHA}`)).toBeVisible()
+      for (const id of [KOSTYA, OLHA]) {
+        const details = section.getByTestId(`partner-account-details-${id}`)
+        // Re-focus on retry: a late layout shift above the section can move it after the first scroll.
+        await expect(async () => {
+          await details.focus()
+          await expect(details).toBeFocused({ timeout: 1000 })
+          await expect(details).toBeInViewport({ ratio: 1, timeout: 1000 })
+        }).toPass({ timeout: 10_000 })
+      }
+      // No scroll container inside the section is wider than its box (the table fits).
+      const sideways = await section.evaluate((root) =>
+        [root, ...root.querySelectorAll('*')]
+          .filter((el) => ['auto', 'scroll'].includes(getComputedStyle(el).overflowX))
+          .filter((el) => el.scrollWidth > el.clientWidth + 1)
+          .map((el) => `${el.tagName} ${el.scrollWidth}>${el.clientWidth}`),
+      )
+      expect(sideways).toEqual([])
+    })
+  }
 })
 
 /**

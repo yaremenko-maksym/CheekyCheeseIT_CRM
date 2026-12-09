@@ -9189,7 +9189,6 @@ msgstr "На руках"
 #: apps/web/app/routes/_authenticated/finance/components/ActiveTransactionsTable.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Дії"
 msgstr "Дії"
 
@@ -15357,6 +15356,7 @@ msgstr "Якщо рахунок уже виставлено, його буде �
 msgid "→ виплачено: {0}"
 msgstr "→ виплачено: {0}"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Деталі рахунку {name}"
 msgstr "Деталі рахунку {name}"

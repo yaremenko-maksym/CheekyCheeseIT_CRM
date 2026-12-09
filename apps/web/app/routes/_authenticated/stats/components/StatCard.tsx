@@ -22,7 +22,8 @@ export function StatCard({
   testId,
 }: {
   title: string
-  hint: string
+  /** Hover-only tooltip; omit it and pass the text as `sub` when it must reach keyboard, screen reader and touch. */
+  hint?: string
   value: string
   sub?: string
   icon: React.ReactNode
@@ -56,16 +57,18 @@ export function StatCard({
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-1">
               <p className="text-xs text-muted-foreground">{title}</p>
-              <TooltipProvider delayDuration={200}>
-                <UITooltip>
-                  <TooltipTrigger asChild>
-                    <HelpCircle className="h-3 w-3 text-muted-foreground/50 cursor-help shrink-0" />
-                  </TooltipTrigger>
-                  <TooltipContent side="top" className="max-w-56 text-xs leading-relaxed">
-                    {hint}
-                  </TooltipContent>
-                </UITooltip>
-              </TooltipProvider>
+              {hint && (
+                <TooltipProvider delayDuration={200}>
+                  <UITooltip>
+                    <TooltipTrigger asChild>
+                      <HelpCircle className="h-3 w-3 text-muted-foreground/50 cursor-help shrink-0" />
+                    </TooltipTrigger>
+                    <TooltipContent side="top" className="max-w-56 text-xs leading-relaxed">
+                      {hint}
+                    </TooltipContent>
+                  </UITooltip>
+                </TooltipProvider>
+              )}
             </div>
             <p className={cn('text-2xl font-bold tabular-nums', colorMap[color])}>{value}</p>
             {sub && <p className="text-xs text-muted-foreground">{sub}</p>}

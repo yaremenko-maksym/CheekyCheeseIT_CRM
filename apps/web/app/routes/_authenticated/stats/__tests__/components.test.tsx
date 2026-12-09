@@ -7,6 +7,7 @@
  */
 import { describe, expect, it, vi, beforeEach, beforeAll } from 'vitest'
 import { render as rtlRender, screen, fireEvent, type RenderResult } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import type { FinanceSummaryDto, IncomeComplianceReceiverDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -189,6 +190,18 @@ describe('StatCard', () => {
     expect(value).toHaveClass('text-2xl', 'font-bold', 'tabular-nums', text)
     const iconBox = screen.getByTestId('ico').parentElement!
     expect(iconBox).toHaveClass('rounded-lg', 'p-2', 'shrink-0', bg, text)
+  })
+
+  it('hint: a hover tooltip on the help icon', async () => {
+    const { container } = render(<StatCard {...base} />)
+    await userEvent.hover(container.querySelector('.cursor-help')!)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Hint')
+  })
+
+  it('no hint: no help icon, no tooltip', () => {
+    const { hint: _hint, ...noHint } = base
+    const { container } = render(<StatCard {...noHint} />)
+    expect(container.querySelector('.cursor-help')).toBeNull()
   })
 
   it('positive trend: green, + sign, one decimal', () => {

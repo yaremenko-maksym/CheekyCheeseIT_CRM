@@ -33,8 +33,9 @@ import { PartnerAccountMarkers } from './PartnerAccountMarkers'
 import { PartnerBalanceFigure } from './PartnerBalanceFigure'
 import { partnerStatus, sortAccounts } from './partner-format'
 
+// 6.5rem, not the spec's 7.5rem: four 7.5rem columns pushed the table past the card at 768 / 1024 (QA-R2-L-1).
 // Stryker disable next-line StringLiteral: pure layout (column min width and right alignment); happy-dom computes no layout, so no test can tell these classes from none.
-const NUM = 'min-w-[7.5rem] text-right'
+const NUM = 'min-w-[6.5rem] text-right'
 
 /** Sorted accounts (§3.1) plus the id → name map the late rows resolve people with (§4.4). */
 function withPeople(list: PartnerAccountsListDto) {
@@ -117,7 +118,8 @@ function AccountsTable({
   withStatus: boolean
   onOpen: (userId: string) => void
 }) {
-  const cols = withStatus ? 7 : 6
+  const { t } = useLingui()
+  const cols = withStatus ? 6 : 5
   return (
     <Table className="text-sm">
       <TableCaption className="sr-only">
@@ -148,17 +150,13 @@ function AccountsTable({
               <Trans>Статус</Trans>
             </TableHead>
           )}
-          <TableHead scope="col" className="text-right">
-            <span className="sr-only">
-              <Trans>Дії</Trans>
-            </span>
-          </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {accounts.map((a) => {
           const s = partnerStatus(a)
           const msgId = `partner-account-legacy-error-${a.userId}`
+          const name = a.displayName
           return [
             <TableRow key={a.userId} data-testid={`partner-account-row-${a.userId}`}>
               <TableHead
@@ -166,9 +164,20 @@ function AccountsTable({
                 className="h-auto py-2 font-medium"
                 aria-describedby={s.unknown ? msgId : undefined}
               >
-                <span className={a.archived ? 'text-muted-foreground' : 'text-foreground'}>
-                  {a.displayName}
-                </span>
+                {/* The name is the drill-down trigger: a trailing action column overflowed the card at 768 / 1024 (QA-R2-L-1). */}
+                <button
+                  type="button"
+                  className={cn(
+                    // Stryker disable next-line StringLiteral: pure presentation (target height, underline cue, focus ring); happy-dom computes no layout or paint.
+                    'inline-flex min-h-9 items-center rounded-sm text-left underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    a.archived ? 'text-muted-foreground' : 'text-foreground',
+                  )}
+                  aria-label={t`Деталі рахунку ${name}`}
+                  data-testid={`partner-account-details-${a.userId}`}
+                  onClick={() => onOpen(a.userId)}
+                >
+                  {name}
+                </button>
                 {!withStatus && <PartnerAccountMarkers account={a} className="mt-1" />}
               </TableHead>
               <TableCell className={NUM}>
@@ -186,9 +195,6 @@ function AccountsTable({
                   <PartnerAccountMarkers account={a} />
                 </TableCell>
               )}
-              <TableCell className="text-right">
-                <DetailsButton account={a} onOpen={onOpen} />
-              </TableCell>
             </TableRow>,
             s.unknown && (
               // Stryker disable next-line StringLiteral: a React key only; the row renders the same under any key, and one account id never repeats in the list.

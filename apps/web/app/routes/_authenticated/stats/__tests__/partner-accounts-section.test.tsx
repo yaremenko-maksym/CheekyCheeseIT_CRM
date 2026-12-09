@@ -153,7 +153,12 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     const archivedName = within(archivedRow).getByRole('rowheader')
     expect(within(archivedName).queryByTestId(`partner-account-archived-${B}`)).toBeNull()
     expect(within(archivedRow).getByTestId(`partner-account-archived-${B}`)).toBeInTheDocument()
-    expect(within(archivedRow).getAllByRole('cell')).toHaveLength(6)
+    // QA-R2-L-1: no trailing action column (it overflowed at 1024); the row name opens the account.
+    expect(within(archivedRow).getAllByRole('cell')).toHaveLength(5)
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(6)
+    expect(
+      within(archivedName).getByRole('button', { name: 'Account details for Former' }),
+    ).toHaveAttribute('data-testid', `partner-account-details-${B}`)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
@@ -170,7 +175,14 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
         `partner-account-archived-${B}`,
       ),
     ).toBeInTheDocument()
-    expect(within(archivedRow).getAllByRole('cell')).toHaveLength(5)
+    // QA-R2-L-1: no trailing action column (it overflowed at 768); the row name opens the account.
+    expect(within(archivedRow).getAllByRole('cell')).toHaveLength(4)
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(5)
+    expect(
+      within(within(archivedRow).getByRole('rowheader')).getByRole('button', {
+        name: 'Account details for Former',
+      }),
+    ).toHaveAttribute('data-testid', `partner-account-details-${B}`)
   })
 
   it('mobile: a card per manager with a full-width Details button', async () => {

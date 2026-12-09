@@ -9189,7 +9189,6 @@ msgstr "In hand"
 #: apps/web/app/routes/_authenticated/finance/components/ActiveTransactionsTable.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Дії"
 msgstr "Actions"
 
@@ -15357,6 +15356,7 @@ msgstr "Any issued invoice will be voided and reissued for the employee to sign"
 msgid "→ виплачено: {0}"
 msgstr "→ paid: {0}"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Деталі рахунку {name}"
 msgstr "Account details for {name}"

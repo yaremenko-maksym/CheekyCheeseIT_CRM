@@ -56,28 +56,28 @@ export function ManagerStatsView() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             title={t`Попередній баланс`}
-            hint={t`Частка менеджера в спільних грошах адмінів до ${month}.`}
+            sub={t`Частка менеджера в спільних грошах адмінів до ${month}.`}
             value={formatPartnerAmount(s.unknown ? null : a.legacy)}
             icon={<Wallet className="h-5 w-5" />}
             color="blue"
           />
           <StatCard
             title={t`Зароблено`}
-            hint={t`Ваша частка прибутку з проєктів від ${month}, мінус ваші розрахунки.`}
+            sub={t`Ваша частка прибутку з проєктів від ${month}, мінус ваші розрахунки.`}
             value={formatPartnerAmount(a.earned)}
             icon={<Wallet className="h-5 w-5" />}
             color="blue"
           />
           <StatCard
             title={t`На руках`}
-            hint={t`Гроші, які менеджер отримав і ще не передав або не витратив.`}
+            sub={t`Гроші, які менеджер отримав і ще не передав або не витратив.`}
             value={formatPartnerAmount(a.inHand)}
             icon={<Wallet className="h-5 w-5" />}
             color="blue"
           />
           <StatCard
             title={t`Баланс`}
-            hint={t`Баланс = попередній баланс + зароблено − на руках. Додатний: компанія винна менеджеру. Від’ємний: менеджер винен компанії.`}
+            sub={t`Баланс = попередній баланс + зароблено − на руках. Додатний: компанія винна менеджеру. Від’ємний: менеджер винен компанії.`}
             value={formatPartnerAmount(s.unknown ? null : a.balance, { approximate: s.stale })}
             icon={<Wallet className="h-5 w-5" />}
             color={s.negative ? 'red' : 'blue'}
