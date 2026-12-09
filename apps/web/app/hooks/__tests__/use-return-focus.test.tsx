@@ -20,9 +20,13 @@ afterEach(() => {
 describe('useReturnFocus', () => {
   it('returns focus to the opener captured on open', () => {
     const opener = button('A')
+    const elsewhere = button('elsewhere')
     const { result } = renderHook(() => useReturnFocus(undefined, undefined))
     opener.focus()
     result.current.onOpenAutoFocus(new Event('focus', { cancelable: true }))
+    // Focus has moved away (into the surface) by close, so only opener.focus() can bring it back.
+    elsewhere.focus()
+    expect(opener).not.toHaveFocus()
     const close = new Event('focus', { cancelable: true })
     result.current.onCloseAutoFocus(close)
     expect(close.defaultPrevented).toBe(true)

@@ -177,8 +177,8 @@ function AccountsTable({
             <TableRow
               key={a.userId}
               data-testid={`partner-account-row-${a.userId}`}
-              // The divider belongs under the badge row, not between a manager and their own badges (QA-R4-L-1).
-              className={cn(markersRow && 'border-b-0')}
+              // One account's rows (manager, badges, message) read as one group: only its last row keeps the divider (QA-R4-L-1, SO-R5-1).
+              className={cn((markersRow || s.unknown) && 'border-b-0')}
             >
               <TableHead
                 scope="row"
@@ -218,7 +218,10 @@ function AccountsTable({
             </TableRow>,
             markersRow && (
               // Stryker disable next-line StringLiteral: a React key only; the row renders the same under any key.
-              <TableRow key={`${a.userId}-markers`} className="hover:bg-transparent">
+              <TableRow
+                key={`${a.userId}-markers`}
+                className={cn('hover:bg-transparent', s.unknown && 'border-b-0')}
+              >
                 <TableCell colSpan={cols} id={markersId} data-testid={markersId} className="pt-0">
                   <PartnerAccountMarkers account={a} />
                 </TableCell>

@@ -248,6 +248,94 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     )
   })
 
+  // SO-R5-1 / QA-R5-L-1: one account's rows (manager, badges, "balance unknown" message) read as one group; only its last row carries the divider.
+  describe('one divider per account group', () => {
+    const unknown = (over: Partial<PartnerAccountDto> = {}) =>
+      account({ legacy: null, balance: null, ...over })
+    const rowAfter = (row: HTMLElement) => {
+      const all = screen.getAllByRole('row')
+      return all[all.indexOf(row) + 1]!
+    }
+
+    it('below 1280 an unknown row with badges: manager -> badges -> message, one divider after the message', async () => {
+      setDevice('tablet', false)
+      listMock.mockResolvedValue(list([unknown({ userId: B, archived: true }), account()]))
+      renderSection()
+      const manager = await screen.findByTestId(`partner-account-row-${B}`)
+      const badges = rowAfter(manager)
+      const message = rowAfter(badges)
+      expect(within(badges).getByTestId(`partner-account-markers-${B}`)).toBeInTheDocument()
+      expect(within(message).getByTestId(`partner-account-legacy-error-${B}`)).toBeInTheDocument()
+      expect(manager).toHaveClass('border-b-0')
+      expect(badges).toHaveClass('border-b-0')
+      expect(message).not.toHaveClass('border-b-0')
+    })
+
+    it('below 1280 an unknown row alone still gets the badge row: manager -> badges -> message', async () => {
+      setDevice('tablet', false)
+      listMock.mockResolvedValue(list([unknown()]))
+      renderSection()
+      const manager = await screen.findByTestId(`partner-account-row-${A}`)
+      const badges = rowAfter(manager)
+      const message = rowAfter(badges)
+      expect(manager).toHaveClass('border-b-0')
+      expect(badges).toHaveClass('border-b-0')
+      expect(message).not.toHaveClass('border-b-0')
+    })
+
+    it('at 1280+ an unknown row: manager -> message, one divider after the message', async () => {
+      setDevice('desktop', true)
+      listMock.mockResolvedValue(list([unknown()]))
+      renderSection()
+      const manager = await screen.findByTestId(`partner-account-row-${A}`)
+      const message = rowAfter(manager)
+      expect(within(message).getByTestId(`partner-account-legacy-error-${A}`)).toBeInTheDocument()
+      expect(manager).toHaveClass('border-b-0')
+      expect(message).not.toHaveClass('border-b-0')
+    })
+
+    it.each([
+      { label: 'below 1280', device: 'tablet' as const, wide: false },
+      { label: 'at 1280+', device: 'desktop' as const, wide: true },
+    ])('$label a plain row keeps its own divider', async ({ device, wide }) => {
+      setDevice(device, wide)
+      listMock.mockResolvedValue(list([account()]))
+      renderSection()
+      expect(await screen.findByTestId(`partner-account-row-${A}`)).not.toHaveClass('border-b-0')
+    })
+
+    it('at 1280+ an archived-only row keeps its own divider (the badge sits in the Status cell)', async () => {
+      setDevice('desktop', true)
+      listMock.mockResolvedValue(list([account({ archived: true })]))
+      renderSection()
+      expect(await screen.findByTestId(`partner-account-row-${A}`)).not.toHaveClass('border-b-0')
+    })
+
+    it('exactly one divider between different managers', async () => {
+      setDevice('tablet', false)
+      listMock.mockResolvedValue(list([unknown({ userId: B }), account()]))
+      renderSection()
+      await screen.findByTestId(`partner-account-row-${B}`)
+      const body = within(screen.getByRole('table')).getAllByRole('row').slice(1)
+      const ids = body.map(
+        (r) => r.getAttribute('data-testid') ?? r.firstElementChild?.getAttribute('data-testid'),
+      )
+      // Group of B (manager, badges, message) then plain A: a divider after the message and after A only.
+      expect(ids).toEqual([
+        `partner-account-row-${B}`,
+        `partner-account-markers-${B}`,
+        `partner-account-legacy-error-${B}`,
+        `partner-account-row-${A}`,
+      ])
+      expect(body.map((r) => r.classList.contains('border-b-0'))).toEqual([
+        true,
+        true,
+        false,
+        false,
+      ])
+    })
+  })
+
   it('the Status column follows the 80rem query as it changes, and stops listening on unmount', async () => {
     let wide = false
     const listeners = new Map<string, () => void>()
