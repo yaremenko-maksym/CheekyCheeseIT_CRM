@@ -1,5 +1,16 @@
-import { describe, expect, it } from 'vitest'
-import { MigrationArgsError, parseMigrationArgs } from './migrate-former-partner.cli'
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  MigrationArgsError,
+  failureLine,
+  formatCounts,
+  openDetailsFile,
+  parseMigrationArgs,
+  writeDetails,
+} from './migrate-former-partner.cli'
+import { MigrationAborted, type MigrationCounts } from './migrate-former-partner.runner'
 
 const USER = '0f6c1a52-9a3e-4b8e-8f6e-2b7d7c1e0a01'
 const P = [
@@ -108,5 +119,110 @@ describe('parseMigrationArgs', () => {
     expect(parseError(['--user', '--dry-run', ...argv().slice(2)]).message).toBe(
       '--user needs a value',
     )
+  })
+})
+
+const COUNTS: MigrationCounts = {
+  userUpdated: 1,
+  projectsUpdated: 4,
+  managerSnapshots: 3,
+  shareSnapshots: 2,
+  cashViaIncome: 1,
+  cashViaBatch: 0,
+  mixedPayoutRequests: 1,
+  refusedRows: 0,
+}
+
+describe('formatCounts', () => {
+  it('prints the mode and every count as key=value, nothing else', () => {
+    expect(formatCounts('dry-run (rolled back)', COUNTS)).toEqual([
+      'mode=dry-run (rolled back)',
+      'userUpdated=1',
+      'projectsUpdated=4',
+      'managerSnapshots=3',
+      'shareSnapshots=2',
+      'cashViaIncome=1',
+      'cashViaBatch=0',
+      'mixedPayoutRequests=1',
+      'refusedRows=0',
+    ])
+    expect(formatCounts('applied', COUNTS)[0]).toBe('mode=applied')
+  })
+})
+
+describe('failureLine', () => {
+  const SECRET = USER
+
+  it('prints an argument refusal as is (its message never holds a value)', () => {
+    expect(failureLine(new MigrationArgsError('--user must be a uuid'))).toBe(
+      'refused: --user must be a uuid',
+    )
+  })
+
+  it('prints an abort by reason and summary, never its row details', () => {
+    const error = new MigrationAborted('REFUSED', '2 row(s) refused', COUNTS, [
+      `refused NO_PROJECT transaction=${SECRET}`,
+    ])
+    const line = failureLine(error)
+    expect(line).toBe(
+      'aborted: REFUSED 2 row(s) refused (nothing written; details in the details file)',
+    )
+    expect(line).not.toContain(SECRET)
+  })
+
+  it('prints a database or file error by its code only, never its message', () => {
+    const pgError = Object.assign(new Error(`Key (id)=(${SECRET}) already exists`), {
+      code: '23505',
+    })
+    expect(failureLine(pgError)).toBe('failed: code=23505')
+    const fsError = Object.assign(
+      new Error(`EEXIST: file already exists, open '/root/${SECRET}'`),
+      {
+        code: 'EEXIST',
+      },
+    )
+    expect(failureLine(fsError)).toBe('failed: code=EEXIST')
+  })
+
+  it('prints anything else as a generic failure', () => {
+    expect(failureLine(new Error(`boom ${SECRET}`))).toBe('failed: unexpected error')
+    expect(failureLine(Object.assign(new Error('x'), { code: `id ${SECRET}` }))).toBe(
+      'failed: unexpected error',
+    )
+    expect(failureLine('a string')).toBe('failed: unexpected error')
+  })
+})
+
+describe('details file', () => {
+  let dir: string
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'pm10-details-'))
+  })
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('is created owner-only (0600) and holds one detail per line', () => {
+    const path = join(dir, 'details.txt')
+    const fd = openDetailsFile(path)
+    writeDetails(fd, ['refused NO_PROJECT transaction=a', 'mixed-payout-request id=b'])
+    expect(statSync(path).mode & 0o777).toBe(0o600)
+    expect(readFileSync(path, 'utf8')).toBe(
+      'refused NO_PROJECT transaction=a\nmixed-payout-request id=b\n',
+    )
+  })
+
+  it('writes an empty file when there is nothing to list', () => {
+    const path = join(dir, 'empty.txt')
+    writeDetails(openDetailsFile(path), [])
+    expect(readFileSync(path, 'utf8')).toBe('')
+    expect(statSync(path).mode & 0o777).toBe(0o600)
+  })
+
+  it('refuses an existing file instead of overwriting it', () => {
+    const path = join(dir, 'details.txt')
+    writeDetails(openDetailsFile(path), ['first'])
+    expect(() => openDetailsFile(path)).toThrow(expect.objectContaining({ code: 'EEXIST' }))
+    expect(readFileSync(path, 'utf8')).toBe('first\n')
   })
 })

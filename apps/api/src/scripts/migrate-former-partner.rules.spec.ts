@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   ADMIN_UNTIL,
   iouDisagreement,
+  managerSnapshotAction,
   preflight,
   resolveIncomeCuts,
   type CutLoaders,
@@ -326,5 +327,34 @@ describe('iouDisagreement', () => {
   it('flags an IOU against a zero cut', () => {
     const ious = [{ kind: 'SENIOR' as const, amount: '1', percent: null }]
     expect(iouDisagreement('1000', { senior: 0, drop: 0 }, ious)).toBe('SENIOR')
+  })
+})
+
+describe('managerSnapshotAction', () => {
+  it('skips a row the writer would not snapshot', () => {
+    expect(managerSnapshotAction(null)).toBe('SKIP')
+  })
+
+  it('skips a row without a manager', () => {
+    const none = { managerId: null, managerSharePercent: null, managerSharePercentSource: null }
+    expect(managerSnapshotAction(none)).toBe('SKIP')
+  })
+
+  it('refuses a manager without a resolved percent', () => {
+    const unresolved = {
+      managerId: 'm',
+      managerSharePercent: null,
+      managerSharePercentSource: null,
+    }
+    expect(managerSnapshotAction(unresolved)).toBe('REFUSE')
+  })
+
+  it('applies a resolved manager share, including 0', () => {
+    const zero = {
+      managerId: 'm',
+      managerSharePercent: 0,
+      managerSharePercentSource: 'PROJECT' as const,
+    }
+    expect(managerSnapshotAction(zero)).toBe('APPLY')
   })
 })

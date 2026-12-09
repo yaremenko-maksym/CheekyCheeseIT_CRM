@@ -12,6 +12,7 @@ import {
   type DropCutSnapshot,
   type SeniorCutSnapshot,
 } from '../finance/income-share-snapshot.util'
+import type { ManagerShareSnapshot } from '../finance/manager-share-snapshot.util'
 import { resolveLegacyOwner, type PartnerCandidate } from '../finance/partner-account'
 
 /** Spec §6.2: the former partner's last day as ADMIN. */
@@ -183,4 +184,15 @@ export function iouDisagreement(
     }
   }
   return null
+}
+
+/**
+ * What to do with a row's resolved manager snapshot (`resnapshotManagerShare`, null when its writer
+ * snapshots none): nothing without a manager, refuse a manager whose share did not resolve.
+ */
+export function managerSnapshotAction(
+  patch: ManagerShareSnapshot | null,
+): 'SKIP' | 'REFUSE' | 'APPLY' {
+  if (patch === null || patch.managerId === null) return 'SKIP'
+  return patch.managerSharePercent === null ? 'REFUSE' : 'APPLY'
 }

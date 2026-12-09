@@ -7,8 +7,10 @@
  * name, no email, no amount. Row-level details go only to the root-only file
  * named by `--details-file`.
  */
+import { closeSync, fchmodSync, openSync, writeSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
+import { MigrationAborted, type MigrationCounts } from './migrate-former-partner.runner'
 
 export const PROJECT_COUNT = 4
 
@@ -64,4 +66,44 @@ export function parseMigrationArgs(argv: readonly string[]): MigrationArgs {
     throw new MigrationArgsError(`exactly ${PROJECT_COUNT} distinct --project ids are required`)
   }
   return { userId, projectIds, dryRun, detailsFile }
+}
+
+export type RunMode = 'applied' | 'dry-run (rolled back)' | 'aborted (rolled back)'
+
+/** The only lines printed besides the failure line: the mode and the counts. */
+export function formatCounts(mode: RunMode, counts: MigrationCounts): string[] {
+  return [`mode=${mode}`, ...Object.entries(counts).map(([key, value]) => `${key}=${value}`)]
+}
+
+// A Postgres SQLSTATE or a Node error code: never holds a value of the data.
+const ERROR_CODE = /^[A-Z0-9]{2,16}$/
+
+/** The one line printed on failure. A driver's message can quote row values, so only its code is. */
+export function failureLine(error: unknown): string {
+  if (error instanceof MigrationArgsError) return `refused: ${error.message}`
+  if (error instanceof MigrationAborted) {
+    return `aborted: ${error.reason} ${error.summary} (nothing written; details in the details file)`
+  }
+  const code = (error as { code?: unknown } | null)?.code
+  if (typeof code === 'string' && ERROR_CODE.test(code)) return `failed: code=${code}`
+  return 'failed: unexpected error'
+}
+
+/**
+ * Opens the details file before any database work: owner-only (0600), and an existing file is
+ * refused rather than overwritten, so a failure here costs nothing.
+ */
+export function openDetailsFile(path: string): number {
+  const fd = openSync(path, 'wx', 0o600)
+  fchmodSync(fd, 0o600)
+  return fd
+}
+
+/** Writes one detail per line and closes the file. */
+export function writeDetails(fd: number, lines: readonly string[]): void {
+  try {
+    writeSync(fd, lines.map((line) => `${line}\n`).join(''))
+  } finally {
+    closeSync(fd)
+  }
 }
