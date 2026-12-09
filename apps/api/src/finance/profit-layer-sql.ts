@@ -198,11 +198,12 @@ export async function readManagerEarnedRows(
   const { rows } = await db.execute(managerEarnedRowsSql(managerId))
   return rows.map((row) => ({
     id: row.id as string,
-    projectId: (row.project_id as string | null) ?? null,
-    projectName: (row.project_name as string | null) ?? null,
+    projectId: row.project_id as string | null,
+    projectName: row.project_name as string | null,
     periodMonth: row.period_month as string,
     currency: row.effect_currency as Currency,
     earned: row.earned as string,
-    txDate: row.tx_date == null ? null : new Date(row.tx_date as string | Date),
+    // `tx_date` is a NOT NULL timestamptz: node-pg returns a Date.
+    txDate: row.tx_date as Date,
   }))
 }

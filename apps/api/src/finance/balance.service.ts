@@ -40,6 +40,7 @@ import { DatabaseService } from '../database/database.service'
 import { nonDeletedTransactions, pendingObligations, users } from '../database/schema'
 import { NbuCurrencyService, type ExchangeRateResult } from './nbu-currency.service'
 import { anyStale, holdingRowRates } from './row-day-rates'
+import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 
 export type BalanceCurrency = 'USDT' | 'USD' | 'EUR' | 'UAH'
 
@@ -137,6 +138,7 @@ const TOTAL_EARNED_ROLES: ReadonlySet<SessionUser['role']> = new Set([
   'SENIOR',
   'DROP',
   'ADMIN',
+  'MANAGER',
 ])
 
 @Injectable()
@@ -385,6 +387,9 @@ export class BalanceService {
    *     ADMIN_INCOME_CRYPTO where recipient = admin. (Admins are not a profile
    *     target for this metric per the task, but supporting them keeps the
    *     resolver total — no role silently returns a wrong 0.)
+   *   - MANAGER → the ADMIN types above of periods <= '2026-11' when he is a
+   *     former admin partner (`adminUntil` set), plus PAID MANAGER_PAYOUT of
+   *     periods after '2026-11' where recipient = him (manager-role plan PR 9a).
    *
    * Multi-currency rows are converted to `currency` (default USD) via NBU rates,
    * mirroring getAdminBalance / getSeniorBalance. `breakdown` exposes the
@@ -407,8 +412,8 @@ export class BalanceService {
     })
     if (!target) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
     const role = target.role as SessionUser['role']
-    // Default-deny (manager-role plan PR 2): a role without its own branch below — MANAGER, whose
-    // earned figure PR 9 adds, or any later role — is refused, never reported as a silent 0.
+    // Default-deny (manager-role plan PR 2): a role without its own branch below (any later role)
+    // is refused, never reported as a silent 0.
     if (!TOTAL_EARNED_ROLES.has(role))
       throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
 
@@ -500,15 +505,27 @@ export class BalanceService {
         ) {
           out.push(['income', 1])
         }
-      } else if (role === 'ADMIN') {
-        if (
+      } else if (role === 'ADMIN' || role === 'MANAGER') {
+        const adminIncome =
           (tx.type === 'PAYOUT_ADMIN' ||
             tx.type === 'DIVIDEND_TO_ADMIN' ||
             tx.type === 'ADMIN_INCOME_CASH' ||
             tx.type === 'ADMIN_INCOME_CRYPTO') &&
           recipient === targetUserId
-        ) {
+        // Manager-role plan PR 9a (AC 4): a former admin partner keeps the admin earnings of the
+        // legacy periods only; after the cutoff a MANAGER is paid by MANAGER_PAYOUT, so no row is
+        // counted on both sides of it.
+        const legacy = tx.periodMonth <= LEGACY_LAST_PERIOD_MONTH
+        if (adminIncome && (role === 'ADMIN' || (target.adminUntil !== null && legacy))) {
           out.push(['admin_income', 1])
+        }
+        if (
+          role === 'MANAGER' &&
+          tx.type === 'MANAGER_PAYOUT' &&
+          recipient === targetUserId &&
+          !legacy
+        ) {
+          out.push(['manager_payout', 1])
         }
       }
       return out

@@ -8,12 +8,14 @@ import {
   hasPartnerAccount,
   legacyFigure,
   partnerBalance,
+  readPartnerAccount,
   resolveLegacyOwner,
   summarizeEarned,
   type PartnerAccountDeps,
   type PartnerAccountTarget,
 } from './partner-account'
 import type { ManagerEarnedRowDetail } from './profit-layer-sql'
+import { users } from '../database/schema'
 
 /**
  * Manager-role plan PR 9a (AC 1, 2, 4, 5, 7): the partner-account arithmetic. Unit doubles only;
@@ -120,6 +122,12 @@ describe('resolveLegacyOwner (partners = ADMIN or adminUntil set)', () => {
     const err = captureHttp(() => resolveLegacyOwner([owner, second, kostya], 'kostya'))
     expect(err.getStatus()).toBe(409)
   })
+
+  it('counts another former admin (MANAGER with adminUntil) as a partner, so the split is ambiguous', () => {
+    const formerToo = { id: 'former', role: 'MANAGER' as const, adminUntil: '2026-10-31' }
+    const err = captureHttp(() => resolveLegacyOwner([owner, formerToo, kostya], 'kostya'))
+    expect(err.getStatus()).toBe(409)
+  })
 })
 
 describe('summarizeEarned (AC 4 drill-down, AC 7 per-day rate)', () => {
@@ -216,6 +224,7 @@ describe('buildPartnerAccount', () => {
     expect(d.legacyHolding).not.toHaveBeenCalled()
     expect(d.legacyPartners).not.toHaveBeenCalled()
     expect(acc.lateLegacyRows).toEqual([])
+    expect(acc.stale).toBe(false)
   })
 
   it('flags a negative balance and still returns it', async () => {
@@ -291,6 +300,100 @@ describe('buildPartnerAccount', () => {
     expect((err as HttpException).getResponse()).toMatchObject({
       code: 'PARTNER_ACCOUNT_NOT_FOUND',
     })
+  })
+})
+
+describe('readPartnerAccount (the database wiring)', () => {
+  /** `users` reads are answered from a queue, in call order; every other table is his HOLDING rows. */
+  function dbStub(usersReads: unknown[][], earnedRows: Record<string, unknown>[]) {
+    const queue = [...usersReads]
+    const db = {
+      select: () => ({
+        from: (table: unknown) => ({
+          where: () => Promise.resolve(table === users ? (queue.shift() ?? []) : []),
+        }),
+      }),
+      execute: vi.fn(() => Promise.resolve({ rows: earnedRows })),
+    }
+    return db
+  }
+  const nbu = {
+    getRatesForDays: vi.fn((days: readonly string[], live: ExchangeRateResult) =>
+      Promise.resolve(new Map(days.map((d) => [d, { ...live, usdUah: '50', date: d }] as const))),
+    ),
+  }
+  const RATES = { nbu, live: LIVE }
+  const later = { id: 'm1', displayName: 'M', role: 'MANAGER', adminUntil: null }
+
+  it('404 PARTNER_ACCOUNT_NOT_FOUND for an unknown user', async () => {
+    const err = await readPartnerAccount(dbStub([[]], []) as never, RATES, 'nobody', {
+      includeLateRows: false,
+    }).then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect((err as HttpException).getStatus()).toBe(404)
+    expect((err as HttpException).getResponse()).toMatchObject({
+      code: 'PARTNER_ACCOUNT_NOT_FOUND',
+    })
+  })
+
+  it('maps his earned rows and prices each at its own day rate', async () => {
+    const db = dbStub(
+      [[later]],
+      [
+        {
+          id: 't1',
+          project_id: 'p1',
+          project_name: 'Alpha',
+          period_month: '2026-12',
+          effect_currency: 'UAH',
+          earned: '500',
+          tx_date: new Date('2026-12-02T00:00:00Z'),
+        },
+        {
+          id: 't2',
+          project_id: null,
+          project_name: null,
+          period_month: '2027-01',
+          effect_currency: 'USD',
+          earned: '2.5',
+          tx_date: new Date('2027-01-03T00:00:00Z'),
+        },
+      ],
+    )
+    const acc = await readPartnerAccount(db as never, RATES, 'm1', { includeLateRows: false })
+    expect(acc).toMatchObject({ userId: 'm1', earned: 12.5, inHand: 0, legacy: 0, balance: 12.5 })
+    expect(acc.drilldown).toEqual([
+      { projectId: 'p1', projectName: 'Alpha', periodMonth: '2026-12', earned: 10 },
+      { projectId: null, projectName: null, periodMonth: '2027-01', earned: 2.5 },
+    ])
+    expect(db.execute).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the legacy partners for a former admin and fails loud when the owner is ambiguous', async () => {
+    const kostya = { id: 'k', displayName: 'K', role: 'MANAGER', adminUntil: '2026-11-30' }
+    const owner = { id: 'o', role: 'ADMIN', adminUntil: null }
+    const ok = await readPartnerAccount(
+      dbStub([[kostya], [owner, kostya]], []) as never,
+      RATES,
+      'k',
+      { includeLateRows: true },
+    )
+    expect(ok).toMatchObject({ legacy: 0, balance: 0, lateLegacyRows: [] })
+    const err = await readPartnerAccount(
+      dbStub(
+        [[kostya], [owner, { id: 'o2', role: 'ADMIN', adminUntil: null }, kostya]],
+        [],
+      ) as never,
+      RATES,
+      'k',
+      { includeLateRows: false },
+    ).then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect((err as HttpException).getStatus()).toBe(409)
   })
 })
 

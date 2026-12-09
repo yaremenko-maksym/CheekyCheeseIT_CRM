@@ -73,7 +73,7 @@ describe('BalanceService.getTotalEarned — SALARY counts only for JUNIOR and HR
 
 /**
  * Manager-role plan PR 2 (AC 3, AC 4): a role without its own branch is refused with 403 instead
- * of a silent 0. MANAGER is refused until PR 9 adds his earned figure. `Record<Role, …>` makes a
+ * of a silent 0. MANAGER has a branch since PR 9a (a SALARY row is not his). `Record<Role, …>` makes a
  * new role fail typecheck here until its outcome is decided.
  */
 describe('BalanceService.getTotalEarned — exhaustive role outcome (default-deny)', () => {
@@ -83,7 +83,7 @@ describe('BalanceService.getTotalEarned — exhaustive role outcome (default-den
     JUNIOR: 'salary',
     HR: 'salary',
     DROP: 'zero',
-    MANAGER: 'forbidden',
+    MANAGER: 'zero',
   }
 
   const entries = Object.entries(OUTCOME)

@@ -456,6 +456,16 @@ describe('lateLegacyRows (design §6.2: November-period rows entered or dated af
     expect(lateLegacyRows([tx], ME, noRates, LIVE)).toEqual([])
   })
 
+  it('omits a late row he both sent and received (it nets to zero)', () => {
+    const tx = detail({
+      type: 'ADMIN_INCOME',
+      senderId: ME,
+      receiverId: ME,
+      txDate: new Date('2026-12-02T00:00:00Z'),
+    })
+    expect(lateLegacyRows([tx], ME, noRates, LIVE)).toEqual([])
+  })
+
   it('omits a late row that does not move his HOLDING', () => {
     const tx = detail({
       senderId: OTHER,

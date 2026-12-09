@@ -49,7 +49,7 @@ export function hasPartnerAccount(user: { role: Role }): boolean {
 }
 
 const toScaled = (usd: number): number => Math.round(usd * MONEY_SCALE)
-const fromScaled = (scaled: number): number => (scaled === 0 ? 0 : scaled / MONEY_SCALE)
+const fromScaled = (scaled: number): number => scaled / MONEY_SCALE
 
 /** AC 1: `(HOLDING(owner) − HOLDING(partner)) / 2`, signed; half away from zero, so swapping the
  * two partners flips the sign exactly. */
@@ -109,20 +109,18 @@ export function summarizeEarned(
     )
     const scaled = toScaled(usd)
     total += scaled
-    const key = `${row.projectId ?? ''}|${row.periodMonth}`
+    const key = `${row.projectId}|${row.periodMonth}`
     const group = groups.get(key)
     if (group) group.scaled += scaled
     else groups.set(key, { row, scaled })
   }
-  const drilldown = [...groups.values()]
-    .map(({ row, scaled }) => ({
-      projectId: row.projectId,
-      projectName: row.projectName,
-      periodMonth: row.periodMonth,
-      earned: fromScaled(scaled),
-    }))
-    // Stable: projects keep their first-seen order within a period.
-    .sort((a, b) => a.periodMonth.localeCompare(b.periodMonth, 'en'))
+  // The reader orders rows by period, so first-seen order is already period order.
+  const drilldown = [...groups.values()].map(({ row, scaled }) => ({
+    projectId: row.projectId,
+    projectName: row.projectName,
+    periodMonth: row.periodMonth,
+    earned: fromScaled(scaled),
+  }))
   return { earned: fromScaled(total), stale: anyStale(rowRates), drilldown }
 }
 
@@ -210,3 +208,19 @@ export const PARTNER_ACCOUNT_TARGET_COLUMNS = {
   role: users.role,
   adminUntil: users.adminUntil,
 } as const
+
+/** One user's partner account; 404 `PARTNER_ACCOUNT_NOT_FOUND` for an unknown or non-MANAGER id.
+ * No RBAC here: the caller decides who may read whose account. */
+export async function readPartnerAccount(
+  db: Db,
+  rates: HoldingRates,
+  userId: string,
+  opts: { includeLateRows: boolean },
+): Promise<PartnerAccountDto> {
+  const [target] = await db
+    .select(PARTNER_ACCOUNT_TARGET_COLUMNS)
+    .from(users)
+    .where(eq(users.id, userId))
+  if (!target) throw apiError('PARTNER_ACCOUNT_NOT_FOUND', HttpStatus.NOT_FOUND)
+  return buildPartnerAccount(target, partnerAccountDeps(db, rates), opts)
+}
