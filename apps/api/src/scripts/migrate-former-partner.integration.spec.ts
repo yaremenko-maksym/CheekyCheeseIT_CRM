@@ -81,7 +81,7 @@ const ROWS: Row[] = [
     seniorSharePercent: 20,
     dropSharePercent: 10,
   }),
-  // ── written in December, before the run, while he was ADMIN: no snapshots yet ──
+  // ── written in December, before the run, while the partner was ADMIN: no snapshots yet ──
   // He received the cash: senior 20 % (the project's senior), drop 10 % (the project's drop).
   row('41', { type: 'ADMIN_INCOME', amount: '200', receiverId: PARTNER, projectId: P1, ...DEC }),
   // A project expense: the manager snapshot only.
@@ -304,7 +304,7 @@ describe.skipIf(!hasDatabaseUrl())('former-partner migration (PR 10, real DB)', 
       expect(acc.legacy).toBe(before.usd)
       // 200 × 70 % × 50 % + 1000 × 70 % × 50 % − 40 × 50 %
       expect(acc.earned).toBe(70 + 350 - 20)
-      // he holds row 41's cash
+      // the partner holds row 41's cash
       expect(acc.inHand).toBe(200)
       expect(acc.balance).toBe(acc.legacy + acc.earned - acc.inHand)
     })

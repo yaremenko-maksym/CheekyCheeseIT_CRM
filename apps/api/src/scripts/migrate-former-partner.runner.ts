@@ -6,8 +6,8 @@
  *      `transactions` / `pending_obligations` (live writers wait, readers do not); the company
  *      balance is read.
  *   1. Preflight on the locked user and project rows, then the user becomes MANAGER with
- *      `adminUntil` in ONE statement (no window where he is ADMIN with `adminUntil` set) and his
- *      four projects get him as manager at 50 %.
+ *      `adminUntil` in ONE statement (no window where the user is ADMIN with `adminUntil`
+ *      set) and the four projects get the user as manager at 50 %.
  *   2. Every new-period row (`periodMonth > '2026-11'`) still without a snapshot gets it from the
  *      same resolvers a new write uses, read against the state set in step 1; per-income IOUs are
  *      checked; cash rows take their income's / batch's manager snapshot (12-07 backfill logic).
@@ -47,7 +47,7 @@ import {
 
 type Db = DatabaseService['db']
 
-/** Spec §6.4: the former partner's manager share and his projects' override. */
+/** Spec §6.4: the former partner's manager share and the projects' override. */
 export const MANAGER_SHARE_PERCENT = 50
 
 class DryRunRollback extends Error {}
