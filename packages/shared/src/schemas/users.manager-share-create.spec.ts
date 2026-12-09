@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createUserSchema } from './users'
+import { createUserSchema, userProfileSchema } from './users'
 
 // Owner 2026-12-09: a MANAGER has no salary; he has a share of net profit, set at creation.
 const managerBase = {
@@ -11,6 +11,13 @@ const managerBase = {
   bankUahRecipient: 'Менеджер Тестовий',
   bankUahIban: 'UA123456789012345678901234567',
   bankUahRnokpp: '1234567890',
+}
+
+const codesAt = (input: unknown, path: string): string[] => {
+  const result = createUserSchema.safeParse(input)
+  return result.success
+    ? []
+    : result.error.issues.filter((i) => i.path.join('.') === path).map((i) => i.code)
 }
 
 const issuesAt = (input: unknown, path: string): string[] => {
@@ -57,5 +64,45 @@ describe('createUserSchema — managerSharePercent', () => {
       createUserSchema.safeParse({ ...managerBase, managerSharePercent: 40, monthlySalary: null })
         .success,
     ).toBe(true)
+  })
+
+  it('raises every share and salary refusal as a custom issue', () => {
+    const junior = { ...managerBase, role: 'JUNIOR' as const, monthlySalary: 1000 }
+    expect(codesAt({ ...junior, managerSharePercent: 40 }, 'managerSharePercent')).toEqual([
+      'custom',
+    ])
+    expect(codesAt(managerBase, 'managerSharePercent')).toEqual(['custom'])
+    expect(
+      codesAt({ ...managerBase, managerSharePercent: 40, monthlySalary: 1000 }, 'monthlySalary'),
+    ).toEqual(['custom'])
+  })
+})
+
+describe('createUserSchema — legal name for a non-MANAGER contract role', () => {
+  it('refuses a legal name made only of spaces (long enough before trim)', () => {
+    const senior = {
+      ...managerBase,
+      role: 'SENIOR' as const,
+      monthlySalary: 1000,
+      legalFullName: '       ',
+    }
+    expect(issuesAt(senior, 'legalFullName')).toEqual(['zod.LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT'])
+  })
+
+  it('accepts a MANAGER without a legal name', () => {
+    const { legalFullName: _omit, ...noLegal } = managerBase
+    expect(createUserSchema.safeParse({ ...noLegal, managerSharePercent: 40 }).success).toBe(true)
+  })
+})
+
+describe('userProfileSchema — managerSharePercent bounds', () => {
+  const shareOk = (managerSharePercent: number): boolean =>
+    userProfileSchema.shape.managerSharePercent.safeParse(managerSharePercent).success
+
+  it('accepts 0 and 100, refuses -1 and 101', () => {
+    expect(shareOk(0)).toBe(true)
+    expect(shareOk(100)).toBe(true)
+    expect(shareOk(-1)).toBe(false)
+    expect(shareOk(101)).toBe(false)
   })
 })

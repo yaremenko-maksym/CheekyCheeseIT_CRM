@@ -127,7 +127,8 @@ function assertManagerShareOnCreate(data: CreateUserInput): void {
     if (share !== undefined) throw apiError('MANAGER_SHARE_MANAGER_ONLY', HttpStatus.BAD_REQUEST)
     return
   }
-  if (share === undefined || !Number.isInteger(share) || share < 1 || share > 100)
+  const pct = share ?? Number.NaN
+  if (!Number.isInteger(pct) || pct < 1 || pct > 100)
     throw apiError('MANAGER_SHARE_REQUIRED', HttpStatus.BAD_REQUEST)
   if (data.monthlySalary != null) throw apiError('MANAGER_NO_SALARY', HttpStatus.BAD_REQUEST)
 }

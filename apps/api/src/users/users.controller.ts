@@ -174,7 +174,7 @@ export class UsersController {
       bankUahBankName: dto.bankUahBankName ?? null,
       ...(dto.teamMode !== undefined && { teamMode: dto.teamMode }),
       ...(dto.dropTeamId !== undefined && { dropTeamId: dto.dropTeamId }),
-      // Stryker disable next-line ConditionalExpression: createUserSchema's superRefine requires legalFullName for every role that reaches here (ADMIN/DROP are rejected above), so the undefined branch is unreachable; the conditional only satisfies exactOptionalPropertyTypes
+      // A MANAGER may be created without a legal name (createUserSchema exempts him); the key is then left out.
       ...(dto.legalFullName !== undefined && { legalFullName: dto.legalFullName }),
       // task-i18n-stage2 (Task 3).
       ...(dto.locale !== undefined && { locale: dto.locale }),

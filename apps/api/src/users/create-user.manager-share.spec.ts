@@ -28,6 +28,14 @@ describe('UsersService.createUser — a MANAGER carries a share of net profit', 
     },
   )
 
+  it.each([1, 100])('accepts a MANAGER with the edge share %s', async (managerSharePercent) => {
+    const h = makeHarness()
+    await h.service.createUser(
+      baseInput({ role: 'MANAGER', monthlySalary: null, managerSharePercent }),
+    )
+    expect(usersInsertValues(h.log)).toMatchObject({ role: 'MANAGER', managerSharePercent })
+  })
+
   it('refuses a MANAGER that carries a salary', async () => {
     const h = makeHarness()
     await expect(
