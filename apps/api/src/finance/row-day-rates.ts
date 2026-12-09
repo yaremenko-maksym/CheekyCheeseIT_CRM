@@ -54,3 +54,8 @@ export function pricedStale<T>(
 ): boolean {
   return rows.some((tx) => counts(tx) && rowRates.get(tx)?.stale === true)
 }
+
+/** SO-1 for a reader whose `rowRates` batch priced only the rows its figure reads. */
+export function anyStale(rowRates: ReadonlyMap<unknown, ExchangeRateResult>): boolean {
+  return [...rowRates.values()].some((rate) => rate.stale === true)
+}

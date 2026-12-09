@@ -39,7 +39,7 @@ import { DatabaseService } from '../database/database.service'
 // covers every read in this file.
 import { nonDeletedTransactions, pendingObligations, users } from '../database/schema'
 import { NbuCurrencyService, type ExchangeRateResult } from './nbu-currency.service'
-import { holdingRowRates, pricedStale } from './row-day-rates'
+import { anyStale, holdingRowRates } from './row-day-rates'
 
 export type BalanceCurrency = 'USDT' | 'USD' | 'EUR' | 'UAH'
 
@@ -257,7 +257,7 @@ export class BalanceService {
         dividends,
         expenses,
       },
-      stale: pricedStale(allTxs, (tx) => bucket(tx) !== null, rowRates),
+      stale: anyStale(rowRates),
     }
   }
 
@@ -355,7 +355,7 @@ export class BalanceService {
         platform_income: platformIncome,
         expenses,
       },
-      stale: pricedStale(allTxs, (tx) => bucket(tx) !== null, rowRates),
+      stale: anyStale(rowRates),
     }
   }
 
@@ -536,8 +536,14 @@ export class BalanceService {
       Object.entries(breakdownScaled).map(([key, scaled]) => [key, scaled / MONEY_SCALE]),
     )
 
-    const stale = pricedStale(paidTxs, (tx) => entries(tx).length > 0, rowRates)
-    return { userId: targetUserId, role, totalEarned, currency, breakdown, stale }
+    return {
+      userId: targetUserId,
+      role,
+      totalEarned,
+      currency,
+      breakdown,
+      stale: anyStale(rowRates),
+    }
   }
 
   /**

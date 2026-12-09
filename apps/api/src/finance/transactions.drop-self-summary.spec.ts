@@ -635,7 +635,7 @@ describe('getDropSelfSummary — #3: PAYOUT_DROP self-loop regression', () => {
 // no longer drifting with today's rate.
 describe('getDropSelfSummary — MED-B: uniform own-day-rate reconversion (no pinning)', () => {
   /** Today's rate is 40.00; the row's own business day (`20260813`) priced at `dayUsdUah`. */
-  function rateStub(dayUsdUah: string): NbuCurrencyService {
+  function rateStub(dayUsdUah: string, stale = false): NbuCurrencyService {
     const live = { usdUah: '40.00', usdtUah: '40.00', eurUah: '44.80', date: '2026-12-09' }
     return {
       getRates: vi.fn().mockResolvedValue(live),
@@ -645,7 +645,7 @@ describe('getDropSelfSummary — MED-B: uniform own-day-rate reconversion (no pi
             days.map((d) => [
               d,
               d === '20260813'
-                ? { usdUah: dayUsdUah, usdtUah: dayUsdUah, eurUah: '44.80', date: d, stale: false }
+                ? { usdUah: dayUsdUah, usdtUah: dayUsdUah, eurUah: '44.80', date: d, stale }
                 : live,
             ]),
           ),
@@ -674,6 +674,12 @@ describe('getDropSelfSummary — MED-B: uniform own-day-rate reconversion (no pi
     const svc = makeSvc(selfRow, [row], rateStub('50.00'))
     const res = await svc.getDropSelfSummary(user('DROP', DROP_ID))
     expect(res.balance).toBe(830) // 41500 / 50.00 — the own-day figure (today: 1037.5)
+    expect(res.stale).toBe(false)
+    // PR #1606 SO-1: a stand-in rate on that day marks the summary stale
+    const staleRes = await makeSvc(selfRow, [row], rateStub('50.00', true)).getDropSelfSummary(
+      user('DROP', DROP_ID),
+    )
+    expect(staleRes.stale).toBe(true)
   })
 
   it('the SAME reconversion happens whether or not an original_amount/original_currency snapshot is present on the row', async () => {

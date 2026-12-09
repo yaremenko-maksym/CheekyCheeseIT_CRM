@@ -39,7 +39,12 @@ function tx(o: Row & { type: string; txDate: Date }): Row {
   }
 }
 
-function makeService(rows: Row[], target?: { id: string; role: string }, live: object = LIVE) {
+function makeService(
+  rows: Row[],
+  target?: { id: string; role: string },
+  live: object = LIVE,
+  staleDays: readonly string[] = [],
+) {
   const db = {
     db: {
       query: { users: { findFirst: () => Promise.resolve(target) } },
@@ -50,7 +55,9 @@ function makeService(rows: Row[], target?: { id: string; role: string }, live: o
     getRates: vi.fn().mockResolvedValue(live),
     getRatesForDays: vi.fn((days: readonly string[]) =>
       Promise.resolve(
-        new Map(days.map((d) => [d, { stale: false, ...(BY_DAY[d] ?? LIVE), date: d }])),
+        new Map(
+          days.map((d) => [d, { stale: staleDays.includes(d), ...(BY_DAY[d] ?? LIVE), date: d }]),
+        ),
       ),
     ),
   }
@@ -337,4 +344,92 @@ describe('BalanceService — PR 7b part 3: per-day rate', () => {
       await expect(read(svc)).rejects.toThrow(`${name}: transaction tx-null has a NULL tx_date`)
     },
   )
+})
+
+/**
+ * PR #1606 SO-1: a read whose own rows took a stand-in rate (a day the NBU could not answer)
+ * says so with `stale: true`. A stale day on a row the read never prices leaves it `false`.
+ */
+describe('BalanceService — SO-1: a stand-in rate marks the read stale', () => {
+  const ADMIN_ROWS = (): Row[] => [
+    // 4000 UAH / 80 = 50
+    tx({
+      type: 'ADMIN_INCOME',
+      amount: '4000',
+      currency: 'UAH',
+      receiverId: 'a1',
+      txDate: D_MAR_02,
+    }),
+    // 800 UAH / 50 = 16
+    tx({ type: 'EXPENSE', amount: '800', currency: 'UAH', senderId: 'a1', txDate: D_JUN_01 }),
+    // read by no branch: never priced
+    tx({ type: 'PAYOUT', amount: '999', currency: 'UAH', receiverId: 'a1', txDate: D_JUL_01 }),
+  ]
+  const SENIOR_ROWS = (): Row[] => [
+    // 8000 UAH / 80 = 100 gross, 25% share = 25
+    tx({
+      type: 'SENIOR_INCOME',
+      amount: '8000',
+      currency: 'UAH',
+      receiverId: 's1',
+      seniorSharePercent: 25,
+      txDate: D_MAR_02,
+    }),
+    // 800 UAH / 50 = 16
+    tx({ type: 'EXPENSE', amount: '800', currency: 'UAH', senderId: 's1', txDate: D_JUN_01 }),
+    // not PAID: read by no branch, never priced
+    tx({
+      type: 'SENIOR_INCOME',
+      status: 'PENDING',
+      amount: '1',
+      currency: 'UAH',
+      receiverId: 's1',
+      txDate: D_JUL_01,
+    }),
+  ]
+  const JUNIOR_ROWS = (): Row[] => [
+    // 4000 UAH / 80 = 50
+    tx({ type: 'SALARY', amount: '4000', currency: 'UAH', receiverId: 'j1', txDate: D_MAR_02 }),
+    // 800 UAH / 50 = 16
+    tx({ type: 'SALARY', amount: '800', currency: 'UAH', receiverId: 'j1', txDate: D_JUN_01 }),
+    // another junior's salary: never priced
+    tx({ type: 'SALARY', amount: '800', currency: 'UAH', receiverId: 'j2', txDate: D_JUL_01 }),
+  ]
+
+  it.each([
+    ['20260302', true],
+    ['20260601', true],
+    ['20260701', false],
+  ] as const)('getAdminBalance: stale day %s gives stale %s', async (day, stale) => {
+    const { svc } = makeService(ADMIN_ROWS(), undefined, LIVE, [day])
+    const r = await svc.getAdminBalance('a1')
+    expect(r).toEqual({
+      balance: 34,
+      currency: 'USD',
+      breakdown: { income: 50, dividends: 0, expenses: 16 },
+      stale,
+    })
+  })
+
+  it.each([
+    ['20260302', true],
+    ['20260601', true],
+    ['20260701', false],
+  ] as const)('getSeniorBalance: stale day %s gives stale %s', async (day, stale) => {
+    const { svc } = makeService(SENIOR_ROWS(), undefined, LIVE, [day])
+    const r = await svc.getSeniorBalance('s1')
+    expect(r.balance).toBe(9)
+    expect(r.stale).toBe(stale)
+  })
+
+  it.each([
+    ['20260302', true],
+    ['20260601', true],
+    ['20260701', false],
+  ] as const)('getTotalEarned: stale day %s gives stale %s', async (day, stale) => {
+    const { svc } = makeService(JUNIOR_ROWS(), { id: 'j1', role: 'JUNIOR' }, LIVE, [day])
+    const r = await svc.getTotalEarned('j1')
+    expect(r.totalEarned).toBe(66)
+    expect(r.stale).toBe(stale)
+  })
 })

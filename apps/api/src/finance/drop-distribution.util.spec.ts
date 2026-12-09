@@ -296,6 +296,46 @@ describe('computeDropAggregate', () => {
     expect(a.debtToCompany).toBe(2) // 160/80 (today: 4)
     expect(a.pendingObligationAmount).toBe(3) // 240/80 (today: 6)
   })
+
+  // PR #1606 SO-1: the aggregate is stale only when a row IT reads took a stand-in rate.
+  it('is stale only when a row the drop reads took a stand-in rate', () => {
+    const live = { usdUah: '40', usdtUah: '40', eurUah: '50', date: '2026-12-09' }
+    const day = { usdUah: '80', usdtUah: '80', eurUah: '88', date: '20260302', stale: false }
+    const standIn = { ...live, stale: true }
+    const received = tx({ amount: '800', currency: 'UAH', receiverId: 'drop-1' })
+    const sent = tx({ amount: '10', currency: 'EUR', senderId: 'drop-1' })
+    const otherDrop = tx({ amount: '40', currency: 'UAH', receiverId: 'drop-2' })
+    const rows = [received, sent, otherDrop]
+    const read = (rates: Map<unknown, typeof day>) =>
+      computeDropAggregate(D, rows, live, rates as never)
+
+    expect(
+      read(
+        new Map([
+          [received, standIn],
+          [sent, day],
+        ]),
+      ).stale,
+    ).toBe(true)
+    expect(
+      read(
+        new Map([
+          [received, day],
+          [sent, standIn],
+        ]),
+      ).stale,
+    ).toBe(true)
+    expect(
+      read(
+        new Map([
+          [received, day],
+          [sent, day],
+          [otherDrop, standIn],
+        ]),
+      ).stale,
+    ).toBe(false)
+    expect(computeDropAggregate(D, rows, live).stale).toBe(false)
+  })
 })
 
 describe('countsForDropAggregate', () => {

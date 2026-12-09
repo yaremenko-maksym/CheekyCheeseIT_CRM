@@ -109,12 +109,28 @@ export class PayoutRequestService {
     // candidates, priced in one batch here, so no NBU call ever runs under the row lock below.
     // The lock re-reads every row; a row whose day this pre-read did not price (edited in
     // between) is refused there, never priced at another day.
+    // The pre-read and the lock below share ONE predicate (PR #1606 SO-5): a row the lock would
+    // refuse (already paid out, soft-deleted, wrong type or status) never costs a rate fetch.
+    const batchable = and(
+      inArray(transactions.id, transactionIds),
+      // task-drop-payout-company-account: DROP_INCOME for a DROP caller,
+      // SENIOR_INCOME for a SENIOR. The receiverId filter still pins the
+      // batch to the caller's OWN incomes, so a DROP can never bundle
+      // another drop's (or a senior's) income — Forbidden by count-mismatch.
+      eq(transactions.type, incomeType),
+      eq(transactions.status, 'VALIDATED'),
+      eq(transactions.receiverId, currentUser.id),
+      isNull(transactions.payoutRequestId),
+      // task-soft-delete-and-money-audit: a soft-deleted income must not
+      // be batchable into a fresh payout — it is excluded from every
+      // balance/summary already, so paying it out would credit the
+      // ledger for money a row that "does not exist" supposedly earned.
+      isNull(transactions.deletedAt),
+    )
     const candidates = await this.db.db
       .select({ id: transactions.id, currency: transactions.currency, txDate: transactions.txDate })
       .from(transactions)
-      .where(
-        and(inArray(transactions.id, transactionIds), eq(transactions.receiverId, currentUser.id)),
-      )
+      .where(batchable)
     const candidateRates = await holdingRowRates(
       candidates,
       () => true,
@@ -141,28 +157,7 @@ export class PayoutRequestService {
       // .for('update'). Conditions mirror the findMany filter below so that
       // both use the same predicate and the lock covers exactly the candidate
       // rows.
-      const lockedRows = await dbtx
-        .select()
-        .from(transactions)
-        .where(
-          and(
-            inArray(transactions.id, transactionIds),
-            // task-drop-payout-company-account: DROP_INCOME for a DROP caller,
-            // SENIOR_INCOME for a SENIOR. The receiverId filter still pins the
-            // batch to the caller's OWN incomes, so a DROP can never bundle
-            // another drop's (or a senior's) income — Forbidden by count-mismatch.
-            eq(transactions.type, incomeType),
-            eq(transactions.status, 'VALIDATED'),
-            eq(transactions.receiverId, currentUser.id),
-            isNull(transactions.payoutRequestId),
-            // task-soft-delete-and-money-audit: a soft-deleted income must not
-            // be batchable into a fresh payout — it is excluded from every
-            // balance/summary already, so paying it out would credit the
-            // ledger for money a row that "does not exist" supposedly earned.
-            isNull(transactions.deletedAt),
-          ),
-        )
-        .for('update')
+      const lockedRows = await dbtx.select().from(transactions).where(batchable).for('update')
 
       // Step 2: count-mismatch guard — any already-linked or disqualified tx
       // makes the batch invalid. Also applied after the lock so the decision

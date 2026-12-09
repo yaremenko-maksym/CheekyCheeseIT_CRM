@@ -683,13 +683,20 @@ describe('PayoutRequestService.createPayoutRequest', () => {
     )
   })
 
-  it('pre-reads only the caller own candidate ids, before the transaction', async () => {
+  // PR #1606 SO-5: the pre-read prices only rows the lock would accept — an already-paid-out,
+  // soft-deleted, unvalidated or other-type income costs no rate fetch.
+  it('pre-reads only the batchable candidates, with the lock predicate, before the transaction', async () => {
     const s = setup()
     await s.svc.createPayoutRequest(['tx-1'], user('SENIOR'))
     const { sql: text, params } = render(s.preReadWhere.mock.calls[0]![0])
     expect(text).toContain('"id" in')
+    expect(text).toContain('"type" =')
+    expect(text).toContain('"status" =')
     expect(text).toContain('"receiver_id" =')
-    expect(params).toEqual(['tx-1', 'senior-id'])
+    expect(text).toContain('"payout_request_id" is null')
+    expect(text).toContain('"deleted_at" is null')
+    expect(params).toEqual(['tx-1', 'SENIOR_INCOME', 'VALIDATED', 'senior-id'])
+    expect(s.selectWhere.mock.calls[0]![0]).toBe(s.preReadWhere.mock.calls[0]![0])
     // the day batch needs exactly the id, the currency and the business day
     expect(Object.keys(s.preRead.mock.calls[0]![0]).sort()).toEqual(['currency', 'id', 'txDate'])
     expect(s.preReadWhere.mock.invocationCallOrder[0]).toBeLessThan(
