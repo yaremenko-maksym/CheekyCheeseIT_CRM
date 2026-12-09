@@ -20,6 +20,11 @@ export function activeLocale(): Locale {
   return (i18n.locale as Locale) ?? DEFAULT_LOCALE
 }
 
+/** Negative once rounded to cents: `-0.004` is not negative (it prints `$0.00`), `-0.005` is. */
+export function isNegativeAmount(value: number): boolean {
+  return value < 0 && Math.round(Math.abs(value) * 100) > 0
+}
+
 /**
  * The one string form of a partner-account figure (§3.4): `$` + locale grouping + two decimals,
  * U+2212 minus before the `$`, never `−$0.00`, `≈ ` when approximate, the Unknown label for null.
@@ -29,9 +34,8 @@ export function formatPartnerAmount(
   opts: { approximate?: boolean } = {},
 ): string {
   if (value === null) return i18n._(msg`Невідомо`)
-  const cents = Math.round(Math.abs(value) * 100)
-  const sign = value < 0 && cents > 0 ? MINUS : ''
-  const digits = formatNumber(cents / 100, activeLocale(), {
+  const sign = isNegativeAmount(value) ? MINUS : ''
+  const digits = formatNumber(Math.round(Math.abs(value) * 100) / 100, activeLocale(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })

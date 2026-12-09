@@ -9,6 +9,7 @@ import { loadCatalog } from '@/test/i18n'
 import {
   formatPartnerAmount,
   groupDrilldown,
+  isNegativeAmount,
   partnerStatus,
   sortAccounts,
 } from '../components/partner-accounts/partner-format'
@@ -61,6 +62,17 @@ describe('formatPartnerAmount (en)', () => {
   it('null renders the Unknown label, never $0.00 (and never ≈)', () => {
     expect(formatPartnerAmount(null)).toBe('Unknown')
     expect(formatPartnerAmount(null, { approximate: true })).toBe('Unknown')
+  })
+})
+
+describe('isNegativeAmount — negative only once rounded to cents', () => {
+  it('matches the sign formatPartnerAmount prints', () => {
+    expect(isNegativeAmount(-0.004)).toBe(false)
+    expect(isNegativeAmount(-0.005)).toBe(true)
+    expect(isNegativeAmount(-12)).toBe(true)
+    expect(isNegativeAmount(0)).toBe(false)
+    expect(isNegativeAmount(-0)).toBe(false)
+    expect(isNegativeAmount(5)).toBe(false)
   })
 })
 

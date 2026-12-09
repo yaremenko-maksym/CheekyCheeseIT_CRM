@@ -1,0 +1,371 @@
+/* eslint-disable testing-library/no-node-access, testing-library/no-container --
+   these tests pin token classes and an icon that have no role or label to query by */
+/**
+ * Unit tests for the partner-account building blocks (`docs/design/partner-accounts.md`
+ * §3, §4): the money figure, the markers, the owner block, the late rows and the detail.
+ */
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import {
+  render as rtlRender,
+  screen,
+  fireEvent,
+  within,
+  type RenderResult,
+} from '@testing-library/react'
+import type { ReactElement } from 'react'
+import type { PartnerAccountDto } from '@crm/shared'
+import { DEVICE_QUERIES, type DeviceClass } from '@/hooks/use-device-class'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { PartnerBalanceFigure } from '../components/partner-accounts/PartnerBalanceFigure'
+import {
+  PartnerAccountMarkers,
+  StaleBadge,
+} from '../components/partner-accounts/PartnerAccountMarkers'
+import { OwnerHoldings } from '../components/partner-accounts/OwnerHoldings'
+import { LateLegacyRows } from '../components/partner-accounts/LateLegacyRows'
+import {
+  DirectionSentence,
+  PartnerAccountDetail,
+} from '../components/partner-accounts/PartnerAccountDetail'
+
+beforeAll(async () => {
+  await loadCatalog('en')
+})
+
+function render(ui: ReactElement): RenderResult {
+  return rtlRender(ui, { wrapper: I18nTestProvider })
+}
+
+const realMatchMedia = window.matchMedia
+function setDevice(device: DeviceClass) {
+  window.matchMedia = ((query: string) => ({
+    matches: device === 'desktop' || (device === 'tablet' && query === DEVICE_QUERIES.tablet),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
+}
+afterEach(() => {
+  window.matchMedia = realMatchMedia
+})
+
+const ID = '00000000-0000-4000-8000-000000000001'
+const OTHER = '00000000-0000-4000-8000-000000000002'
+const P1 = '00000000-0000-4000-8000-0000000000a1'
+const P2 = '00000000-0000-4000-8000-0000000000a2'
+
+function account(over: Partial<PartnerAccountDto> = {}): PartnerAccountDto {
+  return {
+    userId: ID,
+    displayName: 'Kostya',
+    legacy: 100,
+    earned: 50,
+    inHand: 30,
+    balance: 120,
+    negative: false,
+    stale: false,
+    archived: false,
+    drilldown: [],
+    ...over,
+  }
+}
+
+function lateRow(i: number, over: Record<string, unknown> = {}) {
+  return {
+    transactionId: `00000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`,
+    userId: ID,
+    type: 'ADMIN_INCOME',
+    periodMonth: '2026-11',
+    txDate: `2026-12-${String(i).padStart(2, '0')}T10:00:00.000Z`,
+    amount: '10.00',
+    currency: 'USD',
+    usd: i,
+    ...over,
+  }
+}
+
+describe('PartnerBalanceFigure (§3.4)', () => {
+  it('renders an unknown value as the muted Unknown label with an icon, never $0.00', () => {
+    const { container } = render(<PartnerBalanceFigure value={null} testId="fig" />)
+    const fig = screen.getByTestId('fig')
+    expect(fig).toHaveTextContent(/^Unknown$/)
+    expect(fig).toHaveClass('text-muted-foreground')
+    expect(container.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+  })
+
+  it('takes an override for the unknown label', () => {
+    render(<PartnerBalanceFigure value={null} unknownLabel="n/a" testId="fig" />)
+    expect(screen.getByTestId('fig')).toHaveTextContent(/^n\/a$/)
+  })
+
+  it('strong + negative is semibold and destructive', () => {
+    render(<PartnerBalanceFigure value={-12.5} emphasis="strong" testId="fig" />)
+    const fig = screen.getByTestId('fig')
+    expect(fig).toHaveTextContent('−$12.50')
+    expect(fig).toHaveClass('font-semibold', 'text-destructive', 'tabular-nums')
+    expect(fig).not.toHaveClass('text-foreground')
+  })
+
+  it('strong + a negative that rounds to zero is not destructive', () => {
+    render(<PartnerBalanceFigure value={-0.004} emphasis="strong" testId="fig" />)
+    expect(screen.getByTestId('fig')).toHaveClass('text-foreground')
+    expect(screen.getByTestId('fig')).not.toHaveClass('text-destructive')
+  })
+
+  it('normal emphasis never paints a negative red and is not semibold', () => {
+    render(<PartnerBalanceFigure value={-12.5} testId="fig" />)
+    const fig = screen.getByTestId('fig')
+    expect(fig).toHaveClass('text-foreground')
+    expect(fig).not.toHaveClass('text-destructive')
+    expect(fig).not.toHaveClass('font-semibold')
+  })
+
+  it('approximate prefixes ≈', () => {
+    render(<PartnerBalanceFigure value={10} approximate testId="fig" />)
+    expect(screen.getByTestId('fig')).toHaveTextContent(/^≈ \$10\.00$/)
+  })
+})
+
+describe('PartnerAccountMarkers (§3.2)', () => {
+  it('renders nothing for a plain account', () => {
+    const { container } = render(<PartnerAccountMarkers account={account()} />)
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('negative: Owes company', () => {
+    render(<PartnerAccountMarkers account={account({ balance: -5, negative: true })} />)
+    expect(screen.getByTestId(`partner-account-negative-${ID}`)).toHaveTextContent('Owes company')
+    expect(screen.getByTestId(`partner-account-negative-${ID}`)).toHaveClass('text-destructive')
+  })
+
+  it('unknown replaces negative, never both', () => {
+    render(
+      <PartnerAccountMarkers
+        account={account({
+          legacy: null,
+          balance: null,
+          negative: true,
+          legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
+        })}
+      />,
+    )
+    expect(screen.getByTestId(`partner-account-unknown-${ID}`)).toHaveTextContent('Balance unknown')
+    expect(screen.queryByTestId(`partner-account-negative-${ID}`)).toBeNull()
+  })
+
+  it('stale and archived', () => {
+    render(<PartnerAccountMarkers account={account({ stale: true, archived: true })} />)
+    expect(screen.getByTestId(`partner-account-stale-${ID}`)).toHaveTextContent('Approximate rate')
+    expect(screen.getByTestId(`partner-account-archived-${ID}`)).toHaveTextContent('Archived')
+  })
+
+  it('StaleBadge uses the yellow tokens', () => {
+    render(<StaleBadge testId="s" />)
+    expect(screen.getByTestId('s')).toHaveClass('border-yellow-muted', 'bg-yellow-subtle')
+  })
+})
+
+describe('OwnerHoldings (§3.3)', () => {
+  it('renders nothing without owners', () => {
+    const { container } = render(<OwnerHoldings owners={[]} />)
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('shows each owner with the figure, ≈ and the stale badge when stale', () => {
+    render(
+      <OwnerHoldings
+        owners={[
+          { userId: ID, displayName: 'Max', holdingAfterCutoff: 1500, stale: false },
+          { userId: OTHER, displayName: 'Ira', holdingAfterCutoff: -20, stale: true },
+        ]}
+      />,
+    )
+    const block = screen.getByTestId('stats-owner-holdings')
+    expect(within(block).getByRole('heading')).toHaveTextContent(
+      'Owner — in hand since December 2026',
+    )
+    expect(block).toHaveTextContent('Not a partner account: money the owner holds')
+    const max = screen.getByTestId(`owner-holding-${ID}`)
+    expect(max).toHaveTextContent('Max$1,500.00')
+    expect(within(max).queryByText('Approximate rate')).toBeNull()
+    const ira = screen.getByTestId(`owner-holding-${OTHER}`)
+    expect(ira).toHaveTextContent('≈ −$20.00')
+    expect(screen.getByTestId(`partner-account-stale-${OTHER}`)).toBeInTheDocument()
+  })
+})
+
+describe('LateLegacyRows (§4.4)', () => {
+  const people = new Map([[ID, 'Kostya']])
+
+  it('renders nothing without rows', () => {
+    setDevice('desktop')
+    const { container } = render(<LateLegacyRows rows={[]} people={people} />)
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('desktop: heading with a plural count, newest first, first 5, then Show all', () => {
+    setDevice('desktop')
+    const rows = [1, 2, 3, 4, 5, 6].map((i) => lateRow(i))
+    render(<LateLegacyRows rows={rows} people={people} />)
+    const block = screen.getByTestId('partner-account-late-rows')
+    expect(block).toHaveTextContent('Late entries for November 2026 and earlier (6 entries)')
+    expect(block).toHaveTextContent('booked on or after 1 December')
+    const headers = within(block)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent)
+    expect(headers).toEqual(['Date', 'Person', 'Type', 'Amount', 'Effect, USD'])
+    let body = within(block).getAllByRole('row').slice(1)
+    expect(body).toHaveLength(5)
+    expect(body[0]).toHaveTextContent('$6.00')
+    expect(body[4]).toHaveTextContent('$2.00')
+    expect(body[0]).toHaveTextContent('Kostya')
+    expect(body[0]).toHaveTextContent('Admin income')
+    const toggle = within(block).getByRole('button', { name: 'Show all (6)' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    body = within(block).getAllByRole('row').slice(1)
+    expect(body).toHaveLength(6)
+    expect(body[5]).toHaveTextContent('$1.00')
+    fireEvent.click(toggle)
+    expect(within(block).getAllByRole('row').slice(1)).toHaveLength(5)
+  })
+
+  it('no Show all at exactly 5 rows; singular heading for one row', () => {
+    setDevice('desktop')
+    const { unmount } = render(
+      <LateLegacyRows rows={[1, 2, 3, 4, 5].map((i) => lateRow(i))} people={people} />,
+    )
+    expect(screen.queryByRole('button')).toBeNull()
+    unmount()
+    render(<LateLegacyRows rows={[lateRow(1)]} people={people} />)
+    expect(screen.getByTestId('partner-account-late-rows')).toHaveTextContent(
+      'Late entries for November 2026 and earlier (1 entry)',
+    )
+  })
+
+  it('mobile: a list; an unknown person is «—» and an unknown type stays raw', () => {
+    setDevice('mobile')
+    render(
+      <LateLegacyRows
+        rows={[lateRow(1, { userId: OTHER, type: 'SOMETHING_NEW' })]}
+        people={people}
+      />,
+    )
+    const block = screen.getByTestId('partner-account-late-rows')
+    expect(within(block).queryByRole('table')).toBeNull()
+    const item = within(block).getByRole('listitem')
+    expect(item).toHaveTextContent('· —')
+    expect(item).toHaveTextContent('SOMETHING_NEW')
+    expect(item).toHaveTextContent('$1.00')
+  })
+})
+
+describe('DirectionSentence (§4.2 item 1)', () => {
+  it.each([
+    ['ADMIN', 120, 'The company owes the manager'],
+    ['ADMIN', -5, 'The manager owes the company'],
+    ['MANAGER', 120, 'The company owes you'],
+    ['MANAGER', -5, 'You owe the company'],
+    ['ADMIN', -0.004, 'Settled'],
+    ['MANAGER', 0, 'Settled'],
+  ] as const)('%s viewer, balance %s → %s', (viewer, balance, text) => {
+    render(<DirectionSentence account={account({ balance })} viewer={viewer} />)
+    expect(screen.getByText(text)).toBeInTheDocument()
+  })
+
+  it('says nothing while the balance is unknown', () => {
+    const { container } = render(
+      <DirectionSentence
+        account={account({
+          legacy: null,
+          balance: null,
+          legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
+        })}
+        viewer="ADMIN"
+      />,
+    )
+    expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('PartnerAccountDetail (§4.2)', () => {
+  const drilldown = [
+    { projectId: P1, projectName: 'Alpha', periodMonth: '2026-12', earned: 20 },
+    { projectId: P2, projectName: 'Beta', periodMonth: '2026-12', earned: 10 },
+    { projectId: P1, projectName: 'Alpha', periodMonth: '2027-01', earned: 20 },
+  ]
+
+  it('shows the equation, the direction and the breakdown with the API total', () => {
+    setDevice('desktop')
+    render(<PartnerAccountDetail account={account({ drilldown })} viewer="ADMIN" />)
+    const terms = screen.getAllByRole('term').map((t) => t.textContent)
+    expect(terms[0]).toContain('Earlier balance')
+    expect(terms[0]).toContain(
+      "The manager's share of the admins' shared money up to December 2026.",
+    )
+    expect(terms[1]).toContain('Earned')
+    expect(terms[1]).toContain('from December 2026 on')
+    expect(terms[2]).toContain('In hand')
+    expect(terms[3]).toContain('Balance')
+    const defs = screen.getAllByRole('definition').map((d) => d.textContent)
+    expect(defs).toEqual(['$100.00', '$50.00', '$30.00', '$120.00'])
+    expect(screen.getByText('The company owes the manager')).toBeInTheDocument()
+
+    const rows = () => screen.getAllByRole('row').map((r) => r.textContent)
+    expect(rows()).toEqual(['Alpha$40.00', 'Beta$10.00', 'Total$50.00'])
+    fireEvent.click(screen.getByRole('radio', { name: 'By period' }))
+    expect(rows()).toEqual(['January 2027$20.00', 'December 2026$30.00', 'Total$50.00'])
+  })
+
+  it('empty drill-down shows the empty line and still the total', () => {
+    render(<PartnerAccountDetail account={account({ earned: 0 })} viewer="ADMIN" />)
+    expect(screen.getAllByRole('row').map((r) => r.textContent)).toEqual([
+      'No earnings yet',
+      'Total$0.00',
+    ])
+  })
+
+  it('unknown: the reason, no direction, and the balance reads Unknown', () => {
+    render(
+      <PartnerAccountDetail
+        account={account({
+          legacy: null,
+          balance: null,
+          legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
+        })}
+        viewer="ADMIN"
+      />,
+    )
+    expect(screen.getByTestId(`partner-account-legacy-error-${ID}`)).toHaveTextContent(
+      "Can't compute the earlier balance: there must be exactly one other partner The balance is not shown until this is fixed.",
+    )
+    expect(screen.queryByText(/owes/)).toBeNull()
+    const defs = screen.getAllByRole('definition').map((d) => d.textContent)
+    expect(defs).toEqual(['Unknown', '$50.00', '$30.00', 'Unknown'])
+  })
+
+  it('unknown without an error code says the earlier balance is unavailable', () => {
+    render(
+      <PartnerAccountDetail account={account({ legacy: null, balance: null })} viewer="MANAGER" />,
+    )
+    expect(screen.getByTestId(`partner-account-legacy-error-${ID}`)).toHaveTextContent(
+      'The earlier balance is unavailable.',
+    )
+  })
+
+  it('stale: the balance carries ≈', () => {
+    render(<PartnerAccountDetail account={account({ stale: true })} viewer="ADMIN" />)
+    expect(screen.getAllByRole('definition')[3]).toHaveTextContent(/^≈ \$120\.00$/)
+  })
+
+  it('late rows show for the ADMIN viewer only, named from the account itself', () => {
+    setDevice('desktop')
+    const a = account({ lateLegacyRows: [lateRow(1)] })
+    const { unmount } = render(<PartnerAccountDetail account={a} viewer="ADMIN" />)
+    expect(screen.getByTestId('partner-account-late-rows')).toHaveTextContent('Kostya')
+    unmount()
+    render(<PartnerAccountDetail account={a} viewer="MANAGER" />)
+    expect(screen.queryByTestId('partner-account-late-rows')).toBeNull()
+  })
+})
