@@ -118,10 +118,10 @@ function makeService(
 /** The signer row mark-ready renders with (fake data). */
 const markReadyUser = {
   id: 'user-uuid',
-  role: 'MANAGER',
-  displayName: 'Test Manager',
+  role: 'HR',
+  displayName: 'Test HR',
   legalFullName: 'Тест Менеджер',
-  email: 'manager@example.test',
+  email: 'hr@example.test',
 }
 
 /** The template `customVariables` mark-ready reads labels from. */
@@ -179,6 +179,30 @@ describe('EmployeeContractsService', () => {
       await expect(service.getOrCreateForUser('admin-uuid', mockViewer)).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'CONTRACT_ADMIN_NOT_ALLOWED', statusCode: 400 }),
       })
+    })
+
+    it('throws 400 CONTRACT_MANAGER_NOT_ALLOWED when creating for a MANAGER', async () => {
+      const { service, db } = makeService()
+      db.db.query.users.findFirst.mockResolvedValue({ id: 'mgr-uuid', role: 'MANAGER' })
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(undefined)
+
+      await expect(service.getOrCreateForUser('mgr-uuid', mockViewer)).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: 'CONTRACT_MANAGER_NOT_ALLOWED',
+          statusCode: 400,
+        }),
+      })
+      expect(db.db.insert).not.toHaveBeenCalled()
+    })
+
+    it('returns an existing MANAGER contract untouched (no create)', async () => {
+      const existing = makeContract({ status: 'SIGNED' })
+      const { service, db } = makeService()
+      db.db.query.users.findFirst.mockResolvedValue({ id: 'mgr-uuid', role: 'MANAGER' })
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(existing)
+
+      await expect(service.getOrCreateForUser('mgr-uuid', mockViewer)).resolves.toBe(existing)
+      expect(db.db.insert).not.toHaveBeenCalled()
     })
 
     it('throws 404 when user not found', async () => {
@@ -789,6 +813,36 @@ describe('EmployeeContractsService', () => {
       // A new DRAFT must be created — not the CANCELLED row
       expect(result.status).toBe('DRAFT')
       expect(db.db.insert).toHaveBeenCalled()
+    })
+  })
+
+  describe('MANAGER target — prepare paths refused', () => {
+    it('markReady throws 400 CONTRACT_MANAGER_NOT_ALLOWED', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract({ status: 'DRAFT' }))
+      db.db.query.users.findFirst.mockResolvedValue({ ...markReadyUser, role: 'MANAGER' })
+
+      await expect(service.markReady('user-uuid', mockViewer)).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: 'CONTRACT_MANAGER_NOT_ALLOWED',
+          statusCode: 400,
+        }),
+      })
+      expect(db.db.transaction).not.toHaveBeenCalled()
+    })
+
+    it('resetToTemplate throws 400 CONTRACT_MANAGER_NOT_ALLOWED', async () => {
+      const { service, db, templates } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract({ status: 'DRAFT' }))
+      db.db.query.users.findFirst.mockResolvedValue({ id: 'user-uuid', role: 'MANAGER' })
+
+      await expect(service.resetToTemplate('user-uuid', mockViewer)).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: 'CONTRACT_MANAGER_NOT_ALLOWED',
+          statusCode: 400,
+        }),
+      })
+      expect(templates.getCurrentForRole).not.toHaveBeenCalled()
     })
   })
 

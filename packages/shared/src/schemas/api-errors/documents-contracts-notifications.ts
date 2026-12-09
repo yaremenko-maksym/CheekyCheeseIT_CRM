@@ -62,6 +62,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'CONTRACT_VIEW_SELF_ONLY',
   'SIGNED_CONTRACT_NOT_FOUND',
   'CONTRACT_ADMIN_NOT_ALLOWED',
+  'CONTRACT_MANAGER_NOT_ALLOWED',
   'CONTRACT_NOT_EDITABLE',
   'CONTRACT_NOT_DRAFT',
   'CONTRACT_STATUS_CHANGED',
@@ -147,6 +148,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   CONTRACT_VIEW_SELF_ONLY: [],
   SIGNED_CONTRACT_NOT_FOUND: [],
   CONTRACT_ADMIN_NOT_ALLOWED: [],
+  CONTRACT_MANAGER_NOT_ALLOWED: [],
   CONTRACT_NOT_EDITABLE: [],
   CONTRACT_NOT_DRAFT: [],
   CONTRACT_STATUS_CHANGED: [],
@@ -310,6 +312,10 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   CONTRACT_ADMIN_NOT_ALLOWED: /* i18n */ {
     id: 'api-error.CONTRACT_ADMIN_NOT_ALLOWED',
     message: 'Адміністратор не може мати трудовий контракт',
+  },
+  CONTRACT_MANAGER_NOT_ALLOWED: /* i18n */ {
+    id: 'api-error.CONTRACT_MANAGER_NOT_ALLOWED',
+    message: 'Менеджеру не потрібен трудовий контракт',
   },
   CONTRACT_NOT_EDITABLE: /* i18n */ {
     id: 'api-error.CONTRACT_NOT_EDITABLE',
@@ -549,6 +555,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   CONTRACT_VIEW_SELF_ONLY: 'You can only view your own contract',
   SIGNED_CONTRACT_NOT_FOUND: 'Signed contract not found',
   CONTRACT_ADMIN_NOT_ALLOWED: "An administrator can't have an employee contract",
+  CONTRACT_MANAGER_NOT_ALLOWED: "A manager doesn't need an employee contract",
   CONTRACT_NOT_EDITABLE: 'This contract can no longer be edited',
   CONTRACT_NOT_DRAFT: 'This contract is no longer a draft — refresh the page',
   CONTRACT_STATUS_CHANGED:

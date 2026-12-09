@@ -80,6 +80,9 @@ export class EmployeeContractsService {
       where: (tbl, { eq, and, ne }) => and(eq(tbl.userId, userId), ne(tbl.status, 'CANCELLED')),
     })
     if (existing) return existing
+    // MANAGER needs no employee contract (owner decision 2026-12-09): never create one.
+    if (user.role === 'MANAGER')
+      throw apiError('CONTRACT_MANAGER_NOT_ALLOWED', HttpStatus.BAD_REQUEST)
 
     const template = await this.contractTemplatesService.getCurrentForRole(
       user.role as ContractTargetRole,
@@ -161,6 +164,8 @@ export class EmployeeContractsService {
       where: (tbl, { eq: eqOp }) => eqOp(tbl.id, userId),
     })
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    if (user.role === 'MANAGER')
+      throw apiError('CONTRACT_MANAGER_NOT_ALLOWED', HttpStatus.BAD_REQUEST)
     const companyRow = await this.db.db.query.companyAccount.findFirst()
 
     // task-notification-types-producers (позиция 6): DRAFT → READY_TO_SIGN —
@@ -336,6 +341,8 @@ export class EmployeeContractsService {
       where: (tbl, { eq }) => eq(tbl.id, userId),
     })
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    if (user.role === 'MANAGER')
+      throw apiError('CONTRACT_MANAGER_NOT_ALLOWED', HttpStatus.BAD_REQUEST)
 
     const template = await this.contractTemplatesService.getCurrentForRole(
       user.role as ContractTargetRole,
