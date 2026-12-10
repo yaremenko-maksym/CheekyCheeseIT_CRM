@@ -21,7 +21,7 @@ const SNAPSHOT = {
   education: [],
   languages: [],
   experience: [
-    { company: 'Acme', title: 'Engineer', start: '2020', end: '2024', bullets: ['Old bullet.'] },
+    { company: 'Acme', role: 'Engineer', period: '2020-2024', bullets: ['Old bullet.'] },
   ],
 }
 const EDIT = {
