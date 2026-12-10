@@ -190,7 +190,8 @@ describe('StatCard', () => {
     expect(value).toHaveClass(
       'text-lg',
       'leading-8',
-      '@min-[14rem]:text-2xl',
+      '@min-[11rem]:text-xl',
+      '@min-[13rem]:text-2xl',
       'whitespace-nowrap',
       'font-bold',
       'tabular-nums',

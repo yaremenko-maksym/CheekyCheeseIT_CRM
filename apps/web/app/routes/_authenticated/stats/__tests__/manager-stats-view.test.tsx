@@ -195,6 +195,13 @@ describe('ManagerStatsView (§5)', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/temporarily unavailable/)
   })
 
+  it('a response without the account shows the error, not a skeleton that never ends', async () => {
+    summaryMock.mockResolvedValue({} as ManagerFinanceSummaryDto)
+    renderView()
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your account")
+    expect(screen.queryByTestId('manager-stats-skeleton')).not.toBeInTheDocument()
+  })
+
   it('a failed load shows the error with a retry', async () => {
     summaryMock.mockRejectedValueOnce(new Error('boom'))
     renderView()

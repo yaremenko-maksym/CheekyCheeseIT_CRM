@@ -76,8 +76,8 @@ describe('FinanceChart — labels', () => {
 })
 
 // SO-R7-M-1 / SO-R8-M-1: the header row never wraps, and the title wraps to at most two
-// leading-none lines (2 x 14px = the h-7 select), so the card holds its skeleton height while the
-// full title stays readable at 320. Literal classes, not the shared constant (CR-R8-H-1).
+// leading-none lines (the title is 12px below sm, 14px from sm: at most 2 x 14px = the h-7
+// select), so the card holds its skeleton height while the full title stays readable at 320. Literal classes, not the shared constant (CR-R8-H-1).
 describe('FinanceChart — fixed height', () => {
   it('keeps the header on one line and the card at the shared height', () => {
     render(<FinanceChart summary={SUMMARY} className="h-full" />)

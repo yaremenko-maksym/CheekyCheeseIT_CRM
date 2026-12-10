@@ -42,7 +42,8 @@ export function ManagerStatsView() {
   const month = cutoffMonthLabel()
 
   let body
-  if (isError)
+  // A response without the account is an error, not a load in progress: the skeleton would never end.
+  if (isError || (data && !data.partnerAccount))
     body = (
       <Alert variant="destructive">
         <AlertTriangle className="h-4 w-4" aria-hidden="true" />
@@ -104,6 +105,9 @@ export function ManagerStatsView() {
             <PartnerAccountMarkers account={a} />
           </div>
         ) : (
+          // shortcut: one 20px line. The loaded row wraps to two when the sentence and the badges
+          // do not share a line (320, uk), and that depends on the data, so it is not known before
+          // it arrives. Reserve a second line only if that jump proves visible.
           <Skeleton className="h-5 w-64 max-w-full" data-testid="manager-direction-skeleton" />
         )}
         {s?.unknown && (

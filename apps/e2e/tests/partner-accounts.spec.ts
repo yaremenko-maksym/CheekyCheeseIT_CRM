@@ -140,8 +140,10 @@ async function mockPartnerList(page: Page, accounts: unknown[]) {
  * narrower, so an early read passed while Inter wrapped). Returns the value count and the font
  * sizes seen too: an empty selector result makes the checks vacuous.
  *
- * Size rule (SO-R8-L-2): 24px once the card's content box reaches 14rem (224px), 18px below,
- * always on a 32px line (the skeleton reserves that height at every width).
+ * Size rule (StatCard container query, SO-R9-M-1): 24px once the card's content box reaches 13rem
+ * (208px), 20px from 11rem (176px), 18px below, always on a 32px line (the skeleton reserves that
+ * height at every width). The expected size is derived from the card's own fractional content
+ * width, as the container query sees it, never from the viewport.
  */
 async function statValueProblems(page: Page, root: Locator) {
   await page.evaluate(() => document.fonts.ready)
@@ -174,8 +176,12 @@ async function statValueProblems(page: Page, root: Locator) {
       const box = value.closest('[data-slot="stat-card"] > *')!
       const pad = getComputedStyle(box)
       const contentWidth =
-        box.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight)
-      const want = contentWidth >= 224 ? '24px' : '18px'
+        box.getBoundingClientRect().width -
+        parseFloat(pad.paddingLeft) -
+        parseFloat(pad.paddingRight) -
+        parseFloat(pad.borderLeftWidth) -
+        parseFloat(pad.borderRightWidth)
+      const want = contentWidth >= 208 ? '24px' : contentWidth >= 176 ? '20px' : '18px'
       if (style.fontSize !== want)
         out.push(`${label}: font ${style.fontSize}, want ${want} at content width ${contentWidth}`)
       if (style.lineHeight !== '32px') out.push(`${label}: line height ${style.lineHeight}`)
@@ -331,7 +337,12 @@ test.describe('Partner accounts — ADMIN /stats', () => {
       // chart's own plot (300px floor) scrolls inside the chart on purpose, so it is left out.
       await expect(asAdmin.getByTestId('finance-chart')).toBeVisible()
       const chart = await asAdmin.getByTestId('finance-chart').boundingBox()
-      expect(chart?.height).toBe(354)
+      // 354px is the height its skeleton reserves. From lg the chart stretches to the company card
+      // beside it (same grid row), so it may be taller there, never shorter.
+      if (width < 1024) expect(chart?.height).toBe(354)
+      else expect(chart?.height).toBeGreaterThanOrEqual(354)
+      const header = await asAdmin.getByTestId('finance-chart-header').boundingBox()
+      expect(header?.height).toBe(28)
       const scrollers = await view.evaluate((root) =>
         [root, ...root.querySelectorAll('*')]
           .filter((el) => !el.closest('[data-testid="finance-chart"]'))
