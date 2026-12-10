@@ -12,10 +12,15 @@ import type { DatabaseService } from '../database/database.service'
 import type { AuditLogService } from './audit-log.service'
 import { SeniorAvailabilityService, toAvailabilityDto } from './senior-availability.service'
 import { getManagerScope, isExclusivelyMine } from '../common/manager-scope'
+import { lockExclusiveForManager } from '../common/manager-write-lock'
 import { loadUserById } from './user-read.util'
 
 vi.mock('./user-read.util', () => ({ loadUserById: vi.fn() }))
 vi.mock('../common/manager-scope', () => ({ getManagerScope: vi.fn(), isExclusivelyMine: vi.fn() }))
+vi.mock('../common/manager-write-lock', () => ({ lockExclusiveForManager: vi.fn() }))
+
+/** The row `lockExclusiveForManager` returns for a senior still an active SENIOR. */
+const LOCKED_SENIOR = { role: 'SENIOR', archivedAt: null }
 
 const ADMIN = '5a110014-0000-4000-bb00-0000000000a1'
 const SEN_A = '5a110014-0000-4000-bb00-0000000000a2'
@@ -66,10 +71,10 @@ function fakeConn() {
   }
 }
 
-function makeService() {
+function makeService(tx: unknown = fakeConn()) {
   const conn = fakeConn()
   const db = {
-    db: { ...conn, transaction: (cb: (tx: unknown) => Promise<unknown>) => cb(fakeConn()) },
+    db: { ...conn, transaction: (cb: (tx: unknown) => Promise<unknown>) => cb(tx) },
   } as unknown as DatabaseService
   return new SeniorAvailabilityService(db, { record } as unknown as AuditLogService)
 }
@@ -102,6 +107,8 @@ beforeEach(() => {
   vi.mocked(isExclusivelyMine).mockImplementation((_db, _mgr, id) =>
     Promise.resolve(id === SEN_A || id === SEN_GONE),
   )
+  vi.mocked(lockExclusiveForManager).mockReset()
+  vi.mocked(lockExclusiveForManager).mockResolvedValue(LOCKED_SENIOR)
 })
 
 describe('toAvailabilityDto', () => {
@@ -282,6 +289,52 @@ describe('SeniorAvailabilityService — MANAGER (issue #1615 group 2, owner 2026
     expect(await outcome(() => makeService().set(MGR, target, { status: 'BUSY' }))).toBe(403)
     expect(inserted).toEqual([])
     expect(record).not.toHaveBeenCalled()
+  })
+
+  it('CR-H-1: a MANAGER write locks the senior on the transaction handle, before the row is read', async () => {
+    const calls: string[] = []
+    const tx = {
+      ...fakeConn(),
+      select: (cols: Record<string, unknown>) => (calls.push('read'), fakeConn().select(cols)),
+    }
+    vi.mocked(lockExclusiveForManager).mockImplementation(async (handle, actor, id) => {
+      calls.push(
+        handle === tx && actor.id === MGR && actor.role === 'MANAGER' && id === SEN_A
+          ? 'lock'
+          : 'lock:?',
+      )
+      return LOCKED_SENIOR
+    })
+    expect(await makeService(tx).set(MGR, SEN_A, { status: 'BUSY' })).toEqual({ status: 'BUSY' })
+    expect(calls).toEqual(['lock', 'read'])
+    expect(inserted).toHaveLength(1)
+  })
+
+  it.each([
+    ['no longer a senior', { role: 'HR', archivedAt: null }],
+    ['archived meanwhile', { role: 'SENIOR', archivedAt: new Date('2026-10-01T00:00:00Z') }],
+    ['gone', undefined],
+  ])('CR-H-1: the locked row %s: 403, nothing written or audited', async (_what, locked) => {
+    vi.mocked(lockExclusiveForManager).mockResolvedValue(locked)
+    expect(await outcome(() => makeService().set(MGR, SEN_A, { status: 'BUSY' }))).toBe(403)
+    expect(inserted).toEqual([])
+    expect(record).not.toHaveBeenCalled()
+  })
+
+  it('CR-H-1: exclusivity lost under the lock: the 403 propagates, nothing written', async () => {
+    vi.mocked(lockExclusiveForManager).mockRejectedValue(new ForbiddenException())
+    expect(await outcome(() => makeService().set(MGR, SEN_A, { status: 'BUSY' }))).toBe(403)
+    expect(inserted).toEqual([])
+    expect(record).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['ADMIN → a senior', ADMIN, SEN_B],
+    ['SENIOR → self', SEN_A, SEN_A],
+  ])('CR-H-1: %s takes no MANAGER lock', async (_what, viewer, target) => {
+    await makeService().set(viewer, target, { status: 'BUSY' })
+    expect(vi.mocked(lockExclusiveForManager)).not.toHaveBeenCalled()
+    expect(inserted).toHaveLength(1)
   })
 
   it('an archived MANAGER is refused before any scope is read', async () => {

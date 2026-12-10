@@ -147,6 +147,15 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await stored(HR_A)).toBeUndefined()
     })
 
+    it('a missing user: a MANAGER gets 403 on read and write (no existence oracle), an ADMIN 404; nothing written', async () => {
+      const missing = nsId(NS, 99)
+      expect((await get(mgrA, missing)).status).toBe(403)
+      expect((await put(mgrA, missing, FREE)).status).toBe(403)
+      expect((await get(app.admin, missing)).status).toBe(404)
+      expect((await put(app.admin, missing, FREE)).status).toBe(404)
+      expect(await stored(missing)).toBeUndefined()
+    })
+
     it('two managers: B neither reads nor sets A’s senior, A neither reads nor sets B’s; each still works his own', async () => {
       await put(mgrA, SEN_A, FREE)
 
