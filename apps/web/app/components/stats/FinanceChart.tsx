@@ -23,6 +23,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { cn } from '@/lib/utils'
+
+import { FINANCE_CHART_HEIGHT } from './finance-chart-height'
 
 type ChartMode = 'income' | 'expenses' | 'salary' | 'profit'
 type ChartDataKey = 'income' | 'expenses' | 'salaries' | 'profit'
@@ -190,19 +193,29 @@ export function FinanceChart({
     : [0, Math.ceil(maxVal + yPad)]
 
   return (
-    <Card className={className}>
-      <CardHeader className="pb-2">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <CardTitle className="text-sm font-medium flex items-center gap-2">
+    <Card className={cn(FINANCE_CHART_HEIGHT, className)} data-testid="finance-chart">
+      <CardHeader className="px-4 pb-2 sm:px-6">
+        {/* The header row never wraps, and the title wraps to at most two leading-none lines,
+            no taller than the h-7 select, so the header is 28px at every width and the card keeps
+            its skeleton height. Below sm the padding, the title size and the select shrink so the
+            uk title fits two lines at 320 even beside a 15px classic scrollbar (Windows, Linux).
+            leading-none sits on the span: the text size on CardTitle overrides CardTitle's own. */}
+        <div
+          className="flex flex-nowrap items-center justify-between gap-2"
+          data-testid="finance-chart-header"
+        >
+          <CardTitle className="text-xs font-medium flex min-w-0 items-center gap-2 sm:text-sm">
             <span
-              className="inline-block h-3 w-3 rounded-sm"
+              className="inline-block h-3 w-3 shrink-0 rounded-sm"
               data-testid="finance-chart-swatch"
               style={{ background: effectiveMode.color }}
             />
-            <Trans>Динаміка за місяцями</Trans>
+            <span className="min-w-0 leading-none" data-testid="finance-chart-title">
+              <Trans>Динаміка за місяцями</Trans>
+            </span>
           </CardTitle>
           <Select value={effectiveMode.value} onValueChange={(v) => setMode(v as ChartMode)}>
-            <SelectTrigger className="h-7 text-xs w-32">
+            <SelectTrigger className="h-7 text-xs w-28 shrink-0 sm:w-32">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

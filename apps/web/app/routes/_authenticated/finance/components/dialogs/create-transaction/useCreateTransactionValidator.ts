@@ -79,6 +79,8 @@ export function useCreateTransactionValidator({
       // Stryker disable next-line StringLiteral: ADMIN_TRANSFER's missing-receiver banner is only asserted by testid presence (`create-transaction-field-error-summary`), not this specific string. The ConditionalExpression mutant is killed by the lone-ADMIN case in CreateTransactionDialog.receipt-mandatory.test.tsx.
       if (!transferReceiverId) errors.receiver = t`Виберіть отримувача`
     }
+    // Manager-role plan PR 9: the MANAGER_PAYOUT receiver is always picked explicitly.
+    if (type === 'MANAGER_PAYOUT' && !receiverId) errors.receiver = t`Виберіть менеджера`
     if (type === 'DIVIDEND') {
       // Stryker disable next-line ConditionalExpression: `dividendReceiverId` defaults to `receiverId || user?.id || ''`, and the mocked auth user always has an `id` — so this branch is unreachable in every test in this suite (the same reason a neighbouring `Stryker disable` note documents for the analogous default-receiver derivation).
       if (!dividendReceiverId) errors.receiver = t`Виберіть отримувача-партнера`

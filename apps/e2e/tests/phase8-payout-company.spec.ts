@@ -16,6 +16,8 @@
 
 import { test, expect, USERS, API_GLOB, API_RE } from './fixtures'
 import type { Page, Route } from '@playwright/test'
+// By path: apps/e2e has no @crm/shared dependency (see fixtures/job-queue.ts).
+import { partnerAccountsListSchema } from '../../../packages/shared/src/schemas/finance/partner-accounts'
 
 function jsonOk(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -578,6 +580,12 @@ test.describe('AC5 — Company balance KPI on /stats', () => {
         monthly: [{ month: '2026-06', income: 6000, expenses: 1200, salaries: 1800, profit: 3000 }],
       }),
     )
+    // Manager-role plan PR 9b: ADMIN /stats also reads the partner accounts list. Unmocked it
+    // reaches the real API, 401s and the axios interceptor sends the page to /login.
+    await page.route(new RegExp(`${API_RE}/finance/partner-accounts(\\?.*)?$`), (r) =>
+      // Parsed, so the empty list cannot drift from the contract the web client parses.
+      jsonOk(r, partnerAccountsListSchema.parse({ accounts: [], owners: [] })),
+    )
   }
 
   test('ADMIN sees company balance KPI on /stats', async ({ asAdmin }) => {
@@ -590,29 +598,26 @@ test.describe('AC5 — Company balance KPI on /stats', () => {
     await expect(asAdmin.getByTestId('stats-company-account-balance')).toContainText(/12[\s,.]?345/)
   })
 
-  async function expectCompanyAndPartnerBalances(page: Page) {
-    await mockStatsRoutes(page)
+  // Manager-role plan PR 9b: the old company + partner-balances card became the company account
+  // card plus the partner accounts section (`docs/design/partner-accounts.md`).
+  test('ADMIN sees the company account card and the partner accounts section on /stats', async ({
+    asAdmin,
+  }) => {
+    await mockStatsRoutes(asAdmin)
 
-    await page.goto('/stats')
+    await asAdmin.goto('/stats')
 
-    const card = page.getByTestId('stats-company-partners-card')
-    await expect(card).toBeVisible()
-    await expect(card.getByTestId('stats-company-account-balance')).toContainText(/12[\s,.]?345/)
-    const partners = card.getByTestId('stats-partner-balances')
-    await expect(partners).toContainText('Admin One')
-    await expect(partners).toContainText('Admin Two')
-  }
-
-  test('ADMIN sees company + partner balances card on /stats', async ({ asAdmin }) => {
-    await expectCompanyAndPartnerBalances(asAdmin)
+    await expect(asAdmin.getByTestId('stats-company-account-balance')).toContainText(/12[\s,.]?345/)
+    await expect(asAdmin.getByTestId('stats-partner-accounts')).toBeVisible()
+    await expect(asAdmin.getByTestId('partner-accounts-empty')).toBeVisible()
   })
 
-  test('JUNIOR does NOT see the company + partner balances card', async ({ asJunior }) => {
+  test('JUNIOR does NOT see the company account or the partner accounts', async ({ asJunior }) => {
     await mockStatsRoutes(asJunior)
 
     await asJunior.goto('/stats')
 
-    await expect(asJunior.getByTestId('stats-company-partners-card')).toHaveCount(0)
-    await expect(asJunior.getByTestId('stats-partner-balances')).toHaveCount(0)
+    await expect(asJunior.getByTestId('stats-company-account-balance')).toHaveCount(0)
+    await expect(asJunior.getByTestId('stats-partner-accounts')).toHaveCount(0)
   })
 })

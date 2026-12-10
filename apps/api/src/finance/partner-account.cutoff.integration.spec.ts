@@ -190,6 +190,7 @@ describe.skipIf(!hasDatabaseUrl())('partner account across the cutoff (PR 9a, re
     displayName: 'Cutoff MANAGER',
     role: 'MANAGER' as const,
     adminUntil,
+    archivedAt: null,
   })
   const pinnedDeps = () => ({
     ...partnerAccountDeps(db as never, rates),

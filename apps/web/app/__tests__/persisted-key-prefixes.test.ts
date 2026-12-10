@@ -6,13 +6,14 @@
  * so any change to the allow-list is caught immediately (no stale mirror drift).
  */
 import { describe, it, expect } from 'vitest'
-import type { Query } from '@tanstack/react-query'
+import { QueryClient, type Query } from '@tanstack/react-query'
 import {
   PERSISTED_KEY_PREFIXES,
   shouldDehydrateMutation,
   shouldDehydrateQuery,
 } from '../routes/__root'
 import { PENDING_QUERY_KEY } from '../hooks/use-pending-items'
+import { PARTNER_ACCOUNTS_QUERY_KEY } from '../routes/_authenticated/finance/api'
 import { notificationsQueryKey } from '../hooks/use-notifications-api'
 import { NOTIFICATION_PREFERENCES_QUERY_KEY } from '../hooks/use-notification-preferences'
 import {
@@ -173,5 +174,20 @@ describe('PERSISTED_KEY_PREFIXES — PII exclusion (security audit Fix#1)', () =
 
   it('mutations are never dehydrated into IndexedDB', () => {
     expect(shouldDehydrateMutation()).toBe(false)
+  })
+
+  // Manager-role plan PR 9b SO-2: partner balances are money of named people — never persisted —
+  // and the key lives under `finance-summary` so every money mutation's invalidation reaches it.
+  it('partner accounts: refreshed by a finance-summary invalidation, never persisted', async () => {
+    const qc = new QueryClient()
+    qc.setQueryData(PARTNER_ACCOUNTS_QUERY_KEY, { accounts: [], owners: [] })
+    await qc.invalidateQueries({ queryKey: ['finance-summary'] })
+    expect(qc.getQueryState(PARTNER_ACCOUNTS_QUERY_KEY)?.isInvalidated).toBe(true)
+
+    const query = {
+      state: { status: 'success' as const },
+      queryKey: PARTNER_ACCOUNTS_QUERY_KEY,
+    } as unknown as Query
+    expect(shouldDehydrateQuery(query)).toBe(false)
   })
 })

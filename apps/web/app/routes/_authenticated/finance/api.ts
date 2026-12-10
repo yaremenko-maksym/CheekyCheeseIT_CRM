@@ -2,6 +2,8 @@ import { api } from '@/lib/axios'
 import {
   cascadeEditPreviewResponseSchema,
   incomeComplianceOverviewSchema,
+  managerFinanceSummarySchema,
+  partnerAccountsListSchema,
   salaryPartsResponseSchema,
   type IncomeComplianceOverviewDto,
 } from '@crm/shared'
@@ -16,6 +18,7 @@ import type {
   CreateExpenseDto,
   CreateSalaryDto,
   CreateAdminTransferDto,
+  CreateManagerPayoutDto,
   ValidateTransactionDto,
   UpdateSeniorIncomeDto,
   CreatePayoutRequestDto,
@@ -86,6 +89,10 @@ export const financeApi = {
 
   createAdminTransfer: (data: CreateAdminTransferDto) =>
     api.post<TransactionDto>('/transactions/admin-transfer', data).then((r) => r.data),
+
+  // Manager-role plan PR 9: an ADMIN pays a MANAGER from own funds (ADMIN-only server-side).
+  createManagerPayout: (data: CreateManagerPayoutDto) =>
+    api.post<TransactionDto>('/transactions/manager-payout', data).then((r) => r.data),
 
   validateTransaction: (id: string, data: ValidateTransactionDto) =>
     api.patch<TransactionDto>(`/transactions/${id}/validate`, data).then((r) => r.data),
@@ -220,4 +227,19 @@ export const companyAccountApi = {
   // ADMIN-only — company requisites markdown auto-appended to NEW contracts.
   updateRequisites: (data: UpdateRequisitesDto) =>
     api.patch<CompanyAccountDto>('/company-account/requisites', data).then((r) => r.data),
+}
+
+// Manager-role plan PR 9 — partner accounts. `list` is ADMIN-only (company-wide); a MANAGER
+// reads only the manager's own account through `/finance/summary`. Both are Zod-parsed at the boundary.
+// Under the `finance-summary` prefix so every money-mutation invalidation refreshes it too; not persisted.
+export const PARTNER_ACCOUNTS_QUERY_KEY = ['finance-summary', 'partner-accounts'] as const
+
+export const partnerAccountsApi = {
+  list: () =>
+    api
+      .get<unknown>('/finance/partner-accounts')
+      .then((r) => partnerAccountsListSchema.parse(r.data)),
+
+  managerSummary: () =>
+    api.get<unknown>('/finance/summary').then((r) => managerFinanceSummarySchema.parse(r.data)),
 }

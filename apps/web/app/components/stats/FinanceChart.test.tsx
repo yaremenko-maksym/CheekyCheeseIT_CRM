@@ -75,6 +75,36 @@ describe('FinanceChart — labels', () => {
   })
 })
 
+// SO-R7-M-1 / SO-R8-M-1: the header row never wraps, and the title wraps to at most two
+// leading-none lines (the title is 12px below sm, 14px from sm: at most 2 x 14px = the h-7
+// select), so the card holds its skeleton height while the full title stays readable at 320. Literal classes, not the shared constant (CR-R8-H-1).
+describe('FinanceChart — fixed height', () => {
+  it('keeps the header on one line and the card at the shared height', () => {
+    render(<FinanceChart summary={SUMMARY} className="h-full" />)
+
+    expect(screen.getByTestId('finance-chart')).toHaveClass('min-h-[354px]', 'h-full')
+    expect(screen.getByTestId('finance-chart-header')).toHaveClass('flex-nowrap')
+    expect(screen.getByTestId('finance-chart-header')).not.toHaveClass('flex-wrap')
+    expect(screen.getByTestId('finance-chart-title')).toHaveClass('min-w-0', 'leading-none')
+    expect(screen.getByTestId('finance-chart-title')).not.toHaveClass('truncate')
+    // eslint-disable-next-line testing-library/no-node-access -- CardTitle has no role or test id
+    expect(screen.getByTestId('finance-chart-title').parentElement).toHaveClass(
+      'text-xs',
+      'sm:text-sm',
+    )
+    // eslint-disable-next-line testing-library/no-node-access -- CardHeader has no role or test id
+    expect(screen.getByTestId('finance-chart-header').parentElement).toHaveClass(
+      'px-4',
+      'pb-2',
+      'sm:px-6',
+    )
+    // eslint-disable-next-line testing-library/no-node-access -- CardTitle has no role or test id; it is the title span's parent that must shrink
+    expect(screen.getByTestId('finance-chart-title').parentElement).toHaveClass('min-w-0')
+    expect(screen.getByTestId('finance-chart-swatch')).toHaveClass('shrink-0')
+    expect(screen.getByRole('combobox')).toHaveClass('h-7', 'w-28', 'sm:w-32', 'shrink-0')
+  })
+})
+
 describe('FinanceChart — plotted series', () => {
   it('plots the matching data field and Y domain for each mode', async () => {
     const user = userEvent.setup()

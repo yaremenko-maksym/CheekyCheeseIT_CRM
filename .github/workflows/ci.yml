@@ -1840,7 +1840,8 @@ jobs:
             # are the longest), so the ~19 extra (fast, mocked) tests here are
             # unlikely to make it the new critical-path leg.
             # manager-cash-writes.spec.ts (PR #1603): MANAGER finance forms, mocked routes like its neighbours.
-            files: tests/finance.spec.ts tests/finance-senior-flow.spec.ts tests/company-share-cta.spec.ts tests/finance-funding-source.spec.ts tests/finance-senior-payment-flow.spec.ts tests/finance-smoke-regressions.spec.ts tests/phase8-payout-company.spec.ts tests/finance-admin-edit-tx-date.spec.ts tests/manager-cash-writes.spec.ts
+            # partner-accounts.spec.ts (PR #1608): partner accounts on /stats + the payout warning, mocked routes.
+            files: tests/finance.spec.ts tests/finance-senior-flow.spec.ts tests/company-share-cta.spec.ts tests/finance-funding-source.spec.ts tests/finance-senior-payment-flow.spec.ts tests/finance-smoke-regressions.spec.ts tests/phase8-payout-company.spec.ts tests/finance-admin-edit-tx-date.spec.ts tests/manager-cash-writes.spec.ts tests/partner-accounts.spec.ts
           - name: misc
             # Heaviest shard by file count and wall time: test step ~4:28, job ~7:25
             # of the 22-minute job timeout on a push run on main (gh run 44584768393,

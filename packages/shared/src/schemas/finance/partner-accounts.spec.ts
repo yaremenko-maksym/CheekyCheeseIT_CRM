@@ -32,6 +32,7 @@ const account = {
   balance: 120,
   negative: false,
   stale: false,
+  archived: false,
   drilldown: [drill],
   lateLegacyRows: [late],
 }
@@ -90,6 +91,41 @@ describe('partner-account schemas (manager-role plan PR 9a)', () => {
     expect(partnerAccountSchema.safeParse({ ...degraded, legacyError: 'OTHER' }).success).toBe(
       false,
     )
+  })
+
+  it('archived is a required boolean (PR 9b Q1)', () => {
+    expect(partnerAccountSchema.parse({ ...account, archived: true }).archived).toBe(true)
+    const { archived: _a, ...noArchived } = account
+    expect(partnerAccountSchema.safeParse(noArchived).success).toBe(false)
+  })
+
+  // PR 9b (SO2-3 of #1607): `legacy` and `balance` are null exactly when `legacyError` is set, so
+  // the web keys "unknown" off one consistent shape.
+  it.each([
+    ['legacy null without a reason', { legacy: null, balance: null }],
+    ['balance null without a reason', { balance: null }],
+    [
+      'legacy null, balance known, with the reason',
+      {
+        legacy: null,
+        legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
+      },
+    ],
+    ['a reason with both figures known', { legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS' }],
+    [
+      'a reason with legacy known and balance null',
+      {
+        balance: null,
+        legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
+      },
+    ],
+  ])('refuses an inconsistent unknown state: %s', (_label, patch) => {
+    const result = partnerAccountSchema.safeParse({ ...account, ...patch })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]).toMatchObject({
+      code: 'custom',
+      message: 'legacy and balance must be null exactly when legacyError is set',
+    })
   })
 
   it('rejects a missing figure', () => {

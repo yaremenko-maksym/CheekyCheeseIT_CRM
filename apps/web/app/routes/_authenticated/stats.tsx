@@ -24,12 +24,14 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { financeApi } from './finance/api'
 import { StatCard } from './stats/components/StatCard'
-import { CompanyAndPartnersCard } from './stats/components/CompanyAndPartnersCard'
+import { FINANCE_CHART_HEIGHT } from '@/components/stats/finance-chart-height'
+import { CompanyAccountCard } from './stats/components/CompanyAccountCard'
+import { ManagerStatsView } from './stats/components/partner-accounts/ManagerStatsView'
+import { PartnerAccountsSection } from './stats/components/partner-accounts/PartnerAccountsSection'
 import { IncomeComplianceSection } from './stats/components/IncomeComplianceSection'
 import { computeExtraStats } from './stats/utils/computeExtraStats'
 
 // Re-exported so existing importers (unit tests) keep resolving from the route module.
-export { partnerShare } from './stats/components/CompanyAndPartnersCard'
 export { receiverStatus } from './stats/components/IncomeComplianceSection'
 
 /**
@@ -41,20 +43,10 @@ export { receiverStatus } from './stats/components/IncomeComplianceSection'
  */
 const AVG_MONTHS_SUFFIX_MESSAGE: MessageDescriptor = msg`за {count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}}`
 
-/** Card heights of the primary and secondary KPI grids, in card order (mobile, sm, lg). */
+/** Card heights of the primary and secondary KPI grids, in card order (mobile, sm, xl). */
 const STATS_SKELETON_GRIDS = [
-  [
-    'h-[182px] sm:h-[118px]',
-    'h-[182px] sm:h-[118px]',
-    'h-[114px] sm:h-[98px] lg:h-[118px]',
-    'h-[114px] sm:h-[98px] lg:h-[118px]',
-  ],
-  [
-    'h-[182px] sm:h-[118px] lg:h-[134px]',
-    'h-[182px] sm:h-[118px] lg:h-[134px]',
-    'h-[166px] sm:h-[118px] lg:h-[134px]',
-    'h-[166px] sm:h-[118px] lg:h-[134px]',
-  ],
+  ['h-[138px]', 'h-[118px] sm:h-[138px]', 'h-[118px] xl:h-[138px]', 'h-[118px] xl:h-[138px]'],
+  ['h-[138px]', 'h-[138px]', 'h-[138px]', 'h-[138px]'],
 ]
 
 const FinanceChart = lazy(() =>
@@ -75,18 +67,19 @@ export function StatsPage() {
   const { user } = useAuth()
   const navigate = useNavigate()
 
-  // /stats is ADMIN-only: the economic part (P&L + charts + monthly breakdown),
-  // the company + partner balances card and the HR/Команда/Проєкти placeholders.
-  // The server backs this (`getSummary` returns `adminBalances` to ADMIN only).
-  // Other roles are bounced to the dashboard at / (defense-in-depth over the
-  // route-access guard).
+  // /stats: ADMIN sees the economic part (P&L + charts + monthly breakdown), the company
+  // account and every partner account. Manager-role plan PR 9: a MANAGER sees only the manager's own
+  // partner account (`ManagerStatsView`, no company-wide query). The server backs both
+  // (`getSummary` is role-shaped; `/finance/partner-accounts` is ADMIN-only). Other roles are
+  // bounced to the dashboard at / (defense-in-depth over the route-access guard).
   const isAdmin = user?.role === 'ADMIN'
+  const isManager = user?.role === 'MANAGER'
 
   useEffect(() => {
-    if (user && !isAdmin) {
+    if (user && !isAdmin && !isManager) {
       void navigate({ to: '/' })
     }
-  }, [user, isAdmin, navigate])
+  }, [user, isAdmin, isManager, navigate])
 
   const { data: summary, isLoading } = useQuery({
     queryKey: ['finance-summary'],
@@ -100,6 +93,7 @@ export function StatsPage() {
   const extra = useMemo(() => (summary ? computeExtraStats(summary) : null), [summary])
 
   const { pending, showSkeleton } = useRoutePending(isLoading)
+  if (user && isManager) return <ManagerStatsView />
   if (!user || !isAdmin) return null
 
   return (
@@ -119,28 +113,32 @@ export function StatsPage() {
               // The loaded layout's three blocks at its measured card heights, so nothing moves
               // when the data lands. Reserved from the first frame (invisible), shimmering only
               // past the pending delay. shortcut: heights measured on the uk copy at
-              // 375/768/1440; re-measure when the cards change (the stats redesign replaces this).
+              // 320/375/640/768/1024/1280/1440/1920 (the value's leading-8 makes text-lg and text-2xl
+              // cards equally tall); re-measure when the cards change (the stats redesign replaces
+              // this).
               <div
                 className={cn('space-y-4', !showSkeleton && 'invisible')}
                 aria-hidden={!showSkeleton || undefined}
                 data-testid="stats-skeleton"
               >
                 {STATS_SKELETON_GRIDS.map((cards, grid) => (
-                  <div key={grid} className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                  <div key={grid} className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     {cards.map((height, i) => (
                       <Skeleton key={i} className={cn('rounded-xl', height)} />
                     ))}
                   </div>
                 ))}
                 <div className="grid gap-4 lg:grid-cols-3">
-                  <Skeleton className="h-[354px] rounded-xl lg:col-span-2 lg:h-[387px]" />
+                  <Skeleton
+                    className={cn(FINANCE_CHART_HEIGHT, 'rounded-xl lg:col-span-2 lg:h-[387px]')}
+                  />
                   <Skeleton className="h-[387px] rounded-xl" />
                 </div>
               </div>
             ) : summary ? (
               <>
                 {/* Primary KPIs */}
-                <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                   <StatCard
                     title={t`Загальний дохід`}
                     hint={t`Сума всіх оплачених надходжень та доходу сеньйорів і адмінів за весь час.`}
@@ -176,7 +174,7 @@ export function StatsPage() {
 
                 {/* Secondary KPIs */}
                 {extra && (
-                  <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     <StatCard
                       title={t`Дохід за останній місяць`}
                       hint={t`Виручка за ${formatMonthLabel(extra.lastMonth.month, locale)}. Включає доходи всіх сеньйорів і адмінів.`}
@@ -214,22 +212,33 @@ export function StatsPage() {
                   </div>
                 )}
 
-                {/* Chart + Company & Partners balance block (combined card).
-                USDT company balance (all privileged viewers) + partner balances
-                (ADMIN-only) are unified in one sidebar card next to the chart.
-                Chart is always lg:col-span-2. */}
+                {/* Chart + the company USDT account card. Chart is always lg:col-span-2. */}
                 <div className="grid items-stretch gap-4 lg:grid-cols-3">
-                  <div className="lg:col-span-2 h-full">
-                    <Suspense fallback={<Skeleton className="h-72 w-full rounded-xl" />}>
+                  {/* min-w-0: the 300px bar area scrolls inside the chart instead of widening the
+                      one-column track past a 320-375px screen. */}
+                  <div className="lg:col-span-2 h-full min-w-0">
+                    <Suspense
+                      // The loaded chart's height, so the partner accounts below do not jump when
+                      // the lazy chunk lands.
+                      fallback={
+                        <Skeleton
+                          className={cn(FINANCE_CHART_HEIGHT, 'w-full rounded-xl')}
+                          data-testid="finance-chart-fallback"
+                        />
+                      }
+                    >
                       <FinanceChart summary={summary} className="h-full" />
                     </Suspense>
                   </div>
                   <div className="h-full">
-                    <CompanyAndPartnersCard summary={summary} />
+                    <CompanyAccountCard />
                   </div>
                 </div>
               </>
             ) : null}
+
+            {/* Partner accounts — full width, own query + loading state (spec §3). */}
+            <PartnerAccountsSection />
           </section>
 
           {/* ── Income compliance «Контроль приходів» (ADMIN) ──

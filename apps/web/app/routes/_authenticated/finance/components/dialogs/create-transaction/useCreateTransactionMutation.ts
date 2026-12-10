@@ -200,6 +200,19 @@ export function useCreateTransactionMutation({
           txDate: txDate || null,
         })
       }
+      if (type === 'MANAGER_PAYOUT') {
+        // Manager-role plan PR 9: ADMIN pays a MANAGER from own funds — the ADMIN_TRANSFER
+        // payload without a sender (the server books the caller). Receipt mandatory, currency-aware.
+        return financeApi.createManagerPayout({
+          receiverId,
+          amount: amt,
+          currency,
+          receiptDocumentId,
+          receiptExternalUrl,
+          notes: notes || null,
+          txDate: txDate || null,
+        })
+      }
       if (type === 'DIVIDEND') {
         // Company-account dividend (ADMIN-only). Always USDT; receiver is an
         // ADMIN partner (adminId). Currency / project fields are irrelevant
@@ -222,6 +235,7 @@ export function useCreateTransactionMutation({
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
+      // Also refreshes the partner accounts: their key sits under this prefix.
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
       // Drop role - phase 2. Confirm the new flow loudly so the DROP user
       // knows their tx is registered + queued for validation. Other types

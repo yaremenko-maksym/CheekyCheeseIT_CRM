@@ -59,6 +59,7 @@ describe('TYPE_ICONS', () => {
       'EXPENSE',
       'SALARY',
       'ADMIN_TRANSFER',
+      'MANAGER_PAYOUT',
       'DIVIDEND',
     ]) {
       expect(TYPE_ICONS[key], key).toBeDefined()

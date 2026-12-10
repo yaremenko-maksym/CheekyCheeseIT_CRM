@@ -2,10 +2,12 @@
  * sheet.tsx — the shared Radix side-sheet shell: its default close control, the side variants and
  * the reduced-motion opt-out (PR #1401, fix round 1).
  */
-import { render, screen } from '@testing-library/react'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { useState } from 'react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import { Sheet, SheetContent, SheetTitle } from '../sheet'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../sheet'
 
 type Side = 'top' | 'bottom' | 'left' | 'right'
 
@@ -70,5 +72,68 @@ describe('SheetContent', () => {
       'motion-reduce:data-[state=open]:animate-none',
       'motion-reduce:data-[state=closed]:animate-none',
     )
+  })
+})
+
+// PR #1608 round 3 (CR-R3-M-1): a sheet opened by state (a table row's name button, no SheetTrigger)
+// dropped focus to <body> on close. It returns focus to its opener, as DialogContent does.
+describe('SheetContent focus return', () => {
+  type Handlers = { onOpenAutoFocus?: (e: Event) => void; onCloseAutoFocus?: (e: Event) => void }
+  function StateSheet(handlers: Handlers) {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          opener
+        </button>
+        <button type="button">other</button>
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetContent {...handlers}>
+            <SheetTitle>State sheet</SheetTitle>
+            <SheetDescription>body</SheetDescription>
+          </SheetContent>
+        </Sheet>
+      </>
+    )
+  }
+
+  async function openFromOpener(handlers: Handlers = {}) {
+    const user = userEvent.setup()
+    render(<StateSheet {...handlers} />, { wrapper: I18nTestProvider })
+    const opener = screen.getByRole('button', { name: 'opener' })
+    opener.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('dialog')
+    return { user, opener }
+  }
+
+  it('returns focus to the opener on Esc', async () => {
+    const { user, opener } = await openFromOpener()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(opener).toHaveFocus()
+  })
+
+  it('returns focus to the opener on the close control', async () => {
+    const { user, opener } = await openFromOpener()
+    await user.click(screen.getByRole('button', { name: 'Закрити' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(opener).toHaveFocus()
+  })
+
+  it("runs the caller's open handler and leaves focus alone when its close handler prevents it", async () => {
+    const onOpenAutoFocus = vi.fn()
+    const { user, opener } = await openFromOpener({
+      onOpenAutoFocus,
+      onCloseAutoFocus: (e) => {
+        e.preventDefault()
+        screen.getByRole('button', { name: 'other' }).focus()
+      },
+    })
+    expect(onOpenAutoFocus).toHaveBeenCalledTimes(1)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(opener).not.toHaveFocus()
+    expect(screen.getByRole('button', { name: 'other' })).toHaveFocus()
   })
 })

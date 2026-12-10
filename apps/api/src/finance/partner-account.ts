@@ -41,6 +41,8 @@ export interface PartnerCandidate {
 
 export interface PartnerAccountTarget extends PartnerCandidate {
   displayName: string
+  /** `users.archived_at`; only `archived` (set or not) reaches the account. */
+  archivedAt: Date | null
 }
 
 /** The owner has no partner account (AC 2): only a MANAGER has one. */
@@ -181,6 +183,7 @@ export async function buildPartnerAccount(
     balance: total.balance,
     negative: total.negative,
     stale: earned.stale || inHand.stale || legacy?.stale === true,
+    archived: target.archivedAt !== null,
     drilldown: earned.drilldown,
     ...(legacy === null ? { legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS' as const } : {}),
     ...(opts.includeLateRows ? { lateLegacyRows: lateRows } : {}),
@@ -215,6 +218,7 @@ export const PARTNER_ACCOUNT_TARGET_COLUMNS = {
   displayName: users.displayName,
   role: users.role,
   adminUntil: users.adminUntil,
+  archivedAt: users.archivedAt,
 } as const
 
 /** One user's partner account; 404 `PARTNER_ACCOUNT_NOT_FOUND` for an unknown or non-MANAGER id.

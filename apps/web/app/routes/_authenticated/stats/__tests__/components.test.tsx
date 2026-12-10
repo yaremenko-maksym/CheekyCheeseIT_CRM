@@ -7,6 +7,7 @@
  */
 import { describe, expect, it, vi, beforeEach, beforeAll } from 'vitest'
 import { render as rtlRender, screen, fireEvent, type RenderResult } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import type { FinanceSummaryDto, IncomeComplianceReceiverDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -29,7 +30,7 @@ vi.mock('../../finance/api', () => ({
 }))
 
 import { StatCard } from '../components/StatCard'
-import { CompanyAndPartnersCard, fmtUsdt, shortAddress } from '../components/CompanyAndPartnersCard'
+import { CompanyAccountCard, fmtUsdt, shortAddress } from '../components/CompanyAccountCard'
 import {
   ComplianceKpi,
   ComplianceReceiverRow,
@@ -186,9 +187,67 @@ describe('StatCard', () => {
   ])('color %s -> value %s / icon box %s', (color, text, bg) => {
     render(<StatCard {...base} {...(color ? { color } : {})} />)
     const value = screen.getByText('$1.00')
-    expect(value).toHaveClass('text-2xl', 'font-bold', 'tabular-nums', text)
+    expect(value).toHaveClass(
+      'text-lg',
+      'leading-8',
+      '@min-[11rem]:text-xl',
+      '@min-[13rem]:text-2xl',
+      'whitespace-nowrap',
+      'font-bold',
+      'tabular-nums',
+      text,
+    )
     const iconBox = screen.getByTestId('ico').parentElement!
     expect(iconBox).toHaveClass('rounded-lg', 'p-2', 'shrink-0', bg, text)
+  })
+
+  // SO-R9-M-1: a figure over 15 chars (a stale `≈ ` prefix on a signed 8-digit amount, ~235px at
+  // 24px) steps up later than a short one, so it still fits one line on the narrowest cards.
+  it('steps a long value up later than a short one', () => {
+    render(<StatCard {...base} value={'≈ −$12 345 678,90'} />)
+    const value = screen.getByText('≈ −$12 345 678,90')
+    expect(value).toHaveClass('@min-[13rem]:text-xl', '@min-[16rem]:text-2xl')
+    expect(value).not.toHaveClass('@min-[11rem]:text-xl', '@min-[13rem]:text-2xl')
+    // 15 chars is still the short rule.
+    render(<StatCard {...base} value={'-$12,345,678.90'} />)
+    expect(screen.getByText('-$12,345,678.90')).toHaveClass('@min-[13rem]:text-2xl')
+  })
+
+  // QA-R7-HIGH-1: the icon shares the title row, never the value's row, so the value gets the full width.
+  it('puts the icon in the title row and the value below it', () => {
+    render(<StatCard {...base} />)
+    const titleRow = screen.getByTestId('ico').parentElement!.parentElement!
+    expect(titleRow).toContainElement(screen.getByText('Title'))
+    expect(titleRow).not.toContainElement(screen.getByText('$1.00'))
+    expect(screen.getByText('$1.00').closest('.\\@container')).not.toBeNull()
+  })
+
+  // QA-R8-LOW-1 / SO-R8-L-5: with no value yet, a bar of the value's 32px line stands in for it,
+  // so a loading card is as tall as a loaded one.
+  it('shows a value-height placeholder while the value is missing', () => {
+    const { value: _value, ...loading } = base
+    const { container } = render(<StatCard {...loading} />)
+    const bar = container.querySelector('[data-slot="stat-value-skeleton"]')
+    expect(bar).toHaveClass('h-8', 'w-32')
+    expect(container.querySelector('[data-slot="stat-value"]')).toBeNull()
+  })
+
+  it('shows the value, not the placeholder, once it is there', () => {
+    const { container } = render(<StatCard {...base} />)
+    expect(container.querySelector('[data-slot="stat-value"]')).toHaveTextContent('$1.00')
+    expect(container.querySelector('[data-slot="stat-value-skeleton"]')).toBeNull()
+  })
+
+  it('hint: a hover tooltip on the help icon', async () => {
+    const { container } = render(<StatCard {...base} />)
+    await userEvent.hover(container.querySelector('.cursor-help')!)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Hint')
+  })
+
+  it('no hint: no help icon, no tooltip', () => {
+    const { hint: _hint, ...noHint } = base
+    const { container } = render(<StatCard {...noHint} />)
+    expect(container.querySelector('.cursor-help')).toBeNull()
   })
 
   it('positive trend: green, + sign, one decimal', () => {
@@ -247,7 +306,7 @@ describe('StatCard', () => {
   })
 })
 
-// ── CompanyAndPartnersCard ────────────────────────────────────────────────────
+// ── CompanyAccountCard ────────────────────────────────────────────────────────
 
 type Account = { balance: number; walletAddress: string | null } | undefined
 
@@ -255,21 +314,10 @@ function mockAccount(account: Account, isLoading = false) {
   useQueryMock.mockReturnValue({ data: account, isLoading })
 }
 
-function summaryBalances(balances: { id: string; name: string; balance: number }[]) {
-  return {
-    ...summaryWith([]),
-    adminBalances: balances.map((b) => ({
-      userId: b.id,
-      displayName: b.name,
-      balance: b.balance,
-    })),
-  }
-}
-
-describe('CompanyAndPartnersCard — company account section', () => {
+describe('CompanyAccountCard', () => {
   it('queries the company-account key', () => {
     mockAccount({ balance: 1, walletAddress: null })
-    render(<CompanyAndPartnersCard summary={summaryWith([])} />)
+    render(<CompanyAccountCard />)
     expect(useQueryMock).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: ['company-account'], queryFn: expect.any(Function) }),
     )
@@ -277,7 +325,7 @@ describe('CompanyAndPartnersCard — company account section', () => {
 
   it('renders the balance and the shortened wallet address', () => {
     mockAccount({ balance: 4200, walletAddress: '0x1234567890abcdef1234567890abcdef12345678' })
-    render(<CompanyAndPartnersCard summary={summaryWith([])} />)
+    render(<CompanyAccountCard />)
     const section = screen.getByTestId('stats-company-account-balance')
     expect(section).toHaveTextContent('4,200.00 USDT')
     expect(section).toHaveTextContent('0x1234…5678')
@@ -286,7 +334,7 @@ describe('CompanyAndPartnersCard — company account section', () => {
 
   it('shows the not-configured note and an em dash when there is no account / wallet', () => {
     mockAccount(undefined)
-    render(<CompanyAndPartnersCard summary={summaryWith([])} />)
+    render(<CompanyAccountCard />)
     const section = screen.getByTestId('stats-company-account-balance')
     expect(section).toHaveTextContent('—')
     expect(screen.getByText('Гаманець не налаштовано')).toBeInTheDocument()
@@ -294,237 +342,18 @@ describe('CompanyAndPartnersCard — company account section', () => {
 
   it('not-configured note when the account exists but the wallet is null', () => {
     mockAccount({ balance: 0, walletAddress: null })
-    render(<CompanyAndPartnersCard summary={summaryWith([])} />)
+    render(<CompanyAccountCard />)
     expect(screen.getByTestId('stats-company-account-balance')).toHaveTextContent('0.00 USDT')
     expect(screen.getByText('Гаманець не налаштовано')).toBeInTheDocument()
   })
 
   it('renders a skeleton (no balance, no note) while loading', () => {
     mockAccount(undefined, true)
-    render(<CompanyAndPartnersCard summary={summaryWith([])} />)
+    render(<CompanyAccountCard />)
     const section = screen.getByTestId('stats-company-account-balance')
     expect(section).not.toHaveTextContent('USDT —')
     expect(screen.queryByText('Гаманець не налаштовано')).not.toBeInTheDocument()
     expect(section.querySelectorAll('.animate-pulse')).toHaveLength(2)
-  })
-})
-
-describe('CompanyAndPartnersCard — partner balances section', () => {
-  beforeEach(() => mockAccount({ balance: 1, walletAddress: null }))
-
-  it('is shown whenever balances exist (ADMIN reaches the card)', () => {
-    render(
-      <CompanyAndPartnersCard
-        summary={summaryBalances([
-          { id: 'a', name: 'Alpha', balance: 10 },
-          { id: 'b', name: 'Beta', balance: 5 },
-        ])}
-      />,
-    )
-    expect(screen.getByTestId('stats-partner-balances')).toHaveTextContent('Alpha')
-    expect(screen.getByText('Баланси партнерів')).toBeInTheDocument()
-  })
-
-  it('is hidden when there are no balances', () => {
-    render(<CompanyAndPartnersCard summary={summaryBalances([])} />)
-    expect(screen.queryByTestId('stats-partner-balances')).not.toBeInTheDocument()
-    expect(screen.queryByText('Баланси партнерів')).not.toBeInTheDocument()
-  })
-
-  it('sorts by balance desc, shows shares, totals, bar widths and leading colours', () => {
-    render(
-      <CompanyAndPartnersCard
-        summary={summaryBalances([
-          { id: 'b', name: 'Beta', balance: 1000 },
-          { id: 'a', name: 'Alpha', balance: 3000 },
-        ])}
-      />,
-    )
-    const list = screen.getByTestId('stats-partner-balances')
-    // order: Alpha (3000) before Beta (1000)
-    const text = list.textContent ?? ''
-    expect(text.indexOf('Alpha')).toBeLessThan(text.indexOf('Beta'))
-    expect(screen.getByText('75%')).toBeInTheDocument()
-    expect(screen.getByText('25%')).toBeInTheDocument()
-    expect(screen.getByText('$3,000.00')).toBeInTheDocument()
-    expect(screen.getByText('$1,000.00', { selector: 'span.font-bold' })).toBeInTheDocument()
-    // total in header (no fraction digits)
-    expect(screen.getByText('$4,000')).toBeInTheDocument()
-
-    const bars = Array.from(list.querySelectorAll<HTMLElement>('.h-full.rounded-full'))
-    expect(bars).toHaveLength(2)
-    expect(bars[0]).toHaveClass('bg-violet-500', 'transition-all')
-    expect(bars[0]).not.toHaveClass('bg-sky-500')
-    expect(bars[0]!.style.width).toBe('75%')
-    expect(bars[1]).toHaveClass('bg-sky-500')
-    expect(bars[1]).not.toHaveClass('bg-violet-500')
-    expect(bars[1]!.style.width).toBe('25%')
-
-    const dots = Array.from(list.querySelectorAll<HTMLElement>('.h-2\\.5.w-2\\.5'))
-    expect(dots[0]).toHaveClass('bg-violet-500', 'rounded-full', 'shrink-0')
-    expect(dots[1]).toHaveClass('bg-sky-500')
-  })
-
-  it('rounds the header total to whole dollars', () => {
-    render(
-      <CompanyAndPartnersCard
-        summary={summaryBalances([
-          { id: 'a', name: 'Alpha', balance: 3000.4 },
-          { id: 'b', name: 'Beta', balance: 1000.3 },
-        ])}
-      />,
-    )
-    expect(screen.getByText('$4,001')).toBeInTheDocument()
-  })
-
-  it('clamps the bar width to at least 2%', () => {
-    render(
-      <CompanyAndPartnersCard
-        summary={summaryBalances([
-          { id: 'a', name: 'Alpha', balance: 1000 },
-          { id: 'b', name: 'Beta', balance: 0 },
-        ])}
-      />,
-    )
-    const bars = screen
-      .getByTestId('stats-partner-balances')
-      .querySelectorAll<HTMLElement>('.h-full.rounded-full')
-    expect(bars[1]!.style.width).toBe('2%')
-  })
-
-  it('a negative balance renders «—» share, red amount and a magnitude bar', () => {
-    render(
-      <CompanyAndPartnersCard
-        summary={summaryBalances([
-          { id: 'a', name: 'Alpha', balance: 3000 },
-          { id: 'b', name: 'Beta', balance: -1000 },
-        ])}
-      />,
-    )
-    const neg = screen.getByText('$-1,000.00')
-    expect(neg).toHaveClass('font-bold', 'tabular-nums', 'text-red-400')
-    expect(neg).not.toHaveClass('text-foreground')
-    const pos = screen.getByText('$3,000.00')
-    expect(pos).toHaveClass('text-foreground')
-    expect(pos).not.toHaveClass('text-red-400')
-    expect(screen.getByText('75%')).toBeInTheDocument()
-    const row = neg.parentElement!
-    expect(row).toHaveTextContent('—')
-    // total is the plain sum (3000 - 1000)
-    expect(screen.getByText('$2,000')).toBeInTheDocument()
-  })
-
-  it('a zero balance is non-negative: grey-foreground amount and a real 0% share', () => {
-    render(
-      <CompanyAndPartnersCard
-        summary={summaryBalances([
-          { id: 'a', name: 'Alpha', balance: 100 },
-          { id: 'b', name: 'Beta', balance: 0 },
-        ])}
-      />,
-    )
-    const zero = screen.getByText('$0.00')
-    expect(zero).toHaveClass('text-foreground')
-    expect(zero).not.toHaveClass('text-red-400')
-    expect(screen.getByText('0%')).toBeInTheDocument()
-  })
-
-  it('shows the transfer block (sender → receiver, debt = half the gap)', () => {
-    render(
-      <CompanyAndPartnersCard
-        summary={summaryBalances([
-          { id: 'a', name: 'Alpha', balance: 3000 },
-          { id: 'c', name: 'Gamma', balance: 2000 },
-          { id: 'b', name: 'Beta', balance: 1000 },
-        ])}
-      />,
-    )
-    expect(screen.getByText('Для вирівнювання')).toBeInTheDocument()
-    expect(screen.queryByText('Баланси вирівняно')).not.toBeInTheDocument()
-    // debt = |3000 - 1000| / 2
-    expect(screen.getByText('$1,000.00', { selector: 'span.text-lg' })).toBeInTheDocument()
-    expect(screen.getByText('надсилає')).toBeInTheDocument()
-    expect(screen.getByText('отримує')).toBeInTheDocument()
-    expect(screen.getByText('USDT', { selector: 'span.text-\\[10px\\]' })).toBeInTheDocument()
-    // sender = richest, receiver = poorest (title attr + initial letter)
-    const sender = screen.getByTitle('Alpha')
-    const receiver = screen.getByTitle('Beta')
-    expect(sender.previousElementSibling).toHaveTextContent(/^A$/)
-    expect(receiver.previousElementSibling).toHaveTextContent(/^B$/)
-    expect(sender.previousElementSibling).toHaveClass('text-violet-400')
-    expect(receiver.previousElementSibling).toHaveClass('text-sky-400')
-    expect(screen.queryByTitle('Gamma')).not.toBeInTheDocument()
-  })
-
-  it('shows «Баланси вирівняно» when balances are equal', () => {
-    render(
-      <CompanyAndPartnersCard
-        summary={summaryBalances([
-          { id: 'a', name: 'Alpha', balance: 500 },
-          { id: 'b', name: 'Beta', balance: 500 },
-        ])}
-      />,
-    )
-    expect(screen.getByText('Баланси вирівняно')).toBeInTheDocument()
-    expect(screen.getByText('Ніхто нікому не винен')).toBeInTheDocument()
-    expect(screen.queryByText('Для вирівнювання')).not.toBeInTheDocument()
-  })
-
-  it('debt of exactly 0.01 still counts as settled (boundary: <= 0.01)', () => {
-    render(
-      <CompanyAndPartnersCard
-        summary={summaryBalances([
-          { id: 'a', name: 'Alpha', balance: 0.02 },
-          { id: 'b', name: 'Beta', balance: 0 },
-        ])}
-      />,
-    )
-    expect(screen.getByText('Баланси вирівняно')).toBeInTheDocument()
-  })
-
-  it('debt just above 0.01 is NOT settled', () => {
-    render(
-      <CompanyAndPartnersCard
-        summary={summaryBalances([
-          { id: 'a', name: 'Alpha', balance: 0.04 },
-          { id: 'b', name: 'Beta', balance: 0 },
-        ])}
-      />,
-    )
-    expect(screen.getByText('Для вирівнювання')).toBeInTheDocument()
-    expect(screen.queryByText('Баланси вирівняно')).not.toBeInTheDocument()
-  })
-
-  it('a single partner has nobody to settle with: shows the settled block', () => {
-    render(
-      <CompanyAndPartnersCard
-        summary={summaryBalances([{ id: 'a', name: 'Alpha', balance: 700 }])}
-      />,
-    )
-    expect(screen.getByText('Баланси вирівняно')).toBeInTheDocument()
-    expect(screen.getByText('100%')).toBeInTheDocument()
-  })
-
-  it('two rows sharing a userId are never a transfer pair', () => {
-    render(
-      <CompanyAndPartnersCard
-        summary={summaryBalances([
-          { id: 'same', name: 'Alpha', balance: 900 },
-          { id: 'same', name: 'Beta', balance: 100 },
-        ])}
-      />,
-    )
-    expect(screen.getByText('Баланси вирівняно')).toBeInTheDocument()
-    expect(screen.queryByText('Для вирівнювання')).not.toBeInTheDocument()
-  })
-
-  it('does not mutate the summary balances order', () => {
-    const summary = summaryBalances([
-      { id: 'b', name: 'Beta', balance: 1 },
-      { id: 'a', name: 'Alpha', balance: 9 },
-    ])
-    render(<CompanyAndPartnersCard summary={summary} />)
-    expect(summary.adminBalances.map((b) => b.userId)).toEqual(['b', 'a'])
   })
 })
 

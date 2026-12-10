@@ -25,6 +25,7 @@ const createExpense = vi.fn().mockResolvedValue({})
 const createSalary = vi.fn().mockResolvedValue({})
 const createAdminTransfer = vi.fn().mockResolvedValue({})
 const createDividend = vi.fn().mockResolvedValue({})
+const createManagerPayout = vi.fn().mockResolvedValue({})
 vi.mock('../../../api', () => ({
   financeApi: {
     declareUsdtProjectIncome: (...a: unknown[]) => declareUsdtProjectIncome(...a),
@@ -34,6 +35,7 @@ vi.mock('../../../api', () => ({
     createExpense: (...a: unknown[]) => createExpense(...a),
     createSalary: (...a: unknown[]) => createSalary(...a),
     createAdminTransfer: (...a: unknown[]) => createAdminTransfer(...a),
+    createManagerPayout: (...a: unknown[]) => createManagerPayout(...a),
   },
   companyAccountApi: { createDividend: (...a: unknown[]) => createDividend(...a) },
 }))
@@ -119,6 +121,7 @@ beforeEach(async () => {
     createSalary,
     createAdminTransfer,
     createDividend,
+    createManagerPayout,
   ])
     m.mockClear()
 })
@@ -248,6 +251,21 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
     })
   })
 
+  it('MANAGER_PAYOUT -> createManagerPayout to the picked manager, and ONLY that', async () => {
+    await submit({ type: 'MANAGER_PAYOUT' })
+    expect(createManagerPayout).toHaveBeenCalledWith({
+      receiverId: 'rcv-1',
+      amount: 100,
+      currency: 'EUR',
+      receiptDocumentId: 'doc-1',
+      receiptExternalUrl: null,
+      notes: null,
+      txDate: null,
+    })
+    expect(createAdminTransfer).not.toHaveBeenCalled()
+    expect(createSalary).not.toHaveBeenCalled()
+  })
+
   it('DIVIDEND -> createDividend with the target admin and its own idempotency key', async () => {
     await submit({ type: 'DIVIDEND' })
     expect(createDividend).toHaveBeenCalledWith({
@@ -287,6 +305,7 @@ describe('notes and date are passed through when filled in', () => {
     ['EXPENSE', () => createExpense, {}],
     ['SALARY', () => createSalary, {}],
     ['ADMIN_TRANSFER', () => createAdminTransfer, {}],
+    ['MANAGER_PAYOUT', () => createManagerPayout, {}],
   ] as const)('%s', async (type, api, extra) => {
     await submit({ type, ...extra, ...FILLED })
     expect(api().mock.calls[0]![0]).toMatchObject({ notes: 'paid in cash', txDate: '2025-03-04' })
@@ -370,6 +389,12 @@ describe('onSuccess', () => {
   it('a company-funded ADMIN_INCOME refreshes the company balance', async () => {
     await submit({ type: 'ADMIN_INCOME', isAdminIncomeCompanyFunded: true })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['company-account'] })
+  })
+
+  it('MANAGER_PAYOUT refreshes the finance-summary prefix (the partner accounts live under it)', async () => {
+    await submit({ type: 'MANAGER_PAYOUT' })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['finance-summary'] })
+    expect(invalidate).toHaveBeenCalledTimes(2)
   })
 
   it('a plain EXPENSE leaves the company balance alone', async () => {

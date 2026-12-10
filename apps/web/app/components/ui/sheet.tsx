@@ -4,6 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 
 const Sheet = SheetPrimitive.Root
 const SheetTrigger = SheetPrimitive.Trigger
@@ -53,31 +54,48 @@ interface SheetContentProps
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side, className, children, showCloseButton = true, ...props }, ref) => {
-  const { t } = useLingui()
-  return (
-    <SheetPortal>
-      <SheetOverlay />
-      <SheetPrimitive.Content
-        ref={ref}
-        className={cn(sheetVariants({ side }), className)}
-        {...props}
-      >
-        {showCloseButton ? (
-          // 44 px hit area, icon centred where the 16 px icon used to sit.
-          <SheetPrimitive.Close
-            aria-label={t`Закрити`}
-            data-testid="dialog-close"
-            className="absolute right-0.5 top-0.5 flex h-11 w-11 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none"
-          >
-            <X className="h-4 w-4" aria-hidden />
-          </SheetPrimitive.Close>
-        ) : null}
-        {children}
-      </SheetPrimitive.Content>
-    </SheetPortal>
-  )
-})
+>(
+  (
+    {
+      side,
+      className,
+      children,
+      showCloseButton = true,
+      onOpenAutoFocus,
+      onCloseAutoFocus,
+      ...props
+    },
+    ref,
+  ) => {
+    const { t } = useLingui()
+    // A sheet opened by state (a table row's name button) returns focus there on close.
+    const focus = useReturnFocus(onOpenAutoFocus, onCloseAutoFocus)
+    return (
+      <SheetPortal>
+        <SheetOverlay />
+        <SheetPrimitive.Content
+          ref={ref}
+          className={cn(sheetVariants({ side }), className)}
+          onOpenAutoFocus={focus.onOpenAutoFocus}
+          onCloseAutoFocus={focus.onCloseAutoFocus}
+          {...props}
+        >
+          {showCloseButton ? (
+            // 44 px hit area, icon centred where the 16 px icon used to sit.
+            <SheetPrimitive.Close
+              aria-label={t`Закрити`}
+              data-testid="dialog-close"
+              className="absolute right-0.5 top-0.5 flex h-11 w-11 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </SheetPrimitive.Close>
+          ) : null}
+          {children}
+        </SheetPrimitive.Content>
+      </SheetPortal>
+    )
+  },
+)
 SheetContent.displayName = SheetPrimitive.Content.displayName
 
 const SheetHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
