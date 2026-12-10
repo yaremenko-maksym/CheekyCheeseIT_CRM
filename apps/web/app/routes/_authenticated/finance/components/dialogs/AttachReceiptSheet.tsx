@@ -167,7 +167,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
                     TYPE_COLORS[tx.type],
                   )}
                 >
-                  {i18n._(typeLabelMessage(tx.type, user?.role))}
+                  {i18n._(typeLabelMessage(tx.type))}
                 </span>
                 <span className="font-medium tabular-nums">
                   {fmtAmount(tx.amount, tx.currency)}

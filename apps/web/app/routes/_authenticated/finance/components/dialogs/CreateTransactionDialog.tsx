@@ -556,7 +556,6 @@ export function CreateTransactionDialog({
             availableTypes={availableTypes}
             type={type}
             onSelectType={handleSelectType}
-            role={user?.role}
           />
 
           <div className="h-px bg-border/60" />

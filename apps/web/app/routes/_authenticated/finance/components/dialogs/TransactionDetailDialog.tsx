@@ -512,7 +512,7 @@ export function TransactionDetailDialog({
                     TYPE_COLORS[row.type],
                   )}
                 >
-                  {i18n._(typeLabelMessage(row.type, user?.role))}
+                  {i18n._(typeLabelMessage(row.type))}
                 </span>
               )}
               {t`Деталі транзакції`}

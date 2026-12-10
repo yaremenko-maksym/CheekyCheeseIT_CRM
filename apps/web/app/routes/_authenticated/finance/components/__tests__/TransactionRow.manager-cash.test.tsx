@@ -203,17 +203,11 @@ describe('TransactionRow — confirm payout stays ADMIN-only for a MANAGER (PR 7
   })
 })
 
-describe('TransactionRow — the income label names no admin for a MANAGER (QA-LOW-2)', () => {
-  it('MANAGER sees «Дохід з проєкту» on his ADMIN_INCOME row', () => {
-    renderRow(makeTx({ type: 'ADMIN_INCOME', status: 'PAID' }), 'MANAGER')
+describe('TransactionRow — the income label names no admin for any role (owner 2026-12-10)', () => {
+  it.each(['MANAGER', 'ADMIN'])('%s sees «Дохід з проєкту» on an ADMIN_INCOME row', (role) => {
+    renderRow(makeTx({ type: 'ADMIN_INCOME', status: 'PAID' }), role)
     expect(screen.getByText('Дохід з проєкту')).toBeInTheDocument()
     expect(screen.queryByText('Дохід адміна')).not.toBeInTheDocument()
-  })
-
-  it('ADMIN keeps «Дохід адміна»', () => {
-    renderRow(makeTx({ type: 'ADMIN_INCOME', status: 'PAID' }), 'ADMIN')
-    expect(screen.getByText('Дохід адміна')).toBeInTheDocument()
-    expect(screen.queryByText('Дохід з проєкту')).not.toBeInTheDocument()
   })
 
   it('MANAGER: the clickable row names the neutral label to a screen reader', () => {

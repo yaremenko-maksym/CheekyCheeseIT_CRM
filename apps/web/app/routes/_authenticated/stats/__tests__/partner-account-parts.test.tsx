@@ -233,7 +233,7 @@ describe('LateLegacyRows (§4.4)', () => {
     expect(body[0]).toHaveTextContent('$6.00')
     expect(body[4]).toHaveTextContent('$2.00')
     expect(body[0]).toHaveTextContent('Kostya')
-    expect(body[0]).toHaveTextContent('Admin income')
+    expect(body[0]).toHaveTextContent('Project income')
     expect(within(body[0]!).getAllByRole('cell')[0]).toHaveTextContent(/^06\/12\/26$/)
     const toggle = within(block).getByRole('button', { name: 'Show all (6)' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')

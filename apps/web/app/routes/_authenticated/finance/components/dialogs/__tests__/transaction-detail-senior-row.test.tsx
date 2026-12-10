@@ -93,19 +93,13 @@ describe('TransactionDetailDialog — SENIOR_INCOME person row (SO3-L-1)', () =>
   })
 })
 
-// CR-L-8 / SPEC-L-5: a MANAGER's own project income reads the neutral label; ADMIN is unchanged.
+// Owner 2026-12-10: every viewer reads the neutral «Дохід з проєкту» on ADMIN_INCOME.
 describe('TransactionDetailDialog — ADMIN_INCOME badge per viewer', () => {
   const INCOME = { ...ADMIN_SHAPED, type: 'ADMIN_INCOME' } as unknown as TransactionDto
 
-  it('MANAGER sees "Дохід з проєкту", never "Дохід адміна"', async () => {
-    renderDetail(INCOME, 'MANAGER')
+  it.each(['MANAGER', 'ADMIN'])('%s sees "Дохід з проєкту", never "Дохід адміна"', async (role) => {
+    renderDetail(INCOME, role)
     expect(await screen.findByText('Дохід з проєкту')).toBeInTheDocument()
     expect(screen.queryByText('Дохід адміна')).toBeNull()
-  })
-
-  it('ADMIN keeps "Дохід адміна"', async () => {
-    renderDetail(INCOME, 'ADMIN')
-    expect(await screen.findByText('Дохід адміна')).toBeInTheDocument()
-    expect(screen.queryByText('Дохід з проєкту')).toBeNull()
   })
 })

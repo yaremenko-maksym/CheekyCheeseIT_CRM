@@ -2239,7 +2239,7 @@ msgstr "HR"
 msgid "Заповнено не все"
 msgstr "Some fields are missing"
 
-#. placeholder {0}: i18n._(typeLabelMessage(tx.type, role))
+#. placeholder {0}: i18n._(typeLabelMessage(tx.type))
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Відкрити транзакцію: {0}"
 msgstr "Open transaction: {0}"
@@ -5809,10 +5809,6 @@ msgstr "Check"
 msgid "Не вдалося створити PDF. Спробуйте ще раз."
 msgstr "The PDF could not be created. Try again."
 
-#: apps/web/app/routes/_authenticated/finance/constants.ts
-msgid "Дохід адміна"
-msgstr "Admin income"
-
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
@@ -8072,10 +8068,6 @@ msgstr "PDF document"
 msgid "Очікує підтвердження адміном (готівка)"
 msgstr "Awaiting admin confirmation (cash)"
 
-#: apps/web/app/routes/_authenticated/finance/constants.ts
-msgid "Дохід адміна (готівка)"
-msgstr "Admin income (cash)"
-
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Кадрування"
 msgstr "Crop"
@@ -9556,6 +9548,10 @@ msgstr "Team name"
 #: apps/web/app/lib/axios-utils.ts
 msgid "Не вдалося виконати запит. Спробуйте ще раз."
 msgstr "Couldn't complete the request. Try again."
+
+#: apps/web/app/routes/_authenticated/finance/constants.ts
+msgid "Дохід з проєкту (USDT)"
+msgstr "Project income (USDT)"
 
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Усе, що чекає рішення"
@@ -13395,10 +13391,6 @@ msgstr "Obligation"
 msgid "На сторінці знайдено накладання або обрізаний текст. Скоротіть поля зі списку або оберіть інший шаблон."
 msgstr "Overlapping or cut-off text was found on the page. Shorten the fields in the list or choose another template."
 
-#: apps/web/app/routes/_authenticated/finance/constants.ts
-msgid "Дохід адміна (USDT)"
-msgstr "Admin income (USDT)"
-
 #: apps/web/app/routes/login.tsx
 msgid "Немає доступу? Зверніться до адміністратора."
 msgstr "No access? Contact an admin."
@@ -15340,6 +15332,10 @@ msgstr "Due"
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Київ, вул. Хрещатик, 1"
 msgstr "1 Khreshchatyk St, Kyiv"
+
+#: apps/web/app/routes/_authenticated/finance/constants.ts
+msgid "Дохід з проєкту (готівка)"
+msgstr "Project income (cash)"
 
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "З клієнтом"

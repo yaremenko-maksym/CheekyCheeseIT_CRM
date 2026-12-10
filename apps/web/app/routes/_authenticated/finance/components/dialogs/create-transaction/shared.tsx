@@ -30,13 +30,9 @@ export type DialogTxType = TransactionType | 'DIVIDEND'
 const DIVIDEND_LABEL_MESSAGE = msg`Дивіденд` // en: Dividend
 const DIVIDEND_DESCRIPTION_MESSAGE = msg`Виведення дивідендів із балансу рахунку компанії` // en: Withdraw dividends from the company account balance
 
-export function typeLabel(
-  t: DialogTxType,
-  i18n: { _: (d: MessageDescriptor) => string },
-  role?: string,
-): string {
+export function typeLabel(t: DialogTxType, i18n: { _: (d: MessageDescriptor) => string }): string {
   if (t === 'DIVIDEND') return i18n._(DIVIDEND_LABEL_MESSAGE)
-  return i18n._(typeLabelMessage(t, role))
+  return i18n._(typeLabelMessage(t))
 }
 
 // task-salary-company-account. UI-only funding source sentinel:

@@ -253,16 +253,10 @@ describe('AttachReceiptSheet — ADMIN_INCOME header label per viewer', () => {
     authRole = null
   })
 
-  it('MANAGER sees "Дохід з проєкту"', () => {
-    authRole = 'MANAGER'
+  it.each(['MANAGER', 'ADMIN'])('%s sees "Дохід з проєкту"', (role) => {
+    authRole = role
     renderSheet(NO_RECEIPT_TX)
     expect(screen.getByText('Дохід з проєкту')).toBeInTheDocument()
     expect(screen.queryByText('Дохід адміна')).toBeNull()
-  })
-
-  it('ADMIN keeps "Дохід адміна"', () => {
-    authRole = 'ADMIN'
-    renderSheet(NO_RECEIPT_TX)
-    expect(screen.getByText('Дохід адміна')).toBeInTheDocument()
   })
 })
