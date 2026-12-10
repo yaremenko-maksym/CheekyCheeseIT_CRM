@@ -6,6 +6,7 @@ import {
   sortAndMapSignatureRows,
   toInvoiceDto,
   toInvoiceListItem,
+  toManagerScopedInvoiceDto,
   toPublicInvoiceType,
   toPublicVerifySignatures,
   type InvoiceDetailTx,
@@ -137,6 +138,47 @@ describe('toInvoiceDto', () => {
     expect(dto.salaryMonth).toBeNull()
     const none = toInvoiceDto(detailTx({ receiver: null, receiverId: null }), 'doc-1', [])
     expect(none.counterpartyId).toBe('')
+  })
+})
+
+describe('toManagerScopedInvoiceDto', () => {
+  it('strips every party identity and the PDF id, keeps the money and the signature facts', () => {
+    const full = toInvoiceDto(detailTx({}), 'doc-1', [sig({ signerRole: 'COMPANY' }), sig({})])
+    expect(toManagerScopedInvoiceDto(full)).toEqual({
+      transactionId: 'tx-1',
+      documentId: null,
+      status: 'SIGNED',
+      type: 'SALARY',
+      amount: '100.50',
+      currency: 'USD',
+      counterpartyId: '',
+      counterpartyName: '—',
+      projectName: 'Proj',
+      salaryMonth: '2026-01',
+      signatures: [
+        {
+          id: 's1',
+          transactionId: 'tx-1',
+          signerRole: 'COMPANY',
+          signerId: '',
+          signerName: '—',
+          signedAt: '2026-01-02T00:00:00.000Z',
+          pdfHashShort: shortHash('a'.repeat(64)),
+          method: 'MANUAL_CLICK',
+        },
+        {
+          id: 's1',
+          transactionId: 'tx-1',
+          signerRole: 'COUNTERPARTY',
+          signerId: '',
+          signerName: '—',
+          signedAt: '2026-01-02T00:00:00.000Z',
+          pdfHashShort: shortHash('a'.repeat(64)),
+          method: 'MANUAL_CLICK',
+        },
+      ],
+      createdAt: '2026-01-03T10:00:00.000Z',
+    })
   })
 })
 
