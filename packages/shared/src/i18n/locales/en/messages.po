@@ -5656,6 +5656,10 @@ msgstr "Total: {0}"
 msgid "Усі категорії"
 msgstr "All categories"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Менеджер винен вам {amount}"
+msgstr "The manager owes you {amount}"
+
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "+{alsoSeen} на інших джерелах"
 msgstr "+{alsoSeen} on other sources"
@@ -9889,6 +9893,10 @@ msgstr "Wallet label (optional)"
 msgid "Збої"
 msgstr "Failing"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Ви винні менеджеру {amount}"
+msgstr "You owe the manager {amount}"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "проєкт"
@@ -11343,6 +11351,10 @@ msgstr "Check"
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Попередній перегляд PDF резюме до підтвердження"
 msgstr "Preview of the resume PDF before confirmation"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Розраховано"
+msgstr "Settled"
 
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Частка в проєкті «{projectName}» тепер {percent}%"
