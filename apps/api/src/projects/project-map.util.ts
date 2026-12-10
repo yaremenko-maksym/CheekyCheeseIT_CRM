@@ -154,6 +154,8 @@ export function mapProjectToDto(
     seniorName: isJuniorViewer ? (legend?.fullName ?? null) : (project.senior?.displayName ?? ''),
     // Legend persona role — JUNIOR only. Non-JUNIOR viewers get null (unused by their UI).
     seniorPresentedRole,
+    // ADMIN only (owner 2026-12-10): the ADMIN income dialog offers this manager as a receiver.
+    managerId: isPrivilegedViewer ? (project.managerId ?? null) : null,
     // Drop identity masking:
     //   JUNIOR  — must not know the drop exists or who it is (full mask).
     //   SENIOR  — must not receive drop identity (displayName/email/avatarUrl) per

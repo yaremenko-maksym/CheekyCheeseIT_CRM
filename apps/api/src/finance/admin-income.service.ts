@@ -69,6 +69,28 @@ export class AdminIncomeService {
     ])
   }
 
+  /**
+   * An ADMIN-named income receiver (both income routes): any active ADMIN, or the
+   * project's own active MANAGER (owner 2026-12-10 — the cash lands in his hands,
+   * so his holding rises; the row's manager-share snapshot is unaffected). Any
+   * other MANAGER gets FINANCE_INCOME_RECEIVER_NOT_ALLOWED; every other refusal
+   * keeps the historical FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN.
+   */
+  private async resolveNamedIncomeReceiver(
+    receiverId: string,
+    projectManagerId: string | null,
+  ): Promise<string> {
+    const receiver = await this.db.db.query.users.findFirst({
+      where: eq(users.id, receiverId),
+    })
+    if (receiver?.role === 'ADMIN' && !receiver.archivedAt) return receiver.id
+    if (receiver?.role === 'MANAGER') {
+      if (!receiver.archivedAt && receiver.id === projectManagerId) return receiver.id
+      throw apiError('FINANCE_INCOME_RECEIVER_NOT_ALLOWED', HttpStatus.BAD_REQUEST)
+    }
+    throw apiError('FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN', HttpStatus.BAD_REQUEST)
+  }
+
   async createAdminIncome(
     data: {
       projectId: string
@@ -138,15 +160,8 @@ export class AdminIncomeService {
       receiverId = currentUser.id
       fundingSource = 'COMPANY_ACCOUNT'
     } else {
-      // A specific admin. Same
-      // "active ADMIN" validation declareUsdtProjectIncome already applies.
-      const receiver = await this.db.db.query.users.findFirst({
-        where: eq(users.id, data.receiverId),
-      })
-      if (!receiver || receiver.role !== 'ADMIN' || receiver.archivedAt) {
-        throw apiError('FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN', HttpStatus.BAD_REQUEST)
-      }
-      receiverId = receiver.id
+      // A specific admin, or this project's own manager (owner 2026-12-10).
+      receiverId = await this.resolveNamedIncomeReceiver(data.receiverId, project.managerId)
       fundingSource = null
     }
 
@@ -455,13 +470,7 @@ export class AdminIncomeService {
       receiverId = currentUser.id
       fundingSource = null
     } else {
-      const receiver = await this.db.db.query.users.findFirst({
-        where: eq(users.id, data.receiverId),
-      })
-      if (!receiver || receiver.role !== 'ADMIN' || receiver.archivedAt) {
-        throw apiError('FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN', HttpStatus.BAD_REQUEST)
-      }
-      receiverId = receiver.id
+      receiverId = await this.resolveNamedIncomeReceiver(data.receiverId, project.managerId)
       fundingSource = null
     }
 

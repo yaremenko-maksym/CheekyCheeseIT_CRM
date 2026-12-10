@@ -3037,6 +3037,11 @@ msgstr "The recipient must be an active admin"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_INCOME_RECEIVER_NOT_ALLOWED"
+msgstr "Only an active admin or this project's manager can receive the income"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY"
 msgstr "Only an admin can record this kind of entry."
 

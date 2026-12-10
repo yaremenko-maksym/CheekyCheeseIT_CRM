@@ -815,3 +815,69 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     })
   })
 })
+
+// Owner 2026-12-10: an ADMIN may name the project's own active MANAGER as the
+// income receiver, on both income routes. Unit double of the receiver branch
+// (the HTTP proof is admin-income-manager-receiver.rbac.integration.spec.ts).
+describe('AdminIncomeService — project manager as the income receiver', () => {
+  const PM = 'project-manager'
+  const routes = [
+    [
+      'createAdminIncome',
+      project({ managerId: PM }),
+      (svc: AdminIncomeService, receiverId: string) =>
+        svc.createAdminIncome(
+          {
+            projectId: PROJECT_ID,
+            amount: 10,
+            currency: 'UAH',
+            receiptExternalUrl: 'https://x.io/r',
+            receiverId,
+          },
+          ADMIN,
+        ),
+    ],
+    [
+      'declareUsdtProjectIncome',
+      project({ managerId: PM, paymentType: 'USDT' }),
+      (svc: AdminIncomeService, receiverId: string) =>
+        svc.declareUsdtProjectIncome(
+          {
+            projectId: PROJECT_ID,
+            amount: 250,
+            receiverId,
+            idempotencyKey: KEY,
+            receiptExternalUrl: EXPLORER_URL,
+          },
+          ADMIN,
+        ),
+    ],
+  ] as const
+
+  describe.each(routes)('%s', (_route, projectRow, call) => {
+    it("credits the project's active manager personally", async () => {
+      const h = make({ projectRow, users: [{ id: PM, role: 'MANAGER', archivedAt: null }] })
+      await call(h.svc, PM)
+      expect(h.inserted[0]).toMatchObject({ receiverId: PM, fundingSource: null })
+    })
+
+    it.each([
+      ['another manager', { id: 'other-manager', role: 'MANAGER', archivedAt: null }],
+      ['the archived project manager', { id: PM, role: 'MANAGER', archivedAt: new Date() }],
+    ])('%s → FINANCE_INCOME_RECEIVER_NOT_ALLOWED, nothing written', async (_label, user) => {
+      const h = make({ projectRow, users: [user] })
+      await expect(call(h.svc, user.id)).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'FINANCE_INCOME_RECEIVER_NOT_ALLOWED' },
+      })
+      expect(h.transaction).not.toHaveBeenCalled()
+    })
+
+    it('a non-manager, non-admin receiver keeps FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN', async () => {
+      const h = make({ projectRow, users: [{ id: 'x', role: 'SENIOR', archivedAt: null }] })
+      await expect(call(h.svc, 'x')).rejects.toMatchObject({
+        response: { code: 'FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN' },
+      })
+    })
+  })
+})

@@ -178,6 +178,10 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN',
       message: 'Отримувач має бути активним адміністратором',
     },
+    FINANCE_INCOME_RECEIVER_NOT_ALLOWED: /* i18n */ {
+      id: 'api-error.FINANCE_INCOME_RECEIVER_NOT_ALLOWED',
+      message: 'Отримати дохід може лише активний адмін або менеджер цього проєкту',
+    },
     FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN',
       message:

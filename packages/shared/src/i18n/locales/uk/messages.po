@@ -3037,6 +3037,11 @@ msgstr "Отримувач має бути активним адміністра
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_INCOME_RECEIVER_NOT_ALLOWED"
+msgstr "Отримати дохід може лише активний адмін або менеджер цього проєкту"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY"
 msgstr "Такий запис може внести лише адміністратор."
 

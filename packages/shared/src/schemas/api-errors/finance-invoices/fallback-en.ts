@@ -61,6 +61,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     "Admin income can only be declared for an admin's project",
   FINANCE_ADMIN_INCOME_RECEIVER_FIXED_FOR_ACCOUNTANT: 'This section is not available for your role',
   FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN: 'The recipient must be an active admin',
+  FINANCE_INCOME_RECEIVER_NOT_ALLOWED:
+    "Only an active admin or this project's manager can receive the income",
   FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN:
     'Income on a project with a drop is entered by the drop, so its share is booked with it — ask the drop to add it',
   FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES:
