@@ -9269,3 +9269,25 @@ most likely catches the key event before the button does.
 test), and Enter on the row itself still opens the detail.
 
 Source: PR #1608 review round 4 (QA-R4-L-3, pre-existing).
+
+## 520. Company account card: a large USDT balance has no overflow guard (2026-12-10)
+
+**Open (low, Coder).** On ADMIN `/stats` the company account card prints its USDT balance on one line at a fixed
+`text-2xl`, with no container-based size step, wrap rule or compact format. The card sits in the narrow side
+column next to the chart from `lg`, so an 8-digit balance plus the `USDT` suffix can run past the card padding
+there. The stat cards above it already size their value by the card's width (`@container`) and stay inside it.
+**Verify:** with an 8-digit balance (`12,345,678.90 USDT`) the figure stays on one line inside the card at
+1024, 1280, 1440 and 1920, and at 320 and 768 (E2E overflow check like the stat-card one).
+
+Source: PR #1608 review round 8 (SO-R8-L-4, pre-existing).
+
+## 521. Stats KPI cards print a negative amount as `$-1,234.00` (2026-12-10)
+
+**Open (low, Coder).** The ADMIN `/stats` KPI cards (net balance and the last-month figures) build the amount as
+`$` followed by the number formatted with `toLocaleString`, so a negative value reads `$-67,985,724.00`: the sign
+sits after the currency symbol. The partner-account figures already print `−$40.00` through their own
+formatter. One money formatter for the page would fix both the sign position and the minus glyph.
+**Verify:** a negative net balance shows `−$67,985,724.00` (sign before the symbol) in `uk` and `en`, positive
+amounts are unchanged, and a unit test covers zero, positive and negative values.
+
+Source: PR #1608 review round 8 (QA-R8-LOW-3, pre-existing).

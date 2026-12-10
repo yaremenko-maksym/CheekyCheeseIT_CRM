@@ -194,16 +194,17 @@ export function FinanceChart({
 
   return (
     <Card className={cn(FINANCE_CHART_HEIGHT, className)} data-testid="finance-chart">
-      <CardHeader className="pb-2">
+      <CardHeader className="px-4 pb-2 sm:px-6">
         {/* The header row never wraps, and the title wraps to at most two leading-none lines,
-            2 x 14px = the h-7 select, so the header is 28px at every width and the card keeps its
-            skeleton height. The select narrows below sm so the uk title fits two lines at 320.
-            leading-none sits on the span: text-sm on CardTitle overrides CardTitle's own. */}
+            no taller than the h-7 select, so the header is 28px at every width and the card keeps
+            its skeleton height. Below sm the padding, the title size and the select shrink so the
+            uk title fits two lines at 320 even beside a 15px classic scrollbar (Windows, Linux).
+            leading-none sits on the span: the text size on CardTitle overrides CardTitle's own. */}
         <div
           className="flex flex-nowrap items-center justify-between gap-2"
           data-testid="finance-chart-header"
         >
-          <CardTitle className="text-sm font-medium flex min-w-0 items-center gap-2">
+          <CardTitle className="text-xs font-medium flex min-w-0 items-center gap-2 sm:text-sm">
             <span
               className="inline-block h-3 w-3 shrink-0 rounded-sm"
               data-testid="finance-chart-swatch"

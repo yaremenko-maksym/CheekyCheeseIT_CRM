@@ -135,9 +135,13 @@ async function mockPartnerList(page: Page, accounts: unknown[]) {
 }
 
 /**
- * Every StatCard value under `root` that wraps, scrolls, leaves its card or runs under its icon.
- * Measured after the web font swaps in (the fallback is narrower, so an early read passed while
- * Inter wrapped). Returns the value count too: an empty selector result makes the checks vacuous.
+ * Every StatCard value under `root` that wraps, scrolls, leaves its card, rises into the icon's
+ * row, or has the wrong size for its card. Measured after the web font swaps in (the fallback is
+ * narrower, so an early read passed while Inter wrapped). Returns the value count and the font
+ * sizes seen too: an empty selector result makes the checks vacuous.
+ *
+ * Size rule (SO-R8-L-2): 24px once the card's content box reaches 14rem (224px), 18px below,
+ * always on a 32px line (the skeleton reserves that height at every width).
  */
 async function statValueProblems(page: Page, root: Locator) {
   await page.evaluate(() => document.fonts.ready)
@@ -163,17 +167,22 @@ async function statValueProblems(page: Page, root: Locator) {
       const text = range.getBoundingClientRect()
       if (text.left < c.left || text.right > c.right)
         out.push(`${label}: text spills ${text.left}..${text.right} vs ${c.left}..${c.right}`)
-      if (
-        i &&
-        text.right > i.left &&
-        text.left < i.right &&
-        text.bottom > i.top &&
-        text.top < i.bottom
-      )
-        out.push(`${label}: text under icon`)
+      // The icon sits in the title row, so the value starts below the icon, never beside it.
+      if (!i) out.push(`${label}: no icon`)
+      else if (text.top < i.bottom)
+        out.push(`${label}: text top ${text.top} < icon bottom ${i.bottom}`)
+      const box = value.closest('[data-slot="stat-card"] > *')!
+      const pad = getComputedStyle(box)
+      const contentWidth =
+        box.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight)
+      const want = contentWidth >= 224 ? '24px' : '18px'
+      if (style.fontSize !== want)
+        out.push(`${label}: font ${style.fontSize}, want ${want} at content width ${contentWidth}`)
+      if (style.lineHeight !== '32px') out.push(`${label}: line height ${style.lineHeight}`)
       return out
     })
-    return { count: values.length, problems }
+    const sizes = [...new Set(values.map((v) => getComputedStyle(v).fontSize))].sort()
+    return { count: values.length, problems, sizes }
   })
 }
 
@@ -271,7 +280,22 @@ test.describe('Partner accounts — ADMIN /stats', () => {
   // over the icon at 375 and 1440, with ~6px to spare in the 2-column grid at 640. The icon now
   // sits in the title row, so each value has the card's full width: one line, inside the card,
   // clear of the icon, no sideways page scroll.
-  for (const width of [320, 375, 640, 768, 1024, 1440, 1920]) {
+  // SO-R8-L-1 / SO-R8-L-2: 1279 and 1280 straddle the switch to four columns. The value size
+  // follows the card, not the viewport: measured, the cards are under 14rem at 320, 640 and from
+  // 1280 on (four columns, the content column capped), so those widths show 18px.
+  const ADMIN_VALUE_SIZE: Record<number, string> = {
+    320: '18px',
+    375: '24px',
+    640: '18px',
+    768: '24px',
+    1024: '24px',
+    1279: '24px',
+    1280: '18px',
+    1440: '18px',
+    1920: '18px',
+  }
+  for (const [w, size] of Object.entries(ADMIN_VALUE_SIZE)) {
+    const width = Number(w)
     test(`${width}px: 8-digit company totals stay on one line inside their stat cards`, async ({
       asAdmin,
     }) => {
@@ -298,13 +322,81 @@ test.describe('Partner accounts — ADMIN /stats', () => {
 
       const view = asAdmin.getByTestId('stats-page-admin')
       await expect(view.locator('[data-slot="stat-value"]').first()).toContainText(/67,985,733\.00/)
-      const { count, problems } = await statValueProblems(asAdmin, view)
+      const { count, problems, sizes } = await statValueProblems(asAdmin, view)
       expect(count).toBe(8)
       expect(problems).toEqual([])
+      expect(sizes).toEqual([size])
+      // The chart holds its height (no second header line), and no scroll box of the page is
+      // wider than itself: at 320-375 the chart once widened the one-column grid track. The
+      // chart's own plot (300px floor) scrolls inside the chart on purpose, so it is left out.
+      await expect(asAdmin.getByTestId('finance-chart')).toBeVisible()
+      const chart = await asAdmin.getByTestId('finance-chart').boundingBox()
+      expect(chart?.height).toBe(354)
+      const scrollers = await view.evaluate((root) =>
+        [root, ...root.querySelectorAll('*')]
+          .filter((el) => !el.closest('[data-testid="finance-chart"]'))
+          .filter((el) => ['auto', 'scroll'].includes(getComputedStyle(el).overflowX))
+          .map((el) => ({ el: el.tagName, sw: el.scrollWidth, cw: el.clientWidth })),
+      )
+      // The page's own scroll box is one of them, so the list is never vacuously empty.
+      expect(scrollers.length).toBeGreaterThan(0)
+      expect(scrollers.filter((b) => b.sw > b.cw + 1)).toEqual([])
       const pageScroll = await asAdmin.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       )
       expect(pageScroll).toBeLessThanOrEqual(0)
+    })
+  }
+
+  // SO-R8-M-1: at 320 the chart title was cut to an ellipsis. It now wraps to at most two 14px
+  // lines beside a narrower select, so the whole title is on screen and the header stays 28px
+  // (the card keeps the 354px its skeleton reserves).
+  for (const [locale, title] of [
+    ['uk', 'Динаміка за місяцями'],
+    ['en', 'Monthly trend'],
+  ] as const) {
+    test(`320px ${locale}: the chart title is shown in full and the chart keeps its height`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 900 })
+      await mockAuthAs(page, { ...USERS.admin, locale } as unknown as MockUser)
+      await mockAdminStats(page)
+      await mockPartnerList(page, [])
+
+      await page.goto('/stats')
+
+      const titleEl = page.getByTestId('finance-chart-title')
+      await expect(titleEl).toHaveText(title)
+      await page.evaluate(() => document.fonts.ready)
+      const geo = await page.getByTestId('finance-chart').evaluate((card) => {
+        const header = card.querySelector('[data-testid="finance-chart-header"]')!
+        const span = card.querySelector('[data-testid="finance-chart-title"]')!
+        const range = document.createRange()
+        range.selectNodeContents(span)
+        const text = range.getBoundingClientRect()
+        const h = header.getBoundingClientRect()
+        const c = card.getBoundingClientRect()
+        const select = header.querySelector('[role="combobox"]')!.getBoundingClientRect()
+        return {
+          card: c.height,
+          header: h.height,
+          title: span.getBoundingClientRect().height,
+          clipped:
+            span.scrollWidth > span.clientWidth ||
+            getComputedStyle(span).textOverflow === 'ellipsis',
+          // Inside the card and clear of the select. (Vertically the glyph boxes of a 14px
+          // leading-none line overhang the 28px row by a pixel; the header height is the check.)
+          textInside: text.left >= c.left && text.right <= select.left && select.right <= c.right,
+        }
+      })
+      expect(geo).toEqual({
+        card: 354,
+        header: 28,
+        title: geo.title,
+        clipped: false,
+        textInside: true,
+      })
+      expect(geo.title).toBeLessThanOrEqual(28)
     })
   }
 })

@@ -87,6 +87,17 @@ describe('FinanceChart — fixed height', () => {
     expect(screen.getByTestId('finance-chart-header')).not.toHaveClass('flex-wrap')
     expect(screen.getByTestId('finance-chart-title')).toHaveClass('min-w-0', 'leading-none')
     expect(screen.getByTestId('finance-chart-title')).not.toHaveClass('truncate')
+    // eslint-disable-next-line testing-library/no-node-access -- CardTitle has no role or test id
+    expect(screen.getByTestId('finance-chart-title').parentElement).toHaveClass(
+      'text-xs',
+      'sm:text-sm',
+    )
+    // eslint-disable-next-line testing-library/no-node-access -- CardHeader has no role or test id
+    expect(screen.getByTestId('finance-chart-header').parentElement).toHaveClass(
+      'px-4',
+      'pb-2',
+      'sm:px-6',
+    )
     // eslint-disable-next-line testing-library/no-node-access -- CardTitle has no role or test id; it is the title span's parent that must shrink
     expect(screen.getByTestId('finance-chart-title').parentElement).toHaveClass('min-w-0')
     expect(screen.getByTestId('finance-chart-swatch')).toHaveClass('shrink-0')
