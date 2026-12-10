@@ -39,8 +39,7 @@ const routes = (opp: string, senior: string): Array<[Method, string, unknown]> =
   ['GET', `/${opp}/seniors/${senior}/tailored/pdf`, undefined],
   ['PUT', `/${opp}/seniors/${senior}/tailored`, EDIT],
 ]
-const seniorUrl = (opp: string, senior: string) =>
-  `/${h.id(opp)}/seniors/${h.id(senior)}/tailored`
+const seniorUrl = (opp: string, senior: string) => `/${h.id(opp)}/seniors/${h.id(senior)}/tailored`
 
 /** A published variant for (opp, senior) with a ready PDF under `prev.pdf`. */
 const published = (opp: string, senior: string) =>
@@ -94,7 +93,11 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     it('list: his senior on a card of his team is listed', async () => {
-      const res = await h.call('GET', `/${h.id('oppPub')}/tailored?seniorIds=${h.id('senA')}`, 'mgrA')
+      const res = await h.call(
+        'GET',
+        `/${h.id('oppPub')}/tailored?seniorIds=${h.id('senA')}`,
+        'mgrA',
+      )
       expect(res.status).toBe(200)
       const got = res.json as unknown as Array<{ seniorId: string }>
       expect(got.map((r) => r.seniorId)).toEqual([h.id('senA')])

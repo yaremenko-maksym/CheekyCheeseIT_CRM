@@ -37,7 +37,8 @@ const renderAnswerSchema = z.object({ renderId: z.string().uuid() })
 
 /**
  * The tailored resume routes under `/job-queue` (tailored-resume spec §9). `RolesGuard` refuses
- * every role outside ADMIN/HR with a 403; the scope and the senior are authorized in the service.
+ * every role outside ADMIN/HR/MANAGER with a 403; the scope and the senior are authorized in the
+ * service through the job queue's scope (a MANAGER: the live teams he manages, #1615 group 1).
  * Ids are not `ParseUUIDPipe`d: a malformed id is the queue's uniform 404, never a 400. With
  * `TAILORED_RESUME_ENABLED` false every route answers that 404 first, before any parse or query.
  * Both writes are throttled per user (10 per 60 s); the daily cap lives in the service.
@@ -57,7 +58,7 @@ export class TailoredResumesController {
 
   /** The batch status for up to 100 seniors (D10); read-only. */
   @Get(':id/tailored')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async list(@Param('id') id: string, @Query() query: unknown, @CurrentUser() user: SessionUser) {
     this.gate()
     const q = tailoredListQuerySchema.parse(query)
@@ -66,7 +67,7 @@ export class TailoredResumesController {
 
   /** Start a generation: 202 with the run (a running one included). */
   @Post(':id/seniors/:seniorId/tailored')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @HttpCode(202)
   @SensitiveWriteThrottle()
   async generate(
@@ -82,7 +83,7 @@ export class TailoredResumesController {
 
   /** HR's edit of the published variant: 202 with the re-render it claimed. */
   @Put(':id/seniors/:seniorId/tailored')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @HttpCode(202)
   @SensitiveWriteThrottle()
   async edit(
@@ -97,7 +98,7 @@ export class TailoredResumesController {
   }
 
   @Get(':id/seniors/:seniorId/tailored')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async detail(
     @Param('id') id: string,
     @Param('seniorId') seniorId: string,
@@ -111,7 +112,7 @@ export class TailoredResumesController {
 
   /** The published PDF; 202 with no body while it cannot be served yet. */
   @Get(':id/seniors/:seniorId/tailored/pdf')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async pdf(
     @Param('id') id: string,
     @Param('seniorId') seniorId: string,

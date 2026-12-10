@@ -15,7 +15,8 @@ import type { SqlExecutor } from '../job-sourcing/scheduling/host-state'
 
 /**
  * The scope that may act on (opportunity, senior), read inside `tx` so the write it authorizes
- * cannot outlive it. A role outside ADMIN/HR is `resolve`'s 403; a malformed senior id is the 404
+ * cannot outlive it. A role outside the queue's (`JOB_QUEUE_ROLES`: ADMIN, HR, MANAGER scoped to
+ * the live teams he manages) is `resolve`'s 403; a malformed senior id is the 404
  * before any query (its `::uuid` cast would otherwise surface as a 503).
  */
 export async function authorizeSenior(
