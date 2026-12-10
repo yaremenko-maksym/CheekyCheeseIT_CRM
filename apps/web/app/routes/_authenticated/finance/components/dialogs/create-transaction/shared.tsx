@@ -65,6 +65,8 @@ export type ProjectOption = {
   effectiveSeniorShareSource?: 'PROJECT' | 'TEAM' | 'USER_DEFAULT' | null
   effectiveDropSharePercent?: number | null
   effectiveDropShareSource?: 'PROJECT' | 'USER_DEFAULT' | null
+  /** ADMIN viewers only (owner 2026-12-10): offered as an ADMIN_INCOME receiver. */
+  managerId?: string | null
 }
 export type UserOption = { id: string; displayName: string; role: string }
 export type ExchangeRate = { usdUah: string; usdtUah: string; eurUah: string; date: string }

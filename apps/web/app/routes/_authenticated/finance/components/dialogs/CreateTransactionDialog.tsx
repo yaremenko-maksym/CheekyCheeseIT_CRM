@@ -284,6 +284,11 @@ export function CreateTransactionDialog({
   // derived flag every USDT-specific branch below keys off, so "which
   // endpoint" can never desync from "which project is showing".
   const selectedAdminProject = adminProjects.find((p) => p.id === projectId)
+  // Owner 2026-12-10: the selected project's manager is a valid ADMIN_INCOME receiver.
+  // `/users` lists active users only, so an archived manager is never offered.
+  const projectManager = selectedAdminProject?.managerId
+    ? managerUsers.find((u) => u.id === selectedAdminProject.managerId)
+    : undefined
   const isSelectedProjectUsdt =
     // Stryker disable next-line ConditionalExpression: `selectedAdminProject` is derived from `adminProjects.find(p => p.id === projectId)`, and every type-switch (the type-card onClick) resets `projectId` to '' in the SAME handler — so for any type other than 'ADMIN_INCOME', `selectedAdminProject` is already undefined by construction and this guard changes nothing observable. Kept as defence-in-depth against that invariant ever decoupling.
     type === 'ADMIN_INCOME' && selectedAdminProject?.paymentType === 'USDT'
@@ -581,6 +586,7 @@ export function CreateTransactionDialog({
               clearFieldError={clearFieldError}
               fieldErrors={fieldErrors}
               adminUsers={adminUsers}
+              projectManager={projectManager}
               isSelectedProjectUsdt={isSelectedProjectUsdt}
               companyBalance={companyBalance}
               fmtUsdt={fmtUsdt}

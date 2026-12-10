@@ -1637,6 +1637,10 @@ msgstr "Changed {0}"
 msgid "Прибуток"
 msgstr "Profit"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
+msgid "менеджер проєкту"
+msgstr "project manager"
+
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/constants.ts
