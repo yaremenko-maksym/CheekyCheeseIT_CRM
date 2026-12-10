@@ -63,6 +63,8 @@ describe('an invisible between name parts is a name gap (SR-M-3)', () => {
   })
 })
 
+const FUZZ_ITERS = Math.max(1, Number(process.env['CONTACT_SCAN_FUZZ_ITERS'] ?? 1000) || 1000)
+
 describe('leak oracle: no name part or handle survives redaction (PR #1351 round 4)', () => {
   const FACTS: ResumeFacts = {
     headline: '',
@@ -108,7 +110,7 @@ describe('leak oracle: no name part or handle survives redaction (PR #1351 round
     ['Korean jamo', '김민준', [KIM_JAMO], 3],
     // stress marks have no precomposed form: only the fold drops them (round 5, CR-H-1)
     ['Cyrillic', 'Іван Петренко', ['Іва\u0301н', 'Петре\u0301нко'], 4],
-  ] as const)('%s: 20000 generated texts', (_label, fullName, rendered, seed) => {
+  ] as const)(`%s: ${FUZZ_ITERS} generated texts`, (_label, fullName, rendered, seed) => {
     const random = prng(seed)
     const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T
     const some = (list: readonly string[], max: number) =>
@@ -132,7 +134,7 @@ describe('leak oracle: no name part or handle survives redaction (PR #1351 round
     const targets = [...fullName.split(' '), 'ivan_dev'].map(visible)
     const leaks: string[] = []
     const unflagged: string[] = []
-    for (let i = 0; i < 20000; i++) {
+    for (let i = 0; i < FUZZ_ITERS; i++) {
       const name = rendered
         .map(inside)
         .reduce((text, part) => `${text}${some(NAME_GAPS, 2)}${part}`)

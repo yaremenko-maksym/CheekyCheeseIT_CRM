@@ -18,10 +18,8 @@
  * the ABSENCE of runtime title-mutation code — pin it as a source-level
  * regression guard: if this ever starts failing, someone added
  * `document.title = ...` (or a Helmet-style per-route title) somewhere
- * under apps/web/app, and the E2E navigation coverage
- * (apps/e2e/tests/crm-tab-title.spec.ts) needs to be re-examined for
- * whether the new per-route title still starts distinguishably from the
- * landing's.
+ * under apps/web/app; re-examine whether the new per-route title still
+ * starts distinguishably from the landing's.
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync } from 'fs'
@@ -74,7 +72,7 @@ describe('CRM tab title (task-crm-tab-distinguishable)', () => {
   it('AC2 (regression guard): no source file under apps/web/app mutates document.title at runtime', async () => {
     // If this starts failing, a per-route/dynamic title was introduced —
     // the static index.html assertion above is no longer sufficient proof
-    // AC2 holds, and apps/e2e/tests/crm-tab-title.spec.ts must be checked.
+    // AC2 holds.
     const files = listAppSourceFiles(APP_ROOT)
     expect(files.length).toBeGreaterThan(0)
     // The cost is the first open of each of ~800 files (cold cache / on-access
