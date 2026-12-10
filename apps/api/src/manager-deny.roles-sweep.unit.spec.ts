@@ -199,7 +199,6 @@ const UNGUARDED: Record<string, Why> = {
   'TeamsController.findAll': 'SERVICE',
   'TeamsController.findOne': 'SERVICE',
   'TeamsController.removeMember': 'SERVICE',
-  'TeamsController.rotateSenior': 'SERVICE',
   'TeamsController.update': 'SERVICE',
   // vacancies — 404 for anyone but ADMIN / HR, and for a MANAGER outside the vacancies he
   // created (PR 3b-1)
@@ -394,6 +393,9 @@ const ROLES_GRANTED: Record<string, string> = {
     'his own partner account only — summary.manager.spec.ts + partner-accounts.rbac.integration.spec.ts',
   'PartnerAccountsController.getOne':
     'his own id only, a foreign id is 403 — partner-accounts.service.spec.ts + partner-accounts.rbac.integration.spec.ts',
+  // Issue #1615 group 4: a live DROP team he manages, to a senior exclusively his.
+  'TeamsController.rotateSenior':
+    'his live DROP team, an exclusively-his senior — teams.drop.spec.ts + teams.manager-rotate-senior.rbac.integration.spec.ts',
 }
 
 describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {

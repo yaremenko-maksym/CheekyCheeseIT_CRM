@@ -597,6 +597,51 @@ describe('TeamsService.rotateSenior', () => {
       response: expect.objectContaining({ code: 'TEAM_ALREADY_ARCHIVED', statusCode: 400 }),
     })
   })
+
+  // Issue #1615 group 4: a MANAGER rotates only on a live DROP team he manages, re-checked on the
+  // team row read under its lock (`.for('update')`), and only to a senior exclusively his.
+  describe('MANAGER', () => {
+    const manager: SessionUser = { ...adminUser, id: 'mgr-1', role: 'MANAGER' }
+    /** Every select answers `teamRow` (plain read and locked read); `limit` answers `limitRows`. */
+    function managerService(teamRow: Record<string, unknown>, limitRows: unknown[] = []) {
+      const { svc, db } = service({ users: [], teams: [], teamMembers: [], projects: [] })
+      const forUpdate = vi.fn().mockResolvedValue([teamRow])
+      db.select = vi.fn().mockImplementation(() => ({
+        from: () => ({
+          where: () => ({
+            then: (fn: (rows: unknown[]) => unknown) => Promise.resolve(fn([teamRow])),
+            for: forUpdate,
+            limit: () => Promise.resolve(limitRows),
+          }),
+        }),
+      }))
+      return { svc, forUpdate }
+    }
+    const liveDrop = { id: 'team-1', type: 'DROP', archivedAt: null, telegramChannel: null }
+
+    it("another manager's DROP team → 403 MANAGER_TEAM_OUT_OF_SCOPE, checked on the locked row", async () => {
+      const { svc, forUpdate } = managerService({ ...liveDrop, managerId: 'mgr-2' })
+      await expect(svc.rotateSenior('team-1', 'sn-2', manager)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'MANAGER_TEAM_OUT_OF_SCOPE', statusCode: 403 }),
+      })
+      expect(forUpdate).toHaveBeenCalledWith('update')
+    })
+
+    it('a DROP team with no manager → 403 MANAGER_TEAM_OUT_OF_SCOPE', async () => {
+      const { svc } = managerService({ ...liveDrop, managerId: null })
+      await expect(svc.rotateSenior('team-1', 'sn-2', manager)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'MANAGER_TEAM_OUT_OF_SCOPE', statusCode: 403 }),
+      })
+    })
+
+    it('his DROP team, a senior not exclusively his → 403 MANAGER_USER_NOT_EXCLUSIVE', async () => {
+      // `limit` answers [] → `isExclusivelyMine` finds no such user → not his
+      const { svc } = managerService({ ...liveDrop, managerId: 'mgr-1' })
+      await expect(svc.rotateSenior('team-1', 'sn-2', manager)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'MANAGER_USER_NOT_EXCLUSIVE', statusCode: 403 }),
+      })
+    })
+  })
 })
 
 // ---------------------------------------------------------------------------
