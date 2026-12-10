@@ -120,7 +120,8 @@ function createdUntiedUsers(db: DatabaseService, managerId: string): Promise<{ u
 
 /**
  * Owner Q3 (2026-11-30): the projects whose finance a MANAGER reads — `projects.managerId = me`.
- * Owner Q1 (QA-LOW-1): archived ones excluded, the same set his project read admits.
+ * #1615 g3 (owner 2026-12-10, supersedes Q1): archived ones included, read-only — his project
+ * read admits them too; every write checks the archived state itself.
  */
 export async function getManagerProjectIds(
   db: Pick<DatabaseService, 'db'>,
@@ -129,7 +130,7 @@ export async function getManagerProjectIds(
   const rows = await db.db
     .select({ id: projects.id })
     .from(projects)
-    .where(and(eq(projects.managerId, managerId), isNull(projects.archivedAt)))
+    .where(eq(projects.managerId, managerId))
   return rows.map((r) => r.id)
 }
 

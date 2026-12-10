@@ -19,7 +19,7 @@ import { assertCanUpload } from './document-upload-rbac.util'
  *
  * - RESUME / SCAN: of a user in his read scope with a role he may read (SENIOR | JUNIOR | HR | DROP),
  *   the same people his profile view reads.
- * - CONTRACT (an uploaded project contract): of a live project he manages (`getManagerProjectIds`).
+ * - CONTRACT (an uploaded project contract): of a project he manages, archived included (#1615 g3).
  * - LOGO: read, as SENIOR and HR read it.
  * - RECEIPT, AVATAR, INVOICE: his own rows only (the clauses every role has). The signed employee
  *   contracts (virtual entries) stay his own: a stored snapshot carries payout requisites (PR body,

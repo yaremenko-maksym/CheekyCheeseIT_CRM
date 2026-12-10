@@ -1,7 +1,8 @@
 /**
  * Manager-role plan PR 7b, QA-MED-1 + SR-M-4 / CR-M-6 / SO-1: `getSalaryParts` scopes a MANAGER
- * through `managerMoneyScope` itself (archived projects, legacy months and other managers' rows
- * excluded by the one predicate), never through a hand-made copy. An ADMIN read is unscoped.
+ * through `managerMoneyScope` itself (legacy months and other managers' rows excluded by the one
+ * predicate; his archived projects stay readable, #1615 g3), never through a hand-made copy. An
+ * ADMIN read is unscoped.
  * Split out of `salary-month-gap.unit.spec.ts`, which is already over the file-size limit.
  */
 import { describe, expect, it, vi } from 'vitest'
@@ -60,8 +61,8 @@ describe('getSalaryParts — a MANAGER reads only inside managerMoneyScope (SR-M
     expect(where.sql).toContain(
       '"non_deleted_transactions"."id" in (select "id" from "transactions"',
     )
-    // The archived-project exclusion the hand-made copy dropped.
-    expect(where.sql).toContain('ap.archived_at is not null')
+    // #1615 g3 (owner 2026-12-10): his archived projects stay readable, so no archived clause.
+    expect(where.sql).not.toContain('archived_at')
     expect(where.sql).toContain('"transactions"."manager_id" = ')
     expect(where.sql).toContain('"transactions"."period_month" > ')
     expect(where.params.slice(0, 3)).toEqual(['SALARY', QUERY.receiverId, MONTH])

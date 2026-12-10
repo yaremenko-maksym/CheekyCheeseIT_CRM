@@ -14,8 +14,8 @@ import { PROFIT_TYPE_RULE, typesWithRule } from './profit-layer'
  *   - he is its sender or receiver and it is cash (his own payouts, IOUs and transfers).
  * Everything else is hidden: rows up to `LEGACY_LAST_PERIOD_MONTH` (his ADMIN-era rows too),
  * dividends, company deposits, general expenses, HR salaries he paid and other managers' rows.
- * A row of an archived project stays hidden too (owner Q1: his archived project is out of his
- * scope), whichever branch would show it.
+ * A row of his archived project stays readable (#1615 g3, owner 2026-12-10, supersedes Q1); every
+ * cash WRITE adds `projectNotArchived()` itself, so an archived project's row is never written.
  * Both type lists come from `PROFIT_TYPE_RULE`: a type added later stays hidden until it is
  * classified, and a NEVER type is hidden by construction.
  */
@@ -67,11 +67,7 @@ function snapshotBranch(managerId: string): SQL | undefined {
   )
 }
 
-/** The cutoff and the archived-project clause every MANAGER money read carries. */
+/** The cutoff every MANAGER money read carries; archived projects included (#1615 g3). */
 function scoped(rows: SQL | undefined): SQL {
-  return and(
-    gt(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
-    projectNotArchived(),
-    rows,
-  ) as SQL
+  return and(gt(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH), rows) as SQL
 }
