@@ -21,7 +21,12 @@ import {
   wasFormerMemberOfTeam as wasFormerMemberOfTeamRead,
 } from './team-membership-read.util'
 import { markSeniorDirty, markSeniorsDirty } from '../job-sourcing/dirty-producers'
-import { addTeamMember, assertSeniorOnNoActiveTeam, removeTeamMember } from './team-membership.util'
+import {
+  addTeamMember,
+  assertManagerStillMayAdd,
+  assertSeniorOnNoActiveTeam,
+  removeTeamMember,
+} from './team-membership.util'
 import type { TeamMembershipDeps } from './team-membership.util'
 import type { ProjectWithMembers } from './team-mapping.util'
 
@@ -604,8 +609,8 @@ export class TeamsService {
   }
 
   /**
-   * Rotate the active SENIOR of a drop-team. Caller is ADMIN or an HR of
-   * this team (RBAC check below). The new senior cannot already be in
+   * Rotate the active SENIOR of a drop-team. Caller is ADMIN, an HR of
+   * this team, or the MANAGER of this live team (RBAC check below). The new senior cannot already be in
    * another active team — caller must archive/detach first. The current
    * active senior (if any) gets `leftAt=now()`; the new senior is added
    * as a member. DROP stays.
@@ -627,8 +632,19 @@ export class TeamsService {
       }
       if (team.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
 
-      // RBAC: ADMIN or HR of this team.
-      if (currentUser.role !== 'ADMIN') {
+      // RBAC: ADMIN, HR of this team, or (issue #1615 group 4) a MANAGER on a live DROP team he
+      // manages, to a senior exclusively his. His checks run on rows read under lock, in the order
+      // of PR #1559: the new senior's user row, then the team row.
+      if (currentUser.role === 'MANAGER') {
+        await tx.select({ id: users.id }).from(users).where(eq(users.id, newSeniorId)).for('update')
+        const [lockedTeam] = await tx
+          .select({ archivedAt: teams.archivedAt, managerId: teams.managerId })
+          .from(teams)
+          .where(eq(teams.id, teamId))
+          .for('update')
+        if (!lockedTeam) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
+        await assertManagerStillMayAdd(tx, lockedTeam, newSeniorId, currentUser)
+      } else if (currentUser.role !== 'ADMIN') {
         if (currentUser.role !== 'HR') throw new ForbiddenException()
         const isHrHere = await tx
           .select()

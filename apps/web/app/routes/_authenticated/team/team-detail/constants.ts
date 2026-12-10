@@ -1,4 +1,4 @@
-import type { Role } from '@crm/shared'
+import type { Role, TeamDto } from '@crm/shared'
 
 export const container = {
   hidden: { opacity: 0 },
@@ -17,4 +17,18 @@ export const item = {
 export function isAddMemberCandidate(candidateRole: string, viewerRole: Role | undefined): boolean {
   if (candidateRole === 'ADMIN') return false
   return candidateRole !== 'MANAGER' || viewerRole === 'ADMIN'
+}
+
+/**
+ * Who sees the rotate-senior action: a live DROP team, viewed by ADMIN, an HR member of it, or a
+ * MANAGER (#1615 group 4). `GET /teams/:id` serves a MANAGER only a live team he manages, so his
+ * scope needs no `managerId` here; the API re-checks it and the senior's exclusivity.
+ */
+export function canRotateSeniorOn(
+  viewer: { id: string; role: Role } | null | undefined,
+  team: (Pick<TeamDto, 'type' | 'archivedAt'> & { members: { userId: string }[] }) | undefined,
+): boolean {
+  if (!viewer || !team || team.type !== 'DROP' || team.archivedAt) return false
+  if (viewer.role === 'ADMIN' || viewer.role === 'MANAGER') return true
+  return viewer.role === 'HR' && team.members.some((m) => m.userId === viewer.id)
 }

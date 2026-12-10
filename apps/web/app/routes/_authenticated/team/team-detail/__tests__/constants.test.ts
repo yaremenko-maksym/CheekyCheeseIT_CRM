@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { container, isAddMemberCandidate, item } from '../constants'
+import { canRotateSeniorOn, container, isAddMemberCandidate, item } from '../constants'
 
 // The team card's role badge map is `ROLE_VARIANT` of `components/users/constants` (one map for
 // every MANAGER badge, manual QA round 4 QA-L-2); its pin lives in that file's test.
@@ -41,5 +41,40 @@ describe('isAddMemberCandidate (QA-L-3)', () => {
     expect(isAddMemberCandidate('SENIOR', 'HR')).toBe(true)
     expect(isAddMemberCandidate('JUNIOR', 'HR')).toBe(true)
     expect(isAddMemberCandidate('HR', 'HR')).toBe(true)
+  })
+})
+
+describe('canRotateSeniorOn (#1615 group 4)', () => {
+  const live = { type: 'DROP' as const, archivedAt: null, members: [{ userId: 'hr-1' }] }
+
+  it('a MANAGER may rotate on a live DROP team (the API serves him only his own)', () => {
+    expect(canRotateSeniorOn({ id: 'mgr-1', role: 'MANAGER' }, live)).toBe(true)
+  })
+
+  it('a MANAGER may not rotate on an archived DROP team', () => {
+    expect(
+      canRotateSeniorOn(
+        { id: 'mgr-1', role: 'MANAGER' },
+        { ...live, archivedAt: '2026-12-01T00:00:00.000Z' },
+      ),
+    ).toBe(false)
+  })
+
+  it('a MANAGER may not rotate on a regular team', () => {
+    expect(canRotateSeniorOn({ id: 'mgr-1', role: 'MANAGER' }, { ...live, type: 'SENIOR' })).toBe(
+      false,
+    )
+  })
+
+  it('ADMIN and an HR member keep the action; an HR outsider and other roles do not', () => {
+    expect(canRotateSeniorOn({ id: 'adm-1', role: 'ADMIN' }, live)).toBe(true)
+    expect(canRotateSeniorOn({ id: 'hr-1', role: 'HR' }, live)).toBe(true)
+    expect(canRotateSeniorOn({ id: 'hr-2', role: 'HR' }, live)).toBe(false)
+    expect(canRotateSeniorOn({ id: 'hr-1', role: 'SENIOR' }, live)).toBe(false)
+  })
+
+  it('no viewer or no team means no action', () => {
+    expect(canRotateSeniorOn(undefined, live)).toBe(false)
+    expect(canRotateSeniorOn({ id: 'adm-1', role: 'ADMIN' }, undefined)).toBe(false)
   })
 })
