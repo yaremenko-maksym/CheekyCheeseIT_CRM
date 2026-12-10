@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, HelpCircle, Wallet } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
+import type { PartnerAccountDto } from '@crm/shared'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,22 @@ import { cutoffMonthLabel, formatPartnerAmount, partnerStatus } from './partner-
 
 /** The MANAGER-shaped `GET /finance/summary`; a sub-key of `['finance-summary']` so a payout invalidates it. */
 export const MANAGER_SUMMARY_QUERY_KEY = ['finance-summary', 'manager'] as const
+
+/** The status and the four formatted figures of a loaded account. */
+function accountView(a: PartnerAccountDto) {
+  const status = partnerStatus(a)
+  return {
+    status,
+    figures: {
+      legacy: formatPartnerAmount(status.unknown ? null : a.legacy),
+      earned: formatPartnerAmount(a.earned),
+      inHand: formatPartnerAmount(a.inHand),
+      balance: formatPartnerAmount(status.unknown ? null : a.balance, {
+        approximate: status.stale,
+      }),
+    },
+  }
+}
 
 /** MANAGER `/stats` (§5): the manager's own partner account only — nothing company-wide is fetched or rendered. */
 export function ManagerStatsView() {
@@ -41,14 +58,9 @@ export function ManagerStatsView() {
     // While it loads, the same tiles and card render with placeholders in place of the figures, so
     // the layout keeps its loaded height at every width and locale (the tile hints set it).
     const a = data?.partnerAccount
-    const s = a && partnerStatus(a)
-    const figures = a &&
-      s && {
-        legacy: formatPartnerAmount(s.unknown ? null : a.legacy),
-        earned: formatPartnerAmount(a.earned),
-        inHand: formatPartnerAmount(a.inHand),
-        balance: formatPartnerAmount(s.unknown ? null : a.balance, { approximate: s.stale }),
-      }
+    const view = a && accountView(a)
+    const s = view?.status
+    const figures = view?.figures
     body = (
       <div
         className="space-y-4"
