@@ -9291,3 +9291,14 @@ formatter. One money formatter for the page would fix both the sign position and
 amounts are unchanged, and a unit test covers zero, positive and negative values.
 
 Source: PR #1608 review round 8 (QA-R8-LOW-3, pre-existing).
+
+## 522. Finance chart y-axis labels lose the `$` with 8-digit data (2026-12-10)
+
+**Open (low, Coder).** On the `/stats` finance chart, with 8-digit figures the y-axis tick labels are cut at the left
+edge of the plot area: the `$` prefix is no longer visible. The axis has a fixed width, so longer labels
+overflow it. The behaviour is identical on `origin/main`; the partner-accounts change did not
+introduce it.
+**Verify:** with an 8-digit series, every y-axis tick shows its full label including the `$` at 320, 768, 1024, 1280,
+1440 and 1920 (axis width grows with the longest label, or ticks switch to a compact format).
+
+Source: PR #1608 review round 9 (QA-R9-LOW-4, pre-existing).
