@@ -201,6 +201,18 @@ describe('StatCard', () => {
     expect(iconBox).toHaveClass('rounded-lg', 'p-2', 'shrink-0', bg, text)
   })
 
+  // SO-R9-M-1: a figure over 15 chars (a stale `≈ ` prefix on a signed 8-digit amount, ~235px at
+  // 24px) steps up later than a short one, so it still fits one line on the narrowest cards.
+  it('steps a long value up later than a short one', () => {
+    render(<StatCard {...base} value={'≈ −$12 345 678,90'} />)
+    const value = screen.getByText('≈ −$12 345 678,90')
+    expect(value).toHaveClass('@min-[13rem]:text-xl', '@min-[16rem]:text-2xl')
+    expect(value).not.toHaveClass('@min-[11rem]:text-xl', '@min-[13rem]:text-2xl')
+    // 15 chars is still the short rule.
+    render(<StatCard {...base} value={'-$12,345,678.90'} />)
+    expect(screen.getByText('-$12,345,678.90')).toHaveClass('@min-[13rem]:text-2xl')
+  })
+
   // QA-R7-HIGH-1: the icon shares the title row, never the value's row, so the value gets the full width.
   it('puts the icon in the title row and the value below it', () => {
     render(<StatCard {...base} />)

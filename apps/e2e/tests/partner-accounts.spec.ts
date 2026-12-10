@@ -140,10 +140,11 @@ async function mockPartnerList(page: Page, accounts: unknown[]) {
  * narrower, so an early read passed while Inter wrapped). Returns the value count and the font
  * sizes seen too: an empty selector result makes the checks vacuous.
  *
- * Size rule (StatCard container query, SO-R9-M-1): 24px once the card's content box reaches 13rem
- * (208px), 20px from 11rem (176px), 18px below, always on a 32px line (the skeleton reserves that
- * height at every width). The expected size is derived from the card's own fractional content
- * width, as the container query sees it, never from the viewport.
+ * Size rule (StatCard container query, SO-R9-M-1), by the card's content box and the figure's
+ * length: up to 15 chars 24px from 13rem (208px), 20px from 11rem (176px), 18px below; over 15
+ * chars (stale `≈ ` prefix) 24px from 16rem (256px), 20px from 13rem, 18px below. Always a 32px
+ * line (the skeleton reserves that height at every width). The expected size is derived from the
+ * card's own fractional content width, as the container query sees it, never from the viewport.
  */
 async function statValueProblems(page: Page, root: Locator) {
   await page.evaluate(() => document.fonts.ready)
@@ -181,7 +182,8 @@ async function statValueProblems(page: Page, root: Locator) {
         parseFloat(pad.paddingRight) -
         parseFloat(pad.borderLeftWidth) -
         parseFloat(pad.borderRightWidth)
-      const want = contentWidth >= 208 ? '24px' : contentWidth >= 176 ? '20px' : '18px'
+      const [big, mid] = label.length > 15 ? [256, 208] : [208, 176]
+      const want = contentWidth >= big ? '24px' : contentWidth >= mid ? '20px' : '18px'
       if (style.fontSize !== want)
         out.push(`${label}: font ${style.fontSize}, want ${want} at content width ${contentWidth}`)
       if (style.lineHeight !== '32px') out.push(`${label}: line height ${style.lineHeight}`)
@@ -286,22 +288,10 @@ test.describe('Partner accounts — ADMIN /stats', () => {
   // over the icon at 375 and 1440, with ~6px to spare in the 2-column grid at 640. The icon now
   // sits in the title row, so each value has the card's full width: one line, inside the card,
   // clear of the icon, no sideways page scroll.
-  // SO-R8-L-1 / SO-R8-L-2: 1279 and 1280 straddle the switch to four columns. The value size
-  // follows the card, not the viewport: measured, the cards are under 14rem at 320, 640 and from
-  // 1280 on (four columns, the content column capped), so those widths show 18px.
-  const ADMIN_VALUE_SIZE: Record<number, string> = {
-    320: '18px',
-    375: '24px',
-    640: '18px',
-    768: '24px',
-    1024: '24px',
-    1279: '24px',
-    1280: '18px',
-    1440: '18px',
-    1920: '18px',
-  }
-  for (const [w, size] of Object.entries(ADMIN_VALUE_SIZE)) {
-    const width = Number(w)
+  // SO-R8-L-1 / SO-R9-L-1: 1279 and 1280 straddle the switch to four columns. The value size
+  // follows the card, not the viewport, so the expected size is derived per card in
+  // `statValueProblems` and no per-viewport size is written down here.
+  for (const width of [320, 375, 640, 768, 1024, 1279, 1280, 1440, 1920]) {
     test(`${width}px: 8-digit company totals stay on one line inside their stat cards`, async ({
       asAdmin,
     }) => {
@@ -331,7 +321,8 @@ test.describe('Partner accounts — ADMIN /stats', () => {
       const { count, problems, sizes } = await statValueProblems(asAdmin, view)
       expect(count).toBe(8)
       expect(problems).toEqual([])
-      expect(sizes).toEqual([size])
+      // One size for the four equal cards (the card width is the same), never a mix.
+      expect(sizes).toHaveLength(1)
       // The chart holds its height (no second header line), and no scroll box of the page is
       // wider than itself: at 320-375 the chart once widened the one-column grid track. The
       // chart's own plot (300px floor) scrolls inside the chart on purpose, so it is left out.
@@ -339,8 +330,8 @@ test.describe('Partner accounts — ADMIN /stats', () => {
       const chart = await asAdmin.getByTestId('finance-chart').boundingBox()
       // 354px is the height its skeleton reserves. From lg the chart stretches to the company card
       // beside it (same grid row), so it may be taller there, never shorter.
-      if (width < 1024) expect(chart?.height).toBe(354)
-      else expect(chart?.height).toBeGreaterThanOrEqual(354)
+      expect(chart?.height).toBeGreaterThanOrEqual(354)
+      expect(chart?.height).toBeLessThanOrEqual(width < 1024 ? 354 : Number.POSITIVE_INFINITY)
       const header = await asAdmin.getByTestId('finance-chart-header').boundingBox()
       expect(header?.height).toBe(28)
       const scrollers = await view.evaluate((root) =>
@@ -358,6 +349,36 @@ test.describe('Partner accounts — ADMIN /stats', () => {
       expect(pageScroll).toBeLessThanOrEqual(0)
     })
   }
+
+  // SO-R9-L-1: the size really comes from the container query. One card is resized across the
+  // three steps; if the query stopped applying, the smallest and largest steps would not both show.
+  test('the value size steps 18px / 20px / 24px with the card width', async ({ asAdmin }) => {
+    await asAdmin.setViewportSize({ width: 1440, height: 900 })
+    await mockAdminStats(asAdmin, { totalIncome: 67985733, netBalance: -67979724 })
+    await mockPartnerList(asAdmin, [])
+    await asAdmin.goto('/stats')
+    const view = asAdmin.getByTestId('stats-page-admin')
+    await expect(view.locator('[data-slot="stat-value"]').first()).toContainText(/67,985,733\.00/)
+    await asAdmin.evaluate(() => document.fonts.ready)
+    const seen: string[] = []
+    for (const [rem, size] of [
+      [10, '18px'],
+      [15, '20px'],
+      [20, '24px'],
+    ] as const) {
+      const got = await view.evaluate((el, width) => {
+        const card = el.querySelector<HTMLElement>('[data-slot="stat-card"]')!
+        card.style.width = `${width}rem`
+        const value = card.querySelector('[data-slot="stat-value"]')!
+        return { text: value.textContent ?? '', size: getComputedStyle(value).fontSize }
+      }, rem)
+      // A short figure (15 chars or fewer), so the short thresholds apply.
+      expect(got.text.length).toBeLessThanOrEqual(15)
+      seen.push(got.size)
+      expect(got.size).toBe(size)
+    }
+    expect(seen).toEqual(['18px', '20px', '24px'])
+  })
 
   // SO-R8-M-1: at 320 the chart title was cut to an ellipsis. It now wraps to at most two 14px
   // lines beside a narrower select, so the whole title is on screen and the header stays 28px
