@@ -14,7 +14,8 @@ import {
  *
  * Every handler here carries `@Roles(...)` without MANAGER, so RolesGuard refuses before the
  * handler body runs: no sourcing run, no external fetch, no write can start. The exceptions are
- * the job-sourcing grants of PR 3b (`JOB_SOURCING_GRANTS`), which are scoped, not refused.
+ * the job-sourcing grants of PR 3b (`JOB_SOURCING_GRANTS`) and the tailored resume grants of
+ * #1615 group 1 (`TAILORED_GRANTS`), which are scoped, not refused.
  */
 
 const NS = 'b2a10006-0006'
@@ -87,6 +88,14 @@ const JOB_SOURCING_GRANTS: Record<string, string> = Object.fromEntries(
   ].map((key) => [key, GRANTED_SOURCING]),
 )
 
+/** Issue #1615 group 1: the tailored resume handlers granted to a MANAGER in his queue scope. */
+const TAILORED_GRANTS: Record<string, string> = Object.fromEntries(
+  ['list', 'generate', 'edit', 'detail', 'pdf'].map((h) => [
+    `TailoredResumesController.${h}`,
+    '#1615 group 1 grant — tailored-resumes.manager-scope.rbac.integration.spec.ts',
+  ]),
+)
+
 describe.skipIf(!hasDatabaseUrl())(
   'interviews / vacancies / job sourcing — MANAGER deny over HTTP',
   () => {
@@ -123,15 +132,17 @@ describe.skipIf(!hasDatabaseUrl())(
           'VacanciesController.getResumePreviewUrl': 'hiding 404 — proved below on a real row',
           ...PR_3B_HIRING_GRANTS,
           ...JOB_SOURCING_GRANTS,
+          ...TAILORED_GRANTS,
         },
       })
       expect(r.unknownKeys).toEqual([])
       expect(r.failures).toEqual([])
       // A floor, not a count: PR 3b grants take handlers out of the sweep (19 job-sourcing ones in
-      // 3b-2 left 48; the 14 hiring ones in 3b-1 leave 34), and an empty or tiny sweep is what this
-      // line exists to catch. Measured 34; fails below 34 (PR #1580 round 2 S18-5, round 3 S19-4),
-      // so a single grant that silently takes a handler out of the sweep fails here.
-      expect(r.swept.length).toBeGreaterThan(33)
+      // 3b-2 left 48; the 14 hiring ones in 3b-1 left 34; the 5 tailored ones of #1615 group 1
+      // leave 29), and an empty or tiny sweep is what this line exists to catch. Fails below 29
+      // (PR #1580 round 2 S18-5, round 3 S19-4), so a single grant that silently takes a handler
+      // out of the sweep fails here.
+      expect(r.swept.length).toBeGreaterThan(28)
     })
 
     it('resume preview: the hiding 404 is a refusal — the ADMIN control reaches the same application', async () => {

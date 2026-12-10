@@ -311,6 +311,8 @@ const JOB_SOURCING =
   'seniors he reads (403), opportunities of a senior he reads (404) — job-sourcing.roles.unit.spec.ts + job-sourcing.manager-scope.rbac.integration.spec.ts'
 const JOB_QUEUE =
   'the live teams he manages, never STUDIO (404 outside) — queue-scope.service.spec.ts + job-sourcing.manager-scope.rbac.integration.spec.ts'
+const TAILORED =
+  'the job queue scope (live teams he manages), the uniform 404 outside — tailored-resumes.controller.spec.ts + tailored-resumes.manager-scope.rbac.integration.spec.ts'
 const ROLES_GRANTED: Record<string, string> = {
   'UsersController.createUser':
     'SENIOR/JUNIOR/HR in scope — create-user.manager.unit.spec.ts + users.manager-scope.rbac.integration.spec.ts',
@@ -361,6 +363,12 @@ const ROLES_GRANTED: Record<string, string> = {
   'JobQueueController.dismiss': JOB_QUEUE,
   'JobQueueController.undo': JOB_QUEUE,
   'JobQueueController.opened': JOB_QUEUE,
+  // Issue #1615 group 1: tailored resumes of the cards and seniors in his queue scope.
+  'TailoredResumesController.list': TAILORED,
+  'TailoredResumesController.generate': TAILORED,
+  'TailoredResumesController.edit': TAILORED,
+  'TailoredResumesController.detail': TAILORED,
+  'TailoredResumesController.pdf': TAILORED,
   // Manager-role plan PR 3b, part 3: employee contracts (write = exclusively his, read = his read scope).
   'EmployeeContractsController.update': CONTRACT_WRITES,
   'EmployeeContractsController.markReady': CONTRACT_WRITES,
