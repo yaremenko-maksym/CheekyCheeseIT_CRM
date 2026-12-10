@@ -164,6 +164,10 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER scope over HTTP (PR 3)', (
           'edit — PR 3 p2a, projects.manager-writes.rbac.integration.spec.ts "MANAGER team edit"',
         'TeamsController.addMember': 'PR 3 p2a — teams.manager-writes.rbac.integration.spec.ts',
         'TeamsController.removeMember': 'PR 3 p2a — teams.manager-writes.rbac.integration.spec.ts',
+        'TeamsController.archive': '#1615 g3 — projects/manager-archive.rbac.integration.spec.ts',
+        'TeamsController.unarchive': '#1615 g3 — projects/manager-archive.rbac.integration.spec.ts',
+        'TeamsController.archiveImpact':
+          '#1615 g3 — projects/manager-archive.rbac.integration.spec.ts',
       },
       bodies: {
         'TeamsController.create': {
@@ -190,7 +194,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER scope over HTTP (PR 3)', (
     expect(r.hidden).toEqual([])
     expect(r.unknownKeys).toEqual([])
     expect(r.failures).toEqual([])
-    expect(r.swept.length).toBe(5)
+    expect(r.swept.length).toBe(2)
     // rotate-senior answers 400 on a senior team before its role gate; on his drop team → 403
     const rotate = await app.call(app.manager, 'POST', `/api/teams/${TEAM_DROP_A}/rotate-senior`, {
       newSeniorId: SENIOR_B,

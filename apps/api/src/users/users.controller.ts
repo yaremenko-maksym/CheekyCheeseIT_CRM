@@ -779,11 +779,15 @@ export class UsersController {
   }
 
   @Get(':id/archive-impact')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   async archiveImpact(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
+    // #1615 g3: the preview answers a MANAGER only where his archive would pass (same rule as DELETE).
+    if (currentUser.role === 'MANAGER') {
+      await this.accessService.assertArchiveCascadeInScope(currentUser.id, id)
+    }
     return this.usersService.getArchiveImpact(id, currentUser)
   }
 

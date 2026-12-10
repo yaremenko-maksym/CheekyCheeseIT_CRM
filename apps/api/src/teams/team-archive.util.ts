@@ -4,7 +4,9 @@ import type { ArchiveImpact, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { projects, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { assertArchiveCascadeInScope } from '../users/manager-user-writes'
 import type { UsersService } from '../users/users.service'
+import { isManagersTeam } from './team-access.util'
 import type { TeamsDb } from './team-membership-read.util'
 
 /**
@@ -31,12 +33,13 @@ export interface TeamArchiveDeps {
  * see task-archive-pending-modal AC9).
  */
 export async function archiveTeam(deps: TeamArchiveDeps, teamId: string, currentUser: SessionUser) {
-  if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+  assertArchiveRole(currentUser)
   const team = await deps.db.query.teams.findFirst({
     where: eq(teams.id, teamId),
     with: { members: { with: { user: true } } },
   })
   if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
+  assertManagerArchiveScope(team, currentUser)
   if (team.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
 
   // Drop-archive round 2 (B1): dispatch by team type. Drop-teams use the
@@ -50,7 +53,14 @@ export async function archiveTeam(deps: TeamArchiveDeps, teamId: string, current
   // what makes AC7's "одной операцией, а не по одному" true at the
   // database level, not just in the code's shape.
   if (team.type === 'DROP') {
-    await deps.db.transaction((tx) => deps.archiveDropTeam(teamId, tx))
+    await deps.db.transaction(async (tx) => {
+      // #1615 g3: the drop cascade (the drop, his projects) stays in a MANAGER's scope.
+      if (currentUser.role === 'MANAGER') {
+        const dropId = await activeDropId(tx, teamId)
+        if (dropId) await assertArchiveCascadeInScope({ db: tx }, currentUser.id, dropId)
+      }
+      return deps.archiveDropTeam(teamId, tx)
+    })
     return deps.findOne(teamId, currentUser)
   }
 
@@ -71,12 +81,13 @@ export async function unarchiveTeam(
   teamId: string,
   currentUser: SessionUser,
 ) {
-  if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+  assertArchiveRole(currentUser)
   const team = await deps.db.query.teams.findFirst({
     where: eq(teams.id, teamId),
     with: { members: true },
   })
   if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
+  assertManagerArchiveScope(team, currentUser)
   if (!team.archivedAt) throw apiError('TEAM_NOT_ARCHIVED', HttpStatus.BAD_REQUEST)
 
   // Find SENIOR via team_members + users join — `with: { members: true }`
@@ -98,7 +109,7 @@ export async function unarchiveTeam(
   if (!seniorRow) {
     throw apiError('SENIOR_NOT_FOUND', HttpStatus.NOT_FOUND)
   }
-  await deps.usersService.unarchive(seniorRow.userId, currentUser.id)
+  await deps.usersService.unarchive(seniorRow.userId, currentUser.id, currentUser)
   return deps.findOne(teamId, currentUser)
 }
 
@@ -110,11 +121,12 @@ export async function getTeamArchiveImpact(
   teamId: string,
   currentUser: SessionUser,
 ): Promise<ArchiveImpact> {
-  if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+  assertArchiveRole(currentUser)
   const team = await deps.db.query.teams.findFirst({
     where: eq(teams.id, teamId),
   })
   if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
+  assertManagerArchiveScope(team, currentUser)
 
   // Drop-archive round 2 (B2): branch by team type. Drop-teams have a
   // different "paired" entity — the drop (not a senior). UI keys on
@@ -219,4 +231,32 @@ export async function getTeamArchiveImpact(
     teamType: 'SENIOR',
     pendingTransactions: seniorImpact?.pendingTransactions ?? [],
   }
+}
+
+/** #1615 g3 (owner 2026-12-10, supersedes OQ-5 of PR #1559): the ADMIN, and a MANAGER on his team. */
+function assertArchiveRole(currentUser: SessionUser): void {
+  if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
+    throw new ForbiddenException()
+  }
+}
+
+/**
+ * A MANAGER archives, unarchives and previews only a team with `managerId = me`, checked right after
+ * the 404 and before any state answer. The cascade itself is checked where it runs: the senior's in
+ * `UserArchiveService.archive` / `unarchivePairTx`, the drop's in `archiveTeam` above.
+ */
+function assertManagerArchiveScope(team: { managerId: string | null }, currentUser: SessionUser) {
+  if (currentUser.role === 'MANAGER' && !isManagersTeam(team, currentUser)) {
+    throw apiError('MANAGER_TEAM_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+  }
+}
+
+/** The active DROP member of a drop team, if any. */
+async function activeDropId(tx: DrizzleTx, teamId: string): Promise<string | undefined> {
+  const [row] = await tx
+    .select({ id: users.id })
+    .from(teamMembers)
+    .innerJoin(users, eq(users.id, teamMembers.userId))
+    .where(and(eq(teamMembers.teamId, teamId), eq(users.role, 'DROP'), isNull(teamMembers.leftAt)))
+  return row?.id
 }

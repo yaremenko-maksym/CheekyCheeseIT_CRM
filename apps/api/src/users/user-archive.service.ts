@@ -19,7 +19,12 @@ import { TeamsService } from '../teams/teams.service'
 import { ProjectAuditLogService } from '../projects/project-audit-log.service'
 import { AuditLogService } from './audit-log.service'
 import { loadUserById } from './user-read.util'
-import { assertArchiveCascadeInScope, type WriteActor } from './manager-user-writes'
+import { managerSnapshotScope } from '../finance/manager-money-scope.util'
+import {
+  assertArchiveCascadeInScope,
+  assertUnarchiveCascadeInScope,
+  type WriteActor,
+} from './manager-user-writes'
 import { dropTeamIdOf, seniorRegularTeamId } from './team-lookup.util'
 
 @Injectable()
@@ -246,9 +251,13 @@ export class UserArchiveService {
    * projects remain archived; HR/Acc team_members.leftAt is NOT restored.
    * For HR/Acc/Junior/Admin — only the user row is restored, memberships stay closed.
    */
-  async unarchive(id: string, actorId: string | null = null): Promise<User> {
+  async unarchive(
+    id: string,
+    actorId: string | null = null,
+    actor: WriteActor | null = null,
+  ): Promise<User> {
     return this.db.db.transaction(async (tx) => {
-      await this.unarchivePairTx(tx, id, actorId)
+      await this.unarchivePairTx(tx, id, actorId, actor)
       // R9-M-1 / SPEC-R8-L-1: the dirty mark after every row write of the pair-unarchive (rows, then
       // the advisory lock). `unarchivePairTx` does not mark: its project-cascade caller writes more rows.
       await markSeniorDirty(tx, id, 'senior.unarchive')
@@ -285,7 +294,12 @@ export class UserArchiveService {
    * responsible for opening the transaction. It does NOT mark the senior dirty: each caller does, after
    * its last row write (R9-M-1), so the advisory lock is never taken before a project row.
    */
-  async unarchivePairTx(tx: DrizzleTx, id: string, actorId: string | null = null): Promise<void> {
+  async unarchivePairTx(
+    tx: DrizzleTx,
+    id: string,
+    actorId: string | null = null,
+    actor: WriteActor | null = null,
+  ): Promise<void> {
     // Review round 3 on PR #1559 (SO-R3-1): the row lock `archive()` takes, so two concurrent
     // unarchives of one user serialise and the second meets `archivedAt` already cleared.
     const user = await tx
@@ -295,6 +309,8 @@ export class UserArchiveService {
       .for('update')
       .then((rows) => rows[0])
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    // #1615 g3: a MANAGER brings back only a user whose team(s) are his, under the row lock.
+    if (actor?.role === 'MANAGER') await assertUnarchiveCascadeInScope({ db: tx }, actor.id, id)
     if (!user.archivedAt) throw apiError('USER_NOT_ARCHIVED', HttpStatus.BAD_REQUEST)
 
     const now = new Date()
@@ -363,6 +379,7 @@ export class UserArchiveService {
    */
   private async getPendingTransactionsForArchiveWarning(
     userId: string,
+    viewer: SessionUser,
   ): Promise<ArchivePendingTransaction[]> {
     const rows = await this.db.db
       .select({
@@ -380,6 +397,8 @@ export class UserArchiveService {
           eq(transactions.status, 'PENDING'),
           inArray(transactions.type, ['SALARY', 'SENIOR_INCOME', 'DROP_INCOME']),
           isNull(transactions.deletedAt),
+          // #1615 g3: a MANAGER sees only the money rows of his snapshot, as in every money read.
+          viewer.role === 'MANAGER' ? managerSnapshotScope(viewer.id) : undefined,
         ),
       )
     return rows as ArchivePendingTransaction[]
@@ -395,11 +414,16 @@ export class UserArchiveService {
     // TeamsService/ProjectsService.getArchiveImpact already do, so
     // enforcement on the money-bearing path isn't single-point (controller
     // @Roles only).
-    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    // #1615 g3 (owner 2026-12-10): a MANAGER previews where his archive would pass (DELETE's rule).
+    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER')
+      throw new ForbiddenException()
+    if (currentUser.role === 'MANAGER') {
+      await assertArchiveCascadeInScope(this.db, currentUser.id, id)
+    }
     const user = await loadUserById(this.db.db, id)
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
 
-    const pendingTransactions = await this.getPendingTransactionsForArchiveWarning(id)
+    const pendingTransactions = await this.getPendingTransactionsForArchiveWarning(id, currentUser)
 
     if (user.role === 'SENIOR') {
       // Find senior's team via team_members.

@@ -554,8 +554,12 @@ vi.mock('drizzle-orm', async (importOriginal) => {
     inArray: (col: unknown, vals: unknown[]) => ({
       __predicate: (row: Record<string, unknown>) => vals.includes(row[resolveKey(col)]),
     }),
-    and: (...exprs: Array<{ __predicate: (row: Record<string, unknown>) => boolean }>) => ({
-      __predicate: (row: Record<string, unknown>) => exprs.every((e) => e.__predicate(row)),
+    // drizzle's and() skips undefined operands (#1615 g3: the MANAGER-only snapshot clause)
+    and: (
+      ...exprs: Array<{ __predicate: (row: Record<string, unknown>) => boolean } | undefined>
+    ) => ({
+      __predicate: (row: Record<string, unknown>) =>
+        exprs.every((e) => e === undefined || e.__predicate(row)),
     }),
     or: (...exprs: Array<{ __predicate: (row: Record<string, unknown>) => boolean }>) => ({
       __predicate: (row: Record<string, unknown>) => exprs.some((e) => e.__predicate(row)),

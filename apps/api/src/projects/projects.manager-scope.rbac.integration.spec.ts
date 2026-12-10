@@ -430,7 +430,7 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     )
     expect(r.unknownKeys).toEqual([])
     expect(r.failures).toEqual([])
-    expect(r.swept.length).toBe(6)
+    expect(r.swept.length).toBe(3)
   })
 
   it('approvals on HIS OWN project stay with their approver: live ADMIN approvals → 404, still PENDING', async () => {
@@ -487,4 +487,7 @@ const GRANTED = {
     'approver-only — test "approvals on HIS OWN project"',
   'ProjectsController.cancelSeniorShareChange':
     'withdraw — PR 3 p2a item 4, projects.manager-writes.rbac.integration.spec.ts',
+  'ProjectsController.archive': '#1615 g3 — manager-archive.rbac.integration.spec.ts',
+  'ProjectsController.unarchive': '#1615 g3 — manager-archive.rbac.integration.spec.ts',
+  'ProjectsController.archiveImpact': '#1615 g3 — manager-archive.rbac.integration.spec.ts',
 }

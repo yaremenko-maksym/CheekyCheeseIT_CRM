@@ -12,7 +12,9 @@ import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
+import { assertUnarchiveCascadeInScope } from '../users/manager-user-writes'
 import { UsersService } from '../users/users.service'
+import { isManagersProject } from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectReadService } from './project-read.service'
 
@@ -36,14 +38,16 @@ export class ProjectArchiveService {
    * Sets project_members.leftAt for active JUNIORs.
    */
   async archive(id: string, currentUser: SessionUser) {
-    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    assertArchiveRole(currentUser)
     return this.db.db.transaction(async (tx) => {
       const project = await tx
         .select()
         .from(projects)
         .where(eq(projects.id, id))
+        .for('update')
         .then((rows) => rows[0])
       if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+      assertManagerArchiveScope(project, currentUser)
       if (project.archivedAt) throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
 
       const now = new Date()
@@ -101,14 +105,16 @@ export class ProjectArchiveService {
    *    (admin re-adds juniors via Projects page).
    */
   async unarchive(id: string, currentUser: SessionUser, cascade = false) {
-    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    assertArchiveRole(currentUser)
     return this.db.db.transaction(async (tx) => {
       const project = await tx
         .select()
         .from(projects)
         .where(eq(projects.id, id))
+        .for('update')
         .then((rows) => rows[0])
       if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+      assertManagerArchiveScope(project, currentUser)
       if (!project.archivedAt) throw apiError('PROJECT_NOT_ARCHIVED', HttpStatus.BAD_REQUEST)
 
       const senior = await tx
@@ -138,6 +144,15 @@ export class ProjectArchiveService {
         entitiesToCascade.push({ type: 'user', id: senior.id, name: senior.displayName })
       if (team?.archivedAt) entitiesToCascade.push({ type: 'team', id: team.id, name: team.name })
 
+      // #1615 g3: a MANAGER learns of a cascade only when it stays in his scope — the senior's
+      // teams and the team named in the 409 are all his — so the 409 names nothing of another's.
+      if (currentUser.role === 'MANAGER' && entitiesToCascade.length > 0 && senior) {
+        if (team && team.managerId !== currentUser.id) {
+          throw apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+        }
+        await assertUnarchiveCascadeInScope({ db: tx }, currentUser.id, senior.id)
+      }
+
       if (entitiesToCascade.length > 0 && !cascade) {
         throw new ConflictException({
           requiresCascade: true,
@@ -159,6 +174,7 @@ export class ProjectArchiveService {
           tx,
           senior.id,
           currentUser.impersonatorId ?? currentUser.id,
+          currentUser,
         )
       }
 
@@ -185,11 +201,12 @@ export class ProjectArchiveService {
   }
 
   async getArchiveImpact(id: string, currentUser: SessionUser): Promise<ArchiveImpact> {
-    if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
+    assertArchiveRole(currentUser)
     const project = await this.db.db.query.projects.findFirst({
       where: eq(projects.id, id),
     })
     if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+    assertManagerArchiveScope(project, currentUser)
 
     const activeJuniors = await this.db.db
       .select({ id: projectMembers.id })
@@ -204,5 +221,21 @@ export class ProjectArchiveService {
       )
 
     return { type: 'project', activeMembersCount: activeJuniors.length }
+  }
+}
+
+/** #1615 g3 (owner 2026-12-10): the ADMIN, and a MANAGER on his own project; nobody else. */
+function assertArchiveRole(user: SessionUser): void {
+  if (user.role !== 'ADMIN' && user.role !== 'MANAGER') throw new ForbiddenException()
+}
+
+/**
+ * A MANAGER archives, unarchives and previews only a project with `managerId = me`, checked right
+ * after the 404 and before any state answer (an already-archived 400 would tell him it exists). The
+ * archive cascade ends the juniors of this project only, so it stays in his scope by construction.
+ */
+function assertManagerArchiveScope(project: { managerId: string | null }, user: SessionUser): void {
+  if (user.role === 'MANAGER' && !isManagersProject(project, user)) {
+    throw apiError('MANAGER_PROJECT_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
   }
 }

@@ -8,7 +8,7 @@ import { projects, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { UsersService } from '../users/users.service'
 import { TeamAuditLogService } from './team-audit-log.service'
-import { assertAccess, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
+import { assertAccess, assertManagerOwnsTeam, isHrOfTeam, isManagersTeam } from './team-access.util'
 import { resolveManagerAssignment } from '../common/manager-assign'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { archiveTeam, getTeamArchiveImpact, unarchiveTeam } from './team-archive.util'
@@ -188,9 +188,10 @@ export class TeamsService {
         return false
       })
     } else if (currentUser.role === 'MANAGER') {
-      // Manager-role plan PR 3 (design §5): teams scope = `teams.managerId = me`, not archived
-      // (owner Q1); his own membership row grants nothing.
-      filtered = allTeams.filter((t) => t.managerId === currentUser.id && !t.archivedAt)
+      // Manager-role plan PR 3 (design §5): teams scope = `teams.managerId = me`; his own membership
+      // row grants nothing. #1615 g3 (owner 2026-12-10): his archived teams too — the SQL `archived`
+      // filter above already decides which archive state shows.
+      filtered = allTeams.filter((t) => isManagersTeam(t, currentUser))
     } else if (currentUser.role !== 'ADMIN') {
       // manager-role plan PR 2 (AC 3): deny tail. A role no branch above names sees no team.
       filtered = []

@@ -26,9 +26,9 @@ export function assertAccess(
 ) {
   if (currentUser.role === 'ADMIN') return
   // Manager-role plan PR 3 (design §5): a MANAGER reads the teams he manages, nothing else.
-  // CR-M-3: an archived team is out of a MANAGER's scope (owner Q1), the same refusal as a foreign one
-  if (currentUser.role === 'MANAGER' && team.managerId === currentUser.id && !team.archivedAt)
-    return
+  // #1615 g3 (owner 2026-12-10, supersedes CR-M-3): his archived team opens too, read-only — every
+  // write keeps `assertManagerOwnsTeam`, which still refuses an archived team.
+  if (isManagersTeam(team, currentUser)) return
 
   // HIGH-1: `leftAt === null` — a soft-deleted (removed) static membership
   // must not keep granting access. This also covers the DROP role (fail-closed):
@@ -61,6 +61,17 @@ export function assertAccess(
   }
 
   throw new ForbiddenException()
+}
+
+/**
+ * #1615 g3 (owner 2026-12-10): a team he manages, in any archive state — the scope of his reads and
+ * of archive / unarchive / archive-impact.
+ */
+export function isManagersTeam(
+  team: { managerId: string | null },
+  currentUser: Pick<SessionUser, 'id' | 'role'>,
+): boolean {
+  return currentUser.role === 'MANAGER' && team.managerId === currentUser.id
 }
 
 /**

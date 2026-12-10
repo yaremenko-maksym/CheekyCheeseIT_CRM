@@ -311,6 +311,8 @@ const JOB_SOURCING =
   'seniors he reads (403), opportunities of a senior he reads (404) — job-sourcing.roles.unit.spec.ts + job-sourcing.manager-scope.rbac.integration.spec.ts'
 const JOB_QUEUE =
   'the live teams he manages, never STUDIO (404 outside) — queue-scope.service.spec.ts + job-sourcing.manager-scope.rbac.integration.spec.ts'
+const ARCHIVE_G3 =
+  'his own row, cascade in scope — project-archive.service.spec.ts + team-archive.util.spec.ts + projects/manager-archive.rbac.integration.spec.ts'
 const ROLES_GRANTED: Record<string, string> = {
   'UsersController.createUser':
     'SENIOR/JUNIOR/HR in scope — create-user.manager.unit.spec.ts + users.manager-scope.rbac.integration.spec.ts',
@@ -324,6 +326,14 @@ const ROLES_GRANTED: Record<string, string> = {
   'UsersController.setNote': USER_WRITES,
   'UsersController.archiveUser':
     'exclusively his, cascade in scope — users.manager-writes.controller.unit.spec.ts + users.manager-writes.rbac.integration.spec.ts',
+  // #1615 g3 (owner 2026-12-10; supersedes OQ-5 of PR #1559): archive his own project / team.
+  'UsersController.archiveImpact': ARCHIVE_G3,
+  'ProjectsController.archive': ARCHIVE_G3,
+  'ProjectsController.unarchive': ARCHIVE_G3,
+  'ProjectsController.archiveImpact': ARCHIVE_G3,
+  'TeamsController.archive': ARCHIVE_G3,
+  'TeamsController.unarchive': ARCHIVE_G3,
+  'TeamsController.archiveImpact': ARCHIVE_G3,
   // PR 7a (AC 5) + owner A2 (2026-12-06): himself, or a readable-role user's rows of his snapshot.
   'UsersController.getUserTransactions':
     'himself (managerMoneyScope) or a readable-role user (managerSnapshotScope) — users.manager-transactions.controller.unit.spec.ts + manager-profile-money.rbac.integration.spec.ts',

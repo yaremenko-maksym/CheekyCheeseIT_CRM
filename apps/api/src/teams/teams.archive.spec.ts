@@ -598,7 +598,7 @@ describe('TeamsService.unarchive', () => {
     const team = makeArchivedTeam()
     const { service, usersService } = buildService({ team })
     await service.unarchive('team-1', adminUser)
-    expect(usersService.unarchive).toHaveBeenCalledWith('senior-1', adminUser.id)
+    expect(usersService.unarchive).toHaveBeenCalledWith('senior-1', adminUser.id, adminUser)
   })
 
   it('throws NotFoundException when team not found', async () => {

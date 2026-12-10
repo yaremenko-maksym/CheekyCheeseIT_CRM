@@ -215,7 +215,7 @@ describe('unarchiveTeam', () => {
       '("team_members"."team_id" = $1 and "users"."role" = $2 and "team_members"."left_at" is null)',
     )
     expect(q.params).toEqual(['team-X', 'SENIOR'])
-    expect(usersService.unarchive).toHaveBeenCalledWith('cur-senior', 'admin-1')
+    expect(usersService.unarchive).toHaveBeenCalledWith('cur-senior', 'admin-1', admin)
     expect(findOne).toHaveBeenCalledWith('team-X', admin)
     expect(res).toEqual({ id: 'found' })
   })

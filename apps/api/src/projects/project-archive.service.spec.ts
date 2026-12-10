@@ -35,7 +35,7 @@ function makeHarness(selectResults: unknown[][]) {
   const queue = [...selectResults]
   const chain = (result: unknown) => {
     const c: Record<string, unknown> = {}
-    for (const m of ['from', 'innerJoin', 'where']) c[m] = () => c
+    for (const m of ['from', 'innerJoin', 'where', 'for']) c[m] = () => c
     c.then = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>
       Promise.resolve(result).then(res, rej)
     return c
@@ -268,7 +268,7 @@ describe('ProjectArchiveService.unarchive', () => {
     ])
     await h.service.unarchive('p1', impersonated, true)
     expect(h.unarchivePairTx).toHaveBeenCalledTimes(1)
-    expect(h.unarchivePairTx).toHaveBeenCalledWith(h.tx, 's1', 'real-admin')
+    expect(h.unarchivePairTx).toHaveBeenCalledWith(h.tx, 's1', 'real-admin', impersonated)
     expect(h.rec.updates).toHaveLength(1)
     expect(h.record).toHaveBeenCalledTimes(1)
     // R9-M-1: the senior's dirty mark (advisory lock) comes after the project row and audit writes.
@@ -335,5 +335,88 @@ describe('ProjectArchiveService.getArchiveImpact', () => {
     })
     expect(h.findFirst).toHaveBeenCalledWith({ where: expect.anything() })
     expect(h.rec.selectArgs[0]).toEqual({ id: projectMembers.id })
+  })
+})
+
+// #1615 g3 (owner 2026-12-10; supersedes OQ-5 of PR #1559): a MANAGER archives, unarchives and
+// previews only his own project, and an unarchive cascade only when it stays in his scope.
+describe('ProjectArchiveService — MANAGER (#1615 g3)', () => {
+  const mgr: SessionUser = { ...admin, id: 'm-1', role: 'MANAGER' }
+  const archivedAt = new Date('2026-01-02T03:04:05.000Z')
+  const mine = { id: 'p1', seniorId: 's1', managerId: 'm-1', archivedAt }
+  const foreign = { ...mine, managerId: 'm-2' }
+  const sen = { id: 's1', displayName: 'Sen', archivedAt: new Date() }
+  const scopeErr = (code: string) =>
+    expect.objectContaining({ response: expect.objectContaining({ code }) })
+
+  it('archives his own live project', async () => {
+    const h = makeHarness([[{ ...mine, archivedAt: null }], []])
+    await expect(h.service.archive('p1', mgr)).resolves.toBe(FOUND)
+    expect(h.rec.updates).toHaveLength(1)
+  })
+
+  it("refuses another manager's project with 403 before the state check, writing nothing", async () => {
+    const h = makeHarness([[{ ...foreign, archivedAt: null }]])
+    const err: unknown = await h.service.archive('p1', mgr).catch((e: unknown) => e)
+    expect((err as HttpException).getStatus()).toBe(403)
+    expect(err).toEqual(scopeErr('MANAGER_PROJECT_OUT_OF_SCOPE'))
+    expect(h.rec.updates).toHaveLength(0)
+    // an already archived foreign project still answers 403, not 400
+    const h2 = makeHarness([[foreign]])
+    const err2: unknown = await h2.service.unarchive('p1', mgr).catch((e: unknown) => e)
+    expect((err2 as HttpException).getStatus()).toBe(403)
+  })
+
+  it('unarchives his project with a cascade whose team and senior teams are all his', async () => {
+    const h = makeHarness([
+      [mine],
+      [sen],
+      [{ teamId: 't1' }],
+      [{ id: 't1', name: 'Team', managerId: 'm-1', archivedAt: new Date() }],
+      [{ managerId: 'm-1' }],
+    ])
+    await h.service.unarchive('p1', mgr, true)
+    expect(h.unarchivePairTx).toHaveBeenCalledWith(h.tx, 's1', 'm-1', mgr)
+  })
+
+  it('refuses the cascade (403, no 409 naming entities) when the team is not his', async () => {
+    const h = makeHarness([
+      [mine],
+      [sen],
+      [{ teamId: 't1' }],
+      [{ id: 't1', name: 'Team', managerId: 'm-2', archivedAt: new Date() }],
+    ])
+    const err: unknown = await h.service.unarchive('p1', mgr).catch((e: unknown) => e)
+    expect((err as HttpException).getStatus()).toBe(403)
+    expect(err).toEqual(scopeErr('MANAGER_ARCHIVE_OUT_OF_SCOPE'))
+    expect(h.unarchivePairTx).not.toHaveBeenCalled()
+  })
+
+  it('refuses the cascade when the senior also sits in a team of another manager', async () => {
+    const h = makeHarness([
+      [mine],
+      [sen],
+      [{ teamId: 't1' }],
+      [{ id: 't1', name: 'Team', managerId: 'm-1', archivedAt: null }],
+      [{ managerId: 'm-1' }, { managerId: 'm-2' }],
+    ])
+    const err: unknown = await h.service.unarchive('p1', mgr, true).catch((e: unknown) => e)
+    expect(err).toEqual(scopeErr('MANAGER_ARCHIVE_OUT_OF_SCOPE'))
+    expect(h.unarchivePairTx).not.toHaveBeenCalled()
+  })
+
+  it('impact preview: his project counts, a foreign one is 403', async () => {
+    const h = makeHarness([[{ id: 'a' }]])
+    h.findFirst.mockResolvedValue(mine)
+    await expect(h.service.getArchiveImpact('p1', mgr)).resolves.toEqual({
+      type: 'project',
+      activeMembersCount: 1,
+    })
+    const f = makeHarness([])
+    f.findFirst.mockResolvedValue(foreign)
+    await expect(f.service.getArchiveImpact('p1', mgr)).rejects.toEqual(
+      scopeErr('MANAGER_PROJECT_OUT_OF_SCOPE'),
+    )
+    expect(f.rec.selectArgs).toHaveLength(0)
   })
 })
