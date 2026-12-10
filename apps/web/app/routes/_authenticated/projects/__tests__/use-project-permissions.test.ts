@@ -24,6 +24,7 @@ const ALL_FALSE: ProjectPermissions = {
   canAddMembers: false,
   canSeeProjectFinance: false,
   canEditOverride: false,
+  canArchive: false,
   canAccessLegend: false,
   canManageCredentials: false,
 }
@@ -41,6 +42,7 @@ const ROLE_FLAGS: Record<
     canAddMembers: true,
     canSeeProjectFinance: true,
     canEditOverride: true,
+    canArchive: true,
   },
   SENIOR: {
     isAdmin: false,
@@ -50,6 +52,7 @@ const ROLE_FLAGS: Record<
     canAddMembers: false,
     canSeeProjectFinance: true,
     canEditOverride: false,
+    canArchive: false,
   },
   JUNIOR: {
     isAdmin: false,
@@ -59,6 +62,7 @@ const ROLE_FLAGS: Record<
     canAddMembers: false,
     canSeeProjectFinance: false,
     canEditOverride: false,
+    canArchive: false,
   },
   HR: {
     isAdmin: false,
@@ -68,6 +72,7 @@ const ROLE_FLAGS: Record<
     canAddMembers: true,
     canSeeProjectFinance: false,
     canEditOverride: false,
+    canArchive: false,
   },
   // manager-role plan PR 3: adds members and creates on his projects; no edit; reads the project
   // finance on his project (owner Q3, 2026-11-30)
@@ -79,6 +84,8 @@ const ROLE_FLAGS: Record<
     canAddMembers: true,
     canSeeProjectFinance: true,
     canEditOverride: false,
+    // #1615 g3 (owner 2026-12-10): archives / unarchives his own project (the API scopes it)
+    canArchive: true,
   },
 }
 

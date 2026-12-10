@@ -41,6 +41,7 @@ import { ProjectRow } from '@/components/projects/ProjectRow'
 import { RejoinTeamDialog } from '@/components/users/RejoinTeamDialog'
 import {
   PROJECT_STATUS_FILTERS,
+  projectStatusTabsFor,
   STATUS_FILTER_LABEL_MESSAGES,
   STATUS_FILTER_LABEL_MESSAGES_MOBILE,
   type ProjectStatusFilter,
@@ -128,19 +129,14 @@ function ProjectsPage() {
   const canEditPaymentType = user?.role === 'ADMIN'
   // Mirrors `assertWriteFinanceFieldsAllowed`: only ADMIN / MANAGER may send the senior share at create.
   const canEditSeniorShare = user?.role === 'ADMIN' || user?.role === 'MANAGER'
-  const isSenior = user?.role === 'SENIOR'
 
-  // task-project-status-filter-ui (design spec §2 table). ADMIN gets all
+  // task-project-status-filter-ui (design spec §2 table) — `projectStatusTabsFor`. ADMIN gets all
   // four tabs; SENIOR gets the two that can ever apply to their own
-  // projects; every other role sees no tab bar at all (their list is always
+  // projects; MANAGER active + archived (#1615 g3); every other role sees no tab bar at all (their list is always
   // ACTIVE-only, same as today — the backend already only ever returns
   // ACTIVE projects to them, see ProjectsService.findAll's invited-approver
   // gate).
-  const allowedTabs: readonly StatusTab[] = isAdmin
-    ? PROJECT_STATUS_FILTERS
-    : isSenior
-      ? (['ACTIVE', 'PENDING'] as const)
-      : (['ACTIVE'] as const)
+  const allowedTabs: readonly StatusTab[] = projectStatusTabsFor(user?.role)
 
   const [showCreate, setShowCreate] = useState(false)
   // ut-27 + ut-38: archive and unarchive actions removed from list cards;
@@ -519,7 +515,7 @@ function ProjectsPage() {
             complaint (two different wordings inside one "планшет" device
             class) more completely than either dozakrytie attempt did:
             640-1023px is now uniformly short, not split into sub-ranges. */}
-        {(isAdmin || isSenior) && (
+        {allowedTabs.length > 1 && (
           <>
             <SegmentedToggle<StatusTab>
               value={currentTab}

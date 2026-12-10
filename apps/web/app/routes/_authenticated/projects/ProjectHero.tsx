@@ -23,7 +23,7 @@ export interface ProjectHeroProps {
   /** Today's exchange rates (page-owned query); undefined until loaded. */
   rates: ExchangeRates | undefined
   /** RBAC flags computed by the page (`useProjectPermissions`), passed through unchanged. */
-  isAdmin: boolean
+  canArchive: boolean
   canOpenEdit: boolean
   onEdit: () => void
   onArchive: () => void
@@ -40,7 +40,7 @@ export function ProjectHero({
   viewerId,
   viewerRole,
   rates,
-  isAdmin,
+  canArchive,
   canOpenEdit,
   onEdit,
   onArchive,
@@ -142,7 +142,7 @@ export function ProjectHero({
               <Trans>Редагувати</Trans>
             </Button>
           )}
-          {isAdmin && !project.archivedAt && (
+          {canArchive && !project.archivedAt && (
             <Button
               size="sm"
               variant="outline"
@@ -154,7 +154,7 @@ export function ProjectHero({
               <Trans>Архівувати</Trans>
             </Button>
           )}
-          {isAdmin && project.archivedAt && (
+          {canArchive && project.archivedAt && (
             <ProjectUnarchiveHeaderButton
               projectId={project.id}
               projectName={project.name}

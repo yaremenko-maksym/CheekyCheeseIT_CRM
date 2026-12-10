@@ -11,9 +11,10 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { expectRoutePendingPhases, skeletonOnScreen } from '@/test/route-pending'
 import { ROUTE_PENDING_DELAY, ROUTE_PENDING_MINIMUM } from '@/hooks/use-route-pending'
 
+const { viewer } = vi.hoisted(() => ({ viewer: { role: 'ADMIN' } }))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({
-    user: { id: 'viewer-1', role: 'ADMIN', displayName: 'Viewer' },
+    user: { id: 'viewer-1', role: viewer.role, displayName: 'Viewer' },
     isLoading: false,
   }),
 }))
@@ -88,6 +89,7 @@ function renderPage(route: unknown = TeamsRoute) {
 }
 
 beforeEach(async () => {
+  viewer.role = 'ADMIN'
   teamsReply.current = Promise.resolve({ data: [TEAM] })
   await loadCatalog('uk')
 })
@@ -172,6 +174,33 @@ describe('/team — nothing-found hint', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('/team — status tabs by role', () => {
+  it('ADMIN gets All, Active and Archive', async () => {
+    renderPage()
+    const tabs = await screen.findByTestId('team-status-tabs')
+    expect(tabs).toHaveTextContent('Усі')
+    expect(tabs).toHaveTextContent('Активні')
+    expect(screen.getByTestId('toggle-archived-teams')).toBeInTheDocument()
+  })
+
+  // #1615 g3 (owner 2026-12-10): a MANAGER opens his archived team read-only.
+  it('MANAGER gets Active and Archive, without All', async () => {
+    viewer.role = 'MANAGER'
+    renderPage()
+    const tabs = await screen.findByTestId('team-status-tabs')
+    expect(tabs).toHaveTextContent('Активні')
+    expect(tabs).not.toHaveTextContent('Усі')
+    expect(screen.getByTestId('toggle-archived-teams')).toBeInTheDocument()
+  })
+
+  it('HR gets no status tabs', async () => {
+    viewer.role = 'HR'
+    renderPage()
+    await screen.findByPlaceholderText('Пошук за назвою…')
+    expect(screen.queryByTestId('team-status-tabs')).toBeNull()
   })
 })
 

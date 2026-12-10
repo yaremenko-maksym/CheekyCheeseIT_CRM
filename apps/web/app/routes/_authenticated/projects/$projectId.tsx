@@ -70,7 +70,7 @@ function ProjectDetailPage() {
   // RBAC/visibility flags (see use-project-permissions.ts). Called before the
   // `denied` early-return below, like every other hook on this page.
   const {
-    isAdmin,
+    canArchive,
     canManage,
     canOpenEdit,
     canRemoveMembers,
@@ -153,7 +153,7 @@ function ProjectDetailPage() {
           viewerId={user?.id}
           viewerRole={user?.role}
           rates={rates}
-          isAdmin={isAdmin}
+          canArchive={canArchive}
           canOpenEdit={canOpenEdit}
           onEdit={() => setEditOpen(true)}
           onArchive={() => setArchiveDialogOpen(true)}

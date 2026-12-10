@@ -51,6 +51,8 @@ export function TeamDetailHeader({
 }) {
   const { t } = useLingui()
   const locale = useLocale()
+  // #1615 g3 (owner 2026-12-10): a MANAGER only ever opens his own team; the API scopes the write.
+  const canArchive = viewerRole === 'ADMIN' || viewerRole === 'MANAGER'
 
   return (
     <m.div variants={item} className="flex items-start justify-between gap-4">
@@ -194,7 +196,7 @@ export function TeamDetailHeader({
             </Button>
           </>
         )}
-        {viewerRole === 'ADMIN' && !team.archivedAt && (
+        {canArchive && !team.archivedAt && (
           <Button
             size="sm"
             variant="outline"
@@ -206,9 +208,7 @@ export function TeamDetailHeader({
             <Trans>Архівувати</Trans>
           </Button>
         )}
-        {viewerRole === 'ADMIN' && team.archivedAt && (
-          <TeamUnarchiveHeaderButton teamId={team.id} />
-        )}
+        {canArchive && team.archivedAt && <TeamUnarchiveHeaderButton teamId={team.id} />}
       </div>
     </m.div>
   )

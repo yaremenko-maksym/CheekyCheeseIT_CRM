@@ -24,6 +24,11 @@ export interface ProjectPermissions {
    */
   canSeeProjectFinance: boolean
   canEditOverride: boolean
+  /**
+   * ADMIN, and a MANAGER (#1615 g3, owner 2026-12-10): he only ever opens his own project, and
+   * the API refuses an archive / unarchive out of his scope.
+   */
+  canArchive: boolean
   /** Subject (seniorId / dropId) excluded; ADMIN/HR/JUNIOR get access. */
   canAccessLegend: boolean
   /** ADMIN/HR managers only; the component self-hides on a backend 403. */
@@ -42,6 +47,7 @@ export function useProjectPermissions(
   // MANAGER reads it on his project (owner Q3, 2026-11-30); the API scopes the transactions
   const canSeeProjectFinance = user?.role !== 'HR' && user?.role !== 'JUNIOR'
   const canEditOverride = isAdmin
+  const canArchive = isAdmin || user?.role === 'MANAGER'
   // Hoisted so the nullish-project guard is evaluated once; every optional chain
   // below is observable by a test (no mutation suppression needed).
   const dropId = project?.dropId
@@ -60,6 +66,7 @@ export function useProjectPermissions(
     canAddMembers,
     canSeeProjectFinance,
     canEditOverride,
+    canArchive,
     canAccessLegend,
     canManageCredentials,
   }

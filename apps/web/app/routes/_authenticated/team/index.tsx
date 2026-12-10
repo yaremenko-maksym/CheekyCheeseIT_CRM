@@ -187,7 +187,8 @@ function TeamPage() {
   // "Archived" tab keeps the legacy `archived=true` query param + URL state.
   type TeamTab = 'ALL' | 'ACTIVE' | 'ARCHIVED'
   const teamTabs: ReadonlyArray<SegmentedToggleOption<TeamTab>> = [
-    { value: 'ALL', label: t`Усі` },
+    // #1615 g3: a MANAGER gets Active + Archive only; the API scopes both to his own team.
+    ...(isAdmin ? [{ value: 'ALL' as const, label: t`Усі` }] : []),
     { value: 'ACTIVE', label: t`Активні` },
     { value: 'ARCHIVED', label: t`Архів`, testId: 'toggle-archived-teams', icon: Archive },
   ]
@@ -236,9 +237,9 @@ function TeamPage() {
         </div>
 
         {/* ut-25 + ut-26 + ut-33: Tabs row replacing the "show archived" button.
-            Only ADMIN sees the Archive tab; for other roles tabs aren't needed
-            since they don't have access to archived teams. */}
-        {isAdmin && (
+            ADMIN and MANAGER (#1615 g3, owner 2026-12-10: his archived team, read-only) see
+            the Archive tab; other roles have no access to archived teams. */}
+        {(isAdmin || isManager) && (
           <SegmentedToggle<TeamTab>
             value={currentTeamTab}
             onChange={handleTeamTabChange}
