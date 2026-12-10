@@ -67,6 +67,22 @@ describe('ManagerStatsView (§5)', () => {
     expect(skeleton).toHaveAttribute('aria-hidden', 'true')
     // eslint-disable-next-line testing-library/no-node-access
     expect(skeleton.firstElementChild!.children).toHaveLength(4)
+    // QA-R8-LOW-1: the real tiles render with a value-height placeholder, plus a direction line and
+    // a breakdown block of the loaded heights, so the page does not jump when the figures land.
+    // eslint-disable-next-line testing-library/no-node-access
+    const values = skeleton.querySelectorAll('[data-slot="stat-value-skeleton"]')
+    expect(values).toHaveLength(4)
+    values.forEach((v) => expect(v).toHaveClass('h-8', 'w-32'))
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(skeleton.querySelector('[data-slot="stat-value"]')).toBeNull()
+    expect(screen.getByTestId('manager-direction-skeleton')).toHaveClass(
+      'h-5',
+      'w-64',
+      'max-w-full',
+    )
+    expect(screen.getByTestId('manager-breakdown-skeleton')).toHaveClass('h-[158px]', 'w-full')
+    expect(screen.queryByText('The company owes you')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('manager-partner-balance')).not.toBeInTheDocument()
   })
 
   it('keys under finance-summary so a payout invalidates it', () => {
@@ -78,6 +94,11 @@ describe('ManagerStatsView (§5)', () => {
     renderView()
     const balance = await screen.findByTestId('manager-partner-balance')
     expect(balance).toHaveTextContent('$120.00')
+    expect(screen.queryByTestId('manager-stats-skeleton')).not.toBeInTheDocument()
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(document.querySelector('[data-slot="stat-value-skeleton"]')).toBeNull()
+    expect(screen.queryByTestId('manager-direction-skeleton')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('manager-breakdown-skeleton')).not.toBeInTheDocument()
     expect(screen.getByText('$100.00')).toBeInTheDocument()
     // Earned shows twice: the stat card and the breakdown total under it.
     expect(screen.getAllByText('$50.00')).toHaveLength(2)

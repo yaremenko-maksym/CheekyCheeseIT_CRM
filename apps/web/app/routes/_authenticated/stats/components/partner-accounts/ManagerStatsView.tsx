@@ -18,25 +18,14 @@ export const MANAGER_SUMMARY_QUERY_KEY = ['finance-summary', 'manager'] as const
 /** MANAGER `/stats` (§5): the manager's own partner account only — nothing company-wide is fetched or rendered. */
 export function ManagerStatsView() {
   const { t } = useLingui()
-  const { data, isPending, isError, refetch } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: MANAGER_SUMMARY_QUERY_KEY,
     queryFn: partnerAccountsApi.managerSummary,
   })
   const month = cutoffMonthLabel()
 
   let body
-  if (isPending)
-    body = (
-      <div className="space-y-4" aria-hidden="true" data-testid="manager-stats-skeleton">
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-[118px] rounded-xl" />
-          ))}
-        </div>
-        <Skeleton className="h-56 w-full rounded-xl" />
-      </div>
-    )
-  else if (isError)
+  if (isError)
     body = (
       <Alert variant="destructive">
         <AlertTriangle className="h-4 w-4" aria-hidden="true" />
@@ -49,46 +38,63 @@ export function ManagerStatsView() {
       </Alert>
     )
   else {
-    const a = data.partnerAccount
-    const s = partnerStatus(a)
+    // While it loads, the same tiles and card render with placeholders in place of the figures, so
+    // the layout keeps its loaded height at every width and locale (the tile hints set it).
+    const a = data?.partnerAccount
+    const s = a && partnerStatus(a)
+    const figures = a &&
+      s && {
+        legacy: formatPartnerAmount(s.unknown ? null : a.legacy),
+        earned: formatPartnerAmount(a.earned),
+        inHand: formatPartnerAmount(a.inHand),
+        balance: formatPartnerAmount(s.unknown ? null : a.balance, { approximate: s.stale }),
+      }
     body = (
-      <div className="space-y-4">
+      <div
+        className="space-y-4"
+        {...(a ? {} : { 'aria-hidden': true, 'data-testid': 'manager-stats-skeleton' })}
+      >
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <StatCard
             title={t`Попередній баланс`}
             sub={t`Частка менеджера в спільних грошах адмінів до ${month}.`}
-            value={formatPartnerAmount(s.unknown ? null : a.legacy)}
+            value={figures?.legacy}
             icon={<Wallet className="h-5 w-5" />}
             color="blue"
           />
           <StatCard
             title={t`Зароблено`}
             sub={t`Ваша частка прибутку з проєктів від ${month}, мінус ваші розрахунки.`}
-            value={formatPartnerAmount(a.earned)}
+            value={figures?.earned}
             icon={<Wallet className="h-5 w-5" />}
             color="blue"
           />
           <StatCard
             title={t`На руках`}
             sub={t`Гроші, які менеджер отримав і ще не передав або не витратив.`}
-            value={formatPartnerAmount(a.inHand)}
+            value={figures?.inHand}
             icon={<Wallet className="h-5 w-5" />}
             color="blue"
           />
           <StatCard
             title={t`Баланс`}
             sub={t`Баланс = попередній баланс + зароблено − на руках. Додатний: компанія винна менеджеру. Від’ємний: менеджер винен компанії.`}
-            value={formatPartnerAmount(s.unknown ? null : a.balance, { approximate: s.stale })}
+            value={figures?.balance}
             icon={<Wallet className="h-5 w-5" />}
-            color={s.negative ? 'red' : 'blue'}
-            testId="manager-partner-balance"
+            color={s?.negative ? 'red' : 'blue'}
+            // Only on the loaded figure: the placeholder card is not the balance.
+            {...(a ? { testId: 'manager-partner-balance' } : {})}
           />
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <DirectionSentence account={a} viewer="MANAGER" />
-          <PartnerAccountMarkers account={a} />
-        </div>
-        {s.unknown && (
+        {a ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <DirectionSentence account={a} viewer="MANAGER" />
+            <PartnerAccountMarkers account={a} />
+          </div>
+        ) : (
+          <Skeleton className="h-5 w-64 max-w-full" data-testid="manager-direction-skeleton" />
+        )}
+        {s?.unknown && (
           <Alert role="status">
             <HelpCircle className="h-4 w-4" aria-hidden="true" />
             <AlertDescription>
@@ -103,7 +109,14 @@ export function ManagerStatsView() {
             <h3 className="text-sm font-semibold text-foreground">
               <Trans>Зароблено</Trans>
             </h3>
-            <EarnedBreakdown account={a} />
+            {a ? (
+              <EarnedBreakdown account={a} />
+            ) : (
+              // shortcut: the toggle plus a two-row breakdown and its total; each further row
+              // grows the loaded card by one table row, below the tiles. Re-measure if the
+              // breakdown's layout changes.
+              <Skeleton className="h-[158px] w-full" data-testid="manager-breakdown-skeleton" />
+            )}
           </CardContent>
         </Card>
       </div>

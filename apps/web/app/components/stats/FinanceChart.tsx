@@ -195,7 +195,10 @@ export function FinanceChart({
   return (
     <Card className={cn(FINANCE_CHART_HEIGHT, className)} data-testid="finance-chart">
       <CardHeader className="pb-2">
-        {/* One line at every width: a wrapped header would grow the card past its skeleton height. */}
+        {/* The header row never wraps, and the title wraps to at most two leading-none lines,
+            2 x 14px = the h-7 select, so the header is 28px at every width and the card keeps its
+            skeleton height. The select narrows below sm so the uk title fits two lines at 320.
+            leading-none sits on the span: text-sm on CardTitle overrides CardTitle's own. */}
         <div
           className="flex flex-nowrap items-center justify-between gap-2"
           data-testid="finance-chart-header"
@@ -206,12 +209,12 @@ export function FinanceChart({
               data-testid="finance-chart-swatch"
               style={{ background: effectiveMode.color }}
             />
-            <span className="truncate" data-testid="finance-chart-title">
+            <span className="min-w-0 leading-none" data-testid="finance-chart-title">
               <Trans>Динаміка за місяцями</Trans>
             </span>
           </CardTitle>
           <Select value={effectiveMode.value} onValueChange={(v) => setMode(v as ChartMode)}>
-            <SelectTrigger className="h-7 text-xs w-32 shrink-0">
+            <SelectTrigger className="h-7 text-xs w-28 shrink-0 sm:w-32">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

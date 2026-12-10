@@ -2,6 +2,7 @@ import { HelpCircle, TrendingDown, TrendingUp } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { Card, CardContent } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Tooltip as UITooltip,
   TooltipContent,
@@ -24,7 +25,8 @@ export function StatCard({
   title: string
   /** Hover-only tooltip; omit it and pass the text as `sub` when it must reach keyboard, screen reader and touch. */
   hint?: string
-  value: string
+  /** Omit while the figure loads: a placeholder bar of the value's height stands in. */
+  value?: string | undefined
   sub?: string
   icon: React.ReactNode
   color?: 'default' | 'green' | 'red' | 'blue' | 'yellow' | 'purple' | 'cyan'
@@ -78,17 +80,27 @@ export function StatCard({
           </div>
         </div>
         <div className="mt-1 space-y-1">
-          <p
-            data-slot="stat-value"
-            // One line: a money figure never wraps or truncates. Sized by the card, not the viewport:
-            // a signed 8-digit amount (15 chars) needs ~205px at text-2xl, so that size waits for 14rem.
-            className={cn(
-              'text-lg font-bold tabular-nums whitespace-nowrap @min-[14rem]:text-2xl',
-              colorMap[color],
-            )}
-          >
-            {value}
-          </p>
+          {value === undefined ? (
+            // Same 32px line as the value, so the card keeps its loaded height while it loads.
+            <Skeleton data-slot="stat-value-skeleton" className="h-8 w-32" />
+          ) : (
+            <p
+              data-slot="stat-value"
+              // One line: a money figure never wraps or truncates. Sized by the card, not the viewport:
+              // a signed 8-digit amount (15 chars) needs ~205px at text-2xl, so that size waits for 14rem.
+              // leading-8 at both sizes: the card is as tall at text-lg as at text-2xl, so one
+              // skeleton height fits every width.
+              // shortcut: fit verified up to signed 8-digit amounts (`-$12,345,678.90`); a 9-10 digit
+              // one runs past the card padding at text-lg on the narrowest cards (no wrap, no
+              // ellipsis). Switch to a compact format ($123.4M) when totals reach 9 digits.
+              className={cn(
+                'text-lg leading-8 font-bold tabular-nums whitespace-nowrap @min-[14rem]:text-2xl',
+                colorMap[color],
+              )}
+            >
+              {value}
+            </p>
+          )}
           {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
           {trend && (
             <div

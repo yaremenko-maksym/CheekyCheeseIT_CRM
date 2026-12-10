@@ -160,6 +160,10 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     // QA-R2-L-1: no trailing action column (it overflowed at 1024); the row name opens the account.
     expect(within(archivedRow).getAllByRole('cell')).toHaveLength(5)
     expect(within(table).getAllByRole('columnheader')).toHaveLength(6)
+    // The four money columns: right-aligned with a floor width; name and Status are not.
+    const heads = within(table).getAllByRole('columnheader')
+    heads.slice(1, 5).forEach((h) => expect(h).toHaveClass('min-w-[6.5rem]', 'text-right'))
+    for (const h of [heads[0], heads[5]]) expect(h).not.toHaveClass('min-w-[6.5rem]')
     expect(
       within(archivedName).getByRole('button', { name: 'Account details for Former' }),
     ).toHaveAttribute('data-testid', `partner-account-details-${B}`)

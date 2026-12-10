@@ -120,7 +120,6 @@ vi.mock('./stats/components/partner-accounts/ManagerStatsView', () => ({
 }))
 
 import { StatsPage, receiverStatus } from './stats'
-import { FINANCE_CHART_HEIGHT } from '@/components/stats/finance-chart-height'
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -296,28 +295,35 @@ describe('StatsPage — loading reserves the loaded height', () => {
       const reserved = screen.getByTestId('stats-skeleton')
       expect(reserved).toHaveClass('space-y-4')
       expect(reserved).toHaveAttribute('aria-hidden', 'true')
-      // Heights measured on the loaded uk layout at 375/768/1440 (primary grid, secondary grid,
-      // then chart + side card), so nothing moves when the data lands.
+      // Heights measured on the loaded uk and en layouts at 320/375/640/768/1024/1280/1440/1920
+      // (primary grid, secondary grid, then chart + side card), so nothing moves when the data
+      // lands. Exact height tokens: a dropped breakpoint or a 4px drift fails.
       const heights = [
-        'h-[138px] xl:h-[134px]',
-        'h-[118px] sm:h-[138px] xl:h-[134px]',
-        'h-[118px] xl:h-[134px]',
-        'h-[118px] xl:h-[134px]',
-        'h-[138px] xl:h-[134px]',
-        'h-[138px] xl:h-[134px]',
-        'h-[138px] xl:h-[134px]',
-        'h-[138px] xl:h-[134px]',
+        'h-[138px]',
+        'h-[118px] sm:h-[138px]',
+        'h-[118px] xl:h-[138px]',
+        'h-[118px] xl:h-[138px]',
+        'h-[138px]',
+        'h-[138px]',
+        'h-[138px]',
+        'h-[138px]',
       ]
+      const heightTokens = (cls: string) =>
+        cls
+          .split(/\s+/)
+          .filter((c) => /(^|:)h-\[/.test(c))
+          .join(' ')
       const blocks = skeletonBlockClasses(reserved)
       expect(blocks).toHaveLength(10)
       heights.forEach((height, i) => {
-        expect(blocks[i]).toContain(height)
+        expect(heightTokens(blocks[i] ?? '')).toBe(height)
         expect(blocks[i]).toContain('rounded-xl')
       })
       // The chart block holds the chart's own height (SO-R7-M-1), the side card its measured one.
-      expect(blocks[8]).toContain(FINANCE_CHART_HEIGHT)
+      // Literal, not FINANCE_CHART_HEIGHT: a mutated constant must fail here (CR-R8-H-1).
+      expect(blocks[8]?.split(/\s+/)).toContain('min-h-[354px]')
       expect(blocks[8]).toContain('lg:h-[387px]')
-      expect(blocks[9]).toContain('h-[387px]')
+      expect(heightTokens(blocks[9] ?? '')).toBe('h-[387px]')
 
       act(() => vi.advanceTimersByTime(180))
 
@@ -350,7 +356,7 @@ describe('StatsPage — economic data', () => {
     try {
       setup('ADMIN')
       expect(screen.getByTestId('finance-chart-fallback')).toHaveClass(
-        FINANCE_CHART_HEIGHT,
+        'min-h-[354px]',
         'w-full',
         'rounded-xl',
       )

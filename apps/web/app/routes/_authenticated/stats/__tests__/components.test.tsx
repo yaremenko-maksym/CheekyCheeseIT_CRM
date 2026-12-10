@@ -189,6 +189,7 @@ describe('StatCard', () => {
     const value = screen.getByText('$1.00')
     expect(value).toHaveClass(
       'text-lg',
+      'leading-8',
       '@min-[14rem]:text-2xl',
       'whitespace-nowrap',
       'font-bold',
@@ -206,6 +207,22 @@ describe('StatCard', () => {
     expect(titleRow).toContainElement(screen.getByText('Title'))
     expect(titleRow).not.toContainElement(screen.getByText('$1.00'))
     expect(screen.getByText('$1.00').closest('.\\@container')).not.toBeNull()
+  })
+
+  // QA-R8-LOW-1 / SO-R8-L-5: with no value yet, a bar of the value's 32px line stands in for it,
+  // so a loading card is as tall as a loaded one.
+  it('shows a value-height placeholder while the value is missing', () => {
+    const { value: _value, ...loading } = base
+    const { container } = render(<StatCard {...loading} />)
+    const bar = container.querySelector('[data-slot="stat-value-skeleton"]')
+    expect(bar).toHaveClass('h-8', 'w-32')
+    expect(container.querySelector('[data-slot="stat-value"]')).toBeNull()
+  })
+
+  it('shows the value, not the placeholder, once it is there', () => {
+    const { container } = render(<StatCard {...base} />)
+    expect(container.querySelector('[data-slot="stat-value"]')).toHaveTextContent('$1.00')
+    expect(container.querySelector('[data-slot="stat-value-skeleton"]')).toBeNull()
   })
 
   it('hint: a hover tooltip on the help icon', async () => {

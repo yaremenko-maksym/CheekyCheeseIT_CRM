@@ -45,18 +45,8 @@ const AVG_MONTHS_SUFFIX_MESSAGE: MessageDescriptor = msg`за {count, plural, on
 
 /** Card heights of the primary and secondary KPI grids, in card order (mobile, sm, xl). */
 const STATS_SKELETON_GRIDS = [
-  [
-    'h-[138px] xl:h-[134px]',
-    'h-[118px] sm:h-[138px] xl:h-[134px]',
-    'h-[118px] xl:h-[134px]',
-    'h-[118px] xl:h-[134px]',
-  ],
-  [
-    'h-[138px] xl:h-[134px]',
-    'h-[138px] xl:h-[134px]',
-    'h-[138px] xl:h-[134px]',
-    'h-[138px] xl:h-[134px]',
-  ],
+  ['h-[138px]', 'h-[118px] sm:h-[138px]', 'h-[118px] xl:h-[138px]', 'h-[118px] xl:h-[138px]'],
+  ['h-[138px]', 'h-[138px]', 'h-[138px]', 'h-[138px]'],
 ]
 
 const FinanceChart = lazy(() =>
@@ -123,8 +113,9 @@ export function StatsPage() {
               // The loaded layout's three blocks at its measured card heights, so nothing moves
               // when the data lands. Reserved from the first frame (invisible), shimmering only
               // past the pending delay. shortcut: heights measured on the uk copy at
-              // 375/768/1440 (the text-lg values at 320 and 640 are 4px shorter); re-measure when the
-              // cards change (the stats redesign replaces this).
+              // 320/375/640/768/1024/1280/1440/1920 (the value's leading-8 makes text-lg and text-2xl
+              // cards equally tall); re-measure when the cards change (the stats redesign replaces
+              // this).
               <div
                 className={cn('space-y-4', !showSkeleton && 'invisible')}
                 aria-hidden={!showSkeleton || undefined}
@@ -223,7 +214,9 @@ export function StatsPage() {
 
                 {/* Chart + the company USDT account card. Chart is always lg:col-span-2. */}
                 <div className="grid items-stretch gap-4 lg:grid-cols-3">
-                  <div className="lg:col-span-2 h-full">
+                  {/* min-w-0: the 300px bar area scrolls inside the chart instead of widening the
+                      one-column track past a 320-375px screen. */}
+                  <div className="lg:col-span-2 h-full min-w-0">
                     <Suspense
                       // The loaded chart's height, so the partner accounts below do not jump when
                       // the lazy chunk lands.
