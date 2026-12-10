@@ -118,6 +118,38 @@ export function toInvoiceDto(
 }
 
 /**
+ * Issue #1615 group 5: the invoice a MANAGER reads through his snapshot scope (not his own). An
+ * allow-list like `mapTxForManager`: his money rows reach him stripped of counterparties, so every
+ * party identity is blanked here too (`''` / `'—'` keep the shared schema's string fields), and the
+ * PDF id is withheld (the documents module keeps the file, with its requisites, owner-only).
+ */
+export function toManagerScopedInvoiceDto(dto: InvoiceDto): InvoiceDto {
+  return {
+    transactionId: dto.transactionId,
+    documentId: null,
+    status: dto.status,
+    type: dto.type,
+    amount: dto.amount,
+    currency: dto.currency,
+    counterpartyId: '',
+    counterpartyName: '—',
+    projectName: dto.projectName,
+    salaryMonth: dto.salaryMonth,
+    signatures: dto.signatures.map((s) => ({
+      id: s.id,
+      transactionId: s.transactionId,
+      signerRole: s.signerRole,
+      signerId: '',
+      signerName: '—',
+      signedAt: s.signedAt,
+      pdfHashShort: s.pdfHashShort,
+      method: s.method,
+    })),
+    createdAt: dto.createdAt,
+  }
+}
+
+/**
  * Sort: COMPANY first (so the PDF always renders the same order) then
  * COUNTERPARTY. Within the same role we sort by signedAt for stability.
  */
