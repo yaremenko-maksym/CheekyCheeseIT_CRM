@@ -72,17 +72,44 @@ if (!worktreeRoot) {
 const worktree = isGitWorktree(worktreeRoot)
 
 /**
- * The finance specs run THREE times: under the host TZ (the `default` project,
- * which still runs the whole suite exactly as before), then pinned to
- * Europe/Kyiv and America/Los_Angeles. CI runs in UTC, where a host-timezone
- * bug is invisible - that is how the finance date defects shipped (backlog
- * #338). `env.TZ` is set on the forked worker, so it covers `Date` and `Intl`
- * for the whole file. Mirrors `packages/shared/vitest.config.mts`.
+ * Only the date/TZ-sensitive finance specs run under the extra TZ projects:
+ * the `default` project still runs the whole suite once under the host TZ,
+ * then these run again pinned to Europe/Kyiv and America/Los_Angeles. CI runs
+ * in UTC, where a host-timezone bug is invisible - that is how the finance
+ * date defects shipped (backlog #338). Specs that never touch dates/timezones
+ * gain nothing from re-running 3x, so they are deliberately not listed. Add a
+ * finance spec here when it asserts on dates, months or Intl formatting.
+ * `env.TZ` is set on the forked worker, so it covers `Date` and `Intl` for the
+ * whole file. Mirrors `packages/shared/vitest.config.mts`.
  */
-const FINANCE_SPECS = [
-  'app/routes/_authenticated/finance/**/*.{spec,test}.{ts,tsx}',
-  'app/components/finance/**/*.{spec,test}.{ts,tsx}',
+const FINANCE_TZ_SPECS = [
   'app/__tests__/salary-form-defaults.test.ts',
+  'app/components/finance/__tests__/ConfirmPayoutDialog.test.tsx',
+  'app/routes/_authenticated/finance/__tests__/DropFinancePage.test.tsx',
+  'app/routes/_authenticated/finance/__tests__/ValidateQueue.test.tsx',
+  'app/routes/_authenticated/finance/__tests__/constants.i18n.test.ts',
+  'app/routes/_authenticated/finance/__tests__/finance-api-salary-parts.test.ts',
+  'app/routes/_authenticated/finance/__tests__/sort.test.ts',
+  'app/routes/_authenticated/finance/components/__tests__/TransactionRow.from-to.test.tsx',
+  'app/routes/_authenticated/finance/components/__tests__/TransactionsTable.test.tsx',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/AdminEditTransactionDialog.tx-date.test.tsx',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/CompanySharePayoutModal.test.tsx',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/CreateTransactionDialog.funding-source.test.tsx',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/CreateTransactionDialog.manager.test.tsx',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/CreateTransactionDialog.salary-month-payload.test.tsx',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/CreateTransactionDialog.usdt-income.test.tsx',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/ExistingSalaryParts.test.tsx',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/PaySalaryDialog.test.tsx',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/PayoutDetailDialog.test.tsx',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/SettleSeniorPayoutDialog.test.tsx',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/TxDateField.motion.test.tsx',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/TxDateField.test.tsx',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/changed-salary-month.test.ts',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/changed-tx-date.test.ts',
+  'app/routes/_authenticated/finance/components/dialogs/__tests__/transaction-detail-settled.test.tsx',
+  'app/routes/_authenticated/finance/hooks/__tests__/usePayoutPaymentForm.date.test.tsx',
+  'app/routes/_authenticated/finance/utils/period.test.ts',
+  'app/routes/_authenticated/finance/utils/tx-date.test.ts',
 ]
 
 export default defineConfig({
@@ -186,7 +213,7 @@ export default defineConfig({
       },
       ...['Europe/Kyiv', 'America/Los_Angeles'].map((tz) => ({
         extends: true as const,
-        test: { name: `tz:${tz}`, include: FINANCE_SPECS, env: { TZ: tz } },
+        test: { name: `tz:${tz}`, include: FINANCE_TZ_SPECS, env: { TZ: tz } },
       })),
     ],
     coverage: {

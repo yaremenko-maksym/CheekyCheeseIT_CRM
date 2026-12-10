@@ -419,45 +419,74 @@ jobs:
               - '.claude/hooks/**'
               - 'scripts/devops/tests/**'
 
+      # Guard-relevant paths only: the guard tests exercise devops scripts,
+      # hooks, workflows and infra files, so a PR touching none of them skips
+      # the install + guard run. push/dispatch always run the full suite.
+      - name: Detect guard-relevant changes
+        id: filter_guards
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            guards:
+              - 'scripts/devops/**'
+              - '.claude/hooks/**'
+              - '.github/**'
+              - '.husky/**'
+              - 'docker-compose*.yml'
+              - 'docker-compose*.yaml'
+              - 'nginx/**'
+              - 'apps/api/Dockerfile'
+              - 'apps/api/drizzle/**'
+              - 'apps/api/src/extraction-worker/schema.ts'
+              - 'apps/api/package.json'
+              - 'apps/landing/**'
+              - 'docs/runbooks/extraction-worker.md'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+
       - name: Resolve run scope
         id: scope
         env:
           EVENT: ${{ github.event_name }}
           PR_CODE: ${{ steps.filter.outputs.code }}
           PR_HOOKS: ${{ steps.filter_hooks.outputs.hooks }}
+          PR_GUARDS: ${{ steps.filter_guards.outputs.guards }}
         run: |
           if [ "$EVENT" = "pull_request" ]; then CODE="$PR_CODE"; else CODE=true; fi
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           if [ "$EVENT" = "pull_request" ]; then HOOKS="$PR_HOOKS"; else HOOKS=true; fi
           echo "hooks=$HOOKS" >> "$GITHUB_OUTPUT"
-          echo "Run scope: event=$EVENT code=$CODE hooks=$HOOKS"
+          if [ "$EVENT" = "pull_request" ]; then RUN_GUARDS="$PR_GUARDS"; else RUN_GUARDS=true; fi
+          echo "run_guards=$RUN_GUARDS" >> "$GITHUB_OUTPUT"
+          echo "Run scope: event=$EVENT code=$CODE hooks=$HOOKS run_guards=$RUN_GUARDS"
 
       - uses: pnpm/action-setup@v4
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.run_guards == 'true'
         with:
           version: 7.32.4
 
       - uses: actions/setup-node@v4
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.run_guards == 'true'
         with:
           node-version: '22'
           cache: 'pnpm'
 
-      - if: steps.scope.outputs.code == 'true'
+      - if: steps.scope.outputs.run_guards == 'true'
         run: pnpm install --frozen-lockfile
 
       # Guards for the guards (task-guards-teeth, 2026-08-07): runs every
       # check-* script against a correct AND a deliberately-broken input, plus
       # the meta-guard that fails when a new check-* script has no test.
       - name: Guard tests (every check-* script, both directions)
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.run_guards == 'true'
         env:
           GUARD_TEST_HOOKS_TOUCHED: ${{ steps.scope.outputs.hooks == 'true' && '1' || '0' }}
         run: GUARD_TEST_EXCLUDE="${{ matrix.exclude }}" bash scripts/devops/tests/run-guard-tests.sh ${{ matrix.filter }}
 
       - name: Docs-only short-circuit
-        if: steps.scope.outputs.code != 'true'
-        run: echo "Docs-only PR — skipping guard tests, satisfying required status."
+        if: steps.scope.outputs.run_guards != 'true'
+        run: echo "No guard/devops/hook files changed — skipping guard tests, satisfying required status."
 
   # Web unit tests, split out of quality_core (gardener 2026-11-21, category #10).
   # quality_core ran the shared/api/web/landing unit suites on ONE runner: the
@@ -647,8 +676,11 @@ jobs:
         run: pnpm --filter @crm/shared --filter @crm/inference build
 
       # No DATABASE_URL: integration specs are excluded from discovery on a non-integration run.
+      # Full 20,000-iteration PII redaction fuzz runs on push/dispatch; PRs run 1,000 iterations.
       - name: Run api unit tests
         if: steps.scope.outputs.code == 'true'
+        env:
+          CONTACT_SCAN_FUZZ_ITERS: ${{ github.event_name == 'pull_request' && '1000' || '20000' }}
         run: pnpm --filter @crm/api test -- --shard=${{ matrix.shard }}/2
 
       - name: Docs-only short-circuit
@@ -1701,22 +1733,6 @@ jobs:
       matrix:
         shard:
           - name: auth-nav
-            # tests/crm-tab-title.spec.ts (task-crm-tab-distinguishable, PR #528,
-            # fix/crm-tab-distinguishable, not yet merged as of this line landing):
-            # asserts the CRM tab's document.title starts with "CRM" and survives
-            # client-side navigation via the mobile Sheet nav — same shape as
-            # tests/navigation.spec.ts (client-side nav) and
-            # tests/app-shell-responsive.spec.ts (mobile Sheet/app-shell) already
-            # in this shard, and same mocked-auth pattern as tests/auth.spec.ts
-            # (mockAuthAs fixture, no real backend calls). Wired ahead of the merge
-            # on purpose, same precedent as tests/drop-payout-currency.spec.ts in
-            # the drop-finance shard (PR #524): the shard-coverage guard
-            # (scripts/devops/check-e2e-shard-coverage.py) parses this `files:`
-            # line as plain text regardless of whether the file exists on disk yet,
-            # so listing it here now is a no-op today and self-activates the
-            # moment #528 merges — no follow-up PR needed, no window where the
-            # spec lands on main unsharded.
-            #
             # tests/notifications-popup-overflow.spec.ts (2026-08-30 cascade
             # session, PR #620): the notifications bell lives in the app
             # shell's header, same surface as tests/app-shell-responsive.spec.ts
@@ -1761,7 +1777,7 @@ jobs:
             #
             # tests/legacy-in-shell.spec.ts (redesign v2, Task 0.13): legacy
             # surfaces in the shell, real seeded dev-login like tests/shell-v2.spec.ts.
-            files: tests/auth.spec.ts tests/navigation.spec.ts tests/app-shell-responsive.spec.ts tests/crm-tab-title.spec.ts tests/e2e-origin-agnostic-guard.spec.ts tests/notifications-popup-overflow.spec.ts tests/notification-types.spec.ts tests/job-source-admin-responsive.spec.ts tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts
+            files: tests/auth.spec.ts tests/navigation.spec.ts tests/app-shell-responsive.spec.ts tests/e2e-origin-agnostic-guard.spec.ts tests/notifications-popup-overflow.spec.ts tests/notification-types.spec.ts tests/job-source-admin-responsive.spec.ts tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts
           - name: team-users
             # tests/locale-switcher.spec.ts (task-i18n-stage2, Task 7): the
             # profile-overview language switcher (own profile only) — task
@@ -1789,7 +1805,7 @@ jobs:
             # (scripts/devops/check-e2e-shard-coverage.py) only checks that a spec
             # is listed in SOME shard's `files:` line, not what pattern it uses.
             # Wired ahead of the merge on purpose, same precedent as
-            # tests/crm-tab-title.spec.ts in the auth-nav shard (PR #528): the guard
+            # tests/drop-payout-currency.spec.ts in the drop-finance shard (PR #524): the guard
             # parses `files:` as plain text regardless of whether the file exists on
             # disk yet, so listing it here now is a no-op today and self-activates
             # the moment #646 merges — no follow-up PR, no window where the spec
@@ -1810,7 +1826,7 @@ jobs:
             # project-status-filter-ui.spec.ts right above — same screen
             # family (project draft confirmation), grouped by pattern AND by
             # domain. Wired ahead of the merge on purpose, same precedent as
-            # tests/crm-tab-title.spec.ts in the auth-nav shard (PR #528): the
+            # tests/drop-payout-currency.spec.ts in the drop-finance shard (PR #524): the
             # guard (scripts/devops/check-e2e-shard-coverage.py) parses
             # `files:` as plain text regardless of whether the file exists on
             # disk yet, so listing it here now is a no-op today and
@@ -1848,7 +1864,7 @@ jobs:
             # 2026-11-19; next were team-users 6:21, finance 5:21), with headroom left.
             # tests/job-sourcing-mobile.spec.ts used to sit here; PR #1431 removed it
             # with the suggestion dialog it covered.
-            files: tests/interviews.spec.ts tests/profile-self-edit.spec.ts tests/requisites-warning.spec.ts tests/admin-actions.spec.ts tests/onboarding-logout.spec.ts tests/documents-pdf-preview.spec.ts tests/persist-query.spec.ts tests/vacancies.spec.ts tests/crm tests/dashboard-russian-strings.spec.ts tests/polish-regressions.spec.ts tests/senior-archive-regression.spec.ts tests/onboarding-regression-pr110.spec.ts tests/ui-invariants-pr56.spec.ts tests/onboarding-flow.spec.ts tests/admin-templates.spec.ts
+            files: tests/interviews.spec.ts tests/profile-self-edit.spec.ts tests/requisites-warning.spec.ts tests/admin-actions.spec.ts tests/onboarding-logout.spec.ts tests/documents-pdf-preview.spec.ts tests/persist-query.spec.ts tests/vacancies.spec.ts tests/crm/ tests/polish-regressions.spec.ts tests/senior-archive-regression.spec.ts tests/onboarding-regression-pr110.spec.ts tests/ui-invariants-pr56.spec.ts tests/onboarding-flow.spec.ts tests/admin-templates.spec.ts
           - name: drop-finance
             # tests/drop-payout-currency.spec.ts (PR #521, feat/drop-payout-currency,
             # not yet merged as of this line landing): drop obligation payout in
@@ -1940,7 +1956,7 @@ jobs:
           # the "E2E (landing)" name for free from the templated `name:`
           # field above — no separate job, no extra required-check wiring.
           # `tests/landing/` (a directory prefix, not a single *.spec.ts) —
-          # same convention as `tests/crm` in the misc shard above — so the
+          # same convention as `tests/crm/` in the misc shard above — so the
           # shard-coverage guard (scripts/devops/check-e2e-shard-coverage.py)
           # auto-covers every spec under this directory, including future
           # ones, without a per-file list here.
