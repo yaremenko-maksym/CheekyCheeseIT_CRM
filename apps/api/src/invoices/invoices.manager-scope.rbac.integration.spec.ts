@@ -8,11 +8,12 @@ import {
 } from '../test/__test-helpers__/manager-deny-app'
 
 /**
- * Invoices: manager-role plan PR 3b, part 3 (plan AC 3). An invoice stays counterparty-only for a
- * MANAGER (the invoice carries the company requisites and the amount; widening it to his projects
- * waits for the owner, PR body decision brief). So manager A never sees the invoice of B's project,
- * nor the one of his own project's junior, through the list, the detail, the sign endpoint or the
- * documents INVOICE tab; B is his mirror. The ADMIN control reaches both.
+ * Invoices: MANAGER scope over HTTP. Manager-role plan PR 3b kept an invoice counterparty-only;
+ * issue #1615 group 5 grants the read: a MANAGER lists and opens his own invoices PLUS the invoices
+ * of rows in his snapshot scope (`managerSnapshotScope`, the predicate of his transaction reads),
+ * with every party identity and the PDF id stripped. `sign` stays counterparty-only, and the
+ * documents INVOICE tab (the PDF, with its requisites) stays owner-only. Manager A never reaches
+ * B's row nor a row of his own project that carries no snapshot of his; B is his mirror.
  */
 
 const NS = 'b3b30005-0005'
@@ -22,11 +23,16 @@ const SEN_A = nsId(NS, 12)
 const SEN_B = nsId(NS, 13)
 const PROJ_A = nsId(NS, 30)
 const PROJ_B = nsId(NS, 31)
-const TX = { A: nsId(NS, 40), B: nsId(NS, 41) }
-const DOC = { A: nsId(NS, 50), B: nsId(NS, 51) }
+// A: snapshot A; B: snapshot B; NOSNAP: A's project now, but no manager snapshot on the row;
+// OWN: the manager A is the counterparty himself (no snapshot).
+const TX = { A: nsId(NS, 40), B: nsId(NS, 41), NOSNAP: nsId(NS, 42), OWN: nsId(NS, 43) }
+const DOC = { A: nsId(NS, 50), B: nsId(NS, 51), NOSNAP: nsId(NS, 52), OWN: nsId(NS, 53) }
 const USERS = [JUN_A, JUN_B, SEN_A, SEN_B]
 
-describe.skipIf(!hasDatabaseUrl())('invoices — MANAGER scope over HTTP (PR 3b)', () => {
+const ids = (body: unknown): string[] =>
+  (body as { transactionId: string }[]).map((i) => i.transactionId)
+
+describe.skipIf(!hasDatabaseUrl())('invoices — MANAGER scope over HTTP (#1615 group 5)', () => {
   let app: ManagerDenyApp
   const q = (sql: string, params: unknown[] = []) => app.pool.query(sql, params)
 
@@ -60,24 +66,22 @@ describe.skipIf(!hasDatabaseUrl())('invoices — MANAGER scope over HTTP (PR 3b)
               ($2, 'Invoices B', 'Scope Co', 'Other', now(), $4, 1000, 'ACTIVE', $6)`,
       [PROJ_A, PROJ_B, SEN_A, SEN_B, app.manager.id, app.otherManager.id],
     )
-    for (const [doc, owner] of [
-      [DOC.A, JUN_A],
-      [DOC.B, JUN_B],
-    ] as const) {
+    const rows = [
+      [TX.A, DOC.A, JUN_A, PROJ_A, app.manager.id],
+      [TX.B, DOC.B, JUN_B, PROJ_B, app.otherManager.id],
+      [TX.NOSNAP, DOC.NOSNAP, JUN_A, PROJ_A, null],
+      [TX.OWN, DOC.OWN, app.manager.id, null, null],
+    ] as const
+    for (const [tx, doc, receiver, project, manager] of rows) {
       await q(
         `INSERT INTO documents (id, owner_id, category, name, s3_key, size_bytes, mime_type, uploaded_by)
          VALUES ($1, $2, 'INVOICE', 'invoice.pdf', $3, 10, 'application/pdf', $4)`,
-        [doc, owner, `invoices-scope-spec/${doc}.pdf`, app.admin.id],
+        [doc, receiver, `invoices-scope-spec/${doc}.pdf`, app.admin.id],
       )
-    }
-    for (const [tx, receiver, project, doc] of [
-      [TX.A, JUN_A, PROJ_A, DOC.A],
-      [TX.B, JUN_B, PROJ_B, DOC.B],
-    ] as const) {
       await q(
-        `INSERT INTO transactions (id, type, status, amount, tx_date, period_month, created_by, receiver_id, project_id, invoice_document_id)
-         VALUES ($1, 'SALARY', 'PAID', 1000, now(), to_char(now(), 'YYYY-MM'), $2, $3, $4, $5)`,
-        [tx, app.admin.id, receiver, project, doc],
+        `INSERT INTO transactions (id, type, status, amount, tx_date, period_month, created_by, receiver_id, project_id, manager_id, invoice_document_id)
+         VALUES ($1, 'SALARY', 'PAID', 1000, now(), to_char(now(), 'YYYY-MM'), $2, $3, $4, $5, $6)`,
+        [tx, app.admin.id, receiver, project, manager, doc],
       )
     }
   }, 120_000)
@@ -88,31 +92,71 @@ describe.skipIf(!hasDatabaseUrl())('invoices — MANAGER scope over HTTP (PR 3b)
     await app.close()
   })
 
-  const cases: [string, () => Session, string[]][] = [
-    ['A', () => app.manager, [TX.A, TX.B]],
-    ['B', () => app.otherManager, [TX.B, TX.A]],
+  const cases: [string, () => Session, string, string][] = [
+    ['A', () => app.manager, TX.A, TX.B],
+    ['B', () => app.otherManager, TX.B, TX.A],
   ]
 
   it.each(cases)(
-    'manager %s: no invoice of a counterparty other than himself, in his project or not',
-    async (_n, who, txs) => {
+    'manager %s: lists and opens the invoice of his snapshot row, never the other manager row',
+    async (_n, who, mine, theirs) => {
       const list = await app.call(who(), 'GET', '/api/invoices')
       expect(list.status, JSON.stringify(list.body)).toBe(200)
-      for (const tx of txs) expect(JSON.stringify(list.body)).not.toContain(tx)
-      for (const tx of txs) {
-        const detail = await app.call(who(), 'GET', `/api/invoices/${tx}`)
-        expect(detail.status, tx).toBe(403)
-        expect(detail.body).toMatchObject({ code: 'INVOICE_ACCESS_DENIED' })
-        expect((await app.call(who(), 'POST', `/api/invoices/${tx}/sign`)).status, tx).toBe(403)
+      expect(ids(list.body)).toContain(mine)
+      expect(ids(list.body)).not.toContain(theirs)
+      expect(ids(list.body)).not.toContain(TX.NOSNAP)
+      const item = (list.body as { transactionId: string; counterpartyName: string }[]).find(
+        (i) => i.transactionId === mine,
+      )
+      expect(item?.counterpartyName).toBe('—')
+
+      const detail = await app.call(who(), 'GET', `/api/invoices/${mine}`)
+      expect(detail.status, JSON.stringify(detail.body)).toBe(200)
+      expect(detail.body).toMatchObject({
+        transactionId: mine,
+        documentId: null,
+        counterpartyId: '',
+        counterpartyName: '—',
+        amount: '1000.000000',
+      })
+      expect(JSON.stringify(detail.body)).not.toContain('Invoices spec junior')
+
+      for (const tx of [theirs, TX.NOSNAP]) {
+        const denied = await app.call(who(), 'GET', `/api/invoices/${tx}`)
+        expect(denied.status, tx).toBe(403)
+        expect(denied.body).toMatchObject({ code: 'INVOICE_ACCESS_DENIED' })
       }
     },
   )
 
-  it('the documents INVOICE tab and the by-id routes hide both invoice files (AC 3)', async () => {
+  it.each(cases)(
+    'manager %s: sign stays counterparty-only, in his scope or not',
+    async (_n, who, mine, theirs) => {
+      for (const tx of [mine, theirs, TX.NOSNAP]) {
+        const res = await app.call(who(), 'POST', `/api/invoices/${tx}/sign`)
+        expect(res.status, tx).toBe(403)
+        expect(res.body, tx).toMatchObject({ code: 'INVOICE_NOT_COUNTERPARTY' })
+      }
+    },
+  )
+
+  it('his own invoice stays visible to him unmasked, and to no other manager', async () => {
+    const list = await app.call(app.manager, 'GET', '/api/invoices')
+    expect(ids(list.body)).toContain(TX.OWN)
+    const detail = await app.call(app.manager, 'GET', `/api/invoices/${TX.OWN}`)
+    expect(detail.status).toBe(200)
+    expect(detail.body).toMatchObject({ documentId: DOC.OWN, counterpartyId: app.manager.id })
+
+    const other = await app.call(app.otherManager, 'GET', '/api/invoices')
+    expect(ids(other.body)).not.toContain(TX.OWN)
+    expect((await app.call(app.otherManager, 'GET', `/api/invoices/${TX.OWN}`)).status).toBe(403)
+  })
+
+  it('the documents INVOICE tab and the by-id routes still hide his people invoice files', async () => {
     for (const who of [app.manager, app.otherManager]) {
       const tab = await app.call(who, 'GET', '/api/documents?category=INVOICE')
       expect(tab.status).toBe(200)
-      for (const doc of Object.values(DOC)) {
+      for (const doc of [DOC.A, DOC.B, DOC.NOSNAP]) {
         expect(JSON.stringify(tab.body)).not.toContain(doc)
         const res = await app.call(who, 'GET', `/api/documents/${doc}/download`)
         expect(res.status, doc).toBe(404)
@@ -120,7 +164,7 @@ describe.skipIf(!hasDatabaseUrl())('invoices — MANAGER scope over HTTP (PR 3b)
     }
   })
 
-  it('the ADMIN control reaches both invoices; no refusal wrote a signature', async () => {
+  it('the ADMIN control reaches every invoice; no refusal wrote a signature', async () => {
     for (const tx of Object.values(TX)) {
       expect((await app.call(app.admin, 'GET', `/api/invoices/${tx}`)).status, tx).toBe(200)
     }

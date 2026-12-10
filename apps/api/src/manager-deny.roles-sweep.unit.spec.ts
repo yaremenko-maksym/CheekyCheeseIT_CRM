@@ -143,9 +143,12 @@ const UNGUARDED: Record<string, Why> = {
   'DocumentsController.softDelete': 'SELF',
   'DocumentsController.thumbnail': 'SELF',
   'DocumentsController.upload': 'SELF',
-  // invoices — ADMIN or the transaction counterparty only (`assertCanViewInvoice`)
-  'InvoicesController.detail': 'SELF',
-  'InvoicesController.list': 'SELF',
+  // invoices — no `@Roles` on the controller (every role reads its own); the service narrows a
+  // MANAGER to his counterparty invoices plus rows in `managerSnapshotScope`, parties masked
+  // (#1615 group 5, invoices.manager-scope.rbac.integration.spec.ts). Signing stays
+  // counterparty-only (`INVOICE_NOT_COUNTERPARTY`).
+  'InvoicesController.detail': 'SERVICE',
+  'InvoicesController.list': 'SERVICE',
   'InvoicesController.sign': 'SELF',
   // signed contracts by id — ADMIN or the row's own user, else 403
   'SignedContractsController.downloadPdf': 'SELF',
