@@ -174,7 +174,7 @@ describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
 
   // SR-M-1 (owner Q1 + Q3): the MANAGER reads the income rows of his own projects, but an archived
   // project is out of his scope — its rows leave his list and the detail is refused; ADMIN keeps them.
-  it('income row of his own project: visible while live, gone once the project is archived', async () => {
+  it('income row of his own project: visible while live and still readable once the project is archived', async () => {
     await app.pool.query(
       `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Deny spec senior', 'SENIOR')`,
       [OWN_SENIOR_ID, `senior-${NS}@deny.spec`],
@@ -200,12 +200,12 @@ describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
 
     await app.pool.query(`UPDATE projects SET archived_at = now() WHERE id = $1`, [OWN_PROJECT_ID])
 
+    // #1615 g3 (owner 2026-12-10, supersedes Q1): his archived project's row stays readable.
     const archived = await app.call(app.manager, 'GET', '/api/transactions')
     expect(archived.status).toBe(200)
-    expect(ids(archived)).not.toContain(OWN_TX_ID)
+    expect(ids(archived)).toContain(OWN_TX_ID)
     const detail = await app.call(app.manager, 'GET', `/api/transactions/${OWN_TX_ID}`)
-    expect(detail.status).toBe(403)
-    expect(deniedReason(detail)).toBeNull()
+    expect(detail.status).toBe(200)
 
     const admin = await app.call(app.admin, 'GET', `/api/transactions/${OWN_TX_ID}`)
     expect(admin.status).toBe(200)
