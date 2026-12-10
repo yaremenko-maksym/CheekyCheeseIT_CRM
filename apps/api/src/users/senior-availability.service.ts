@@ -2,6 +2,7 @@ import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { eq, sql } from 'drizzle-orm'
 import { seniorAvailabilitySchema, type SeniorAvailabilityDto } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { getManagerScope, isExclusivelyMine } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { seniorAvailability, type SeniorAvailabilityRow } from '../database/schema'
 import { AuditLogService } from './audit-log.service'
@@ -22,6 +23,10 @@ export function toAvailabilityDto(
  * RBAC, viewer → target (read and write alike):
  *   - SENIOR → self: allowed;
  *   - ADMIN → any active SENIOR: allowed (another role or an archived user: 404);
+ *   - MANAGER → an active SENIOR (issue #1615 group 2, owner 2026-12-10 chat: read + write): read
+ *     when the senior is in his read scope (`getManagerScope`), write only when the senior is
+ *     exclusively his (`isExclusivelyMine`). Anything else is 403, the users module's answer to a
+ *     MANAGER out of scope, and the same for a missing user, so it does not reveal existence;
  *   - every other pair (SENIOR → another senior, HR, JUNIOR, DROP → anyone): 403.
  * The 403 is decided from the viewer alone, before the target is read, so it says nothing about
  * whether the target exists. HR sees a senior's availability only on the queue card, inside its
@@ -41,7 +46,7 @@ export class SeniorAvailabilityService {
   ) {}
 
   async get(viewerId: string, targetId: string): Promise<SeniorAvailabilityDto | null> {
-    await this.authorize(viewerId, targetId)
+    await this.authorize(viewerId, targetId, false)
     return this.read(this.db.db, targetId)
   }
 
@@ -52,7 +57,7 @@ export class SeniorAvailabilityService {
     impersonatorId?: string,
   ): Promise<SeniorAvailabilityDto> {
     const dto = seniorAvailabilitySchema.parse(body)
-    await this.authorize(viewerId, targetId)
+    await this.authorize(viewerId, targetId, true)
     const availableFrom = dto.status === 'FREE' ? dto.availableFrom : null
     await this.db.db.transaction(async (tx) => {
       const before = await this.read(tx, targetId)
@@ -94,14 +99,30 @@ export class SeniorAvailabilityService {
     return toAvailabilityDto(rows[0])
   }
 
-  private async authorize(viewerId: string, targetId: string): Promise<void> {
+  private async authorize(viewerId: string, targetId: string, write: boolean): Promise<void> {
     const viewer = await loadUserById(this.db.db, viewerId)
     if (viewer === undefined || viewer.archivedAt !== null) throw new ForbiddenException()
     if (viewer.role === 'SENIOR' && viewer.id === targetId) return
+    if (viewer.role === 'MANAGER') return this.authorizeManager(viewer.id, targetId, write)
     if (viewer.role !== 'ADMIN') throw new ForbiddenException()
     const target = await loadUserById(this.db.db, targetId)
     if (target === undefined || target.role !== 'SENIOR' || target.archivedAt !== null) {
       throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
     }
+  }
+
+  private async authorizeManager(
+    managerId: string,
+    targetId: string,
+    write: boolean,
+  ): Promise<void> {
+    const target = await loadUserById(this.db.db, targetId)
+    if (target === undefined || target.role !== 'SENIOR' || target.archivedAt !== null) {
+      throw new ForbiddenException()
+    }
+    const allowed = write
+      ? await isExclusivelyMine(this.db, managerId, targetId)
+      : (await getManagerScope(this.db, managerId)).readableUserIds.has(targetId)
+    if (!allowed) throw new ForbiddenException()
   }
 }

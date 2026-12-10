@@ -48,6 +48,10 @@ const EXCEPT = {
   'UsersController.rejectSeniorShareChange': 'needs a live approval row — proved below',
   'UsersController.getUserTransactions':
     'owner A2 2026-12-06: 200 with his snapshot rows only — manager-profile-money.rbac.integration.spec.ts',
+  'SeniorAvailabilityController.get':
+    '#1615 g2 grant: a senior he reads — senior-availability.manager-scope.rbac.integration.spec.ts',
+  'SeniorAvailabilityController.set':
+    '#1615 g2 grant: a senior exclusively his — senior-availability.manager-scope.rbac.integration.spec.ts',
 }
 
 const RUN_ID = '00000000-0000-4000-8000-0000000000a1'
@@ -100,14 +104,14 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER deny over HTTP', () => {
     await app?.close()
   })
 
-  it('sweep: every other users / credentials / resume / availability handler refuses the MANAGER with its own 403', async () => {
+  it('sweep: every other users / credentials / resume handler refuses the MANAGER with its own 403', async () => {
     const { swept, failures, unknownKeys } = await sweepManagerDeny(app, USERS_CONTROLLERS, {
       except: EXCEPT,
       bodies: BODIES,
       params: { id: SENIOR_ID, userId: SENIOR_ID },
     })
     expect(unknownKeys).toEqual([])
-    expect(swept.length).toBeGreaterThan(34)
+    expect(swept.length).toBeGreaterThan(32)
     expect(failures).toEqual([])
     const { rows } = await app.pool.query(
       `SELECT role::text AS role, pending_senior_share_percent AS p FROM users WHERE id = $1`,

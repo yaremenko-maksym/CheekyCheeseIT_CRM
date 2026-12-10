@@ -11,21 +11,27 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DatabaseService } from '../database/database.service'
 import type { AuditLogService } from './audit-log.service'
 import { SeniorAvailabilityService, toAvailabilityDto } from './senior-availability.service'
+import { getManagerScope, isExclusivelyMine } from '../common/manager-scope'
 import { loadUserById } from './user-read.util'
 
 vi.mock('./user-read.util', () => ({ loadUserById: vi.fn() }))
+vi.mock('../common/manager-scope', () => ({ getManagerScope: vi.fn(), isExclusivelyMine: vi.fn() }))
 
 const ADMIN = '5a110014-0000-4000-bb00-0000000000a1'
 const SEN_A = '5a110014-0000-4000-bb00-0000000000a2'
 const SEN_B = '5a110014-0000-4000-bb00-0000000000a3'
 const HR = '5a110014-0000-4000-bb00-0000000000a4'
+const MGR = '5a110014-0000-4000-bb00-0000000000a6'
+const SEN_GONE = '5a110014-0000-4000-bb00-0000000000a8'
 
-type Role = 'ADMIN' | 'SENIOR' | 'HR' | 'JUNIOR'
+type Role = 'ADMIN' | 'SENIOR' | 'HR' | 'JUNIOR' | 'MANAGER'
 const PEOPLE: Record<string, { id: string; role: Role; archivedAt: Date | null }> = {
   [ADMIN]: { id: ADMIN, role: 'ADMIN', archivedAt: null },
   [SEN_A]: { id: SEN_A, role: 'SENIOR', archivedAt: null },
   [SEN_B]: { id: SEN_B, role: 'SENIOR', archivedAt: null },
   [HR]: { id: HR, role: 'HR', archivedAt: null },
+  [MGR]: { id: MGR, role: 'MANAGER', archivedAt: null },
+  [SEN_GONE]: { id: SEN_GONE, role: 'SENIOR', archivedAt: new Date('2026-10-01T00:00:00Z') },
 }
 
 let storedRows: { status: 'FREE' | 'BUSY'; availableFrom: string | null }[]
@@ -87,6 +93,15 @@ beforeEach(() => {
   inserted.length = 0
   upsertSet.length = 0
   record.mockReset()
+  // the MANAGER reads SEN_A, SEN_B, HR and SEN_GONE; only SEN_A (and SEN_GONE) are exclusively his
+  vi.mocked(getManagerScope).mockReset()
+  vi.mocked(getManagerScope).mockResolvedValue({
+    readableUserIds: new Set([SEN_A, SEN_B, HR, SEN_GONE]),
+  })
+  vi.mocked(isExclusivelyMine).mockReset()
+  vi.mocked(isExclusivelyMine).mockImplementation((_db, _mgr, id) =>
+    Promise.resolve(id === SEN_A || id === SEN_GONE),
+  )
 })
 
 describe('toAvailabilityDto', () => {
@@ -220,5 +235,61 @@ describe('SeniorAvailabilityService.set', () => {
     expect(await outcome(() => makeService().set(SEN_A, SEN_A, { status: 'FREE' }))).toBe('zod')
     expect(vi.mocked(loadUserById)).not.toHaveBeenCalled()
     expect(inserted).toEqual([])
+  })
+})
+
+describe('SeniorAvailabilityService — MANAGER (issue #1615 group 2, owner 2026-12-10)', () => {
+  it('reads a senior in his read scope, exclusive or not', async () => {
+    storedRows = [{ status: 'BUSY', availableFrom: null }]
+    expect(await makeService().get(MGR, SEN_A)).toEqual({ status: 'BUSY' })
+    expect(await makeService().get(MGR, SEN_B)).toEqual({ status: 'BUSY' })
+    expect(vi.mocked(getManagerScope)).toHaveBeenCalledWith(expect.anything(), MGR)
+    expect(vi.mocked(isExclusivelyMine)).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a senior outside his read scope', '5a110014-0000-4000-bb00-0000000000a9'],
+    ['a non-senior he reads', HR],
+    ['an archived senior he reads', SEN_GONE],
+    ['a missing user', '5a110014-0000-4000-bb00-0000000000ff'],
+  ])('read of %s: 403 (no 404, existence stays hidden)', async (_what, target) => {
+    if (target === '5a110014-0000-4000-bb00-0000000000a9') {
+      vi.mocked(loadUserById).mockImplementation((_db, id) =>
+        Promise.resolve(
+          (id === target ? { id, role: 'SENIOR', archivedAt: null } : PEOPLE[id]) as Awaited<
+            ReturnType<typeof loadUserById>
+          >,
+        ),
+      )
+    }
+    expect(await outcome(() => makeService().get(MGR, target))).toBe(403)
+  })
+
+  it('sets his exclusive senior, audited with him as the actor', async () => {
+    expect(await makeService().set(MGR, SEN_A, { status: 'BUSY' })).toEqual({ status: 'BUSY' })
+    expect(vi.mocked(isExclusivelyMine)).toHaveBeenCalledWith(expect.anything(), MGR, SEN_A)
+    expect(vi.mocked(getManagerScope)).not.toHaveBeenCalled()
+    expect(inserted).toHaveLength(1)
+    expect(record.mock.calls[0]![0]).toMatchObject({ actorId: MGR, targetId: SEN_A })
+  })
+
+  it.each([
+    ['a senior he reads but shares', SEN_B],
+    ['a non-senior', HR],
+    ['an archived senior, even an exclusive one', SEN_GONE],
+    ['a missing user', '5a110014-0000-4000-bb00-0000000000ff'],
+  ])('write to %s: 403, nothing written or audited', async (_what, target) => {
+    expect(await outcome(() => makeService().set(MGR, target, { status: 'BUSY' }))).toBe(403)
+    expect(inserted).toEqual([])
+    expect(record).not.toHaveBeenCalled()
+  })
+
+  it('an archived MANAGER is refused before any scope is read', async () => {
+    vi.mocked(loadUserById).mockResolvedValue({
+      ...PEOPLE[MGR],
+      archivedAt: new Date('2026-10-01T00:00:00Z'),
+    } as Awaited<ReturnType<typeof loadUserById>>)
+    expect(await outcome(() => makeService().get(MGR, SEN_A))).toBe(403)
+    expect(vi.mocked(getManagerScope)).not.toHaveBeenCalled()
   })
 })
