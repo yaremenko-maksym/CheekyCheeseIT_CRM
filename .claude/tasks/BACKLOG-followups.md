@@ -9302,3 +9302,14 @@ introduce it.
 1440 and 1920 (axis width grows with the longest label, or ticks switch to a compact format).
 
 Source: PR #1608 review round 9 (QA-R9-LOW-4, pre-existing).
+
+## 523. No HTTP test covers MANAGER `DROP_PENDING_PAYOUT` read or settle (2026-12-10)
+
+**Open (low, Coder).** A MANAGER reads his `DROP_PENDING_PAYOUT` rows through `GET /transactions` and settles them
+through `settleCompanyBySourceTransaction`. Both go through the same `managerMoneyScope` predicate and settle
+policy as the `SENIOR_PENDING_PAYOUT` rows, which have HTTP integration tests. The DROP rows are covered only at
+the unit level (`manager-money-scope.util.spec.ts`).
+**Verify:** an HTTP integration spec as MANAGER shows his own DROP pending row in `GET /transactions` and settles
+it (2xx), while another manager's DROP row is absent from the list and its settle returns 403.
+
+Source: PR #1617 security review (SR-L-1).

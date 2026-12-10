@@ -332,9 +332,9 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/pending-settlement.controller.ts`
 
-- [x] `listCompany` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
-- [x] `listSenior` — @Roles('ADMIN', 'SENIOR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
-- [x] `settleCompanyBySourceTransaction` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `listCompany` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); re-classed ADMIN only in #1615 group 6 (PR #1617): MANAGER sees his pending rows via `GET /transactions` (his `SENIOR_PENDING_PAYOUT` / `DROP_PENDING_PAYOUT` rows in `managerMoneyScope`; SENIOR rows HTTP-tested in `manager-money-read.rbac.integration.spec.ts`, DROP rows through the same predicate, `manager-money-scope.util.spec.ts`) and settles them from the finance-page row (`canSettleSeniorPayout` in `TransactionRow`, `settleCompanyBySourceTransaction`); `apps/web` calls no list endpoint; grant: none
+- [x] `listSenior` — @Roles('ADMIN', 'SENIOR') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); re-classed ADMIN only in #1615 group 6 (PR #1617): MANAGER sees his pending rows via `GET /transactions` (his `SENIOR_PENDING_PAYOUT` / `DROP_PENDING_PAYOUT` rows in `managerMoneyScope`; SENIOR rows HTTP-tested in `manager-money-read.rbac.integration.spec.ts`, DROP rows through the same predicate, `manager-money-scope.util.spec.ts`) and settles them from the finance-page row (`canSettleSeniorPayout` in `TransactionRow`, `settleCompanyBySourceTransaction`); `apps/web` calls no list endpoint; grant: none
+- [x] `settleCompanyBySourceTransaction` — @Roles('ADMIN', 'MANAGER') — **ADMIN or MANAGER-in-scope** — granted: #1603 (PR 7b part 1): his own post-cutoff IOU on a live project, paid from his own pocket (`manager-cash-write.policy.ts`; `manager-cash-settle.rbac.integration.spec.ts`)
 
 #### `apps/api/src/finance/pending-settlement.service.ts`
 
