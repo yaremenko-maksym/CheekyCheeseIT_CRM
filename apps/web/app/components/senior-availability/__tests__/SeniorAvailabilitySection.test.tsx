@@ -23,13 +23,13 @@ const USER = '5a110014-0000-4000-bb00-0000000000a2'
 // far future: a FREE day that is today or past reads as plain «Вільно» (see the label)
 const FUTURE = '2099-11-01'
 
-function renderSection(i18nInstance = i18n, userIds: string[] = [USER]) {
+function renderSection(i18nInstance = i18n, userIds: string[] = [USER], canEdit = true) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
       <I18nProvider i18n={i18nInstance}>
         {userIds.map((id) => (
-          <SeniorAvailabilitySection key={id} userId={id} />
+          <SeniorAvailabilitySection key={id} userId={id} canEdit={canEdit} />
         ))}
       </I18nProvider>
     </QueryClientProvider>,
@@ -41,6 +41,22 @@ beforeEach(() => {
 })
 
 describe('SeniorAvailabilitySection', () => {
+  it('read-only (#1615 g2, a MANAGER on a shared senior): the stored value, no toggle, no save', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { status: 'BUSY' } })
+    renderSection(i18n, [USER], false)
+    expect(await screen.findByTestId('senior-availability-current')).toHaveTextContent('Зайнято')
+    expect(screen.queryByTestId('senior-availability-status')).toBeNull()
+    expect(screen.queryByTestId('senior-availability-save')).toBeNull()
+    expect(vi.mocked(api.put)).not.toHaveBeenCalled()
+  })
+
+  it('read-only, never set: «Не вказано»', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: null })
+    renderSection(i18n, [USER], false)
+    expect(await screen.findByTestId('senior-availability-current')).toHaveTextContent('Не вказано')
+    expect(screen.queryByTestId('senior-availability-save')).toBeNull()
+  })
+
   it('never set: «Не вказано», FREE without a day cannot be saved', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: null })
     renderSection()

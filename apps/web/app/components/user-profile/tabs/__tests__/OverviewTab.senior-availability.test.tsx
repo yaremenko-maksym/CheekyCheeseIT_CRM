@@ -1,8 +1,10 @@
 /**
  * OverviewTab — who sees the senior-availability setter (vacancy-queue design §5.2).
  * Viewer → target: SENIOR → self and ADMIN → an active SENIOR see it; ADMIN → a non-senior or an
- * archived senior, and every other viewer → a senior, do not. The API enforces the same pairs;
- * this pins that the UI never offers a form the API would refuse.
+ * archived senior, and every other viewer → a senior, do not. Issue #1615 group 2 (owner 2026-12-10):
+ * a MANAGER sees it on a senior he can open (his read scope) and may edit it only when the senior
+ * is exclusively his (`fields.contractWrite`, the same `isExclusivelyMine`). The API enforces the
+ * same pairs; this pins that the UI never offers a form the API would refuse.
  */
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,8 +22,12 @@ vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'viewer', role: viewer.role }, invalidate: vi.fn() }),
 }))
 vi.mock('@/components/senior-availability/SeniorAvailabilitySection', () => ({
-  SeniorAvailabilitySection: ({ userId }: { userId: string }) => (
-    <div data-testid="senior-availability-section" data-user={userId} />
+  SeniorAvailabilitySection: ({ userId, canEdit }: { userId: string; canEdit: boolean }) => (
+    <div
+      data-testid="senior-availability-section"
+      data-user={userId}
+      data-can-edit={String(canEdit)}
+    />
   ),
 }))
 
@@ -62,12 +68,12 @@ const SENIOR: UserProfileDto = {
 }
 const PERMS: ViewPermissions = { tabs: ['overview'], actions: [], fields: {} }
 
-function renderTab(user: UserProfileDto, mode: 'self' | 'view') {
+function renderTab(user: UserProfileDto, mode: 'self' | 'view', permissions = PERMS) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <I18nProvider i18n={i18n}>
       <QueryClientProvider client={qc}>
-        <OverviewTab user={user} mode={mode} permissions={PERMS} data={{}} />
+        <OverviewTab user={user} mode={mode} permissions={permissions} data={{}} />
       </QueryClientProvider>
     </I18nProvider>,
   )
@@ -79,18 +85,45 @@ beforeEach(() => {
 })
 
 describe('OverviewTab — senior availability setter', () => {
-  it('SENIOR → self: shown, for their own id', () => {
+  it('SENIOR → self: shown and editable, for their own id', () => {
     renderTab(SENIOR, 'self')
     expect(section()).toHaveAttribute('data-user', SENIOR.id)
+    expect(section()).toHaveAttribute('data-can-edit', 'true')
   })
 
-  it('ADMIN → an active SENIOR: shown', () => {
+  it('ADMIN → an active SENIOR: shown and editable', () => {
     viewer.role = 'ADMIN'
     renderTab(SENIOR, 'view')
-    expect(section()).toBeInTheDocument()
+    expect(section()).toHaveAttribute('data-can-edit', 'true')
   })
 
-  it.each<Role>(['SENIOR', 'HR', 'JUNIOR', 'MANAGER'])('%s → another senior: absent', (role) => {
+  it('MANAGER → a senior exclusively his: shown and editable (#1615 g2)', () => {
+    viewer.role = 'MANAGER'
+    renderTab(SENIOR, 'view', { ...PERMS, fields: { contractWrite: true } })
+    expect(section()).toHaveAttribute('data-user', SENIOR.id)
+    expect(section()).toHaveAttribute('data-can-edit', 'true')
+  })
+
+  it.each([
+    ['shared (contractWrite false)', { contractWrite: false }],
+    ['no write flag', {}],
+  ])('MANAGER → a senior he reads, %s: shown read-only (#1615 g2)', (_what, fields) => {
+    viewer.role = 'MANAGER'
+    renderTab(SENIOR, 'view', { ...PERMS, fields })
+    expect(section()).toHaveAttribute('data-can-edit', 'false')
+  })
+
+  it('MANAGER → an HR profile or an archived senior: absent', () => {
+    viewer.role = 'MANAGER'
+    const perms = { ...PERMS, fields: { contractWrite: true } }
+    const { unmount } = renderTab({ ...SENIOR, role: 'HR' }, 'view', perms)
+    expect(section()).toBeNull()
+    unmount()
+    renderTab({ ...SENIOR, archivedAt: new Date('2026-10-01T00:00:00Z') }, 'view', perms)
+    expect(section()).toBeNull()
+  })
+
+  it.each<Role>(['SENIOR', 'HR', 'JUNIOR'])('%s → another senior: absent', (role) => {
     viewer.role = role
     renderTab(SENIOR, 'view')
     expect(section()).toBeNull()
