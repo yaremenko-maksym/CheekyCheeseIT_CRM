@@ -120,15 +120,29 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER scope over HTTP (PR 3)', (
     expect((await app.call(app.admin, 'GET', `/api/teams/${TEAM_B}`)).status).toBe(200)
   })
 
-  it('CR-M-3: his ARCHIVED team is out of his scope: 403 and not listed (ADMIN control 200)', async () => {
+  it('#1615 g3 (owner 2026-12-10, supersedes CR-M-3): his ARCHIVED team opens read-only, listed under the archived filter', async () => {
     const res = await app.call(app.manager, 'GET', `/api/teams/${TEAM_A_ARCHIVED}`)
-    expect(deniedReason(res)).toBeNull()
-    expect((await app.call(app.admin, 'GET', `/api/teams/${TEAM_A_ARCHIVED}`)).status).toBe(200)
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
     for (const archived of ['true', 'all']) {
       const list = await app.call(app.manager, 'GET', `/api/teams?archived=${archived}`)
       expect(list.status).toBe(200)
-      expect((list.body as TeamBody[]).map((t) => t.id)).not.toContain(TEAM_A_ARCHIVED)
+      expect((list.body as TeamBody[]).map((t) => t.id)).toContain(TEAM_A_ARCHIVED)
     }
+    const active = await app.call(app.manager, 'GET', '/api/teams')
+    expect((active.body as TeamBody[]).map((t) => t.id)).not.toContain(TEAM_A_ARCHIVED)
+    // read-only: an edit is refused, nothing written
+    const edit = await app.call(app.manager, 'PATCH', `/api/teams/${TEAM_A_ARCHIVED}`, {
+      name: 'x',
+    })
+    expect(deniedReason(edit)).toBeNull()
+    const row = await q(`SELECT name FROM teams WHERE id = $1`, [TEAM_A_ARCHIVED])
+    expect(row.rows).toEqual([{ name: 'Scope archived A' }])
+    // the other manager never sees it
+    const other = await app.call(app.otherManager, 'GET', `/api/teams/${TEAM_A_ARCHIVED}`)
+    expect(deniedReason(other)).toBeNull()
+    const otherList = await app.call(app.otherManager, 'GET', '/api/teams?archived=all')
+    expect((otherList.body as TeamBody[]).map((t) => t.id)).not.toContain(TEAM_A_ARCHIVED)
+    expect((await app.call(app.admin, 'GET', `/api/teams/${TEAM_A_ARCHIVED}`)).status).toBe(200)
   })
 
   it('roster: the members of his team, and only the juniors of his own project', async () => {

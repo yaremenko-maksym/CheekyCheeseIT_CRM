@@ -183,18 +183,29 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     }
   })
 
-  it('QA-MED-1: HIS archived project → 403 by id and absent from every list; the ADMIN still reads it', async () => {
+  it('#1615 g3 (owner 2026-12-10): HIS archived project opens read-only and lists under the archived filter', async () => {
     const res = await app.call(mgrA, 'GET', `/api/projects/${PROJ_A_ARCHIVED}`)
-    expect(deniedReason(res)).toBeNull()
-    // the refusal carries none of the people the project row would have shown
-    expect(JSON.stringify(res.body)).not.toContain(SENIOR_A)
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    expect(res.body).toMatchObject({ id: PROJ_A_ARCHIVED })
     for (const archived of ['true', 'all']) {
       const list = await app.call(mgrA, 'GET', `/api/projects?archived=${archived}`)
       expect(list.status).toBe(200)
-      expect((list.body as { id: string }[]).map((p) => p.id)).not.toContain(PROJ_A_ARCHIVED)
+      expect((list.body as { id: string }[]).map((p) => p.id)).toContain(PROJ_A_ARCHIVED)
     }
-    const admin = await app.call(app.admin, 'GET', `/api/projects/${PROJ_A_ARCHIVED}`)
-    expect(admin.status).toBe(200)
+    // the default list stays the active one
+    const active = await app.call(mgrA, 'GET', '/api/projects')
+    expect((active.body as { id: string }[]).map((p) => p.id)).not.toContain(PROJ_A_ARCHIVED)
+    // read-only: an edit of his archived project is refused, nothing written
+    const edit = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A_ARCHIVED}`, { name: 'x' })
+    expect(edit.status).toBe(400)
+    const row = await q(`SELECT name FROM projects WHERE id = $1`, [PROJ_A_ARCHIVED])
+    expect(row.rows[0].name).not.toBe('x')
+    // the other manager never sees it
+    expect(
+      deniedReason(await app.call(app.otherManager, 'GET', `/api/projects/${PROJ_A_ARCHIVED}`)),
+    ).toBeNull()
+    const other = await app.call(app.otherManager, 'GET', '/api/projects?archived=all')
+    expect((other.body as { id: string }[]).map((p) => p.id)).not.toContain(PROJ_A_ARCHIVED)
     const adminList = await app.call(app.admin, 'GET', '/api/projects?archived=true')
     expect((adminList.body as { id: string }[]).map((p) => p.id)).toContain(PROJ_A_ARCHIVED)
   })
@@ -356,10 +367,18 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     const allIds = (all.body as { id: string }[]).map((t) => t.id)
     expect(allIds).not.toContain(TX_A_SALARY)
     expect(allIds).not.toContain(TX_B_INCOME)
-    // QA-LOW-1: an income row of HIS archived project is out of scope (owner Q1)
-    expect(allIds).not.toContain(TX_A_ARCH_INCOME)
+    // #1615 g3 (owner 2026-12-10): an income row of HIS archived project is readable, stripped
+    expect(allIds).toContain(TX_A_ARCH_INCOME)
     const archived = await app.call(mgrA, 'GET', `/api/transactions?projectId=${PROJ_A_ARCHIVED}`)
-    expect((archived.body as { id: string }[]).map((t) => t.id)).not.toContain(TX_A_ARCH_INCOME)
+    const archRows = archived.body as Record<string, unknown>[]
+    expect(archRows.map((t) => t.id)).toContain(TX_A_ARCH_INCOME)
+    expect(archRows.find((t) => t.id === TX_A_ARCH_INCOME)).toMatchObject({
+      senderId: null,
+      notes: null,
+    })
+    // ...and never to the other manager
+    const otherAll = await app.call(app.otherManager, 'GET', '/api/transactions')
+    expect((otherAll.body as { id: string }[]).map((t) => t.id)).not.toContain(TX_A_ARCH_INCOME)
     // item 12: a seniorId filter does not reveal the hidden counterparty
     const probe = await app.call(mgrA, 'GET', `/api/transactions?seniorId=${SENIOR_B}`)
     expect((probe.body as { id: string }[]).map((t) => t.id)).toContain(TX_A_INCOME)
@@ -373,10 +392,19 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     const mine = await app.call(mgrA, 'GET', `/api/transactions/${TX_A_INCOME}`)
     expect(mine.status, JSON.stringify(mine.body)).toBe(200)
     expect(mine.body).toMatchObject({ id: TX_A_INCOME, notes: null, senderId: null })
-    for (const id of [TX_A_SALARY, TX_B_INCOME, TX_A_ARCH_INCOME]) {
+    for (const id of [TX_A_SALARY, TX_B_INCOME]) {
       expect((await app.call(mgrA, 'GET', `/api/transactions/${id}`)).status).toBe(403)
     }
-    // QA-LOW-1: the ADMIN control still reads the archived project's income row
+    // #1615 g3: his archived project's income row reads 200 stripped; the other manager 403
+    const arch = await app.call(mgrA, 'GET', `/api/transactions/${TX_A_ARCH_INCOME}`)
+    expect(arch.status, JSON.stringify(arch.body)).toBe(200)
+    expect(arch.body).toMatchObject({ id: TX_A_ARCH_INCOME, notes: null, senderId: null })
+    const otherArch = await app.call(
+      app.otherManager,
+      'GET',
+      `/api/transactions/${TX_A_ARCH_INCOME}`,
+    )
+    expect(otherArch.status).toBe(403)
     expect((await app.call(app.admin, 'GET', `/api/transactions/${TX_A_ARCH_INCOME}`)).status).toBe(
       200,
     )

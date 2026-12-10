@@ -1,0 +1,320 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { hasDatabaseUrl } from '../test/require-real-db'
+import {
+  bootManagerDenyApp,
+  deniedReason,
+  nsId,
+  reachedReason,
+  type HttpResult,
+  type ManagerDenyApp,
+} from '../test/__test-helpers__/manager-deny-app'
+
+/**
+ * #1615 group 3 (owner 2026-12-10; supersedes OQ-5 of PR #1559): a MANAGER archives, unarchives and
+ * previews his own project and team, and previews the archive of a user he may archive, under the
+ * cascade-in-scope rule. Manager A owns teams A1 / A2 / drop A and projects A1 / AC / AX; manager B
+ * owns team B and projects B / B2. Senior A2 leads B's project B2, so archiving team A2 would
+ * cascade outside A's scope.
+ */
+
+const NS = 'b2a10615-0003'
+const SEN_A1 = nsId(NS, 10)
+const J_A1 = nsId(NS, 11)
+const SEN_A2 = nsId(NS, 12)
+const SEN_B = nsId(NS, 13)
+const SEN_AC = nsId(NS, 14) // archived senior of A's archived project AC, on A's archived team
+const SEN_BX = nsId(NS, 15) // archived senior of A's archived project AX, on B's archived team
+const DROP_A = nsId(NS, 16)
+const USERS = [SEN_A1, J_A1, SEN_A2, SEN_B, SEN_AC, SEN_BX, DROP_A]
+const TEAM_A1 = nsId(NS, 20)
+const TEAM_A2 = nsId(NS, 21)
+const TEAM_B = nsId(NS, 22)
+const TEAM_AC = nsId(NS, 23)
+const TEAM_BX = nsId(NS, 24)
+const TEAM_DROP_A = nsId(NS, 25)
+const TEAMS = [TEAM_A1, TEAM_A2, TEAM_B, TEAM_AC, TEAM_BX, TEAM_DROP_A]
+const PROJ_A1 = nsId(NS, 30)
+const PROJ_B = nsId(NS, 31)
+const PROJ_B2 = nsId(NS, 32)
+const PROJ_AC = nsId(NS, 33)
+const PROJ_AX = nsId(NS, 34)
+const PROJECTS = [PROJ_A1, PROJ_B, PROJ_B2, PROJ_AC, PROJ_AX]
+const TX_PEND_A = nsId(NS, 40) // pending income to senior A1 on A's project: A's snapshot
+const TX_PEND_B = nsId(NS, 41) // pending income to senior A1 on B's project: B's snapshot
+const TXS = [TX_PEND_A, TX_PEND_B]
+
+const is2xx = (res: HttpResult) => res.status >= 200 && res.status < 300
+
+describe.skipIf(!hasDatabaseUrl())(
+  '#1615 g3 — MANAGER archive / unarchive / impact over HTTP',
+  () => {
+    let app: ManagerDenyApp
+    const q = (sql: string, params: unknown[] = []) => app.pool.query(sql, params)
+    const archivedAt = async (table: 'projects' | 'teams' | 'users', id: string) =>
+      (await q(`SELECT archived_at FROM ${table} WHERE id = $1`, [id])).rows[0]?.archived_at ?? null
+
+    async function cleanup(): Promise<void> {
+      await q(`DELETE FROM user_audit_log WHERE target_id = ANY($1::uuid[])`, [USERS])
+      await q(`DELETE FROM team_audit_log WHERE target_id = ANY($1::uuid[])`, [TEAMS])
+      await q(`DELETE FROM project_audit_log WHERE target_id = ANY($1::uuid[])`, [PROJECTS])
+      await q(`DELETE FROM transactions WHERE id = ANY($1::uuid[])`, [TXS])
+      await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [PROJECTS])
+      await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
+      await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
+      await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
+      await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
+    }
+
+    beforeAll(async () => {
+      app = await bootManagerDenyApp(NS)
+      await cleanup()
+      const mgrA = app.manager.id
+      const mgrB = app.otherManager.id
+      const roles: [string, string][] = [
+        [SEN_A1, 'SENIOR'],
+        [J_A1, 'JUNIOR'],
+        [SEN_A2, 'SENIOR'],
+        [SEN_B, 'SENIOR'],
+        [SEN_AC, 'SENIOR'],
+        [SEN_BX, 'SENIOR'],
+        [DROP_A, 'DROP'],
+      ]
+      for (const [id, role] of roles) {
+        await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
+          id,
+          `${id}@archive.spec`,
+          `Archive spec ${role}`,
+          role,
+        ])
+      }
+      await q(`UPDATE users SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[SEN_AC, SEN_BX]])
+      const team = (
+        id: string,
+        name: string,
+        managerId: string,
+        archived = false,
+        type = 'SENIOR',
+      ) =>
+        q(
+          `INSERT INTO teams (id, name, type, manager_id, archived_at)
+         VALUES ($1, $2, $3::team_type, $4, CASE WHEN $5 THEN now() END)`,
+          [id, name, type, managerId, archived],
+        )
+      await team(TEAM_A1, 'Archive A1', mgrA)
+      await team(TEAM_A2, 'Archive A2', mgrA)
+      await team(TEAM_B, 'Archive B', mgrB)
+      await team(TEAM_AC, 'Archive AC', mgrA, true)
+      await team(TEAM_BX, 'Archive BX', mgrB, true)
+      await team(TEAM_DROP_A, 'Archive drop A', mgrA, false, 'DROP')
+      for (const [teamId, userId] of [
+        [TEAM_A1, SEN_A1],
+        [TEAM_A2, SEN_A2],
+        [TEAM_B, SEN_B],
+        [TEAM_AC, SEN_AC],
+        [TEAM_BX, SEN_BX],
+        [TEAM_DROP_A, DROP_A],
+      ]) {
+        await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [teamId, userId])
+      }
+      const project = (id: string, seniorId: string, managerId: string, archived = false) =>
+        q(
+          `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id, archived_at)
+         VALUES ($1, $2, 'Archive Co', 'Other', now(), $3, 1000, 'ACTIVE', $4, CASE WHEN $5 THEN now() END)`,
+          [id, `Archive ${id.slice(-2)}`, seniorId, managerId, archived],
+        )
+      await project(PROJ_A1, SEN_A1, mgrA)
+      await project(PROJ_B, SEN_B, mgrB)
+      await project(PROJ_B2, SEN_A2, mgrB)
+      await project(PROJ_AC, SEN_AC, mgrA, true)
+      await project(PROJ_AX, SEN_BX, mgrA, true)
+      await q(`INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)`, [PROJ_A1, J_A1])
+      const pending = (id: string, projectId: string, managerId: string) =>
+        q(
+          `INSERT INTO transactions (id, type, status, amount, currency, tx_date, period_month, created_by, project_id, receiver_id, manager_id)
+         VALUES ($1, 'SENIOR_INCOME', 'PENDING', 100, 'USD', now(), to_char(now() AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'), $2, $3, $4, $5)`,
+          [id, app.admin.id, projectId, SEN_A1, managerId],
+        )
+      await pending(TX_PEND_A, PROJ_A1, mgrA)
+      await pending(TX_PEND_B, PROJ_B, mgrB)
+    }, 300_000)
+
+    afterAll(async () => {
+      if (app) await cleanup()
+      await app?.close()
+    })
+
+    it('project impact: his project 200; another manager project 403; the other manager on his 403', async () => {
+      const mine = await app.call(app.manager, 'GET', `/api/projects/${PROJ_A1}/archive-impact`)
+      expect(mine.status, JSON.stringify(mine.body)).toBe(200)
+      expect(mine.body).toEqual({ type: 'project', activeMembersCount: 1 })
+      expect(
+        deniedReason(await app.call(app.manager, 'GET', `/api/projects/${PROJ_B}/archive-impact`)),
+      ).toBeNull()
+      const leak = await app.call(
+        app.otherManager,
+        'GET',
+        `/api/projects/${PROJ_A1}/archive-impact`,
+      )
+      expect(deniedReason(leak)).toBeNull()
+      expect(JSON.stringify(leak.body)).not.toContain('activeMembersCount')
+    })
+
+    it('project archive + unarchive: his own 2xx (junior leaves); the other manager refused, nothing written', async () => {
+      expect(
+        deniedReason(await app.call(app.otherManager, 'DELETE', `/api/projects/${PROJ_A1}`)),
+      ).toBeNull()
+      expect(await archivedAt('projects', PROJ_A1)).toBeNull()
+      expect(
+        deniedReason(await app.call(app.manager, 'DELETE', `/api/projects/${PROJ_B}`)),
+      ).toBeNull()
+      expect(await archivedAt('projects', PROJ_B)).toBeNull()
+
+      const archive = await app.call(app.manager, 'DELETE', `/api/projects/${PROJ_A1}`)
+      expect(is2xx(archive), JSON.stringify(archive.body)).toBe(true)
+      expect(await archivedAt('projects', PROJ_A1)).not.toBeNull()
+      const member = await q(`SELECT left_at FROM project_members WHERE project_id = $1`, [PROJ_A1])
+      expect(member.rows[0].left_at).not.toBeNull()
+      // archived and still his: read-only, a second archive is a state error, not a scope one
+      expect((await app.call(app.manager, 'GET', `/api/projects/${PROJ_A1}`)).status).toBe(200)
+      expect((await app.call(app.manager, 'DELETE', `/api/projects/${PROJ_A1}`)).status).toBe(400)
+
+      expect(
+        deniedReason(
+          await app.call(app.otherManager, 'POST', `/api/projects/${PROJ_A1}/unarchive`),
+        ),
+      ).toBeNull()
+      expect(await archivedAt('projects', PROJ_A1)).not.toBeNull()
+      const unarchive = await app.call(app.manager, 'POST', `/api/projects/${PROJ_A1}/unarchive`)
+      expect(is2xx(unarchive), JSON.stringify(unarchive.body)).toBe(true)
+      expect(await archivedAt('projects', PROJ_A1)).toBeNull()
+    })
+
+    it('project unarchive cascade: in scope 409 then 2xx with cascade; out of scope 403 before the 409', async () => {
+      const ask = await app.call(app.manager, 'POST', `/api/projects/${PROJ_AC}/unarchive`)
+      expect(ask.status, JSON.stringify(ask.body)).toBe(409)
+      const done = await app.call(
+        app.manager,
+        'POST',
+        `/api/projects/${PROJ_AC}/unarchive?cascade=true`,
+      )
+      expect(is2xx(done), JSON.stringify(done.body)).toBe(true)
+      expect(await archivedAt('projects', PROJ_AC)).toBeNull()
+      expect(await archivedAt('users', SEN_AC)).toBeNull()
+      expect(await archivedAt('teams', TEAM_AC)).toBeNull()
+
+      for (const url of [
+        `/api/projects/${PROJ_AX}/unarchive`,
+        `/api/projects/${PROJ_AX}/unarchive?cascade=true`,
+      ]) {
+        const res = await app.call(app.manager, 'POST', url)
+        expect(deniedReason(res)).toBeNull()
+        expect(JSON.stringify(res.body)).not.toContain('requiresCascade')
+      }
+      expect(await archivedAt('projects', PROJ_AX)).not.toBeNull()
+      expect(await archivedAt('users', SEN_BX)).not.toBeNull()
+      expect(await archivedAt('teams', TEAM_BX)).not.toBeNull()
+      // ADMIN control: the same row asks him for the cascade
+      expect(
+        reachedReason(await app.call(app.admin, 'POST', `/api/projects/${PROJ_AX}/unarchive`), 409),
+      ).toBeNull()
+    })
+
+    it('team impact: his team 200; a cascade out of his scope 403; another manager team 403', async () => {
+      const mine = await app.call(app.manager, 'GET', `/api/teams/${TEAM_A1}/archive-impact`)
+      expect(mine.status, JSON.stringify(mine.body)).toBe(200)
+      expect(
+        deniedReason(await app.call(app.manager, 'GET', `/api/teams/${TEAM_A2}/archive-impact`)),
+      ).toBeNull()
+      expect(
+        deniedReason(await app.call(app.manager, 'GET', `/api/teams/${TEAM_B}/archive-impact`)),
+      ).toBeNull()
+      expect(
+        deniedReason(
+          await app.call(app.otherManager, 'GET', `/api/teams/${TEAM_A1}/archive-impact`),
+        ),
+      ).toBeNull()
+    })
+
+    it('team archive: a cascade out of his scope 403, nothing archived; another manager team 403', async () => {
+      expect(
+        deniedReason(await app.call(app.manager, 'DELETE', `/api/teams/${TEAM_A2}`)),
+      ).toBeNull()
+      expect(await archivedAt('teams', TEAM_A2)).toBeNull()
+      expect(await archivedAt('users', SEN_A2)).toBeNull()
+      expect(await archivedAt('projects', PROJ_B2)).toBeNull()
+      expect(deniedReason(await app.call(app.manager, 'DELETE', `/api/teams/${TEAM_B}`))).toBeNull()
+      expect(await archivedAt('teams', TEAM_B)).toBeNull()
+      expect(
+        deniedReason(await app.call(app.otherManager, 'DELETE', `/api/teams/${TEAM_A1}`)),
+      ).toBeNull()
+      expect(await archivedAt('teams', TEAM_A1)).toBeNull()
+    })
+
+    it('team archive + unarchive: his own 2xx; archived it reads but refuses an edit; the other manager refused', async () => {
+      const archive = await app.call(app.manager, 'DELETE', `/api/teams/${TEAM_A1}`)
+      expect(is2xx(archive), JSON.stringify(archive.body)).toBe(true)
+      expect(await archivedAt('teams', TEAM_A1)).not.toBeNull()
+      expect(await archivedAt('users', SEN_A1)).not.toBeNull()
+      expect(await archivedAt('projects', PROJ_A1)).not.toBeNull()
+
+      expect((await app.call(app.manager, 'GET', `/api/teams/${TEAM_A1}`)).status).toBe(200)
+      expect(
+        deniedReason(await app.call(app.manager, 'PATCH', `/api/teams/${TEAM_A1}`, { name: 'x' })),
+      ).toBeNull()
+      expect(
+        deniedReason(await app.call(app.otherManager, 'POST', `/api/teams/${TEAM_A1}/unarchive`)),
+      ).toBeNull()
+      expect(await archivedAt('teams', TEAM_A1)).not.toBeNull()
+
+      const unarchive = await app.call(app.manager, 'POST', `/api/teams/${TEAM_A1}/unarchive`)
+      expect(is2xx(unarchive), JSON.stringify(unarchive.body)).toBe(true)
+      expect(await archivedAt('teams', TEAM_A1)).toBeNull()
+      expect(await archivedAt('users', SEN_A1)).toBeNull()
+      // the cascade never brings his projects back: that stays an explicit project unarchive
+      expect(await archivedAt('projects', PROJ_A1)).not.toBeNull()
+      const project = await app.call(app.manager, 'POST', `/api/projects/${PROJ_A1}/unarchive`)
+      expect(is2xx(project), JSON.stringify(project.body)).toBe(true)
+    })
+
+    it('drop team: his archive 2xx; the unarchive keeps its 404; the other manager refused first', async () => {
+      expect(
+        deniedReason(await app.call(app.otherManager, 'DELETE', `/api/teams/${TEAM_DROP_A}`)),
+      ).toBeNull()
+      const archive = await app.call(app.manager, 'DELETE', `/api/teams/${TEAM_DROP_A}`)
+      expect(is2xx(archive), JSON.stringify(archive.body)).toBe(true)
+      expect(await archivedAt('teams', TEAM_DROP_A)).not.toBeNull()
+      expect(
+        deniedReason(
+          await app.call(app.otherManager, 'POST', `/api/teams/${TEAM_DROP_A}/unarchive`),
+        ),
+      ).toBeNull()
+      expect(
+        (await app.call(app.manager, 'POST', `/api/teams/${TEAM_DROP_A}/unarchive`)).status,
+      ).toBe(404)
+    })
+
+    it('user impact: in scope 200 with only his money; out of scope and the other manager 403', async () => {
+      const mine = await app.call(app.manager, 'GET', `/api/users/${SEN_A1}/archive-impact`)
+      expect(mine.status, JSON.stringify(mine.body)).toBe(200)
+      const pendingIds = (
+        mine.body as { pendingTransactions: { id: string }[] }
+      ).pendingTransactions.map((t) => t.id)
+      expect(pendingIds).toEqual([TX_PEND_A])
+      const admin = await app.call(app.admin, 'GET', `/api/users/${SEN_A1}/archive-impact`)
+      const adminIds = (
+        admin.body as { pendingTransactions: { id: string }[] }
+      ).pendingTransactions.map((t) => t.id)
+      expect(adminIds.sort()).toEqual([...TXS].sort())
+
+      expect(
+        deniedReason(await app.call(app.manager, 'GET', `/api/users/${SEN_A2}/archive-impact`)),
+      ).toBeNull()
+      expect(
+        deniedReason(await app.call(app.manager, 'GET', `/api/users/${SEN_B}/archive-impact`)),
+      ).toBeNull()
+      const leak = await app.call(app.otherManager, 'GET', `/api/users/${SEN_A1}/archive-impact`)
+      expect(deniedReason(leak)).toBeNull()
+      expect(JSON.stringify(leak.body)).not.toContain(TX_PEND_A)
+    })
+  },
+)
