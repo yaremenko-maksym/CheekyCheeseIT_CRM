@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
@@ -7,6 +8,7 @@ import {
   reachedReason,
   type HttpResult,
   type ManagerDenyApp,
+  type Session,
 } from '../test/__test-helpers__/manager-deny-app'
 
 /**
@@ -32,8 +34,13 @@ const DROP_B = nsId(NS, 21)
 const DROP_OWNER = nsId(NS, 22)
 const DROP_A_ARCH = nsId(NS, 23)
 const REGULAR_A = nsId(NS, 24)
-const USERS = [OLD_A, FREE_A, FREE_A2, FREE_B, OLD_B, OWNER_FREE]
-const TEAMS = [DROP_A, DROP_B, DROP_OWNER, DROP_A_ARCH, REGULAR_A]
+// The archive race (CR-M-5 / SR-M-1): HR_RACE rotates DROP_RACE (senior OLD_RACE) to FREE_RACE.
+const DROP_RACE = nsId(NS, 25)
+const HR_RACE = nsId(NS, 30)
+const OLD_RACE = nsId(NS, 31)
+const FREE_RACE = nsId(NS, 32)
+const USERS = [OLD_A, FREE_A, FREE_A2, FREE_B, OLD_B, OWNER_FREE, HR_RACE, OLD_RACE, FREE_RACE]
+const TEAMS = [DROP_A, DROP_B, DROP_OWNER, DROP_A_ARCH, REGULAR_A, DROP_RACE]
 
 const codeOf = (res: HttpResult): unknown => (res.body as { code?: unknown } | null)?.code
 
@@ -57,6 +64,8 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
     await q(`DELETE FROM team_audit_log WHERE target_id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
+    await q(`DELETE FROM tos_acceptances WHERE user_id = $1`, [HR_RACE])
+    await q(`DELETE FROM employee_contracts WHERE user_id = $1`, [HR_RACE])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
   }
 
@@ -70,6 +79,8 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       [FREE_B, app.otherManager.id],
       [OLD_B, app.otherManager.id],
       [OWNER_FREE, null],
+      [OLD_RACE, null],
+      [FREE_RACE, null],
     ]
     for (const [id, createdBy] of seniors) {
       await q(
@@ -94,6 +105,26 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       OLD_A,
       DROP_B,
       OLD_B,
+    ])
+    // The race HR: onboarded (signed contract + active ToS), an active member of DROP_RACE beside
+    // its current senior, so the rotate writes the detach audit row (`actor_id = HR_RACE`).
+    await q(
+      `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Rotate spec HR', 'HR')`,
+      [HR_RACE, `${HR_RACE}@rotate.spec`],
+    )
+    await app.signContracts([HR_RACE])
+    await q(
+      `INSERT INTO tos_acceptances (user_id, tos_version_id)
+       SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
+      [HR_RACE],
+    )
+    await q(`INSERT INTO teams (id, name, type) VALUES ($1, 'Rotate drop race', 'DROP')`, [
+      DROP_RACE,
+    ])
+    await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2), ($1, $3)`, [
+      DROP_RACE,
+      HR_RACE,
+      OLD_RACE,
     ])
   }, 300_000)
 
@@ -157,4 +188,66 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
     )
     expect(old.rows).toEqual([{ left: true }])
   })
+
+  /**
+   * CR-M-5 / SR-M-1: archiving the acting HR while it rotates. Tx A replays the lock order of
+   * `UserArchiveService.archive` (the HR's `users` row FOR UPDATE, its archive and membership writes, then a `team_audit_log` insert on
+   * this team, whose FK takes KEY SHARE on the team row). The rotate holds the team row and waits on
+   * the HR's `users` row at its own audit insert. A team lock of FOR UPDATE closed the cycle (40P01,
+   * a 500); FOR NO KEY UPDATE lets A's KEY SHARE through, so A commits and the rotate completes.
+   */
+  it('HR rotate vs an archive of that HR: no deadlock, A commits and the rotate is 2xx', async () => {
+    const hr: Session = { id: HR_RACE, email: `${HR_RACE}@rotate.spec`, role: 'HR' }
+    const a = await app.pool.connect()
+    let rotation: Promise<HttpResult> | undefined
+    try {
+      await a.query('BEGIN')
+      await a.query(`SET LOCAL lock_timeout = '15s'`)
+      const aPid = (await a.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!.pid
+      await a.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [HR_RACE])
+      await a.query(`UPDATE users SET archived_at = now(), updated_at = now() WHERE id = $1`, [
+        HR_RACE,
+      ])
+      await a.query(
+        `UPDATE team_members SET left_at = now() WHERE user_id = $1 AND left_at IS NULL`,
+        [HR_RACE],
+      )
+
+      rotation = rotate(hr, DROP_RACE, FREE_RACE)
+      // Existence before absence: the rotate must be seen waiting on A before A goes on.
+      let waiting = false
+      for (let i = 0; i < 200 && !waiting; i++) {
+        const res = await q(
+          `SELECT 1 FROM pg_stat_activity
+            WHERE $1 = ANY(pg_blocking_pids(pid)) AND query ILIKE '%team_audit_log%'`,
+          [aPid],
+        )
+        waiting = (res.rowCount ?? 0) > 0
+        if (!waiting) await sleep(50)
+      }
+      expect(waiting).toBe(true)
+
+      // A's audit insert on the team the rotate holds: its FK takes KEY SHARE on DROP_RACE.
+      const aInsert = await a
+        .query(
+          `INSERT INTO team_audit_log (actor_id, target_id, action, changes)
+           VALUES ($1, $2, 'team_member_removed', '{}'::jsonb)`,
+          [app.admin.id, DROP_RACE],
+        )
+        .then(
+          () => null,
+          (err: { code?: string }) => err.code ?? 'error',
+        )
+      expect(aInsert).toBeNull()
+      await a.query('COMMIT')
+
+      const res = await rotation
+      expect(reachedReason(res)).toBeNull()
+      expect(await activeMembers(DROP_RACE)).toEqual([FREE_RACE])
+    } finally {
+      await a.query('ROLLBACK').catch(() => undefined)
+      a.release()
+      await rotation?.catch(() => undefined)
+    }
+  }, 60_000)
 })
