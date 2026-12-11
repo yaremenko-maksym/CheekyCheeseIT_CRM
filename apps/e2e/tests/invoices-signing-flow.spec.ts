@@ -275,6 +275,30 @@ function mockInvoiceFlow(
 }
 
 // ---------------------------------------------------------------------------
+// Warm-up: pay a fresh dev server's on-demand compile once per worker
+// ---------------------------------------------------------------------------
+
+// A fresh `vite` dev server compiles the lazily split authenticated shell only after the first
+// page's `load`, so the first test in a worker spent most of its 30 s budget waiting for it and
+// raced its first expect (C1 flake). Mount the shell once here, ready when its feed request lands;
+// every test then starts warm. Against CI's prebuilt `vite preview` this is one quick page load.
+test.beforeAll(async ({ browser }) => {
+  // The cold compile is a property of the dev server, not of a test: give it its own budget.
+  test.setTimeout(120_000)
+  const page = await browser.newPage()
+  try {
+    await mockAuthAs(page, USERS.senior)
+    mockInvoiceFlow(page)
+    await Promise.all([
+      page.waitForResponse((res) => /\/api\/notifications\?/.test(res.url()), { timeout: 0 }),
+      page.goto('/'),
+    ])
+  } finally {
+    await page.close()
+  }
+})
+
+// ---------------------------------------------------------------------------
 // Flow C — Invoice signing
 // ---------------------------------------------------------------------------
 
@@ -283,7 +307,14 @@ test.describe('Flow C — Invoice signing (PR #56)', () => {
     asSenior,
   }) => {
     mockInvoiceFlow(asSenior)
-    await asSenior.goto('/')
+    // Readiness: the bell lives in the lazily split authenticated shell. `goto` resolves on `load`,
+    // before that chunk exists; a fresh dev server compiles it on demand only after `load`, so an
+    // expect on the bell raced the compile. Wait for the feed request the shell makes on mount.
+    // `timeout: 0` gives the wait the same budget as `goto` (no navigationTimeout: the test timeout).
+    await Promise.all([
+      asSenior.waitForResponse((res) => /\/api\/notifications\?/.test(res.url()), { timeout: 0 }),
+      asSenior.goto('/'),
+    ])
 
     // Bell badge — `unreadCount` from the mocked /notifications endpoint.
     const bell = asSenior.getByTestId('notifications-bell-trigger')
