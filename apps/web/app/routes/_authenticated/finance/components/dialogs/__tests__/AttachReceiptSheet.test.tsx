@@ -260,3 +260,70 @@ describe('AttachReceiptSheet — ADMIN_INCOME header label per viewer', () => {
     expect(screen.queryByText('Дохід адміна')).toBeNull()
   })
 })
+
+// CR-M-3 / SPEC-L-1: the form is re-seeded during render whenever the target transaction
+// changes (`seededTxId`), including a close (tx → null) followed by a reopen.
+describe('AttachReceiptSheet — re-seed when the target transaction changes', () => {
+  const OTHER_RECEIPT_TX = {
+    ...NO_RECEIPT_TX,
+    id: 'tx-3',
+    receiptExternalUrl: 'https://etherscan.io/tx/0xother',
+  } as unknown as TransactionDto
+
+  function tree(tx: TransactionDto | null, onClose: () => void = () => {}) {
+    return (
+      <I18nTestProvider>
+        <QueryClientProvider client={new QueryClient()}>
+          <AttachReceiptSheet tx={tx} onClose={onClose} />
+        </QueryClientProvider>
+      </I18nTestProvider>
+    )
+  }
+
+  it('switching to another transaction re-seeds the form from it and closes the confirm dialog', async () => {
+    const { rerender } = render(tree(EXISTING_RECEIPT_TX))
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xedited' },
+    })
+    fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
+    expect(screen.getByTestId('attach-receipt-confirm-replace')).toBeInTheDocument()
+
+    rerender(tree(OTHER_RECEIPT_TX))
+
+    expect(screen.getByTestId('receipt-input-url-field')).toHaveValue(
+      'https://etherscan.io/tx/0xother',
+    )
+    await waitFor(() =>
+      expect(screen.queryByTestId('attach-receipt-confirm-replace')).not.toBeInTheDocument(),
+    )
+    expect(attachReceiptMock).not.toHaveBeenCalled()
+  })
+
+  it('closing and reopening the same transaction discards the unsaved edit', () => {
+    function Harness() {
+      const [open, setOpen] = useState(true)
+      return (
+        <div>
+          <button type="button" data-testid="reopen" onClick={() => setOpen(true)}>
+            reopen
+          </button>
+          {tree(open ? EXISTING_RECEIPT_TX : null, () => setOpen(false))}
+        </div>
+      )
+    }
+    render(<Harness />)
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xedited' },
+    })
+    fireEvent.click(screen.getByTestId('attach-receipt-sheet-cancel'))
+    expect(screen.queryByTestId('attach-receipt-sheet')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('reopen'))
+
+    expect(screen.getByTestId('receipt-input-url-field')).toHaveValue(
+      'https://etherscan.io/tx/0xold',
+    )
+    expect(screen.getByTestId('attach-receipt-sheet-submit')).toBeEnabled()
+    expect(screen.queryByTestId('attach-receipt-confirm-replace')).not.toBeInTheDocument()
+  })
+})
