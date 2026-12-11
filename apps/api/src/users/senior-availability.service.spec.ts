@@ -5,7 +5,9 @@
  * `senior-availability.controller.integration.spec.ts`.
  */
 import { ForbiddenException, HttpException } from '@nestjs/common'
-import { sql } from 'drizzle-orm'
+import { eq, sql, type SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
+import { seniorAvailability, users } from '../database/schema'
 import { ZodError } from 'zod'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DatabaseService } from '../database/database.service'
@@ -18,6 +20,8 @@ import { loadUserById } from './user-read.util'
 vi.mock('./user-read.util', () => ({ loadUserById: vi.fn() }))
 vi.mock('../common/manager-scope', () => ({ getManagerScope: vi.fn(), isExclusivelyMine: vi.fn() }))
 vi.mock('../common/manager-write-lock', () => ({ lockExclusiveForManager: vi.fn() }))
+
+const dialect = new PgDialect()
 
 /** The row `lockExclusiveForManager` returns for a senior still an active SENIOR. */
 const LOCKED_SENIOR = { role: 'SENIOR', archivedAt: null }
@@ -49,12 +53,15 @@ function fakeConn() {
     // projects like SQL does: only the selected columns come back
     select: (cols: Record<string, unknown>) => ({
       from: () => ({
-        where: () =>
-          Promise.resolve(
+        where: () => {
+          const rows = Promise.resolve(
             storedRows.map((r) =>
               Object.fromEntries(Object.keys(cols).map((k) => [k, r[k as keyof typeof r]])),
             ),
-          ),
+          )
+          // a `.for('update')` lock reads the same rows
+          return Object.assign(rows, { for: () => rows })
+        },
       }),
     }),
     insert: () => ({
@@ -331,11 +338,38 @@ describe('SeniorAvailabilityService — MANAGER (issue #1615 group 2, owner 2026
   it.each([
     ['ADMIN → a senior', ADMIN, SEN_B],
     ['SENIOR → self', SEN_A, SEN_A],
-  ])('CR-H-1: %s takes no MANAGER lock', async (_what, viewer, target) => {
-    await makeService().set(viewer, target, { status: 'BUSY' })
-    expect(vi.mocked(lockExclusiveForManager)).not.toHaveBeenCalled()
-    expect(inserted).toHaveLength(1)
-  })
+  ])(
+    'CR-M-2: %s locks the senior `users` row FOR UPDATE on the tx handle before the read, no MANAGER lock',
+    async (_what, viewer, target) => {
+      const calls: string[] = []
+      const tx = {
+        ...fakeConn(),
+        select: (cols: Record<string, unknown>) => ({
+          from: (table: unknown) => ({
+            where: (cond: unknown) => {
+              const rows = fakeConn().select(cols).from().where()
+              if (table === seniorAvailability) calls.push('read')
+              return Object.assign(rows, {
+                for: (mode: string) => {
+                  const locksTarget =
+                    table === users &&
+                    mode === 'update' &&
+                    JSON.stringify(dialect.sqlToQuery(cond as SQL)) ===
+                      JSON.stringify(dialect.sqlToQuery(eq(users.id, target)))
+                  calls.push(locksTarget ? 'lock' : 'lock:?')
+                  return rows
+                },
+              })
+            },
+          }),
+        }),
+      }
+      await makeService(tx).set(viewer, target, { status: 'BUSY' })
+      expect(calls).toEqual(['lock', 'read'])
+      expect(vi.mocked(lockExclusiveForManager)).not.toHaveBeenCalled()
+      expect(inserted).toHaveLength(1)
+    },
+  )
 
   it('an archived MANAGER is refused before any scope is read', async () => {
     vi.mocked(loadUserById).mockResolvedValue({

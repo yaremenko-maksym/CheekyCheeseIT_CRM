@@ -5,7 +5,7 @@ import { apiError } from '../common/api-error'
 import { getManagerScope, isExclusivelyMine } from '../common/manager-scope'
 import { lockExclusiveForManager } from '../common/manager-write-lock'
 import { DatabaseService } from '../database/database.service'
-import { seniorAvailability, type SeniorAvailabilityRow } from '../database/schema'
+import { seniorAvailability, users, type SeniorAvailabilityRow } from '../database/schema'
 import { AuditLogService } from './audit-log.service'
 import { loadUserById } from './user-read.util'
 
@@ -30,7 +30,8 @@ export function toAvailabilityDto(
  *     MANAGER out of scope, and the same for a missing user, so it does not reveal existence.
  *     A write re-decides exclusivity inside its transaction under `lockExclusiveForManager` (the
  *     senior's `users` row FOR UPDATE, before the availability row) and re-validates the locked
- *     row (an active SENIOR, else 403); the check before the transaction is only the fast 403;
+ *     row (an active SENIOR, else 403); the check before the transaction is only the fast 403.
+ *     ADMIN and SENIOR-self writes take the same `users` row FOR UPDATE first (one lock order);
  *   - every other pair (SENIOR → another senior, HR, JUNIOR, DROP → anyone): 403.
  * The 403 is decided from the viewer alone, before the target is read, so it says nothing about
  * whether the target exists. HR sees a senior's availability only on the queue card, inside its
@@ -65,10 +66,14 @@ export class SeniorAvailabilityService {
     const viewer = await this.authorize(viewerId, targetId, true)
     const availableFrom = dto.status === 'FREE' ? dto.availableFrom : null
     await this.db.db.transaction(async (tx) => {
+      // Concurrency design: every writer locks the senior's `users` row FOR UPDATE first, then the
+      // availability row, then the audit insert. One order for all roles: no deadlock between a
+      // MANAGER and an ADMIN / SENIOR writer, and the audit `before` is the value replaced.
       if (viewer.role === 'MANAGER') {
-        // Concurrency design: the senior's `users` row FOR UPDATE first, then the availability row
         const senior = await lockExclusiveForManager(tx, viewer, targetId)
         if (senior?.role !== 'SENIOR' || senior.archivedAt !== null) throw new ForbiddenException()
+      } else {
+        await tx.select({ id: users.id }).from(users).where(eq(users.id, targetId)).for('update')
       }
       const before = await this.read(tx, targetId)
       await tx
