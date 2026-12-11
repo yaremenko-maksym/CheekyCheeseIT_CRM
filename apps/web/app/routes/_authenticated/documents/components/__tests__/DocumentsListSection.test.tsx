@@ -438,11 +438,141 @@ describe('DocumentsListSection — MANAGER invoice feed', () => {
     )
   })
 
+  it('an owner filter left over from another tab is not a query: the invoices empty state', () => {
+    invoicesMock.mockReturnValue([])
+    renderSection({ viewer: manager, categoryFilter: 'INVOICE', ownerId: 'owner-1' })
+    expect(screen.getByTestId('documents-empty-invoices')).toBeInTheDocument()
+    expect(screen.queryByTestId('documents-empty-no-results')).toBeNull()
+  })
+
+  it('a search with no matching counterparty: the "nothing found" state', () => {
+    renderSection({ viewer: manager, categoryFilter: 'INVOICE', searchQuery: 'zzz' })
+    expect(screen.getByTestId('documents-empty-no-results')).toBeInTheDocument()
+    expect(screen.queryByTestId('documents-empty-invoices')).toBeNull()
+  })
+
+  it('a whitespace-only search is not a query: the invoices empty state', () => {
+    invoicesMock.mockReturnValue([])
+    renderSection({ viewer: manager, categoryFilter: 'INVOICE', searchQuery: '   ' })
+    expect(screen.getByTestId('documents-empty-invoices')).toBeInTheDocument()
+    expect(screen.queryByTestId('documents-empty-no-results')).toBeNull()
+  })
+
+  it('the same owner filter on a documents tab is a query: the "nothing found" state', () => {
+    documentsMock.mockReturnValue([])
+    renderSection({ viewer: manager, categoryFilter: 'CONTRACT', ownerId: 'owner-1' })
+    expect(screen.getByTestId('documents-empty-no-results')).toBeInTheDocument()
+  })
+
   it('other categories and other roles stay on the documents feed', () => {
     renderSection({ viewer: manager, categoryFilter: 'CONTRACT' })
     expect(useInvoiceListSpy).toHaveBeenLastCalledWith({}, { enabled: false })
     expect(screen.queryByTestId('documents-invoice-feed')).toBeNull()
     renderSection({ viewer, categoryFilter: 'INVOICE' })
     expect(useInvoiceListSpy).toHaveBeenLastCalledWith({}, { enabled: false })
+  })
+})
+
+// CR-M-5 (#1615 group 5): the invoice feed is windowed like the documents feed.
+describe('DocumentsListSection — MANAGER invoice feed window', () => {
+  const manager: SessionUser = { ...viewer, role: 'MANAGER' }
+  // Zero-padded names keep the counterparty sort in index order.
+  const invoices = (n: number): InvoiceListItem[] =>
+    Array.from({ length: n }, (_, i) => {
+      const k = String(i).padStart(2, '0')
+      return {
+        transactionId: `tx-${k}`,
+        status: 'PENDING',
+        type: 'SALARY',
+        amount: '100.00',
+        currency: 'USDT',
+        counterpartyName: `cp-${k}`,
+        createdAt: '2026-01-01T00:00:00.000Z',
+      }
+    })
+  const cards = () =>
+    within(screen.getByTestId('documents-invoice-feed')).getAllByTestId(/^invoice-card-tx-\d+$/)
+  const more = () => screen.getByRole('button', { name: 'Показати ще' })
+  const feed = (props: Partial<React.ComponentProps<typeof DocumentsListSection>> = {}) =>
+    renderSection({ viewer: manager, categoryFilter: 'INVOICE', ...props })
+
+  beforeEach(async () => {
+    await loadCatalog('uk')
+    useLocaleMock.mockReturnValue('uk')
+    documentsLoading = false
+    invoicesMock.mockReturnValue(invoices(95))
+  })
+
+  it('renders the first 40 cards and reveals the rest 40 at a time', () => {
+    feed()
+    expect(cards()).toHaveLength(40)
+    expect(screen.getByTestId('documents-counter-INVOICE')).toHaveTextContent('95')
+    fireEvent.click(more())
+    expect(cards()).toHaveLength(80)
+    fireEvent.click(more())
+    expect(cards()).toHaveLength(95)
+    expect(screen.queryByRole('button', { name: 'Показати ще' })).toBeNull()
+  })
+
+  it('exactly one batch needs no «Показати ще»', () => {
+    invoicesMock.mockReturnValue(invoices(40))
+    feed()
+    expect(cards()).toHaveLength(40)
+    expect(screen.queryByRole('button', { name: 'Показати ще' })).toBeNull()
+  })
+
+  it('a changed search, sort or view starts again from the first batch', () => {
+    const { rerenderWith } = feed()
+    fireEvent.click(more())
+    expect(cards()).toHaveLength(80)
+    rerenderWith({ viewer: manager, categoryFilter: 'INVOICE', searchQuery: 'cp' })
+    expect(cards()).toHaveLength(40)
+    fireEvent.click(more())
+    rerenderWith({
+      viewer: manager,
+      categoryFilter: 'INVOICE',
+      searchQuery: 'cp',
+      sortKey: 'date_desc',
+    })
+    expect(cards()).toHaveLength(40)
+    fireEvent.click(more())
+    rerenderWith({
+      viewer: manager,
+      categoryFilter: 'INVOICE',
+      searchQuery: 'cp',
+      sortKey: 'date_desc',
+      view: 'grid',
+    })
+    expect(cards()).toHaveLength(40)
+  })
+
+  it('a keyboard press moves focus to the first newly shown card', () => {
+    feed()
+    fireEvent.click(more(), { detail: 0 })
+    expect(screen.getByTestId('invoice-card-tx-40')).toHaveFocus()
+  })
+
+  it('a pointer click keeps focus on «Показати ще» while more remain', () => {
+    feed()
+    const button = more()
+    button.focus()
+    fireEvent.click(button, { detail: 1 })
+    expect(button).toHaveFocus()
+  })
+
+  it('a pointer click on the last batch moves focus to its first card (the button is gone)', () => {
+    feed()
+    fireEvent.click(more(), { detail: 1 })
+    fireEvent.click(more(), { detail: 1 })
+    expect(screen.queryByRole('button', { name: 'Показати ще' })).toBeNull()
+    expect(screen.getByTestId('invoice-card-tx-80')).toHaveFocus()
+  })
+
+  it('a pointer click that reveals exactly the rest also moves focus to its first card', () => {
+    invoicesMock.mockReturnValue(invoices(80))
+    feed()
+    fireEvent.click(more(), { detail: 1 })
+    expect(screen.queryByRole('button', { name: 'Показати ще' })).toBeNull()
+    expect(screen.getByTestId('invoice-card-tx-40')).toHaveFocus()
   })
 })

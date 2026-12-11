@@ -47,6 +47,7 @@ import {
   canSeeOwnerFilter,
   getStoredView,
   initialCategoryForRole,
+  isManagerInvoiceFeed,
   setStoredView,
   showsOwnerFilter,
 } from './documents/constants'
@@ -301,6 +302,7 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
           onSearchInputChange={setSearchInput}
           onClearSearch={handleClearSearch}
           showOwnerFilter={showsOwnerFilter(viewer.role, categoryFilter)}
+          invoiceFeed={isManagerInvoiceFeed(viewer.role, categoryFilter)}
           ownerFilter={ownerFilter}
           onOwnerFilterChange={setOwnerFilter}
           users={users}

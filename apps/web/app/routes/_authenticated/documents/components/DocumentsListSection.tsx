@@ -183,8 +183,9 @@ export function DocumentsListSection({
 
   // Active search / owner filter with zero matches → "nothing found" for ANY
   // category (the per-category empties above say "none exist yet", which is
-  // false while a query is narrowing the list).
-  const hasActiveQuery = searchQuery.trim() !== '' || ownerId !== undefined
+  // false while a query is narrowing the list). The MANAGER invoice feed ignores
+  // `ownerId`, so a value left over from another tab is not a query there.
+  const hasActiveQuery = searchQuery.trim() !== '' || (!invoiceFeed && ownerId !== undefined)
 
   const emptyState = hasActiveQuery ? (
     <DocumentsGenericEmpty searching />
@@ -220,7 +221,12 @@ export function DocumentsListSection({
       ) : (invoiceFeed ? invoices.length : filtered.length) === 0 ? (
         emptyState
       ) : invoiceFeed ? (
-        <InvoicesResults invoices={invoices} onOpen={onOpenInvoice} view={view} />
+        <InvoicesResults
+          key={JSON.stringify([searchQuery, sortKey, view])}
+          invoices={invoices}
+          onOpen={onOpenInvoice}
+          view={view}
+        />
       ) : (
         <DocumentsResults
           key={JSON.stringify([
@@ -242,6 +248,9 @@ export function DocumentsListSection({
   )
 }
 
+const DOCUMENT_BATCH_SIZE = 40
+
+// Windowed like `DocumentsResults` below: DOCUMENT_BATCH_SIZE cards at a time behind «Показати ще».
 function InvoicesResults({
   invoices,
   onOpen,
@@ -251,23 +260,55 @@ function InvoicesResults({
   onOpen: (transactionId: string) => void
   view: DocumentView
 }) {
+  const [limit, setLimit] = useState(DOCUMENT_BATCH_SIZE)
+  const results = useRef<HTMLDivElement>(null)
+  // Stryker disable next-line StringLiteral: any value matching no invoice-card testid (the initial '' or a mutated string) yields the same no-op query
+  const nextFocus = useRef('')
+  const visible = invoices.slice(0, limit)
+
+  useEffect(() => {
+    // Stryker disable next-line OptionalChaining: the effect runs after commit, when the results ref is always attached
+    const target = results.current?.querySelector<HTMLElement>(
+      `[data-testid="invoice-card-${CSS.escape(nextFocus.current)}"]`,
+    )
+    target?.focus()
+    // Stryker disable next-line StringLiteral: a reset to any value that matches no invoice card is a no-op for the next effect run
+    nextFocus.current = ''
+  }, [limit])
+
   return (
-    <div
-      data-testid="documents-invoice-feed"
-      className={
-        view === 'grid'
-          ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
-          : 'flex flex-col gap-2'
-      }
-    >
-      {invoices.map((invoice) => (
-        <InvoiceCard key={invoice.transactionId} invoice={invoice} onOpen={onOpen} />
-      ))}
+    <div ref={results} className="space-y-3">
+      <div
+        data-testid="documents-invoice-feed"
+        className={
+          view === 'grid'
+            ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+            : 'flex flex-col gap-2'
+        }
+      >
+        {visible.map((invoice) => (
+          <InvoiceCard key={invoice.transactionId} invoice={invoice} onOpen={onOpen} />
+        ))}
+      </div>
+      {limit < invoices.length && (
+        <Button
+          type="button"
+          variant="outline"
+          className="mx-auto flex min-h-11"
+          onClick={(event) => {
+            if (event.detail === 0 || limit + DOCUMENT_BATCH_SIZE >= invoices.length) {
+              // Stryker disable next-line OptionalChaining,StringLiteral: the button renders only while limit < invoices.length, so invoices[limit] always exists and the '' fallback is unreachable
+              nextFocus.current = invoices[limit]?.transactionId ?? ''
+            }
+            setLimit(limit + DOCUMENT_BATCH_SIZE)
+          }}
+        >
+          <Trans>Показати ще</Trans>
+        </Button>
+      )}
     </div>
   )
 }
-
-const DOCUMENT_BATCH_SIZE = 40
 
 function DocumentsResults({
   documents,

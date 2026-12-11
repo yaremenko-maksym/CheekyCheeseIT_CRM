@@ -145,9 +145,9 @@ const UNGUARDED: Record<string, Why> = {
   'DocumentsController.thumbnail': 'SELF',
   'DocumentsController.upload': 'SELF',
   // invoices — no `@Roles` on the controller (every role reads its own); the service narrows a
-  // MANAGER to his counterparty invoices plus rows in `managerSnapshotScope`, parties masked
-  // (#1615 group 5, invoices.manager-scope.rbac.integration.spec.ts). Signing stays
-  // counterparty-only (`INVOICE_NOT_COUNTERPARTY`).
+  // MANAGER to his counterparty invoices plus rows in `managerSnapshotScope`, names and ids shown
+  // (owner D1), the PDF owner-only (#1615 group 5, invoices.manager-scope.rbac.integration.spec.ts).
+  // Signing stays counterparty-only (`INVOICE_NOT_COUNTERPARTY`).
   'InvoicesController.detail': 'SERVICE',
   'InvoicesController.list': 'SERVICE',
   'InvoicesController.sign': 'SELF',

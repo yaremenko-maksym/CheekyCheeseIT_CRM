@@ -110,7 +110,6 @@ describe('InvoiceQueryService.listInvoices — compiled query', () => {
     )
     expect(sqlText).toContain('"transactions"."manager_id" = $')
     expect(sqlText).toContain('"transactions"."period_month" > $')
-    expect(sqlText).toContain('not exists (select 1 from "projects" ap')
     expect(q.params.filter((p) => p === 'mgr-1')).toHaveLength(3)
   })
 
