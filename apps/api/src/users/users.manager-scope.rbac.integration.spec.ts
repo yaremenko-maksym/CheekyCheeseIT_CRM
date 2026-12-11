@@ -90,6 +90,10 @@ const IN_SCOPE_EXCEPT = {
     'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "confirm" (shared/foreign/owner 403)',
   'UsersController.approveSeniorShareChange': 'answered by the senior himself (deny spec)',
   'UsersController.rejectSeniorShareChange': 'answered by the senior himself (deny spec)',
+  'SeniorAvailabilityController.get':
+    '#1615 g2 grant: senior-availability.manager-scope.rbac.integration.spec.ts "read" (foreign/owner/archived 403)',
+  'SeniorAvailabilityController.set':
+    '#1615 g2 grant: senior-availability.manager-scope.rbac.integration.spec.ts "write" (shared/foreign/owner 403, row untouched)',
 }
 
 const body = (local: string, over: Record<string, unknown> = {}) => ({
@@ -537,8 +541,8 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     expect(unknownKeys).toEqual([])
     expect(failures).toEqual([])
     // 37 before the eight PR 3 p2a grants, 29 before the fourteen PR #1580 resume grants,
-    // 15 before the owner A2 profile money grant.
-    expect(swept.length).toBe(14)
+    // 15 before the owner A2 profile money grant, 14 before the two #1615 g2 availability grants.
+    expect(swept.length).toBe(12)
     const { rows } = await q(`SELECT role::text AS role, archived_at FROM users WHERE id = $1`, [
       SENIOR_A,
     ])
