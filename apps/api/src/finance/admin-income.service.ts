@@ -108,7 +108,7 @@ export class AdminIncomeService {
    * transaction, before `resolveManagerShareSnapshot`. Lock order: the named receiver's `users`
    * row `FOR SHARE`, then the income's `projects` row `FOR SHARE` (users before projects, as the
    * other MANAGER write paths order them). Until commit, neither the receiver's role / archive
-   * nor the project's `managerId` can change, so a MANAGER receiver is booked only while he is
+   * nor the project's `managerId` / `status` can change, so a MANAGER receiver is booked only while he is
    * the project's active manager, and the share snapshot reads the same locked project row.
    */
   private async resolveNamedIncomeReceiver(
@@ -121,12 +121,18 @@ export class AdminIncomeService {
       .from(users)
       .where(eq(users.id, receiverId))
       .for('share')
-    const [project] = await dbtx
-      .select({ managerId: projects.managerId })
-      .from(projects)
-      .where(eq(projects.id, projectId))
-      .for('share')
-    return namedIncomeReceiver(receiver, project?.managerId ?? null)
+    // SR-L-1: the pre-transaction status guard read the project unlocked; re-run the same
+    // guard (same codes) on the locked row, before the receiver rule, as the pre-check orders them.
+    const project = assertProjectActive(
+      (
+        await dbtx
+          .select({ managerId: projects.managerId, status: projects.status })
+          .from(projects)
+          .where(eq(projects.id, projectId))
+          .for('share')
+      )[0],
+    )
+    return namedIncomeReceiver(receiver, project.managerId)
   }
 
   async createAdminIncome(

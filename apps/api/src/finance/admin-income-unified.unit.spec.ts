@@ -126,7 +126,10 @@ function makeService(initial: Partial<MockState> = {}) {
   const lockedRow = (table: unknown) =>
     getTableName(table as never) === 'users'
       ? lastUser
-      : { managerId: (state.projectRow as { managerId?: unknown } | undefined)?.managerId ?? null }
+      : {
+          managerId: (state.projectRow as { managerId?: unknown } | undefined)?.managerId ?? null,
+          status: state.projectRow?.status,
+        }
   const drizzleClient = {
     insert: () => makeInsertBuilder(),
     transaction: async (cb: (tx: unknown) => Promise<unknown>) => {

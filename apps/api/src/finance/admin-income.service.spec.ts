@@ -103,7 +103,10 @@ function make(
     committedAfterRace?: Record<string, unknown> | undefined
     /** #1622: the receiver's users row as read under the lock (default: the first `users`). */
     lockedUser?: Record<string, unknown> | undefined
-    /** #1622: the project row as read under the lock (default: the project's `managerId`). */
+    /**
+     * #1622: the project row as read under the lock (default: the project's `managerId` and
+     * `status`). A given row defaults to `status: 'ACTIVE'`; pass `status` to override.
+     */
     lockedProject?: Record<string, unknown> | undefined
   } = {},
 ): Harness {
@@ -112,8 +115,11 @@ function make(
     users: 'lockedUser' in opts ? opts.lockedUser : opts.users?.[0],
     projects:
       'lockedProject' in opts
-        ? opts.lockedProject
-        : { managerId: (projectRowOpt?.managerId as string | undefined) ?? null },
+        ? opts.lockedProject && { status: 'ACTIVE', ...opts.lockedProject }
+        : {
+            managerId: (projectRowOpt?.managerId as string | undefined) ?? null,
+            status: projectRowOpt?.status,
+          },
   }
   const locks: Harness['locks'] = []
   const lockFor = vi.fn()
@@ -922,7 +928,7 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
         await call(h.svc, PM)
         expect(h.locks.map((l) => [l.table, l.fields, paramsOf(l.where), l.strength])).toEqual([
           ['users', ['id', 'role', 'archivedAt'], [PM], 'share'],
-          ['projects', ['managerId'], [PROJECT_ID], 'share'],
+          ['projects', ['managerId', 'status'], [PROJECT_ID], 'share'],
         ])
         const lockOrder = h.lockFor.mock.invocationCallOrder
         const snapshotOrder = vi.mocked(resolveManagerShareSnapshot).mock.invocationCallOrder
@@ -935,7 +941,6 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
           { lockedProject: { managerId: 'other-manager' } },
         ],
         ['project manager unset', { lockedProject: { managerId: null } }],
-        ['project row gone', { lockedProject: undefined }],
         ['manager archived', { lockedUser: { ...activePm, archivedAt: new Date() } }],
       ])(
         'pre-check passes, %s under the lock → FINANCE_INCOME_RECEIVER_NOT_ALLOWED, nothing written',
@@ -949,6 +954,38 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
           expect(h.inserted).toEqual([])
         },
       )
+
+      // SR-L-1: the pre-transaction status guard read the project unlocked; the locked row
+      // is re-checked with the same guard and codes, before the receiver rule.
+      it.each([
+        ['PROJECT_NOT_ACTIVE', 400, { managerId: PM, status: 'DRAFT' }],
+        ['PROJECT_NOT_ACTIVE', 400, { managerId: PM, status: 'REJECTED' }],
+        ['PROJECT_NOT_FOUND', 404, undefined],
+      ])(
+        'pre-check passes, project %s under the lock (%i) → refused, nothing written',
+        async (code, status, lockedProject) => {
+          vi.mocked(resolveManagerShareSnapshot).mockClear()
+          const h = make({ projectRow, users: [activePm], lockedProject })
+          await expect(call(h.svc, PM)).rejects.toMatchObject({ status, response: { code } })
+          expect(h.transaction).toHaveBeenCalled()
+          expect(h.inserted).toEqual([])
+          expect(vi.mocked(resolveManagerShareSnapshot)).not.toHaveBeenCalled()
+        },
+      )
+
+      it('the locked status guard runs for an ADMIN receiver too', async () => {
+        const admin2 = { id: 'admin-2', role: 'ADMIN', archivedAt: null }
+        const h = make({
+          projectRow,
+          users: [admin2],
+          lockedProject: { managerId: null, status: 'DRAFT' },
+        })
+        await expect(call(h.svc, 'admin-2')).rejects.toMatchObject({
+          status: 400,
+          response: { code: 'PROJECT_NOT_ACTIVE' },
+        })
+        expect(h.inserted).toEqual([])
+      })
 
       it.each([
         ['manager demoted', PM, activePm, { lockedUser: { ...activePm, role: 'SENIOR' } }],
