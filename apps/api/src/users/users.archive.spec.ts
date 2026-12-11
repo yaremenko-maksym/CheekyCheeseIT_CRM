@@ -84,6 +84,8 @@ import { makeNotificationsStub } from '../notifications/__test-helpers__/notific
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
+// PR #1623 fix round 3: the lock-order helper is proven in common/lock-order.spec.ts; inert here.
+vi.mock('../common/lock-order')
 
 function makeDb(store: FakeStore) {
   // ---- Query builder ----

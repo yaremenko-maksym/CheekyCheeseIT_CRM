@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import type { ArchiveImpact, ArchivePendingTransaction, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowFirst } from '../common/lock-order'
 import { DatabaseService } from '../database/database.service'
 import {
   projectMembers,
@@ -55,6 +56,10 @@ export class UserArchiveService {
    */
   async archive(id: string, actorId: string | null, actor: WriteActor): Promise<User> {
     return this.db.db.transaction(async (tx) => {
+      // PR #1623 fix round 3: the cascade's audit rows reference the actor, who can be the senior
+      // of a DROP project locked below. Global lock order: the actor's users row first. Not for a
+      // self-archive: that row is locked FOR UPDATE next (no KEY SHARE -> FOR UPDATE upgrade).
+      if (actorId !== null && actorId !== id) await lockUserRowFirst(tx, actorId)
       // security-review PR #584 round 2 (MED-4): SELECT ... FOR UPDATE locks
       // this row for the lifetime of the transaction. Without it, two
       // concurrent archive requests for the same user both read
@@ -575,6 +580,9 @@ export class UserArchiveService {
     // comment above for the full rationale.
     const effectiveActorId = actor.impersonatorId ?? actor.id
     return this.db.db.transaction(async (tx) => {
+      // PR #1623 fix round 3: global lock order — the audit actor's users row before the drop,
+      // its team and its projects (the actor can be the senior of one of them).
+      await lockUserRowFirst(tx, effectiveActorId)
       // security-review PR #584 round 2 (MED-4): same row-lock rationale as
       // `archive()` above — prevents two concurrent DELETE /users/drops/:id
       // calls on the same drop from both passing the archivedAt check and

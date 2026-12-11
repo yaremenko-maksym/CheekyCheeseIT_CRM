@@ -27,7 +27,8 @@ const SEN_BX = nsId(NS, 15) // archived senior of A's archived project AX, on B'
 const DROP_A = nsId(NS, 16)
 const SEN_CD = nsId(NS, 17) // live senior of A's archived project CD (CD-2 lock order)
 const SEN_CD2 = nsId(NS, 18) // the senior a concurrent write moves project CD2 to
-const USERS = [SEN_A1, J_A1, SEN_A2, SEN_B, SEN_AC, SEN_BX, DROP_A, SEN_CD, SEN_CD2]
+const SEN_SH = nsId(NS, 19) // senior of projects SH / SHR, approver of their share changes (SR-M-3)
+const USERS = [SEN_A1, J_A1, SEN_A2, SEN_B, SEN_AC, SEN_BX, DROP_A, SEN_CD, SEN_CD2, SEN_SH]
 const TEAM_A1 = nsId(NS, 20)
 const TEAM_A2 = nsId(NS, 21)
 const TEAM_B = nsId(NS, 22)
@@ -44,7 +45,27 @@ const PROJ_AR = nsId(NS, 35) // A's archived project, untouched by the archive t
 const PROJ_BR = nsId(NS, 36) // B's archived project (SR-M-2)
 const PROJ_CD = nsId(NS, 37) // A's archived project of SEN_CD: unarchive waits on the senior lock
 const PROJ_CD2 = nsId(NS, 38) // A's archived project of SEN_CD: its senior changes under the wait
-const PROJECTS = [PROJ_A1, PROJ_B, PROJ_B2, PROJ_AC, PROJ_AX, PROJ_AR, PROJ_BR, PROJ_CD, PROJ_CD2]
+const PROJ_SH = nsId(NS, 60) // live project of SEN_SH with a pending share change (approve race)
+const PROJ_SHR = nsId(NS, 61) // live project of SEN_SH with a pending share change (reject race)
+const PROJ_ADM = nsId(NS, 62) // live project whose senior is the ADMIN (SR-M-4)
+const PROJ_RX = nsId(NS, 63) // A's live project an ADMIN moves to B while A archives it (CR-H-4)
+const PROJ_LV = nsId(NS, 64) // A's own live FOP project (senior = A): the SR-M-2 control
+const PROJECTS = [
+  PROJ_A1,
+  PROJ_B,
+  PROJ_B2,
+  PROJ_AC,
+  PROJ_AX,
+  PROJ_AR,
+  PROJ_BR,
+  PROJ_CD,
+  PROJ_CD2,
+  PROJ_SH,
+  PROJ_SHR,
+  PROJ_ADM,
+  PROJ_RX,
+  PROJ_LV,
+]
 const TX_PEND_A = nsId(NS, 40) // pending income to senior A1 on A's project: A's snapshot
 const TX_PEND_B = nsId(NS, 41) // pending income to senior A1 on B's project: B's snapshot
 const TX_ARCH_A = nsId(NS, 42) // paid income on A's archived project: A's snapshot
@@ -65,10 +86,16 @@ describe.skipIf(!hasDatabaseUrl())(
       (await q(`SELECT archived_at FROM ${table} WHERE id = $1`, [id])).rows[0]?.archived_at ?? null
 
     async function cleanup(): Promise<void> {
+      await q(`DELETE FROM notifications WHERE subject_id = ANY($1::uuid[])`, [PROJECTS])
+      await q(`DELETE FROM approvals WHERE subject_id = ANY($1::uuid[])`, [PROJECTS])
+      await q(`DELETE FROM project_finance_settings WHERE project_id = ANY($1::uuid[])`, [PROJECTS])
       await q(`DELETE FROM user_audit_log WHERE target_id = ANY($1::uuid[])`, [USERS])
       await q(`DELETE FROM team_audit_log WHERE target_id = ANY($1::uuid[])`, [TEAMS])
       await q(`DELETE FROM project_audit_log WHERE target_id = ANY($1::uuid[])`, [PROJECTS])
-      await q(`DELETE FROM transactions WHERE id = ANY($1::uuid[])`, [TXS])
+      await q(
+        `DELETE FROM transactions WHERE id = ANY($1::uuid[]) OR project_id = ANY($2::uuid[])`,
+        [TXS, PROJECTS],
+      )
       await q(`DELETE FROM documents WHERE id = ANY($1::uuid[])`, [DOCS])
       await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [PROJECTS])
       await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
@@ -92,6 +119,7 @@ describe.skipIf(!hasDatabaseUrl())(
         [DROP_A, 'DROP'],
         [SEN_CD, 'SENIOR'],
         [SEN_CD2, 'SENIOR'],
+        [SEN_SH, 'SENIOR'],
       ]
       for (const [id, role] of roles) {
         await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
@@ -143,6 +171,24 @@ describe.skipIf(!hasDatabaseUrl())(
       await project(PROJ_AX, SEN_BX, mgrA, true)
       await project(PROJ_CD, SEN_CD, mgrA, true)
       await project(PROJ_CD2, SEN_CD, mgrA, true)
+      await project(PROJ_SH, SEN_SH, mgrA)
+      await project(PROJ_SHR, SEN_SH, mgrA)
+      await project(PROJ_ADM, app.admin.id, mgrA)
+      await project(PROJ_RX, SEN_A2, mgrA)
+      // The admin-income route takes only the caller's own project (seniorId === self).
+      await project(PROJ_LV, mgrA, mgrA)
+      await q(`UPDATE projects SET payment_type = 'FOP' WHERE id = $1`, [PROJ_LV])
+      for (const projectId of [PROJ_SH, PROJ_SHR]) {
+        await q(`UPDATE projects SET pending_senior_share_percent_override = 30 WHERE id = $1`, [
+          projectId,
+        ])
+        await q(
+          `INSERT INTO approvals (subject_type, subject_id, approver_user_id, proposed_by_user_id)
+         VALUES ('PROJECT_SENIOR_SHARE', $1, $2, $3)`,
+          [projectId, SEN_SH, app.admin.id],
+        )
+      }
+      await app.signContracts([SEN_SH])
       await q(`INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)`, [PROJ_A1, J_A1])
       const pending = (id: string, projectId: string, managerId: string) =>
         q(
@@ -317,6 +363,122 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await archivedAt('projects', PROJ_CD2)).not.toBeNull()
     })
 
+    /**
+     * PR #1623 fix round 3 (SR-M-3 / SR-M-4): one global lock order, the `users` row first, then
+     * project rows. The holder plays `UserArchiveService.archive(S)`: S `FOR UPDATE`, then a write of
+     * S's project. A request that took the project first and only then referenced S (an audit
+     * `actor_id`, `project_finance_settings.updated_by`) closed a cycle with it: 40P01 and a 500.
+     */
+    async function underUserRowLock(
+      userId: string,
+      projectId: string,
+      fire: () => Promise<HttpResult>,
+      holderSql = `UPDATE projects SET updated_at = now() WHERE id = $1`,
+    ) {
+      const holder = await app.pool.connect()
+      let holderError: { code?: string } | null = null
+      let waited = false
+      try {
+        await holder.query('BEGIN')
+        await holder.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [userId])
+        const holderPid = (await holder.query(`SELECT pg_backend_pid() AS pid`)).rows[0].pid
+        const pending = fire()
+        // Bounded wait until the request is blocked on a row lock (existence before absence).
+        for (let i = 0; i < 200 && !waited; i++) {
+          await new Promise((r) => setTimeout(r, 25))
+          waited =
+            (
+              await q(
+                `SELECT count(*)::int AS n FROM pg_stat_activity
+                  WHERE wait_event_type = 'Lock' AND state = 'active'
+                    AND datname = current_database() AND pid <> $1`,
+                [holderPid],
+              )
+            ).rows[0].n > 0
+        }
+        try {
+          await holder.query(holderSql, [projectId])
+          await holder.query('COMMIT')
+        } catch (e) {
+          holderError = e as { code?: string }
+          await holder.query('ROLLBACK')
+        }
+        return { res: await pending, holderError, waited }
+      } finally {
+        holder.release()
+      }
+    }
+
+    const approvalStatus = async (projectId: string) =>
+      (await q(`SELECT status FROM approvals WHERE subject_id = $1`, [projectId])).rows[0]?.status
+    const senior = { id: SEN_SH, email: `${SEN_SH}@archive.spec`, role: 'SENIOR' as const }
+
+    it('SR-M-3: share-change approve under a held senior lock waits, then applies: no deadlock', async () => {
+      const { res, holderError, waited } = await underUserRowLock(SEN_SH, PROJ_SH, () =>
+        app.call(senior, 'POST', `/api/projects/${PROJ_SH}/senior-share/approve`),
+      )
+      expect(holderError?.code, 'the senior-lock holder was the deadlock victim').toBeUndefined()
+      expect(is2xx(res), JSON.stringify(res.body)).toBe(true)
+      expect(waited, 'the approve never waited on the senior row before the project').toBe(true)
+      expect(await approvalStatus(PROJ_SH)).toBe('APPROVED')
+    })
+
+    it('SR-M-3: share-change reject takes the senior row before the project too', async () => {
+      const { res, holderError, waited } = await underUserRowLock(SEN_SH, PROJ_SHR, () =>
+        app.call(senior, 'POST', `/api/projects/${PROJ_SHR}/senior-share/reject`, {
+          reason: 'lock order spec',
+        }),
+      )
+      expect(holderError?.code, 'the senior-lock holder was the deadlock victim').toBeUndefined()
+      expect(is2xx(res), JSON.stringify(res.body)).toBe(true)
+      expect(waited, 'the reject never waited on the senior row before the project').toBe(true)
+      expect(await approvalStatus(PROJ_SHR)).toBe('REJECTED')
+    })
+
+    it('SR-M-4: an ADMIN archives his own project under a held lock on his row: no deadlock', async () => {
+      const { res, holderError, waited } = await underUserRowLock(app.admin.id, PROJ_ADM, () =>
+        app.call(app.admin, 'DELETE', `/api/projects/${PROJ_ADM}`),
+      )
+      expect(holderError?.code, 'the actor-lock holder was the deadlock victim').toBeUndefined()
+      expect(is2xx(res), JSON.stringify(res.body)).toBe(true)
+      expect(waited, 'the archive never waited on the actor row before the project').toBe(true)
+      expect(await archivedAt('projects', PROJ_ADM)).not.toBeNull()
+    })
+
+    it('CR-H-4: an ADMIN moves his project to B while A archives it: A is refused, nothing archived, no 500', async () => {
+      const holder = await app.pool.connect()
+      try {
+        await holder.query('BEGIN')
+        await holder.query(`UPDATE projects SET manager_id = $2 WHERE id = $1`, [
+          PROJ_RX,
+          app.otherManager.id,
+        ])
+        const holderPid = (await holder.query(`SELECT pg_backend_pid() AS pid`)).rows[0].pid
+        const pending = app.call(app.manager, 'DELETE', `/api/projects/${PROJ_RX}`)
+        let waited = false
+        for (let i = 0; i < 200 && !waited; i++) {
+          await new Promise((r) => setTimeout(r, 25))
+          waited =
+            (
+              await q(
+                `SELECT count(*)::int AS n FROM pg_stat_activity
+                  WHERE wait_event_type = 'Lock' AND state = 'active'
+                    AND datname = current_database() AND pid <> $1`,
+                [holderPid],
+              )
+            ).rows[0].n > 0
+        }
+        await holder.query('COMMIT')
+        const res = await pending
+        expect(waited, 'the archive never waited on the reassigning write').toBe(true)
+        expect(res.status, JSON.stringify(res.body)).not.toBe(500)
+        expect([403, 409]).toContain(res.status)
+        expect(await archivedAt('projects', PROJ_RX)).toBeNull()
+      } finally {
+        holder.release()
+      }
+    })
+
     it('team impact: his team 200; a cascade out of his scope 403; another manager team 403', async () => {
       const mine = await app.call(app.manager, 'GET', `/api/teams/${TEAM_A1}/archive-impact`)
       expect(mine.status, JSON.stringify(mine.body)).toBe(200)
@@ -437,6 +599,40 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(
         (await app.call(app.otherManager, 'GET', `/api/transactions/${TX_ARCH_A}`)).status,
       ).toBe(403)
+    })
+
+    it("SR-M-2: a cash write on his archived project is refused; that project's finance rows still read 200", async () => {
+      const notes = 'g3-archived-project-income'
+      const write = await app.call(app.manager, 'POST', '/api/transactions/admin-income', {
+        projectId: PROJ_AR,
+        amount: 100,
+        currency: 'USD',
+        receiptExternalUrl: 'https://example.com/g3-archived-project-income',
+        notes,
+      })
+      expect(deniedReason(write)).toBeNull()
+      expect((write.body as { code?: string }).code).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      expect((await q(`SELECT id FROM transactions WHERE notes = $1`, [notes])).rows).toEqual([])
+      const rows = await app.call(app.manager, 'GET', `/api/transactions?projectId=${PROJ_AR}`)
+      expect(rows.status, JSON.stringify(rows.body)).toBe(200)
+      expect(JSON.stringify(rows.body)).toContain(TX_ARCH_A)
+      expect((await app.call(app.manager, 'GET', `/api/transactions/${TX_ARCH_A}`)).status).toBe(
+        200,
+      )
+      // Control: the same write on his live project succeeds, so the refusal above is the archive
+      // clause, not the body.
+      const liveNotes = 'g3-live-project-income'
+      const live = await app.call(app.manager, 'POST', '/api/transactions/admin-income', {
+        projectId: PROJ_LV,
+        amount: 100,
+        currency: 'USD',
+        receiptExternalUrl: 'https://example.com/g3-live-project-income',
+        notes: liveNotes,
+      })
+      expect(live.status, JSON.stringify(live.body)).toBe(201)
+      expect(
+        (await q(`SELECT id FROM transactions WHERE notes = $1`, [liveNotes])).rows,
+      ).toHaveLength(1)
     })
 
     it("documents: his archived project's CONTRACT is listed and downloadable; another manager's is not", async () => {

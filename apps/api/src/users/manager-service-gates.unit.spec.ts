@@ -20,6 +20,8 @@ import { UserArchiveService } from './user-archive.service'
 import { UsersService } from './users.service'
 
 vi.mock('../job-sourcing/dirty-producers')
+// PR #1623 fix round 3: the lock-order helper is proven in common/lock-order.spec.ts; inert here.
+vi.mock('../common/lock-order')
 vi.mock('./manager-user-writes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./manager-user-writes')>()),
   assertActorMayWriteUser: vi.fn(),

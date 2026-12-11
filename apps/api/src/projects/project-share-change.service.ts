@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowFirst } from '../common/lock-order'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
 import { projectFinanceSettings, projects } from '../database/schema'
@@ -181,6 +182,9 @@ export class ProjectShareChangeService {
     }
     await this.assertNotManagersOwnShare(id, currentUser, true)
     await this.db.db.transaction(async (tx) => {
+      // PR #1623 fix round 3 (SR-M-3): global lock order — the actor's users row before the
+      // project row (see `lockUserRowFirst`).
+      await lockUserRowFirst(tx, currentUser.id)
       await this.approvals.approveInTx(tx, {
         subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
         subjectId: id,
@@ -248,6 +252,9 @@ export class ProjectShareChangeService {
     }
     await this.assertNotManagersOwnShare(id, currentUser)
     await this.db.db.transaction(async (tx) => {
+      // PR #1623 fix round 3 (SR-M-3): global lock order — the actor's users row before the
+      // project row (see `lockUserRowFirst`).
+      await lockUserRowFirst(tx, currentUser.id)
       await this.approvals.rejectInTx(tx, {
         subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
         subjectId: id,
@@ -341,6 +348,9 @@ export class ProjectShareChangeService {
       throw apiError('SHARE_CANCEL_ADMIN_ACCOUNTANT_ONLY', HttpStatus.FORBIDDEN)
     }
     await this.db.db.transaction(async (tx) => {
+      // PR #1623 fix round 3: the audit actor's users row first (global lock order), then the
+      // order below.
+      await lockUserRowFirst(tx, currentUser.impersonatorId ?? currentUser.id)
       // task-648-fix-round-3 (SR-M-8 / CR-H-4): `approvals` FIRST, then the
       // project row — the exact shape `approveSeniorShareChange` above uses,
       // and the order propose/approve/reject on this service have always

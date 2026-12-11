@@ -2,8 +2,10 @@
  * #1615 g3 (review round 1 on PR #1623, CR-H-2 / SR-H-1): a MANAGER's DROP team archive checks the
  * drop cascade inside `archiveDropTeam`, after the drop `users` row and the `teams` row are locked
  * FOR UPDATE and before any write. A drop replaced since the early check answers 409; a drop added
- * since it is checked under the lock. Unit doubles for the mutation gate; the real-DB proof is
- * `projects/manager-archive.rbac.integration.spec.ts`.
+ * since it is checked under the lock. These unit doubles are the only proof of the under-lock
+ * re-check (no real-DB race case exists for it); `projects/manager-archive.rbac.integration.spec.ts`
+ * proves only the serial HTTP path (his own DROP team archives and unarchives, another manager's is
+ * refused).
  */
 import type { SessionUser } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'

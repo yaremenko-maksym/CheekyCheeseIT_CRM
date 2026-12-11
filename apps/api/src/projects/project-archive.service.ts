@@ -9,6 +9,7 @@ import {
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { ArchiveImpact, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowFirst } from '../common/lock-order'
 import { DatabaseService } from '../database/database.service'
 import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
@@ -40,6 +41,10 @@ export class ProjectArchiveService {
   async archive(id: string, currentUser: SessionUser) {
     assertArchiveRole(currentUser)
     return this.db.db.transaction(async (tx) => {
+      // PR #1623 fix round 3 (SR-M-4): the audit actor can be this project's senior (an ADMIN
+      // senior), and project unarchive locks the senior before the project. Global lock order:
+      // the actor's users row first.
+      await lockUserRowFirst(tx, currentUser.impersonatorId ?? currentUser.id)
       const project = await tx
         .select()
         .from(projects)

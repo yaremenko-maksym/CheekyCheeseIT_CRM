@@ -10,6 +10,9 @@ import type { SessionUser } from '@crm/shared'
 import { assertNotOwnSeniorShare, assertSeniorShareSettable } from './project-access.service'
 import { ProjectShareChangeService } from './project-share-change.service'
 
+// PR #1623 fix round 3: the lock-order helper is proven in common/lock-order.spec.ts; inert here.
+vi.mock('../common/lock-order')
+
 const user = (role: SessionUser['role']) =>
   ({
     id: 'manager-1',

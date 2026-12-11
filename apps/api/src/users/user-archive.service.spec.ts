@@ -10,11 +10,20 @@ import type { SessionUser } from '@crm/shared'
 import { projectMembers, projects, teamMembers, teams, users, type User } from '../database/schema'
 import { UserArchiveService } from './user-archive.service'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
+import { lockUserRowFirst } from '../common/lock-order'
 
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
+// PR #1623 fix round 3: the global lock-order helper is proven in common/lock-order.spec.ts.
+vi.mock('../common/lock-order')
+/** `lockUserRowFirst` ran once, on `tx` for `actorId`, before the first row read/lock of `tx`. */
+const expectActorLockedFirst = (tx: { select: ReturnType<typeof vi.fn> }, actorId: string) => {
+  const lock = vi.mocked(lockUserRowFirst).mock
+  expect(lock.calls).toEqual([[tx, actorId]])
+  expect(lock.invocationCallOrder[0]!).toBeLessThan(tx.select.mock.invocationCallOrder[0]!)
+}
 
 type Row = Record<string, unknown>
 type Update = { table: unknown; set: Row; where?: string; params?: unknown[]; returning?: string[] }
@@ -186,6 +195,25 @@ describe('UserArchiveService.archive guards', () => {
     const { svc, updates } = makeService([[user('HR')], [], [user('HR')]])
     await svc.archive('u1', 'someone-else', ADMIN_ACTOR)
     expect(updates).toHaveLength(1)
+  })
+})
+
+// PR #1623 fix round 3: the cascade's audit rows reference the actor, and a DROP's projects can
+// have the actor as their senior (project unarchive locks that senior, then the project). So the
+// actor's users row is taken (KEY SHARE) before the archived user's row and any team/project row.
+describe('UserArchiveService.archive lock order', () => {
+  it('locks the actor row before the archived user row', async () => {
+    vi.mocked(lockUserRowFirst).mockClear()
+    const { svc, tx } = makeService([[user('HR')], [], [user('HR')]])
+    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expectActorLockedFirst(tx, 'a1')
+  })
+
+  it('takes no actor lock for a self-archive (the row it locks FOR UPDATE) or a system actor', async () => {
+    vi.mocked(lockUserRowFirst).mockClear()
+    await makeService([[user('ADMIN')], [user('ADMIN')]]).svc.archive('u1', 'u1', ADMIN_ACTOR)
+    await makeService([[user('ADMIN')], [user('ADMIN')]]).svc.archive('u1', null, ADMIN_ACTOR)
+    expect(lockUserRowFirst).not.toHaveBeenCalled()
   })
 })
 
@@ -738,6 +766,16 @@ describe('UserArchiveService.archiveDrop', () => {
     const { svc, forCalls } = makeService([[user('DROP')], []])
     await svc.archiveDrop('d1', admin)
     expect(forCalls).toEqual(['update'])
+  })
+
+  it.each([
+    ['the real operator under impersonation', { ...admin, impersonatorId: 'imp1' }, 'imp1'],
+    ['the caller without impersonation', admin, 'a1'],
+  ])('locks the audit actor row before the drop row: %s', async (_label, actor, actorId) => {
+    vi.mocked(lockUserRowFirst).mockClear()
+    const { svc, tx } = makeService([[user('DROP')], []])
+    await svc.archiveDrop('d1', actor as SessionUser)
+    expectActorLockedFirst(tx, actorId)
   })
 
   it('no team: zero result, actor id used when not impersonating', async () => {

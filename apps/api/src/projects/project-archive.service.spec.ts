@@ -8,8 +8,10 @@ import { ProjectArchiveService } from './project-archive.service'
 import type { ProjectAuditLogService } from './project-audit-log.service'
 import type { ProjectReadService } from './project-read.service'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
+import { lockUserRowFirst } from '../common/lock-order'
 
 vi.mock('../job-sourcing/dirty-producers')
+vi.mock('../common/lock-order')
 
 const admin: SessionUser = {
   id: 'admin-1',
@@ -161,6 +163,35 @@ describe('ProjectArchiveService.archive', () => {
       },
       h.tx,
     )
+  })
+
+  // PR #1623 fix round 3 (SR-M-4): the audit rows reference the actor, so his users row is taken
+  // (KEY SHARE) before the project row. Project unarchive locks the senior and then the project; an
+  // ADMIN archiving his own project otherwise closed a cycle with it.
+  it.each([
+    ['the real operator under impersonation', impersonated, 'real-admin'],
+    ['the caller without impersonation', admin, 'admin-1'],
+  ])('locks the audit actor row before the project row: %s', async (_label, user, actorId) => {
+    const h = makeHarness([[{ id: 'p1', archivedAt: null }], []])
+    let projectLocksBefore = -1
+    vi.mocked(lockUserRowFirst).mockClear()
+    vi.mocked(lockUserRowFirst).mockImplementationOnce(async () => {
+      projectLocksBefore = h.rec.locks.length
+    })
+    await h.service.archive('p1', user)
+    expect(lockUserRowFirst).toHaveBeenCalledTimes(1)
+    expect(lockUserRowFirst).toHaveBeenCalledWith(h.tx, actorId)
+    expect(projectLocksBefore).toBe(0)
+    expect(h.rec.locks).toEqual(['update'])
+    expect(h.rec.lockTables).toEqual([projects])
+  })
+
+  it('takes no lock at all for a role that may not archive', async () => {
+    vi.mocked(lockUserRowFirst).mockClear()
+    await expect(makeHarness([]).service.archive('p1', hr)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    )
+    expect(lockUserRowFirst).not.toHaveBeenCalled()
   })
 
   it('with no active juniors writes only the project row and the single archive audit row', async () => {
