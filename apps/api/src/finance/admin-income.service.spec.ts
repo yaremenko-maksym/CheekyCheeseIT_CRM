@@ -15,6 +15,7 @@ import { getTableName } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { AdminIncomeService } from './admin-income.service'
+import { resolveManagerShareSnapshot } from './manager-share-snapshot.util'
 
 // The manager share snapshot (PR 5a) is pinned by `manager-share-writers.unit.spec.ts` and
 // `manager-share-snapshot.util.spec.ts`; stubbed here so this double needs no manager rows.
@@ -88,6 +89,9 @@ interface Harness {
   }
   lifecycle: { afterTransactionCreated: ReturnType<typeof vi.fn> }
   dbtx: unknown
+  /** #1622: every `select(...).from(...).where(...).for(...)` row lock on the transaction. */
+  locks: Array<{ table: string; fields: string[]; where: unknown; strength: unknown }>
+  lockFor: ReturnType<typeof vi.fn>
 }
 
 function make(
@@ -97,8 +101,22 @@ function make(
     replay?: Record<string, unknown> | undefined
     transactionError?: unknown
     committedAfterRace?: Record<string, unknown> | undefined
+    /** #1622: the receiver's users row as read under the lock (default: the first `users`). */
+    lockedUser?: Record<string, unknown> | undefined
+    /** #1622: the project row as read under the lock (default: the project's `managerId`). */
+    lockedProject?: Record<string, unknown> | undefined
   } = {},
 ): Harness {
+  const projectRowOpt = 'projectRow' in opts ? opts.projectRow : project()
+  const lockedRows: Record<string, Record<string, unknown> | undefined> = {
+    users: 'lockedUser' in opts ? opts.lockedUser : opts.users?.[0],
+    projects:
+      'lockedProject' in opts
+        ? opts.lockedProject
+        : { managerId: (projectRowOpt?.managerId as string | undefined) ?? null },
+  }
+  const locks: Harness['locks'] = []
+  const lockFor = vi.fn()
   const inserted: Array<Record<string, unknown>> = []
   // SR-809-L-3: audit rows are kept APART from ledger rows. The mock used to
   // ignore the table argument, so a transaction_audit_log insert landed in
@@ -107,6 +125,19 @@ function make(
   const auditInserts: Array<Record<string, unknown>> = []
   const userQueue = [...(opts.users ?? [])]
   const dbtx = {
+    select: (fields: Record<string, unknown>) => ({
+      from: (table: unknown) => ({
+        where: (where: unknown) => ({
+          for: async (strength: unknown) => {
+            lockFor(strength)
+            const name = getTableName(table as never)
+            locks.push({ table: name, fields: Object.keys(fields), where, strength })
+            const row = lockedRows[name]
+            return row ? [row] : []
+          },
+        }),
+      }),
+    }),
     insert: (table: unknown) => ({
       values: (row: Record<string, unknown>) => {
         if (getTableName(table as never) === 'transaction_audit_log') {
@@ -119,7 +150,7 @@ function make(
       },
     }),
   }
-  const projectsFindFirst = vi.fn(async () => ('projectRow' in opts ? opts.projectRow : project()))
+  const projectsFindFirst = vi.fn(async () => projectRowOpt)
   const usersFindFirst = vi.fn(async () => userQueue.shift())
   const replayQueue = [opts.replay, opts.committedAfterRace]
   const txFindFirst = vi.fn(async () => replayQueue.shift())
@@ -154,6 +185,8 @@ function make(
     onChainClaim,
     lifecycle,
     dbtx,
+    locks,
+    lockFor,
   }
 }
 
@@ -879,5 +912,115 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
         response: { code: 'FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN' },
       })
     })
+
+    // #1622 Concurrency design: the binding check runs on the insert's own transaction.
+    describe('locked re-check (#1622)', () => {
+      const activePm = { id: PM, role: 'MANAGER', archivedAt: null }
+
+      it('locks the receiver users row, then the project row, FOR SHARE, before the share snapshot', async () => {
+        const h = make({ projectRow, users: [activePm] })
+        await call(h.svc, PM)
+        expect(h.locks.map((l) => [l.table, l.fields, paramsOf(l.where), l.strength])).toEqual([
+          ['users', ['id', 'role', 'archivedAt'], [PM], 'share'],
+          ['projects', ['managerId'], [PROJECT_ID], 'share'],
+        ])
+        const lockOrder = h.lockFor.mock.invocationCallOrder
+        const snapshotOrder = vi.mocked(resolveManagerShareSnapshot).mock.invocationCallOrder
+        expect(lockOrder[1]).toBeLessThan(snapshotOrder[snapshotOrder.length - 1]!)
+      })
+
+      it.each([
+        [
+          'project reassigned to another manager',
+          { lockedProject: { managerId: 'other-manager' } },
+        ],
+        ['project manager unset', { lockedProject: { managerId: null } }],
+        ['project row gone', { lockedProject: undefined }],
+        ['manager archived', { lockedUser: { ...activePm, archivedAt: new Date() } }],
+      ])(
+        'pre-check passes, %s under the lock → FINANCE_INCOME_RECEIVER_NOT_ALLOWED, nothing written',
+        async (_label, locked) => {
+          const h = make({ projectRow, users: [activePm], ...locked })
+          await expect(call(h.svc, PM)).rejects.toMatchObject({
+            status: 400,
+            response: { code: 'FINANCE_INCOME_RECEIVER_NOT_ALLOWED' },
+          })
+          expect(h.transaction).toHaveBeenCalled()
+          expect(h.inserted).toEqual([])
+        },
+      )
+
+      it.each([
+        ['manager demoted', PM, activePm, { lockedUser: { ...activePm, role: 'SENIOR' } }],
+        ['receiver row gone', PM, activePm, { lockedUser: undefined }],
+        [
+          'admin archived',
+          'admin-2',
+          { id: 'admin-2', role: 'ADMIN', archivedAt: null },
+          { lockedUser: { id: 'admin-2', role: 'ADMIN', archivedAt: new Date() } },
+        ],
+      ])(
+        'pre-check passes, %s under the lock → FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN, nothing written',
+        async (_label, id, user, locked) => {
+          const h = make({ projectRow, users: [user], ...locked })
+          await expect(call(h.svc, id)).rejects.toMatchObject({
+            status: 400,
+            response: { code: 'FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN' },
+          })
+          expect(h.transaction).toHaveBeenCalled()
+          expect(h.inserted).toEqual([])
+        },
+      )
+
+      it('an active ADMIN receiver is booked under the same lock, whoever manages the project', async () => {
+        const admin2 = { id: 'admin-2', role: 'ADMIN', archivedAt: null }
+        const h = make({ projectRow, users: [admin2], lockedProject: { managerId: null } })
+        await call(h.svc, 'admin-2')
+        expect(h.locks.map((l) => l.table)).toEqual(['users', 'projects'])
+        expect(h.inserted[0]).toMatchObject({ receiverId: 'admin-2', fundingSource: null })
+      })
+    })
+  })
+
+  it('createAdminIncome to the company account takes no receiver lock', async () => {
+    const h = make({ projectRow: project({ managerId: PM }) })
+    await h.svc.createAdminIncome(
+      {
+        projectId: PROJECT_ID,
+        amount: 10,
+        currency: 'USDT',
+        receiptExternalUrl: EXPLORER_URL,
+        receiverId: COMPANY_ACCOUNT_RECEIVER,
+      },
+      ADMIN,
+    )
+    expect(h.inserted[0]).toMatchObject({ fundingSource: 'COMPANY_ACCOUNT' })
+    expect(h.lockFor).not.toHaveBeenCalled()
+  })
+
+  it('declareUsdtProjectIncome to the company account takes no receiver lock', async () => {
+    const h = make({ projectRow: project({ managerId: PM, paymentType: 'USDT' }) })
+    await h.svc.declareUsdtProjectIncome(
+      {
+        projectId: PROJECT_ID,
+        amount: 250,
+        receiverId: COMPANY_ACCOUNT_RECEIVER,
+        idempotencyKey: KEY,
+        receiptExternalUrl: EXPLORER_URL,
+      },
+      ADMIN,
+    )
+    expect(h.inserted[0]).toMatchObject({ fundingSource: 'COMPANY_ACCOUNT' })
+    expect(h.lockFor).not.toHaveBeenCalled()
+  })
+
+  it('createAdminIncome without a receiver (legacy default) takes no receiver lock', async () => {
+    const h = make({ projectRow: project({ managerId: PM }) })
+    await h.svc.createAdminIncome(
+      { projectId: PROJECT_ID, amount: 10, currency: 'UAH', receiptExternalUrl: 'https://x.io/r' },
+      ADMIN,
+    )
+    expect(h.inserted).toHaveLength(1)
+    expect(h.lockFor).not.toHaveBeenCalled()
   })
 })
