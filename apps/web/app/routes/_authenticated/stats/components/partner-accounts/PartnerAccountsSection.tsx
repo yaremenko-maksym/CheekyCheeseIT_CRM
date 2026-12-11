@@ -310,8 +310,8 @@ function AccountCards({
             <div className="flex items-start justify-between gap-3">
               <h4
                 className={cn(
-                  // Stryker disable next-line StringLiteral: pure layout and weight (shrink below content width, medium weight); happy-dom computes no layout or font.
-                  'min-w-0 font-medium',
+                  // Stryker disable next-line StringLiteral: pure layout and weight (shrink below content width, break a long name, medium weight); happy-dom computes no layout or font.
+                  'min-w-0 break-words font-medium',
                   a.archived ? 'text-muted-foreground' : 'text-foreground',
                 )}
               >
