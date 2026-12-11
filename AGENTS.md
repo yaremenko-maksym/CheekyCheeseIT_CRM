@@ -27,6 +27,7 @@ and a commented skip line for every step.
 
 - Project overview and pointer map: `CLAUDE.md`
 - The evidence for each step and the merge gating: `.claude/agents/contracts.md` §4.1
+- Swarm & depth-2 stage-planner contract (`role: stage-planner` / `Mode: swarm-leaf`): `.claude/rules/common/orchestration-routing.md` + `.claude/agents/contracts.md` §2.4
 - Domain glossary: `CONTEXT.md`
 - Always-on rules (git policy, zones, versions, language): `.claude/rules/common/`
 
