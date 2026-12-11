@@ -622,22 +622,55 @@ export class TeamsService {
     currentUser: SessionUser,
   ): Promise<TeamResponse> {
     const seniorRow = { role: users.role, archivedAt: users.archivedAt }
+    const teamRow = { type: teams.type, archivedAt: teams.archivedAt, managerId: teams.managerId }
     const notActiveSenior = ([u]: { role: string; archivedAt: Date | null }[]): boolean =>
       u?.role !== 'SENIOR' || u.archivedAt !== null
     const wrongRole = () => apiError('TEAM_USER_NOT_FOUND_OR_WRONG_ROLE', HttpStatus.BAD_REQUEST)
+    // The team and RBAC checks: ADMIN, HR of this team, or (issue #1615 group 4) a MANAGER on a live
+    // DROP team he manages, to a senior exclusively his.
+    const assertMayRotate = async (
+      tx: DrizzleTx,
+      [team]: { type: string; archivedAt: Date | null; managerId: string | null }[],
+    ): Promise<void> => {
+      if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
+      if (team.type !== 'DROP') throw apiError('TEAM_DROP_TEAMS_ONLY', HttpStatus.BAD_REQUEST)
+      if (team.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+      if (currentUser.role === 'MANAGER') {
+        await assertManagerStillMayAdd(tx, team, newSeniorId, currentUser)
+      } else if (currentUser.role !== 'ADMIN') {
+        if (currentUser.role !== 'HR') throw new ForbiddenException()
+        const isHrHere = await tx
+          .select()
+          .from(teamMembers)
+          .where(
+            and(
+              eq(teamMembers.teamId, teamId),
+              eq(teamMembers.userId, currentUser.id),
+              isNull(teamMembers.leftAt),
+            ),
+          )
+          .then((rows) => rows[0])
+        if (!isHrHere) throw new ForbiddenException()
+      }
+    }
     return (
       this.db.db
         .transaction(async (tx) => {
-          // SR-M-3 (PR #1620): prove the new senior is an active SENIOR before taking any lock. A user
-          // row locked FOR UPDATE blocks the FK KEY SHARE of the audit insert, so locking an acting
-          // HR / MANAGER here (`newSeniorId` = another rotation's actor) closed a cycle. The actor is
-          // never an active SENIOR, so this read refuses that request before it holds anything.
+          // SR-M-3 (PR #1620): no lock until the request is known good. A user row locked FOR UPDATE
+          // blocks the FK KEY SHARE of the audit insert, so locking an acting HR / MANAGER here
+          // (`newSeniorId` = another rotation's actor) closed a cycle. The team and RBAC checks run
+          // first, so an out-of-scope caller learns nothing about `newSeniorId`; then the senior
+          // read refuses a non-SENIOR (the actor is never one) before this request holds anything.
+          await assertMayRotate(
+            tx,
+            await tx.select(teamRow).from(teams).where(eq(teams.id, teamId)),
+          )
           const unlocked = await tx.select(seniorRow).from(users).where(eq(users.id, newSeniorId))
           if (notActiveSenior(unlocked)) throw wrongRole()
           // Every role takes the same locks, in the order of PR #1559 (the new senior's user row, then
-          // the team row), and every check reads the locked rows: two rotations of one team serialise
-          // on the team row, so neither deadlocks (40P01) nor leaves two active seniors (SR-L-1).
-          // The role is re-checked under the lock: a change during the wait is the same 400.
+          // the team row), and every check is repeated on the locked rows: two rotations of one team
+          // serialise on the team row, so neither deadlocks (40P01) nor leaves two active seniors
+          // (SR-L-1). A change during the wait answers as it would have before it.
           const locked = await tx
             .select(seniorRow)
             .from(users)
@@ -648,36 +681,10 @@ export class TeamsService {
           // and a `managerId` / `archivedAt` write, but lets the FK KEY SHARE of audit and membership
           // inserts through, so archiving the acting HR / MANAGER mid-rotate cannot close a cycle
           // (CR-M-5).
-          const [team] = await tx
-            .select({ type: teams.type, archivedAt: teams.archivedAt, managerId: teams.managerId })
-            .from(teams)
-            .where(eq(teams.id, teamId))
-            .for('no key update')
-          if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
-          if (team.type !== 'DROP') {
-            throw apiError('TEAM_DROP_TEAMS_ONLY', HttpStatus.BAD_REQUEST)
-          }
-          if (team.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
-
-          // RBAC: ADMIN, HR of this team, or (issue #1615 group 4) a MANAGER on a live DROP team he
-          // manages, to a senior exclusively his.
-          if (currentUser.role === 'MANAGER') {
-            await assertManagerStillMayAdd(tx, team, newSeniorId, currentUser)
-          } else if (currentUser.role !== 'ADMIN') {
-            if (currentUser.role !== 'HR') throw new ForbiddenException()
-            const isHrHere = await tx
-              .select()
-              .from(teamMembers)
-              .where(
-                and(
-                  eq(teamMembers.teamId, teamId),
-                  eq(teamMembers.userId, currentUser.id),
-                  isNull(teamMembers.leftAt),
-                ),
-              )
-              .then((rows) => rows[0])
-            if (!isHrHere) throw new ForbiddenException()
-          }
+          await assertMayRotate(
+            tx,
+            await tx.select(teamRow).from(teams).where(eq(teams.id, teamId)).for('no key update'),
+          )
 
           // The senior's role was proven on the locked row above.
           // Reject if new senior already has an active team membership.

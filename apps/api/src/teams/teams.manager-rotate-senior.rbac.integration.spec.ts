@@ -382,8 +382,14 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
     try {
       await b.conn.query(`SELECT id FROM teams WHERE id = $1 FOR NO KEY UPDATE`, [DROP_SER])
       both = Promise.all([rotate(app.admin, DROP_SER, SER_1), rotate(app.admin, DROP_SER, SER_2)])
-      // Existence before absence: both must be seen waiting on B's team row.
-      expect(await eventually(async () => (await blockedBy(b.pid)).length === 2)).toBe(true)
+      // Existence before absence: both must be seen waiting for B's team row. The first waits on B;
+      // the second queues behind the first waiter's tuple lock, so it names that waiter, not B.
+      const waiters = async (): Promise<number> => {
+        const first = await blockedBy(b.pid)
+        const behind = await Promise.all(first.map(blockedBy))
+        return new Set([...first, ...behind.flat()]).size
+      }
+      expect(await eventually(async () => (await waiters()) === 2)).toBe(true)
       await b.conn.query('COMMIT')
 
       const results = await both
