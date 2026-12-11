@@ -296,7 +296,7 @@ describe('TeamsService.archive', () => {
     // `tx` — the call is wrapped in `db.transaction()` so a mid-cascade
     // failure rolls back instead of leaving partial state. The fake
     // `db.transaction` above hands the callback `{}` as the tx object.
-    expect(archiveDropTeamSpy).toHaveBeenCalledWith('team-1', {})
+    expect(archiveDropTeamSpy).toHaveBeenCalledWith('team-1', {}, undefined, adminUser)
     expect(usersService.archive).not.toHaveBeenCalled()
   })
 

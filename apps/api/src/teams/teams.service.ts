@@ -7,6 +7,7 @@ import { NotificationsService } from '../notifications/notifications.service'
 import { projects, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { UsersService } from '../users/users.service'
+import { assertArchiveCascadeInScope, type WriteActor } from '../users/manager-user-writes'
 import { TeamAuditLogService } from './team-audit-log.service'
 import { assertAccess, assertManagerOwnsTeam, isHrOfTeam, isManagersTeam } from './team-access.util'
 import { resolveManagerAssignment } from '../common/manager-assign'
@@ -343,7 +344,8 @@ export class TeamsService {
     return {
       db: this.db.db,
       usersService: this.usersService,
-      archiveDropTeam: (teamId, tx) => this.archiveDropTeam(teamId, tx),
+      archiveDropTeam: (teamId, tx, expectedDropId, actor) =>
+        this.archiveDropTeam(teamId, tx, expectedDropId, actor),
       findOne: (teamId, currentUser) => this.findOne(teamId, currentUser),
     }
   }
@@ -465,6 +467,7 @@ export class TeamsService {
     teamId: string,
     tx?: DrizzleTx,
     expectedDropId?: string,
+    actor?: WriteActor,
   ): Promise<{ archivedProjects: number; detachedSeniorId: string | null }> {
     const handle = tx ?? this.db.db
     // security-review PR #584 round 2 (MED-4): same row-lock rationale as
@@ -519,6 +522,11 @@ export class TeamsService {
     const expectedLower = expectedDropId?.toLowerCase()
     if (!lockedDrop || (expectedLower !== undefined && dropId !== expectedLower)) {
       throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
+    }
+    // #1615 g3 (CR-H-2 / SR-H-1): a MANAGER's drop cascade is checked here, under the drop + team
+    // locks and before any write, so no drop project added or reassigned since a pre-check escapes it.
+    if (actor?.role === 'MANAGER' && dropId) {
+      await assertArchiveCascadeInScope({ db: handle }, actor.id, dropId)
     }
 
     // Detach the active SENIOR (if any) — leftAt=now, user row untouched.

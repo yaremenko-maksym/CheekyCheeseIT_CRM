@@ -6,6 +6,7 @@
  */
 import { ForbiddenException } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
+import { sql } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiError } from '../common/api-error'
 import { UserArchiveService } from './user-archive.service'
@@ -16,6 +17,10 @@ vi.mock('./manager-user-writes', async (importOriginal) => ({
   assertUnarchiveCascadeInScope: vi.fn(),
 }))
 vi.mock('./user-read.util', () => ({ loadUserById: vi.fn() }))
+vi.mock('../finance/manager-money-scope.util', () => ({
+  managerSnapshotScope: vi.fn(() => sql`true`),
+}))
+const { managerSnapshotScope } = await import('../finance/manager-money-scope.util')
 const writes = await import('./manager-user-writes')
 const { loadUserById } = await import('./user-read.util')
 const archiveGate = vi.mocked(writes.assertArchiveCascadeInScope)
@@ -29,7 +34,10 @@ function service(lockedUser: unknown = undefined) {
   for (const m of ['from', 'where', 'for']) chain[m] = () => chain
   chain.then = (res: (v: unknown) => unknown) => Promise.resolve([lockedUser]).then(res)
   const tx = { select: vi.fn(() => chain) }
-  const db = { db: {} }
+  const rows: Record<string, unknown> = {}
+  for (const m of ['from', 'where']) rows[m] = () => rows
+  rows.then = (res: (v: unknown) => unknown) => Promise.resolve([]).then(res)
+  const db = { db: { select: vi.fn(() => rows) } }
   const svc = new UserArchiveService(
     db as never,
     {} as never,
@@ -44,6 +52,7 @@ beforeEach(() => {
   archiveGate.mockReset()
   unarchiveGate.mockReset()
   vi.mocked(loadUserById).mockReset()
+  vi.mocked(managerSnapshotScope).mockClear()
 })
 
 describe('UserArchiveService.getArchiveImpact — MANAGER', () => {
@@ -60,6 +69,18 @@ describe('UserArchiveService.getArchiveImpact — MANAGER', () => {
     const { svc } = service()
     await expect(svc.getArchiveImpact('u-1', mgr)).rejects.toMatchObject({ status: 404 })
     expect(loadUserById).toHaveBeenCalledTimes(1)
+  })
+
+  it("scopes the pending money rows to his snapshot; an ADMIN's preview is unscoped", async () => {
+    archiveGate.mockResolvedValue(undefined)
+    vi.mocked(loadUserById).mockResolvedValue({ id: 'u-1', role: 'HR' } as never)
+    const { svc } = service()
+    await expect(svc.getArchiveImpact('u-1', mgr)).resolves.toMatchObject({ role: 'HR' })
+    expect(managerSnapshotScope).toHaveBeenCalledWith('m-1')
+    vi.mocked(managerSnapshotScope).mockClear()
+    const admin = { id: 'a-1', role: 'ADMIN' } as unknown as SessionUser
+    await expect(svc.getArchiveImpact('u-1', admin)).resolves.toMatchObject({ role: 'HR' })
+    expect(managerSnapshotScope).not.toHaveBeenCalled()
   })
 
   it.each(['HR', 'SENIOR', 'JUNIOR', 'ACCOUNTANT', 'DROP'])(

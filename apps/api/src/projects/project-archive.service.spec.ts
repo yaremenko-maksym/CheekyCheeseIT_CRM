@@ -27,15 +27,21 @@ const FOUND = { sentinel: 'findOne-result' }
 interface Recorded {
   selectArgs: unknown[]
   updates: { table: unknown; values: Record<string, unknown> }[]
+  /** `.for(mode)` row locks, in call order. */
+  locks: string[]
 }
 
 /** Scriptable transaction: `select()` chains resolve the queued results in call order. */
 function makeHarness(selectResults: unknown[][]) {
-  const rec: Recorded = { selectArgs: [], updates: [] }
+  const rec: Recorded = { selectArgs: [], updates: [], locks: [] }
   const queue = [...selectResults]
   const chain = (result: unknown) => {
     const c: Record<string, unknown> = {}
-    for (const m of ['from', 'innerJoin', 'where', 'for']) c[m] = () => c
+    for (const m of ['from', 'innerJoin', 'where']) c[m] = () => c
+    c.for = (mode: string) => {
+      rec.locks.push(mode)
+      return c
+    }
     c.then = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>
       Promise.resolve(result).then(res, rej)
     return c
@@ -349,10 +355,30 @@ describe('ProjectArchiveService — MANAGER (#1615 g3)', () => {
   const scopeErr = (code: string) =>
     expect.objectContaining({ response: expect.objectContaining({ code }) })
 
-  it('archives his own live project', async () => {
+  it('archives his own live project, checked on the project row FOR UPDATE', async () => {
     const h = makeHarness([[{ ...mine, archivedAt: null }], []])
     await expect(h.service.archive('p1', mgr)).resolves.toBe(FOUND)
     expect(h.rec.updates).toHaveLength(1)
+    expect(h.rec.locks).toEqual(['update'])
+  })
+
+  it('unarchive locks the project row, then the senior row (SR-H-2), before the cascade reads', async () => {
+    const h = makeHarness([[mine], [{ ...sen, archivedAt: null }], []])
+    await expect(h.service.unarchive('p1', mgr)).resolves.toBe(FOUND)
+    expect(h.rec.locks).toEqual(['update', 'update'])
+  })
+
+  it("unarchives his project with nothing to cascade, though its senior sits on another manager's team", async () => {
+    const h = makeHarness([
+      [mine],
+      [{ ...sen, archivedAt: null }],
+      [{ teamId: 't1' }],
+      [{ id: 't1', name: 'Team', managerId: 'm-2', archivedAt: null }],
+    ])
+    await expect(h.service.unarchive('p1', mgr)).resolves.toBe(FOUND)
+    expect(h.rec.updates).toEqual([
+      { table: projects, values: expect.objectContaining({ archivedAt: null }) },
+    ])
   })
 
   it("refuses another manager's project with 403 before the state check, writing nothing", async () => {

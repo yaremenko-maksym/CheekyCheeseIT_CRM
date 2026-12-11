@@ -6,7 +6,9 @@
  */
 import type { SessionUser } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
+import { teamMembers, users } from '../database/schema'
 import {
   archiveTeam,
   getTeamArchiveImpact,
@@ -15,6 +17,10 @@ import {
 } from './team-archive.util'
 
 vi.mock('../users/manager-user-writes', () => ({ assertArchiveCascadeInScope: vi.fn() }))
+vi.mock('drizzle-orm', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('drizzle-orm')>()
+  return { ...actual, eq: vi.fn(actual.eq) }
+})
 const { assertArchiveCascadeInScope } = await import('../users/manager-user-writes')
 const cascadeGate = vi.mocked(assertArchiveCascadeInScope)
 
@@ -94,7 +100,12 @@ describe('archiveTeam — MANAGER', () => {
     ])
     await archiveTeam(h.deps, 't1', mgr)
     expect(cascadeGate).toHaveBeenCalledWith({ db: h.tx }, 'm-1', 'drop-1')
-    expect(h.archiveDropTeam).toHaveBeenCalledWith('t1', h.tx)
+    // CR-H-2: the drop read here goes along as `expectedDropId`, with the actor for the locked check
+    expect(h.archiveDropTeam).toHaveBeenCalledWith('t1', h.tx, 'drop-1', mgr)
+    // activeDropId reads the active DROP member's id
+    expect(h.tx.select).toHaveBeenCalledWith({ id: users.id })
+    expect(vi.mocked(eq)).toHaveBeenCalledWith(users.role, 'DROP')
+    expect(vi.mocked(eq)).toHaveBeenCalledWith(teamMembers.teamId, 't1')
   })
 
   it('a drop team whose cascade is out of scope archives nothing', async () => {
@@ -112,7 +123,7 @@ describe('archiveTeam — MANAGER', () => {
     ])
     await archiveTeam(h.deps, 't1', mgr)
     expect(cascadeGate).not.toHaveBeenCalled()
-    expect(h.archiveDropTeam).toHaveBeenCalledTimes(1)
+    expect(h.archiveDropTeam).toHaveBeenCalledWith('t1', h.tx, undefined, mgr)
   })
 
   it('the ADMIN archives a drop team with no cascade check', async () => {
@@ -121,7 +132,7 @@ describe('archiveTeam — MANAGER', () => {
     ])
     await archiveTeam(h.deps, 't1', admin)
     expect(cascadeGate).not.toHaveBeenCalled()
-    expect(h.archiveDropTeam).toHaveBeenCalledTimes(1)
+    expect(h.archiveDropTeam).toHaveBeenCalledWith('t1', h.tx, undefined, admin)
   })
 })
 

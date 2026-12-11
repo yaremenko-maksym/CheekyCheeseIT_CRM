@@ -117,10 +117,13 @@ export class ProjectArchiveService {
       assertManagerArchiveScope(project, currentUser)
       if (!project.archivedAt) throw apiError('PROJECT_NOT_ARCHIVED', HttpStatus.BAD_REQUEST)
 
+      // #1615 g3 (SR-H-2): the senior row locked (project -> senior, the order of `unarchivePairTx`)
+      // before its archived state and memberships are read, so the cascade check below holds.
       const senior = await tx
         .select()
         .from(users)
         .where(eq(users.id, project.seniorId))
+        .for('update')
         .then((rows) => rows[0])
       // Senior's team via team_members lookup.
       let team: typeof teams.$inferSelect | undefined

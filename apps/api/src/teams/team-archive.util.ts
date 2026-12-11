@@ -4,7 +4,7 @@ import type { ArchiveImpact, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { projects, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
-import { assertArchiveCascadeInScope } from '../users/manager-user-writes'
+import { assertArchiveCascadeInScope, type WriteActor } from '../users/manager-user-writes'
 import type { UsersService } from '../users/users.service'
 import { isManagersTeam } from './team-access.util'
 import type { TeamsDb } from './team-membership-read.util'
@@ -21,6 +21,8 @@ export interface TeamArchiveDeps {
   archiveDropTeam: (
     teamId: string,
     tx?: DrizzleTx,
+    expectedDropId?: string,
+    actor?: WriteActor,
   ) => Promise<{ archivedProjects: number; detachedSeniorId: string | null }>
   findOne: (teamId: string, currentUser: SessionUser) => Promise<unknown>
 }
@@ -54,12 +56,15 @@ export async function archiveTeam(deps: TeamArchiveDeps, teamId: string, current
   // database level, not just in the code's shape.
   if (team.type === 'DROP') {
     await deps.db.transaction(async (tx) => {
-      // #1615 g3: the drop cascade (the drop, his projects) stays in a MANAGER's scope.
+      // #1615 g3: the drop cascade (the drop, his projects) stays in a MANAGER's scope. This early
+      // check is only the fast answer; the binding one runs inside `archiveDropTeam` under the drop
+      // + team locks (CR-H-2), and a drop changed since this read answers 409 via `expectedDropId`.
+      let dropId: string | undefined
       if (currentUser.role === 'MANAGER') {
-        const dropId = await activeDropId(tx, teamId)
+        dropId = await activeDropId(tx, teamId)
         if (dropId) await assertArchiveCascadeInScope({ db: tx }, currentUser.id, dropId)
       }
-      return deps.archiveDropTeam(teamId, tx)
+      return deps.archiveDropTeam(teamId, tx, dropId, currentUser)
     })
     return deps.findOne(teamId, currentUser)
   }
@@ -243,7 +248,8 @@ function assertArchiveRole(currentUser: SessionUser): void {
 /**
  * A MANAGER archives, unarchives and previews only a team with `managerId = me`, checked right after
  * the 404 and before any state answer. The cascade itself is checked where it runs: the senior's in
- * `UserArchiveService.archive` / `unarchivePairTx`, the drop's in `archiveTeam` above.
+ * `UserArchiveService.archive` / `unarchivePairTx`, the drop's in `TeamsService.archiveDropTeam`
+ * under its drop + team locks.
  */
 function assertManagerArchiveScope(team: { managerId: string | null }, currentUser: SessionUser) {
   if (currentUser.role === 'MANAGER' && !isManagersTeam(team, currentUser)) {
