@@ -3,7 +3,7 @@
  * page-guards.rbac.test.tsx): the "nothing found" hint shows only for a loaded list that a
  * search narrowed to zero, never while the teams are still pending.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TeamDto } from '@crm/shared'
@@ -194,6 +194,8 @@ describe('/team — status tabs by role', () => {
     expect(tabs).toHaveTextContent('Активні')
     expect(tabs).not.toHaveTextContent('Усі')
     expect(screen.getByTestId('toggle-archived-teams')).toBeInTheDocument()
+    // CR-H-1 (PR #1623): exactly the two tabs, nothing in the ADMIN-only slot
+    expect(within(tabs).getAllByRole('tab')).toHaveLength(2)
   })
 
   it('HR gets no status tabs', async () => {

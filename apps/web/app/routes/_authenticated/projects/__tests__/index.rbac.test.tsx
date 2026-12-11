@@ -210,3 +210,21 @@ describe('/projects — no session yet', () => {
     expect(screen.queryByTestId('projects-senior-filter')).not.toBeInTheDocument()
   })
 })
+
+// #1615 g3 (review round 1 on PR #1623, CR-H-1): the status tab bar renders only for a role with
+// more than one tab; a single-tab role's list is always ACTIVE, so it gets no tab bar at all.
+describe('/projects — status tab bar', () => {
+  it.each(['HR', 'JUNIOR'] as const)('%s (a single tab) gets no tab bar', async (role) => {
+    renderPage(role)
+    expect(await screen.findByTestId(cardA)).toBeInTheDocument()
+    expect(screen.queryByTestId('projects-status-tabs')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('projects-status-tabs-mobile')).not.toBeInTheDocument()
+  })
+
+  it.each(['ADMIN', 'MANAGER'] as const)('%s (several tabs) gets the tab bar', async (role) => {
+    renderPage(role)
+    expect(await screen.findByTestId(cardA)).toBeInTheDocument()
+    expect(screen.getByTestId('projects-status-tabs')).toBeInTheDocument()
+    expect(screen.getByTestId('projects-status-tabs-mobile')).toBeInTheDocument()
+  })
+})
