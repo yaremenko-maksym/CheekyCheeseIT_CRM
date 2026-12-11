@@ -511,7 +511,7 @@ describe('TeamsService.rotateSenior', () => {
   /** The locks every role takes first, in the PR #1559 order (SR-L-1, PR #1620). */
   const LOCKS = [
     { cols: ['id'], table: 'users', lock: 'update' },
-    { cols: ['type', 'archivedAt', 'managerId'], table: 'teams', lock: 'update' },
+    { cols: ['type', 'archivedAt', 'managerId'], table: 'teams', lock: 'no key update' },
   ]
   /** Past every RBAC gate: the senior read finds no user (`rest.users` is empty). */
   const PAST_RBAC = { code: 'TEAM_USER_NOT_FOUND_OR_WRONG_ROLE', statusCode: 400 }
