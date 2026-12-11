@@ -71,19 +71,19 @@ docker-compose up -d                           # Postgres locally
 
 ## Multi-agent team
 
-**Master (USER session) — the orchestrator.** Dispatches agents locally via the `Agent` tool
-(`isolation=worktree` for writers) and runs orchestration itself. There is no separate PM agent
-(removed 2026-10-05; details — `contracts.md`).
+**Master (USER session) — the orchestrator.** Dispatches agents via the `Agent` tool or T3 Code `delegate_task`
+(`isolation=worktree` for writers, stage planners, and swarm leaf workers) and owns the top-level pipeline.
+There is no separate PM agent (removed 2026-10-05; details — `contracts.md`).
 
-- Master (USER session) — orchestrator: decomposition into task files (`.claude/tasks/`) → dispatch in waves → monitoring → aggregate verdict → label gating → User Testing; agent infrastructure; light track
-- Coder / AutoTest / DevOps — implementation / E2E specs / CI-CD, each in its own zone-of-write
+- Master (USER session) — orchestrator: global plan & decomposition (`.claude/tasks/`) → swarm / stage-planner / wave dispatch → monitoring → review sets & `second-opinion` → aggregate verdict → label gating → User Testing; agent infrastructure; light track
+- **Stage planner (`role: stage-planner`, depth 2)** — dispatched via `delegate_task(..., isolation="worktree")` on multi-file stages (`jev route --stage`): splits its stage into disjoint leaves, routes & dispatches leaf workers via `delegate_task`, integrates leaf commits by SHA, verifies the stage (`contracts.md` §2.4)
+- Coder / AutoTest / DevOps — implementation / E2E specs / CI-CD, each in its own zone-of-write (monolithic PR mode or `Mode: swarm-leaf` inside a swarm)
 - spec-reviewer — second review axis: diff ↔ task (uncovered AC / scope creep)
 - code-reviewer + security-reviewer — review; security-reviewer is MANDATORY for auth/finance/RBAC
 - copy-reviewer — review of client/candidate-facing text (multilingual)
 - manual-qa / ui-ux-designer / legal / architect — visual QA on the real stack / design / legal / ADR (ad-hoc)
 
-**Development flow:** Master decomposes a task → task files (`.claude/tasks/`) →
-dispatch of agents (in waves) → PR → review agents (all H/M/L findings are resolved: fixed, answered, or `Accepted (stop rule)` + backlog —
+**Development flow:** Master decomposes a task → `jev route` (`swarm: true` → depth-1 swarm leaves; multi-stage epic → `jev route --stage` → depth-2 `stage-planner` via `delegate_task`; otherwise direct `coder`) → PR → review agents (all H/M/L findings are resolved: fixed, answered, or `Accepted (stop rule)` + backlog —
 `contracts.md` §4) →
 ad-hoc manual-qa User Testing → an explicit "merge it" from USER →
 label `merge-approved` (only Master/owner sets it) → CI squash-merge.
@@ -108,7 +108,7 @@ hand before any `graphify` command) · hook-gates (`.claude/hooks/**`, hook regi
 
 **Not auto-loaded: read the file in `.claude/rules/common/` when its trigger fires.**
 
-- Master, before the first dispatch of a session: `model-routing.md` + `orchestration-routing.md`
+- Master, before the first dispatch of a session (and any `stage-planner` at start): `model-routing.md` + `orchestration-routing.md` + `contracts.md` §2.4 (for swarm / stage-planner)
 - Any agent choosing a model tier: `model-routing.md`
 - Master, before a direct edit: `light-track.md`
 - Anyone writing, transferring or fixing review findings: `review-findings-transfer.md`

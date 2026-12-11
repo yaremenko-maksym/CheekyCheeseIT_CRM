@@ -93,25 +93,32 @@ Allowed:
 FORBIDDEN for haiku: quality gates (code/security review, manual-qa, designer), business logic,
 migrations, `*.spec.ts` **with new logic**, everything in critical-path zones.
 
-## The agent role — jev picks it with the model
+## The agent role and swarm flags — jev picks them with the model
 
-`node ~/.claude/hooks/jev.mjs route "<task>"` decides the model **and** the role. In this repo it
-also prints `agent` (one of the `.claude/agents/*.md` with frontmatter) and a note on how to pass it.
+`node ~/.claude/hooks/jev.mjs route "<task>" [--files a,b] [--stage]` decides the model, the role, and
+whether the task should be swarmed. In this repo it also prints `agent` (one of the `.claude/agents/*.md`
+with frontmatter), `swarm` (`true` at T2+ or ≥3 distinct `--files`, excluding planning/visual), and a note
+on how to pass them.
 When the global routing (jev) and the tiers above disagree, jev wins for the role and for anything above a floor; it never lowers one. The floors still hold: nothing from the haiku FORBIDDEN list (Downgrade above) goes to haiku, and opus + high for critical-path zones (money, RBAC, security, migrations, cross-zone contracts, architecture, `.claude/hooks/**`).
 
-| Dispatch path                  | How the role reaches the child                                                                                                            |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `Agent` (Claude, native)       | `subagent_type: "<agent>"`: the harness loads the file as the system prompt and its `tools:` list                                         |
-| `delegate_task` (any provider) | the first line of `task` is the `brief` jev prints (project docs + role file + their rules). Write roles also get `isolation: "worktree"` |
-| second-opinion panel reviewer  | none: panel reviewers stay generic and read-only (they never post a PR review)                                                            |
+- **`swarm: true`** (without `--stage`): load the global `swarm` skill (`orchestration-routing.md` Decision 1, `contracts.md` §2.4). Write the design note and disjoint leaf specs, then route each leaf individually with `--files <owned files>`. A leaf still landing T2+ without `jev.mjs`'s critical-word floor (the local T3 regex on auth/money/RBAC/migrations/secrets words) is sharpened or cut once more along a seam. On a T3 goal, leaves that themselves touch critical-path zones still keep the `opus + high` floor above; non-critical leaves of a T3 goal (e.g. pure UI, i18n, unit tests) stay on Claude ≥ Sonnet 5.5 high (never a free or non-Claude worker).
+- **`--stage`** (multi-stage goal): routes one stage of an approved global plan to a Claude stage planner (`agent: null`, `stage: true`, `swarm: true`). Always dispatch via `delegate_task(..., isolation: "worktree")` — never native Claude `Agent`, because native `Agent` children cannot spawn leaf workers. Start `task` with `role: stage-planner`, then `brief`, then the stage spec + fixed contracts + worker budget.
 
-`brief` gives a `delegate_task` child the role prompt and the project context, not the `tools:` allowlist. jev prints `brief` with no role too: every `delegate_task` in this repo starts with it. Zone-of-write
-still holds: the pre-edit hook judges the path and the worktree, not the role. `agent: null` means
+| Dispatch path                     | How the role and mode reach the child                                                                                                                |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Agent` (Claude, native)          | `subagent_type: "<agent>"`: the harness loads the file as the system prompt and its `tools:` list (cannot spawn sub-agents)                          |
+| `delegate_task` (direct role)     | first line of `task` is the `brief` jev prints (project docs + role file + their rules). Write roles get `isolation: "worktree"`                     |
+| `delegate_task` (stage planner)   | first line `role: stage-planner`, second line `brief`, `role: "implementation"`, `isolation: "worktree"`; spawns leaf workers via `delegate_task`    |
+| `delegate_task` (swarm leaf)      | `brief` + `Mode: swarm-leaf` (`contracts.md` §2.4), `isolation: "worktree"`, commits locally without push/PR/sub-agents                              |
+| second-opinion panel reviewer     | none: panel reviewers stay generic and read-only (they never post a PR review)                                                                       |
+
+`brief` gives a `delegate_task` child the role prompt and the project context, not the `tools:` allowlist. jev prints `brief` with no role too (including for `--stage`): every `delegate_task` in this repo starts with it (after `role: stage-planner` for a stage planner). Zone-of-write
+still holds: the pre-edit hook judges the path and the worktree, not the role. `agent: null` on a non-stage route means
 Jev was unsure: pick a role by hand only when the task clearly is one role's job.
 
 **How we know it is violated:** a `delegate_task` for implementation, test, QA, design or a project
-review without `brief` on its first line; an `Agent` dispatch with
-`subagent_type: general-purpose` when jev printed an `agent` for the task.
+review without `brief` on its first line (or second line after `role: stage-planner`); an `Agent` dispatch with
+`subagent_type: general-purpose` when jev printed an `agent` for the task; a multi-file T2+/≥3-file implementation task dispatched as one monolithic `coder` after `jev route` printed `swarm: true` without a one-line skip reason; or a `stage-planner` dispatched via native `Agent` instead of `delegate_task`.
 
 ## Accounting (otherwise the policy is not verifiable)
 
