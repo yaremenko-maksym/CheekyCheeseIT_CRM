@@ -13,6 +13,7 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
+import { transactions } from '../database/schema'
 import { InvoiceQueryService } from './invoice-query.service'
 
 const dialect = new PgDialect()
@@ -22,6 +23,8 @@ const viewer = (role: SessionUser['role'], id = 'viewer-1'): SessionUser =>
 
 interface Recorded {
   fields?: Record<string, unknown>
+  /** Every `select` field map, in call order (the MANAGER scope probe, then signatures). */
+  selects: Array<Record<string, unknown>>
   joins: Array<{ on: SQL }>
   where?: SQL
   wheres: SQL[]
@@ -30,7 +33,7 @@ interface Recorded {
 
 /** `queue`, when given, answers each `select` in call order (the MANAGER scope probe, then signatures). */
 function makeDb(rows: unknown[], tx?: unknown, queue?: unknown[][]) {
-  const rec: Recorded = { joins: [], wheres: [], ordered: false }
+  const rec: Recorded = { selects: [], joins: [], wheres: [], ordered: false }
   let current: unknown[] = rows
   const builder: Record<string, unknown> = {
     from: () => builder,
@@ -54,6 +57,7 @@ function makeDb(rows: unknown[], tx?: unknown, queue?: unknown[][]) {
     db: {
       select: (fields: Record<string, unknown>) => {
         rec.fields = fields
+        rec.selects.push(fields)
         current = queue ? (queue.shift() ?? []) : rows
         return builder
       },
@@ -110,14 +114,13 @@ describe('InvoiceQueryService.listInvoices — compiled query', () => {
     expect(q.params.filter((p) => p === 'mgr-1')).toHaveLength(3)
   })
 
-  it('MANAGER: the counterparty name shows only on his own invoices', async () => {
+  // Owner D1 (2026-12-11): a MANAGER sees the counterparty name on his scope rows too.
+  it('MANAGER: the counterparty name is the plain COALESCE, not masked', async () => {
     const { svc, rec } = makeDb([])
     await svc.listInvoices(viewer('MANAGER', 'mgr-1'), {})
     const name = compile(rec.fields!['counterpartyName'] as SQL)
-    expect(norm(name.sql)).toBe(
-      `CASE WHEN (("non_deleted_transactions"."type" IN ('SENIOR_INCOME', 'SALARY') AND "non_deleted_transactions"."receiver_id" = $1) OR ("non_deleted_transactions"."type" = 'PAYOUT' AND "non_deleted_transactions"."sender_id" = $2)) THEN COALESCE("users"."display_name", '—') ELSE '—' END`,
-    )
-    expect(name.params).toEqual(['mgr-1', 'mgr-1'])
+    expect(norm(name.sql)).toBe(`COALESCE("users"."display_name", '—')`)
+    expect(name.params).toEqual([])
   })
 
   it('type=SENIOR_INCOME also includes aggregated PAYOUT rows', async () => {
@@ -308,6 +311,8 @@ describe('InvoiceQueryService.getInvoice', () => {
       response: { code: 'INVOICE_ACCESS_DENIED', statusCode: 403 },
     })
     expect(rec.wheres).toHaveLength(1)
+    // CR-H-1: the probe selects the row id (a `.select({})` mutant must die here).
+    expect(rec.selects).toEqual([{ id: transactions.id }])
     const probe = compile(rec.wheres[0]!)
     expect(norm(probe.sql)).toContain('"transactions"."id" = $1')
     expect(norm(probe.sql)).toContain('"transactions"."manager_id" = $')
@@ -315,18 +320,20 @@ describe('InvoiceQueryService.getInvoice', () => {
     expect(probe.params).toContain('mgr-1')
   })
 
-  it('MANAGER: a non-own row in his snapshot scope opens without party identities or the PDF id', async () => {
-    const { svc } = makeDb([], txRow(), [[{ id: 'tx-1' }], [signature]])
+  it('MANAGER: a non-own row in his snapshot scope opens with party names (D1) but without the PDF (D2)', async () => {
+    const { svc, rec } = makeDb([], txRow(), [[{ id: 'tx-1' }], [signature]])
     const dto = await svc.getInvoice(viewer('MANAGER', 'mgr-1'), 'tx-1')
+    expect(rec.selects[0]).toEqual({ id: transactions.id })
     expect(dto).toMatchObject({
       transactionId: 'tx-1',
       documentId: null,
+      pdfAvailable: false,
       status: 'SIGNED',
       amount: '5.00',
-      counterpartyId: '',
-      counterpartyName: '—',
+      counterpartyId: 'receiver-1',
+      counterpartyName: 'Rita',
     })
-    expect(dto.signatures[0]).toMatchObject({ signerId: '', signerName: '—' })
+    expect(dto.signatures[0]).toMatchObject({ signerId: 'receiver-1', signerName: 'Rita' })
   })
 
   it('MANAGER: his own invoice needs no scope probe and stays unmasked', async () => {
@@ -335,6 +342,7 @@ describe('InvoiceQueryService.getInvoice', () => {
     expect(rec.wheres).toHaveLength(1)
     expect(dto).toMatchObject({
       documentId: 'doc-1',
+      pdfAvailable: true,
       counterpartyId: 'receiver-1',
       counterpartyName: 'Rita',
     })

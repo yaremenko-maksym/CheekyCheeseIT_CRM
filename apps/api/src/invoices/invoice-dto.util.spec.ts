@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { invoiceSchema } from '@crm/shared'
 import { shortHash } from '../common/pdf/pdf.utils'
 import { COMPANY_BRAND_NAME } from './invoice-pdf.service'
 import {
@@ -97,6 +98,7 @@ describe('toInvoiceDto', () => {
     expect(dto).toMatchObject({
       transactionId: 'tx-1',
       documentId: 'doc-1',
+      pdfAvailable: true,
       status: 'PENDING',
       type: 'SALARY',
       amount: '100.50',
@@ -142,17 +144,19 @@ describe('toInvoiceDto', () => {
 })
 
 describe('toManagerScopedInvoiceDto', () => {
-  it('strips every party identity and the PDF id, keeps the money and the signature facts', () => {
+  // Owner decisions 2026-12-11: D1 names and ids shown, D2 the PDF withheld.
+  it('keeps party names and ids, withholds the PDF, keeps the money and the signature facts', () => {
     const full = toInvoiceDto(detailTx({}), 'doc-1', [sig({ signerRole: 'COMPANY' }), sig({})])
     expect(toManagerScopedInvoiceDto(full)).toEqual({
       transactionId: 'tx-1',
       documentId: null,
+      pdfAvailable: false,
       status: 'SIGNED',
       type: 'SALARY',
       amount: '100.50',
       currency: 'USD',
-      counterpartyId: '',
-      counterpartyName: '—',
+      counterpartyId: 'receiver-1',
+      counterpartyName: 'Rec',
       projectName: 'Proj',
       salaryMonth: '2026-01',
       signatures: [
@@ -160,8 +164,8 @@ describe('toManagerScopedInvoiceDto', () => {
           id: 's1',
           transactionId: 'tx-1',
           signerRole: 'COMPANY',
-          signerId: '',
-          signerName: '—',
+          signerId: 'u1',
+          signerName: 'Ann',
           signedAt: '2026-01-02T00:00:00.000Z',
           pdfHashShort: shortHash('a'.repeat(64)),
           method: 'MANUAL_CLICK',
@@ -170,8 +174,8 @@ describe('toManagerScopedInvoiceDto', () => {
           id: 's1',
           transactionId: 'tx-1',
           signerRole: 'COUNTERPARTY',
-          signerId: '',
-          signerName: '—',
+          signerId: 'u1',
+          signerName: 'Ann',
           signedAt: '2026-01-02T00:00:00.000Z',
           pdfHashShort: shortHash('a'.repeat(64)),
           method: 'MANUAL_CLICK',
@@ -179,6 +183,27 @@ describe('toManagerScopedInvoiceDto', () => {
       ],
       createdAt: '2026-01-03T10:00:00.000Z',
     })
+  })
+
+  // CR-M-1: the DTO a MANAGER receives must satisfy the shared response schema.
+  it('passes invoiceSchema with real ids', () => {
+    const ids = {
+      tx: '11111111-1111-4111-8111-111111111111',
+      receiver: '22222222-2222-4222-8222-222222222222',
+      signer: '33333333-3333-4333-8333-333333333333',
+      sig: '44444444-4444-4444-8444-444444444444',
+    }
+    const full = toInvoiceDto(
+      detailTx({
+        id: ids.tx,
+        receiverId: ids.receiver,
+        receiver: { id: ids.receiver, displayName: 'Rec' },
+      }),
+      '55555555-5555-4555-8555-555555555555',
+      [sig({ id: ids.sig, transactionId: ids.tx, signerId: ids.signer })],
+    )
+    const scoped = toManagerScopedInvoiceDto(full)
+    expect(invoiceSchema.parse(scoped)).toEqual(scoped)
   })
 })
 

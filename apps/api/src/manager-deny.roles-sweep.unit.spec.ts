@@ -47,8 +47,9 @@ type Ctor = Type<object>
  * Why each unguarded handler is safe for a MANAGER:
  *  - SELF: scoped to the caller's own id from the session (his own data; AC 2 self endpoints or
  *    onboarding steps).
- *  - SERVICE: the service body refuses a MANAGER (403 or empty); proven per controller by its
- *    `*.manager-deny.rbac.integration.spec.ts`.
+ *  - SERVICE: the service body refuses a MANAGER (403 or empty) or narrows him to his scope; proven
+ *    per controller by its `*.manager-deny.rbac.integration.spec.ts` or
+ *    `*.manager-scope.rbac.integration.spec.ts`.
  *  - PUBLIC: no session data at all, or infrastructure (telemetry, health).
  */
 type Why = 'SELF' | 'SERVICE' | 'PUBLIC'

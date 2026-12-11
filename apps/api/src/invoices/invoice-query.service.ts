@@ -64,8 +64,7 @@ export class InvoiceQueryService {
     // The viewer must match the appropriate field for the row's type.
     const ownInvoice = sql`((${nonDeletedTransactions.type} IN ('SENIOR_INCOME', 'SALARY') AND ${nonDeletedTransactions.receiverId} = ${viewer.id})
             OR (${nonDeletedTransactions.type} = 'PAYOUT' AND ${nonDeletedTransactions.senderId} = ${viewer.id}))`
-    const isManager = viewer.role === 'MANAGER'
-    if (isManager) {
+    if (viewer.role === 'MANAGER') {
       // Issue #1615 group 5: plus the rows of his snapshot scope — the predicate of his transaction
       // reads, applied to `transactions` in a subquery (the view cannot carry its column refs).
       baseConditions.push(
@@ -129,13 +128,8 @@ export class InvoiceQueryService {
         // task-aggregate-invoice-per-payout. Join the user via COALESCE so
         // PAYOUT rows resolve through senderId. The expression returns the
         // counterparty's displayName regardless of row type.
-        // Issue #1615 group 5: a MANAGER sees the name on his own invoices only (his scope rows
-        // reach him stripped of counterparties, as in `mapTxForManager`).
-        counterpartyName: isManager
-          ? sql<
-              string | null
-            >`CASE WHEN ${ownInvoice} THEN COALESCE(${users.displayName}, '—') ELSE '—' END`
-          : sql<string | null>`COALESCE(${users.displayName}, '—')`,
+        // Issue #1615 group 5, owner D1 (2026-12-11): a MANAGER sees the name on his scope rows too.
+        counterpartyName: sql<string | null>`COALESCE(${users.displayName}, '—')`,
         createdAt: nonDeletedTransactions.createdAt,
         // Subquery flag — true when an ACTIVE COUNTERPARTY signature exists
         // (voided_at IS NULL — see the status-filter comment above).
