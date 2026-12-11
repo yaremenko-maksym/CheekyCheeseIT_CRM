@@ -621,11 +621,15 @@ export class TeamsService {
     currentUser: SessionUser,
   ): Promise<TeamResponse> {
     return this.db.db.transaction(async (tx) => {
-      const team = await tx
-        .select()
+      // Every role takes the same locks, in the order of PR #1559 (the new senior's user row, then
+      // the team row), and every check reads the locked rows: two rotations of one team serialise on
+      // the team row, so neither deadlocks (40P01) nor leaves two active seniors (SR-L-1, PR #1620).
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, newSeniorId)).for('update')
+      const [team] = await tx
+        .select({ type: teams.type, archivedAt: teams.archivedAt, managerId: teams.managerId })
         .from(teams)
         .where(eq(teams.id, teamId))
-        .then((rows) => rows[0])
+        .for('update')
       if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
       if (team.type !== 'DROP') {
         throw apiError('TEAM_DROP_TEAMS_ONLY', HttpStatus.BAD_REQUEST)
@@ -633,17 +637,9 @@ export class TeamsService {
       if (team.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
 
       // RBAC: ADMIN, HR of this team, or (issue #1615 group 4) a MANAGER on a live DROP team he
-      // manages, to a senior exclusively his. His checks run on rows read under lock, in the order
-      // of PR #1559: the new senior's user row, then the team row.
+      // manages, to a senior exclusively his.
       if (currentUser.role === 'MANAGER') {
-        await tx.select({ id: users.id }).from(users).where(eq(users.id, newSeniorId)).for('update')
-        const [lockedTeam] = await tx
-          .select({ archivedAt: teams.archivedAt, managerId: teams.managerId })
-          .from(teams)
-          .where(eq(teams.id, teamId))
-          .for('update')
-        if (!lockedTeam) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
-        await assertManagerStillMayAdd(tx, lockedTeam, newSeniorId, currentUser)
+        await assertManagerStillMayAdd(tx, team, newSeniorId, currentUser)
       } else if (currentUser.role !== 'ADMIN') {
         if (currentUser.role !== 'HR') throw new ForbiddenException()
         const isHrHere = await tx
