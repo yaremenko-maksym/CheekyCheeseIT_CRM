@@ -1,10 +1,13 @@
 # contracts — Master-direct-dispatch contracts
 
 A formalized contract between agents: who sends state to whom and when. Master
-(the USER session) directly dispatches agents via the `Agent` tool and performs the role of
-the orchestrator — decomposition, launch, monitoring, the aggregate verdict, label gating,
-User Testing. There is no separate PM agent (removed 2026-10-05: a sub-agent technically could not
-spawn agents, and the "full pipeline" with the BA and PM roles via task files and User Testing was never executed once).
+(the USER session) directly dispatches agents (via `Agent` or T3 Code `delegate_task`) and owns the
+top-level pipeline — global plan, decomposition, review sets, aggregate verdict, label gating,
+User Testing. There is no separate PM agent (removed 2026-10-05: a native Claude `Agent` sub-agent
+cannot spawn sub-agents, and the old BA/PM ceremony was never executed). Under T3 Code, `delegate_task`
+children DO carry `mcp__t3-code__delegate_task`, enabling depth-2 `stage-planner → leaf worker`
+execution inside a single stage (`orchestration-routing.md` Decision 1, §2.4 below) while Master
+retains all PR review, User Testing, label, and merge authority.
 
 **Who should read:** Master (on a cross-cutting dispatch), Coder/Reviewer/AutoTest/Designer/
 Manual-QA (on-demand, when you need to understand the verdict semantics or recovery).
@@ -57,7 +60,8 @@ the path to the agent in the dispatch prompt.
 
 | Task pattern              | Agent              | Triggered by                                          |
 | ------------------------- | ------------------ | ----------------------------------------------------- |
-| `task-<slug>.md`          | Coder              | Master (decomposition of a new feature)               |
+| `task-<slug>.md`          | Coder or `stage-planner` | Master (decomposition; use `stage-planner` via `jev route --stage` when a multi-stage goal has multi-file stages, or swarm directly when `jev route` prints `swarm: true` — §2.4) |
+| `Mode: swarm-leaf` (leaf spec) | Routed role (`coder` / `autotest` / `devops` / generic) | Master (depth 1) or `stage-planner` (depth 2) via `delegate_task(..., isolation: "worktree")` (§2.4) |
 | `task-design-<slug>.md`   | UI/UX Designer     | Master (a UI-heavy feature — Mode A direction)        |
 | `task-fix-pr-<N>.md`      | Coder              | Master after each review round (§4.2 device 1) or User Testing edits |
 | `task-fix-e2e-<slug>.md`  | AutoTest or Coder  | Master on `e2e_failed`                                |
@@ -67,11 +71,12 @@ the path to the agent in the dispatch prompt.
 | `task-<X>.progress.md`    | Coder              | The Coder sentinel for large tasks (>4 files)         |
 
 **The role and the project context travel with every dispatch.** `jev route` reads
-`.claude/agents/*.md` and prints the `agent` for the task plus a `brief` line. A native `Agent` gets
-the role as `subagent_type`. A `delegate_task` child sees only its `task` text, and only Claude loads
-`CLAUDE.md` by itself (Gemini reads only `GEMINI.md`, which this repo does not have), so every
-`delegate_task` task starts with `brief`: it names `AGENTS.md`, `CLAUDE.md`, the role file (when jev
-picked one) and the rules they point to. Details: `.claude/rules/common/model-routing.md` §"The agent role".
+`.claude/agents/*.md` and prints the `agent` for the task, `swarm` (`true` at T2+ or ≥3 files), and a
+`brief` line. A native `Agent` gets the role as `subagent_type`. A `delegate_task` child sees only its
+`task` text, and only Claude loads `CLAUDE.md` by itself (Gemini reads only `GEMINI.md`, which this repo
+does not have), so every `delegate_task` task starts with `brief` (or `role: stage-planner` followed by
+`brief` for a stage planner): it names `AGENTS.md`, `CLAUDE.md`, the role file (when jev picked one) and
+the rules they point to. Details: `.claude/rules/common/model-routing.md` §"The agent role and swarm flags".
 
 ---
 
@@ -168,6 +173,90 @@ PR-body copy with the task-file copy and reports a mismatch as a finding address
 `.blocked.md`. A reviewer that finds a §2.1 PR with a check-then-write path and no section reports a
 finding addressed to Master: Master writes the section (task file + PR body); it is not a Coder
 fix-task.
+
+---
+
+## 2.4. Swarm and Stage-Planner contract (depth 1 & depth 2)
+
+Connects the global `swarm` skill to this repo's `Flow Gate` (§4.1), `zone-of-write`, `cross-agent-blast`,
+and `## Concurrency design` (§2.3). Trigger rules live in `orchestration-routing.md` Decision 1.
+
+### Stage planner (`role: stage-planner`, depth 2)
+
+Dispatched by Master via **`delegate_task(..., role: "implementation", isolation: "worktree")`** after
+routing with `node ~/.claude/hooks/jev.mjs route "<stage spec>" --files <owned files> --stage`. Never
+dispatched via Claude's native `Agent` tool (native sub-agents cannot spawn leaf workers).
+
+1. **Dispatch format:** line 1 is `role: stage-planner`, line 2 is `brief`, followed by the stage spec
+   (or task-file path), fixed cross-stage contracts, `## Concurrency design` (when §2.1 applies), and
+   its worker budget (`floor(6 / parallel_stages)`; global cap ≤3 stages, ≤6 active leaves).
+2. **Scope, zone, and decisions:** owns one stage (typically one PR; on §2.1 critical paths, strictly one
+   domain per PR). Keep every leaf of a stage within one `zone-of-write` envelope (typically Coder's zone:
+   `apps/**`, `packages/**`, `apps/e2e/**`, which also covers `autotest` spec leaves); cross-zone work
+   (e.g. `.github/workflows/**` DevOps or `.claude/**` Architect) stays in its own stage/PR unless Master
+   explicitly records a cross-zone scope in the stage task file. Internal design decisions belong to the
+   stage planner (recorded as A1 lines in `## Assumptions`, `autonomy-levels.md`). Cross-stage contracts
+   and `## Concurrency design` are fixed: if a change is required, stop and report to Master instead of
+   changing them locally.
+3. **Cut and route leaves:** write one short design note and disjoint leaf specs (goal, owned files,
+   exact signatures/shapes/error behavior, leaf acceptance command, what not to touch). Route every leaf
+   with plain `node ~/.claude/hooks/jev.mjs route "<leaf spec>" --files <owned files>` (never `--stage`).
+   On a T3 stage, leaves touching critical-path zones keep `opus + high` (`model-routing.md`); non-critical
+   leaves stay on Claude ≥ Sonnet 5.5 high (never a free/non-Claude worker).
+4. **Dispatch leaf workers:** call `orchestrator_capabilities` once, then dispatch leaves via
+   `delegate_task(..., isolation: "worktree")` within the worker budget (staggering simultaneous starts to
+   ≤ 3–4 per wave per `light-track.md`; independent leaves in parallel, dependent leaves in order). Every
+   leaf task includes `brief`, **`Mode: swarm-leaf`**, the leaf spec, and: *"Start no agents; do not push
+   or open a PR; commit locally on your leaf branch and report `Leaf commit: <sha> (branch: <branch>)`."*
+5. **Integrate without cross-agent blast and keep stage work durable:** integrate each completed leaf into
+   the stage worktree **by commit SHA** (`git merge --no-ff <sha>` or `git cherry-pick <sha>`) — never
+   mutate or run `git worktree remove` on a leaf worktree (`pre:bash:cross-agent-blast` refuses both; T3
+   manages child worktrees). Run the leaf acceptance command in the stage worktree after integration.
+   Failure: revert or reset the failed pick, retry once with the exact error, then escalate one rung
+   (`model-routing.md`). **Durability (`stream-watchdog.md`):** push a milestone every 1–2 integrated leaves
+   and before long test/E2E runs (`DATABASE_URL= git push`); note that `pre:bash:coder-push-gate` passes
+   merge commits (`>1` parent) and `wip:` commits, whereas a cherry-picked leaf commit has 1 parent and no
+   `ac_verified:` line — amend or add a `wip(<stage>): integrated <leaf>` commit before pushing intermediate
+   milestones.
+6. **Stage verification & handoff:** once all leaves pass, run full stage checks
+   (`pnpm typecheck && pnpm lint && pnpm test`, plus local scratch-DB E2E and Playwright vision check if
+   the stage touches `apps/web/**` or `apps/e2e/**`). Make the final commit with `ac_verified:` (so
+   `pre:bash:coder-push-gate` and Flow Gate `AC` pass), push (`DATABASE_URL= git push`), and open/update
+   the stage PR with the `## Flow` block (`Task:`, `Plan:`, `## Assumptions` for A1 decisions, and
+   `## Concurrency design` if §2.1) and label `ai-review-ready` — unless Master's brief says "local commit
+   only, Master pushes/merges", in which case report `Stage commit: <sha> (branch: <branch>)`. Never write
+   `Skip-<Step>:` lines for review/QA/design steps in the PR body: Master owns the review set and any skips.
+7. **Forbidden for a stage planner:** never spawn another `stage-planner` (max depth = 2), never run
+   `second-opinion` / `council`, never dispatch project reviewers, never write `Skip-*` lines for review
+   steps, and never merge PRs or set `merge-approved`.
+8. **Final report:** `Worktree: <path> (verified)`, routing line per leaf, each leaf's acceptance
+   result, outside-file changes workers reported, open questions, `Pushed: <branch> @ <sha>` (or
+   `Stage commit: <sha>`), and `Token-economy: <...>`.
+
+### Swarm leaf worker (`Mode: swarm-leaf`)
+
+Dispatched by Master (depth 1) or a stage planner (depth 2) via `delegate_task(..., isolation: "worktree")`.
+Overrides the monolithic PR/push sections of `coder.md` / `autotest.md` / `devops.md`:
+
+- **Do:** verify worktree (`git rev-parse --show-toplevel`), respect `zone-of-write` and owned files
+  (licensed breakage: if an edit outside the leaf's owned-file list is truly required **within your
+  `zone-of-write`**, make the smallest one, add a one-line comment explaining why, stage it explicitly,
+  and report it; any change outside your `zone-of-write` still stops and writes `.blocked.md`), follow
+  reuse-first / blast-radius / TDD / `mcp__eslint__lint-files` and `live-db-access.md` (`DATABASE_URL=...crm_qa`
+  inline, `scripts/devops/dev-ttl.sh`, free scratch ports for any DB/server leaf), run the leaf acceptance
+  command, and make one clean local commit on the leaf branch (`git add <owned files and any reported
+  in-zone outside-file edit>` — explicit paths, never `git add .`).
+- **Skip:** `wip-push` / `git push` to `origin`, creating or editing a PR, adding labels, running full-repo
+  E2E (unless the leaf acceptance command explicitly runs E2E), running `second-opinion` / `council`, and
+  spawning any sub-agents (including ECC sub-agents).
+- **Report:** `Worktree: <path> (verified)`, `Leaf commit: <sha> (branch: <branch>)`,
+  `Pushed: nothing — swarm leaf (planner integrates)`, acceptance command + exact pass output,
+  outside-file changes (or `none`), `Token-economy: <...>`.
+
+### Review & Flow Gate ownership
+
+The review unit is the integrated PR (whole swarm tree or integrated stage PR), **never** an individual
+leaf. Master runs the complete project review set (§3–§4) and one `second-opinion` per integrated PR.
 
 ---
 
@@ -659,4 +748,5 @@ Coder additional:
 - When the dispatch decision matrix changes → §3 / §3.1–§3.4
 - When the Reviewer event semantics change → §4
 - When the Concurrency design or fix-round convergence rules change → §2.3 / §4.2 (and the pointers in `review-findings-transfer.md`, `code-review-discipline` SKILL §7, `coder.md`, `code-reviewer.md`, `security-reviewer.md`, `spec-reviewer.md`, `autonomy-levels.md`); when the `review_rounds` counter changes → §4 and `model-routing.md` §"Escalation → `opus`"
+- When the Swarm or Stage-Planner contract changes → §2.4 (and `orchestration-routing.md`, `model-routing.md`, `coder.md` §Swarm leaf mode)
 - When the recovery protocol is updated → §5 (details — in `coder.md` section 8)
