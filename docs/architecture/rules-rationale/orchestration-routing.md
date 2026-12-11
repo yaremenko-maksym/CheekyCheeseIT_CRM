@@ -66,9 +66,38 @@ through an adversarial critique returning NEEDS_REVISION; the must-fixes from th
 incorporated. The audit is itself a live precedent for Decision 2 — it was a read-only breadth-first
 survey exceeding one context window.
 
+## Why swarm (depth 1) and stage planners (depth 2) were added (2026-12-11)
+
+Before 2026-12-11 the rule only recognized monolithic `SINGLE-PIPELINE`, flat `WAVE-FANOUT` of monolithic
+coders, and read-only `AUDIT-FANOUT`, and `contracts.md` stated that a sub-agent could not spawn agents.
+That premise held for Claude Code's native `Agent` tool (which strips `Agent` from child sessions), but
+does **not** hold for T3 Code's `delegate_task`: verified against child session tool deltas, a T3
+`delegate_task` child receives `mcp__t3-code__delegate_task`, `orchestrator_capabilities`, `task_status`,
+and `task_cancel`.
+
+Measured consequence (`~/.claude/state/jev-log.jsonl`, 2026-12-09 to 2026-12-11): out of 175 `jev route`
+calls, `swarm: true` fired 84 times and `--stage` was used **0 times**. Even after loading the global
+`swarm` skill on a 6-group feature epic (issue #1615), Master dispatched all 6 multi-file groups as
+monolithic `coder` agents on Opus 5.5 high with *"Start no agents"* because:
+
+1. `orchestration-routing.md` defaulted to monolithic `SINGLE-PIPELINE` / flat `WAVE-FANOUT` and said
+   executor agents never run the tree;
+2. `contracts.md` and `model-routing.md` had no `stage-planner` (`jev route --stage`) or `Mode: swarm-leaf`
+   contract;
+3. `coder.md` forced every `coder` into full PR/push/E2E ownership, fighting leaf-worker execution;
+4. `pre:bash:cross-agent-blast` refuses mutating or removing a sibling/child worktree path, so stage
+   planners need an explicit contract to integrate leaf commits by SHA (`git cherry-pick` / `git merge`)
+   inside their own worktree.
+
+No hook was weakened: `pre:edit-write:zone-of-write` already allows edits inside any linked git worktree
+(T3 or `.claude/worktrees/`), `pre:bash:coder-push-gate` / `prettier-gate` / `mutation-gate` run only on
+`git push` (owned by the stage planner or Master, never per leaf), and `pre:bash:cross-agent-blast`
+permits SHA-based integration inside the planner's own worktree.
+
 ## Sources
 
 - USER request 2026-06-22: agents + workflows together + a rational launch decision.
+- USER request 2026-12-11: enable swarm and depth-2 stage-planner → leaf worker orchestration in this repo.
 - Anthropic "How we built our multi-agent research system" (~15× tokens vs chat; coding mostly not parallelizable; effort-scaling 1 / 2-4 / 10+).
 - Augment Code "When Multi-Agent AI Is Overkill" (5-gate independence; ≥3 independent modules before parallel).
 - Anthropic cookbook "orchestrator-workers" (orchestrator-worker vs fan-out vs routing).
