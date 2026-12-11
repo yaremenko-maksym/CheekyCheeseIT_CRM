@@ -76,6 +76,7 @@ export function useInvoiceList(
       return res.data
     },
     staleTime: INVOICE_LIST_STALE_MS,
+    // Stryker disable next-line LogicalOperator: `options?.enabled && true` yields undefined, which TanStack also treats as enabled — equivalent mutant
     enabled: options?.enabled ?? true,
   })
 }
