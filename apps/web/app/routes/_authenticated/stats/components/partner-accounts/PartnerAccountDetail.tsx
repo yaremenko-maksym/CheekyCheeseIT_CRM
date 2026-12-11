@@ -30,18 +30,15 @@ export function DirectionSentence({
   if (status.unknown) return null
   // partnerStatus reports a null balance as unknown, so the `?? 0` never applies here.
   const cents = Math.round(Math.abs(account.balance ?? 0) * 100)
+  // ADMIN wording matches the row sentence (owner 2026-12-10); the MANAGER keeps "the company".
   let text
-  if (cents === 0) text = <Trans>Розрахунок завершено</Trans>
+  if (cents === 0)
+    text = viewer === 'ADMIN' ? <Trans>Розраховано</Trans> : <Trans>Розрахунок завершено</Trans>
   else if (status.negative)
-    text =
-      viewer === 'ADMIN' ? <Trans>Менеджер винен компанії</Trans> : <Trans>Ви винні компанії</Trans>
+    text = viewer === 'ADMIN' ? <Trans>Менеджер винен вам</Trans> : <Trans>Ви винні компанії</Trans>
   else
     text =
-      viewer === 'ADMIN' ? (
-        <Trans>Компанія винна менеджеру</Trans>
-      ) : (
-        <Trans>Компанія винна вам</Trans>
-      )
+      viewer === 'ADMIN' ? <Trans>Ви винні менеджеру</Trans> : <Trans>Компанія винна вам</Trans>
   return <p className="text-sm text-foreground">{text}</p>
 }
 

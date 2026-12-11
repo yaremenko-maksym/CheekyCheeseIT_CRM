@@ -278,8 +278,8 @@ describe('LateLegacyRows (§4.4)', () => {
 
 describe('DirectionSentence (§4.2 item 1)', () => {
   it.each([
-    ['ADMIN', 120, 'The company owes the manager'],
-    ['ADMIN', -5, 'The manager owes the company'],
+    ['ADMIN', 120, 'You owe the manager'],
+    ['ADMIN', -5, 'The manager owes you'],
     ['MANAGER', 120, 'The company owes you'],
     ['MANAGER', -5, 'You owe the company'],
     ['ADMIN', -0.004, 'Settled'],
@@ -340,7 +340,7 @@ describe('PartnerAccountDetail (§4.2)', () => {
     expect(screen.getAllByRole('term')[3]!.children).toHaveLength(1)
     const defs = screen.getAllByRole('definition').map((d) => d.textContent)
     expect(defs).toEqual(['$100.00', '$50.00', '$30.00', '$120.00'])
-    expect(screen.getByText('The company owes the manager')).toBeInTheDocument()
+    expect(screen.getByText('You owe the manager')).toBeInTheDocument()
 
     expect(screen.getByRole('radiogroup', { name: 'Earnings breakdown' })).toBeInTheDocument()
     const byProject = screen.getByTestId('partner-breakdown-project')
@@ -440,7 +440,7 @@ describe('PartnerAccountDetail (§4.2)', () => {
 describe('SO-1: every consumer follows the displayed cents, not the server flag', () => {
   it.each([
     [-0.004, false, '$0.00', 'Settled'],
-    [-0.005, true, '−$0.01', 'The manager owes the company'],
+    [-0.005, true, '−$0.01', 'The manager owes you'],
   ] as const)(
     'balance %s: negative=%s, shown as %s, says %s',
     (balance, negative, text, sentence) => {

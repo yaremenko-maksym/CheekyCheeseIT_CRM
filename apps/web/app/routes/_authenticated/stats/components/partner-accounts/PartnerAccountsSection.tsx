@@ -71,8 +71,8 @@ function BalanceHint() {
         </TooltipTrigger>
         <TooltipContent side="top" className="max-w-64 text-xs leading-relaxed">
           <Trans>
-            Баланс = попередній баланс + зароблено − на руках. Додатний: компанія винна менеджеру.
-            Від’ємний: менеджер винен компанії.
+            Баланс = попередній баланс + зароблено − на руках. Додатний: ви винні менеджеру.
+            Від’ємний: менеджер винен вам.
           </Trans>
         </TooltipContent>
       </UITooltip>
@@ -126,9 +126,13 @@ function DebtSentence({
       data-testid={`partner-account-debt-${userId}`}
     >
       {cents > 0 ? (
-        <Trans>Ви винні менеджеру {amount}</Trans>
+        <Trans>
+          Ви винні менеджеру <span className="whitespace-nowrap">{amount}</span>
+        </Trans>
       ) : cents < 0 ? (
-        <Trans>Менеджер винен вам {amount}</Trans>
+        <Trans>
+          Менеджер винен вам <span className="whitespace-nowrap">{amount}</span>
+        </Trans>
       ) : (
         <Trans>Розраховано</Trans>
       )}
@@ -477,7 +481,7 @@ export function PartnerAccountsSection() {
         <p className="text-xs text-muted-foreground">
           <Trans>
             Рахунок кожного менеджера з компанією: попередній баланс + зароблено − на руках. Додатне
-            значення — компанія винна менеджеру.
+            значення — ви винні менеджеру.
           </Trans>
         </p>
       </CardHeader>

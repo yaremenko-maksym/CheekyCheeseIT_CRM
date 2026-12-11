@@ -1177,10 +1177,6 @@ msgctxt "senior availability"
 msgid "Вільно"
 msgstr "Available"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
-msgid "Менеджер винен компанії"
-msgstr "The manager owes the company"
-
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Налаштувати signing secret"
 msgstr "Set up signing secret"
@@ -1480,10 +1476,6 @@ msgstr "file larger than 1 MB"
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 msgid "Скасувати пропозицію {pendingPercent}%?"
 msgstr "Cancel the {pendingPercent}% proposal?"
-
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
-msgid "Рахунок кожного менеджера з компанією: попередній баланс + зароблено − на руках. Додатне значення — компанія винна менеджеру."
-msgstr "Each manager's account with the company: earlier balance + earned − in hand. A positive balance means the company owes the manager."
 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Вставте сюди текст резюме цілком"
@@ -2807,7 +2799,7 @@ msgstr "Only that admin can see an admin's balance"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ADMIN_INCOME_PROJECT_MUST_BE_ADMIN_OWNED"
-msgstr "Admin income can only be declared for an admin's project"
+msgstr "Project income can only be declared for an admin's project"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3037,7 +3029,7 @@ msgstr "The recipient is archived — income can't be declared"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN"
-msgstr "The recipient must be an active admin"
+msgstr "The recipient must be an active admin or this project's manager"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4769,6 +4761,10 @@ msgstr "Your proposals"
 msgid "Вакансія лишається в черзі, але жоден сеньйор із ваших команд не збігається за стеком."
 msgstr "The vacancy stays in the queue, but no senior on your teams matches its stack."
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Ви винні менеджеру <0>{amount}</0>"
+msgstr "You owe the manager <0>{amount}</0>"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Заявку на виплату створено"
 msgstr "The payout request has been created"
@@ -5655,10 +5651,6 @@ msgstr "Total: {0}"
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 msgid "Усі категорії"
 msgstr "All categories"
-
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
-msgid "Менеджер винен вам {amount}"
-msgstr "The manager owes you {amount}"
 
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "+{alsoSeen} на інших джерелах"
@@ -6864,7 +6856,6 @@ msgid "Підписання контракту"
 msgstr "Contract signing"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Баланс = попередній баланс + зароблено − на руках. Додатний: компанія винна менеджеру. Від’ємний: менеджер винен компанії."
 msgstr "Balance = earlier balance + earned − in hand. Positive: the company owes the manager. Negative: the manager owes the company."
 
@@ -6897,6 +6888,10 @@ msgstr "The date can't be changed: payment is confirmed on-chain, comes from the
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Немає доступних команд дропа."
 msgstr "No drop teams available."
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
+msgid "Ви винні менеджеру"
+msgstr "You owe the manager"
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "Завантажено ще {added}. Усі вакансії показано: {shown}"
@@ -7873,6 +7868,10 @@ msgstr "No access to this profile — if you need it for work, contact an admin"
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Створіть свою команду або приєднайтеся до команди дропа, щоб повернути доступ до проєктів і співбесід"
 msgstr "Create your own team or join a drop’s team to regain access to projects and interviews"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Менеджер винен вам <0>{amount}</0>"
+msgstr "The manager owes you <0>{amount}</0>"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Не вдалося відтворити медіа. Спробуйте оновити доступ."
@@ -9783,6 +9782,10 @@ msgstr "Could not save the password. Try again"
 msgid "Формат файлу не підтримується."
 msgstr "This file format isn't supported."
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
+msgid "Менеджер винен вам"
+msgstr "The manager owes you"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "текст стоїть не у своєму місці роботи"
 msgstr "text sits under the wrong job"
@@ -9892,10 +9895,6 @@ msgstr "Wallet label (optional)"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Збої"
 msgstr "Failing"
-
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
-msgid "Ви винні менеджеру {amount}"
-msgstr "You owe the manager {amount}"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
@@ -10802,6 +10801,10 @@ msgstr "No transactions you can see yet"
 msgid "Оновлено щойно"
 msgstr "Updated just now"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Рахунок кожного менеджера з компанією: попередній баланс + зароблено − на руках. Додатне значення — ви винні менеджеру."
+msgstr "Each manager's account with the company: earlier balance + earned − in hand. A positive balance means you owe the manager."
+
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 msgid "Користувача створено, контракт готовий до підписання"
 msgstr "User created, the contract is ready to sign"
@@ -11286,10 +11289,6 @@ msgstr "Old:"
 msgid "Спробуйте зберегти частку ще раз"
 msgstr "Try saving the share again"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
-msgid "Компанія винна менеджеру"
-msgstr "The company owes the manager"
-
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Частина тексту не читається з PDF. Скоротіть поля зі списку або оберіть інший шаблон."
 msgstr "Part of the text cannot be read from the PDF. Shorten the fields in the list or choose another template."
@@ -11352,6 +11351,7 @@ msgstr "Check"
 msgid "Попередній перегляд PDF резюме до підтвердження"
 msgstr "Preview of the resume PDF before confirmation"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Розраховано"
 msgstr "Settled"
@@ -16117,6 +16117,10 @@ msgstr "Could not load the payout data. Try again later."
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Немає активних проєктів-отримувачів доходу за {monthLabel}."
 msgstr "There are no active income-receiving projects for {monthLabel}."
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Баланс = попередній баланс + зароблено − на руках. Додатний: ви винні менеджеру. Від’ємний: менеджер винен вам."
+msgstr "Balance = earlier balance + earned − in hand. Positive: you owe the manager. Negative: the manager owes you."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/TransferSwapField.tsx
 msgid "отримує"

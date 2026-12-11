@@ -58,9 +58,10 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_SHARES_SUM_EXCEEDS_100: "The senior's and drop's shares add up to more than 100%",
   FINANCE_INCOME_OWN_PROJECTS_ONLY: 'You can only declare income for your own project',
   FINANCE_ADMIN_INCOME_PROJECT_MUST_BE_ADMIN_OWNED:
-    "Admin income can only be declared for an admin's project",
+    "Project income can only be declared for an admin's project",
   FINANCE_ADMIN_INCOME_RECEIVER_FIXED_FOR_ACCOUNTANT: 'This section is not available for your role',
-  FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN: 'The recipient must be an active admin',
+  FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN:
+    "The recipient must be an active admin or this project's manager",
   FINANCE_INCOME_RECEIVER_NOT_ALLOWED:
     "Only an active admin or this project's manager can receive the income",
   FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN:
