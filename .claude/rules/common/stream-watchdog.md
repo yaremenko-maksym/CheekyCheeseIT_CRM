@@ -38,6 +38,8 @@ comes **before** the first long stretch, not after it. "I committed it" is not a
 Pushed: <branch> @ <sha>          (or: Pushed: nothing — <why>)
 ```
 
+For a **swarm leaf worker** (`Mode: swarm-leaf`, `contracts.md` §2.4), the leaf commits locally and does not push to `origin`; the planner/stage-planner owns the push. Report both `Leaf commit: <sha> (branch: <branch>)` and `Pushed: nothing — swarm leaf (planner integrates)`.
+
 ## Break the silence
 
 - **Announce a long step before taking it.**
