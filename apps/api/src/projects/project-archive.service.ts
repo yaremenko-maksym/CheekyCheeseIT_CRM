@@ -107,6 +107,25 @@ export class ProjectArchiveService {
   async unarchive(id: string, currentUser: SessionUser, cascade = false) {
     assertArchiveRole(currentUser)
     return this.db.db.transaction(async (tx) => {
+      // PR #1623 fix round 2 (CD-2): users rows before project rows, the order of
+      // `UserArchiveService.archive` (senior, then his projects), so the two never deadlock (40P01).
+      // An unlocked pre-read names the senior to lock; a foreign MANAGER is refused before any lock.
+      const seen = await tx
+        .select()
+        .from(projects)
+        .where(eq(projects.id, id))
+        .then((rows) => rows[0])
+      if (!seen) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+      assertManagerArchiveScope(seen, currentUser)
+
+      // #1615 g3 (SR-H-2): the senior row locked before its archived state and memberships are
+      // read, so the cascade check below holds; then the project row, re-read under the lock.
+      const senior = await tx
+        .select()
+        .from(users)
+        .where(eq(users.id, seen.seniorId))
+        .for('update')
+        .then((rows) => rows[0])
       const project = await tx
         .select()
         .from(projects)
@@ -114,17 +133,12 @@ export class ProjectArchiveService {
         .for('update')
         .then((rows) => rows[0])
       if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+      // The senior locked above is no longer the project's: a concurrent change, nothing written.
+      if (project.seniorId !== seen.seniorId) {
+        throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
+      }
       assertManagerArchiveScope(project, currentUser)
       if (!project.archivedAt) throw apiError('PROJECT_NOT_ARCHIVED', HttpStatus.BAD_REQUEST)
-
-      // #1615 g3 (SR-H-2): the senior row locked (project -> senior, the order of `unarchivePairTx`)
-      // before its archived state and memberships are read, so the cascade check below holds.
-      const senior = await tx
-        .select()
-        .from(users)
-        .where(eq(users.id, project.seniorId))
-        .for('update')
-        .then((rows) => rows[0])
       // Senior's team via team_members lookup.
       let team: typeof teams.$inferSelect | undefined
       if (senior) {

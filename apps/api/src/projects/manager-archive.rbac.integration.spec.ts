@@ -25,7 +25,9 @@ const SEN_B = nsId(NS, 13)
 const SEN_AC = nsId(NS, 14) // archived senior of A's archived project AC, on A's archived team
 const SEN_BX = nsId(NS, 15) // archived senior of A's archived project AX, on B's archived team
 const DROP_A = nsId(NS, 16)
-const USERS = [SEN_A1, J_A1, SEN_A2, SEN_B, SEN_AC, SEN_BX, DROP_A]
+const SEN_CD = nsId(NS, 17) // live senior of A's archived project CD (CD-2 lock order)
+const SEN_CD2 = nsId(NS, 18) // the senior a concurrent write moves project CD2 to
+const USERS = [SEN_A1, J_A1, SEN_A2, SEN_B, SEN_AC, SEN_BX, DROP_A, SEN_CD, SEN_CD2]
 const TEAM_A1 = nsId(NS, 20)
 const TEAM_A2 = nsId(NS, 21)
 const TEAM_B = nsId(NS, 22)
@@ -40,7 +42,9 @@ const PROJ_AC = nsId(NS, 33)
 const PROJ_AX = nsId(NS, 34)
 const PROJ_AR = nsId(NS, 35) // A's archived project, untouched by the archive tests (SR-M-2)
 const PROJ_BR = nsId(NS, 36) // B's archived project (SR-M-2)
-const PROJECTS = [PROJ_A1, PROJ_B, PROJ_B2, PROJ_AC, PROJ_AX, PROJ_AR, PROJ_BR]
+const PROJ_CD = nsId(NS, 37) // A's archived project of SEN_CD: unarchive waits on the senior lock
+const PROJ_CD2 = nsId(NS, 38) // A's archived project of SEN_CD: its senior changes under the wait
+const PROJECTS = [PROJ_A1, PROJ_B, PROJ_B2, PROJ_AC, PROJ_AX, PROJ_AR, PROJ_BR, PROJ_CD, PROJ_CD2]
 const TX_PEND_A = nsId(NS, 40) // pending income to senior A1 on A's project: A's snapshot
 const TX_PEND_B = nsId(NS, 41) // pending income to senior A1 on B's project: B's snapshot
 const TX_ARCH_A = nsId(NS, 42) // paid income on A's archived project: A's snapshot
@@ -86,6 +90,8 @@ describe.skipIf(!hasDatabaseUrl())(
         [SEN_AC, 'SENIOR'],
         [SEN_BX, 'SENIOR'],
         [DROP_A, 'DROP'],
+        [SEN_CD, 'SENIOR'],
+        [SEN_CD2, 'SENIOR'],
       ]
       for (const [id, role] of roles) {
         await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
@@ -135,6 +141,8 @@ describe.skipIf(!hasDatabaseUrl())(
       await project(PROJ_B2, SEN_A2, mgrB)
       await project(PROJ_AC, SEN_AC, mgrA, true)
       await project(PROJ_AX, SEN_BX, mgrA, true)
+      await project(PROJ_CD, SEN_CD, mgrA, true)
+      await project(PROJ_CD2, SEN_CD, mgrA, true)
       await q(`INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)`, [PROJ_A1, J_A1])
       const pending = (id: string, projectId: string, managerId: string) =>
         q(
@@ -248,6 +256,65 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(
         reachedReason(await app.call(app.admin, 'POST', `/api/projects/${PROJ_AX}/unarchive`), 409),
       ).toBeNull()
+    })
+
+    /**
+     * PR #1623 fix round 2 (CD-2): `UserArchiveService.archive(S)` locks the senior row, then writes
+     * his project rows. Project unarchive takes the same order (senior, then project), so a
+     * transaction holding the senior and then writing the project never deadlocks with it (40P01).
+     */
+    async function unarchiveUnderSeniorLock(projectId: string, newSenior: string) {
+      const holder = await app.pool.connect()
+      try {
+        await holder.query('BEGIN')
+        await holder.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [SEN_CD])
+        const holderPid = (await holder.query(`SELECT pg_backend_pid() AS pid`)).rows[0].pid
+        const pending = app.call(app.manager, 'POST', `/api/projects/${projectId}/unarchive`)
+        // Bounded wait until the unarchive is blocked on a row lock (existence before absence).
+        let waiting = 0
+        for (let i = 0; i < 200 && waiting === 0; i++) {
+          await new Promise((r) => setTimeout(r, 25))
+          waiting = (
+            await q(
+              `SELECT count(*)::int AS n FROM pg_stat_activity
+                WHERE wait_event_type = 'Lock' AND state = 'active'
+                  AND datname = current_database() AND pid <> $1`,
+              [holderPid],
+            )
+          ).rows[0].n
+        }
+        expect(waiting, 'the unarchive never blocked on the held senior lock').toBeGreaterThan(0)
+        let holderError: { code?: string } | null = null
+        try {
+          // as archive(S) does: the project row written while the senior row is held
+          await holder.query(
+            `UPDATE projects SET senior_id = $2, updated_at = now() WHERE id = $1`,
+            [projectId, newSenior],
+          )
+          await holder.query('COMMIT')
+        } catch (e) {
+          holderError = e as { code?: string }
+          await holder.query('ROLLBACK')
+        }
+        return { res: await pending, holderError }
+      } finally {
+        holder.release()
+      }
+    }
+
+    it('project unarchive under a held senior lock waits, then completes: no deadlock (CD-2)', async () => {
+      const { res, holderError } = await unarchiveUnderSeniorLock(PROJ_CD, SEN_CD)
+      expect(holderError?.code, 'the senior-lock holder was the deadlock victim').toBeUndefined()
+      expect(is2xx(res), JSON.stringify(res.body)).toBe(true)
+      expect(await archivedAt('projects', PROJ_CD)).toBeNull()
+    })
+
+    it('project unarchive answers 409 and writes nothing when its senior changed under the lock wait', async () => {
+      const { res, holderError } = await unarchiveUnderSeniorLock(PROJ_CD2, SEN_CD2)
+      expect(holderError?.code, 'the senior-lock holder was the deadlock victim').toBeUndefined()
+      expect(res.status, JSON.stringify(res.body)).toBe(409)
+      expect(JSON.stringify(res.body)).not.toContain('requiresCascade')
+      expect(await archivedAt('projects', PROJ_CD2)).not.toBeNull()
     })
 
     it('team impact: his team 200; a cascade out of his scope 403; another manager team 403', async () => {
