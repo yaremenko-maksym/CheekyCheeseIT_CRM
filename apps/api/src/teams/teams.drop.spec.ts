@@ -553,11 +553,11 @@ describe('TeamsService.rotateSenior', () => {
     return { svc, selects }
   }
 
-  it.each([
+  it.each<[string, SessionUser, Parameters<typeof harness>[1]]>([
     ['ADMIN', adminUser, {}],
     ['an HR member', hr, { rest: { team_members: [{ id: 'tm-hr' }] } }],
     ['the MANAGER', manager, { limitRows: [{ role: 'SENIOR', createdById: 'mgr-1' }] }],
-  ] as const)(
+  ])(
     '%s locks the new senior user row, then the team row, before any other read',
     async (_who, actor, opts) => {
       const { svc, selects } = harness(liveDrop, opts)

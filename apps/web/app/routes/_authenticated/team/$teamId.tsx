@@ -15,7 +15,13 @@ import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { toast } from 'sonner'
 import { ArchiveConfirmDialog } from '@/components/archive/ArchiveConfirmDialog'
-import { canRotateSeniorOn, container, isAddMemberCandidate, item } from './team-detail/constants'
+import {
+  canRotateSeniorOn,
+  container,
+  isAddMemberCandidate,
+  item,
+  needsUserList,
+} from './team-detail/constants'
 import { fetchTeam, fetchProjects } from './team-detail/api'
 import type { UserOption } from './team-detail/api'
 import { EditTeamDialog } from './team-detail/components/EditTeamDialog'
@@ -109,7 +115,7 @@ function TeamDetailPage() {
     queryKey: ['users'],
     queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
     // A MANAGER (#1615 group 4) needs the list only for the rotate-senior picker; it is his scope.
-    enabled: !!(user && (canManage || canRotateSenior)),
+    enabled: needsUserList(canManage, canRotateSenior),
   })
 
   // Drop role - phase 1 (AC5): fetch all teams to filter out SENIORs that

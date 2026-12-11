@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { canRotateSeniorOn, container, isAddMemberCandidate, item } from '../constants'
+import {
+  canRotateSeniorOn,
+  container,
+  isAddMemberCandidate,
+  item,
+  needsUserList,
+} from '../constants'
 
 // The team card's role badge map is `ROLE_VARIANT` of `components/users/constants` (one map for
 // every MANAGER badge, manual QA round 4 QA-L-2); its pin lives in that file's test.
@@ -73,8 +79,32 @@ describe('canRotateSeniorOn (#1615 group 4)', () => {
     expect(canRotateSeniorOn({ id: 'hr-1', role: 'SENIOR' }, live)).toBe(false)
   })
 
+  it('an HR member of a two-member team keeps the action (any member matches, not every one)', () => {
+    const twoMembers = { ...live, members: [{ userId: 'drop-1' }, { userId: 'hr-1' }] }
+    expect(canRotateSeniorOn({ id: 'hr-1', role: 'HR' }, twoMembers)).toBe(true)
+  })
+
   it('no viewer or no team means no action', () => {
     expect(canRotateSeniorOn(undefined, live)).toBe(false)
     expect(canRotateSeniorOn({ id: 'adm-1', role: 'ADMIN' }, undefined)).toBe(false)
+  })
+})
+
+describe('needsUserList (#1615 group 4)', () => {
+  const live = { type: 'DROP' as const, archivedAt: null, members: [{ userId: 'hr-1' }] }
+  const mgr = { id: 'mgr-1', role: 'MANAGER' as const }
+
+  it('a MANAGER on a live DROP team loads the list for the rotate-senior picker', () => {
+    expect(needsUserList(false, canRotateSeniorOn(mgr, live))).toBe(true)
+  })
+
+  it('a MANAGER without the rotate action (archived team) does not load it', () => {
+    const archived = { ...live, archivedAt: '2026-12-01T00:00:00.000Z' }
+    expect(needsUserList(false, canRotateSeniorOn(mgr, archived))).toBe(false)
+  })
+
+  it('a team manager (ADMIN / HR member) loads it; nobody else does', () => {
+    expect(needsUserList(true, false)).toBe(true)
+    expect(needsUserList(undefined, false)).toBe(false)
   })
 })

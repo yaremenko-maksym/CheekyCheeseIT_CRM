@@ -18,6 +18,8 @@ vi.mock('../job-sourcing/dirty-producers')
  */
 const admin = { id: 'admin-1', role: 'ADMIN' } as SessionUser
 const TEAM = { id: 'team-1', name: 'D', type: 'DROP', archivedAt: null, telegramChannel: null }
+/** `rotateSenior`'s first read: the new senior's users row, locked before the team row (SR-L-1). */
+const LOCKED_SENIOR = [{ id: 'new-1' }]
 
 /** A handle whose every select resolves to the next queued result; writes resolve to `[TEAM]`. */
 function handle(selects: unknown[][]) {
@@ -199,6 +201,7 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
 
   it('rotateSenior marks BOTH seniors dirty in one call on its transaction', async () => {
     const { h, writes } = handle([
+      LOCKED_SENIOR,
       [TEAM],
       [{ id: 'new-1', role: 'SENIOR', archivedAt: null }],
       [],
@@ -213,6 +216,7 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
   // order `archiveDropTeam` takes them in, so the two cannot deadlock on one drop team.
   it('rotateSenior writes the team row before it marks the seniors dirty', async () => {
     const { h, writes } = handle([
+      LOCKED_SENIOR,
       [TEAM],
       [{ id: 'new-1', role: 'SENIOR', archivedAt: null }],
       [],
@@ -226,7 +230,13 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
   })
 
   it('rotateSenior into a team with no current senior marks only the new one', async () => {
-    const { h } = handle([[TEAM], [{ id: 'new-1', role: 'SENIOR', archivedAt: null }], [], []])
+    const { h } = handle([
+      LOCKED_SENIOR,
+      [TEAM],
+      [{ id: 'new-1', role: 'SENIOR', archivedAt: null }],
+      [],
+      [],
+    ])
     await service(h).rotateSenior('team-1', 'new-1', admin)
     expect(vi.mocked(markSeniorsDirty).mock.calls).toEqual([[h, ['new-1'], 'senior.team']])
   })

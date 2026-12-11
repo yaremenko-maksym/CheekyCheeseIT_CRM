@@ -32,3 +32,8 @@ export function canRotateSeniorOn(
   if (viewer.role === 'ADMIN' || viewer.role === 'MANAGER') return true
   return viewer.role === 'HR' && team.members.some((m) => m.userId === viewer.id)
 }
+
+/** The `/users` list feeds both pickers: add member (`canManage`) and rotate senior (`canRotateSenior`). */
+export function needsUserList(canManage: boolean | undefined, canRotateSenior: boolean): boolean {
+  return !!canManage || canRotateSenior
+}
