@@ -15285,6 +15285,10 @@ msgstr "Разом до сплати"
 msgid "Причина відмови"
 msgstr "Причина відмови"
 
+#: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+msgid "PDF бачать лише контрагент і адмін"
+msgstr "PDF бачать лише контрагент і адмін"
+
 #: apps/web/app/components/layout/ImpersonationBanner.tsx
 msgid "Повернення…"
 msgstr "Повернення…"

@@ -2,6 +2,7 @@
  * TanStack Query hooks for the Invoice Signing Epic frontend.
  *
  * Two query groups:
+ *   - list (`useInvoiceList(filters)`)         staleTime 60s (the MANAGER INVOICE tab)
  *   - detail (`useInvoice(transactionId)`)     staleTime 30s, gcTime 5 min
  *
  * Mutation: `useSignInvoice()` — POSTs `/api/invoices/:id/sign`, invalidates
@@ -19,10 +20,7 @@ import {
 } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
-import type {
-  InvoiceDto,
-  InvoiceListFilters,
-} from '@crm/shared'
+import type { InvoiceDto, InvoiceListFilters, InvoiceListItem } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 
@@ -57,6 +55,29 @@ export function invoicesListQueryKey(filters: InvoiceListFilters) {
 
 export function invoiceDetailQueryKey(transactionId: string) {
   return ['invoices', 'detail', transactionId] as const
+}
+
+// ---------------------------------------------------------------------------
+// Query: list
+// ---------------------------------------------------------------------------
+
+/**
+ * Issue #1615 group 5: the MANAGER INVOICE tab on /documents — his own invoices plus those of his
+ * money scope (the API scopes the list; the documents API keeps the PDFs owner-only).
+ */
+export function useInvoiceList(
+  filters: InvoiceListFilters,
+  options?: { enabled?: boolean },
+): UseQueryResult<InvoiceListItem[], Error> {
+  return useQuery<InvoiceListItem[], Error>({
+    queryKey: invoicesListQueryKey(filters),
+    queryFn: async () => {
+      const res = await api.get<InvoiceListItem[]>('/invoices', { params: filters })
+      return res.data
+    },
+    staleTime: INVOICE_LIST_STALE_MS,
+    enabled: options?.enabled ?? true,
+  })
 }
 
 // ---------------------------------------------------------------------------

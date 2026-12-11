@@ -8,7 +8,7 @@
  */
 import { msg } from '@lingui/core/macro'
 import type { I18n, MessageDescriptor } from '@lingui/core'
-import { compareNames, type Document, type Locale } from '@crm/shared'
+import { compareNames, type Document, type InvoiceListItem, type Locale } from '@crm/shared'
 import { getDocumentDisplayName } from '@/components/documents/document-display-name'
 
 // ---------------------------------------------------------------------------
@@ -122,4 +122,31 @@ export function sortDocuments(
   }
 
   return copy
+}
+
+/**
+ * The MANAGER invoice feed reuses the page's search and sort: search matches the counterparty
+ * name, name sort orders by it, size sort orders by amount (an invoice has no file size here).
+ */
+export function filterAndSortInvoices(
+  items: InvoiceListItem[],
+  query: string,
+  key: SortKey,
+  locale: Locale,
+): InvoiceListItem[] {
+  const q = query.trim().toLowerCase()
+  const result = q
+    ? items.filter((i) => i.counterpartyName.toLowerCase().includes(q))
+    : items.slice()
+  const compare = compareNames(locale)
+  const time = (i: InvoiceListItem) => new Date(i.createdAt).getTime()
+  const byKey: Record<SortKey, (a: InvoiceListItem, b: InvoiceListItem) => number> = {
+    date_desc: (a, b) => time(b) - time(a),
+    date_asc: (a, b) => time(a) - time(b),
+    name_asc: (a, b) => compare(a.counterpartyName, b.counterpartyName),
+    name_desc: (a, b) => compare(b.counterpartyName, a.counterpartyName),
+    size_desc: (a, b) => Number(b.amount) - Number(a.amount),
+    size_asc: (a, b) => Number(a.amount) - Number(b.amount),
+  }
+  return result.sort(byKey[key])
 }

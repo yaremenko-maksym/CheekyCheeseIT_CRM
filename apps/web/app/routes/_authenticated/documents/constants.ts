@@ -63,8 +63,9 @@ export const TAB_VISIBILITY: Record<Role, DocumentCategory[]> = {
   // phase. Mirror the SENIOR set so the page renders without runtime crash.
   DROP: ['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'INVOICE'],
   // Manager-role plan PR 3b (#1581): the API reads a MANAGER the RESUME / SCAN of his readable
-  // people and the CONTRACT of his projects; his own RECEIPT / INVOICE stay off this page.
-  MANAGER: ['RESUME', 'SCAN', 'CONTRACT'],
+  // people and the CONTRACT of his projects; his own RECEIPT stays off this page. Issue #1615
+  // group 5 (owner D3): his INVOICE tab lists `GET /api/invoices` (his own + his money scope).
+  MANAGER: ['RESUME', 'SCAN', 'CONTRACT', 'INVOICE'],
 }
 
 /**

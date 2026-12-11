@@ -65,6 +65,7 @@ function makeUnsignedInvoiceDto(): object {
     projectName: 'AI Platform v2',
     salaryMonth: null,
     documentId: INVOICE_DOC_ID_UNSIGNED,
+    pdfAvailable: true,
     counterpartyId: USERS.senior.id,
     counterpartyName: USERS.senior.displayName,
     signatures: [

@@ -5,12 +5,19 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { FileSignature, FileText, Receipt as ReceiptIcon } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { Document, SessionUser } from '@crm/shared'
+import type { Document, InvoiceListItem, SessionUser } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { useDocuments } from '@/hooks/use-documents'
+import { useInvoiceList } from '@/hooks/use-invoices'
+import { InvoiceCard } from '@/components/invoices/invoice-card'
 import { DocumentList } from '@/components/documents/document-list'
 import { DocumentRow } from '@/components/documents/document-row'
-import { filterDocuments, sortDocuments, type SortKey } from '@/lib/documents-filter-sort'
+import {
+  filterAndSortInvoices,
+  filterDocuments,
+  sortDocuments,
+  type SortKey,
+} from '@/lib/documents-filter-sort'
 import type { CategoryFilter, DocumentView, StatusTab } from '../types'
 import { DocumentsCounterText } from './DocumentsCounterText'
 import { DocumentsGenericEmpty } from './DocumentsEmptyStates'
@@ -23,6 +30,8 @@ interface ListSectionProps {
   /** Tri-state filter — feeds the empty-state copy + counter chip. */
   statusTab: StatusTab
   onOpen: (doc: Document) => void
+  /** The MANAGER INVOICE feed opens an invoice by its transaction id. */
+  onOpenInvoice: (transactionId: string) => void
   openDocId?: string | undefined
   view: DocumentView
   /** AC1 — debounced search query (client-side, over already loaded list) */
@@ -38,6 +47,7 @@ export function DocumentsListSection({
   includeDeleted,
   statusTab,
   onOpen,
+  onOpenInvoice,
   openDocId,
   view,
   searchQuery,
@@ -45,14 +55,29 @@ export function DocumentsListSection({
 }: ListSectionProps) {
   const { i18n } = useLingui()
   const locale = useLocale()
+  // Issue #1615 group 5 (owner D3): a MANAGER's INVOICE tab is fed by `GET /api/invoices` (his own
+  // plus his money scope). The documents API keeps INVOICE PDFs owner-only, so it cannot feed it.
+  const invoiceFeed = viewer.role === 'MANAGER' && categoryFilter === 'INVOICE'
   // Only forward `category` to the API when a specific one is picked.
   // 'ALL' ⇒ backend returns everything the role can see.
-  const { data, isLoading } = useDocuments({
-    ...(categoryFilter !== 'ALL' ? { category: categoryFilter } : {}),
-    ownerId,
-    includeDeleted,
-  })
-  const { pending, showSkeleton } = useRoutePending(isLoading)
+  const documentsQuery = useDocuments(
+    {
+      ...(categoryFilter !== 'ALL' ? { category: categoryFilter } : {}),
+      ownerId,
+      includeDeleted,
+    },
+    { enabled: !invoiceFeed },
+  )
+  const invoicesQuery = useInvoiceList({}, { enabled: invoiceFeed })
+  const { data } = documentsQuery
+  const { pending, showSkeleton } = useRoutePending(
+    invoiceFeed ? invoicesQuery.isLoading : documentsQuery.isLoading,
+  )
+
+  const invoices = useMemo<InvoiceListItem[]>(
+    () => filterAndSortInvoices(invoicesQuery.data ?? [], searchQuery, sortKey, locale),
+    [invoicesQuery.data, searchQuery, sortKey, locale],
+  )
 
   // Tri-state local filter: includeDeleted=true returns BOTH deleted + active
   // (the backend treats includeDeleted as "no soft-delete filter"). For
@@ -184,7 +209,7 @@ export function DocumentsListSection({
           showSkeleton && <Skeleton className="h-4 w-24" aria-hidden="true" />
         ) : (
           <DocumentsCounterText
-            count={filtered.length}
+            count={invoiceFeed ? invoices.length : filtered.length}
             statusTab={statusTab}
             categoryFilter={categoryFilter}
           />
@@ -193,8 +218,10 @@ export function DocumentsListSection({
 
       {pending ? (
         showSkeleton && <DocumentList documents={[]} loading viewer={viewer} view={view} />
-      ) : filtered.length === 0 ? (
+      ) : (invoiceFeed ? invoices.length : filtered.length) === 0 ? (
         emptyState
+      ) : invoiceFeed ? (
+        <InvoicesResults invoices={invoices} onOpen={onOpenInvoice} view={view} />
       ) : (
         <DocumentsResults
           key={JSON.stringify([
@@ -212,6 +239,31 @@ export function DocumentsListSection({
           view={view}
         />
       )}
+    </div>
+  )
+}
+
+function InvoicesResults({
+  invoices,
+  onOpen,
+  view,
+}: {
+  invoices: InvoiceListItem[]
+  onOpen: (transactionId: string) => void
+  view: DocumentView
+}) {
+  return (
+    <div
+      data-testid="documents-invoice-feed"
+      className={
+        view === 'grid'
+          ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+          : 'flex flex-col gap-2'
+      }
+    >
+      {invoices.map((invoice) => (
+        <InvoiceCard key={invoice.transactionId} invoice={invoice} onOpen={onOpen} />
+      ))}
     </div>
   )
 }

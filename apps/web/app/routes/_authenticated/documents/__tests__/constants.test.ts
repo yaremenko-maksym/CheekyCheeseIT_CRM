@@ -22,8 +22,9 @@ describe('TAB_VISIBILITY', () => {
       JUNIOR: ['RESUME', 'SCAN', 'CONTRACT', 'INVOICE'],
       HR: ['RESUME', 'SCAN', 'CONTRACT'],
       DROP: ['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'INVOICE'],
-      // the categories the API reads him beyond his own rows (#1581); no RECEIPT / INVOICE tab
-      MANAGER: ['RESUME', 'SCAN', 'CONTRACT'],
+      // the categories the API reads him beyond his own rows (#1581); no RECEIPT tab. INVOICE is
+      // fed by `GET /api/invoices` (issue #1615 group 5, owner D3)
+      MANAGER: ['RESUME', 'SCAN', 'CONTRACT', 'INVOICE'],
     })
   })
 })

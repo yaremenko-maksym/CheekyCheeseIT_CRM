@@ -136,6 +136,9 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
     staleTime: 5 * 60 * 1000,
   })
 
+  // Issue #1615 group 5: the MANAGER INVOICE tab lists invoices, not documents — no owner filter.
+  const managerInvoiceFeed = viewer.role === 'MANAGER' && categoryFilter === 'INVOICE'
+
   // Categories this viewer is allowed to see in the dropdown.
   // ADMIN additionally gets AVATAR/LOGO (internal categories, kept compact
   // in the dropdown so no separate toggle is needed).
@@ -299,7 +302,7 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
           searchInput={searchInput}
           onSearchInputChange={setSearchInput}
           onClearSearch={handleClearSearch}
-          showOwnerFilter={showOwnerFilter}
+          showOwnerFilter={showOwnerFilter && !managerInvoiceFeed}
           ownerFilter={ownerFilter}
           onOwnerFilterChange={setOwnerFilter}
           users={users}
@@ -321,10 +324,11 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
           <DocumentsListSection
             viewer={viewer}
             categoryFilter={categoryFilter}
-            ownerId={ownerFilter === 'ALL' ? undefined : ownerFilter}
+            ownerId={ownerFilter === 'ALL' || managerInvoiceFeed ? undefined : ownerFilter}
             includeDeleted={includeDeleted}
             statusTab={statusTab}
             onOpen={openDetail}
+            onOpenInvoice={openInvoice}
             openDocId={search.openDocId}
             view={view}
             searchQuery={debouncedSearch}

@@ -15285,6 +15285,10 @@ msgstr "Total due"
 msgid "Причина відмови"
 msgstr "Rejection reason"
 
+#: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+msgid "PDF бачать лише контрагент і адмін"
+msgstr "Only the counterparty and an admin can see this PDF"
+
 #: apps/web/app/components/layout/ImpersonationBanner.tsx
 msgid "Повернення…"
 msgstr "Returning…"
