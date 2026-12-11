@@ -53,7 +53,7 @@ const published = (opp: string, senior: string) =>
 const rowOf = async (opp: string, senior: string) =>
   (
     await h.sql(
-      `SELECT content, cover_letter, pdf_status, edited_by_user_id FROM tailored_resumes
+      `SELECT content, cover_letter, pdf_status, edited_by_user_id, run_id, run_status FROM tailored_resumes
         WHERE job_opportunity_id = $1 AND senior_user_id = $2`,
       [h.id(opp), h.id(senior)],
     )
@@ -281,6 +281,12 @@ describe.skipIf(!hasDatabaseUrl())(
       }
       expect(h.runner.enqueue).not.toHaveBeenCalled()
       expect(h.runner.renderEdit).not.toHaveBeenCalled()
+      // a write on his second team (no teamId: the union pick) passes the actor lock too
+      const edit = await h.call('PUT', seniorUrl('oppC2', 'senC2'), 'mgrC', EDIT)
+      expect(edit.status).toBe(202)
+      const [row] = await rowOf('oppC2', 'senC2')
+      expect(row.edited_by_user_id).toBe(h.id('mgrC'))
+      expect(h.runner.renderEdit).toHaveBeenCalledTimes(1)
     })
 
     /**
@@ -308,12 +314,13 @@ describe.skipIf(!hasDatabaseUrl())(
           await held.query('COMMIT')
           const res = await pending
           expect([res.status, res.json['code']]).toEqual([404, NOT_FOUND])
-          expect(h.runner.enqueue).not.toHaveBeenCalled()
-          expect(h.runner.renderEdit).not.toHaveBeenCalled()
-          expect(await rowOf(opp, 'senA')).toEqual(before)
           // and after the commit, a plain retry is the same 404
           const again = await h.call(method, seniorUrl(opp, 'senA'), 'mgrA', body)
           expect([again.status, again.json['code']]).toEqual([404, NOT_FOUND])
+          // neither the raced write nor the retry wrote or started anything
+          expect(h.runner.enqueue).not.toHaveBeenCalled()
+          expect(h.runner.renderEdit).not.toHaveBeenCalled()
+          expect(await rowOf(opp, 'senA')).toEqual(before)
         } finally {
           await held.query('ROLLBACK').catch(() => undefined)
           held.release()
