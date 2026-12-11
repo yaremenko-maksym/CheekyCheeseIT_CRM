@@ -342,6 +342,7 @@ describe('SeniorAvailabilityService — MANAGER (issue #1615 group 2, owner 2026
     'CR-M-2: %s locks the senior `users` row FOR UPDATE on the tx handle before the read, no MANAGER lock',
     async (_what, viewer, target) => {
       const calls: string[] = []
+      let lockCols: Record<string, unknown> | undefined
       const tx = {
         ...fakeConn(),
         select: (cols: Record<string, unknown>) => ({
@@ -351,6 +352,7 @@ describe('SeniorAvailabilityService — MANAGER (issue #1615 group 2, owner 2026
               if (table === seniorAvailability) calls.push('read')
               return Object.assign(rows, {
                 for: (mode: string) => {
+                  lockCols = cols
                   const locksTarget =
                     table === users &&
                     mode === 'update' &&
@@ -366,6 +368,7 @@ describe('SeniorAvailabilityService — MANAGER (issue #1615 group 2, owner 2026
       }
       await makeService(tx).set(viewer, target, { status: 'BUSY' })
       expect(calls).toEqual(['lock', 'read'])
+      expect(lockCols).toEqual({ id: users.id })
       expect(vi.mocked(lockExclusiveForManager)).not.toHaveBeenCalled()
       expect(inserted).toHaveLength(1)
     },
