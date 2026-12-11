@@ -127,7 +127,7 @@ describe('archiveTeam', () => {
     })
     const res = await archiveTeam(deps, 't1', admin)
     expect(transaction).toHaveBeenCalledTimes(1)
-    expect(archiveDropTeam).toHaveBeenCalledWith('t1', tx)
+    expect(archiveDropTeam).toHaveBeenCalledWith('t1', tx, undefined, admin) // ADMIN: no pre-check, no expected drop
     expect(usersService.archive).not.toHaveBeenCalled()
     expect(findOne).toHaveBeenCalledWith('t1', admin)
     expect(res).toEqual({ id: 'found' })
