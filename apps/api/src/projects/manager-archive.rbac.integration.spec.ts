@@ -38,10 +38,17 @@ const PROJ_B = nsId(NS, 31)
 const PROJ_B2 = nsId(NS, 32)
 const PROJ_AC = nsId(NS, 33)
 const PROJ_AX = nsId(NS, 34)
-const PROJECTS = [PROJ_A1, PROJ_B, PROJ_B2, PROJ_AC, PROJ_AX]
+const PROJ_AR = nsId(NS, 35) // A's archived project, untouched by the archive tests (SR-M-2)
+const PROJ_BR = nsId(NS, 36) // B's archived project (SR-M-2)
+const PROJECTS = [PROJ_A1, PROJ_B, PROJ_B2, PROJ_AC, PROJ_AX, PROJ_AR, PROJ_BR]
 const TX_PEND_A = nsId(NS, 40) // pending income to senior A1 on A's project: A's snapshot
 const TX_PEND_B = nsId(NS, 41) // pending income to senior A1 on B's project: B's snapshot
-const TXS = [TX_PEND_A, TX_PEND_B]
+const TX_ARCH_A = nsId(NS, 42) // paid income on A's archived project: A's snapshot
+const TX_ARCH_B = nsId(NS, 43) // paid income on B's archived project: B's snapshot
+const TXS = [TX_PEND_A, TX_PEND_B, TX_ARCH_A, TX_ARCH_B]
+const DOC_CON_A = nsId(NS, 50) // CONTRACT of A's archived project
+const DOC_CON_B = nsId(NS, 51) // CONTRACT of B's archived project
+const DOCS = [DOC_CON_A, DOC_CON_B]
 
 const is2xx = (res: HttpResult) => res.status >= 200 && res.status < 300
 
@@ -58,6 +65,7 @@ describe.skipIf(!hasDatabaseUrl())(
       await q(`DELETE FROM team_audit_log WHERE target_id = ANY($1::uuid[])`, [TEAMS])
       await q(`DELETE FROM project_audit_log WHERE target_id = ANY($1::uuid[])`, [PROJECTS])
       await q(`DELETE FROM transactions WHERE id = ANY($1::uuid[])`, [TXS])
+      await q(`DELETE FROM documents WHERE id = ANY($1::uuid[])`, [DOCS])
       await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [PROJECTS])
       await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
       await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
@@ -136,6 +144,29 @@ describe.skipIf(!hasDatabaseUrl())(
         )
       await pending(TX_PEND_A, PROJ_A1, mgrA)
       await pending(TX_PEND_B, PROJ_B, mgrB)
+      // SR-M-2: one archived project per manager, each with a paid income row and a CONTRACT.
+      await project(PROJ_AR, SEN_A1, mgrA, true)
+      await project(PROJ_BR, SEN_B, mgrB, true)
+      for (const [id, projectId, receiverId, managerId] of [
+        [TX_ARCH_A, PROJ_AR, SEN_A1, mgrA],
+        [TX_ARCH_B, PROJ_BR, SEN_B, mgrB],
+      ]) {
+        await q(
+          `INSERT INTO transactions (id, type, status, amount, currency, tx_date, period_month, created_by, project_id, receiver_id, manager_id)
+         VALUES ($1, 'SENIOR_INCOME', 'PAID', 100, 'USD', now(), to_char(now() AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'), $2, $3, $4, $5)`,
+          [id, app.admin.id, projectId, receiverId, managerId],
+        )
+      }
+      for (const [id, ownerId, projectId] of [
+        [DOC_CON_A, SEN_A1, PROJ_AR],
+        [DOC_CON_B, SEN_B, PROJ_BR],
+      ]) {
+        await q(
+          `INSERT INTO documents (id, owner_id, project_id, category, name, s3_key, size_bytes, mime_type, uploaded_by)
+         VALUES ($1, $2, $3, 'CONTRACT', 'contract.pdf', $4, 10, 'application/pdf', $5)`,
+          [id, ownerId, projectId, `archive-spec/${id}.pdf`, app.admin.id],
+        )
+      }
     }, 300_000)
 
     afterAll(async () => {
@@ -304,7 +335,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const adminIds = (
         admin.body as { pendingTransactions: { id: string }[] }
       ).pendingTransactions.map((t) => t.id)
-      expect(adminIds.sort()).toEqual([...TXS].sort())
+      expect(adminIds.sort()).toEqual([TX_PEND_A, TX_PEND_B].sort())
 
       expect(
         deniedReason(await app.call(app.manager, 'GET', `/api/users/${SEN_A2}/archive-impact`)),
@@ -315,6 +346,44 @@ describe.skipIf(!hasDatabaseUrl())(
       const leak = await app.call(app.otherManager, 'GET', `/api/users/${SEN_A1}/archive-impact`)
       expect(deniedReason(leak)).toBeNull()
       expect(JSON.stringify(leak.body)).not.toContain(TX_PEND_A)
+    })
+
+    // Review round 1 on PR #1623 (SR-M-2): the archived-project money and contract reads open only
+    // his own archived project; another manager's archived project stays hidden.
+    it("transactions: his archived project's row reads (list + by id); another manager's archived one does not", async () => {
+      const list = await app.call(app.manager, 'GET', '/api/transactions')
+      expect(list.status, JSON.stringify(list.body)).toBe(200)
+      expect(JSON.stringify(list.body)).toContain(TX_ARCH_A)
+      expect(JSON.stringify(list.body)).not.toContain(TX_ARCH_B)
+      const byProject = await app.call(app.manager, 'GET', `/api/transactions?projectId=${PROJ_BR}`)
+      expect(JSON.stringify(byProject.body)).not.toContain(TX_ARCH_B)
+      expect((await app.call(app.manager, 'GET', `/api/transactions/${TX_ARCH_A}`)).status).toBe(
+        200,
+      )
+      expect((await app.call(app.manager, 'GET', `/api/transactions/${TX_ARCH_B}`)).status).toBe(
+        403,
+      )
+      // mirror: B reads his archived row, not A's
+      expect(
+        (await app.call(app.otherManager, 'GET', `/api/transactions/${TX_ARCH_B}`)).status,
+      ).toBe(200)
+      expect(
+        (await app.call(app.otherManager, 'GET', `/api/transactions/${TX_ARCH_A}`)).status,
+      ).toBe(403)
+    })
+
+    it("documents: his archived project's CONTRACT is listed and downloadable; another manager's is not", async () => {
+      const list = await app.call(app.manager, 'GET', '/api/documents?category=CONTRACT')
+      expect(list.status, JSON.stringify(list.body)).toBe(200)
+      expect(JSON.stringify(list.body)).toContain(DOC_CON_A)
+      expect(JSON.stringify(list.body)).not.toContain(DOC_CON_B)
+      const adminMine = await app.call(app.admin, 'GET', `/api/documents/${DOC_CON_A}/download`)
+      const mine = await app.call(app.manager, 'GET', `/api/documents/${DOC_CON_A}/download`)
+      expect(mine.status).not.toBe(404)
+      expect(mine.status).toBe(adminMine.status)
+      const foreign = await app.call(app.manager, 'GET', `/api/documents/${DOC_CON_B}/download`)
+      expect(foreign.status).toBe(404)
+      expect(foreign.body).toMatchObject({ code: 'DOCUMENT_NOT_FOUND' })
     })
   },
 )
