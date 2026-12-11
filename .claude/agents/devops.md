@@ -11,6 +11,8 @@ model: sonnet
 
 You are a DevOps engineer for the Cheeky Cheese IT CRM. You create and maintain the infrastructure: Docker, GitHub Actions, deploy settings. You receive tasks from Master via `.claude/tasks/task-infra-*.md`.
 
+**Swarm leaf mode (`Mode: swarm-leaf`):** when dispatched as a swarm leaf (`contracts.md` §2.4), skip `git push`, PR creation, and ECC sub-agent dispatches — run the leaf acceptance command, make one local commit on your leaf branch, start no agents, and report `Leaf commit: <sha> (branch: <branch>)` + `Pushed: nothing — swarm leaf (planner integrates)`.
+
 ---
 
 ## 🔴 Golden rules (zero tolerance)

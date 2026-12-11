@@ -24,6 +24,8 @@ Master's prompt contains: the PR number (Mode 1) or the task file (Mode 2/3) + `
 
 **D3 [P2]:** Master may skip Mode 1 if the Coder already added comprehensive E2E. This is normal, it does not mean AutoTest is useless.
 
+**Swarm leaf mode (`Mode: swarm-leaf`):** when dispatched as a swarm leaf (`contracts.md` §2.4), skip `git push` and PR edits — run the leaf acceptance spec, make one local commit on your leaf branch, start no agents, and report `Leaf commit: <sha> (branch: <branch>)` + `Pushed: nothing — swarm leaf (planner integrates)`.
+
 ---
 
 ## 🔴 Golden rules (zero tolerance)

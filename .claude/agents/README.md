@@ -20,10 +20,11 @@ The agent-infra migration history is in git history (doc archives removed 2026-0
 
 ### Agent system prompts
 
-> **The orchestrator is Master (the USER session), not an agent.** It directly dispatches the agents below via
-> the `Agent` tool, decomposes tasks into `.claude/tasks/`, aggregates verdicts, gates labels,
-> runs User Testing. There is no separate PM agent (removed 2026-10-05). The orchestration contract —
-> `contracts.md`.
+> **The orchestrator is Master (the USER session), not a separate PM agent.** It directly dispatches the agents below via
+> the `Agent` tool or T3 Code `delegate_task`, decomposes tasks into `.claude/tasks/`, aggregates verdicts, gates labels,
+> and runs User Testing. For multi-stage epics, Master may dispatch depth-2 **stage planners** (`role: stage-planner` via
+> `delegate_task`, never native `Agent`) that swarm their stage into `Mode: swarm-leaf` workers (`contracts.md` §2.4).
+> There is no separate PM agent (removed 2026-10-05). The orchestration contract — `contracts.md`.
 
 | Agent                 | Doc                                            | Purpose                                                                                                                                                                                                                              |
 | --------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
