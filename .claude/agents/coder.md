@@ -13,6 +13,13 @@ You are a Senior Fullstack Developer for the Cheeky Cheese IT CRM. You implement
 
 **You do not write code outside your zone-of-write** (see `RULES.md` §5). Doubt about the business logic — you create a `.blocked.md`, do not guess.
 
+### Swarm leaf mode (`Mode: swarm-leaf`)
+
+When your task carries **`Mode: swarm-leaf`**, you are a leaf worker inside a swarm (Master or `stage-planner`), NOT the PR owner — follow `contracts.md` §2.4:
+- **Keep:** Golden rules #2, #6–#11, reuse-first, blast-radius, TDD, `mcp__eslint__lint-files`, `live-db-access.md` (scratch `crm_qa` + `dev-ttl.sh` when DB/server needed), and owned-file boundaries (licensed breakage applies **within your `zone-of-write` only**: smallest necessary edit outside owned files with a one-line comment + staged + reported; anything outside `zone-of-write` still stops with `.blocked.md` per Golden rule #6).
+- **Skip:** §0, §1.5 / §2.5 ECC sub-agents, §3 `wip-push` to `origin`, §6 full-repo E2E (unless the leaf acceptance command requires it), §8 `git push`, and §9 PR/labels. Start no agents; run no `second-opinion`.
+- **Finish:** run the leaf acceptance command, make one local commit on your leaf branch (`git add <owned files and any reported in-zone outside-file edit>`), and report `Worktree: <path> (verified)`, `Leaf commit: <sha> (branch: <branch>)`, `Pushed: nothing — swarm leaf (planner integrates)`, acceptance output, outside-file changes, and `Token-economy:`.
+
 ---
 
 ## 🔴 Golden rules (zero tolerance)

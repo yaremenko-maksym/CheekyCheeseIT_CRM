@@ -25,9 +25,14 @@ It refuses `git -C <foreign path>` and `cd <foreign> && git ...` for isolated ag
 
 ### 1. Dispatch: a write-agent — always with its own directory
 
-`coder`, `autotest`, `devops`, `ui-ux-designer`, `manual-qa`, `legal`, `pm`, `architect` are
-dispatched **only** with `isolation="worktree"` (or an explicit `cwd=`, if a specific existing
-directory is needed — the parameters are mutually exclusive).
+`coder`, `autotest`, `devops`, `ui-ux-designer`, `manual-qa`, `legal`, `pm`, `architect`, as well as
+`delegate_task` **stage planners** (`role: stage-planner`) and **swarm leaf workers** (`Mode: swarm-leaf`),
+are dispatched **only** with `isolation="worktree"` (or an explicit `cwd=` for native `Agent`, if a
+specific existing directory is needed — the parameters are mutually exclusive).
+
+A stage planner integrates accepted leaf work into its own worktree **by commit SHA** (`git cherry-pick <sha>`
+or `git merge --no-ff <sha>`) — never by mutating or calling `git worktree remove` on a leaf worktree
+(both are refused by `pre:bash:cross-agent-blast`, and T3 manages child worktree cleanup).
 
 An error here is the **dispatcher's** error, not the agent's.
 
@@ -101,7 +106,7 @@ only a fact obtained by a command.
 
 A rule without observability is not a rule. For each one above:
 
-- 1, 3 — `pre:agent:dispatch-isolation` (matcher `Agent|Task`) refuses at dispatch, including an absolute `/tmp/rev<PR>` path in the prompt. Duplicate layer: Master checks `git status --porcelain` of the main checkout after EACH agent; a `Checkout:` line in a reviewer's report (two identical paths = a collision).
+- 1, 3 — `pre:agent:dispatch-isolation` (matcher `Agent|Task`) refuses at dispatch, including an absolute `/tmp/rev<PR>` path in the prompt. Because that hook does not match `delegate_task`, isolation for `delegate_task` dispatches (including `stage-planner` and `Mode: swarm-leaf`) is verified by the mandatory `Worktree:` report line below, `pre:edit-write:zone-of-write` (refuses edits to `apps/**` / `packages/**` in main), and Master's `git status --porcelain` check on the parent checkout after each agent; a `Checkout:` line in a reviewer's report (two identical paths = a collision).
 - 2 — the same hook passes read-only types silently (smoke-test case).
 - 4 — `pre:bash:cross-agent-blast`, predicate `FOREIGN-WORKTREE`.
 - 5 — same hook, `BROADCAST-KILL`.
