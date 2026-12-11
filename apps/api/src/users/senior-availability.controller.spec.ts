@@ -39,11 +39,14 @@ describe('SeniorAvailabilityController', () => {
     expect(svc.set).toHaveBeenCalledWith(VIEWER.id, TARGET, { status: 'BUSY' }, OPERATOR)
   })
 
-  it.each(['get', 'set'] as const)('%s is gated to ADMIN and SENIOR', (handler) => {
-    const roles = new Reflector().get<string[]>(
-      ROLES_KEY,
-      SeniorAvailabilityController.prototype[handler],
-    )
-    expect(roles).toEqual(['ADMIN', 'SENIOR'])
-  })
+  it.each(['get', 'set'] as const)(
+    '%s is gated to ADMIN, SENIOR and MANAGER (#1615 group 2; the service narrows the MANAGER)',
+    (handler) => {
+      const roles = new Reflector().get<string[]>(
+        ROLES_KEY,
+        SeniorAvailabilityController.prototype[handler],
+      )
+      expect(roles).toEqual(['ADMIN', 'SENIOR', 'MANAGER'])
+    },
+  )
 })

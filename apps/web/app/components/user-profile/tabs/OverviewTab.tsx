@@ -748,10 +748,17 @@ export function OverviewTab({ user, mode, data, permissions, onGoToTab }: Overvi
       {mode === 'self' && <SelfLanguageSection />}
 
       {/* vacancy-queue design §5.2: a senior's availability, set by the senior or an ADMIN (the API
-          enforces the same pair); HR reads it on the queue card only. */}
+          enforces the same pair); HR reads it on the queue card only. Issue #1615 group 2 (owner
+          2026-12-10): a MANAGER reads it on a senior he can open (his read scope) and sets it only
+          for a senior exclusively his — `contractWrite` is that same `isExclusivelyMine` flag. */}
       {user.role === 'SENIOR' &&
         user.archivedAt === null &&
-        (mode === 'self' || me?.role === 'ADMIN') && <SeniorAvailabilitySection userId={user.id} />}
+        (mode === 'self' || me?.role === 'ADMIN' || me?.role === 'MANAGER') && (
+          <SeniorAvailabilitySection
+            userId={user.id}
+            canEdit={me?.role !== 'MANAGER' || permissions.fields.contractWrite === true}
+          />
+        )}
 
       {/* Legend moved to project detail page (per-project, subject excluded).
           See apps/web/app/components/projects/ProjectLegendSection.tsx */}

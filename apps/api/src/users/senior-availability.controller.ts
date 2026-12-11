@@ -7,8 +7,8 @@ import { SeniorAvailabilityService } from './senior-availability.service'
 
 /**
  * GET / PUT `/users/:id/availability` (vacancy-queue design §5.2). `@Roles` is the coarse first
- * layer; the viewer → target rule (self SENIOR or ADMIN) lives in the service, which re-reads the
- * viewer, so a stale token role cannot pass it.
+ * layer; the viewer → target rule (self SENIOR, ADMIN, or a MANAGER in scope — issue #1615
+ * group 2) lives in the service, which re-reads the viewer, so a stale token role cannot pass it.
  */
 @Controller('users')
 @UseGuards(RolesGuard)
@@ -19,13 +19,13 @@ export class SeniorAvailabilityController {
   ) {}
 
   @Get(':id/availability')
-  @Roles('ADMIN', 'SENIOR')
+  @Roles('ADMIN', 'SENIOR', 'MANAGER')
   get(@CurrentUser() currentUser: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.availability.get(currentUser.id, id)
   }
 
   @Put(':id/availability')
-  @Roles('ADMIN', 'SENIOR')
+  @Roles('ADMIN', 'SENIOR', 'MANAGER')
   set(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,

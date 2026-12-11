@@ -235,7 +235,15 @@ export class TailoredResumesService {
     const senior = canonicalUuid(seniorId)
     if (senior === null) throw notFound()
     const result = await this.write(async (tx): Promise<StartResult | Active> => {
-      const scope = await authorizeSenior(this.scopes, user, opportunityId, senior, body.teamId, tx)
+      const scope = await authorizeSenior(
+        this.scopes,
+        user,
+        opportunityId,
+        senior,
+        body.teamId,
+        tx,
+        'write',
+      )
       const scopeKey = scope.kind === 'TEAM' ? scope.teamId : 'studio'
       // D12 / SR-L-2: the scope lock comes before the active-run read, so a double click waits for
       // the first click's transaction and answers with its run instead of counting against the cap.
@@ -301,7 +309,15 @@ export class TailoredResumesService {
     const senior = canonicalUuid(seniorId)
     if (senior === null) throw notFound()
     const { rowId, renderId } = await this.write(async (tx) => {
-      const scope = await authorizeSenior(this.scopes, user, opportunityId, senior, body.teamId, tx)
+      const scope = await authorizeSenior(
+        this.scopes,
+        user,
+        opportunityId,
+        senior,
+        body.teamId,
+        tx,
+        'write',
+      )
       const { rows } = await tx.execute(
         sql`SELECT id FROM tailored_resumes
              WHERE job_opportunity_id = ${opportunityId}::uuid AND senior_user_id = ${senior}::uuid`,
@@ -404,7 +420,7 @@ export class TailoredResumesService {
     const senior = canonicalUuid(seniorId)
     if (senior === null) throw notFound()
     const db = this.db.db
-    await authorizeSenior(this.scopes, user, opportunityId, senior, teamId, db)
+    await authorizeSenior(this.scopes, user, opportunityId, senior, teamId, db, 'read')
     const read = await this.read(db, opportunityId, [senior], withVariant)
     // authorized a moment ago and deleted since: as gone as an unknown senior
     const person = read.people.get(senior)

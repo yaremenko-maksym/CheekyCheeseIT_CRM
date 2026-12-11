@@ -15,8 +15,13 @@ import type { SqlExecutor } from '../job-sourcing/scheduling/host-state'
 
 /**
  * The scope that may act on (opportunity, senior), read inside `tx` so the write it authorizes
- * cannot outlive it. A role outside ADMIN/HR is `resolve`'s 403; a malformed senior id is the 404
+ * cannot outlive it. A role outside the queue's (`JOB_QUEUE_ROLES`: ADMIN, HR, MANAGER scoped to
+ * the live teams he manages) is `resolve`'s 403; a malformed senior id is the 404
  * before any query (its `::uuid` cast would otherwise surface as a 503).
+ * A `'write'` (generate / edit, `tx` is the write's transaction) also locks the actor's tie to the
+ * scope's team (`lockActor`: role, live team, MANAGER / HR tie, all `FOR SHARE`) before the senior
+ * check, so a tie removed concurrently cannot commit under the write (#1621 SR-H-1). A `'read'`
+ * takes no lock (best-effort, CD-1).
  */
 export async function authorizeSenior(
   scopes: JobQueueScopeService,
@@ -25,6 +30,7 @@ export async function authorizeSenior(
   seniorId: string,
   teamId: string | undefined,
   tx: SqlExecutor,
+  mode: 'read' | 'write',
 ): Promise<WriteScope> {
   const senior = canonicalUuid(seniorId)
   // An HR reading the union of their teams (task-hr-queue-all-teams): the first team that has this
@@ -39,6 +45,7 @@ export async function authorizeSenior(
     ),
   )
   if (scope.kind === 'NONE') throw notFound()
+  if (mode === 'write') await scopes.lockActor(tx, user, scope)
   await scopes.assertVisible(scope, opportunityId, tx)
   if (senior === null) throw notFound()
   await assertSeniorEligible(scopes, tx, scope, senior, opportunityId)

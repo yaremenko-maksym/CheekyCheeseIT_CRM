@@ -21,9 +21,17 @@ const availabilityKey = (userId: string) => ['senior-availability', userId] as c
 
 /**
  * A senior's availability (vacancy-queue design §5.2), set on the senior's profile: by the senior
- * themself or by an ADMIN (the API refuses everyone else). HR reads it on the queue card only.
+ * themself, by an ADMIN, or by a MANAGER for a senior exclusively his (issue #1615 group 2); a
+ * MANAGER who only reads the senior gets it read-only (`canEdit` false). The API refuses everyone
+ * else. HR reads it on the queue card only.
  */
-export function SeniorAvailabilitySection({ userId }: { userId: string }) {
+export function SeniorAvailabilitySection({
+  userId,
+  canEdit,
+}: {
+  userId: string
+  canEdit: boolean
+}) {
   const query = useQuery({
     queryKey: availabilityKey(userId),
     queryFn: () =>
@@ -49,10 +57,13 @@ export function SeniorAvailabilitySection({ userId }: { userId: string }) {
             <Trans>Не вдалося завантажити доступність</Trans>
           </p>
         )}
-        {query.isSuccess && (
-          // keyed on the saved value: a fresh save re-seeds the draft instead of an effect
-          <AvailabilityForm key={JSON.stringify(query.data)} userId={userId} saved={query.data} />
-        )}
+        {query.isSuccess &&
+          (canEdit ? (
+            // keyed on the saved value: a fresh save re-seeds the draft instead of an effect
+            <AvailabilityForm key={JSON.stringify(query.data)} userId={userId} saved={query.data} />
+          ) : (
+            <CurrentAvailability saved={query.data} />
+          ))}
       </CardContent>
     </Card>
   )
@@ -97,15 +108,7 @@ function AvailabilityForm({
         void form.handleSubmit()
       }}
     >
-      <p className="text-sm" data-testid="senior-availability-current">
-        {saved === null ? (
-          <span className="text-muted-foreground">
-            <Trans>Не вказано</Trans>
-          </span>
-        ) : (
-          <SeniorAvailabilityLabel availability={saved} className="text-sm" />
-        )}
-      </p>
+      <CurrentAvailability saved={saved} />
       <form.Field name="status">
         {(field) => (
           <SegmentedToggle<Status>
@@ -160,6 +163,20 @@ function AvailabilityForm({
         )}
       </form.Subscribe>
     </form>
+  )
+}
+
+function CurrentAvailability({ saved }: { saved: SeniorAvailabilityDto | null }) {
+  return (
+    <p className="text-sm" data-testid="senior-availability-current">
+      {saved === null ? (
+        <span className="text-muted-foreground">
+          <Trans>Не вказано</Trans>
+        </span>
+      ) : (
+        <SeniorAvailabilityLabel availability={saved} className="text-sm" />
+      )}
+    </p>
   )
 }
 

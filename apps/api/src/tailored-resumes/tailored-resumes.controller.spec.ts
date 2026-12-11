@@ -83,11 +83,15 @@ const status404 = async (p: () => Promise<unknown>) => {
 beforeEach(() => vi.clearAllMocks())
 
 describe('TailoredResumesController', () => {
-  it('every route is ADMIN and HR only', () => {
+  it('every route is ADMIN, HR and MANAGER only (MANAGER scoped in the service, #1615 group 1)', () => {
     const reflector = new Reflector()
     const proto = TailoredResumesController.prototype as unknown as Record<string, () => unknown>
     for (const name of ['list', 'generate', 'edit', 'detail', 'pdf']) {
-      expect(reflector.get(ROLES_KEY, proto[name] as () => unknown)).toEqual(['ADMIN', 'HR'])
+      expect(reflector.get(ROLES_KEY, proto[name] as () => unknown)).toEqual([
+        'ADMIN',
+        'HR',
+        'MANAGER',
+      ])
     }
   })
 

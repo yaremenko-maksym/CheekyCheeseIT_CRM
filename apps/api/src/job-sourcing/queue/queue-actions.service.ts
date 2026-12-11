@@ -53,7 +53,6 @@ import {
 import { invalidateGenerationsForManualCard, invalidateTeamGenerations } from './queue-generation'
 import { triageIneligibleRow } from './queue-read-sql'
 import {
-  actorTeamTie,
   canonicalUuid,
   type LiveSeniorVersion,
   possibleDuplicateJoin,
@@ -220,7 +219,7 @@ export class JobQueueActionsService {
       const copies = await this.lockDuplicateSet(tx, opportunity)
       const target = copies.find((c) => c.id === opportunity)
       if (target === undefined) throw notFound()
-      await this.lockActor(tx, user, scope)
+      await this.scopes.lockActor(tx, user, scope)
       await this.scopes.assertVisible(scope, opportunity, tx)
       const fingerprint = requestFingerprint([
         'TAKEN',
@@ -339,7 +338,7 @@ export class JobQueueActionsService {
     return this.write(async (tx) => {
       const scope = await this.writeScope(user, teamId, tx)
       if (scope.kind !== 'TEAM') throw notFound()
-      await this.lockActor(tx, user, scope)
+      await this.scopes.lockActor(tx, user, scope)
       const fingerprint = requestFingerprint([
         'MANUAL',
         teamId,
@@ -463,7 +462,7 @@ export class JobQueueActionsService {
         return firstHolding(teams, own) ?? firstTeam(teams)
       })
       await this.lockTarget(tx, opportunity)
-      await this.lockActor(tx, user, scope)
+      await this.scopes.lockActor(tx, user, scope)
       const { rows } = await tx.execute(
         sql`SELECT a.senior_id, a.assignee_id, a.state, a.version, a.taken_at
               FROM job_queue_assignments a
@@ -545,7 +544,7 @@ export class JobQueueActionsService {
       // An HR never resolves to STUDIO, so a STUDIO dismissal is ADMIN-only by this comparison.
       if (scope.kind !== request.scope) throw notFound()
       await this.lockTarget(tx, opportunity)
-      await this.lockActor(tx, user, scope)
+      await this.scopes.lockActor(tx, user, scope)
       await this.scopes.assertVisible(scope, opportunity, tx)
       const fingerprint = requestFingerprint([
         'DISMISSED',
@@ -614,7 +613,7 @@ export class JobQueueActionsService {
       )
       if (scope.kind !== request.scope) throw notFound()
       await this.lockTarget(tx, opportunity)
-      await this.lockActor(tx, user, scope)
+      await this.scopes.lockActor(tx, user, scope)
       const existing = await this.existingDismissal(tx, opportunity, scope)
       if (existing === null) throw notFound()
       const fingerprint = requestFingerprint([
@@ -676,7 +675,7 @@ export class JobQueueActionsService {
     if (opportunity === null || sourceRecord === null) throw notFound()
     await this.write(async (tx) => {
       const scope = await this.writeScope(user, request.teamId, tx, this.seeing(opportunity, tx))
-      await this.lockActor(tx, user, scope)
+      await this.scopes.lockActor(tx, user, scope)
       await this.scopes.assertVisible(scope, opportunity, tx)
       const link = await this.scopes.policy(() =>
         tx.execute(
@@ -714,7 +713,7 @@ export class JobQueueActionsService {
       const scope = await this.scopes.resolve(user, undefined, tx)
       if (scope.kind !== 'STUDIO') throw new ForbiddenException()
       await this.lockTarget(tx, opportunity)
-      await this.lockActor(tx, user, scope)
+      await this.scopes.lockActor(tx, user, scope)
       const fingerprint = requestFingerprint(['SUPPRESSED', opportunity])
       const earlier = await this.earlierAction(tx, user.id, idempotencyKey, fingerprint)
       if (earlier !== null) return
@@ -758,7 +757,7 @@ export class JobQueueActionsService {
       )
       const target = rows[0]
       if (target === undefined) throw notFound()
-      await this.lockActor(tx, user, scope)
+      await this.scopes.lockActor(tx, user, scope)
       const fingerprint = requestFingerprint([
         'TRIAGE_GRANTED',
         opportunity,
@@ -783,7 +782,7 @@ export class JobQueueActionsService {
       // with the lock taken above. Each statement here reads after that lock was granted (READ
       // COMMITTED), so this read sees every committed recompute, and none can commit before ours.
       if (await this.isTriageIneligible(tx, opportunity, versions)) throw triageNotEligible()
-      if (!(await this.lockLiveTeam(tx, teamId))) throw triageNotAllowed()
+      if (!(await this.scopes.lockLiveTeam(tx, teamId))) throw triageNotAllowed()
       const current = (await this.grantRow(tx, opportunity, teamId, true))[0]
       if (current !== undefined && current['live'] === true)
         throw alreadyGranted(current['expires_at'])
@@ -835,7 +834,7 @@ export class JobQueueActionsService {
     return this.write(async (tx) => {
       const scope = await this.adminScope(user, tx)
       await this.lockTarget(tx, opportunity)
-      await this.lockActor(tx, user, scope)
+      await this.scopes.lockActor(tx, user, scope)
       const fingerprint = requestFingerprint([
         'TRIAGE_REVOKED',
         opportunity,
@@ -887,7 +886,7 @@ export class JobQueueActionsService {
     refuseBeyondCeiling(request.expiresAt)
     return this.write(async (tx) => {
       const scope = await this.adminScope(user, tx)
-      await this.lockActor(tx, user, scope)
+      await this.scopes.lockActor(tx, user, scope)
       const fingerprint = requestFingerprint([
         'TRIAGE_SUBSCRIBED',
         teamId,
@@ -904,7 +903,7 @@ export class JobQueueActionsService {
       }
       // SR-M-1: the stored `policy_version` is the server's, as on a grant, never a client stamp.
       await this.assertTriagePolicy(tx, scope, request.policyVersion)
-      if (!(await this.lockLiveTeam(tx, teamId))) throw triageNotAllowed()
+      if (!(await this.scopes.lockLiveTeam(tx, teamId))) throw triageNotAllowed()
       const sourceArray = sql`ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(sourceTypes)}::jsonb))::job_source_type[]`
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(${TRIAGE_SUBSCRIPTION_LOCK_CLASS}::int,
@@ -958,7 +957,7 @@ export class JobQueueActionsService {
       )
       if (locked.rows[0] === undefined) throw subscriptionNotFound()
       const teamId = String(locked.rows[0]['team_id'])
-      await this.lockActor(tx, user, scope)
+      await this.scopes.lockActor(tx, user, scope)
       const fingerprint = requestFingerprint([
         'TRIAGE_UNSUBSCRIBED',
         id,
@@ -999,18 +998,6 @@ export class JobQueueActionsService {
     const scope = await this.scopes.resolve(user, undefined, tx)
     if (scope.kind !== 'STUDIO') throw new ForbiddenException()
     return scope
-  }
-
-  /** A live team (SENIOR or DROP), locked `FOR SHARE` so an archival cannot commit under the write. */
-  private async lockLiveTeam(tx: SqlExecutor, teamId: string): Promise<boolean> {
-    const team = await this.scopes.policy(() =>
-      tx.execute(
-        sql`SELECT id FROM teams
-             WHERE id = ${teamId}::uuid AND archived_at IS NULL
-               FOR SHARE`,
-      ),
-    )
-    return team.rows.length > 0
   }
 
   /** Not a triage item (`triageIneligibleRow`: CLOSED / EXPIRED, EXCLUDED, or a live STUDIO LEAD). */
@@ -1210,26 +1197,6 @@ export class JobQueueActionsService {
         submittedByName: await this.nameOf(tx, assigneeId),
       },
     })
-  }
-
-  /**
-   * The actor as the database has them NOW, and the scope's team: same role, not archived, the team
-   * live and not archived, still a member (an HR) or still its manager (a MANAGER, `actorTeamTie`).
-   * All `FOR SHARE`, so none of it can change under the write.
-   */
-  private async lockActor(tx: SqlExecutor, user: SessionUser, scope: WriteScope): Promise<void> {
-    const actor = await this.scopes.policy(() =>
-      tx.execute(
-        sql`SELECT id FROM users
-             WHERE id = ${user.id}::uuid AND role = ${user.role} AND archived_at IS NULL
-               FOR SHARE`,
-      ),
-    )
-    if (actor.rows.length === 0) throw notFound()
-    if (scope.kind === 'TEAM' && !(await this.lockLiveTeam(tx, scope.teamId))) throw notFound()
-    if (user.role === 'ADMIN') return
-    const tie = await this.scopes.policy(() => tx.execute(actorTeamTie(user, scopeTeamId(scope))))
-    if (tie.rows.length === 0) throw notFound()
   }
 
   private async existingSubmission(

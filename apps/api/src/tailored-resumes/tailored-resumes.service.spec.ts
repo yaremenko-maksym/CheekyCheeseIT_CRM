@@ -338,7 +338,15 @@ describe('generate (POST)', () => {
     expect(await svc.generate(hr, OPP, S1.toUpperCase(), { ...body, teamId: TEAM.teamId })).toEqual(
       { runId: RUN },
     )
-    expect(authorizeSenior).toHaveBeenCalledWith(expect.anything(), hr, OPP, S1, TEAM.teamId, db.tx)
+    expect(authorizeSenior).toHaveBeenCalledWith(
+      expect.anything(),
+      hr,
+      OPP,
+      S1,
+      TEAM.teamId,
+      db.tx,
+      'write',
+    )
     expect(startRun).toHaveBeenCalledWith(db.tx, {
       opportunityId: OPP,
       seniorId: S1,
@@ -702,7 +710,15 @@ describe('detail and pdf (GET)', () => {
   it('detail authorizes the senior on the root handle and answers the published variant', async () => {
     const { svc, db } = make({ people: [person()], tailored: [published] })
     const got = await svc.detail(hr, OPP, S1, TEAM.teamId)
-    expect(authorizeSenior).toHaveBeenCalledWith(expect.anything(), hr, OPP, S1, TEAM.teamId, db.db)
+    expect(authorizeSenior).toHaveBeenCalledWith(
+      expect.anything(),
+      hr,
+      OPP,
+      S1,
+      TEAM.teamId,
+      db.db,
+      'read',
+    )
     expect(got).toMatchObject({
       seniorId: S1,
       published: true,
@@ -862,7 +878,15 @@ describe('edit (PUT)', () => {
     applyEdit.mockResolvedValueOnce({ renderId: RENDER })
     const body = { ...edit, teamId: TEAM.teamId }
     expect(await svc.edit(hr, OPP, S1.toUpperCase(), body)).toEqual({ renderId: RENDER })
-    expect(authorizeSenior).toHaveBeenCalledWith(expect.anything(), hr, OPP, S1, TEAM.teamId, db.tx)
+    expect(authorizeSenior).toHaveBeenCalledWith(
+      expect.anything(),
+      hr,
+      OPP,
+      S1,
+      TEAM.teamId,
+      db.tx,
+      'write',
+    )
     expect(applyEdit).toHaveBeenCalledWith(db.tx, { rowId: ROW, userId: hr.id, edit: body })
     expect(db.params.at(-1)).toEqual([OPP, S1])
     expect(audit.record).toHaveBeenCalledWith(

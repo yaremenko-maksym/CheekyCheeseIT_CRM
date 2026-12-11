@@ -313,6 +313,8 @@ const JOB_QUEUE =
   'the live teams he manages, never STUDIO (404 outside) — queue-scope.service.spec.ts + job-sourcing.manager-scope.rbac.integration.spec.ts'
 const ARCHIVE_G3 =
   'his own row, cascade in scope — project-archive.service.spec.ts + team-archive.util.spec.ts + projects/manager-archive.rbac.integration.spec.ts'
+const TAILORED =
+  'the job queue scope (live teams he manages), the uniform 404 outside — tailored-resumes.controller.spec.ts + tailored-resumes.manager-scope.rbac.integration.spec.ts'
 const ROLES_GRANTED: Record<string, string> = {
   'UsersController.createUser':
     'SENIOR/JUNIOR/HR in scope — create-user.manager.unit.spec.ts + users.manager-scope.rbac.integration.spec.ts',
@@ -337,6 +339,11 @@ const ROLES_GRANTED: Record<string, string> = {
   // PR 7a (AC 5) + owner A2 (2026-12-06): himself, or a readable-role user's rows of his snapshot.
   'UsersController.getUserTransactions':
     'himself (managerMoneyScope) or a readable-role user (managerSnapshotScope) — users.manager-transactions.controller.unit.spec.ts + manager-profile-money.rbac.integration.spec.ts',
+  // Issue #1615 group 2 (owner 2026-12-10 chat: read + write): senior availability.
+  'SeniorAvailabilityController.get':
+    'a senior he reads (getManagerScope), else 403 — senior-availability.service.spec.ts + senior-availability.manager-scope.rbac.integration.spec.ts',
+  'SeniorAvailabilityController.set':
+    'a senior exclusively his (isExclusivelyMine), else 403 — senior-availability.service.spec.ts + senior-availability.manager-scope.rbac.integration.spec.ts',
   // PR 3b-1 (hiring): the boards of the seniors he reads.
   'InterviewsController.hrSummary': INTERVIEW_BOARDS,
   'InterviewsController.boardSeniors': INTERVIEW_BOARDS,
@@ -371,6 +378,12 @@ const ROLES_GRANTED: Record<string, string> = {
   'JobQueueController.dismiss': JOB_QUEUE,
   'JobQueueController.undo': JOB_QUEUE,
   'JobQueueController.opened': JOB_QUEUE,
+  // Issue #1615 group 1: tailored resumes of the cards and seniors in his queue scope.
+  'TailoredResumesController.list': TAILORED,
+  'TailoredResumesController.generate': TAILORED,
+  'TailoredResumesController.edit': TAILORED,
+  'TailoredResumesController.detail': TAILORED,
+  'TailoredResumesController.pdf': TAILORED,
   // Manager-role plan PR 3b, part 3: employee contracts (write = exclusively his, read = his read scope).
   'EmployeeContractsController.update': CONTRACT_WRITES,
   'EmployeeContractsController.markReady': CONTRACT_WRITES,
