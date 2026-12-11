@@ -619,20 +619,27 @@ describe.skipIf(!hasDatabaseUrl())(
       expect((await app.call(app.manager, 'GET', `/api/transactions/${TX_ARCH_A}`)).status).toBe(
         200,
       )
-      // Control: the same write on his live project succeeds, so the refusal above is the archive
-      // clause, not the body.
-      const liveNotes = 'g3-live-project-income'
-      const live = await app.call(app.manager, 'POST', '/api/transactions/admin-income', {
-        projectId: PROJ_LV,
-        amount: 100,
-        currency: 'USD',
-        receiptExternalUrl: 'https://example.com/g3-live-project-income',
-        notes: liveNotes,
-      })
+      // Control: the same write on his own live project succeeds, and fails with the same scope 403
+      // once that project is archived, so the refusal above is the archive clause.
+      const income = (notes: string) =>
+        app.call(app.manager, 'POST', '/api/transactions/admin-income', {
+          projectId: PROJ_LV,
+          amount: 100,
+          currency: 'USD',
+          receiptExternalUrl: `https://example.com/${notes}`,
+          notes,
+        })
+      const live = await income('g3-live-project-income')
       expect(live.status, JSON.stringify(live.body)).toBe(201)
+      await q(`UPDATE projects SET archived_at = now() WHERE id = $1`, [PROJ_LV])
+      const archived = await income('g3-live-project-income-archived')
+      expect(deniedReason(archived)).toBeNull()
+      expect((archived.body as { code?: string }).code).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
       expect(
-        (await q(`SELECT id FROM transactions WHERE notes = $1`, [liveNotes])).rows,
-      ).toHaveLength(1)
+        (
+          await q(`SELECT notes FROM transactions WHERE notes LIKE 'g3-live-project-income%'`)
+        ).rows.map((r) => r.notes),
+      ).toEqual(['g3-live-project-income'])
     })
 
     it("documents: his archived project's CONTRACT is listed and downloadable; another manager's is not", async () => {
