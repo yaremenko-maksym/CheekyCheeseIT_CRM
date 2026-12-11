@@ -11,13 +11,12 @@
  * Replacing an EXISTING receipt goes through an `AlertDialog` confirm first
  * (destructive — the old file/link is gone for good server-side).
  */
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { cn } from '@/lib/utils'
-import { useAuth } from '@/context/auth'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -56,7 +55,6 @@ interface AttachReceiptSheetProps {
 
 export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
   const { t, i18n } = useLingui()
-  const { user } = useAuth()
   const [receipt, setReceipt] = useState<ReceiptState>(emptyReceiptState())
   const [error, setError] = useState<string | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -64,19 +62,21 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
 
   // Seed the form from the tx's existing receipt (replace flow) whenever the
   // target transaction changes. Keyed on tx?.id only — re-seeding on every
-  // parent re-render would clobber in-progress edits.
-  useEffect(() => {
-    if (!tx) return
-    setReceipt(
-      tx.receiptDocumentId
-        ? receiptStateFromDocument(tx.receiptDocumentId)
-        : receiptStateFromExternalUrl(tx.receiptExternalUrl),
-    )
-    setError(null)
-    setConfirmOpen(false)
-    // Keyed on tx?.id only — re-running on every state/callback identity
-    // change would clobber in-progress edits (same pattern as ReceiptInput).
-  }, [tx?.id])
+  // parent re-render would clobber in-progress edits. Adjusted during render
+  // (React's "reset state when a prop changes"), not in an effect.
+  const [seededTxId, setSeededTxId] = useState<string | undefined>(undefined)
+  if (tx?.id !== seededTxId) {
+    setSeededTxId(tx?.id)
+    if (tx) {
+      setReceipt(
+        tx.receiptDocumentId
+          ? receiptStateFromDocument(tx.receiptDocumentId)
+          : receiptStateFromExternalUrl(tx.receiptExternalUrl),
+      )
+      setError(null)
+      setConfirmOpen(false)
+    }
+  }
 
   const hasExisting = !!(tx?.receiptDocumentId || tx?.receiptExternalUrl)
   const isExplorerOnly = tx?.currency === 'USDT'
