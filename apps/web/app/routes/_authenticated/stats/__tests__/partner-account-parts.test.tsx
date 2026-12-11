@@ -289,6 +289,20 @@ describe('DirectionSentence (§4.2 item 1)', () => {
     expect(screen.getByText(text)).toBeInTheDocument()
   })
 
+  // Both settled wordings are "Settled" in en, so only the uk catalog tells the viewers apart.
+  it.each([
+    ['ADMIN', 'Розраховано'],
+    ['MANAGER', 'Розрахунок завершено'],
+  ] as const)('uk: %s viewer, settled balance → «%s»', async (viewer, text) => {
+    await loadCatalog('uk')
+    try {
+      render(<DirectionSentence account={account({ balance: 0 })} viewer={viewer} />)
+      expect(screen.getByText(text)).toBeInTheDocument()
+    } finally {
+      await loadCatalog('en')
+    }
+  })
+
   it('says nothing while the balance is unknown', () => {
     const { container } = render(
       <DirectionSentence
