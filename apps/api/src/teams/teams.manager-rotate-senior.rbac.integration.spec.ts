@@ -39,8 +39,37 @@ const DROP_RACE = nsId(NS, 25)
 const HR_RACE = nsId(NS, 30)
 const OLD_RACE = nsId(NS, 31)
 const FREE_RACE = nsId(NS, 32)
-const USERS = [OLD_A, FREE_A, FREE_A2, FREE_B, OLD_B, OWNER_FREE, HR_RACE, OLD_RACE, FREE_RACE]
-const TEAMS = [DROP_A, DROP_B, DROP_OWNER, DROP_A_ARCH, REGULAR_A, DROP_RACE]
+// SR-M-3 (fix round 3): HR_SR3 rotates DROP_SR3 (senior OLD_SR3) to FREE_SR3 while a second rotation
+// names HR_SR3 as the new senior.
+const DROP_SR3 = nsId(NS, 26)
+const HR_SR3 = nsId(NS, 33)
+const OLD_SR3 = nsId(NS, 34)
+const FREE_SR3 = nsId(NS, 35)
+// Two rotations of DROP_SER (senior OLD_SER), to SER_1 and SER_2, at once.
+const DROP_SER = nsId(NS, 27)
+const OLD_SER = nsId(NS, 36)
+const SER_1 = nsId(NS, 37)
+const SER_2 = nsId(NS, 38)
+const HRS = [HR_RACE, HR_SR3]
+const USERS = [
+  OLD_A,
+  FREE_A,
+  FREE_A2,
+  FREE_B,
+  OLD_B,
+  OWNER_FREE,
+  ...HRS,
+  OLD_RACE,
+  FREE_RACE,
+  OLD_SR3,
+  FREE_SR3,
+  OLD_SER,
+  SER_1,
+  SER_2,
+]
+const TEAMS = [DROP_A, DROP_B, DROP_OWNER, DROP_A_ARCH, REGULAR_A, DROP_RACE, DROP_SR3, DROP_SER]
+const POLLS = 200
+const POLL_MS = 50
 
 const codeOf = (res: HttpResult): unknown => (res.body as { code?: unknown } | null)?.code
 
@@ -60,12 +89,40 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
   const rotate = (who: ManagerDenyApp['manager'], teamId: string, newSeniorId: string) =>
     app.call(who, 'POST', `/api/teams/${teamId}/rotate-senior`, { newSeniorId })
 
+  /** Backends waiting on a lock that `pid` holds. */
+  const blockedBy = async (pid: number): Promise<number[]> => {
+    const res = await q(`SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`, [
+      pid,
+    ])
+    return res.rows.map((r: { pid: number }) => r.pid)
+  }
+
+  /** Polls `probe` (bounded) until it returns true; the result says whether it ever did. */
+  const eventually = async (probe: () => Promise<boolean>): Promise<boolean> => {
+    for (let i = 0; i < POLLS; i++) {
+      if (await probe()) return true
+      await sleep(POLL_MS)
+    }
+    return false
+  }
+
+  /** A blocker transaction on its own connection, with its backend pid. */
+  const blocker = async () => {
+    const conn = await app.pool.connect()
+    await conn.query('BEGIN')
+    await conn.query(`SET LOCAL lock_timeout = '15s'`)
+    const pid = (await conn.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!.pid
+    return { conn, pid }
+  }
+
+  const isOk = (res: HttpResult): boolean => res.status >= 200 && res.status < 300
+
   async function cleanup(): Promise<void> {
     await q(`DELETE FROM team_audit_log WHERE target_id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
-    await q(`DELETE FROM tos_acceptances WHERE user_id = $1`, [HR_RACE])
-    await q(`DELETE FROM employee_contracts WHERE user_id = $1`, [HR_RACE])
+    await q(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [HRS])
+    await q(`DELETE FROM employee_contracts WHERE user_id = ANY($1::uuid[])`, [HRS])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
   }
 
@@ -81,6 +138,11 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       [OWNER_FREE, null],
       [OLD_RACE, null],
       [FREE_RACE, null],
+      [OLD_SR3, null],
+      [FREE_SR3, null],
+      [OLD_SER, null],
+      [SER_1, null],
+      [SER_2, null],
     ]
     for (const [id, createdBy] of seniors) {
       await q(
@@ -108,24 +170,30 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
     ])
     // The race HR: onboarded (signed contract + active ToS), an active member of DROP_RACE beside
     // its current senior, so the rotate writes the detach audit row (`actor_id = HR_RACE`).
-    await q(
-      `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Rotate spec HR', 'HR')`,
-      [HR_RACE, `${HR_RACE}@rotate.spec`],
-    )
-    await app.signContracts([HR_RACE])
+    for (const hr of HRS) {
+      await q(
+        `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Rotate spec HR', 'HR')`,
+        [hr, `${hr}@rotate.spec`],
+      )
+    }
+    await app.signContracts(HRS)
     await q(
       `INSERT INTO tos_acceptances (user_id, tos_version_id)
-       SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
-      [HR_RACE],
+       SELECT u, id FROM tos_versions, unnest($1::uuid[]) AS u WHERE is_active ON CONFLICT DO NOTHING`,
+      [HRS],
     )
-    await q(`INSERT INTO teams (id, name, type) VALUES ($1, 'Rotate drop race', 'DROP')`, [
-      DROP_RACE,
-    ])
-    await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2), ($1, $3)`, [
-      DROP_RACE,
-      HR_RACE,
-      OLD_RACE,
-    ])
+    const raceTeams: [string, string, string[]][] = [
+      [DROP_RACE, 'Rotate drop race', [HR_RACE, OLD_RACE]],
+      [DROP_SR3, 'Rotate drop SR-M-3', [HR_SR3, OLD_SR3]],
+      [DROP_SER, 'Rotate drop serial', [OLD_SER]],
+    ]
+    for (const [id, name, members] of raceTeams) {
+      await q(`INSERT INTO teams (id, name, type) VALUES ($1, $2, 'DROP')`, [id, name])
+      await q(`INSERT INTO team_members (team_id, user_id) SELECT $1, unnest($2::uuid[])`, [
+        id,
+        members,
+      ])
+    }
   }, 300_000)
 
   afterAll(async () => {
@@ -248,6 +316,88 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       await a.query('ROLLBACK').catch(() => undefined)
       a.release()
       await rotation?.catch(() => undefined)
+    }
+  }, 60_000)
+
+  /**
+   * SR-M-3: R1 by HR_SR3 holds DROP_SR3 (users(FREE_SR3) FOR UPDATE, then the team row) and is
+   * paused by tx B on the old senior's membership row. R2 names HR_SR3, R1's actor, as the new
+   * senior. Locking users(HR_SR3) before proving it a SENIOR made R2 hold the row R1's audit insert
+   * needs (FK KEY SHARE) while R2 waited on the team row: a cycle (40P01, a 500). R2 must now be
+   * refused before it takes any lock, and R1 must complete.
+   */
+  it('a rotation naming another rotation’s actor as the new senior: 400 before any lock, the other completes', async () => {
+    const hr: Session = { id: HR_SR3, email: `${HR_SR3}@rotate.spec`, role: 'HR' }
+    const b = await blocker()
+    let r1: Promise<HttpResult> | undefined
+    let r2: Promise<HttpResult> | undefined
+    try {
+      await b.conn.query(
+        `SELECT id FROM team_members WHERE team_id = $1 AND user_id = $2 FOR UPDATE`,
+        [DROP_SR3, OLD_SR3],
+      )
+      r1 = rotate(hr, DROP_SR3, FREE_SR3)
+      // Existence before absence: R1 must be seen waiting on B (it then holds the team row).
+      let r1Pid = 0
+      expect(
+        await eventually(async () => {
+          r1Pid = (await blockedBy(b.pid))[0] ?? 0
+          return r1Pid > 0
+        }),
+      ).toBe(true)
+
+      let r2Settled = false
+      r2 = rotate(app.admin, DROP_SR3, HR_SR3).finally(() => {
+        r2Settled = true
+      })
+      // R2 either settles or is seen waiting on R1's team row (the bug), whichever comes first.
+      const r2Waited = await eventually(async () =>
+        r2Settled ? true : (await blockedBy(r1Pid)).length > 0,
+      ).then((seen) => seen && !r2Settled)
+      await b.conn.query('COMMIT')
+
+      const [res1, res2] = await Promise.all([r1, r2])
+      expect({ status: res2.status, code: codeOf(res2) }).toEqual({
+        status: 400,
+        code: 'TEAM_USER_NOT_FOUND_OR_WRONG_ROLE',
+      })
+      expect(reachedReason(res1)).toBeNull()
+      expect(r2Waited).toBe(false)
+      expect(await activeMembers(DROP_SR3)).toEqual([HR_SR3, FREE_SR3].sort())
+    } finally {
+      await b.conn.query('ROLLBACK').catch(() => undefined)
+      b.conn.release()
+      await Promise.allSettled([r1, r2])
+    }
+  }, 60_000)
+
+  /**
+   * Two rotations of one team to two valid seniors, released together by tx B on the team row:
+   * they serialise on that row. Each ends 2xx (or 409 from the deadlock net), never 500, and the
+   * team ends with exactly one active senior.
+   */
+  it('two rotations of one team to two valid seniors serialise: 2xx or 409, never 500, one senior', async () => {
+    const b = await blocker()
+    let both: Promise<HttpResult[]> | undefined
+    try {
+      await b.conn.query(`SELECT id FROM teams WHERE id = $1 FOR NO KEY UPDATE`, [DROP_SER])
+      both = Promise.all([rotate(app.admin, DROP_SER, SER_1), rotate(app.admin, DROP_SER, SER_2)])
+      // Existence before absence: both must be seen waiting on B's team row.
+      expect(await eventually(async () => (await blockedBy(b.pid)).length === 2)).toBe(true)
+      await b.conn.query('COMMIT')
+
+      const results = await both
+      for (const res of results) {
+        expect(isOk(res) || res.status === 409, `status ${res.status}`).toBe(true)
+      }
+      const active = await activeMembers(DROP_SER)
+      expect(active).toHaveLength(1)
+      expect([SER_1, SER_2]).toContain(active[0])
+      expect(results.some(isOk)).toBe(true)
+    } finally {
+      await b.conn.query('ROLLBACK').catch(() => undefined)
+      b.conn.release()
+      await both?.catch(() => undefined)
     }
   }, 60_000)
 })

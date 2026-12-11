@@ -3,6 +3,7 @@ import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { ArchiveImpact, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
+import { isDeadlock } from '../database/pg-errors'
 import { NotificationsService } from '../notifications/notifications.service'
 import { projects, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -620,95 +621,126 @@ export class TeamsService {
     newSeniorId: string,
     currentUser: SessionUser,
   ): Promise<TeamResponse> {
-    return this.db.db.transaction(async (tx) => {
-      // Every role takes the same locks, in the order of PR #1559 (the new senior's user row, then
-      // the team row), and every check reads the locked rows: two rotations of one team serialise on
-      // the team row, so neither deadlocks (40P01) nor leaves two active seniors (SR-L-1, PR #1620).
-      // NO KEY UPDATE, not UPDATE: it still conflicts with itself, `archiveDropTeam`'s FOR UPDATE and
-      // a `managerId` / `archivedAt` write, but lets the FK KEY SHARE of audit and membership inserts
-      // through, so archiving the acting HR / MANAGER mid-rotate cannot close a cycle (CR-M-5).
-      await tx.select({ id: users.id }).from(users).where(eq(users.id, newSeniorId)).for('update')
-      const [team] = await tx
-        .select({ type: teams.type, archivedAt: teams.archivedAt, managerId: teams.managerId })
-        .from(teams)
-        .where(eq(teams.id, teamId))
-        .for('no key update')
-      if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
-      if (team.type !== 'DROP') {
-        throw apiError('TEAM_DROP_TEAMS_ONLY', HttpStatus.BAD_REQUEST)
-      }
-      if (team.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+    const seniorRow = { role: users.role, archivedAt: users.archivedAt }
+    const notActiveSenior = ([u]: { role: string; archivedAt: Date | null }[]): boolean =>
+      u?.role !== 'SENIOR' || u.archivedAt !== null
+    const wrongRole = () => apiError('TEAM_USER_NOT_FOUND_OR_WRONG_ROLE', HttpStatus.BAD_REQUEST)
+    return (
+      this.db.db
+        .transaction(async (tx) => {
+          // SR-M-3 (PR #1620): prove the new senior is an active SENIOR before taking any lock. A user
+          // row locked FOR UPDATE blocks the FK KEY SHARE of the audit insert, so locking an acting
+          // HR / MANAGER here (`newSeniorId` = another rotation's actor) closed a cycle. The actor is
+          // never an active SENIOR, so this read refuses that request before it holds anything.
+          const unlocked = await tx.select(seniorRow).from(users).where(eq(users.id, newSeniorId))
+          if (notActiveSenior(unlocked)) throw wrongRole()
+          // Every role takes the same locks, in the order of PR #1559 (the new senior's user row, then
+          // the team row), and every check reads the locked rows: two rotations of one team serialise
+          // on the team row, so neither deadlocks (40P01) nor leaves two active seniors (SR-L-1).
+          // The role is re-checked under the lock: a change during the wait is the same 400.
+          const locked = await tx
+            .select(seniorRow)
+            .from(users)
+            .where(eq(users.id, newSeniorId))
+            .for('update')
+          if (notActiveSenior(locked)) throw wrongRole()
+          // NO KEY UPDATE, not UPDATE: it still conflicts with itself, `archiveDropTeam`'s FOR UPDATE
+          // and a `managerId` / `archivedAt` write, but lets the FK KEY SHARE of audit and membership
+          // inserts through, so archiving the acting HR / MANAGER mid-rotate cannot close a cycle
+          // (CR-M-5).
+          const [team] = await tx
+            .select({ type: teams.type, archivedAt: teams.archivedAt, managerId: teams.managerId })
+            .from(teams)
+            .where(eq(teams.id, teamId))
+            .for('no key update')
+          if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
+          if (team.type !== 'DROP') {
+            throw apiError('TEAM_DROP_TEAMS_ONLY', HttpStatus.BAD_REQUEST)
+          }
+          if (team.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
 
-      // RBAC: ADMIN, HR of this team, or (issue #1615 group 4) a MANAGER on a live DROP team he
-      // manages, to a senior exclusively his.
-      if (currentUser.role === 'MANAGER') {
-        await assertManagerStillMayAdd(tx, team, newSeniorId, currentUser)
-      } else if (currentUser.role !== 'ADMIN') {
-        if (currentUser.role !== 'HR') throw new ForbiddenException()
-        const isHrHere = await tx
-          .select()
-          .from(teamMembers)
-          .where(
-            and(
-              eq(teamMembers.teamId, teamId),
-              eq(teamMembers.userId, currentUser.id),
-              isNull(teamMembers.leftAt),
-            ),
-          )
-          .then((rows) => rows[0])
-        if (!isHrHere) throw new ForbiddenException()
-      }
+          // RBAC: ADMIN, HR of this team, or (issue #1615 group 4) a MANAGER on a live DROP team he
+          // manages, to a senior exclusively his.
+          if (currentUser.role === 'MANAGER') {
+            await assertManagerStillMayAdd(tx, team, newSeniorId, currentUser)
+          } else if (currentUser.role !== 'ADMIN') {
+            if (currentUser.role !== 'HR') throw new ForbiddenException()
+            const isHrHere = await tx
+              .select()
+              .from(teamMembers)
+              .where(
+                and(
+                  eq(teamMembers.teamId, teamId),
+                  eq(teamMembers.userId, currentUser.id),
+                  isNull(teamMembers.leftAt),
+                ),
+              )
+              .then((rows) => rows[0])
+            if (!isHrHere) throw new ForbiddenException()
+          }
 
-      await this.assertUserRole(newSeniorId, 'SENIOR', tx, true)
+          // The senior's role was proven on the locked row above.
+          // Reject if new senior already has an active team membership.
+          await assertSeniorOnNoActiveTeam(tx, newSeniorId)
 
-      // Reject if new senior already has an active team membership.
-      await assertSeniorOnNoActiveTeam(tx, newSeniorId)
+          const now = new Date()
+          // Detach current senior if present.
+          const currentSenior = await tx
+            .select({ id: teamMembers.id, userId: teamMembers.userId })
+            .from(teamMembers)
+            .innerJoin(users, eq(users.id, teamMembers.userId))
+            .where(
+              and(
+                eq(teamMembers.teamId, teamId),
+                eq(users.role, 'SENIOR'),
+                isNull(teamMembers.leftAt),
+              ),
+            )
+            .then((rows) => rows[0])
+          if (currentSenior) {
+            await tx
+              .update(teamMembers)
+              .set({ leftAt: now })
+              .where(eq(teamMembers.id, currentSenior.id))
+            // MED-1 (security-review round 4, follow-up to #436): record the
+            // detach with role='SENIOR' — the POSITIVE evidence
+            // `TeamsService.wasFormerMemberOfTeam` now requires (see its
+            // docblock). `currentUser` is on hand here (unlike
+            // `archiveDropTeam`), so attribute to the real actor.
+            await this.teamAuditLogService.record(
+              {
+                actorId: currentUser.impersonatorId ?? currentUser.id,
+                targetId: teamId,
+                action: 'team_member_removed',
+                changes: {
+                  userId: { before: currentSenior.userId, after: null },
+                  role: { before: 'SENIOR', after: null },
+                },
+              },
+              tx,
+            )
+          }
 
-      const now = new Date()
-      // Detach current senior if present.
-      const currentSenior = await tx
-        .select({ id: teamMembers.id, userId: teamMembers.userId })
-        .from(teamMembers)
-        .innerJoin(users, eq(users.id, teamMembers.userId))
-        .where(
-          and(eq(teamMembers.teamId, teamId), eq(users.role, 'SENIOR'), isNull(teamMembers.leftAt)),
-        )
-        .then((rows) => rows[0])
-      if (currentSenior) {
-        await tx
-          .update(teamMembers)
-          .set({ leftAt: now })
-          .where(eq(teamMembers.id, currentSenior.id))
-        // MED-1 (security-review round 4, follow-up to #436): record the
-        // detach with role='SENIOR' — the POSITIVE evidence
-        // `TeamsService.wasFormerMemberOfTeam` now requires (see its
-        // docblock). `currentUser` is on hand here (unlike
-        // `archiveDropTeam`), so attribute to the real actor.
-        await this.teamAuditLogService.record(
-          {
-            actorId: currentUser.impersonatorId ?? currentUser.id,
-            targetId: teamId,
-            action: 'team_member_removed',
-            changes: {
-              userId: { before: currentSenior.userId, after: null },
-              role: { before: 'SENIOR', after: null },
-            },
-          },
-          tx,
-        )
-      }
-
-      await tx.insert(teamMembers).values({ teamId, userId: newSeniorId })
-      const updated = await tx
-        .update(teams)
-        .set({ updatedAt: now })
-        .where(eq(teams.id, teamId))
-        .returning(TEAM_RESPONSE_COLUMNS)
-      // Both seniors, locked in sorted id order (SR-L-2), after the team row (SR-R7-L-1).
-      const swapped = currentSenior ? [currentSenior.userId, newSeniorId] : [newSeniorId]
-      await markSeniorsDirty(tx, swapped, 'senior.team')
-      return updated[0]!
-    })
+          await tx.insert(teamMembers).values({ teamId, userId: newSeniorId })
+          const updated = await tx
+            .update(teams)
+            .set({ updatedAt: now })
+            .where(eq(teams.id, teamId))
+            .returning(TEAM_RESPONSE_COLUMNS)
+          // Both seniors, locked in sorted id order (SR-L-2), after the team row (SR-R7-L-1).
+          const swapped = currentSenior ? [currentSenior.userId, newSeniorId] : [newSeniorId]
+          await markSeniorsDirty(tx, swapped, 'senior.team')
+          return updated[0]!
+        })
+        // Safety net only: the lock order above closes every known cycle (PR #1620 fix round 3), and
+        // the specs pass without this. A deadlock that still gets through is a 409, never a 500.
+        .catch((err: unknown) => {
+          if (isDeadlock(err)) {
+            throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
+          }
+          throw err
+        })
+    )
   }
 
   /**

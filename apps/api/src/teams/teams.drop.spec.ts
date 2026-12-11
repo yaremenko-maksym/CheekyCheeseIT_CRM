@@ -508,23 +508,37 @@ describe('TeamsService.rotateSenior', () => {
   const liveDrop = { type: 'DROP', archivedAt: null, managerId: 'mgr-1' }
   const manager: SessionUser = { ...adminUser, id: 'mgr-1', role: 'MANAGER' }
   const hr: SessionUser = { ...adminUser, id: 'hr-1', role: 'HR' }
-  /** The locks every role takes first, in the PR #1559 order (SR-L-1, PR #1620). */
+  /** The unlocked active-SENIOR read that comes before any lock (SR-M-3, PR #1620). */
+  const PRE_READ = { cols: ['role', 'archivedAt'], table: 'users' }
+  /** The locks every role takes next, in the PR #1559 order (SR-L-1, PR #1620). */
   const LOCKS = [
-    { cols: ['id'], table: 'users', lock: 'update' },
+    PRE_READ,
+    { cols: ['role', 'archivedAt'], table: 'users', lock: 'update' },
     { cols: ['type', 'archivedAt', 'managerId'], table: 'teams', lock: 'no key update' },
   ]
-  /** Past every RBAC gate: the senior read finds no user (`rest.users` is empty). */
-  const PAST_RBAC = { code: 'TEAM_USER_NOT_FOUND_OR_WRONG_ROLE', statusCode: 400 }
+  const WRONG_ROLE = { code: 'TEAM_USER_NOT_FOUND_OR_WRONG_ROLE', statusCode: 400 }
+  /** Past every RBAC gate: `rest.team_members` makes the one-active-team check refuse. */
+  const PAST_RBAC = { code: 'TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', statusCode: 400 }
+  /** The tie is to `mgr-1`, so the MANAGER's `isExclusivelyMine` still passes on it. */
+  const ON_A_TEAM = { team_members: [{ id: 'tm-1', managerId: 'mgr-1' }] }
+  const ACTIVE_SENIOR = [{ role: 'SENIOR', archivedAt: null }]
 
   /**
    * Records every select (columns, table, lock mode). Answers: a `.for(...)` read of `teams` gets
-   * `lockedTeam`; a plain read of `teams` gets nothing, so a lost lock changes the outcome; `limit`
-   * (the `isExclusivelyMine` user read) gets `limitRows`; any other read gets `rest[table] ?? []`.
+   * `lockedTeam`; a plain read of `teams` gets nothing, so a lost lock changes the outcome; a
+   * `.for(...)` read of `users` gets `lockedSenior` (default: the unlocked answer); `limit` (the
+   * `isExclusivelyMine` user read) gets `limitRows`; any other read gets `rest[table]`, where
+   * `rest.users` defaults to one active SENIOR and every other table to `[]`.
    */
   function harness(
     lockedTeam: Record<string, unknown> | undefined,
-    opts: { limitRows?: unknown[]; rest?: Record<string, unknown[]> } = {},
+    opts: {
+      limitRows?: unknown[]
+      rest?: Record<string, unknown[]>
+      lockedSenior?: unknown[]
+    } = {},
   ) {
+    const rest: Record<string, unknown[]> = { users: ACTIVE_SENIOR, ...opts.rest }
     const { svc, db } = service({ users: [], teams: [], teamMembers: [], projects: [] })
     const selects: { cols: string[]; table: string; lock?: string }[] = []
     db.select = vi.fn().mockImplementation((cols?: Record<string, unknown>) => {
@@ -543,31 +557,84 @@ describe('TeamsService.rotateSenior', () => {
         limit: () => Promise.resolve(opts.limitRows ?? []),
         for: (mode: string) => {
           s.lock = mode
+          if (s.table === 'users') return Promise.resolve(opts.lockedSenior ?? rest.users)
           return Promise.resolve(s.table === 'teams' && lockedTeam ? [lockedTeam] : [])
         },
         then: (fn: (rows: unknown[]) => unknown) =>
-          Promise.resolve(fn(s.table === 'teams' ? [] : (opts.rest?.[s.table] ?? []))),
+          Promise.resolve(fn(s.table === 'teams' ? [] : (rest[s.table] ?? []))),
       }
       return chain
     })
-    return { svc, selects }
+    return { svc, selects, db }
   }
 
   it.each<[string, SessionUser, Parameters<typeof harness>[1]]>([
-    ['ADMIN', adminUser, {}],
-    ['an HR member', hr, { rest: { team_members: [{ id: 'tm-hr' }] } }],
-    ['the MANAGER', manager, { limitRows: [{ role: 'SENIOR', createdById: 'mgr-1' }] }],
+    ['ADMIN', adminUser, { rest: ON_A_TEAM }],
+    ['an HR member', hr, { rest: ON_A_TEAM }],
+    [
+      'the MANAGER',
+      manager,
+      { rest: ON_A_TEAM, limitRows: [{ role: 'SENIOR', createdById: 'mgr-1' }] },
+    ],
   ])(
-    '%s locks the new senior user row, then the team row, before any other read',
+    '%s reads the senior unlocked, locks the senior user row, then the team row, before any other read',
     async (_who, actor, opts) => {
       const { svc, selects } = harness(liveDrop, opts)
       await expect(svc.rotateSenior('team-1', 'sn-2', actor)).rejects.toMatchObject({
         response: expect.objectContaining(PAST_RBAC),
       })
-      expect(selects.slice(0, 2)).toEqual(LOCKS)
-      expect(selects.slice(2).every((s) => s.lock === undefined)).toBe(true)
+      expect(selects.slice(0, 3)).toEqual(LOCKS)
+      expect(selects.slice(3).every((s) => s.lock === undefined)).toBe(true)
     },
   )
+
+  // SR-M-3 (PR #1620): a user who is not an active SENIOR is refused before any lock, so a rotation
+  // naming another rotation's actor never holds that actor's row.
+  it.each<[string, unknown[]]>([
+    ['an unknown user', []],
+    ['an HR (another rotation’s actor)', [{ role: 'HR', archivedAt: null }]],
+    ['an archived SENIOR', [{ role: 'SENIOR', archivedAt: new Date() }]],
+  ])('%s as the new senior → 400 before any lock', async (_who, users) => {
+    const { svc, selects } = harness(liveDrop, { rest: { users } })
+    await expect(svc.rotateSenior('team-1', 'hr-9', adminUser)).rejects.toMatchObject({
+      response: expect.objectContaining(WRONG_ROLE),
+    })
+    expect(selects).toEqual([PRE_READ])
+  })
+
+  it.each<[string, unknown[]]>([
+    ['role changed to HR', [{ role: 'HR', archivedAt: null }]],
+    ['archived', [{ role: 'SENIOR', archivedAt: new Date() }]],
+    ['deleted', []],
+  ])(
+    'the new senior %s while waiting for the lock → 400, the team never locked',
+    async (_what, lockedSenior) => {
+      const { svc, selects } = harness(liveDrop, { lockedSenior })
+      await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toMatchObject({
+        response: expect.objectContaining(WRONG_ROLE),
+      })
+      expect(selects).toEqual(LOCKS.slice(0, 2))
+    },
+  )
+
+  it('a deadlock (40P01, also as `.cause`) → 409 conflict, never 500', async () => {
+    const { svc, db } = harness(liveDrop)
+    const deadlock = Object.assign(new Error('wrapped'), { cause: { code: '40P01' } })
+    db.transaction = vi.fn().mockRejectedValue(deadlock)
+    await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+        statusCode: 409,
+      }),
+    })
+  })
+
+  it('any other transaction error is rethrown unchanged', async () => {
+    const { svc, db } = harness(liveDrop)
+    const other = Object.assign(new Error('unique'), { code: '23505' })
+    db.transaction = vi.fn().mockRejectedValue(other)
+    await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toBe(other)
+  })
 
   it('rejects an unknown role with 403, after the locks', async () => {
     const { svc, selects } = harness(liveDrop)
