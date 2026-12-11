@@ -327,6 +327,7 @@ describe.skipIf(!hasDatabaseUrl())('HR job queue across teams (task-hr-queue-all
           id('senDrop'),
           undefined,
           db,
+          'read',
         ),
       ).toMatchObject({ kind: 'TEAM', teamId: id('teamDrop') })
     })
@@ -690,7 +691,7 @@ describe.skipIf(!hasDatabaseUrl())('HR job queue across teams (task-hr-queue-all
       const db = session.databaseService.db
       const scopes = new JobQueueScopeService()
       const teamOf = async (opp: string, senior: string, user = hr()) =>
-        authorizeSenior(scopes, user, id(opp), id(senior), undefined, db)
+        authorizeSenior(scopes, user, id(opp), id(senior), undefined, db, 'read')
       expect(await teamOf('oppAB', 'senB')).toMatchObject({ kind: 'TEAM', teamId: id('teamB') })
       expect(await teamOf('oppAB', 'senA')).toMatchObject({ kind: 'TEAM', teamId: id('teamA') })
       const hrDrop = asUser('hrDrop', 'HR')

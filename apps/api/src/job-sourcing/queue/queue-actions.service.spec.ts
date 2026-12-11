@@ -228,6 +228,9 @@ function harness(
     liveVersions: vi.fn(async (): Promise<LiveSeniorVersion[]> => []),
     // the triage policy version the grant bodies below were read under (backlog 425)
     triagePolicyVersion: vi.fn(async () => 2),
+    // the real actor / team locks (moved to the scope service, #1621): their SQL runs on `tx` above
+    lockActor: JobQueueScopeService.prototype.lockActor,
+    lockLiveTeam: JobQueueScopeService.prototype.lockLiveTeam,
   }
   const svc = new JobQueueActionsService(
     { db: { transaction, execute } } as unknown as DatabaseService,

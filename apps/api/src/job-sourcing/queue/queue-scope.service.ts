@@ -9,8 +9,10 @@ import {
   previousOpportunityInputsVersion,
 } from '../runtime/recompute-inputs'
 import type { SqlExecutor } from '../scheduling/host-state'
+import { scopeTeamId, type WriteScope } from './queue-actions'
 import { triagePolicyVersion } from './queue-read-sql'
 import {
+  actorTeamTie,
   canonicalUuid,
   isJobQueueRole,
   isTeamScopedRole,
@@ -188,6 +190,39 @@ export class JobQueueScopeService {
     db: SqlExecutor,
   ): Promise<void> {
     if (!(await this.isVisible(scope, opportunityId, db))) throw notFound()
+  }
+
+  /**
+   * The actor as the database has them NOW, and the scope's team: same role, not archived, the team
+   * live and not archived, still a member (an HR) or still its manager (a MANAGER, `actorTeamTie`).
+   * All `FOR SHARE` in the write's `tx`, so none of it can change under the write. Every miss is the
+   * one 404. Shared by the queue's writes and the tailored-resume writes (#1621 SR-H-1).
+   */
+  async lockActor(tx: SqlExecutor, user: SessionUser, scope: WriteScope): Promise<void> {
+    const actor = await this.policy(() =>
+      tx.execute(
+        sql`SELECT id FROM users
+             WHERE id = ${user.id}::uuid AND role = ${user.role} AND archived_at IS NULL
+               FOR SHARE`,
+      ),
+    )
+    if (actor.rows.length === 0) throw notFound()
+    if (scope.kind === 'TEAM' && !(await this.lockLiveTeam(tx, scope.teamId))) throw notFound()
+    if (user.role === 'ADMIN') return
+    const tie = await this.policy(() => tx.execute(actorTeamTie(user, scopeTeamId(scope))))
+    if (tie.rows.length === 0) throw notFound()
+  }
+
+  /** A live team (SENIOR or DROP), locked `FOR SHARE` so an archival cannot commit under the write. */
+  async lockLiveTeam(tx: SqlExecutor, teamId: string): Promise<boolean> {
+    const team = await this.policy(() =>
+      tx.execute(
+        sql`SELECT id FROM teams
+             WHERE id = ${teamId}::uuid AND archived_at IS NULL
+               FOR SHARE`,
+      ),
+    )
+    return team.rows.length > 0
   }
 
   /**
