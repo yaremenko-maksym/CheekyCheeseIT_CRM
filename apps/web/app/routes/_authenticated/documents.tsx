@@ -48,6 +48,7 @@ import {
   getStoredView,
   initialCategoryForRole,
   setStoredView,
+  showsOwnerFilter,
 } from './documents/constants'
 import { useDebounce } from './documents/hooks/useDebounce'
 import type { CategoryFilter, DocumentView, StatusTab } from './documents/types'
@@ -135,9 +136,6 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
     enabled: showOwnerFilter,
     staleTime: 5 * 60 * 1000,
   })
-
-  // Issue #1615 group 5: the MANAGER INVOICE tab lists invoices, not documents — no owner filter.
-  const managerInvoiceFeed = viewer.role === 'MANAGER' && categoryFilter === 'INVOICE'
 
   // Categories this viewer is allowed to see in the dropdown.
   // ADMIN additionally gets AVATAR/LOGO (internal categories, kept compact
@@ -302,7 +300,7 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
           searchInput={searchInput}
           onSearchInputChange={setSearchInput}
           onClearSearch={handleClearSearch}
-          showOwnerFilter={showOwnerFilter && !managerInvoiceFeed}
+          showOwnerFilter={showsOwnerFilter(viewer.role, categoryFilter)}
           ownerFilter={ownerFilter}
           onOwnerFilterChange={setOwnerFilter}
           users={users}
@@ -324,7 +322,7 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
           <DocumentsListSection
             viewer={viewer}
             categoryFilter={categoryFilter}
-            ownerId={ownerFilter === 'ALL' || managerInvoiceFeed ? undefined : ownerFilter}
+            ownerId={ownerFilter === 'ALL' ? undefined : ownerFilter}
             includeDeleted={includeDeleted}
             statusTab={statusTab}
             onOpen={openDetail}

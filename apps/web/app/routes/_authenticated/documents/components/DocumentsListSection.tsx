@@ -18,6 +18,7 @@ import {
   sortDocuments,
   type SortKey,
 } from '@/lib/documents-filter-sort'
+import { isManagerInvoiceFeed } from '../constants'
 import type { CategoryFilter, DocumentView, StatusTab } from '../types'
 import { DocumentsCounterText } from './DocumentsCounterText'
 import { DocumentsGenericEmpty } from './DocumentsEmptyStates'
@@ -55,9 +56,7 @@ export function DocumentsListSection({
 }: ListSectionProps) {
   const { i18n } = useLingui()
   const locale = useLocale()
-  // Issue #1615 group 5 (owner D3): a MANAGER's INVOICE tab is fed by `GET /api/invoices` (his own
-  // plus his money scope). The documents API keeps INVOICE PDFs owner-only, so it cannot feed it.
-  const invoiceFeed = viewer.role === 'MANAGER' && categoryFilter === 'INVOICE'
+  const invoiceFeed = isManagerInvoiceFeed(viewer.role, categoryFilter)
   // Only forward `category` to the API when a specific one is picked.
   // 'ALL' ⇒ backend returns everything the role can see.
   const documentsQuery = useDocuments(

@@ -64,7 +64,7 @@ vi.mock('@/hooks/use-documents', () => ({
   },
 }))
 
-const invoicesMock = vi.fn<() => InvoiceListItem[]>(() => [])
+const invoicesMock = vi.fn<() => InvoiceListItem[] | undefined>(() => [])
 const useInvoiceListSpy = vi.fn()
 vi.mock('@/hooks/use-invoices', () => ({
   useInvoiceList: (...args: unknown[]) => {
@@ -395,6 +395,47 @@ describe('DocumentsListSection — MANAGER invoice feed', () => {
     renderSection({ viewer: manager, categoryFilter: 'INVOICE' })
     expect(screen.getByTestId('documents-empty-invoices')).toHaveTextContent('Ще немає рахунків')
     expect(screen.queryByTestId('documents-invoice-feed')).toBeNull()
+  })
+
+  it('invoices not loaded yet (data undefined, not loading): the empty state, no cards', () => {
+    invoicesMock.mockReturnValue(undefined)
+    renderSection({ viewer: manager, categoryFilter: 'INVOICE' })
+    expect(screen.getByTestId('documents-empty-invoices')).toBeInTheDocument()
+    expect(screen.queryByTestId('documents-invoice-feed')).toBeNull()
+  })
+
+  it('a new search re-filters the feed without a refetch', () => {
+    const { rerenderWith } = renderSection({ viewer: manager, categoryFilter: 'INVOICE' })
+    expect(screen.getByTestId('invoice-card-tx-a')).toBeInTheDocument()
+    rerenderWith({ viewer: manager, categoryFilter: 'INVOICE', searchQuery: 'boh' })
+    expect(screen.queryByTestId('invoice-card-tx-a')).toBeNull()
+    expect(screen.getByTestId('invoice-card-tx-b')).toBeInTheDocument()
+  })
+
+  it('grid and list views lay the feed out differently', () => {
+    const { rerenderWith } = renderSection({
+      viewer: manager,
+      categoryFilter: 'INVOICE',
+      view: 'grid',
+    })
+    expect(screen.getByTestId('documents-invoice-feed')).toHaveClass('grid')
+    expect(screen.getByTestId('documents-invoice-feed')).not.toHaveClass('flex-col')
+    rerenderWith({ viewer: manager, categoryFilter: 'INVOICE', view: 'list' })
+    expect(screen.getByTestId('documents-invoice-feed')).toHaveClass('flex', 'flex-col')
+    expect(screen.getByTestId('documents-invoice-feed')).not.toHaveClass('grid')
+  })
+
+  it('the documents query gets a category only when one is picked', () => {
+    renderSection({ viewer: manager, categoryFilter: 'CONTRACT', ownerId: 'owner-1' })
+    expect(useDocumentsSpy).toHaveBeenLastCalledWith(
+      { category: 'CONTRACT', ownerId: 'owner-1', includeDeleted: false },
+      { enabled: true },
+    )
+    renderSection({ viewer: manager, categoryFilter: 'ALL', includeDeleted: true })
+    expect(useDocumentsSpy).toHaveBeenLastCalledWith(
+      { ownerId: undefined, includeDeleted: true },
+      { enabled: true },
+    )
   })
 
   it('other categories and other roles stay on the documents feed', () => {

@@ -11,7 +11,9 @@ import {
   VIEW_STORAGE_KEY,
   canSeeOwnerFilter,
   getStoredView,
+  isManagerInvoiceFeed,
   setStoredView,
+  showsOwnerFilter,
 } from '../constants'
 
 describe('TAB_VISIBILITY', () => {
@@ -54,6 +56,22 @@ describe('canSeeOwnerFilter', () => {
   }
   it.each(Object.entries(EXPECTED) as [Role, boolean][])('%s -> %s', (role, expected) => {
     expect(canSeeOwnerFilter(role)).toBe(expected)
+  })
+})
+
+// Issue #1615 group 5 (owner D3): only a MANAGER on the INVOICE category reads `GET /api/invoices`.
+describe('isManagerInvoiceFeed / showsOwnerFilter', () => {
+  it.each([
+    ['MANAGER', 'INVOICE', true, false],
+    ['MANAGER', 'CONTRACT', false, true],
+    ['MANAGER', 'ALL', false, true],
+    ['ADMIN', 'INVOICE', false, true],
+    ['HR', 'RESUME', false, true],
+    ['SENIOR', 'INVOICE', false, false],
+    ['JUNIOR', 'ALL', false, false],
+  ] as const)('%s on %s -> feed %s, owner filter %s', (role, category, feed, ownerFilter) => {
+    expect(isManagerInvoiceFeed(role, category)).toBe(feed)
+    expect(showsOwnerFilter(role, category)).toBe(ownerFilter)
   })
 })
 

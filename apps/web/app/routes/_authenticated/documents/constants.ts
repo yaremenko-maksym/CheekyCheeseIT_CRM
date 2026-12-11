@@ -90,6 +90,19 @@ export function canSeeOwnerFilter(role: Role): boolean {
 }
 
 /**
+ * Issue #1615 group 5 (owner D3): a MANAGER's INVOICE tab is fed by `GET /api/invoices` (his own
+ * plus his money scope), not by the documents API, which keeps INVOICE PDFs owner-only for him.
+ */
+export function isManagerInvoiceFeed(role: Role, category: CategoryFilter): boolean {
+  return role === 'MANAGER' && category === 'INVOICE'
+}
+
+/** The owner filter narrows documents only; the MANAGER invoice feed is already scoped by the API. */
+export function showsOwnerFilter(role: Role, category: CategoryFilter): boolean {
+  return canSeeOwnerFilter(role) && !isManagerInvoiceFeed(role, category)
+}
+
+/**
  * Returns the initial category filter for the documents page.
  *
  * Priority:
