@@ -79,6 +79,7 @@ function baseArgs(over: Partial<Args> = {}): Args {
     isUsdtLocked: false,
     currency: 'EUR',
     isAdmin: true,
+    userId: 'me-1',
     fundingSource: 'legacy',
     seniorIncomeIdempotencyKey: 'k-senior',
     dropIncomeIdempotencyKey: 'k-drop',
@@ -146,6 +147,21 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
       txDate: null,
     })
     expect(createAdminIncome).not.toHaveBeenCalled()
+  })
+
+  // G5: a MANAGER has no receiver picker; the API pins the receiver to him and
+  // `createUsdtIncomeSchema` refuses an empty one, so the hook sends his own id.
+  it('ADMIN_INCOME on a USDT project by a non-ADMIN sends his own id as the receiver', async () => {
+    await submit({
+      type: 'ADMIN_INCOME',
+      isSelectedProjectUsdt: true,
+      isAdmin: false,
+      receiverId: '',
+      userId: 'mgr-1',
+    })
+    expect(declareUsdtProjectIncome).toHaveBeenCalledWith(
+      expect.objectContaining({ receiverId: 'mgr-1' }),
+    )
   })
 
   it('ADMIN_INCOME (ADMIN, non-USDT project) -> createAdminIncome with the picked receiver', async () => {
