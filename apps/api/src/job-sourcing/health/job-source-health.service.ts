@@ -28,7 +28,7 @@ import {
 } from '../../database/schema'
 import { MAX_CONSECUTIVE_FAILURES } from '../scheduling/due-policy'
 import { classifyHealth } from './classify-health'
-import { runDetectors } from './detectors'
+import { isNearCap, runDetectors } from './detectors'
 import { alertStateOf, type StateRef } from './health-alert-policy'
 import { SourceHealthAlertService } from './source-health-alert.service'
 import {
@@ -196,6 +196,8 @@ export class JobSourceHealthService {
         consecutiveFailures: source.consecutiveFailures,
         reasons: runDetectors(snapshot),
       }
+      // Only near-cap PAYLOAD_GROWTH alerts (`alertStateOf`); growth over the median is recorded only.
+      const nearCap = isNearCap(snapshot)
       const verdict = classifyHealth(facts)
       const prev = latestBySource.get(source.id)
       const prevState = prev?.toState ?? null
@@ -211,8 +213,15 @@ export class JobSourceHealthService {
           state: verdict.state,
           reason: verdict.reasonCode,
           failures: source.consecutiveFailures,
+          nearCap,
         }
-        if (alerts !== undefined && alertStateOf(streak) === 'FAILING') {
+        // The same for PAYLOAD_GROWTH entered by median growth that later reaches the cap: no new
+        // event, so it alerts here, keyed on the PAYLOAD_GROWTH event (one alert per event).
+        const repeat = alertStateOf(streak)
+        if (
+          alerts !== undefined &&
+          (repeat === 'FAILING' || (repeat === 'DEGRADED' && streak.reason === 'PAYLOAD_GROWTH'))
+        ) {
           await db.transaction((tx) =>
             alerts.alertOnTransition(tx, {
               eventId: prev.eventId,
@@ -268,6 +277,7 @@ export class JobSourceHealthService {
             state: verdict.state,
             reason: verdict.reasonCode,
             failures: source.consecutiveFailures,
+            nearCap,
           },
           since: runs.find((r) => r.runId === firstBad)?.startedAt ?? null,
         })
