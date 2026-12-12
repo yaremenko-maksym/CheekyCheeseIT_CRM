@@ -30,7 +30,8 @@ export const MAX_RESPONSE_BYTES_CEILING = 10 * 1024 * 1024
  *
  * Arbeitnow page 1 grew to 9 569 670 bytes decoded on 2026-11-19, leaving ~8.7% headroom under the shared
  * 10 MiB ceiling. The page size cannot be chosen, so the owner approved a 24 MiB cap for Arbeitnow with an
- * early warning signal at >= 80% (19.2 MiB / 20 132 660 bytes) before the cap fails the run.
+ * early warning before the cap fails the run: a per-page log line at >= 80% (`NEAR_CAP_WARNING_RATIO`) and
+ * an ADMIN alert at >= 75% of the cap (18 874 368 bytes, health `isNearCap`).
  * Every OTHER source keeps the 10 MiB ceiling (`MAX_RESPONSE_BYTES_CEILING`).
  */
 export const ALLOWLISTED_MAX_RESPONSE_BYTES_CEILING = 25_165_824
@@ -48,8 +49,9 @@ export const ALLOWLISTED_RESPONSE_BYTES_HOSTS: readonly string[] = Object.freeze
 )
 
 /**
- * Near-cap early warning: a decoded page at or above this fraction of its declared cap (80%, owner
- * decision 2026-11-20) is logged per page and read by the health detector (`PAYLOAD_GROWTH`).
+ * Near-cap log line: a decoded page at or above this fraction of its declared cap (80%, owner decision
+ * 2026-11-20) is logged per page. The health alert is separate and fires at 75%
+ * (`HEALTH_THRESHOLDS.nearCapRatio`, sources payload headroom 2026-12-12).
  */
 export const NEAR_CAP_WARNING_RATIO = 0.8
 
