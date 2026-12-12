@@ -399,7 +399,7 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(await kit.claimManual(s)).toEqual({ kind: 'REFUSED', reason: 'FAILURE_CAP' })
       })
 
-      it('self-heal 2026-12-12: a probe a shutdown cancelled is NOT spent; it is due again within 30 min', async () => {
+      it('self-heal 2026-12-12: a probe a shutdown cancelled is NOT held 72 h, but waits the 24 h probe delay', async () => {
         const s = await capOut('PARSE_DRIFT')
         await ageAttempt(s, 25 * HOUR)
         const probe = await kit.claimOne(s)
@@ -413,6 +413,13 @@ describe.skipIf(!hasDatabaseUrl())(
         // 30 min, or the daily cadence slot when that is sooner -- never the 72 h probe hold.
         expect(row.next_in_s).toBeGreaterThan(0)
         expect(row.next_in_s).toBeLessThanOrEqual(30 * 60)
+        // Fix round 1: the slot and the cooldown pass, yet the source is NOT probed again at once:
+        // `probeDue` measures the 24 h first-probe delay from `last_attempt_at`, which the cut
+        // probe's own claim set (accepted; the claim's clock is not rewritten).
+        await ageSource(session.admin, s, HOUR)
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        await ageAttempt(s, 25 * HOUR)
+        expect((await kit.claimOne(s)).runId).toBeDefined()
       })
 
       it.each([

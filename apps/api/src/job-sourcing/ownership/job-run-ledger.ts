@@ -1017,7 +1017,9 @@ export class JobRunLedger {
     ending: RunEnding,
   ): Promise<boolean> {
     const { rows: src } = await tx.execute(
-      sql`SELECT type, manifest_id, consecutive_failures, slowdown_level FROM job_sources WHERE id = ${head.sourceId}::uuid FOR UPDATE`,
+      sql`SELECT type, manifest_id, consecutive_failures, slowdown_level,
+                 (extract(epoch FROM last_attempt_at) * 1000)::float8 AS last_attempt_ms
+            FROM job_sources WHERE id = ${head.sourceId}::uuid FOR UPDATE`,
     )
     const source = src[0]
     if (source === undefined) throw new Error('endRun: the run`s source vanished')
@@ -1125,10 +1127,13 @@ export class JobRunLedger {
     // which the due predicate never selects ("A NULL next_attempt_at is not due").
     const cadenceSlot = nextAttemptAt(at.dbNow, String(manifestId), entry, level)
     // Self-heal (2026-12-12): a first transient failure, or a run a shutdown cut short, is due
-    // again in `EARLY_RETRY_MS` (or at its cadence slot when sooner) instead of a full cadence.
+    // again in `EARLY_RETRY_MS` (or at its cadence slot when sooner) instead of a full cadence;
+    // never inside the provider floor, never off a window-only profile's days (`earlyRetryAt`).
     const failuresAfter = Number(source['consecutive_failures']) + (effect === 'FAILURE' ? 1 : 0)
     const early = earnsEarlyRetry(effect, ending.errorCode, failuresAfter)
-    const slot = early ? earlyRetryAt(at.dbNow, cadenceSlot) : cadenceSlot
+    const lastAttemptMs = source['last_attempt_ms']
+    const lastAttemptAt = lastAttemptMs == null ? null : new Date(Number(lastAttemptMs))
+    const slot = early ? earlyRetryAt(at.dbNow, cadenceSlot, entry, lastAttemptAt) : cadenceSlot
     const cadence = slot === null ? sql`NULL::timestamptz` : sql`${slot.toISOString()}::timestamptz`
     const id = head.sourceId
     if (effect === 'SUCCESS') {
@@ -1179,7 +1184,11 @@ export class JobRunLedger {
         : cadence
     // A capped source that ends NEUTRAL / COST_STOP ran its half-open probe without a verdict, and the
     // counter stays at the cap: `probeSpent` holds the next probe 72 h off.
-    // A shutdown cut is no verdict either, but it is not the probe's fault: the probe stays open.
+    // A shutdown cut is no verdict either, and not the probe's fault, so it is not held 72 h: it
+    // keeps the early retry's cooldown. It is NOT open again at once, though: `probeDue` measures the
+    // probe delay from `last_attempt_at`, which the cut probe's own claim set, so a capped source is
+    // probed again 24 h (72 h past the cap) after the cut. Accepted (A1, fix round 1): the claim's
+    // `last_attempt_at` is not rewritten.
     // Stryker disable next-line StringLiteral: raw SQL text -- only a real Postgres can tell it apart; job-run-ledger.accounting.integration.spec.ts (half-open probe) runs it against one
     const held = early ? sql`cooldown_until` : this.probeSpent(sql`last_attempt_at`)
     await tx.execute(
