@@ -48,13 +48,13 @@ test.describe('Users page refactor (PR 2)', () => {
       // not a single bracket-wrapped string — the stringified-array bug this test was
       // written for. The stack side of that guard lives in UserRow.test.tsx, which
       // asserts each pill of a JUNIOR's stack on its own.
-      // The table never cuts a chip: these two labels are too wide for the column, so both fold
-      // into «+N», which names each role on its own.
+      // The first role is named in the row; «+1» names the one that does not fit.
       const uk = await loadMessages('uk')
       const backend = assertInCatalog(uk, 'Бекенд-розробник')
       const frontend = assertInCatalog(uk, 'Фронтенд-розробник')
+      await expect(row.getByTestId('user-chip')).toHaveText([backend])
       await expect(
-        row.getByRole('button', { name: `Ще 2: ${backend}, ${frontend}`, exact: true }),
+        row.getByRole('button', { name: `Ще 1: ${frontend}`, exact: true }),
       ).toBeVisible()
       await expect(row.getByText('TypeScript', { exact: true })).toHaveCount(0)
     })
