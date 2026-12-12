@@ -78,9 +78,9 @@ export interface UsersDeskTableProps {
 }
 
 const SKELETON_ROWS = 10
-/** Spec §2.4 `techCell`: two chips at most on one line of the 170 px track. */
-const TECH_CHIPS = 2
-/** The track without its cell padding: the budget until the cell itself is measured. */
+/** More chips than the widest «Технології» track (302 px) holds: the rest is never measured. */
+const TECH_CHIPS = 10
+/** The narrowest track without its cell padding: the budget until the cell itself is measured. */
 const TECH_BUDGET_PX = TRACK.tech - 24
 
 const ASCENDING = msg`за зростанням`
@@ -113,8 +113,9 @@ const STACKED_TARGET =
   'group-data-[density=touch-stacked]/table:flex group-data-[density=touch-stacked]/table:min-h-11 group-data-[density=touch-stacked]/table:items-center'
 
 /**
- * The technology chips of a row on one line: every chip is measured as drawn, the ones that do
- * not fit are folded into «+N» (never cut), and one chip beside «+N» shows whenever it fits.
+ * The technology chips of a row on one line: every chip is measured as drawn, as many as fit show
+ * whole and the rest is folded into «+N». When not even the first fits, its name is shortened (the
+ * full one is its tooltip), so a row never says «+N» without a name.
  */
 function TechChips({ labels }: { labels: readonly string[] }) {
   const box = useRef<HTMLDivElement>(null)
@@ -138,7 +139,7 @@ function TechChips({ labels }: { labels: readonly string[] }) {
     for (const chip of el.querySelectorAll('[data-chip]')) observer.observe(chip)
     return () => observer.disconnect()
   }, [key, total])
-  const folded = labels.slice(fit)
+  const folded = labels.slice(Math.max(fit, 1))
 
   return (
     <div ref={box} className="relative flex h-6 w-full items-center gap-1.5">
@@ -161,6 +162,17 @@ function TechChips({ labels }: { labels: readonly string[] }) {
           {tech}
         </Badge>
       ))}
+      {fit === 0 ? (
+        <Badge
+          data-testid="user-chip"
+          title={labels[0]}
+          variant="outline"
+          size="compact"
+          className="min-w-0 group-data-[archived=true]:text-muted-foreground"
+        >
+          <span className="truncate">{labels[0]}</span>
+        </Badge>
+      ) : null}
       {folded.length > 0 ? (
         <MoreChips
           folded={folded}
@@ -334,7 +346,8 @@ function DeskRow({
         </td>
       ) : null}
       {cols.tech ? (
-        <td data-testid="user-tech" className={TD}>
+        // Clipped: a folded candidate wider than the cell must not widen the scroll area.
+        <td data-testid="user-tech" className={cn(TD, 'overflow-x-clip')}>
           {stack.length === 0 ? (
             <span className="text-muted-foreground">
               <Trans>Немає</Trans>
@@ -523,7 +536,7 @@ export function UsersDeskTable({
     ...(cols.stacked ? [] : [{ key: 'email', width: undefined }]),
     ...(archivedCol ? [{ key: 'archived', width: TRACK.archived }] : []),
     ...(cols.added ? [{ key: 'added', width: TRACK.added }] : []),
-    ...(cols.tech ? [{ key: 'tech', width: TRACK.tech }] : []),
+    ...(cols.tech ? [{ key: 'tech', width: cols.techWidth }] : []),
     ...(cols.telegram ? [{ key: 'telegram', width: TRACK.telegram }] : []),
     { key: 'actions', width: cols.touch ? TRACK.actionsTouch : TRACK.actions },
   ]

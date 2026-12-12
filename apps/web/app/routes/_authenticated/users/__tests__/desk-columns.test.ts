@@ -59,6 +59,25 @@ describe('deskColumns: fine pointer, the Email track never under 240 px', () => 
     expect(set(fine(width, true))).toBe(expected)
   })
 
+  // Email keeps its 240 px and «Технології» takes everything the other tracks leave.
+  it.each([
+    [974, false, 170],
+    [982, false, 178],
+    [1101, false, 297],
+    [1102, false, 170],
+    [1142, false, 210],
+    [1230, false, 298],
+    [1142, true, 214],
+    [1230, true, 174],
+  ])('at %i px (archive column: %s) «Технології» is %i px wide', (width, archivedCol, tech) => {
+    expect(fine(width, archivedCol).techWidth).toBe(tech)
+  })
+
+  it('gives «Технології» its minimum before the table is measured and while it is not shown', () => {
+    expect(fine(null).techWidth).toBe(170)
+    expect(fine(726).techWidth).toBe(170)
+  })
+
   it('never shows «Додано» in the fine stacked set', () => {
     expect(fine(726, true)).toMatchObject({ stacked: true, added: false, touch: false })
   })
@@ -83,6 +102,7 @@ describe('deskColumns: coarse pointer', () => {
     expect(set(coarse(468 + 136 + 170 + 240 - 1))).toBe('email added')
     expect(set(coarse(468 + 136 + 170 + 240))).toBe('email added tech')
     expect(coarse(982).touch).toBe(true)
+    expect(coarse(468 + 136 + 170 + 240 + 30).techWidth).toBe(200)
   })
 
   it('is not the stacked touch set before the table is measured', () => {
