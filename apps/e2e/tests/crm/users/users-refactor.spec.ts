@@ -599,7 +599,7 @@ test.describe('Users page refactor (PR 2)', () => {
     //   deterministic signal emitted in the same React commit that mounts the
     //   listbox — waiting for it eliminates the race (verified 20/20 locally).
 
-    test('TechAutocomplete: Escape closes dropdown but NOT the dialog; second Escape closes dialog', async ({
+    test('TechAutocomplete: Escape closes dropdown but NOT the dialog; Escape elsewhere closes it', async ({
       asAdmin: page,
     }) => {
       await page.goto('/users')
@@ -625,10 +625,15 @@ test.describe('Users page refactor (PR 2)', () => {
       await page.keyboard.press('Escape')
       await expect(techInput).toHaveAttribute('aria-expanded', 'false')
       await expect(listbox).toHaveCount(0)
-      // Dialog must still be open.
-      await expect(dialog).toBeVisible()
+      // The dialog must not even start to close: a closing one stays visible during its exit
+      // animation, so `toBeVisible` alone passed while the form was being lost.
+      await expect(dialog).toHaveAttribute('data-state', 'open')
 
-      // Second Escape — no dropdown open, event bubbles to Radix Dialog → closes it.
+      // A second Escape in the empty field keeps the form too; from any other control it closes.
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(400)
+      await expect(dialog).toHaveAttribute('data-state', 'open')
+      await page.getByTestId('user-dialog-name').focus()
       await page.keyboard.press('Escape')
       await expect(dialog).toBeHidden()
     })

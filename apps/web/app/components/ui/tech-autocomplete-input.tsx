@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { TECHNOLOGIES } from '@crm/shared'
@@ -37,9 +37,8 @@ const DEFAULT_MAX_SUGGESTIONS = 5
  * - Tab or Enter accepts the highlighted suggestion when the dropdown is open;
  *   otherwise Enter adds the raw input as a custom tag.
  * - ArrowDown/Up navigate suggestions.
- * - Escape: ALWAYS stops propagation (prevents parent Radix Dialog from closing).
- *   Dropdown open → closes it (clears input so suggestions disappear); input
- *   non-empty → clears input; input already empty → no-op. Chips are NEVER
+ * - Escape in the text field clears it (which closes the dropdown) and NEVER reaches a parent
+ *   dialog, which would discard the form; in an empty field it is a no-op. Chips are never
  *   affected by Escape.
  * - Click on a suggestion adds it.
  * - Backspace on an empty input removes the last chip (QoL — intentional).
@@ -61,6 +60,21 @@ export function TechAutocompleteInput({
   const [isFocused, setIsFocused] = useState(false)
   const deferredInput = useDeferredValue(input)
   const containerRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  // On the window in the capture phase: Radix closes its dialog from a capture listener on the
+  // document, which runs before every React handler, so `stopPropagation` in `onKeyDown` is too late.
+  useEffect(() => {
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.target !== inputRef.current) return
+      e.preventDefault()
+      e.stopPropagation()
+      setInput('')
+      setActiveIdx(0)
+    }
+    window.addEventListener('keydown', onEscape, true)
+    return () => window.removeEventListener('keydown', onEscape, true)
+  }, [])
 
   const limitReached = value.length >= maxItems
 
@@ -132,22 +146,6 @@ export function TechAutocompleteInput({
       return
     }
 
-    if (e.key === 'Escape') {
-      // ALWAYS stop propagation: prevents Radix Dialog from intercepting Escape
-      // and discarding unsaved form data (including chips added this session).
-      e.preventDefault()
-      e.stopPropagation()
-
-      if (input !== '') {
-        // Non-empty input: clear it. If dropdown was open, clearing input
-        // removes suggestions → dropdown collapses on next render.
-        setInput('')
-        setActiveIdx(0)
-      }
-      // Empty input + dropdown closed → no-op. Chips are never touched by Escape.
-      return
-    }
-
     if (e.key === 'Backspace' && input === '' && value.length > 0) {
       // Quality-of-life: remove last chip when input is empty.
       e.preventDefault()
@@ -195,6 +193,7 @@ export function TechAutocompleteInput({
 
       <div className="relative">
         <Input
+          ref={inputRef}
           value={input}
           onChange={(e) => {
             setInput(e.target.value)

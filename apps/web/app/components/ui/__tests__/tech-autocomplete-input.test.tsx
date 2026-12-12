@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../dialog'
 import { TechAutocompleteInput } from '../tech-autocomplete-input'
 
 // ---------------------------------------------------------------------------
@@ -135,6 +136,48 @@ describe('TechAutocompleteInput — Escape key behaviour', () => {
     // Input cleared, but event still does NOT bubble.
     expect(input).toHaveValue('')
     expect(parentKeyDown).not.toHaveBeenCalled()
+  })
+
+  // The real host: Radix hears Escape on the document in the capture phase, before any React
+  // handler, so a parent's `onKeyDown` spy above cannot stand in for it.
+  it('keeps a Radix dialog open: the first Escape clears the text, a second one does nothing', async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    render(
+      <I18nTestProvider>
+        <Dialog open onOpenChange={onOpenChange}>
+          <DialogContent>
+            <DialogTitle>host</DialogTitle>
+            <DialogDescription>host</DialogDescription>
+            <Controlled initial={['Go']} />
+            <input aria-label="other" />
+          </DialogContent>
+        </Dialog>
+      </I18nTestProvider>,
+    )
+    const input = screen.getByRole('textbox', { name: '' })
+    await user.type(input, 'Re')
+    expect(await screen.findByRole('listbox')).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(input).toHaveValue('')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    // Every other control of the dialog leaves Escape to it, and other keys reach the dialog.
+    await user.click(screen.getByRole('textbox', { name: 'other' }))
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('stops listening once it is gone', () => {
+    const { unmount } = render(<Controlled />)
+    const removed = vi.spyOn(window, 'removeEventListener')
+    unmount()
+    expect(removed).toHaveBeenCalledWith('keydown', expect.any(Function), true)
+    removed.mockRestore()
   })
 
   it('Escape with empty input leaves chips unchanged (no-op on value)', async () => {
