@@ -122,6 +122,7 @@ describe.skipIf(!hasDatabaseUrl())(
       await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
       await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
       await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
+      await q(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [USERS])
       await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
     }
 
@@ -215,6 +216,12 @@ describe.skipIf(!hasDatabaseUrl())(
         )
       }
       await app.signContracts([SEN_SH])
+      // SEN_SH calls routes himself: onboarded means the active ToS too (CI's db:seed has one).
+      await q(
+        `INSERT INTO tos_acceptances (user_id, tos_version_id)
+         SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
+        [SEN_SH],
+      )
       await q(`INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)`, [PROJ_A1, J_A1])
       const pending = (id: string, projectId: string, managerId: string) =>
         q(
