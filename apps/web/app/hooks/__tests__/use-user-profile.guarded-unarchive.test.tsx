@@ -5,6 +5,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { msg } from '@lingui/core/macro'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 vi.mock('@/lib/axios', () => ({
@@ -14,6 +15,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { toast } from 'sonner'
 import { api } from '@/lib/axios'
+import { clearSnackbars, undoToast, useVisibleFeedback } from '@/lib/undo-toast'
 import { useGuardedUnarchive, useUnarchiveUser } from '../use-user-profile'
 
 function deferred<T>() {
@@ -272,5 +274,47 @@ describe('useGuardedUnarchive', () => {
     await waitFor(() => expect(busy('row')).toBe('false'))
     fireEvent.click(screen.getByTestId('row'))
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+  })
+})
+
+// The archive snackbar still offers «Відновити» when the person is restored from a row or the
+// profile: that offer is spent, a second restore would only fail.
+describe('a restore from elsewhere spends the archive undo', () => {
+  function Offers() {
+    return <p data-testid="offers">{useVisibleFeedback().map((e) => e.subject).join(',')}</p>
+  }
+  beforeEach(() => {
+    clearSnackbars()
+    for (const subject of ['u-1', 'u-2'])
+      undoToast({ message: msg`Архівовано`, undo: () => Promise.resolve(), subject })
+  })
+
+  it.each([
+    ['row', <Control key="c" id="row" userId="u-1" />],
+    ['profile', <ProfileControl key="p" userId="u-1" />],
+  ])('from the %s', async (id, control) => {
+    post.mockResolvedValue({ data: {} })
+    setup(
+      <>
+        <Offers />
+        {control}
+      </>,
+    )
+    expect(screen.getByTestId('offers')).toHaveTextContent('u-1,u-2')
+    fireEvent.click(screen.getByTestId(id))
+    await waitFor(() => expect(screen.getByTestId('offers')).toHaveTextContent(/^u-2$/))
+  })
+
+  it('a failed restore keeps the offer', async () => {
+    post.mockRejectedValue({})
+    setup(
+      <>
+        <Offers />
+        <Control id="row" userId="u-1" />
+      </>,
+    )
+    fireEvent.click(screen.getByTestId('row'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(screen.getByTestId('offers')).toHaveTextContent('u-1,u-2')
   })
 })

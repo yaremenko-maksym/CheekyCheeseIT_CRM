@@ -2156,6 +2156,10 @@ msgstr "Archived"
 msgid "Як працює закладка «До CRM»"
 msgstr "How the “To CRM” bookmark works"
 
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+msgid "{name} більше не зможе увійти в CRM. Профіль можна відновити з архіву."
+msgstr "{name} will no longer be able to sign in to the CRM. The profile can be restored from the archive."
+
 #: apps/web/app/components/user-profile/tabs/RequisitesTab.tsx
 msgid "Реквізити не вказано"
 msgstr "No payout details set"
@@ -5342,6 +5346,7 @@ msgstr "No new vacancies"
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
@@ -6854,6 +6859,10 @@ msgstr "The cover letter failed the fact check."
 #: apps/web/app/routes/_authenticated/index.tsx
 msgid "Співбесід"
 msgstr "Interviews"
+
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+msgid "<0>{name}</0>: профіль піде в архів. Вхід у CRM для цього акаунта буде закрито."
+msgstr "<0>{name}</0>: the profile goes to the archive. This account will lose CRM access."
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -10454,6 +10463,10 @@ msgstr "Only the owner carries this expense. Manager shares do not change."
 msgid "Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку."
 msgstr "The proposal is unavailable: it is outdated or addressed to someone else. Refresh the page."
 
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+msgid "Архівовано: {name}"
+msgstr "Archived: {name}"
+
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Ім’я та прізвище отримувача"
 msgstr "Recipient’s full name"
@@ -11957,6 +11970,7 @@ msgstr "Documents"
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "Профіль можна відновити з архіву."
 msgstr "The profile can be restored from the archive."
 
@@ -12515,9 +12529,7 @@ msgid "Усього виплачено цій людині"
 msgstr "Total paid to this person"
 
 #. placeholder {0}: user.displayName
-#. placeholder {0}: user?.displayName ?? ''
 #: apps/web/app/components/user-profile/admin-actions/ArchiveUserDialog.tsx
-#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "{0} більше не зможе увійти в CRM. Профіль можна відновити з архіву."
 msgstr "{0} will no longer be able to sign in to the CRM. The profile can be restored from the archive."
 
@@ -13242,10 +13254,6 @@ msgstr "Couldn't load unlinked recordings."
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Що сталося? (наприклад: клієнт запитав про освіту, відповіли — місцевий університет)"
 msgstr "What happened? (e.g. the client asked about education, we said — a local university)"
-
-#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
-msgid "Архівуємо…"
-msgstr "Archiving…"
 
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "Натисніть {mod}+Shift+O — відкриється бібліотека закладок. Клацніть правою кнопкою на «Панель закладок» → «Додати закладку…»."
@@ -14191,6 +14199,7 @@ msgstr "The base resume is not verified yet."
 #: apps/web/app/components/documents/document-card.tsx
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/document-row.tsx
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectUnarchive.tsx
@@ -14339,6 +14348,10 @@ msgstr "Receipts from companies this month"
 #: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
 msgid "оновиться {resetAt}"
 msgstr "resets {resetAt}"
+
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+msgid "Архівуємо"
+msgstr "Archiving"
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Завантажити для перегляду"
@@ -15595,10 +15608,6 @@ msgstr "Project income (cash)"
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "З клієнтом"
 msgstr "Client"
-
-#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
-msgid "{archivedRole, select, SENIOR {Сеньйора й команду архівовано} DROP {Дропа й команду архівовано} other {Користувача архівовано}}"
-msgstr "{archivedRole, select, SENIOR {Senior and team archived} DROP {Drop and team archived} other {User archived}}"
 
 #: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
 msgid "Зберегти адресу"

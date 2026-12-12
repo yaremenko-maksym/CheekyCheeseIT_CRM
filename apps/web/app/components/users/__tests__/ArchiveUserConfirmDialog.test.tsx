@@ -20,8 +20,9 @@
  * `UserArchiveImpact` with the right props.
  */
 
-import { render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState, type ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { UserProfileDto } from '@crm/shared'
@@ -42,6 +43,8 @@ vi.mock('sonner', () => ({
 
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
+import { clearSnackbars } from '@/lib/undo-toast'
+import { UploadIndicator } from '@/components/shell/UploadIndicator'
 import { ArchiveUserConfirmDialog } from '../ArchiveUserConfirmDialog'
 
 const BASE_USER = {
@@ -80,8 +83,11 @@ function makeUser(overrides: Partial<UserProfileDto>): UserProfileDto {
 // `useLingui()` — outside this file's own perimeter back then; both are
 // migrated as of this wave.
 beforeEach(async () => {
+  clearSnackbars()
   await loadCatalog('uk')
 })
+
+const ARCHIVED = 'Архівовано: Oleksiy Kovalenko'
 
 function renderDialog(user: UserProfileDto | null, onClose = vi.fn()) {
   const qc = new QueryClient({
@@ -90,7 +96,8 @@ function renderDialog(user: UserProfileDto | null, onClose = vi.fn()) {
   const utils = render(
     <I18nTestProvider>
       <QueryClientProvider client={qc}>
-        <ArchiveUserConfirmDialog user={user} onClose={onClose} />
+        <ArchiveUserConfirmDialog user={user} canRestore={() => true} onClose={onClose} />
+        <UploadIndicator />
       </QueryClientProvider>
     </I18nTestProvider>,
   )
@@ -128,8 +135,6 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     ;(api.get as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
     renderDialog(makeUser({ role: 'JUNIOR' }))
     const dialog = await screen.findByRole('dialog')
-    // Confirm-input is only rendered once `user` truthy — always present —
-    // but the impact area shows skeletons, not the warning block, while loading.
     expect(within(dialog).queryByTestId('archive-warning-junior')).not.toBeInTheDocument()
   })
 
@@ -149,10 +154,8 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     // which a negative-only assertion would not catch.
     expect(within(dialog).getByTestId('archive-impact-loading')).toBeInTheDocument()
     expect(within(dialog).queryByTestId('archive-warning-junior')).not.toBeInTheDocument()
-    // The confirm input (rendered whenever `user` truthy, independent of the
-    // impact query) stays present — proves `user` really is non-null here
-    // and the skeleton branch is only about the impact not being ready yet.
-    expect(within(dialog).getByTestId('archive-confirm-name-input')).toBeInTheDocument()
+    // Spec §2.2 (P6): no name field before the impact says whether a name is asked for at all.
+    expect(within(dialog).queryByTestId('archive-confirm-name-input')).not.toBeInTheDocument()
   })
 
   it('fetches the archive-impact for THIS specific user id (not an empty/mistyped url)', async () => {
@@ -181,7 +184,7 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     const { rerender } = render(
       <I18nTestProvider>
         <QueryClientProvider client={qc}>
-          <ArchiveUserConfirmDialog user={userA} onClose={vi.fn()} />
+          <ArchiveUserConfirmDialog user={userA} canRestore={() => true} onClose={vi.fn()} />
         </QueryClientProvider>
       </I18nTestProvider>,
     )
@@ -200,7 +203,7 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     rerender(
       <I18nTestProvider>
         <QueryClientProvider client={qc}>
-          <ArchiveUserConfirmDialog user={userB} onClose={vi.fn()} />
+          <ArchiveUserConfirmDialog user={userB} canRestore={() => true} onClose={vi.fn()} />
         </QueryClientProvider>
       </I18nTestProvider>,
     )
@@ -219,37 +222,27 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     renderDialog(makeUser({ role: 'ADMIN', displayName: 'Oleksiy Kovalenko' }))
 
     const submit = await screen.findByTestId('archive-confirm-submit')
-    expect(submit).toBeDisabled()
+    expect(submit).toHaveAttribute('aria-disabled', 'true')
 
-    const input = screen.getByTestId('archive-confirm-name-input')
+    const input = await screen.findByTestId('archive-confirm-name-input')
     await user.type(input, 'wrong name')
-    expect(submit).toBeDisabled()
+    expect(submit).toHaveAttribute('aria-disabled', 'true')
 
     await user.clear(input)
     await user.type(input, 'Oleksiy Kovalenko')
-    expect(submit).toBeEnabled()
+    expect(submit).not.toHaveAttribute('aria-disabled')
   })
 
-  it('SR-M-2: the button stays disabled while the impact is not yet ready, even with a correctly typed name', async () => {
-    // security-review SR-M-2 (fix-round D): the OLD gate enumerated bad
-    // states (`isLoading || isError`) — a query stuck in TanStack Query v5's
-    // offline `fetchStatus: 'paused'` state has BOTH false while `impact`
-    // stays `undefined` forever, so the old gate would enable the button on
-    // a correctly typed name with NO cascade warning ever shown. A
-    // never-resolving promise reproduces that "stuck, never settles" shape
-    // directly — the requirement is `impactReady`, not the ABSENCE of a
-    // particular bad state.
+  it('SR-M-2: nothing can be confirmed while the impact is not yet ready', async () => {
+    // A never-resolving promise has the shape of TanStack Query's offline `paused` state: neither
+    // loading nor failed. The gate asks for a fresh impact, not for the absence of a bad state.
     ;(api.get as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
     const user = userEvent.setup()
-    renderDialog(makeUser({ role: 'ADMIN', displayName: 'Oleksiy Kovalenko' }))
+    renderDialog(makeUser({ role: 'ADMIN' }))
 
     const submit = await screen.findByTestId('archive-confirm-submit')
-    const input = screen.getByTestId('archive-confirm-name-input')
-    await user.type(input, 'Oleksiy Kovalenko')
-    expect(submit).toBeDisabled()
-
-    // Enter-to-submit must ALSO stay inert for the same reason.
-    await user.keyboard('{Enter}')
+    expect(submit).toHaveAttribute('aria-disabled', 'true')
+    await user.click(submit)
     expect(api.delete).not.toHaveBeenCalled()
   })
 
@@ -260,10 +253,10 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     const user = userEvent.setup()
     renderDialog(makeUser({ role: 'ADMIN', displayName: 'Oleksiy Kovalenko' }))
 
-    const submit = await screen.findByTestId('archive-confirm-submit')
-    const input = screen.getByTestId('archive-confirm-name-input')
+    const input = await screen.findByTestId('archive-confirm-name-input')
+    const submit = screen.getByTestId('archive-confirm-submit')
     await user.type(input, '  Oleksiy Kovalenko  ')
-    expect(submit).toBeEnabled()
+    expect(submit).not.toHaveAttribute('aria-disabled')
   })
 
   it('trims whitespace on user.displayName before comparing — a padded stored name still matches a clean type', async () => {
@@ -273,10 +266,10 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     const user = userEvent.setup()
     renderDialog(makeUser({ role: 'ADMIN', displayName: '  Oleksiy Kovalenko  ' }))
 
-    const submit = await screen.findByTestId('archive-confirm-submit')
-    const input = screen.getByTestId('archive-confirm-name-input')
+    const input = await screen.findByTestId('archive-confirm-name-input')
+    const submit = screen.getByTestId('archive-confirm-submit')
     await user.type(input, 'Oleksiy Kovalenko')
-    expect(submit).toBeEnabled()
+    expect(submit).not.toHaveAttribute('aria-disabled')
   })
 
   it('preserves the space before the confirm-name value (no run-together text)', async () => {
@@ -286,10 +279,11 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     renderDialog(makeUser({ role: 'ADMIN', displayName: 'Oleksiy Kovalenko' }))
 
     const dialog = await screen.findByRole('dialog')
+    await screen.findByTestId('archive-confirm-name-input')
     expect(dialog.textContent ?? '').toContain('ім’я: Oleksiy Kovalenko')
   })
 
-  it('submit button shows "Архівуємо…" while pending, "Архівувати" otherwise', async () => {
+  it('the pending confirm keeps its label, shows a spinner for its icon and announces the work once', async () => {
     ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: { type: 'user', role: 'ADMIN', noDependencies: true },
     })
@@ -300,15 +294,58 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
       }),
     )
     const user = userEvent.setup()
-    renderDialog(makeUser({ role: 'ADMIN', displayName: 'Oleksiy Kovalenko' }))
+    const { onClose } = renderDialog(makeUser({ role: 'ADMIN', displayName: 'Oleksiy Kovalenko' }))
 
-    const submit = await screen.findByTestId('archive-confirm-submit')
-    expect(submit).toHaveTextContent('Архівувати')
-    await user.type(screen.getByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+    const input = await screen.findByTestId('archive-confirm-name-input')
+    const submit = screen.getByTestId('archive-confirm-submit')
+    const status = within(screen.getByRole('dialog')).getByRole('status')
+    expect(submit).toHaveTextContent(/^Архівувати$/)
+    expect(submit).not.toHaveAttribute('aria-busy')
+    // 44 px under a finger.
+    expect(submit).toHaveClass('pointer-coarse:h-11')
+    expect(within(submit).queryByTestId('archive-confirm-spinner')).not.toBeInTheDocument()
+    expect(input).not.toHaveAttribute('readonly')
+    expect(status).toBeEmptyDOMElement()
+
+    await user.type(input, 'Oleksiy Kovalenko')
+    expect(submit).not.toHaveClass('opacity-45')
     await user.click(submit)
 
-    await vi.waitFor(() => expect(submit).toHaveTextContent('Архівуємо…'))
+    await vi.waitFor(() => expect(submit).toHaveAttribute('aria-busy', 'true'))
+    expect(submit).toHaveTextContent(/^Архівувати$/)
+    expect(submit).toHaveAttribute('aria-disabled', 'true')
+    // Full colour while pending (spec P2), and focusable: no native `disabled`.
+    expect(submit).not.toHaveClass('opacity-45')
+    expect(submit).not.toHaveAttribute('disabled')
+    expect(submit).toHaveFocus()
+    expect(within(submit).getByTestId('archive-confirm-spinner')).toBeInTheDocument()
+    expect(input).toHaveAttribute('readonly')
+    expect(status).toHaveTextContent(/^Архівуємо$/)
+
+    // A second press, by pointer or by Enter in the field, sends nothing.
+    await user.click(submit)
+    await user.type(input, '{Enter}')
+    expect(api.delete).toHaveBeenCalledTimes(1)
     resolveDelete()
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('two presses in one tick send one DELETE', async () => {
+    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { type: 'user', role: 'ADMIN', noDependencies: true },
+    })
+    ;(api.delete as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
+    renderDialog(makeUser({ role: 'ADMIN', displayName: 'Oleksiy Kovalenko' }))
+    fireEvent.change(await screen.findByTestId('archive-confirm-name-input'), {
+      target: { value: 'Oleksiy Kovalenko' },
+    })
+    const submit = screen.getByTestId('archive-confirm-submit')
+    act(() => {
+      submit.click()
+      submit.click()
+    })
+    await vi.waitFor(() => expect(api.delete).toHaveBeenCalled())
+    expect(api.delete).toHaveBeenCalledTimes(1)
   })
 
   it('Enter in the name input submits when the typed name matches, and does nothing when it does not', async () => {
@@ -486,13 +523,20 @@ describe('ArchiveUserConfirmDialog (users list) — delegates impact text to Use
       'Не вдалося порахувати наслідки архівації',
     )
 
-    await user.type(screen.getByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
-    expect(screen.getByTestId('archive-confirm-submit')).toBeDisabled()
-
-    // Enter-to-submit must ALSO stay inert — the keydown guard has its own
-    // `impactReady` check, separate from the button's `disabled`.
-    await user.keyboard('{Enter}')
+    const submit = screen.getByTestId('archive-confirm-submit')
+    expect(submit).toHaveAttribute('aria-disabled', 'true')
+    expect(submit).toHaveClass('opacity-45')
+    // No field that cannot be satisfied (P6); «Повторити» asks for the impact again.
+    expect(screen.queryByTestId('archive-confirm-name-input')).not.toBeInTheDocument()
+    await user.click(submit)
     expect(api.delete).not.toHaveBeenCalled()
+
+    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { type: 'user', role: 'SENIOR', teamName: 'Alpha', projectsCount: 1 },
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Повторити' }))
+    expect(await screen.findByTestId('archive-confirm-name-input')).toBeInTheDocument()
+    expect(screen.queryByTestId('archive-impact-error')).not.toBeInTheDocument()
   })
 
   it('the pending-list guard checks impact.type, not just truthiness — a non-"user" shape never renders it here', async () => {
@@ -544,26 +588,34 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
     vi.clearAllMocks()
   })
 
-  it.each([
-    ['SENIOR', 'Сеньйора й команду архівовано'],
-    ['DROP', 'Дропа й команду архівовано'],
-    ['JUNIOR', 'Користувача архівовано'],
-  ] as const)('DELETEs /users/:id and shows the %s-specific toast', async (role, expectedToast) => {
-    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
-      data: { type: 'user', role, pendingTransactions: [] },
-    })
-    ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
-    const user = userEvent.setup()
-    const { onClose } = renderDialog(makeUser({ role, displayName: 'Oleksiy Kovalenko' }))
+  it.each(['SENIOR', 'DROP', 'JUNIOR', 'HR', 'MANAGER', 'ADMIN'] as const)(
+    'an archive of a %s with an impact names the person in one snackbar and offers no undo',
+    async (role) => {
+      ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: {
+          type: 'user',
+          role,
+          teamName: 'Alpha',
+          teamsCount: 1,
+          projectsCount: 1,
+          pendingTransactions: [],
+        },
+      })
+      ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+      const user = userEvent.setup()
+      const { onClose } = renderDialog(makeUser({ role, displayName: 'Oleksiy Kovalenko' }))
 
-    await screen.findByRole('dialog')
-    await user.type(screen.getByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
-    await user.click(screen.getByTestId('archive-confirm-submit'))
+      await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+      await user.click(screen.getByTestId('archive-confirm-submit'))
 
-    expect(api.delete).toHaveBeenCalledWith('/users/u-1')
-    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith(expectedToast))
-    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
-  })
+      expect(api.delete).toHaveBeenCalledWith('/users/u-1')
+      await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+      // `hidden`: the spy never closes the dialog, which hides the rest of the page.
+      const groups = await screen.findAllByRole('group', { hidden: true })
+      expect(groups.map((g) => g.textContent)).toEqual([ARCHIVED])
+      expect(toast.success).not.toHaveBeenCalled()
+    },
+  )
 
   it.each(['SENIOR', 'DROP'] as const)(
     '%s: also invalidates teams + projects queries on success (cascade side-effects)',
@@ -579,7 +631,7 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
       const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
 
       await screen.findByRole('dialog')
-      await user.type(screen.getByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+      await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
       await user.click(screen.getByTestId('archive-confirm-submit'))
 
       await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
@@ -603,7 +655,7 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
 
     await screen.findByRole('dialog')
-    await user.type(screen.getByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+    await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
     await user.click(screen.getByTestId('archive-confirm-submit'))
 
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
@@ -634,7 +686,7 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
     const { onClose } = renderDialog(makeUser({ role: 'SENIOR', displayName: 'Oleksiy Kovalenko' }))
 
     await screen.findByRole('dialog')
-    await user.type(screen.getByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+    await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
     await user.click(screen.getByTestId('archive-confirm-submit'))
 
     const cancel = await screen.findByRole('button', { name: 'Скасувати' })
@@ -685,7 +737,7 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
     const { onClose } = renderDialog(makeUser({ role: 'SENIOR', displayName: 'Oleksiy Kovalenko' }))
 
     await screen.findByRole('dialog')
-    await user.type(screen.getByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+    await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
     await user.click(screen.getByTestId('archive-confirm-submit'))
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Скасувати' })).toBeDisabled())
 
@@ -694,5 +746,240 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
 
     resolveDelete()
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+})
+
+describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5)', () => {
+  const get = api.get as ReturnType<typeof vi.fn>
+  const del = api.delete as ReturnType<typeof vi.fn>
+  const post = api.post as ReturnType<typeof vi.fn>
+  const HR = makeUser({ role: 'HR' })
+  const EMPTY_HR = { type: 'user', role: 'HR', teamsCount: 0, pendingTransactions: [] }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    get.mockResolvedValue({ data: EMPTY_HR })
+    del.mockResolvedValue({ data: {} })
+    post.mockResolvedValue({ data: {} })
+  })
+
+  /** The page's part: the dialog closes by dropping its user. */
+  function Page({
+    canRestore = true,
+    target = HR,
+  }: {
+    canRestore?: boolean
+    target?: UserProfileDto
+  }) {
+    const [user, setUser] = useState<UserProfileDto | null>(null)
+    return (
+      <>
+        <button onClick={() => setUser(target)}>open</button>
+        <button onClick={() => setUser(OTHER)}>open other</button>
+        <ArchiveUserConfirmDialog
+          user={user}
+          canRestore={() => canRestore}
+          onClose={() => setUser(null)}
+        />
+      </>
+    )
+  }
+  const OTHER = makeUser({ id: 'u-2', role: 'HR', displayName: 'Ірина Мельник' })
+
+  function renderPage(page: ReactNode = <Page />) {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    const tree = (ui: ReactNode) => (
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>
+          {ui}
+          <UploadIndicator />
+        </QueryClientProvider>
+      </I18nTestProvider>
+    )
+    const view = render(tree(page))
+    return { qc, leavePage: () => view.rerender(tree(null)) }
+  }
+
+  const confirmPlain = async (opener = 'open') => {
+    fireEvent.click(screen.getByText(opener))
+    await screen.findByTestId('archive-plain-confirm')
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  }
+  const undoButton = () => screen.findByRole('button', { name: 'Відновити' })
+
+  it('asks for no name, names the person and starts on «Скасувати»', async () => {
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    expect(await screen.findByTestId('archive-plain-confirm')).toHaveTextContent(
+      'Oleksiy Kovalenko: профіль піде в архів. Вхід у CRM для цього акаунта буде закрито.',
+    )
+    expect(screen.getByTestId('archive-plain-confirm')).toHaveTextContent(
+      'Профіль можна відновити з архіву.',
+    )
+    expect(screen.queryByTestId('archive-confirm-name-input')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('archive-warning-hr')).not.toBeInTheDocument()
+    expect(screen.getByTestId('archive-confirm-submit')).not.toHaveAttribute('aria-disabled')
+    expect(screen.getByRole('button', { name: 'Скасувати' })).toHaveFocus()
+  })
+
+  it('a typed confirm moves the focus to the name field once it appears', async () => {
+    get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    expect(await screen.findByTestId('archive-confirm-name-input')).toHaveFocus()
+  })
+
+  it('a SENIOR with no team and no project gets the plain confirm too', async () => {
+    get.mockResolvedValue({
+      data: { type: 'user', role: 'SENIOR', isPaired: true, teamName: null, projectsCount: 0 },
+    })
+    renderPage(<Page target={makeUser({ role: 'SENIOR' })} />)
+    await confirmPlain()
+    fireEvent.click(await undoButton())
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/users/u-1/unarchive'))
+    await vi.waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Сеньйора та команду відновлено'),
+    )
+  })
+
+  const tx = {
+    id: 'tx-1',
+    type: 'SALARY',
+    salaryMonth: '2026-07',
+    txDate: null,
+    amount: '500.00',
+    currency: 'USD',
+  }
+  it.each([
+    ['HR with a team', { role: 'HR', teamsCount: 1 }],
+    ['HR whose team count is missing', { role: 'HR' }],
+    ['HR with an open payment', { role: 'HR', teamsCount: 0, pendingTransactions: [tx] }],
+    ['SENIOR with a team', { role: 'SENIOR', teamName: 'Alpha', projectsCount: 0 }],
+    ['SENIOR with a project', { role: 'SENIOR', teamName: null, projectsCount: 1 }],
+    [
+      'DROP: the impact does not list his other teams',
+      { role: 'DROP', teamName: null, projectsCount: 0 },
+    ],
+    ['JUNIOR', { role: 'JUNIOR', projectsCount: 0 }],
+    ['MANAGER', { role: 'MANAGER', teamsCount: 0 }],
+    ['ADMIN', { role: 'ADMIN', noDependencies: true }],
+  ])('%s: the typed confirm', async (_name, impact) => {
+    get.mockResolvedValue({ data: { type: 'user', ...impact } })
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    expect(await screen.findByTestId('archive-confirm-name-input')).toBeInTheDocument()
+    expect(screen.queryByTestId('archive-plain-confirm')).not.toBeInTheDocument()
+  })
+
+  it('«Відновити» restores the archived person after the dialog closed and the page is gone', async () => {
+    const { leavePage } = renderPage()
+    await confirmPlain()
+    const toastGroup = await screen.findByRole('group', { name: ARCHIVED })
+    leavePage()
+    expect(toastGroup).toBeInTheDocument()
+    const undo = await undoButton()
+    act(() => {
+      undo.click()
+      undo.click()
+    })
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Користувача відновлено'))
+    expect(post.mock.calls).toEqual([['/users/u-1/unarchive']])
+    expect(screen.queryByRole('group')).not.toBeInTheDocument()
+  })
+
+  it('each undo restores its own person, whoever the dialog shows now', async () => {
+    renderPage()
+    await confirmPlain()
+    await confirmPlain('open other')
+    const first = screen.getByRole('group', { name: ARCHIVED })
+    fireEvent.click(within(first).getByRole('button', { name: 'Відновити' }))
+    await vi.waitFor(() => expect(post).toHaveBeenCalled())
+    expect(post.mock.calls).toEqual([['/users/u-1/unarchive']])
+    expect(screen.getByRole('group', { name: 'Архівовано: Ірина Мельник' })).toBeInTheDocument()
+  })
+
+  it('offers no undo to a viewer who may not restore', async () => {
+    renderPage(<Page canRestore={false} />)
+    await confirmPlain()
+    expect(await screen.findByRole('group', { name: ARCHIVED })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Відновити' })).not.toBeInTheDocument()
+  })
+
+  it('a write for somebody else does not hold this archive back', async () => {
+    const { qc } = renderPage()
+    const other = qc.getMutationCache().build(qc, {
+      mutationKey: ['user-unarchive', 'u-9'],
+      mutationFn: () => new Promise(() => {}),
+    })
+    void other.execute(undefined)
+    await confirmPlain()
+    expect(del.mock.calls).toEqual([['/users/u-1']])
+  })
+
+  it('an answer that is no user impact unlocks nothing, not even for a blank name', async () => {
+    get.mockResolvedValue({ data: { type: 'team', teamName: 'Alpha' } })
+    renderPage(<Page target={makeUser({ role: 'HR', displayName: ' ' })} />)
+    fireEvent.click(screen.getByText('open'))
+    await vi.waitFor(() =>
+      expect(screen.queryByTestId('archive-impact-loading')).not.toBeInTheDocument(),
+    )
+    expect(screen.getByTestId('archive-confirm-submit')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    expect(del).not.toHaveBeenCalled()
+  })
+
+  it('a failed undo says so', async () => {
+    post.mockRejectedValue(null)
+    renderPage()
+    await confirmPlain()
+    fireEvent.click(await undoButton())
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Не вдалося відновити користувача. Спробуйте ще раз',
+      ),
+    )
+  })
+
+  it('every open asks for a fresh impact: a cached empty one never allows a plain confirm', async () => {
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    let answer!: (value: unknown) => void
+    get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    fireEvent.click(screen.getByText('open'))
+    expect(await screen.findByTestId('archive-impact-loading')).toBeInTheDocument()
+    expect(screen.queryByTestId('archive-plain-confirm')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    expect(del).not.toHaveBeenCalled()
+
+    await act(async () => answer({ data: { ...EMPTY_HR, teamsCount: 1 } }))
+    expect(await screen.findByTestId('archive-confirm-name-input')).toBeInTheDocument()
+  })
+
+  it('a failed archive keeps the dialog and refetches the impact before the next press (§2.9.3)', async () => {
+    del.mockRejectedValueOnce(null)
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    let answer!: (value: unknown) => void
+    get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(get).toHaveBeenCalledTimes(2)
+    // The text stays where it is, only the button waits.
+    expect(screen.getByTestId('archive-plain-confirm')).toBeInTheDocument()
+    expect(screen.getByTestId('archive-confirm-submit')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    expect(del).toHaveBeenCalledTimes(1)
+
+    await act(async () => answer({ data: { ...EMPTY_HR, teamsCount: 1 } }))
+    expect(await screen.findByTestId('archive-confirm-name-input')).toBeInTheDocument()
+    expect(screen.queryByRole('group')).not.toBeInTheDocument()
   })
 })

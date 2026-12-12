@@ -29,6 +29,8 @@ export interface FeedbackEntry {
   message: MessageDescriptor
   action?: { label: MessageDescriptor; run: () => void }
   durationMs: number
+  /** Undo only: the id of what it brings back, for `dismissUndoOf`. */
+  subject?: string
 }
 
 // Stryker disable next-line ArrayDeclaration: a non-entry string in the queue has no `kind`, so it is never visible and never matched by id.
@@ -74,6 +76,9 @@ export function snackbar(p: {
 export function undoToast(p: {
   message: MessageDescriptor
   undo: () => Promise<void>
+  /** The action's word where «Скасувати» would mislead (Users: «Відновити», open point 24). */
+  label?: MessageDescriptor
+  subject?: string
   /**
    * A failed undo is caught and handed here, never left unhandled: the caller shows its own
    * failure UI (an inline alert, never a snackbar). Without it the error goes to
@@ -89,8 +94,9 @@ export function undoToast(p: {
   push({
     kind: 'undo',
     message: p.message,
-    action: { label: msg`Скасувати`, run: () => void p.undo().catch(onError) },
+    action: { label: p.label ?? msg`Скасувати`, run: () => void p.undo().catch(onError) },
     durationMs: FEEDBACK_TIMING.undoWindowMs,
+    ...(p.subject ? { subject: p.subject } : {}),
   })
 }
 
@@ -98,7 +104,12 @@ export function dismissFeedback(id: string): void {
   commit(queue.filter((e) => e.id !== id))
 }
 
-/** Drops every toast (tests). */
+/** The subject was brought back by another control: its undo is spent. */
+export function dismissUndoOf(subject: string): void {
+  commit(queue.filter((e) => e.subject !== subject))
+}
+
+/** Drops every toast (a changed account, tests). */
 export function clearSnackbars(): void {
   // Stryker disable next-line ArrayDeclaration: a non-entry string in the queue has no `kind`, so it is never visible and never matched by id.
   commit([])

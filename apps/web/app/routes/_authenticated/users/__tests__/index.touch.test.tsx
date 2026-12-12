@@ -2,12 +2,13 @@
  * Users route wiring (Task 2.1 slice 2): the phone and the tablet get the touch list, the desktop
  * keeps the legacy screen; the add control opens the create dialog and retry refetches.
  */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEffect, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
 
 // A stateful address: `navigate` applies the search updater and every `useSearch` reader re-renders,
 // so a control that fails to round-trip through the URL state is visible here.
@@ -412,6 +413,28 @@ describe('/users on a desktop', () => {
 
   // SOL-U3-M-9: the archive succeeds, the focus goes back to the row's menu button, and then the
   // refetch takes that row away: the focus lands on the toolbar search, never on the page body.
+  it('offers «Відновити» after a plain archive, by the gate of the archived row', async () => {
+    dialog.realArchive = true
+    apiGet.mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.includes('archive-impact')
+          ? { type: 'user', role: 'HR', teamsCount: 0 }
+          : [USER, HR],
+      }),
+    )
+    apiDelete.mockResolvedValue({ data: {} })
+    renderRoute(1280)
+    const { result } = renderHook(() => useVisibleFeedback())
+    await userEvent.click(await screen.findByTestId('user-row-menu-h-1'))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Архівувати' }))
+    await screen.findByTestId('archive-plain-confirm')
+    await userEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await waitFor(() => expect(result.current).toHaveLength(1))
+    expect(result.current[0]?.subject).toBe('h-1')
+    expect(result.current[0]?.action?.label.message).toBe('Відновити')
+    act(() => clearSnackbars())
+  })
+
   it('moves the focus to the search field when the archived row leaves the list after the dialog closed', async () => {
     dialog.realArchive = true
     let answerRefetch: (value: { data: unknown[] }) => void = () => {}

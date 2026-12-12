@@ -12,6 +12,7 @@ import type {
 } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
+import { dismissUndoOf } from '@/lib/undo-toast'
 // Type-only — no runtime edge, so this does not create the ESM import cycle
 // `cancel-pending-share.tsx` itself imports `seniorShareErrorMessage` FROM
 // this file (see pending-share.ts's own doc for why that class of cycle is
@@ -411,6 +412,7 @@ function useUnarchiveOptions(userId: string, opts?: { isSenior?: boolean }) {
     mutationFn: () => api.post(`/users/${userId}/unarchive`).then((r) => r.data),
     /** @returns the Users list refetch, for a caller that waits for it */
     onSuccess: () => {
+      dismissUndoOf(userId)
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       qc.invalidateQueries({ queryKey: ['users'] })
       const listRefetch = qc.invalidateQueries({ queryKey: ['users-admin'] })
