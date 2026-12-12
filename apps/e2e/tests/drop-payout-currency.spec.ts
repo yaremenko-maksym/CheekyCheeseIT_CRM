@@ -23,7 +23,7 @@
  * `drop-payout-currency.integration.spec.ts` (real DB, unit-level) — this
  * spec proves the USER PATH: what the dialog shows is what gets written.
  */
-import { test, expect } from './fixtures'
+import { test, expect, openRowMenu } from './fixtures'
 import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
@@ -104,6 +104,7 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     await loginViaApi(page, SEED_ADMIN_EMAIL)
     await page.goto('/finance')
 
+    await openRowMenu(page, dropPendingId)
     const settleBtn = page.getByTestId(`tx-row-settle-senior-payout-${dropPendingId}`)
     await expect(settleBtn).toBeVisible()
     await settleBtn.click()
@@ -223,6 +224,7 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     await loginViaApi(page, SEED_ADMIN_EMAIL)
     await page.goto('/finance')
 
+    await openRowMenu(page, dropPendingId)
     const settleBtn = page.getByTestId(`tx-row-settle-senior-payout-${dropPendingId}`)
     await expect(settleBtn).toBeVisible()
     await settleBtn.click()
@@ -270,6 +272,7 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     await loginViaApi(page, SEED_ADMIN_EMAIL)
     await page.goto('/finance')
 
+    await openRowMenu(page, dropPendingId)
     const settleBtn = page.getByTestId(`tx-row-settle-senior-payout-${dropPendingId}`)
     await expect(settleBtn).toBeVisible()
     await settleBtn.click()

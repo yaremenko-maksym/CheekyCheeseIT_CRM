@@ -22,7 +22,8 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import type { FinanceSearch } from '../finance-search'
 import type { DropIncomeDto, DropSelfSummaryDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -83,14 +84,20 @@ function makeIncome(overrides: Partial<DropIncomeDto>): DropIncomeDto {
   }
 }
 
-function renderPage() {
+function renderPage(initial: FinanceSearch = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = ({ children }: { children: ReactNode }) => (
     <I18nTestProvider>
       <QueryClientProvider client={qc}>{children}</QueryClientProvider>
     </I18nTestProvider>
   )
-  return render(<DropFinancePage />, { wrapper })
+  return render(<UrlHarness initial={initial} />, { wrapper })
+}
+
+/** Stands in for the router: holds `/finance` search state the way `replace` navigation would. */
+function UrlHarness({ initial }: { initial: FinanceSearch }) {
+  const [search, setSearch] = useState(initial)
+  return <DropFinancePage search={search} onSearchChange={setSearch} />
 }
 
 beforeEach(async () => {
@@ -296,6 +303,17 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
     expect(resetBtn).toBeInTheDocument()
   })
 
+  it('«Скинути фільтри» clears both the status and the period', async () => {
+    const user = userEvent.setup()
+    useDropIncomesMock.mockReturnValue({
+      data: { items: [makeIncome({ id: 'declared-1' })], total: 1, page: 1, limit: 20 },
+      isLoading: false,
+    })
+    renderPage({ income: 'validated', period: 'current' })
+    await user.click((await screen.findAllByText('Скинути фільтри'))[0]!)
+    expect(screen.queryByText('Скинути фільтри')).not.toBeInTheDocument()
+  })
+
   it('empty state with an active filter reads differently from the bare empty state', async () => {
     const user = userEvent.setup()
     useDropIncomesMock.mockReturnValue({
@@ -328,6 +346,31 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
     // same mocked page-1 data (the hook is mocked), but the click itself must
     // not throw and the button must still be present afterwards.
     expect(screen.getByText('Наступна')).toBeInTheDocument()
+  })
+
+  it('a filter change through history (Back / Forward) starts again at page 1 (SOL2-L-1)', async () => {
+    const user = userEvent.setup()
+    useDropIncomesMock.mockReturnValue({
+      data: { items: [makeIncome({ id: 'declared-1' })], total: 25, page: 1, limit: 20 },
+      isLoading: false,
+    })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+      </I18nTestProvider>
+    )
+    const { rerender } = render(
+      <DropFinancePage search={{ income: 'paid' }} onSearchChange={vi.fn()} />,
+      { wrapper },
+    )
+    await user.click(screen.getByRole('button', { name: 'Наступна' }))
+    expect(useDropIncomesMock).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
+    // The URL changes from outside the page (browser history), not through its own select.
+    rerender(<DropFinancePage search={{ income: 'pending' }} onSearchChange={vi.fn()} />)
+    expect(useDropIncomesMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'pending', page: 1 }),
+    )
   })
 
   it('both filter selects list every option with its localised text', async () => {
@@ -544,5 +587,18 @@ describe('DropFinancePage — tables render the business date (CR-809-M-6)', () 
     const row = screen.getByTestId('drop-payment-row-p1')
     expect(row).toHaveTextContent('30.05.26')
     expect(row).not.toHaveTextContent('01.08.26')
+  })
+
+  it('a deep link with income and period applies both filters on load (SOL-M-4)', () => {
+    useDropIncomesMock.mockReturnValue({
+      data: { items: [], total: 0, page: 1, limit: 20 },
+      isLoading: false,
+    })
+    renderPage({ income: 'paid', period: 'prev' })
+    const last = useDropIncomesMock.mock.lastCall?.[0] as Record<string, unknown>
+    expect(last).toMatchObject({ status: 'paid', page: 1, limit: 20 })
+    expect(last['from']).toEqual(expect.any(String))
+    expect(last['to']).toEqual(expect.any(String))
+    expect(screen.getAllByText('Скинути фільтри').length).toBeGreaterThan(0)
   })
 })

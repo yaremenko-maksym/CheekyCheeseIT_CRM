@@ -23,7 +23,7 @@
  * dialog's own static text (title, labels, method names, hints, the
  * NEVER-reached fallback) is translated.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AxiosError } from 'axios'
 import { ExternalLink, Coins, Banknote, Gem } from 'lucide-react'
@@ -61,6 +61,13 @@ import {
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '@/routes/_authenticated/finance/api'
+import {
+  OfflineWriteError,
+  ROW_WRITE_NETWORK_MODE,
+  RowWriteHeldError,
+  isUnknownOutcome,
+  trackRowWrite,
+} from '@/routes/_authenticated/finance/row-writes'
 import { fmtAmount } from '@/routes/_authenticated/finance/constants'
 import { displayCounterpartyLabel } from '@/routes/_authenticated/finance/components/counterparty-label'
 
@@ -83,6 +90,24 @@ type ConfirmPayoutDialogProps = {
   /** PAYOUT transaction being confirmed. `null` = dialog closed. */
   tx: TransactionDto | null
   onClose: () => void
+}
+
+/**
+ * §9.2 definite failure text: the offline text, else the backend `message` (printed verbatim, see
+ * COPY-M-fin-7 in the file docstring), else the fallback.
+ */
+function confirmErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof OfflineWriteError || err instanceof RowWriteHeldError) return err.message
+  if (err instanceof AxiosError) {
+    // Stryker disable next-line OptionalChaining: an axios error without a response is an unknown outcome, which closes the dialog before any text is built
+    const backendMessage = (err.response?.data as { message?: string | string[] } | undefined)
+      ?.message
+    if (typeof backendMessage === 'string' && backendMessage.length > 0) return backendMessage
+    // Stryker disable next-line EqualityOperator,ConditionalExpression: an empty list reaches `backendMessage[0] ?? fallback`, the same fallback (a missing message is pinned by the no-message test)
+    if (Array.isArray(backendMessage) && backendMessage.length > 0)
+      return backendMessage[0] ?? fallback
+  }
+  return fallback
 }
 
 export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
@@ -112,8 +137,16 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   // DTOs (`confirmPayout` → {payout, confirmed}; `manualConfirmPayout` →
   // PayoutRequestDto) and `onSuccess` ignores the payload, so we await + drop
   // the result to give `useMutation` a single, unambiguous mutationFn type.
+  // SOL5-M-5: a result closes the dialog only while it still shows the payout it was sent for;
+  // a late answer for a payout closed earlier must not close the one shown now.
+  const shownTxId = useRef<string | null>(null)
+  useEffect(() => {
+    shownTxId.current = tx?.id ?? null
+  }, [tx?.id])
   const mutation = useMutation({
-    mutationFn: async (): Promise<void> => {
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    mutationFn: async (_txId: string): Promise<void> => {
       const trimmed = txHash.trim()
       // Compare on `method` directly (not the `isCompanyAccount` alias) so TS
       // narrows `method` to `PayoutMethod` in the else branch below.
@@ -132,11 +165,14 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
         if (!tx || !tx.payoutRequestId) {
           throw new Error('Payout is not linked to a payout request — cannot confirm')
         }
-        await financeApi.manualConfirmPayout(tx.payoutRequestId, {
-          method: 'COMPANY_ACCOUNT',
-          ...(trimmed.length > 0 ? { txHash: trimmed } : {}),
-          txDate: payoutDate,
-        })
+        const payoutRequestId = tx.payoutRequestId
+        await trackRowWrite(tx, () =>
+          financeApi.manualConfirmPayout(payoutRequestId, {
+            method: 'COMPANY_ACCOUNT',
+            ...(trimmed.length > 0 ? { txHash: trimmed } : {}),
+            txDate: payoutDate,
+          }),
+        )
         return
       }
       // Legacy CRYPTO/CASH branch — credits the chosen admin partner.
@@ -147,14 +183,17 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
       if (!tx) {
         throw new Error('No transaction selected')
       }
-      await financeApi.confirmPayout(tx.id, {
-        recipientAdminId,
-        method,
-        ...(method === 'CRYPTO' ? { txHash: trimmed } : {}),
-        txDate: payoutDate,
-      })
+      const row = tx
+      await trackRowWrite(row, () =>
+        financeApi.confirmPayout(row.id, {
+          recipientAdminId,
+          method,
+          ...(method === 'CRYPTO' ? { txHash: trimmed } : {}),
+          txDate: payoutDate,
+        }),
+      )
     },
-    onSuccess: () => {
+    onSuccess: (_data, txId) => {
       toast.success(
         isCompanyAccount ? t`Оплату зараховано на рахунок компанії` : t`Оплату підтверджено`,
       )
@@ -163,9 +202,9 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
       // Company-account balance feeds the Statistics KPI — refresh it so the
       // balance reflects the new credit immediately.
       void qc.invalidateQueries({ queryKey: ['company-account'] })
-      handleClose()
+      if (txId === shownTxId.current) handleClose()
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, txId) => {
       // Surface backend message when available — covers 400 (wrong type /
       // already confirmed / unknown recipient / missing txHash for crypto),
       // 403 (RBAC). Falls back to the generic copy when the error has no
@@ -173,19 +212,20 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
       // backend-supplied `message` below is printed VERBATIM and is NOT
       // translated by this PR — only the fallback (never a real backend
       // response) is.
-      let message = t`Не вдалося підтвердити оплату`
-      if (err instanceof AxiosError) {
-        const data = err.response?.data as { message?: string | string[] } | undefined
-        const backendMessage = data?.message
-        if (typeof backendMessage === 'string' && backendMessage.length > 0) {
-          message = backendMessage
-        } else if (Array.isArray(backendMessage) && backendMessage.length > 0) {
-          message = backendMessage[0] ?? message
-        }
+      // §9.2 unknown outcome: close without a toast; the row carries the marker.
+      if (isUnknownOutcome(err)) {
+        if (txId === shownTxId.current) handleClose()
+        return
       }
-      toast.error(message)
+      // A definite failure shows inline above the primary (§9.2), from `mutation.error` below.
     },
   })
+
+  // SOL4-L-1: a failure belongs to its payout; closing or switching rows clears it.
+  const { reset: resetMutation } = mutation
+  useEffect(() => {
+    resetMutation()
+  }, [tx?.id, resetMutation])
 
   function handleClose() {
     setRecipientAdminId('')
@@ -420,6 +460,11 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               {amountLabel}
             </div>
           </div>
+          {mutation.error && !isUnknownOutcome(mutation.error) ? (
+            <p role="alert" data-testid="confirm-payout-error" className="text-sm text-destructive">
+              {confirmErrorMessage(mutation.error, t`Не вдалося підтвердити оплату`)}
+            </p>
+          ) : null}
         </CrmDialogBody>
 
         <CrmDialogFooter>
@@ -427,7 +472,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
             <Trans>Скасувати</Trans>
           </Button>
           <Button
-            onClick={() => mutation.mutate()}
+            onClick={() => tx && mutation.mutate(tx.id)}
             disabled={!canSubmit}
             data-testid="confirm-payout-submit"
             data-track="confirm-payout"

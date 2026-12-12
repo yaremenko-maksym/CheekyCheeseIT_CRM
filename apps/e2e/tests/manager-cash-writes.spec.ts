@@ -15,6 +15,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { USERS, PROJECTS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import type { MockUser } from './fixtures/mock-data'
+import { openRowMenu } from './fixtures/row-menu'
 
 const MANAGER = {
   ...USERS.junior,
@@ -94,6 +95,7 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
         body: JSON.stringify({ ...SALARY, status: 'VALIDATED' }),
       })
     })
+    await openRowMenu(page, SALARY.id)
     await page.getByTestId(`tx-row-pay-salary-${SALARY.id}`).click()
 
     const dialog = page.getByTestId('pay-salary-dialog')
@@ -120,6 +122,7 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
       },
     )
     await openFinanceWith(page, [IOU])
+    await openRowMenu(page, IOU.id)
     await page.getByTestId(`tx-row-settle-senior-payout-${IOU.id}`).click()
 
     await expect(page.getByTestId(`settle-senior-account-admin-${MANAGER.id}`)).toBeVisible()
@@ -145,6 +148,7 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
         body: JSON.stringify({ ...SALARY, status: 'VALIDATED' }),
       })
     })
+    await openRowMenu(page, SALARY.id)
     await page.getByTestId(`tx-row-pay-salary-${SALARY.id}`).click()
 
     const dialog = page.getByTestId('pay-salary-dialog')
@@ -168,6 +172,7 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
       },
     )
     await openFinanceWith(page, [{ ...IOU, payKeepsReceipt: true }])
+    await openRowMenu(page, IOU.id)
     await page.getByTestId(`tx-row-settle-senior-payout-${IOU.id}`).click()
 
     await expect(page.getByTestId('settle-senior-receipt-kept')).toBeVisible()

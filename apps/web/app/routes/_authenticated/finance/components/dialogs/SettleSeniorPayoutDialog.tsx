@@ -20,6 +20,7 @@ import { api } from '@/lib/axios'
 import { translateZodMessage, getApiErrorMessage } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '../../api'
+import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { settlementSplit } from '../../cascade-preview'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, fmtYyyymmdd, convertAmount, type ExchangeRates } from '../../constants'
@@ -350,6 +351,8 @@ export function SettleSeniorPayoutDialog({
   }
 
   const mutation = useMutation({
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
     mutationFn: () => {
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
       const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
@@ -369,13 +372,15 @@ export function SettleSeniorPayoutDialog({
       // rate applied and the flipped row's `txDate`; see
       // pending-settlement.service.ts). DROP-only, mirroring `currency`
       // above — a SENIOR settle sends neither.
-      return financeApi.settleSeniorPayoutFromTransaction(tx!.id, {
-        fundingSource: isCompany ? 'COMPANY_ACCOUNT' : 'ADMIN_PERSONAL',
-        ...(isCompany ? {} : { payerAdminId: account }),
-        ...(isDropPayout ? { currency: effectiveCurrency } : {}),
-        txDate,
-        ...(keepsReceipt ? {} : { receiptDocumentId, receiptExternalUrl }),
-      })
+      return trackRowWrite(tx!, () =>
+        financeApi.settleSeniorPayoutFromTransaction(tx!.id, {
+          fundingSource: isCompany ? 'COMPANY_ACCOUNT' : 'ADMIN_PERSONAL',
+          ...(isCompany ? {} : { payerAdminId: account }),
+          ...(isDropPayout ? { currency: effectiveCurrency } : {}),
+          txDate,
+          ...(keepsReceipt ? {} : { receiptDocumentId, receiptExternalUrl }),
+        }),
+      )
     },
     onSuccess: (data) => {
       // security-review PR #521 round 3 (LOW-2): DROP-only — show the ACTUAL
@@ -404,7 +409,15 @@ export function SettleSeniorPayoutDialog({
       onClose()
       resetState()
     },
-    onError: (err) => toast.error(getApiErrorMessage(err)),
+    onError: (err) => {
+      // §9.2 unknown outcome: close without a toast; the row carries the marker.
+      if (isUnknownOutcome(err)) {
+        onClose()
+        resetState()
+        return
+      }
+      // A definite failure shows inline (`settle-senior-error`, §9.2), not as a toast too.
+    },
   })
 
   // QA-LOW-2 (PR #1603 fix round 9): no row opens with another's server error, nor with its own
@@ -459,7 +472,8 @@ export function SettleSeniorPayoutDialog({
     mutation.mutate()
   }
 
-  const error = mutation.error ? getApiErrorMessage(mutation.error) : null
+  const error =
+    mutation.error && !isUnknownOutcome(mutation.error) ? getApiErrorMessage(mutation.error) : null
 
   if (!tx) return null
 
@@ -708,7 +722,7 @@ export function SettleSeniorPayoutDialog({
           )}
 
           {error && (
-            <p className="text-xs text-destructive" data-testid="settle-senior-error">
+            <p role="alert" className="text-xs text-destructive" data-testid="settle-senior-error">
               {error}
             </p>
           )}

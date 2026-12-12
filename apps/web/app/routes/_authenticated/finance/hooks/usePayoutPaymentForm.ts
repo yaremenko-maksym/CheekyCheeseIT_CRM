@@ -5,6 +5,7 @@ import { useLingui } from '@lingui/react/macro'
 import { kyivToday, transactionBusinessDay, type ManualPayoutMethod } from '@crm/shared'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { financeApi } from '../api'
+import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../row-writes'
 
 /**
  * usePayoutPaymentForm — extracted from `PayoutDetailDialog.tsx`
@@ -102,6 +103,9 @@ export function usePayoutPaymentForm(
     }
   }, [])
 
+  // §9.2 (SOL5-M-2): a payment writes every row of the request; they share its pending / unknown life.
+  const linkedRows = payout?.transactions ?? []
+
   function invalidatePayoutQueries() {
     void qc.invalidateQueries({ queryKey: ['transactions'] })
     void qc.invalidateQueries({ queryKey: ['payout-requests'] })
@@ -112,6 +116,7 @@ export function usePayoutPaymentForm(
   }
 
   const payMutation = useMutation({
+    networkMode: ROW_WRITE_NETWORK_MODE,
     mutationFn: () => {
       const simulateResult = SHOW_DEV_SIMULATE && simulateMode !== 'real' ? simulateMode : undefined
       const trimmedHash = txHash.trim()
@@ -121,11 +126,13 @@ export function usePayoutPaymentForm(
             ? { txHash: trimmedHash }
             : {}
           : { txHash: trimmedHash }
-      return financeApi.payPayoutRequest(payoutId!, {
-        ...hashField,
-        ...(simulateResult !== undefined && { simulateResult }),
-        txDate: payoutDate,
-      })
+      return trackRowWrite(linkedRows, () =>
+        financeApi.payPayoutRequest(payoutId!, {
+          ...hashField,
+          ...(simulateResult !== undefined && { simulateResult }),
+          txDate: payoutDate,
+        }),
+      )
     },
     onMutate: () => {
       setOnChainStatus('validating')
@@ -141,6 +148,12 @@ export function usePayoutPaymentForm(
       }, CONFIRMED_AUTOCLOSE_MS)
     },
     onError: (err) => {
+      // Unknown outcome: close without a toast; the linked rows carry «Результат невідомий».
+      if (isUnknownOutcome(err)) {
+        setOnChainStatus('idle')
+        onAutoCloseRef.current?.()
+        return
+      }
       setOnChainStatus('rejected')
       toast.error(t`Не вдалося підтвердити оплату`, {
         description: getApiErrorMessage(err),
@@ -149,15 +162,18 @@ export function usePayoutPaymentForm(
   })
 
   const manualMutation = useMutation({
+    networkMode: ROW_WRITE_NETWORK_MODE,
     mutationFn: () => {
       const trimmedNote = manualNote.trim()
       const trimmedHash = manualTxHash.trim()
-      return financeApi.manualConfirmPayout(payoutId!, {
-        method: manualMethod,
-        ...(trimmedNote.length > 0 ? { note: trimmedNote } : {}),
-        ...(manualMethod !== 'CASH' && trimmedHash.length > 0 ? { txHash: trimmedHash } : {}),
-        txDate: payoutDate,
-      })
+      return trackRowWrite(linkedRows, () =>
+        financeApi.manualConfirmPayout(payoutId!, {
+          method: manualMethod,
+          ...(trimmedNote.length > 0 ? { note: trimmedNote } : {}),
+          ...(manualMethod !== 'CASH' && trimmedHash.length > 0 ? { txHash: trimmedHash } : {}),
+          txDate: payoutDate,
+        }),
+      )
     },
     onSuccess: () => {
       invalidatePayoutQueries()
@@ -170,6 +186,10 @@ export function usePayoutPaymentForm(
       onAutoCloseRef.current?.()
     },
     onError: (err) => {
+      if (isUnknownOutcome(err)) {
+        onAutoCloseRef.current?.()
+        return
+      }
       toast.error(t`Не вдалося підтвердити вручну`, {
         description: getApiErrorMessage(err),
       })
@@ -196,7 +216,10 @@ export function usePayoutPaymentForm(
     }
   }
 
-  const payError = payMutation.error ? getApiErrorMessage(payMutation.error) : null
+  const payError =
+    payMutation.error && !isUnknownOutcome(payMutation.error)
+      ? getApiErrorMessage(payMutation.error)
+      : null
   const isPaid = payout?.status === 'PAID'
 
   // Submit gate (PR #56 logic preserved) — shared so callers' footer buttons

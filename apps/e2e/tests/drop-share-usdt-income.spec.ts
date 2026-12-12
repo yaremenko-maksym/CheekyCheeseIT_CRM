@@ -45,7 +45,7 @@
  * endpoint contract in isolation.
  */
 
-import { test, expect } from './fixtures'
+import { test, expect, openRowMenu, openRowDetail, closeRowDetail } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import {
   SEED_ADMIN_EMAIL,
@@ -202,6 +202,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       // ── Settle the SENIOR obligation via the existing UI action ─────────
       // Fund from Kostya's ADMIN_PERSONAL account (avoids the company-account
       // balance gate — the scratch company account starts at $0).
+      await openRowMenu(page, seniorPending!.id)
       const settleSeniorBtn = page.getByTestId(`tx-row-settle-senior-payout-${seniorPending!.id}`)
       await expect(settleSeniorBtn).toBeVisible()
       await settleSeniorBtn.click()
@@ -243,7 +244,13 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
 
       // The row (SAME testid, same id) now reads PAID and the «Выплатить»
       // action is gone — a repeat settle is impossible through the UI.
-      await expect(seniorRow).toContainText(assertInCatalog(uk, 'Оплачено'))
+      // A PAID row draws no status pill; the status reads in the detail.
+      await expect(seniorRow.getByTestId(/^tx-status-badge-/)).toHaveCount(0)
+      await expect(await openRowDetail(page, seniorPending!.id)).toContainText(
+        assertInCatalog(uk, 'Оплачено'),
+      )
+      await closeRowDetail(page)
+      await openRowMenu(page, seniorPending!.id)
       await expect(
         page.getByTestId(`tx-row-settle-senior-payout-${seniorPending!.id}`),
       ).not.toBeAttached()
@@ -253,6 +260,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       // renders «Выплатить» for DROP_PENDING_PAYOUT rows too — settle through
       // the real UI (not just the API) to prove the in-place flip end-to-end
       // for the drop leg exactly like the senior leg above.
+      await openRowMenu(page, dropPending!.id)
       const settleDropBtn = page.getByTestId(`tx-row-settle-senior-payout-${dropPending!.id}`)
       await expect(settleDropBtn).toBeVisible()
       await settleDropBtn.click()
@@ -289,7 +297,12 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
         'no lingering «Ожидает выплаты» phantom for the drop leg',
       ).toBe(false)
 
-      await expect(dropRow).toContainText(assertInCatalog(uk, 'Оплачено'))
+      await expect(dropRow.getByTestId(/^tx-status-badge-/)).toHaveCount(0)
+      await expect(await openRowDetail(page, dropPending!.id)).toContainText(
+        assertInCatalog(uk, 'Оплачено'),
+      )
+      await closeRowDetail(page)
+      await openRowMenu(page, dropPending!.id)
       await expect(
         page.getByTestId(`tx-row-settle-senior-payout-${dropPending!.id}`),
       ).not.toBeAttached()
@@ -389,6 +402,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       // click needed) and prove the debit is exact. The +$1000 gross just
       // credited above comfortably covers the $200 senior + $100 drop legs.
       await page.goto('/finance')
+      await openRowMenu(page, seniorPending!.id)
       const settleSeniorBtn = page.getByTestId(`tx-row-settle-senior-payout-${seniorPending!.id}`)
       await expect(settleSeniorBtn).toBeVisible()
       await settleSeniorBtn.click()
@@ -408,6 +422,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       const balanceAfterSeniorSettle = await getCompanyAccountBalanceViaAPI(page)
       expect(balanceAfterSeniorSettle).toBeCloseTo(balanceAfter - 200, 2)
 
+      await openRowMenu(page, dropPending!.id)
       const settleDropBtn = page.getByTestId(`tx-row-settle-senior-payout-${dropPending!.id}`)
       await expect(settleDropBtn).toBeVisible()
       await settleDropBtn.click()

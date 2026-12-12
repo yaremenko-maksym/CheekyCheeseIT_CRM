@@ -178,7 +178,11 @@ describe('SettleSeniorPayoutDialog — a server error stays with its row (fix ro
   }
 
   async function failOnce(tx: unknown) {
-    settleMock.mockRejectedValueOnce(new Error('Server said no'))
+    settleMock.mockRejectedValueOnce(
+      Object.assign(new Error('Server said no'), {
+        response: { status: 400 },
+      }),
+    )
     const view = render(dialog(tx))
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
       target: { value: 'https://etherscan.io/tx/0xabc123' },

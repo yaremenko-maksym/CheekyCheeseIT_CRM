@@ -17,7 +17,7 @@
  * `createMutation.mutate()` genuinely runs the component's own mutationFn;
  * only the API boundary (`../../../api`) and `@/context/auth` are mocked.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { toast } from 'sonner'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -77,6 +77,7 @@ vi.mock('@/components/ui/date-picker', () => ({
   ),
 }))
 
+import { getRowWrite, resetRowWrites, trackRowWrite } from '../../../row-writes'
 import { CompanySharePayoutModal } from '../CompanySharePayoutModal'
 
 const PROJECT_A = '00000000-0000-4000-b000-00000000000a'
@@ -207,6 +208,38 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
         txDate: today,
       }),
     )
+  })
+
+  it('SOL5-M-3: an id no longer among the validated incomes is not sent (the guard covers what is sent)', async () => {
+    const tx = makeTx({ id: 'still-valid', projectId: PROJECT_A, projectName: 'Project Alpha' })
+    createPayoutRequestMock.mockResolvedValue(makePayout())
+    getPayoutRequestMock.mockResolvedValue(makePayout())
+    // `gone` was selected, then a refetch dropped it from the validated incomes.
+    renderModal({ validatedTxs: [tx], preselectedTxIds: ['gone', tx.id] })
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    await waitFor(() => expect(createPayoutRequestMock).toHaveBeenCalled())
+    expect(createPayoutRequestMock.mock.calls[0]![0]).toMatchObject({
+      transactionIds: ['still-valid'],
+    })
+  })
+
+  it('SOL5-M-4: an unknown outcome on a selected income says so and «Зрозуміло» lets the next request go', async () => {
+    const tx = makeTx({ id: 'held-inc', projectId: PROJECT_A, projectName: 'Project Alpha' })
+    resetRowWrites()
+    await trackRowWrite(tx, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    createPayoutRequestMock.mockResolvedValue(makePayout())
+    getPayoutRequestMock.mockResolvedValue(makePayout())
+    renderModal({ validatedTxs: [tx], preselectedTxIds: [tx.id] })
+    const notice = screen.getByTestId('company-share-unknown')
+    expect(notice).toHaveAttribute('role', 'alert')
+    expect(notice).toHaveTextContent('Невідомо, чи зміну збережено')
+    fireEvent.click(within(notice).getByRole('button', { name: 'Зрозуміло' }))
+    expect(getRowWrite('held-inc')).toBeUndefined()
+    expect(screen.queryByTestId('company-share-unknown')).toBeNull()
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    await waitFor(() => expect(createPayoutRequestMock).toHaveBeenCalled())
   })
 
   it('zero-pads a single-digit month and day in the default payout date', async () => {
@@ -792,5 +825,61 @@ describe('CompanySharePayoutModal — double-submit guard (AC5)', () => {
 
     resolveCreate(makePayout())
     await screen.findByTestId('payout-detail-payable')
+  })
+})
+
+describe('CompanySharePayoutModal — create outcomes (mutation round 4)', () => {
+  beforeEach(() => {
+    currentUser = { id: 'senior-1', role: 'SENIOR', seniorSharePercent: 26 }
+    createPayoutRequestMock.mockReset()
+    getPayoutRequestMock.mockReset()
+    resetRowWrites()
+  })
+
+  it('an unknown create outcome closes the modal', async () => {
+    createPayoutRequestMock.mockRejectedValue(
+      Object.assign(new Error('x'), { response: { status: 504 } }),
+    )
+    const onClose = vi.fn()
+    renderModal({ onClose, validatedTxs: [TX_A1], preselectedTxIds: [TX_A1.id] })
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('no alert before a failure; a definite failure shows its message', async () => {
+    createPayoutRequestMock.mockRejectedValue(
+      Object.assign(new Error('Заявку відхилено'), { response: { status: 400 } }),
+    )
+    const onClose = vi.fn()
+    renderModal({ onClose, validatedTxs: [TX_A1], preselectedTxIds: [TX_A1.id] })
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Заявку відхилено')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('«Оновити» on a held income refetches the transactions', async () => {
+    const tx = makeTx({ id: 'held-2', projectId: PROJECT_A, projectName: 'Project Alpha' })
+    await trackRowWrite(tx, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const spy = vi.spyOn(qc, 'invalidateQueries')
+    render(
+      <QueryClientProvider client={qc}>
+        <CompanySharePayoutModal
+          open
+          onClose={vi.fn()}
+          validatedTxs={[tx]}
+          preselectedTxIds={[tx.id]}
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    fireEvent.click(
+      within(screen.getByTestId('company-share-unknown')).getByRole('button', { name: 'Оновити' }),
+    )
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['transactions'] })
   })
 })

@@ -14,7 +14,7 @@
  * Route pattern: glob **\/api for string routes, \\\/api for RegExp routes.
  */
 
-import { test, expect, USERS, API_GLOB, API_RE } from './fixtures'
+import { test, expect, openRowMenu, USERS, API_GLOB, API_RE } from './fixtures'
 import type { Page, Route } from '@playwright/test'
 // By path: apps/e2e has no @crm/shared dependency (see fixtures/job-queue.ts).
 import { partnerAccountsListSchema } from '../../../packages/shared/src/schemas/finance/partner-accounts'
@@ -137,6 +137,7 @@ test.describe('AC2 — PayoutDetailDialog: company wallet address for SENIOR', (
     await mockPayoutDetailRoutes(asSenior)
 
     await asSenior.goto('/finance')
+    await openRowMenu(asSenior, PAYOUT_TX_ID)
     await asSenior.getByTestId(`row-pay-payout-${PAYOUT_TX_ID}`).click()
 
     const dialog = asSenior.getByTestId('payout-detail-dialog')
@@ -149,6 +150,7 @@ test.describe('AC2 — PayoutDetailDialog: company wallet address for SENIOR', (
     await mockPayoutDetailRoutes(asSenior)
 
     await asSenior.goto('/finance')
+    await openRowMenu(asSenior, PAYOUT_TX_ID)
     await asSenior.getByTestId(`row-pay-payout-${PAYOUT_TX_ID}`).click()
 
     const dialog = asSenior.getByTestId('payout-detail-dialog')
@@ -161,6 +163,7 @@ test.describe('AC2 — PayoutDetailDialog: company wallet address for SENIOR', (
     await mockPayoutDetailRoutes(asSenior)
 
     await asSenior.goto('/finance')
+    await openRowMenu(asSenior, PAYOUT_TX_ID)
     await asSenior.getByTestId(`row-pay-payout-${PAYOUT_TX_ID}`).click()
 
     const dialog = asSenior.getByTestId('payout-detail-dialog')
@@ -173,6 +176,7 @@ test.describe('AC2 — PayoutDetailDialog: company wallet address for SENIOR', (
     await mockPayoutDetailRoutes(asSenior)
 
     await asSenior.goto('/finance')
+    await openRowMenu(asSenior, PAYOUT_TX_ID)
     await asSenior.getByTestId(`row-pay-payout-${PAYOUT_TX_ID}`).click()
 
     const dialog = asSenior.getByTestId('payout-detail-dialog')
@@ -207,6 +211,7 @@ test.describe('AC3 — Manual payout confirmation: ADMIN only', () => {
     await mockPayoutDetailRoutes(asAdmin)
 
     await asAdmin.goto('/finance')
+    await openRowMenu(asAdmin, PAYOUT_TX_ID)
     await expect(asAdmin.getByTestId(`confirm-payout-button-${PAYOUT_TX_ID}`)).toBeVisible()
   })
 
@@ -215,6 +220,7 @@ test.describe('AC3 — Manual payout confirmation: ADMIN only', () => {
   }) => {
     await mockPayoutDetailRoutes(asSenior)
     await asSenior.goto('/finance')
+    await openRowMenu(asSenior, PAYOUT_TX_ID)
     await asSenior.getByTestId(`row-pay-payout-${PAYOUT_TX_ID}`).click()
     const dialog = asSenior.getByTestId('payout-detail-dialog')
     await expect(dialog).toBeVisible()
@@ -224,7 +230,9 @@ test.describe('AC3 — Manual payout confirmation: ADMIN only', () => {
   test('SENIOR does NOT see the confirm-payout button', async ({ asSenior }) => {
     await mockPayoutDetailRoutes(asSenior)
     await asSenior.goto('/finance')
+    await openRowMenu(asSenior, PAYOUT_TX_ID)
     await expect(asSenior.getByTestId(`row-pay-payout-${PAYOUT_TX_ID}`)).toBeVisible()
+    await openRowMenu(asSenior, PAYOUT_TX_ID)
     await expect(asSenior.getByTestId(`confirm-payout-button-${PAYOUT_TX_ID}`)).toHaveCount(0)
   })
 
@@ -246,19 +254,40 @@ test.describe('AC3 — Manual payout confirmation: ADMIN only', () => {
   // One test per role, each requesting ONLY its own fixture. Requesting two role fixtures in a
   // single test instantiates both on the same `page` and the last `mockAuthAs` wins — a combined
   // JUNIOR/HR loop here ran as HR and asserted nothing about JUNIOR.
-  async function expectNoConfirmPayoutButton(page: Page) {
+  // SEC-FIN2-L-1/L-2: the list holds the payout row AND the viewer's own salary; the salary must
+  // render (the page really drew the list), and only then is the absence checked. HR / JUNIOR get
+  // the salary list, which has no row menu at all, so no menu and no confirm item can exist.
+  async function expectNoConfirmPayoutButton(page: Page, viewerId: string) {
     await mockPayoutDetailRoutes(page)
+    await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) => {
+      if (r.request().method() !== 'GET') return r.fallback()
+      return jsonOk(r, [
+        makePayoutTxRow(),
+        makePayoutTxRow({
+          id: 'own-salary-p8',
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '777.00',
+          currency: 'USD',
+          senderId: null,
+          receiverId: viewerId,
+          salaryMonth: '2026-05',
+          payoutRequestId: null,
+        }),
+      ])
+    })
     await page.goto('/finance')
-    await expect(page.getByTestId('finance-page')).toBeVisible()
+    await expect(page.getByText(/777[,.]00/).first()).toBeVisible()
+    await expect(page.getByTestId(`tx-row-menu-${PAYOUT_TX_ID}`)).toHaveCount(0)
     await expect(page.getByTestId(`confirm-payout-button-${PAYOUT_TX_ID}`)).toHaveCount(0)
   }
 
   test('JUNIOR does NOT see the confirm-payout button', async ({ asJunior }) => {
-    await expectNoConfirmPayoutButton(asJunior)
+    await expectNoConfirmPayoutButton(asJunior, USERS.junior.id)
   })
 
   test('HR does NOT see the confirm-payout button', async ({ asHr }) => {
-    await expectNoConfirmPayoutButton(asHr)
+    await expectNoConfirmPayoutButton(asHr, USERS.hr.id)
   })
 })
 
@@ -413,6 +442,7 @@ test.describe('Deferred #3 — ConfirmPayoutDialog: COMPANY_ACCOUNT click-throug
     await expect(asAdmin.getByTestId('finance-page')).toBeVisible()
 
     // Click «Подтвердить оплату» on the PAYOUT row
+    await openRowMenu(asAdmin, CONFIRM_TX_ID)
     await asAdmin.getByTestId(`confirm-payout-button-${CONFIRM_TX_ID}`).click()
 
     const dialog = asAdmin.getByTestId('confirm-payout-dialog')
@@ -448,6 +478,7 @@ test.describe('Deferred #3 — ConfirmPayoutDialog: COMPANY_ACCOUNT click-throug
     await asAdmin.goto('/finance')
     await expect(asAdmin.getByTestId('finance-page')).toBeVisible()
 
+    await openRowMenu(asAdmin, CONFIRM_TX_ID)
     await asAdmin.getByTestId(`confirm-payout-button-${CONFIRM_TX_ID}`).click()
 
     const dialog = asAdmin.getByTestId('confirm-payout-dialog')
@@ -466,6 +497,7 @@ test.describe('Deferred #3 — ConfirmPayoutDialog: COMPANY_ACCOUNT click-throug
     await asAdmin.goto('/finance')
     await expect(asAdmin.getByTestId('finance-page')).toBeVisible()
 
+    await openRowMenu(asAdmin, CONFIRM_TX_ID)
     await asAdmin.getByTestId(`confirm-payout-button-${CONFIRM_TX_ID}`).click()
 
     const dialog = asAdmin.getByTestId('confirm-payout-dialog')
@@ -502,6 +534,7 @@ test.describe('Deferred #3 — ConfirmPayoutDialog: COMPANY_ACCOUNT click-throug
     await asAdmin.goto('/finance')
     await expect(asAdmin.getByTestId('finance-page')).toBeVisible()
 
+    await openRowMenu(asAdmin, CONFIRM_TX_ID)
     await asAdmin.getByTestId(`confirm-payout-button-${CONFIRM_TX_ID}`).click()
     const dialog = asAdmin.getByTestId('confirm-payout-dialog')
     await expect(dialog).toBeVisible()

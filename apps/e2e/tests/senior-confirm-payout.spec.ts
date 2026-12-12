@@ -26,7 +26,7 @@
  * for the senior — the SENIOR is a seed user, just delete the project).
  */
 
-import { test, expect, REAL_API_BASE } from './fixtures'
+import { test, expect, openRowMenu, REAL_API_BASE } from './fixtures'
 import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
@@ -98,6 +98,7 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
 
       // ── UI: ADMIN opens /finance and confirms ───────────────
       await page.goto('/finance')
+      await openRowMenu(page, payoutTx.id)
       const confirmButton = page.getByTestId(`confirm-payout-button-${payoutTx.id}`)
       await expect(confirmButton).toBeVisible({ timeout: 15_000 })
       await confirmButton.click()
