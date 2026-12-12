@@ -78,7 +78,7 @@ and `task_cancel`.
 Measured consequence (`~/.claude/state/jev-log.jsonl`, 2026-12-09 to 2026-12-11): out of 175 `jev route`
 calls, `swarm: true` fired 84 times and `--stage` was used **0 times**. Even after loading the global
 `swarm` skill on a 6-group feature epic (issue #1615), Master dispatched all 6 multi-file groups as
-monolithic `coder` agents on Opus 5.5 high with *"Start no agents"* because:
+monolithic `coder` agents on Opus 5.5 high with _"Start no agents"_ because:
 
 1. `orchestration-routing.md` defaulted to monolithic `SINGLE-PIPELINE` / flat `WAVE-FANOUT` and said
    executor agents never run the tree;
@@ -94,10 +94,35 @@ No hook was weakened: `pre:edit-write:zone-of-write` already allows edits inside
 `git push` (owned by the stage planner or Master, never per leaf), and `pre:bash:cross-agent-blast`
 permits SHA-based integration inside the planner's own worktree.
 
+## Why `stage-planner` became the default for single multi-file PRs and fix rounds, and why non-critical leaves offload to weaker/free models (2026-12-12)
+
+After PR #1624 merged, live thread inspection (`Restore MANAGER Role Planned Grants`, 2026-12-12) showed
+two remaining gaps:
+
+1. Gating `role: stage-planner` to _"≥2 multi-file stages/PRs"_ meant a single multi-file PR or a
+   multi-file fix round still went to one monolithic `coder` (often via `t3_thread_send`, bypassing
+   `jev route` and swarm altogether), so sub-agents never decomposed their work into a parallel leaf tree.
+2. Keeping every leaf of a T3 PR on Claude ≥ Sonnet 5.5 high — and pasting parent epic keywords (`RBAC`,
+   `finance`, `migration`) into unrelated UI/i18n/test leaf prompts — kept 60–80% of tokens on Opus 5.5
+   even when the leaf itself touched no auth/money/RBAC/migration logic.
+
+Owner direction (2026-12-12): every project agent must decompose ≥3-file / multi-layer work and offload
+strictly non-critical leaves to weaker/free models. This explicitly overrides the global `swarm` skill's
+whole-goal T3 leaf lock for this repository in favor of a **per-leaf critical-path boundary**: any leaf
+implementing or asserting a §2.1 property (auth, RBAC guards, UI role-gating/masking, 403/RBAC tests,
+money/ledger/split math & its tests/mutants, locks/transactions, migrations, secrets, hooks) explicitly
+names that property and stays on Claude, and mandatory `security-reviewer` / `copy-reviewer` on the
+integrated PR are unchanged. Strictly non-critical leaves (Lingui `uk`/`en` catalogs, purely cosmetic UI,
+non-critical wiring/renames/selectors, in-zone docs) route via `jev route --files` (never hand-downgraded,
+`sendcheck` + `:free`/`-free` egress gates enforced). `role: stage-planner` is now the default for any
+≥3-file / multi-layer PR, test/infra batch, or multi-file fix round (skipping `stage-planner` for 1–2
+obvious leaves).
+
 ## Sources
 
 - USER request 2026-06-22: agents + workflows together + a rational launch decision.
 - USER request 2026-12-11: enable swarm and depth-2 stage-planner → leaf worker orchestration in this repo.
+- USER request 2026-12-12: default stage-planner decomposition across project roles and offload non-critical leaves to weaker/free models.
 - Anthropic "How we built our multi-agent research system" (~15× tokens vs chat; coding mostly not parallelizable; effort-scaling 1 / 2-4 / 10+).
 - Augment Code "When Multi-Agent AI Is Overkill" (5-gate independence; ≥3 independent modules before parallel).
 - Anthropic cookbook "orchestrator-workers" (orchestrator-worker vs fan-out vs routing).

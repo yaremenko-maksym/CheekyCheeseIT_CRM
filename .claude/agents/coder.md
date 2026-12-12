@@ -20,6 +20,8 @@ When your task carries **`Mode: swarm-leaf`**, you are a leaf worker inside a sw
 - **Skip:** §0, §1.5 / §2.5 ECC sub-agents, §3 `wip-push` to `origin`, §6 full-repo E2E (unless the leaf acceptance command requires it), §8 `git push`, and §9 PR/labels. Start no agents; run no `second-opinion`.
 - **Finish:** run the leaf acceptance command, make one local commit on your leaf branch (`git add <owned files and any reported in-zone outside-file edit>`), and report `Worktree: <path> (verified)`, `Leaf commit: <sha> (branch: <branch>)`, `Pushed: nothing — swarm leaf (planner integrates)`, acceptance output, outside-file changes, and `Token-economy:`.
 
+When dispatched as a plain monolithic `coder` (neither `Mode: swarm-leaf` nor `role: stage-planner`), still start no sub-agents; if a task without an explicit single-edit skip expands to ≥3 disjoint files with separable non-critical leaves, flag it in your report (or `.blocked.md` if Master piled a cross-layer multi-file fix round onto you via `t3_thread_send` without routing) so Master re-dispatches as `role: stage-planner`.
+
 ---
 
 ## 🔴 Golden rules (zero tolerance)

@@ -15,8 +15,9 @@ orchestrator and does **not** rewrite the dispatch logic.
 **Preconditions** — these fire FIRST, beat everything below, and are owned elsewhere (do NOT rewrite them here):
 
 - A task in critical-path zones — auth / finance / RBAC / wallets / transactions / Drizzle migrations
-  / company-account (USDT) — → FULL PIPELINE + a **MANDATORY** security-reviewer (`contracts.md` §2.1
-  "Critical-path trigger zones").
+  / company-account (USDT) — → **FULL PIPELINE** (PR + full review set + **MANDATORY** `security-reviewer`,
+  `contracts.md` §2.1 "Critical-path trigger zones"; never `light-track`). FULL PIPELINE is the PR/review
+  track — orthogonal to how implementation inside that PR is decomposed in Decision 1 below.
 - Trivial / reversible / docs — cosmetic / ≤30 LOC / 1 file without business logic and without a
   security surface → LIGHT-TRACK single-pass, Master himself (`light-track.md`). STOP —
   workflows/agents are not needed.
@@ -27,28 +28,32 @@ If the task passed the preconditions and requires code / agent work — choose O
 
 ### Decision 1 — single-pipeline vs swarm (depth 1) vs stages (depth 2) vs wave-fanout
 
-Route every non-trivial task first with `node ~/.claude/hooks/jev.mjs route "<task>" [--files <owned files>]` (see `model-routing.md` §"The agent role and swarm flags").
+Route every non-trivial task first with `node ~/.claude/hooks/jev.mjs route "<task>" [--files <owned files>]` (see `model-routing.md` §"The agent role and swarm flags"). **Default principle (owner rule 2026-12-12):** every **≥3-file or multi-layer** task across project roles (`coder`, `autotest`, `devops`, `ui-ux-designer`, `architect`) is decomposed into small, self-contained leaves so `jev route --files` can route strictly non-critical leaves in parallel to **weaker / free models** (`gemini-4-neon`, free OpenCode/OpenRouter `:free`/`-free` workers, or `haiku-5-5` where `model-routing.md` permits `haiku`), keeping frontier Claude models for planning and critical-logic leaves. Always dispatch strictly what `jev route` prints — **never downgrade a leaf to a cheaper model by hand**.
 
-1. **STAGES (depth 2 — `role: stage-planner`):** the goal spans **≥2 multi-file stages/PRs** (for example, a multi-group epic or independent domain PRs where each stage itself touches ≥3 files or multiple layers such as `packages/shared` + `apps/api` + `apps/web` + tests).
-   - Master writes the global plan (approved by the user in chat): per stage, disjoint owned paths, fixed cross-stage contracts, acceptance command, dependencies, and on §2.1 critical paths one domain per PR + `## Concurrency design` (`contracts.md` §2.1, §2.3).
-   - A stage of 1–2 obvious leaves gets no stage planner: dispatch it directly as leaves or `SINGLE-PIPELINE`.
-   - Every other stage is routed with `node ~/.claude/hooks/jev.mjs route "<stage spec>" --files <owned files> --stage` and dispatched via **`delegate_task(..., isolation: "worktree")`** — **NEVER** via Claude's native `Agent` tool (native `Agent` children cannot spawn sub-agents; T3 `delegate_task` children carry `mcp__t3-code__delegate_task`).
-   - Task starts with `role: stage-planner`, then `brief`, then the stage spec, fixed contracts, and worker budget (`floor(6 / parallel_stages)`, global ceiling ≤3 parallel stages and ≤6 active leaf workers). Full contract: `contracts.md` §2.4.
-2. **SWARM (depth 1 — planner decides, leaf workers write):** `jev route` prints **`swarm: true`** (T2+ or ≥3 distinct `--files`, not planning or visual) for implementation work Master or a stage planner would otherwise hand to one monolithic `coder`.
-   - Load the global `swarm` skill and follow `contracts.md` §2.4: decide interfaces/names/data shapes once in a short design note, cut into disjoint leaf specs (owned files, exact contract, leaf acceptance command, what not to touch), route each leaf with `jev route "<leaf spec>" --files <owned files>`, and dispatch leaves via `delegate_task(..., isolation: "worktree")` with `Mode: swarm-leaf`.
-   - On a T3 goal, every leaf stays on Claude (≥ Sonnet 5.5 high, never a free/non-Claude worker) and `security-reviewer` remains mandatory (`contracts.md` §2.1).
-   - If `swarm: true` fires on a single obvious edit you already see in full, record a one-line skip reason and run `SINGLE-PIPELINE`.
-3. **WAVE-FANOUT (flat independent task files):** Master's decomposition already yielded **≥3 independent single-leaf task files** that simultaneously have disjoint `zone-of-write` path sets and no `depends_on` → dispatch in waves of ≤ 3–4 simultaneous (`light-track.md` "Concurrency ceiling"), staggered, sweeping zombie ports.
-4. **SINGLE-PIPELINE:** everything else (1–2 files, sequential dependency, or an explicit single-edit skip) → ordinary sequential Master track (`coder` → review).
+1. **STAGES / TASK PLANNER (depth 2 — `role: stage-planner`, DEFAULT for ≥3-file / multi-layer PRs, fix rounds, and epics):** use when a task is:
+   - a **multi-stage epic** (≥2 independent PRs/stages), **OR**
+   - a **single ≥3-file / multi-layer PR or task** (e.g. `packages/shared` + `apps/api` + `apps/web` + i18n + tests; a multi-spec AutoTest batch; a multi-file DevOps batch; or a multi-file UI batch — each stage staying within one `zone-of-write` envelope), **OR**
+   - a **multi-file fix round** (≥3 files or >3 independent findings across layers — do **NOT** dump it into an existing monolithic `coder` via `t3_thread_send`!).
+   - **Skip stage planner for 1–2 obvious leaves:** if a stage/task decomposes into only 1–2 obvious leaves, skip the Claude planning hop and dispatch directly as depth-1 leaves or `SINGLE-PIPELINE` (matching global `swarm` skill).
+   - Master defines the stage/PR goal, disjoint owned paths, fixed cross-stage contracts, acceptance command, and on §2.1 critical paths one domain per PR + `## Concurrency design` (`contracts.md` §2.1, §2.3).
+   - Route with `node ~/.claude/hooks/jev.mjs route "<stage spec>" --files <owned files> --stage` and dispatch via **`delegate_task(..., isolation: "worktree")`** — **NEVER** via Claude's native `Agent` tool (native `Agent` children cannot spawn sub-agents; T3 `delegate_task` children carry `mcp__t3-code__delegate_task`).
+   - Task starts with `role: stage-planner`, then `brief`, then the stage spec, fixed contracts, and worker budget (`floor(6 / parallel_stages)`, global ceiling ≤3 parallel stages and ≤6 active leaf workers, staggered ≤3–4 simultaneous starts per wave). Full contract: `contracts.md` §2.4.
+   - The stage planner splits its task into a tree of disjoint `Mode: swarm-leaf` workers, routes every leaf via `jev route --files`, runs independent leaves in parallel, integrates by SHA, and verifies the stage.
+2. **SWARM (depth 1 — Master plans directly, leaf workers write):** `jev route` prints **`swarm: true`** (T2+ or ≥3 distinct `--files`, not planning or visual) and Master already holds the full design in context (or the task has 1–2 obvious leaves) and prefers to dispatch leaves directly rather than through a `stage-planner`.
+   - Load the global `swarm` skill and follow `contracts.md` §2.4: write one short design note + disjoint leaf specs, route each leaf with `jev route "<leaf spec>" --files <owned files>`, and dispatch leaves in parallel via `delegate_task(..., isolation: "worktree")` with `Mode: swarm-leaf`.
+   - If `swarm: true` fires on a single obvious 1–2 file edit you already see in full, record a one-line skip reason and run `SINGLE-PIPELINE`.
+3. **Offloading non-critical leaves to weaker/free models (applies to BOTH depth 1 and depth 2 — explicit project-level override of the global `swarm` skill's whole-goal T3 leaf lock, owner rule 2026-12-12):**
+   - **Per-leaf critical-path boundary (stays on Claude — NEVER offloaded to free/non-Claude or `haiku`):** ANY leaf whose **owned files OR behavior** implements, enforces, or asserts a §2.1 critical-path property — auth/sessions/JWT, RBAC guards, **UI role-gating or data masking**, **403/RBAC E2E or unit assertions**, money/ledger/split math **and its tests/mutants**, locks/transactions, Drizzle migrations, secrets, `.claude/hooks/**`, `.github/workflows/**`. **Name those properties explicitly in the leaf spec** so `jev.mjs`'s critical-word floor keeps them on Claude — **NEVER disguise or omit a critical property that the leaf touches or tests**.
+   - **Strictly non-critical leaves (eligible for weaker/free routing via `jev route --files`, even inside a T3 PR/epic):** leaves touching zero §2.1 logic or assertions — e.g. Lingui `uk`/`en` catalog strings (still subject to mandatory `copy-reviewer` on the PR per §4.1), purely cosmetic/layout UI with no role-gating or business logic (routed by `jev` to `gemini-4-neon` for visual work), non-critical barrel/type wiring, mechanical renames, non-critical E2E selector updates, or in-zone doc updates (`docs/design/**` for designer, `docs/architecture/**` for architect). Keep each such leaf spec scoped strictly to its own contract (do not copy unrelated parent epic background), route with `jev route --files`, and dispatch **exactly what `jev route` prints** (respecting `model-routing.md`'s `haiku` FORBIDDEN list: never `haiku` on `*.spec.ts` with new logic or quality gates; if a leaf still routes T2 without the floor, cut once more or keep Claude — never downgrade by hand).
+   - **Egress & free-model safety gate:** free third-party workers run ONLY on `:free` / `-free` routes (global rule 3c), only after `jev.mjs sendcheck` passes (`jev route` enforces this automatically), and leaf specs MUST NOT contain secrets, credentials, PII, candidate/user personal data, or production/seed financial records.
+   - Planner verifies every leaf by its acceptance command; Master runs the full review set on the integrated PR (including mandatory `security-reviewer` on §2.1 PRs and `copy-reviewer` when Lingui catalogs change).
+4. **WAVE-FANOUT (flat independent single-leaf task files):** Master's decomposition already yielded **≥3 independent single-leaf task files** that simultaneously have disjoint `zone-of-write` path sets and no `depends_on` → dispatch in waves of ≤ 3–4 simultaneous (`light-track.md` "Concurrency ceiling"), staggered, sweeping zombie ports.
+5. **SINGLE-PIPELINE:** strictly 1–2 files / ≤3 findings in 1–2 files (including a small single-finding fix via `t3_thread_send`), sequential single-leaf work, or an explicit single-edit skip → ordinary sequential track (`coder` / role agent → review).
 
-### Decision 2 — code-work vs read-only breadth-first audit
+### Decision 2 — code-work vs read-only breadth-first audit & review offload
 
-If the task is a **survey / audit of ≥3 independent controller-modules, the material exceeds one
-context window, WITHOUT writing code** (RBAC sweep, dead-code, security surface, "how X works across
-the whole repo"):
-
-→ **AUDIT-FANOUT** via the skill `codebase-audit` (N × haiku explore in waves of ≤ 3-4 → opus synth).
-The engine — the Workflow tool OR `superpowers:dispatching-parallel-agents`.
+- **Read-only breadth-first audit** of ≥3 independent controller-modules exceeding one context window WITHOUT writing code (RBAC sweep, dead-code, security surface, "how X works across the whole repo") → **AUDIT-FANOUT** via `codebase-audit` (N × cheap/free explorers in waves of ≤ 3–4 → synthesis).
+- **Review & QA offload:** offload mechanical checks to Jev first (`jev.image` for screenshots, `jev.check` for yes/no text checks, `jev.logfilter` for long logs, `jev.scope` for diff dimensions) and route simple/delta/copy/spec reviews via `jev route` scoped strictly to what that review inspects (never strip real security context from a `security-reviewer` brief).
 
 ### DEFAULT-DENY (against unjustified fan-out)
 

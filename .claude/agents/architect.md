@@ -37,6 +37,8 @@ Agent(
 
 For long-running work — `Agent(..., isolation="worktree", ...)` (isolation from the production codebase).
 
+**Swarm leaf mode (`Mode: swarm-leaf`):** when dispatched as an agent-infra/docs leaf (`contracts.md` §2.4), skip `git push` and PR creation — make one local commit on your leaf branch, start no agents, and report `Leaf commit: <sha> (branch: <branch>)` + `Pushed: nothing — swarm leaf (planner integrates)`.
+
 ---
 
 ## Mindset: Wisdom Transfer, not Engineering Exercise

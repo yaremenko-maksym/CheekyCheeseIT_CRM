@@ -60,13 +60,13 @@ the path to the agent in the dispatch prompt.
 
 | Task pattern              | Agent              | Triggered by                                          |
 | ------------------------- | ------------------ | ----------------------------------------------------- |
-| `task-<slug>.md`          | Coder or `stage-planner` | Master (decomposition; use `stage-planner` via `jev route --stage` when a multi-stage goal has multi-file stages, or swarm directly when `jev route` prints `swarm: true` — §2.4) |
-| `Mode: swarm-leaf` (leaf spec) | Routed role (`coder` / `autotest` / `devops` / generic) | Master (depth 1) or `stage-planner` (depth 2) via `delegate_task(..., isolation: "worktree")` (§2.4) |
+| `task-<slug>.md`          | `stage-planner` (default for ≥3 files / ≥2 layers) or Coder (1–2 files) | Master (decomposition; use `stage-planner` via `jev route --stage` on any multi-file PR/task or swarm directly on `swarm: true` — §2.4) |
+| `Mode: swarm-leaf` (leaf spec) | Routed role (`coder` / `autotest` / `devops` / `ui-ux-designer` / generic) | Master (depth 1) or `stage-planner` (depth 2) via `delegate_task(..., isolation: "worktree")` (§2.4) |
 | `task-design-<slug>.md`   | UI/UX Designer     | Master (a UI-heavy feature — Mode A direction)        |
-| `task-fix-pr-<N>.md`      | Coder              | Master after each review round (§4.2 device 1) or User Testing edits |
-| `task-fix-e2e-<slug>.md`  | AutoTest or Coder  | Master on `e2e_failed`                                |
-| `task-fix-test-<slug>.md` | AutoTest           | Master on discovering a gap in coverage               |
-| `task-infra-<slug>.md`    | DevOps             | Master from an incident / infra need                  |
+| `task-fix-pr-<N>.md`      | `stage-planner` / swarm leaves (≥3 files or >3 independent findings across layers) or Coder (1–2 files) | Master after each review round (§4.2 device 1) or User Testing edits (do NOT dump multi-file rounds into an old monolithic coder via `t3_thread_send`) |
+| `task-fix-e2e-<slug>.md`  | AutoTest / `stage-planner` (multi-spec) or Coder | Master on `e2e_failed`                                |
+| `task-fix-test-<slug>.md` | AutoTest / `stage-planner` (multi-spec)          | Master on discovering a gap in coverage               |
+| `task-infra-<slug>.md`    | DevOps / `stage-planner` (multi-file)            | Master from an incident / infra need                  |
 | `task-<X>.blocked.md`     | (agent X)          | Agent X created it, Master reads it                   |
 | `task-<X>.progress.md`    | Coder              | The Coder sentinel for large tasks (>4 files)         |
 
@@ -183,9 +183,17 @@ and `## Concurrency design` (§2.3). Trigger rules live in `orchestration-routin
 
 ### Stage planner (`role: stage-planner`, depth 2)
 
-Dispatched by Master via **`delegate_task(..., role: "implementation", isolation: "worktree")`** after
-routing with `node ~/.claude/hooks/jev.mjs route "<stage spec>" --files <owned files> --stage`. Never
-dispatched via Claude's native `Agent` tool (native sub-agents cannot spawn leaf workers).
+Default dispatch for **any** ≥3-file / multi-layer PR, feature, multi-spec AutoTest batch, multi-file DevOps
+batch, multi-file UI batch, multi-file fix round (≥3 files or >3 independent findings across layers), or
+epic stage — across `coder`, `autotest`, `devops`, `ui-ux-designer`, and `architect` zones (skip
+`stage-planner` when a task has only 1–2 obvious leaves). Concurrency ceiling across the whole tree:
+**≤3 parallel stages and ≤6 active leaf workers total**, staggered **≤3–4 simultaneous starts per wave**
+(`light-track.md`). Dispatched by Master via
+**`delegate_task(..., role: "implementation", isolation: "worktree")`** after routing with
+`node ~/.claude/hooks/jev.mjs route "<stage spec>" --files <owned files> --stage`. Never dispatched via
+Claude's native `Agent` tool (native sub-agents cannot spawn leaf workers). For a multi-file fix round on
+an existing PR branch, dispatch a fresh `role: stage-planner` (or depth-1 swarm leaves) on that branch
+instead of piling findings onto an old monolithic `coder` via `t3_thread_send`.
 
 1. **Dispatch format:** line 1 is `role: stage-planner`, line 2 is `brief`, followed by the stage spec
    (or task-file path), fixed cross-stage contracts, `## Concurrency design` (when §2.1 applies), and
@@ -198,11 +206,21 @@ dispatched via Claude's native `Agent` tool (native sub-agents cannot spawn leaf
    stage planner (recorded as A1 lines in `## Assumptions`, `autonomy-levels.md`). Cross-stage contracts
    and `## Concurrency design` are fixed: if a change is required, stop and report to Master instead of
    changing them locally.
-3. **Cut and route leaves:** write one short design note and disjoint leaf specs (goal, owned files,
-   exact signatures/shapes/error behavior, leaf acceptance command, what not to touch). Route every leaf
-   with plain `node ~/.claude/hooks/jev.mjs route "<leaf spec>" --files <owned files>` (never `--stage`).
-   On a T3 stage, leaves touching critical-path zones keep `opus + high` (`model-routing.md`); non-critical
-   leaves stay on Claude ≥ Sonnet 5.5 high (never a free/non-Claude worker).
+3. **Cut and route leaves (per-leaf critical boundary — project-level override of global `swarm` skill's
+   whole-goal T3 leaf lock, owner rule 2026-12-12):** write one short design note and disjoint leaf specs
+   (goal, owned files, exact signatures/shapes/error behavior, leaf acceptance command, what not to touch).
+   - **Critical-logic leaves stay on Claude (never free/non-Claude or `haiku`):** any leaf whose owned
+     files or behavior implements, enforces, or asserts a §2.1 critical-path property (auth, RBAC guards,
+     UI role-gating/masking, 403/RBAC tests, money/ledger/split math and its tests/mutants,
+     locks/transactions, Drizzle migrations, secrets, `.claude/hooks/**`, `.github/workflows/**`). Name
+     those properties explicitly in the leaf spec — never disguise them to evade `jev`'s floor.
+   - **Strictly non-critical leaves** (Lingui `uk`/`en` catalogs, purely cosmetic UI without role-gating
+     or business logic, non-critical wiring/renames/selector updates, in-zone docs) keep their spec
+     focused on their own contract (zero secrets, PII, candidate/user data, or seed financial records so
+     `jev.mjs sendcheck` passes; `:free`/`-free` routes only). Route every leaf with plain
+     `node ~/.claude/hooks/jev.mjs route "<leaf spec>" --files <owned files>` (never `--stage`) and
+     dispatch **strictly what `jev route` prints** (never hand-downgrade; obey `model-routing.md` `haiku`
+     FORBIDDEN list).
 4. **Dispatch leaf workers:** call `orchestrator_capabilities` once, then dispatch leaves via
    `delegate_task(..., isolation: "worktree")` within the worker budget (staggering simultaneous starts to
    ≤ 3–4 per wave per `light-track.md`; independent leaves in parallel, dependent leaves in order). Every
@@ -236,7 +254,7 @@ dispatched via Claude's native `Agent` tool (native sub-agents cannot spawn leaf
 ### Swarm leaf worker (`Mode: swarm-leaf`)
 
 Dispatched by Master (depth 1) or a stage planner (depth 2) via `delegate_task(..., isolation: "worktree")`.
-Overrides the monolithic PR/push sections of `coder.md` / `autotest.md` / `devops.md`:
+Overrides the monolithic PR/push sections of `coder.md` / `autotest.md` / `devops.md` / `ui-ux-designer.md` / `manual-qa.md` / `architect.md`:
 
 - **Do:** verify worktree (`git rev-parse --show-toplevel`), respect `zone-of-write` and owned files
   (licensed breakage: if an edit outside the leaf's owned-file list is truly required **within your
@@ -256,7 +274,12 @@ Overrides the monolithic PR/push sections of `coder.md` / `autotest.md` / `devop
 ### Review & Flow Gate ownership
 
 The review unit is the integrated PR (whole swarm tree or integrated stage PR), **never** an individual
-leaf. Master runs the complete project review set (§3–§4) and one `second-opinion` per integrated PR.
+leaf. Master runs the complete project review set (§3–§4, including mandatory `security-reviewer` on §2.1
+PRs and mandatory `copy-reviewer` whenever Lingui `uk`/`en` catalogs change per §4.1) and one
+`second-opinion` per integrated PR. For a multi-file fix round executed by a `stage-planner` or depth-1
+swarm, the stage planner (or Master in depth-1 swarm) owns the current `### Round <R>` block (§4.2 device
+1), pushes the integrated fix commit(s) to the PR branch, and Master closes each finding row with
+`@ <sha>` of the pushed PR-branch commit (and remains sole owner of the §4.2 stop rule and ledger).
 
 ---
 
@@ -606,9 +629,11 @@ format: `review-findings-transfer.md` §1.
    file per PR: its header `Review round: <R>` is updated in place each round, and one
    `### Round <R> — head <sha>` block is appended per round under `## Review set ledger`, earlier
    blocks kept. Coder-addressed findings become numbered items (from 1 inside the block) under that
-   round's block; the Coder works only the current round's block. Master-addressed findings are no
-   Coder item and stay only as ledger rows, with their resolution. A round with no Coder items has no
-   Coder dispatch; its block then holds ledger rows only:
+   round's block; the round executor (`Coder` on a 1–2 file fix, or `stage-planner` / depth-1 swarm on a
+   ≥3-file / cross-layer fix round per §2.4) works only the current round's block and pushes the integrated
+   fix commit(s) to the PR branch (individual leaves never push or edit the ledger). Master-addressed
+   findings are no executor item and stay only as ledger rows, with their resolution. A round with no
+   executor items has no implementation dispatch; its block then holds ledger rows only:
 
    ```
    ## Review set ledger

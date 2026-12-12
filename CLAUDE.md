@@ -76,14 +76,14 @@ docker-compose up -d                           # Postgres locally
 There is no separate PM agent (removed 2026-10-05; details — `contracts.md`).
 
 - Master (USER session) — orchestrator: global plan & decomposition (`.claude/tasks/`) → swarm / stage-planner / wave dispatch → monitoring → review sets & `second-opinion` → aggregate verdict → label gating → User Testing; agent infrastructure; light track
-- **Stage planner (`role: stage-planner`, depth 2)** — dispatched via `delegate_task(..., isolation="worktree")` on multi-file stages (`jev route --stage`): splits its stage into disjoint leaves, routes & dispatches leaf workers via `delegate_task`, integrates leaf commits by SHA, verifies the stage (`contracts.md` §2.4)
+- **Stage planner (`role: stage-planner`, depth 2)** — default dispatch via `delegate_task(..., isolation="worktree")` on **any** multi-file/multi-layer PR, feature, fix round (≥3 files / >3 independent findings), test, or infra batch (`jev route --stage`): splits its task into a tree of disjoint `Mode: swarm-leaf` workers, offloads non-critical leaves (UI, i18n, tests, mechanical edits) in parallel to weaker/free models, integrates leaf commits by SHA, and verifies the stage (`contracts.md` §2.4)
 - Coder / AutoTest / DevOps — implementation / E2E specs / CI-CD, each in its own zone-of-write (monolithic PR mode or `Mode: swarm-leaf` inside a swarm)
 - spec-reviewer — second review axis: diff ↔ task (uncovered AC / scope creep)
 - code-reviewer + security-reviewer — review; security-reviewer is MANDATORY for auth/finance/RBAC
 - copy-reviewer — review of client/candidate-facing text (multilingual)
 - manual-qa / ui-ux-designer / legal / architect — visual QA on the real stack / design / legal / ADR (ad-hoc)
 
-**Development flow:** Master decomposes a task → `jev route` (`swarm: true` → depth-1 swarm leaves; multi-stage epic → `jev route --stage` → depth-2 `stage-planner` via `delegate_task`; otherwise direct `coder`) → PR → review agents (all H/M/L findings are resolved: fixed, answered, or `Accepted (stop rule)` + backlog —
+**Development flow:** Master decomposes a task → `jev route` (multi-file PR / fix round / epic → `jev route --stage` → depth-2 `stage-planner` via `delegate_task`, or depth-1 `Mode: swarm-leaf` workers offloading non-critical leaves to weaker/free models; 1–2 file tasks → direct role agent) → PR → review agents (all H/M/L findings are resolved: fixed, answered, or `Accepted (stop rule)` + backlog —
 `contracts.md` §4) →
 ad-hoc manual-qa User Testing → an explicit "merge it" from USER →
 label `merge-approved` (only Master/owner sets it) → CI squash-merge.
