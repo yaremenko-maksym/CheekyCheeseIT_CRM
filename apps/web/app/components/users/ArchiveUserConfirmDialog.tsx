@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Loader2 } from 'lucide-react'
+import { Archive, Loader2, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ArchiveImpact, UserProfileDto } from '@crm/shared'
 import { toast } from 'sonner'
+import { BottomSheet } from '@/components/ui/bottom-sheet'
 import { Button } from '@/components/ui/button'
 import {
   CrmDialogBody,
@@ -22,8 +23,9 @@ import { getApiErrorMessage } from '@/lib/axios-utils'
 import { feedbackSession, snackbar, undoToast } from '@/lib/undo-toast'
 import { cn } from '@/lib/utils'
 import { ArchivePendingTransactionsList } from '@/components/archive/ArchivePendingTransactionsList'
-import { UserArchiveImpact } from '@/components/archive/UserArchiveImpact'
+import { UserArchiveImpact, UserArchiveImpactSummary } from '@/components/archive/UserArchiveImpact'
 import { isPlainUserArchive, isUserArchiveImpact } from '@/hooks/use-archive'
+import { useDeviceClass } from '@/hooks/use-device-class'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
 
 type UserImpact = Extract<ArchiveImpact, { type: 'user' }>
@@ -60,6 +62,8 @@ export function ArchiveUserConfirmDialog({
  *    nothing attached it is a plain confirm and the snackbar offers «Відновити».
  *  - A confirm archives only what was on screen: the impact is asked once more before the DELETE,
  *    and a changed one sends nothing and has to be confirmed again (SOL-U3B-H-1).
+ *  - Under 640 px the same confirm is a bottom sheet, and the impact folds into one line while the
+ *    name is typed (`archive-*-375` frames).
  *  - The dialog does not close while the DELETE runs (security-review PR #584 round 3).
  */
 function ArchiveDialog({
@@ -70,7 +74,17 @@ function ArchiveDialog({
 }: ArchiveDialogProps & { user: UserProfileDto; open: boolean }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
+  const phone = useDeviceClass() === 'mobile'
   const [typed, setTyped] = useState('')
+  // The name is being typed: on a phone the impact folds into one line above the keyboard.
+  const [typing, setTyping] = useState(false)
+  const folded = phone && typing
+  // Reset on open, not on close: a closing sheet keeps its height while it slides out.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setTyping(false)
+  }
   // No `isSenior`: the undo exists only when no team went along, so its text names the person alone.
   const restore = useGuardedUnarchive(user.id)
 
@@ -129,6 +143,9 @@ function ArchiveDialog({
       // The lists above are refreshed for whoever is signed in; the name and the undo are not theirs.
       if (session !== feedbackSession()) return
       const name = user.displayName
+      const description = (
+        <Trans>{name} більше не зможе увійти в CRM. Профіль можна відновити з архіву.</Trans>
+      )
       const message = msg`Архівовано: ${name}`
       if (isPlainUserArchive(shown) && canRestore(user)) {
         undoToast({
@@ -141,6 +158,10 @@ function ArchiveDialog({
       } else {
         snackbar({ message })
       }
+    },
+    // Whatever stopped the archive, the impact is read in full again.
+    onSettled: (outcome, error) => {
+      if (outcome || error) setTyping(false)
     },
     onError: (err: unknown, { session }) => {
       if (session !== feedbackSession()) {
@@ -171,6 +192,151 @@ function ArchiveDialog({
   }
 
   const name = user.displayName
+  const description = (
+    <Trans>{name} більше не зможе увійти в CRM. Профіль можна відновити з архіву.</Trans>
+  )
+
+  const body = (
+    <div className="space-y-3 text-sm">
+      {loading ? (
+        <div data-testid="archive-impact-loading">
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      ) : isError ? (
+        <div className="flex flex-col items-start gap-3">
+          {phone ? (
+            <p>
+              <Trans>
+                Користувач: <strong>{name}</strong>
+              </Trans>
+            </p>
+          ) : null}
+          <p className="text-sm text-destructive" data-testid="archive-impact-error" role="alert">
+            <Trans>Не вдалося порахувати наслідки архівації</Trans>
+          </p>
+          <Button
+            variant="secondary"
+            className="pointer-coarse:h-11"
+            onClick={() => {
+              mutation.reset()
+              void refetch()
+            }}
+          >
+            {phone ? <RefreshCw aria-hidden className="h-4 w-4" /> : null}
+            <Trans>Повторити</Trans>
+          </Button>
+        </div>
+      ) : plain ? (
+        <div className="space-y-2" data-testid="archive-plain-confirm">
+          <p>
+            <Trans>
+              <strong data-testid="archive-confirm-user-name">{name}</strong>: профіль піде в архів.
+              Вхід у CRM для цього акаунта буде закрито.
+            </Trans>
+          </p>
+          <p className="text-muted-foreground">
+            <Trans>Профіль можна відновити з архіву.</Trans>
+          </p>
+        </div>
+      ) : userImpact ? (
+        <>
+          {folded ? (
+            <UserArchiveImpactSummary entityName={name} impact={userImpact} />
+          ) : (
+            <>
+              <UserArchiveImpact entityName={name} impact={userImpact} />
+              <ArchivePendingTransactionsList transactions={userImpact.pendingTransactions} />
+            </>
+          )}
+          <p className="text-sm text-muted-foreground pt-1">
+            <Trans>Для підтвердження введіть ім’я:</Trans>{' '}
+            <strong className="text-foreground">{name}</strong>
+          </p>
+          <Input
+            // On a phone the keyboard would cover the impact: it is read first, then tapped.
+            autoFocus={!phone}
+            className={cn(phone && 'h-11 scroll-mb-14')}
+            data-testid="archive-confirm-name-input"
+            value={typed}
+            readOnly={mutation.isPending}
+            onFocus={() => setTyping(true)}
+            onBlur={() => open && !mutation.isPending && setTyping(false)}
+            onChange={(e) => {
+              setTyped(e.target.value)
+              setTyping(true)
+            }}
+            placeholder={name}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') submit()
+            }}
+          />
+        </>
+      ) : null}
+    </div>
+  )
+  const status = (
+    <>
+      {mutation.isPending ? <span className="sr-only">{t`Архівуємо`}</span> : null}
+      {mutation.data === 'changed' ? (
+        <Trans>Дані змінилися. Перевірте їх і підтвердьте ще раз.</Trans>
+      ) : null}
+    </>
+  )
+  const submitButton = (
+    <Button
+      data-testid="archive-confirm-submit"
+      variant="destructive"
+      aria-disabled={blocked || mutation.isPending || undefined}
+      aria-busy={mutation.isPending || undefined}
+      className={cn(
+        phone ? 'h-11 w-full' : 'pointer-coarse:h-11',
+        blocked && !mutation.isPending && 'cursor-default opacity-45',
+      )}
+      // The keyboard and the folded impact stay as they are under the press.
+      onMouseDown={(e) => folded && e.preventDefault()}
+      onClick={submit}
+    >
+      {/* The spinner takes the icon's place, so the button keeps its width. */}
+      {mutation.isPending ? (
+        <Loader2
+          aria-hidden
+          data-testid="archive-confirm-spinner"
+          className="h-4 w-4 animate-spin"
+        />
+      ) : (
+        <Archive aria-hidden className="h-4 w-4" />
+      )}
+      <Trans>Архівувати</Trans>
+    </Button>
+  )
+
+  if (phone) {
+    return (
+      <BottomSheet
+        open={open}
+        onOpenChange={handleClose}
+        dismissible={!mutation.isPending}
+        closeLabel={<Trans>Скасувати</Trans>}
+        title={<Trans>Архівувати</Trans>}
+        description={description}
+        footer={submitButton}
+      >
+        {body}
+        {/* Always there, two lines high, and in view over a scrolled impact. */}
+        <div
+          role="status"
+          className={cn(
+            'sticky -bottom-4 mt-1 -mb-4 min-h-12 pb-2 text-sm text-amber-300',
+            mutation.data === 'changed' ? 'bg-card' : 'pointer-events-none',
+          )}
+        >
+          {status}
+        </div>
+      </BottomSheet>
+    )
+  }
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !mutation.isPending && handleClose()}>
@@ -179,79 +345,12 @@ function ArchiveDialog({
           <DialogTitle>
             <Trans>Архівувати користувача</Trans>
           </DialogTitle>
-          <DialogDescription className="sr-only">
-            <Trans>{name} більше не зможе увійти в CRM. Профіль можна відновити з архіву.</Trans>
-          </DialogDescription>
+          <DialogDescription className="sr-only">{description}</DialogDescription>
         </CrmDialogHeader>
-        <CrmDialogBody className="pb-2">
-          <div className="space-y-3 text-sm">
-            {loading ? (
-              <div data-testid="archive-impact-loading">
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-3/4" />
-                <Skeleton className="h-4 w-2/3" />
-              </div>
-            ) : isError ? (
-              <div className="flex flex-col items-start gap-3">
-                <p
-                  className="text-sm text-destructive"
-                  data-testid="archive-impact-error"
-                  role="alert"
-                >
-                  <Trans>Не вдалося порахувати наслідки архівації</Trans>
-                </p>
-                <Button
-                  variant="secondary"
-                  className="pointer-coarse:h-11"
-                  onClick={() => {
-                    mutation.reset()
-                    void refetch()
-                  }}
-                >
-                  <Trans>Повторити</Trans>
-                </Button>
-              </div>
-            ) : plain ? (
-              <div className="space-y-2" data-testid="archive-plain-confirm">
-                <p>
-                  <Trans>
-                    <strong data-testid="archive-confirm-user-name">{name}</strong>: профіль піде в
-                    архів. Вхід у CRM для цього акаунта буде закрито.
-                  </Trans>
-                </p>
-                <p className="text-muted-foreground">
-                  <Trans>Профіль можна відновити з архіву.</Trans>
-                </p>
-              </div>
-            ) : userImpact ? (
-              <>
-                <UserArchiveImpact entityName={name} impact={userImpact} />
-                <ArchivePendingTransactionsList transactions={userImpact.pendingTransactions} />
-                <p className="text-sm text-muted-foreground pt-1">
-                  <Trans>Для підтвердження введіть ім’я:</Trans>{' '}
-                  <strong className="text-foreground">{name}</strong>
-                </p>
-                <Input
-                  autoFocus
-                  data-testid="archive-confirm-name-input"
-                  value={typed}
-                  readOnly={mutation.isPending}
-                  onChange={(e) => setTyped(e.target.value)}
-                  placeholder={name}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') submit()
-                  }}
-                />
-              </>
-            ) : null}
-          </div>
-        </CrmDialogBody>
+        <CrmDialogBody className="pb-2">{body}</CrmDialogBody>
         {/* Always there, two lines on a phone and one above it, so the notice moves nothing. */}
         <div role="status" className="min-h-10 shrink-0 px-6 text-sm text-amber-300 sm:min-h-5">
-          {mutation.isPending ? <span className="sr-only">{t`Архівуємо`}</span> : null}
-          {mutation.data === 'changed' ? (
-            <Trans>Дані змінилися. Перевірте їх і підтвердьте ще раз.</Trans>
-          ) : null}
+          {status}
         </div>
         {/* Two equal halves from a tablet up (owner 2026-12-06); stacked on a phone. */}
         <CrmDialogFooter className="border-t-0 pb-6 sm:grid sm:grid-cols-2">
@@ -263,29 +362,7 @@ function ArchiveDialog({
           >
             <Trans>Скасувати</Trans>
           </Button>
-          <Button
-            data-testid="archive-confirm-submit"
-            variant="destructive"
-            aria-disabled={blocked || mutation.isPending || undefined}
-            aria-busy={mutation.isPending || undefined}
-            className={cn(
-              'pointer-coarse:h-11',
-              blocked && !mutation.isPending && 'cursor-default opacity-45',
-            )}
-            onClick={submit}
-          >
-            {/* The spinner takes the icon's place, so the button keeps its width. */}
-            {mutation.isPending ? (
-              <Loader2
-                aria-hidden
-                data-testid="archive-confirm-spinner"
-                className="h-4 w-4 animate-spin"
-              />
-            ) : (
-              <Archive aria-hidden className="h-4 w-4" />
-            )}
-            <Trans>Архівувати</Trans>
-          </Button>
+          {submitButton}
         </CrmDialogFooter>
       </CrmDialogContent>
     </Dialog>

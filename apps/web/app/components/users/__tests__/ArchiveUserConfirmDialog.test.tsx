@@ -23,7 +23,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import type { UserProfileDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -1121,5 +1121,170 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     await act(async () => answer({ data: { ...EMPTY_HR, teamsCount: 1 } }))
     expect(await screen.findByTestId('archive-confirm-name-input')).toBeInTheDocument()
     expect(screen.queryByRole('group')).not.toBeInTheDocument()
+  })
+})
+
+// Spec §2.9 and the `archive-*-375` frames: under 640 px the same confirm is a bottom sheet.
+describe('ArchiveUserConfirmDialog (users list): the phone sheet', () => {
+  const get = api.get as ReturnType<typeof vi.fn>
+  const del = api.delete as ReturnType<typeof vi.fn>
+  const HR = makeUser({ role: 'HR' })
+  const TYPED = { type: 'user', role: 'HR', teamsCount: 1 }
+  const SUMMARY = 'archive-impact-summary'
+  const FULL = 'archive-warning-hr'
+  const realMatchMedia = window.matchMedia
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    get.mockResolvedValue({ data: TYPED })
+    del.mockResolvedValue({ data: {} })
+    // No `min-width` query matches: a phone, as `useDeviceClass` reads it.
+    window.matchMedia = ((media: string) => ({
+      matches: false,
+      media,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia
+  })
+  afterEach(() => {
+    window.matchMedia = realMatchMedia
+  })
+
+  const submit = () => screen.getByTestId('archive-confirm-submit')
+  const cancel = () => screen.getByRole('button', { name: 'Скасувати' })
+  const nameField = () => screen.findByTestId('archive-confirm-name-input')
+  const typeName = (input: HTMLElement) => {
+    act(() => input.focus())
+    fireEvent.change(input, { target: { value: 'Oleksiy Kovalenko' } })
+  }
+
+  it('is a sheet named «Архівувати» that does not open the keyboard, with one button in its bar', async () => {
+    renderDialog(HR)
+    const input = await nameField()
+    const sheet = screen.getByRole('dialog', { name: 'Архівувати' })
+    expect(sheet).toHaveAttribute('data-presentation', 'bottom')
+    expect(sheet).toHaveAccessibleDescription(
+      'Oleksiy Kovalenko більше не зможе увійти в CRM. Профіль можна відновити з архіву.',
+    )
+    expect(within(sheet).getAllByRole('button')).toEqual([cancel(), submit()])
+    expect(submit()).toHaveClass('h-11', 'w-full')
+    // The keyboard would cover the impact, so the field waits for a tap.
+    expect(input).not.toHaveFocus()
+    expect(screen.getByTestId(FULL)).toBeInTheDocument()
+    expect(screen.queryByTestId(SUMMARY)).not.toBeInTheDocument()
+  })
+
+  it('folds the impact and the payments into one line while the name is typed', async () => {
+    const pendingTransactions = [
+      { id: 't', type: 'SALARY', salaryMonth: '2026-07', amount: '5.00', currency: 'USD' },
+    ]
+    get.mockResolvedValue({ data: { ...TYPED, pendingTransactions } })
+    renderDialog(HR)
+    const input = await nameField()
+    expect(screen.getByTestId('archive-pending-transactions-warning')).toBeInTheDocument()
+    act(() => input.focus())
+    expect(screen.getByTestId(SUMMARY)).toHaveTextContent('1 незакрита транзакція')
+    expect(screen.queryByTestId(FULL)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('archive-pending-transactions-warning')).not.toBeInTheDocument()
+    expect(input).toHaveFocus()
+    act(() => input.blur())
+    expect(screen.getByTestId(FULL)).toBeInTheDocument()
+    expect(screen.queryByTestId(SUMMARY)).not.toBeInTheDocument()
+  })
+
+  it('a press on the button leaves the focus in the name field, so nothing moves under it', async () => {
+    renderDialog(HR)
+    const input = await nameField()
+    // `fireEvent` returns false for a prevented default.
+    expect(fireEvent.mouseDown(submit())).toBe(true)
+    typeName(input)
+    expect(fireEvent.mouseDown(submit())).toBe(false)
+  })
+
+  it('nothing closes it while the archive runs, then it closes itself', async () => {
+    let finish!: (value: unknown) => void
+    del.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const { onClose } = renderDialog(HR)
+    typeName(await nameField())
+    fireEvent.click(submit())
+    await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
+    expect(submit()).toHaveAttribute('aria-busy', 'true')
+    expect(cancel()).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId(SUMMARY)).toBeInTheDocument()
+    fireEvent.click(cancel())
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+    await act(async () => finish({ data: {} }))
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('stays folded while the archive runs and shows the whole impact again when it fails', async () => {
+    let fail!: (reason: unknown) => void
+    del.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+    renderDialog(HR)
+    const input = await nameField()
+    typeName(input)
+    fireEvent.click(submit())
+    await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
+    act(() => input.blur())
+    expect(screen.getByTestId(SUMMARY)).toBeInTheDocument()
+    await act(async () => fail(new Error('500')))
+    expect(await screen.findByTestId(FULL)).toBeInTheDocument()
+    expect(input).toHaveValue('Oleksiy Kovalenko')
+  })
+
+  it('does not unfold while it slides out, and opens unfolded again', async () => {
+    const onClose = vi.fn()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const tree = (user: UserProfileDto | null) => (
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>
+          <ArchiveUserConfirmDialog user={user} canRestore={() => true} onClose={onClose} />
+        </QueryClientProvider>
+      </I18nTestProvider>
+    )
+    const { rerender } = render(tree(HR))
+    const input = await nameField()
+    typeName(input)
+    fireEvent.click(cancel())
+    expect(screen.getByTestId(SUMMARY)).toBeInTheDocument()
+    rerender(tree(null))
+    rerender(tree(HR))
+    expect(await screen.findByTestId(FULL)).toBeInTheDocument()
+    expect(screen.queryByTestId(SUMMARY)).not.toBeInTheDocument()
+  })
+
+  it('«Скасувати» closes it and forgets the typed name', async () => {
+    const { onClose } = renderDialog(HR)
+    const input = await nameField()
+    typeName(input)
+    fireEvent.click(cancel())
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(input).toHaveValue('')
+  })
+
+  it('changed data shows in full again with the notice, until the name is typed anew', async () => {
+    renderDialog(HR)
+    const input = await nameField()
+    typeName(input)
+    get.mockResolvedValue({ data: { ...TYPED, teamsCount: 2 } })
+    fireEvent.click(submit())
+    await vi.waitFor(() =>
+      expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent(
+        'Дані змінилися. Перевірте їх і підтвердьте ще раз.',
+      ),
+    )
+    expect(screen.getByTestId(FULL)).toHaveTextContent('2 команд')
+    expect(input).toHaveFocus()
+    fireEvent.change(input, { target: { value: 'O' } })
+    expect(screen.getByTestId(SUMMARY)).toHaveTextContent('2 команд')
+    expect(del).not.toHaveBeenCalled()
+  })
+
+  it('a failed impact still names the person', async () => {
+    get.mockRejectedValue(new Error('500'))
+    renderDialog(HR)
+    expect(await screen.findByTestId('archive-impact-error')).toBeInTheDocument()
+    expect(screen.getByText('Користувач:')).toHaveTextContent('Користувач: Oleksiy Kovalenko')
   })
 })
