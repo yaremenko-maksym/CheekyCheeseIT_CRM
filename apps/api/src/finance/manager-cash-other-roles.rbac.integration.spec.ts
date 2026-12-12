@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
@@ -154,6 +155,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — cash writes over HTTP, other roles
       )
     const before = await payouts()
     const body = {
+      idempotencyKey: randomUUID(),
       type: 'MANAGER_PAYOUT',
       amount: 100,
       currency: 'USD',

@@ -62,7 +62,11 @@ function make(opts: { receiver?: Record<string, unknown> | null; updated?: unkno
   const db = {
     db: {
       transaction,
-      query: { users: { findFirst: usersFindFirst } },
+      query: {
+        users: { findFirst: usersFindFirst },
+        // Task 1.1: the create reads for a replay first; these cases have none.
+        transactions: { findFirst: vi.fn(async () => undefined) },
+      },
       insert: () => ({
         values: (row: Record<string, unknown>) => ({
           returning: async () => {
@@ -79,7 +83,7 @@ function make(opts: { receiver?: Record<string, unknown> | null; updated?: unkno
 }
 
 describe('TransactionEntryService.createAdminTransfer — MANAGER handover', () => {
-  const base = { receiverId: RECEIVER.id, amount: 250, ...FILE }
+  const base = { idempotencyKey: 'key-1', receiverId: RECEIVER.id, amount: 250, ...FILE }
 
   it('books a PENDING handover from himself to the ADMIN', async () => {
     const h = make()

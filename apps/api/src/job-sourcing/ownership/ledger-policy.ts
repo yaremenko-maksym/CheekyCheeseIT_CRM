@@ -153,6 +153,52 @@ export function nextAttemptAt(
 }
 
 /**
+ * Self-heal (2026-12-12): how soon a source is due again after a one-off blip or a run cut short
+ * by a shutdown, instead of its full (slowdown-widened) cadence slot.
+ */
+export const EARLY_RETRY_MS = 30 * 60_000
+
+/** The failure codes of a provider blip a quick retry can fix; never a 4xx-derived refusal. */
+const EARLY_RETRY_CODES: ReadonlySet<CollectionErrorCode | null> =
+  new Set<CollectionErrorCode | null>(['TRANSIENT_NETWORK', 'UPSTREAM'])
+
+/**
+ * Whether a run's ending earns the early retry: the FIRST failure of a streak (`failuresAfter` is
+ * the `consecutive_failures` the finish writes) on a transient code, or a `CANCELLED` ending (only
+ * the worker's own abort produces one: a shutdown cut a live run). Later failures of a streak keep
+ * the cadence, slowdown and backoff.
+ */
+export function earnsEarlyRetry(
+  effect: EndingEffect,
+  code: CollectionErrorCode | null,
+  failuresAfter: number,
+): boolean {
+  if (effect === 'FAILURE') return failuresAfter === 1 && EARLY_RETRY_CODES.has(code)
+  return effect === 'NEUTRAL' && code === 'CANCELLED'
+}
+
+/**
+ * The `next_attempt_at` of an early retry: `dbNow + max(EARLY_RETRY_MS, provider floor)`, or the
+ * cadence slot when that is sooner (the slot already honours the floor). The floor counts from the
+ * ending, later than the attempt's start, so the retry is never inside it. The retry term never goes
+ * through `nextSlot`, so the slowdown level cannot widen it. A null slot (a never-scheduled source)
+ * stays null, and a window-only profile (a window with no off interval: it fetches only on its
+ * window days) keeps its cadence slot, since a retry outside the window would be an off-window fetch.
+ */
+export function earlyRetryAt(
+  dbNow: Date,
+  slot: Date | null,
+  entry: LedgerCatalogEntry | undefined,
+): Date | null {
+  if (slot === null) return null
+  const profile = entry?.fetchProfile
+  if (profile?.window != null && profile.offIntervalMinutes === null) return slot
+  const floorMs = (entry?.floorHours ?? 0) * 3_600_000
+  const retry = dbNow.getTime() + Math.max(EARLY_RETRY_MS, floorMs)
+  return new Date(Math.min(slot.getTime(), retry))
+}
+
+/**
  * After an attempt, how long an ADMIN enable neither fetches at once nor arms a slot sooner
  * (SR-H-1): max(profile interval, host floor), whole minutes rounded up; a null profile or an
  * entry the catalog does not hold, 24 h. The enable fetch and the enable slot share it.
@@ -259,6 +305,21 @@ export function backoffMs(failures: number, baseMs: number, maxMs: number): numb
   }
   // The exponent is clamped so the product stays finite; the cap is reached long before.
   return Math.min(baseMs * 2 ** Math.min(failures - 1, 30), maxMs)
+}
+
+/**
+ * The cooldown, in SECONDS, a FAILURE writes: the backoff after the `failuresAfter`-th failure, capped
+ * at `EARLY_RETRY_MS` for an early retry, or the cooldown term of the due predicate would hold the
+ * source past its `next_attempt_at`. Host gates still apply.
+ */
+export function failureCooldownS(
+  failuresAfter: number,
+  early: boolean,
+  baseMs: number,
+  maxMs: number,
+): number {
+  const backoff = backoffMs(failuresAfter, baseMs, maxMs)
+  return (early ? Math.min(backoff, EARLY_RETRY_MS) : backoff) / 1000
 }
 
 // ---------------------------------------------------------------------------

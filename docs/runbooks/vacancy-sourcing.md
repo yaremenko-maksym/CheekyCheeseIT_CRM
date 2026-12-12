@@ -85,11 +85,18 @@ after MP-05.**
 
 - **Run outcome** (`job_collection_outcome`): `STARTED`, `SUCCEEDED` (a valid empty feed is a success), `PARTIAL`
   (a designed stop: `PAGE_CAP`, `COST_STOP`, `DEADLINE`), `FAILED` (any other `COLLECTION_ERROR_CODES` value),
-  `CANCELLED` (ADMIN disable; neutral, no back-off).
+  `CANCELLED` (ADMIN disable, or the API shutting down mid-run; neutral, no back-off; a shutdown cut is due again within 30 min).
 - **Coverage** (`job_collection_coverage`): `FULL_INVENTORY`, `WINDOW`, `PARTIAL`. Only `FULL_INVENTORY` feeds
   inventory-miss closure; `PARTIAL` never claims inventory.
 - **Error codes that change state:** `ACCESS_POLICY` (`AUTH_PAUSE_CODE`) pauses the source until an ADMIN resets
   failures; `RATE_LIMIT`, `UPSTREAM`, `TRANSIENT_NETWORK` raise `slowdown_level` by one (0..4), a clean run lowers it.
+- **Early retry:** after the first `TRANSIENT_NETWORK` or `UPSTREAM` failure of a streak (when
+  `consecutive_failures` becomes one), the source is due again in 30 min (`EARLY_RETRY_MS`), or at its cadence slot if
+  that is sooner; its cooldown is capped to the same 30 min. The retry never comes sooner than the provider floor after
+  the ending, and a window-only profile (no off-window interval) keeps its cadence slot. Due again is not claimed again:
+  the host floor and cost meters still gate the claim, and `*_HTML` types are claimed only at the `HTML_COLLECTION_CRON`
+  slots, so for them the retry takes effect at the next HTML slot. Every later failure in the streak keeps the normal
+  back-off and cadence.
 - **A host refusal pauses the row, on either contract.** A reporting source gets `ACCESS_POLICY` from its run ending.
   The LEGACY source (DOU) has no run row to end on, so the collection loop writes the SAME cell itself
   (`JobRunLedger.pauseLegacyAccess`) when the transport reports a refusal: HTTP 401, 403 or 451, or any status served
@@ -245,6 +252,12 @@ Earlier triggers for a catalog review: any `ACCESS_CHANGED` transition, a terms 
   senior's technical roles and canonical skills. Jev never receives ids, names, contacts, employers or experience.
   Without `JEV_API_KEY` the pass stops at its first call and writes nothing.
 - **Legacy recovery:** the DOU bridge is forward-only; there is no backfill of old DOU postings into the new store.
+- **Shutdown (deploy, restart):** on SIGTERM the run worker stops claiming, cancels its active runs and waits up to
+  45 s for them to end `CANCELLED` before the DB pool closes (`stop_grace_period: 60s` on `api`). A cancelled run keeps
+  `consecutive_failures`, is never a spent half-open probe, and is due again within 30 min (same limits as the early
+  retry). A capped source whose half-open probe was cut is probed again only after the probe delay (24 h, or 72 h past
+  the cap), counted from that probe's own claim. A run that does not end
+  inside the budget is still ended `LEASE_EXPIRED` by start-up recovery, with unchanged accounting.
 - **Claim conflicts:** expired leases end `LEASE_EXPIRED` via `recoverExpired`; a fenced writer gets `RUN_FENCED`. In
   the queue, a possible duplicate answers 409 `JOB_QUEUE_POSSIBLE_DUPLICATE_CLAIMED` until the HR confirms; a stale card
   answers `JOB_QUEUE_VERSION_CONFLICT`; a reused idempotency key with a different body answers
@@ -308,11 +321,18 @@ There is no feature flag for the HR queue UI: the route is always mounted. Per-s
 
 **What exists.** The detector pass (`runDetectorPass`, end of each tick) writes `job_source_health_events` only on a
 change, and `SourceHealthAlertService.alertOnTransition` notifies active ADMINs on entry into `FAILING`, `CAPPED`,
-`BLOCKED`, `EMPTY`, `PAUSED`, `DEGRADED` — `DEGRADED` alerts only with reason `SCHEMA_DRIFT` (`health-alert-policy.ts`); its other reasons are
-recorded but notify nobody (at most 3 emails per source per Kyiv day, in-app beyond). An unchanged state
+`BLOCKED`, `EMPTY`, `PAUSED`, `DEGRADED` — `DEGRADED` alerts only with reason `SCHEMA_DRIFT`, or with
+`PAYLOAD_GROWTH` when the latest run's average page (`bytes_read / request_count`; the whole body for a one-request
+feed such as GermanTechJobs; a `304 Not Modified` run is skipped) is at or above 75 % of the source's effective
+byte cap (`declaredCapBytesFor`, `isNearCap`) (`health-alert-policy.ts`). Every source type has one: the cap its
+page, feed, listing or sitemap request declares, else the 2 MiB default (never the 500 KiB robots.txt cap). `PAYLOAD_GROWTH` from bytes over 3× the 14-day median alone, and the other
+`DEGRADED` reasons, are recorded (health event, weekly report) but notify nobody. A source already in `PAYLOAD_GROWTH`
+that later reaches 75 % of its cap alerts once, keyed on its existing event (at most 3 emails per source per Kyiv day of the
+pass that sends it, in-app beyond). FAILING alerts from the 2nd consecutive failure. Byte caps: default 2 MiB, shared ceiling 10 MiB
+(GermanTechJobs declares 10 MiB since 2026-12-12), Arbeitnow 24 MiB by owner decision. An unchanged state
 emits nothing, so notifications are suppressed by construction. Thresholds: `HEALTH_THRESHOLDS`
 (`health/detectors.ts`) — volume drop 0.3 over 7 days of history, silence 4× the cadence, 2 empty runs, 10 % invalid
-records, slowdown 3×, deadline 30 days. Access: the latest 401/403/451 → `ACCESS_CHANGED`, 429 → `THROTTLED` and a host
+records, slowdown and payload growth 3×, near cap 75 %, deadline 30 days. Access: the latest 401/403/451 → `ACCESS_CHANGED`, 429 → `THROTTLED` and a host
 pause. Model health flags: `job_model_health_flags`. Weekly report: Monday 09:00 Kyiv.
 
 **Plan v1 alerts not built:** missing heartbeat, unreconciled costly requests, growing backlog, exhausted budget,

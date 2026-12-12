@@ -24,15 +24,20 @@ const ADMIN: SessionUser = {
   seniorSharePercent: 0,
 }
 const base = {
+  idempotencyKey: 'a0000000-0000-4000-8000-000000000001',
   amount: 50,
   currency: 'EUR',
   category: 'Hosting',
   receiptExternalUrl: 'https://x.io/r',
 }
 
-function make() {
+const MANAGER: SessionUser = { ...ADMIN, id: 'mgr-caller', role: 'MANAGER' }
+
+function make(project?: { archivedAt: Date | null }) {
   const txInserted: Array<Record<string, unknown>> = []
+  const projectLookup = vi.fn(async () => project)
   const dbtx = {
+    query: { projects: { findFirst: projectLookup } },
     insert: () => ({
       values: (row: Record<string, unknown>) => ({
         returning: async () => {
@@ -44,11 +49,15 @@ function make() {
     }),
   }
   const db = {
-    db: { transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(dbtx)) },
+    db: {
+      // Task 1.1: the create reads for a replay first; these cases have none.
+      query: { transactions: { findFirst: vi.fn(async () => undefined) } },
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(dbtx)),
+    },
   }
   const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
   const svc = new TransactionEntryService(db as never, lifecycle as never)
-  return { svc, dbtx, txInserted, lifecycle }
+  return { svc, dbtx, txInserted, lifecycle, projectLookup }
 }
 
 beforeEach(() => {
@@ -111,5 +120,23 @@ describe('TransactionEntryService.createExpense — expense scope (PR 5c)', () =
     ).rejects.toBeInstanceOf(BadRequestException)
     expect(h.txInserted).toHaveLength(0)
     expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+  })
+
+  it('a MANAGER is refused for an archived project before the attribution is read', async () => {
+    const h = make({ archivedAt: new Date() })
+    await expect(
+      h.svc.createExpense({ ...base, expenseScope: 'PROJECT', projectId: 'p-1' }, MANAGER),
+    ).rejects.toMatchObject({ status: 403 })
+    expect(h.projectLookup).toHaveBeenCalledTimes(1)
+    expect(expenseAttributionMock).not.toHaveBeenCalled()
+    expect(h.txInserted).toHaveLength(0)
+  })
+
+  it('an ADMIN is not asked about the project state', async () => {
+    const h = make({ archivedAt: new Date() })
+    expenseAttributionMock.mockResolvedValue({ managerId: null })
+    await h.svc.createExpense({ ...base, expenseScope: 'PROJECT', projectId: 'p-1' }, ADMIN)
+    expect(h.projectLookup).not.toHaveBeenCalled()
+    expect(h.txInserted).toHaveLength(1)
   })
 })

@@ -162,7 +162,7 @@ export const GERMANTECHJOBS_OWNER_DECISION: OwnerDecision = Object.freeze({
   decidedAt: '2026-11-24',
   decision: 'ACCEPT_RISK',
   endpointVariant: 'jobs-light',
-  scope: `Exactly germantechjobs.de/api/jobsLight, one plain GET a run. The site's terms position is knowingly accepted as risk, NOT resolved; robots.txt for * does not disallow /api/. The 4 MiB byte cap applies to this host only. ${NO_EVASION}`,
+  scope: `Exactly germantechjobs.de/api/jobsLight, one plain GET a run. The site's terms position is knowingly accepted as risk, NOT resolved; robots.txt for * does not disallow /api/. Its own byte cap (4 MiB at the decision; 10 MiB since 2026-12-12, prod runs reached 3.7 MB) applies to this host only. ${NO_EVASION}`,
   reference:
     'docs/superpowers/research/2026-11-24-sources-wave-3-discovery.md (owner decisions 2026-11-24)',
 })

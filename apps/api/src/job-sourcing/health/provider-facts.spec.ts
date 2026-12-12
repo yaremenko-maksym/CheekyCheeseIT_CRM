@@ -110,10 +110,21 @@ describe('policyDeadlineFor', () => {
 })
 
 describe('declaredCapBytesFor', () => {
-  it('is the declared byte cap where configured, else null', () => {
+  it('is each source`s effective page cap: its declared one, else the 2 MiB transport default', () => {
     expect(declaredCapBytesFor('ARBEITNOW_API')).toBe(25_165_824)
-    expect(declaredCapBytesFor('GERMANTECHJOBS_API')).toBe(4_194_304)
-    expect(declaredCapBytesFor('ASHBY_ATS')).toBeNull()
-    expect(declaredCapBytesFor('REMOTIVE_API')).toBeNull()
+    expect(declaredCapBytesFor('GERMANTECHJOBS_API')).toBe(10_485_760)
+    expect(declaredCapBytesFor('ASHBY_ATS')).toBe(10_485_760)
+    expect(declaredCapBytesFor('HN_HIRING')).toBe(4_194_304)
+    expect(declaredCapBytesFor('WWR_RSS')).toBe(4_194_304)
+    // a robots-first source: its sitemap cap (8 MiB), not the 500 KiB robots.txt request
+    expect(declaredCapBytesFor('JUSTJOIN_HTML')).toBe(8_388_608)
+    expect(declaredCapBytesFor('REMOTIVE_API')).toBe(2_097_152)
+  })
+
+  it('resolves a positive cap for EVERY source type, so near-cap reaches every source', () => {
+    for (const type of jobSourceTypeSchema.options) {
+      const cap = declaredCapBytesFor(type)
+      expect(Number.isSafeInteger(cap) && cap > 0, type).toBe(true)
+    }
   })
 })

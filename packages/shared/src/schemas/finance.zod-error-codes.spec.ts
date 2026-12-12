@@ -176,13 +176,21 @@ describe('updateRequisitesSchema.requisitesMarkdown — length cap code and boun
 
 describe('createCompanyDepositSchema.txHashOrLink — min-length code and boundary', () => {
   it('rejects below the 10-char minimum with the exact code', () => {
-    const result = createCompanyDepositSchema.safeParse({ txHashOrLink: 'short' })
+    const result = createCompanyDepositSchema.safeParse({
+      idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
+      txHashOrLink: 'short',
+    })
     expect(result.success).toBe(false)
     const message = !result.success ? result.error.issues[0]?.message : undefined
     expect(message).toBe('zod.TX_HASH_MIN_LENGTH')
   })
 
   it('accepts exactly the 10-char boundary', () => {
-    expect(createCompanyDepositSchema.safeParse({ txHashOrLink: '0123456789' }).success).toBe(true)
+    expect(
+      createCompanyDepositSchema.safeParse({
+        idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
+        txHashOrLink: '0123456789',
+      }).success,
+    ).toBe(true)
   })
 })

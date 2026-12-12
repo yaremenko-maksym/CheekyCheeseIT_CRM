@@ -9,8 +9,28 @@
  * is conservative rather than wrong.
  */
 import type { JobSourceType } from '@crm/shared'
+import { DEFAULT_MAX_BYTES } from '../http/bounded-fetch'
 import { ARBEITNOW_MAX_BYTES } from '../providers/sources/arbeitnow.provider'
+import { ASHBY_LIMITS } from '../providers/sources/ashby.provider'
+import { DICE_LISTING_MAX_BYTES } from '../providers/sources/dice.provider'
 import { GERMANTECHJOBS_MAX_BYTES } from '../providers/sources/germantechjobs.provider'
+import { GREENHOUSE_LIMITS } from '../providers/sources/greenhouse.provider'
+import { HN_MAX_BYTES } from '../providers/sources/hn-hiring.provider'
+import { JOBSPRESSO_SITE } from '../providers/sources/jobspresso.provider'
+import { JUSTJOIN_SITE } from '../providers/sources/justjoin.provider'
+import { LANDINGJOBS_SITE } from '../providers/sources/landingjobs.provider'
+import { LEVER_LIMITS } from '../providers/sources/lever.provider'
+import { NEXTLEVELJOBS_SITE } from '../providers/sources/nextleveljobs.provider'
+import { NOFLUFF_LISTING_MAX_BYTES } from '../providers/sources/nofluff.provider'
+import { REACTJOBS_SITE } from '../providers/sources/reactjobs.provider'
+import { RECRUITEE_LIMITS } from '../providers/sources/recruitee.provider'
+import { RELOCATEME_SITE } from '../providers/sources/relocateme.provider'
+import { REMOTEFIRSTJOBS_SITE } from '../providers/sources/remotefirstjobs.provider'
+import { REMOTEIO_SITE } from '../providers/sources/remoteio.provider'
+import { SOLIDJOBS_MAX_FEED_BYTES } from '../providers/sources/solidjobs.provider'
+import { THEHUB_SITE } from '../providers/sources/thehub.provider'
+import { WORKABLE_LIMITS } from '../providers/sources/workable.provider'
+import { WWR_MAX_FEED_BYTES } from '../providers/sources/wwr.provider'
 
 const HOUR_MS = 60 * 60 * 1000
 
@@ -89,22 +109,74 @@ export function policyDeadlineFor(type: JobSourceType): Date | null {
 }
 
 /**
- * Declared per-source response byte caps.
+ * The effective per-request byte cap of each source: the cap its page (feed, listing, sitemap)
+ * request declares to the transport, else the transport default (`DEFAULT_MAX_BYTES`, 2 MiB).
+ * Every value is the adapter's own constant, never a second literal; a type without an entry fails
+ * typecheck (a total `Record`), and `reporting-wiring.spec.ts` pins each value to what the spied
+ * request actually declares.
  *
- * Sources with a declared cap evaluate a near-cap early warning (the run's average page >= 80% of
- * the declared per-page cap) via `detectSlowdownGrowth` (`PAYLOAD_GROWTH`), which `alertStateOf`
- * sends to ADMINs on entry, before the cap fails the run.
+ * Read by `isNearCap`: a run whose average page reaches 75% of this cap is the only
+ * `PAYLOAD_GROWTH` that alerts an ADMIN, before the cap fails the run with `PAYLOAD_TOO_LARGE`.
+ * A source with more than one request kind (robots.txt, listing or sitemap, detail pages) is held
+ * to its LARGEST page cap: the robots cap (500 KiB) would alert on succeeding sources. Its average
+ * page includes the small requests, so the warning there is late, never false.
+ * shortcut: average page, not the largest page; record a per-run max page if a source ever fails
+ * `PAYLOAD_TOO_LARGE` without the warning first.
  */
-const DECLARED_BYTE_CAPS: Partial<Record<JobSourceType, number>> = {
+const DECLARED_BYTE_CAPS: Readonly<Record<JobSourceType, number>> = {
+  // The legacy contract (not the reporting transport): the transport default.
+  DOU_RSS: DEFAULT_MAX_BYTES,
   // The cap the Arbeitnow request declares, not the shared ceiling it happens to equal today.
   ARBEITNOW_API: ARBEITNOW_MAX_BYTES,
-  // The 4 MiB cap the GermanTechJobs request declares. Read by `JobSourceHealthService` through
-  // `declaredCapBytesFor`: it enables the health `PAYLOAD_GROWTH` near-cap alert for this source. The
-  // per-page near-cap log line in `api-json.provider.ts` is separate and stays Arbeitnow-only
-  // (`ALLOWLISTED_BYTE_CAP_SOURCES`).
   GERMANTECHJOBS_API: GERMANTECHJOBS_MAX_BYTES,
+  HN_HIRING: HN_MAX_BYTES,
+  ASHBY_ATS: ASHBY_LIMITS.maxBytes,
+  GREENHOUSE_ATS: GREENHOUSE_LIMITS.maxBytes,
+  LEVER_ATS: LEVER_LIMITS.maxBytes,
+  RECRUITEE_ATS: RECRUITEE_LIMITS.maxBytes,
+  WORKABLE_ATS: WORKABLE_LIMITS.maxBytes,
+  SMARTRECRUITERS_ATS: DEFAULT_MAX_BYTES,
+  PERSONIO_ATS: DEFAULT_MAX_BYTES,
+  WWR_RSS: WWR_MAX_FEED_BYTES,
+  SOLIDJOBS_RSS: SOLIDJOBS_MAX_FEED_BYTES,
+  DJINNI_RSS: DEFAULT_MAX_BYTES,
+  EUREMOTEJOBS_RSS: DEFAULT_MAX_BYTES,
+  PYTHONORG_RSS: DEFAULT_MAX_BYTES,
+  BERLINSTARTUPJOBS_RSS: DEFAULT_MAX_BYTES,
+  HELLOWORLD_RSS: DEFAULT_MAX_BYTES,
+  LARAJOBS_RSS: DEFAULT_MAX_BYTES,
+  // Robots-first sources: the listing or sitemap cap, not the 500 KiB robots.txt request.
+  DICE_HTML: DICE_LISTING_MAX_BYTES,
+  NOFLUFF_HTML: NOFLUFF_LISTING_MAX_BYTES,
+  JUSTJOIN_HTML: JUSTJOIN_SITE.sitemapLimits.maxBytes,
+  LANDINGJOBS_HTML: LANDINGJOBS_SITE.sitemapLimits.maxBytes,
+  NEXTLEVELJOBS_HTML: NEXTLEVELJOBS_SITE.sitemapLimits.maxBytes,
+  THEHUB_HTML: THEHUB_SITE.sitemapLimits.maxBytes,
+  RELOCATEME_HTML: RELOCATEME_SITE.sitemapLimits.maxBytes,
+  REACTJOBS_HTML: REACTJOBS_SITE.sitemapLimits.maxBytes,
+  REMOTEIO_HTML: REMOTEIO_SITE.sitemapLimits.maxBytes,
+  REMOTEFIRSTJOBS_HTML: REMOTEFIRSTJOBS_SITE.sitemapLimits.maxBytes,
+  JOBSPRESSO_HTML: JOBSPRESSO_SITE.sitemapLimits.maxBytes,
+  // Not wired (no adapter runs it): the transport default.
+  WTTJ_HTML: DEFAULT_MAX_BYTES,
+  REMOTEOK_API: DEFAULT_MAX_BYTES,
+  REMOTIVE_API: DEFAULT_MAX_BYTES,
+  HIMALAYAS_API: DEFAULT_MAX_BYTES,
+  JOBICY_API: DEFAULT_MAX_BYTES,
+  WORKINGNOMADS_API: DEFAULT_MAX_BYTES,
+  JOBGETHER_API: DEFAULT_MAX_BYTES,
+  JOOBLE_API: DEFAULT_MAX_BYTES,
+  JSEARCH_API: DEFAULT_MAX_BYTES,
+  THEIRSTACK_API: DEFAULT_MAX_BYTES,
+  REED_API: DEFAULT_MAX_BYTES,
+  FOURDAYWEEK_API: DEFAULT_MAX_BYTES,
+  JOBTECH_API: DEFAULT_MAX_BYTES,
+  WEB3CAREER_API: DEFAULT_MAX_BYTES,
+  FINDWORK_API: DEFAULT_MAX_BYTES,
+  ADZUNA_API: DEFAULT_MAX_BYTES,
+  CAREERJET_API: DEFAULT_MAX_BYTES,
 }
 
-export function declaredCapBytesFor(type: JobSourceType): number | null {
-  return DECLARED_BYTE_CAPS[type] ?? null
+export function declaredCapBytesFor(type: JobSourceType): number {
+  return DECLARED_BYTE_CAPS[type]
 }

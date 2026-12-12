@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FIXTURE_ROOT } from '../../test/fixture-provenance'
-import { __resetThrottleForTests, type BoundedFetchOptions } from '../http/bounded-fetch'
+import { declaredCapBytesFor } from '../health/provider-facts'
+import {
+  __resetThrottleForTests,
+  DEFAULT_MAX_BYTES,
+  type BoundedFetchOptions,
+} from '../http/bounded-fetch'
 import type { ClaimedRun } from '../ownership/job-run-ledger'
 import { buildManifest } from '../providers/manifest'
 import { MANIFEST_VALIDATION_ADAPTERS } from '../providers/manifest.adapters'
@@ -77,14 +82,24 @@ const EXPECTED_MAX_BYTES: Readonly<Record<string, number | undefined>> = {
   REMOTEIO_HTML: 500 * 1024,
   REMOTEFIRSTJOBS_HTML: 500 * 1024,
   JOBSPRESSO_HTML: 500 * 1024,
-  // 1.8 MB light listing; 4 MiB for this host only (owner decision 2026-11-24).
-  GERMANTECHJOBS_API: 4 * MiB,
+  // Prod runs read 2.0-3.7 MB; 10 MiB for this host only (sources payload headroom, 2026-12-12).
+  GERMANTECHJOBS_API: 10 * MiB,
   RECRUITEE_ATS: 10 * MiB,
   SOLIDJOBS_RSS: 4 * MiB,
   THEHUB_HTML: 500 * 1024,
   WORKABLE_ATS: 10 * MiB,
   WWR_RSS: 4 * MiB,
 }
+
+/**
+ * The types whose first request is robots.txt (500 KiB): the spy cannot see their page cap, so the
+ * health cap of these is pinned by their own sitemap / listing constants (`provider-facts.ts`).
+ */
+const ROBOTS_FIRST = new Set(
+  Object.entries(EXPECTED_MAX_BYTES)
+    .filter(([, cap]) => cap === 500 * 1024)
+    .map(([type]) => type),
+)
 
 const RUN = (sourceType: string): ClaimedRun => ({
   runId: '00000000-0000-4000-8000-0000000000aa',
@@ -204,6 +219,24 @@ describe('T6 AC 1: declared hosts and byte caps reach the transport, for every e
     }
   })
 
+  it('the robots-first exemption from the health-cap check is the known set of 11 sitemap/listing sites', () => {
+    expect([...ROBOTS_FIRST].sort()).toEqual(
+      [
+        'DICE_HTML',
+        'JOBSPRESSO_HTML',
+        'JUSTJOIN_HTML',
+        'LANDINGJOBS_HTML',
+        'NEXTLEVELJOBS_HTML',
+        'NOFLUFF_HTML',
+        'REACTJOBS_HTML',
+        'RELOCATEME_HTML',
+        'REMOTEFIRSTJOBS_HTML',
+        'REMOTEIO_HTML',
+        'THEHUB_HTML',
+      ].sort(),
+    )
+  })
+
   it('the manifest has entries for the wired types, so the run below is not vacuous', () => {
     expect(wiredEntries.length).toBeGreaterThanOrEqual(30)
   })
@@ -220,6 +253,13 @@ describe('T6 AC 1: declared hosts and byte caps reach the transport, for every e
         expect(s.opts.allowedHosts).toEqual(hosts)
         expect(hosts).toContain(new URL(s.url).host)
         expect(s.opts.maxBytes).toBe(EXPECTED_MAX_BYTES[entry.type])
+        // The health near-cap reads the same cap the request declares (no second table drifting).
+        // A robots-first type's first request is robots.txt: its page cap is pinned by its own
+        // sitemap / listing constant in `provider-facts.ts`, so only the others compare here.
+        const requestCap = ROBOTS_FIRST.has(entry.type)
+          ? declaredCapBytesFor(entry.type)
+          : (s.opts.maxBytes ?? DEFAULT_MAX_BYTES)
+        expect(declaredCapBytesFor(entry.type), entry.type).toBe(requestCap)
       }
     },
   )

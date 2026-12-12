@@ -84,7 +84,8 @@ function reasonMetrics(
 ): Record<string, unknown> {
   const finished = runs.filter((r) => r.endedAt !== null)
   const latestFinished = finished[0]
-  // SLOW reads the latest finished run that is a real answer: a 304 is excluded from the baseline too.
+  // SLOW and the near-cap average page read the latest finished run that is a real answer: a 304 is
+  // excluded from the baseline too.
   const latestSlowRun = finished.find((r) => !isNotModified(r))
 
   // A finished run always has a numeric duration (`endedAt !== null`), so the `!` is safe and there
@@ -127,7 +128,8 @@ function reasonMetrics(
     PAYLOAD_GROWTH: {
       observedBytes: latestFinished?.bytesRead ?? null,
       baselineBytes: median(positiveBytes),
-      avgPageBytes: latestFinished === undefined ? null : avgPageBytes(latestFinished),
+      // The latest real answer, as `isNearCap` reads it: a 304 carries 0 bytes.
+      avgPageBytes: latestSlowRun === undefined ? null : avgPageBytes(latestSlowRun),
       declaredCapBytes,
     },
     VOLUME_DROP: {

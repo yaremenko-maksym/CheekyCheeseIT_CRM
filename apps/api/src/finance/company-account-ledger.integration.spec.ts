@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { Global, Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { drizzle } from 'drizzle-orm/node-postgres'
@@ -355,6 +356,7 @@ describe.skipIf(!hasDatabaseUrl())(
         const before = await myContribution()
         const tx = await txSvc.createExpense(
           {
+            idempotencyKey: randomUUID(),
             amount: 300,
             currency: 'UAH',
             category: 'Office',
@@ -379,6 +381,7 @@ describe.skipIf(!hasDatabaseUrl())(
         await expect(
           txSvc.createExpense(
             {
+              idempotencyKey: randomUUID(),
               amount: tooMuch,
               currency: 'USDT',
               category: 'X',
@@ -395,7 +398,13 @@ describe.skipIf(!hasDatabaseUrl())(
       it('legacy EXPENSE (no fundingSource) does NOT touch the company balance', async () => {
         const before = await myContribution()
         const tx = await txSvc.createExpense(
-          { amount: 500, currency: 'USD', category: 'Legacy', ...RECEIPT },
+          {
+            idempotencyKey: randomUUID(),
+            amount: 500,
+            currency: 'USD',
+            category: 'Legacy',
+            ...RECEIPT,
+          },
           ADMIN,
         )
         const row = await dbSvc.db.query.transactions.findFirst({
@@ -463,6 +472,7 @@ describe.skipIf(!hasDatabaseUrl())(
           await expect(
             txSvc.createExpense(
               {
+                idempotencyKey: randomUUID(),
                 amount: 300,
                 currency: 'USDT',
                 category: 'Blocked by off-currency guard',
@@ -490,6 +500,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
         const tx = await txSvc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: PROJECT_ID,
             amount: 700,
             currency: 'UAH',
@@ -519,7 +530,13 @@ describe.skipIf(!hasDatabaseUrl())(
         const adminBalBefore = await personalHolding()
 
         await txSvc.createAdminIncome(
-          { projectId: PROJECT_ID, amount: 250, currency: 'USDT', ...RECEIPT },
+          {
+            idempotencyKey: randomUUID(),
+            projectId: PROJECT_ID,
+            amount: 250,
+            currency: 'USDT',
+            ...RECEIPT,
+          },
           ADMIN,
         )
 

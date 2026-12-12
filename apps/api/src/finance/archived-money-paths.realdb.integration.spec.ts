@@ -374,7 +374,12 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
       await archive(ADMIN_B_ID)
       await expect(
         txSvc.createAdminTransfer(
-          { receiverId: ADMIN_B_ID, amount: 50, receiptExternalUrl: `${EXPLORER_RECEIPT}tr` },
+          {
+            idempotencyKey: randomUUID(),
+            receiverId: ADMIN_B_ID,
+            amount: 50,
+            receiptExternalUrl: `${EXPLORER_RECEIPT}tr`,
+          },
           ADMIN_A,
         ),
       ).rejects.toMatchObject({
@@ -394,6 +399,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
 
       const created = await txSvc.createAdminTransfer(
         {
+          idempotencyKey: randomUUID(),
           senderId: ADMIN_A_ID,
           receiverId: ADMIN_B_ID,
           amount: 50,

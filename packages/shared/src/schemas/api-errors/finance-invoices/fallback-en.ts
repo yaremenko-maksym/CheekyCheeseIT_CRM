@@ -100,6 +100,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_RECEIPT_DOCUMENT_WRONG_CATEGORY:
     'Only a document in the Receipt category can be attached to a transaction',
   FINANCE_RECEIPT_DOCUMENT_NOT_OWNED: "You don't have permission to attach this receipt document",
+  FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND:
+    'This receipt is already attached to another transaction. Nothing was saved. Attach a different receipt.',
   FINANCE_EDIT_PAYOUT_FORBIDDEN: "A payout can't be edited",
   FINANCE_EDIT_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN:
     "A transaction linked to a payout request can't be edited",
@@ -208,6 +210,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     "The payout date can't be earlier than the obligation's creation date",
   FINANCE_SALARY_IDEMPOTENCY_CONFLICT:
     'This salary was not saved: a record with different details already exists for this employee and month. The existing record is unchanged.',
+  FINANCE_CREATE_IDEMPOTENCY_CONFLICT:
+    '{reason, select, DELETED {The earlier record of this transaction was deleted. No new record was created. Check the list and submit again only if the transaction must be recorded again.} other {This transaction is already recorded with different details. No new record was created. Check the existing record. If its details are wrong, ask an administrator to review it.}}',
   FINANCE_ROUNDED_PAYOUT_AMOUNT_ZERO:
     "After rounding, the payout amount became zero even though the obligation isn't zero — choose a different payout currency",
   FINANCE_OBLIGATION_OVERPAID:

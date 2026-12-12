@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { BACKDATE_LIMIT_DAYS } from '@crm/shared'
 import { hasDatabaseUrl } from '../test/require-real-db'
@@ -73,6 +74,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER cash handover over HTTP', 
 
   const transfer = (who: Session, receiverId: string, extra: Record<string, unknown> = {}) =>
     app.call(who, 'POST', '/api/transactions/admin-transfer', {
+      idempotencyKey: randomUUID(),
       receiverId,
       amount: 300 + ++seq,
       currency: 'USD',

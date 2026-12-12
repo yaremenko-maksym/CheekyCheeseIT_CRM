@@ -48,12 +48,22 @@ export function sourceLockSql(sourceId: string): SQL {
   return sql`SELECT pg_advisory_xact_lock(hashtextextended(${sourceId}, 0))`
 }
 
-/** The latest TRANSITION of the source other than this event: the state it was really in. */
+/**
+ * The latest TRANSITION of the source other than this event: the state it was really in. `near_cap`
+ * is whether that event ALERTED as near-cap growth: entered near the cap (`evidence.nearCap`), or
+ * alerted later by the repeat pass (a notification keyed on it). Under the source lock a racing
+ * duplicate PAYLOAD_GROWTH event therefore sees the alert already raised and sends none.
+ */
 export function stateBeforeSql(t: AlertTransition): SQL {
   return sql`
-    SELECT to_state, reason_code, (evidence->>'consecutiveFailures')::int AS failures FROM job_source_health_events
-     WHERE source_id = ${t.sourceId} AND kind = 'TRANSITION' AND id <> ${t.eventId}
-     ORDER BY at DESC, id DESC LIMIT 1`
+    SELECT e.to_state, e.reason_code, (e.evidence->>'consecutiveFailures')::int AS failures,
+           ((e.evidence->>'nearCap')::boolean
+            OR EXISTS (SELECT 1 FROM notifications n
+                        WHERE n.type = 'SOURCE_HEALTH_ALERT'
+                          AND n.dedupe_key = ${ALERT_DEDUPE_PREFIX}::text || e.id::text)) AS near_cap
+      FROM job_source_health_events e
+     WHERE e.source_id = ${t.sourceId} AND e.kind = 'TRANSITION' AND e.id <> ${t.eventId}
+     ORDER BY e.at DESC, e.id DESC LIMIT 1`
 }
 
 /**
@@ -62,7 +72,11 @@ export function stateBeforeSql(t: AlertTransition): SQL {
  * id, so the key is the event id inside the dedupe key. Counting raised alerts, not entries rebuilt
  * from the log, is what makes a FAILING streak alert count: it is raised on a pass that writes no
  * event, keyed on the FAILING event before it. A streak alert therefore falls on its FAILING
- * event's Kyiv day. Exported so a unit spec can pin the statement; its behaviour is
+ * event's Kyiv day. Known gap (accepted 2026-12-12): an alert raised on a later day for an older
+ * event (a streak or a repeat-pass near-cap alert) is bucketed on that event's day, not on the day it
+ * was sent, so a source can exceed the email cap on that later day by such alerts. Notifications are
+ * ADMIN-only and still deduplicated per event; bucketing by send time needs the send moment in the
+ * notification data. Exported so a unit spec can pin the statement; its behaviour is
  * `source-health-alerts.integration.spec.ts`.
  */
 export function alertsTodaySql(t: AlertTransition): SQL {
@@ -121,6 +135,7 @@ export class SourceHealthAlertService {
       state: row?.['to_state'] ?? null,
       reason: row?.['reason_code'] ?? null,
       failures: countOf(row?.['failures']),
+      nearCap: isTrue(row?.['near_cap']),
     }
   }
 
@@ -128,6 +143,12 @@ export class SourceHealthAlertService {
     const row = (await sp.execute(alertsTodaySql(t))).rows[0] as Row
     return Number(row['alerts'])
   }
+}
+
+/** A `::boolean` column: pg hands over a boolean (text `t` from some drivers). An event written before
+ * `nearCap` existed has null, which reads as below the cap. */
+function isTrue(value: unknown): boolean {
+  return value === true || value === 't'
 }
 
 /** A failure count from a `::int` column: `null` stays `null`; the driver may hand it over as text. */

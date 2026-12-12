@@ -2887,6 +2887,11 @@ msgstr "Only a payout can be confirmed"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_CREATE_IDEMPOTENCY_CONFLICT"
+msgstr "{reason, select, DELETED {The earlier record of this transaction was deleted. No new record was created. Check the list and submit again only if the transaction must be recorded again.} other {This transaction is already recorded with different details. No new record was created. Check the existing record. If its details are wrong, ask an administrator to review it.}}"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_CRYPTO_TX_HASH_TOO_SHORT"
 msgstr "For a crypto payout, enter a transaction hash of at least 10 characters"
 
@@ -3234,6 +3239,11 @@ msgstr "Only an admin or a senior can see pending obligations"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_RECEIPT_ATTACH_FORBIDDEN"
 msgstr "You don't have permission to attach a receipt to this transaction"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND"
+msgstr "This receipt is already attached to another transaction. Nothing was saved. Attach a different receipt."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

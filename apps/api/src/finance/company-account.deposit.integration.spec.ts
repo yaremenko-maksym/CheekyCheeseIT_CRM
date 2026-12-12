@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { BadRequestException, Global, Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { drizzle } from 'drizzle-orm/node-postgres'
@@ -237,7 +238,10 @@ describe.skipIf(!hasDatabaseUrl())(
         confirmations: 99,
         amountUsdt: 1000,
       })
-      const dto = await svc.submitDeposit({ txHashOrLink: HASH_MISMATCH }, SENIOR)
+      const dto = await svc.submitDeposit(
+        { idempotencyKey: randomUUID(), txHashOrLink: HASH_MISMATCH },
+        SENIOR,
+      )
       expect(dto.status).toBe('PENDING')
       expect(dto.toMatches).toBe(false)
       expect(await balance()).toBe(before) // no credit
@@ -253,7 +257,10 @@ describe.skipIf(!hasDatabaseUrl())(
         confirmations: 3,
         amountUsdt: null,
       })
-      const dto = await svc.submitDeposit({ txHashOrLink: HASH_PENDING }, SENIOR)
+      const dto = await svc.submitDeposit(
+        { idempotencyKey: randomUUID(), txHashOrLink: HASH_PENDING },
+        SENIOR,
+      )
       expect(dto.status).toBe('PENDING')
       expect(await balance()).toBe(before)
     })
@@ -268,7 +275,10 @@ describe.skipIf(!hasDatabaseUrl())(
         confirmations: THRESHOLD,
         amountUsdt: 500,
       })
-      const dto = await svc.submitDeposit({ txHashOrLink: HASH_OK }, SENIOR)
+      const dto = await svc.submitDeposit(
+        { idempotencyKey: randomUUID(), txHashOrLink: HASH_OK },
+        SENIOR,
+      )
       expect(dto.status).toBe('PAID')
       expect(dto.amountUsdt).toBe(500)
       expect(await balance()).toBe(before + 500)
@@ -284,13 +294,16 @@ describe.skipIf(!hasDatabaseUrl())(
         confirmations: THRESHOLD,
         amountUsdt: 700,
       })
-      const first = await svc.submitDeposit({ txHashOrLink: HASH_OK }, SENIOR)
+      const first = await svc.submitDeposit(
+        { idempotencyKey: randomUUID(), txHashOrLink: HASH_OK },
+        SENIOR,
+      )
       const afterFirst = await balance()
       expect(afterFirst).toBe(before + 700)
 
       // Second submit of the SAME hash (even via a full Etherscan link wrapper).
       const second = await svc.submitDeposit(
-        { txHashOrLink: `https://etherscan.io/tx/${HASH_OK}` },
+        { idempotencyKey: randomUUID(), txHashOrLink: `https://etherscan.io/tx/${HASH_OK}` },
         SENIOR,
       )
       expect(second.id).toBe(first.id) // same row returned
@@ -313,7 +326,10 @@ describe.skipIf(!hasDatabaseUrl())(
         confirmations: 3,
         amountUsdt: null,
       })
-      const dto = await svc.submitDeposit({ txHashOrLink: HASH_PENDING }, SENIOR)
+      const dto = await svc.submitDeposit(
+        { idempotencyKey: randomUUID(), txHashOrLink: HASH_PENDING },
+        SENIOR,
+      )
       expect(dto.status).toBe('PENDING')
 
       // Now the chain advances to the threshold; the next poll must credit it.
@@ -350,7 +366,10 @@ describe.skipIf(!hasDatabaseUrl())(
         amountUsdtMinor: '120000000',
       })
 
-      const dto = await svc.submitDeposit({ txHashOrLink: HASH }, SENIOR)
+      const dto = await svc.submitDeposit(
+        { idempotencyKey: randomUUID(), txHashOrLink: HASH },
+        SENIOR,
+      )
       expect(dto.status).toBe('PAID')
 
       const row = await dbSvc.db.query.transactions.findFirst({
@@ -385,7 +404,7 @@ describe.skipIf(!hasDatabaseUrl())(
       })
 
       await expect(
-        svc.submitDeposit({ txHashOrLink: HASH }, SENIOR),
+        svc.submitDeposit({ idempotencyKey: randomUUID(), txHashOrLink: HASH }, SENIOR),
         // i18n stage 4 Task 2: assert on the api-error code (lesson 14).
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
@@ -417,8 +436,8 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // Fired together so both pass the check-then-act lookups; the DB decides.
       const results = await Promise.allSettled([
-        svc.submitDeposit({ txHashOrLink: HASH }, SENIOR),
-        svc.submitDeposit({ txHashOrLink: HASH }, SENIOR),
+        svc.submitDeposit({ idempotencyKey: randomUUID(), txHashOrLink: HASH }, SENIOR),
+        svc.submitDeposit({ idempotencyKey: randomUUID(), txHashOrLink: HASH }, SENIOR),
       ])
 
       // Neither request may 500 — a loser is either the idempotent re-read of the

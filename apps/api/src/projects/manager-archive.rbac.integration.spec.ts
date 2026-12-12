@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
@@ -740,6 +741,7 @@ describe.skipIf(!hasDatabaseUrl())(
     it("SR-M-2: a cash write on his archived project is refused; that project's finance rows still read 200", async () => {
       const notes = 'g3-archived-project-income'
       const write = await app.call(app.manager, 'POST', '/api/transactions/admin-income', {
+        idempotencyKey: randomUUID(),
         projectId: PROJ_AR,
         amount: 100,
         currency: 'USD',
@@ -759,6 +761,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // once that project is archived, so the refusal above is the archive clause.
       const income = (notes: string) =>
         app.call(app.manager, 'POST', '/api/transactions/admin-income', {
+          idempotencyKey: randomUUID(),
           projectId: PROJ_LV,
           amount: 100,
           currency: 'USD',

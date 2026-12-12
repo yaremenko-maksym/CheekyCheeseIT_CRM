@@ -124,7 +124,11 @@ describe('createAdminIncomeSchema.amount — floor (task-money-floor-and-lying-c
   }
 
   it('rejects an amount below the smallest storable unit', () => {
-    const result = createAdminIncomeSchema.safeParse({ ...base, amount: TOO_SMALL })
+    const result = createAdminIncomeSchema.safeParse({
+      idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
+      ...base,
+      amount: TOO_SMALL,
+    })
     expect(result.success).toBe(false)
     const message = !result.success ? result.error.issues[0]?.message : undefined
     expect(message).toBe('zod.TRANSACTION_AMOUNT_TOO_SMALL')
@@ -138,7 +142,11 @@ describe('createAdminIncomeSchema.amount — floor (task-money-floor-and-lying-c
 
   it('accepts exactly the smallest storable amount', () => {
     expect(
-      createAdminIncomeSchema.safeParse({ ...base, amount: MIN_TRANSACTION_AMOUNT }).success,
+      createAdminIncomeSchema.safeParse({
+        idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
+        ...base,
+        amount: MIN_TRANSACTION_AMOUNT,
+      }).success,
     ).toBe(true)
   })
 })
@@ -275,13 +283,23 @@ describe('createExpenseSchema.amount — floor', () => {
   }
 
   it('rejects an amount below the smallest storable unit', () => {
-    expect(createExpenseSchema.safeParse({ ...base, amount: TOO_SMALL }).success).toBe(false)
+    expect(
+      createExpenseSchema.safeParse({
+        idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
+        ...base,
+        amount: TOO_SMALL,
+      }).success,
+    ).toBe(false)
   })
 
   it('accepts exactly the smallest storable amount', () => {
-    expect(createExpenseSchema.safeParse({ ...base, amount: MIN_TRANSACTION_AMOUNT }).success).toBe(
-      true,
-    )
+    expect(
+      createExpenseSchema.safeParse({
+        idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
+        ...base,
+        amount: MIN_TRANSACTION_AMOUNT,
+      }).success,
+    ).toBe(true)
   })
 
   // task-i18n-stage4-task4 (mutation-gate closure): `refineCompanyAccountUsdt`
@@ -290,6 +308,7 @@ describe('createExpenseSchema.amount — floor', () => {
   // SIBLING function (`refineAdminIncomeCompanyAccountUsdt`) was pinned.
   it('COMPANY_ACCOUNT funding + a non-USDT currency: exact code on the currency path', () => {
     const result = createExpenseSchema.safeParse({
+      idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
       ...base,
       amount: 10,
       fundingSource: 'COMPANY_ACCOUNT',
@@ -353,12 +372,22 @@ describe('createAdminTransferSchema.amount — floor', () => {
   }
 
   it('rejects an amount below the smallest storable unit', () => {
-    expect(createAdminTransferSchema.safeParse({ ...base, amount: TOO_SMALL }).success).toBe(false)
+    expect(
+      createAdminTransferSchema.safeParse({
+        idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
+        ...base,
+        amount: TOO_SMALL,
+      }).success,
+    ).toBe(false)
   })
 
   it('accepts exactly the smallest storable amount', () => {
     expect(
-      createAdminTransferSchema.safeParse({ ...base, amount: MIN_TRANSACTION_AMOUNT }).success,
+      createAdminTransferSchema.safeParse({
+        idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
+        ...base,
+        amount: MIN_TRANSACTION_AMOUNT,
+      }).success,
     ).toBe(true)
   })
 })
@@ -463,6 +492,7 @@ describe('updateProjectFinanceSettingsSchema.juniorSalaryOverride — floor at I
 describe('amount: 0 — schema-level wiring: only .positive()\'s own issue, never a duplicate "слишком мала"', () => {
   it('createAdminIncomeSchema', () => {
     const result = createAdminIncomeSchema.safeParse({
+      idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
       projectId: PROJECT_ID,
       currency: 'USD' as const,
       receiptExternalUrl: HTTPS_RECEIPT,

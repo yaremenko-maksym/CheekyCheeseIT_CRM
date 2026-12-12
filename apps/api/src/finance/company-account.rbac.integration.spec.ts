@@ -1,3 +1,4 @@
+import { randomBytes, randomUUID } from 'node:crypto'
 import { Global, Module } from '@nestjs/common'
 import { APP_GUARD, Reflector } from '@nestjs/core'
 import { JwtModule, JwtService } from '@nestjs/jwt'
@@ -8,7 +9,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { type SessionUser } from '@crm/shared'
+import { kyivToday, type SessionUser } from '@crm/shared'
 
 import { JwtAuthGuard } from '../auth/jwt.guard'
 import { RolesGuard } from '../common/guards/roles.guard'
@@ -344,12 +345,14 @@ describe.skipIf(!hasDatabaseUrl())(
     // ── POST /company-account/deposits — SENIOR/DROP only ───────────────────────
     it('POST deposits — SENIOR → 201/200', async () => {
       const code = await status('POST', '/api/company-account/deposits', SENIOR, {
+        idempotencyKey: randomUUID(),
         txHashOrLink: '0x' + '1'.repeat(64),
       })
       expect([200, 201]).toContain(code)
     })
     it('POST deposits — DROP → 201/200', async () => {
       const code = await status('POST', '/api/company-account/deposits', DROP, {
+        idempotencyKey: randomUUID(),
         txHashOrLink: '0x' + '2'.repeat(64),
       })
       expect([200, 201]).toContain(code)
@@ -358,11 +361,130 @@ describe.skipIf(!hasDatabaseUrl())(
       it(`POST deposits — ${persona.role} → 403`, async () => {
         expect(
           await status('POST', '/api/company-account/deposits', persona, {
+            idempotencyKey: randomUUID(),
             txHashOrLink: '0x' + '3'.repeat(64),
           }),
         ).toBe(403)
       })
     }
+
+    describe('POST /company-account/deposits idempotency', () => {
+      const url = '/api/company-account/deposits'
+      const makeHash = () => `0x${randomBytes(32).toString('hex')}`
+      const submit = (payload: {
+        txHashOrLink: string
+        idempotencyKey?: string
+        txDate?: string
+      }) => app.inject({ method: 'POST', url, cookies: { jwt: tokenFor(SENIOR) }, payload })
+
+      it('replays the same row for a repeated key', async () => {
+        const idempotencyKey = randomUUID()
+        const payload = { txHashOrLink: makeHash(), idempotencyKey }
+        const first = await submit(payload)
+        const replay = await submit(payload)
+        expect(first.statusCode).toBe(201)
+        expect(replay.statusCode).toBe(201)
+        expect(replay.json().id).toBe(first.json().id)
+        const rows = await dbSvc.db.query.transactions.findMany({
+          where: (t, { and, eq }) =>
+            and(eq(t.type, 'COMPANY_DEPOSIT'), eq(t.idempotencyKey, idempotencyKey)),
+        })
+        expect(rows.map(({ id }) => id)).toEqual([first.json().id])
+      })
+
+      it('rejects a create without a key', async () => {
+        expect((await submit({ txHashOrLink: makeHash() })).statusCode).toBe(400)
+      })
+
+      it('replays concurrent creates with the same key', async () => {
+        const payload = { txHashOrLink: makeHash(), idempotencyKey: randomUUID() }
+        const [first, replay] = await Promise.all([submit(payload), submit(payload)])
+        expect(first.statusCode).toBe(201)
+        expect(replay.statusCode).toBe(201)
+        expect(replay.json().id).toBe(first.json().id)
+      })
+
+      it('does not replay another depositor’s key', async () => {
+        const payload = { txHashOrLink: makeHash(), idempotencyKey: randomUUID() }
+        expect((await submit(payload)).statusCode).toBe(201)
+        const otherHash = { ...payload, txHashOrLink: makeHash() }
+        expect(await status('POST', url, DROP, otherHash)).toBe(403)
+      })
+
+      // SR-M-1: a deleted deposit is not replayed to its depositor.
+      it('a replay of a deleted row is refused with 409 and writes nothing', async () => {
+        const idempotencyKey = randomUUID()
+        const payload = { txHashOrLink: makeHash(), idempotencyKey }
+        const first = await submit(payload)
+        expect(first.statusCode).toBe(201)
+        const id: string = first.json().id
+        await dbSvc.db
+          .update(transactions)
+          .set({ deletedAt: new Date() })
+          .where(inArray(transactions.id, [id]))
+
+        const replay = await submit(payload)
+        expect(replay.statusCode).toBe(409)
+        expect(replay.json()).toMatchObject({
+          code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
+          reason: 'DELETED',
+          existingTransactionId: id,
+        })
+        const rows = await dbSvc.db.query.transactions.findMany({
+          where: (t, { and, eq }) =>
+            and(eq(t.type, 'COMPANY_DEPOSIT'), eq(t.idempotencyKey, idempotencyKey)),
+        })
+        expect(rows.map((r) => r.id)).toEqual([id])
+      })
+
+      // SR-M-3 (owner decision 2026-12-12): the same key with other data is refused.
+      it('replays the same hash and date, refuses another hash or date with 409', async () => {
+        const idempotencyKey = randomUUID()
+        const payload = { txHashOrLink: makeHash(), idempotencyKey, txDate: kyivToday() }
+        const first = await submit(payload)
+        expect(first.statusCode).toBe(201)
+        const byLink = `https://etherscan.io/tx/${payload.txHashOrLink}`
+        const replay = await submit({ ...payload, txHashOrLink: byLink })
+        expect(replay.statusCode).toBe(201)
+        expect(replay.json().id).toBe(first.json().id)
+
+        const day = new Date(Date.parse(`${payload.txDate}T00:00:00Z`) - 86_400_000)
+        for (const other of [
+          { txHashOrLink: makeHash() },
+          { txDate: day.toISOString().slice(0, 10) },
+        ]) {
+          const res = await submit({ ...payload, ...other })
+          expect(res.statusCode).toBe(409)
+          expect(res.json()).toMatchObject({
+            code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
+            reason: 'INTENT_MISMATCH',
+            existingTransactionId: first.json().id,
+          })
+        }
+        const rows = await dbSvc.db.query.transactions.findMany({
+          where: (t, { and, eq }) =>
+            and(eq(t.type, 'COMPANY_DEPOSIT'), eq(t.idempotencyKey, idempotencyKey)),
+        })
+        expect(rows).toHaveLength(1)
+      })
+
+      it('a race of one key with two hashes writes one row and refuses the other', async () => {
+        const idempotencyKey = randomUUID()
+        const answers = await Promise.all([
+          submit({ txHashOrLink: makeHash(), idempotencyKey }),
+          submit({ txHashOrLink: makeHash(), idempotencyKey }),
+        ])
+        expect(answers.map((a) => a.statusCode).sort()).toEqual([201, 409])
+      })
+
+      it('a different key creates a second row', async () => {
+        const first = await submit({ txHashOrLink: makeHash(), idempotencyKey: randomUUID() })
+        const second = await submit({ txHashOrLink: makeHash(), idempotencyKey: randomUUID() })
+        expect(first.statusCode).toBe(201)
+        expect(second.statusCode).toBe(201)
+        expect(second.json().id).not.toBe(first.json().id)
+      })
+    })
 
     // ── POST /company-account/dividends — ADMIN only ────────────────────────────
     // MED-2: idempotencyKey is now REQUIRED in createDividendSchema; every test

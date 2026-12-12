@@ -9390,3 +9390,107 @@ Source: gardener run 2026-12-12 (CI speed measurement).
   count and assertions are unchanged.
 
 Source: gardener run 2026-12-12 (CI speed measurement).
+
+## 529. `POST /transactions/manager-payout` has no idempotency key (2026-12-12)
+
+**Open (medium, Coder).** The MANAGER payout create takes no idempotency key, unlike expense, admin income,
+admin transfer and company deposit since PR #1633. A double submit, or a resubmit after a lost answer, writes two
+PAID `MANAGER_PAYOUT` rows; with a receipt link both rows carry it. The create dialog sends the payout without a key.
+**Verify:** the payout schema requires `idempotencyKey`; a second create with the same key and data replays the
+first row, other data answer `FINANCE_CREATE_IDEMPOTENCY_CONFLICT`, and a real-database spec shows one row after two
+concurrent creates with one key.
+
+Source: PR #1633 review follow-ups.
+
+## 530. `declareUsdtProjectIncome` replays by key without comparing the submission (2026-12-12)
+
+**Open (medium, Coder).** The USDT project income create finds an earlier row by its key and returns it without
+comparing the amount, receiver or other submitted fields, and, for an ADMIN caller, without checking that the
+caller created that row. It also shares the `ADMIN_INCOME` key namespace with `createAdminIncome`, which does both
+checks through `findTransactionCreateReplay`. Routing it through the same helper (one key, one set of rules across
+both routes) also closes item 531.
+**Verify:** a second USDT income with the same key and other data answers 409 `INTENT_MISMATCH`; another
+ADMIN's key answers 403; a key first used on one income route and then on the other is refused, not replayed as
+the other route's row.
+
+Source: PR #1633 review follow-ups.
+
+## 531. Payment type flipped to USDT between a lost answer and the retry books income twice (2026-12-12)
+
+**Open (medium, Coder).** The create dialog routes an admin income to `createAdminIncome` or to
+`declareUsdtProjectIncome` by the project's payment type, and each route has its own key in the dialog. When the
+project's payment type changes between a lost answer and the resubmit, the retry goes to the other route with
+another key and books the income a second time. One key for both routes, checked by the shared replay rules of
+item 530, closes it.
+**Verify:** after a lost answer on a FOP project income, switching the project to USDT and resubmitting answers
+409 with the existing row's id instead of writing a second income.
+
+Source: PR #1633 review follow-ups.
+
+## 532. A salary idempotency conflict does not refresh the transactions list (2026-12-12)
+
+**Open (low, Coder).** In the create dialog, `FINANCE_CREATE_IDEMPOTENCY_CONFLICT` refreshes the list and the
+summary, but the salary path answers its own `FINANCE_SALARY_IDEMPOTENCY_CONFLICT`, which the dialog treats as a
+plain refusal: the list stays stale, and the person cannot see the existing salary record the error tells them about.
+**Verify:** a salary create answered with `FINANCE_SALARY_IDEMPOTENCY_CONFLICT` refreshes the transactions list and
+the summary, with a hook unit test next to the create-conflict case.
+
+Source: PR #1633 review follow-ups.
+
+## 533. The DROP finance page never refreshes after a create (2026-12-12)
+
+**Open (low, Coder).** After a DROP user records an income, the queries behind the DROP finance page are not
+invalidated, so the new row and the totals show only after a reload or a refetch on focus.
+**Verify:** after a successful DROP income create, the DROP finance page shows the new row without a reload, with a
+unit test on the invalidated query keys.
+
+Source: PR #1633 review follow-ups.
+
+## 534. A company deposit replayed by its hash returns a deleted deposit and skips the creator check (2026-12-12)
+
+**Open (low, Coder).** When a deposit is found by its transaction hash rather than by its key (a row that holds
+another key, or none), the submit returns that row even when it is soft-deleted, and without checking that the
+caller created it. The key path refuses both (403 for another creator, 409 `DELETED`). The deleted-row answer on the
+key path versus the hash-consumed code stays as it is by design; this item is the hash path only.
+**Verify:** a submit whose hash matches a soft-deleted deposit is refused, not answered with that deposit's id; a
+hash matching another user's deposit is refused, not answered with that user's row.
+
+Source: PR #1633 review follow-ups.
+
+## 535. Manual DDL files set `lock_timeout`, but writers still queue behind a waiting `SHARE` lock (2026-12-12)
+
+**Open (low, DevOps).** The manual index files (for example the finance create idempotency indexes) set
+`lock_timeout` before `CREATE UNIQUE INDEX`. While that statement waits for its `SHARE` lock on `transactions`,
+every new writer queues behind it, so writes can stall for up to the full timeout during a deploy. A short
+`lock_timeout` with a retry loop, or `CREATE INDEX CONCURRENTLY` outside a transaction, bounds the stall.
+**Verify:** during a deploy that applies a manual index file against a table with a long-running reader, concurrent
+inserts into `transactions` wait no longer than the chosen short timeout, and the file still applies on retry.
+
+Source: PR #1633 review follow-ups.
+
+## 536. A receipt file bound to a soft-deleted transaction cannot be attached again (2026-12-12)
+
+**Open (low, Coder).** `uq_transactions_receipt_document_id` covers every row whose receipt file is set,
+deleted or not, and moving a transaction to the trash keeps its `receipt_document_id`. So a receipt file that
+proved a transaction later deleted cannot prove a new one: the create answers 409
+`FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND` and the user must upload the same file again. Two fixes: add
+`deleted_at IS NULL` to the index predicate (a manual DDL file), or clear the binding on delete. With the first,
+restoring the deleted transaction becomes a new collision point when the file is bound again meanwhile, and the
+restore needs its own 409. With the second, a restore comes back without its receipt.
+**Verify:** after a transaction with a file receipt is deleted, a new create with the same receipt file
+succeeds; restoring the deleted transaction then gives a defined answer (409 or a restored row without the
+receipt), never a 500.
+
+Source: PR #1637 review follow-ups.
+
+## 537. Attaching or editing a receipt file already bound elsewhere still answers 500 (2026-12-12)
+
+**Open (low, Coder).** Every create and pay path that can carry a file receipt now maps a refusal by
+`uq_transactions_receipt_document_id` to 409 `FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND` (`isReceiptAlreadyBound` /
+`rethrowReceiptAlreadyBound` in the finance receipt helpers). The paths that change the receipt of an existing
+row do not: the receipt attach/replace entrance and the ADMIN edit map only the tx-hash registry conflict and
+rethrow the receipt refusal as a raw 500.
+**Verify:** attaching, replacing or editing a receipt to a file already bound to another transaction answers
+409 `FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND` and changes nothing.
+
+Source: PR #1637 review follow-ups.

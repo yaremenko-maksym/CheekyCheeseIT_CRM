@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -32,6 +32,9 @@ import { DatePickerField } from '@/components/ui/date-picker'
 import { companyAccountApi } from '../../api'
 import { emptyReceiptState, type ReceiptState } from '../ReceiptInput'
 import {
+  newCreateKey,
+  type CreateKeys,
+  type CreateKeyType,
   computeObligationPreviews,
   defaultSalaryMonthFor,
   getRate,
@@ -137,6 +140,10 @@ export function CreateTransactionDialog({
   const [salaryMonth, setSalaryMonth] = useState(() => defaultSalaryMonthFor(isManager))
   const [receipt, setReceipt] = useState<ReceiptState>(emptyReceiptState())
   const [notes, setNotes] = useState('')
+  const createKeys = useRef<CreateKeys>({
+    EXPENSE: newCreateKey(),
+    ADMIN_INCOME: newCreateKey(),
+  })
   // MED-2 (BIZ-19): one UUID per dialog open — generated at mount, refreshed on
   // each resetForm (= dialog close + reopen). Stable within a single open session
   // so a double-click / retry with the same key is idempotent server-side.
@@ -396,6 +403,7 @@ export function CreateTransactionDialog({
     isSelectedProjectUsdt,
     projectId,
     receiverId,
+    createKeys,
     usdtIncomeIdempotencyKey,
     notes,
     txDate,
@@ -439,6 +447,14 @@ export function CreateTransactionDialog({
     // Reset funding source to per-type default.
     setFundingSource(defaultFundingSource(type))
     setTxDate(kyivToday())
+    if (mutation.isError) mutation.reset()
+    // A create that got no answer may have written its row: the kept key makes the same data
+    // replay it, and other data answer 409, instead of booking a second row after a reopen.
+    for (const keyType of Object.keys(createKeys.current) as CreateKeyType[]) {
+      if (createKeys.current[keyType].unanswered === 0) {
+        createKeys.current[keyType] = newCreateKey()
+      }
+    }
     // MED-2 (BIZ-19): generate a fresh idempotency key on each dialog close so
     // the next open session starts with a new key (new dialog = new dividend intent).
     setDividendIdempotencyKey(crypto.randomUUID())
@@ -496,6 +512,8 @@ export function CreateTransactionDialog({
     // default currency (any USDT-lock is re-derived from funding).
     setFundingSource(defaultFundingSource(txType))
     setCurrency('USD')
+    // The banner belongs to the type that failed. A request in flight keeps the submit disabled.
+    if (mutation.isError) mutation.reset()
   }
 
   const error = mutation.error != null ? getApiErrorMessage(mutation.error) : null

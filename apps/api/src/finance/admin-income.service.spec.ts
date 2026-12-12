@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 /**
  * AdminIncomeService — unit-level (doubles for db, claim registry, lifecycle).
  *
@@ -37,7 +38,10 @@ vi.mock('./onchain-tx', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./onchain-tx')>()),
   consumeTxHash: consumeTxHashMock,
 }))
-vi.mock('./receipt.util', () => ({ assertReceiptDocumentBindable: assertBindableMock }))
+vi.mock('./receipt.util', async (orig) => ({
+  ...(await orig<typeof import('./receipt.util')>()),
+  assertReceiptDocumentBindable: assertBindableMock,
+}))
 vi.mock('./company-obligations.util', () => ({ bookCompanyObligations: bookObligationsMock }))
 vi.mock('./senior-share-snapshot.util', () => ({ resolveSeniorShareSnapshot: seniorSnapshotMock }))
 vi.mock('./drop-share-resolver', () => ({ resolveDropShare: dropShareMock }))
@@ -215,6 +219,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
     await expect(
       h.svc.createAdminIncome(
         {
+          idempotencyKey: randomUUID(),
           projectId: PROJECT_ID,
           amount: 10,
           currency: 'UAH',
@@ -229,7 +234,13 @@ describe('AdminIncomeService.createAdminIncome', () => {
   it('loads the project by the requested id', async () => {
     const h = make()
     await h.svc.createAdminIncome(
-      { projectId: PROJECT_ID, amount: 10, currency: 'UAH', receiptExternalUrl: 'https://x.io/r' },
+      {
+        idempotencyKey: randomUUID(),
+        projectId: PROJECT_ID,
+        amount: 10,
+        currency: 'UAH',
+        receiptExternalUrl: 'https://x.io/r',
+      },
       ADMIN,
     )
     const [args] = h.projectsFindFirst.mock.calls[0] as unknown as [{ where: unknown }]
@@ -241,6 +252,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
     await expect(
       h.svc.createAdminIncome(
         {
+          idempotencyKey: randomUUID(),
           projectId: PROJECT_ID,
           amount: 10,
           currency: 'UAH',
@@ -258,6 +270,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
       await expect(
         h.svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: PROJECT_ID,
             amount: 10,
             currency: 'UAH',
@@ -273,7 +286,13 @@ describe('AdminIncomeService.createAdminIncome', () => {
     it('a non-USDT income accepts a file receipt and binds it before inserting', async () => {
       const h = make()
       await h.svc.createAdminIncome(
-        { projectId: PROJECT_ID, amount: 10, currency: 'UAH', receiptDocumentId: 'doc-1' },
+        {
+          idempotencyKey: randomUUID(),
+          projectId: PROJECT_ID,
+          amount: 10,
+          currency: 'UAH',
+          receiptDocumentId: 'doc-1',
+        },
         ADMIN,
       )
       expect(assertBindableMock).toHaveBeenCalledWith(expect.anything(), 'doc-1', ADMIN)
@@ -284,6 +303,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
       const h = make()
       await h.svc.createAdminIncome(
         {
+          idempotencyKey: randomUUID(),
           projectId: PROJECT_ID,
           amount: 10,
           currency: 'UAH',
@@ -332,7 +352,10 @@ describe('AdminIncomeService.createAdminIncome', () => {
     it('refuses a future date — an income records money already received', async () => {
       const h = make()
       await expect(
-        h.svc.createAdminIncome({ ...base, txDate: dayOffset(1) }, ADMIN),
+        h.svc.createAdminIncome(
+          { idempotencyKey: randomUUID(), ...base, txDate: dayOffset(1) },
+          ADMIN,
+        ),
       ).rejects.toMatchObject({
         response: { code: 'FINANCE_TX_DATE_IN_FUTURE', statusCode: 400 },
       })
@@ -342,7 +365,10 @@ describe('AdminIncomeService.createAdminIncome', () => {
     it('refuses a far backdate with no reason, and accepts it with one', async () => {
       const refused = make()
       await expect(
-        refused.svc.createAdminIncome({ ...base, txDate: dayOffset(-200) }, ADMIN),
+        refused.svc.createAdminIncome(
+          { idempotencyKey: randomUUID(), ...base, txDate: dayOffset(-200) },
+          ADMIN,
+        ),
       ).rejects.toMatchObject({
         response: { code: 'FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED', statusCode: 400 },
       })
@@ -350,7 +376,12 @@ describe('AdminIncomeService.createAdminIncome', () => {
 
       const allowed = make()
       await allowed.svc.createAdminIncome(
-        { ...base, txDate: dayOffset(-200), backdateReason: 'ledger import' },
+        {
+          idempotencyKey: randomUUID(),
+          ...base,
+          txDate: dayOffset(-200),
+          backdateReason: 'ledger import',
+        },
         ADMIN,
       )
       expect(allowed.inserted).toHaveLength(1)
@@ -359,7 +390,12 @@ describe('AdminIncomeService.createAdminIncome', () => {
     it('records the justification on the audit trail for an out-of-window backdate only', async () => {
       const backdated = make()
       await backdated.svc.createAdminIncome(
-        { ...base, txDate: dayOffset(-200), backdateReason: '  ledger import  ' },
+        {
+          idempotencyKey: randomUUID(),
+          ...base,
+          txDate: dayOffset(-200),
+          backdateReason: '  ledger import  ',
+        },
         ADMIN,
       )
       expect(backdated.auditInserts).toEqual([
@@ -373,7 +409,10 @@ describe('AdminIncomeService.createAdminIncome', () => {
 
       // An ordinary in-window date had no exemption to justify, so nothing is written.
       const ordinary = make()
-      await ordinary.svc.createAdminIncome({ ...base, txDate: dayOffset(-3) }, ADMIN)
+      await ordinary.svc.createAdminIncome(
+        { idempotencyKey: randomUUID(), ...base, txDate: dayOffset(-3) },
+        ADMIN,
+      )
       expect(ordinary.auditInserts).toEqual([])
     })
   })
@@ -383,6 +422,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
       const h = make()
       const out = await h.svc.createAdminIncome(
         {
+          idempotencyKey: randomUUID(),
           projectId: PROJECT_ID,
           amount: 12.5,
           currency: 'EUR',
@@ -420,6 +460,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
       const h = make()
       await h.svc.createAdminIncome(
         {
+          idempotencyKey: randomUUID(),
           projectId: PROJECT_ID,
           amount: 1,
           currency: 'UAH',
@@ -435,6 +476,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
 
   describe('company-funded claim', () => {
     const data = {
+      idempotencyKey: randomUUID(),
       projectId: PROJECT_ID,
       amount: 100,
       currency: 'UAH',
@@ -512,6 +554,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
       await expect(
         h.svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: PROJECT_ID,
             amount: 1,
             currency: 'UAH',
@@ -532,6 +575,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
       await expect(
         h.svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: PROJECT_ID,
             amount: 1,
             currency: 'UAH',

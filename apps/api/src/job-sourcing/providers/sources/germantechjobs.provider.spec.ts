@@ -138,15 +138,36 @@ describe('mapping the authentic capture', () => {
 })
 
 describe('the declared byte cap and item cap', () => {
-  it('declares 4 MiB: above the 2 MiB default, under the shared 10 MiB ceiling, with no allowlist entry', () => {
-    expect(GERMANTECHJOBS_MAX_BYTES).toBe(4 * 1024 * 1024)
+  it('declares 10 MiB: above the 2 MiB default, at the shared 10 MiB ceiling, with no allowlist entry', () => {
+    expect(GERMANTECHJOBS_MAX_BYTES).toBe(10 * 1024 * 1024)
     expect(GERMANTECHJOBS_MAX_BYTES).toBeGreaterThan(DEFAULT_MAX_BYTES)
     expect(GERMANTECHJOBS_MAX_BYTES).toBeLessThanOrEqual(MAX_RESPONSE_BYTES_CEILING)
     expect(ALLOWLISTED_BYTE_CAP_SOURCES.GERMANTECHJOBS_API).toBeUndefined()
     expect(germanTechJobsSpec.type).toBe('GERMANTECHJOBS_API')
   })
 
-  it('a body of exactly the 4 MiB cap is read; one byte more is PAYLOAD_TOO_LARGE with nothing kept', async () => {
+  it('accepts a 6 MB feed of 5,000 records (prod read up to 3.7 MB / 2,300 records; 4 MiB failed on 2026-12-08)', async () => {
+    // 40 tags a record: about 47 JSON nodes each, so the feed is past both the old 4 MiB byte cap
+    // and the default 200k node bound. Both must admit it.
+    const tags = Array.from({ length: 40 }, (_, t) => `technology-tag-number-${t}`)
+    const body = JSON.stringify(
+      Array.from({ length: 5_000 }, (_, i) => ({
+        _id: `big${i}`,
+        jobUrl: `big-${i}`,
+        name: 'Backend Engineer',
+        company: 'Probe GmbH',
+        filterTags: tags,
+        activeFrom: '2026-11-14T00:00:00.000+01:00',
+      })),
+    )
+    expect(Buffer.byteLength(body)).toBeGreaterThan(6_000_000)
+    expect(Buffer.byteLength(body)).toBeGreaterThan(4 * 1024 * 1024)
+    const { batch } = await run(body)
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(batch.counts).toMatchObject({ raw: 5_000 })
+  })
+
+  it('a body of exactly the 10 MiB cap is read; one byte more is PAYLOAD_TOO_LARGE with nothing kept', async () => {
     // Trailing whitespace is valid JSON, so the padded body is the same feed at an exact size.
     const base = JSON.stringify(feed())
     const at = base + ' '.repeat(GERMANTECHJOBS_MAX_BYTES - Buffer.byteLength(base))
@@ -161,9 +182,9 @@ describe('the declared byte cap and item cap', () => {
     expect(batch.observations).toEqual([])
   })
 
-  it('a feed over the 5000-record item cap is refused as PAYLOAD_TOO_LARGE, not cut to 5000', async () => {
+  it('a feed over the 7500-record item cap is refused as PAYLOAD_TOO_LARGE, not cut to 7500', async () => {
     // Refused before mapping: the framework never truncates, so no record of an over-cap page is kept.
-    const many = Array.from({ length: 5001 }, (_, i) => ({
+    const many = Array.from({ length: 7501 }, (_, i) => ({
       _id: `cap${i}`,
       jobUrl: `cap-${i}`,
       name: 'Backend Engineer',
@@ -176,7 +197,7 @@ describe('the declared byte cap and item cap', () => {
   })
   it('a feed over the cap is refused even when every record is a NON_IT title the skip would drop', async () => {
     // The cap counts the raw records, so skipping NON_IT rows cannot shrink an over-cap feed under it.
-    const many = Array.from({ length: 5001 }, (_, i) => ({
+    const many = Array.from({ length: 7501 }, (_, i) => ({
       _id: `non-it${i}`,
       jobUrl: `non-it-${i}`,
       name: 'Exclusive Mandate: Strategic Sales Director Telco',
@@ -245,7 +266,7 @@ describe('the spec seams the capture cannot reach', () => {
     ])
   })
   it('ingests a cap-filling page of 1,900 slow-shape titles and classifies each on its display prefix', async () => {
-    // 1,900 records of 2,000-char titles fill the 4 MiB cap. Even records carry the SR-H-2 filler:
+    // 1,900 records of 2,000-char titles (about 4 MiB, under the cap). Even records carry the SR-H-2 filler:
     // its 500-char display prefix ends in spaces, so it is NON_IT exactly as the funnel would call it,
     // and dropped. Odd records carry an engineer noun before the space run: kept, then classified as
     // the funnel does. No stopwatch here: a page-level ratio against ordinary titles measures the

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { inspect } from 'util'
 import { getTableName } from 'drizzle-orm'
@@ -309,7 +310,10 @@ describe('CompanyAccountService.submitDeposit — security invariant (AC3 unit)'
       }),
     }
     const svc = makeService(db, etherscan)
-    const dto = await svc.submitDeposit({ txHashOrLink: '0x' + 'a'.repeat(64) }, SENIOR)
+    const dto = await svc.submitDeposit(
+      { idempotencyKey: randomUUID(), txHashOrLink: '0x' + 'a'.repeat(64) },
+      SENIOR,
+    )
     expect(dto.status).toBe('PENDING')
     expect(dto.toMatches).toBe(false)
     // Verify the insert was asked for PENDING + amount 0 (no credit).
@@ -339,7 +343,10 @@ describe('CompanyAccountService.submitDeposit — security invariant (AC3 unit)'
       }),
     }
     const svc = makeService(db, etherscan)
-    const dto = await svc.submitDeposit({ txHashOrLink: '0x' + 'b'.repeat(64) }, SENIOR)
+    const dto = await svc.submitDeposit(
+      { idempotencyKey: randomUUID(), txHashOrLink: '0x' + 'b'.repeat(64) },
+      SENIOR,
+    )
     expect(dto.status).toBe('PAID')
     expect(dto.amountUsdt).toBe(500)
   })
@@ -368,7 +375,14 @@ describe('CompanyAccountService.submitDeposit — security invariant (AC3 unit)'
       const svc = makeService(db, etherscan)
 
       await expect(
-        svc.submitDeposit({ txHashOrLink: '0x' + 'f'.repeat(64), txDate: '2026-10-21' }, SENIOR),
+        svc.submitDeposit(
+          {
+            idempotencyKey: randomUUID(),
+            txHashOrLink: '0x' + 'f'.repeat(64),
+            txDate: '2026-10-21',
+          },
+          SENIOR,
+        ),
       ).rejects.toMatchObject({
         response: { code: 'FINANCE_TX_DATE_IN_FUTURE', statusCode: 400 },
       })
@@ -398,7 +412,14 @@ describe('CompanyAccountService.submitDeposit — security invariant (AC3 unit)'
 
       // A SENIOR is never exempt under D-2, so there is no reason that helps.
       await expect(
-        svc.submitDeposit({ txHashOrLink: '0x' + 'f'.repeat(64), txDate: '2026-01-15' }, SENIOR),
+        svc.submitDeposit(
+          {
+            idempotencyKey: randomUUID(),
+            txHashOrLink: '0x' + 'f'.repeat(64),
+            txDate: '2026-01-15',
+          },
+          SENIOR,
+        ),
       ).rejects.toMatchObject({
         response: { code: 'FINANCE_TX_DATE_TOO_OLD', statusCode: 400 },
       })
@@ -435,7 +456,10 @@ describe('CompanyAccountService.submitDeposit — security invariant (AC3 unit)'
       }),
     }
     const svc = makeService(db, etherscan)
-    await svc.submitDeposit({ txHashOrLink: '0x' + 'e'.repeat(64), txDate: '2026-10-04' }, SENIOR)
+    await svc.submitDeposit(
+      { idempotencyKey: randomUUID(), txHashOrLink: '0x' + 'e'.repeat(64), txDate: '2026-10-04' },
+      SENIOR,
+    )
     const depositWrite = insertValues.mock.calls
       .map((call) => call[0] as Record<string, unknown>)
       .find((row) => row['type'] === 'COMPANY_DEPOSIT')
@@ -472,7 +496,10 @@ describe('CompanyAccountService.submitDeposit — security invariant (AC3 unit)'
       }),
     }
     const svc = makeService(db, etherscan)
-    const dto = await svc.submitDeposit({ txHashOrLink: '0x' + '1'.repeat(64) }, SENIOR)
+    const dto = await svc.submitDeposit(
+      { idempotencyKey: randomUUID(), txHashOrLink: '0x' + '1'.repeat(64) },
+      SENIOR,
+    )
     expect(dto.status).toBe('PAID')
     // …and the foreign sender is persisted for the audit trail.
     expect(insertValues).toHaveBeenCalledWith(
@@ -506,7 +533,10 @@ describe('CompanyAccountService.submitDeposit — security invariant (AC3 unit)'
       }),
     }
     const svc = makeService(db, etherscan)
-    await svc.submitDeposit({ txHashOrLink: '0x' + '2'.repeat(64) }, SENIOR)
+    await svc.submitDeposit(
+      { idempotencyKey: randomUUID(), txHashOrLink: '0x' + '2'.repeat(64) },
+      SENIOR,
+    )
     expect(insertValues).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'COMPANY_DEPOSIT', receiverLabel: 'COMPANY' }),
     )
@@ -538,7 +568,10 @@ describe('CompanyAccountService.submitDeposit — security invariant (AC3 unit)'
       }),
     }
     const svc = makeService(db, etherscan)
-    await svc.submitDeposit({ txHashOrLink: '0x' + '2'.repeat(64) }, SENIOR)
+    await svc.submitDeposit(
+      { idempotencyKey: randomUUID(), txHashOrLink: '0x' + '2'.repeat(64) },
+      SENIOR,
+    )
     expect(insertValues).toHaveBeenCalledWith(
       expect.objectContaining({ txFromAddress: SENDER_WALLET.toLowerCase() }),
     )
@@ -556,7 +589,10 @@ describe('CompanyAccountService.submitDeposit — security invariant (AC3 unit)'
     })
     const svc = makeService(db, { verifyDeposit })
     await expect(
-      svc.submitDeposit({ txHashOrLink: '0x' + '4'.repeat(64) }, SENIOR),
+      svc.submitDeposit(
+        { idempotencyKey: randomUUID(), txHashOrLink: '0x' + '4'.repeat(64) },
+        SENIOR,
+      ),
     ).rejects.toThrowError(/already been used/)
     expect(verifyDeposit).not.toHaveBeenCalled()
     expect(insertSpy).not.toHaveBeenCalled()
@@ -581,14 +617,19 @@ describe('CompanyAccountService.submitDeposit — security invariant (AC3 unit)'
             updatedAt: new Date(),
           }),
         },
-        transactions: { findFirst: vi.fn().mockResolvedValue(existing) },
+        transactions: {
+          findFirst: vi.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce(existing),
+        },
         users: { findFirst: vi.fn() },
       },
       insert: insertSpy,
     })
     const etherscan = { verifyDeposit: vi.fn() }
     const svc = makeService(db, etherscan)
-    const dto = await svc.submitDeposit({ txHashOrLink: '0x' + 'c'.repeat(64) }, SENIOR)
+    const dto = await svc.submitDeposit(
+      { idempotencyKey: randomUUID(), txHashOrLink: '0x' + 'c'.repeat(64) },
+      SENIOR,
+    )
     expect(dto.id).toBe('d-existing')
     expect(insertSpy).not.toHaveBeenCalled()
     // verifyDeposit must NOT be called on the idempotent path.
@@ -598,7 +639,10 @@ describe('CompanyAccountService.submitDeposit — security invariant (AC3 unit)'
   it('non-SENIOR/DROP → 403', async () => {
     const svc = makeService(makeDb())
     await expect(
-      svc.submitDeposit({ txHashOrLink: '0x' + 'd'.repeat(64) }, ADMIN),
+      svc.submitDeposit(
+        { idempotencyKey: randomUUID(), txHashOrLink: '0x' + 'd'.repeat(64) },
+        ADMIN,
+      ),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_DEPOSIT_FORBIDDEN', statusCode: 403 },
     })
@@ -607,7 +651,10 @@ describe('CompanyAccountService.submitDeposit — security invariant (AC3 unit)'
   it('un-extractable hash → 400', async () => {
     const svc = makeService(makeDb())
     await expect(
-      svc.submitDeposit({ txHashOrLink: 'not-a-hash-at-all' }, SENIOR),
+      svc.submitDeposit(
+        { idempotencyKey: randomUUID(), txHashOrLink: 'not-a-hash-at-all' },
+        SENIOR,
+      ),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_TX_HASH_INVALID', statusCode: 400 },
     })
@@ -635,7 +682,10 @@ describe('CompanyAccountService.submitDeposit — security invariant (AC3 unit)'
       insert: vi.fn(() => ({ values: () => ({ returning: () => Promise.resolve([inserted]) }) })),
     })
     const svc = makeService(db, { verifyDeposit })
-    await svc.submitDeposit({ txHashOrLink: `https://etherscan.io/tx/${hash}` }, SENIOR)
+    await svc.submitDeposit(
+      { idempotencyKey: randomUUID(), txHashOrLink: `https://etherscan.io/tx/${hash}` },
+      SENIOR,
+    )
     expect(verifyDeposit).toHaveBeenCalledWith(hash, WALLET, THRESHOLD)
   })
 })

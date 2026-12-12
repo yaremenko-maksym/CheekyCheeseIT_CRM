@@ -101,6 +101,7 @@ describe('createExpense — receipt-bind ownership guard (п.3 no-op by design)'
     service = makeTransactionsService({ db, invoicesService })
 
     const payload = {
+      idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
       amount: 100,
       currency: 'USD',
       category: 'Office supplies',
@@ -118,6 +119,7 @@ describe('createExpense — receipt-bind ownership guard (п.3 no-op by design)'
     service = makeTransactionsService({ db, invoicesService })
 
     const payload = {
+      idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
       amount: 200,
       currency: 'USD',
       category: 'Hosting',
@@ -134,6 +136,7 @@ describe('createExpense — receipt-bind ownership guard (п.3 no-op by design)'
     service = makeTransactionsService({ db, invoicesService })
 
     const payload = {
+      idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
       amount: 50,
       currency: 'USD',
       category: 'Travel',
@@ -154,7 +157,12 @@ describe('createExpense — receipt-bind ownership guard (п.3 no-op by design)'
     const db = makeDbMock(null)
     service = makeTransactionsService({ db, invoicesService })
 
-    const payload = { amount: 50, currency: 'USD', category: 'Travel' }
+    const payload = {
+      idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
+      amount: 50,
+      currency: 'USD',
+      category: 'Travel',
+    }
 
     await expect(service.createExpense(payload, ADMIN)).rejects.toMatchObject({
       status: 400,
