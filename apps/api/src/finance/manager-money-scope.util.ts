@@ -1,6 +1,8 @@
-import { and, eq, gt, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
+import { and, eq, gt, inArray, lte, ne, or, sql, type SQL } from 'drizzle-orm'
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 
-import { projects, transactions, transactionTypeEnum } from '../database/schema'
+import type * as schema from '../database/schema'
+import { projects, transactions, transactionTypeEnum, users } from '../database/schema'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 import { PROFIT_TYPE_RULE, typesWithRule } from './profit-layer'
 
@@ -45,6 +47,37 @@ export function managerMoneyScope(managerId: string): SQL {
       ),
     ),
   )
+}
+
+/**
+ * Former partner history (design 2026-12-12 §5.1): what a MANAGER READS in the transactions list and
+ * the single read. A former partner (`isFormerPartner`) also reads every row up to
+ * `LEGACY_LAST_PERIOD_MONTH`, any type and any party: everything he saw as an ADMIN. READ ONLY:
+ * every write path keeps `managerMoneyScope` (and its own guards), so a pre-cutoff row is never his
+ * to pay, edit, delete or attach to.
+ */
+export function managerReadScope(managerId: string, formerPartner: boolean): SQL {
+  if (!formerPartner) return managerMoneyScope(managerId)
+  return or(
+    managerMoneyScope(managerId),
+    lte(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
+  ) as SQL
+}
+
+/**
+ * The flag of `managerReadScope`: a MANAGER who was an ADMIN partner until `users.admin_until`.
+ * Read from the server-side user row, never from the request; no row or a null date is false.
+ */
+export async function isFormerPartner(
+  db: NodePgDatabase<typeof schema>,
+  userId: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ adminUntil: users.adminUntil })
+    .from(users)
+    .where(and(eq(users.id, userId), eq(users.role, 'MANAGER')))
+    .limit(1)
+  return rows[0]?.adminUntil != null
 }
 
 /**

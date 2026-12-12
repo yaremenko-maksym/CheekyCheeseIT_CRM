@@ -8,6 +8,7 @@ import {
   isManagerSalaryRow,
   type ManagerRowFacts,
 } from './manager-cash-write.policy'
+import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 
 export type TxWithRelations = Transaction & {
   // task-counterparty-role-masking: `role` is joined so mapTx can tell whether
@@ -270,5 +271,37 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
     isDateLocked: false,
     createdAt: full.createdAt,
     updatedAt: full.updatedAt,
+    adminPeriod: false,
   }
+}
+
+/**
+ * Former partner history (design 2026-12-12 §5.1): a row up to `LEGACY_LAST_PERIOD_MONTH` reaches a
+ * former partner as the `mapTx` projection he saw as an ADMIN (parties, notes, hash, receipt), marked
+ * `adminPeriod: true` and with no action affordance: the row is read-only for him (every write path
+ * keeps `managerMoneyScope`). Only `mapTxForManagerRead` calls it, for exactly those rows.
+ */
+export function mapTxForFormerPartnerHistory(tx: TxWithRelations, viewer: SessionUser) {
+  return {
+    ...mapTx(tx, { ...viewer, role: 'ADMIN' }),
+    isDateLocked: false,
+    canAttachReceipt: false,
+    payKeepsReceipt: false,
+    adminPeriod: true,
+  }
+}
+
+/** A MANAGER's row: his ADMIN-era view when he is a former partner and the row is pre-cutoff. */
+export function mapTxForManagerRead(
+  tx: TxWithRelations,
+  viewer: SessionUser,
+  formerPartner: boolean,
+) {
+  return formerPartner && isAdminPeriodRow(tx)
+    ? mapTxForFormerPartnerHistory(tx, viewer)
+    : mapTxForManager(tx, viewer)
+}
+
+export function isAdminPeriodRow(tx: Pick<Transaction, 'periodMonth'>): boolean {
+  return tx.periodMonth <= LEGACY_LAST_PERIOD_MONTH
 }

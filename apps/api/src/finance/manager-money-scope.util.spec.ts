@@ -3,18 +3,70 @@
  * bound parameters. The real rows are proven by `manager-money-read.rbac.integration.spec.ts`;
  * this spec is what the mutation gate can see (`mutation-gate-integration-specs.md`).
  */
-import { describe, expect, it } from 'vitest'
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
+import { describe, expect, it, vi } from 'vitest'
+import type * as schema from '../database/schema'
+import { users } from '../database/schema'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import {
   MANAGER_PARTY_READ_TYPES,
   MANAGER_READ_EXPENSE_SCOPES,
   MANAGER_SNAPSHOT_READ_TYPES,
+  isFormerPartner,
   managerMoneyScope,
+  managerReadScope,
   managerSnapshotScope,
   projectNotArchived,
 } from './manager-money-scope.util'
 
 const MGR = 'mgr-1'
+
+// Former partner history (design 2026-12-12 §5.1): read-only, never used by a write path.
+describe('managerReadScope', () => {
+  it('a manager who was never a partner reads exactly managerMoneyScope', () => {
+    expect(compileWhere(managerReadScope(MGR, false))).toEqual(compileWhere(managerMoneyScope(MGR)))
+  })
+
+  it('a former partner also reads every row up to the cutoff, OR-ed to his money scope', () => {
+    const scope = compileWhere(managerMoneyScope(MGR))
+    const { sql, params } = compileWhere(managerReadScope(MGR, true))
+    expect(params).toEqual([...scope.params, '2026-11'])
+    expect(sql).toContain(`(${scope.sql} or "transactions"."period_month" <= $${params.length})`)
+  })
+})
+
+describe('isFormerPartner', () => {
+  function stubDb(rows: unknown[]) {
+    const wheres: unknown[] = []
+    const from = vi.fn(() => ({
+      where: (where: unknown) => {
+        wheres.push(where)
+        return { limit: async () => rows }
+      },
+    }))
+    const select = vi.fn((_shape: Record<string, unknown>) => ({ from }))
+    return {
+      db: { select } as unknown as NodePgDatabase<typeof schema>,
+      select,
+      from,
+      wheres,
+    }
+  }
+
+  it('true only when the MANAGER row carries admin_until', async () => {
+    const { db, select, from, wheres } = stubDb([{ adminUntil: '2026-11-30' }])
+    expect(await isFormerPartner(db, MGR)).toBe(true)
+    expect(Object.keys(select.mock.calls[0]![0])).toEqual(['adminUntil'])
+    expect(from).toHaveBeenCalledWith(users)
+    const { sql, params } = compileWhere(wheres[0])
+    expect(sql).toMatch(/"users"\."id" = \$1 and "users"\."role" = \$2/)
+    expect(params).toEqual([MGR, 'MANAGER'])
+  })
+
+  it.each([[[{ adminUntil: null }]], [[]], [[{}]]])('false for %j (fails closed)', async (rows) => {
+    expect(await isFormerPartner(stubDb(rows).db, MGR)).toBe(false)
+  })
+})
 
 describe('managerMoneyScope', () => {
   // Compiled inside each test: a describe-level call runs at collection, outside per-test coverage.

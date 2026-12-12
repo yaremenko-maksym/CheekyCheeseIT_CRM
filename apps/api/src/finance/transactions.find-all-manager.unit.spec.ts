@@ -11,7 +11,11 @@ import type { SessionUser } from '@crm/shared'
 import { transactions } from '../database/schema'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
-import { managerMoneyScope, managerSnapshotScope } from './manager-money-scope.util'
+import {
+  managerMoneyScope,
+  managerReadScope,
+  managerSnapshotScope,
+} from './manager-money-scope.util'
 
 const manager = {
   id: 'mgr-1',
@@ -38,11 +42,17 @@ const tx = (id: string, type: string, projectId: string) => ({
   updatedAt: new Date('2026-11-01T00:00:00.000Z'),
 })
 
-function setup(rows: unknown[]) {
+/** `adminUntil`: what the former-partner lookup (`isFormerPartner`) finds for the viewer. */
+function setup(rows: unknown[], adminUntil: string | null = null) {
   const findMany = vi.fn(async (_args: { where?: unknown }) => rows)
-  const db = { db: { query: { transactions: { findMany }, users: { findMany: async () => [] } } } }
+  const select = vi.fn(() => ({
+    from: () => ({ where: () => ({ limit: async () => [{ adminUntil }] }) }),
+  }))
+  const db = {
+    db: { query: { transactions: { findMany }, users: { findMany: async () => [] } }, select },
+  }
   const svc = makeTransactionsService({ db: db as never })
-  return { svc, findMany, db }
+  return { svc, findMany, select, db }
 }
 
 describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
@@ -149,6 +159,7 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
       salaryOverrideConflict: null,
       canAttachReceipt: false,
       payKeepsReceipt: false,
+      adminPeriod: false,
     })
   })
 
@@ -253,11 +264,76 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
 
   it('other roles never get the manager money scope', async () => {
     for (const role of ['ADMIN', 'HR', 'SENIOR']) {
-      const { svc, findMany } = setup([])
+      const { svc, findMany, select } = setup([])
       await svc.findAll({ ...manager, role } as SessionUser)
       expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
         compileWhere(isNull(transactions.deletedAt)),
       )
+      expect(select).not.toHaveBeenCalled()
     }
+  })
+})
+
+// Former partner history (design 2026-12-12 §5.1): a MANAGER with `admin_until` also lists every row
+// up to the cutoff, shown as he saw it as an ADMIN and marked `adminPeriod: true`.
+describe('TransactionsService.findAll — former partner (MANAGER with admin_until)', () => {
+  const adminEra = {
+    ...tx('t-old', 'ADMIN_TRANSFER', 'p-1'),
+    periodMonth: '2026-11',
+    senderId: 'adm-1',
+    receiverId: 'mgr-1',
+    sender: { displayName: 'Admin', role: 'ADMIN' },
+    receiver: { displayName: 'Partner', role: 'ADMIN' },
+    notes: 'handover',
+    deletedAt: null,
+  }
+  const current = { ...adminEra, id: 't-new', periodMonth: '2026-12' }
+
+  it('queries his read scope (the cutoff rows included), non-deleted', async () => {
+    const { svc, findMany, select } = setup([], '2026-11-30')
+    await svc.findAll(manager)
+    expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
+      compileWhere(and(isNull(transactions.deletedAt), managerReadScope('mgr-1', true))),
+    )
+    expect(select).toHaveBeenCalledTimes(1)
+  })
+
+  it('a row up to the cutoff shows its parties and notes, read-only; a later row stays stripped', async () => {
+    const { svc } = setup([adminEra, current], '2026-11-30')
+    const [old, now] = await svc.findAll(manager)
+    expect(old).toMatchObject({
+      id: 't-old',
+      adminPeriod: true,
+      senderName: 'Admin',
+      receiverName: 'Partner',
+      notes: 'handover',
+      canAttachReceipt: false,
+      payKeepsReceipt: false,
+    })
+    expect(now).toMatchObject({ id: 't-new', adminPeriod: false, notes: null, senderId: null })
+  })
+
+  it('a manager without admin_until keeps managerMoneyScope and the stripped view', async () => {
+    const { svc, findMany } = setup([adminEra], null)
+    const [dto] = await svc.findAll(manager)
+    expect(dto).toMatchObject({ adminPeriod: false, notes: null })
+    expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
+      compileWhere(and(isNull(transactions.deletedAt), managerMoneyScope('mgr-1'))),
+    )
+  })
+
+  it('another user`s rows stay his snapshot scope only (no lookup, no cutoff rows)', async () => {
+    const { svc, findMany, select } = setup([], '2026-11-30')
+    await svc.findAll(manager, { partyUserId: 'jun-a' })
+    expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
+      compileWhere(
+        and(
+          isNull(transactions.deletedAt),
+          managerSnapshotScope('mgr-1'),
+          or(eq(transactions.senderId, 'jun-a'), eq(transactions.receiverId, 'jun-a')),
+        ),
+      ),
+    )
+    expect(select).not.toHaveBeenCalled()
   })
 })
