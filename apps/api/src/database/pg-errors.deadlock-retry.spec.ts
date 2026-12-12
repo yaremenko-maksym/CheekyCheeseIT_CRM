@@ -80,6 +80,24 @@ describe('withDeadlockRetry', () => {
     expect(sleep).not.toHaveBeenCalled()
   })
 
+  it('really waits on the default timer before the next attempt', async () => {
+    vi.useFakeTimers()
+    try {
+      const run = vi.fn<() => Promise<string>>()
+      run.mockRejectedValueOnce(deadlock()).mockResolvedValueOnce('after the pause')
+
+      const result = withDeadlockRetry(run, { random: () => 0 })
+      await vi.advanceTimersByTimeAsync(9)
+      expect(run).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+
+      await expect(result).resolves.toBe('after the pause')
+      expect(run).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('waits a jittered 10-49 ms between attempts', async () => {
     const run = vi.fn(async () => {
       throw deadlock()
