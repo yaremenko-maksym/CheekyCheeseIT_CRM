@@ -12,7 +12,12 @@ import {
   larajobsVisibleDate,
   larajobsVisiblePosting,
 } from './larajobs.provider'
-import { parseSitemapOf, type SitemapJob } from './sitemap-jsonld'
+import {
+  collectSitemapJsonLd,
+  parseSitemapOf,
+  type SitemapJob,
+  type SitemapJsonLdSite,
+} from './sitemap-jsonld'
 
 /**
  * LaraJobs on the sitemap + JSON-LD adapter with its visible-page fallback. Every expected value is
@@ -53,13 +58,12 @@ const JOBS_2 = `<?xml version="1.0" encoding="UTF-8"?>
 /** A live page with only a BreadcrumbList and no detail markup: neither path can read it. */
 const NEITHER_PAGE = `<html><head><link rel="canonical" href="${SYNTHETIC.url}"><script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[]}</script></head><body><main id="main"><p>Loading</p></main></body></html>`
 
+const NO_WAIT = { sleep: async () => {}, random: () => 0 }
+
 async function run(responses: FakeResponse[], robots = ROBOTS_CAPTURED) {
   const f = fakeCollectionContext({ now: NOW, responses: [{ bodyText: robots }, ...responses] })
   f.ctx.heldIdentityKeys = async () => new Set()
-  const provider = createLaraJobsProvider(LARAJOBS_BOUNDS, {
-    sleep: async () => {},
-    random: () => 0,
-  })
+  const provider = createLaraJobsProvider(LARAJOBS_BOUNDS, NO_WAIT)
   const batch = await provider.collectReport(provider.parseConfig({ configVersion: 1 }), f.ctx)
   return { batch, f }
 }
@@ -173,6 +177,44 @@ describe('LaraJobs run: sitemap index -> job URLs -> JSON-LD or visible fields -
   })
 })
 
+describe('LaraJobs run clock', () => {
+  it('the run hands its own clock to select (ctx.now(), not the wall clock)', async () => {
+    const clock = new Date('2026-11-01T00:00:00Z')
+    const seen: (Date | undefined)[] = []
+    const site: SitemapJsonLdSite = {
+      ...LARAJOBS_SITE,
+      select: (postings, job, html, now) => {
+        seen.push(now)
+        return LARAJOBS_SITE.select(postings, job, html, now)
+      },
+    }
+    const f = fakeCollectionContext({
+      now: clock,
+      responses: [
+        { bodyText: ROBOTS_CAPTURED },
+        { bodyText: INDEX },
+        { bodyText: JOBS_2 },
+        { bodyText: JOBS_1 },
+        { bodyText: NEITHER_PAGE },
+        { bodyText: SUPPORT_PAGE },
+        { bodyText: RECRO_PAGE },
+        { status: 404, bodyText: 'Not Found' },
+        { bodyText: JSONLD_PAGE },
+      ],
+    })
+    f.ctx.heldIdentityKeys = async () => new Set()
+    const config = larajobsProvider.parseConfig({ configVersion: 1 })
+    await collectSitemapJsonLd(site, LARAJOBS_BOUNDS, NO_WAIT, config, f.ctx)
+    expect(seen).toHaveLength(4)
+    expect(seen.map((d) => d?.getTime())).toEqual(seen.map(() => clock.getTime()))
+  })
+
+  it('LARAJOBS_SITE.select passes its clock to the fallback', () => {
+    const selected = LARAJOBS_SITE.select([], RECRO, RECRO_PAGE, new Date('2026-11-01T00:00:00Z'))
+    expect(selected.kind === 'match' && selected.posting.datePosted?.status).toBe('FUTURE')
+  })
+})
+
 describe('larajobsVisiblePosting (the LaraJobs-only fallback)', () => {
   it('reads every visible field of a page without a JobPosting', () => {
     const p = larajobsVisiblePosting(RECRO_PAGE, RECRO, NOW)
@@ -215,6 +257,47 @@ describe('larajobsVisiblePosting (the LaraJobs-only fallback)', () => {
     expect(larajobsVisiblePosting(RECRO_PAGE.replace('<h1>', '<h2>'), RECRO, NOW)).toBeNull()
   })
 
+  it("markup inside the employer's description cannot spoof the page's facts, tags or company", () => {
+    const fake =
+      '<p class="detail-company">Fake Co</p><div class="detail-tags"><span class="tag">Remote</span><span class="tag">Internship</span></div>' +
+      '<dl><dt>Location</dt><dd>Atlantis</dd><dt>Originally posted</dt><dd>January 1, 2020</dd><dt>Listing expires</dt><dd>January 2, 2020</dd></dl>' +
+      '<span class="filter-label">Skills</span><div class="detail-tags"><a class="tag" href="/x">Cobol</a></div>'
+    const page = RECRO_PAGE.replace(
+      '<div class="job-description">',
+      `<div class="job-description">${fake}`,
+    )
+    const original = larajobsVisiblePosting(RECRO_PAGE, RECRO, NOW)
+    const p = larajobsVisiblePosting(page, RECRO, NOW)
+    expect(p).toMatchObject({
+      hiringOrganization: original?.hiringOrganization,
+      jobLocations: original?.jobLocations,
+      jobLocationType: original?.jobLocationType,
+      employmentType: original?.employmentType,
+      skills: original?.skills,
+    })
+    expect(p?.datePosted?.raw).toBe('2026-11-18')
+    expect(p?.validThrough?.raw).toBe('2026-12-18T00:00:00+00:00')
+  })
+
+  it("a bottom-block literal inside the employer's description does not truncate it", () => {
+    const page = RECRO_PAGE.replace(
+      '<div class="job-description">',
+      '<div class="job-description"><p>Intro</p><div class="detail-bottom">x</div>',
+    )
+    const p = larajobsVisiblePosting(page, RECRO, NOW)
+    expect(p?.description).toMatch(/^<p>Intro<\/p><div class="detail-bottom">x<\/div><p><strong>/)
+    expect(p?.description).toMatch(/prefer one language forever\.<\/p>$/)
+  })
+
+  it('reads nothing when the page has no facts aside after the description', () => {
+    const page = RECRO_PAGE.replace('<aside class="detail-aside"', '<section class="x"')
+    expect(larajobsVisiblePosting(page, RECRO, NOW)).toBeNull()
+  })
+
+  it('maps no salary from the free-text Salary fact (no structured amount on the page)', () => {
+    expect(larajobsVisiblePosting(RECRO_PAGE, RECRO, NOW)?.baseSalary).toBeNull()
+  })
+
   it('a field cannot close the script it is normalised from', () => {
     const page = RECRO_PAGE.replace(
       '<h1>Principal Engineer</h1>',
@@ -243,6 +326,10 @@ describe('larajobsVisibleDate', () => {
     ['November 18, 2026', '2026-11-18'],
     ['January 7, 2027 (UTC)', '2027-01-07'],
     ['Smarch 1, 2026', null],
+    ['November 32, 2026', null],
+    ['November 0, 2026', null],
+    ['February 29, 2026', null],
+    ['February 29, 2028', '2028-02-29'],
     ['2026-11-18', null],
     [undefined, null],
   ])('%s -> %s', (raw, expected) => {

@@ -62,6 +62,8 @@ export const LARAJOBS_BOUNDS: SitemapJsonLdBounds = {
 
 /** The visible-field budget: a page larger than any capture by far is not read by the fallback. */
 const MAX_VISIBLE_PAGE_CHARS = 1024 * 1024
+const DESCRIPTION_OPEN = '<div class="job-description">'
+const ASIDE_OPEN = '<aside class="detail-aside"'
 
 /** A bounded slice between two markers after `from`, or null. Linear: two `indexOf` calls. */
 function between(html: string, open: string, close: string, from = 0): string | null {
@@ -130,14 +132,18 @@ const MONTHS = [
 
 /**
  * `November 18, 2026` (optionally followed by ` (UTC)`) as the bare ISO date `2026-11-18`, the shape
- * the JSON-LD pages carry; null for anything else. A month table, not `Date.parse` (zone-dependent).
+ * the JSON-LD pages carry; null for anything else, an impossible calendar date included. A month table, not `Date.parse` (zone-dependent).
  */
 export function larajobsVisibleDate(raw: string | undefined): string | null {
   const m = /^([A-Za-z]{3,9}) (\d{1,2}), (\d{4})(?: \(UTC\))?$/.exec(raw ?? '')
   if (m === null) return null
   const month = MONTHS.indexOf(m[1]!.toLowerCase()) + 1
-  if (month === 0) return null
-  return `${m[3]}-${String(month).padStart(2, '0')}-${m[2]!.padStart(2, '0')}`
+  const year = Number(m[3])
+  const day = Number(m[2])
+  // An impossible calendar day (`November 32`, `February 29, 2026`) reads as absent, not rolled over.
+  const at = new Date(Date.UTC(year, month - 1, day))
+  if (month === 0 || at.getUTCMonth() !== month - 1 || at.getUTCDate() !== day) return null
+  return `${m[3]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
 /** The hero's employment tags, in the schema.org spelling the JSON-LD pages use. */
@@ -162,27 +168,34 @@ export function larajobsVisiblePosting(
   now: Date,
 ): JsonLdJobPosting | null {
   if (html.length > MAX_VISIBLE_PAGE_CHARS || canonicalUrlOf(html) !== job.url) return null
+  // The employer's description is the only free markup on the page, so every site field is read
+  // outside it: the hero before it starts, the facts aside after it ends. The aside is the LAST
+  // one (the site's comes after the description), and the description ends at the last bottom
+  // block before that aside, so no literal inside the description can move either boundary.
   const mainAt = html.indexOf('<main id="main"')
-  if (mainAt === -1) return null
-  const title = textOf(between(html, '<h1>', '</h1>', mainAt))
-  const descAt = html.indexOf('<div class="job-description">', mainAt)
-  const descEnd = descAt === -1 ? -1 : html.indexOf('<div class="detail-bottom">', descAt)
+  const descAt = mainAt === -1 ? -1 : html.indexOf(DESCRIPTION_OPEN, mainAt)
+  const asideAt = html.lastIndexOf(ASIDE_OPEN)
+  if (descAt === -1 || asideAt < descAt) return null
+  const descEnd = html.lastIndexOf('<div class="detail-bottom">', asideAt)
+  if (descEnd < descAt) return null
+  const hero = html.slice(mainAt, descAt)
+  const aside = html.slice(asideAt)
+  const title = textOf(between(hero, '<h1>', '</h1>'))
   // The description's own closing `</div>` sits right before the bottom block.
-  const description =
-    descEnd === -1
-      ? null
-      : html
-          .slice(descAt + '<div class="job-description">'.length, descEnd)
-          .replace(/<\/div>\s*$/, '')
-          .trim()
+  const description = html
+    .slice(descAt + DESCRIPTION_OPEN.length, descEnd)
+    .replace(/<\/div>\s*$/, '')
+    .trim()
   if (title === null || !description) return null
-  const heroTags = tagTexts(between(html, '<div class="detail-tags">', '</div>', mainAt), 'span')
-  const facts = factsOf(between(html, '<dl>', '</dl>', mainAt))
-  const skillsAt = html.indexOf('<span class="filter-label">Skills</span>', mainAt)
+  const heroTags = tagTexts(between(hero, '<div class="detail-tags">', '</div>'), 'span')
+  // The `Salary` fact is free text (`₹30–65 / yr`, `Not specified`) with no currency code or unit
+  // the salary parser takes, so it is not mapped; the JSON-LD pages carry the structured amount.
+  const facts = factsOf(between(aside, '<dl>', '</dl>'))
+  const skillsAt = aside.indexOf('<span class="filter-label">Skills</span>')
   const skills =
     skillsAt === -1
       ? []
-      : tagTexts(between(html, '<div class="detail-tags">', '</div>', skillsAt), 'a')
+      : tagTexts(between(aside, '<div class="detail-tags">', '</div>', skillsAt), 'a')
   const onlyRemote =
     heroTags.includes('Remote') && !heroTags.includes('On-site') && !heroTags.includes('Hybrid')
   const posted = larajobsVisibleDate(facts.get('Originally posted'))
@@ -193,7 +206,7 @@ export function larajobsVisiblePosting(
     '@type': 'JobPosting',
     url: job.url,
     title,
-    hiringOrganization: textOf(between(html, '<p class="detail-company">', '</p>', mainAt)),
+    hiringOrganization: textOf(between(hero, '<p class="detail-company">', '</p>')),
     description,
     ...(location === undefined ? {} : { jobLocation: [{ address: location }] }),
     ...(onlyRemote ? { jobLocationType: 'TELECOMMUTE' } : {}),
@@ -212,7 +225,7 @@ export function larajobsSelect(
   postings: JsonLdJobPosting[],
   job: SitemapJob,
   html: string,
-  now: Date = new Date(),
+  now: Date,
 ): IdentitySelection {
   const selected = selectByIdentity(postings, { url: job.url })
   if (selected.kind !== 'none' || postings.length > 0) return selected
@@ -233,7 +246,7 @@ export const LARAJOBS_SITE: SitemapJsonLdSite = {
   descriptionKind: 'html',
   // Unknown: the id carries no time and `<lastmod>` moves on edits; every bad page counts.
   createdAtMs: () => null,
-  select: (postings, job, html) => larajobsSelect(postings, job, html),
+  select: larajobsSelect,
 }
 
 const configSchema = sitemapConfigSchema(LARAJOBS_NAMESPACE, 'LaraJobs')
