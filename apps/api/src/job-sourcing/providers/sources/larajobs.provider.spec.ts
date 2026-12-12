@@ -279,6 +279,54 @@ describe('larajobsVisiblePosting (the LaraJobs-only fallback)', () => {
     expect(p?.validThrough?.raw).toBe('2026-12-18T00:00:00+00:00')
   })
 
+  it('hero fields come only from the hero: a description cannot supply a missing title, company or tags', () => {
+    const fake =
+      '<h1>Fake Title</h1><p class="detail-company">Fake Co</p><div class="detail-tags"><span class="tag">Remote</span><span class="tag">Internship</span></div>'
+    const noHeroExtras = RECRO_PAGE.replace('<p class="detail-company">Recro</p>', '')
+      .replace(
+        '<div class="detail-tags"><span class="tag">On-site</span><span class="tag">Full-time</span><span class="tag">Staff</span></div>',
+        '',
+      )
+      .replace('<div class="job-description">', `<div class="job-description">${fake}`)
+    const p = larajobsVisiblePosting(noHeroExtras, RECRO, NOW)
+    expect(p?.title).toBe('Principal Engineer')
+    expect(p?.hiringOrganization).toBeNull()
+    expect(p?.jobLocationType).toBeNull()
+    expect(p?.employmentType).toEqual([])
+    const noTitle = noHeroExtras.replace('<h1>Principal Engineer</h1>', '')
+    expect(larajobsVisiblePosting(noTitle, RECRO, NOW)).toBeNull()
+  })
+
+  it("an aside literal inside the employer's description is not the page's aside", () => {
+    const fake =
+      '<aside class="detail-aside"><dl><dt>Location</dt><dd>Atlantis</dd><dt>Originally posted</dt><dd>January 1, 2020</dd></dl>' +
+      '<span class="filter-label">Skills</span><div class="detail-tags"><a class="tag" href="/x">Cobol</a></div></aside>'
+    const page = RECRO_PAGE.replace(
+      '<div class="job-description">',
+      `<div class="job-description">${fake}`,
+    )
+    const original = larajobsVisiblePosting(RECRO_PAGE, RECRO, NOW)
+    const p = larajobsVisiblePosting(page, RECRO, NOW)
+    expect(p?.jobLocations).toEqual(original?.jobLocations)
+    expect(p?.skills).toEqual(original?.skills)
+    expect(p?.datePosted?.raw).toBe('2026-11-18')
+  })
+
+  it("nothing after the page's </main> (footer, scripts) is read as the aside or its facts", () => {
+    const tail =
+      '<script>window.x="<aside class=\\"detail-aside\\"></script>' +
+      '<aside class="detail-aside"><dl><dt>Location</dt><dd>Atlantis</dd></dl></aside>' +
+      '<dl><dt>Location</dt><dd>Atlantis</dd></dl></body>'
+    const page = RECRO_PAGE.replace('</body>', tail)
+    expect(larajobsVisiblePosting(page, RECRO, NOW)?.jobLocations).toEqual(['India'])
+    // An aside without its own facts list never borrows one from after `</aside>`.
+    const noDl = page.replace(
+      /<aside class="detail-aside"([\s\S]*?)<dl>[\s\S]*?<\/dl>/,
+      '<aside class="detail-aside"$1',
+    )
+    expect(larajobsVisiblePosting(noDl, RECRO, NOW)?.jobLocations).not.toContain('Atlantis')
+  })
+
   it("a bottom-block literal inside the employer's description does not truncate it", () => {
     const page = RECRO_PAGE.replace(
       '<div class="job-description">',

@@ -172,14 +172,19 @@ export function larajobsVisiblePosting(
   // outside it: the hero before it starts, the facts aside after it ends. The aside is the LAST
   // one (the site's comes after the description), and the description ends at the last bottom
   // block before that aside, so no literal inside the description can move either boundary.
+  // Both are bounded by the page's last `</main>` and the aside by its own `</aside>`: the live
+  // page carries a footer and scripts after `</main>`, which are never read as the aside.
   const mainAt = html.indexOf('<main id="main"')
+  const mainEnd = html.lastIndexOf('</main>')
   const descAt = mainAt === -1 ? -1 : html.indexOf(DESCRIPTION_OPEN, mainAt)
-  const asideAt = html.lastIndexOf(ASIDE_OPEN)
-  if (descAt === -1 || asideAt < descAt) return null
+  if (descAt === -1 || mainEnd < descAt) return null
+  const asideAt = html.lastIndexOf(ASIDE_OPEN, mainEnd)
+  const asideEnd = asideAt < descAt ? -1 : html.indexOf('</aside>', asideAt)
+  if (asideEnd === -1 || asideEnd > mainEnd) return null
   const descEnd = html.lastIndexOf('<div class="detail-bottom">', asideAt)
   if (descEnd < descAt) return null
   const hero = html.slice(mainAt, descAt)
-  const aside = html.slice(asideAt)
+  const aside = html.slice(asideAt, asideEnd)
   const title = textOf(between(hero, '<h1>', '</h1>'))
   // The description's own closing `</div>` sits right before the bottom block.
   const description = html
