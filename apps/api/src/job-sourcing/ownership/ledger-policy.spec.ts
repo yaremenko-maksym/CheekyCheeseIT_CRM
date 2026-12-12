@@ -13,6 +13,10 @@ import {
   type GateInput,
   backoffMs,
   claimGate,
+  EARLY_RETRY_MS,
+  earlyRetryAt,
+  failureCooldownS,
+  earnsEarlyRetry,
   endingEffect,
   isSweepable,
   MAX_SLOWDOWN_LEVEL,
@@ -566,5 +570,101 @@ describe('terminalCounters (sources-09)', () => {
   it('the persisted `received` the lock read is part of the non-empty answer', () => {
     expect(terminalCounters({}, { received: 1 }).nonEmpty).toBe(true)
     expect(terminalCounters({}, { received: '2' }).nonEmpty).toBe(true)
+  })
+})
+
+describe('self-heal: the early retry (2026-12-12)', () => {
+  const NOW = new Date('2026-12-12T06:00:00.000Z')
+  const at = (ms: number) => new Date(NOW.getTime() + ms)
+
+  it('AC 1: the FIRST transient / upstream failure of a streak earns it', () => {
+    expect(earnsEarlyRetry('FAILURE', 'TRANSIENT_NETWORK', 1)).toBe(true)
+    expect(earnsEarlyRetry('FAILURE', 'UPSTREAM', 1)).toBe(true)
+  })
+
+  it('AC 1: the second consecutive failure keeps today`s cadence and backoff', () => {
+    expect(earnsEarlyRetry('FAILURE', 'TRANSIENT_NETWORK', 2)).toBe(false)
+    expect(earnsEarlyRetry('FAILURE', 'UPSTREAM', 5)).toBe(false)
+    expect(earnsEarlyRetry('FAILURE', 'UPSTREAM', 0)).toBe(false)
+  })
+
+  it('AC 1: every other failure code keeps today`s behaviour, even on the first failure', () => {
+    const others = COLLECTION_ERROR_CODES.filter(
+      (c) => c !== 'TRANSIENT_NETWORK' && c !== 'UPSTREAM',
+    )
+    for (const code of [
+      'RATE_LIMIT',
+      'ACCESS_POLICY',
+      'PARSE_DRIFT',
+      'PAYLOAD_TOO_LARGE',
+    ] as const) {
+      expect(others).toContain(code)
+    }
+    for (const code of others) expect(earnsEarlyRetry('FAILURE', code, 1)).toBe(false)
+  })
+
+  it('AC 2: a CANCELLED (shutdown-cut) ending earns it; other neutral endings do not', () => {
+    expect(earnsEarlyRetry('NEUTRAL', 'CANCELLED', 0)).toBe(true)
+    expect(earnsEarlyRetry('NEUTRAL', 'CANCELLED', 7)).toBe(true)
+    expect(earnsEarlyRetry('NEUTRAL', 'PAGE_CAP', 0)).toBe(false)
+    expect(earnsEarlyRetry('NEUTRAL', 'DEADLINE', 0)).toBe(false)
+    expect(earnsEarlyRetry('COST_STOP', 'COST_STOP', 0)).toBe(false)
+    // Only a NEUTRAL effect carries it: the code alone is not enough.
+    expect(earnsEarlyRetry('COST_STOP', 'CANCELLED', 0)).toBe(false)
+    expect(earnsEarlyRetry('SUCCESS', 'CANCELLED', 0)).toBe(false)
+    expect(earnsEarlyRetry('SUCCESS', null, 0)).toBe(false)
+  })
+
+  const daily = { fetchProfile: { intervalMinutes: 1440, offIntervalMinutes: null, window: null } }
+  const entryOf = (over: object = {}) =>
+    ({ ...daily, floorHours: 0, ...over }) as unknown as LedgerCatalogEntry
+
+  it('is due EARLY_RETRY_MS (30 min) after the ending, never widened by the slowdown slot', () => {
+    expect(EARLY_RETRY_MS).toBe(30 * 60_000)
+    expect(earlyRetryAt(NOW, at(6 * 3_600_000), entryOf())).toEqual(at(EARLY_RETRY_MS))
+  })
+
+  it('keeps the cadence slot when it is sooner than the retry', () => {
+    const sooner = at(EARLY_RETRY_MS - 1)
+    expect(earlyRetryAt(NOW, sooner, entryOf())).toEqual(sooner)
+    expect(earlyRetryAt(NOW, at(EARLY_RETRY_MS), entryOf())).toEqual(at(EARLY_RETRY_MS))
+  })
+
+  it('fix round 1: the failure cooldown is the backoff, capped at the retry delay for an early retry', () => {
+    const HOUR = 3_600_000
+    // Not early: the plain backoff (base 1 h, doubling), in seconds.
+    expect(failureCooldownS(1, false, HOUR, 8 * HOUR)).toBe(3_600)
+    expect(failureCooldownS(2, false, HOUR, 8 * HOUR)).toBe(7_200)
+    // Early: capped at EARLY_RETRY_MS (30 min = 1800 s), never raised to it.
+    expect(failureCooldownS(1, true, HOUR, 8 * HOUR)).toBe(1_800)
+    expect(failureCooldownS(1, true, 60_000, 8 * HOUR)).toBe(60)
+  })
+
+  it('a never-scheduled source (null slot) stays unscheduled', () => {
+    expect(earlyRetryAt(NOW, null, entryOf())).toBeNull()
+  })
+
+  it('fix round 1: never inside the provider floor', () => {
+    const slot = at(24 * 3_600_000)
+    // A 6 h floor: the retry waits 6 h from the ending, not 30 min.
+    expect(earlyRetryAt(NOW, slot, entryOf({ floorHours: 6 }))).toEqual(at(6 * 3_600_000))
+    // A floor shorter than the retry: the 30 min term wins.
+    expect(earlyRetryAt(NOW, slot, entryOf({ floorHours: 0.25 }))).toEqual(at(EARLY_RETRY_MS))
+    // An entry the catalog no longer holds has no floor to honour.
+    expect(earlyRetryAt(NOW, slot, undefined)).toEqual(at(EARLY_RETRY_MS))
+  })
+
+  it('fix round 1: a window-only profile keeps its cadence slot (no off-window retry)', () => {
+    const window = { timeZone: 'UTC', days: ['MON'], from: '08:00', to: '19:00' }
+    const slot = at(6 * 24 * 3_600_000)
+    const windowOnly = entryOf({
+      fetchProfile: { intervalMinutes: 60, offIntervalMinutes: null, window },
+    })
+    expect(earlyRetryAt(NOW, slot, windowOnly)).toBe(slot)
+    // A window WITH an off interval still fetches off-window, so it keeps the retry.
+    const withOff = entryOf({
+      fetchProfile: { intervalMinutes: 60, offIntervalMinutes: 240, window },
+    })
+    expect(earlyRetryAt(NOW, slot, withOff)).toEqual(at(EARLY_RETRY_MS))
   })
 })

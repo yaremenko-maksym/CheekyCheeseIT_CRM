@@ -33,6 +33,7 @@ import {
   endingOf,
   meterWindowsFor,
   refusalOf,
+  shutdownEnding,
   validateWorkerOptions,
 } from './job-run-worker'
 
@@ -138,6 +139,8 @@ function world(
     collectDetail?: ReportingJobSourceProvider['collectDetail']
     /** U10: the catalog entry's `detailPerRun` (the tail is built only when this is >= 1). */
     detailPerRun?: number
+    /** Fix round 1: both claims wait for this before they answer (a claim in flight). */
+    claimGate?: Promise<void>
   } = {},
 ) {
   const log: string[] = []
@@ -194,10 +197,12 @@ function world(
       },
       async claimDue(input) {
         log.push(`claim:${input.limit}`)
+        await opts.claimGate
         return { claimed: opts.claims ?? [claimed(1)], refused: [] }
       },
       async claimSource() {
         log.push('claimSource')
+        await opts.claimGate
         return { kind: 'CLAIMED', run: claimed(9) }
       },
       async finish(h, ending) {
@@ -890,6 +895,7 @@ describe('worker options carry ceilings', () => {
     heartbeatMs: 60_000,
     runDeadlineMs: 3_600_000,
     deadlineGraceMs: 60_000,
+    shutdownBudgetMs: 45_000,
   }
 
   it('accepts the defaults against the ledger defaults', () => {
@@ -1356,6 +1362,322 @@ describe('the heartbeat, the deadline and the end of a run', () => {
     await w.worker.onModuleDestroy()
     expect(closed).toBe(1)
     await expect(world().worker.onModuleDestroy()).resolves.toBeUndefined()
+  })
+})
+
+describe('graceful shutdown (self-heal 2026-12-12)', () => {
+  const longRun = { runDeadlineMs: 5_000, deadlineGraceMs: 1_000 }
+
+  it('a run in flight is cancelled and FINISHED as CANCELLED / CANCELLED before close', async () => {
+    let reason: unknown = null
+    let closedAfter: string[] = []
+    const w = world({
+      options: longRun,
+      // The adapter answers its abort the way a real one can: with a FAILED transport batch.
+      collect: (_c, ctx) =>
+        new Promise((resolve) => {
+          ctx.signal.addEventListener('abort', () => {
+            reason = ctx.signal.reason
+            resolve(batch('ERROR', 'TRANSIENT_NETWORK'))
+          })
+        }),
+      deps: {
+        close: async () => {
+          closedAfter = [...w.log]
+        },
+      },
+    })
+    const pass = await w.worker.startDue({ cycleId: uuid(1) })
+    expect(pass.claimed).toBe(1)
+    await sleep(10)
+    await w.worker.onModuleDestroy()
+    expect(reason).toBe('CANCELLED')
+    expect(w.finishes[0]?.ending).toMatchObject({
+      outcome: 'CANCELLED',
+      errorCode: 'CANCELLED',
+      errorMessage: 'the worker shut down before the run ended',
+    })
+    expect(closedAfter).toContain('finish:CANCELLED')
+    const [report] = await pass.settled
+    expect(report?.outcome).toBe('CANCELLED')
+  })
+
+  it('an adapter that THROWS on the abort still ends CANCELLED, not a counted failure', async () => {
+    const w = world({
+      options: longRun,
+      collect: (_c, ctx) =>
+        new Promise((_resolve, reject) => {
+          ctx.signal.addEventListener('abort', () => reject(new Error('aborted')))
+        }),
+    })
+    await w.worker.startDue({ cycleId: uuid(1) })
+    await sleep(10)
+    await w.worker.onModuleDestroy()
+    expect(w.finishes[0]?.ending.outcome).toBe('CANCELLED')
+    expect(w.finishes[0]?.ending.errorCode).toBe('CANCELLED')
+  })
+
+  it('AC 3: runs that do not settle within the budget leave shutdown bounded; recovery ends them', async () => {
+    let closed = 0
+    const w = world({
+      options: { ...longRun, shutdownBudgetMs: 50 },
+      collect: () => new Promise(() => {}),
+      deps: {
+        close: async () => {
+          closed += 1
+        },
+      },
+    })
+    await w.worker.startDue({ cycleId: uuid(1) })
+    await sleep(10)
+    const started = Date.now()
+    await w.worker.onModuleDestroy()
+    expect(Date.now() - started).toBeLessThan(500)
+    expect(closed).toBe(1)
+    expect(w.finishes).toHaveLength(0)
+  })
+
+  it('after shutdown began, no pass claims and the manual path is refused', async () => {
+    const w = world()
+    await w.worker.onModuleDestroy()
+    const pass = await w.worker.startDue({ cycleId: uuid(1) })
+    expect(pass.claimed).toBe(0)
+    expect(w.log.some((l) => l.startsWith('claim'))).toBe(false)
+    await expect(
+      w.worker.runSource({ cycleId: uuid(1), sourceId: uuid(9), actor: 'a' }),
+    ).resolves.toEqual({ kind: 'REFUSED', reason: 'SHUTTING_DOWN' })
+  })
+
+  it('fix round 1: a claim in flight when the shutdown begins is awaited; its run is cancelled before the adapter starts', async () => {
+    let answer: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    let adapterCalls = 0
+    let notified = 0
+    let closed = 0
+    let closedAfter: string[] = []
+    const w = world({
+      options: longRun,
+      claimGate: gate,
+      collect: async () => {
+        adapterCalls += 1
+        return batch('EXHAUSTED')
+      },
+      deps: {
+        onRunEnded: () => {
+          notified += 1
+        },
+        close: async () => {
+          closed += 1
+          closedAfter = [...w.log]
+        },
+      },
+    })
+    const pass = w.worker.startDue({ cycleId: uuid(1) })
+    await sleep(5)
+    const stop = w.worker.onModuleDestroy()
+    await sleep(20)
+    expect(closed).toBe(0)
+    answer()
+    await stop
+    const [report] = await (await pass).settled
+    expect(adapterCalls).toBe(0)
+    expect(report?.outcome).toBe('CANCELLED')
+    expect(w.finishes[0]?.ending).toMatchObject({
+      outcome: 'CANCELLED',
+      errorCode: 'CANCELLED',
+      errorMessage: 'the worker shut down before the run ended',
+    })
+    expect(closedAfter).toContain('finish:CANCELLED')
+    // A run that ends during the shutdown skips its post-run step: the pool is about to close.
+    expect(notified).toBe(0)
+  })
+
+  it('fix round 1: a manual claim in flight when the shutdown begins is awaited and cancelled too', async () => {
+    let answer: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    let closed = 0
+    const w = world({
+      options: longRun,
+      claimGate: gate,
+      deps: {
+        close: async () => {
+          closed += 1
+        },
+      },
+    })
+    const manual = w.worker.runSource({ cycleId: uuid(1), sourceId: uuid(9), actor: 'a' })
+    await sleep(5)
+    const stop = w.worker.onModuleDestroy()
+    await sleep(20)
+    expect(closed).toBe(0)
+    answer()
+    await stop
+    expect(closed).toBe(1)
+    await expect(manual).resolves.toMatchObject({ kind: 'RAN', report: { outcome: 'CANCELLED' } })
+    expect(w.log).toContain('finish:CANCELLED')
+  })
+
+  it('fix round 1: a post-run step still running when the shutdown begins is awaited before close', async () => {
+    let done: () => void = () => undefined
+    let closed = 0
+    const w = world({
+      options: longRun,
+      deps: {
+        onRunEnded: () =>
+          new Promise<void>((resolve) => {
+            done = resolve
+          }),
+        close: async () => {
+          closed += 1
+        },
+      },
+    })
+    await w.worker.runDue({ cycleId: uuid(1) })
+    const stop = w.worker.onModuleDestroy()
+    await sleep(20)
+    expect(closed).toBe(0)
+    done()
+    await stop
+    expect(closed).toBe(1)
+  })
+
+  it('fix round 1: the budget still bounds a claim that never answers, and says so', async () => {
+    const warns: string[] = []
+    let closed = 0
+    const w = world({
+      options: { ...longRun, shutdownBudgetMs: 50 },
+      claimGate: new Promise<void>(() => {}),
+      deps: {
+        logger: { warn: (m: string) => warns.push(m), error: () => undefined },
+        close: async () => {
+          closed += 1
+        },
+      },
+    })
+    void w.worker.startDue({ cycleId: uuid(1) })
+    await sleep(5)
+    const started = Date.now()
+    await w.worker.onModuleDestroy()
+    expect(Date.now() - started).toBeLessThan(500)
+    expect(closed).toBe(1)
+    expect(warns).toEqual([
+      'run worker shutdown: 1 run(s) or claim(s) did not finish within 50 ms; start-up recovery ends them',
+    ])
+  })
+
+  it('fix round 1: a shutdown with nothing in flight closes at once and warns nothing', async () => {
+    const warns: string[] = []
+    const w = world({
+      deps: { logger: { warn: (m: string) => warns.push(m), error: () => undefined } },
+    })
+    await w.worker.runDue({ cycleId: uuid(1) })
+    const started = Date.now()
+    await w.worker.onModuleDestroy()
+    expect(Date.now() - started).toBeLessThan(100)
+    expect(warns).toEqual([])
+  })
+
+  it('fix round 1: when the budget runs out, the run timers stop (no heartbeat against a closed pool)', async () => {
+    let beats = 0
+    const w = world({
+      options: { ...longRun, shutdownBudgetMs: 50 },
+      collect: () => new Promise(() => {}),
+      heartbeat: async () => {
+        beats += 1
+        return true
+      },
+    })
+    await w.worker.startDue({ cycleId: uuid(1) })
+    await sleep(10)
+    await w.worker.onModuleDestroy()
+    expect(beats).toBeGreaterThan(0)
+    const atClose = beats
+    await sleep(100) // five heartbeat periods (heartbeatMs 20)
+    expect(beats).toBe(atClose)
+  })
+
+  it('fix round 1: an adapter that answers the abort with its own verdict keeps it', async () => {
+    const w = world({
+      options: longRun,
+      collect: (_c, ctx) =>
+        new Promise((resolve) => {
+          ctx.signal.addEventListener('abort', () => resolve(batch('ERROR', 'PARSE_DRIFT')))
+        }),
+    })
+    await w.worker.startDue({ cycleId: uuid(1) })
+    await sleep(10)
+    await w.worker.onModuleDestroy()
+    expect(w.finishes[0]?.ending).toMatchObject({ outcome: 'FAILED', errorCode: 'PARSE_DRIFT' })
+  })
+
+  it('the shutdown budget is a positive option', () => {
+    expect(() => world({ options: { shutdownBudgetMs: 0 } })).toThrow(/shutdown budget/)
+  })
+})
+
+describe('shutdownEnding', () => {
+  const base: RunEnding = { outcome: 'FAILED', errorCode: 'TRANSIENT_NETWORK' }
+  const open = { closed: 'CANCELLED', banCode: null, unrecordedBan: null } as const
+  const threw = { kind: 'THREW', error: new Error('x') } as const
+
+  it('keeps the ending of a run the shutdown did not cut', () => {
+    expect(shutdownEnding(base, false, open, threw)).toBe(base)
+  })
+
+  it('keeps a ban, a fence or a deadline that closed the run first', () => {
+    for (const closed of ['BANNED', 'FENCED', 'DEADLINE'] as const) {
+      expect(shutdownEnding(base, true, { ...open, closed }, threw)).toBe(base)
+    }
+  })
+
+  it('never overrides a batch that SUCCEEDED', () => {
+    const ok: RunEnding = { outcome: 'SUCCEEDED', errorCode: null }
+    const settled = { kind: 'BATCH', batch: batch('EXHAUSTED') } as const
+    expect(shutdownEnding(ok, true, open, settled)).toBe(ok)
+  })
+
+  it('fix round 1: a batch the adapter settled with its own verdict keeps it', () => {
+    for (const code of ['PARSE_DRIFT', 'UPSTREAM', 'COST_STOP'] as const) {
+      const own: RunEnding = { outcome: 'FAILED', errorCode: code }
+      const settled = { kind: 'BATCH', batch: batch('ERROR', code) } as const
+      expect(shutdownEnding(own, true, open, settled)).toBe(own)
+    }
+  })
+
+  it('fix round 1: a CANCELLED batch or an aborted fetch (TRANSIENT_NETWORK) ends CANCELLED', () => {
+    const cancelled = { kind: 'BATCH', batch: batch('CANCELLED') } as const
+    const neutral: RunEnding = { outcome: 'CANCELLED', errorCode: 'CANCELLED' }
+    expect(shutdownEnding(neutral, true, open, cancelled).errorMessage).toBe(
+      'the worker shut down before the run ended',
+    )
+    const aborted = { kind: 'BATCH', batch: batch('ERROR', 'TRANSIENT_NETWORK') } as const
+    expect(shutdownEnding(base, true, open, aborted)).toMatchObject({
+      outcome: 'CANCELLED',
+      errorCode: 'CANCELLED',
+    })
+  })
+
+  it('fix round 1: a coded throw keeps its verdict unless the code is abort-shaped', () => {
+    const drift: RunEnding = { outcome: 'FAILED', errorCode: 'PARSE_DRIFT' }
+    const coded = (code: string) =>
+      ({ kind: 'THREW', error: Object.assign(new Error(code), { code }) }) as const
+    expect(shutdownEnding(drift, true, open, coded('PARSE_DRIFT'))).toBe(drift)
+    for (const code of ['CANCELLED', 'TRANSIENT_NETWORK']) {
+      expect(shutdownEnding(base, true, open, coded(code)).outcome).toBe('CANCELLED')
+    }
+  })
+
+  it('a cut run that threw uncoded or never settled ends CANCELLED / CANCELLED', () => {
+    expect(shutdownEnding(base, true, open, threw)).toEqual({
+      outcome: 'CANCELLED',
+      errorCode: 'CANCELLED',
+      errorMessage: 'the worker shut down before the run ended',
+    })
+    expect(shutdownEnding(base, true, open, { kind: 'UNSETTLED' }).outcome).toBe('CANCELLED')
   })
 })
 
