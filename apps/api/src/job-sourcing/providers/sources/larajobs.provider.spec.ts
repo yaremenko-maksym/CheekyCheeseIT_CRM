@@ -327,6 +327,15 @@ describe('larajobsVisiblePosting (the LaraJobs-only fallback)', () => {
     expect(larajobsVisiblePosting(noDl, RECRO, NOW)?.jobLocations).not.toContain('Atlantis')
   })
 
+  it('reads nothing when the page never closes </main>', () => {
+    expect(larajobsVisiblePosting(RECRO_PAGE.replace('</main>', ''), RECRO, NOW)).toBeNull()
+  })
+
+  it('reads nothing when the aside does not close before </main>', () => {
+    const page = RECRO_PAGE.replace('</aside>', '').replace('</main>', '</main></aside>')
+    expect(larajobsVisiblePosting(page, RECRO, NOW)).toBeNull()
+  })
+
   it("a bottom-block literal inside the employer's description does not truncate it", () => {
     const page = RECRO_PAGE.replace(
       '<div class="job-description">',

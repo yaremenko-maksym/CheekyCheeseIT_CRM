@@ -177,7 +177,7 @@ export function larajobsVisiblePosting(
   const mainAt = html.indexOf('<main id="main"')
   const mainEnd = html.lastIndexOf('</main>')
   const descAt = mainAt === -1 ? -1 : html.indexOf(DESCRIPTION_OPEN, mainAt)
-  if (descAt === -1 || mainEnd < descAt) return null
+  if (descAt === -1) return null
   const asideAt = html.lastIndexOf(ASIDE_OPEN, mainEnd)
   const asideEnd = asideAt < descAt ? -1 : html.indexOf('</aside>', asideAt)
   if (asideEnd === -1 || asideEnd > mainEnd) return null
