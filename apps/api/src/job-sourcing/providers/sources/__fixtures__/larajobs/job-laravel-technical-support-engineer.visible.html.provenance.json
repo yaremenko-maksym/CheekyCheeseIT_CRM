@@ -1,0 +1,12 @@
+{
+  "url": "https://larajobs.com/jobs/laravel-technical-support-engineer-pacific-time-8295",
+  "fetchedAt": "2026-12-12T19:46:22.000Z",
+  "httpStatus": 200,
+  "rawSha256": "97f48b2aab4dcd95d9f11a2319b43052a1c73555f2d3765f68f39e245bb8f2fc",
+  "fileSha256": "29df0ea8cd93c9d0eecd5dc61088ff05b0e9d64ca9905cc4ce733e8517a50c3c",
+  "trimmedBy": "python3 -I trim.py (scratch, not committed): the canonical <link>, every application/ld+json <script> and the whole <main id=\"main\"> element copied verbatim into a minimal html shell; the header, footer and asset links dropped; never a byte cut inside a kept element",
+  "termsUrl": "https://larajobs.com/terms-of-service",
+  "termsCheckedAt": "2026-12-02",
+  "permission": "PROHIBITED",
+  "notes": "200 text/html, 41800 bytes. A live posting WITHOUT a JobPosting (BreadcrumbList only), listed in sitemaps/jobs/2.xml. Hero tags Remote, Full-time; Location lists three countries; the apply button is an in-page #apply-choices menu. No personal data in the kept markup. PROHIBITED: the terms (version 2026-11-05, read 2026-12-02 for the RSS decision; not re-read for this surface) forbid bulk harvest or systematic accumulation. Collected under LARAJOBS_OWNER_DECISION (ACCEPT_PROHIBITED_RISK, 2026-12-02), carried from /rss to the sitemap surface as an A1 decision of 2026-12-12 (task sources-larajobs-sitemap), not a new owner approval. robots.txt (2026-12-12) disallows only /?, /*-jobs?, /*-jobs/*? and /index.php and declares the sitemap. One plain GET at <= 1 req/s with the transport's own User-Agent; no challenge, no block."
+}

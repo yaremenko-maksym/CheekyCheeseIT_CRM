@@ -80,7 +80,10 @@ import { pythonOrgSpec } from '../providers/sources/pythonorg.provider'
 import { solidJobsSpec } from '../providers/sources/solidjobs.provider'
 import { berlinStartupJobsSpec } from '../providers/sources/berlinstartupjobs.provider'
 import { helloworldSpec } from '../providers/sources/helloworld.provider'
-import { larajobsSpec } from '../providers/sources/larajobs.provider'
+import {
+  LARAJOBS_ADAPTER_VERSION,
+  larajobsAllowedHosts,
+} from '../providers/sources/larajobs.provider'
 import type { ReportingWiring } from './registered-adapter'
 
 /**
@@ -235,7 +238,7 @@ export const REPORTING_WIRING: Readonly<Partial<Record<JobSourceType, ReportingW
       allowedHosts: ['www.helloworld.rs'],
     },
     LARAJOBS_RSS: {
-      adapterVersion: larajobsSpec.adapterVersion,
-      allowedHosts: ['larajobs.com'],
+      adapterVersion: LARAJOBS_ADAPTER_VERSION,
+      allowedHosts: larajobsAllowedHosts(),
     },
   })

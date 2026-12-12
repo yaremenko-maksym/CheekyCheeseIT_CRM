@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<link rel="canonical" href="https://larajobs.com/jobs/laravel-technical-support-engineer-pacific-time-8295" data-inertia="canonical">
+<script type="application/ld+json" data-inertia="breadcrumbs">[{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"LaraJobs","item":"https://larajobs.com/"},{"@type":"ListItem","position":2,"name":"All Laravel jobs","item":"https://larajobs.com/all-jobs"},{"@type":"ListItem","position":3,"name":"Technical Support Engineer (Pacific Time) at Laravel","item":"https://larajobs.com/jobs/laravel-technical-support-engineer-pacific-time-8295"}]},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"LaraJobs","item":"https://larajobs.com/"},{"@type":"ListItem","position":2,"name":"Job categories","item":"https://larajobs.com/job-categories"},{"@type":"ListItem","position":3,"name":"Remote Laravel jobs","item":"https://larajobs.com/remote-jobs"},{"@type":"ListItem","position":4,"name":"Technical Support Engineer (Pacific Time) at Laravel","item":"https://larajobs.com/jobs/laravel-technical-support-engineer-pacific-time-8295"}]},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"LaraJobs","item":"https://larajobs.com/"},{"@type":"ListItem","position":2,"name":"Job categories","item":"https://larajobs.com/job-categories"},{"@type":"ListItem","position":3,"name":"Laravel PHP jobs","item":"https://larajobs.com/laravel-php-jobs"},{"@type":"ListItem","position":4,"name":"Technical Support Engineer (Pacific Time) at Laravel","item":"https://larajobs.com/jobs/laravel-technical-support-engineer-pacific-time-8295"}]},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"LaraJobs","item":"https://larajobs.com/"},{"@type":"ListItem","position":2,"name":"Job categories","item":"https://larajobs.com/job-categories"},{"@type":"ListItem","position":3,"name":"Laravel DevOps jobs","item":"https://larajobs.com/devops-jobs"},{"@type":"ListItem","position":4,"name":"Technical Support Engineer (Pacific Time) at Laravel","item":"https://larajobs.com/jobs/laravel-technical-support-engineer-pacific-time-8295"}]},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"LaraJobs","item":"https://larajobs.com/"},{"@type":"ListItem","position":2,"name":"Job categories","item":"https://larajobs.com/job-categories"},{"@type":"ListItem","position":3,"name":"Laravel MySQL jobs","item":"https://larajobs.com/mysql-jobs"},{"@type":"ListItem","position":4,"name":"Technical Support Engineer (Pacific Time) at Laravel","item":"https://larajobs.com/jobs/laravel-technical-support-engineer-pacific-time-8295"}]},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"LaraJobs","item":"https://larajobs.com/"},{"@type":"ListItem","position":2,"name":"Job categories","item":"https://larajobs.com/job-categories"},{"@type":"ListItem","position":3,"name":"Laravel Redis jobs","item":"https://larajobs.com/redis-jobs"},{"@type":"ListItem","position":4,"name":"Technical Support Engineer (Pacific Time) at Laravel","item":"https://larajobs.com/jobs/laravel-technical-support-engineer-pacific-time-8295"}]},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"LaraJobs","item":"https://larajobs.com/"},{"@type":"ListItem","position":2,"name":"Job categories","item":"https://larajobs.com/job-categories"},{"@type":"ListItem","position":3,"name":"Laravel AWS jobs","item":"https://larajobs.com/aws-jobs"},{"@type":"ListItem","position":4,"name":"Technical Support Engineer (Pacific Time) at Laravel","item":"https://larajobs.com/jobs/laravel-technical-support-engineer-pacific-time-8295"}]}]</script>
+</head><body>
+<main id="main" class="detail-shell"><a class="back-link" href="/">← All Laravel jobs</a><div class="detail-hero"><span class="eyebrow">External listing</span><h1>Technical Support Engineer (Pacific Time)</h1><p class="detail-company">Laravel</p><div class="detail-tags"><span class="tag">Remote</span><span class="tag">Full-time</span><span class="tag">Mid-level</span></div></div><div class="detail-grid"><div><div class="job-description"><p>At Laravel, we are committed to creating tools that empower developers to build exceptional web applications while nurturing a supportive and inclusive global community. By joining our team, you’ll play a pivotal role in helping developers succeed and thrive in their work.</p>
+<p>We’re seeking an experienced and empathetic <strong>Technical Support Engineer</strong> with hands-on knowledge of the Laravel ecosystem, including tools like <strong>Laravel Cloud, Nightwatch</strong>, <strong>Forge</strong>, <strong>Vapor</strong>, <strong>Spark</strong>, <strong>Envoyer</strong>, and <strong>Nova</strong>. While expertise in all these products isn’t required, familiarity with at least one or two is highly valued.</p>
+<p>This role requires availability during <strong>Pacific Time (PST)</strong> hours.</p>
+<h3><strong>Customer Success &amp; Support at Laravel</strong></h3>
+<p>Our <strong>Customer Success and Support</strong> team is dedicated to making every customer interaction a positive and empowering experience. They are driven by a passion for helping developers succeed and take pride in their ability to:</p>
+<ul>
+<li><strong>Resolve Issues Efficiently</strong>: Tackle customer challenges with speed and precision, delivering effective solutions that keep projects moving forward.</li>
+<li><strong>Foster Positive Relationships</strong>: Communicate with warmth, professionalism, and a genuine desire to assist.</li>
+<li><strong>Apply Technical Expertise</strong>: Dive deep into complex technical issues, leveraging their knowledge to troubleshoot and guide customers to success.</li>
+<li><strong>Empathize and Support</strong>: Truly listen to customers, understanding their unique needs and ensuring they feel valued and supported.</li>
+</ul>
+<p>As champions of the customer experience, our team plays a crucial role in shaping our products and services. By regularly sharing insights and feedback with the product team, they help ensure Laravel continues to evolve in ways that meet the needs of our vibrant developer community.</p>
+<h3><strong>The Role</strong></h3>
+<p>Working as an L2 Technical Support Engineer on the US-hours support team, you will:</p>
+<ul>
+<li>Triage, prioritize, and resolve customer tickets in Plain, aiming for first-contact resolution wherever possible.</li>
+<li>Troubleshoot complex issues across the Laravel ecosystem (Forge, Vapor, Spark, Envoyer, Nova, Laravel Cloud, and Nightwatch), including working directly on customer servers.</li>
+<li>Take escalations from L1 and hand off cleanly to engineering when an issue needs deeper intervention.</li>
+<li>Identify, document, and report bugs and feature requests to engineering.</li>
+<li>Maintain the knowledge base and saved replies so answers stay consistent.</li>
+<li>Help hit team targets: 96%+ CSAT, 80% of tickets resolved in the first response, and 100% of SLA commitments.</li>
+</ul>
+<p><strong>Requirements</strong></p>
+<p><strong>Experience and Skills</strong></p>
+<ul>
+<li>2+ years in customer support, customer success, or a similar role supporting technical products.</li>
+<li>Excellent written and verbal English, able to explain complex ideas clearly and with empathy.</li>
+<li>A solid understanding of web application hosting and infrastructure.</li>
+<li>Hands-on experience installing and troubleshooting Nginx, DNS, SSL, PHP, MySQL, and Redis.</li>
+<li>Comfort in a terminal and with Ubuntu server management and debugging.</li>
+<li>Working knowledge of the Laravel framework and any other frameworks and programing languages is a plus.</li>
+<li>An understanding of cloud computing concepts, with AWS experience a bonus.</li>
+<li>Experience in developer content or developer relations is a strong plus.</li>
+<li>A customer-first mindset, with patience and a real desire to help.</li>
+</ul>
+<p><strong>All applications, including resumes and cover letters, must be submitted in English.</strong><br />
+<strong>Applications in other languages will not be considered.</strong></p>
+<p><strong>Benefits</strong></p>
+<ul>
+<li>
+<p>Health care plan (Medical, Dental, Vision)</p>
+</li>
+<li>
+<p>Retirement plan (401k, IRA)</p>
+</li>
+<li>
+<p>Life insurance (Basic, Voluntary, AD&amp;D)</p>
+</li>
+<li>
+<p>Paid time off (Vacation, Sick, Public Holidays)</p>
+</li>
+<li>
+<p>Family leave (Maternity, Paternity)</p>
+</li>
+<li>
+<p>Short and long term disability</p>
+</li>
+<li>
+<p>Work from home</p>
+</li>
+<li>
+<p>Stock option plan</p>
+</li>
+</ul>
+</div><div class="detail-bottom"><h2>Interested in this role?</h2><p>Pick the posting that fits where you are.</p><a class="button-primary" href="#apply-choices">Choose where to apply</a></div></div><aside class="detail-aside" aria-label="Job facts and application"><div class="apply-card"><h2>Make your next move.</h2><p>This role is posted in <!-- -->9<!-- --> <!-- -->places. Apply through the one that fits where you are.</p><ul id="apply-choices" class="apply-choices" tabindex="0" aria-label="Places to apply for this role"><li><a href="/jobs/laravel-technical-support-engineer-pacific-time-01m90aewdqd7087e9z7wnpw2g4/apply" rel="nofollow" aria-label="Apply: Remote · United States via apply.workable.com"><span>Remote · United States<span class="apply-choice-site">via <!-- -->apply.workable.com</span></span><span aria-hidden="true">Apply ↗</span></a></li><li><a href="/jobs/laravel-technical-support-engineer-pacific-time-01m90aexc6f07r53hdftdezbna/apply" rel="nofollow" aria-label="Apply: Remote · Canada via apply.workable.com"><span>Remote · Canada<span class="apply-choice-site">via <!-- -->apply.workable.com</span></span><span aria-hidden="true">Apply ↗</span></a></li><li><a href="/jobs/laravel-technical-support-engineer-pacific-time-01m90aez7vnpc62kdbheetvq2g/apply" rel="nofollow" aria-label="Apply: Remote · Mexico via apply.workable.com"><span>Remote · Mexico<span class="apply-choice-site">via <!-- -->apply.workable.com</span></span><span aria-hidden="true">Apply ↗</span></a></li><li><a href="/jobs/laravel-technical-support-engineer-pacific-time-01m90antwf4tmb6q79114zejgk/apply" rel="nofollow" aria-label="Apply: Remote · Canada via linkedin.com"><span>Remote · Canada<span class="apply-choice-site">via <!-- -->linkedin.com</span></span><span aria-hidden="true">Apply ↗</span></a></li><li><a href="/jobs/laravel-technical-support-engineer-pacific-time-01m90anve1ttp79pmzdw0rxm1h/apply" rel="nofollow" aria-label="Apply: Remote · United States via linkedin.com"><span>Remote · United States<span class="apply-choice-site">via <!-- -->linkedin.com</span></span><span aria-hidden="true">Apply ↗</span></a></li><li><a href="/jobs/laravel-technical-support-engineer-pacific-time-01m90mzjm3k6kc857rzq7y2wx1/apply" rel="nofollow" aria-label="Apply: Remote · Mexico via linkedin.com"><span>Remote · Mexico<span class="apply-choice-site">via <!-- -->linkedin.com</span></span><span aria-hidden="true">Apply ↗</span></a></li><li><a href="/jobs/laravel-technical-support-engineer-pacific-time-01m90mzk5yk15y0h4v5v773f4j/apply" rel="nofollow" aria-label="Apply: Remote · Mexico via jobs.workable.com"><span>Remote · Mexico<span class="apply-choice-site">via <!-- -->jobs.workable.com</span></span><span aria-hidden="true">Apply ↗</span></a></li><li><a href="/jobs/laravel-technical-support-engineer-pacific-time-01m919jkqb0s69z209fdwx37mj/apply" rel="nofollow" aria-label="Apply: Remote · Canada via jobs.workable.com"><span>Remote · Canada<span class="apply-choice-site">via <!-- -->jobs.workable.com</span></span><span aria-hidden="true">Apply ↗</span></a></li><li><a href="/jobs/laravel-technical-support-engineer-pacific-time-01m919jm19cvkhc08hd8dwr6qk/apply" rel="nofollow" aria-label="Apply: Remote · United States via jobs.workable.com"><span>Remote · United States<span class="apply-choice-site">via <!-- -->jobs.workable.com</span></span><span aria-hidden="true">Apply ↗</span></a></li></ul><dl><dt>Location</dt><dd>United States · Canada · Mexico</dd><dt>Salary</dt><dd>Not specified</dd><dt>Originally posted</dt><dd>December 4, 2026</dd><dt>Listing expires</dt><dd>January 3, 2027<!-- --> (UTC)</dd></dl></div><div class="detail-stack"><span class="filter-label">Focus areas</span><div class="detail-tags"><a class="tag" href="/devops-jobs">DevOps</a></div></div><div class="detail-stack"><span class="filter-label">Skills</span><div class="detail-tags"><a class="tag" href="/laravel-php-jobs">Laravel PHP</a><a class="tag" href="/?skills%5B0%5D=laravel-cloud">Laravel Cloud</a><a class="tag" href="/?skills%5B0%5D=laravel-forge">Laravel Forge</a><a class="tag" href="/?skills%5B0%5D=laravel-vapor">Laravel Vapor</a><a class="tag" href="/?skills%5B0%5D=envoyer">Envoyer</a><a class="tag" href="/?skills%5B0%5D=php">PHP</a><a class="tag" href="/mysql-jobs">MySQL</a><a class="tag" href="/redis-jobs">Redis</a><a class="tag" href="/aws-jobs">AWS</a><a class="tag" href="/?skills%5B0%5D=nginx">NGINX</a></div></div><p class="provenance-note">Always confirm current details on the application site.</p></aside></div></main>
+</body></html>

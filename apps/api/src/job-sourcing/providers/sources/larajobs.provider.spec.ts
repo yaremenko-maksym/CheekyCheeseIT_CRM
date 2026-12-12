@@ -1,137 +1,262 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { fakeCollectionContext } from '../../../test/fake-collection-context'
-import { collectFeedPages } from '../rss.provider'
+import { fakeCollectionContext, type FakeResponse } from '../../../test/fake-collection-context'
+import { sourceFixtureFile } from '../../../test/source-fixtures'
+import { extractJobPostings } from '../../structuring/json-ld'
 import {
-  LARAJOBS_FEED_URL,
+  createLaraJobsProvider,
+  LARAJOBS_BOUNDS,
+  LARAJOBS_SITE,
+  larajobsAllowedHosts,
   larajobsProvider,
-  larajobsSpec,
-  parseLaraJobsTitle,
+  larajobsSelect,
+  larajobsVisibleDate,
+  larajobsVisiblePosting,
 } from './larajobs.provider'
+import { parseSitemapOf, type SitemapJob } from './sitemap-jsonld'
 
 /**
- * LaraJobs, through the base's public collect path. Expected values are written by hand from the trimmed
- * capture of 2026-12-02 (`__fixtures__/larajobs/rss.trimmed.xml`, provenance beside it). The case with
- * no separator in the title is SYNTHETIC.
+ * LaraJobs on the sitemap + JSON-LD adapter with its visible-page fallback. Every expected value is
+ * hand-read from the captures in `__fixtures__/larajobs/` (2026-12-12, provenance beside each file).
+ * The job-9000 page, the jobs/2.xml body and the Disallow robots file are SYNTHETIC.
  */
+const NOW = new Date('2026-12-12T20:00:00Z')
+const fixture = (name: string) => sourceFixtureFile('larajobs', name)
 
-const FIXTURE = join(__dirname, '__fixtures__', 'larajobs', 'rss.trimmed.xml')
-const NOW = new Date('2026-12-02T08:00:00Z')
+const INDEX = fixture('sitemap-index.xml')
+const JOBS_1 = fixture('sitemap-jobs.trimmed.xml')
+const JSONLD_PAGE = fixture('job-webreinvent-full-stack-laravel-developer.jsonld.html.txt')
+const RECRO_PAGE = fixture('job-recro-principal-engineer.visible.html.txt')
+const SUPPORT_PAGE = fixture('job-laravel-technical-support-engineer.visible.html.txt')
 
-const config = () => larajobsProvider.parseConfig({ namespace: 'larajobs', configVersion: 1 })
+const job = (slug: string): SitemapJob => ({
+  id: /(\d+)$/.exec(slug)![1]!,
+  url: `https://larajobs.com/jobs/${slug}`,
+})
+const WEBREINVENT = job('webreinvent-technologies-pvt-ltd-full-stack-laravel-developer-2939')
+const LARAVEL_3086 = job('laravel-3086')
+const RECRO = job('recro-principal-engineer-4390')
+const SUPPORT = job('laravel-technical-support-engineer-pacific-time-8295')
+const SYNTHETIC = job('acme-php-developer-9000')
 
-async function collect(bodyText: string) {
-  const f = fakeCollectionContext({ responses: [{ bodyText }], now: NOW })
-  return { batch: await collectFeedPages(larajobsSpec, config(), f.ctx), f }
+/** The robots.txt captured 2026-12-12, verbatim. */
+const ROBOTS_CAPTURED =
+  'User-agent: *\nDisallow: /?\nDisallow: /*-jobs?\nDisallow: /*-jobs/*?\nDisallow: /index.php\n\nSitemap: https://larajobs.com/sitemap.xml\n'
+
+/** jobs/2.xml, SYNTHETIC: one captured job and one invented one, in the capture's line shape. */
+const JOBS_2 = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+    <url><loc>${SUPPORT.url}</loc><lastmod>2026-12-04T10:44:07+00:00</lastmod></url>
+    <url><loc>${SYNTHETIC.url}</loc><lastmod>2026-12-12T19:00:00+00:00</lastmod></url>
+</urlset>
+`
+
+/** A live page with only a BreadcrumbList and no detail markup: neither path can read it. */
+const NEITHER_PAGE = `<html><head><link rel="canonical" href="${SYNTHETIC.url}"><script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[]}</script></head><body><main id="main"><p>Loading</p></main></body></html>`
+
+async function run(responses: FakeResponse[], robots = ROBOTS_CAPTURED) {
+  const f = fakeCollectionContext({ now: NOW, responses: [{ bodyText: robots }, ...responses] })
+  f.ctx.heldIdentityKeys = async () => new Set()
+  const provider = createLaraJobsProvider(LARAJOBS_BOUNDS, {
+    sleep: async () => {},
+    random: () => 0,
+  })
+  const batch = await provider.collectReport(provider.parseConfig({ configVersion: 1 }), f.ctx)
+  return { batch, f }
 }
 
-describe('LARAJOBS_RSS collect on the trimmed /rss capture', () => {
-  it('maps position and employer from the title of each posting', async () => {
-    const { batch } = await collect(readFileSync(FIXTURE, 'utf8'))
-    expect(batch.outcome).toBe('SUCCEEDED')
-    expect(batch.observations.map((o) => [o.normalized.title, o.normalized.companyName])).toEqual([
-      ['業務システムのPHP開発・改修エンジニア', '株式会社アビックシステム'],
-      ['Desarrolladores PHP Laravel - Jornada Presencial', 'Abenis'],
-      ['PHP & My SQL Developer', 'NEKSS Private Limited'],
-    ])
+describe('LaraJobs sitemap listing', () => {
+  it('lists each job URL with its numeric id as the native id', () => {
+    expect(parseSitemapOf(LARAJOBS_SITE, JOBS_1)).toEqual({
+      ok: true,
+      jobs: [WEBREINVENT, LARAVEL_3086, RECRO],
+    })
   })
 
-  it('maps link, guid and pubDate, and stores no boilerplate description', async () => {
-    const { batch } = await collect(readFileSync(FIXTURE, 'utf8'))
-    expect(
-      batch.observations.map((o) => [
-        o.sourcePostingUrl,
-        o.identity.nativeId,
-        o.normalized.publishedAt?.toISOString(),
-      ]),
-    ).toEqual([
-      [
-        'https://larajobs.com/jobs/php-7916',
-        'larajobs:php-01m8tts8w7hnnb116104q3dm0d',
-        '2026-12-02T07:34:00.000Z',
-      ],
-      [
-        'https://larajobs.com/jobs/abenis-desarrolladores-php-laravel-jornada-presencial-7919',
-        'larajobs:abenis-desarrolladores-php-laravel-jornada-presencial-01m8tts9g1jg2a2wza0dh01fyd',
-        '2026-12-02T07:33:59.000Z',
-      ],
-      [
-        'https://larajobs.com/jobs/nekss-private-limited-php-my-sql-developer-7915',
-        'larajobs:nekss-private-limited-php-my-sql-developer-01m8tts8bvm120kshby8s4kkk3',
-        '2026-12-02T07:33:57.000Z',
-      ],
-    ])
-    expect(batch.observations.map((o) => o.normalized.descriptionMd)).toEqual(['', '', ''])
-  })
-
-  it('fetches /rss once: the next-page cursor is not followed', async () => {
-    const { batch, f } = await collect(readFileSync(FIXTURE, 'utf8'))
-    expect(batch.outcome).toBe('SUCCEEDED')
-    expect(LARAJOBS_FEED_URL).toBe('https://larajobs.com/rss')
-    expect(f.sent.map((r) => r.url)).toEqual(['https://larajobs.com/rss'])
-  })
-
-  it('does not observe a posting whose title names no employer: no employer is made up', async () => {
-    const { batch } = await collect(
-      `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>LaraJobs</title><item><title>Laravel Developer</title><link>https://larajobs.com/jobs/x-1</link><guid isPermaLink="false">larajobs:x-1</guid><pubDate>Wed, 02 Dec 2026 07:34:00 +0000</pubDate></item></channel></rss>`,
+  it('accepts only job pages and only jobs/<n>.xml parts', () => {
+    expect(LARAJOBS_SITE.jobUrl.test('https://larajobs.com/jobs/php-8981')).toBe(true)
+    expect(LARAJOBS_SITE.jobUrl.test('https://larajobs.com/remote-jobs')).toBe(false)
+    expect(LARAJOBS_SITE.jobUrl.test('https://larajobs.com/jobs/php-8981/apply')).toBe(false)
+    expect(LARAJOBS_SITE.sitemapPart!.test('https://larajobs.com/sitemaps/jobs/2.xml')).toBe(true)
+    expect(LARAJOBS_SITE.sitemapPart!.test('https://larajobs.com/sitemaps/site.xml')).toBe(false)
+    expect(LARAJOBS_SITE.sitemapPart!.test('https://larajobs.com/sitemaps/consultants/1.xml')).toBe(
+      false,
     )
-    expect(batch.observations).toHaveLength(0)
-    expect(batch.counts.raw).toBe(1)
-    expect(batch.counts.quarantined).toBe(1)
-    expect(batch.counts.invalid).toBe(0)
   })
 })
 
-describe('parseLaraJobsTitle - "Position — Company"', () => {
-  it('splits at the separator', () => {
-    expect(parseLaraJobsTitle('Senior Laravel Developer — Acme Labs')).toEqual({
-      title: 'Senior Laravel Developer',
-      companyName: 'Acme Labs',
+describe('LaraJobs run: sitemap index -> job URLs -> JSON-LD or visible fields -> postings', () => {
+  it('reads both kinds of page, skips a 404 and counts a page with neither', async () => {
+    const { batch, f } = await run([
+      { bodyText: INDEX },
+      { bodyText: JOBS_2 },
+      { bodyText: JOBS_1 },
+      { bodyText: NEITHER_PAGE },
+      { bodyText: SUPPORT_PAGE },
+      { bodyText: RECRO_PAGE },
+      { status: 404, bodyText: 'Not Found' },
+      { bodyText: JSONLD_PAGE },
+    ])
+    expect(f.sent.map((r) => r.url)).toEqual([
+      'https://larajobs.com/robots.txt',
+      'https://larajobs.com/sitemap.xml',
+      'https://larajobs.com/sitemaps/jobs/2.xml',
+      'https://larajobs.com/sitemaps/jobs/1.xml',
+      // Newest id first.
+      SYNTHETIC.url,
+      SUPPORT.url,
+      RECRO.url,
+      LARAVEL_3086.url,
+      WEBREINVENT.url,
+    ])
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(batch.counts.normalized).toBe(3)
+    expect(batch.counts.invalid).toBe(1)
+    expect(batch.invalidSamples.map((s) => s.reason)).toEqual(['json-ld: none'])
+    expect(batch.requests.find((r) => r.url === LARAVEL_3086.url)?.status).toBe(404)
+
+    const [support, recro, webreinvent] = batch.observations
+    expect(support?.identity.nativeId).toBe('8295')
+    expect(support?.normalized.title).toBe('Technical Support Engineer (Pacific Time)')
+    expect(support?.normalized.companyName).toBe('Laravel')
+    expect(support?.normalized.remote).toBe(true)
+
+    expect(recro?.identity.nativeId).toBe('4390')
+    expect(recro?.sourcePostingUrl).toBe(RECRO.url)
+    expect(recro?.applicationUrl).toBeNull()
+    expect(recro?.normalized.title).toBe('Principal Engineer')
+    expect(recro?.normalized.companyName).toBe('Recro')
+    expect(recro?.normalized.employmentType).toBe('FULL_TIME')
+    expect(recro?.normalized.remote).toBeNull()
+    expect(recro?.normalized.dates.map((d) => [d.semantics, d.raw, d.status])).toEqual([
+      ['PUBLISHED', '2026-11-18', 'OK'],
+      ['EXPIRY', '2026-12-18T00:00:00+00:00', 'OK'],
+    ])
+
+    expect(webreinvent?.identity.nativeId).toBe('2939')
+    expect(webreinvent?.normalized.title).toBe('Full Stack Laravel Developer')
+    expect(webreinvent?.normalized.companyName).toBe('WebReinvent Technologies Pvt. Ltd.')
+    expect(webreinvent?.normalized.dates.map((d) => [d.semantics, d.raw])).toEqual([
+      ['PUBLISHED', '2026-11-30'],
+      ['EXPIRY', '2026-12-30T00:00:00+00:00'],
+    ])
+  })
+
+  it('a 410 is skipped like a 404 and never fails the run', async () => {
+    const { batch } = await run([
+      { bodyText: INDEX },
+      { bodyText: JOBS_2 },
+      { bodyText: JOBS_1 },
+      { status: 410, bodyText: 'Gone' },
+      { bodyText: SUPPORT_PAGE },
+      { bodyText: RECRO_PAGE },
+      { status: 410, bodyText: 'Gone' },
+      { bodyText: JSONLD_PAGE },
+    ])
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(batch.counts.normalized).toBe(3)
+    expect(batch.counts.invalid).toBe(0)
+  })
+
+  it('honours robots.txt: a disallowed job page is never requested and the run fails closed', async () => {
+    const { batch, f } = await run(
+      [{ bodyText: INDEX }, { bodyText: JOBS_2 }, { bodyText: JOBS_1 }],
+      'User-agent: *\nDisallow: /jobs/\n',
+    )
+    expect(f.sent.map((r) => r.url)).toEqual([
+      'https://larajobs.com/robots.txt',
+      'https://larajobs.com/sitemap.xml',
+      'https://larajobs.com/sitemaps/jobs/2.xml',
+      'https://larajobs.com/sitemaps/jobs/1.xml',
+    ])
+    expect(batch.outcome).not.toBe('SUCCEEDED')
+    expect(batch.requests.at(-1)?.error?.code).toBe('ACCESS_POLICY')
+  })
+})
+
+describe('larajobsVisiblePosting (the LaraJobs-only fallback)', () => {
+  it('reads every visible field of a page without a JobPosting', () => {
+    const p = larajobsVisiblePosting(RECRO_PAGE, RECRO, NOW)
+    expect(p).toMatchObject({
+      url: RECRO.url,
+      title: 'Principal Engineer',
+      hiringOrganization: 'Recro',
+      jobLocations: ['India'],
+      jobLocationType: null,
+      employmentType: ['FULL_TIME'],
+      skills: [
+        'Laravel PHP',
+        'PHP',
+        'TypeScript',
+        'Python',
+        'Go',
+        'PostgreSQL',
+        'Cloudflare',
+        'Kubernetes',
+        'GitLab',
+      ],
     })
+    expect(p?.datePosted?.raw).toBe('2026-11-18')
+    expect(p?.validThrough?.raw).toBe('2026-12-18T00:00:00+00:00')
+    expect(p?.description).toMatch(/^<p><strong>Principal Engineer \(CTO Office\)/)
+    expect(p?.description).toMatch(/prefer one language forever\.<\/p>$/)
+    expect(p?.description).not.toContain('detail-bottom')
   })
 
-  it('returns the whole title and no company when there is no separator', () => {
-    expect(parseLaraJobsTitle('  Senior Laravel Developer  ')).toEqual({
-      title: 'Senior Laravel Developer',
-      companyName: null,
-    })
+  it('maps a Remote-only page to TELECOMMUTE and keeps its multi-country location', () => {
+    const p = larajobsVisiblePosting(SUPPORT_PAGE, SUPPORT, NOW)
+    expect(p?.jobLocationType).toBe('TELECOMMUTE')
+    expect(p?.jobLocations).toEqual(['United States · Canada · Mexico'])
+    expect(p?.skills).toContain('Laravel Forge')
   })
 
-  it('keeps a hyphen in the company and in the position: only " — " splits', () => {
-    expect(parseLaraJobsTitle('Backend Dev - Remote — Hewlett-Packard Enterprise')).toEqual({
-      title: 'Backend Dev - Remote',
-      companyName: 'Hewlett-Packard Enterprise',
-    })
+  it('reads nothing when the canonical link is another job, or title or description is missing', () => {
+    expect(larajobsVisiblePosting(RECRO_PAGE, SUPPORT, NOW)).toBeNull()
+    expect(larajobsVisiblePosting(NEITHER_PAGE, SYNTHETIC, NOW)).toBeNull()
+    expect(larajobsVisiblePosting(RECRO_PAGE.replace('<h1>', '<h2>'), RECRO, NOW)).toBeNull()
   })
 
-  it('does not split on a bare em dash without spaces', () => {
-    expect(parseLaraJobsTitle('Dev—Ops Engineer')).toEqual({
-      title: 'Dev—Ops Engineer',
-      companyName: null,
-    })
+  it('a field cannot close the script it is normalised from', () => {
+    const page = RECRO_PAGE.replace(
+      '<h1>Principal Engineer</h1>',
+      '<h1>A &lt;/script&gt;&lt;script&gt;x</h1>',
+    )
+    expect(larajobsVisiblePosting(page, RECRO, NOW)?.title).toBe('A </script><script>x')
+  })
+})
+
+describe('larajobsSelect', () => {
+  it('takes the JSON-LD posting whose url is the job, never the visible one', () => {
+    const postings = extractJobPostings(JSONLD_PAGE, { now: NOW }).postings
+    const selected = larajobsSelect(postings, WEBREINVENT, JSONLD_PAGE, NOW)
+    expect(selected.kind).toBe('match')
+    expect(selected.kind === 'match' && selected.posting.employmentType).toEqual(['FULL_TIME'])
   })
 
-  it('splits at the LAST separator', () => {
-    expect(parseLaraJobsTitle('Lead — Platform — Acme')).toEqual({
-      title: 'Lead — Platform',
-      companyName: 'Acme',
-    })
+  it('does not fall back when the page has a JobPosting for another URL', () => {
+    const postings = extractJobPostings(JSONLD_PAGE, { now: NOW }).postings
+    expect(larajobsSelect(postings, RECRO, RECRO_PAGE, NOW)).toEqual({ kind: 'none' })
   })
+})
 
-  it('trims padding around both sides', () => {
-    expect(parseLaraJobsTitle('  Dev   —   Acme  ')).toEqual({ title: 'Dev', companyName: 'Acme' })
-  })
-
+describe('larajobsVisibleDate', () => {
   it.each([
-    ['empty company', 'Senior Developer — '],
-    ['empty position', ' — Acme'],
-    ['blank company', 'Senior Developer —    '],
-  ])('returns the whole title and no company for an %s', (_name, raw) => {
-    expect(parseLaraJobsTitle(raw)).toEqual({ title: raw.trim(), companyName: null })
+    ['November 18, 2026', '2026-11-18'],
+    ['January 7, 2027 (UTC)', '2027-01-07'],
+    ['Smarch 1, 2026', null],
+    ['2026-11-18', null],
+    [undefined, null],
+  ])('%s -> %s', (raw, expected) => {
+    expect(larajobsVisibleDate(raw)).toBe(expected)
   })
+})
 
-  it('maps an empty title to an empty title', () => {
-    expect(parseLaraJobsTitle('')).toEqual({ title: '', companyName: null })
+describe('LaraJobs provider', () => {
+  it('pins its budget, host and config', () => {
+    expect(LARAJOBS_BOUNDS).toEqual({ maxDetails: 25, minGapMs: 3000 })
+    expect(larajobsAllowedHosts()).toEqual(['larajobs.com'])
+    expect(larajobsProvider.parseConfig({ configVersion: 1 }).namespace).toBe('larajobs')
+    expect(() => larajobsProvider.parseConfig({ configVersion: 1, query: 'x' })).toThrow(
+      'LaraJobs has no search parameter',
+    )
   })
 })
