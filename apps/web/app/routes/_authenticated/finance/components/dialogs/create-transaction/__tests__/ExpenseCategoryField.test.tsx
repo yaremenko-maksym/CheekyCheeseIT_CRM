@@ -1,0 +1,43 @@
+/**
+ * `ExpenseCategoryField`: the free-text category input flags its error state through the
+ * destructive border and `aria-invalid`, and keeps its compact `text-sm` size either way.
+ */
+import { render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { ExpenseCategoryField } from '../ExpenseCategoryField'
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+})
+
+function renderField(error?: string) {
+  render(<ExpenseCategoryField category="" setCategory={vi.fn()} error={error} />, {
+    wrapper: I18nTestProvider,
+  })
+  return screen.getByTestId('create-transaction-expense-category-input')
+}
+
+describe('ExpenseCategoryField', () => {
+  it('with an error the input is marked invalid with a destructive border', () => {
+    const input = renderField('Вкажіть категорію витрати')
+    expect(input).toHaveClass('border-destructive')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('create-transaction-error-category')).toHaveTextContent(
+      'Вкажіть категорію витрати',
+    )
+  })
+
+  it('without an error the input is valid and has no destructive border', () => {
+    const input = renderField()
+    expect(input).not.toHaveClass('border-destructive')
+    expect(input).toHaveAttribute('aria-invalid', 'false')
+    expect(screen.queryByTestId('create-transaction-error-category')).not.toBeInTheDocument()
+  })
+
+  it('overrides the base text-base size with text-sm', () => {
+    const input = renderField()
+    expect(input).toHaveClass('h-9', 'text-sm')
+    expect(input).not.toHaveClass('text-base')
+  })
+})
