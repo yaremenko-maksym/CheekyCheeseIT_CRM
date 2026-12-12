@@ -292,8 +292,8 @@ export function CreateTransactionDialog({
     ? managerUsers.find((u) => u.id === selectedAdminProject.managerId)
     : undefined
   const isSelectedProjectUsdt =
-    // A PROJECT-scoped EXPENSE also sets `projectId` (owner 2026-12-12), so this type guard is
-    // load-bearing: pinned by `CreateTransactionDialog.expense-scope.test.tsx` (USDT project case).
+    // A MANAGER's PROJECT expense also sets `projectId`; the guard keeps the USDT route to ADMIN_INCOME.
+    // Stryker disable next-line ConditionalExpression, LogicalOperator: unobservable by construction — an ADMIN's EXPENSE never sets `projectId` (no PROJECT scope; a type switch clears it), and a MANAGER's `adminProjects` pool excludes USDT, so `selectedAdminProject` is never a USDT project outside ADMIN_INCOME.
     type === 'ADMIN_INCOME' && selectedAdminProject?.paymentType === 'USDT'
   // Mirrors `senior && senior.role !== 'ADMIN'` in `bookCompanyObligations` —
   // needed both for the obligation-preview banner and (implicitly, via the
@@ -562,7 +562,6 @@ export function CreateTransactionDialog({
           {type === 'EXPENSE' && (
             <ExpenseScopeFields
               {...expense}
-              setProjectId={setProjectId}
               receiverId={receiverId}
               setReceiverId={setReceiverId}
               clearFieldError={clearFieldError}

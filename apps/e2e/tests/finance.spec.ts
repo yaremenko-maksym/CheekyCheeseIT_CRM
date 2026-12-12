@@ -458,9 +458,7 @@ test.describe('Finance — создание транзакции', () => {
       dialog.getByText(assertInCatalog(uk, 'Дохід сеньйора'), { exact: true }),
     ).toBeVisible()
     await expect(
-      dialog.getByText(
-        assertInCatalog(uk, 'Витрата компанії або спільна з менеджером за проєктом'),
-      ),
+      dialog.getByText(assertInCatalog(uk, 'Витрата компанії або спільна з менеджером')),
     ).not.toBeVisible()
   })
 
@@ -488,13 +486,70 @@ test.describe('Finance — создание транзакции', () => {
     // ADMIN sees the EXPENSE card, whose description names the manager-shared option.
     await asAdmin
       .getByRole('button', {
-        name: assertInCatalog(uk, 'Витрата компанії або спільна з менеджером за проєктом'),
+        name: assertInCatalog(uk, 'Витрата компанії або спільна з менеджером'),
       })
       .click()
     // Категория «Інше» — suggestion chip повинен бути видимий
     await expect(
       asAdmin.getByRole('dialog').getByRole('button', { name: assertInCatalog(uk, 'Інше') }),
     ).toBeVisible()
+  })
+
+  // Owner 2026-12-12 addendum: "pick a manager here, not a project".
+  test('ADMIN: a shared expense picks a manager and posts MANAGER_SETTLEMENT', async ({
+    asAdmin,
+  }) => {
+    const uk = await loadMessages('uk')
+    const manager = {
+      id: 'a0000000-0000-4000-8000-0000000000f1',
+      displayName: 'Manager Kostya',
+      role: 'MANAGER',
+    }
+    await mockTransactions(asAdmin, [])
+    await asAdmin.route('**/api/users', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([USERS.senior, manager]),
+      }),
+    )
+    // Registered after `mockTransactions`, so it wins over its `/transactions/:id` route.
+    let posted: Record<string, unknown> | undefined
+    await asAdmin.route(new RegExp(`${API_RE}/transactions/expense$`), (r) => {
+      posted = r.request().postDataJSON() as Record<string, unknown>
+      return r.fulfill({ status: 201, contentType: 'application/json', body: '{}' })
+    })
+    await asAdmin.goto('/finance')
+    await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Нова транзакція') }).click()
+    const dialog = asAdmin.getByRole('dialog')
+    await dialog.getByTestId('create-transaction-type-expense').click()
+
+    await dialog.getByTestId('create-transaction-expense-scope-trigger').click()
+    await expect(asAdmin.getByRole('option')).toHaveText([
+      assertInCatalog(uk, 'Компанія (лише власник)'),
+      assertInCatalog(uk, 'Спільно з менеджером'),
+    ])
+    await asAdmin.getByRole('option', { name: assertInCatalog(uk, 'Спільно з менеджером') }).click()
+    await expect(dialog.getByTestId('create-transaction-project-trigger')).toHaveCount(0)
+
+    await dialog.getByTestId('manager-payout-receiver-trigger').click()
+    await asAdmin.getByRole('option', { name: manager.displayName }).click()
+    await dialog.getByTestId('create-transaction-expense-kind-trigger').click()
+    await asAdmin.getByRole('option', { name: assertInCatalog(uk, 'Податок') }).click()
+    await dialog.getByTestId('amount-currency-amount-input').fill('40')
+    await dialog.getByTestId('create-transaction-expense-category-input').fill('Bank fee')
+    await dialog.getByTestId('receipt-input-mode-url').click()
+    await dialog.getByTestId('receipt-input-url-field').fill('https://drive.google.com/receipt.pdf')
+    await dialog.getByTestId('create-transaction-submit').click()
+
+    await expect
+      .poll(() => posted)
+      .toMatchObject({
+        expenseScope: 'MANAGER_SETTLEMENT',
+        managerId: manager.id,
+        expenseCategory: 'TAX',
+      })
+    expect(posted).not.toHaveProperty('projectId')
   })
 
   // Owner request 2026-12-12: a partner transfer is no longer created from this dialog.

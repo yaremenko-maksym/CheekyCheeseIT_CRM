@@ -1,7 +1,8 @@
 /**
  * `ExpenseScopeFields` + `useExpenseScopeState`: the ADMIN EXPENSE scope picker (owner
- * 2026-12-12). Changing the scope clears the previous scope's target and errors; the settlement
- * kind has its own labelled picker; a MANAGER sees a hint instead of a choice.
+ * 2026-12-12). An ADMIN picks the company or "shared with a manager" (never a project); changing
+ * the scope clears the manager, the kind and the manager error; the shared scope has its own
+ * labelled kind picker; a MANAGER sees a hint instead of a choice.
  */
 import { act, render, renderHook, screen, fireEvent } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -44,7 +45,6 @@ function renderFields(
   const props = {
     setExpenseScope: vi.fn(),
     setExpenseCategory: vi.fn(),
-    setProjectId: vi.fn(),
     setReceiverId: vi.fn(),
     clearFieldError: vi.fn(),
   }
@@ -88,22 +88,38 @@ describe('ExpenseScopeFields', () => {
     )
   })
 
-  it('changing the scope clears the target, the kind and both field errors', async () => {
-    const props = renderFields()
+  // Owner 2026-12-12 addendum: "pick a manager here, not a project".
+  it('an ADMIN is offered exactly the company and the shared-with-a-manager scopes', async () => {
+    renderFields()
     fireEvent.click(screen.getByTestId('create-transaction-expense-scope-trigger'))
-    fireEvent.click(await screen.findByRole('option', { name: 'Розрахунок з менеджером' }))
-    expect(props.setExpenseScope).toHaveBeenCalledWith('MANAGER_SETTLEMENT')
-    expect(props.setExpenseCategory).toHaveBeenCalledWith('OTHER')
-    expect(props.setProjectId).toHaveBeenCalledWith('')
-    expect(props.setReceiverId).toHaveBeenCalledWith('')
-    expect(props.clearFieldError).toHaveBeenCalledWith('project')
-    expect(props.clearFieldError).toHaveBeenCalledWith('receiver')
-    expect(props.clearFieldError).toHaveBeenCalledTimes(2)
+    await screen.findByRole('option', { name: 'Спільно з менеджером' })
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Компанія (лише власник)',
+      'Спільно з менеджером',
+    ])
   })
 
-  it('MANAGER_SETTLEMENT names the kind trigger "Тип витрати на розрахунок"', () => {
+  it('the shared scope explains the split with the selected manager', () => {
     renderFields({ expenseScope: 'MANAGER_SETTLEMENT' })
-    expect(screen.getByRole('combobox', { name: 'Тип витрати на розрахунок' })).toHaveAttribute(
+    expect(screen.getByTestId('create-transaction-expense-scope-hint')).toHaveTextContent(
+      'Витрата ділиться з обраним менеджером за його часткою.',
+    )
+  })
+
+  it('changing the scope clears the manager, the kind and the manager error', async () => {
+    const props = renderFields()
+    fireEvent.click(screen.getByTestId('create-transaction-expense-scope-trigger'))
+    fireEvent.click(await screen.findByRole('option', { name: 'Спільно з менеджером' }))
+    expect(props.setExpenseScope).toHaveBeenCalledWith('MANAGER_SETTLEMENT')
+    expect(props.setExpenseCategory).toHaveBeenCalledWith('OTHER')
+    expect(props.setReceiverId).toHaveBeenCalledWith('')
+    expect(props.clearFieldError).toHaveBeenCalledWith('receiver')
+    expect(props.clearFieldError).toHaveBeenCalledTimes(1)
+  })
+
+  it('the shared scope names the kind trigger "Категорія"', () => {
+    renderFields({ expenseScope: 'MANAGER_SETTLEMENT' })
+    expect(screen.getByRole('combobox', { name: 'Категорія' })).toHaveAttribute(
       'data-testid',
       'create-transaction-expense-kind-trigger',
     )

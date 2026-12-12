@@ -14,8 +14,8 @@ import type { UserOption } from './shared'
 
 // Owner 2026-12-12: "I don't understand how to register expenses that are split between the owner
 // and the manager." An ADMIN EXPENSE says who carries it (`expenseScope`): the company (owner
-// only), one project (split with its manager), or a settlement with one manager. The PROJECT
-// picker lives in `ProjectSelectSection`; the settlement manager and its kind live here.
+// only, GENERAL) or shared with one manager (MANAGER_SETTLEMENT; addendum: "pick a manager here,
+// not a project"). An ADMIN is never offered PROJECT; a MANAGER's own expense is always PROJECT.
 export function useExpenseScopeState(initialScope: ExpenseScope) {
   const [expenseScope, setExpenseScope] = useState<ExpenseScope>(initialScope)
   // OTHER mirrors the server default for a MANAGER_SETTLEMENT row with no kind.
@@ -32,7 +32,6 @@ export function ExpenseScopeFields({
   setExpenseScope,
   expenseCategory,
   setExpenseCategory,
-  setProjectId,
   receiverId,
   setReceiverId,
   clearFieldError,
@@ -44,7 +43,6 @@ export function ExpenseScopeFields({
   setExpenseScope: (v: ExpenseScope) => void
   expenseCategory: ExpenseCategory
   setExpenseCategory: (v: ExpenseCategory) => void
-  setProjectId: (v: string) => void
   receiverId: string
   setReceiverId: (v: string) => void
   clearFieldError: (field: string) => void
@@ -64,15 +62,15 @@ export function ExpenseScopeFields({
       </p>
     )
   }
-  const scopeLabels: Record<ExpenseScope, string> = {
+  type AdminScope = Exclude<ExpenseScope, 'PROJECT'>
+  const scopeLabels: Record<AdminScope, string> = {
     GENERAL: t`Компанія (лише власник)`,
-    PROJECT: t`Проєкт (спільно з менеджером)`,
-    MANAGER_SETTLEMENT: t`Розрахунок з менеджером`,
+    MANAGER_SETTLEMENT: t`Спільно з менеджером`,
   }
-  const scopeHints: Record<ExpenseScope, string> = {
+  const scopeHints: Record<AdminScope, string> = {
     GENERAL: t`Витрату несе лише власник. Частки менеджерів не змінюються.`,
-    PROJECT: t`Витрата зменшує прибуток проєкту й ділиться з менеджером за його часткою.`,
-    MANAGER_SETTLEMENT: t`Конвертація, збір чи податок під час розрахунку з менеджером. Ділиться за його часткою за замовчуванням.`,
+    // en: Split with the selected manager by his share.
+    MANAGER_SETTLEMENT: t`Витрата ділиться з обраним менеджером за його часткою.`,
   }
   const kindLabels: Record<ExpenseCategory, string> = {
     CURRENCY_CONVERSION: t`Конвертація валюти`,
@@ -89,12 +87,10 @@ export function ExpenseScopeFields({
         <Select
           value={expenseScope}
           onValueChange={(v) => {
-            // A scope's target (project / manager) and settlement kind never carry over to another scope.
+            // The manager and the kind never carry over to another scope.
             setExpenseScope(v as ExpenseScope)
             setExpenseCategory('OTHER')
-            setProjectId('')
             setReceiverId('')
-            clearFieldError('project')
             clearFieldError('receiver')
           }}
         >
@@ -106,7 +102,7 @@ export function ExpenseScopeFields({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {(Object.keys(scopeLabels) as ExpenseScope[]).map((s) => (
+            {(Object.keys(scopeLabels) as AdminScope[]).map((s) => (
               <SelectItem key={s} value={s} className="text-sm">
                 {scopeLabels[s]}
               </SelectItem>
@@ -117,7 +113,7 @@ export function ExpenseScopeFields({
           className="text-[11px] text-muted-foreground"
           data-testid="create-transaction-expense-scope-hint"
         >
-          {scopeHints[expenseScope]}
+          {scopeHints[expenseScope as AdminScope]}
         </p>
       </div>
 
@@ -132,7 +128,7 @@ export function ExpenseScopeFields({
           />
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">
-              <Trans>Тип витрати на розрахунок</Trans>
+              <Trans>Категорія</Trans>
             </Label>
             <Select
               value={expenseCategory}
@@ -140,7 +136,7 @@ export function ExpenseScopeFields({
             >
               <SelectTrigger
                 className="h-9 text-sm"
-                aria-label={t`Тип витрати на розрахунок`}
+                aria-label={t`Категорія`}
                 data-testid="create-transaction-expense-kind-trigger"
               >
                 <SelectValue />

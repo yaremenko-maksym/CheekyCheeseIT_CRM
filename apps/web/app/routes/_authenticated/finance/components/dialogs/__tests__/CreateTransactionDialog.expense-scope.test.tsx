@@ -1,7 +1,7 @@
 /**
  * Owner 2026-12-12: "I don't understand how to register expenses that are split between the
  * owner and the manager." The ADMIN EXPENSE form asks who carries the expense — the company
- * (owner only), one project (split with its manager), or a settlement with one manager — and
+ * (owner only) or shared with one manager (addendum: "pick a manager here, not a project") — and
  * posts exactly the fields `refineExpenseScope` accepts for that choice.
  */
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -121,38 +121,38 @@ describe('CreateTransactionDialog — EXPENSE scope (owner 2026-12-12)', () => {
     expect(screen.queryByTestId('create-transaction-expense-kind-trigger')).not.toBeInTheDocument()
   })
 
-  it('PROJECT shows a project picker with ACTIVE projects only', async () => {
+  it('ADMIN is offered the company and the shared scope, never a project', async () => {
     openExpense()
-    await pickOption('create-transaction-expense-scope-trigger', 'Проєкт (спільно з менеджером)')
-    expect(screen.getByTestId('create-transaction-expense-scope-hint')).toHaveTextContent(
-      'ділиться з менеджером за його часткою',
-    )
-    fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
-    expect(await screen.findByRole('option', { name: 'Active Project' })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Draft Project' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('create-transaction-expense-scope-trigger'))
+    await screen.findByRole('option', { name: 'Спільно з менеджером' })
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Компанія (лише власник)',
+      'Спільно з менеджером',
+    ])
+    expect(
+      screen.queryByRole('option', { name: 'Проєкт (спільно з менеджером)' }),
+    ).not.toBeInTheDocument()
   })
 
-  it('ADMIN gets no MANAGER empty-project hint on a PROJECT expense', async () => {
+  it('the shared scope shows a managers-only picker and the expense kind, no project', async () => {
     openExpense()
-    await pickOption('create-transaction-expense-scope-trigger', 'Проєкт (спільно з менеджером)')
-    expect(screen.queryByTestId('manager-expense-no-projects-hint')).not.toBeInTheDocument()
-  })
-
-  it('MANAGER_SETTLEMENT shows a managers-only picker and the expense kind', async () => {
-    openExpense()
-    await pickOption('create-transaction-expense-scope-trigger', 'Розрахунок з менеджером')
+    await pickOption('create-transaction-expense-scope-trigger', 'Спільно з менеджером')
     expect(screen.getByTestId('create-transaction-expense-kind-trigger')).toHaveTextContent('Інше')
+    expect(screen.queryByTestId('create-transaction-project-trigger')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('manager-payout-receiver-trigger'))
     expect(await screen.findByRole('option', { name: 'Kostya' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Junior User' })).not.toBeInTheDocument()
   })
 
-  it('MANAGER_SETTLEMENT labels its kind apart from the free-text category', async () => {
+  it('the shared scope names its kind «Категорія» and explains the split', async () => {
     openExpense()
-    await pickOption('create-transaction-expense-scope-trigger', 'Розрахунок з менеджером')
-    expect(screen.getByText('Тип витрати на розрахунок')).toBeInTheDocument()
+    await pickOption('create-transaction-expense-scope-trigger', 'Спільно з менеджером')
+    expect(screen.getByTestId('create-transaction-expense-kind-trigger')).toHaveAccessibleName(
+      'Категорія',
+    )
+    expect(screen.queryByText('Тип витрати на розрахунок')).not.toBeInTheDocument()
     expect(screen.getByTestId('create-transaction-expense-scope-hint')).toHaveTextContent(
-      'Конвертація, збір чи податок під час розрахунку з менеджером',
+      'Витрата ділиться з обраним менеджером за його часткою.',
     )
     fireEvent.click(screen.getByTestId('create-transaction-expense-kind-trigger'))
     expect(await screen.findByRole('option', { name: 'Збір за переказ' })).toBeInTheDocument()
@@ -160,20 +160,11 @@ describe('CreateTransactionDialog — EXPENSE scope (owner 2026-12-12)', () => {
 
   it('switching scope resets the settlement kind to OTHER', async () => {
     openExpense()
-    await pickOption('create-transaction-expense-scope-trigger', 'Розрахунок з менеджером')
+    await pickOption('create-transaction-expense-scope-trigger', 'Спільно з менеджером')
     await pickOption('create-transaction-expense-kind-trigger', 'Податок')
     await pickOption('create-transaction-expense-scope-trigger', 'Компанія (лише власник)')
-    await pickOption('create-transaction-expense-scope-trigger', 'Розрахунок з менеджером')
+    await pickOption('create-transaction-expense-scope-trigger', 'Спільно з менеджером')
     expect(screen.getByTestId('create-transaction-expense-kind-trigger')).toHaveTextContent('Інше')
-  })
-
-  it('submitting PROJECT without a project flags the project', async () => {
-    openExpense()
-    await pickOption('create-transaction-expense-scope-trigger', 'Проєкт (спільно з менеджером)')
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    expect(screen.getByTestId('create-transaction-error-project')).toHaveTextContent(
-      'Виберіть проєкт',
-    )
   })
 
   // PR #1629 QA-LOW-1: an empty category used to reach the API and show its raw 400.
@@ -194,30 +185,17 @@ describe('CreateTransactionDialog — EXPENSE scope (owner 2026-12-12)', () => {
 
   it('submitting MANAGER_SETTLEMENT without a manager flags the receiver', async () => {
     openExpense()
-    await pickOption('create-transaction-expense-scope-trigger', 'Розрахунок з менеджером')
+    await pickOption('create-transaction-expense-scope-trigger', 'Спільно з менеджером')
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(screen.getByTestId('create-transaction-error-receiver')).toHaveTextContent(
       'Виберіть менеджера',
     )
   })
 
-  it('switching scope clears the picked project and its error', async () => {
+  it('GENERAL posts the scope and no manager, even after a manager was picked', async () => {
     openExpense()
-    await pickOption('create-transaction-expense-scope-trigger', 'Проєкт (спільно з менеджером)')
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    expect(screen.getByTestId('create-transaction-error-project')).toBeInTheDocument()
-    await pickOption('create-transaction-expense-scope-trigger', 'Компанія (лише власник)')
-    expect(screen.queryByTestId('create-transaction-error-project')).not.toBeInTheDocument()
-    await pickOption('create-transaction-expense-scope-trigger', 'Проєкт (спільно з менеджером)')
-    expect(screen.getByTestId('create-transaction-project-trigger')).not.toHaveTextContent(
-      'Active Project',
-    )
-  })
-
-  it('GENERAL posts the scope and no project, even after a project was picked', async () => {
-    openExpense()
-    await pickOption('create-transaction-expense-scope-trigger', 'Проєкт (спільно з менеджером)')
-    await pickOption('create-transaction-project-trigger', 'Active Project')
+    await pickOption('create-transaction-expense-scope-trigger', 'Спільно з менеджером')
+    await pickOption('manager-payout-receiver-trigger', 'Kostya')
     await pickOption('create-transaction-expense-scope-trigger', 'Компанія (лише власник)')
     fillValidExpense()
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
@@ -227,34 +205,9 @@ describe('CreateTransactionDialog — EXPENSE scope (owner 2026-12-12)', () => {
     expect(postedExpense()).not.toHaveProperty('expenseCategory')
   })
 
-  it('PROJECT posts the picked project', async () => {
+  it('the shared scope posts MANAGER_SETTLEMENT, the manager and the picked kind', async () => {
     openExpense()
-    await pickOption('create-transaction-expense-scope-trigger', 'Проєкт (спільно з менеджером)')
-    await pickOption('create-transaction-project-trigger', 'Active Project')
-    fillValidExpense()
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() =>
-      expect(postedExpense()).toMatchObject({ expenseScope: 'PROJECT', projectId: 'proj-active' }),
-    )
-    expect(postedExpense()).not.toHaveProperty('managerId')
-  })
-
-  // The USDT-income route keys off the picked project only for ADMIN_INCOME; a USDT project on a
-  // PROJECT expense must not lock the currency or reroute the submit.
-  it('a USDT project on a PROJECT expense keeps the chosen currency', async () => {
-    openExpense()
-    await pickOption('create-transaction-expense-scope-trigger', 'Проєкт (спільно з менеджером)')
-    await pickOption('create-transaction-project-trigger', 'Usdt Project')
-    fillValidExpense()
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() =>
-      expect(postedExpense()).toMatchObject({ projectId: 'proj-usdt', currency: 'USD' }),
-    )
-  })
-
-  it('MANAGER_SETTLEMENT posts the manager and the picked expense kind', async () => {
-    openExpense()
-    await pickOption('create-transaction-expense-scope-trigger', 'Розрахунок з менеджером')
+    await pickOption('create-transaction-expense-scope-trigger', 'Спільно з менеджером')
     await pickOption('manager-payout-receiver-trigger', 'Kostya')
     await pickOption('create-transaction-expense-kind-trigger', 'Податок')
     fillValidExpense()

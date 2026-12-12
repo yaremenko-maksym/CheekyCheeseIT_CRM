@@ -141,11 +141,7 @@ describe('CreateTransactionDialog — type-card copy (i18n-3d-pr3 AC1)', () => {
     renderDialog()
     const cases: Array<[string, string, string]> = [
       ['create-transaction-type-admin_income', 'Дохід з проєкту', 'Дохід із власного проєкту'],
-      [
-        'create-transaction-type-expense',
-        'Витрата',
-        'Витрата компанії або спільна з менеджером за проєктом',
-      ],
+      ['create-transaction-type-expense', 'Витрата', 'Витрата компанії або спільна з менеджером'],
       ['create-transaction-type-salary', 'Зарплата', 'Зарплата співробітнику'],
       [
         'create-transaction-type-dividend',

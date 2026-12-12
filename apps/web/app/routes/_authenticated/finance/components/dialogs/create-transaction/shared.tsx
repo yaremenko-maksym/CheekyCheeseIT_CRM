@@ -122,7 +122,7 @@ export const TYPE_DESCRIPTION_MESSAGES: Record<string, MessageDescriptor> = {
   ADMIN_INCOME: msg`Дохід із власного проєкту`, // en: Income from an own project
   SENIOR_INCOME: msg`Дохід сеньйора з проєкту`, // en: Senior income from a project
   DROP_INCOME: msg`Дохід дропа з проєкту`, // en: Drop income from a project
-  EXPENSE: msg`Витрата компанії або спільна з менеджером за проєктом`, // en: Company expense, or shared with a manager on a project
+  EXPENSE: msg`Витрата компанії або спільна з менеджером`, // en: Company expense, or shared with a manager
   SALARY: msg`Зарплата співробітнику`, // en: Employee salary
   DIVIDEND: DIVIDEND_DESCRIPTION_MESSAGE,
   MANAGER_PAYOUT: msg`Виплата менеджеру з власних коштів`, // en: Payout to a manager from own funds
