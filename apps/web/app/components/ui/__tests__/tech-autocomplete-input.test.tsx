@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -171,6 +171,22 @@ describe('TechAutocompleteInput — Escape key behaviour', () => {
     await user.keyboard('{Escape}')
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
+
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    'Escape that cancels an input method candidate keeps the text and the dialog: %o',
+    (ime) => {
+      const parentKeyDown = vi.fn()
+      document.addEventListener('keydown', parentKeyDown, true)
+      render(<Controlled />)
+      const input = getInput()
+      fireEvent.change(input, { target: { value: 'Re' } })
+      // `true`: the default action is left to the input method.
+      expect(fireEvent.keyDown(input, { key: 'Escape', ...ime })).toBe(true)
+      document.removeEventListener('keydown', parentKeyDown, true)
+      expect(input).toHaveValue('Re')
+      expect(parentKeyDown).not.toHaveBeenCalled()
+    },
+  )
 
   it('stops listening once it is gone', () => {
     const { unmount } = render(<Controlled />)

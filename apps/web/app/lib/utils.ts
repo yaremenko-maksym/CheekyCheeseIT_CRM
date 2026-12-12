@@ -102,3 +102,8 @@ export function parseStrictAmount(value: string): number {
   const trimmed = value.trim()
   return /^-?\d+(\.\d+)?$/.test(trimmed) ? Number(trimmed) : NaN
 }
+
+/** The key belongs to an input method (IME). Safari reports the accepting Enter only as 229. */
+export function isImeKey(e: KeyboardEvent): boolean {
+  return e.isComposing || e.keyCode === 229
+}

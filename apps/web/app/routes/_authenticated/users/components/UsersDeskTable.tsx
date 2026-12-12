@@ -153,7 +153,7 @@ function TechChips({ labels }: { labels: readonly string[] }) {
           variant="outline"
           size="compact"
           className={cn(
-            // Stryker disable next-line StringLiteral: these classes keep a chip at its natural width, which the fold is measured from; jsdom computes no layout, so the E2E case «technology chips are never cut» (users-refactor.spec.ts) checks them in the browser
+            // Stryker disable next-line StringLiteral: these classes keep a chip at its natural width, which the fold is measured from; jsdom computes no layout, so the E2E case «every row with technologies names at least one, inside its cell» (users-refactor.spec.ts) checks them in the browser
             'shrink-0 whitespace-nowrap',
             'group-data-[archived=true]:text-muted-foreground',
             at < fit ? undefined : 'invisible absolute',
@@ -176,8 +176,8 @@ function TechChips({ labels }: { labels: readonly string[] }) {
       {folded.length > 0 ? (
         <MoreChips
           folded={folded}
-          // Stryker disable next-line StringLiteral: these classes give «+N» its 44 px target without growing the row; jsdom computes no layout, so the E2E case «technology chips are never cut» (users-refactor.spec.ts) measures the target in the browser
-          className="-my-3 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md"
+          // Stryker disable next-line StringLiteral: these classes give «+N» its 44 px target without growing the row and keep it 6 px from the last chip; jsdom computes no layout, so the E2E case «every row with technologies names at least one, inside its cell» (users-refactor.spec.ts) measures the target in the browser
+          className="-my-3 flex min-h-11 min-w-11 shrink-0 items-center justify-start rounded-md"
         />
       ) : null}
     </div>
