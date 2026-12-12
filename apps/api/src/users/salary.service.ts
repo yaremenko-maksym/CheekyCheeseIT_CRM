@@ -1,6 +1,7 @@
 import { HttpStatus } from '@nestjs/common'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
+import { withDeadlockRetry } from '../database/pg-errors'
 import type { User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { updateUserRow } from './user-write.util'
@@ -90,22 +91,24 @@ export class SalaryService {
     if (requestedSeniorSharePercent !== undefined && !actorId) {
       throw apiError('SHARE_CHANGE_REQUESTER_REQUIRED', HttpStatus.BAD_REQUEST)
     }
-    return this.db.db.transaction(async (tx) => {
-      // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
-      await lockAndAssertActorMayWriteUser(tx, actor, id)
-      const updated = await updateUserRow(tx, id, existing, set)
-      if (requestedSeniorSharePercent === undefined || !actorId) return updated
-      const shareChangeResult = await this.helpers.proposeSeniorShareChangeInTx(
-        tx,
-        existing,
-        requestedSeniorSharePercent,
-        actorId,
-      )
-      // Same stale-response fix as adminUpdateUser — see proposeSeniorShareChangeInTx's own doc.
-      // task-648-fix-round-1 (SR-H-1): non-null for BOTH propose/cancel now.
-      if (shareChangeResult)
-        updated.pendingSeniorSharePercent = shareChangeResult.pendingSeniorSharePercent
-      return updated
-    })
+    return withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
+        await lockAndAssertActorMayWriteUser(tx, actor, id)
+        const updated = await updateUserRow(tx, id, existing, set)
+        if (requestedSeniorSharePercent === undefined || !actorId) return updated
+        const shareChangeResult = await this.helpers.proposeSeniorShareChangeInTx(
+          tx,
+          existing,
+          requestedSeniorSharePercent,
+          actorId,
+        )
+        // Same stale-response fix as adminUpdateUser — see proposeSeniorShareChangeInTx's own doc.
+        // task-648-fix-round-1 (SR-H-1): non-null for BOTH propose/cancel now.
+        if (shareChangeResult)
+          updated.pendingSeniorSharePercent = shareChangeResult.pendingSeniorSharePercent
+        return updated
+      }),
+    )
   }
 }
