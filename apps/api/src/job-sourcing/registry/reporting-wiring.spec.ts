@@ -219,13 +219,14 @@ describe('T6 AC 1: declared hosts and byte caps reach the transport, for every e
     }
   })
 
-  it('the robots-first exemption from the health-cap check is the known set of 11 sitemap/listing sites', () => {
+  it('the robots-first exemption from the health-cap check is the known set of 12 sitemap/listing sites', () => {
     expect([...ROBOTS_FIRST].sort()).toEqual(
       [
         'DICE_HTML',
         'JOBSPRESSO_HTML',
         'JUSTJOIN_HTML',
         'LANDINGJOBS_HTML',
+        'LARAJOBS_RSS',
         'NEXTLEVELJOBS_HTML',
         'NOFLUFF_HTML',
         'REACTJOBS_HTML',
