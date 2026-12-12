@@ -35,7 +35,9 @@ describe.skipIf(!hasDatabaseUrl())('PR 9a — partner accounts over HTTP', () =>
     email: `${role.toLowerCase()}-${NS}@pm9a.spec`,
     role,
   }))
-  const otherIds = others.map((s) => s.id)
+  // Former partner history §5.2: a MANAGER who was an ADMIN partner until the cutoff.
+  const formerPartnerId = nsId(NS, 0x50)
+  const otherIds = [...others.map((s) => s.id), formerPartnerId]
 
   const q = async (sql: string, params: unknown[] = []) => app.pool.query(sql, params)
 
@@ -56,13 +58,19 @@ describe.skipIf(!hasDatabaseUrl())('PR 9a — partner accounts over HTTP', () =>
         s.role,
       ])
     }
+    await q(
+      `INSERT INTO users (id, email, display_name, role, admin_until)
+       VALUES ($1, $2, 'PM9a former partner', 'MANAGER'::role, '2026-11-30')`,
+      [formerPartnerId, `former-partner-${NS}@pm9a.spec`],
+    )
+    const sessionIds = others.map((s) => s.id)
     // onboarded: a signed contract (their roles need one) and the active ToS
-    await app.signContracts(otherIds)
+    await app.signContracts(sessionIds)
     await q(
       `INSERT INTO tos_acceptances (user_id, tos_version_id)
        SELECT u, id FROM tos_versions, unnest($1::uuid[]) AS u WHERE is_active
        ON CONFLICT DO NOTHING`,
-      [otherIds],
+      [sessionIds],
     )
   }, 300_000)
 
@@ -97,6 +105,14 @@ describe.skipIf(!hasDatabaseUrl())('PR 9a — partner accounts over HTTP', () =>
 
     const list = await app.call(app.manager, 'GET', LIST)
     expect(deniedReason(list)).toBeNull()
+  })
+
+  // Former partner history §5.2 (pinned): the legacy breakdown never reaches the 25 % manager.
+  it("a MANAGER is refused the former partner's account (403)", async () => {
+    const res = await app.call(app.manager, 'GET', one(formerPartnerId))
+    expect(res.status).toBe(403)
+    expect(codeOf(res)).toBe('FORBIDDEN_INSUFFICIENT_ROLE')
+    expect(res.body).not.toHaveProperty('legacyBreakdown')
   })
 
   it('SENIOR, JUNIOR, HR and DROP are refused both routes', async () => {

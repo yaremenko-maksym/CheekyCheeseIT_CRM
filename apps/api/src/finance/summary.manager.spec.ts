@@ -22,6 +22,7 @@ const ACCOUNT = {
   stale: true,
   archived: false,
   drilldown: [],
+  legacyBreakdown: null,
 }
 
 function manager(id: string): SessionUser {
@@ -91,6 +92,7 @@ describe('SummaryService.getSummary — MANAGER branch (PR 9)', () => {
         stale: false,
         archived: false,
         drilldown: [],
+        legacyBreakdown: null,
         legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
       },
     })

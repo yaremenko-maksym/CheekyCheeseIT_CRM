@@ -55,6 +55,7 @@ const NEGATIVE_KOSTYA = {
   stale: false,
   archived: false,
   drilldown: [],
+  legacyBreakdown: null,
 }
 
 const FINE_OLYA = {

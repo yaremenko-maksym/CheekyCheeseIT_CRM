@@ -41,6 +41,7 @@ function account(userId: string, extra: Record<string, unknown> = {}) {
     stale: false,
     archived: false,
     drilldown: [],
+    legacyBreakdown: null,
     ...extra,
   }
 }

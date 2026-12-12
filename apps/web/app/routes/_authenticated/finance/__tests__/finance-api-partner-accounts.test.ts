@@ -30,6 +30,7 @@ const ACCOUNT = {
   stale: false,
   archived: false,
   drilldown: [],
+  legacyBreakdown: null,
 }
 
 beforeEach(() => {

@@ -227,6 +227,36 @@ describe('buildPartnerAccount', () => {
     expect(d.legacyPartners).not.toHaveBeenCalled()
     expect(acc.lateLegacyRows).toEqual([])
     expect(acc.stale).toBe(false)
+    expect(acc.legacyBreakdown).toBeNull()
+  })
+
+  it('exposes both legacy HOLDINGs and the late-row count behind the legacy figure', async () => {
+    const lateRow = (transactionId: string, userId: string) => ({
+      transactionId,
+      userId,
+      type: 'SALARY',
+      periodMonth: '2026-11',
+      txDate: '2026-12-05',
+      amount: '1',
+      currency: 'USD',
+      usd: -1,
+    })
+    const d = deps({
+      legacyHolding: async (userId: string) =>
+        userId === 'owner'
+          ? { ...legacy(105_502.22), lateRows: [lateRow('tx-o1', 'owner')] }
+          : {
+              ...legacy(100_809.7),
+              lateRows: [lateRow('tx-k1', 'kostya'), lateRow('tx-k2', 'kostya')],
+            },
+    })
+    const acc = await buildPartnerAccount(KOSTYA, d, { includeLateRows: false })
+    expect(acc.legacy).toBe(2346.26)
+    expect(acc.legacyBreakdown).toEqual({
+      ownerHoldingUsd: 105_502.22,
+      partnerHoldingUsd: 100_809.7,
+      lateRowCount: 3,
+    })
   })
 
   it('archived is true exactly when the target has archivedAt (PR 9b Q1)', async () => {
@@ -255,6 +285,7 @@ describe('buildPartnerAccount', () => {
       stale: false,
       archived: false,
       drilldown: [{ projectId: 'p-1', projectName: 'Alpha', periodMonth: '2026-12', earned: 50 }],
+      legacyBreakdown: null,
       legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
       lateLegacyRows: [],
     })
