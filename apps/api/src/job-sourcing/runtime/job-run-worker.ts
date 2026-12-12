@@ -442,7 +442,8 @@ export function shutdownEnding(
   const answered =
     settled.kind === 'BATCH'
       ? base.errorCode
-      : settled.kind === 'THREW'
+      : // Stryker disable next-line ConditionalExpression: equivalent, UNSETTLED carries no error, so collectionCodeOf(undefined) is null and reads CANCELLED as well
+        settled.kind === 'THREW'
         ? (collectionCodeOf(settled.error) ?? 'CANCELLED')
         : 'CANCELLED'
   if (!ABORT_CODES.has(answered)) return base
