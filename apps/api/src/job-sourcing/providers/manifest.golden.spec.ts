@@ -99,7 +99,7 @@ const TYPES: TypeRow[] = [
     1,
   ],
   ['HELLOWORLD_RSS', 'helloworld.rs', 'NONE', 'NONE_RECORDED', 'rss', 'FEED_WINDOW', 1],
-  ['LARAJOBS_RSS', 'LaraJobs', 'NONE', 'NONE_RECORDED', 'rss', 'FEED_WINDOW', 1],
+  ['LARAJOBS_RSS', 'LaraJobs', 'NONE', 'NONE_RECORDED', 'jobs-sitemap', 'BROWSE', 30],
   ['RELOCATEME_HTML', 'Relocate.me', 'NONE', 'NONE_RECORDED', 'jobs-sitemap', 'BROWSE', 30],
   ['REACTJOBS_HTML', 'ReactJobs', 'NONE', 'NONE_RECORDED', 'jobs-sitemap', 'BROWSE', 30],
   ['REMOTEIO_HTML', 'Remote.io', 'NONE', 'NONE_RECORDED', 'jobs-sitemap', 'BROWSE', 30],

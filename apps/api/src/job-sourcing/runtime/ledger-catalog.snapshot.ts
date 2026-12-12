@@ -401,7 +401,7 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
       quotaDeclared: false,
       floorHours: 0,
       banScope: 'HOST',
-      requestsPerRun: 1,
+      requestsPerRun: 30,
       detailMode: 'IN_LIST',
       detailPerRun: null,
     },
@@ -1645,6 +1645,11 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
       policy: {
         rate: null,
         floorHours: 0,
+        requestBudget: {
+          perMinute: 30,
+          perHour: 60,
+        },
+        requestsPerRun: 30,
       },
     },
     {

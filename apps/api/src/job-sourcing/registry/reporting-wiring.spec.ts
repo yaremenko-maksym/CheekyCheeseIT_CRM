@@ -64,6 +64,8 @@ const EXPECTED_MAX_BYTES: Readonly<Record<string, number | undefined>> = {
   // Hub) and 4 MiB (Next Level Jobs), pinned in their own specs.
   JUSTJOIN_HTML: 500 * 1024,
   LANDINGJOBS_HTML: 500 * 1024,
+  // LaraJobs reads robots.txt first too (500 KiB); its sitemaps declare 1 MiB, pinned in its spec.
+  LARAJOBS_RSS: 500 * 1024,
   LEVER_ATS: 10 * MiB,
   NEXTLEVELJOBS_HTML: 500 * 1024,
   // The first request is robots.txt, capped at the RFC 9309 500 KiB; listings declare 4 MiB.

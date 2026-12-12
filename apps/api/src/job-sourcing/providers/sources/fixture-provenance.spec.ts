@@ -302,6 +302,20 @@ const ALLOWED_HITS: Array<{ file: string; reason: string; hits: string[] }> = [
     hits: ['@context', '@type'],
   })),
   {
+    file: 'larajobs/job-webreinvent-full-stack-laravel-developer.jsonld.html.txt',
+    reason: 'the JSON-LD keywords of the JobPosting the adapter reads, and of the page breadcrumbs',
+    hits: ['@context', '@type'],
+  },
+  ...[
+    'larajobs/job-laravel-technical-support-engineer.visible.html.txt',
+    'larajobs/job-recro-principal-engineer.visible.html.txt',
+  ].map((file) => ({
+    file,
+    reason:
+      'the JSON-LD keywords of the BreadcrumbList on a page without a JobPosting (the visible-field fallback reads it)',
+    hits: ['@context', '@type'],
+  })),
+  {
     file: 'nextleveljobs/job-security-engineer.html.txt',
     reason: 'an opaque `data-p` attribute value of an embedded widget, no address',
     hits: ['%.@'],
