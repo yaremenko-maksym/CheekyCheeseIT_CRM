@@ -347,6 +347,7 @@ function DeskRow({
       ) : null}
       {cols.tech ? (
         // Clipped: a folded candidate wider than the cell must not widen the scroll area.
+        // Stryker disable next-line StringLiteral: layout only, the E2E checks that nothing scrolls sideways
         <td data-testid="user-tech" className={cn(TD, 'overflow-x-clip')}>
           {stack.length === 0 ? (
             <span className="text-muted-foreground">
