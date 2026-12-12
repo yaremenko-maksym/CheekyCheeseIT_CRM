@@ -19,12 +19,14 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
-import { snackbar, undoToast } from '@/lib/undo-toast'
+import { feedbackSession, snackbar, undoToast } from '@/lib/undo-toast'
 import { cn } from '@/lib/utils'
 import { ArchivePendingTransactionsList } from '@/components/archive/ArchivePendingTransactionsList'
 import { UserArchiveImpact } from '@/components/archive/UserArchiveImpact'
 import { isPlainUserArchive, isUserArchiveImpact } from '@/hooks/use-archive'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
+
+type UserImpact = Extract<ArchiveImpact, { type: 'user' }>
 
 type ArchiveDialogProps = {
   /** Whether the viewer may restore this user once archived: the gate of the undo. */
@@ -56,6 +58,8 @@ export function ArchiveUserConfirmDialog({
  *    payments are listed apart: they survive the archive and stay payable.
  *  - With an impact the confirm asks for the typed name and the snackbar has no undo. With
  *    nothing attached it is a plain confirm and the snackbar offers «Відновити».
+ *  - A confirm archives only what was on screen: the impact is asked once more before the DELETE,
+ *    and a changed one sends nothing and has to be confirmed again (SOL-U3B-H-1).
  *  - The dialog does not close while the DELETE runs (security-review PR #584 round 3).
  */
 function ArchiveDialog({
@@ -67,20 +71,24 @@ function ArchiveDialog({
   const { t } = useLingui()
   const queryClient = useQueryClient()
   const [typed, setTyped] = useState('')
-  const restore = useGuardedUnarchive(user.id, { isSenior: user.role === 'SENIOR' })
+  // No `isSenior`: the undo exists only when no team went along, so its text names the person alone.
+  const restore = useGuardedUnarchive(user.id)
 
+  const impactQuery = {
+    queryKey: ['users-archive-impact', user.id],
+    queryFn: () => api.get<ArchiveImpact>(`/users/${user.id}/archive-impact`).then((r) => r.data),
+    staleTime: 0,
+    // Offline the question fails at once; it is not parked until the network is back.
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+  } as const
   const {
     data: impact,
     isPending,
     isError,
     fetchStatus,
     refetch,
-  } = useQuery({
-    queryKey: ['users-archive-impact', user.id],
-    queryFn: () => api.get<ArchiveImpact>(`/users/${user.id}/archive-impact`).then((r) => r.data),
-    enabled: open,
-    staleTime: 0,
-  })
+  } = useQuery({ ...impactQuery, enabled: open })
   const userImpact = isUserArchiveImpact(impact) ? impact : null
   const plain = userImpact !== null && isPlainUserArchive(userImpact)
 
@@ -88,17 +96,40 @@ function ArchiveDialog({
   const mutationKey = ['user-archive', user.id]
   const mutation = useMutation({
     mutationKey,
-    mutationFn: () => api.delete(`/users/${user.id}`),
-    onSuccess: () => {
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    mutationFn: async ({ shown, session }: { shown: UserImpact; session: symbol }) => {
+      const checked = await queryClient.fetchQuery(impactQuery).then(
+        // The cached object, not the answer: an equal answer keeps the identity of the shown one.
+        () => queryClient.getQueryData(impactQuery.queryKey),
+        () => undefined,
+      )
+      if (session !== feedbackSession()) return undefined
+      if (!checked) return 'unchecked'
+      // shortcut: the milliseconds between this check and the DELETE stay open, close them with an API precondition.
+      if (checked !== shown) return 'changed'
+      await api.delete(`/users/${user.id}`)
+      return undefined
+    },
+    onSuccess: (outcome, { shown, session }) => {
+      // A failed check shows the impact error, a changed one its notice; both stay in the dialog.
+      if (outcome === 'unchecked') return
+      if (outcome === 'changed') {
+        setTyped('')
+        return
+      }
+      handleClose()
       void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
       // DROP cascades team and projects like SENIOR.
       if (user.role === 'SENIOR' || user.role === 'DROP') {
         void queryClient.invalidateQueries({ queryKey: ['teams'] })
         void queryClient.invalidateQueries({ queryKey: ['projects'] })
       }
+      // The lists above are refreshed for whoever is signed in; the name and the undo are not theirs.
+      if (session !== feedbackSession()) return
       const name = user.displayName
       const message = msg`Архівовано: ${name}`
-      if (plain && canRestore(user)) {
+      if (isPlainUserArchive(shown) && canRestore(user)) {
         undoToast({
           message,
           label: msg`Відновити`,
@@ -109,9 +140,12 @@ function ArchiveDialog({
       } else {
         snackbar({ message })
       }
-      handleClose()
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, { session }) => {
+      if (session !== feedbackSession()) {
+        handleClose()
+        return
+      }
       toast.error(getApiErrorMessage(err, t`Не вдалося архівувати користувача — спробуйте ще раз`))
       // A retry is never blind: the next press waits for a fresh impact (§2.9.3).
       void refetch()
@@ -120,18 +154,19 @@ function ArchiveDialog({
 
   const handleClose = () => {
     setTyped('')
+    mutation.reset()
     onClose()
   }
 
-  // After a failed archive the known text stays in place while the impact is asked again.
-  const loading = isPending || (fetchStatus !== 'idle' && !mutation.isError)
+  // From the first press on, the shown text stays in place while the impact is asked again.
+  const loading = isPending || (fetchStatus !== 'idle' && mutation.isIdle)
   const ready = userImpact !== null && fetchStatus === 'idle' && !isError
   const confirmed = plain || typed.trim() === user.displayName.trim()
   const blocked = !ready || !confirmed
   const submit = () => {
     // `open`: the closing dialog still takes a press. The cache check: two presses in one tick.
     if (!open || blocked || queryClient.isMutating({ mutationKey }) > 0) return
-    mutation.mutate()
+    mutation.mutate({ shown: userImpact, session: feedbackSession() })
   }
 
   const name = user.displayName
@@ -167,7 +202,10 @@ function ArchiveDialog({
                 <Button
                   variant="secondary"
                   className="pointer-coarse:h-11"
-                  onClick={() => void refetch()}
+                  onClick={() => {
+                    mutation.reset()
+                    void refetch()
+                  }}
                 >
                   <Trans>Повторити</Trans>
                 </Button>
@@ -207,6 +245,13 @@ function ArchiveDialog({
             ) : null}
           </div>
         </CrmDialogBody>
+        {/* Always there, two lines on a phone and one above it, so the notice moves nothing. */}
+        <div role="status" className="min-h-10 shrink-0 px-6 text-sm text-amber-300 sm:min-h-5">
+          {mutation.isPending ? <span className="sr-only">{t`Архівуємо`}</span> : null}
+          {mutation.data === 'changed' ? (
+            <Trans>Дані змінилися. Перевірте їх і підтвердьте ще раз.</Trans>
+          ) : null}
+        </div>
         {/* Two equal halves from a tablet up (owner 2026-12-06); stacked on a phone. */}
         <CrmDialogFooter className="border-t-0 pb-6 sm:grid sm:grid-cols-2">
           <Button
@@ -241,9 +286,6 @@ function ArchiveDialog({
             <Trans>Архівувати</Trans>
           </Button>
         </CrmDialogFooter>
-        <span role="status" className="sr-only">
-          {mutation.isPending ? t`Архівуємо` : null}
-        </span>
       </CrmDialogContent>
     </Dialog>
   )

@@ -14804,6 +14804,10 @@ msgstr "Дропа створено"
 msgid "Немає з’єднання. Показано збережені дані."
 msgstr "Немає з’єднання. Показано збережені дані."
 
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+msgid "Дані змінилися. Перевірте їх і підтвердьте ще раз."
+msgstr "Дані змінилися. Перевірте їх і підтвердьте ще раз."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Немає перевірених доходів"
 msgstr "Немає перевірених доходів"

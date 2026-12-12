@@ -14804,6 +14804,10 @@ msgstr "Drop created"
 msgid "Немає з’єднання. Показано збережені дані."
 msgstr "No connection. Showing saved data."
 
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+msgid "Дані змінилися. Перевірте їх і підтвердьте ще раз."
+msgstr "The data has changed. Check it and confirm again."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Немає перевірених доходів"
 msgstr "No validated income entries"

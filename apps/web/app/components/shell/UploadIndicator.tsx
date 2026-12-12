@@ -4,7 +4,7 @@ import { AlertCircle, ChevronUp, CircleCheck, RotateCcw, X } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
-import { useAnyDialogOpen } from '@/hooks/use-any-dialog-open'
+import { aDialogIsOpen, useAnyDialogOpen } from '@/hooks/use-any-dialog-open'
 import {
   ANNOUNCE_DELAY_MS,
   dismissFeedback,
@@ -101,7 +101,10 @@ function isEditable(target: EventTarget | null): boolean {
   )
 }
 
-/** ⌘Z / Ctrl+Z runs the newest live «Скасувати»; in a text field the key keeps undoing typing. */
+/**
+ * ⌘Z / Ctrl+Z runs the newest live undo; in a text field the key keeps undoing typing, and under an
+ * open dialog, which covers the toast and pauses its window, it does nothing.
+ */
 function useUndoShortcut(toasts: FeedbackEntry[]): void {
   const newestUndo = toasts.findLast((e) => e.kind === 'undo')
   useEffect(() => {
@@ -109,7 +112,7 @@ function useUndoShortcut(toasts: FeedbackEntry[]): void {
     const { id, action } = newestUndo
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
-      if (isEditable(e.target)) return
+      if (isEditable(e.target) || aDialogIsOpen()) return
       e.preventDefault()
       dismissFeedback(id)
       action.run()

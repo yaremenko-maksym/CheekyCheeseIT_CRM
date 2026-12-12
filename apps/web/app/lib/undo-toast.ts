@@ -109,8 +109,19 @@ export function dismissUndoOf(subject: string): void {
   commit(queue.filter((e) => e.subject !== subject))
 }
 
+let session = Symbol()
+
+/**
+ * Changes with every `clearSnackbars`. A slow write reads it at its start and compares it at its
+ * end, so what it would announce or offer never lands in the next account's session.
+ */
+export function feedbackSession(): symbol {
+  return session
+}
+
 /** Drops every toast (a changed account, tests). */
 export function clearSnackbars(): void {
+  session = Symbol()
   // Stryker disable next-line ArrayDeclaration: a non-entry string in the queue has no `kind`, so it is never visible and never matched by id.
   commit([])
 }

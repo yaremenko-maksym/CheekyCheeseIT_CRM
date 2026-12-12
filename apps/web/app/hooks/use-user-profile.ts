@@ -410,9 +410,10 @@ function useUnarchiveOptions(userId: string, opts?: { isSenior?: boolean }) {
   const { t } = useLingui()
   return {
     mutationFn: () => api.post(`/users/${userId}/unarchive`).then((r) => r.data),
+    // At the start: the archive snackbar must not send a second restore behind this one.
+    onMutate: () => dismissUndoOf(userId),
     /** @returns the Users list refetch, for a caller that waits for it */
     onSuccess: () => {
-      dismissUndoOf(userId)
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       qc.invalidateQueries({ queryKey: ['users'] })
       const listRefetch = qc.invalidateQueries({ queryKey: ['users-admin'] })
@@ -430,10 +431,32 @@ function useUnarchiveOptions(userId: string, opts?: { isSenior?: boolean }) {
   }
 }
 
+/**
+ * One restore at a time per user: the pending state is read from the mutation cache by user, so
+ * every control shares it and a second request is never sent while one is pending.
+ */
+function useOneRestore(
+  userId: string,
+  options: Omit<ReturnType<typeof useUnarchiveOptions>, 'onSuccess'> & {
+    onSuccess: () => unknown
+  },
+) {
+  const qc = useQueryClient()
+  const mutationKey = unarchiveUserKey(userId)
+  const { mutate } = useMutation({ ...options, mutationKey })
+  const isPending = useIsMutating({ mutationKey }) > 0
+  return {
+    isPending,
+    mutate: () => {
+      if (qc.isMutating({ mutationKey }) === 0) mutate()
+    },
+  }
+}
+
 /** The profile menu's restore: pending for the write alone, as before the Users list was rebuilt. */
 export function useUnarchiveUser(userId: string, opts?: { isSenior?: boolean }) {
   const { onSuccess, ...options } = useUnarchiveOptions(userId, opts)
-  return useMutation({
+  return useOneRestore(userId, {
     ...options,
     onSuccess: () => {
       void onSuccess()
@@ -453,10 +476,8 @@ export function useUnarchiveUser(userId: string, opts?: { isSenior?: boolean }) 
 export function useGuardedUnarchive(userId: string, opts?: { isSenior?: boolean }) {
   const qc = useQueryClient()
   const { onSuccess, ...options } = useUnarchiveOptions(userId, opts)
-  const mutationKey = unarchiveUserKey(userId)
-  const { mutate } = useMutation({
+  return useOneRestore(userId, {
     ...options,
-    mutationKey,
     onSuccess: () => {
       for (const query of qc.getQueryCache().findAll({ queryKey: ['users-admin'] })) {
         const rows = query.state.data
@@ -475,11 +496,4 @@ export function useGuardedUnarchive(userId: string, opts?: { isSenior?: boolean 
       return onSuccess()
     },
   })
-  const isPending = useIsMutating({ mutationKey }) > 0
-  return {
-    isPending,
-    mutate: () => {
-      if (qc.isMutating({ mutationKey }) === 0) mutate()
-    },
-  }
 }
