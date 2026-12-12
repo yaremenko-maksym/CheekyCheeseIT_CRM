@@ -245,14 +245,14 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/admin-income.service.ts`
 
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; #1622 (`AdminIncomeService.resolveNamedIncomeReceiver`): an ADMIN caller may name the project's active manager as the income receiver; MANAGER-caller rules unchanged
-- [x] `eq` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; #1622 (`AdminIncomeService.resolveNamedIncomeReceiver`): an ADMIN caller may name the project's active manager as the income receiver; MANAGER-caller rules unchanged; granted: PR #1603
+- [x] `eq` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; granted: PR #1603
 
 #### `apps/api/src/finance/balance.controller.ts`
 
 - [x] `getAdmin` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP, ADMIN control 2xx (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
 - [x] `getSenior` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP, ADMIN control 2xx (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
-- [x] `getTotalEarned` — no-roles (guard no-op: service must check) — **MANAGER-specific** — PR 2: MANAGER refused with the handler's 403 over HTTP, ADMIN control 2xx (`balance.manager-deny.rbac.integration.spec.ts`); grant: PR 9 (`getTotalEarned` MANAGER branch)
+- [x] `getTotalEarned` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP, ADMIN control 2xx (`balance.manager-deny.rbac.integration.spec.ts`); grant: PR 9 (`getTotalEarned` MANAGER branch); not granted: owner decision 2026-12-07 (PR #1602): the total-earned figure is finance oversight, not self-reporting, so the card stays ADMIN only
 - [x] `list` — no-roles (guard no-op: service must check); role-branch — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP, ADMIN control 2xx (`balance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/balance.controller.ts:list`, assertCanListPendingObligations throws for a role other than ADMIN/SENIOR; grant: none
 
 #### `apps/api/src/finance/balance.service.ts`
@@ -261,7 +261,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [x] `assertCanListPendingObligations` — admin-cmp — **ADMIN only** — PR 2: reached only by the balance handlers, which refuse MANAGER over HTTP (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
 - [x] `assertCanReadAdminBalance` — admin-cmp — **ADMIN only** — PR 2: reached only by the balance handlers, which refuse MANAGER over HTTP (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
 - [x] `assertCanReadSeniorBalance` — admin-cmp; role-branch — **ADMIN only** — PR 2: reached only by the balance handlers, which refuse MANAGER over HTTP (`balance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/balance.service.ts:assertCanReadSeniorBalance`, throw; grant: none
-- [x] `assertCanReadTotalEarned` — admin-cmp — **MANAGER-specific** — PR 2: MANAGER branch throws Forbidden (`balance.total-earned-salary-roles.spec.ts`, AC 4); grant: PR 9 (`getTotalEarned` MANAGER branch)
+- [x] `assertCanReadTotalEarned` — admin-cmp — **ADMIN only** — PR 2: MANAGER branch throws Forbidden (`balance.total-earned-salary-roles.spec.ts`, AC 4); grant: PR 9 (`getTotalEarned` MANAGER branch); not granted: owner decision 2026-12-07 (PR #1602): the total-earned figure is finance oversight, not self-reporting, so the card stays ADMIN only
 
 #### `apps/api/src/finance/company-account.controller.ts`
 
@@ -282,7 +282,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/company-obligations.util.ts`
 
-- [x] `dbtx` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `dbtx` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; granted: PR #1603
 
 #### `apps/api/src/finance/drop-self.service.ts`
 
@@ -296,7 +296,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/finance-predicates.util.ts`
 
-- [x] `isInternalCompanySide` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: only caller `mapTx` never maps a row for MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `isInternalCompanySide` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: only caller `mapTx` never maps a row for MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; granted: PR #1551, PR #1601
 
 #### `apps/api/src/finance/income-compliance.util.ts`
 
@@ -304,8 +304,8 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/income-receipt.service.ts`
 
-- [x] `assertTransactionWritable` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: senior-income edit and receipt attach on a seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
-- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: senior-income edit and receipt attach on a seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/income-receipt.service.ts:currentUser`, role check throws; grant: PR 7b
+- [x] `assertTransactionWritable` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: senior-income edit and receipt attach on a seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; granted: PR #1603
+- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: senior-income edit and receipt attach on a seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/income-receipt.service.ts:currentUser`, role check throws; grant: PR 7b (not granted as of 3dd8b6a3e)
 
 #### `apps/api/src/finance/onchain-claim.service.ts`
 
@@ -314,21 +314,21 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/payout-confirmation.service.ts`
 
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
-- [x] `readBack` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `currentUser` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; not granted: owner decision 2026-11-28 (PR #1514): the plan keeps the validation tools ADMIN only
+- [x] `readBack` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; granted: PR #1603
 
 #### `apps/api/src/finance/payout-request-read.service.ts`
 
-- [x] `findPayoutRequest` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payout list is `[]` while ADMIN sees the seeded row; detail refused (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/payout-request-read.service.ts:findPayoutRequest`, `if (!isPrivileged && !isOwner) throw new ForbiddenException()` (ADMIN, or SENIOR/DROP owner); grant: PR 7a
-- [x] `findPayoutRequests` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payout list is `[]` while ADMIN sees the seeded row; detail refused (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/payout-request-read.service.ts:findPayoutRequests`, !isPrivileged && !isOwnerScoped returns empty; grant: PR 7a
+- [x] `findPayoutRequest` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payout list is `[]` while ADMIN sees the seeded row; detail refused (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/payout-request-read.service.ts:findPayoutRequest`, `if (!isPrivileged && !isOwner) throw new ForbiddenException()` (ADMIN, or SENIOR/DROP owner); grant: PR 7a (not granted as of 3dd8b6a3e)
+- [x] `findPayoutRequests` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payout list is `[]` while ADMIN sees the seeded row; detail refused (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/payout-request-read.service.ts:findPayoutRequests`, !isPrivileged && !isOwnerScoped returns empty; grant: PR 7a (not granted as of 3dd8b6a3e)
 
 #### `apps/api/src/finance/payout-request.service.ts`
 
-- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/payout-request.service.ts:currentUser`, role check throws; grant: PR 7a
+- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/payout-request.service.ts:currentUser`, role check throws; grant: PR 7a (not granted as of 3dd8b6a3e)
 
 #### `apps/api/src/finance/payout-settlement.service.ts`
 
-- [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/payout-settlement.service.ts:currentUser`, role check throws; grant: PR 7b
+- [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/payout-settlement.service.ts:currentUser`, role check throws; grant: PR 7b (not granted as of 3dd8b6a3e)
 
 #### `apps/api/src/finance/pending-settlement.controller.ts`
 
@@ -338,39 +338,39 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/pending-settlement.service.ts`
 
-- [x] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
-- [x] `conjuncts` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/pending-settlement.service.ts:conjuncts`, `listSeniorObligations` opens with `role !== SENIOR && role !== ADMIN -> throw FINANCE_PENDING_ACCRUALS_LIST_FORBIDDEN`; grant: PR 7b
-- [x] `listCompanyObligations` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
-- [x] `listSeniorObligations` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; granted: PR #1603
+- [x] `conjuncts` — role-branch — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/pending-settlement.service.ts:conjuncts`, `listSeniorObligations` opens with `role !== SENIOR && role !== ADMIN -> throw FINANCE_PENDING_ACCRUALS_LIST_FORBIDDEN`; grant: PR 7b; not granted: owner decision 2026-12-10 (PR #1617): a MANAGER reads his pending rows through `GET /transactions` in `managerMoneyScope` instead
+- [x] `listCompanyObligations` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; not granted: owner decision 2026-12-10 (PR #1617): a MANAGER reads his pending rows through `GET /transactions` in `managerMoneyScope` instead
+- [x] `listSeniorObligations` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; not granted: owner decision 2026-12-10 (PR #1617): a MANAGER reads his pending rows through `GET /transactions` in `managerMoneyScope` instead
 
 #### `apps/api/src/finance/project-finance-settings.service.ts`
 
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); the project finance-settings read behind the `get` / `upsert` handlers, so it follows them: plan PR 3 (design §5, AC 4) grants the MANAGER his project's share / salary settings, PR 5a only stores the manager share (review round 2, SPEC-M-2); grant: PR 3
-- [x] `getProjectFinanceSettings` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); the project finance-settings read behind the `get` / `upsert` handlers, so it follows them: plan PR 3 (design §5, AC 4) grants the MANAGER his project's share / salary settings, PR 5a only stores the manager share (review round 2, SPEC-M-2); grant: PR 3
+- [x] `currentUser` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); the project finance-settings read behind the `get` / `upsert` handlers, so it follows them: plan PR 3 (design §5, AC 4) grants the MANAGER his project's share / salary settings, PR 5a only stores the manager share (review round 2, SPEC-M-2); grant: PR 3; not granted: owner decision 2026-12-01 (PR #1559): OQ-6, the upsert writes the senior share directly
+- [x] `getProjectFinanceSettings` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); the project finance-settings read behind the `get` / `upsert` handlers, so it follows them: plan PR 3 (design §5, AC 4) grants the MANAGER his project's share / salary settings, PR 5a only stores the manager share (review round 2, SPEC-M-2); grant: PR 3; granted: PR #1559
 
 #### `apps/api/src/finance/salary-payment.service.ts`
 
-- [x] `assertTransactionWritable` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
-- [x] `createMonthlySalaries` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: the monthly salary cron accrues no salary for an active MANAGER with a monthly salary set; the active HR employee beside him is paid (`apps/api/src/finance/salary-archived-receiver.integration.spec.ts` AC1, `ACTIVE_MANAGER_ID`); MANAGER salary accrual is not in PR 2; tail: data role: `finance/salary-payment.service.ts:createMonthlySalaries` tests a target or row role, not the caller's; grant: PR 5c (salary cron)
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `assertTransactionWritable` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; granted: PR #1603
+- [x] `createMonthlySalaries` — db-role — **ADMIN only** — PR 2: the monthly salary cron accrues no salary for an active MANAGER with a monthly salary set; the active HR employee beside him is paid (`apps/api/src/finance/salary-archived-receiver.integration.spec.ts` AC1, `ACTIVE_MANAGER_ID`); MANAGER salary accrual is not in PR 2; tail: data role: `finance/salary-payment.service.ts:createMonthlySalaries` tests a target or row role, not the caller's; grant: PR 5c (salary cron); not granted: owner decision 2026-12-09 (PR #1611): a MANAGER has no salary, his pay is a share of net profit
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; granted: PR #1603
 
 #### `apps/api/src/finance/salary.service.ts`
 
-- [x] `Array` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: same test: the HR receiver read (`eq(role, 'HR')`) never picks the MANAGER (`salary-archived-receiver.integration.spec.ts`); tail: data role: `finance/salary.service.ts:Array` tests a target or row role, not the caller's; grant: PR 5c
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 5c
-- [x] `project` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the project-salary branch is JUNIOR-only: a MANAGER member of an ACTIVE project accrues nothing, the JUNIOR beside him does (`apps/api/src/finance/junior-salary-draft-project-guard.unit.spec.ts`); tail: data role: `finance/salary.service.ts:project`, JUNIOR receiver role (target); grant: PR 5c
-- [x] `query` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 5c
+- [x] `Array` — db-role — **ADMIN only** — PR 2: same test: the HR receiver read (`eq(role, 'HR')`) never picks the MANAGER (`salary-archived-receiver.integration.spec.ts`); tail: data role: `finance/salary.service.ts:Array` tests a target or row role, not the caller's; grant: PR 5c; not granted: owner decision 2026-12-09 (PR #1611): a MANAGER has no salary, his pay is a share of net profit
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 5c (not granted as of 3dd8b6a3e)
+- [x] `project` — role-branch — **ADMIN only** — PR 2: the project-salary branch is JUNIOR-only: a MANAGER member of an ACTIVE project accrues nothing, the JUNIOR beside him does (`apps/api/src/finance/junior-salary-draft-project-guard.unit.spec.ts`); tail: data role: `finance/salary.service.ts:project`, JUNIOR receiver role (target); grant: PR 5c; not granted: owner decision 2026-12-09 (PR #1611): a MANAGER has no salary, his pay is a share of net profit
+- [x] `query` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 5c; granted: PR #1603
 
 #### `apps/api/src/finance/senior-drop-income.service.ts`
 
-- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/senior-drop-income.service.ts:currentUser`, role check throws; grant: PR 5b
+- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/senior-drop-income.service.ts:currentUser`, role check throws; grant: PR 5b (not granted as of 3dd8b6a3e)
 
 #### `apps/api/src/finance/summary.service.ts`
 
 - [x] `allTxs` — db-role — **ADMIN only** — PR 2: reached only by summary handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); tail: data role: `finance/summary.service.ts:allTxs` tests a target or row role, not the caller's; grant: none
 - [x] `dropBalances` — db-role — **ADMIN only** — PR 2: reached only by summary handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); tail: data role: `finance/summary.service.ts:dropBalances` tests a target or row role, not the caller's; grant: none
 - [x] `getSeniorSummary` — admin-cmp — **ADMIN only** — PR 2: reached only by summary handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: none
-- [x] `getSummary` — admin-cmp — **MANAGER-specific** — PR 2: reached only by summary handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 7b (HOLDING by user and period) / PR 9 (stats card)
+- [x] `getSummary` — admin-cmp — **MANAGER-specific** — PR 2: reached only by summary handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 7b (HOLDING by user and period) / PR 9 (stats card); granted: PR #1607
 
 #### `apps/api/src/finance/transaction-date-policy.ts`
 
@@ -378,13 +378,13 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/transaction-entry.service.ts`
 
-- [x] `assertSalaryCreationIntent` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); tail: data role: `finance/transaction-entry.service.ts:assertSalaryCreationIntent`, receiver role: SALARY_ELIGIBLE_ROLES allow-list throws; grant: PR 7b
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `assertSalaryCreationIntent` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); tail: data role: `finance/transaction-entry.service.ts:assertSalaryCreationIntent`, receiver role: SALARY_ELIGIBLE_ROLES allow-list throws; grant: PR 7b; granted: PR #1603
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; granted: PR #1603
 
 #### `apps/api/src/finance/transaction-mapper.util.ts`
 
-- [x] `mapTx` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: never maps a row for MANAGER: list `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
-- [x] `seniorSharePercentSource` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: never maps a row for MANAGER: list `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
+- [x] `mapTx` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: never maps a row for MANAGER: list `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a; granted: PR #1551, PR #1601
+- [x] `seniorSharePercentSource` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: never maps a row for MANAGER: list `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a; granted: PR #1551, PR #1601
 
 #### `apps/api/src/finance/transaction-trash.service.ts`
 
@@ -394,53 +394,53 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/transaction-visibility.util.ts`
 
-- [x] `assertTransactionReadAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER row read refused, seeded row (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/transaction-visibility.util.ts:assertTransactionReadAccess`, ends in throw new ForbiddenException(); grant: PR 7a
+- [x] `assertTransactionReadAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER row read refused, seeded row (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/transaction-visibility.util.ts:assertTransactionReadAccess`, ends in throw new ForbiddenException(); grant: PR 7a; granted: PR #1551, PR #1601
 - [x] `isPrivilegedViewer` — admin-cmp — **ADMIN only** — PR 2: MANAGER row read refused, seeded row (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/finance/transactions.controller.ts`
 
 - [x] `adminDelete` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `adminEdit` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `attachReceipt` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row, valid body: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `attachReceipt` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row, valid body: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b; granted: PR #1603
 - [x] `backfillSalaryMonth` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `confirmPayout` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
-- [x] `create` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
-- [x] `createAdminIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b; #1622 (`TransactionsController` → `AdminIncomeService`): ADMIN may name the project's active manager as receiver, another manager → 400 `FINANCE_INCOME_RECEIVER_NOT_ALLOWED`; MANAGER grant unchanged
-- [x] `createAdminTransfer` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
-- [x] `createDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
-- [x] `createExpense` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
-- [x] `createSalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
-- [x] `createSeniorIncome` — @Roles('SENIOR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
-- [x] `declareUsdtProjectIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b; #1622 (`TransactionsController` → `AdminIncomeService`): ADMIN may name the project's active manager as receiver, another manager → 400 `FINANCE_INCOME_RECEIVER_NOT_ALLOWED`; MANAGER grant unchanged
-- [x] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]` while ADMIN sees the seeded row (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
-- [x] `findOne` — @Roles('ADMIN', 'SENIOR', 'DROP'); no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row: ADMIN 200, MANAGER 403 (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
-- [x] `get` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); the project finance-settings read (senior share and junior salary overrides) of his project, design §5 in scope, re-checked in review round 1 against plan PR 3 AC 4; grant: PR 3
+- [x] `confirmPayout` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b; granted: PR #1603
+- [x] `create` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b (not granted as of 3dd8b6a3e)
+- [x] `createAdminIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b; #1622 (`TransactionsController` → `AdminIncomeService`): ADMIN may name the project's active manager as receiver, another manager → 400 `FINANCE_INCOME_RECEIVER_NOT_ALLOWED`; MANAGER grant unchanged; granted: PR #1603
+- [x] `createAdminTransfer` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b; granted: PR #1603
+- [x] `createDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b (not granted as of 3dd8b6a3e)
+- [x] `createExpense` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b; granted: PR #1603
+- [x] `createSalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b; granted: PR #1603
+- [x] `createSeniorIncome` — @Roles('SENIOR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b (not granted as of 3dd8b6a3e)
+- [x] `declareUsdtProjectIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b; #1622 (`TransactionsController` → `AdminIncomeService`): ADMIN may name the project's active manager as receiver, another manager → 400 `FINANCE_INCOME_RECEIVER_NOT_ALLOWED`; MANAGER grant unchanged; granted: PR #1603
+- [x] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]` while ADMIN sees the seeded row (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a; granted: PR #1551, PR #1601
+- [x] `findOne` — @Roles('ADMIN', 'SENIOR', 'DROP'); no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row: ADMIN 200, MANAGER 403 (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a; granted: PR #1551, PR #1601
+- [x] `get` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); the project finance-settings read (senior share and junior salary overrides) of his project, design §5 in scope, re-checked in review round 1 against plan PR 3 AC 4; grant: PR 3; granted: PR #1559
 - [x] `getAuditLog` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `getDropSelfIncomes` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); re-classed ADMIN only in review round 1: a DROP self endpoint; the plan gives the MANAGER no DROP self surface; grant: none
 - [x] `getDropSelfPayments` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); re-classed ADMIN only in review round 1: a DROP self endpoint; the plan gives the MANAGER no DROP self surface; grant: none
 - [x] `getDropSelfSummary` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); re-classed ADMIN only in review round 1: a DROP self endpoint; the plan gives the MANAGER no DROP self surface; grant: none
 - [x] `getEditCascadePreview` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `getExchangeRate` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: owner decision 2026-11-29, an explicit exception to AC 2: the public FX rate stays open to every authenticated role, MANAGER included (no role branch). MANAGER gets 200 with the rate of a persisted day (`apps/api/src/finance/finance.manager-deny.rbac.integration.spec.ts` "exchange rate: the MANAGER gets 200 and the rate itself"), and the handler answers a malformed date with `FINANCE_DATE_FORMAT_INVALID` 400 (same spec); grant: open to every role here (owner decision 2026-11-29: the rate is public data, an explicit exception to AC 2)
+- [x] `getExchangeRate` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: owner decision 2026-11-29, an explicit exception to AC 2: the public FX rate stays open to every authenticated role, MANAGER included (no role branch). MANAGER gets 200 with the rate of a persisted day (`apps/api/src/finance/finance.manager-deny.rbac.integration.spec.ts` "exchange rate: the MANAGER gets 200 and the rate itself"), and the handler answers a malformed date with `FINANCE_DATE_FORMAT_INVALID` 400 (same spec); grant: open to every role here (owner decision 2026-11-29: the rate is public data, an explicit exception to AC 2); granted: PR #1530
 - [x] `getIncomeCompliance` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `getSalaryMonthGap` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `getSalaryParts` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `getSeniorSummary` — @Roles('SENIOR', 'ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `getSummary` — @Roles('ADMIN') — **MANAGER-specific** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b (HOLDING by user and period) / PR 9 (stats card)
+- [x] `getSummary` — @Roles('ADMIN') — **MANAGER-specific** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b (HOLDING by user and period) / PR 9 (stats card); granted: PR #1607
 - [x] `inspectOnChainHash` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `manualConfirm` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `pay` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
-- [x] `paySalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `pay` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b (not granted as of 3dd8b6a3e)
+- [x] `paySalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b; granted: PR #1603
 - [x] `releaseOnChainHash` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `restore` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `updateDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
-- [x] `updateSeniorIncome` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `updateDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b (not granted as of 3dd8b6a3e)
+- [x] `updateSeniorIncome` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b (not granted as of 3dd8b6a3e)
 - [x] `upsert` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); the project finance settings hold the senior share and junior salary overrides, which design §5 ("Senior share / drop share / junior salary change: in scope") opens on his projects and plan PR 3 AC 4 enforces (re-checked in review round 1, not ADMIN only); grant: PR 3
 - [x] `validate` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 
 #### `apps/api/src/finance/transactions.service.ts`
 
-- [x] `allTxs` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/transactions.service.ts:allTxs`, else if role !== ADMIN: result = []; grant: PR 7a
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
+- [x] `allTxs` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `finance/transactions.service.ts:allTxs`, else if role !== ADMIN: result = []; grant: PR 7a; granted: PR #1551, PR #1601
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a; granted: PR #1551, PR #1601
 
 #### `apps/api/src/integrations/meeting-recorder/interview-recordings.controller.ts`
 
