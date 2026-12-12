@@ -18,6 +18,12 @@ vi.mock('../job-sourcing/dirty-producers')
  */
 const admin = { id: 'admin-1', role: 'ADMIN' } as SessionUser
 const TEAM = { id: 'team-1', name: 'D', type: 'DROP', archivedAt: null, telegramChannel: null }
+/**
+ * `rotateSenior`'s first reads (SR-M-3, SR-L-4, PR #1620): the team, the new senior and his teams
+ * unlocked, then the senior's users row locked before the team row (SR-L-1).
+ */
+const SENIOR = [{ role: 'SENIOR', archivedAt: null }]
+const ROTATE_READS = [[TEAM], SENIOR, [], SENIOR, [TEAM]]
 
 /** A handle whose every select resolves to the next queued result; writes resolve to `[TEAM]`. */
 function handle(selects: unknown[][]) {
@@ -198,12 +204,7 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
   })
 
   it('rotateSenior marks BOTH seniors dirty in one call on its transaction', async () => {
-    const { h, writes } = handle([
-      [TEAM],
-      [{ id: 'new-1', role: 'SENIOR', archivedAt: null }],
-      [],
-      [{ id: 'tm-1', userId: 'old-1' }],
-    ])
+    const { h, writes } = handle([...ROTATE_READS, [], [{ id: 'tm-1', userId: 'old-1' }]])
     await expect(service(h).rotateSenior('team-1', 'new-1', admin)).resolves.toEqual(TEAM)
     expect(vi.mocked(markSeniorsDirty).mock.calls).toEqual([[h, ['old-1', 'new-1'], 'senior.team']])
     expect(writes).toEqual(['update:team_members', 'insert:team_members', 'update:teams'])
@@ -212,12 +213,7 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
   // Review round 7 on PR #1559 (SR-R7-L-1): the team row before the seniors' advisory locks, the
   // order `archiveDropTeam` takes them in, so the two cannot deadlock on one drop team.
   it('rotateSenior writes the team row before it marks the seniors dirty', async () => {
-    const { h, writes } = handle([
-      [TEAM],
-      [{ id: 'new-1', role: 'SENIOR', archivedAt: null }],
-      [],
-      [],
-    ])
+    const { h, writes } = handle([...ROTATE_READS, [], []])
     vi.mocked(markSeniorsDirty).mockImplementationOnce(async () => {
       writes.push('dirty')
     })
@@ -226,7 +222,7 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
   })
 
   it('rotateSenior into a team with no current senior marks only the new one', async () => {
-    const { h } = handle([[TEAM], [{ id: 'new-1', role: 'SENIOR', archivedAt: null }], [], []])
+    const { h } = handle([...ROTATE_READS, [], []])
     await service(h).rotateSenior('team-1', 'new-1', admin)
     expect(vi.mocked(markSeniorsDirty).mock.calls).toEqual([[h, ['new-1'], 'senior.team']])
   })

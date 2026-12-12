@@ -12,6 +12,7 @@
  * only need to verify routing and validation messages.
  */
 import { ForbiddenException } from '@nestjs/common'
+import { getTableName, type Table } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
 import { TeamsService } from './teams.service'
@@ -504,97 +505,334 @@ describe('TeamsService.addSeniorToDropTeam', () => {
 // ---------------------------------------------------------------------------
 
 describe('TeamsService.rotateSenior', () => {
-  it('rejects non-ADMIN/HR with 403', async () => {
-    const { svc, db } = service({
-      users: [{ id: 'sn-2', role: 'SENIOR' }],
-      teams: [],
-      teamMembers: [],
-      projects: [],
+  const liveDrop = { type: 'DROP', archivedAt: null, managerId: 'mgr-1' }
+  const manager: SessionUser = { ...adminUser, id: 'mgr-1', role: 'MANAGER' }
+  const hr: SessionUser = { ...adminUser, id: 'hr-1', role: 'HR' }
+  type Select = { cols: string[]; table: string; lock?: string }
+  /** The first read: the team, unlocked, for the team and RBAC checks (SR-M-3, PR #1620). */
+  const TEAM_READ = { cols: ['type', 'archivedAt', 'managerId'], table: 'teams' }
+  /** The unlocked active-SENIOR read, the last one before any lock (SR-M-3, PR #1620). */
+  const PRE_READ = { cols: ['role', 'archivedAt'], table: 'users' }
+  /** The unlocked one-active-team read right after it, still before any lock (SR-L-4, PR #1620). */
+  const MEMBER_READ = { cols: [], table: 'team_members' }
+  /** The only locks, in the PR #1559 order (SR-L-1, PR #1620). */
+  const LOCKS = [
+    { cols: ['role', 'archivedAt'], table: 'users', lock: 'update' },
+    { ...TEAM_READ, lock: 'no key update' },
+  ]
+  const locks = (selects: Select[]) => selects.filter((s) => s.lock !== undefined)
+  const WRONG_ROLE = { code: 'TEAM_USER_NOT_FOUND_OR_WRONG_ROLE', statusCode: 400 }
+  /** Past every RBAC gate: `rest.team_members` makes the locked one-active-team check refuse. */
+  const PAST_RBAC = { code: 'TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', statusCode: 400 }
+  /** The tie is to `mgr-1`, so the MANAGER's `isExclusivelyMine` still passes on it. */
+  const ON_A_TEAM = { team_members: [{ id: 'tm-1', managerId: 'mgr-1' }] }
+  const ACTIVE_SENIOR = [{ role: 'SENIOR', archivedAt: null }]
+  const NOT_A_SENIOR = [{ role: 'HR', archivedAt: null }]
+
+  /**
+   * Records every select (columns, table, lock mode). Answers: a `.for(...)` read of `teams` gets
+   * `lockedTeam`; a plain read of `teams` gets `unlockedTeam` (default: `lockedTeam`); a `.for(...)`
+   * read of `users` gets `lockedSenior` (default: the unlocked answer); `limit` (the
+   * `isExclusivelyMine` user read) gets the next of `limitReads`, then `limitRows`; a `team_members`
+   * read after the unlocked senior read and before any lock gets `preLockMembers` (default `[]`);
+   * any other `team_members` read gets the next of `memberReads`, if any; any other read gets
+   * `rest[table]`, where `rest.users` defaults to one active SENIOR and every other table to `[]`.
+   */
+  function harness(
+    lockedTeam: Record<string, unknown> | undefined,
+    opts: {
+      unlockedTeam?: Record<string, unknown>
+      limitRows?: unknown[]
+      /** Answers to successive `isExclusivelyMine` user reads, before `limitRows` takes over. */
+      limitReads?: unknown[][]
+      /** The answer to the unlocked one-active-team read (SR-L-4). */
+      preLockMembers?: unknown[]
+      rest?: Record<string, unknown[]>
+      lockedSenior?: unknown[]
+      /** Answers to successive `team_members` reads, before `rest.team_members` takes over. */
+      memberReads?: unknown[][]
+    } = {},
+  ) {
+    const memberReads = [...(opts.memberReads ?? [])]
+    const limitReads = [...(opts.limitReads ?? [])]
+    const rest: Record<string, unknown[]> = { users: ACTIVE_SENIOR, ...opts.rest }
+    const unlockedTeam = 'unlockedTeam' in opts ? opts.unlockedTeam : lockedTeam
+    const { svc, db } = service({ users: [], teams: [], teamMembers: [], projects: [] })
+    const selects: Select[] = []
+    const preLock = (): boolean =>
+      selects.some(
+        (x) => x.table === 'users' && !x.lock && x.cols.join() === PRE_READ.cols.join(),
+      ) && !selects.some((x) => x.lock !== undefined)
+    db.select = vi.fn().mockImplementation((cols?: Record<string, unknown>) => {
+      const s: Select = { cols: Object.keys(cols ?? {}), table: '' }
+      selects.push(s)
+      const chain = {
+        from: (t: Table) => {
+          s.table = getTableName(t)
+          return chain
+        },
+        innerJoin: () => chain,
+        where: () => chain,
+        limit: () => Promise.resolve(limitReads.shift() ?? opts.limitRows ?? []),
+        for: (mode: string) => {
+          s.lock = mode
+          if (s.table === 'users') return Promise.resolve(opts.lockedSenior ?? rest.users)
+          return Promise.resolve(s.table === 'teams' && lockedTeam ? [lockedTeam] : [])
+        },
+        then: (fn: (rows: unknown[]) => unknown) => {
+          if (s.table === 'teams') return Promise.resolve(fn(unlockedTeam ? [unlockedTeam] : []))
+          if (s.table === 'team_members' && preLock()) {
+            return Promise.resolve(fn(opts.preLockMembers ?? []))
+          }
+          if (s.table === 'team_members' && memberReads.length > 0) {
+            return Promise.resolve(fn(memberReads.shift()!))
+          }
+          return Promise.resolve(fn(rest[s.table] ?? []))
+        },
+      }
+      return chain
     })
-    db.select = vi.fn().mockImplementation(() => ({
-      from: () => ({
-        where: () => ({
-          then: (fn: (rows: unknown[]) => unknown) =>
-            Promise.resolve(
-              fn([
-                { id: 'team-1', name: 'X', type: 'DROP', archivedAt: null, telegramChannel: null },
-              ]),
-            ),
-        }),
+    return { svc, selects, db }
+  }
+
+  it.each<[string, SessionUser, Parameters<typeof harness>[1]]>([
+    ['ADMIN', adminUser, { rest: ON_A_TEAM }],
+    ['an HR member', hr, { rest: ON_A_TEAM }],
+    [
+      'the MANAGER',
+      manager,
+      { rest: ON_A_TEAM, limitRows: [{ role: 'SENIOR', createdById: 'mgr-1' }] },
+    ],
+  ])(
+    '%s checks the team, the senior and his teams unlocked, then locks the senior and the team',
+    async (_who, actor, opts) => {
+      const { svc, selects } = harness(liveDrop, opts)
+      await expect(svc.rotateSenior('team-1', 'sn-2', actor)).rejects.toMatchObject({
+        response: expect.objectContaining(PAST_RBAC),
+      })
+      expect(selects[0]).toEqual(TEAM_READ)
+      expect(locks(selects)).toEqual(LOCKS)
+      const first = selects.findIndex((s) => s.lock !== undefined)
+      expect(selects.slice(first - 2, first + 2)).toEqual([PRE_READ, MEMBER_READ, ...LOCKS])
+    },
+  )
+
+  // SR-L-4 (PR #1620): a senior already on an active team (this one's own senior included) is
+  // refused before any lock, so the rotation never holds his row against a concurrent add to the
+  // team, which notifies him under the team-row lock.
+  it.each<[string, SessionUser, Parameters<typeof harness>[1]]>([
+    ['ADMIN', adminUser, {}],
+    ['an HR member', hr, { rest: ON_A_TEAM }],
+    ['the MANAGER', manager, { limitRows: [{ role: 'SENIOR', createdById: 'mgr-1' }] }],
+  ])('%s naming a senior already on a team → 400 before any lock', async (_who, actor, opts) => {
+    const { svc, selects } = harness(liveDrop, { ...opts, preLockMembers: [{ id: 'tm-1' }] })
+    await expect(svc.rotateSenior('team-1', 'sn-2', actor)).rejects.toMatchObject({
+      response: expect.objectContaining(PAST_RBAC),
+    })
+    expect(locks(selects)).toEqual([])
+    expect(selects.slice(-2)).toEqual([PRE_READ, MEMBER_READ])
+  })
+
+  // SR-M-3 (PR #1620): a user who is not an active SENIOR is refused before any lock, so a rotation
+  // naming another rotation's actor never holds that actor's row.
+  it.each<[string, unknown[]]>([
+    ['an unknown user', []],
+    ['an HR (another rotation’s actor)', NOT_A_SENIOR],
+    ['an archived SENIOR', [{ role: 'SENIOR', archivedAt: new Date() }]],
+  ])('%s as the new senior → 400 before any lock', async (_who, users) => {
+    const { svc, selects } = harness(liveDrop, { rest: { users } })
+    await expect(svc.rotateSenior('team-1', 'hr-9', adminUser)).rejects.toMatchObject({
+      response: expect.objectContaining(WRONG_ROLE),
+    })
+    expect(locks(selects)).toEqual([])
+    expect(selects.at(-1)).toEqual(PRE_READ)
+  })
+
+  // The team and RBAC checks come before the senior read: an out-of-scope caller gets the same 403
+  // for any `newSeniorId`, so the answer says nothing about that user.
+  it.each<[string, SessionUser, Record<string, unknown>]>([
+    ['an HR not on the team', hr, liveDrop],
+    ["a MANAGER on another manager's team", manager, { ...liveDrop, managerId: 'mgr-2' }],
+  ])('%s naming a non-senior → 403, the user never read', async (_who, actor, team) => {
+    const { svc, selects } = harness(team, { rest: { users: NOT_A_SENIOR } })
+    await expect(svc.rotateSenior('team-1', 'hr-9', actor)).rejects.toMatchObject({
+      response: expect.objectContaining({ statusCode: 403 }),
+    })
+    expect(selects.some((s) => s.table === 'users')).toBe(false)
+  })
+
+  it.each<[string, unknown[]]>([
+    ['role changed to HR', NOT_A_SENIOR],
+    ['archived', [{ role: 'SENIOR', archivedAt: new Date() }]],
+    ['deleted', []],
+  ])(
+    'the new senior %s while waiting for the lock → 400, the team never locked',
+    async (_what, lockedSenior) => {
+      const { svc, selects } = harness(liveDrop, { lockedSenior })
+      await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toMatchObject({
+        response: expect.objectContaining(WRONG_ROLE),
+      })
+      expect(locks(selects)).toEqual(LOCKS.slice(0, 1))
+    },
+  )
+
+  it('a deadlock (40P01, also as `.cause`) → 409 conflict, never 500', async () => {
+    const { svc, db } = harness(liveDrop)
+    const deadlock = Object.assign(new Error('wrapped'), { cause: { code: '40P01' } })
+    db.transaction = vi.fn().mockRejectedValue(deadlock)
+    await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+        statusCode: 409,
       }),
-    }))
+    })
+  })
+
+  it('any other transaction error is rethrown unchanged', async () => {
+    const { svc, db } = harness(liveDrop)
+    const other = Object.assign(new Error('unique'), { code: '23505' })
+    db.transaction = vi.fn().mockRejectedValue(other)
+    await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toBe(other)
+  })
+
+  it('rejects an unknown role with 403, before any lock', async () => {
+    const { svc, selects } = harness(liveDrop)
     const legacyRole: SessionUser = { ...adminUser, id: 'x-1', role: 'X' as SessionUser['role'] }
     await expect(svc.rotateSenior('team-1', 'sn-2', legacyRole)).rejects.toBeInstanceOf(
       ForbiddenException,
     )
+    expect(selects).toEqual([TEAM_READ])
   })
 
-  it('rejects rotation on senior-team (type=SENIOR) with 400', async () => {
-    const { svc, db } = service({
-      users: [{ id: 'sn-2', role: 'SENIOR' }],
-      teams: [],
-      teamMembers: [],
-      projects: [],
-    })
-    db.select = vi.fn().mockImplementation(() => ({
-      from: () => ({
-        where: () => ({
-          then: (fn: (rows: unknown[]) => unknown) =>
-            Promise.resolve(
-              fn([
-                {
-                  id: 'team-1',
-                  name: 'X',
-                  type: 'SENIOR',
-                  archivedAt: null,
-                  telegramChannel: null,
-                },
-              ]),
-            ),
-        }),
-      }),
-    }))
+  it('rejects an HR who is not a member of the team with 403', async () => {
+    const { svc } = harness(liveDrop)
+    await expect(svc.rotateSenior('team-1', 'sn-2', hr)).rejects.toBeInstanceOf(ForbiddenException)
+  })
+
+  it('rejects an HR who left the team while the rotation waited for the locks with 403', async () => {
+    // The HR membership read: a member before the locks, gone after them.
+    const { svc, selects } = harness(liveDrop, { memberReads: [[{ id: 'tm-hr' }], []] })
+    await expect(svc.rotateSenior('team-1', 'sn-2', hr)).rejects.toBeInstanceOf(ForbiddenException)
+    expect(locks(selects)).toEqual(LOCKS)
+  })
+
+  it.each([
+    ['ADMIN', adminUser],
+    ['the MANAGER', manager],
+  ] as const)(
+    '%s: TEAM_NOT_FOUND when the team read finds no row, before any lock',
+    async (_who, actor) => {
+      const { svc, selects } = harness(undefined)
+      await expect(svc.rotateSenior('ghost-team', 'sn-2', actor)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'TEAM_NOT_FOUND', statusCode: 404 }),
+      })
+      expect(locks(selects)).toEqual([])
+    },
+  )
+
+  // Every team check is repeated on the locked row: a change while the rotation waited answers as it
+  // would have before it.
+  it.each<[string, Record<string, unknown> | undefined, Record<string, unknown>]>([
+    ['deleted', undefined, { code: 'TEAM_NOT_FOUND', statusCode: 404 }],
+    [
+      'a regular team',
+      { ...liveDrop, type: 'SENIOR' },
+      { code: 'TEAM_DROP_TEAMS_ONLY', statusCode: 400 },
+    ],
+    [
+      'archived',
+      { ...liveDrop, archivedAt: new Date() },
+      { code: 'TEAM_ALREADY_ARCHIVED', statusCode: 400 },
+    ],
+  ])(
+    'the team %s on the locked row → refused after the locks',
+    async (_what, lockedTeam, error) => {
+      const { svc, selects } = harness(lockedTeam, { unlockedTeam: liveDrop })
+      await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toMatchObject({
+        response: expect.objectContaining(error),
+      })
+      expect(locks(selects)).toEqual(LOCKS)
+    },
+  )
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+    [
+      'a regular team',
+      { ...liveDrop, type: 'SENIOR' },
+      { code: 'TEAM_DROP_TEAMS_ONLY', statusCode: 400 },
+    ],
+    [
+      'archived',
+      { ...liveDrop, archivedAt: new Date() },
+      { code: 'TEAM_ALREADY_ARCHIVED', statusCode: 400 },
+    ],
+  ])('the team %s on the unlocked read → refused before any lock', async (_what, team, error) => {
+    const { svc, selects } = harness(liveDrop, { unlockedTeam: team })
     await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'TEAM_DROP_TEAMS_ONLY', statusCode: 400 }),
+      response: expect.objectContaining(error),
     })
+    expect(locks(selects)).toEqual([])
   })
 
-  it('rejects TEAM_NOT_FOUND when the team row does not exist', async () => {
-    const { svc, db } = service({ users: [], teams: [], teamMembers: [], projects: [] })
-    db.select = vi.fn().mockImplementation(() => ({
-      from: () => ({
-        where: () => ({
-          then: (fn: (rows: unknown[]) => unknown) => Promise.resolve(fn([])),
-        }),
-      }),
-    }))
-    await expect(svc.rotateSenior('ghost-team', 'sn-2', adminUser)).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'TEAM_NOT_FOUND', statusCode: 404 }),
+  // Issue #1615 group 4: a MANAGER rotates only on a live DROP team he manages, judged on the locked
+  // team row, and only to a senior exclusively his.
+  describe('MANAGER', () => {
+    it("another manager's DROP team → 403 MANAGER_TEAM_OUT_OF_SCOPE, before any lock", async () => {
+      const { svc, selects } = harness({ ...liveDrop, managerId: 'mgr-2' })
+      await expect(svc.rotateSenior('team-1', 'sn-2', manager)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'MANAGER_TEAM_OUT_OF_SCOPE', statusCode: 403 }),
+      })
+      expect(selects).toEqual([TEAM_READ])
     })
-  })
 
-  it('rejects TEAM_ALREADY_ARCHIVED for an archived DROP team', async () => {
-    const { svc, db } = service({ users: [], teams: [], teamMembers: [], projects: [] })
-    db.select = vi.fn().mockImplementation(() => ({
-      from: () => ({
-        where: () => ({
-          then: (fn: (rows: unknown[]) => unknown) =>
-            Promise.resolve(
-              fn([
-                {
-                  id: 'team-1',
-                  name: 'X',
-                  type: 'DROP',
-                  archivedAt: new Date(),
-                  telegramChannel: null,
-                },
-              ]),
-            ),
-        }),
-      }),
-    }))
-    await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'TEAM_ALREADY_ARCHIVED', statusCode: 400 }),
+    it('his team handed to another manager while he waited → 403 after the locks', async () => {
+      const { svc, selects } = harness(
+        { ...liveDrop, managerId: 'mgr-2' },
+        { unlockedTeam: liveDrop, limitRows: [{ role: 'SENIOR', createdById: 'mgr-1' }] },
+      )
+      await expect(svc.rotateSenior('team-1', 'sn-2', manager)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'MANAGER_TEAM_OUT_OF_SCOPE', statusCode: 403 }),
+      })
+      expect(locks(selects)).toEqual(LOCKS)
+    })
+
+    // CR-L-3: the exclusivity check is repeated under the locks; a senior no longer exclusively his
+    // after the wait is refused there, before any write.
+    it('a senior exclusively his before the locks but not after → 403, no writes', async () => {
+      const { svc, selects, db } = harness(liveDrop, {
+        limitReads: [[{ role: 'SENIOR', createdById: 'mgr-1' }], []],
+      })
+      await expect(svc.rotateSenior('team-1', 'sn-2', manager)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'MANAGER_USER_NOT_EXCLUSIVE', statusCode: 403 }),
+      })
+      expect(locks(selects)).toEqual(LOCKS)
+      expect(db.insert).not.toHaveBeenCalled()
+      expect(db.update).not.toHaveBeenCalled()
+    })
+
+    it('a DROP team with no manager → 403 MANAGER_TEAM_OUT_OF_SCOPE', async () => {
+      const { svc } = harness({ ...liveDrop, managerId: null })
+      await expect(svc.rotateSenior('team-1', 'sn-2', manager)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'MANAGER_TEAM_OUT_OF_SCOPE', statusCode: 403 }),
+      })
+    })
+
+    it('his DROP team, a senior not exclusively his → 403 MANAGER_USER_NOT_EXCLUSIVE', async () => {
+      // `limit` answers [] → `isExclusivelyMine` finds no such user → not his
+      const { svc } = harness(liveDrop)
+      await expect(svc.rotateSenior('team-1', 'sn-2', manager)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'MANAGER_USER_NOT_EXCLUSIVE', statusCode: 403 }),
+      })
+    })
+
+    it('his DROP team, a senior tied to another manager → 403 MANAGER_USER_NOT_EXCLUSIVE', async () => {
+      const { svc } = harness(liveDrop, {
+        limitRows: [{ role: 'SENIOR', createdById: 'mgr-1' }],
+        rest: { projects: [{ managerId: 'mgr-2' }] },
+      })
+      await expect(svc.rotateSenior('team-1', 'sn-2', manager)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'MANAGER_USER_NOT_EXCLUSIVE', statusCode: 403 }),
+      })
     })
   })
 })

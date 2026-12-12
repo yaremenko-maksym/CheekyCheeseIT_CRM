@@ -349,9 +349,10 @@ async function lockDropOfTeam(tx: DrizzleTx, teamId: string): Promise<void> {
 /**
  * The MANAGER checks made before the transaction, made again under the locks: the team is a live one
  * of his, and the added user is still exclusively his (a tie to another senior or manager may have
- * appeared since). No-op for every other actor.
+ * appeared since). No-op for every other actor. Also the MANAGER gate of `TeamsService.rotateSenior`
+ * (#1615 group 4), on the team row it locks.
  */
-async function assertManagerStillMayAdd(
+export async function assertManagerStillMayAdd(
   tx: DrizzleTx,
   lockedTeam: { archivedAt: Date | null; managerId: string | null },
   userId: string,
