@@ -1,7 +1,7 @@
 /**
  * Manager-role plan PR 7b (item 5): a MANAGER reaches the two create forms the API now allows
- * him from this dialog — ADMIN_INCOME (receiver pinned to himself server-side, own non-USDT
- * projects) and SALARY (his scoped `/users`). Everything else stays hidden: EXPENSE (no
+ * him from this dialog — ADMIN_INCOME (receiver pinned to himself server-side; own non-USDT
+ * projects, and any of his USDT projects since G5) and SALARY (his scoped `/users`). Everything else stays hidden: EXPENSE (no
  * project-scope field yet), ADMIN_TRANSFER (no ADMIN directory for him), DIVIDEND, and the
  * company-account balance he cannot read.
  */
