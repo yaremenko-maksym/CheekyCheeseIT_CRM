@@ -416,6 +416,12 @@ export function endingOf(
   }
 }
 
+/** What an abort surfaces as: the closed context's `CANCELLED`, or an aborted fetch's transport error. */
+const ABORT_CODES: ReadonlySet<CollectionErrorCode | null> = new Set<CollectionErrorCode | null>([
+  'CANCELLED',
+  'TRANSIENT_NETWORK',
+])
+
 /**
  * Self-heal (2026-12-12): a run a shutdown cancelled ends `CANCELLED / CANCELLED` (neutral, due again
  * soon) when what the aborted adapter answered is what an abort produces: no answer, an uncoded
@@ -424,12 +430,6 @@ export function endingOf(
  * Fix round 1: an answer with its own verdict (SUCCEEDED, a designed stop, or a real failure such
  * as PARSE_DRIFT / UPSTREAM, batch or coded throw) keeps it; a shutdown must not launder it.
  */
-/** What an abort surfaces as: the closed context's `CANCELLED`, or an aborted fetch's transport error. */
-const ABORT_CODES: ReadonlySet<CollectionErrorCode | null> = new Set<CollectionErrorCode | null>([
-  'CANCELLED',
-  'TRANSIENT_NETWORK',
-])
-
 export function shutdownEnding(
   base: RunEnding,
   cut: boolean,
@@ -665,6 +665,11 @@ export class JobRunWorker {
     let report: RunReport
     try {
       report = await this.execute(run, scope)
+      // Stryker disable next-line BlockStatement: defensive only, `execute` catches its own throws, so no test can reach this block
+    } catch (error: unknown) {
+      // `execute` is not meant to throw; if it does, a shutdown must not wait on a hold nobody releases.
+      release()
+      throw error
     } finally {
       this.active -= 1
     }
