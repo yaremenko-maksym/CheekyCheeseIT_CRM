@@ -93,7 +93,7 @@ after MP-05.**
 - **Early retry:** after the first `TRANSIENT_NETWORK` or `UPSTREAM` failure of a streak (when
   `consecutive_failures` becomes one), the source is due again in 30 min (`EARLY_RETRY_MS`), or at its cadence slot if
   that is sooner; its cooldown is capped to the same 30 min. The retry never comes sooner than the provider floor after
-  the attempt, and a window-only profile (no off-window interval) keeps its cadence slot. Due again is not claimed again:
+  the ending, and a window-only profile (no off-window interval) keeps its cadence slot. Due again is not claimed again:
   the host floor and cost meters still gate the claim, and `*_HTML` types are claimed only at the `HTML_COLLECTION_CRON`
   slots, so for them the retry takes effect at the next HTML slot. Every later failure in the streak keeps the normal
   back-off and cadence.

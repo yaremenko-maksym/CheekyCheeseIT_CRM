@@ -418,12 +418,18 @@ export function endingOf(
 
 /**
  * Self-heal (2026-12-12): a run a shutdown cancelled ends `CANCELLED / CANCELLED` (neutral, due again
- * soon) when what the aborted adapter answered is what an abort produces: a throw, no answer, a
- * `CANCELLED` batch, or a batch whose last request failed `TRANSIENT_NETWORK` (an aborted fetch).
+ * soon) when what the aborted adapter answered is what an abort produces: no answer, an uncoded
+ * throw, or a `CANCELLED` / `TRANSIENT_NETWORK` (an aborted fetch) batch or coded throw.
  * Only when the shutdown's close came FIRST (BANNED / FENCED / DEADLINE keep their own ending).
- * Fix round 1: a batch the adapter settled with its own verdict (SUCCEEDED, a designed stop, or a
- * real failure such as PARSE_DRIFT / UPSTREAM) keeps it; a shutdown must not launder it.
+ * Fix round 1: an answer with its own verdict (SUCCEEDED, a designed stop, or a real failure such
+ * as PARSE_DRIFT / UPSTREAM, batch or coded throw) keeps it; a shutdown must not launder it.
  */
+/** What an abort surfaces as: the closed context's `CANCELLED`, or an aborted fetch's transport error. */
+const ABORT_CODES: ReadonlySet<CollectionErrorCode | null> = new Set<CollectionErrorCode | null>([
+  'CANCELLED',
+  'TRANSIENT_NETWORK',
+])
+
 export function shutdownEnding(
   base: RunEnding,
   cut: boolean,
@@ -431,13 +437,15 @@ export function shutdownEnding(
   settled: Settled,
 ): RunEnding {
   if (!cut || state.closed !== 'CANCELLED') return base
-  if (
-    settled.kind === 'BATCH' &&
-    settled.batch.outcome !== 'CANCELLED' &&
-    base.errorCode !== 'TRANSIENT_NETWORK'
-  ) {
-    return base
-  }
+  // What the adapter answered: a batch's own ending, a throw's code (an uncoded throw reads as the
+  // abort), or nothing at all (UNSETTLED, or a run cut before its adapter started).
+  const answered =
+    settled.kind === 'BATCH'
+      ? base.errorCode
+      : settled.kind === 'THREW'
+        ? (collectionCodeOf(settled.error) ?? 'CANCELLED')
+        : 'CANCELLED'
+  if (!ABORT_CODES.has(answered)) return base
   return {
     outcome: 'CANCELLED',
     errorCode: 'CANCELLED',
@@ -469,9 +477,6 @@ export class JobRunWorker {
 
   /** The heartbeat / deadline / grace timers of each run inside `collect`, by run id. */
   private readonly runTimers = new Map<string, Set<ReturnType<typeof setTimeout>>>()
-
-  /** Set when the shutdown budget runs out: no run timer may fire against a closed pool. */
-  private halted = false
 
   private readonly now: () => Date
 
@@ -521,7 +526,6 @@ export class JobRunWorker {
 
   /** The budget ran out: stop every run timer so none fires against the pool `close` releases. */
   private halt(): void {
-    this.halted = true
     for (const timers of this.runTimers.values()) for (const t of timers) clearTimeout(t)
     this.runTimers.clear()
   }
@@ -591,28 +595,28 @@ export class JobRunWorker {
     // Held until every claimed run has entered `runClaimed` (which holds its own): a shutdown that
     // begins mid-claim waits for the runs this claim returns, too.
     const release = this.hold()
-    let claimed: ClaimedRun[]
-    let refused: ClaimRefused[]
     try {
-      ;({ claimed, refused } = await this.deps.ledger.claimDue({
-        cycleId: input.cycleId,
-        owner: this.options.owner,
-        limit: free,
-        onlyIds: input.onlyIds,
-        onlyTypes: input.onlyTypes,
-        ...(input.sweep === undefined ? {} : { sweep: input.sweep }),
-        ...(input.detailPass === undefined ? {} : { detailPass: input.detailPass }),
-      }))
-    } catch (error) {
-      release()
-      throw error
+      let claimed: ClaimedRun[]
+      let refused: ClaimRefused[]
+      try {
+        ;({ claimed, refused } = await this.deps.ledger.claimDue({
+          cycleId: input.cycleId,
+          owner: this.options.owner,
+          limit: free,
+          onlyIds: input.onlyIds,
+          onlyTypes: input.onlyTypes,
+          ...(input.sweep === undefined ? {} : { sweep: input.sweep }),
+          ...(input.detailPass === undefined ? {} : { detailPass: input.detailPass }),
+        }))
+      } finally {
+        this.active -= free
+      }
+      // `runClaimed` takes its slot (and its hold) synchronously, before this pass yields again.
+      const settled = Promise.all(claimed.map((run) => this.runClaimed(run, input.scope)))
+      return { claimed: claimed.length, refused, settled }
     } finally {
-      this.active -= free
+      release()
     }
-    // `runClaimed` takes its slot (and its hold) synchronously, before this pass yields again.
-    const settled = Promise.all(claimed.map((run) => this.runClaimed(run, input.scope)))
-    release()
-    return { claimed: claimed.length, refused, settled }
   }
 
   /** Runs held right now (a claim in flight holds its slots too). */
@@ -637,21 +641,19 @@ export class JobRunWorker {
     }
     this.active += 1
     const release = this.hold()
-    let claim: Awaited<ReturnType<WorkerDeps['ledger']['claimSource']>>
+    let running: Promise<RunReport>
     try {
-      claim = await this.deps.ledger.claimSource({ ...input, owner: this.options.owner })
-    } catch (error) {
-      release()
-      throw error
+      let claim: Awaited<ReturnType<WorkerDeps['ledger']['claimSource']>>
+      try {
+        claim = await this.deps.ledger.claimSource({ ...input, owner: this.options.owner })
+      } finally {
+        this.active -= 1
+      }
+      if (claim.kind === 'REFUSED') return claim
+      running = this.runClaimed(claim.run)
     } finally {
-      this.active -= 1
-    }
-    if (claim.kind === 'REFUSED') {
       release()
-      return claim
     }
-    const running = this.runClaimed(claim.run)
-    release()
     return { kind: 'RAN' as const, report: await running }
   }
 
@@ -663,9 +665,6 @@ export class JobRunWorker {
     let report: RunReport
     try {
       report = await this.execute(run, scope)
-    } catch (error) {
-      release()
-      throw error
     } finally {
       this.active -= 1
     }
@@ -907,7 +906,6 @@ export class JobRunWorker {
     const timers = new Set<ReturnType<typeof setTimeout>>()
     this.runTimers.set(handle.runId, timers)
     const beat = () => {
-      if (this.halted) return
       timers.add(
         setTimeout(() => {
           const sentAt = control.monotonicNow()

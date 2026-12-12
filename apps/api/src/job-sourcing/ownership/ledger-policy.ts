@@ -178,9 +178,9 @@ export function earnsEarlyRetry(
 }
 
 /**
- * The `next_attempt_at` of an early retry: `dbNow + EARLY_RETRY_MS`, never sooner than the provider
- * floor after the attempt (`lastAttemptAt + floorHours`; the claim set `last_attempt_at`), or the
- * cadence slot when that is sooner (the slot already honours the floor). The retry term never goes
+ * The `next_attempt_at` of an early retry: `dbNow + max(EARLY_RETRY_MS, provider floor)`, or the
+ * cadence slot when that is sooner (the slot already honours the floor). The floor counts from the
+ * ending, later than the attempt's start, so the retry is never inside it. The retry term never goes
  * through `nextSlot`, so the slowdown level cannot widen it. A null slot (a never-scheduled source)
  * stays null, and a window-only profile (a window with no off interval: it fetches only on its
  * window days) keeps its cadence slot, since a retry outside the window would be an off-window fetch.
@@ -189,16 +189,12 @@ export function earlyRetryAt(
   dbNow: Date,
   slot: Date | null,
   entry: LedgerCatalogEntry | undefined,
-  lastAttemptAt: Date | null,
 ): Date | null {
   if (slot === null) return null
   const profile = entry?.fetchProfile
   if (profile?.window != null && profile.offIntervalMinutes === null) return slot
   const floorMs = (entry?.floorHours ?? 0) * 3_600_000
-  const retry = Math.max(
-    dbNow.getTime() + EARLY_RETRY_MS,
-    (lastAttemptAt ?? dbNow).getTime() + floorMs,
-  )
+  const retry = dbNow.getTime() + Math.max(EARLY_RETRY_MS, floorMs)
   return new Date(Math.min(slot.getTime(), retry))
 }
 

@@ -1016,9 +1016,7 @@ export class JobRunLedger {
     ending: RunEnding,
   ): Promise<boolean> {
     const { rows: src } = await tx.execute(
-      sql`SELECT type, manifest_id, consecutive_failures,
-                 (extract(epoch FROM last_attempt_at) * 1000)::float8 AS last_attempt_ms,
-                 slowdown_level FROM job_sources WHERE id = ${head.sourceId}::uuid FOR UPDATE`,
+      sql`SELECT type, manifest_id, consecutive_failures, slowdown_level FROM job_sources WHERE id = ${head.sourceId}::uuid FOR UPDATE`,
     )
     const source = src[0]
     if (source === undefined) throw new Error('endRun: the run`s source vanished')
@@ -1131,9 +1129,7 @@ export class JobRunLedger {
     // The `consecutive_failures` a FAILURE writes; `earnsEarlyRetry` reads it for a FAILURE only.
     const failuresAfter = Number(source['consecutive_failures']) + 1
     const early = earnsEarlyRetry(effect, ending.errorCode, failuresAfter)
-    const lastAttemptMs = source['last_attempt_ms']
-    const lastAttemptAt = lastAttemptMs == null ? null : new Date(Number(lastAttemptMs))
-    const slot = early ? earlyRetryAt(at.dbNow, cadenceSlot, entry, lastAttemptAt) : cadenceSlot
+    const slot = early ? earlyRetryAt(at.dbNow, cadenceSlot, entry) : cadenceSlot
     const cadence = slot === null ? sql`NULL::timestamptz` : sql`${slot.toISOString()}::timestamptz`
     const id = head.sourceId
     if (effect === 'SUCCESS') {

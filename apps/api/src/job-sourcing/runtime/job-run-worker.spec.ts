@@ -1661,7 +1661,17 @@ describe('shutdownEnding', () => {
     })
   })
 
-  it('a cut run ends CANCELLED / CANCELLED, whatever the adapter answered', () => {
+  it('fix round 1: a coded throw keeps its verdict unless the code is abort-shaped', () => {
+    const drift: RunEnding = { outcome: 'FAILED', errorCode: 'PARSE_DRIFT' }
+    const coded = (code: string) =>
+      ({ kind: 'THREW', error: Object.assign(new Error(code), { code }) }) as const
+    expect(shutdownEnding(drift, true, open, coded('PARSE_DRIFT'))).toBe(drift)
+    for (const code of ['CANCELLED', 'TRANSIENT_NETWORK']) {
+      expect(shutdownEnding(base, true, open, coded(code)).outcome).toBe('CANCELLED')
+    }
+  })
+
+  it('a cut run that threw uncoded or never settled ends CANCELLED / CANCELLED', () => {
     expect(shutdownEnding(base, true, open, threw)).toEqual({
       outcome: 'CANCELLED',
       errorCode: 'CANCELLED',

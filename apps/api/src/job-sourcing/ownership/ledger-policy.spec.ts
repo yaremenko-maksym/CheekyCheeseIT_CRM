@@ -621,13 +621,13 @@ describe('self-heal: the early retry (2026-12-12)', () => {
 
   it('is due EARLY_RETRY_MS (30 min) after the ending, never widened by the slowdown slot', () => {
     expect(EARLY_RETRY_MS).toBe(30 * 60_000)
-    expect(earlyRetryAt(NOW, at(6 * 3_600_000), entryOf(), NOW)).toEqual(at(EARLY_RETRY_MS))
+    expect(earlyRetryAt(NOW, at(6 * 3_600_000), entryOf())).toEqual(at(EARLY_RETRY_MS))
   })
 
   it('keeps the cadence slot when it is sooner than the retry', () => {
     const sooner = at(EARLY_RETRY_MS - 1)
-    expect(earlyRetryAt(NOW, sooner, entryOf(), NOW)).toEqual(sooner)
-    expect(earlyRetryAt(NOW, at(EARLY_RETRY_MS), entryOf(), NOW)).toEqual(at(EARLY_RETRY_MS))
+    expect(earlyRetryAt(NOW, sooner, entryOf())).toEqual(sooner)
+    expect(earlyRetryAt(NOW, at(EARLY_RETRY_MS), entryOf())).toEqual(at(EARLY_RETRY_MS))
   })
 
   it('fix round 1: the failure cooldown is the backoff, capped at the retry delay for an early retry', () => {
@@ -641,24 +641,17 @@ describe('self-heal: the early retry (2026-12-12)', () => {
   })
 
   it('a never-scheduled source (null slot) stays unscheduled', () => {
-    expect(earlyRetryAt(NOW, null, entryOf(), NOW)).toBeNull()
+    expect(earlyRetryAt(NOW, null, entryOf())).toBeNull()
   })
 
-  it('fix round 1: never sooner than the provider floor after the attempt', () => {
+  it('fix round 1: never inside the provider floor', () => {
     const slot = at(24 * 3_600_000)
-    const started = at(-10 * 60_000)
-    // A 6 h floor: the attempt began 10 min ago, so the retry waits until started + 6 h.
-    expect(earlyRetryAt(NOW, slot, entryOf({ floorHours: 6 }), started)).toEqual(
-      new Date(started.getTime() + 6 * 3_600_000),
-    )
+    // A 6 h floor: the retry waits 6 h from the ending, not 30 min.
+    expect(earlyRetryAt(NOW, slot, entryOf({ floorHours: 6 }))).toEqual(at(6 * 3_600_000))
     // A floor shorter than the retry: the 30 min term wins.
-    expect(earlyRetryAt(NOW, slot, entryOf({ floorHours: 0.25 }), started)).toEqual(
-      at(EARLY_RETRY_MS),
-    )
-    // No recorded attempt: the floor counts from the ending.
-    expect(earlyRetryAt(NOW, slot, entryOf({ floorHours: 6 }), null)).toEqual(at(6 * 3_600_000))
+    expect(earlyRetryAt(NOW, slot, entryOf({ floorHours: 0.25 }))).toEqual(at(EARLY_RETRY_MS))
     // An entry the catalog no longer holds has no floor to honour.
-    expect(earlyRetryAt(NOW, slot, undefined, started)).toEqual(at(EARLY_RETRY_MS))
+    expect(earlyRetryAt(NOW, slot, undefined)).toEqual(at(EARLY_RETRY_MS))
   })
 
   it('fix round 1: a window-only profile keeps its cadence slot (no off-window retry)', () => {
@@ -667,11 +660,11 @@ describe('self-heal: the early retry (2026-12-12)', () => {
     const windowOnly = entryOf({
       fetchProfile: { intervalMinutes: 60, offIntervalMinutes: null, window },
     })
-    expect(earlyRetryAt(NOW, slot, windowOnly, NOW)).toBe(slot)
+    expect(earlyRetryAt(NOW, slot, windowOnly)).toBe(slot)
     // A window WITH an off interval still fetches off-window, so it keeps the retry.
     const withOff = entryOf({
       fetchProfile: { intervalMinutes: 60, offIntervalMinutes: 240, window },
     })
-    expect(earlyRetryAt(NOW, slot, withOff, NOW)).toEqual(at(EARLY_RETRY_MS))
+    expect(earlyRetryAt(NOW, slot, withOff)).toEqual(at(EARLY_RETRY_MS))
   })
 })
