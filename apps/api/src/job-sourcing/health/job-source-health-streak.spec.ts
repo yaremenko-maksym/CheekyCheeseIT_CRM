@@ -51,9 +51,10 @@ function harness(opts: {
     [source],
     (opts.runs ?? []).map((r) => ({ sourceId: SOURCE_ID, ...(r as object) })),
   ]
-  const insert = vi.fn(() => ({
-    values: () => ({ returning: async () => [{ id: NEW_EVENT_ID, at: NEW_EVENT_AT }] }),
+  const values = vi.fn((_row: Record<string, unknown>) => ({
+    returning: async () => [{ id: NEW_EVENT_ID, at: NEW_EVENT_AT }],
   }))
+  const insert = vi.fn(() => ({ values }))
   const tx = { insert }
   const db = {
     select: () => query(selects.shift() ?? []),
@@ -71,7 +72,7 @@ function harness(opts: {
     { db } as unknown as DatabaseService,
     opts.withAlerts === false ? undefined : alerts,
   )
-  return { service, alertOnTransition, db, insert, tx }
+  return { service, alertOnTransition, db, insert, values, tx }
 }
 
 describe('JobSourceHealthService.runDetectorPass — the FAILING streak branch', () => {
@@ -299,6 +300,22 @@ describe('JobSourceHealthService.runDetectorPass — the FAILING streak branch',
       eventId: NEW_EVENT_ID,
       at: NEW_EVENT_AT,
       to: { state: 'FAILING', reason: null, failures: 1 },
+    })
+  })
+
+  // `stateBeforeSql` reads `evidence.nearCap` back, so the written evidence is part of the contract.
+  it('a new event stores the provenance evidence together with its nearCap flag', async () => {
+    const h = harness({
+      failures: 1,
+      verdict: { state: 'FAILING', reasonCode: null },
+      latest: { toState: 'HEALTHY', reasonCode: null },
+    })
+    await h.service.runDetectorPass(NOW)
+    expect(h.values).toHaveBeenCalledTimes(1)
+    expect(h.values.mock.calls[0]![0].evidence).toMatchObject({
+      reasons: expect.any(Array),
+      metrics: expect.objectContaining({ PAYLOAD_GROWTH: expect.any(Object) }),
+      nearCap: false,
     })
   })
 
