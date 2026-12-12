@@ -304,10 +304,7 @@ export class AdminIncomeService {
         amount: data.amount,
         currency,
         projectId: data.projectId,
-        // Absent: the project owner is credited, and the own-project rule above makes that the
-        // caller, whom the replay already pins as the creator. Comparing the caller keeps a retry
-        // without a receiver from replaying a row booked to someone else; nothing server-derived.
-        receiverId: data.receiverId === undefined ? currentUser.id : receiverId,
+        receiverId,
         fundingSource,
         notes: data.notes ?? null,
         receiptDocumentId: data.receiptDocumentId ?? null,

@@ -68,7 +68,7 @@ import {
 } from './manager-cash-write.policy'
 import { settleObligationInTx, settlePayAuditValues } from './pending-settlement-tx.util'
 import { assertNotRetainedShareIou, isSeniorPaidIou } from './retained-share.util'
-import { assertReceiptDocumentBindable } from './receipt.util'
+import { assertReceiptDocumentBindable, rethrowReceiptAlreadyBound } from './receipt.util'
 import { NbuCurrencyService } from './nbu-currency.service'
 import type { BalanceCurrency } from './balance.service'
 import { settledAmountError, throwSettledAmountError } from './exchange-rate.util'
@@ -684,7 +684,9 @@ export class PendingSettlementService {
       managerScopeId: actor.role === 'MANAGER' ? actor.id : undefined,
       managerReceipt,
     }
-    const paidRow = await this.db.db.transaction((dbtx) => settleObligationInTx(dbtx, plan))
+    const paidRow = await this.db.db
+      .transaction((dbtx) => settleObligationInTx(dbtx, plan))
+      .catch(rethrowReceiptAlreadyBound)
     const created: Transaction[] = [paidRow]
 
     // Fire-and-forget invoice trigger — outside the DB transaction so a

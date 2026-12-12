@@ -3242,6 +3242,11 @@ msgstr "Немає прав прикріпити чек до цієї транз
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND"
+msgstr "Цей чек уже прикріплено до іншої транзакції. Нічого не збережено. Прикріпіть інший чек."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_RECEIPT_DOCUMENT_NOT_FOUND"
 msgstr "Документ чека не знайдено"
 
@@ -3249,11 +3254,6 @@ msgstr "Документ чека не знайдено"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_RECEIPT_DOCUMENT_NOT_OWNED"
 msgstr "Немає прав прикріпити цей документ чека"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND"
-msgstr "Цей чек уже прикріплено до іншої транзакції. Нічого не збережено. Прикріпіть інший чек."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

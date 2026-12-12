@@ -9467,3 +9467,30 @@ every new writer queues behind it, so writes can stall for up to the full timeou
 inserts into `transactions` wait no longer than the chosen short timeout, and the file still applies on retry.
 
 Source: PR #1633 review follow-ups.
+
+## 536. A receipt file bound to a soft-deleted transaction cannot be attached again (2026-12-12)
+
+**Open (low, Coder).** `uq_transactions_receipt_document_id` covers every row whose receipt file is set,
+deleted or not, and moving a transaction to the trash keeps its `receipt_document_id`. So a receipt file that
+proved a transaction later deleted cannot prove a new one: the create answers 409
+`FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND` and the user must upload the same file again. Two fixes: add
+`deleted_at IS NULL` to the index predicate (a manual DDL file), or clear the binding on delete. With the first,
+restoring the deleted transaction becomes a new collision point when the file is bound again meanwhile, and the
+restore needs its own 409. With the second, a restore comes back without its receipt.
+**Verify:** after a transaction with a file receipt is deleted, a new create with the same receipt file
+succeeds; restoring the deleted transaction then gives a defined answer (409 or a restored row without the
+receipt), never a 500.
+
+Source: PR #1637 review follow-ups.
+
+## 537. Attaching or editing a receipt file already bound elsewhere still answers 500 (2026-12-12)
+
+**Open (low, Coder).** Every create and pay path that can carry a file receipt now maps a refusal by
+`uq_transactions_receipt_document_id` to 409 `FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND` (`isReceiptAlreadyBound` /
+`rethrowReceiptAlreadyBound` in the finance receipt helpers). The paths that change the receipt of an existing
+row do not: the receipt attach/replace entrance and the ADMIN edit map only the tx-hash registry conflict and
+rethrow the receipt refusal as a raw 500.
+**Verify:** attaching, replacing or editing a receipt to a file already bound to another transaction answers
+409 `FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND` and changes nothing.
+
+Source: PR #1637 review follow-ups.

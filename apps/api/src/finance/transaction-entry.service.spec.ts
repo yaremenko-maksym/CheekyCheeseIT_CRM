@@ -25,7 +25,10 @@ const txDateMock = vi.hoisted(() => vi.fn())
 const expenseAttributionMock = vi.hoisted(() => vi.fn())
 const salaryAttributionMock = vi.hoisted(() => vi.fn())
 
-vi.mock('./receipt.util', () => ({ assertReceiptDocumentBindable: assertBindableMock }))
+vi.mock('./receipt.util', async (orig) => ({
+  ...(await orig<typeof import('./receipt.util')>()),
+  assertReceiptDocumentBindable: assertBindableMock,
+}))
 vi.mock('./company-account-balance', () => ({
   lockCompanyAccount: lockMock,
   computeCompanyAccountBalanceFromLedger: balanceMock,

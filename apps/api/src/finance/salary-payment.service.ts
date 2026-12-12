@@ -35,7 +35,7 @@ import {
   sameReceiptState,
 } from './manager-cash-write.policy'
 import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
-import { assertReceiptDocumentBindable } from './receipt.util'
+import { assertReceiptDocumentBindable, rethrowReceiptAlreadyBound } from './receipt.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 import { SalaryService } from './salary.service'
 import {
@@ -480,7 +480,10 @@ export class SalaryPaymentService {
         if (keepReceipt && rows.length === 1) await this.insertPayAudit(conn, payAudit, false)
         return rows
       }
-      const flipped = keepReceipt ? await this.db.db.transaction(flip) : await flip(this.db.db)
+      // Only this branch can carry a file receipt: the company account is USDT, link-only.
+      const flipped = await (keepReceipt ? this.db.db.transaction(flip) : flip(this.db.db)).catch(
+        rethrowReceiptAlreadyBound,
+      )
       if (flipped.length !== 1) {
         // A concurrent paySalary already flipped this row, a concurrent archive
         // of the receiver made the guard reject it, or an edit moved the

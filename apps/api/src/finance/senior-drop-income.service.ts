@@ -13,7 +13,11 @@ import { resolveSeniorShare } from './senior-share-resolver'
 import { resolveDropShare } from './drop-share-resolver'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { findActiveTeamsForUser } from './active-teams.util'
-import { assertReceiptDocumentBindable } from './receipt.util'
+import {
+  assertReceiptDocumentBindable,
+  isReceiptAlreadyBound,
+  receiptAlreadyBound,
+} from './receipt.util'
 import { kyivPeriodMonth, withPeriodMonth } from './period-month.util'
 import {
   NO_SENIOR_CUT,
@@ -233,12 +237,16 @@ export class SeniorDropIncomeService {
       // insert hits uq_transactions_senior_income_idempotency_key (23505).
       // Re-read the committed winner and return it — idempotent response,
       // not a 500. Match on the CONSTRAINT NAME (not a blanket
-      // isUniqueViolation) so an unrelated collision on this table (e.g.
-      // uq_transactions_receipt_document_id) rethrows instead of being
-      // misattributed as an idempotency race (security-review PR #438
-      // rationale — see pg-errors.ts's own doc comment on
-      // uniqueViolationConstraint).
-      if (uniqueViolationConstraint(err) === 'uq_transactions_senior_income_idempotency_key') {
+      // isUniqueViolation) so an unrelated collision on this table rethrows
+      // instead of being misattributed as an idempotency race (security-review
+      // PR #438 rationale — see pg-errors.ts's own doc comment on
+      // uniqueViolationConstraint). The receipt index can refuse a retry of
+      // the same key first, so it looks the winner up too; with none, the
+      // receipt file is bound to another transaction (409).
+      if (
+        uniqueViolationConstraint(err) === 'uq_transactions_senior_income_idempotency_key' ||
+        isReceiptAlreadyBound(err)
+      ) {
         const committed = await this.db.db.query.transactions.findFirst({
           where: and(
             eq(transactions.type, 'SENIOR_INCOME'),
@@ -247,6 +255,7 @@ export class SeniorDropIncomeService {
         })
         if (committed) return { id: committed.id }
       }
+      if (isReceiptAlreadyBound(err)) throw receiptAlreadyBound()
       throw err
     }
 
@@ -418,7 +427,10 @@ export class SeniorDropIncomeService {
       // backlog 73/A-3 race: same shape as createSeniorIncome's own catch —
       // match on the CONSTRAINT NAME so an unrelated collision on this table
       // rethrows instead of being misattributed as an idempotency race.
-      if (uniqueViolationConstraint(err) === 'uq_transactions_drop_income_idempotency_key') {
+      if (
+        uniqueViolationConstraint(err) === 'uq_transactions_drop_income_idempotency_key' ||
+        isReceiptAlreadyBound(err)
+      ) {
         const committed = await this.db.db.query.transactions.findFirst({
           where: and(
             eq(transactions.type, 'DROP_INCOME'),
@@ -427,6 +439,7 @@ export class SeniorDropIncomeService {
         })
         if (committed) return { id: committed.id }
       }
+      if (isReceiptAlreadyBound(err)) throw receiptAlreadyBound()
       throw err
     }
 

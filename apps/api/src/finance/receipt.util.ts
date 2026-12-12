@@ -2,6 +2,7 @@ import { HttpStatus } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { apiError } from '../common/api-error'
+import { uniqueViolationConstraint } from '../database/pg-errors'
 import * as schema from '../database/schema'
 import { documents } from '../database/schema'
 
@@ -47,4 +48,15 @@ export async function assertReceiptDocumentBindable(
  */
 export function receiptAlreadyBound() {
   return apiError('FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND', HttpStatus.CONFLICT)
+}
+
+/** The write was refused by `uq_transactions_receipt_document_id`. */
+export function isReceiptAlreadyBound(err: unknown): boolean {
+  return uniqueViolationConstraint(err) === 'uq_transactions_receipt_document_id'
+}
+
+/** For a write with no idempotency key to replay: the receipt refusal becomes the 409. */
+export function rethrowReceiptAlreadyBound(err: unknown): never {
+  if (isReceiptAlreadyBound(err)) throw receiptAlreadyBound()
+  throw err
 }

@@ -21,7 +21,10 @@ vi.mock('./onchain-tx', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./onchain-tx')>()),
   consumeTxHash: consumeTxHashMock,
 }))
-vi.mock('./receipt.util', () => ({ assertReceiptDocumentBindable: assertBindableMock }))
+vi.mock('./receipt.util', async (orig) => ({
+  ...(await orig<typeof import('./receipt.util')>()),
+  assertReceiptDocumentBindable: assertBindableMock,
+}))
 
 const dialect = new PgDialect()
 function paramsOf(where: unknown): unknown[] {
