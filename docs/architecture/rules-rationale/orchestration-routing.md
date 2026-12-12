@@ -78,7 +78,7 @@ and `task_cancel`.
 Measured consequence (`~/.claude/state/jev-log.jsonl`, 2026-12-09 to 2026-12-11): out of 175 `jev route`
 calls, `swarm: true` fired 84 times and `--stage` was used **0 times**. Even after loading the global
 `swarm` skill on a 6-group feature epic (issue #1615), Master dispatched all 6 multi-file groups as
-monolithic `coder` agents on Opus 5.5 high with *"Start no agents"* because:
+monolithic `coder` agents on Opus 5.5 high with _"Start no agents"_ because:
 
 1. `orchestration-routing.md` defaulted to monolithic `SINGLE-PIPELINE` / flat `WAVE-FANOUT` and said
    executor agents never run the tree;
@@ -99,7 +99,7 @@ permits SHA-based integration inside the planner's own worktree.
 After PR #1624 merged, live thread inspection (`Restore MANAGER Role Planned Grants`, 2026-12-12) showed
 two remaining gaps:
 
-1. Gating `role: stage-planner` to *"≥2 multi-file stages/PRs"* meant a single multi-file PR or a
+1. Gating `role: stage-planner` to _"≥2 multi-file stages/PRs"_ meant a single multi-file PR or a
    multi-file fix round still went to one monolithic `coder` (often via `t3_thread_send`, bypassing
    `jev route` and swarm altogether), so sub-agents never decomposed their work into a parallel leaf tree.
 2. Keeping every leaf of a T3 PR on Claude ≥ Sonnet 5.5 high — and pasting parent epic keywords (`RBAC`,
