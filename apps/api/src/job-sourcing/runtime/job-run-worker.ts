@@ -499,25 +499,23 @@ export class JobRunWorker {
       this.cut.add(runId)
       control.close('CANCELLED')
     }
-    if (this.inflight.size > 0) {
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const budget = new Promise<'TIMEOUT'>((resolve) => {
-        timer = setTimeout(() => resolve('TIMEOUT'), this.options.shutdownBudgetMs)
-      })
-      // Fix round 1: a loop, not one snapshot -- a claim in flight when `stopping` flipped adds its
-      // runs after the first wait began.
-      while (this.inflight.size > 0) {
-        const outcome = await Promise.race([Promise.all([...this.inflight]), budget])
-        if (outcome === 'TIMEOUT') {
-          this.halt()
-          this.logger.warn(
-            `run worker shutdown: ${this.inflight.size} run(s) or claim(s) did not finish within ${this.options.shutdownBudgetMs} ms; start-up recovery ends them`,
-          )
-          break
-        }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const budget = new Promise<'TIMEOUT'>((resolve) => {
+      timer = setTimeout(() => resolve('TIMEOUT'), this.options.shutdownBudgetMs)
+    })
+    // Fix round 1: a loop, not one snapshot -- a claim in flight when `stopping` flipped adds its
+    // runs after the first wait began.
+    while (this.inflight.size > 0) {
+      const outcome = await Promise.race([Promise.all([...this.inflight]), budget])
+      if (outcome === 'TIMEOUT') {
+        this.halt()
+        this.logger.warn(
+          `run worker shutdown: ${this.inflight.size} run(s) or claim(s) did not finish within ${this.options.shutdownBudgetMs} ms; start-up recovery ends them`,
+        )
+        break
       }
-      clearTimeout(timer)
     }
+    clearTimeout(timer)
     await this.deps.close?.()
   }
 

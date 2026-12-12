@@ -199,7 +199,7 @@ export function earlyRetryAt(
     dbNow.getTime() + EARLY_RETRY_MS,
     (lastAttemptAt ?? dbNow).getTime() + floorMs,
   )
-  return slot.getTime() < retry ? slot : new Date(retry)
+  return new Date(Math.min(slot.getTime(), retry))
 }
 
 /**
@@ -309,6 +309,21 @@ export function backoffMs(failures: number, baseMs: number, maxMs: number): numb
   }
   // The exponent is clamped so the product stays finite; the cap is reached long before.
   return Math.min(baseMs * 2 ** Math.min(failures - 1, 30), maxMs)
+}
+
+/**
+ * The cooldown, in SECONDS, a FAILURE writes: the backoff after the `failuresAfter`-th failure, capped
+ * at `EARLY_RETRY_MS` for an early retry, or the cooldown term of the due predicate would hold the
+ * source past its `next_attempt_at`. Host gates still apply.
+ */
+export function failureCooldownS(
+  failuresAfter: number,
+  early: boolean,
+  baseMs: number,
+  maxMs: number,
+): number {
+  const backoff = backoffMs(failuresAfter, baseMs, maxMs)
+  return (early ? Math.min(backoff, EARLY_RETRY_MS) : backoff) / 1000
 }
 
 // ---------------------------------------------------------------------------

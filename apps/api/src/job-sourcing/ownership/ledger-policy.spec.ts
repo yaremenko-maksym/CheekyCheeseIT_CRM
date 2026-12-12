@@ -15,6 +15,7 @@ import {
   claimGate,
   EARLY_RETRY_MS,
   earlyRetryAt,
+  failureCooldownS,
   earnsEarlyRetry,
   endingEffect,
   isSweepable,
@@ -608,6 +609,9 @@ describe('self-heal: the early retry (2026-12-12)', () => {
     expect(earnsEarlyRetry('NEUTRAL', 'PAGE_CAP', 0)).toBe(false)
     expect(earnsEarlyRetry('NEUTRAL', 'DEADLINE', 0)).toBe(false)
     expect(earnsEarlyRetry('COST_STOP', 'COST_STOP', 0)).toBe(false)
+    // Only a NEUTRAL effect carries it: the code alone is not enough.
+    expect(earnsEarlyRetry('COST_STOP', 'CANCELLED', 0)).toBe(false)
+    expect(earnsEarlyRetry('SUCCESS', 'CANCELLED', 0)).toBe(false)
     expect(earnsEarlyRetry('SUCCESS', null, 0)).toBe(false)
   })
 
@@ -622,8 +626,18 @@ describe('self-heal: the early retry (2026-12-12)', () => {
 
   it('keeps the cadence slot when it is sooner than the retry', () => {
     const sooner = at(EARLY_RETRY_MS - 1)
-    expect(earlyRetryAt(NOW, sooner, entryOf(), NOW)).toBe(sooner)
+    expect(earlyRetryAt(NOW, sooner, entryOf(), NOW)).toEqual(sooner)
     expect(earlyRetryAt(NOW, at(EARLY_RETRY_MS), entryOf(), NOW)).toEqual(at(EARLY_RETRY_MS))
+  })
+
+  it('fix round 1: the failure cooldown is the backoff, capped at the retry delay for an early retry', () => {
+    const HOUR = 3_600_000
+    // Not early: the plain backoff (base 1 h, doubling), in seconds.
+    expect(failureCooldownS(1, false, HOUR, 8 * HOUR)).toBe(3_600)
+    expect(failureCooldownS(2, false, HOUR, 8 * HOUR)).toBe(7_200)
+    // Early: capped at EARLY_RETRY_MS (30 min = 1800 s), never raised to it.
+    expect(failureCooldownS(1, true, HOUR, 8 * HOUR)).toBe(1_800)
+    expect(failureCooldownS(1, true, 60_000, 8 * HOUR)).toBe(60)
   })
 
   it('a never-scheduled source (null slot) stays unscheduled', () => {

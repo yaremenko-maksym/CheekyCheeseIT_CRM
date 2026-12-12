@@ -90,10 +90,13 @@ after MP-05.**
   inventory-miss closure; `PARTIAL` never claims inventory.
 - **Error codes that change state:** `ACCESS_POLICY` (`AUTH_PAUSE_CODE`) pauses the source until an ADMIN resets
   failures; `RATE_LIMIT`, `UPSTREAM`, `TRANSIENT_NETWORK` raise `slowdown_level` by one (0..4), a clean run lowers it.
-- **Early retry:** the first `TRANSIENT_NETWORK` or `UPSTREAM` failure of a streak (`consecutive_failures` goes to
-  1. is due again in 30 min (`EARLY_RETRY_MS`), or at the cadence slot if that is sooner; its cooldown is capped to the
-     same 30 min. Every later failure in the streak keeps the normal back-off and cadence. Host gates and cost meters still
-     apply to the retry.
+- **Early retry:** after the first `TRANSIENT_NETWORK` or `UPSTREAM` failure of a streak (when
+  `consecutive_failures` becomes one), the source is due again in 30 min (`EARLY_RETRY_MS`), or at its cadence slot if
+  that is sooner; its cooldown is capped to the same 30 min. The retry never comes sooner than the provider floor after
+  the attempt, and a window-only profile (no off-window interval) keeps its cadence slot. Due again is not claimed again:
+  the host floor and cost meters still gate the claim, and `*_HTML` types are claimed only at the `HTML_COLLECTION_CRON`
+  slots, so for them the retry takes effect at the next HTML slot. Every later failure in the streak keeps the normal
+  back-off and cadence.
 - **A host refusal pauses the row, on either contract.** A reporting source gets `ACCESS_POLICY` from its run ending.
   The LEGACY source (DOU) has no run row to end on, so the collection loop writes the SAME cell itself
   (`JobRunLedger.pauseLegacyAccess`) when the transport reports a refusal: HTTP 401, 403 or 451, or any status served
@@ -251,7 +254,9 @@ Earlier triggers for a catalog review: any `ACCESS_CHANGED` transition, a terms 
 - **Legacy recovery:** the DOU bridge is forward-only; there is no backfill of old DOU postings into the new store.
 - **Shutdown (deploy, restart):** on SIGTERM the run worker stops claiming, cancels its active runs and waits up to
   45 s for them to end `CANCELLED` before the DB pool closes (`stop_grace_period: 60s` on `api`). A cancelled run keeps
-  `consecutive_failures`, is never a spent half-open probe, and is due again within 30 min. A run that does not end
+  `consecutive_failures`, is never a spent half-open probe, and is due again within 30 min (same limits as the early
+  retry). A capped source whose half-open probe was cut is probed again only after the probe delay (24 h, or 72 h past
+  the cap), counted from that probe's own claim. A run that does not end
   inside the budget is still ended `LEASE_EXPIRED` by start-up recovery, with unchanged accounting.
 - **Claim conflicts:** expired leases end `LEASE_EXPIRED` via `recoverExpired`; a fenced writer gets `RUN_FENCED`. In
   the queue, a possible duplicate answers 409 `JOB_QUEUE_POSSIBLE_DUPLICATE_CLAIMED` until the HR confirms; a stale card
