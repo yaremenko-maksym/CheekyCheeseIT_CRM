@@ -144,11 +144,14 @@ describe('CreateTransactionDialog — EXPENSE scope (owner 2026-12-12)', () => {
     expect(screen.queryByRole('option', { name: 'Junior User' })).not.toBeInTheDocument()
   })
 
-  it('the shared scope names its kind «Категорія» and explains the split', async () => {
+  it('the shared scope names its kind «Вид витрати» and explains the split', async () => {
     openExpense()
     await pickOption('create-transaction-expense-scope-trigger', 'Спільно з менеджером')
     expect(screen.getByTestId('create-transaction-expense-kind-trigger')).toHaveAccessibleName(
-      'Категорія',
+      'Вид витрати',
+    )
+    expect(screen.getByRole('textbox', { name: 'Категорія' })).toBe(
+      screen.getByTestId('create-transaction-expense-category-input'),
     )
     expect(screen.queryByText('Тип витрати на розрахунок')).not.toBeInTheDocument()
     expect(screen.getByTestId('create-transaction-expense-scope-hint')).toHaveTextContent(

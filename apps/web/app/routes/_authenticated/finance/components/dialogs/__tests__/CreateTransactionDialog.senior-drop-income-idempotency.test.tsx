@@ -71,7 +71,6 @@ vi.mock('../../../api', () => ({
     createAdminIncome: vi.fn().mockResolvedValue({}),
     createExpense: vi.fn().mockResolvedValue({}),
     createSalary: (...args: unknown[]) => createSalaryMock(...args),
-    createAdminTransfer: vi.fn().mockResolvedValue({}),
   },
   companyAccountApi: {
     getAccount: vi.fn().mockResolvedValue({ balance: 0 }),

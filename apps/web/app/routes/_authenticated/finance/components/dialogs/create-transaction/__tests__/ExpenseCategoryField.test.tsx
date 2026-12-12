@@ -40,4 +40,9 @@ describe('ExpenseCategoryField', () => {
     expect(input).toHaveClass('h-9', 'text-sm')
     expect(input).not.toHaveClass('text-base')
   })
+
+  it('the visible «Категорія» label names the input', () => {
+    const input = renderField()
+    expect(screen.getByRole('textbox', { name: 'Категорія' })).toBe(input)
+  })
 })

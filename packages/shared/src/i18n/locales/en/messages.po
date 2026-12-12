@@ -5038,6 +5038,11 @@ msgstr "in progress"
 msgid "Крок 1 з 2: вибір доходів до виплати"
 msgstr "Step 1 of 2: select income entries for the payout"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Вид витрати"
+msgstr "Expense type"
+
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Виплату підтверджено вручну"
 msgstr "The payout has been confirmed manually"
@@ -6637,8 +6642,6 @@ msgstr "{n, plural, one {Started uploading # file} other {Started uploading # fi
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseCategoryField.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 msgid "Категорія"
 msgstr "Category"
@@ -10393,6 +10396,10 @@ msgstr "The layout is being assembled in the background — no need to refresh t
 msgid "Зображення JPEG"
 msgstr "JPEG image"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
+msgid "Витрата компанії"
+msgstr "Company expense"
+
 #: apps/web/app/components/archive/ArchivePendingTransactionsList.tsx
 msgid "Дохід сеньйора (неоплачена частка)"
 msgstr "Senior's income (unpaid share)"
@@ -11634,7 +11641,7 @@ msgstr "This section is available only to the “{roleLabel}” role"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Витрата ділиться з обраним менеджером за його часткою."
-msgstr "Split with the selected manager by his share."
+msgstr "Split with the selected manager in proportion to their share."
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Збережена версія змінилася."

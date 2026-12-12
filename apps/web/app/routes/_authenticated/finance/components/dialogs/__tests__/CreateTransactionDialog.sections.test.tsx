@@ -303,6 +303,7 @@ describe('TypeSelector', () => {
         availableTypes={['ADMIN_INCOME', 'EXPENSE']}
         type="ADMIN_INCOME"
         onSelectType={onSelectType}
+        isAdmin
       />,
     )
     const active = screen.getByTestId('create-transaction-type-admin_income')

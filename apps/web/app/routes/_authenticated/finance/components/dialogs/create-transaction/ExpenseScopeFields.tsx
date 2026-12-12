@@ -69,7 +69,7 @@ export function ExpenseScopeFields({
   }
   const scopeHints: Record<AdminScope, string> = {
     GENERAL: t`Витрату несе лише власник. Частки менеджерів не змінюються.`,
-    // en: Split with the selected manager by his share.
+    // en: Split with the selected manager in proportion to their share.
     MANAGER_SETTLEMENT: t`Витрата ділиться з обраним менеджером за його часткою.`,
   }
   const kindLabels: Record<ExpenseCategory, string> = {
@@ -128,7 +128,7 @@ export function ExpenseScopeFields({
           />
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">
-              <Trans>Категорія</Trans>
+              <Trans>Вид витрати</Trans>
             </Label>
             <Select
               value={expenseCategory}
@@ -136,7 +136,7 @@ export function ExpenseScopeFields({
             >
               <SelectTrigger
                 className="h-9 text-sm"
-                aria-label={t`Категорія`}
+                aria-label={t`Вид витрати`}
                 data-testid="create-transaction-expense-kind-trigger"
               >
                 <SelectValue />

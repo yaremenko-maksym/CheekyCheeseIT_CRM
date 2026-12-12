@@ -117,12 +117,13 @@ describe('ExpenseScopeFields', () => {
     expect(props.clearFieldError).toHaveBeenCalledTimes(1)
   })
 
-  it('the shared scope names the kind trigger "Категорія"', () => {
+  it('the shared scope names the kind trigger "Вид витрати"', () => {
     renderFields({ expenseScope: 'MANAGER_SETTLEMENT' })
-    expect(screen.getByRole('combobox', { name: 'Категорія' })).toHaveAttribute(
+    expect(screen.getByRole('combobox', { name: 'Вид витрати' })).toHaveAttribute(
       'data-testid',
       'create-transaction-expense-kind-trigger',
     )
+    expect(screen.queryByRole('combobox', { name: 'Категорія' })).toBeNull()
   })
 
   it('the selected CURRENCY_CONVERSION kind reads "Конвертація валюти"', () => {

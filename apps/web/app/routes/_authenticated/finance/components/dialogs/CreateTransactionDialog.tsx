@@ -293,7 +293,7 @@ export function CreateTransactionDialog({
     : undefined
   const isSelectedProjectUsdt =
     // A MANAGER's PROJECT expense also sets `projectId`; the guard keeps the USDT route to ADMIN_INCOME.
-    // Stryker disable next-line ConditionalExpression, LogicalOperator: unobservable by construction — an ADMIN's EXPENSE never sets `projectId` (no PROJECT scope; a type switch clears it), and a MANAGER's `adminProjects` pool excludes USDT, so `selectedAdminProject` is never a USDT project outside ADMIN_INCOME.
+    // Stryker disable next-line ConditionalExpression: unobservable by construction — an ADMIN's EXPENSE never sets `projectId` (no PROJECT scope; a type switch clears it), and a MANAGER's `adminProjects` pool excludes USDT, so `selectedAdminProject` is never a USDT project outside ADMIN_INCOME.
     type === 'ADMIN_INCOME' && selectedAdminProject?.paymentType === 'USDT'
   // Mirrors `senior && senior.role !== 'ADMIN'` in `bookCompanyObligations` —
   // needed both for the obligation-preview banner and (implicitly, via the
@@ -555,6 +555,7 @@ export function CreateTransactionDialog({
             availableTypes={availableTypes}
             type={type}
             onSelectType={handleSelectType}
+            isAdmin={isAdmin}
           />
 
           <div className="h-px bg-border/60" />
