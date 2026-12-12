@@ -217,6 +217,7 @@ export class JobSourceHealthService {
         }
         // The same for PAYLOAD_GROWTH entered by median growth that later reaches the cap: no new
         // event, so it alerts here, keyed on the PAYLOAD_GROWTH event (one alert per event).
+        // `streak.nearCap` is this pass's snapshot; the stored event evidence keeps its entry-time value.
         const repeat = alertStateOf(streak)
         if (
           alerts !== undefined &&
@@ -225,7 +226,9 @@ export class JobSourceHealthService {
           await db.transaction((tx) =>
             alerts.alertOnTransition(tx, {
               eventId: prev.eventId,
-              at: prev.at,
+              // The daily email budget is the day this alert is sent, not the day of the event it
+              // is keyed on (possibly days earlier); the dedupe key stays the event id.
+              at: now,
               sourceId: source.id,
               sourceName: source.manifestId ?? source.type,
               to: streak,

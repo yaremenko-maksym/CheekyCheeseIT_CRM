@@ -56,7 +56,7 @@ function harness(
     const text = dialect.sqlToQuery(q).sql
     statements.push(text)
     if (text.includes('pg_advisory_xact_lock')) return { rows: [] }
-    if (text.trimStart().startsWith('SELECT to_state')) {
+    if (text.trimStart().startsWith('SELECT e.to_state')) {
       return {
         rows:
           before === null
@@ -319,14 +319,18 @@ describe('the statements (pinned)', () => {
 
   it('state before: the latest OTHER TRANSITION of this source', () => {
     const q = dialect.sqlToQuery(stateBeforeSql(t))
-    expect(q.params).toEqual([t.sourceId, t.eventId])
+    expect(q.params).toEqual([ALERT_DEDUPE_PREFIX, t.sourceId, t.eventId])
     for (const fragment of [
-      "SELECT to_state, reason_code, (evidence->>'consecutiveFailures')::int AS failures,",
-      "(evidence->>'nearCap')::boolean AS near_cap FROM job_source_health_events",
-      'source_id = $1',
-      "kind = 'TRANSITION'",
-      'id <> $2',
-      'ORDER BY at DESC, id DESC LIMIT 1',
+      "SELECT e.to_state, e.reason_code, (e.evidence->>'consecutiveFailures')::int AS failures,",
+      "((e.evidence->>'nearCap')::boolean",
+      'OR EXISTS (SELECT 1 FROM notifications n',
+      "WHERE n.type = 'SOURCE_HEALTH_ALERT'",
+      'AND n.dedupe_key = $1::text || e.id::text)) AS near_cap',
+      'FROM job_source_health_events e',
+      'e.source_id = $2',
+      "e.kind = 'TRANSITION'",
+      'e.id <> $3',
+      'ORDER BY e.at DESC, e.id DESC LIMIT 1',
     ]) {
       expect(q.sql, fragment).toContain(fragment)
     }

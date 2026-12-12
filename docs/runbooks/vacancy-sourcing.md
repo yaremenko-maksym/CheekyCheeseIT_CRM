@@ -310,11 +310,12 @@ There is no feature flag for the HR queue UI: the route is always mounted. Per-s
 change, and `SourceHealthAlertService.alertOnTransition` notifies active ADMINs on entry into `FAILING`, `CAPPED`,
 `BLOCKED`, `EMPTY`, `PAUSED`, `DEGRADED` — `DEGRADED` alerts only with reason `SCHEMA_DRIFT`, or with
 `PAYLOAD_GROWTH` when the latest run's average page (`bytes_read / request_count`; the whole body for a one-request
-feed such as GermanTechJobs) is at or above 75 % of the source's declared byte cap (`declaredCapBytesFor`,
-`isNearCap`) (`health-alert-policy.ts`). `PAYLOAD_GROWTH` from bytes over 3× the 14-day median alone, and the other
+feed such as GermanTechJobs; a `304 Not Modified` run is skipped) is at or above 75 % of the source's effective
+byte cap (`declaredCapBytesFor`, `isNearCap`) (`health-alert-policy.ts`). Every source type has one: the cap its
+page, feed, listing or sitemap request declares, else the 2 MiB default (never the 500 KiB robots.txt cap). `PAYLOAD_GROWTH` from bytes over 3× the 14-day median alone, and the other
 `DEGRADED` reasons, are recorded (health event, weekly report) but notify nobody. A source already in `PAYLOAD_GROWTH`
-that later reaches 75 % of its cap alerts once, keyed on its existing event (at most 3 emails per source per Kyiv day,
-in-app beyond). FAILING alerts from the 2nd consecutive failure. Byte caps: default 2 MiB, shared ceiling 10 MiB
+that later reaches 75 % of its cap alerts once, keyed on its existing event (at most 3 emails per source per Kyiv day of the
+pass that sends it, in-app beyond). FAILING alerts from the 2nd consecutive failure. Byte caps: default 2 MiB, shared ceiling 10 MiB
 (GermanTechJobs declares 10 MiB since 2026-12-12), Arbeitnow 24 MiB by owner decision. An unchanged state
 emits nothing, so notifications are suppressed by construction. Thresholds: `HEALTH_THRESHOLDS`
 (`health/detectors.ts`) — volume drop 0.3 over 7 days of history, silence 4× the cadence, 2 empty runs, 10 % invalid

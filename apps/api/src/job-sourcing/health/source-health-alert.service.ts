@@ -48,13 +48,22 @@ export function sourceLockSql(sourceId: string): SQL {
   return sql`SELECT pg_advisory_xact_lock(hashtextextended(${sourceId}, 0))`
 }
 
-/** The latest TRANSITION of the source other than this event: the state it was really in. */
+/**
+ * The latest TRANSITION of the source other than this event: the state it was really in. `near_cap`
+ * is whether that event ALERTED as near-cap growth: entered near the cap (`evidence.nearCap`), or
+ * alerted later by the repeat pass (a notification keyed on it). Under the source lock a racing
+ * duplicate PAYLOAD_GROWTH event therefore sees the alert already raised and sends none.
+ */
 export function stateBeforeSql(t: AlertTransition): SQL {
   return sql`
-    SELECT to_state, reason_code, (evidence->>'consecutiveFailures')::int AS failures,
-           (evidence->>'nearCap')::boolean AS near_cap FROM job_source_health_events
-     WHERE source_id = ${t.sourceId} AND kind = 'TRANSITION' AND id <> ${t.eventId}
-     ORDER BY at DESC, id DESC LIMIT 1`
+    SELECT e.to_state, e.reason_code, (e.evidence->>'consecutiveFailures')::int AS failures,
+           ((e.evidence->>'nearCap')::boolean
+            OR EXISTS (SELECT 1 FROM notifications n
+                        WHERE n.type = 'SOURCE_HEALTH_ALERT'
+                          AND n.dedupe_key = ${ALERT_DEDUPE_PREFIX}::text || e.id::text)) AS near_cap
+      FROM job_source_health_events e
+     WHERE e.source_id = ${t.sourceId} AND e.kind = 'TRANSITION' AND e.id <> ${t.eventId}
+     ORDER BY e.at DESC, e.id DESC LIMIT 1`
 }
 
 /**

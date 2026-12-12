@@ -508,9 +508,9 @@ describe('detectSlowdownGrowth', () => {
     const notModified = run({ startedAt: NOW, bytesRead: 0, lastHttpStatus: 304 })
     const shifted = at75.map((r) => ({ ...r, startedAt: new Date(r.startedAt.getTime() - 1000) }))
     expect(isNearCap(snap([notModified, ...shifted], { declaredCapBytes: cap }))).toBe(true)
-    expect(detectSlowdownGrowth(snap([notModified, ...shifted], { declaredCapBytes: cap }))).toEqual(
-      ['PAYLOAD_GROWTH'],
-    )
+    expect(
+      detectSlowdownGrowth(snap([notModified, ...shifted], { declaredCapBytes: cap })),
+    ).toEqual(['PAYLOAD_GROWTH'])
     expect(isNearCap(snap([notModified], { declaredCapBytes: cap }))).toBe(false)
 
     // When latest run has null bytesRead: nearCap does not fire
