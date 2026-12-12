@@ -104,9 +104,9 @@ async function fire(
   reason: string | null = null,
   failures = toState === 'FAILING' ? 2 : 0,
   hold?: () => Promise<void>,
+  // Only near-cap PAYLOAD_GROWTH alerts; by default this suite's growth events are the near-cap kind.
+  nearCap = reason === 'PAYLOAD_GROWTH',
 ): Promise<void> {
-  // Only near-cap PAYLOAD_GROWTH alerts; this suite's growth events are the near-cap kind.
-  const nearCap = reason === 'PAYLOAD_GROWTH'
   await session.databaseService.db.transaction(async (tx) => {
     const [event] = await tx
       .insert(jobSourceHealthEvents)
@@ -268,17 +268,19 @@ describe.skipIf(!hasDatabaseUrl())('U5a ADMIN alerts on health transitions', () 
     // Each cycle is fail (FAILING event, count 1, no alert), fail (streak alert keyed on that event,
     // no new event), recover. The events take the database clock, so the four cycles fall on one Kyiv
     // day unless the run straddles Kyiv midnight (milliseconds wide).
+    // The pass takes the wall clock too: a streak alert is budgeted on the pass day, as in production.
+    const now = new Date()
     const sourceId = await fx.source({ type: 'REMOTIVE_API', hostKey: null })
     const manifestId = await fx.manifestIdOf(sourceId)
     const emailsPerCycle: number[][] = []
     for (let cycle = 0; cycle < 4; cycle++) {
       const before = (await alertsFor(manifestId)).length
       await setFailures(sourceId, 1)
-      await health.runDetectorPass(NOW)
+      await health.runDetectorPass(now)
       await setFailures(sourceId, 2)
-      await health.runDetectorPass(NOW)
+      await health.runDetectorPass(now)
       await setFailures(sourceId, 0)
-      await health.runDetectorPass(NOW)
+      await health.runDetectorPass(now)
       const raised = (await alertsFor(manifestId)).slice(before)
       expect(raised.length).toBeGreaterThanOrEqual(2)
       emailsPerCycle.push(raised.map((r) => r.email_rows))
@@ -356,6 +358,19 @@ describe.skipIf(!hasDatabaseUrl())('U5a ADMIN alerts on health transitions', () 
 
     const mine = (await alertsFor(name)).filter((r) => r.user_id === activeAdminA)
     expect(mine.map((r) => r.email_rows)).toEqual([1, 1, 1, 1, 0])
+  })
+
+  it('median-only PAYLOAD_GROWTH (below 75% of the cap) alerts nobody; a later near-cap entry does', async () => {
+    const sourceId = await fx.source({ type: 'REMOTIVE_API', hostKey: null })
+    const name = await fx.manifestIdOf(sourceId)
+    const [D, GROWTH] = ['DEGRADED', 'PAYLOAD_GROWTH'] as const
+    // Growth over the 14-day median only: recorded, no notification.
+    await fire(sourceId, name, '2026-03-10T08:00:00Z', 'HEALTHY', D, GROWTH, 0, undefined, false)
+    expect(await alertsFor(name)).toHaveLength(0)
+    // A near-cap PAYLOAD_GROWTH after it: the predecessor neither entered near the cap nor alerted,
+    // so this one is the entry and alerts.
+    await fire(sourceId, name, '2026-03-10T09:00:00Z', D, D, GROWTH, 0, undefined, true)
+    expect((await alertsFor(name)).filter((r) => r.user_id === activeAdminA)).toHaveLength(1)
   })
 
   it('two racing passes on one source produce ONE alert, not two (CR-M-1)', async () => {

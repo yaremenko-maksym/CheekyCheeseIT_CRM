@@ -286,7 +286,7 @@ describe.skipIf(!hasDatabaseUrl())('U4 detector pass', () => {
     })
   })
 
-  it('sources-10 H1/M4: an Arbeitnow run whose average page is >= 75% of 24 MiB is PAYLOAD_GROWTH; a multi-page total is not', async () => {
+  it('sources-10 H1/M4: an Arbeitnow run whose average page is >= 75% of 24 MiB is PAYLOAD_GROWTH; a multi-page total is not; the cap is per type', async () => {
     const cycle = await makeCycle()
     const history = async (id: string): Promise<void> => {
       for (const d of [2, 3, 4]) {
@@ -319,14 +319,23 @@ describe.skipIf(!hasDatabaseUrl())('U4 detector pass', () => {
       bytesRead: 23_000_000,
       requestCount: 5,
     })
-    // The same near-cap page on a source with NO declared cap: the cap is wired per source type.
-    const noCap = await fx.source({ type: 'REMOTIVE_API', hostKey: null })
-    await history(noCap)
-    await insertRun(noCap, cycle, {
+    // A page of 1 677 722 bytes is far below Arbeitnow's cap but 80% of REMOTIVE's 2 MiB default:
+    // the cap is wired per source type, and a type with no own constant still has one.
+    const smallCap = await fx.source({ type: 'REMOTIVE_API', hostKey: null })
+    for (const d of [2, 3, 4]) {
+      await insertRun(smallCap, cycle, {
+        daysAgo: d,
+        received: 300,
+        created: 1,
+        bytesRead: 1_500_000,
+        requestCount: 1,
+      })
+    }
+    await insertRun(smallCap, cycle, {
       daysAgo: 1,
       received: 300,
       created: 1,
-      bytesRead: 20_132_660,
+      bytesRead: 1_677_722,
       requestCount: 1,
     })
     await health.runDetectorPass(NOW)
@@ -341,7 +350,14 @@ describe.skipIf(!hasDatabaseUrl())('U4 detector pass', () => {
       },
     })
     expect(await latestEvent(multiPage)).toMatchObject({ to_state: 'HEALTHY' })
-    expect(await latestEvent(noCap)).toMatchObject({ to_state: 'HEALTHY' })
+    expect(await latestEvent(smallCap)).toMatchObject({
+      to_state: 'DEGRADED',
+      reason_code: 'PAYLOAD_GROWTH',
+      evidence: {
+        metrics: { PAYLOAD_GROWTH: { avgPageBytes: 1_677_722, declaredCapBytes: 2_097_152 } },
+        nearCap: true,
+      },
+    })
   })
 
   it('CR-M-4: DEADLINE_NEAR fires end to end for Recruitee within 30 days of its policy deadline', async () => {
