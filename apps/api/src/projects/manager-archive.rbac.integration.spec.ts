@@ -526,7 +526,8 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(blocked, 'both archives were blocked behind the holder').toBe(2)
       for (const res of results) {
         expect(res.status, JSON.stringify(res.body)).toBe(403)
-        expect(deniedReason(res)).toBe('CANNOT_ARCHIVE_ANOTHER_ADMIN')
+        expect(deniedReason(res)).toBeNull()
+        expect((res.body as { code?: string }).code).toBe('CANNOT_ARCHIVE_ANOTHER_ADMIN')
       }
       expect(await archivedAt('users', ADM_X)).toBeNull()
       expect(await archivedAt('users', ADM_Y)).toBeNull()
