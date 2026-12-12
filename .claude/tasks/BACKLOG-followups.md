@@ -9329,17 +9329,17 @@ legs together (fewer legs, less runner-queue pressure; see 527). Both change CI 
 
 Source: gardener run 2026-12-12 (CI speed measurement).
 
-## 525. Unit-test time is dominated by module import, not by tests (2026-12-12)
+## 525. Item 496 re-measured: import still dominates unit-test time, in `@crm/web` as well (2026-12-12)
 
-**Open (human-planned, Coder/DevOps).** Vitest's own summary line in the CI logs (gh run 48899238242):
+**Open (human-planned, Coder/DevOps). An update to item 496, not a new problem;** close both together. Vitest's own summary line in the CI logs (gh run 48899238242):
 `@crm/api` shard 1/2 reports `import 473.37s, tests 157.62s` (wall 236.63 s), shard 2/2 `import 413.62s,
 tests 152.48s`; `@crm/web` shard 2/2 reports `import 413.44s, environment 132.70s, setup 75.20s, tests 336.52s`
 (wall 340.03 s). Import is cumulative across workers, but it is still about 3× the test time in api.
 Single slow files are secondary: `app.module.container.spec.ts` 28.6 s (2 tests), `resume-text-extraction.service.spec.ts`
 25.7 s, `ResumeFactsForm.sections.test.tsx` 22.2 s, `JobQueueActions.test.tsx` 21.0 s.
 **Candidate directions.** Find the heavy import roots (barrel files that pull the whole Nest module graph or the
-Lingui catalogs into every spec), measure with `vitest --reporter=verbose` plus `DEBUG=vite-node:*` or a
-per-file import profile; consider `deps.optimizer` for web. Changing pool/isolation settings changes test
+Lingui catalogs into every spec), measure with `vitest --reporter=verbose` or a
+per-file import profile (Vitest 4 no longer uses `vite-node`); consider `deps.optimizer` for web. Changing pool/isolation settings changes test
 semantics and needs a separate decision.
 **Verify:** the `import` figure in the same summary line drops on both api shards with the same test count.
 
@@ -9361,7 +9361,7 @@ Source: gardener run 2026-12-12 (CI speed measurement).
 
 ## 527. PR wall time is runner-queue bound, not job bound (2026-12-12)
 
-**Open (human-planned, owner/DevOps).** A PR run of `ci.yml` starts about 27 jobs. When several PR runs overlap,
+**Open (human-planned, owner/DevOps).** A PR run of `ci.yml` starts about 30 jobs. When several PR runs overlap,
 jobs wait for a runner: in gh run 48899238242 `Integration (shard 3/3)` started 465 s after the first job and
 ended 4 s before the run did (wall 890 s), and in 48895846236 `E2E (misc)` started at +395 s. The one sampled run
 without overlap started every job within 4 s of the first. So wall time moves by several minutes with load,
@@ -9376,14 +9376,15 @@ Source: gardener run 2026-12-12 (CI speed measurement).
 
 **Open (human-planned, AutoTest/Coder).** Fixed real waits found by grep, not fake timers:
 
-- `cascade-impact-panel.test.tsx` (web): 9 real `setTimeout` waits of 500–600 ms to get past the dialog's 400 ms
-  debounce before asserting "no request"; the file takes 20.0 s in CI (41 tests). See also items 195 and 439
-  (its flakiness under load). Fake timers would remove the waits, but the file's timing behaviour is exactly what
-  195/439 were about, so this is not a mechanical change.
+- `cascade-impact-panel.test.tsx` (web): 9 real `setTimeout` waits (seven of 500–600 ms past the dialog's 400 ms
+  debounce before asserting "no request", one of 300 ms, one of 100 ms); the file takes 20.0 s in CI (41 tests).
+  Items 195 and 439 were a leaked Radix overlay (`data-scroll-locked`) under load, not these waits, but fake
+  timers interact with Radix's own timers, so the switch needs its own run under load, not a mechanical edit.
 - Integration specs with real sleeps around lease and timestamp semantics: `job-run-worker.lease.integration.spec.ts`
-  (1.2–1.5 s), `canonical.store.integration.spec.ts` (1.1 s), `job-sourcing.cron.integration.spec.ts` (0.5 s, 0.8 s),
-  `interviews-move-order.integration.spec.ts` (0.5 s ×2). They test real clock behaviour against Postgres; replacing
-  them needs a clock seam.
+  (1.2–1.5 s), `canonical.store.integration.spec.ts` (1.1 s), `job-sourcing.cron.integration.spec.ts` (0.5 s, 0.8 s). They test real clock behaviour against Postgres; replacing
+  them needs a clock seam. Same family as item 495 (the 10–24 s real timeouts), which is larger; fix them together.
+  Not in this list: `interviews-move-order.integration.spec.ts` (0.5 s ×2) holds Postgres row locks to prove lock
+  contention, so its sleeps are part of what it tests.
 - E2E: 38 `waitForTimeout(...)` calls in `apps/e2e/tests`, the longest 3000 ms in `company-share-cta.spec.ts`.
   **Verify:** each replaced wait is an assertion on the awaited condition (or fake-timer advance), and the file's test
   count and assertions are unchanged.
