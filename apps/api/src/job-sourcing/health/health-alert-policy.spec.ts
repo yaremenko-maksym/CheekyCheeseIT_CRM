@@ -19,9 +19,17 @@ describe('alertStateOf (ADR section 11: which states alert)', () => {
     expect(alertStateOf({ state: 'FAILING', reason: null })).toBeNull()
   })
 
-  it('DEGRADED alerts only with SCHEMA_DRIFT or PAYLOAD_GROWTH', () => {
+  it('DEGRADED alerts only with SCHEMA_DRIFT, or PAYLOAD_GROWTH near the cap', () => {
     expect(alertStateOf({ state: 'DEGRADED', reason: 'SCHEMA_DRIFT' })).toBe('DEGRADED')
-    expect(alertStateOf({ state: 'DEGRADED', reason: 'PAYLOAD_GROWTH' })).toBe('DEGRADED')
+    expect(alertStateOf({ state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', nearCap: true })).toBe(
+      'DEGRADED',
+    )
+    // Growth over the median alone is recorded, not alerted (payload headroom, 2026-12-12).
+    expect(alertStateOf({ state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', nearCap: false })).toBeNull()
+    expect(alertStateOf({ state: 'DEGRADED', reason: 'PAYLOAD_GROWTH' })).toBeNull()
+    expect(alertStateOf({ state: 'DEGRADED', reason: 'SCHEMA_DRIFT', nearCap: false })).toBe(
+      'DEGRADED',
+    )
     expect(alertStateOf({ state: 'DEGRADED', reason: 'SLOW' })).toBeNull()
     expect(alertStateOf({ state: 'DEGRADED', reason: null })).toBeNull()
   })
@@ -127,7 +135,7 @@ describe('isAlertEntry (one alert per transition)', () => {
 
   it('a change between the two alerting DEGRADED reasons is an entry, both ways (R3-1)', () => {
     const drift = { state: 'DEGRADED', reason: 'SCHEMA_DRIFT' }
-    const growth = { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH' }
+    const growth = { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', nearCap: true }
     expect(isAlertEntry(drift, growth)).toBe('DEGRADED')
     expect(isAlertEntry(growth, drift)).toBe('DEGRADED')
     expect(isAlertEntry(drift, drift)).toBeNull()
@@ -138,15 +146,26 @@ describe('isAlertEntry (one alert per transition)', () => {
     expect(
       isAlertEntry(
         { state: 'DEGRADED', reason: 'SLOW' },
-        { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH' },
+        { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', nearCap: true },
       ),
     ).toBe('DEGRADED')
     expect(
       isAlertEntry(
-        { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH' },
-        { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH' },
+        { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', nearCap: true },
+        { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', nearCap: true },
       ),
     ).toBeNull()
+  })
+
+  it('PAYLOAD_GROWTH below the cap never enters; reaching the cap later does', () => {
+    const healthy = { state: 'HEALTHY', reason: null }
+    const growth = { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', nearCap: false }
+    expect(isAlertEntry(healthy, growth)).toBeNull()
+    // The log carries no nearCap, so the state before reads as below the cap: the repeat-pass
+    // alert of a source that then reaches the cap is an entry.
+    expect(
+      isAlertEntry({ state: 'DEGRADED', reason: 'PAYLOAD_GROWTH' }, { ...growth, nearCap: true }),
+    ).toBe('DEGRADED')
   })
 
   it('a non-alerting target never enters', () => {

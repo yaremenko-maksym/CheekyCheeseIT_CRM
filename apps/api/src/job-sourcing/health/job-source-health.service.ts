@@ -28,7 +28,7 @@ import {
 } from '../../database/schema'
 import { MAX_CONSECUTIVE_FAILURES } from '../scheduling/due-policy'
 import { classifyHealth } from './classify-health'
-import { runDetectors } from './detectors'
+import { isNearCap, runDetectors } from './detectors'
 import { alertStateOf, type StateRef } from './health-alert-policy'
 import { SourceHealthAlertService } from './source-health-alert.service'
 import {
@@ -196,6 +196,8 @@ export class JobSourceHealthService {
         consecutiveFailures: source.consecutiveFailures,
         reasons: runDetectors(snapshot),
       }
+      // Only near-cap PAYLOAD_GROWTH alerts (`alertStateOf`); growth over the median is recorded only.
+      const nearCap = isNearCap(snapshot)
       const verdict = classifyHealth(facts)
       const prev = latestBySource.get(source.id)
       const prevState = prev?.toState ?? null
@@ -211,8 +213,15 @@ export class JobSourceHealthService {
           state: verdict.state,
           reason: verdict.reasonCode,
           failures: source.consecutiveFailures,
+          nearCap,
         }
-        if (alerts !== undefined && alertStateOf(streak) === 'FAILING') {
+        // The same for PAYLOAD_GROWTH entered by median growth that later reaches the cap: no new
+        // event, so it alerts here, keyed on the PAYLOAD_GROWTH event (one alert per event).
+        const repeat = alertStateOf(streak)
+        if (
+          alerts !== undefined &&
+          (repeat === 'FAILING' || (repeat === 'DEGRADED' && streak.reason === 'PAYLOAD_GROWTH'))
+        ) {
           await db.transaction((tx) =>
             alerts.alertOnTransition(tx, {
               eventId: prev.eventId,
@@ -243,13 +252,18 @@ export class JobSourceHealthService {
             // The metric values against the baseline, plus the reasons and run ids (ADR section
             // 10). Small by construction (a handful of short codes + a few scalars), so always
             // within the 8192-char evidence CHECK; no truncation branch to leave untested.
-            evidence: buildEvidence(
-              runs,
-              facts.reasons,
-              source.consecutiveFailures,
-              now,
-              declaredCapBytes,
-            ),
+            // `nearCap` is read back by the alert's state-before query, so a racing duplicate of a
+            // near-cap PAYLOAD_GROWTH event is no new entry.
+            evidence: {
+              ...buildEvidence(
+                runs,
+                facts.reasons,
+                source.consecutiveFailures,
+                now,
+                declaredCapBytes,
+              ),
+              nearCap,
+            },
             firstBadRunId: firstBad,
             lastGoodRunId: lastGoodRunId(runs),
             adapterVersion: latestRun?.adapterVersion ?? null,
@@ -268,6 +282,7 @@ export class JobSourceHealthService {
             state: verdict.state,
             reason: verdict.reasonCode,
             failures: source.consecutiveFailures,
+            nearCap,
           },
           since: runs.find((r) => r.runId === firstBad)?.startedAt ?? null,
         })

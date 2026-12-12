@@ -51,7 +51,8 @@ export function sourceLockSql(sourceId: string): SQL {
 /** The latest TRANSITION of the source other than this event: the state it was really in. */
 export function stateBeforeSql(t: AlertTransition): SQL {
   return sql`
-    SELECT to_state, reason_code, (evidence->>'consecutiveFailures')::int AS failures FROM job_source_health_events
+    SELECT to_state, reason_code, (evidence->>'consecutiveFailures')::int AS failures,
+           (evidence->>'nearCap')::boolean AS near_cap FROM job_source_health_events
      WHERE source_id = ${t.sourceId} AND kind = 'TRANSITION' AND id <> ${t.eventId}
      ORDER BY at DESC, id DESC LIMIT 1`
 }
@@ -121,6 +122,7 @@ export class SourceHealthAlertService {
       state: row?.['to_state'] ?? null,
       reason: row?.['reason_code'] ?? null,
       failures: countOf(row?.['failures']),
+      nearCap: isTrue(row?.['near_cap']),
     }
   }
 
@@ -128,6 +130,12 @@ export class SourceHealthAlertService {
     const row = (await sp.execute(alertsTodaySql(t))).rows[0] as Row
     return Number(row['alerts'])
   }
+}
+
+/** A `::boolean` column: pg hands over a boolean (text `t` from some drivers). An event written before
+ * `nearCap` existed has null, which reads as below the cap. */
+function isTrue(value: unknown): boolean {
+  return value === true || value === 't'
 }
 
 /** A failure count from a `::int` column: `null` stays `null`; the driver may hand it over as text. */

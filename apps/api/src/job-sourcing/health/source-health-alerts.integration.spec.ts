@@ -105,6 +105,8 @@ async function fire(
   failures = toState === 'FAILING' ? 2 : 0,
   hold?: () => Promise<void>,
 ): Promise<void> {
+  // Only near-cap PAYLOAD_GROWTH alerts; this suite's growth events are the near-cap kind.
+  const nearCap = reason === 'PAYLOAD_GROWTH'
   await session.databaseService.db.transaction(async (tx) => {
     const [event] = await tx
       .insert(jobSourceHealthEvents)
@@ -114,7 +116,7 @@ async function fire(
         fromState,
         toState,
         reasonCode: reason,
-        evidence: { consecutiveFailures: failures },
+        evidence: { consecutiveFailures: failures, nearCap },
         at: new Date(at),
       } as typeof jobSourceHealthEvents.$inferInsert)
       .returning({ id: jobSourceHealthEvents.id, at: jobSourceHealthEvents.at })
@@ -123,7 +125,7 @@ async function fire(
       at: event!.at,
       sourceId,
       sourceName,
-      to: { state: toState, reason, failures },
+      to: { state: toState, reason, failures, nearCap },
       since: null,
     })
     if (hold !== undefined) await hold()

@@ -286,7 +286,7 @@ describe.skipIf(!hasDatabaseUrl())('U4 detector pass', () => {
     })
   })
 
-  it('sources-10 H1/M4: an Arbeitnow run whose average page is >= 80% of 24 MiB is PAYLOAD_GROWTH; a multi-page total is not', async () => {
+  it('sources-10 H1/M4: an Arbeitnow run whose average page is >= 75% of 24 MiB is PAYLOAD_GROWTH; a multi-page total is not', async () => {
     const cycle = await makeCycle()
     const history = async (id: string): Promise<void> => {
       for (const d of [2, 3, 4]) {
@@ -299,7 +299,7 @@ describe.skipIf(!hasDatabaseUrl())('U4 detector pass', () => {
         })
       }
     }
-    // One page of 20 132 660 bytes: exactly 80% of the declared 24 MiB cap (rounded up).
+    // One page of 20 132 660 bytes: 80% of the declared 24 MiB cap, past the 75% near-cap line.
     const nearCap = await fx.source({ type: 'ARBEITNOW_API', hostKey: null })
     await history(nearCap)
     await insertRun(nearCap, cycle, {
@@ -309,7 +309,7 @@ describe.skipIf(!hasDatabaseUrl())('U4 detector pass', () => {
       bytesRead: 20_132_660,
       requestCount: 1,
     })
-    // Five pages totalling 23 000 000 bytes: the run sum is past 80%, no page is.
+    // Five pages totalling 23 000 000 bytes: the run sum is past 75%, no page is.
     const multiPage = await fx.source({ type: 'ARBEITNOW_API', hostKey: null })
     await history(multiPage)
     await insertRun(multiPage, cycle, {
@@ -336,6 +336,8 @@ describe.skipIf(!hasDatabaseUrl())('U4 detector pass', () => {
       // N3: the evidence explains the near-cap branch: the average page against the declared cap.
       evidence: {
         metrics: { PAYLOAD_GROWTH: { avgPageBytes: 20_132_660, declaredCapBytes: 25_165_824 } },
+        // Read back by the alert's state-before query (payload headroom, 2026-12-12).
+        nearCap: true,
       },
     })
     expect(await latestEvent(multiPage)).toMatchObject({ to_state: 'HEALTHY' })

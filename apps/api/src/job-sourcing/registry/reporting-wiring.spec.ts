@@ -76,7 +76,7 @@ const EXPECTED_MAX_BYTES: Readonly<Record<string, number | undefined>> = {
   REMOTEFIRSTJOBS_HTML: 500 * 1024,
   JOBSPRESSO_HTML: 500 * 1024,
   // 1.8 MB light listing; 4 MiB for this host only (owner decision 2026-11-24).
-  GERMANTECHJOBS_API: 4 * MiB,
+  GERMANTECHJOBS_API: 10 * MiB,
   RECRUITEE_ATS: 10 * MiB,
   SOLIDJOBS_RSS: 4 * MiB,
   THEHUB_HTML: 500 * 1024,

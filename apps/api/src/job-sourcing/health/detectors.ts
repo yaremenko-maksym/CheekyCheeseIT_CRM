@@ -12,7 +12,6 @@
  * going quiet, and must not deflate the volume baseline. "Received volume" and "a clean empty
  * answer" are read from runs that actually fetched (`SUCCEEDED` / `PARTIAL`), never from failures.
  */
-import { NEAR_CAP_WARNING_RATIO } from '../http/bounded-fetch'
 import { fingerprintAlgorithm } from '../providers/envelope-fingerprint'
 import type { HealthReason, HealthSnapshot, RunFact } from './types'
 
@@ -32,8 +31,12 @@ export const HEALTH_THRESHOLDS = {
   slowdownGrowthMultiple: 3,
   /** Deadline: a policy deadline nearer than this is `DEADLINE_NEAR` (30 days). */
   deadlineNearMs: 30 * 24 * 60 * 60 * 1000,
-  /** Near-cap early warning: a page at or above this fraction of the declared cap (80%, owner decision 2026-11-20). */
-  nearCapRatio: NEAR_CAP_WARNING_RATIO,
+  /**
+   * Near-cap: a page at or above this fraction of the declared cap. 75% (sources payload headroom,
+   * 2026-12-12): the only `PAYLOAD_GROWTH` that alerts an ADMIN (`alertStateOf`). Was 80%, shared
+   * with the per-page log line (`NEAR_CAP_WARNING_RATIO`), which keeps 80%.
+   */
+  nearCapRatio: 0.75,
 } as const
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -194,10 +197,25 @@ export function avgPageBytes(run: RunFact): number {
 }
 
 /**
+ * Is the latest answered run near its declared PER-PAGE cap: average page (`bytes_read /
+ * request_count`) >= `nearCapRatio` of `declaredCapBytes`. For a one-request source (GermanTechJobs)
+ * the average page is the run's `bytes_read`. `false` without a declared cap or a run. The pass
+ * passes it to `alertStateOf` as `StateRef.nearCap`: only near-cap growth alerts.
+ */
+export function isNearCap(s: HealthSnapshot): boolean {
+  const latest = answered(s)[0]
+  return (
+    latest !== undefined &&
+    s.declaredCapBytes != null &&
+    avgPageBytes(latest) >= HEALTH_THRESHOLDS.nearCapRatio * s.declaredCapBytes
+  )
+}
+
+/**
  * Slowdown and payload growth — the latest run's duration (`SLOW`) or `bytes_read`
- * (`PAYLOAD_GROWTH`) over 3× the 14-day median, or the latest run's average page
- * (`bytes_read / request_count`) at >= 80% of the declared PER-PAGE cap (owner decision 2026-11-20:
- * "Limit 24 MiB + alert"). `bytes_read` is a run TOTAL, so it is never compared with a page cap.
+ * (`PAYLOAD_GROWTH`) over 3× the 14-day median, or the latest run near its declared PER-PAGE cap
+ * (`isNearCap`, 75%). `bytes_read` is a run TOTAL, so it is never compared with a page cap. Growth
+ * over the median alone is recorded but does not alert (`alertStateOf`).
  */
 export function detectSlowdownGrowth(s: HealthSnapshot): readonly HealthReason[] {
   const runs = answered(s)
@@ -232,10 +250,7 @@ export function detectSlowdownGrowth(s: HealthSnapshot): readonly HealthReason[]
     // Stryker disable next-line ConditionalExpression: redundant — when medianBytes is non-null but latest.bytesRead is null, the threshold check is already false (`null > positive` is false). Verified: mutating `latest.bytesRead !== null` to `true` passes all 77 health tests. The second `&&` (LogicalOperator) is left live — it is observable and killed.
     latest.bytesRead !== null &&
     latest.bytesRead > HEALTH_THRESHOLDS.slowdownGrowthMultiple * medianBytes
-  const nearCap =
-    s.declaredCapBytes != null &&
-    avgPageBytes(latest) >= HEALTH_THRESHOLDS.nearCapRatio * s.declaredCapBytes
-  if (medianOver || nearCap) {
+  if (medianOver || isNearCap(s)) {
     reasons.push('PAYLOAD_GROWTH')
   }
   return reasons
