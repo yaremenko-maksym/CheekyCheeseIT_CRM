@@ -1,5 +1,5 @@
 import type React from 'react'
-import { ArrowLeftRight, Coins, HandCoins, TrendingUp, Wallet } from 'lucide-react'
+import { Coins, HandCoins, TrendingUp, Wallet } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { ExpenseCategory, ExpenseScope, TransactionType } from '@crm/shared'
@@ -105,7 +105,6 @@ export const TYPE_ICONS: Record<string, React.ReactNode> = {
   DROP_INCOME: <TrendingUp className="h-4 w-4" />,
   EXPENSE: <Wallet className="h-4 w-4" />,
   SALARY: <Wallet className="h-4 w-4" />,
-  ADMIN_TRANSFER: <ArrowLeftRight className="h-4 w-4" />,
   DIVIDEND: <Coins className="h-4 w-4" />,
   MANAGER_PAYOUT: <HandCoins className="h-4 w-4" />,
 }
@@ -123,9 +122,8 @@ export const TYPE_DESCRIPTION_MESSAGES: Record<string, MessageDescriptor> = {
   ADMIN_INCOME: msg`Дохід із власного проєкту`, // en: Income from an own project
   SENIOR_INCOME: msg`Дохід сеньйора з проєкту`, // en: Senior income from a project
   DROP_INCOME: msg`Дохід дропа з проєкту`, // en: Drop income from a project
-  EXPENSE: msg`Витрата компанії`, // en: Company expense
+  EXPENSE: msg`Витрата компанії або спільна з менеджером за проєктом`, // en: Company expense, or shared with a manager on a project
   SALARY: msg`Зарплата співробітнику`, // en: Employee salary
-  ADMIN_TRANSFER: msg`Переказ між партнерами`, // en: Transfer between partners
   DIVIDEND: DIVIDEND_DESCRIPTION_MESSAGE,
   MANAGER_PAYOUT: msg`Виплата менеджеру з власних коштів`, // en: Payout to a manager from own funds
 }

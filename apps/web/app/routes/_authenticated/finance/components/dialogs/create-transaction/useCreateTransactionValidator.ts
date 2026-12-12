@@ -15,7 +15,6 @@ type CreateTransactionValidatorArgs = {
   effectiveCurrency: Currency
   isAdmin: boolean
   receiverId: string
-  transferReceiverId: string
   dividendReceiverId: string
   companyBalance: number
   expenseScope: ExpenseScope
@@ -34,7 +33,6 @@ export function useCreateTransactionValidator({
   effectiveCurrency,
   isAdmin,
   receiverId,
-  transferReceiverId,
   dividendReceiverId,
   companyBalance,
   expenseScope,
@@ -88,10 +86,6 @@ export function useCreateTransactionValidator({
     if (type === 'SALARY') {
       // Stryker disable next-line ConditionalExpression: `CreateTransactionDialog.accountant.test.tsx`'s "SALARY with no receiver" case pins the STRING but a `true`-literal mutant is unobservable there — no OTHER test in this suite submits SALARY with a receiver picked to exercise the negative case.
       if (!receiverId) errors.receiver = t`Виберіть співробітника`
-    }
-    if (type === 'ADMIN_TRANSFER') {
-      // Stryker disable next-line StringLiteral: ADMIN_TRANSFER's missing-receiver banner is only asserted by testid presence (`create-transaction-field-error-summary`), not this specific string. The ConditionalExpression mutant is killed by the lone-ADMIN case in CreateTransactionDialog.receipt-mandatory.test.tsx.
-      if (!transferReceiverId) errors.receiver = t`Виберіть отримувача`
     }
     // Manager-role plan PR 9: the MANAGER_PAYOUT receiver is always picked explicitly.
     if (type === 'MANAGER_PAYOUT' && !receiverId) errors.receiver = t`Виберіть менеджера`

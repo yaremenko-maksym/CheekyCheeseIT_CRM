@@ -58,7 +58,6 @@ describe('TYPE_ICONS', () => {
       'DROP_INCOME',
       'EXPENSE',
       'SALARY',
-      'ADMIN_TRANSFER',
       'MANAGER_PAYOUT',
       'DIVIDEND',
     ]) {

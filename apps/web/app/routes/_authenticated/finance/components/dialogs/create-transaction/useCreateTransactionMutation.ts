@@ -29,8 +29,6 @@ type CreateTransactionMutationArgs = {
   category: string
   salaryMonth: string
   salaryIdempotencyKey: string
-  effectiveTransferSenderId: string
-  transferReceiverId: string
   dividendIdempotencyKey: string
   dividendReceiverId: string
   isAdminIncomeCompanyFunded: boolean
@@ -62,8 +60,6 @@ export function useCreateTransactionMutation({
   category,
   salaryMonth,
   salaryIdempotencyKey,
-  effectiveTransferSenderId,
-  transferReceiverId,
   dividendIdempotencyKey,
   dividendReceiverId,
   isAdminIncomeCompanyFunded,
@@ -193,24 +189,9 @@ export function useCreateTransactionMutation({
           txDate: txDate || null,
         })
       }
-      if (type === 'ADMIN_TRANSFER') {
-        // task-receipts-frontend: receipt now MANDATORY, currency-aware
-        // (`createAdminTransferSchema` defaults currency to USDT → explorer-only
-        // unless the user manually picked a different currency).
-        return financeApi.createAdminTransfer({
-          senderId: effectiveTransferSenderId,
-          receiverId: transferReceiverId,
-          amount: amt,
-          currency,
-          receiptDocumentId,
-          receiptExternalUrl,
-          notes: notes || null,
-          txDate: txDate || null,
-        })
-      }
       if (type === 'MANAGER_PAYOUT') {
-        // Manager-role plan PR 9: ADMIN pays a MANAGER from own funds — the ADMIN_TRANSFER
-        // payload without a sender (the server books the caller). Receipt mandatory, currency-aware.
+        // Manager-role plan PR 9: ADMIN pays a MANAGER from own funds — a transfer payload
+        // without a sender (the server books the caller). Receipt mandatory, currency-aware.
         return financeApi.createManagerPayout({
           receiverId,
           amount: amt,

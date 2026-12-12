@@ -32,7 +32,6 @@ function validate(over: Partial<Args> = {}): Record<string, string> {
     effectiveCurrency: 'EUR',
     isAdmin: true,
     receiverId: 'rcv-1',
-    transferReceiverId: 'adm-2',
     dividendReceiverId: 'adm-2',
     companyBalance: 500,
     expenseScope: 'GENERAL',
@@ -188,22 +187,9 @@ describe('receiver', () => {
     expect(validate({ type: 'SALARY', receiverId: 'emp-1' }).receiver).toBeUndefined()
   })
 
-  it('ADMIN_TRANSFER needs a resolved receiver', () => {
-    expect(validate({ type: 'ADMIN_TRANSFER', transferReceiverId: '' }).receiver).toBe(
-      'Виберіть отримувача',
-    )
-    expect(
-      validate({ type: 'ADMIN_TRANSFER', transferReceiverId: 'adm-2' }).receiver,
-    ).toBeUndefined()
-  })
-
   it('MANAGER_PAYOUT needs a manager', () => {
     expect(validate({ type: 'MANAGER_PAYOUT', receiverId: '' }).receiver).toBe('Виберіть менеджера')
     expect(validate({ type: 'MANAGER_PAYOUT', receiverId: 'mgr-1' }).receiver).toBeUndefined()
-  })
-
-  it('other types never inspect the transfer receiver', () => {
-    expect(validate({ type: 'EXPENSE', transferReceiverId: '' }).receiver).toBeUndefined()
   })
 
   it('other types never inspect the dividend receiver', () => {

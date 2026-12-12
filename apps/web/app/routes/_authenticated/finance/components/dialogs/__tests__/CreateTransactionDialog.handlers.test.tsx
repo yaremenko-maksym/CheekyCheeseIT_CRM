@@ -84,18 +84,4 @@ describe('type switch', () => {
       'Виберіть проєкт',
     )
   })
-
-  it('never offers ADMIN a reverse transfer that the API would turn into self-pay', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_transfer')
-    fireEvent.click(screen.getByTestId('create-transaction-type-admin_transfer'))
-
-    expect(screen.getByText('Admin One')).toBeInTheDocument()
-    expect(screen.getByText('Admin Two')).toBeInTheDocument()
-    expect(screen.queryByTitle('Поміняти напрямок')).not.toBeInTheDocument()
-    expect(screen.queryByTitle('Натисніть, щоб змінити напрямок')).not.toBeInTheDocument()
-    expect(
-      screen.queryByText('Натисніть на картки або стрілку, щоб змінити напрямок'),
-    ).not.toBeInTheDocument()
-  })
 })

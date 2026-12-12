@@ -46,7 +46,6 @@ import { ExpenseCategoryField } from '../create-transaction/ExpenseCategoryField
 import { ProjectSelectSection } from '../create-transaction/ProjectSelectSection'
 import { ReceiptField } from '../create-transaction/ReceiptField'
 import { SalaryFields } from '../create-transaction/SalaryFields'
-import { TransferSwapField } from '../create-transaction/TransferSwapField'
 import { TypeSelector } from '../create-transaction/TypeSelector'
 
 const ADMINS: UserOption[] = [
@@ -293,72 +292,6 @@ describe('SalaryFields', () => {
       'grid-cols-1',
       'sm:grid-cols-2',
     )
-  })
-})
-
-describe('TransferSwapField', () => {
-  function renderField(over: Partial<Parameters<typeof TransferSwapField>[0]> = {}) {
-    const props = {
-      transferSender: ADMINS[0],
-      transferReceiver: ADMINS[1],
-      ...over,
-    }
-    ui(<TransferSwapField {...props} />)
-    return props
-  }
-
-  const cardOf = (caption: 'надсилає' | 'отримує') =>
-    screen.getByTestId(caption === 'надсилає' ? 'transfer-sender-card' : 'transfer-receiver-card')
-
-  it('shows both parties: initial, name and role caption', () => {
-    renderField()
-    const senderCard = cardOf('надсилає')
-    const receiverCard = cardOf('отримує')
-    expect(within(senderCard).getByText('A')).toBeInTheDocument()
-    expect(senderCard).toHaveTextContent('Alice Admin')
-    expect(senderCard).toHaveTextContent('надсилає')
-    expect(within(receiverCard).getByText('B')).toBeInTheDocument()
-    expect(receiverCard).toHaveTextContent('Bob Admin')
-    expect(receiverCard).toHaveTextContent('отримує')
-  })
-
-  it('falls back to "?" and an em dash while a party is unresolved', () => {
-    renderField({ transferSender: undefined, transferReceiver: undefined })
-    for (const card of [cardOf('надсилає'), cardOf('отримує')]) {
-      expect(card).toHaveTextContent('?')
-      expect(card).toHaveTextContent('—')
-    }
-  })
-
-  it('renders the fixed outgoing direction as non-interactive cards without swap hints', () => {
-    renderField()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
-    expect(screen.queryByTitle('Натисніть, щоб змінити напрямок')).not.toBeInTheDocument()
-    expect(screen.queryByTitle('Поміняти напрямок')).not.toBeInTheDocument()
-    expect(
-      screen.queryByText('Натисніть на картки або стрілку, щоб змінити напрямок'),
-    ).not.toBeInTheDocument()
-  })
-
-  it('the two party cards share the bordered card styling', () => {
-    renderField()
-    for (const card of [cardOf('надсилає'), cardOf('отримує')]) {
-      expect(card).toHaveClass(
-        'flex-1',
-        'flex',
-        'flex-col',
-        'items-center',
-        'gap-1',
-        'rounded-lg',
-        'border',
-        'px-3',
-        'py-2.5',
-        'text-center',
-        'border-border',
-        'bg-muted/20',
-      )
-      expect(card).not.toHaveClass('hover:bg-muted/40')
-    }
   })
 })
 

@@ -58,7 +58,6 @@ import { ProjectSelectSection } from './create-transaction/ProjectSelectSection'
 import { renderFundingSourceToggle } from './create-transaction/renderFundingSourceToggle'
 import { ExistingSalaryParts } from './create-transaction/ExistingSalaryParts'
 import { SalaryFields } from './create-transaction/SalaryFields'
-import { TransferSwapField } from './create-transaction/TransferSwapField'
 import { TypeSelector } from './create-transaction/TypeSelector'
 import { useCreateTransactionMutation } from './create-transaction/useCreateTransactionMutation'
 import { useCreateTransactionValidator } from './create-transaction/useCreateTransactionValidator'
@@ -104,7 +103,7 @@ export function CreateTransactionDialog({
   // gated to ADMIN-only by `isSelectedProjectUsdt`'s project pool below
   // (declareUsdtProjectIncome stays ADMIN-only server-side, unchanged).
   const availableTypes: DialogTxType[] = isAdmin
-    ? ['ADMIN_INCOME', 'EXPENSE', 'SALARY', 'ADMIN_TRANSFER', 'MANAGER_PAYOUT', 'DIVIDEND']
+    ? ['ADMIN_INCOME', 'EXPENSE', 'SALARY', 'MANAGER_PAYOUT', 'DIVIDEND']
     : isSenior
       ? ['SENIOR_INCOME']
       : isDrop
@@ -330,7 +329,7 @@ export function CreateTransactionDialog({
   // dividend is a USDT withdrawal), everything else follows `isUsdtLocked`
   // (which already covers the USDT-project route + COMPANY_ACCOUNT funding
   // lock) OR the freely-chosen `currency` state (SENIOR_INCOME/DROP_INCOME/
-  // ADMIN_TRANSFER — USDT is a valid manual choice there too).
+  // MANAGER_PAYOUT — USDT is a valid manual choice there too).
   const effectiveCurrency: Currency =
     type === 'DIVIDEND' ? 'USDT' : isUsdtLocked ? 'USDT' : currency
   const isExplorerOnly = effectiveCurrency === 'USDT'
@@ -345,7 +344,6 @@ export function CreateTransactionDialog({
     type === 'SENIOR_INCOME' ||
     type === 'DROP_INCOME' ||
     type === 'EXPENSE' ||
-    type === 'ADMIN_TRANSFER' ||
     type === 'MANAGER_PAYOUT' ||
     type === 'DIVIDEND'
 
@@ -370,21 +368,10 @@ export function CreateTransactionDialog({
       ? u.role === 'JUNIOR'
       : (SALARY_ELIGIBLE_ROLES as ReadonlyArray<string>).includes(u.role),
   )
-  // ADMIN_TRANSFER parties must BOTH be ADMIN. An ADMIN can only send from
-  // their own account (enforced by the API); the receiver pick below skips the sender.
-
   // DIVIDEND receiver pool — any ADMIN partner; defaults to the calling admin.
   // Reuses the shared `receiverId` state; backend defaults to the caller when
   // adminId is omitted, but we always send an explicit one for auditability.
   const dividendReceiverId = receiverId || user?.id || ''
-
-  // The transfer sender is always the calling ADMIN.
-  // Stryker disable next-line StringLiteral: equivalent — the fallback is only hit with no session, where no type (so no ADMIN_TRANSFER submit) is offered and no admin id can equal either sentinel
-  const effectiveTransferSenderId = user?.id ?? ''
-  const transferReceiverId =
-    receiverId || adminUsers.find((u) => u.id !== effectiveTransferSenderId)?.id || ''
-  const transferSender = adminUsers.find((u) => u.id === effectiveTransferSenderId)
-  const transferReceiver = adminUsers.find((u) => u.id === transferReceiverId)
 
   const validate = useCreateTransactionValidator({
     amount,
@@ -395,7 +382,6 @@ export function CreateTransactionDialog({
     effectiveCurrency,
     isAdmin,
     receiverId,
-    transferReceiverId,
     dividendReceiverId,
     companyBalance,
     expenseScope: expense.expenseScope,
@@ -422,8 +408,6 @@ export function CreateTransactionDialog({
     category,
     salaryMonth,
     salaryIdempotencyKey,
-    effectiveTransferSenderId,
-    transferReceiverId,
     dividendIdempotencyKey,
     dividendReceiverId,
     isAdminIncomeCompanyFunded,
@@ -651,13 +635,6 @@ export function CreateTransactionDialog({
               personalDescription: t`Стандартна витрата, не зачіпає рахунок компанії`,
               companyDescription: t`Списується з рахунку компанії (USDT)`,
             })}
-
-          {type === 'ADMIN_TRANSFER' && adminUsers.length >= 2 && (
-            <TransferSwapField
-              transferSender={transferSender}
-              transferReceiver={transferReceiver}
-            />
-          )}
 
           {type === 'MANAGER_PAYOUT' && (
             <ManagerPayoutReceiverField

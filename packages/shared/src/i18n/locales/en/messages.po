@@ -6767,6 +6767,10 @@ msgid "Оплата"
 msgstr "Payment"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
+msgid "Витрата компанії або спільна з менеджером за проєктом"
+msgstr "Company expense, or shared with a manager on a project"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дивіденд"
 msgstr "Dividend"
 
@@ -10053,10 +10057,6 @@ msgstr "Awaiting {drop}"
 msgid "Дата підпису"
 msgstr "Signature date"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
-msgid "Переказ між партнерами"
-msgstr "Transfer between partners"
-
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 msgid "Ще дії"
 msgstr "More actions"
@@ -10399,10 +10399,6 @@ msgstr "The layout is being assembled in the background — no need to refresh t
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Зображення JPEG"
 msgstr "JPEG image"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
-msgid "Витрата компанії"
-msgstr "Company expense"
 
 #: apps/web/app/components/archive/ArchivePendingTransactionsList.tsx
 msgid "Дохід сеньйора (неоплачена частка)"
@@ -11377,10 +11373,6 @@ msgstr "The CV could not fit the layout."
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Залишається вам"
 msgstr "Left for you"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/TransferSwapField.tsx
-msgid "Напрямок переказу"
-msgstr "Transfer direction"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Перевірка"
@@ -13860,10 +13852,6 @@ msgstr "Edit the cover story"
 msgid "HR команди після відновлення залишаються відв’язаними — додайте їх заново."
 msgstr "The team's HR remain unlinked after restoring — add them again."
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/TransferSwapField.tsx
-msgid "надсилає"
-msgstr "sends"
-
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 msgid "Не вдалося прийняти Умови використання"
 msgstr "Could not accept the Terms of Service"
@@ -14282,7 +14270,6 @@ msgid "Виберіть проєкт"
 msgstr "Select a project"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Виберіть отримувача"
 msgstr "Select a recipient"
@@ -16176,10 +16163,6 @@ msgstr "There are no active income-receiving projects for {monthLabel}."
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Баланс = попередній баланс + зароблено − на руках. Додатний: ви винні менеджеру. Від’ємний: менеджер винен вам."
 msgstr "Balance = earlier balance + earned − in hand. Positive: you owe the manager. Negative: the manager owes you."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/TransferSwapField.tsx
-msgid "отримує"
-msgstr "receives"
 
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Збіг стеку"
