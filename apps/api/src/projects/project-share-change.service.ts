@@ -134,34 +134,36 @@ export class ProjectShareChangeService {
     // уведомления (позиция 6).
     projectName: string | null,
   ): Promise<void> {
-    await this.db.db.transaction(async (tx) => {
-      const [approval] = await this.approvals.proposeInTx(tx, {
-        subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
-        subjectId: projectId,
-        approverUserIds: [approverUserId],
-        proposedByUserId: actorId,
-      })
-      // Stryker disable next-line all: defensive-only (и условие, и текст сообщения) — `proposeInTx` вставляет по строке на каждого подтверждающего и возвращает `.returning()`; при непустом `approverUserIds` пустой массив на настоящем Postgres невозможен.
-      if (!approval) throw new Error('Failed to open senior-share approval')
-      await tx
-        .update(projects)
-        .set({ pendingSeniorSharePercentOverride: proposedValue, updatedAt: new Date() })
-        .where(eq(projects.id, projectId))
+    await withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        const [approval] = await this.approvals.proposeInTx(tx, {
+          subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
+          subjectId: projectId,
+          approverUserIds: [approverUserId],
+          proposedByUserId: actorId,
+        })
+        // Stryker disable next-line all: defensive-only (и условие, и текст сообщения) — `proposeInTx` вставляет по строке на каждого подтверждающего и возвращает `.returning()`; при непустом `approverUserIds` пустой массив на настоящем Postgres невозможен.
+        if (!approval) throw new Error('Failed to open senior-share approval')
+        await tx
+          .update(projects)
+          .set({ pendingSeniorSharePercentOverride: proposedValue, updatedAt: new Date() })
+          .where(eq(projects.id, projectId))
 
-      // task-notification-types-producers (позиция 6). Вызов ПЕРЕЕХАЛ внутрь
-      // транзакции: позиция 5 оставляла шов пустым и звала его после коммита,
-      // потому что звать было нечего. Теперь он пишет строку, и предложение
-      // без просьбы подтвердить — как и просьба без предложения — становятся
-      // структурно невозможны.
-      await this.notifyPendingSeniorShareProposed(tx, {
-        subjectId: projectId,
-        approverUserId,
-        proposedPercent: proposedValue,
-        previousPercent: previousValue,
-        projectName,
-        approvalId: approval.id,
-      })
-    })
+        // task-notification-types-producers (позиция 6). Вызов ПЕРЕЕХАЛ внутрь
+        // транзакции: позиция 5 оставляла шов пустым и звала его после коммита,
+        // потому что звать было нечего. Теперь он пишет строку, и предложение
+        // без просьбы подтвердить — как и просьба без предложения — становятся
+        // структурно невозможны.
+        await this.notifyPendingSeniorShareProposed(tx, {
+          subjectId: projectId,
+          approverUserId,
+          proposedPercent: proposedValue,
+          previousPercent: previousValue,
+          projectName,
+          approvalId: approval.id,
+        })
+      }),
+    )
   }
 
   /**

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { NOTIFICATION_TITLES, type SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
+import { withDeadlockRetry } from '../database/pg-errors'
 import { users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { ApprovalsService } from '../approvals/approvals.service'
@@ -211,7 +212,9 @@ export class SeniorShareChangeService {
       // verbatim through `getApiErrorMessage`'s backend-message priority.
       throw apiError('SHARE_CANCEL_ADMIN_ONLY', HttpStatus.FORBIDDEN)
     }
-    await this.db.db.transaction((tx) => this.cancelSeniorShareChangeCore(tx, id))
+    await withDeadlockRetry(() =>
+      this.db.db.transaction((tx) => this.cancelSeniorShareChangeCore(tx, id)),
+    )
     // SR-M-3 (task-648-fix-round-1): route through the allow-list, not a
     // raw row — same reasoning as approve/reject below.
     const viewer = await loadUserById(this.db.db, currentUser.id)
@@ -249,30 +252,32 @@ export class SeniorShareChangeService {
       // in the HTTP body is for logs only).
       throw apiError('SHARE_DECISION_IMPERSONATION', HttpStatus.FORBIDDEN)
     }
-    await this.db.db.transaction(async (tx) => {
-      // task-648-fix-round-2 (SR-M-6): the row lock comes FIRST, before any
-      // `approvals` row is touched — see this method's own lock-order note.
-      const [row] = await tx.select().from(users).where(eq(users.id, id)).for('update').limit(1)
-      // task-648-fix-round-1 (COPY-H-1): Russian — same defensive-only
-      // reasoning as ProjectsService.approveSeniorShareChange's identical
-      // check.
-      if (!row) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-      await this.approvals.approveInTx(tx, {
-        subjectType: SENIOR_SHARE_SUBJECT_TYPE,
-        subjectId: id,
-        approverUserId: currentUser.id,
-      })
-      // `row.pendingSeniorSharePercent` is guaranteed non-null here: it is
-      // only ever read after `approveInTx` above has already thrown for
-      // "no live PENDING row" — reaching this line means a real proposal
-      // existed, and a base-share proposal is always a concrete percent
-      // (proposeSeniorShareChangeInTx never writes null there).
-      await updateUserRow(tx, id, row, {
-        seniorSharePercent: row.pendingSeniorSharePercent ?? row.seniorSharePercent,
-        pendingSeniorSharePercent: null,
-        updatedAt: new Date(),
-      })
-    })
+    await withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        // task-648-fix-round-2 (SR-M-6): the row lock comes FIRST, before any
+        // `approvals` row is touched — see this method's own lock-order note.
+        const [row] = await tx.select().from(users).where(eq(users.id, id)).for('update').limit(1)
+        // task-648-fix-round-1 (COPY-H-1): Russian — same defensive-only
+        // reasoning as ProjectsService.approveSeniorShareChange's identical
+        // check.
+        if (!row) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+        await this.approvals.approveInTx(tx, {
+          subjectType: SENIOR_SHARE_SUBJECT_TYPE,
+          subjectId: id,
+          approverUserId: currentUser.id,
+        })
+        // `row.pendingSeniorSharePercent` is guaranteed non-null here: it is
+        // only ever read after `approveInTx` above has already thrown for
+        // "no live PENDING row" — reaching this line means a real proposal
+        // existed, and a base-share proposal is always a concrete percent
+        // (proposeSeniorShareChangeInTx never writes null there).
+        await updateUserRow(tx, id, row, {
+          seniorSharePercent: row.pendingSeniorSharePercent ?? row.seniorSharePercent,
+          pendingSeniorSharePercent: null,
+          updatedAt: new Date(),
+        })
+      }),
+    )
     // SR-M-3 (task-648-fix-round-1): route through the allow-list DTO
     // (buildProfileView), not the raw `users` row `updateUserRow` returns —
     // approve is called by the SENIOR themselves (self-view), and the raw
@@ -297,26 +302,33 @@ export class SeniorShareChangeService {
       // comment above.
       throw apiError('SHARE_DECISION_IMPERSONATION', HttpStatus.FORBIDDEN)
     }
-    await this.db.db.transaction(async (tx) => {
-      // task-648-fix-round-2 (SR-M-6): `users` before `approvals` — see the
-      // lock-order note on `approveSeniorShareChange` above.
-      const [locked] = await tx.select().from(users).where(eq(users.id, id)).for('update').limit(1)
-      if (!locked) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-      await this.approvals.rejectInTx(tx, {
-        subjectType: SENIOR_SHARE_SUBJECT_TYPE,
-        subjectId: id,
-        approverUserId: currentUser.id,
-        reason,
-      })
-      const [updated] = await tx
-        .update(users)
-        .set({ pendingSeniorSharePercent: null, updatedAt: new Date() })
-        .where(eq(users.id, id))
-        .returning()
-      // task-648-fix-round-1 (COPY-H-1): Russian — same defensive-only
-      // reasoning as approveSeniorShareChange's identical check above.
-      if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    })
+    await withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        // task-648-fix-round-2 (SR-M-6): `users` before `approvals` — see the
+        // lock-order note on `approveSeniorShareChange` above.
+        const [locked] = await tx
+          .select()
+          .from(users)
+          .where(eq(users.id, id))
+          .for('update')
+          .limit(1)
+        if (!locked) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+        await this.approvals.rejectInTx(tx, {
+          subjectType: SENIOR_SHARE_SUBJECT_TYPE,
+          subjectId: id,
+          approverUserId: currentUser.id,
+          reason,
+        })
+        const [updated] = await tx
+          .update(users)
+          .set({ pendingSeniorSharePercent: null, updatedAt: new Date() })
+          .where(eq(users.id, id))
+          .returning()
+        // task-648-fix-round-1 (COPY-H-1): Russian — same defensive-only
+        // reasoning as approveSeniorShareChange's identical check above.
+        if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+      }),
+    )
     // SR-M-3 (task-648-fix-round-1): same allow-list reasoning as
     // approveSeniorShareChange above.
     const viewer = await loadUserById(this.db.db, currentUser.id)
