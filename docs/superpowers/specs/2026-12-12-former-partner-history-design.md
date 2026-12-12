@@ -19,8 +19,8 @@ The owner wants three things back that the role change took away:
 - G2. His `/stats` shows the earlier period: the legacy figure **with its breakdown** (owner HOLDING,
   his HOLDING, half the difference, late rows), next to the current balance.
 - G3. ~~Project figures with pre-cutoff history~~ — dropped, see §5.2.
-- G4. A MANAGER pays a PENDING JUNIOR salary when the junior is an active member of at least one of his
-  live projects, whatever the row's manager snapshot.
+- G4. A MANAGER pays a PENDING post-cutoff JUNIOR salary when the junior is an active member of at least
+  one of his live projects and the row's snapshot is null or his.
 - G5. On a manager-owned project with a drop (GamingTec), the manager declares income; the income row
   snapshots the drop share and books the drop IOU, so the company take is `gross × (1 − drop%)`.
 
@@ -58,6 +58,8 @@ The owner wants three things back that the role change took away:
   any type, any party — everything he saw as an ADMIN). Only the list and single-row reads use it;
   `managerMoneyScope` itself is unchanged because write paths share it. The flag is read server-side from `users.admin_until IS NOT NULL` of the actor, never from
   the request.
+- A pre-cutoff row is shown with its parties, notes and receipt as he saw them as an ADMIN (not the
+  masked MANAGER projection), and with no action affordance.
 - Late rows (period ≤ 2026-11, booked or dated from 2026-12-01) are included: they move his legacy
   figure, so he must see them.
 - Every write path keeps its own post-cutoff guard; tests prove a former partner cannot pay, edit,
@@ -79,10 +81,15 @@ The owner wants three things back that the role change took away:
 
 A MANAGER may pay a PENDING SALARY row when all hold:
 
-- receiver role is `JUNIOR`, and the junior is an active member of at least one of his live projects;
-- period after the cutoff, **or** the payer is a former partner (a pre-cutoff row he pays lands in his
-  legacy HOLDING, so the legacy figure stays right);
-- the existing checks (backdating window, receipt rules, self-pay) stay.
+- receiver role is `JUNIOR`, and the junior is an active member (`project_members.left_at IS NULL`) of
+  at least one live project whose `manager_id` is this manager;
+- the row's manager snapshot is null or is this manager (never another manager's row);
+- period after the cutoff;
+- the existing checks (backdating window, receipt rules, self-pay, pay-from-own-pocket) stay.
+
+Pre-cutoff junior salaries stay ADMIN-paid (author's call after review, 2026-12-12): whoever of the two
+partners pays one, the legacy figure `(owner − partner) / 2` splits it in half, so the money is right
+either way, and no MANAGER write ever reaches a pre-cutoff row.
 
 The row's manager snapshot (profit attribution) is not changed by who pays.
 
