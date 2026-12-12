@@ -20,6 +20,8 @@ export interface DocumentsToolbarProps {
   onSearchInputChange: (value: string) => void
   onClearSearch: () => void
   showOwnerFilter: boolean
+  /** MANAGER INVOICE tab: the feed is searched by counterparty, not by document name. */
+  invoiceFeed: boolean
   ownerFilter: string
   onOwnerFilterChange: (value: string) => void
   users: UserProfileDto[] | undefined
@@ -37,6 +39,7 @@ export function DocumentsToolbar({
   onSearchInputChange,
   onClearSearch,
   showOwnerFilter,
+  invoiceFeed,
   ownerFilter,
   onOwnerFilterChange,
   users,
@@ -58,7 +61,7 @@ export function DocumentsToolbar({
           <Input
             type="search"
             enterKeyHint="search"
-            placeholder={t`Пошук за назвою…`}
+            placeholder={invoiceFeed ? t`Пошук за контрагентом…` : t`Пошук за назвою…`}
             value={searchInput}
             onChange={(e) => onSearchInputChange(e.target.value)}
             className={searchInput ? 'pl-8 pr-8' : 'pl-8'}

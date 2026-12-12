@@ -11,7 +11,9 @@ import {
   VIEW_STORAGE_KEY,
   canSeeOwnerFilter,
   getStoredView,
+  isManagerInvoiceFeed,
   setStoredView,
+  showsOwnerFilter,
 } from '../constants'
 
 describe('TAB_VISIBILITY', () => {
@@ -22,8 +24,9 @@ describe('TAB_VISIBILITY', () => {
       JUNIOR: ['RESUME', 'SCAN', 'CONTRACT', 'INVOICE'],
       HR: ['RESUME', 'SCAN', 'CONTRACT'],
       DROP: ['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'INVOICE'],
-      // the categories the API reads him beyond his own rows (#1581); no RECEIPT / INVOICE tab
-      MANAGER: ['RESUME', 'SCAN', 'CONTRACT'],
+      // the categories the API reads him beyond his own rows (#1581); no RECEIPT tab. INVOICE is
+      // fed by `GET /api/invoices` (issue #1615 group 5, owner D3)
+      MANAGER: ['RESUME', 'SCAN', 'CONTRACT', 'INVOICE'],
     })
   })
 })
@@ -53,6 +56,22 @@ describe('canSeeOwnerFilter', () => {
   }
   it.each(Object.entries(EXPECTED) as [Role, boolean][])('%s -> %s', (role, expected) => {
     expect(canSeeOwnerFilter(role)).toBe(expected)
+  })
+})
+
+// Issue #1615 group 5 (owner D3): only a MANAGER on the INVOICE category reads `GET /api/invoices`.
+describe('isManagerInvoiceFeed / showsOwnerFilter', () => {
+  it.each([
+    ['MANAGER', 'INVOICE', true, false],
+    ['MANAGER', 'CONTRACT', false, true],
+    ['MANAGER', 'ALL', false, true],
+    ['ADMIN', 'INVOICE', false, true],
+    ['HR', 'RESUME', false, true],
+    ['SENIOR', 'INVOICE', false, false],
+    ['JUNIOR', 'ALL', false, false],
+  ] as const)('%s on %s -> feed %s, owner filter %s', (role, category, feed, ownerFilter) => {
+    expect(isManagerInvoiceFeed(role, category)).toBe(feed)
+    expect(showsOwnerFilter(role, category)).toBe(ownerFilter)
   })
 })
 

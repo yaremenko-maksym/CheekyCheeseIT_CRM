@@ -31,6 +31,7 @@ const validSignature = {
 const validInvoice = {
   transactionId: uuid,
   documentId: uuid,
+  pdfAvailable: true,
   status: 'PENDING' as const,
   type: 'SENIOR_INCOME' as const,
   amount: '1234.567890',
@@ -132,6 +133,16 @@ describe('invoiceSignatureSchema', () => {
 describe('invoiceSchema', () => {
   it('accepts a valid invoice row', () => {
     expect(() => invoiceSchema.parse(validInvoice)).not.toThrow()
+  })
+
+  // Issue #1615 group 5 (owner D2): the flag is required, so an old payload without it fails loud.
+  it('requires pdfAvailable as a boolean', () => {
+    const { pdfAvailable: _omit, ...withoutFlag } = validInvoice
+    expect(() => invoiceSchema.parse(withoutFlag)).toThrow()
+    expect(() => invoiceSchema.parse({ ...validInvoice, pdfAvailable: 'false' })).toThrow()
+    expect(
+      invoiceSchema.parse({ ...validInvoice, documentId: null, pdfAvailable: false }).pdfAvailable,
+    ).toBe(false)
   })
 
   it('accepts documentId = null (mid-generation race)', () => {

@@ -85,6 +85,12 @@ export type InvoiceSignatureDto = z.infer<typeof invoiceSignatureSchema>
 export const invoiceSchema = z.object({
   transactionId: z.string().uuid(),
   documentId: z.string().uuid().nullable(),
+  /**
+   * Issue #1615 group 5 (owner D2, 2026-12-11): false when the viewer may read the invoice but not its
+   * PDF (a MANAGER on a scope invoice that is not his own). Then `documentId` is null for that reason,
+   * not because the PDF is still being generated.
+   */
+  pdfAvailable: z.boolean(),
   status: invoiceStatusSchema,
   type: invoiceTypeSchema,
   /** Numeric serialized as string (preserves precision, matches DB output). */

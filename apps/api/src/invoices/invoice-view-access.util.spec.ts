@@ -55,6 +55,26 @@ describe('assertCanViewInvoice', () => {
     ).toMatchObject(DENIED)
   })
 
+  // Issue #1615 group 5: a MANAGER also opens the invoice of a row in his snapshot scope.
+  it('a MANAGER may view a non-own invoice only when the row is in his snapshot scope', () => {
+    expect(() => assertCanViewInvoice(viewer('MANAGER'), tx({}), true)).not.toThrow()
+    expect(caught(() => assertCanViewInvoice(viewer('MANAGER'), tx({}), false))).toMatchObject(
+      DENIED,
+    )
+    expect(caught(() => assertCanViewInvoice(viewer('MANAGER'), tx({})))).toMatchObject(DENIED)
+  })
+
+  it('a MANAGER who is the counterparty may view without the scope flag', () => {
+    expect(() => assertCanViewInvoice(viewer('MANAGER', 'receiver-1'), tx({}))).not.toThrow()
+  })
+
+  it.each(['SENIOR', 'JUNIOR', 'HR', 'DROP', 'ACCOUNTANT'] as const)(
+    'the scope flag never opens an invoice to %s',
+    (role) => {
+      expect(caught(() => assertCanViewInvoice(viewer(role), tx({}), true))).toMatchObject(DENIED)
+    },
+  )
+
   it('a NULL counterparty never matches a viewer id', () => {
     expect(
       caught(() =>

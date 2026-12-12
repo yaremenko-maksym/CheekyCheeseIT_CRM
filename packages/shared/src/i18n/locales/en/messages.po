@@ -694,6 +694,10 @@ msgstr "Invoice details"
 msgid "Команда дропа"
 msgstr "Drop's team"
 
+#: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
+msgid "Пошук за контрагентом…"
+msgstr "Search by counterparty…"
+
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Частка сеньйора на рівні команди"
 msgstr "Senior’s share at the team level"
@@ -5925,6 +5929,7 @@ msgid "Почніть вводити: React, Node.js…"
 msgstr "Start typing: React, Node.js…"
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
+#: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 msgid "Показати ще"
 msgstr "Show more"
@@ -15284,6 +15289,10 @@ msgstr "Total due"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 msgid "Причина відмови"
 msgstr "Rejection reason"
+
+#: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+msgid "PDF бачать лише контрагент і адмін"
+msgstr "Only the counterparty and an admin can see this PDF"
 
 #: apps/web/app/components/layout/ImpersonationBanner.tsx
 msgid "Повернення…"

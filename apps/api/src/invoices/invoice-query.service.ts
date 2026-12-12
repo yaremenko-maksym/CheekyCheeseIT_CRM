@@ -8,7 +8,7 @@
  * `getSignaturesWithSignerNames` from `signInvoice` / `verifyInvoice`.
  */
 import { HttpStatus, Injectable } from '@nestjs/common'
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import type { InvoiceDto, InvoiceListFilters, InvoiceListItem, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
@@ -19,12 +19,15 @@ import {
   users,
   type Transaction,
 } from '../database/schema'
+import { managerSnapshotScope } from '../finance/manager-money-scope.util'
 import { assertFoundAndVisible } from '../finance/transaction-visibility.util'
+import { getCounterpartyId } from './invoice-counterparty.util'
 import { assertCanViewInvoice } from './invoice-view-access.util'
 import {
   sortAndMapSignatureRows,
   toInvoiceDto,
   toInvoiceListItem,
+  toManagerScopedInvoiceDto,
   type SignatureWithSignerName,
 } from './invoice-dto.util'
 
@@ -55,15 +58,23 @@ export class InvoiceQueryService {
     ]
 
     // ---- RBAC ----
-    if (viewer.role !== 'ADMIN') {
-      // Counterparty rule:
-      //   - SENIOR_INCOME / SALARY counterparty = `receiverId`
-      //   - PAYOUT counterparty = `senderId`
-      // The viewer must match the appropriate field for the row's type.
+    // Counterparty rule:
+    //   - SENIOR_INCOME / SALARY counterparty = `receiverId`
+    //   - PAYOUT counterparty = `senderId`
+    // The viewer must match the appropriate field for the row's type.
+    const ownInvoice = sql`((${nonDeletedTransactions.type} IN ('SENIOR_INCOME', 'SALARY') AND ${nonDeletedTransactions.receiverId} = ${viewer.id})
+            OR (${nonDeletedTransactions.type} = 'PAYOUT' AND ${nonDeletedTransactions.senderId} = ${viewer.id}))`
+    if (viewer.role === 'MANAGER') {
+      // Issue #1615 group 5: plus the rows of his snapshot scope — the predicate of his transaction
+      // reads, applied to `transactions` in a subquery (the view cannot carry its column refs).
       baseConditions.push(
-        sql`((${nonDeletedTransactions.type} IN ('SENIOR_INCOME', 'SALARY') AND ${nonDeletedTransactions.receiverId} = ${viewer.id})
-            OR (${nonDeletedTransactions.type} = 'PAYOUT' AND ${nonDeletedTransactions.senderId} = ${viewer.id}))`,
+        or(
+          ownInvoice,
+          sql`${nonDeletedTransactions.id} IN (SELECT ${transactions.id} FROM ${transactions} WHERE ${managerSnapshotScope(viewer.id)})`,
+        )!,
       )
+    } else if (viewer.role !== 'ADMIN') {
+      baseConditions.push(ownInvoice)
     }
 
     // ---- Type filter ----
@@ -117,6 +128,7 @@ export class InvoiceQueryService {
         // task-aggregate-invoice-per-payout. Join the user via COALESCE so
         // PAYOUT rows resolve through senderId. The expression returns the
         // counterparty's displayName regardless of row type.
+        // Issue #1615 group 5, owner D1 (2026-12-11): a MANAGER sees the name on his scope rows too.
         counterpartyName: sql<string | null>`COALESCE(${users.displayName}, '—')`,
         createdAt: nonDeletedTransactions.createdAt,
         // Subquery flag — true when an ACTIVE COUNTERPARTY signature exists
@@ -181,11 +193,27 @@ export class InvoiceQueryService {
       throw apiError('INVOICE_NOT_GENERATED_YET', HttpStatus.NOT_FOUND)
     }
 
-    // RBAC: ADMIN pass; others must be the counterparty.
-    assertCanViewInvoice(viewer, tx)
+    // RBAC: ADMIN pass; others must be the counterparty; a MANAGER also inside his snapshot
+    // scope (issue #1615 group 5), probed only when the invoice is not his own.
+    const viaManagerScope =
+      viewer.role === 'MANAGER' &&
+      getCounterpartyId(tx) !== viewer.id &&
+      (await this.inManagerSnapshotScope(viewer.id, tx.id))
+    assertCanViewInvoice(viewer, tx, viaManagerScope)
 
     const signatures = await this.getSignaturesWithSignerNames(tx.id)
-    return toInvoiceDto(tx, tx.invoiceDocumentId, signatures)
+    const dto = toInvoiceDto(tx, tx.invoiceDocumentId, signatures)
+    return viaManagerScope ? toManagerScopedInvoiceDto(dto) : dto
+  }
+
+  /** The row is in `managerSnapshotScope(managerId)` — the same one-row probe as his transaction reads. */
+  private async inManagerSnapshotScope(managerId: string, transactionId: string): Promise<boolean> {
+    const rows = await this.db.db
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(and(eq(transactions.id, transactionId), managerSnapshotScope(managerId)))
+      .limit(1)
+    return rows.length > 0
   }
 
   /**
