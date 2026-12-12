@@ -47,7 +47,11 @@ export function deskColumns(
   // The toolbar is as wide as the card: the table plus the card's two 1 px borders.
   const content = width === null ? Infinity : width + 2
   const searchWidth = content < 680 ? 180 : content < 900 ? 240 : 300
-  const base = { touch: coarse, searchWidth, techWidth: TRACK.tech as number }
+  const base: Pick<DeskColumns, 'touch' | 'searchWidth' | 'techWidth'> = {
+    touch: coarse,
+    searchWidth,
+    techWidth: TRACK.tech,
+  }
   if (width === null) return { ...base, stacked: false, added: true, tech: true, telegram: true }
   if (coarse && width < TOUCH_STACK_BELOW)
     return { ...base, stacked: true, added: true, tech: false, telegram: false }
