@@ -45,8 +45,8 @@ export function ManagerStatsView() {
     // layout keeps its loaded height.
     const a = data?.partnerAccount
     const s = a && partnerStatus(a)
-    // Stryker disable next-line LogicalOperator: s is `a && partnerStatus(a)` and partnerStatus always returns an object, so `a || s` is truthy exactly when `a && s` is
     const balance =
+      // Stryker disable next-line LogicalOperator: s is `a && partnerStatus(a)` and partnerStatus always returns an object, so `a || s` is truthy exactly when `a && s` is
       a && s
         ? formatPartnerAmount(s.unknown ? null : a.balance, { approximate: s.stale })
         : undefined
