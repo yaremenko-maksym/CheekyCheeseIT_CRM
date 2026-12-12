@@ -48,6 +48,9 @@ import {
   backoffMs,
   claimGate,
   enableRefusal,
+  EARLY_RETRY_MS,
+  earlyRetryAt,
+  earnsEarlyRetry,
   endingEffect,
   isSweepable,
   enableWindowMinutes,
@@ -1120,7 +1123,12 @@ export class JobRunLedger {
     const level = nextSlowdownLevel(Number(source['slowdown_level']), ending.errorCode, effect)
     // U1b: the entry's next slot (`nextSlot`), never `min_interval_hours`; NULL for a null profile,
     // which the due predicate never selects ("A NULL next_attempt_at is not due").
-    const slot = nextAttemptAt(at.dbNow, String(manifestId), entry, level)
+    const cadenceSlot = nextAttemptAt(at.dbNow, String(manifestId), entry, level)
+    // Self-heal (2026-12-12): a first transient failure, or a run a shutdown cut short, is due
+    // again in `EARLY_RETRY_MS` (or at its cadence slot when sooner) instead of a full cadence.
+    const failuresAfter = Number(source['consecutive_failures']) + (effect === 'FAILURE' ? 1 : 0)
+    const early = earnsEarlyRetry(effect, ending.errorCode, failuresAfter)
+    const slot = early ? earlyRetryAt(at.dbNow, cadenceSlot) : cadenceSlot
     const cadence = slot === null ? sql`NULL::timestamptz` : sql`${slot.toISOString()}::timestamptz`
     const id = head.sourceId
     if (effect === 'SUCCESS') {
@@ -1145,9 +1153,14 @@ export class JobRunLedger {
       return
     }
     if (effect === 'FAILURE') {
-      const failures = Number(source['consecutive_failures']) + 1
-      const backoffS =
-        backoffMs(failures, this.options.backoffBaseMs, this.options.backoffMaxMs) / 1000
+      const backoff = backoffMs(
+        failuresAfter,
+        this.options.backoffBaseMs,
+        this.options.backoffMaxMs,
+      )
+      // The early retry's own backoff is capped at the retry delay, or the cooldown term of the due
+      // predicate would hold the source past its `next_attempt_at`. Host gates still apply.
+      const backoffS = (early ? Math.min(backoff, EARLY_RETRY_MS) : backoff) / 1000
       await tx.execute(
         sql`UPDATE job_sources SET consecutive_failures = consecutive_failures + 1,
               cooldown_until = clock_timestamp() + make_interval(secs => ${backoffS}),
@@ -1166,8 +1179,9 @@ export class JobRunLedger {
         : cadence
     // A capped source that ends NEUTRAL / COST_STOP ran its half-open probe without a verdict, and the
     // counter stays at the cap: `probeSpent` holds the next probe 72 h off.
+    // A shutdown cut is no verdict either, but it is not the probe's fault: the probe stays open.
     // Stryker disable next-line StringLiteral: raw SQL text -- only a real Postgres can tell it apart; job-run-ledger.accounting.integration.spec.ts (half-open probe) runs it against one
-    const held = this.probeSpent(sql`last_attempt_at`)
+    const held = early ? sql`cooldown_until` : this.probeSpent(sql`last_attempt_at`)
     await tx.execute(
       // Stryker disable next-line StringLiteral: raw SQL text -- only a real Postgres can tell it apart; job-run-ledger.accounting.integration.spec.ts (half-open probe) runs it against one
       sql`UPDATE job_sources SET next_attempt_at = ${next},
