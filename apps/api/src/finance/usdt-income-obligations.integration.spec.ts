@@ -546,7 +546,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   }
 
   it('G5: manager declares on his manager-owned USDT project with a drop → receiver = manager, no senior cut, one drop IOU at the project override', async () => {
-    const id = await declare(
+    const income = await declare(
       { projectId: MGR_OWNED_DROP_PROJECT, amount: 1000, receiverId: MANAGER.id },
       MANAGER,
     )
@@ -554,7 +554,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
     const incomes = await incomeOn(MGR_OWNED_DROP_PROJECT)
     expect(incomes).toHaveLength(1)
     expect(incomes[0]).toMatchObject({
-      id,
+      id: income.id,
       receiverId: MANAGER.id,
       fundingSource: null,
       managerId: MANAGER.id,

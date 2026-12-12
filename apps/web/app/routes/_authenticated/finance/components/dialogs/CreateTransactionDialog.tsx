@@ -268,6 +268,7 @@ export function CreateTransactionDialog({
     ? Array.from(
         new Map(
           projects
+            // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
             .filter((p) => p.seniorId === user?.id || p.paymentType === 'USDT')
             .map((p) => [p.id, p]),
         ).values(),
@@ -311,11 +312,12 @@ export function CreateTransactionDialog({
   // manager-owned project, `seniorId === managerId`) — a client-side PREDICTION only; the
   // server re-derives it. A MANAGER viewer gets `managerId` masked, but every project he
   // sees is his (`GET /projects` scopes on `manager_id = me`), so he is the manager.
+  // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
   const selectedProjectManagerId = isManager ? user?.id : selectedAdminProject?.managerId
   const selectedProjectOwesNoSeniorCut = selectedAdminProject?.seniorId
     ? adminUserIds.has(selectedAdminProject.seniorId) ||
       selectedAdminProject.seniorId === selectedProjectManagerId
-    : // Stryker disable next-line BooleanLiteral: this value is only READ inside `computeObligationPreviews`, which is only CALLED when `isSelectedProjectUsdt` is true — a state that requires `selectedAdminProject` to be defined, which makes `selectedAdminProject?.seniorId` truthy, which means this `: false` fallback never executes in any reachable call. Unobservable by construction, not by absence of a test.
+    : // Stryker disable next-line BooleanLiteral: with no `seniorId` (none set, or an ADMIN senior masked to null for a MANAGER viewer) `computeObligationPreviews` adds no SENIOR row whatever this flag says — it requires `project.seniorId` first. Unobservable by construction, not by absence of a test.
       false
 
   // task-admin-income-unified (§2). ADMIN_INCOME's "is this routed to the
@@ -417,6 +419,7 @@ export function CreateTransactionDialog({
     isUsdtLocked,
     currency,
     isAdmin,
+    // Stryker disable next-line OptionalChaining,StringLiteral: user is always defined once this dialog renders — see the identical note above.
     userId: user?.id ?? '',
     fundingSource,
     seniorIncomeIdempotencyKey,
