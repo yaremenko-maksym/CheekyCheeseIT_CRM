@@ -293,6 +293,11 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_RECEIPT_DOCUMENT_NOT_OWNED',
       message: 'Немає прав прикріпити цей документ чека',
     },
+    FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND: /* i18n */ {
+      id: 'api-error.FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND',
+      message:
+        'Цей чек уже прикріплено до іншої транзакції. Нічого не збережено. Прикріпіть інший чек.',
+    },
     FINANCE_EDIT_PAYOUT_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_EDIT_PAYOUT_FORBIDDEN',
       message: 'Виплату редагувати не можна',

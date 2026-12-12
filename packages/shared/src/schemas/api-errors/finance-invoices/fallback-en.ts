@@ -100,6 +100,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_RECEIPT_DOCUMENT_WRONG_CATEGORY:
     'Only a document in the Receipt category can be attached to a transaction',
   FINANCE_RECEIPT_DOCUMENT_NOT_OWNED: "You don't have permission to attach this receipt document",
+  FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND:
+    'This receipt is already attached to another transaction. Nothing was saved. Attach a different receipt.',
   FINANCE_EDIT_PAYOUT_FORBIDDEN: "A payout can't be edited",
   FINANCE_EDIT_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN:
     "A transaction linked to a payout request can't be edited",

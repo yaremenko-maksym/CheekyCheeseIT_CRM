@@ -3242,6 +3242,11 @@ msgstr "You don't have permission to attach a receipt to this transaction"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND"
+msgstr "This receipt is already attached to another transaction. Nothing was saved. Attach a different receipt."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_RECEIPT_DOCUMENT_NOT_FOUND"
 msgstr "Receipt document not found"
 

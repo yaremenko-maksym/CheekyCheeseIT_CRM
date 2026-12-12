@@ -194,6 +194,31 @@ describe('settle role gate (PR 7b)', () => {
   })
 })
 
+describe('settle: a file receipt bound to another transaction (PR #1637)', () => {
+  const violation = (constraint: string) =>
+    Object.assign(new Error('duplicate key'), { code: '23505', constraint })
+
+  it('answers 409 ALREADY_BOUND when the receipt index refuses the flip', async () => {
+    const h = build(ADMIN)
+    h.db.transaction = async () => {
+      throw violation('uq_transactions_receipt_document_id')
+    }
+    await expect(h.svc.settleByCompany(OB_ID, ADMIN, personal(ADMIN))).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND' },
+    })
+  })
+
+  it('rethrows any other unique violation as it is', async () => {
+    const h = build(ADMIN)
+    const other = violation('uq_something_else')
+    h.db.transaction = async () => {
+      throw other
+    }
+    await expect(h.svc.settleByCompany(OB_ID, ADMIN, personal(ADMIN))).rejects.toBe(other)
+  })
+})
+
 describe('settle response rows (fix round 8, SO7 SO-1)', () => {
   beforeEach(() => readBack.mockClear())
 

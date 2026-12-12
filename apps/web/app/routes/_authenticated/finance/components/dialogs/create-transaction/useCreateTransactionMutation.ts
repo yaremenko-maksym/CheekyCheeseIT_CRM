@@ -245,7 +245,8 @@ export function useCreateTransactionMutation({
     if (createKeys.current[keyType!] === createKey) createKeys.current[keyType!] = newCreateKey()
   }
 
-  // Not the company balance: the form checks a resubmit against it, and a lost debit is already in it.
+  // Not the company balance: the form checks a resubmit with the same key against it, and a lost
+  // debit is already in it. A create conflict renews the key and refreshes the balance itself.
   function refreshLists() {
     void qc.invalidateQueries({ queryKey: ['transactions'] })
     // Also refreshes the partner accounts: their key sits under this prefix.
@@ -266,6 +267,8 @@ export function useCreateTransactionMutation({
       // The form stays open, and the person must find that row before sending again.
       if (isConflict || !isRefused) refreshLists()
       if (isConflict) {
+        // The renewed key makes the next submit a new operation: check it against a fresh balance.
+        void qc.invalidateQueries({ queryKey: ['company-account'] })
         renewCreateKey(attempt)
       } else if (attempt.createKey && isRefused) {
         // Only a refusal settles the attempt; otherwise it stays unanswered.

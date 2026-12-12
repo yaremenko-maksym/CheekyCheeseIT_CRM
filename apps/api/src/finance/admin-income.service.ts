@@ -23,7 +23,7 @@ import { bookCompanyObligations } from './company-obligations.util'
 import { resolveDropShare } from './drop-share-resolver'
 import { consumeTxHash, settlementConsumesTransfer } from './onchain-tx'
 import { OnChainClaimService } from './onchain-claim.service'
-import { assertReceiptDocumentBindable } from './receipt.util'
+import { assertReceiptDocumentBindable, receiptAlreadyBound } from './receipt.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { findTransactionCreateReplay } from './transaction-create-replay'
@@ -414,9 +414,9 @@ export class AdminIncomeService {
         const winner = await findReplay()
         if (winner) return { id: winner.id }
       }
-      // Every other unique violation answers as a consumed hash, as before Task 1.1. For
-      // `uq_consumed_tx_hashes_tx_hash` that is the fact; for `uq_transactions_receipt_document_id`
-      // (the receipt file belongs to another transaction) no error code exists yet.
+      if (constraint === 'uq_transactions_receipt_document_id') throw receiptAlreadyBound()
+      // Every other unique violation answers as a consumed hash, as before Task 1.1: for
+      // `uq_consumed_tx_hashes_tx_hash` that is the fact.
       if (isUniqueViolation(err)) {
         throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
       }

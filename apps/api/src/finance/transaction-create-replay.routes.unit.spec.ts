@@ -283,6 +283,34 @@ describe.each(ROUTES.slice(0, 3))('$route: which unique index refused the insert
     expect(await captureRejection(() => r.create(h, r.sent))).toMatchObject(r.noWinner)
     expect(h.lookup).toHaveBeenCalledTimes(1)
   })
+
+  it('the receipt index with no row under the key: the receipt is bound elsewhere, 409', async () => {
+    const h = make([undefined], violation('uq_transactions_receipt_document_id'))
+    const err = await captureRejection(() => r.create(h, r.sent))
+    expect(err).toBeInstanceOf(HttpException)
+    expect((err as HttpException).getStatus()).toBe(409)
+    expect((err as HttpException).getResponse()).toMatchObject({
+      code: 'FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND',
+    })
+    // The second lookup ran: a winner under the same key would have been replayed instead.
+    expect(h.lookup).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('admin income without a receiver', () => {
+  const r = ROUTES[1]!
+
+  // The project owner is credited, and the owner is the caller: that is what is compared.
+  it('replays its own row, booked to the caller', async () => {
+    const h = make([r.stored])
+    expect(await r.create(h, r.sent)).toMatchObject({ id: 'tx-1' })
+  })
+
+  it('refuses a row under the key booked to another receiver with 409', async () => {
+    const h = make([{ ...r.stored, receiverId: 'admin-2' }])
+    await expectMismatch(() => r.create(h, r.sent))
+    expect(h.write).not.toHaveBeenCalled()
+  })
 })
 
 describe('a deposit whose row committed between the key lookup and the hash lookup', () => {

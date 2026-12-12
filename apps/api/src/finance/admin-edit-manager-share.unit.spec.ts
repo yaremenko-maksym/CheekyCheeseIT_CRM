@@ -23,7 +23,10 @@ vi.mock('./admin-edit-salary-month.helper', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./admin-edit-salary-month.helper')>()),
   migrateSalaryMonthMarker: vi.fn(async () => undefined),
 }))
-vi.mock('./receipt.util', () => ({ assertReceiptDocumentBindable: vi.fn(async () => undefined) }))
+vi.mock('./receipt.util', async (orig) => ({
+  ...(await orig<typeof import('./receipt.util')>()),
+  assertReceiptDocumentBindable: vi.fn(async () => undefined),
+}))
 // Manager-role plan PR 7a (AC 6): the income's IOU cascade has its own spec
 // (`income-cash-resnapshot.util.spec.ts`); this file pins only where the edit calls it.
 const cashLockMock = vi.hoisted(() => vi.fn(async (): Promise<string[] | null> => []))
