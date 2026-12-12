@@ -1790,7 +1790,8 @@ jobs:
             # tests/manager-role.spec.ts (manager-role plan PR 2): MANAGER nav visibility and role-home landing (/onboarding, /profile), mocked auth like the role specs here
             # tests/manager-profile-money.spec.ts (manager-role follow-up, PR #1602): MANAGER money tab on another user's profile (scoped list, no total-earned card), mocked API like manager-role.spec.ts
             # tests/manager-share-create.spec.ts (manager-role plan, PR #1611): MANAGER share slider on create, real stack like users.spec.ts
-            files: tests/team.spec.ts tests/users.spec.ts tests/rbac-hr-on-senior.spec.ts tests/locale-switcher.spec.ts tests/hr-create-senior.spec.ts tests/team-share-override.spec.ts tests/hr-dashboard.spec.ts tests/rbac-senior-junior.spec.ts tests/senior-create-default.spec.ts tests/senior-teamless.spec.ts tests/junior-hub.spec.ts tests/job-source-admin-rbac-api.spec.ts tests/job-queue.spec.ts tests/senior-roles.spec.ts tests/tailored-resume.spec.ts tests/job-queue-external-submission.spec.ts tests/manager-role.spec.ts tests/manager-profile-money.spec.ts tests/salary-required.spec.ts tests/manager-share-create.spec.ts
+            # tests/junior-hub.spec.ts moved to drop-lifecycle (gardener 2026-12-12): mock-only (asAdmin fixture + page.route), ~40 s of this leg's ~298 s spec time.
+            files: tests/team.spec.ts tests/users.spec.ts tests/rbac-hr-on-senior.spec.ts tests/locale-switcher.spec.ts tests/hr-create-senior.spec.ts tests/team-share-override.spec.ts tests/hr-dashboard.spec.ts tests/rbac-senior-junior.spec.ts tests/senior-create-default.spec.ts tests/senior-teamless.spec.ts tests/job-source-admin-rbac-api.spec.ts tests/job-queue.spec.ts tests/senior-roles.spec.ts tests/tailored-resume.spec.ts tests/job-queue-external-submission.spec.ts tests/manager-role.spec.ts tests/manager-profile-money.spec.ts tests/salary-required.spec.ts tests/manager-share-create.spec.ts
           - name: projects
             # tests/project-status-filter-ui.spec.ts (task-project-status-filter-ui,
             # PR #646, feat/project-status-filter-ui, not yet merged as of this line
@@ -1864,7 +1865,8 @@ jobs:
             # 2026-11-19; next were team-users 6:21, finance 5:21), with headroom left.
             # tests/job-sourcing-mobile.spec.ts used to sit here; PR #1431 removed it
             # with the suggestion dialog it covered.
-            files: tests/interviews.spec.ts tests/profile-self-edit.spec.ts tests/requisites-warning.spec.ts tests/admin-actions.spec.ts tests/onboarding-logout.spec.ts tests/documents-pdf-preview.spec.ts tests/persist-query.spec.ts tests/vacancies.spec.ts tests/crm/ tests/polish-regressions.spec.ts tests/senior-archive-regression.spec.ts tests/onboarding-regression-pr110.spec.ts tests/ui-invariants-pr56.spec.ts tests/onboarding-flow.spec.ts tests/admin-templates.spec.ts
+            # tests/interviews.spec.ts moved to docs-money (gardener 2026-12-12): mock-only (mockAuthAs + page.route), ~40 s of this leg's ~264 s spec time.
+            files: tests/profile-self-edit.spec.ts tests/requisites-warning.spec.ts tests/admin-actions.spec.ts tests/onboarding-logout.spec.ts tests/documents-pdf-preview.spec.ts tests/persist-query.spec.ts tests/vacancies.spec.ts tests/crm/ tests/polish-regressions.spec.ts tests/senior-archive-regression.spec.ts tests/onboarding-regression-pr110.spec.ts tests/ui-invariants-pr56.spec.ts tests/onboarding-flow.spec.ts tests/admin-templates.spec.ts
           - name: drop-finance
             # tests/drop-payout-currency.spec.ts (PR #521, feat/drop-payout-currency,
             # not yet merged as of this line landing): drop obligation payout in
@@ -1932,14 +1934,16 @@ jobs:
             # duplicate-email validation and multi-HR handling for a DROP
             # team, so a separate shard also groups them by what they
             # actually test, not just by filename prefix.
-            files: tests/drop-archive-real.spec.ts tests/drop-archive-user-real.spec.ts tests/drop-archive-impact-contract.spec.ts tests/drop-project-create.spec.ts tests/drop-duplicate-email.spec.ts tests/drop-multi-hr.spec.ts tests/interviews-drop-team-board.spec.ts tests/drop-archive-cascade.spec.ts tests/drop-create-ui-regressions.spec.ts tests/drop-junior-rbac.spec.ts tests/drop-rotate-senior.spec.ts tests/drop-routing-hub.spec.ts tests/drop-rbac.spec.ts tests/drop-route-guards.spec.ts tests/drop-findings-pr198.spec.ts tests/drop-create.spec.ts tests/drop-add-senior.spec.ts tests/drop-senior-readonly.spec.ts
+            # tests/junior-hub.spec.ts (gardener 2026-12-12, from team-users): mock-only, rebalances team-users (~298 s spec time).
+            files: tests/drop-archive-real.spec.ts tests/drop-archive-user-real.spec.ts tests/drop-archive-impact-contract.spec.ts tests/drop-project-create.spec.ts tests/drop-duplicate-email.spec.ts tests/drop-multi-hr.spec.ts tests/interviews-drop-team-board.spec.ts tests/drop-archive-cascade.spec.ts tests/drop-create-ui-regressions.spec.ts tests/drop-junior-rbac.spec.ts tests/drop-rotate-senior.spec.ts tests/drop-routing-hub.spec.ts tests/drop-rbac.spec.ts tests/drop-route-guards.spec.ts tests/drop-findings-pr198.spec.ts tests/drop-create.spec.ts tests/drop-add-senior.spec.ts tests/drop-senior-readonly.spec.ts tests/junior-hub.spec.ts
           # `docs-money`: documents + invoices + payout specs gated in the
           # gate-ungated-e2e-specs task, plus meeting-recorder (folded into docs-money
           # to save one runner slot; mock-based, runs under standard chromium project).
           # Small mocked/real-API specs grouped in ONE leg so they do not each pay
           # a full runner set-up (checkout + install + build + seed).
+          # tests/interviews.spec.ts (gardener 2026-12-12, from misc): mock-only, rebalances misc (~264 s spec time) against this leg (~39 s).
           - name: docs-money
-            files: tests/documents-pr1.spec.ts tests/documents-pr3.spec.ts tests/invoice-public-verify.spec.ts tests/invoices-signing-flow.spec.ts tests/invoice-aggregate.spec.ts tests/invoice-signing-real.spec.ts tests/payout-admin-projectid-regression.spec.ts tests/payout-auto-cascade-invoice.spec.ts tests/payout-manual-confirm-method.spec.ts tests/phase2-auto-distribution-regression.spec.ts tests/senior-confirm-payout.spec.ts tests/senior-payout-no-dup.spec.ts tests/senior-project-distribution-regression.spec.ts tests/meeting-recorder.spec.ts
+            files: tests/documents-pr1.spec.ts tests/documents-pr3.spec.ts tests/invoice-public-verify.spec.ts tests/invoices-signing-flow.spec.ts tests/invoice-aggregate.spec.ts tests/invoice-signing-real.spec.ts tests/payout-admin-projectid-regression.spec.ts tests/payout-auto-cascade-invoice.spec.ts tests/payout-manual-confirm-method.spec.ts tests/phase2-auto-distribution-regression.spec.ts tests/senior-confirm-payout.spec.ts tests/senior-payout-no-dup.spec.ts tests/senior-project-distribution-regression.spec.ts tests/meeting-recorder.spec.ts tests/interviews.spec.ts
           # `cache`: the Service-Worker / cache-integration project (Playwright project
           # `cache`, serviceWorkers:'allow'). The default `chromium` project blocks service
           # workers and `testIgnore`s tests/cache/, so these specs need their own leg
