@@ -1100,6 +1100,10 @@ test.describe('Users desktop table geometry', () => {
             const target = await box(more)
             if (target.width < 44 || target.height < 44 || !inside(target))
               broken.push(`row ${row}: ${await more.innerText()}`)
+            // The visible pill keeps the 6 px rhythm of the chips.
+            const last = await box(chips.at(-1)!)
+            const gap = (await box(more.locator('span'))).x - (last.x + last.width)
+            if (Math.abs(gap - 6) > 0.5) broken.push(`row ${row}: gap ${gap}`)
           }
         }
         expect(broken).toEqual([])

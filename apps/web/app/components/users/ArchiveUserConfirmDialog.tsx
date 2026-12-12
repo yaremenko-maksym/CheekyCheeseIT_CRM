@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, Loader2, RefreshCw } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ArchiveImpact, UserProfileDto } from '@crm/shared'
@@ -21,7 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { feedbackSession, snackbar, undoToast } from '@/lib/undo-toast'
-import { cn } from '@/lib/utils'
+import { cn, isImeKey } from '@/lib/utils'
 import { ArchivePendingTransactionsList } from '@/components/archive/ArchivePendingTransactionsList'
 import { UserArchiveImpact, UserArchiveImpactSummary } from '@/components/archive/UserArchiveImpact'
 import { isPlainUserArchive, isUserArchiveImpact } from '@/hooks/use-archive'
@@ -75,6 +75,7 @@ function ArchiveDialog({
   const { t } = useLingui()
   const queryClient = useQueryClient()
   const phone = useDeviceClass() === 'mobile'
+  const nameId = useId()
   const [typed, setTyped] = useState('')
   // The name is being typed: on a phone the impact folds into one line above the keyboard.
   const [typing, setTyping] = useState(false)
@@ -113,14 +114,16 @@ function ArchiveDialog({
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async ({ shown, session }: { shown: UserImpact; session: symbol }) => {
-      // No retry: it would answer after a reconnect and send an archive pressed while offline.
-      const checked = await queryClient.fetchQuery({ ...impactQuery, retry: false }).then(
-        // The cached object, not the answer: an equal answer keeps the identity of the shown one.
-        () => queryClient.getQueryData(impactQuery.queryKey),
-        () => undefined,
-      )
+      // Its own request, outside the cache: a joined refetch is retried, would answer after a
+      // reconnect and send an archive pressed while offline.
+      const answer = await impactQuery.queryFn().catch(() => undefined)
+      // An older answer still on its way must not replace this one. The wait lets the cancelled
+      // refetch put the old data back before the new data is written.
+      if (answer) await queryClient.cancelQueries({ queryKey: impactQuery.queryKey })
       if (session !== feedbackSession()) return undefined
-      if (!checked) return 'unchecked'
+      if (!answer) return 'unchecked'
+      // The cache keeps the identity of an equal answer, so only a different one is «changed».
+      const checked = queryClient.setQueryData(impactQuery.queryKey, answer)
       // shortcut: the milliseconds between this check and the DELETE stay open, close them with an API precondition.
       if (checked !== shown) return 'changed'
       await api.delete(`/users/${user.id}`)
@@ -143,9 +146,6 @@ function ArchiveDialog({
       // The lists above are refreshed for whoever is signed in; the name and the undo are not theirs.
       if (session !== feedbackSession()) return
       const name = user.displayName
-      const description = (
-        <Trans>{name} більше не зможе увійти в CRM. Профіль можна відновити з архіву.</Trans>
-      )
       const message = msg`Архівовано: ${name}`
       if (isPlainUserArchive(shown) && canRestore(user)) {
         undoToast({
@@ -182,12 +182,15 @@ function ArchiveDialog({
 
   // From the first press on, the shown text stays in place while the impact is asked again.
   const loading = isPending || (fetchStatus !== 'idle' && mutation.isIdle)
-  const ready = userImpact !== null && fetchStatus === 'idle' && !isError
+  const failed = isError || mutation.data === 'unchecked'
+  const ready = userImpact !== null && fetchStatus === 'idle' && !failed
   const confirmed = plain || typed.trim() === user.displayName.trim()
   const blocked = !ready || !confirmed
   const submit = () => {
     // `open`: the closing dialog still takes a press. The cache check: two presses in one tick.
     if (!open || blocked || queryClient.isMutating({ mutationKey }) > 0) return
+    // A press from the keyboard has left the field: the impact stays folded until the answer.
+    setTyping(true)
     mutation.mutate({ shown: userImpact, session: feedbackSession() })
   }
 
@@ -204,7 +207,7 @@ function ArchiveDialog({
           <Skeleton className="h-4 w-3/4" />
           <Skeleton className="h-4 w-2/3" />
         </div>
-      ) : isError ? (
+      ) : failed ? (
         <div className="flex flex-col items-start gap-3">
           {phone ? (
             <p>
@@ -250,11 +253,12 @@ function ArchiveDialog({
               <ArchivePendingTransactionsList transactions={userImpact.pendingTransactions} />
             </>
           )}
-          <p className="text-sm text-muted-foreground pt-1">
+          <label htmlFor={nameId} className="block text-sm text-muted-foreground pt-1">
             <Trans>Для підтвердження введіть ім’я:</Trans>{' '}
             <strong className="text-foreground">{name}</strong>
-          </p>
+          </label>
           <Input
+            id={nameId}
             // On a phone the keyboard would cover the impact: it is read first, then tapped.
             autoFocus={!phone}
             className={cn(phone && 'h-11 scroll-mb-14')}
@@ -269,7 +273,7 @@ function ArchiveDialog({
             }}
             placeholder={name}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') submit()
+              if (e.key === 'Enter' && !isImeKey(e.nativeEvent)) submit()
             }}
           />
         </>

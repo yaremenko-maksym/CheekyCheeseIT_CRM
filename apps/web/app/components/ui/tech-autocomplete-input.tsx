@@ -4,7 +4,7 @@ import { useLingui } from '@lingui/react/macro'
 import { TECHNOLOGIES } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/utils'
+import { cn, isImeKey } from '@/lib/utils'
 
 export interface TechAutocompleteInputProps {
   value: string[]
@@ -68,8 +68,10 @@ export function TechAutocompleteInput({
   useEffect(() => {
     const onEscape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.target !== inputRef.current) return
-      e.preventDefault()
       e.stopPropagation()
+      // The input method cancels its candidate itself; the text stays.
+      if (isImeKey(e)) return
+      e.preventDefault()
       setInput('')
       setActiveIdx(0)
     }

@@ -24,7 +24,13 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
-import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import {
+  QueryClient,
+  QueryClientProvider,
+  focusManager,
+  notifyManager,
+  onlineManager,
+} from '@tanstack/react-query'
 import type { UserProfileDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -837,6 +843,33 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     expect(input).not.toHaveClass('h-11')
   })
 
+  it('the instruction names the field (SOL-U4A-M-4)', async () => {
+    get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    expect(await screen.findByTestId('archive-confirm-name-input')).toHaveAccessibleName(
+      'Для підтвердження введіть ім’я: Oleksiy Kovalenko',
+    )
+  })
+
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    'Enter that accepts an input method candidate does not archive: %o (SOL-U4A-M-1)',
+    async (ime) => {
+      get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
+      renderPage()
+      fireEvent.click(screen.getByText('open'))
+      const input = await screen.findByTestId('archive-confirm-name-input')
+      fireEvent.change(input, { target: { value: 'Oleksiy Kovalenko' } })
+      const asked = get.mock.calls.length
+      fireEvent.keyDown(input, { key: 'Enter', ...ime })
+      await act(() => new Promise((done) => setTimeout(done, 20)))
+      expect(get).toHaveBeenCalledTimes(asked)
+      expect(del).not.toHaveBeenCalled()
+      fireEvent.keyDown(input, { key: 'Enter' })
+      await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
+    },
+  )
+
   it('a SENIOR with no team and no project gets the plain confirm too', async () => {
     get.mockResolvedValue({
       data: { type: 'user', role: 'SENIOR', isPaired: true, teamName: null, projectsCount: 0 },
@@ -1020,6 +1053,89 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     expect(del).not.toHaveBeenCalled()
     expect(get).toHaveBeenCalledTimes(2)
     expect(screen.getByTestId('archive-impact-error')).toBeInTheDocument()
+  })
+
+  it('does not join a refetch that started just before the press and is retried (SOL-U4A-H-1)', async () => {
+    const { qc } = renderPage(<Page />, createQueryClient())
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    get.mockRejectedValueOnce(new Error('Network Error'))
+    get.mockRejectedValueOnce(new Error('Network Error'))
+    // Not flushed: the button is still the one from before the refetch.
+    const refetch = qc.refetchQueries({ queryKey: ['users-archive-impact', HR.id] })
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    expect(await screen.findByTestId('archive-impact-error')).toBeInTheDocument()
+    expect(get).toHaveBeenCalledTimes(3)
+    // The refetch is retried after 1 s and succeeds: the pressed archive stays dead.
+    await act(() => refetch)
+    expect(get).toHaveBeenCalledTimes(4)
+    expect(del).not.toHaveBeenCalled()
+    expect(screen.getByTestId('archive-impact-error')).toBeInTheDocument()
+    expect(screen.getByTestId('archive-confirm-submit')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('does not join a refetch that waits for the window to be focused (SOL-U4A-H-1)', async () => {
+    const { qc } = renderPage(<Page />, createQueryClient())
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    const key = ['users-archive-impact', HR.id]
+    const held: Array<() => void> = []
+    try {
+      // Held back: the press comes before the render that would show the paused refetch.
+      notifyManager.setScheduler((flush) => held.push(flush))
+      focusManager.setFocused(false)
+      get.mockRejectedValueOnce(new Error('Network Error'))
+      get.mockRejectedValueOnce(new Error('Network Error'))
+      const refetch = qc.refetchQueries({ queryKey: key })
+      await vi.waitFor(() => expect(qc.getQueryState(key)?.fetchStatus).toBe('paused'), 3000)
+      fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+      notifyManager.setScheduler((flush) => setTimeout(flush, 0))
+      act(() => held.forEach((flush) => flush()))
+      expect(await screen.findByTestId('archive-impact-error')).toBeInTheDocument()
+      act(() => focusManager.setFocused(true))
+      await act(() => refetch)
+      expect(qc.getQueryState(key)?.status).toBe('success')
+      expect(del).not.toHaveBeenCalled()
+    } finally {
+      notifyManager.setScheduler((flush) => setTimeout(flush, 0))
+      focusManager.setFocused(undefined)
+    }
+  })
+
+  it('an older answer still on its way does not replace the one just checked', async () => {
+    const { qc } = renderPage(<Page />, createQueryClient())
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    let late!: (value: unknown) => void
+    get.mockReturnValueOnce(new Promise((resolve) => (late = resolve)))
+    get.mockResolvedValueOnce({ data: { ...EMPTY_HR, teamsCount: 1 } })
+    void qc.refetchQueries({ queryKey: ['users-archive-impact', HR.id] })
+    let other!: (value: string) => void
+    void qc.prefetchQuery({
+      queryKey: ['other'],
+      queryFn: () => new Promise<string>((resolve) => (other = resolve)),
+    })
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    expect(await screen.findByTestId('archive-confirm-name-input')).toBeInTheDocument()
+    await act(async () => {
+      late({ data: EMPTY_HR })
+      other('kept')
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(qc.getQueryData(['users-archive-impact', HR.id])).toMatchObject({ teamsCount: 1 })
+    expect(screen.getByTestId('archive-confirm-name-input')).toBeInTheDocument()
+    expect(qc.getQueryData(['other'])).toBe('kept')
+    expect(del).not.toHaveBeenCalled()
+  })
+
+  it('an empty answer is no check', async () => {
+    renderPage(<Page />, createQueryClient())
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    get.mockResolvedValueOnce({ data: undefined })
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    expect(await screen.findByTestId('archive-impact-error')).toBeInTheDocument()
+    expect(del).not.toHaveBeenCalled()
   })
 
   it('a DELETE that ends after the account changed leaves nothing in the next session (SOL-U3B-H-2)', async () => {
@@ -1277,6 +1393,46 @@ describe('ArchiveUserConfirmDialog (users list): the phone sheet', () => {
     expect(del).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId(SUMMARY)).toBeInTheDocument()
     expect(screen.queryByTestId(FULL)).not.toBeInTheDocument()
+  })
+
+  it('folds again when the button is pressed from the keyboard, until it has closed (SOL-U4A-M-3)', async () => {
+    let finish!: (value: unknown) => void
+    del.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const { onClose } = renderDialog(HR)
+    typeName(await nameField())
+    act(() => submit().focus())
+    expect(screen.getByTestId(FULL)).toBeInTheDocument()
+    fireEvent.click(submit())
+    await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
+    expect(submit()).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTestId(SUMMARY)).toBeInTheDocument()
+    await act(async () => finish({ data: {} }))
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId(SUMMARY)).toBeInTheDocument()
+  })
+
+  it('is folded when a pending desktop confirm becomes a phone one (SOL-U4A-M-3)', async () => {
+    let desktop = true
+    const listeners = new Set<() => void>()
+    window.matchMedia = ((media: string) => ({
+      get matches() {
+        return desktop
+      },
+      media,
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    })) as unknown as typeof window.matchMedia
+    del.mockReturnValue(new Promise(() => {}))
+    renderDialog(HR)
+    typeName(await nameField())
+    act(() => submit().focus())
+    fireEvent.click(submit())
+    await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId(FULL)).toBeInTheDocument()
+    desktop = false
+    act(() => listeners.forEach((listener) => listener()))
+    expect(screen.getByTestId(SUMMARY)).toBeInTheDocument()
+    expect(submit()).toHaveAttribute('aria-busy', 'true')
   })
 
   it('«Скасувати» closes it and forgets the typed name', async () => {
