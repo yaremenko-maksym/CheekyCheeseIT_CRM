@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { Body, Controller, Global, Inject, Module, Post } from '@nestjs/common'
+import { Global, Module } from '@nestjs/common'
 import { APP_GUARD, Reflector } from '@nestjs/core'
 import { JwtModule, JwtService } from '@nestjs/jwt'
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify'
@@ -9,16 +9,11 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { SessionUser } from '@crm/shared'
-import {
-  createAdminIncomeSchema,
-  createAdminTransferSchema,
-  createExpenseSchema,
-  createSalarySchema,
-} from '@crm/shared'
+import { COMPANY_ACCOUNT_RECEIVER, kyivToday, type SessionUser } from '@crm/shared'
 
 import { JwtAuthGuard } from '../auth/jwt.guard'
-import { CurrentUser } from '../auth/current-user.decorator'
+import { RolesGuard } from '../common/guards/roles.guard'
+import { TransactionsController } from './transactions.controller'
 import { DatabaseService } from '../database/database.service'
 import { ZodExceptionFilter } from '../zod-exception.filter'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
@@ -111,14 +106,40 @@ const DROP: SessionUser = {
   legalFullName: null,
 }
 
-const ALL_PERSONAS = [ADMIN, ADMIN2, SENIOR, JUNIOR, HR, DROP]
+// An ADMIN may also transfer to a MANAGER: the second possible receiver.
+const MANAGER_RECEIVER_ID = '5acc0000-0000-4000-acc0-0000000000a1'
+const MANAGER_RECEIVER: SessionUser = {
+  ...ADMIN2,
+  id: MANAGER_RECEIVER_ID,
+  email: 'create-acct-manager@test.local',
+  displayName: 'Create Acct Manager',
+  role: 'MANAGER',
+}
+const MANAGER_2: SessionUser = {
+  ...MANAGER_RECEIVER,
+  id: '5acc0000-0000-4000-acc0-0000000000a2',
+  email: 'create-acct-manager-2@test.local',
+  displayName: 'Create Acct Manager 2',
+}
+const ALL_PERSONAS = [ADMIN, ADMIN2, SENIOR, JUNIOR, HR, DROP, MANAGER_RECEIVER, MANAGER_2]
 const TEST_USER_IDS = ALL_PERSONAS.map((u) => u.id)
 
 // An admin-owned project (senior = ADMIN). ADMIN_INCOME by its owner targets
 // this project.
 // 4th group starts with a/8/9/b so z.string().uuid() variant check passes.
 const ADMIN_PROJECT_ID = '5acc0000-0000-4000-acc0-000000000001'
-const TEST_PROJECT_IDS = [ADMIN_PROJECT_ID]
+// Owned by SENIOR (SR-L-1): the own-project rule cannot refuse him, only the role check can.
+const SENIOR_PROJECT_ID = '5acc0000-0000-4000-acc0-000000000002'
+// ADMIN's second project (SR-M-3): the same key must not move an income to it.
+const ADMIN_PROJECT_2_ID = '5acc0000-0000-4000-acc0-000000000003'
+// Owned by ADMIN2: only the key's creator check can refuse him there.
+const ADMIN2_PROJECT_ID = '5acc0000-0000-4000-acc0-000000000004'
+const TEST_PROJECT_IDS = [
+  ADMIN_PROJECT_ID,
+  SENIOR_PROJECT_ID,
+  ADMIN_PROJECT_2_ID,
+  ADMIN2_PROJECT_ID,
+]
 
 const FORBIDDEN: Array<[string, SessionUser]> = [
   ['SENIOR', SENIOR],
@@ -126,50 +147,6 @@ const FORBIDDEN: Array<[string, SessionUser]> = [
   ['HR', HR],
   ['DROP', DROP],
 ]
-
-// ── Sentinel controller — mirrors the real /transactions create routes ──────
-const TX_SERVICE = 'TX_SERVICE_CREATE_ACCT_RBAC'
-
-@Controller('transactions')
-class SentinelTransactionsController {
-  constructor(@Inject(TX_SERVICE) private readonly svc: TransactionsService) {}
-
-  @Post('admin-income')
-  createAdminIncome(@Body() body: unknown, @CurrentUser() user: SessionUser) {
-    return this.svc.createAdminIncome(
-      createAdminIncomeSchema.parse(body) as Parameters<
-        TransactionsService['createAdminIncome']
-      >[0],
-      user,
-    )
-  }
-
-  @Post('expense')
-  createExpense(@Body() body: unknown, @CurrentUser() user: SessionUser) {
-    return this.svc.createExpense(
-      createExpenseSchema.parse(body) as Parameters<TransactionsService['createExpense']>[0],
-      user,
-    )
-  }
-
-  @Post('salary')
-  createSalary(@Body() body: unknown, @CurrentUser() user: SessionUser) {
-    return this.svc.createSalary(
-      createSalarySchema.parse(body) as Parameters<TransactionsService['createSalary']>[0],
-      user,
-    )
-  }
-
-  @Post('admin-transfer')
-  createAdminTransfer(@Body() body: unknown, @CurrentUser() user: SessionUser) {
-    return this.svc.createAdminTransfer(
-      createAdminTransferSchema.parse(body) as Parameters<
-        TransactionsService['createAdminTransfer']
-      >[0],
-      user,
-    )
-  }
-}
 
 // ── TestDatabaseModule (real Pool) ──────────────────────────────────────────
 let _testPool: Pool | null = null
@@ -212,7 +189,7 @@ class TestDatabaseModule {}
     TestDatabaseModule,
     JwtModule.register({ secret: JWT_SECRET, signOptions: { expiresIn: '1h' } }),
   ],
-  controllers: [SentinelTransactionsController],
+  controllers: [TransactionsController],
   providers: [
     Reflector,
     {
@@ -226,7 +203,6 @@ class TestDatabaseModule {}
         }),
       inject: [DatabaseService],
     },
-    { provide: TX_SERVICE, useExisting: TransactionsService },
     {
       provide: APP_GUARD,
       useFactory: (jwtSvc: JwtService, reflector: Reflector) => new JwtAuthGuard(jwtSvc, reflector),
@@ -265,7 +241,10 @@ describe.skipIf(!hasDatabaseUrl())(
 
       const moduleRef = await Test.createTestingModule({
         imports: [CreateAcctRbacTestModule],
-      }).compile()
+      })
+        .overrideGuard(RolesGuard)
+        .useValue(new RolesGuard(new Reflector()))
+        .compile()
 
       app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter())
       await app.register(cookie, { secret: 'create-acct-rbac-integration-cookie-secret' })
@@ -304,16 +283,50 @@ describe.skipIf(!hasDatabaseUrl())(
       // Admin-owned project (senior = ADMIN). Used by both ADMIN_INCOME cases.
       await db
         .insert(projects)
-        .values({
-          id: ADMIN_PROJECT_ID,
-          name: 'Create Acct Admin Project',
-          companyName: 'Acct Income Corp',
-          domain: 'ai',
-          startDate: new Date('2025-01-01'),
-          seniorId: ADMIN.id,
-          currency: 'USDT',
-          rate: 1000,
-        })
+        .values([
+          {
+            id: ADMIN_PROJECT_ID,
+            name: 'Create Acct Admin Project',
+            companyName: 'Acct Income Corp',
+            domain: 'ai',
+            startDate: new Date('2025-01-01'),
+            seniorId: ADMIN.id,
+            currency: 'USDT',
+            rate: 1000,
+          },
+          {
+            id: SENIOR_PROJECT_ID,
+            name: 'Create Acct Senior Project',
+            companyName: 'Acct Income Corp',
+            domain: 'ai',
+            startDate: new Date('2025-01-01'),
+            seniorId: SENIOR.id,
+            // Also its manager: the cash scope of the expense path cannot refuse him either.
+            managerId: SENIOR.id,
+            currency: 'USD',
+            rate: 1000,
+          },
+          {
+            id: ADMIN_PROJECT_2_ID,
+            name: 'Create Acct Admin Project 2',
+            companyName: 'Acct Income Corp',
+            domain: 'ai',
+            startDate: new Date('2025-01-01'),
+            seniorId: ADMIN.id,
+            currency: 'USD',
+            rate: 1000,
+          },
+          {
+            id: ADMIN2_PROJECT_ID,
+            name: 'Create Acct Admin2 Project',
+            companyName: 'Acct Income Corp',
+            domain: 'ai',
+            startDate: new Date('2025-01-01'),
+            seniorId: ADMIN2.id,
+            currency: 'USD',
+            rate: 1000,
+          },
+        ])
         .onConflictDoNothing()
     }, 30_000)
 
@@ -371,12 +384,14 @@ describe.skipIf(!hasDatabaseUrl())(
       projectId: ADMIN_PROJECT_ID,
       amount: 1000,
       currency: 'USDT',
+      idempotencyKey: randomUUID(),
       ...RECEIPT,
     })
     const expensePayload = () => ({
       amount: 50,
       currency: 'USDT',
       category: 'Прочее',
+      idempotencyKey: randomUUID(),
       ...RECEIPT,
     })
     // task-salary-pay-flow: this spec is pure RBAC (who can call the endpoint).
@@ -400,7 +415,291 @@ describe.skipIf(!hasDatabaseUrl())(
       receiverId: ADMIN2.id,
       amount: 200,
       currency: 'USDT',
+      idempotencyKey: randomUUID(),
       ...RECEIPT,
+    })
+
+    const SENIOR_PROJECT_EXPENSE = { expenseScope: 'PROJECT', projectId: SENIOR_PROJECT_ID }
+    // What ADMIN2 may submit himself, so that nothing before the key's creator check refuses him.
+    const OWN_FOR_ADMIN2: Record<string, Record<string, unknown>> = {
+      expense: {},
+      'admin-income': { projectId: ADMIN2_PROJECT_ID },
+      'admin-transfer': { receiverId: MANAGER_RECEIVER_ID },
+    }
+    // Relative to today: a fixed day would leave the 31-day window and start to need a reason.
+    const kyivDaysAgo = (days: number) =>
+      new Date(Date.parse(`${kyivToday()}T00:00:00Z`) - days * 86_400_000)
+        .toISOString()
+        .slice(0, 10)
+    const OTHER_LINK = { receiptExternalUrl: 'https://etherscan.io/tx/0xcreateacctrbacother' }
+    const COMMON: Array<[string, Record<string, unknown>]> = [
+      ['amount', { amount: 77 }],
+      ['currency', { currency: 'USD' }],
+      ['note', { notes: 'other' }],
+      ['receipt link', OTHER_LINK],
+      ['date', { txDate: kyivDaysAgo(1) }],
+    ]
+    const OTHER_DATA: Record<string, Array<[string, Record<string, unknown>]>> = {
+      expense: [
+        ...COMMON,
+        ['category', { category: 'Other' }],
+        ['expense category', { expenseCategory: 'TAX' }],
+        ['scope and project', { expenseScope: 'PROJECT', projectId: ADMIN_PROJECT_ID }],
+        ['funding source', { fundingSource: 'COMPANY_ACCOUNT' }],
+      ],
+      'admin-income': [
+        ...COMMON,
+        ['project', { projectId: ADMIN_PROJECT_2_ID }],
+        ['receiver', { receiverId: ADMIN2.id }],
+        ['receiver (company pool)', { receiverId: COMPANY_ACCOUNT_RECEIVER }],
+      ],
+      'admin-transfer': [...COMMON, ['receiver', { receiverId: MANAGER_RECEIVER_ID }]],
+    }
+
+    describe.each([
+      ['expense', 'EXPENSE', expensePayload],
+      ['admin-income', 'ADMIN_INCOME', adminIncomePayload],
+      ['admin-transfer', 'ADMIN_TRANSFER', adminTransferPayload],
+    ] as const)('POST /transactions/%s idempotency', (route, type, makePayload) => {
+      const url = `/api/transactions/${route}`
+
+      it('replays the same row for a repeated key', async () => {
+        const payload = makePayload()
+        const first = await post(url, ADMIN, payload)
+        const replay = await post(url, ADMIN, payload)
+        expect(first.status).toBe(201)
+        expect(replay.status).toBe(201)
+        expect((replay.json as { id: string }).id).toBe((first.json as { id: string }).id)
+        const rows = await dbSvc.db.query.transactions.findMany({
+          where: (t, { and, eq }) =>
+            and(eq(t.type, type), eq(t.idempotencyKey, payload.idempotencyKey)),
+        })
+        expect(rows.map(({ id }) => id)).toEqual([(first.json as { id: string }).id])
+      })
+
+      it('rejects a create without a key', async () => {
+        const payload = { ...makePayload(), idempotencyKey: undefined }
+        expect((await post(url, ADMIN, payload)).status).toBe(400)
+      })
+
+      it('a different key creates a second row', async () => {
+        const payload = makePayload()
+        const first = await post(url, ADMIN, payload)
+        const second = await post(url, ADMIN, { ...payload, idempotencyKey: randomUUID() })
+        expect(first.status).toBe(201)
+        expect(second.status).toBe(201)
+        expect((second.json as { id: string }).id).not.toBe((first.json as { id: string }).id)
+      })
+
+      it('replays concurrent creates with the same key', async () => {
+        const payload = makePayload()
+        const [first, replay] = await Promise.all([
+          post(url, ADMIN, payload),
+          post(url, ADMIN, payload),
+        ])
+        expect(first.status).toBe(201)
+        expect(replay.status).toBe(201)
+        expect((replay.json as { id: string }).id).toBe((first.json as { id: string }).id)
+      })
+
+      const rowsForKey = (key: string) =>
+        dbSvc.db.query.transactions.findMany({
+          where: (t, { and, eq }) => and(eq(t.type, type), eq(t.idempotencyKey, key)),
+        })
+
+      // SR-M-1: a deleted row is not replayed as a success.
+      it('a replay of a deleted row is refused with 409 and writes nothing', async () => {
+        const payload = makePayload()
+        const first = await post(url, ADMIN, payload)
+        expect(first.status).toBe(201)
+        const id = (first.json as { id: string }).id
+        await dbSvc.db
+          .update(transactions)
+          .set({ deletedAt: new Date() })
+          .where(inArray(transactions.id, [id]))
+
+        const replay = await post(url, ADMIN, payload)
+        expect(replay.status).toBe(409)
+        expect(replay.json).toMatchObject({
+          code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
+          reason: 'DELETED',
+          existingTransactionId: id,
+        })
+        expect((await rowsForKey(payload.idempotencyKey)).map((r) => r.id)).toEqual([id])
+      })
+
+      // SR-M-3 (owner decision 2026-12-12): the same key with other data is refused.
+      const today = kyivToday()
+      const dated = () => ({ ...makePayload(), txDate: kyivDaysAgo(3) })
+
+      it('replays a date and an amount written another way (today, 10 and 10.00)', async () => {
+        const payload = { ...makePayload(), amount: 10, txDate: today }
+        const first = await post(url, ADMIN, payload)
+        expect(first.status, JSON.stringify(first.json)).toBe(201)
+        const raw = JSON.stringify(payload).replace('"amount":10,', '"amount":10.00,')
+        expect(raw).toContain('10.00')
+        const res = await app.inject({
+          method: 'POST',
+          url,
+          cookies: { jwt: tokenFor(ADMIN) },
+          headers: { 'content-type': 'application/json' },
+          payload: raw,
+        })
+        expect(res.statusCode).toBe(201)
+        expect(res.json().id).toBe((first.json as { id: string }).id)
+        expect(await rowsForKey(payload.idempotencyKey)).toHaveLength(1)
+      })
+
+      it.each(OTHER_DATA[route])('refuses the key with another %s: 409, one row', async (_f, d) => {
+        const payload = dated()
+        const first = await post(url, ADMIN, payload)
+        expect(first.status, JSON.stringify(first.json)).toBe(201)
+        const id = (first.json as { id: string }).id
+
+        const other = await post(url, ADMIN, { ...payload, ...d })
+        expect(other.status, JSON.stringify(other.json)).toBe(409)
+        expect(other.json).toMatchObject({
+          code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
+          reason: 'INTENT_MISMATCH',
+          existingTransactionId: id,
+        })
+        expect((await rowsForKey(payload.idempotencyKey)).map((r) => r.id)).toEqual([id])
+      })
+
+      it('a race of one key with two amounts writes one row and refuses the other', async () => {
+        const payload = makePayload()
+        const answers = await Promise.all([
+          post(url, ADMIN, payload),
+          post(url, ADMIN, { ...payload, amount: payload.amount + 1 }),
+        ])
+        expect(answers.map((a) => a.status).sort()).toEqual([201, 409])
+        expect(answers.find((a) => a.status === 409)!.json).toMatchObject({
+          reason: 'INTENT_MISMATCH',
+        })
+        expect(await rowsForKey(payload.idempotencyKey)).toHaveLength(1)
+      })
+
+      it("another ADMIN's key with other data still answers the bare 403", async () => {
+        const payload = makePayload()
+        expect((await post(url, ADMIN, payload)).status).toBe(201)
+        const foreign = await post(url, ADMIN2, {
+          ...payload,
+          ...OWN_FOR_ADMIN2[route],
+          amount: payload.amount + 1,
+        })
+        expect(foreign.status).toBe(403)
+        expect(foreign.json).toMatchObject({ message: 'Forbidden' })
+        expect(foreign.json).not.toHaveProperty('reason')
+        expect(foreign.json).not.toHaveProperty('existingTransactionId')
+      })
+
+      // SR-L-4: a key names its creator's intent; another ADMIN cannot read the row through it.
+      it("another ADMIN replaying the creator's key gets 403 and no row", async () => {
+        const payload = makePayload()
+        const first = await post(url, ADMIN, payload)
+        expect(first.status).toBe(201)
+
+        const foreign = await post(url, ADMIN2, { ...payload, ...OWN_FOR_ADMIN2[route] })
+        expect(foreign.status).toBe(403)
+        expect(foreign.json).toMatchObject({ message: 'Forbidden' })
+        expect(foreign.json).not.toHaveProperty('id')
+        expect(await rowsForKey(payload.idempotencyKey)).toHaveLength(1)
+      })
+
+      it('an id in upper case is the same id', async () => {
+        const ids = { projectId: ADMIN_PROJECT_ID, receiverId: ADMIN2.id }
+        const own = {
+          expense: { expenseScope: 'PROJECT', projectId: ids.projectId },
+          'admin-income': ids,
+          'admin-transfer': { receiverId: ids.receiverId },
+        }[route]
+        const payload: Record<string, unknown> = { ...makePayload(), ...own }
+        const first = await post(url, ADMIN, payload)
+        expect(first.status, JSON.stringify(first.json)).toBe(201)
+        const upper = Object.fromEntries(
+          Object.entries(own).map(([k, v]) => [k, k.endsWith('Id') ? v.toUpperCase() : v]),
+        )
+        expect(upper).not.toEqual(own)
+        const replay = await post(url, ADMIN, { ...payload, ...upper })
+        expect(replay.status, JSON.stringify(replay.json)).toBe(201)
+        expect((replay.json as { id: string }).id).toBe((first.json as { id: string }).id)
+      })
+    })
+
+    // The web form sends one of these three shapes (`expenseScopeFields`); older clients send none.
+    describe('POST /transactions/expense: the scope belongs to the compared data', () => {
+      const url = '/api/transactions/expense'
+      const general = { expenseScope: 'GENERAL' }
+      const project = { expenseScope: 'PROJECT', projectId: ADMIN_PROJECT_ID }
+      const settlement = {
+        expenseScope: 'MANAGER_SETTLEMENT',
+        managerId: MANAGER_RECEIVER_ID,
+        expenseCategory: 'TRANSFER_FEE',
+      }
+
+      it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+        ['no scope', {}, {}],
+        ['no scope, then the default spelled out', {}, { ...general, expenseCategory: 'OTHER' }],
+        ['GENERAL', general, general],
+        ['PROJECT', project, project],
+        ['MANAGER_SETTLEMENT', settlement, settlement],
+      ])('%s: an honest retry replays the one row', async (_name, sent, again) => {
+        const payload = expensePayload()
+        const first = await post(url, ADMIN, { ...payload, ...sent })
+        expect(first.status, JSON.stringify(first.json)).toBe(201)
+        const replay = await post(url, ADMIN, { ...payload, ...again })
+        expect(replay.status, JSON.stringify(replay.json)).toBe(201)
+        expect((replay.json as { id: string }).id).toBe((first.json as { id: string }).id)
+      })
+
+      it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+        ['GENERAL to PROJECT', general, project],
+        ['GENERAL to MANAGER_SETTLEMENT', general, settlement],
+        ['PROJECT to GENERAL', project, general],
+        ['PROJECT to no scope', project, {}],
+        ['another project', project, { ...project, projectId: ADMIN_PROJECT_2_ID }],
+        ['MANAGER_SETTLEMENT to GENERAL', settlement, general],
+        ['another manager', settlement, { ...settlement, managerId: MANAGER_2.id }],
+        ['another category', settlement, { ...settlement, expenseCategory: 'TAX' }],
+        ['a dropped category', settlement, { ...settlement, expenseCategory: undefined }],
+      ])('%s: 409 and still one row', async (_name, sent, changed) => {
+        const payload = expensePayload()
+        const first = await post(url, ADMIN, { ...payload, ...sent })
+        expect(first.status, JSON.stringify(first.json)).toBe(201)
+        const other = await post(url, ADMIN, { ...payload, ...changed })
+        expect(other.status, JSON.stringify(other.json)).toBe(409)
+        expect(other.json).toMatchObject({
+          reason: 'INTENT_MISMATCH',
+          existingTransactionId: (first.json as { id: string }).id,
+        })
+        const rows = await dbSvc.db.query.transactions.findMany({
+          where: (t, { eq }) => eq(t.idempotencyKey, payload.idempotencyKey),
+        })
+        expect(rows).toHaveLength(1)
+      })
+    })
+
+    // The HTTP 403 cases below pass on RolesGuard alone. These call the service, so each route goes
+    // red when its own role check is removed. That check answers the bare 403; every other refusal
+    // on these paths carries an error code.
+    describe.each([
+      ['createExpense', () => ({ ...expensePayload(), ...SENIOR_PROJECT_EXPENSE })],
+      ['createAdminIncome', () => ({ ...adminIncomePayload(), projectId: SENIOR_PROJECT_ID })],
+      ['createAdminTransfer', () => adminTransferPayload()],
+      ['createSalary', () => salaryPayload()],
+    ] as const)('%s: the role check in the service', (method, makePayload) => {
+      it.each(FORBIDDEN)('%s is refused and nothing is written', async (_label, persona) => {
+        const svc = app.get(TransactionsService)
+        const payload = makePayload()
+        await expect(svc[method](payload as never, persona)).rejects.toMatchObject({
+          status: 403,
+          message: 'Forbidden',
+        })
+        const written = await dbSvc.db.query.transactions.findMany({
+          where: (t, { eq }) => eq(t.idempotencyKey, payload.idempotencyKey),
+        })
+        expect(written).toHaveLength(0)
+      })
     })
 
     // ── admin-income ────────────────────────────────────────────────────────────

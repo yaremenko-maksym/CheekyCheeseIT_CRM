@@ -619,6 +619,11 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       message:
         'Зарплату не збережено: для цього співробітника й місяця вже є запис з іншими даними. Наявний запис в обліку залишається без змін.',
     },
+    FINANCE_CREATE_IDEMPOTENCY_CONFLICT: /* i18n */ {
+      id: 'api-error.FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
+      message:
+        '{reason, select, DELETED {Попередній запис цієї транзакції видалено. Новий запис не створено. Перевірте список і надішліть форму ще раз, лише якщо транзакцію потрібно записати знову.} other {Цю транзакцію вже записано з іншими даними. Новий запис не створено. Перевірте наявний запис. Якщо дані в ньому неправильні, попросіть адміністратора його переглянути.}}',
+    },
     FINANCE_ROUNDED_PAYOUT_AMOUNT_ZERO: /* i18n */ {
       id: 'api-error.FINANCE_ROUNDED_PAYOUT_AMOUNT_ZERO',
       message:

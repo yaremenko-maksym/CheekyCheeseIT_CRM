@@ -452,14 +452,15 @@ export const transactions = pgTable(
     // additive migration push-friendly and the nullable semantics simple.
     fundingSource: varchar('funding_source', { length: 16 }),
     /**
-     * Client-supplied idempotency key. SHARED across FIVE idempotent flows —
+     * Client-supplied idempotency key. Shared across idempotent create flows —
      * one nullable column, one key namespace, guarded by five DISJOINT partial
      * unique indexes (one per `type`):
      *   - BIZ-19 (MED-2): DIVIDEND_TO_ADMIN (createDividend).
-     *   - PR #367 (MED-1): ADMIN_INCOME    (declareUsdtProjectIncome).
+     *   - PR #367 (MED-1): ADMIN_INCOME    (createAdminIncome and declareUsdtProjectIncome).
      *   - backlog 73/A-3: SENIOR_INCOME    (createSeniorIncome).
      *   - backlog 73/A-3: DROP_INCOME      (createDropIncome).
      *   - multipart salary: SALARY          (createSalary).
+     *   - Task 1.1: EXPENSE, ADMIN_TRANSFER, COMPANY_DEPOSIT.
      * The caller generates a UUID and passes it on the first request; a
      * subsequent request with the same key returns the existing row (no-op).
      * NULL for all other rows and historical salary rows created before the
@@ -625,6 +626,16 @@ export const transactions = pgTable(
     uniqueIndex('uq_transactions_drop_income_idempotency_key')
       .on(t.idempotencyKey)
       .where(sql`${t.type} = 'DROP_INCOME' AND ${t.idempotencyKey} IS NOT NULL`),
+    // Production DDL: drizzle/manual/2026-12-07_finance_create_idempotency.sql.
+    uniqueIndex('uq_transactions_expense_idempotency_key')
+      .on(t.idempotencyKey)
+      .where(sql`${t.type} = 'EXPENSE' AND ${t.idempotencyKey} IS NOT NULL`),
+    uniqueIndex('uq_transactions_admin_transfer_idempotency_key')
+      .on(t.idempotencyKey)
+      .where(sql`${t.type} = 'ADMIN_TRANSFER' AND ${t.idempotencyKey} IS NOT NULL`),
+    uniqueIndex('uq_transactions_company_deposit_idempotency_key')
+      .on(t.idempotencyKey)
+      .where(sql`${t.type} = 'COMPANY_DEPOSIT' AND ${t.idempotencyKey} IS NOT NULL`),
     // Multipart salary: an idempotency key names one manual salary-part intent.
     // Two equal-looking parts with DIFFERENT keys remain legal; retrying the
     // SAME intent (including a concurrent retry) cannot create a second row.

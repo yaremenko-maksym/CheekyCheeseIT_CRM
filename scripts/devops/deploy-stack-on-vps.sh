@@ -3162,6 +3162,32 @@ docker compose \
   < "$TRANSACTIONS_PARTY_INDEXES_FILE"
 echo "==> transactions party indexes applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql
+# Creates three partial unique indexes on transactions(idempotency_key), one each for EXPENSE,
+# ADMIN_TRANSFER and COMPANY_DEPOSIT (redesign plan Task 1.1). MUST precede the container swap: the
+# new API writes the keys, and without the indexes two concurrent requests with one key create two
+# money rows. Depends on no other manual file (the column and the labels are long in production).
+# Plain CREATE UNIQUE INDEX, one transaction, lock_timeout 10s: writes wait for the build, and a
+# blocked or failed build fails the deploy here, with the old API still serving; re-run it.
+# Idempotent (CREATE UNIQUE INDEX IF NOT EXISTS).
+FINANCE_CREATE_IDEMPOTENCY_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql"
+
+if [ ! -f "$FINANCE_CREATE_IDEMPOTENCY_FILE" ]; then
+  echo "ERROR: DDL file not found at $FINANCE_CREATE_IDEMPOTENCY_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying finance create idempotency indexes (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$FINANCE_CREATE_IDEMPOTENCY_FILE"
+echo "==> finance create idempotency indexes applied successfully"
+
 # Source: apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql
 # Creates nbu_daily_rates (class A; the official NBU rate of one past day, no personal data).
 # MUST precede the grants file: its grant names the table unconditionally and fails 42P01 on a

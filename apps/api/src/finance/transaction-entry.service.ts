@@ -17,6 +17,7 @@ import {
   transactions,
   users,
 } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import {
   computeCompanyAccountBalanceFromLedger,
   lockCompanyAccount,
@@ -40,6 +41,7 @@ import {
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
 import { kyivPeriodMonth, LEGACY_LAST_PERIOD_MONTH, withPeriodMonth } from './period-month.util'
+import { findTransactionCreateReplay } from './transaction-create-replay'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 
 /**
@@ -58,6 +60,7 @@ export class TransactionEntryService {
 
   async createExpense(
     data: {
+      idempotencyKey: string
       amount: number
       currency: string
       category: string
@@ -121,6 +124,7 @@ export class TransactionEntryService {
 
     const values = withPeriodMonth({
       type: 'EXPENSE' as const,
+      idempotencyKey: data.idempotencyKey,
       status: 'PAID' as const,
       amount: String(data.amount),
       currency,
@@ -142,6 +146,26 @@ export class TransactionEntryService {
       managerId: data.managerId,
     }
 
+    // Last before the write: a replay skips none of the checks above.
+    const findReplay = (db: DatabaseService['db'] | DrizzleTx = this.db.db) =>
+      findTransactionCreateReplay(db, 'EXPENSE', data.idempotencyKey, currentUser, {
+        amount: data.amount,
+        currency,
+        receiverLabel: data.category,
+        fundingSource,
+        expenseCategory: data.expenseCategory ?? 'OTHER',
+        expenseScope: data.expenseScope ?? 'GENERAL',
+        projectId: data.projectId ?? null,
+        // Only a settlement submits it; a PROJECT expense stores the project's own snapshot.
+        managerId: data.managerId,
+        notes: data.notes ?? null,
+        receiptDocumentId: data.receiptDocumentId ?? null,
+        receiptExternalUrl: data.receiptExternalUrl ?? null,
+        txDate: data.txDate,
+      })
+    const replay = await findReplay()
+    if (replay) return { id: replay.id }
+
     // MED-1 (TOCTOU): for a company-funded expense the gate-read and the debit
     // write MUST be serialized — otherwise two concurrent expenses both read the
     // same balance, both pass the gate, and the account goes negative. Wrap
@@ -150,30 +174,49 @@ export class TransactionEntryService {
     // correctly fails. Legacy (non-company) expenses have no balance impact → no
     // lock, but PR 5c reads the attribution on the insert's own transaction, so
     // both paths run in one. Lock order: company-account lock, then plain reads.
-    const { txId, row } = await this.db.db.transaction(async (dbtx) => {
-      if (isCompanyFunded) {
-        await lockCompanyAccount(dbtx)
-        const companyBalance = await computeCompanyAccountBalanceFromLedger(dbtx ?? this.db.db)
-        if (companyBalance < data.amount) {
-          throw apiError('FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', HttpStatus.BAD_REQUEST)
+    let created: { txId: string; row: typeof values & { expenseCategory: ExpenseCategory } }
+    try {
+      const result = await this.db.db.transaction(async (dbtx) => {
+        if (isCompanyFunded) {
+          await lockCompanyAccount(dbtx)
+          // A concurrent retry can arrive before the first debit commits.
+          const winner = await findReplay(dbtx)
+          if (winner) return { replayedId: winner.id }
+          const companyBalance = await computeCompanyAccountBalanceFromLedger(dbtx ?? this.db.db)
+          if (companyBalance < data.amount) {
+            throw apiError('FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', HttpStatus.BAD_REQUEST)
+          }
         }
+        // PR 7b, SR-M-2: a MANAGER gets the scope 403 for an unknown or archived project before
+        // the attribution could answer 404, then writes only the snapshot this insert stamps.
+        const isManager = currentUser.role === 'MANAGER'
+        if (isManager) await assertManagerProjectLive(dbtx, data.projectId ?? null)
+        const attribution = await resolveExpenseAttribution(dbtx, scopeInput)
+        assertManagerCashScope(currentUser, [
+          { managerId: attribution.managerId, periodMonth: values.periodMonth },
+        ])
+        const expenseRow = {
+          ...values,
+          expenseCategory: data.expenseCategory ?? ('OTHER' as const),
+          ...attribution,
+        }
+        const [tx] = await dbtx.insert(transactions).values(expenseRow).returning()
+        return { txId: tx!.id, row: expenseRow }
+      })
+      if ('replayedId' in result) return { id: result.replayedId }
+      created = result
+    } catch (err) {
+      const constraint = uniqueViolationConstraint(err)
+      if (
+        constraint === 'uq_transactions_expense_idempotency_key' ||
+        constraint === 'uq_transactions_receipt_document_id'
+      ) {
+        const winner = await findReplay()
+        if (winner) return { id: winner.id }
       }
-      // PR 7b, SR-M-2: a MANAGER gets the scope 403 for an unknown or archived project before
-      // the attribution could answer 404, then writes only the snapshot this insert stamps.
-      const isManager = currentUser.role === 'MANAGER'
-      if (isManager) await assertManagerProjectLive(dbtx, data.projectId ?? null)
-      const attribution = await resolveExpenseAttribution(dbtx, scopeInput)
-      assertManagerCashScope(currentUser, [
-        { managerId: attribution.managerId, periodMonth: values.periodMonth },
-      ])
-      const expenseRow = {
-        ...values,
-        expenseCategory: data.expenseCategory ?? ('OTHER' as const),
-        ...attribution,
-      }
-      const [tx] = await dbtx.insert(transactions).values(expenseRow).returning()
-      return { txId: tx!.id, row: expenseRow }
-    })
+      throw err
+    }
+    const { txId, row } = created
 
     await this.lifecycle.afterTransactionCreated(txId, row, currentUser)
     return { id: txId }
@@ -435,6 +478,7 @@ export class TransactionEntryService {
 
   async createAdminTransfer(
     data: {
+      idempotencyKey: string
       senderId?: string | undefined
       receiverId: string
       amount: number
@@ -527,25 +571,53 @@ export class TransactionEntryService {
     // SO-1: a MANAGER handover dated in a legacy period is refused before the insert.
     assertManagerPeriodOpen(currentUser, kyivPeriodMonth(txDate))
 
-    const [tx] = await this.db.db
-      .insert(transactions)
-      .values(
-        withPeriodMonth({
-          type: 'ADMIN_TRANSFER',
-          // PR 7b, AC 8: a MANAGER handover moves nothing until the receiving ADMIN confirms it.
-          status: currentUser.role === 'MANAGER' ? 'PENDING' : 'PAID',
-          amount: String(data.amount),
-          currency: transferCurrency as 'USDT' | 'USD' | 'EUR' | 'UAH',
-          senderId: effectiveSenderId,
-          receiverId: data.receiverId,
-          receiptDocumentId: data.receiptDocumentId ?? null,
-          receiptExternalUrl: data.receiptExternalUrl ?? null,
-          notes: data.notes ?? null,
-          txDate,
-          createdBy: currentUser.id,
-        }),
-      )
-      .returning()
+    // Last before the write: a replay skips none of the checks above.
+    const findReplay = () =>
+      findTransactionCreateReplay(this.db.db, 'ADMIN_TRANSFER', data.idempotencyKey, currentUser, {
+        amount: data.amount,
+        currency: transferCurrency as 'USDT' | 'USD' | 'EUR' | 'UAH',
+        receiverId: data.receiverId,
+        notes: data.notes ?? null,
+        receiptDocumentId: data.receiptDocumentId ?? null,
+        receiptExternalUrl: data.receiptExternalUrl ?? null,
+        txDate: data.txDate,
+      })
+    const replay = await findReplay()
+    if (replay) return { id: replay.id }
+
+    let tx: typeof transactions.$inferSelect | undefined
+    try {
+      ;[tx] = await this.db.db
+        .insert(transactions)
+        .values(
+          withPeriodMonth({
+            type: 'ADMIN_TRANSFER',
+            idempotencyKey: data.idempotencyKey,
+            // PR 7b, AC 8: a MANAGER handover moves nothing until the receiving ADMIN confirms it.
+            status: currentUser.role === 'MANAGER' ? 'PENDING' : 'PAID',
+            amount: String(data.amount),
+            currency: transferCurrency as 'USDT' | 'USD' | 'EUR' | 'UAH',
+            senderId: effectiveSenderId,
+            receiverId: data.receiverId,
+            receiptDocumentId: data.receiptDocumentId ?? null,
+            receiptExternalUrl: data.receiptExternalUrl ?? null,
+            notes: data.notes ?? null,
+            txDate,
+            createdBy: currentUser.id,
+          }),
+        )
+        .returning()
+    } catch (err) {
+      const constraint = uniqueViolationConstraint(err)
+      if (
+        constraint === 'uq_transactions_admin_transfer_idempotency_key' ||
+        constraint === 'uq_transactions_receipt_document_id'
+      ) {
+        const winner = await findReplay()
+        if (winner) return { id: winner.id }
+      }
+      throw err
+    }
 
     await this.lifecycle.afterTransactionCreated(tx!.id, tx!, currentUser)
     return { id: tx!.id }

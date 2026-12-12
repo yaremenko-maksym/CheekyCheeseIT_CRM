@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
@@ -52,6 +53,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER expense write path over HT
 
   /** One expense body; each call gets its own note so a refusal can prove no row was written. */
   const expense = (extra: Record<string, unknown>) => ({
+    idempotencyKey: randomUUID(),
     amount: 25,
     currency: 'USD',
     category: 'Hosting',
@@ -123,6 +125,49 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER expense write path over HT
         project_id: PROJECT_MINE,
       },
     ])
+  })
+
+  it('Task 1.1: a replay gives him his row only while he manages its project', async () => {
+    const body = expense({ expenseScope: 'PROJECT', projectId: PROJECT_MINE })
+    const first = await post(app.manager, body)
+    expect(first.status, JSON.stringify(first.body)).toBe(201)
+    const again = await post(app.manager, body)
+    expect(again.status).toBe(201)
+    expect((again.body as { id: string }).id).toBe((first.body as { id: string }).id)
+
+    const setManager = (id: string) =>
+      q(`UPDATE projects SET manager_id = $2 WHERE id = $1`, [PROJECT_MINE, id])
+    await setManager(app.otherManager.id)
+    try {
+      const late = await post(app.manager, body)
+      expect(late.status).toBe(403)
+      expect(late.body).toMatchObject({ code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' })
+      expect(late.body).not.toHaveProperty('id')
+    } finally {
+      await setManager(app.manager.id)
+    }
+    expect(await rowsByNote(body.notes)).toHaveLength(1)
+  })
+
+  // #1615 g3 keeps the row of an archived project readable for him; a replay is not a read.
+  it('Task 1.1: a project archived between two attempts refuses the replay like a create', async () => {
+    const body = expense({ expenseScope: 'PROJECT', projectId: PROJECT_MINE })
+    expect((await post(app.manager, body)).status).toBe(201)
+
+    await q(`UPDATE projects SET archived_at = now() WHERE id = $1`, [PROJECT_MINE])
+    try {
+      const replay = await post(app.manager, body)
+      const create = await post(app.manager, { ...body, idempotencyKey: randomUUID() })
+      expect(replay.status).toBe(403)
+      expect(replay.body).toMatchObject({ code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' })
+      expect({ status: create.status, body: create.body }).toEqual({
+        status: replay.status,
+        body: replay.body,
+      })
+    } finally {
+      await q(`UPDATE projects SET archived_at = NULL WHERE id = $1`, [PROJECT_MINE])
+    }
+    expect(await rowsByNote(body.notes)).toHaveLength(1)
   })
 
   it("AC 4: another manager's project is refused by the service", async () => {

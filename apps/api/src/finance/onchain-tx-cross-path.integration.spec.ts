@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { ForbiddenException, Global, Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { drizzle } from 'drizzle-orm/node-postgres'
@@ -336,7 +337,9 @@ describe.skipIf(!hasDatabaseUrl())(
       // Same transfer, other path — this is what used to double-credit.
       // i18n stage 4 Task 2: assert on statusCode, not the exception class
       // (apiError() throws a base HttpException, lesson 14).
-      await expect(companySvc.submitDeposit({ txHashOrLink: HASH }, SENIOR)).rejects.toMatchObject({
+      await expect(
+        companySvc.submitDeposit({ idempotencyKey: randomUUID(), txHashOrLink: HASH }, SENIOR),
+      ).rejects.toMatchObject({
         response: expect.objectContaining({ statusCode: 400 }),
       })
 
@@ -355,7 +358,10 @@ describe.skipIf(!hasDatabaseUrl())(
       const HASH = '0x' + 'd2'.repeat(32)
       scriptValid(HASH, 500)
 
-      const dep = await companySvc.submitDeposit({ txHashOrLink: HASH }, SENIOR)
+      const dep = await companySvc.submitDeposit(
+        { idempotencyKey: randomUUID(), txHashOrLink: HASH },
+        SENIOR,
+      )
       expect(dep.status).toBe('PAID')
       const afterDeposit = await balance()
       expect(afterDeposit).toBeCloseTo(before + 500, 6)
@@ -395,7 +401,9 @@ describe.skipIf(!hasDatabaseUrl())(
       // ── The second half of the exploit — a DIFFERENT role, same transfer.
       // Asserted FIRST so a regression shows up as MONEY (a doubled balance),
       // not merely as a stored-format detail.
-      await expect(companySvc.submitDeposit({ txHashOrLink: HASH }, SENIOR)).rejects.toMatchObject({
+      await expect(
+        companySvc.submitDeposit({ idempotencyKey: randomUUID(), txHashOrLink: HASH }, SENIOR),
+      ).rejects.toMatchObject({
         response: expect.objectContaining({ statusCode: 400 }),
       })
       expect(await balance()).toBeCloseTo(afterPayout, 6) // NOT doubled
@@ -420,7 +428,7 @@ describe.skipIf(!hasDatabaseUrl())(
       scriptValid(HASH, 500)
 
       const dep = await companySvc.submitDeposit(
-        { txHashOrLink: `https://etherscan.io/tx/${HASH}` },
+        { idempotencyKey: randomUUID(), txHashOrLink: `https://etherscan.io/tx/${HASH}` },
         SENIOR,
       )
       expect(dep.status).toBe('PAID')
@@ -510,6 +518,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
         const income = await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 5000,
             currency: 'USDT',
@@ -533,7 +542,10 @@ describe.skipIf(!hasDatabaseUrl())(
         // …so the second credit is refused (this used to go through).
         scriptValid(RECEIPT_HASH, 5000)
         await expect(
-          companySvc.submitDeposit({ txHashOrLink: RECEIPT_HASH }, SENIOR),
+          companySvc.submitDeposit(
+            { idempotencyKey: randomUUID(), txHashOrLink: RECEIPT_HASH },
+            SENIOR,
+          ),
         ).rejects.toMatchObject({ response: expect.objectContaining({ statusCode: 400 }) })
         expect(await balance()).toBeCloseTo(afterIncome, 6) // NOT doubled
       })
@@ -541,6 +553,7 @@ describe.skipIf(!hasDatabaseUrl())(
       it('the hash is recorded on the income row itself (attribution)', async () => {
         const income = await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 100,
             currency: 'USDT',
@@ -561,6 +574,7 @@ describe.skipIf(!hasDatabaseUrl())(
         // untouched, so burning the transfer would grief its real payer.
         await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 250,
             currency: 'USDT',
@@ -585,13 +599,17 @@ describe.skipIf(!hasDatabaseUrl())(
 
       it('a hash already spent by a deposit cannot then be registered as admin income', async () => {
         scriptValid(RECEIPT_HASH, 400)
-        const dep = await companySvc.submitDeposit({ txHashOrLink: RECEIPT_HASH }, SENIOR)
+        const dep = await companySvc.submitDeposit(
+          { idempotencyKey: randomUUID(), txHashOrLink: RECEIPT_HASH },
+          SENIOR,
+        )
         expect(dep.status).toBe('PAID')
         const afterDeposit = await balance()
 
         await expect(
           svc.createAdminIncome(
             {
+              idempotencyKey: randomUUID(),
               projectId: ADMIN_PROJECT_ID,
               amount: 400,
               currency: 'USDT',
@@ -619,6 +637,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
         const income = await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 700,
             currency: 'USDT',
@@ -629,7 +648,10 @@ describe.skipIf(!hasDatabaseUrl())(
         )
         // A separate, legitimate deposit consumes the OTHER transfer.
         scriptValid(DEPOSIT_HASH, 700)
-        await companySvc.submitDeposit({ txHashOrLink: DEPOSIT_HASH }, SENIOR)
+        await companySvc.submitDeposit(
+          { idempotencyKey: randomUUID(), txHashOrLink: DEPOSIT_HASH },
+          SENIOR,
+        )
         const afterBoth = await balance()
 
         // Re-pointing the income's evidence at the deposit's transfer is refused.
@@ -659,6 +681,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
         const income = await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 800,
             currency: 'USDT',
@@ -668,7 +691,10 @@ describe.skipIf(!hasDatabaseUrl())(
           ADMIN,
         )
         scriptValid(DEPOSIT_HASH, 800)
-        await companySvc.submitDeposit({ txHashOrLink: DEPOSIT_HASH }, SENIOR)
+        await companySvc.submitDeposit(
+          { idempotencyKey: randomUUID(), txHashOrLink: DEPOSIT_HASH },
+          SENIOR,
+        )
         const afterBoth = await balance()
 
         await expect(
@@ -695,6 +721,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
         const income = await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 250,
             currency: 'USDT',
@@ -726,6 +753,7 @@ describe.skipIf(!hasDatabaseUrl())(
         const HASH = '0x' + 'e9'.repeat(32)
         const income = await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 310,
             currency: 'USDT',
@@ -763,6 +791,7 @@ describe.skipIf(!hasDatabaseUrl())(
         const HASH = '0x' + 'ea'.repeat(32)
         const income = await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 150,
             currency: 'USDT',
@@ -863,6 +892,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
         const income = await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 400,
             currency: 'USDT',
@@ -894,7 +924,10 @@ describe.skipIf(!hasDatabaseUrl())(
         // …so it can no longer be credited a second time as a deposit.
         scriptValid(RIGHT_HASH, 400)
         await expect(
-          companySvc.submitDeposit({ txHashOrLink: RIGHT_HASH }, SENIOR),
+          companySvc.submitDeposit(
+            { idempotencyKey: randomUUID(), txHashOrLink: RIGHT_HASH },
+            SENIOR,
+          ),
         ).rejects.toMatchObject({ response: expect.objectContaining({ statusCode: 400 }) })
       })
     })
@@ -917,7 +950,10 @@ describe.skipIf(!hasDatabaseUrl())(
           confirmations: 1,
           amountUsdt: 500,
         })
-        const dep = await companySvc.submitDeposit({ txHashOrLink: HASH }, SENIOR2)
+        const dep = await companySvc.submitDeposit(
+          { idempotencyKey: randomUUID(), txHashOrLink: HASH },
+          SENIOR2,
+        )
         expect(dep.status).toBe('PENDING')
 
         // …then someone settles a payout with that same hash (a typo — the
@@ -951,6 +987,7 @@ describe.skipIf(!hasDatabaseUrl())(
         const HASH = '0x' + 'f2'.repeat(32)
         const income = await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 90,
             currency: 'USDT',
@@ -1006,6 +1043,7 @@ describe.skipIf(!hasDatabaseUrl())(
         const HASH = '0x' + 'f5'.repeat(32)
         const income = await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 60,
             currency: 'USDT',
@@ -1034,6 +1072,7 @@ describe.skipIf(!hasDatabaseUrl())(
         const HASH = '0x' + 'f6'.repeat(32)
         await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 70,
             currency: 'USDT',
@@ -1046,7 +1085,10 @@ describe.skipIf(!hasDatabaseUrl())(
 
         // Spent again — legitimate (that is what a release is FOR)…
         scriptValid(HASH, 70)
-        const dep = await companySvc.submitDeposit({ txHashOrLink: HASH }, SENIOR)
+        const dep = await companySvc.submitDeposit(
+          { idempotencyKey: randomUUID(), txHashOrLink: HASH },
+          SENIOR,
+        )
         expect(dep.status).toBe('PAID')
 
         // …and the second half of the pair is now reconstructable.
@@ -1073,6 +1115,7 @@ describe.skipIf(!hasDatabaseUrl())(
         const HASH = '0x' + 'f7'.repeat(32)
         const income = await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 45,
             currency: 'USDT',
@@ -1274,7 +1317,10 @@ describe.skipIf(!hasDatabaseUrl())(
           confirmations: 2,
           amountUsdt: 250,
         })
-        const dep = await companySvc.submitDeposit({ txHashOrLink: HASH }, SENIOR)
+        const dep = await companySvc.submitDeposit(
+          { idempotencyKey: randomUUID(), txHashOrLink: HASH },
+          SENIOR,
+        )
         expect(dep.status).toBe('PENDING')
 
         // The migration runs (as it will on prod, with this row already present).
@@ -1311,7 +1357,10 @@ describe.skipIf(!hasDatabaseUrl())(
           confirmations: 1,
           amountUsdt: 175,
         })
-        const dep = await companySvc.submitDeposit({ txHashOrLink: HASH }, SENIOR)
+        const dep = await companySvc.submitDeposit(
+          { idempotencyKey: randomUUID(), txHashOrLink: HASH },
+          SENIOR,
+        )
         expect(dep.status).toBe('PENDING')
 
         // The migration as originally written — NO `t.status = 'PAID'` filter.
@@ -1381,7 +1430,10 @@ describe.skipIf(!hasDatabaseUrl())(
       it('a PAID deposit IS claimed by the backfill (historic settlements stay spent)', async () => {
         const HASH = '0x' + 'c3'.repeat(32)
         scriptValid(HASH, 300)
-        const dep = await companySvc.submitDeposit({ txHashOrLink: HASH }, SENIOR)
+        const dep = await companySvc.submitDeposit(
+          { idempotencyKey: randomUUID(), txHashOrLink: HASH },
+          SENIOR,
+        )
         expect(dep.status).toBe('PAID')
 
         // Simulate a pre-migration world: drop the claim the app just made, then
@@ -1404,6 +1456,7 @@ describe.skipIf(!hasDatabaseUrl())(
         const HASH = '0x' + 'c5'.repeat(32)
         const income = await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 900,
             currency: 'USDT',
@@ -1433,6 +1486,7 @@ describe.skipIf(!hasDatabaseUrl())(
         // admin's own wallet and must stay spendable by its real payer.
         await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 120,
             currency: 'USDT',
@@ -1455,6 +1509,7 @@ describe.skipIf(!hasDatabaseUrl())(
       it('does NOT back-fill an admin income whose receipt carries no hash', async () => {
         const income = await svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 130,
             currency: 'USDT',
@@ -1509,7 +1564,10 @@ describe.skipIf(!hasDatabaseUrl())(
         confirmations: 2,
         amountUsdt: payable,
       })
-      const dep = await companySvc.submitDeposit({ txHashOrLink: HASH }, SENIOR2)
+      const dep = await companySvc.submitDeposit(
+        { idempotencyKey: randomUUID(), txHashOrLink: HASH },
+        SENIOR2,
+      )
       expect(dep.status).toBe('PENDING')
 
       // Nothing claimed — the transfer is still spendable by its rightful owner.
@@ -1614,9 +1672,9 @@ describe.skipIf(!hasDatabaseUrl())(
       const afterPayout = await balance()
 
       // Same transfer, different casing — normalisation must collapse them.
-      await expect(companySvc.submitDeposit({ txHashOrLink: UPPER }, SENIOR)).rejects.toMatchObject(
-        { response: expect.objectContaining({ statusCode: 400 }) },
-      )
+      await expect(
+        companySvc.submitDeposit({ idempotencyKey: randomUUID(), txHashOrLink: UPPER }, SENIOR),
+      ).rejects.toMatchObject({ response: expect.objectContaining({ statusCode: 400 }) })
       expect(await balance()).toBeCloseTo(afterPayout, 6)
     })
 
@@ -1679,7 +1737,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       const [payoutResult, depositResult] = await Promise.allSettled([
         svc.payPayoutRequest(requestId, HASH, SENIOR),
-        companySvc.submitDeposit({ txHashOrLink: HASH }, SENIOR),
+        companySvc.submitDeposit({ idempotencyKey: randomUUID(), txHashOrLink: HASH }, SENIOR),
       ])
 
       // Exactly one of the two CREDITED the account. (A deposit that loses the

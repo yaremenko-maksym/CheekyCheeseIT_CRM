@@ -15,6 +15,7 @@ const PROJECT_UUID = '22222222-2222-4222-8222-222222222222'
 
 function basePayload(overrides: Partial<Record<string, unknown>> = {}) {
   return {
+    idempotencyKey: OTHER_ADMIN_UUID,
     projectId: PROJECT_UUID,
     amount: 500,
     currency: 'USD',

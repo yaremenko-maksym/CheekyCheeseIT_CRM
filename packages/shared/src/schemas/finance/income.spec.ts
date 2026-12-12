@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { z } from 'zod'
+import { createCompanyDepositSchema } from './company-account'
 import {
   adminUpdateTransactionSchema,
   createAdminIncomeSchema,
@@ -183,15 +184,27 @@ describe('mandatory-receipt effective currency per schema', () => {
   })
 
   it('createExpense: COMPANY_ACCOUNT forces an explorer link even when the stated currency is not USDT', () => {
-    const base = { amount: 10, currency: 'UAH', category: 'rent', receiptExternalUrl: PLAIN_LINK }
-    const company = createExpenseSchema.safeParse({ ...base, fundingSource: 'COMPANY_ACCOUNT' })
+    const base = {
+      idempotencyKey: UUID,
+      amount: 10,
+      currency: 'UAH',
+      category: 'rent',
+      receiptExternalUrl: PLAIN_LINK,
+    }
+    const company = createExpenseSchema.safeParse({
+      ...base,
+      fundingSource: 'COMPANY_ACCOUNT',
+    })
     expect(messages(company)).toEqual([
       'zod.COMPANY_ACCOUNT_USDT_ONLY',
       'zod.RECEIPT_USDT_LINK_REQUIRED',
     ])
     // Not a company-funded expense -> the stated currency decides -> a plain link is fine.
     expect(
-      createExpenseSchema.safeParse({ ...base, fundingSource: 'ADMIN_PERSONAL' }).success,
+      createExpenseSchema.safeParse({
+        ...base,
+        fundingSource: 'ADMIN_PERSONAL',
+      }).success,
     ).toBe(true)
     expect(createExpenseSchema.safeParse(base).success).toBe(true)
   })
@@ -410,5 +423,32 @@ describe('createManagerPayoutSchema', () => {
     const parsed = createManagerPayoutSchema.parse({ ...base, senderId: UUID2, notes: 'x' })
     expect(parsed).not.toHaveProperty('senderId')
     expect(parsed.notes).toBe('x')
+  })
+})
+
+describe.each([
+  [
+    'expense',
+    createExpenseSchema,
+    { amount: 10, currency: 'USD', category: 'Hosting', receiptExternalUrl: PLAIN_LINK },
+  ],
+  [
+    'admin-income',
+    createAdminIncomeSchema,
+    { amount: 10, currency: 'USD', projectId: UUID2, receiptExternalUrl: PLAIN_LINK },
+  ],
+  [
+    'admin-transfer',
+    createAdminTransferSchema,
+    { amount: 10, currency: 'USD', receiverId: UUID2, receiptExternalUrl: PLAIN_LINK },
+  ],
+  ['company deposit', createCompanyDepositSchema, { txHashOrLink: '0x' + 'a'.repeat(64) }],
+] as const)('%s create idempotency key', (_route, schema, payload) => {
+  it('requires a UUID and preserves it in the parsed payload', () => {
+    expect(schema.safeParse(payload).success).toBe(false)
+    expect(schema.safeParse({ ...payload, idempotencyKey: 'invalid' }).success).toBe(false)
+    expect(schema.parse({ ...payload, idempotencyKey: UUID })).toMatchObject({
+      idempotencyKey: UUID,
+    })
   })
 })

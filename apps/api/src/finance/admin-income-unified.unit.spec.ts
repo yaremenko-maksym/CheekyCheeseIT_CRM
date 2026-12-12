@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 /**
  * task-admin-income-unified — unit-level (mocked db) coverage of
  * `createAdminIncome`'s receiver-resolution rewrite (§2, owner decision
@@ -149,6 +150,7 @@ function makeService(initial: Partial<MockState> = {}) {
       return cb(dbtx)
     },
     query: {
+      transactions: { findFirst: vi.fn() },
       projects: { findFirst: async () => state.projectRow },
       users: {
         findFirst: async (args: unknown) => {
@@ -172,7 +174,13 @@ describe('createAdminIncome — receiver resolution (unit, mocked db)', () => {
     it('receiverId undefined → legacy default, credits self, fundingSource stays null', async () => {
       const { svc, state } = makeService({ projectRow: makeProjectRow({ seniorId: ADMIN.id }) })
       await svc.createAdminIncome(
-        { projectId: PROJECT_ID, amount: 500, currency: 'USD', receiptExternalUrl: PLAIN_URL },
+        {
+          idempotencyKey: randomUUID(),
+          projectId: PROJECT_ID,
+          amount: 500,
+          currency: 'USD',
+          receiptExternalUrl: PLAIN_URL,
+        },
         ADMIN,
       )
       const txInsert = state.inserts.find((i) => i.table === 'transactions')!
@@ -185,6 +193,7 @@ describe('createAdminIncome — receiver resolution (unit, mocked db)', () => {
       const { svc, state } = makeService({ projectRow: makeProjectRow({ seniorId: ADMIN.id }) })
       await svc.createAdminIncome(
         {
+          idempotencyKey: randomUUID(),
           projectId: PROJECT_ID,
           amount: 500,
           currency: 'UAH',
@@ -207,6 +216,7 @@ describe('createAdminIncome — receiver resolution (unit, mocked db)', () => {
       await expect(
         svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: PROJECT_ID,
             amount: 500,
             currency: 'USD',
@@ -231,6 +241,7 @@ describe('createAdminIncome — receiver resolution (unit, mocked db)', () => {
       await expect(
         svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: PROJECT_ID,
             amount: 500,
             currency: 'USD',
@@ -252,6 +263,7 @@ describe('createAdminIncome — receiver resolution (unit, mocked db)', () => {
       await expect(
         svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: PROJECT_ID,
             amount: 500,
             currency: 'USD',
@@ -271,6 +283,7 @@ describe('createAdminIncome — receiver resolution (unit, mocked db)', () => {
       })
       await svc.createAdminIncome(
         {
+          idempotencyKey: randomUUID(),
           projectId: PROJECT_ID,
           amount: 500,
           currency: 'UAH',
@@ -292,6 +305,7 @@ describe('createAdminIncome — receiver resolution (unit, mocked db)', () => {
       await expect(
         svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: PROJECT_ID,
             amount: 500,
             currency: 'UAH',
@@ -306,7 +320,13 @@ describe('createAdminIncome — receiver resolution (unit, mocked db)', () => {
     it('personal (non-company) income + a non-explorer url + non-USDT currency → accepted (currency NOT forced)', async () => {
       const { svc, state } = makeService({ projectRow: makeProjectRow({ seniorId: ADMIN.id }) })
       await svc.createAdminIncome(
-        { projectId: PROJECT_ID, amount: 500, currency: 'UAH', receiptExternalUrl: PLAIN_URL },
+        {
+          idempotencyKey: randomUUID(),
+          projectId: PROJECT_ID,
+          amount: 500,
+          currency: 'UAH',
+          receiptExternalUrl: PLAIN_URL,
+        },
         ADMIN,
       )
       const txInsert = state.inserts.find((i) => i.table === 'transactions')!
@@ -325,6 +345,7 @@ describe('createAdminIncome — receiver resolution (unit, mocked db)', () => {
       await expect(
         svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: PROJECT_ID,
             amount: 500,
             currency: 'USDT',

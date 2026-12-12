@@ -56,6 +56,13 @@ let invalidate: ReturnType<typeof vi.fn>
 let onClose: ReturnType<typeof vi.fn>
 let resetForm: ReturnType<typeof vi.fn>
 
+const createKeys = (unanswered = 0): Args['createKeys'] => ({
+  current: {
+    EXPENSE: { key: 'k-EXPENSE', unanswered },
+    ADMIN_INCOME: { key: 'k-ADMIN_INCOME', unanswered },
+  },
+})
+
 function baseArgs(over: Partial<Args> = {}): Args {
   return {
     qc: { invalidateQueries: invalidate } as unknown as QueryClient,
@@ -65,6 +72,7 @@ function baseArgs(over: Partial<Args> = {}): Args {
     isSelectedProjectUsdt: false,
     projectId: 'proj-1',
     receiverId: 'rcv-1',
+    createKeys: createKeys(),
     usdtIncomeIdempotencyKey: 'k-usdt',
     notes: '',
     txDate: '',
@@ -89,7 +97,7 @@ function baseArgs(over: Partial<Args> = {}): Args {
 }
 
 function wrapper({ children }: { children: ReactNode }) {
-  const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+  const qc = new QueryClient({ defaultOptions: { mutations: { retry: 1 } } })
   return (
     <I18nTestProvider>
       <QueryClientProvider client={qc}>{children}</QueryClientProvider>
@@ -143,6 +151,7 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
   it('ADMIN_INCOME (ADMIN, non-USDT project) -> createAdminIncome with the picked receiver', async () => {
     await submit({ type: 'ADMIN_INCOME' })
     expect(createAdminIncome).toHaveBeenCalledWith({
+      idempotencyKey: 'k-ADMIN_INCOME',
       projectId: 'proj-1',
       amount: 100,
       currency: 'EUR',
@@ -202,6 +211,7 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
   it('EXPENSE (legacy funding) -> createExpense without a fundingSource key', async () => {
     await submit({ type: 'EXPENSE' })
     expect(createExpense).toHaveBeenCalledWith({
+      idempotencyKey: 'k-EXPENSE',
       amount: 100,
       currency: 'EUR',
       category: 'Hosting',
@@ -421,5 +431,169 @@ describe('onSuccess', () => {
   it('a plain EXPENSE leaves the company balance alone', async () => {
     await submit({ type: 'EXPENSE' })
     expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['company-account'] })
+  })
+})
+
+describe.each([
+  ['EXPENSE', createExpense],
+  ['ADMIN_INCOME', createAdminIncome],
+] as const)('%s create retry', (type, create) => {
+  it('reuses the form key on resubmit after a failed request', async () => {
+    create.mockRejectedValueOnce(new Error('response lost'))
+    const { result } = renderHook(() => useCreateTransactionMutation(baseArgs({ type })), {
+      wrapper,
+    })
+    await act(async () => {
+      await expect(result.current.mutateAsync()).rejects.toThrow('response lost')
+    })
+    expect(create).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await result.current.mutateAsync()
+    })
+    expect(create).toHaveBeenCalledTimes(2)
+    expect(create).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ idempotencyKey: `k-${type}` }),
+    )
+    expect(create).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ idempotencyKey: `k-${type}` }),
+    )
+  })
+})
+
+describe('attempts of the create key without a known answer', () => {
+  const sender = {
+    EXPENSE: createExpense,
+    ADMIN_INCOME: createAdminIncome,
+    SALARY: createSalary,
+    SENIOR_INCOME: createSeniorIncome,
+  }
+  const cases = [
+    { type: 'EXPENSE', usdt: false, send: sender.EXPENSE, own: true },
+    { type: 'EXPENSE', usdt: true, send: sender.EXPENSE, own: true },
+    { type: 'ADMIN_INCOME', usdt: false, send: sender.ADMIN_INCOME, own: true },
+    { type: 'ADMIN_INCOME', usdt: true, send: declareUsdtProjectIncome, own: false },
+    { type: 'SALARY', usdt: false, send: sender.SALARY, own: false },
+    { type: 'SENIOR_INCOME', usdt: false, send: sender.SENIOR_INCOME, own: false },
+  ] as const
+  const http = (status: number) =>
+    Object.assign(new Error(String(status)), { response: { status, data: {} } })
+
+  /** One attempt, with one earlier unanswered per type; returns the keys' state after it. */
+  async function attempt(c: (typeof cases)[number]) {
+    const keys = createKeys(1)
+    const { result } = renderHook(
+      () =>
+        useCreateTransactionMutation(
+          baseArgs({ type: c.type, isSelectedProjectUsdt: c.usdt, createKeys: keys }),
+        ),
+      { wrapper },
+    )
+    await act(async () => {
+      await result.current.mutateAsync().catch(() => undefined)
+    })
+    return keys.current
+  }
+
+  const refused = Object.assign(new Error('409'), {
+    response: {
+      status: 409,
+      data: {
+        statusCode: 409,
+        code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
+        params: { reason: 'INTENT_MISMATCH' },
+        message: 'Not saved',
+      },
+    },
+  })
+  const renewed = { key: expect.stringMatching(/^[0-9a-f-]{36}$/), unanswered: 0 }
+
+  it.each(cases)('$type (USDT project: $usdt) touches only its own key', async (c) => {
+    const before = createKeys(1).current
+    const own = (entry: object) => (c.own ? { ...before, [c.type]: entry } : before)
+    const key = `k-${c.type}`
+
+    c.send.mockRejectedValueOnce(new Error('Network Error'))
+    expect(await attempt(c)).toEqual(own({ key, unanswered: 2 }))
+    c.send.mockRejectedValueOnce(http(500))
+    expect(await attempt(c)).toEqual(own({ key, unanswered: 2 }))
+    c.send.mockRejectedValueOnce(http(499))
+    expect(await attempt(c)).toEqual(before)
+    c.send.mockRejectedValueOnce(refused)
+    expect(await attempt(c)).toEqual(own(renewed))
+    c.send.mockResolvedValueOnce({})
+    expect(await attempt(c)).toEqual(own(renewed))
+  })
+})
+
+describe('a failed create refreshes the lists when its row may exist', () => {
+  const failure = (status: number, data: object = {}) =>
+    Object.assign(new Error(String(status)), { response: { status, data } })
+  const conflict = (reason: string) =>
+    failure(409, {
+      statusCode: 409,
+      code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
+      params: { reason },
+      message: 'Not saved',
+    })
+  const LISTS = [{ queryKey: ['transactions'] }, { queryKey: ['finance-summary'] }]
+
+  /** The invalidated keys after one failed submit. The form must stay as it is. */
+  async function refreshedAfter(
+    send: ReturnType<typeof vi.fn>,
+    err: Error,
+    args: Partial<Args> = { type: 'EXPENSE' },
+  ) {
+    send.mockRejectedValueOnce(err)
+    const { result } = renderHook(() => useCreateTransactionMutation(baseArgs(args)), { wrapper })
+    await act(async () => {
+      await result.current.mutateAsync().catch(() => undefined)
+    })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(resetForm).not.toHaveBeenCalled()
+    expect(toastSuccess).not.toHaveBeenCalled()
+    return invalidate.mock.calls.map(([filter]) => filter)
+  }
+
+  it.each([
+    ['409 INTENT_MISMATCH', conflict('INTENT_MISMATCH')],
+    ['409 DELETED', conflict('DELETED')],
+    ['no response', new Error('Network Error')],
+    ['500', failure(500)],
+    ['502', failure(502)],
+  ])('%s: the list and the summary', async (_why, err) => {
+    expect(await refreshedAfter(createExpense, err)).toEqual(LISTS)
+  })
+
+  it.each([400, 403, 409, 499])('a plain %i: nothing', async (status) => {
+    expect(await refreshedAfter(createExpense, failure(status))).toEqual([])
+  })
+
+  it.each<[string, ReturnType<typeof vi.fn>, Partial<Args>]>([
+    [
+      'a company-funded expense',
+      createExpense,
+      { type: 'EXPENSE', fundingSource: 'COMPANY_ACCOUNT' },
+    ],
+    [
+      'an income to the company pool',
+      createAdminIncome,
+      { type: 'ADMIN_INCOME', isAdminIncomeCompanyFunded: true },
+    ],
+    ['a dividend', createDividend, { type: 'DIVIDEND' }],
+  ])(
+    '%s with a lost answer: not the balance, a resubmit is checked against it',
+    async (_what, send, args) => {
+      const refreshed = await refreshedAfter(send, new Error('Network Error'), args)
+      expect(refreshed).toEqual(LISTS)
+    },
+  )
+
+  it('a type without a create key (manager payout) with a lost answer: the lists too', async () => {
+    const err = new Error('Network Error')
+    expect(await refreshedAfter(createManagerPayout, err, { type: 'MANAGER_PAYOUT' })).toEqual(
+      LISTS,
+    )
   })
 })

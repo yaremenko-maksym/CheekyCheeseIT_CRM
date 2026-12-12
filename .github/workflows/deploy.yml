@@ -714,6 +714,7 @@ jobs:
             apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql \
             apps/api/drizzle/manual/2026-12-09_users_admin_until.sql \
             apps/api/drizzle/manual/2026-12-09_transactions_party_indexes.sql \
+            apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql \
             scripts/devops/check-security-headers.sh \
             scripts/devops/check-nginx-perimeter.sh \
             scripts/devops/pg-backup.sh \
@@ -3512,6 +3513,22 @@ jobs:
           target: '/opt/crm'
           # apps/api/drizzle/manual/2026-12-09_transactions_party_indexes.sql
           #   -> /opt/crm/apps/api/drizzle/manual/2026-12-09_transactions_party_indexes.sql
+
+      # Finance create idempotency (redesign plan Task 1.1, finding SR-M-2). Idempotent schema DDL that
+      # runs on every deploy, before the container swap: the new API writes the keys, and only these
+      # unique indexes stop two concurrent requests with one key from creating two money rows.
+      - name: Copy finance create idempotency indexes DDL via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: 'apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql'
+          target: '/opt/crm'
+          # apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql
+          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql
 
       # Multipart salary changes one invariant in two deploy phases. The prepare
       # migration is backward-compatible with the currently-running API; the

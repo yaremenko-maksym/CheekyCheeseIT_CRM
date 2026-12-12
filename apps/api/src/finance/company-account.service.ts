@@ -40,6 +40,7 @@ import {
 import { toDepositDto } from './company-account-mapper.util'
 import { assertFoundAndVisible } from './transaction-visibility.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
+import { findTransactionCreateReplay } from './transaction-create-replay'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { kyivPeriodMonth } from './period-month.util'
 
@@ -290,6 +291,7 @@ export class CompanyAccountService {
    */
   async submitDeposit(
     input: {
+      idempotencyKey: string
       txHashOrLink: string
       txDate?: string | null | undefined
     },
@@ -311,6 +313,20 @@ export class CompanyAccountService {
 
     const account = await this.getRow()
 
+    const findReplay = () =>
+      findTransactionCreateReplay(
+        this.db.db,
+        'COMPANY_DEPOSIT',
+        input.idempotencyKey,
+        currentUser,
+        { txHash, txDate: input.txDate },
+      )
+    const replay = await findReplay()
+    // A replayed row is mapped without a fresh on-chain verification (as the hash replay below):
+    // for a PENDING deposit `toMatches` / `confirmations` read false / 0 here whatever the first
+    // response said. The live values come from `getDepositStatus`.
+    if (replay) return toDepositDto(replay, account.confirmationThreshold)
+
     // ── IDEMPOTENCY: return the existing deposit if this hash was already
     // submitted as a COMPANY_DEPOSIT (the partial unique index is the hard
     // backstop; this lookup avoids hitting it and returns the original row).
@@ -327,7 +343,9 @@ export class CompanyAccountService {
       ),
     })
     if (existing) {
-      return toDepositDto(existing, account.confirmationThreshold)
+      // It may be this key's own row, committed after the first read: same checks as above.
+      const winner = await findReplay()
+      return toDepositDto(winner ?? existing, account.confirmationThreshold)
     }
 
     // ── SECURITY (task-onchain-payment-integrity, HOLE 2): CROSS-PATH fast-fail.
@@ -339,6 +357,9 @@ export class CompanyAccountService {
     // below; this read is the clean early error.
     const consumed = await findConsumedTxHash(this.db.db, txHash)
     if (consumed) {
+      // The other submit may have committed its deposit and hash claim after the first read.
+      const winner = await findReplay()
+      if (winner) return toDepositDto(winner, account.confirmationThreshold)
       throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
     }
 
@@ -402,6 +423,7 @@ export class CompanyAccountService {
           .insert(transactions)
           .values({
             type: 'COMPANY_DEPOSIT',
+            idempotencyKey: input.idempotencyKey,
             status: credited ? 'PAID' : 'PENDING',
             amount: String(amount),
             currency: 'USDT',
@@ -448,16 +470,10 @@ export class CompanyAccountService {
         return inserted!
       })
     } catch (err) {
-      // 23505 — two different constraints can fire here, so we disambiguate by
-      // re-reading rather than by matching constraint names:
-      //   • `uq_transactions_company_deposit_tx_hash` (M3 idempotency race): a
-      //     concurrent submit of the SAME hash slipped past the lookup above →
-      //     return the winner's row (idempotent, never a 500).
-      //   • `uq_consumed_tx_hashes_tx_hash` (HOLE 2 race): the hash was claimed
-      //     by a PAYOUT settling concurrently → no deposit row exists → 400.
-      // NB: uses the shared cause-chain check; the previous top-level `.code`
-      // read missed drizzle-wrapped violations and turned them into 500s.
+      // The key, deposit hash or consumed-hash claim can win the concurrent race.
       if (isUniqueViolation(err)) {
+        const replayWinner = await findReplay()
+        if (replayWinner) return toDepositDto(replayWinner, account.confirmationThreshold)
         const winner = await this.db.db.query.transactions.findFirst({
           where: and(
             eq(transactions.type, 'COMPANY_DEPOSIT'),

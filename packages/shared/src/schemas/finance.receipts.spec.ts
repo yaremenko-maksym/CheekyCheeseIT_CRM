@@ -252,28 +252,37 @@ describe('createDividendSchema — explorer-only mandatory receipt', () => {
 })
 
 describe('createAdminTransferSchema — mandatory, default USDT → explorer-only', () => {
-  const base = { receiverId: UUID2, amount: 100 }
+  const base = { receiverId: UUID2, amount: 100, idempotencyKey: UUID }
 
   it('rejects without a receipt', () => {
     expect(createAdminTransferSchema.safeParse(base).success).toBe(false)
   })
 
   it('default currency USDT rejects a file receipt', () => {
-    expect(createAdminTransferSchema.safeParse({ ...base, receiptDocumentId: UUID }).success).toBe(
-      false,
-    )
+    expect(
+      createAdminTransferSchema.safeParse({
+        ...base,
+        receiptDocumentId: UUID,
+      }).success,
+    ).toBe(false)
   })
 
   it('default currency USDT accepts an explorer url', () => {
     expect(
-      createAdminTransferSchema.safeParse({ ...base, receiptExternalUrl: EXPLORER_URL }).success,
+      createAdminTransferSchema.safeParse({
+        ...base,
+        receiptExternalUrl: EXPLORER_URL,
+      }).success,
     ).toBe(true)
   })
 
   it('explicit UAH currency accepts a file receipt', () => {
     expect(
-      createAdminTransferSchema.safeParse({ ...base, currency: 'UAH', receiptDocumentId: UUID })
-        .success,
+      createAdminTransferSchema.safeParse({
+        ...base,
+        currency: 'UAH',
+        receiptDocumentId: UUID,
+      }).success,
     ).toBe(true)
   })
 })

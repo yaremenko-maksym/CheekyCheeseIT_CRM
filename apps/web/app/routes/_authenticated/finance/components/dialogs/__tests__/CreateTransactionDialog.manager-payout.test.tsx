@@ -92,11 +92,11 @@ beforeEach(async () => {
   vi.mocked(api.post).mockClear()
   vi.mocked(useMutation)
     .mockReset()
-    .mockImplementation(((opts: { mutationFn: () => Promise<unknown> }) => ({
+    .mockImplementation(((opts: { mutationFn: (variables: unknown) => Promise<unknown> }) => ({
       // Each hook call keeps its own `mutationFn` (the receipt upload has one too).
-      mutate: () => {
+      mutate: (variables: unknown) => {
         mutate()
-        void opts.mutationFn().catch(() => {})
+        void opts.mutationFn(variables).catch(() => {})
       },
       isPending: false,
       error: null,

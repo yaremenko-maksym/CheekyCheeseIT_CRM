@@ -325,6 +325,7 @@ describe.skipIf(!hasDatabaseUrl())(
       await expect(
         svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_OWN_USDT_PROJECT,
             amount: 500,
             currency: 'USDT',
@@ -404,6 +405,7 @@ describe.skipIf(!hasDatabaseUrl())(
       await expect(
         svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: ADMIN_OWN_FOP_PROJECT,
             amount: 500,
             currency: 'USD',
