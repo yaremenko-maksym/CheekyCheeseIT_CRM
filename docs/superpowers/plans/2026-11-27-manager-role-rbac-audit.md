@@ -53,9 +53,16 @@ Reconciled against a raw `grep` over the same roots (non-test files):
   `/projects`, `/routing`, `PR 3b` for the product modules of Q-E, and the finance PR (5a / 5b / 5c / 7a / 7b / 9) the
   plan names for a money row. Review round 1 re-classed 6 rows ADMIN only: no plan PR grants them to the MANAGER (the
   DROP self endpoints). The project finance settings (`get`, `upsert`) hold the senior share and junior salary
-  overrides; design §5 opens those on his projects and plan PR 3 AC 4 enforces it, so both read `grant: PR 3`. A
-  20-row spot-check of `grant:` against the plan scopes (seeded sample) found no other mismatch.
+  overrides; design §5 opens those on his projects and plan PR 3 AC 4 enforces it, so both carried the PR 3 grant (the
+  `upsert` later stayed ADMIN only: owner decision 2026-12-01, OQ-6). A 20-row spot-check of the grant markers
+  against the plan scopes (seeded sample) found no other mismatch.
 - Ticked: 638 of 638. By class: ADMIN only 137, ADMIN only (default-deny) 8, ADMIN or MANAGER-in-scope 488, MANAGER-specific 5.
+- State on origin/main (issue #1615 group 7, checked at `3dd8b6a3e`): every row that carries a plan grant now ends in
+  one of three markers. `granted: PR #<n>` names the merged PR whose diff gives the MANAGER that access.
+  `not granted: owner decision <date> (<ref>): <why>` marks a row re-classed **ADMIN only** by an owner decision.
+  `(not granted as of 3dd8b6a3e)` after `grant: PR N` marks a planned grant that is still open (a tracked gap). Class
+  counts after this pass: ADMIN only 170, ADMIN only (default-deny) 8, ADMIN or MANAGER-in-scope 456,
+  MANAGER-specific 3, ADMIN / HR only 1 (638 rows). The line above is the PR 2 snapshot.
 - HTTP evidence (PR 2 continuation): `<module>.manager-deny.rbac.integration.spec.ts` boots the compiled `AppModule`
   against a scratch database with an ONBOARDED MANAGER and calls every handler of the module's controllers over
   HTTP. A 403 counts only when it is the handler's own (an `ONBOARDING_REQUIRED` body fails the sweep). A row read
@@ -423,7 +430,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [x] `getExchangeRate` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: owner decision 2026-11-29, an explicit exception to AC 2: the public FX rate stays open to every authenticated role, MANAGER included (no role branch). MANAGER gets 200 with the rate of a persisted day (`apps/api/src/finance/finance.manager-deny.rbac.integration.spec.ts` "exchange rate: the MANAGER gets 200 and the rate itself"), and the handler answers a malformed date with `FINANCE_DATE_FORMAT_INVALID` 400 (same spec); grant: open to every role here (owner decision 2026-11-29: the rate is public data, an explicit exception to AC 2); granted: PR #1530
 - [x] `getIncomeCompliance` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `getSalaryMonthGap` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `getSalaryParts` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `getSalaryParts` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none; granted: PR #1603 (supersedes `grant: none` above): `@Roles('ADMIN', 'MANAGER')`, `SalaryService.getSalaryParts` limits him to `managerMoneyScope`
 - [x] `getSeniorSummary` — @Roles('SENIOR', 'ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `getSummary` — @Roles('ADMIN') — **MANAGER-specific** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b (HOLDING by user and period) / PR 9 (stats card); granted: PR #1607
 - [x] `inspectOnChainHash` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
@@ -434,7 +441,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [x] `restore` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `updateDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b (not granted as of 3dd8b6a3e)
 - [x] `updateSeniorIncome` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b (not granted as of 3dd8b6a3e)
-- [x] `upsert` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); the project finance settings hold the senior share and junior salary overrides, which design §5 ("Senior share / drop share / junior salary change: in scope") opens on his projects and plan PR 3 AC 4 enforces (re-checked in review round 1, not ADMIN only); grant: PR 3
+- [x] `upsert` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); the project finance settings hold the senior share and junior salary overrides, which design §5 ("Senior share / drop share / junior salary change: in scope") opens on his projects and plan PR 3 AC 4 enforces (re-checked in review round 1, not ADMIN only); grant: PR 3; not granted: owner decision 2026-12-01 (PR #1559, OQ-6): the finance-settings upsert stays ADMIN only (it writes the senior share directly); he reads the settings of his live project (`get`)
 - [x] `validate` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 
 #### `apps/api/src/finance/transactions.service.ts`
@@ -487,7 +494,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [x] `findBySenior` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b; granted: PR 3b-1 (`interviews.manager-scope.rbac.integration.spec.ts` + `interview-access-policy.manager.unit.spec.ts`)
 - [x] `hrSummary` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b; granted: PR 3b-1 (`interviews.manager-scope.rbac.integration.spec.ts` + `interview-access-policy.manager.unit.spec.ts`)
 - [x] `move` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b; granted: PR 3b-1 (`interviews.manager-scope.rbac.integration.spec.ts` + `interview-access-policy.manager.unit.spec.ts`)
-- [x] `remove` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b; granted: PR 3b-1 (`interviews.manager-scope.rbac.integration.spec.ts` + `interview-access-policy.manager.unit.spec.ts`)
+- [x] `remove` — @Roles('ADMIN', 'HR') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b; granted: PR 3b-1 (`interviews.manager-scope.rbac.integration.spec.ts` + `interview-access-policy.manager.unit.spec.ts`); not granted (narrows the PR 3b-1 grant above): owner decision 2026-12-05 (PR #1593), applied in PR #1595: interview delete stays ADMIN / HR, a MANAGER gets 403
 - [x] `update` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b; granted: PR 3b-1 (`interviews.manager-scope.rbac.integration.spec.ts` + `interview-access-policy.manager.unit.spec.ts`)
 
 #### `apps/api/src/interviews/interviews.service.ts`
@@ -498,7 +505,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [x] `getBoardSeniors` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); tail: deny tail: `interviews/interviews.service.ts:getBoardSeniors`, ends in throw new ForbiddenException(); grant: PR 3b; granted: PR 3b-1 (`interviews.manager-scope.rbac.integration.spec.ts` + `interview-access-policy.manager.unit.spec.ts`)
 - [x] `getHrSummary` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b; granted: PR 3b-1 (`interviews.manager-scope.rbac.integration.spec.ts` + `interview-access-policy.manager.unit.spec.ts`)
 - [x] `projectScope` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); tail: deny tail: `interviews/interviews.service.ts:projectScope`, getHrSummary: role !== HR && !== ADMIN throws first; grant: PR 3b; granted: PR 3b-1 (`interviews.manager-scope.rbac.integration.spec.ts` + `interview-access-policy.manager.unit.spec.ts`)
-- [x] `remove` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); tail: deny tail: `interviews/interviews.service.ts:remove`, role !== ADMIN && !== HR throws first; grant: PR 3b; granted: PR 3b-1 (`interviews.manager-scope.rbac.integration.spec.ts` + `interview-access-policy.manager.unit.spec.ts`)
+- [x] `remove` — admin-cmp; role-branch — **ADMIN only** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); tail: deny tail: `interviews/interviews.service.ts:remove`, role !== ADMIN && !== HR throws first; grant: PR 3b; granted: PR 3b-1 (`interviews.manager-scope.rbac.integration.spec.ts` + `interview-access-policy.manager.unit.spec.ts`); not granted (narrows the PR 3b-1 grant above): owner decision 2026-12-05 (PR #1593), applied in PR #1595: interview delete stays ADMIN / HR, a MANAGER gets 403
 
 #### `apps/api/src/invoices/invoice-creation.service.ts`
 
@@ -810,7 +817,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/teams/team-membership.util.ts`
 
-- [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); tail: data role: `teams/team-membership.util.ts:currentUser`, removed member role HR; a MANAGER member is removed by ADMIN only (`TEAM_REMOVE_MANAGER_ADMIN_ONLY`, owner 2026-11-29, team-membership.util.spec.ts + team-manager-member.rbac.integration.spec.ts); grant: PR 3
+- [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); tail: data role: `teams/team-membership.util.ts:currentUser`, removed member role HR; a MANAGER member is removed by ADMIN only (`TEAM_REMOVE_MANAGER_ADMIN_ONLY`, owner 2026-11-29, team-membership.util.spec.ts + team-manager-member.rbac.integration.spec.ts); grant: PR 3; granted: PR #1559
 
 #### `apps/api/src/teams/team-notifications.util.ts`
 
@@ -913,7 +920,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/users/user-archive.service.ts`
 
 - [x] `actor` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); tail: data role: `users/user-archive.service.ts:actor`, target must be DROP, else `METHOD_DROP_ONLY`; grant: PR 3; granted: PR #1559
-- [x] `archive` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); tail: data role: `users/user-archive.service.ts:archive`, target role branches; caller ADMIN only; grant: PR 3
+- [x] `archive` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); tail: data role: `users/user-archive.service.ts:archive`, target role branches; caller ADMIN only; grant: PR 3; granted: PR #1623
 - [x] `getArchiveImpact` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); tail: data role: `users/user-archive.service.ts:getArchiveImpact`, tests the target user's role; actor gated by `@Roles('ADMIN')`; grant: PR 3; #1615 g3 (owner 2026-12-10, supersedes OQ-5): granted: #1623 — MANAGER: the `DELETE /users/:id` rule; `pendingTransactions` counted from his snapshot only (`projects/manager-archive.rbac.integration.spec.ts`)
 - [x] `ne` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); tail: data role: `users/user-archive.service.ts:ne`, tests the target user's role (DROP impact); actor gated by `@Roles('ADMIN')`; grant: PR 3; granted: PR #1559
 - [x] `unarchivePairTx` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); tail: data role: `users/user-archive.service.ts:unarchivePairTx`, tests the archived user's role (target), actor gated by `@Roles('ADMIN')`; grant: none; #1615 g3 (owner 2026-12-10, supersedes OQ-5): granted: #1623 — now takes the actor; a MANAGER reaches it only through his own project / team unarchive with the cascade in scope (`projects/manager-archive.rbac.integration.spec.ts`)
@@ -1264,7 +1271,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/routes/_authenticated/index.tsx`
 
-- [x] `CrmDashboard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: AdminDashboard for ADMIN only; MANAGER redirected to `/profile` (`index.role-dispatch.test.tsx`, AC 6); tail: web `routes/_authenticated/index.tsx:CrmDashboard`: the evidence above is the deny (route map + redirect + backend 403 for a page outside his map, or a render with role MANAGER for a page he reaches); grant: PR 2 (role home, done here)
+- [x] `CrmDashboard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: AdminDashboard for ADMIN only; MANAGER redirected to `/profile` (`index.role-dispatch.test.tsx`, AC 6); tail: web `routes/_authenticated/index.tsx:CrmDashboard`: the evidence above is the deny (route map + redirect + backend 403 for a page outside his map, or a render with role MANAGER for a page he reaches); grant: PR 2 (role home, done here); granted: PR #1530
 
 #### `apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx`
 
