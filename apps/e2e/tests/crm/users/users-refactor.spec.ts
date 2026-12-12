@@ -1026,49 +1026,124 @@ test.describe('Users desktop table geometry', () => {
     })
   })
 
-  test.describe('fine pointer, 1280', () => {
-    test.use({ viewport: { width: 1280, height: 800 } })
+  // SENIOR rows carry the long role names, the others their stack; the last has none.
+  const TECH_ROWS = [
+    { role: 'SENIOR', technicalRoles: ['FULLSTACK_ENGINEER', 'BACKEND_ENGINEER'] },
+    { role: 'SENIOR', technicalRoles: ['BUSINESS_APPLICATIONS_ENGINEER'] },
+    {
+      role: 'SENIOR',
+      technicalRoles: ['SOFTWARE_ENGINEER', 'FRONTEND_ENGINEER', 'ANDROID_ENGINEER'],
+    },
+    { role: 'JUNIOR', techStack: ['Go', 'Rust'] },
+    { role: 'JUNIOR', techStack: ['WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW', 'Go'] },
+    { role: 'JUNIOR', techStack: ['React', 'TypeScript', 'Node.js', 'PostgreSQL', 'Docker'] },
+    { role: 'JUNIOR', techStack: [] },
+  ]
+  const serveTechRows = (page: Page, rows: ReadonlyArray<Record<string, unknown>>) =>
+    page.route(/\/api\/users(\?.*)?$/, (route) =>
+      route.request().method() === 'GET'
+        ? route.fulfill({
+            json: rows.map((row, at) => ({
+              ...USERS.junior,
+              technicalRoles: [],
+              ...row,
+              id: `a0000000-0000-4000-8000-0000000000e${at}`,
+              displayName: `Користувач ${at + 1}`,
+              email: `oleksandr.kovalenko${at}@example.com`,
+            })),
+          })
+        : route.fallback(),
+    )
+  /** The left edge and the width of every cell of one table row, rounded to a tenth of a pixel. */
+  const cellEdges = (row: Locator) =>
+    row.locator(':scope > td, :scope > th').evaluateAll((cells) =>
+      cells.map((cell) => {
+        const { left, width } = cell.getBoundingClientRect()
+        return [left, width].map((n) => Math.round(n * 10) / 10)
+      }),
+    )
+  const shootTable = async (page: Page, name: string) => {
+    const dir = process.env['USERS_SCREENSHOTS_DIR']
+    if (dir) await page.screenshot({ path: `${dir}/${name}.png` })
+  }
 
-    test('technology chips are never cut', async ({ asAdmin: page }) => {
-      // Short labels that fit, a wide one that has to fold, and more labels than the cell shows.
-      const stacks = [
-        ['Go', 'Rust'],
-        ['WWWWWWWWWWWWWWWW', 'Go'],
-        ['React', 'TypeScript', 'Node.js', 'PostgreSQL'],
-      ]
-      await page.route(/\/api\/users(\?.*)?$/, (route) =>
-        route.request().method() === 'GET'
-          ? route.fulfill({
-              json: stacks.map((techStack, at) => ({
-                ...USERS.junior,
-                id: `a0000000-0000-4000-8000-0000000000e${at}`,
-                email: `chips${at}@example.com`,
-                techStack,
-              })),
-            })
-          : route.fallback(),
-      )
-      await page.goto('/users')
-      await expect(page.getByTestId('users-list')).toBeVisible()
-      const chips = page.getByTestId('user-chip')
-      expect(await chips.count()).toBeGreaterThan(0)
-      for (const chip of await chips.all()) {
-        // Whole: its text fits its own box, and the box ends inside its cell.
-        expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-        const cell = await box(chip.locator('xpath=ancestor::td'))
-        const own = await box(chip)
-        expect(own.x + own.width).toBeLessThanOrEqual(cell.x + cell.width + 1)
-      }
-      const more = page.getByTestId('users-list').getByRole('button', { name: /^Ще \d+/ })
-      expect(await more.count()).toBeGreaterThan(0)
-      for (const control of await more.all()) {
-        const target = await box(control)
-        expect(target.width).toBeGreaterThanOrEqual(44)
-        expect(target.height).toBeGreaterThanOrEqual(44)
-        const cell = await box(control.locator('xpath=ancestor::td'))
-        expect(target.x + target.width).toBeLessThanOrEqual(cell.x + cell.width + 1)
-      }
+  for (const width of [1280, 1440, 1920]) {
+    test.describe(`fine pointer, ${width}`, () => {
+      test.use({ viewport: { width, height: 800 } })
+
+      test('every row with technologies names at least one, inside its cell', async ({
+        asAdmin: page,
+      }) => {
+        await serveTechRows(page, TECH_ROWS)
+        await page.goto('/users')
+        await expect(page.getByTestId('users-list')).toBeVisible()
+        const cells = page.getByTestId('user-tech')
+        await expect(cells).toHaveCount(TECH_ROWS.length)
+        for (const cell of (await cells.all()).slice(0, -1)) {
+          const bounds = await box(cell)
+          const chips = await cell.getByTestId('user-chip').all()
+          expect(chips.length).toBeGreaterThan(0)
+          for (const chip of chips) {
+            const own = await box(chip)
+            // Wide enough to read: ten letters or the whole name.
+            const cut = (await chip.getAttribute('title')) !== null
+            if (cut) expect(own.width).toBeGreaterThanOrEqual(90)
+            else expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+            expect(own.x + own.width).toBeLessThanOrEqual(bounds.x + bounds.width - 11)
+          }
+          const more = cell.getByRole('button', { name: /^Ще \d+/ })
+          if ((await more.count()) > 0) {
+            const target = await box(more)
+            expect(target.width).toBeGreaterThanOrEqual(44)
+            expect(target.height).toBeGreaterThanOrEqual(44)
+            expect(target.x + target.width).toBeLessThanOrEqual(bounds.x + bounds.width - 11)
+          }
+        }
+        await expect(cells.last()).toHaveText('Немає')
+        const scroller = page.getByTestId('users-desk-table').locator('xpath=..')
+        expect(await scroller.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+        await shootTable(page, `table-${width}`)
+      })
+
+      test('the columns keep their edges while loading, loaded and without technologies', async ({
+        asAdmin: page,
+      }) => {
+        const table = page.getByTestId('users-desk-table')
+        const head = table.locator('thead tr')
+        let rows: ReadonlyArray<Record<string, unknown>> = TECH_ROWS
+        await serveTechRows(page, rows)
+        const release = await holdUsersList(page)
+        await page.goto('/users')
+        const skeleton = page.getByTestId('users-skeleton-row').first()
+        await expect(skeleton).toBeVisible()
+        const edges = await cellEdges(head)
+        expect(await cellEdges(skeleton)).toEqual(edges)
+        await shootTable(page, `table-skeleton-${width}`)
+        release()
+        await expect(page.getByTestId('user-tech')).toHaveCount(rows.length)
+        expect(await cellEdges(head)).toEqual(edges)
+        for (const row of await table.locator('[data-testid^="user-row-a0"]').all())
+          expect(await cellEdges(row)).toEqual(edges)
+        rows = [{ role: 'JUNIOR', techStack: [] }]
+        await serveTechRows(page, rows)
+        await page.reload()
+        await expect(page.getByTestId('user-tech')).toHaveText(['Немає'])
+        expect(await cellEdges(head)).toEqual(edges)
+        expect(await cellEdges(table.locator('[data-testid^="user-row-a0"]'))).toEqual(edges)
+        await shootTable(page, `table-no-technologies-${width}`)
+      })
     })
+  }
+
+  test('at 1024 the technologies stay out of the table, so the email keeps its width', async ({
+    asAdmin: page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await serveTechRows(page, TECH_ROWS)
+    await page.goto('/users')
+    await expect(page.getByTestId('user-email')).toHaveCount(TECH_ROWS.length)
+    await expect(page.getByTestId('user-tech')).toHaveCount(0)
+    await shootTable(page, 'table-1024')
   })
 
   test.describe('coarse pointer, 1024', () => {

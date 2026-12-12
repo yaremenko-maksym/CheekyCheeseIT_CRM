@@ -285,8 +285,9 @@ describe('desktop table: columns and row anatomy', () => {
     await userEvent.click(more)
     const list = within(screen.getByRole('dialog', { name: 'Ще 2' }))
     expect(list.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['JavaScript', 'Go'])
-    // The folded candidate stays measurable, out of sight and out of the accessibility tree.
-    const hidden = row().getByTestId('user-chip-folded')
+    // The folded candidates stay measurable, out of sight and out of the accessibility tree.
+    const [hidden, ...others] = row().getAllByTestId('user-chip-folded')
+    expect(others.map((c) => c.textContent)).toEqual(['Go'])
     expect(hidden).toHaveTextContent(/^JavaScript$/)
     expect(hidden).toHaveAttribute('aria-hidden', 'true')
     expect(hidden).toHaveClass('invisible', 'absolute')
@@ -294,14 +295,48 @@ describe('desktop table: columns and row anatomy', () => {
     expect(row().getByTestId('user-chip')).not.toHaveAttribute('aria-hidden')
   })
 
-  it('folds every chip when the first is too wide for the cell beside «+N», never cutting it', () => {
+  it('shortens the first name beside «+N» when it is too wide for the cell, never «+N» alone', () => {
     // A wide-letter label: 110 px + 50 for «+N» is over the 146 px cell.
     measureChips({ WWWWWWWWMMMM: 110, Go: 30 })
     setup({ all: [makeUser({ techStack: ['WWWWWWWWMMMM', 'Go', 'Rust'] })] })
-    expect(row().queryByTestId('user-chip')).not.toBeInTheDocument()
-    expect(row().getByRole('button', { name: 'Ще 3: WWWWWWWWMMMM, Go, Rust' })).toHaveTextContent(
-      /^\+3$/,
-    )
+    const chip = row().getByTestId('user-chip')
+    expect(chip).toHaveTextContent(/^WWWWWWWWMMMM$/)
+    expect(chip).toHaveAttribute('title', 'WWWWWWWWMMMM')
+    expect(chip).toHaveClass('min-w-0')
+    expect(chip).not.toHaveClass('invisible')
+    expect(within(chip).getByText('WWWWWWWWMMMM')).toHaveClass('truncate')
+    expect(row().getByRole('button', { name: 'Ще 2: Go, Rust' })).toHaveTextContent(/^\+2$/)
+  })
+
+  it('shortens the only technology without any «+N»', () => {
+    measureChips({ WWWWWWWWWWWWMMMM: 190 })
+    setup({ all: [makeUser({ techStack: ['WWWWWWWWWWWWMMMM'] })] })
+    expect(row().getByTestId('user-chip')).toHaveAttribute('title', 'WWWWWWWWWWWWMMMM')
+    expect(row().queryByRole('button', { name: /^Ще/ })).not.toBeInTheDocument()
+  })
+
+  it('shows a chip that fits whole without a tooltip', () => {
+    measureChips({ Go: 30 })
+    setup({ all: [makeUser({ techStack: ['Go'] })] })
+    expect(row().getByTestId('user-chip')).not.toHaveAttribute('title')
+  })
+
+  it('shows as many whole chips as the cell holds, not two at most', () => {
+    // 4 × 30 + 3 × 6 = 138 px, and with «+N» for the fifth three of them fit: 102 + 50 > 146, so two.
+    measureChips({ Go: 30, C: 30, R: 30, D: 30, Vue: 30 })
+    const chips = (id: string) =>
+      row(id)
+        .getAllByTestId('user-chip')
+        .map((c) => c.textContent)
+    setup({
+      all: [
+        makeUser({ techStack: ['Go', 'C', 'R', 'D'] }),
+        makeUser({ id: 'u-2', techStack: ['Go', 'C', 'R', 'D', 'Vue'] }),
+      ],
+    })
+    expect(chips('u-1')).toEqual(['Go', 'C', 'R', 'D'])
+    expect(chips('u-2')).toEqual(['Go', 'C'])
+    expect(row('u-2').getByRole('button', { name: 'Ще 3: R, D, Vue' })).toBeInTheDocument()
   })
 
   it('measures again when the labels change, and stops watching the old chips', () => {
@@ -932,10 +967,21 @@ describe('desktop table: column set by width and pointer', () => {
       ['role', '124px'],
       ['email', ''],
       ['added', '136px'],
-      ['tech', '170px'],
+      ['tech', '178px'],
       ['actions', '84px'],
     ])
     expect(row().queryByTestId('user-telegram')).not.toBeInTheDocument()
+  })
+
+  it('keeps the width of «Технології» while loading, loaded and empty', () => {
+    layout.width = W1440
+    const techTrack = () => tracks().find(([key]) => key === 'tech')
+    const view = setupWith({ users: undefined, filtered: [], pending: true, showSkeleton: true })
+    expect(techTrack()).toEqual(['tech', '210px'])
+    for (const all of [[makeUser()], [makeUser({ techStack: ['Go'] })], []]) {
+      view.rerender({ all })
+      expect(techTrack()).toEqual(['tech', '210px'])
+    }
   })
 
   it('fine pointer at 1440: Telegram joins last', () => {

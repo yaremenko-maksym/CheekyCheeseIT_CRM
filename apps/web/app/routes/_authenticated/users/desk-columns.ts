@@ -4,7 +4,10 @@
  * and asks here, so the same rule holds while loading, loaded, empty and failed.
  */
 
-/** Fixed tracks, px. Email is the one flexible track and never goes under `MIN_EMAIL`. */
+/**
+ * Tracks, px. Email never goes under `MIN_EMAIL`. `tech` is a minimum: while «Технології» shows, it
+ * takes everything the other tracks leave, so the names are read before «+N».
+ */
 export const TRACK = {
   user: 220,
   role: 124,
@@ -25,6 +28,8 @@ export interface DeskColumns {
   stacked: boolean
   added: boolean
   tech: boolean
+  /** The «Технології» track, px: one number for every row and every state of one width. */
+  techWidth: number
   telegram: boolean
   /** Coarse pointer: 44 px targets, the 150 px role track and the 124 px action track when stacked. */
   touch: boolean
@@ -42,7 +47,7 @@ export function deskColumns(
   // The toolbar is as wide as the card: the table plus the card's two 1 px borders.
   const content = width === null ? Infinity : width + 2
   const searchWidth = content < 680 ? 180 : content < 900 ? 240 : 300
-  const base = { touch: coarse, searchWidth } as const
+  const base = { touch: coarse, searchWidth, techWidth: TRACK.tech as number }
   if (width === null) return { ...base, stacked: false, added: true, tech: true, telegram: true }
   if (coarse && width < TOUCH_STACK_BELOW)
     return { ...base, stacked: true, added: true, tech: false, telegram: false }
@@ -52,16 +57,18 @@ export function deskColumns(
     TRACK.role +
     (coarse ? TRACK.actionsTouch : TRACK.actions) +
     (archivedCol ? TRACK.archived : 0)
-  const fits = (optional: number) => width - fixed - optional >= MIN_EMAIL
+  /** What is left of the width once Email has its minimum. */
+  const spare = (optional: number) => width - fixed - optional - MIN_EMAIL
   // Dropped in this order until Email fits: Telegram, Технології, Додано.
-  if (fits(TRACK.added + TRACK.tech + TRACK.telegram))
-    return { ...base, stacked: false, added: true, tech: true, telegram: true }
-  if (fits(TRACK.added + TRACK.tech))
-    return { ...base, stacked: false, added: true, tech: true, telegram: false }
-  if (fits(TRACK.added))
+  for (const telegram of [true, false]) {
+    const techWidth = spare(TRACK.added + (telegram ? TRACK.telegram : 0))
+    if (techWidth >= TRACK.tech)
+      return { ...base, stacked: false, added: true, tech: true, techWidth, telegram }
+  }
+  if (spare(TRACK.added) >= 0)
     return { ...base, stacked: false, added: true, tech: false, telegram: false }
   // R6-17: still under the minimum (the archive column at 1024), so the email moves under the name.
-  return { ...base, stacked: !fits(0), added: false, tech: false, telegram: false }
+  return { ...base, stacked: spare(0) < 0, added: false, tech: false, telegram: false }
 }
 
 /** The gap between two chips and the room «+N» needs, px. */
@@ -72,7 +79,7 @@ const MORE_WIDTH = 50
  * How many leading chips show whole on one line (spec §2.4, R4-05), from their measured widths.
  * When every label is a candidate and they all fit, they all show and nothing is held back.
  * Otherwise something is folded into «+N», so its 50 px stay free beside the chips that show. A
- * chip that does not fit is folded, never drawn cut.
+ * chip that does not fit is folded; 0 means that even the first has to be shortened.
  *
  * @param widths the rendered width of each candidate chip, in label order
  * @param total how many labels there are (candidates and the rest)
