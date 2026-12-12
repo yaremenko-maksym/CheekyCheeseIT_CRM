@@ -17,7 +17,7 @@ import { PageHeader } from '@/components/crm/StickyPageHeader'
 import { ByDevice } from '@/hooks/use-device-class'
 import { UsersDeskTable } from './components/UsersDeskTable'
 import { UsersTouchList } from './components/UsersTouchList'
-import { archiveTarget, canOpenUsersScreen } from './row-actions'
+import { archiveTarget, canOpenUsersScreen, getUserRowActions } from './row-actions'
 import {
   deriveUsersList,
   isLegacyArchivedLink,
@@ -255,7 +255,12 @@ function UsersPageContent({
         }}
       />
       <UserDialog mode="edit" user={editUser} onClose={closeRowContainer} />
-      <ArchiveUserConfirmDialog user={archiveUser} onClose={closeRowContainer} />
+      <ArchiveUserConfirmDialog
+        user={archiveUser}
+        // The undo is the archived row's own restore, so it has that row's gate.
+        canRestore={(user) => getUserRowActions({ ...user, archivedAt: new Date() }, meId).restore}
+        onClose={closeRowContainer}
+      />
     </div>
   )
 }

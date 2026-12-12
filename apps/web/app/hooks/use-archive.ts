@@ -46,6 +46,18 @@ export function isUserArchiveImpact(
   return impact?.type === 'user'
 }
 
+/**
+ * Nothing attached (users spec N5): no team, no project, no open payment, so a restore brings back
+ * all the archive took and the list may offer the plain confirm and «Відновити» after it. Every
+ * other role keeps the typed confirm: a DROP also leaves regular teams the impact does not list,
+ * a JUNIOR always has a team (P7), a MANAGER stays as on main.
+ */
+export function isPlainUserArchive(impact: Extract<ArchiveImpact, { type: 'user' }>): boolean {
+  if (impact.pendingTransactions?.length) return false
+  if (impact.role === 'HR') return impact.teamsCount === 0
+  return impact.role === 'SENIOR' && impact.teamName === null && impact.projectsCount === 0
+}
+
 // ── Archive mutation ──────────────────────────────────────────────────────────
 
 export function useArchiveEntity(entityType: EntityType, entityId: string) {

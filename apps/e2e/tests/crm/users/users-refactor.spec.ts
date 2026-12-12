@@ -303,6 +303,77 @@ test.describe('Users page refactor (PR 2)', () => {
     })
   })
 
+  // Optional USERS_SCREENSHOTS_DIR saves the confirm, its pending state and the snackbar per width.
+  test.describe('Plain archive with undo', () => {
+    for (const width of [375, 1280, 1440]) {
+      test(`the confirm keeps its size while pending, then one undo restores (${width})`, async ({
+        asAdmin: page,
+      }) => {
+        await page.setViewportSize({ width, height: width === 375 ? 812 : 900 })
+        const shot = async (name: string) => {
+          const dir = process.env['USERS_SCREENSHOTS_DIR']
+          if (dir) await page.screenshot({ path: `${dir}/${name}-${width}.png` })
+        }
+        const uk = await loadMessages('uk')
+        await page.route(new RegExp(`${API_RE}/users/${USERS.hr.id}/archive-impact$`), (r) =>
+          r.fulfill({ json: { type: 'user', role: 'HR', teamsCount: 0, pendingTransactions: [] } }),
+        )
+        let finishDelete: () => void = () => {}
+        const deletes: string[] = []
+        const restores: string[] = []
+        await page.route(new RegExp(`${API_RE}/users/${USERS.hr.id}$`), async (r) => {
+          if (r.request().method() !== 'DELETE') return r.fallback()
+          deletes.push(r.request().url())
+          await new Promise<void>((resolve) => (finishDelete = resolve))
+          return r.fulfill({ json: {} })
+        })
+        page.on('request', (r) => {
+          if (r.url().endsWith(`/users/${USERS.hr.id}/unarchive`)) restores.push(r.url())
+        })
+
+        await page.goto('/users')
+        if (width === 375) {
+          // The phone row opens its actions by a long press; the context-menu gesture is the same.
+          await page.getByTestId(`user-row-${USERS.hr.id}`).click({ button: 'right' })
+          await page.getByRole('button', { name: assertInCatalog(uk, 'Архівувати') }).click()
+        } else {
+          await page.getByTestId(`user-row-menu-${USERS.hr.id}`).click()
+          await page.getByTestId(`user-row-archive-${USERS.hr.id}`).click()
+        }
+        await expect(page.getByTestId('archive-plain-confirm')).toBeVisible()
+        await expect(page.getByTestId('archive-confirm-name-input')).toHaveCount(0)
+        const dialog = page.getByTestId('archive-confirm-dialog')
+        await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+        const submit = page.getByTestId('archive-confirm-submit')
+        const boxes = async () => [await dialog.boundingBox(), await submit.boundingBox()]
+        const before = await boxes()
+        await shot('archive-confirm')
+
+        await submit.click()
+        await expect(submit).toHaveAttribute('aria-busy', 'true')
+        await expect(submit).toHaveText(assertInCatalog(uk, 'Архівувати'))
+        expect(await boxes()).toEqual(before)
+        await submit.click({ force: true })
+        await shot('archive-pending')
+        finishDelete()
+
+        await expect(dialog).toHaveCount(0)
+        const toast = page.getByRole('group', { name: `Архівовано: ${USERS.hr.displayName}` })
+        await expect(toast).toBeVisible()
+        await expect(page.getByTestId('toast-timer')).toBeVisible()
+        await shot('archive-undo-toast')
+        expect(deletes).toHaveLength(1)
+
+        await toast.getByRole('button', { name: assertInCatalog(uk, 'Відновити') }).click()
+        await expect(toast).toHaveCount(0)
+        await expect(
+          page.getByText(assertInCatalog(uk, 'Користувача відновлено')).first(),
+        ).toBeVisible()
+        expect(restores).toHaveLength(1)
+      })
+    }
+  })
+
   test.describe('Toggle archived users', () => {
     // ut-44: «Показать архивных» checkbox replaced with «Все | Активные | Архив»
     // tabs. The Archive tab keeps `users-toggle-archived` testid so historical

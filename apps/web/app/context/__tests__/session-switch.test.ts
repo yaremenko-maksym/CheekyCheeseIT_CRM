@@ -5,8 +5,9 @@
  * the new account never paints the previous account's cached rows.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { msg } from '@lingui/core/macro'
 import { createElement } from 'react'
-import { render, waitFor } from '@testing-library/react'
+import { act, render, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { persistQueryClientSubscribe } from '@tanstack/react-query-persist-client'
 
@@ -20,6 +21,7 @@ vi.mock('../../lib/axios', () => ({ api: { get: apiGet } }))
 vi.mock('idb-keyval', () => ({ del: idbDel, get: idbGet, set: idbSet }))
 
 import { AuthProvider, createSessionRevalidator } from '../auth'
+import { snackbar, useVisibleFeedback } from '../../lib/undo-toast'
 import { PERSIST_KEY, persister } from '../../lib/persister'
 
 const anna = { id: 'user-anna', role: 'HR' }
@@ -51,6 +53,18 @@ describe('createSessionRevalidator', () => {
     expect(qc.getQueryData(['auth', 'me'])).toEqual(kateryna)
     expect(qc.getQueryData(QUEUE_KEY)).toBeUndefined()
     expect(idbDel).toHaveBeenCalledWith(PERSIST_KEY)
+  })
+
+  it("drops the previous account's toasts (a name, an undo) with its data, and only then", async () => {
+    const { result } = renderHook(() => useVisibleFeedback())
+    act(() => snackbar({ message: msg`Архівовано` }))
+    meReturns(anna)
+    await act(() => createSessionRevalidator(seeded())('/job-queue'))
+    expect(result.current).toHaveLength(1)
+
+    meReturns(kateryna)
+    await act(() => createSessionRevalidator(seeded())('/job-queue'))
+    expect(result.current).toEqual([])
   })
 
   it('does not reuse an auth/me answer already in flight under the previous cookie', async () => {

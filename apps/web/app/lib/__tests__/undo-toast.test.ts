@@ -96,4 +96,35 @@ describe('undo-toast store', () => {
       spy.mockRestore()
     }
   })
+
+  it('takes another action label, and «Скасувати» stays the default', async () => {
+    const store = await import('@/lib/undo-toast')
+    const { result } = renderHook(() => store.useVisibleFeedback())
+    const undo = () => Promise.resolve()
+    act(() => {
+      store.undoToast({ message: msg`Архівовано: Тест`, undo, label: msg`Відновити` })
+      store.undoToast({ message: msg`Архівовано: Інша`, undo })
+    })
+    expect(result.current.map((e) => e.action?.label.message)).toEqual(['Відновити', 'Скасувати'])
+    act(() => store.clearSnackbars())
+  })
+
+  it('dismissUndoOf drops every undo of that subject and nothing else', async () => {
+    const store = await import('@/lib/undo-toast')
+    const { result } = renderHook(() => store.useVisibleFeedback())
+    const undo = () => Promise.resolve()
+    act(() => {
+      store.undoToast({ message: msg`Архівовано: Тест`, undo, subject: 'u-1' })
+      store.undoToast({ message: msg`Архівовано: Інша`, undo, subject: 'u-2' })
+      store.undoToast({ message: msg`Архівовано: Без предмета`, undo })
+      store.snackbar({ message: msg`Готово` })
+    })
+    act(() => store.dismissUndoOf('u-1'))
+    expect(result.current.map((e) => e.message.message)).toEqual([
+      'Архівовано: Інша',
+      'Архівовано: Без предмета',
+      'Готово',
+    ])
+    act(() => store.clearSnackbars())
+  })
 })
