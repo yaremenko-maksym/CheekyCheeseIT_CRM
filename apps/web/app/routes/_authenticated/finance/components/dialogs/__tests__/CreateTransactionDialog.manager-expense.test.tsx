@@ -3,7 +3,7 @@
  * admin." The API takes a MANAGER expense only as a PROJECT expense of one of his live projects,
  * paid by himself (no company funding). The dialog fixes the scope and posts exactly that.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -118,6 +118,13 @@ describe('CreateTransactionDialog — MANAGER EXPENSE (owner 2026-12-12)', () =>
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
     expect(await screen.findByRole('option', { name: 'Managed Project' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Draft Project' })).not.toBeInTheDocument()
+  })
+
+  it('describes the EXPENSE card as a project expense, without the ADMIN-only manager split', () => {
+    openExpense()
+    const card = screen.getByTestId('create-transaction-type-expense')
+    expect(within(card).getByText('Витрата за вашим проєктом')).toBeInTheDocument()
+    expect(card).not.toHaveTextContent('Витрата компанії або спільна з менеджером')
   })
 
   it('explains an empty project list when he has no ACTIVE managed project', () => {

@@ -3,7 +3,7 @@
  * what a project pick and a type switch reset. Real react-query hooks, API boundary
  * mocked (same harness as `CreateTransactionDialog.usdt-income.test.tsx`).
  */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -83,19 +83,5 @@ describe('type switch', () => {
     expect(screen.getByTestId('create-transaction-project-trigger')).toHaveTextContent(
       'Виберіть проєкт',
     )
-  })
-
-  it('never offers ADMIN a reverse transfer that the API would turn into self-pay', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_transfer')
-    fireEvent.click(screen.getByTestId('create-transaction-type-admin_transfer'))
-
-    expect(screen.getByText('Admin One')).toBeInTheDocument()
-    expect(screen.getByText('Admin Two')).toBeInTheDocument()
-    expect(screen.queryByTitle('Поміняти напрямок')).not.toBeInTheDocument()
-    expect(screen.queryByTitle('Натисніть, щоб змінити напрямок')).not.toBeInTheDocument()
-    expect(
-      screen.queryByText('Натисніть на картки або стрілку, щоб змінити напрямок'),
-    ).not.toBeInTheDocument()
   })
 })

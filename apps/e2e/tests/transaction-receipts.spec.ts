@@ -167,16 +167,17 @@ test.describe('Transaction receipts — create-block без чека (mandatory)
     await expect(dialog).toBeVisible()
   })
 
-  test('ADMIN_TRANSFER без чека → submit заблокирован (ADMIN)', async ({ page }) => {
+  test('MANAGER_PAYOUT без чека → submit заблокирован (ADMIN)', async ({ page }) => {
     await loginViaApi(page, SEED_ADMIN_EMAIL)
     await page.goto('/finance')
 
     await page.getByTestId('finance-create-transaction-button').click()
     const dialog = page.getByTestId('create-transaction-dialog')
     await expect(dialog).toBeVisible()
-    await dialog.getByTestId('create-transaction-type-admin_transfer').click()
-    // Sender/receiver auto-default to the two seed ADMIN partners — only the
-    // amount + (deliberately empty) receipt need filling.
+    // ADMIN_TRANSFER is no longer offered on create (owner 2026-12-12); MANAGER_PAYOUT is the
+    // remaining free-currency receipt flow. Validation reports every field at once, so the
+    // receipt error shows even with no manager picked.
+    await dialog.getByTestId('create-transaction-type-manager_payout').click()
     await dialog.getByPlaceholder('0.00').fill('10')
 
     await dialog.getByTestId('create-transaction-submit').click()

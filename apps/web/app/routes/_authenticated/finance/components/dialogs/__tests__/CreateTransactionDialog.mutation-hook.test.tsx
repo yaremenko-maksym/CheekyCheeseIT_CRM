@@ -23,7 +23,6 @@ const createSeniorIncome = vi.fn().mockResolvedValue({})
 const createDropIncome = vi.fn().mockResolvedValue({})
 const createExpense = vi.fn().mockResolvedValue({})
 const createSalary = vi.fn().mockResolvedValue({})
-const createAdminTransfer = vi.fn().mockResolvedValue({})
 const createDividend = vi.fn().mockResolvedValue({})
 const createManagerPayout = vi.fn().mockResolvedValue({})
 vi.mock('../../../api', () => ({
@@ -34,7 +33,6 @@ vi.mock('../../../api', () => ({
     createDropIncome: (...a: unknown[]) => createDropIncome(...a),
     createExpense: (...a: unknown[]) => createExpense(...a),
     createSalary: (...a: unknown[]) => createSalary(...a),
-    createAdminTransfer: (...a: unknown[]) => createAdminTransfer(...a),
     createManagerPayout: (...a: unknown[]) => createManagerPayout(...a),
   },
   companyAccountApi: { createDividend: (...a: unknown[]) => createDividend(...a) },
@@ -79,8 +77,6 @@ function baseArgs(over: Partial<Args> = {}): Args {
     category: 'Hosting',
     salaryMonth: '2025-03',
     salaryIdempotencyKey: 'k-salary',
-    effectiveTransferSenderId: 'adm-1',
-    transferReceiverId: 'adm-2',
     dividendIdempotencyKey: 'k-div',
     dividendReceiverId: 'adm-2',
     isAdminIncomeCompanyFunded: false,
@@ -121,7 +117,6 @@ beforeEach(async () => {
     createDropIncome,
     createExpense,
     createSalary,
-    createAdminTransfer,
     createDividend,
     createManagerPayout,
   ])
@@ -279,20 +274,6 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
     })
   })
 
-  it('ADMIN_TRANSFER -> createAdminTransfer between the effective sender and receiver', async () => {
-    await submit({ type: 'ADMIN_TRANSFER' })
-    expect(createAdminTransfer).toHaveBeenCalledWith({
-      senderId: 'adm-1',
-      receiverId: 'adm-2',
-      amount: 100,
-      currency: 'EUR',
-      receiptDocumentId: 'doc-1',
-      receiptExternalUrl: null,
-      notes: null,
-      txDate: null,
-    })
-  })
-
   it('MANAGER_PAYOUT -> createManagerPayout to the picked manager, and ONLY that', async () => {
     await submit({ type: 'MANAGER_PAYOUT' })
     expect(createManagerPayout).toHaveBeenCalledWith({
@@ -304,7 +285,6 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
       notes: null,
       txDate: null,
     })
-    expect(createAdminTransfer).not.toHaveBeenCalled()
     expect(createSalary).not.toHaveBeenCalled()
   })
 
@@ -346,7 +326,6 @@ describe('notes and date are passed through when filled in', () => {
     ['DROP_INCOME', () => createDropIncome, {}],
     ['EXPENSE', () => createExpense, {}],
     ['SALARY', () => createSalary, {}],
-    ['ADMIN_TRANSFER', () => createAdminTransfer, {}],
     ['MANAGER_PAYOUT', () => createManagerPayout, {}],
   ] as const)('%s', async (type, api, extra) => {
     await submit({ type, ...extra, ...FILLED })

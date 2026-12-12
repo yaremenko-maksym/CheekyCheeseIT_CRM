@@ -148,7 +148,6 @@ function validate(over: Partial<Args>): Record<string, string> {
     effectiveCurrency: 'EUR',
     isAdmin: true,
     receiverId: '',
-    transferReceiverId: 'adm-2',
     dividendReceiverId: 'adm-2',
     companyBalance: 500,
     expenseScope: 'GENERAL',
@@ -167,10 +166,10 @@ describe('useCreateTransactionValidator — expense scope targets are EXPENSE-on
   })
 
   it('a non-EXPENSE type with a PROJECT scope does not require a project', () => {
-    expect(validate({ type: 'ADMIN_TRANSFER', expenseScope: 'PROJECT' })).toEqual({})
+    expect(validate({ type: 'DIVIDEND', expenseScope: 'PROJECT' })).toEqual({})
   })
 
   it('a non-EXPENSE type with a MANAGER_SETTLEMENT scope does not require a manager', () => {
-    expect(validate({ type: 'ADMIN_TRANSFER', expenseScope: 'MANAGER_SETTLEMENT' })).toEqual({})
+    expect(validate({ type: 'DIVIDEND', expenseScope: 'MANAGER_SETTLEMENT' })).toEqual({})
   })
 })

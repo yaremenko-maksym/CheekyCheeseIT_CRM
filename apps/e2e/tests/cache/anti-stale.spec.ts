@@ -186,15 +186,15 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
     // Wait for dialog to appear.
     await expect(page.locator('[data-testid="create-transaction-dialog"]')).toBeVisible()
 
-    // Select EXPENSE type (admin sees: ADMIN_INCOME, EXPENSE, SALARY, ADMIN_TRANSFER).
+    // Select EXPENSE type (admin sees: ADMIN_INCOME, EXPENSE, SALARY, MANAGER_PAYOUT, DIVIDEND).
     await page.locator('[data-testid="create-transaction-type-expense"]').click()
 
-    // EXPENSE requires a category («Категорія витрати») on top of the amount. Labels are
+    // EXPENSE requires a category («Категорія») on top of the amount. Labels are
     // product i18n (uk) — read from the compiled catalog, not hardcoded.
     const uk = await loadMessages('uk')
     const dialog = page.locator('[data-testid="create-transaction-dialog"]')
     await dialog
-      .getByRole('textbox', { name: assertInCatalog(uk, 'Категорія витрати') })
+      .getByRole('textbox', { name: assertInCatalog(uk, 'Категорія'), exact: true })
       .fill('E2E anti-stale')
 
     // Fill amount (AmountCurrencyInput, placeholder «0.00»).
@@ -438,7 +438,7 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
     const uk = await loadMessages('uk')
     const dialog = page.locator('[data-testid="create-transaction-dialog"]')
     await dialog
-      .getByRole('textbox', { name: assertInCatalog(uk, 'Категорія витрати') })
+      .getByRole('textbox', { name: assertInCatalog(uk, 'Категорія'), exact: true })
       .fill('E2E anti-stale')
     await dialog.getByPlaceholder('0.00').fill(sentinelAmount)
 

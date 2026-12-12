@@ -17,7 +17,6 @@ import type {
   CreateUsdtIncomeDto,
   CreateExpenseDto,
   CreateSalaryDto,
-  CreateAdminTransferDto,
   CreateManagerPayoutDto,
   ValidateTransactionDto,
   UpdateSeniorIncomeDto,
@@ -86,9 +85,6 @@ export const financeApi = {
     api
       .get<unknown>('/finance/salary-parts', { params: { receiverId, month } })
       .then((r) => salaryPartsResponseSchema.parse(r.data)),
-
-  createAdminTransfer: (data: CreateAdminTransferDto) =>
-    api.post<TransactionDto>('/transactions/admin-transfer', data).then((r) => r.data),
 
   // Manager-role plan PR 9: an ADMIN pays a MANAGER from own funds (ADMIN-only server-side).
   createManagerPayout: (data: CreateManagerPayoutDto) =>

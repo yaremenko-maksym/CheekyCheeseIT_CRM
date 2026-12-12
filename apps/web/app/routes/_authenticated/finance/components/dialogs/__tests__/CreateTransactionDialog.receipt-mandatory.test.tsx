@@ -1,6 +1,6 @@
 /**
  * task-receipts-frontend — CreateTransactionDialog mandatory-receipt AC for
- * ADMIN_INCOME / EXPENSE / ADMIN_TRANSFER / DIVIDEND (the 4 types besides
+ * ADMIN_INCOME / EXPENSE / DIVIDEND (the types besides
  * SENIOR_INCOME/DROP_INCOME/USDT_INCOME, which already had their own coverage
  * before this task — USDT_INCOME's new mandatory-receipt case is pinned in
  * `CreateTransactionDialog.usdt-income.test.tsx`).
@@ -13,9 +13,7 @@
  *    (client validation mirrors the shared `receiptMandatoryError`); an
  *    explorer url submits successfully with the receipt fields.
  * 3. EXPENSE: blocks without a receipt; submits with one.
- * 4. ADMIN_TRANSFER: blocks without a receipt; submits with one (default
- *    currency USD → non-explorer).
- * 5. DIVIDEND: ALWAYS explorer-only (no currency selector, implicit USDT) —
+ * 4. DIVIDEND: ALWAYS explorer-only (no currency selector, implicit USDT) —
  *    blocks without a receipt; submits with an explorer url.
  *
  * Strategy mirrors `CreateTransactionDialog.usdt-income.test.tsx` — real
@@ -56,13 +54,11 @@ vi.mock('sonner', () => ({
 
 const createAdminIncomeMock = vi.fn().mockResolvedValue({})
 const createExpenseMock = vi.fn().mockResolvedValue({})
-const createAdminTransferMock = vi.fn().mockResolvedValue({})
 const createDividendMock = vi.fn().mockResolvedValue({})
 vi.mock('../../../api', () => ({
   financeApi: {
     createAdminIncome: (...args: unknown[]) => createAdminIncomeMock(...args),
     createExpense: (...args: unknown[]) => createExpenseMock(...args),
-    createAdminTransfer: (...args: unknown[]) => createAdminTransferMock(...args),
     createSeniorIncome: vi.fn().mockResolvedValue({}),
     createDropIncome: vi.fn().mockResolvedValue({}),
     createSalary: vi.fn().mockResolvedValue({}),
@@ -222,57 +218,6 @@ describe('CreateTransactionDialog — EXPENSE mandatory receipt', () => {
     })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
-  })
-})
-
-describe('CreateTransactionDialog — ADMIN_TRANSFER mandatory receipt', () => {
-  beforeEach(() => {
-    createAdminTransferMock.mockClear()
-  })
-
-  it('blocks submit without a receipt', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_transfer')
-    clickTypeCard('create-transaction-type-admin_transfer')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '300' } })
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    expect(screen.getByTestId('create-transaction-error-receipt')).toBeInTheDocument()
-    expect(createAdminTransferMock).not.toHaveBeenCalled()
-  })
-
-  it('submits with a receipt (default currency USD → non-explorer)', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_transfer')
-    clickTypeCard('create-transaction-type-admin_transfer')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '300' } })
-    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
-    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://example.com/transfer.png' },
-    })
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() => expect(createAdminTransferMock).toHaveBeenCalledTimes(1))
-    expect(createAdminTransferMock).toHaveBeenCalledWith(
-      expect.objectContaining({ senderId: 'admin-1', receiverId: 'admin-2' }),
-    )
-  })
-
-  it('sends nothing when the sender is the only ADMIN (no receiver to default to)', async () => {
-    const others = ADMIN_USERS.splice(1)
-    try {
-      renderDialog()
-      await screen.findByTestId('create-transaction-type-admin_transfer')
-      clickTypeCard('create-transaction-type-admin_transfer')
-      fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '300' } })
-      fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
-      fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-        target: { value: 'https://example.com/transfer.png' },
-      })
-      fireEvent.click(screen.getByTestId('create-transaction-submit'))
-      await new Promise((r) => setTimeout(r, 50))
-      expect(createAdminTransferMock).not.toHaveBeenCalled()
-    } finally {
-      ADMIN_USERS.push(...others)
-    }
   })
 })
 

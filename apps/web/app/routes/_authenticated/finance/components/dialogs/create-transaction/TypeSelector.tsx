@@ -1,17 +1,19 @@
 import { Trans, useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
 import { Label } from '@/components/ui/label'
-import { TYPE_DESCRIPTION_MESSAGES, TYPE_ICONS, typeLabel, type DialogTxType } from './shared'
+import { TYPE_ICONS, typeDescriptionMessage, typeLabel, type DialogTxType } from './shared'
 
 // Type selector — card-style.
 export function TypeSelector({
   availableTypes,
   type,
   onSelectType,
+  isAdmin,
 }: {
   availableTypes: DialogTxType[]
   type: DialogTxType
   onSelectType: (txType: DialogTxType) => void
+  isAdmin: boolean
 }) {
   const { i18n } = useLingui()
   return (
@@ -38,7 +40,7 @@ export function TypeSelector({
             <div className="flex-1 min-w-0">
               <div className="text-sm font-medium leading-tight">{typeLabel(txType, i18n)}</div>
               <div className="text-[11px] text-muted-foreground leading-tight mt-0.5">
-                {i18n._(TYPE_DESCRIPTION_MESSAGES[txType]!)}
+                {i18n._(typeDescriptionMessage(txType, isAdmin))}
               </div>
             </div>
             {

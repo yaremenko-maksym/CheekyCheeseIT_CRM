@@ -1,7 +1,7 @@
 /**
  * CreateTransactionDialog — the per-role type set, type-card copy, validate()
  * error copy, expense category chips and footer copy. An ADMIN sees the admin
- * set (ADMIN_INCOME / EXPENSE / SALARY / ADMIN_TRANSFER, plus DIVIDEND), while a
+ * set (ADMIN_INCOME / EXPENSE / SALARY / MANAGER_PAYOUT, plus DIVIDEND), while a
  * role that should not reach the admin set (SENIOR) renders only its own type.
  *
  * Strategy mirrors UserDialog.create-wizard.test.tsx: mock auth/axios/router and
@@ -56,7 +56,6 @@ const ADMIN_SET_TESTIDS = [
   'create-transaction-type-admin_income',
   'create-transaction-type-expense',
   'create-transaction-type-salary',
-  'create-transaction-type-admin_transfer',
 ]
 
 function renderDialog() {
@@ -75,6 +74,26 @@ describe('CreateTransactionDialog — admin type set', () => {
     for (const id of ADMIN_SET_TESTIDS) {
       expect(screen.getByTestId(id)).toBeInTheDocument()
     }
+  })
+
+  // Owner request 2026-12-12: a partner transfer is no longer created from this dialog.
+  // Existing ADMIN_TRANSFER rows still list, open and edit (transaction-detail-settled.test.tsx).
+  it('ADMIN is offered exactly the create set, without ADMIN_TRANSFER', () => {
+    currentRole = 'ADMIN'
+    renderDialog()
+    const offered = screen
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('data-testid') ?? '')
+      .filter((id) => id.startsWith('create-transaction-type-'))
+    expect(offered).toEqual([
+      'create-transaction-type-admin_income',
+      'create-transaction-type-expense',
+      'create-transaction-type-salary',
+      'create-transaction-type-manager_payout',
+      'create-transaction-type-dividend',
+    ])
+    expect(screen.queryByTestId('create-transaction-type-admin_transfer')).not.toBeInTheDocument()
+    expect(screen.queryByText('Переказ між партнерами')).not.toBeInTheDocument()
   })
 
   it('SENIOR does NOT get the admin set (no over-grant)', () => {
@@ -122,9 +141,8 @@ describe('CreateTransactionDialog — type-card copy (i18n-3d-pr3 AC1)', () => {
     renderDialog()
     const cases: Array<[string, string, string]> = [
       ['create-transaction-type-admin_income', 'Дохід з проєкту', 'Дохід із власного проєкту'],
-      ['create-transaction-type-expense', 'Витрата', 'Витрата компанії'],
+      ['create-transaction-type-expense', 'Витрата', 'Витрата компанії або спільна з менеджером'],
       ['create-transaction-type-salary', 'Зарплата', 'Зарплата співробітнику'],
-      ['create-transaction-type-admin_transfer', 'Переказ', 'Переказ між партнерами'],
       [
         'create-transaction-type-dividend',
         'Дивіденд',
@@ -185,13 +203,6 @@ describe('CreateTransactionDialog — validate() error copy (i18n-3d-pr3)', () =
     expect(screen.getByTestId('admin-income-error-receiver')).toHaveTextContent(
       'Виберіть отримувача',
     )
-  })
-
-  it('ADMIN_TRANSFER with no receiver → "Виберіть отримувача" (transfer field)', () => {
-    renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-admin_transfer'))
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    expect(screen.getByTestId('create-transaction-field-error-summary')).toBeInTheDocument()
   })
 
   it('DIVIDEND with no receiver → "Виберіть отримувача-партнера"', () => {

@@ -594,10 +594,6 @@ msgstr "Зв’яжіться з вашим HR, щоб він додав вас 
 msgid "Назва вакансії"
 msgstr "Назва вакансії"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
-msgid "Витрата зменшує прибуток проєкту й ділиться з менеджером за його часткою."
-msgstr "Витрата зменшує прибуток проєкту й ділиться з менеджером за його часткою."
-
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Згенерувати заново пункти, місце роботи {position}"
 msgstr "Згенерувати заново пункти, місце роботи {position}"
@@ -1307,6 +1303,10 @@ msgstr "{minutes} хв"
 msgid "Ця адреса підставляється в текст контракту"
 msgstr "Ця адреса підставляється в текст контракту"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
+msgid "Витрата компанії або спільна з менеджером"
+msgstr "Витрата компанії або спільна з менеджером"
+
 #: apps/web/app/hooks/use-documents.ts
 msgid "Документ видалено остаточно"
 msgstr "Документ видалено остаточно"
@@ -1861,11 +1861,6 @@ msgstr "Назва, посилання {position}"
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Відкрити на {0}"
 msgstr "Відкрити на {0}"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
-msgid "Тип витрати на розрахунок"
-msgstr "Тип витрати на розрахунок"
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
@@ -5043,6 +5038,11 @@ msgstr "триває"
 msgid "Крок 1 з 2: вибір доходів до виплати"
 msgstr "Крок 1 з 2: вибір доходів до виплати"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Вид витрати"
+msgstr "Вид витрати"
+
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Виплату підтверджено вручну"
 msgstr "Виплату підтверджено вручну"
@@ -5769,10 +5769,6 @@ msgstr "Ставка"
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Нотатку не можна редагувати — вона залишається в історії джерела. Зафіксуйте оголошення провайдера або рішення."
 msgstr "Нотатку не можна редагувати — вона залишається в історії джерела. Зафіксуйте оголошення провайдера або рішення."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
-msgid "Розрахунок з менеджером"
-msgstr "Розрахунок з менеджером"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
@@ -10002,6 +9998,10 @@ msgstr "Досвід роботи"
 msgid "Обрати шаблон"
 msgstr "Обрати шаблон"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Спільно з менеджером"
+msgstr "Спільно з менеджером"
+
 #: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
 msgid "Учасники команди"
 msgstr "Учасники команди"
@@ -10052,10 +10052,6 @@ msgstr "Підтверджує {drop}"
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Дата підпису"
 msgstr "Дата підпису"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
-msgid "Переказ між партнерами"
-msgstr "Переказ між партнерами"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 msgid "Ще дії"
@@ -10399,10 +10395,6 @@ msgstr "Верстка збирається у фоні — сторінку о�
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Зображення JPEG"
 msgstr "Зображення JPEG"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
-msgid "Витрата компанії"
-msgstr "Витрата компанії"
 
 #: apps/web/app/components/archive/ArchivePendingTransactionsList.tsx
 msgid "Дохід сеньйора (неоплачена частка)"
@@ -11233,10 +11225,6 @@ msgstr "Найнято"
 msgid "Черга з’явиться, коли адміністратор призначить вас менеджером команди."
 msgstr "Черга з’явиться, коли адміністратор призначить вас менеджером команди."
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
-msgid "Проєкт (спільно з менеджером)"
-msgstr "Проєкт (спільно з менеджером)"
-
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Потрібна повторна перевірка"
 msgstr "Потрібна повторна перевірка"
@@ -11377,10 +11365,6 @@ msgstr "CV не вдалося вмістити в макет."
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Залишається вам"
 msgstr "Залишається вам"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/TransferSwapField.tsx
-msgid "Напрямок переказу"
-msgstr "Напрямок переказу"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Перевірка"
@@ -11650,6 +11634,10 @@ msgstr "Видалити вакансію (недоступно)"
 #: apps/web/app/routes/_authenticated/admin/route.tsx
 msgid "Розділ доступний лише для ролі «{roleLabel}»"
 msgstr "Розділ доступний лише для ролі «{roleLabel}»"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Витрата ділиться з обраним менеджером за його часткою."
+msgstr "Витрата ділиться з обраним менеджером за його часткою."
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Збережена версія змінилася."
@@ -13405,10 +13393,6 @@ msgstr "Перегляд зарплати"
 msgid "Шапку резюме оновлено"
 msgstr "Шапку резюме оновлено"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
-msgid "Конвертація, збір чи податок під час розрахунку з менеджером. Ділиться за його часткою за замовчуванням."
-msgstr "Конвертація, збір чи податок під час розрахунку з менеджером. Ділиться за його часткою за замовчуванням."
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/DividendFields.tsx
 msgid "Сума дивідендів у USDT"
 msgstr "Сума дивідендів у USDT"
@@ -13860,10 +13844,6 @@ msgstr "Редагувати кавер-сторі"
 msgid "HR команди після відновлення залишаються відв’язаними — додайте їх заново."
 msgstr "HR команди після відновлення залишаються відв’язаними — додайте їх заново."
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/TransferSwapField.tsx
-msgid "надсилає"
-msgstr "надсилає"
-
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 msgid "Не вдалося прийняти Умови використання"
 msgstr "Не вдалося прийняти Умови використання"
@@ -14098,6 +14078,10 @@ msgstr "Виберіть команду й вкажіть причину."
 msgid "Найнято за місяць"
 msgstr "Найнято за місяць"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
+msgid "Витрата за вашим проєктом"
+msgstr "Витрата за вашим проєктом"
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Записати подачу"
@@ -14282,7 +14266,6 @@ msgid "Виберіть проєкт"
 msgstr "Виберіть проєкт"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Виберіть отримувача"
 msgstr "Виберіть отримувача"
@@ -16176,10 +16159,6 @@ msgstr "Немає активних проєктів-отримувачів до
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Баланс = попередній баланс + зароблено − на руках. Додатний: ви винні менеджеру. Від’ємний: менеджер винен вам."
 msgstr "Баланс = попередній баланс + зароблено − на руках. Додатний: ви винні менеджеру. Від’ємний: менеджер винен вам."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/TransferSwapField.tsx
-msgid "отримує"
-msgstr "отримує"
 
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Збіг стеку"

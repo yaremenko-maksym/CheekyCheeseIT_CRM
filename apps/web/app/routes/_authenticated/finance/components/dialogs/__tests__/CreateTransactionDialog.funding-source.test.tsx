@@ -10,7 +10,7 @@
  * 3. ADMIN_INCOME keeps the funding selector: defaults to legacy; selecting
  *    COMPANY_ACCOUNT shows the balance hint.
  * 4. Switching type resets fundingSource to that type's default.
- * 5. Non-funding types (SENIOR_INCOME, ADMIN_TRANSFER) never show the section.
+ * 5. Non-funding types (SENIOR_INCOME, MANAGER_PAYOUT) never show the section.
  *
  * Strategy mirrors CreateTransactionDialog.accountant.test.tsx:
  * mock auth/axios/router and stub TanStack hooks so the component mounts
@@ -365,10 +365,10 @@ describe('CreateTransactionDialog — funding source not shown for non-admin typ
     ).not.toBeInTheDocument()
   })
 
-  it('ADMIN_TRANSFER does NOT show funding-source section', () => {
+  it('MANAGER_PAYOUT does NOT show funding-source section', () => {
     currentRole = 'ADMIN'
     renderDialog()
-    clickTypeCard('create-transaction-type-admin_transfer')
+    clickTypeCard('create-transaction-type-manager_payout')
     expect(
       screen.queryByTestId('create-transaction-funding-source-section'),
     ).not.toBeInTheDocument()

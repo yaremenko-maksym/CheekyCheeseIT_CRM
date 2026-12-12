@@ -21,10 +21,14 @@ export function ExpenseCategoryField({
   const { t, i18n } = useLingui()
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs text-muted-foreground">
+      <Label
+        htmlFor="create-transaction-expense-category-input"
+        className="text-xs text-muted-foreground"
+      >
         <Trans>Категорія</Trans>
       </Label>
       <Input
+        id="create-transaction-expense-category-input"
         value={category}
         onChange={(e) => setCategory(e.target.value)}
         placeholder={t`Категорія витрати`}
