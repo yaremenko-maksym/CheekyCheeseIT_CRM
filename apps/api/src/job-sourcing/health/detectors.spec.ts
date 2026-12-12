@@ -482,26 +482,36 @@ describe('detectSlowdownGrowth', () => {
     const cap = 10_000
 
     // AT 75% (7,500 of 10,000): fires PAYLOAD_GROWTH
-    const at80 = [run({ startedAt: NOW, bytesRead: 7_500 }), ...base]
-    expect(detectSlowdownGrowth(snap(at80, { declaredCapBytes: cap }))).toEqual(['PAYLOAD_GROWTH'])
-    expect(isNearCap(snap(at80, { declaredCapBytes: cap }))).toBe(true)
+    const at75 = [run({ startedAt: NOW, bytesRead: 7_500 }), ...base]
+    expect(detectSlowdownGrowth(snap(at75, { declaredCapBytes: cap }))).toEqual(['PAYLOAD_GROWTH'])
+    expect(isNearCap(snap(at75, { declaredCapBytes: cap }))).toBe(true)
 
     // ABOVE 75% (7,501 of 10,000): fires PAYLOAD_GROWTH
-    const above80 = [run({ startedAt: NOW, bytesRead: 7_501 }), ...base]
-    expect(detectSlowdownGrowth(snap(above80, { declaredCapBytes: cap }))).toEqual([
+    const above75 = [run({ startedAt: NOW, bytesRead: 7_501 }), ...base]
+    expect(detectSlowdownGrowth(snap(above75, { declaredCapBytes: cap }))).toEqual([
       'PAYLOAD_GROWTH',
     ])
 
     // BELOW 75% (7,499 of 10,000): does NOT fire PAYLOAD_GROWTH
-    const below80 = [run({ startedAt: NOW, bytesRead: 7_499 }), ...base]
-    expect(detectSlowdownGrowth(snap(below80, { declaredCapBytes: cap }))).toEqual([])
-    expect(isNearCap(snap(below80, { declaredCapBytes: cap }))).toBe(false)
+    const below75 = [run({ startedAt: NOW, bytesRead: 7_499 }), ...base]
+    expect(detectSlowdownGrowth(snap(below75, { declaredCapBytes: cap }))).toEqual([])
+    expect(isNearCap(snap(below75, { declaredCapBytes: cap }))).toBe(false)
 
     // Without declaredCapBytes (null or undefined): 7,500 bytes does not trigger nearCap
-    expect(detectSlowdownGrowth(snap(at80, { declaredCapBytes: null }))).toEqual([])
-    expect(detectSlowdownGrowth(snap(at80, { declaredCapBytes: undefined }))).toEqual([])
-    expect(isNearCap(snap(at80, { declaredCapBytes: null }))).toBe(false)
+    expect(detectSlowdownGrowth(snap(at75, { declaredCapBytes: null }))).toEqual([])
+    expect(detectSlowdownGrowth(snap(at75, { declaredCapBytes: undefined }))).toEqual([])
+    expect(isNearCap(snap(at75, { declaredCapBytes: null }))).toBe(false)
     expect(isNearCap(snap([], { declaredCapBytes: cap }))).toBe(false)
+
+    // A 304 (0 bytes) after a near-cap answer: the latest real answer still decides, so the state
+    // does not flip on a 200 -> 304 -> 200 cycle; a 304 alone is not near the cap.
+    const notModified = run({ startedAt: NOW, bytesRead: 0, lastHttpStatus: 304 })
+    const shifted = at75.map((r) => ({ ...r, startedAt: new Date(r.startedAt.getTime() - 1000) }))
+    expect(isNearCap(snap([notModified, ...shifted], { declaredCapBytes: cap }))).toBe(true)
+    expect(detectSlowdownGrowth(snap([notModified, ...shifted], { declaredCapBytes: cap }))).toEqual(
+      ['PAYLOAD_GROWTH'],
+    )
+    expect(isNearCap(snap([notModified], { declaredCapBytes: cap }))).toBe(false)
 
     // When latest run has null bytesRead: nearCap does not fire
     const nullLatest = [run({ startedAt: NOW, bytesRead: null }), ...base]
@@ -537,8 +547,8 @@ describe('detectSlowdownGrowth', () => {
     const cap = 10_000
     const base = steady(() => ({ bytesRead: 14_000, requestCount: 2 }))
     // 2 pages, 15 000 bytes: average 7 500 = exactly 75% of the cap -> signal
-    const at80 = [run({ startedAt: NOW, bytesRead: 15_000, requestCount: 2 }), ...base]
-    expect(detectSlowdownGrowth(snap(at80, { declaredCapBytes: cap }))).toEqual(['PAYLOAD_GROWTH'])
+    const at75 = [run({ startedAt: NOW, bytesRead: 15_000, requestCount: 2 }), ...base]
+    expect(detectSlowdownGrowth(snap(at75, { declaredCapBytes: cap }))).toEqual(['PAYLOAD_GROWTH'])
     // 2 pages, 14 998 bytes: average 7 499 -> no signal
     const below = [run({ startedAt: NOW, bytesRead: 14_998, requestCount: 2 }), ...base]
     expect(detectSlowdownGrowth(snap(below, { declaredCapBytes: cap }))).toEqual([])

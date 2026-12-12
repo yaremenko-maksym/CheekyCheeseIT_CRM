@@ -199,11 +199,13 @@ export function avgPageBytes(run: RunFact): number {
 /**
  * Is the latest answered run near its declared PER-PAGE cap: average page (`bytes_read /
  * request_count`) >= `nearCapRatio` of `declaredCapBytes`. For a one-request source (GermanTechJobs)
- * the average page is the run's `bytes_read`. `false` without a declared cap or a run. The pass
+ * the average page is the run's `bytes_read`. `false` without a declared cap or a non-304 run. The pass
  * passes it to `alertStateOf` as `StateRef.nearCap`: only near-cap growth alerts.
  */
 export function isNearCap(s: HealthSnapshot): boolean {
-  const latest = answered(s)[0]
+  // A 304 carries 0 bytes: reading it would flip the state on every 200 -> 304 -> 200 cycle and
+  // re-alert, so the latest real answer decides (as the other detectors skip a 304).
+  const latest = answered(s).find((r) => !isNotModified(r))
   return (
     latest !== undefined &&
     s.declaredCapBytes != null &&
