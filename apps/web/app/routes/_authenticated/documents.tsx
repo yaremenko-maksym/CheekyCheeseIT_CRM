@@ -47,7 +47,9 @@ import {
   canSeeOwnerFilter,
   getStoredView,
   initialCategoryForRole,
+  isManagerInvoiceFeed,
   setStoredView,
+  showsOwnerFilter,
 } from './documents/constants'
 import { useDebounce } from './documents/hooks/useDebounce'
 import type { CategoryFilter, DocumentView, StatusTab } from './documents/types'
@@ -299,7 +301,8 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
           searchInput={searchInput}
           onSearchInputChange={setSearchInput}
           onClearSearch={handleClearSearch}
-          showOwnerFilter={showOwnerFilter}
+          showOwnerFilter={showsOwnerFilter(viewer.role, categoryFilter)}
+          invoiceFeed={isManagerInvoiceFeed(viewer.role, categoryFilter)}
           ownerFilter={ownerFilter}
           onOwnerFilterChange={setOwnerFilter}
           users={users}
@@ -325,6 +328,7 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
             includeDeleted={includeDeleted}
             statusTab={statusTab}
             onOpen={openDetail}
+            onOpenInvoice={openInvoice}
             openDocId={search.openDocId}
             view={view}
             searchQuery={debouncedSearch}

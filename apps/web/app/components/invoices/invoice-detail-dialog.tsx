@@ -404,7 +404,10 @@ function InvoiceDetailContent({
 
           {/* PDF preview — large right column */}
           <div className="min-w-0">
-            <InvoicePdfPreview documentId={invoice.documentId} />
+            <InvoicePdfPreview
+              documentId={invoice.documentId}
+              pdfAvailable={invoice.pdfAvailable}
+            />
           </div>
         </div>
 
@@ -467,7 +470,13 @@ function InvoiceDetailContent({
 // PDF preview — iframe driven by `useDocumentDownloadUrl`
 // ---------------------------------------------------------------------------
 
-function InvoicePdfPreview({ documentId }: { documentId: string | null }) {
+function InvoicePdfPreview({
+  documentId,
+  pdfAvailable,
+}: {
+  documentId: string | null
+  pdfAvailable: boolean
+}) {
   const { t } = useLingui()
   // documentId is nullable in the schema for the brief generation race window
   // — fall back to a "Готується…" placeholder rather than a broken iframe.
@@ -512,6 +521,20 @@ function InvoicePdfPreview({ documentId }: { documentId: string | null }) {
     setIframeBlocked(false)
   }
 
+  // Issue #1615 group 5 (owner D2): a MANAGER reads a scope invoice but not its PDF — a final
+  // state, not the generating one below. Only an explicit `false` counts, so a web build served
+  // ahead of the API that adds the flag keeps the PDF for everyone else.
+  if (pdfAvailable === false) {
+    return (
+      <div
+        data-testid="invoice-pdf-unavailable"
+        className="flex min-h-[200px] md:min-h-[500px] h-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/20 p-6 text-center text-sm text-muted-foreground"
+      >
+        <Lock className="h-5 w-5" aria-hidden />
+        <Trans>PDF бачать лише контрагент і адмін</Trans>
+      </div>
+    )
+  }
   if (!documentId) {
     return (
       <div className="flex min-h-[500px] h-full items-center justify-center rounded-lg border border-dashed border-border bg-muted/20 text-sm text-muted-foreground">

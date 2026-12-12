@@ -13,6 +13,7 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
+import { transactions } from '../database/schema'
 import { InvoiceQueryService } from './invoice-query.service'
 
 const dialect = new PgDialect()
@@ -22,13 +23,18 @@ const viewer = (role: SessionUser['role'], id = 'viewer-1'): SessionUser =>
 
 interface Recorded {
   fields?: Record<string, unknown>
+  /** Every `select` field map, in call order (the MANAGER scope probe, then signatures). */
+  selects: Array<Record<string, unknown>>
   joins: Array<{ on: SQL }>
   where?: SQL
+  wheres: SQL[]
   ordered: boolean
 }
 
-function makeDb(rows: unknown[], tx?: unknown) {
-  const rec: Recorded = { joins: [], ordered: false }
+/** `queue`, when given, answers each `select` in call order (the MANAGER scope probe, then signatures). */
+function makeDb(rows: unknown[], tx?: unknown, queue?: unknown[][]) {
+  const rec: Recorded = { selects: [], joins: [], wheres: [], ordered: false }
+  let current: unknown[] = rows
   const builder: Record<string, unknown> = {
     from: () => builder,
     leftJoin: (_t: unknown, on: SQL) => {
@@ -37,18 +43,22 @@ function makeDb(rows: unknown[], tx?: unknown) {
     },
     where: (cond: SQL) => {
       rec.where = cond
+      rec.wheres.push(cond)
       return builder
     },
+    limit: () => builder,
     orderBy: () => {
       rec.ordered = true
       return builder
     },
-    then: (resolve: (v: unknown[]) => unknown) => resolve(rows),
+    then: (resolve: (v: unknown[]) => unknown) => resolve(current),
   }
   const db = {
     db: {
       select: (fields: Record<string, unknown>) => {
         rec.fields = fields
+        rec.selects.push(fields)
+        current = queue ? (queue.shift() ?? []) : rows
         return builder
       },
       query: { transactions: { findFirst: () => Promise.resolve(tx) } },
@@ -87,6 +97,30 @@ describe('InvoiceQueryService.listInvoices — compiled query', () => {
       expect(q.params).toEqual(['SENIOR_INCOME', 'SALARY', 'PAYOUT', 'me-7', 'me-7'])
     },
   )
+
+  // Issue #1615 group 5: his own invoices OR the rows of his snapshot scope (`managerSnapshotScope`,
+  // the predicate of his transaction reads), as a subquery over `transactions`.
+  it('MANAGER: own invoices OR rows in his snapshot scope', async () => {
+    const { svc, rec } = makeDb([])
+    await svc.listInvoices(viewer('MANAGER', 'mgr-1'), {})
+    const q = compile(rec.where!)
+    const sqlText = norm(q.sql)
+    expect(sqlText).toContain(
+      `((("non_deleted_transactions"."type" IN ('SENIOR_INCOME', 'SALARY') AND "non_deleted_transactions"."receiver_id" = $4) OR ("non_deleted_transactions"."type" = 'PAYOUT' AND "non_deleted_transactions"."sender_id" = $5)) or "non_deleted_transactions"."id" IN (SELECT "transactions"."id" FROM "transactions" WHERE `,
+    )
+    expect(sqlText).toContain('"transactions"."manager_id" = $')
+    expect(sqlText).toContain('"transactions"."period_month" > $')
+    expect(q.params.filter((p) => p === 'mgr-1')).toHaveLength(3)
+  })
+
+  // Owner D1 (2026-12-11): a MANAGER sees the counterparty name on his scope rows too.
+  it('MANAGER: the counterparty name is the plain COALESCE, not masked', async () => {
+    const { svc, rec } = makeDb([])
+    await svc.listInvoices(viewer('MANAGER', 'mgr-1'), {})
+    const name = compile(rec.fields!['counterpartyName'] as SQL)
+    expect(norm(name.sql)).toBe(`COALESCE("users"."display_name", '—')`)
+    expect(name.params).toEqual([])
+  })
 
   it('type=SENIOR_INCOME also includes aggregated PAYOUT rows', async () => {
     const { svc, rec } = makeDb([])
@@ -255,6 +289,62 @@ describe('InvoiceQueryService.getInvoice', () => {
     const dto = await svc.getInvoice(viewer('SENIOR', 'receiver-1'), 'tx-1')
     expect(dto.status).toBe('SIGNED')
     expect(dto.signatures).toHaveLength(1)
+  })
+
+  const signature = {
+    id: 's1',
+    transactionId: 'tx-1',
+    signerRole: 'COUNTERPARTY',
+    signerId: 'receiver-1',
+    signerName: 'Rita',
+    signedAt: new Date('2026-02-04T00:00:00.000Z'),
+    pdfHash: 'a'.repeat(64),
+    method: 'MANUAL_CLICK',
+    amountSnapshot: null,
+    currencySnapshot: null,
+  }
+
+  it('MANAGER: a non-own row outside his snapshot scope is 403 before any signature read', async () => {
+    const { svc, rec } = makeDb([], txRow(), [[]])
+    await expect(svc.getInvoice(viewer('MANAGER', 'mgr-1'), 'tx-1')).rejects.toMatchObject({
+      response: { code: 'INVOICE_ACCESS_DENIED', statusCode: 403 },
+    })
+    expect(rec.wheres).toHaveLength(1)
+    // CR-H-1: the probe selects the row id (a `.select({})` mutant must die here).
+    expect(rec.selects).toEqual([{ id: transactions.id }])
+    const probe = compile(rec.wheres[0]!)
+    expect(norm(probe.sql)).toContain('"transactions"."id" = $1')
+    expect(norm(probe.sql)).toContain('"transactions"."manager_id" = $')
+    expect(probe.params).toContain('tx-1')
+    expect(probe.params).toContain('mgr-1')
+  })
+
+  it('MANAGER: a non-own row in his snapshot scope opens with party names (D1) but without the PDF (D2)', async () => {
+    const { svc, rec } = makeDb([], txRow(), [[{ id: 'tx-1' }], [signature]])
+    const dto = await svc.getInvoice(viewer('MANAGER', 'mgr-1'), 'tx-1')
+    expect(rec.selects[0]).toEqual({ id: transactions.id })
+    expect(dto).toMatchObject({
+      transactionId: 'tx-1',
+      documentId: null,
+      pdfAvailable: false,
+      status: 'SIGNED',
+      amount: '5.00',
+      counterpartyId: 'receiver-1',
+      counterpartyName: 'Rita',
+    })
+    expect(dto.signatures[0]).toMatchObject({ signerId: 'receiver-1', signerName: 'Rita' })
+  })
+
+  it('MANAGER: his own invoice needs no scope probe and stays unmasked', async () => {
+    const { svc, rec } = makeDb([], txRow(), [[signature]])
+    const dto = await svc.getInvoice(viewer('MANAGER', 'receiver-1'), 'tx-1')
+    expect(rec.wheres).toHaveLength(1)
+    expect(dto).toMatchObject({
+      documentId: 'doc-1',
+      pdfAvailable: true,
+      counterpartyId: 'receiver-1',
+      counterpartyName: 'Rita',
+    })
   })
 
   it('a soft-deleted transaction is hidden (404) from a non-privileged viewer, visible to ADMIN', async () => {

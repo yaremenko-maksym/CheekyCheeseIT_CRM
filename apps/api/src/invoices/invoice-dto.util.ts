@@ -95,6 +95,7 @@ export function toInvoiceDto(
   return {
     transactionId: tx.id,
     documentId,
+    pdfAvailable: true,
     status,
     type: toPublicInvoiceType(tx.type),
     amount: tx.amount,
@@ -114,6 +115,39 @@ export function toInvoiceDto(
       method: s.method,
     })),
     createdAt: tx.createdAt.toISOString(),
+  }
+}
+
+/**
+ * Issue #1615 group 5: the invoice a MANAGER reads through his snapshot scope (not his own). A
+ * field-by-field allow-list. Owner decisions 2026-12-11: D1 — he sees the counterparty and signer
+ * names and ids; D2 — the PDF stays out of his reach (`documentId: null`, `pdfAvailable: false`; the
+ * documents module keeps the file, with its requisites, owner-only).
+ */
+export function toManagerScopedInvoiceDto(dto: InvoiceDto): InvoiceDto {
+  return {
+    transactionId: dto.transactionId,
+    documentId: null,
+    pdfAvailable: false,
+    status: dto.status,
+    type: dto.type,
+    amount: dto.amount,
+    currency: dto.currency,
+    counterpartyId: dto.counterpartyId,
+    counterpartyName: dto.counterpartyName,
+    projectName: dto.projectName,
+    salaryMonth: dto.salaryMonth,
+    signatures: dto.signatures.map((s) => ({
+      id: s.id,
+      transactionId: s.transactionId,
+      signerRole: s.signerRole,
+      signerId: s.signerId,
+      signerName: s.signerName,
+      signedAt: s.signedAt,
+      pdfHashShort: s.pdfHashShort,
+      method: s.method,
+    })),
+    createdAt: dto.createdAt,
   }
 }
 

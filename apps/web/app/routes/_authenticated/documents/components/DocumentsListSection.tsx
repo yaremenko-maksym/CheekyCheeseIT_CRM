@@ -5,12 +5,20 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { FileSignature, FileText, Receipt as ReceiptIcon } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { Document, SessionUser } from '@crm/shared'
+import type { Document, InvoiceListItem, SessionUser } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { useDocuments } from '@/hooks/use-documents'
+import { useInvoiceList } from '@/hooks/use-invoices'
+import { InvoiceCard } from '@/components/invoices/invoice-card'
 import { DocumentList } from '@/components/documents/document-list'
 import { DocumentRow } from '@/components/documents/document-row'
-import { filterDocuments, sortDocuments, type SortKey } from '@/lib/documents-filter-sort'
+import {
+  filterAndSortInvoices,
+  filterDocuments,
+  sortDocuments,
+  type SortKey,
+} from '@/lib/documents-filter-sort'
+import { isManagerInvoiceFeed } from '../constants'
 import type { CategoryFilter, DocumentView, StatusTab } from '../types'
 import { DocumentsCounterText } from './DocumentsCounterText'
 import { DocumentsGenericEmpty } from './DocumentsEmptyStates'
@@ -23,6 +31,8 @@ interface ListSectionProps {
   /** Tri-state filter — feeds the empty-state copy + counter chip. */
   statusTab: StatusTab
   onOpen: (doc: Document) => void
+  /** The MANAGER INVOICE feed opens an invoice by its transaction id. */
+  onOpenInvoice: (transactionId: string) => void
   openDocId?: string | undefined
   view: DocumentView
   /** AC1 — debounced search query (client-side, over already loaded list) */
@@ -38,6 +48,7 @@ export function DocumentsListSection({
   includeDeleted,
   statusTab,
   onOpen,
+  onOpenInvoice,
   openDocId,
   view,
   searchQuery,
@@ -45,14 +56,27 @@ export function DocumentsListSection({
 }: ListSectionProps) {
   const { i18n } = useLingui()
   const locale = useLocale()
+  const invoiceFeed = isManagerInvoiceFeed(viewer.role, categoryFilter)
   // Only forward `category` to the API when a specific one is picked.
   // 'ALL' ⇒ backend returns everything the role can see.
-  const { data, isLoading } = useDocuments({
-    ...(categoryFilter !== 'ALL' ? { category: categoryFilter } : {}),
-    ownerId,
-    includeDeleted,
-  })
-  const { pending, showSkeleton } = useRoutePending(isLoading)
+  const documentsQuery = useDocuments(
+    {
+      ...(categoryFilter !== 'ALL' ? { category: categoryFilter } : {}),
+      ownerId,
+      includeDeleted,
+    },
+    { enabled: !invoiceFeed },
+  )
+  const invoicesQuery = useInvoiceList({}, { enabled: invoiceFeed })
+  const { data } = documentsQuery
+  const { pending, showSkeleton } = useRoutePending(
+    invoiceFeed ? invoicesQuery.isLoading : documentsQuery.isLoading,
+  )
+
+  const invoices = useMemo<InvoiceListItem[]>(
+    () => filterAndSortInvoices(invoicesQuery.data ?? [], searchQuery, sortKey, locale),
+    [invoicesQuery.data, searchQuery, sortKey, locale],
+  )
 
   // Tri-state local filter: includeDeleted=true returns BOTH deleted + active
   // (the backend treats includeDeleted as "no soft-delete filter"). For
@@ -159,8 +183,9 @@ export function DocumentsListSection({
 
   // Active search / owner filter with zero matches → "nothing found" for ANY
   // category (the per-category empties above say "none exist yet", which is
-  // false while a query is narrowing the list).
-  const hasActiveQuery = searchQuery.trim() !== '' || ownerId !== undefined
+  // false while a query is narrowing the list). The MANAGER invoice feed ignores
+  // `ownerId`, so a value left over from another tab is not a query there.
+  const hasActiveQuery = searchQuery.trim() !== '' || (!invoiceFeed && ownerId !== undefined)
 
   const emptyState = hasActiveQuery ? (
     <DocumentsGenericEmpty searching />
@@ -184,7 +209,7 @@ export function DocumentsListSection({
           showSkeleton && <Skeleton className="h-4 w-24" aria-hidden="true" />
         ) : (
           <DocumentsCounterText
-            count={filtered.length}
+            count={invoiceFeed ? invoices.length : filtered.length}
             statusTab={statusTab}
             categoryFilter={categoryFilter}
           />
@@ -193,8 +218,15 @@ export function DocumentsListSection({
 
       {pending ? (
         showSkeleton && <DocumentList documents={[]} loading viewer={viewer} view={view} />
-      ) : filtered.length === 0 ? (
+      ) : (invoiceFeed ? invoices.length : filtered.length) === 0 ? (
         emptyState
+      ) : invoiceFeed ? (
+        <InvoicesResults
+          key={JSON.stringify([searchQuery, sortKey, view])}
+          invoices={invoices}
+          onOpen={onOpenInvoice}
+          view={view}
+        />
       ) : (
         <DocumentsResults
           key={JSON.stringify([
@@ -217,6 +249,66 @@ export function DocumentsListSection({
 }
 
 const DOCUMENT_BATCH_SIZE = 40
+
+// Windowed like `DocumentsResults` below: DOCUMENT_BATCH_SIZE cards at a time behind «Показати ще».
+function InvoicesResults({
+  invoices,
+  onOpen,
+  view,
+}: {
+  invoices: InvoiceListItem[]
+  onOpen: (transactionId: string) => void
+  view: DocumentView
+}) {
+  const [limit, setLimit] = useState(DOCUMENT_BATCH_SIZE)
+  const results = useRef<HTMLDivElement>(null)
+  // Stryker disable next-line StringLiteral: any value matching no invoice-card testid (the initial '' or a mutated string) yields the same no-op query
+  const nextFocus = useRef('')
+  const visible = invoices.slice(0, limit)
+
+  useEffect(() => {
+    // Stryker disable next-line OptionalChaining: the effect runs after commit, when the results ref is always attached
+    const target = results.current?.querySelector<HTMLElement>(
+      `[data-testid="invoice-card-${CSS.escape(nextFocus.current)}"]`,
+    )
+    target?.focus()
+    // Stryker disable next-line StringLiteral: a reset to any value that matches no invoice card is a no-op for the next effect run
+    nextFocus.current = ''
+  }, [limit])
+
+  return (
+    <div ref={results} className="space-y-3">
+      <div
+        data-testid="documents-invoice-feed"
+        className={
+          view === 'grid'
+            ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+            : 'flex flex-col gap-2'
+        }
+      >
+        {visible.map((invoice) => (
+          <InvoiceCard key={invoice.transactionId} invoice={invoice} onOpen={onOpen} />
+        ))}
+      </div>
+      {limit < invoices.length && (
+        <Button
+          type="button"
+          variant="outline"
+          className="mx-auto flex min-h-11"
+          onClick={(event) => {
+            if (event.detail === 0 || limit + DOCUMENT_BATCH_SIZE >= invoices.length) {
+              // Stryker disable next-line OptionalChaining,StringLiteral: the button renders only while limit < invoices.length, so invoices[limit] always exists and the '' fallback is unreachable
+              nextFocus.current = invoices[limit]?.transactionId ?? ''
+            }
+            setLimit(limit + DOCUMENT_BATCH_SIZE)
+          }}
+        >
+          <Trans>Показати ще</Trans>
+        </Button>
+      )}
+    </div>
+  )
+}
 
 function DocumentsResults({
   documents,

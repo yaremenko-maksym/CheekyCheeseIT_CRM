@@ -286,6 +286,7 @@ test.describe('Flow E4 — InvoiceDetailDialog signature cards', () => {
       projectName: PROJECT_NAME,
       salaryMonth: null,
       documentId: 'e4-invoice-doc',
+      pdfAvailable: true,
       counterpartyId: USERS.senior.id,
       counterpartyName: USERS.senior.displayName,
       signatures: [

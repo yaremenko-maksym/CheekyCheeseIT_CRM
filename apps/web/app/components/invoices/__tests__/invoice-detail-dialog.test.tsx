@@ -111,6 +111,7 @@ const impersonatedCounterpartyUser: SessionUser = {
 const pendingInvoice: InvoiceDto = {
   transactionId: '00000000-0000-0000-0000-000000000001',
   documentId: '00000000-0000-0000-0000-0000000000d0',
+  pdfAvailable: true,
   status: 'PENDING',
   type: 'SALARY',
   amount: '1500.00',
@@ -255,6 +256,37 @@ describe('InvoiceDetailDialog', () => {
     // Wait for the dialog to render then assert the button is absent.
     await screen.findByTestId('invoice-detail-status')
     expect(screen.queryByTestId('invoice-detail-sign-button')).not.toBeInTheDocument()
+  })
+
+  // Issue #1615 group 5 (owner D2): a MANAGER reads a scope invoice that is not his own — no PDF
+  // (documentId null, pdfAvailable false), a distinct state instead of «Готується PDF…», and no
+  // sign button (he is not the counterparty).
+  it('MANAGER on a scope invoice: PDF-unavailable state, names shown, no sign button', async () => {
+    const manager: SessionUser = {
+      ...counterpartyUser,
+      id: '00000000-0000-0000-0000-00000000000c',
+      role: 'MANAGER',
+      displayName: 'Manager',
+    }
+    renderDialog({
+      invoice: { ...pendingInvoice, documentId: null, pdfAvailable: false },
+      viewer: manager,
+    })
+    expect(await screen.findByTestId('invoice-pdf-unavailable')).toHaveTextContent(
+      'PDF бачать лише контрагент і адмін',
+    )
+    expect(screen.queryByTitle('PDF рахунку')).toBeNull()
+    expect(screen.queryByText(/Готується PDF/)).toBeNull()
+    expect(screen.getByText('Maksym Y.')).toBeInTheDocument()
+    expect(screen.queryByTestId('invoice-detail-sign-button')).not.toBeInTheDocument()
+  })
+
+  it('MANAGER on his own invoice (he is the counterparty): PDF and the sign button', async () => {
+    const manager: SessionUser = { ...counterpartyUser, role: 'MANAGER' }
+    renderDialog({ invoice: pendingInvoice, viewer: manager })
+    expect(await screen.findByTitle('PDF рахунку')).toBeInTheDocument()
+    expect(screen.queryByTestId('invoice-pdf-unavailable')).toBeNull()
+    expect(screen.getByTestId('invoice-detail-sign-button')).toBeInTheDocument()
   })
 
   it('HIDES the «Подписать» button when a COUNTERPARTY signature already exists', async () => {

@@ -6,11 +6,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import { i18n } from '@lingui/core'
-import type { Document } from '@crm/shared'
+import type { Document, InvoiceListItem } from '@crm/shared'
 import { loadCatalog } from '@/test/i18n'
 import {
   DEFAULT_SORT,
   SORT_OPTION_MESSAGES,
+  filterAndSortInvoices,
   filterDocuments,
   sortDocuments,
   type SortKey,
@@ -338,5 +339,47 @@ describe('filter/sort on a virtual employee contract (PR2)', () => {
     // «Анкета» < «Трудовий договір …» < «Я»; the marker «employee-contract»
     // would have sorted by latin «e» instead.
     expect(sorted.map((d) => d.id)).toEqual(['a', 'contract', 'z'])
+  })
+})
+
+// Issue #1615 group 5 (owner D3): the MANAGER INVOICE tab sorts and searches invoice list items.
+describe('filterAndSortInvoices', () => {
+  const inv = (id: string, name: string, amount: string, createdAt: string): InvoiceListItem => ({
+    transactionId: id,
+    status: 'PENDING',
+    type: 'SALARY',
+    amount,
+    currency: 'USDT',
+    counterpartyName: name,
+    createdAt,
+  })
+  // Each key orders these three differently, so a swapped comparator fails.
+  const items = [
+    inv('a', 'Bohdan', '20.00', '2026-03-01T00:00:00.000Z'),
+    inv('b', 'anna', '300.00', '2026-01-01T00:00:00.000Z'),
+    inv('c', 'Cyril', '100.00', '2026-02-01T00:00:00.000Z'),
+  ]
+  const ids = (key: SortKey, query = '') =>
+    filterAndSortInvoices(items, query, key, 'en').map((i) => i.transactionId)
+
+  it.each([
+    ['date_desc', ['a', 'c', 'b']],
+    ['date_asc', ['b', 'c', 'a']],
+    ['name_asc', ['b', 'a', 'c']],
+    ['name_desc', ['c', 'a', 'b']],
+    ['size_desc', ['b', 'c', 'a']],
+    ['size_asc', ['a', 'c', 'b']],
+  ] as [SortKey, string[]][])('%s', (key, expected) => {
+    expect(ids(key)).toEqual(expected)
+  })
+
+  it('search matches the counterparty name, trimmed and case-insensitive', () => {
+    expect(ids('name_asc', '  ANN ')).toEqual(['b'])
+    expect(ids('name_asc', 'zzz')).toEqual([])
+  })
+
+  it('does not reorder the input array', () => {
+    filterAndSortInvoices(items, '', 'name_asc', 'en')
+    expect(items.map((i) => i.transactionId)).toEqual(['a', 'b', 'c'])
   })
 })
