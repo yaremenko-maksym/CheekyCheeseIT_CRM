@@ -70,11 +70,13 @@ beforeEach(async () => {
 })
 
 describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
-  it('offers ADMIN_INCOME and SALARY only', () => {
+  // Owner 2026-12-12: EXPENSE joined (a PROJECT expense of his own project).
+  it('offers ADMIN_INCOME, EXPENSE and SALARY only', () => {
     renderDialog()
     expect(screen.getByTestId('create-transaction-type-admin_income')).toBeInTheDocument()
+    expect(screen.getByTestId('create-transaction-type-expense')).toBeInTheDocument()
     expect(screen.getByTestId('create-transaction-type-salary')).toBeInTheDocument()
-    for (const hidden of ['expense', 'admin_transfer', 'dividend', 'senior_income']) {
+    for (const hidden of ['admin_transfer', 'manager_payout', 'dividend', 'senior_income']) {
       expect(screen.queryByTestId(`create-transaction-type-${hidden}`)).not.toBeInTheDocument()
     }
   })

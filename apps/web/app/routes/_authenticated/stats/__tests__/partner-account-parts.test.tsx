@@ -280,23 +280,25 @@ describe('DirectionSentence (§4.2 item 1)', () => {
   it.each([
     ['ADMIN', 120, 'You owe the manager'],
     ['ADMIN', -5, 'The manager owes you'],
-    ['MANAGER', 120, 'The company owes you'],
-    ['MANAGER', -5, 'You owe the company'],
+    // Owner 2026-12-12: the MANAGER sentence names CheekyCheeseIT and the amount.
+    ['MANAGER', 120, 'CheekyCheeseIT owes you $120.00'],
+    ['MANAGER', -5, 'You owe CheekyCheeseIT $5.00'],
     ['ADMIN', -0.004, 'Settled'],
-    ['MANAGER', 0, 'Settled'],
+    ['MANAGER', -0.004, 'Settled'],
   ] as const)('%s viewer, balance %s → %s', (viewer, balance, text) => {
     render(<DirectionSentence account={account({ balance })} viewer={viewer} />)
     expect(screen.getByText(text)).toBeInTheDocument()
   })
 
-  // Both settled wordings are "Settled" in en, so only the uk catalog tells the viewers apart.
   it.each([
-    ['ADMIN', 'Розраховано'],
-    ['MANAGER', 'Розрахунок завершено'],
-  ] as const)('uk: %s viewer, settled balance → «%s»', async (viewer, text) => {
+    ['ADMIN', 0, 'Розраховано'],
+    ['MANAGER', 0, 'Розраховано'],
+    ['MANAGER', -5, 'Ви винні CheekyCheeseIT $5,00'],
+    ['MANAGER', 120, 'CheekyCheeseIT винна вам $120,00'],
+  ] as const)('uk: %s viewer, balance %s → «%s»', async (viewer, balance, text) => {
     await loadCatalog('uk')
     try {
-      render(<DirectionSentence account={account({ balance: 0 })} viewer={viewer} />)
+      render(<DirectionSentence account={account({ balance })} viewer={viewer} />)
       expect(screen.getByText(text)).toBeInTheDocument()
     } finally {
       await loadCatalog('en')

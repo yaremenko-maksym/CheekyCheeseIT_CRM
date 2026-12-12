@@ -93,7 +93,8 @@ export function CreateTransactionDialog({
   // reach this dialog (FinancePage guards them out).
   const isDrop = user?.role === 'DROP'
   // Manager-role plan PR 7b: a MANAGER creates ADMIN_INCOME (receiver pinned to himself
-  // server-side, own non-USDT projects) and SALARY (his scoped users) — nothing else here.
+  // server-side, own non-USDT projects) and SALARY (his scoped users). Owner 2026-12-12: also an
+  // EXPENSE, which the API takes only as a PROJECT expense of his own live project.
   const isManager = user?.role === 'MANAGER'
   // DIVIDEND (synthetic option) is ADMIN-only — dividends are withdrawn by an
   // ADMIN partner.
@@ -109,7 +110,7 @@ export function CreateTransactionDialog({
       : isDrop
         ? ['DROP_INCOME']
         : isManager
-          ? ['ADMIN_INCOME', 'SALARY']
+          ? ['ADMIN_INCOME', 'EXPENSE', 'SALARY']
           : []
 
   const [type, setType] = useState<DialogTxType>(availableTypes[0] ?? 'SENIOR_INCOME')
@@ -118,7 +119,7 @@ export function CreateTransactionDialog({
   const [amount, setAmount] = useState('')
   const [currency, setCurrency] = useState<Currency>('USD')
   const [category, setCategory] = useState('')
-  const expense = useExpenseScopeState()
+  const expense = useExpenseScopeState(isManager ? 'PROJECT' : 'GENERAL')
 
   // task-salary-company-account / task-salary-pay-flow: funding source per-type.
   // EXPENSE / ADMIN_INCOME keep the company-account funding selector. SALARY no
@@ -582,6 +583,7 @@ export function CreateTransactionDialog({
               clearFieldError={clearFieldError}
               fieldErrors={fieldErrors}
               managers={managerUsers}
+              isManager={isManager}
             />
           )}
 
@@ -638,7 +640,9 @@ export function CreateTransactionDialog({
               §2: ADMIN_INCOME uses the flat receiver Select above).
               task-salary-pay-flow: SALARY has no funding selector here — chosen
               at pay time (PaySalaryDialog). */}
+          {/* Company funding is ADMIN-only on the API (PR 7b). */}
           {type === 'EXPENSE' &&
+            !isManager &&
             renderFundingSourceToggle({
               ...fundingToggleProps,
               sectionLabel: t`Джерело коштів`,

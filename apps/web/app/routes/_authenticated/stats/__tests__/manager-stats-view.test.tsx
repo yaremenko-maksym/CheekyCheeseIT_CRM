@@ -1,6 +1,7 @@
 /**
  * `ManagerStatsView` (MANAGER `/stats`, `docs/design/partner-accounts.md` §5): the manager's own account only —
- * the company-wide list is never requested.
+ * the company-wide list is never requested. Owner 2026-12-12: the page shows ONLY who owes whom
+ * relative to CheekyCheeseIT — one balance card and one sentence.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
@@ -17,7 +18,6 @@ vi.mock('../../finance/api', () => ({
   partnerAccountsApi: { managerSummary: () => summaryMock(), list: () => listMock() },
 }))
 
-import { cutoffMonthLabel } from '../components/partner-accounts/partner-format'
 import {
   MANAGER_SUMMARY_QUERY_KEY,
   ManagerStatsView,
@@ -59,20 +59,18 @@ function renderView() {
   return { qc, ...render(<ManagerStatsView />, { wrapper }) }
 }
 
-describe('ManagerStatsView (§5)', () => {
-  it('loads behind four tile skeletons and a breakdown skeleton, hidden from assistive tech', () => {
+describe('ManagerStatsView (§5, owner 2026-12-12)', () => {
+  it('loads behind one balance-card skeleton and a sentence skeleton, hidden from assistive tech', () => {
     summaryMock.mockReturnValue(new Promise(() => {}))
     renderView()
     const skeleton = screen.getByTestId('manager-stats-skeleton')
     expect(skeleton).toHaveAttribute('aria-hidden', 'true')
-    // eslint-disable-next-line testing-library/no-node-access
-    expect(skeleton.firstElementChild!.children).toHaveLength(4)
-    // QA-R8-LOW-1: the real tiles render with a value-height placeholder, plus a direction line and
-    // a breakdown block of the loaded heights, so the page does not jump when the figures land.
+    // QA-R8-LOW-1: the real card renders with a value-height placeholder, plus a sentence line of
+    // the loaded height, so the page does not jump when the figure lands.
     // eslint-disable-next-line testing-library/no-node-access
     const values = skeleton.querySelectorAll('[data-slot="stat-value-skeleton"]')
-    expect(values).toHaveLength(4)
-    values.forEach((v) => expect(v).toHaveClass('h-8', 'w-32'))
+    expect(values).toHaveLength(1)
+    expect(values[0]).toHaveClass('h-8', 'w-32')
     // eslint-disable-next-line testing-library/no-node-access
     expect(skeleton.querySelector('[data-slot="stat-value"]')).toBeNull()
     expect(screen.getByTestId('manager-direction-skeleton')).toHaveClass(
@@ -80,8 +78,7 @@ describe('ManagerStatsView (§5)', () => {
       'w-64',
       'max-w-full',
     )
-    expect(screen.getByTestId('manager-breakdown-skeleton')).toHaveClass('h-[158px]', 'w-full')
-    expect(screen.queryByText('The company owes you')).not.toBeInTheDocument()
+    expect(screen.queryByText(/CheekyCheeseIT/)).not.toBeInTheDocument()
     expect(screen.queryByTestId('manager-partner-balance')).not.toBeInTheDocument()
   })
 
@@ -89,65 +86,23 @@ describe('ManagerStatsView (§5)', () => {
     expect(MANAGER_SUMMARY_QUERY_KEY).toEqual(['finance-summary', 'manager'])
   })
 
-  it('shows the four figures and the direction, and never requests the company-wide list', async () => {
+  it('shows only the balance card and the CheekyCheeseIT sentence, never the company-wide list', async () => {
     summaryMock.mockResolvedValue({ partnerAccount: account() })
     renderView()
     const balance = await screen.findByTestId('manager-partner-balance')
-    expect(balance).toHaveTextContent('$120.00')
-    expect(screen.queryByTestId('manager-stats-skeleton')).not.toBeInTheDocument()
+    expect(balance).toHaveTextContent(/^Balance\$120\.00/)
+    expect(within(balance).getByText('$120.00')).toHaveClass('text-blue-500')
     // eslint-disable-next-line testing-library/no-node-access
-    expect(document.querySelector('[data-slot="stat-value-skeleton"]')).toBeNull()
+    expect(document.querySelectorAll('[data-slot="stat-card"]')).toHaveLength(1)
+    expect(screen.queryByTestId('manager-stats-skeleton')).not.toBeInTheDocument()
     expect(screen.queryByTestId('manager-direction-skeleton')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('manager-breakdown-skeleton')).not.toBeInTheDocument()
-    expect(screen.getByText('$100.00')).toBeInTheDocument()
-    // Earned shows twice: the stat card and the breakdown total under it.
-    expect(screen.getAllByText('$50.00')).toHaveLength(2)
-    expect(screen.getByText('$30.00')).toBeInTheDocument()
-    expect(screen.getByText('The company owes you')).toBeInTheDocument()
+    expect(screen.getByText('CheekyCheeseIT owes you $120.00')).toBeInTheDocument()
+    // The breakdown figures and tiles are gone: earlier balance, earned, in hand.
+    for (const gone of ['$100.00', '$50.00', '$30.00', 'Earlier balance', 'Earned', 'In hand']) {
+      expect(screen.queryByText(gone)).not.toBeInTheDocument()
+    }
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('My partner account')
     expect(listMock).not.toHaveBeenCalled()
-  })
-
-  it('titles the four tiles in order, and a positive balance stays blue', async () => {
-    summaryMock.mockResolvedValue({ partnerAccount: account() })
-    renderView()
-    const balance = await screen.findByTestId('manager-partner-balance')
-    // eslint-disable-next-line testing-library/no-node-access
-    const tiles = [...balance.parentElement!.children].map((c) => c.textContent)
-    // Title, then value; the visible hint follows (checked per tile below).
-    expect(tiles).toEqual([
-      expect.stringMatching(/^Earlier balance\$100\.00/),
-      expect.stringMatching(/^Earned\$50\.00/),
-      expect.stringMatching(/^In hand\$30\.00/),
-      expect.stringMatching(/^Balance\$120\.00/),
-    ])
-    expect(within(balance).getByText('$120.00')).toHaveClass('text-blue-500')
-  })
-
-  it.each([
-    [0, () => `The manager's share of the admins' shared money up to ${cutoffMonthLabel()}.`],
-    [
-      1,
-      () => `Your share of project profit from ${cutoffMonthLabel()} on, minus your settlements.`,
-    ],
-    [2, () => 'Money the manager received and has not yet handed over or spent.'],
-    [
-      3,
-      () =>
-        'Balance = earlier balance + earned − in hand. Positive: the company owes the manager. Negative: the manager owes the company.',
-    ],
-  ])('tile %i explains itself in visible text, not a hover-only tooltip', async (index, hint) => {
-    // QA-R2-L-3: a tooltip on a bare icon never reaches keyboard, screen reader or touch.
-    // The month label reads the active locale, so it is built after the en catalog loads.
-    summaryMock.mockResolvedValue({ partnerAccount: account() })
-    renderView()
-    const balance = await screen.findByTestId('manager-partner-balance')
-    // eslint-disable-next-line testing-library/no-node-access
-    const tile = balance.parentElement!.children[index]! as HTMLElement
-    expect(within(tile).getByText(hint())).toBeVisible()
-    // eslint-disable-next-line testing-library/no-node-access
-    expect(tile.querySelector('.cursor-help')).toBeNull()
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
 
   it.each([
@@ -165,22 +120,32 @@ describe('ManagerStatsView (§5)', () => {
     },
   )
 
-  it('a negative balance is red and says the manager owes the company', async () => {
+  it('a negative balance is red, names CheekyCheeseIT, and carries no duplicate debt badge', async () => {
     summaryMock.mockResolvedValue({ partnerAccount: account({ balance: -40, negative: true }) })
     renderView()
     const balance = await screen.findByTestId('manager-partner-balance')
-    expect(balance).toHaveTextContent('−$40.00')
     expect(within(balance).getByText('−$40.00')).toHaveClass('text-red-500')
-    expect(screen.getByText('You owe the company')).toBeInTheDocument()
+    expect(screen.getByText('You owe CheekyCheeseIT $40.00')).toBeInTheDocument()
+    // QA-L-1 of #1622: the badge repeated the sentence.
+    expect(screen.queryByTestId(`partner-account-negative-${ID}`)).not.toBeInTheDocument()
   })
 
-  it('a stale balance is approximate', async () => {
+  it('a settled balance says Settled', async () => {
+    summaryMock.mockResolvedValue({ partnerAccount: account({ balance: 0 }) })
+    renderView()
+    await screen.findByTestId('manager-partner-balance')
+    expect(screen.getByText('Settled')).toBeInTheDocument()
+  })
+
+  it('a stale balance is approximate and says so with an icon and a word', async () => {
     summaryMock.mockResolvedValue({ partnerAccount: account({ stale: true }) })
     renderView()
     expect(await screen.findByTestId('manager-partner-balance')).toHaveTextContent('≈ $120.00')
+    expect(screen.getByText('CheekyCheeseIT owes you ≈ $120.00')).toBeInTheDocument()
+    expect(screen.getByTestId(`partner-account-stale-${ID}`)).toHaveTextContent('Approximate rate')
   })
 
-  it('an unknown balance shows Unknown and the status note, never $0.00', async () => {
+  it('an unknown balance shows Unknown and the status note, never $0.00 and no sentence', async () => {
     summaryMock.mockResolvedValue({
       partnerAccount: account({
         legacy: null,
@@ -192,7 +157,8 @@ describe('ManagerStatsView (§5)', () => {
     const balance = await screen.findByTestId('manager-partner-balance')
     expect(balance).toHaveTextContent('Unknown')
     expect(balance).not.toHaveTextContent('$0.00')
-    expect(screen.getByRole('status')).toHaveTextContent(/temporarily unavailable/)
+    expect(screen.getByRole('status')).toHaveTextContent('Your balance is temporarily unknown')
+    expect(screen.queryByText(/CheekyCheeseIT/)).not.toBeInTheDocument()
   })
 
   it('a response without the account shows the error, not a skeleton that never ends', async () => {

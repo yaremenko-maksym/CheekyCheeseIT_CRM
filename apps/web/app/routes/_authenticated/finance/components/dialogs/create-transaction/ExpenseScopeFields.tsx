@@ -16,12 +16,12 @@ import type { UserOption } from './shared'
 // and the manager." An ADMIN EXPENSE says who carries it (`expenseScope`): the company (owner
 // only), one project (split with its manager), or a settlement with one manager. The PROJECT
 // picker lives in `ProjectSelectSection`; the settlement manager and its kind live here.
-export function useExpenseScopeState() {
-  const [expenseScope, setExpenseScope] = useState<ExpenseScope>('GENERAL')
+export function useExpenseScopeState(initialScope: ExpenseScope) {
+  const [expenseScope, setExpenseScope] = useState<ExpenseScope>(initialScope)
   // OTHER mirrors the server default for a MANAGER_SETTLEMENT row with no kind.
   const [expenseCategory, setExpenseCategory] = useState<ExpenseCategory>('OTHER')
   function resetExpenseScope() {
-    setExpenseScope('GENERAL')
+    setExpenseScope(initialScope)
     setExpenseCategory('OTHER')
   }
   return { expenseScope, setExpenseScope, expenseCategory, setExpenseCategory, resetExpenseScope }
@@ -38,6 +38,7 @@ export function ExpenseScopeFields({
   clearFieldError,
   fieldErrors,
   managers,
+  isManager = false,
 }: {
   expenseScope: ExpenseScope
   setExpenseScope: (v: ExpenseScope) => void
@@ -49,8 +50,20 @@ export function ExpenseScopeFields({
   clearFieldError: (field: string) => void
   fieldErrors: Record<string, string>
   managers: UserOption[]
+  /** A MANAGER's expense is always PROJECT (the API refuses any other scope): no choice shown. */
+  isManager?: boolean
 }) {
   const { t } = useLingui()
+  if (isManager) {
+    return (
+      <p
+        className="text-xs text-muted-foreground"
+        data-testid="create-transaction-expense-scope-hint"
+      >
+        <Trans>Витрата за вашим проєктом ділиться з CheekyCheeseIT за вашою часткою.</Trans>
+      </p>
+    )
+  }
   const scopeLabels: Record<ExpenseScope, string> = {
     GENERAL: t`Компанія (лише власник)`,
     PROJECT: t`Проєкт (з менеджером проєкту)`,

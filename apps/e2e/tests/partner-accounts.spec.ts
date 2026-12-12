@@ -483,8 +483,8 @@ test.describe('Partner accounts — MANAGER /stats', () => {
   })
 
   // QA-R3-M-2: at 1024 the four cards sat in four columns, so an 8-digit amount ran under the icon,
-  // wrapped its sign and spilled past the card. Now one column below 1024 and 2×2 from it: every value,
-  // "≈ " prefix included, stays on one line,
+  // wrapped its sign and spilled past the card. Owner 2026-12-12: the page keeps only the balance
+  // card (half width from 1024). Its value, "≈ " prefix included, stays on one line,
   // inside its card, clear of the icon, with no sideways page scroll. Measured after the web font
   // swaps in (the fallback is narrower, so an early read passed while Inter wrapped).
   for (const width of [320, 375, 640, 768, 1024, 1280, 1440]) {
@@ -517,7 +517,7 @@ test.describe('Partner accounts — MANAGER /stats', () => {
       )
       const { count, problems } = await statValueProblems(page, view)
       // An empty selector result would make the checks below vacuous.
-      expect(count).toBe(4)
+      expect(count).toBe(1)
       expect(problems).toEqual([])
       const pageScroll = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
