@@ -125,8 +125,9 @@ export async function assertManagerProjectInScope(
 
 /**
  * A MANAGER writes on an existing row only while he can still read it: the write paths answer with
- * the `findOne` read-back, which applies `managerMoneyScope`, so a row that left it (its project
- * archived since) would commit and then 403. Every other role is decided by the caller.
+ * the `findOne` read-back, which applies `managerMoneyScope`. His read scope keeps archived projects
+ * (#1615 g3), so the archived-project clause is explicit here: a write on one stays refused. Every
+ * other role is decided by the caller.
  */
 export async function assertManagerRowReadable(
   conn: Pick<DrizzleTx, 'select'>,
@@ -137,7 +138,7 @@ export async function assertManagerRowReadable(
   const rows = await conn
     .select({ id: transactions.id })
     .from(transactions)
-    .where(and(eq(transactions.id, id), managerMoneyScope(user.id)))
+    .where(and(eq(transactions.id, id), managerMoneyScope(user.id), projectNotArchived()))
     .limit(1)
   if (rows.length === 0) throw outOfScope()
 }
@@ -156,6 +157,8 @@ export function managerReceiptWriteGuard(
   const hadReceipt = prev.receiptDocumentId !== null || prev.receiptExternalUrl !== null
   return and(
     managerMoneyScope(user.id),
+    // #1615 g3: his read scope keeps archived projects; a receipt write on one stays refused.
+    projectNotArchived(),
     prev.receiptDocumentId === null
       ? isNull(transactions.receiptDocumentId)
       : eq(transactions.receiptDocumentId, prev.receiptDocumentId),
@@ -483,8 +486,9 @@ export const receiptAttachActorSql = sql<
 >`(select case when (tal.metadata->>'newDocId') is not distinct from ${transactions.receiptDocumentId}::text and (tal.metadata->>'newExtUrl') is not distinct from ${transactions.receiptExternalUrl} then coalesce(tal.actor_id::text, '') else '' end from ${transactionAuditLog} tal where tal.target_id = ${transactions.id} and tal.action in ('ATTACH', 'REPLACE', 'PAY') order by tal.created_at desc limit 1)`
 
 /**
- * The `ManagerRowFacts` of one row inside his read scope (`managerMoneyScope`), or `undefined`.
- * The one read of the RECEIPT upload gate and the MANAGER attach path, so the two see one row.
+ * The `ManagerRowFacts` of one row inside his read scope (`managerMoneyScope`) whose project is not
+ * archived, or `undefined`. The one read of the RECEIPT upload gate and the MANAGER attach path, so
+ * the two see one row; both write, so an archived project's row stays out (#1615 g3).
  */
 export async function loadManagerRowFacts(
   conn: Pick<DrizzleTx, 'select'>,
@@ -515,7 +519,9 @@ export async function loadManagerRowFacts(
     .leftJoin(projects, eq(projects.id, transactions.projectId))
     .leftJoin(receiver, eq(receiver.id, transactions.receiverId))
     .leftJoin(documents, eq(documents.id, transactions.receiptDocumentId))
-    .where(and(eq(transactions.id, transactionId), managerMoneyScope(managerId)))
+    .where(
+      and(eq(transactions.id, transactionId), managerMoneyScope(managerId), projectNotArchived()),
+    )
     .limit(1)
   return row
 }

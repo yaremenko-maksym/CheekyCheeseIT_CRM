@@ -11,6 +11,7 @@ import {
   MANAGER_SNAPSHOT_READ_TYPES,
   managerMoneyScope,
   managerSnapshotScope,
+  projectNotArchived,
 } from './manager-money-scope.util'
 
 const MGR = 'mgr-1'
@@ -32,14 +33,12 @@ describe('managerMoneyScope', () => {
     ])
   })
 
-  it('keeps only rows after the cutoff and never a row of an archived project', () => {
+  // #1615 g3 (owner 2026-12-10, supersedes owner Q1): his archived project's rows are readable;
+  // the write paths add `projectNotArchived()` themselves (manager-cash-write.policy).
+  it('keeps only rows after the cutoff, archived projects included', () => {
     const { sql } = compiled()
     expect(sql).toMatch(/"period_month" > \$1/)
-    // The aliased form survives a relational findMany, which renames every column object to the
-    // root alias (the integration spec caught `transactions.archived_at`).
-    expect(sql).toContain(
-      'not exists (select 1 from "projects" ap where ap.id = "transactions"."project_id" and ap.archived_at is not null)',
-    )
+    expect(sql).not.toContain('archived_at')
   })
 
   it('reads a row by its manager snapshot, never by the project he manages now', () => {
@@ -56,6 +55,16 @@ describe('managerMoneyScope', () => {
   it('his own rows by sender or receiver', () => {
     const { sql } = compiled()
     expect(sql).toMatch(/"sender_id" = \$\d+ or "transactions"\."receiver_id" = \$\d+/)
+  })
+})
+
+describe('projectNotArchived', () => {
+  // The aliased form survives a relational findMany, which renames every column object to the
+  // root alias (the integration spec caught `transactions.archived_at`).
+  it('renders the aliased not-exists clause the write paths carry', () => {
+    expect(compileWhere(projectNotArchived()).sql).toContain(
+      'not exists (select 1 from "projects" ap where ap.id = "transactions"."project_id" and ap.archived_at is not null)',
+    )
   })
 })
 
@@ -117,12 +126,10 @@ describe('managerSnapshotScope', () => {
     expect(compiled().sql).not.toMatch(/sender_id|receiver_id/)
   })
 
-  it('keeps the cutoff and the archived-project clause of the money scope', () => {
+  it('keeps the cutoff of the money scope, archived projects included (#1615 g3)', () => {
     const { sql } = compiled()
     expect(sql).toMatch(/"period_month" > \$1/)
-    expect(sql).toContain(
-      'not exists (select 1 from "projects" ap where ap.id = "transactions"."project_id" and ap.archived_at is not null)',
-    )
+    expect(sql).not.toContain('archived_at')
     expect(sql).toMatch(/"manager_id" = \$2/)
     expect(sql).toMatch(/"type" <> \$\d+ or "transactions"\."expense_scope" in/)
   })

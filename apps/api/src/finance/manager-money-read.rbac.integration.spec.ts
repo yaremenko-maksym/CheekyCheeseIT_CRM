@@ -24,7 +24,8 @@ const T_A_INC = nsId(NS, 30) // A's income on his project
 const T_B_INC = nsId(NS, 31) // B's income on his project
 const T_REASSIGNED = nsId(NS, 32) // on PROJ_B (now B's), booked while A ran it
 const T_A_OLD = nsId(NS, 33) // A's income at 2026-11: legacy, hidden
-const T_A_ARCH = nsId(NS, 34) // A's income on his archived project: hidden (owner Q1)
+// #1615 g3 (owner 2026-12-10, supersedes owner Q1): his archived project's rows stay readable.
+const T_A_ARCH = nsId(NS, 34) // A's income on his archived project: visible, read-only
 const T_DIV = nsId(NS, 35) // a dividend, even stamped and paid to him: hidden
 const T_GEN = nsId(NS, 36) // a GENERAL expense: hidden
 const T_PEXP = nsId(NS, 37) // a PROJECT expense of A: shown
@@ -72,7 +73,7 @@ const TXS = [
   P_INC,
   P_IOU,
 ]
-const A_SEES = [T_A_INC, T_REASSIGNED, T_PEXP, T_MGR_PAY, T_IOU]
+const A_SEES = [T_A_INC, T_REASSIGNED, T_PEXP, T_MGR_PAY, T_IOU, T_A_ARCH]
 
 describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7a)', () => {
   let app: ManagerDenyApp
@@ -259,7 +260,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
     await app?.close()
   })
 
-  it('AC 4: the list holds each manager to his own rows; legacy, dividend, deposit, general and archived rows never', async () => {
+  it('AC 4: the list holds each manager to his own rows; legacy, dividend, deposit and general rows never; his archived project rows read-only', async () => {
     const a = await app.call(mgrA, 'GET', '/api/transactions')
     expect(a.status, JSON.stringify(a.body)).toBe(200)
     expect(ids(a.body).sort()).toEqual([...A_SEES].sort())
@@ -274,17 +275,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
   })
 
   it('AC 4: the single read refuses every row outside his scope; the ADMIN control reads them', async () => {
-    const hidden = [
-      T_B_INC,
-      T_A_OLD,
-      T_A_ARCH,
-      T_DIV,
-      T_GEN,
-      T_DEPOSIT,
-      T_IOU_OLD,
-      T_MGR_PAY_OLD,
-      T_SENT_OLD,
-    ]
+    const hidden = [T_B_INC, T_A_OLD, T_DIV, T_GEN, T_DEPOSIT, T_IOU_OLD, T_MGR_PAY_OLD, T_SENT_OLD]
     for (const id of hidden) {
       expect((await app.call(mgrA, 'GET', `/api/transactions/${id}`)).status, id).toBe(403)
       expect((await app.call(app.admin, 'GET', `/api/transactions/${id}`)).status, id).toBe(200)

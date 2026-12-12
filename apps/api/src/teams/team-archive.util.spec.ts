@@ -127,7 +127,7 @@ describe('archiveTeam', () => {
     })
     const res = await archiveTeam(deps, 't1', admin)
     expect(transaction).toHaveBeenCalledTimes(1)
-    expect(archiveDropTeam).toHaveBeenCalledWith('t1', tx)
+    expect(archiveDropTeam).toHaveBeenCalledWith('t1', tx, undefined, admin) // ADMIN: no pre-check, no expected drop
     expect(usersService.archive).not.toHaveBeenCalled()
     expect(findOne).toHaveBeenCalledWith('t1', admin)
     expect(res).toEqual({ id: 'found' })
@@ -215,7 +215,7 @@ describe('unarchiveTeam', () => {
       '("team_members"."team_id" = $1 and "users"."role" = $2 and "team_members"."left_at" is null)',
     )
     expect(q.params).toEqual(['team-X', 'SENIOR'])
-    expect(usersService.unarchive).toHaveBeenCalledWith('cur-senior', 'admin-1')
+    expect(usersService.unarchive).toHaveBeenCalledWith('cur-senior', 'admin-1', admin)
     expect(findOne).toHaveBeenCalledWith('team-X', admin)
     expect(res).toEqual({ id: 'found' })
   })

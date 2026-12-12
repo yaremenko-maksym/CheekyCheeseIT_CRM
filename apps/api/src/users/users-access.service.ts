@@ -294,6 +294,9 @@ export class UsersAccessService {
           exclusive: false,
         }
         fields.contractWrite = await isExclusivelyMine(this.db, viewer.id, target.id)
+        // #1615 g3 (owner 2026-12-10): archive (impact preview + archive) on a user exclusively his,
+        // as `DELETE /users/:id` admits; the cascade is re-checked there (`assertArchiveCascadeInScope`).
+        if (fields.contractWrite) actions.push('archive')
         fields.techStack = targetHasTechStack
         fields.registrationDate = true
         fields.realContacts = true

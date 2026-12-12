@@ -530,6 +530,11 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
             'approver-only — projects.manager-scope spec',
           'ProjectsController.cancelSeniorShareChange':
             'withdraw — PR 3 p2a item 4, test "senior-share cancel" above',
+          // #1615 g3 (owner 2026-12-10): archive / unarchive / impact of a project he manages,
+          // whatever its status — projects/manager-archive.rbac.integration.spec.ts.
+          'ProjectsController.archive': '#1615 g3 grant — manager-archive spec',
+          'ProjectsController.unarchive': '#1615 g3 grant — manager-archive spec',
+          'ProjectsController.archiveImpact': '#1615 g3 grant — manager-archive spec',
         },
         params: { id: PROJ_A_DRAFT, projectId: PROJ_A_DRAFT, userId: SENIOR_A },
         hidingCodes: ['PROJECT_NOT_FOUND'],
@@ -550,12 +555,9 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
       expect(r.unknownKeys).toEqual([])
       expect(r.failures).toEqual([])
       expect(r.swept.sort()).toEqual([
-        'DELETE /api/projects/:id',
-        'GET /api/projects/:id/archive-impact',
         'GET /api/projects/:id/audit-log',
         'GET /api/projects/:id/hr-contact',
         'GET /api/projects/drop/me',
-        'POST /api/projects/:id/unarchive',
       ])
     })
   })

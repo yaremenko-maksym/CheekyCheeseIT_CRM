@@ -90,6 +90,35 @@ export async function assertArchiveCascadeInScope(
   await assertManagerMayWriteUser(db, managerId, userId)
 }
 
+/**
+ * #1615 g3 (owner 2026-12-10): a MANAGER unarchive (team unarchive, project unarchive with cascade)
+ * brings back the user and the team he is an active member of (`UserArchiveService.unarchivePairTx`).
+ * Every such team must be his — archived or not, since the unarchive is what revives it — and there
+ * must be one: a user on no team of his is not his to bring back. Projects stay archived.
+ */
+export async function assertUnarchiveCascadeInScope(
+  db: ScopeDb,
+  managerId: string,
+  userId: string,
+): Promise<void> {
+  const teamRows = await db.db
+    .select({ managerId: teams.managerId })
+    .from(teamMembers)
+    .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+    .where(and(eq(teamMembers.userId, userId), isNull(teamMembers.leftAt)))
+  if (!isUnarchiveCascadeInScope(managerId, teamRows)) {
+    throw apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+  }
+}
+
+/** At least one active team, and every one of them his. */
+export function isUnarchiveCascadeInScope(
+  managerId: string,
+  rows: readonly { managerId: string | null }[],
+): boolean {
+  return rows.length > 0 && rows.every((r) => r.managerId === managerId)
+}
+
 /** Every row the archive cascade touches is a live team / project of his. */
 export function isCascadeInScope(
   managerId: string,

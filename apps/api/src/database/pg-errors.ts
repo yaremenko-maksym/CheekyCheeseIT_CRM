@@ -15,6 +15,9 @@
  * rather than in a service's catch block — see that function's own doc.
  */
 
+import { HttpStatus } from '@nestjs/common'
+import { apiError } from '../common/api-error'
+
 /** Postgres SQLSTATE for a unique-constraint violation. */
 export const PG_UNIQUE_VIOLATION = '23505'
 
@@ -87,6 +90,41 @@ export function isDeadlock(err: unknown): boolean {
     cur = (cur as { cause?: unknown }).cause
   }
   return false
+}
+
+export interface DeadlockRetryOptions {
+  attempts?: number
+  sleep?: (ms: number) => Promise<void>
+  random?: () => number
+}
+
+const sleepMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Run `run` — ONE whole `db.transaction(...)`, opened inside it — again while Postgres kills it
+ * with a deadlock (40P01), up to `attempts` times, with a jittered 10-49 ms pause between tries.
+ * Exhaustion answers 409 `FINANCE_ROW_STATE_CHANGED_WHILE_EDITING`, never a 500; any other error
+ * is rethrown at once, untouched. PR #1623 fix round 4 (owner decision 2026-12-12): the archive /
+ * share writers lock `users` and project rows in different orders by design, and this retry —
+ * not the lock order — is what guarantees a caller never sees 40P01.
+ *
+ * Never call it from inside an open transaction: a retry inside an aborted transaction fails.
+ */
+export async function withDeadlockRetry<T>(
+  run: () => Promise<T>,
+  { attempts = 3, sleep = sleepMs, random = Math.random }: DeadlockRetryOptions = {},
+): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await run()
+    } catch (err) {
+      if (!isDeadlock(err)) throw err
+      if (attempt >= attempts) {
+        throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
+      }
+      await sleep(10 + Math.floor(random() * 40))
+    }
+  }
 }
 
 /* -------------------------------------------------------------------------- */

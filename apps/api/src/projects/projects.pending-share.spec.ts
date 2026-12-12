@@ -20,8 +20,10 @@ import { projectFinanceSettings, projects, transactions } from '../database/sche
 import { resolveSeniorShare } from '../finance/senior-share-resolver'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
+import { lockUserRowFirst } from '../common/lock-order'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
+vi.mock('../common/lock-order')
 
 const adminUser: SessionUser = {
   id: 'admin-1',
@@ -141,6 +143,10 @@ function buildHarness(
   // HAPPENED, never in which order, so the ABBA inversion the cancel path
   // acquired that round was invisible to every test here.
   const lockOrder: string[] = []
+  // PR #1623 fix round 3 (SR-M-3): the users row the transaction's FK writes reference, first.
+  vi.mocked(lockUserRowFirst).mockImplementation(async (tx, userId) => {
+    lockOrder.push(`users:key-share:${userId}${tx === txHandle ? '' : ':wrong-tx'}`)
+  })
 
   const makeUpdateChain = (
     log: Array<{ table: unknown; values?: Record<string, unknown> }>,
@@ -810,9 +816,13 @@ describe('ProjectsService.rejectSeniorShareChange — impersonation guard', () =
 // `users.pending-share.spec.ts`'s SR-M-6 block), so the whole half is pinned,
 // not just the path that was wrong.
 //
-// The invariant, stated once: on this half `approvals` is locked FIRST on
-// every path, so the first entry of every sequence below is an `approvals:*`
-// one.
+// The invariant, stated once: on this half `approvals` is locked before the
+// project row on every path. PR #1623 fix round 3 (SR-M-3) puts one more
+// lock in front: the `users` row the transaction's later FK writes reference
+// (audit `actor_id`, `project_finance_settings.updated_by`), `FOR KEY SHARE`,
+// so the global order is users -> approvals -> projects. Propose needs no
+// extra call: its approvals insert takes that KEY SHARE before the project
+// write already.
 // ---------------------------------------------------------------------------
 describe('ProjectsService — SR-M-8: uniform lock order (approvals → projects) on every path', () => {
   it('propose (update) touches approvals before writing the project row', async () => {
@@ -830,7 +840,12 @@ describe('ProjectsService — SR-M-8: uniform lock order (approvals → projects
       pendingSeniorSharePercentOverride: 55,
     })
     await h.service.approveSeniorShareChange('proj-1', seniorUser)
-    expect(h.lockOrder).toEqual(['approvals:approveInTx', 'projects:for-update', 'projects:update'])
+    expect(h.lockOrder).toEqual([
+      'users:key-share:senior-1',
+      'approvals:approveInTx',
+      'projects:for-update',
+      'projects:update',
+    ])
     // ...and the project lock is a real row LOCK, not a plain read. Order
     // alone would be satisfied by `.for('')`, which locks nothing and so
     // prevents nothing.
@@ -843,15 +858,33 @@ describe('ProjectsService — SR-M-8: uniform lock order (approvals → projects
       pendingSeniorSharePercentOverride: 55,
     })
     await h.service.rejectSeniorShareChange('proj-1', 'Слишком много', seniorUser)
-    expect(h.lockOrder).toEqual(['approvals:rejectInTx', 'projects:update'])
+    expect(h.lockOrder).toEqual([
+      'users:key-share:senior-1',
+      'approvals:rejectInTx',
+      'projects:update',
+    ])
   })
 
   it('cancel locks approvals BEFORE the project row', async () => {
     const h = buildHarness({ pendingSeniorSharePercentOverride: 40 })
     await h.service.cancelSeniorShareChange('proj-1', adminUser)
-    expect(h.lockOrder).toEqual(['approvals:cancelInTx', 'projects:for-update', 'projects:update'])
+    expect(h.lockOrder).toEqual([
+      'users:key-share:admin-1',
+      'approvals:cancelInTx',
+      'projects:for-update',
+      'projects:update',
+    ])
     // Same reasoning as the approve twin above.
     expect(h.selectForCalls).toEqual(['update'])
+  })
+
+  it('cancel under impersonation locks the real operator row, the audit actor', async () => {
+    const h = buildHarness({ pendingSeniorSharePercentOverride: 40 })
+    await h.service.cancelSeniorShareChange('proj-1', {
+      ...adminUser,
+      impersonatorId: 'real-admin',
+    })
+    expect(h.lockOrder[0]).toBe('users:key-share:real-admin')
   })
 })
 

@@ -10,8 +10,8 @@ import {
  * Owner decision A2 (2026-12-06), over the real app and a real database: a MANAGER on
  * `GET /users/:id/transactions` for another user reads that user's rows (sender or receiver)
  * whose manager snapshot is his (`managerSnapshotScope`), stripped of counterparties. Never his
- * own party cash with that user, another manager's rows, rows up to 2026-11, archived projects,
- * general expenses, dividends, company deposits or deleted rows; no query param widens it. An
+ * own party cash with that user, another manager's rows, rows up to 2026-11 (his archived
+ * projects' rows stay readable, #1615 g3), general expenses, dividends, company deposits or deleted rows; no query param widens it. An
  * ADMIN, another MANAGER or an unknown id answers an empty list.
  *
  * Two managers share a junior (a member of a project of each).
@@ -31,7 +31,8 @@ const J_A_SAL = nsId(NS, 30) // A's snapshot, junior receives: shown to A
 const J_A_INC = nsId(NS, 31) // A's snapshot, junior sends: shown to A
 const J_B_SAL = nsId(NS, 32) // B's snapshot: shown to B only
 const J_A_OLD = nsId(NS, 33) // A's snapshot at 2026-11: hidden
-const J_A_ARCH = nsId(NS, 34) // A's snapshot on his archived project: hidden
+// #1615 g3 (owner 2026-12-10, supersedes owner Q1): his archived project's rows stay readable.
+const J_A_ARCH = nsId(NS, 34) // A's snapshot on his archived project: visible, read-only
 const J_GEN = nsId(NS, 35) // a GENERAL expense stamped A: hidden
 const J_DIV = nsId(NS, 36) // a dividend stamped A: hidden
 const J_DEP = nsId(NS, 37) // a company deposit stamped A: hidden
@@ -69,7 +70,7 @@ const TXS = [
   HR_B_SAL,
   DROP_B_INC,
 ]
-const A_SEES_JUNIOR = [J_A_SAL, J_A_INC]
+const A_SEES_JUNIOR = [J_A_SAL, J_A_INC, J_A_ARCH]
 
 describe.skipIf(!hasDatabaseUrl())('MANAGER money on a user profile (owner A2 2026-12-06)', () => {
   let app: ManagerDenyApp
@@ -215,12 +216,11 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money on a user profile (owner A2 20
     expect(ids(b.body)).toEqual([J_B_SAL, J_PAY_SNAP_B].sort())
   })
 
-  it('never a legacy, archived, general, dividend, deposit, deleted or other-snapshot row; never his own party cash with that user', async () => {
+  it('never a legacy, general, dividend, deposit, deleted or other-snapshot row; never his own party cash with that user', async () => {
     const a = await list(mgrA, JUNIOR_S)
     for (const hidden of [
       J_B_SAL,
       J_A_OLD,
-      J_A_ARCH,
       J_GEN,
       J_DIV,
       J_DEP,

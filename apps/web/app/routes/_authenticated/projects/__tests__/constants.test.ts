@@ -16,6 +16,7 @@ import { loadCatalog } from '@/test/i18n'
 import {
   PAYMENT_TYPE_MESSAGES,
   PROJECT_STATUS_FILTERS,
+  projectStatusTabsFor,
   STATUS_FILTER_LABEL_MESSAGES,
   STATUS_FILTER_LABEL_MESSAGES_MOBILE,
 } from '../constants'
@@ -68,4 +69,23 @@ describe('PAYMENT_TYPE_MESSAGES (COPY-H-proj-5)', () => {
     expect(i18n._(PAYMENT_TYPE_MESSAGES.GIG_CONTRACT)).toBe('gig contract')
     expect(i18n._(PAYMENT_TYPE_MESSAGES.USDT)).toBe('USDT')
   })
+})
+
+describe('projectStatusTabsFor (design spec §2 table)', () => {
+  it('ADMIN gets all four tabs, SENIOR active + pending', () => {
+    expect(projectStatusTabsFor('ADMIN')).toEqual(['ACTIVE', 'PENDING', 'REJECTED', 'ARCHIVED'])
+    expect(projectStatusTabsFor('SENIOR')).toEqual(['ACTIVE', 'PENDING'])
+  })
+
+  // #1615 g3 (owner 2026-12-10): a MANAGER opens his archived projects read-only.
+  it('MANAGER gets active + archived', () => {
+    expect(projectStatusTabsFor('MANAGER')).toEqual(['ACTIVE', 'ARCHIVED'])
+  })
+
+  it.each(['HR', 'JUNIOR', 'DROP', undefined] as const)(
+    '%s gets the active list only (no tab bar)',
+    (role) => {
+      expect(projectStatusTabsFor(role)).toEqual(['ACTIVE'])
+    },
+  )
 })

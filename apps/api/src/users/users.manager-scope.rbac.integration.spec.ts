@@ -55,6 +55,8 @@ const IN_SCOPE_EXCEPT = {
   'UsersController.archiveUser': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
   'UsersController.createDrop': 'PR 3 p2a grant: users.manager-drops.rbac.integration.spec.ts',
   'UsersController.archiveDrop': 'PR 3 p2a grant: users.manager-drops.rbac.integration.spec.ts',
+  'UsersController.archiveImpact':
+    '#1615 g3 grant (owner 2026-12-10): projects/manager-archive.rbac.integration.spec.ts',
   'UsersController.getUserTransactions':
     'owner A2 2026-12-06: his snapshot rows only (200) — manager-profile-money.rbac.integration.spec.ts',
   'SeniorResumesController.getStagedPdf': 'hides the row with 404 (deny spec)',
@@ -485,7 +487,8 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
       'contract',
       'resume',
     ])
-    expect(view.permissions.actions).toEqual([])
+    // #1615 g3: SENIOR_A is exclusively his, so the archive action (impact preview + archive).
+    expect(view.permissions.actions).toEqual(['archive'])
     expect(view.user.legalFullName).toBe('Zqxlegal Sentinel')
     expect(view.user.registrationAddress).toBe('zqx-addr-sentinel')
     expect(view.data.overview.adminNote).toBe('zqx-note-sentinel')
@@ -541,8 +544,9 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     expect(unknownKeys).toEqual([])
     expect(failures).toEqual([])
     // 37 before the eight PR 3 p2a grants, 29 before the fourteen PR #1580 resume grants,
-    // 15 before the owner A2 profile money grant, 14 before the two #1615 g2 availability grants.
-    expect(swept.length).toBe(12)
+    // 15 before the owner A2 profile money grant, 14 before the two #1615 g2 availability grants,
+    // 12 before the #1615 g3 archive-impact grant.
+    expect(swept.length).toBe(11)
     const { rows } = await q(`SELECT role::text AS role, archived_at FROM users WHERE id = $1`, [
       SENIOR_A,
     ])

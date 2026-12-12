@@ -2,6 +2,7 @@ import { HttpStatus } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
+import { withDeadlockRetry } from '../database/pg-errors'
 import { userEmails, users, type User } from '../database/schema'
 import { markUserEditDirty } from '../job-sourcing/dirty-producers'
 import type { DrizzleTx } from '../database/types'
@@ -209,87 +210,89 @@ export class AdminUserUpdateService {
     // transaction. Pair invariant SENIOR ≡ team means a partial commit (user
     // saved but team comms lost) would leave inconsistent state on the
     // critical comms field — atomicity matters here.
-    const updated = await this.db.db.transaction(async (tx) => {
-      // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
-      const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id)
-      // Round 6 (SO-R5-6): the role read under the lock is the one every check above used.
-      assertRoleUnchangedUnderLock(lockedRole, existing.role)
-      // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate reads under the same lock,
-      // from the role read under it (round 4, SO-R3-2).
-      await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
-      // task-archived-user-completeness (AC2): routed through `updateUserRow`
-      // so this endpoint refuses exactly what `PATCH /:id/role` refuses. Note
-      // it refuses on an ACTUAL change only — an admin fixing an archived
-      // employee's IBAN so their earned payout can be sent resubmits the whole
-      // form, unchanged `role` and `monthlySalary` included, and must not be
-      // blocked (that edit is settlement, not a new entitlement).
-      // Backlog 442: before the UPDATE, so its locked read sees the values this write replaces.
-      await markResumeRecheckNeeded(tx, id, set)
-      const u = await updateUserRow(tx, id, existing, set)
+    const updated = await withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
+        const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id)
+        // Round 6 (SO-R5-6): the role read under the lock is the one every check above used.
+        assertRoleUnchangedUnderLock(lockedRole, existing.role)
+        // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate reads under the same lock,
+        // from the role read under it (round 4, SO-R3-2).
+        await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
+        // task-archived-user-completeness (AC2): routed through `updateUserRow`
+        // so this endpoint refuses exactly what `PATCH /:id/role` refuses. Note
+        // it refuses on an ACTUAL change only — an admin fixing an archived
+        // employee's IBAN so their earned payout can be sent resubmits the whole
+        // form, unchanged `role` and `monthlySalary` included, and must not be
+        // blocked (that edit is settlement, not a new entitlement).
+        // Backlog 442: before the UPDATE, so its locked read sees the values this write replaces.
+        await markResumeRecheckNeeded(tx, id, set)
+        const u = await updateUserRow(tx, id, existing, set)
 
-      // task-pending-share (position 5): a requested base-share change opens
-      // a proposal instead of writing `seniorSharePercent` directly — see
-      // `requestedSeniorSharePercent`'s own comment above. Runs in the SAME
-      // transaction as `updateUserRow` so an interruption between the two
-      // cannot leave the rest of this PATCH applied while the share change
-      // silently vanished (or vice versa).
-      if (requestedSeniorSharePercent !== undefined) {
-        if (!actorId) {
-          throw apiError('SHARE_CHANGE_REQUESTER_REQUIRED', HttpStatus.BAD_REQUEST)
+        // task-pending-share (position 5): a requested base-share change opens
+        // a proposal instead of writing `seniorSharePercent` directly — see
+        // `requestedSeniorSharePercent`'s own comment above. Runs in the SAME
+        // transaction as `updateUserRow` so an interruption between the two
+        // cannot leave the rest of this PATCH applied while the share change
+        // silently vanished (or vice versa).
+        if (requestedSeniorSharePercent !== undefined) {
+          if (!actorId) {
+            throw apiError('SHARE_CHANGE_REQUESTER_REQUIRED', HttpStatus.BAD_REQUEST)
+          }
+          const shareChangeResult = await this.helpers.proposeSeniorShareChangeInTx(
+            tx,
+            existing,
+            requestedSeniorSharePercent,
+            actorId,
+          )
+          // `u` was already fetched (via updateUserRow's own `.returning()`)
+          // BEFORE this call ran its own write, in the SAME transaction — patch
+          // it here so the HTTP response reflects what the DB now actually
+          // holds, not a stale pre-propose snapshot (see this method's own doc).
+          // task-648-fix-round-1 (SR-H-1): `shareChangeResult` is non-null for
+          // BOTH propose and cancel outcomes now — either way, its
+          // `pendingSeniorSharePercent` is what the DB now holds.
+          if (shareChangeResult)
+            u.pendingSeniorSharePercent = shareChangeResult.pendingSeniorSharePercent
         }
-        const shareChangeResult = await this.helpers.proposeSeniorShareChangeInTx(
-          tx,
-          existing,
-          requestedSeniorSharePercent,
-          actorId,
-        )
-        // `u` was already fetched (via updateUserRow's own `.returning()`)
-        // BEFORE this call ran its own write, in the SAME transaction — patch
-        // it here so the HTTP response reflects what the DB now actually
-        // holds, not a stale pre-propose snapshot (see this method's own doc).
-        // task-648-fix-round-1 (SR-H-1): `shareChangeResult` is non-null for
-        // BOTH propose and cancel outcomes now — either way, its
-        // `pendingSeniorSharePercent` is what the DB now holds.
-        if (shareChangeResult)
-          u.pendingSeniorSharePercent = shareChangeResult.pendingSeniorSharePercent
-      }
 
-      // §4.4: keep the WORK row in `user_emails` in sync — login now reads
-      // THAT table (findLoginableUserByEmail), so without this an admin
-      // changing a user's email would silently lock them out of the new
-      // address (and leave the old one still working, which is worse).
-      if (data.email !== undefined && data.email !== existing.email) {
-        await this.helpers.upsertWorkEmail(tx, u.id, u.email)
-      }
+        // §4.4: keep the WORK row in `user_emails` in sync — login now reads
+        // THAT table (findLoginableUserByEmail), so without this an admin
+        // changing a user's email would silently lock them out of the new
+        // address (and leave the old one still working, which is worse).
+        if (data.email !== undefined && data.email !== existing.email) {
+          await this.helpers.upsertWorkEmail(tx, u.id, u.email)
+        }
 
-      // SENIOR-only: optional team composition reconcile.
-      if (u.role === 'SENIOR' && data.hrIds !== undefined) {
-        await this.helpers.reconcileSeniorTeamTx(
-          tx,
-          u.id,
-          {
-            hrIds: data.hrIds,
-          },
-          actorId,
-          actor,
-        )
-      }
+        // SENIOR-only: optional team composition reconcile.
+        if (u.role === 'SENIOR' && data.hrIds !== undefined) {
+          await this.helpers.reconcileSeniorTeamTx(
+            tx,
+            u.id,
+            {
+              hrIds: data.hrIds,
+            },
+            actorId,
+            actor,
+          )
+        }
 
-      // ut-17: propagate teamTelegramChannel onto the senior's team (same tx).
-      if (u.role === 'SENIOR' && data.teamTelegramChannel !== undefined) {
-        await this.helpers.updateSeniorTeamTelegramChannelTx(
-          tx,
-          u.id,
-          data.teamTelegramChannel,
-          actorId,
-          actor,
-        )
-      }
+        // ut-17: propagate teamTelegramChannel onto the senior's team (same tx).
+        if (u.role === 'SENIOR' && data.teamTelegramChannel !== undefined) {
+          await this.helpers.updateSeniorTeamTelegramChannelTx(
+            tx,
+            u.id,
+            data.teamTelegramChannel,
+            actorId,
+            actor,
+          )
+        }
 
-      // Round 7 (SR-R7-L-1): last, after the team writes, so the order is user, team, advisory lock.
-      await markUserEditDirty(tx, id, existing, set)
-      return u
-    })
+        // Round 7 (SR-R7-L-1): last, after the team writes, so the order is user, team, advisory lock.
+        await markUserEditDirty(tx, id, existing, set)
+        return u
+      }),
+    )
 
     return updated
   }

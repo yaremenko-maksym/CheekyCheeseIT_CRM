@@ -70,19 +70,19 @@ export class TeamsController {
   }
 
   @Delete(':id')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   archive(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
     return this.teamsService.archive(id, user)
   }
 
   @Post(':id/unarchive')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   unarchive(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
     return this.teamsService.unarchive(id, user)
   }
 
   @Get(':id/archive-impact')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   archiveImpact(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
     return this.teamsService.getArchiveImpact(id, user)
   }

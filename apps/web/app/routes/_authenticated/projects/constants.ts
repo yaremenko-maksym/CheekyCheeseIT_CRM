@@ -1,6 +1,6 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { ProjectPaymentType } from '@crm/shared'
+import type { ProjectPaymentType, Role } from '@crm/shared'
 
 /**
  * task-drop-share-override-and-receiver (Surface C). Single label source for
@@ -44,6 +44,18 @@ export const PAYMENT_TYPE_MESSAGES = {
  */
 export const PROJECT_STATUS_FILTERS = ['ACTIVE', 'PENDING', 'REJECTED', 'ARCHIVED'] as const
 export type ProjectStatusFilter = (typeof PROJECT_STATUS_FILTERS)[number]
+
+/**
+ * The status tabs a role sees on `/projects` (design spec §2 table). A single tab means no tab
+ * bar: the list is ACTIVE only.
+ */
+export function projectStatusTabsFor(role: Role | undefined): readonly ProjectStatusFilter[] {
+  if (role === 'ADMIN') return PROJECT_STATUS_FILTERS
+  if (role === 'SENIOR') return ['ACTIVE', 'PENDING']
+  // #1615 g3 (owner 2026-12-10): a MANAGER opens his archived projects read-only.
+  if (role === 'MANAGER') return ['ACTIVE', 'ARCHIVED']
+  return ['ACTIVE']
+}
 
 /**
  * Full-text labels — design spec §5 table. Used by both the `/projects`

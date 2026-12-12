@@ -143,6 +143,7 @@ function makeDb(store: Store) {
           limit: () => thenable,
           offset: () => thenable,
           innerJoin: () => thenable,
+          for: () => thenable, // #1615 g3: archive / unarchive lock the project row
         }
         return thenable
       },

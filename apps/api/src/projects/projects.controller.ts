@@ -154,13 +154,13 @@ export class ProjectsController {
   }
 
   @Delete(':id')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   archive(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
     return this.projectsService.archive(id, user)
   }
 
   @Post(':id/unarchive')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   unarchive(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: SessionUser,
@@ -170,7 +170,7 @@ export class ProjectsController {
   }
 
   @Get(':id/archive-impact')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   archiveImpact(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
     return this.projectsService.getArchiveImpact(id, user)
   }

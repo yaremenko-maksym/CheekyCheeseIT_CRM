@@ -30,7 +30,7 @@ import { DatabaseService } from '../database/database.service'
 import { projects, teamMembers, users, type Interview, type User } from '../database/schema'
 import {
   assertSeniorShareSettable,
-  isManagersLiveProject,
+  isManagersProject,
   ProjectAccessService,
   PROJECT_APPROVAL_SUBJECT_TYPE,
 } from './project-access.service'
@@ -210,8 +210,9 @@ export class ProjectsService {
       // Drop role - phase 1: DROP sees only drop-projects they own.
       filtered = filtered.filter((p) => p.dropId === currentUser.id && p.archivedAt === null)
     } else if (currentUser.role === 'MANAGER') {
-      // Manager-role plan PR 3 (design §5): `managerId = me`, never archived (owner Q1, QA-MED-1).
-      filtered = filtered.filter((p) => isManagersLiveProject(p, currentUser))
+      // Manager-role plan PR 3 (design §5): `managerId = me`. #1615 g3 (owner 2026-12-10): his
+      // archived ones too — the SQL `archived` filter above already decides which archive state shows.
+      filtered = filtered.filter((p) => isManagersProject(p, currentUser))
     } else if (currentUser.role !== 'ADMIN') {
       // Allowlist: ADMIN sees all; a role outside the five above (a retired one included) sees none.
       filtered = []

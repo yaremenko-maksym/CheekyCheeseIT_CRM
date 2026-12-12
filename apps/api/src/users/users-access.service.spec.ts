@@ -1190,6 +1190,9 @@ describe('UsersAccessService.getViewPermissions — every role (manager-role pla
       const p = await service.getViewPermissions(viewer, target)
       expect(isExclusivelyMine).toHaveBeenCalledWith(db, 'mgr-id', 'in-scope-id')
       expect(p.fields.contractWrite).toBe(exclusive)
+      // #1615 g3 (owner 2026-12-10): the archive action (impact preview + archive) on a user
+      // exclusively his; the API re-checks the cascade (`assertArchiveCascadeInScope`).
+      expect(p.actions).toEqual(exclusive ? ['archive'] : [])
     },
   )
 

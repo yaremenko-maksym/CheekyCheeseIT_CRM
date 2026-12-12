@@ -13,7 +13,9 @@ import {
   assertManagerDropRoleChange,
   assertManagerEditableFields,
   assertManagerMayWriteUser,
+  assertUnarchiveCascadeInScope,
   isCascadeInScope,
+  isUnarchiveCascadeInScope,
   lockAndAssertActorMayWriteUser,
 } from './manager-user-writes'
 
@@ -341,5 +343,44 @@ describe('assertManagerDropRoleChange (owner 2026-12-01, CR-M-1)', () => {
     const h = fakeDb({ owned: [{ id: 'p-1' }], team: [{ teamId: 't-1' }] })
     await assertManagerDropRoleChange(h.db, actor, 'u-1', from, to)
     expect(h.calls).toEqual([])
+  })
+})
+
+// #1615 g3 (owner 2026-12-10): a MANAGER unarchive revives the user and his active teams, so every
+// such team must be his, archived or not, and there must be at least one.
+describe('isUnarchiveCascadeInScope', () => {
+  it('needs at least one team, every one of them his (archived ones included)', () => {
+    expect(isUnarchiveCascadeInScope(MGR, [])).toBe(false)
+    expect(isUnarchiveCascadeInScope(MGR, [{ managerId: MGR }])).toBe(true)
+    expect(isUnarchiveCascadeInScope(MGR, [{ managerId: MGR }, { managerId: MGR }])).toBe(true)
+    expect(isUnarchiveCascadeInScope(MGR, [{ managerId: MGR }, { managerId: 'mgr-2' }])).toBe(false)
+    expect(isUnarchiveCascadeInScope(MGR, [{ managerId: null }])).toBe(false)
+  })
+})
+
+describe('assertUnarchiveCascadeInScope', () => {
+  it("reads the user's active team memberships with their team's manager", async () => {
+    const h = fakeDb({ team: [{ managerId: MGR }] })
+    await expect(assertUnarchiveCascadeInScope(h.db, MGR, 'u-1')).resolves.toBeUndefined()
+    expect(h.calls).toEqual([
+      {
+        fields: ['managerId'],
+        from: 'team_members',
+        join: 'teams',
+        on: '"teams"."id" = "team_members"."team_id"',
+        where: '("team_members"."user_id" = $1 and "team_members"."left_at" is null)',
+      },
+    ])
+  })
+
+  it.each([
+    ['no active team', {}],
+    ['a foreign team', { team: [{ managerId: 'mgr-2' }] }],
+  ])('%s: 403 MANAGER_ARCHIVE_OUT_OF_SCOPE', async (_l, rows) => {
+    const h = fakeDb(rows)
+    expect(await asyncRefusal(assertUnarchiveCascadeInScope(h.db, MGR, 'u-1'))).toEqual({
+      status: 403,
+      code: 'MANAGER_ARCHIVE_OUT_OF_SCOPE',
+    })
   })
 })

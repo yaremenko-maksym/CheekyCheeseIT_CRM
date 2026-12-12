@@ -18,6 +18,7 @@ import {
   assertManagerRowInScope,
   assertManagerRowReadable,
   assertManagerSettleRequest,
+  loadManagerRowFacts,
   managerClaimPredicates,
   managerReceiptWriteGuard,
   resolveCashWriteTxDate,
@@ -310,6 +311,27 @@ describe('assertManagerRowReadable', () => {
   })
 })
 
+// #1615 g3 (owner 2026-12-10): his archived project's rows are readable, never writable. The row
+// facts feed the RECEIPT upload gate and his attach path, so they keep the archived-project clause.
+describe('loadManagerRowFacts', () => {
+  it('reads the row inside his scope with its project not archived', async () => {
+    const wheres: unknown[] = []
+    const chain = {
+      from: () => chain,
+      leftJoin: () => chain,
+      where: (w: unknown) => {
+        wheres.push(w)
+        return { limit: async () => [] }
+      },
+    }
+    const conn = { select: vi.fn(() => chain) } as never
+    expect(await loadManagerRowFacts(conn, MANAGER.id, 'tx-1')).toBeUndefined()
+    const read = new PgDialect().sqlToQuery(wheres[0] as never)
+    expect(read.params).toEqual(expect.arrayContaining(['tx-1', MANAGER.id, '2026-11']))
+    expect(read.sql).toContain('ap.archived_at is not null')
+  })
+})
+
 describe('assertManagerIouScope', () => {
   const mine = { managerId: MANAGER.id, periodMonth: '2026-12' }
 
@@ -471,6 +493,8 @@ describe('managerReceiptWriteGuard (fix round 5, SO-4)', () => {
     expect(q.sql).toContain('"transactions"."receipt_document_id" is null')
     expect(q.sql).toContain('"transactions"."receipt_external_url" is null')
     expect(q.sql).not.toContain('"transactions"."status" <>')
+    // #1615 g3: his read scope now includes archived projects; the write still refuses them.
+    expect(q.sql).toContain('ap.archived_at is not null')
   })
 
   it('compares-and-sets the receipt he read and refuses a row turned PAID (a replace)', () => {

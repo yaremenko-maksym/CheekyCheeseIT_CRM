@@ -30,7 +30,19 @@ export function isManagersLiveProject(
   project: { managerId: string | null; archivedAt: Date | null },
   user: Pick<SessionUser, 'id' | 'role'>,
 ): boolean {
-  return user.role === 'MANAGER' && project.managerId === user.id && project.archivedAt === null
+  return isManagersProject(project, user) && project.archivedAt === null
+}
+
+/**
+ * #1615 g3 (owner 2026-12-10): his project in any archive state. The scope of his READS (an
+ * archived project of his opens read-only) and of archive / unarchive / archive-impact. Every
+ * other write keeps `isManagersLiveProject` or its own archived refusal.
+ */
+export function isManagersProject(
+  project: { managerId: string | null },
+  user: Pick<SessionUser, 'id' | 'role'>,
+): boolean {
+  return user.role === 'MANAGER' && project.managerId === user.id
 }
 
 /**
@@ -148,24 +160,19 @@ export class ProjectAccessService {
    * SPEC-L-4: refuse a MANAGER on a foreign or archived ACTIVE project from a lightweight row,
    * before the caller loads the project with its people. Same outcome as `assertAccess`:
    * a missing project is 404; a non-ACTIVE one is left to `assertAccess` (404 unless an invited
-   * approver); an ACTIVE one not `managerId = me` or archived is 403. Other roles: no-op.
+   * approver); an ACTIVE one not `managerId = me` is 403 — his archived one opens (#1615 g3,
+   * owner 2026-12-10). Other roles: no-op.
    */
   async assertManagerMayOpen(projectId: string, currentUser: SessionUser): Promise<void> {
     if (currentUser.role !== 'MANAGER') return
     const [row] = await this.db.db
-      .select({
-        status: projects.status,
-        managerId: projects.managerId,
-        archivedAt: projects.archivedAt,
-      })
+      .select({ status: projects.status, managerId: projects.managerId })
       .from(projects)
       .where(eq(projects.id, projectId))
       .limit(1)
     if (!row) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
     if (row.status !== 'ACTIVE') return
-    if (row.managerId !== currentUser.id || row.archivedAt !== null) {
-      throw new ForbiddenException()
-    }
+    if (!isManagersProject(row, currentUser)) throw new ForbiddenException()
   }
 
   async assertAccess(project: ProjectWithRelations, currentUser: SessionUser) {
@@ -183,7 +190,8 @@ export class ProjectAccessService {
     if (project.status !== 'ACTIVE') {
       if (currentUser.role === 'ADMIN') return
       // Owner Q2: a MANAGER reads his own DRAFT / REJECTED project; a foreign one stays 404.
-      if (isManagersLiveProject(project, currentUser)) return
+      // #1615 g3 (owner 2026-12-10): archived included, read-only.
+      if (isManagersProject(project, currentUser)) return
       const invited = await this.approvals.isApprover(
         PROJECT_APPROVAL_SUBJECT_TYPE,
         project.id,
@@ -196,9 +204,9 @@ export class ProjectAccessService {
     if (currentUser.role === 'SENIOR' && project.seniorId === currentUser.id) return
     if (currentUser.role === 'HR' && (await this.hrCoversProject(currentUser.id, project))) return
     // Manager-role plan PR 3: projects scope = `managerId = me`, nothing else.
-    // QA-MED-1: an archived project is out of a MANAGER's scope (owner Q1), the same refusal as a
-    // foreign one — and as an archived team (`team-access.util.ts`).
-    if (isManagersLiveProject(project, currentUser)) return
+    // #1615 g3 (owner 2026-12-10, supersedes QA-MED-1): his archived project opens too, read-only —
+    // the only callers are the detail read and `update`, which refuses an archived one first.
+    if (isManagersProject(project, currentUser)) return
     if (
       currentUser.role === 'JUNIOR' &&
       project.members.some((m) => m.userId === currentUser.id && m.leftAt === null)

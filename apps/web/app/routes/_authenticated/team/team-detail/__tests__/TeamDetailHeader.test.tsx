@@ -174,12 +174,16 @@ describe('TeamDetailHeader action gates', () => {
     expect(screen.getByTestId('team-rotate-senior-button').textContent).toBe('Змінити сеньйора')
   })
 
-  it('ADMIN on an active team sees archive and it fires onArchive; no unarchive', () => {
-    const cb = renderHeader({ viewerRole: 'ADMIN' })
-    fireEvent.click(screen.getByTestId('team-archive-button'))
-    expect(cb.onArchive).toHaveBeenCalledTimes(1)
-    expect(q('unarchive-stub')).toBeNull()
-  })
+  // #1615 g3 (owner 2026-12-10): a MANAGER archives / unarchives his own team (the API scopes it).
+  it.each<Role>(['ADMIN', 'MANAGER'])(
+    '%s on an active team sees archive and it fires onArchive; no unarchive',
+    (viewerRole) => {
+      const cb = renderHeader({ viewerRole })
+      fireEvent.click(screen.getByTestId('team-archive-button'))
+      expect(cb.onArchive).toHaveBeenCalledTimes(1)
+      expect(q('unarchive-stub')).toBeNull()
+    },
+  )
 
   it.each<Role | undefined>(['HR', 'SENIOR', 'JUNIOR', 'DROP', undefined])(
     'viewer %s never sees archive or unarchive, even with canManage',
@@ -202,14 +206,17 @@ describe('TeamDetailHeader action gates', () => {
     },
   )
 
-  it('ADMIN on an archived team sees unarchive bound to the team, not archive', () => {
-    renderHeader({
-      viewerRole: 'ADMIN',
-      team: makeTeam({ archivedAt: '2026-04-01T00:00:00.000Z' }),
-    })
-    expect(screen.getByTestId('unarchive-stub').getAttribute('data-team')).toBe('t1')
-    expect(q('team-archive-button')).toBeNull()
-  })
+  it.each<Role>(['ADMIN', 'MANAGER'])(
+    '%s on an archived team sees unarchive bound to the team, not archive',
+    (viewerRole) => {
+      renderHeader({
+        viewerRole,
+        team: makeTeam({ archivedAt: '2026-04-01T00:00:00.000Z' }),
+      })
+      expect(screen.getByTestId('unarchive-stub').getAttribute('data-team')).toBe('t1')
+      expect(q('team-archive-button')).toBeNull()
+    },
+  )
 })
 
 describe('TeamDetailHeader back button', () => {

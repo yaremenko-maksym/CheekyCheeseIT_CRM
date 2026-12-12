@@ -292,13 +292,12 @@ describe('ProjectAccessService.assertManagerMayOpen (SPEC-L-4)', () => {
     },
   )
 
-  it('MANAGER, his live ACTIVE project: passes, reads only status/managerId/archivedAt', async () => {
+  it('MANAGER, his live ACTIVE project: passes, reads only status/managerId', async () => {
     const { svc, select, limit } = withRow(mine)
     await expect(svc.assertManagerMayOpen('p-1', user('MANAGER', 'm-1'))).resolves.toBeUndefined()
     expect(select).toHaveBeenCalledWith({
       status: expect.anything(),
       managerId: expect.anything(),
-      archivedAt: expect.anything(),
     })
     expect(limit).toHaveBeenCalledWith(1)
   })
@@ -319,11 +318,10 @@ describe('ProjectAccessService.assertManagerMayOpen (SPEC-L-4)', () => {
     )
   })
 
-  it('MANAGER, his archived ACTIVE project: 403', async () => {
+  // #1615 g3 (owner 2026-12-10): his archived project opens read-only.
+  it('MANAGER, his archived ACTIVE project: passes', async () => {
     const { svc } = withRow({ ...mine, archivedAt: new Date() })
-    await expect(svc.assertManagerMayOpen('p-1', user('MANAGER', 'm-1'))).rejects.toBeInstanceOf(
-      ForbiddenException,
-    )
+    await expect(svc.assertManagerMayOpen('p-1', user('MANAGER', 'm-1'))).resolves.toBeUndefined()
   })
 
   it.each(['DRAFT', 'REJECTED'])(

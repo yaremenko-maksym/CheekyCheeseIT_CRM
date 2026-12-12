@@ -139,11 +139,22 @@ describe('ProjectAccessService.assertAccess — MANAGER on an ACTIVE project', (
     ).rejects.toThrow()
   })
 
-  it('QA-MED-1: his ARCHIVED project is refused (owner Q1)', async () => {
+  // #1615 g3 (owner 2026-12-10; supersedes QA-MED-1 / owner Q1): his archived project opens read-only.
+  it('#1615 g3: his ARCHIVED project passes the read gate', async () => {
     const { svc } = accessService()
     await expect(
       svc.assertAccess(
         activeProject(MGR, { archivedAt: new Date('2026-11-01') }),
+        session('MANAGER', MGR),
+      ),
+    ).resolves.toBeUndefined()
+  })
+
+  it("#1615 g3: another manager's ARCHIVED project stays refused", async () => {
+    const { svc } = accessService()
+    await expect(
+      svc.assertAccess(
+        activeProject(OTHER_MGR, { archivedAt: new Date('2026-11-01') }),
         session('MANAGER', MGR),
       ),
     ).rejects.toThrow(ForbiddenException)
@@ -297,17 +308,19 @@ describe('ProjectsService.findAll — MANAGER', () => {
     expect(res.map((p) => p.id)).toEqual(['mine'])
   })
 
-  it('QA-MED-1: never lists his archived project, even on the archived tab', async () => {
+  // #1615 g3 (owner 2026-12-10; supersedes QA-MED-1): the archived filter lists his archived project.
+  it('#1615 g3: lists his archived project under ?archived=all, never a foreign archived one', async () => {
     const { service } = buildProjects({
       list: [
         listedProject('mine', MGR),
         { ...listedProject('mine-archived', MGR), archivedAt: new Date('2026-11-01') },
+        { ...listedProject('theirs-archived', OTHER_MGR), archivedAt: new Date('2026-11-01') },
       ],
     })
     const res = (await service.findAll(session('MANAGER', MGR), { archived: 'all' })) as {
       id: string
     }[]
-    expect(res.map((p) => p.id)).toEqual(['mine'])
+    expect(res.map((p) => p.id)).toEqual(['mine', 'mine-archived'])
   })
 })
 
@@ -328,7 +341,7 @@ describe('owner Q2: his own DRAFT / REJECTED project joins his read scope', () =
   it.each([
     ['foreign', OTHER_MGR, null],
     ['unmanaged', null, null],
-    ['his archived', MGR, new Date('2026-11-01')],
+    ['foreign archived', OTHER_MGR, new Date('2026-11-01')],
   ])(
     'assertAccess: a %s DRAFT project is 404 PROJECT_NOT_FOUND',
     async (_l, managerId, archivedAt) => {
@@ -341,6 +354,17 @@ describe('owner Q2: his own DRAFT / REJECTED project joins his read scope', () =
       ).rejects.toMatchObject({ status: 404, response: { code: 'PROJECT_NOT_FOUND' } })
     },
   )
+
+  // #1615 g3 (owner 2026-12-10): his archived DRAFT opens read-only like any project of his.
+  it('assertAccess: his archived DRAFT project passes', async () => {
+    const { svc } = accessService()
+    await expect(
+      svc.assertAccess(
+        activeProject(MGR, { status: 'DRAFT', archivedAt: new Date('2026-11-01') }),
+        session('MANAGER', MGR),
+      ),
+    ).resolves.toBeUndefined()
+  })
 
   it('findAll: lists his DRAFT and REJECTED projects, never a foreign draft, and asks no approvals', async () => {
     const { service, approvals } = buildProjects({

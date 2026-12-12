@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowFirst } from '../common/lock-order'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
 import { projectFinanceSettings, projects } from '../database/schema'
@@ -16,6 +17,7 @@ import {
 } from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectReadService } from './project-read.service'
+import { withDeadlockRetry } from '../database/pg-errors'
 
 // task-pending-share (position 5). Pulled out of `notifyPendingSeniorShareProposed`'s
 // own signature so that method fits on one line — see that method's doc
@@ -132,34 +134,36 @@ export class ProjectShareChangeService {
     // уведомления (позиция 6).
     projectName: string | null,
   ): Promise<void> {
-    await this.db.db.transaction(async (tx) => {
-      const [approval] = await this.approvals.proposeInTx(tx, {
-        subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
-        subjectId: projectId,
-        approverUserIds: [approverUserId],
-        proposedByUserId: actorId,
-      })
-      // Stryker disable next-line all: defensive-only (и условие, и текст сообщения) — `proposeInTx` вставляет по строке на каждого подтверждающего и возвращает `.returning()`; при непустом `approverUserIds` пустой массив на настоящем Postgres невозможен.
-      if (!approval) throw new Error('Failed to open senior-share approval')
-      await tx
-        .update(projects)
-        .set({ pendingSeniorSharePercentOverride: proposedValue, updatedAt: new Date() })
-        .where(eq(projects.id, projectId))
+    await withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        const [approval] = await this.approvals.proposeInTx(tx, {
+          subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
+          subjectId: projectId,
+          approverUserIds: [approverUserId],
+          proposedByUserId: actorId,
+        })
+        // Stryker disable next-line all: defensive-only (и условие, и текст сообщения) — `proposeInTx` вставляет по строке на каждого подтверждающего и возвращает `.returning()`; при непустом `approverUserIds` пустой массив на настоящем Postgres невозможен.
+        if (!approval) throw new Error('Failed to open senior-share approval')
+        await tx
+          .update(projects)
+          .set({ pendingSeniorSharePercentOverride: proposedValue, updatedAt: new Date() })
+          .where(eq(projects.id, projectId))
 
-      // task-notification-types-producers (позиция 6). Вызов ПЕРЕЕХАЛ внутрь
-      // транзакции: позиция 5 оставляла шов пустым и звала его после коммита,
-      // потому что звать было нечего. Теперь он пишет строку, и предложение
-      // без просьбы подтвердить — как и просьба без предложения — становятся
-      // структурно невозможны.
-      await this.notifyPendingSeniorShareProposed(tx, {
-        subjectId: projectId,
-        approverUserId,
-        proposedPercent: proposedValue,
-        previousPercent: previousValue,
-        projectName,
-        approvalId: approval.id,
-      })
-    })
+        // task-notification-types-producers (позиция 6). Вызов ПЕРЕЕХАЛ внутрь
+        // транзакции: позиция 5 оставляла шов пустым и звала его после коммита,
+        // потому что звать было нечего. Теперь он пишет строку, и предложение
+        // без просьбы подтвердить — как и просьба без предложения — становятся
+        // структурно невозможны.
+        await this.notifyPendingSeniorShareProposed(tx, {
+          subjectId: projectId,
+          approverUserId,
+          proposedPercent: proposedValue,
+          previousPercent: previousValue,
+          projectName,
+          approvalId: approval.id,
+        })
+      }),
+    )
   }
 
   /**
@@ -180,56 +184,61 @@ export class ProjectShareChangeService {
       throw apiError('SHARE_APPROVE_IMPERSONATION_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
     await this.assertNotManagersOwnShare(id, currentUser, true)
-    await this.db.db.transaction(async (tx) => {
-      await this.approvals.approveInTx(tx, {
-        subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
-        subjectId: id,
-        approverUserId: currentUser.id,
-      })
-      const [row] = await tx
-        .select()
-        .from(projects)
-        .where(eq(projects.id, id))
-        .for('update')
-        .limit(1)
-      // task-648-fix-round-1 (COPY-H-1): Russian — defensive-only (approveInTx
-      // above already proved a live PENDING row exists; only a project
-      // deleted in the instant between that check and this re-select could
-      // reach here), but still user-facing text if it ever fires.
-      if (!row) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
-      // Owner decision 2026-12-03: re-checked under the row lock, so a project that became
-      // manager-owned after the pre-check never takes a senior share; the throw rolls back approveInTx.
-      assertSeniorShareSettable(row, currentUser)
-      // `row.pendingSeniorSharePercentOverride` is read as-is (including
-      // `null`, a legitimate "clear the override" outcome) — safe to trust
-      // here because `approveInTx` above already threw for "no live PENDING
-      // row for this subject/approver", so reaching this line means a real
-      // proposal existed.
-      const newOverride = row.pendingSeniorSharePercentOverride
-      await tx
-        .update(projects)
-        .set({
-          seniorSharePercentOverride: newOverride,
-          pendingSeniorSharePercentOverride: null,
-          updatedAt: new Date(),
+    await withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        // PR #1623 fix round 3 (SR-M-3): global lock order — the actor's users row before the
+        // project row (see `lockUserRowFirst`).
+        await lockUserRowFirst(tx, currentUser.id)
+        await this.approvals.approveInTx(tx, {
+          subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
+          subjectId: id,
+          approverUserId: currentUser.id,
         })
-        .where(eq(projects.id, id))
-      await this.syncFinanceSettingsOverride(id, newOverride, currentUser.id, tx)
-      await this.projectAuditLogService.record(
-        {
-          actorId: currentUser.id,
-          targetId: id,
-          action: 'project_edited',
-          changes: {
-            seniorSharePercentOverride: {
-              before: row.seniorSharePercentOverride ?? null,
-              after: newOverride,
+        const [row] = await tx
+          .select()
+          .from(projects)
+          .where(eq(projects.id, id))
+          .for('update')
+          .limit(1)
+        // task-648-fix-round-1 (COPY-H-1): Russian — defensive-only (approveInTx
+        // above already proved a live PENDING row exists; only a project
+        // deleted in the instant between that check and this re-select could
+        // reach here), but still user-facing text if it ever fires.
+        if (!row) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+        // Owner decision 2026-12-03: re-checked under the row lock, so a project that became
+        // manager-owned after the pre-check never takes a senior share; the throw rolls back approveInTx.
+        assertSeniorShareSettable(row, currentUser)
+        // `row.pendingSeniorSharePercentOverride` is read as-is (including
+        // `null`, a legitimate "clear the override" outcome) — safe to trust
+        // here because `approveInTx` above already threw for "no live PENDING
+        // row for this subject/approver", so reaching this line means a real
+        // proposal existed.
+        const newOverride = row.pendingSeniorSharePercentOverride
+        await tx
+          .update(projects)
+          .set({
+            seniorSharePercentOverride: newOverride,
+            pendingSeniorSharePercentOverride: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(projects.id, id))
+        await this.syncFinanceSettingsOverride(id, newOverride, currentUser.id, tx)
+        await this.projectAuditLogService.record(
+          {
+            actorId: currentUser.id,
+            targetId: id,
+            action: 'project_edited',
+            changes: {
+              seniorSharePercentOverride: {
+                before: row.seniorSharePercentOverride ?? null,
+                after: newOverride,
+              },
             },
           },
-        },
-        tx,
-      )
-    })
+          tx,
+        )
+      }),
+    )
     return this.read.loadForResponse(id, currentUser)
   }
 
@@ -247,18 +256,23 @@ export class ProjectShareChangeService {
       throw apiError('SHARE_REJECT_IMPERSONATION_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
     await this.assertNotManagersOwnShare(id, currentUser)
-    await this.db.db.transaction(async (tx) => {
-      await this.approvals.rejectInTx(tx, {
-        subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
-        subjectId: id,
-        approverUserId: currentUser.id,
-        reason,
-      })
-      await tx
-        .update(projects)
-        .set({ pendingSeniorSharePercentOverride: null, updatedAt: new Date() })
-        .where(eq(projects.id, id))
-    })
+    await withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        // PR #1623 fix round 3 (SR-M-3): global lock order — the actor's users row before the
+        // project row (see `lockUserRowFirst`).
+        await lockUserRowFirst(tx, currentUser.id)
+        await this.approvals.rejectInTx(tx, {
+          subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
+          subjectId: id,
+          approverUserId: currentUser.id,
+          reason,
+        })
+        await tx
+          .update(projects)
+          .set({ pendingSeniorSharePercentOverride: null, updatedAt: new Date() })
+          .where(eq(projects.id, id))
+      }),
+    )
     return this.read.loadForResponse(id, currentUser)
   }
 
@@ -340,58 +354,63 @@ export class ProjectShareChangeService {
       // identical comment.
       throw apiError('SHARE_CANCEL_ADMIN_ACCOUNTANT_ONLY', HttpStatus.FORBIDDEN)
     }
-    await this.db.db.transaction(async (tx) => {
-      // task-648-fix-round-3 (SR-M-8 / CR-H-4): `approvals` FIRST, then the
-      // project row — the exact shape `approveSeniorShareChange` above uses,
-      // and the order propose/approve/reject on this service have always
-      // used. Round 2 wrote this method the other way round, which made it
-      // the one path on this half that inverted the pair: an ADMIN
-      // withdrawing while the senior confirms could deadlock (`40P01`,
-      // surfaced to the admin as a 500), reproduced on a scratch database by
-      // the security reviewer. Both properties this ordering used to carry
-      // survive the move: `cancelInTx` throws when there is no live
-      // proposal, the lock+404 guard below still runs before any write, and
-      // `pendingSeniorSharePercentOverride` is untouched by `cancelInTx`, so
-      // `row` still holds the pre-cancel value the audit entry reports as
-      // `before`. A project deleted in the instant between the two now
-      // throws AFTER `cancelInTx` ran — harmless, because the throw aborts
-      // this transaction and the withdrawal rolls back with it.
-      await this.approvals.cancelInTx(tx, ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE, id)
-      const [row] = await tx
-        .select()
-        .from(projects)
-        .where(eq(projects.id, id))
-        .for('update')
-        .limit(1)
-      if (!row) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
-      // Reaching this line means `cancelInTx` found a real PENDING proposal
-      // for `id` (it throws otherwise) — same "no separate existence check
-      // needed" reasoning `approveSeniorShareChange` documents above.
-      await tx
-        .update(projects)
-        .set({ pendingSeniorSharePercentOverride: null, updatedAt: new Date() })
-        .where(eq(projects.id, id))
-      // task-648-fix-round-2 (SR-M-7 / CR-M-2): a withdrawal is an
-      // administrative act on a money field and now names its actor, exactly
-      // like `approveSeniorShareChange` above already did. Same transaction
-      // as the write it describes, so the log can never claim a withdrawal
-      // that rolled back. `impersonatorId ?? id` — the REAL operator, the
-      // convention every other audit call on this service follows.
-      await this.projectAuditLogService.record(
-        {
-          actorId: currentUser.impersonatorId ?? currentUser.id,
-          targetId: id,
-          action: 'project_edited',
-          changes: {
-            pendingSeniorSharePercentOverride: {
-              before: row.pendingSeniorSharePercentOverride ?? null,
-              after: null,
+    await withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        // PR #1623 fix round 3: the audit actor's users row first (global lock order), then the
+        // order below.
+        await lockUserRowFirst(tx, currentUser.impersonatorId ?? currentUser.id)
+        // task-648-fix-round-3 (SR-M-8 / CR-H-4): `approvals` FIRST, then the
+        // project row — the exact shape `approveSeniorShareChange` above uses,
+        // and the order propose/approve/reject on this service have always
+        // used. Round 2 wrote this method the other way round, which made it
+        // the one path on this half that inverted the pair: an ADMIN
+        // withdrawing while the senior confirms could deadlock (`40P01`,
+        // surfaced to the admin as a 500), reproduced on a scratch database by
+        // the security reviewer. Both properties this ordering used to carry
+        // survive the move: `cancelInTx` throws when there is no live
+        // proposal, the lock+404 guard below still runs before any write, and
+        // `pendingSeniorSharePercentOverride` is untouched by `cancelInTx`, so
+        // `row` still holds the pre-cancel value the audit entry reports as
+        // `before`. A project deleted in the instant between the two now
+        // throws AFTER `cancelInTx` ran — harmless, because the throw aborts
+        // this transaction and the withdrawal rolls back with it.
+        await this.approvals.cancelInTx(tx, ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE, id)
+        const [row] = await tx
+          .select()
+          .from(projects)
+          .where(eq(projects.id, id))
+          .for('update')
+          .limit(1)
+        if (!row) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+        // Reaching this line means `cancelInTx` found a real PENDING proposal
+        // for `id` (it throws otherwise) — same "no separate existence check
+        // needed" reasoning `approveSeniorShareChange` documents above.
+        await tx
+          .update(projects)
+          .set({ pendingSeniorSharePercentOverride: null, updatedAt: new Date() })
+          .where(eq(projects.id, id))
+        // task-648-fix-round-2 (SR-M-7 / CR-M-2): a withdrawal is an
+        // administrative act on a money field and now names its actor, exactly
+        // like `approveSeniorShareChange` above already did. Same transaction
+        // as the write it describes, so the log can never claim a withdrawal
+        // that rolled back. `impersonatorId ?? id` — the REAL operator, the
+        // convention every other audit call on this service follows.
+        await this.projectAuditLogService.record(
+          {
+            actorId: currentUser.impersonatorId ?? currentUser.id,
+            targetId: id,
+            action: 'project_edited',
+            changes: {
+              pendingSeniorSharePercentOverride: {
+                before: row.pendingSeniorSharePercentOverride ?? null,
+                after: null,
+              },
             },
           },
-        },
-        tx,
-      )
-    })
+          tx,
+        )
+      }),
+    )
     return this.read.loadForResponse(id, currentUser)
   }
 

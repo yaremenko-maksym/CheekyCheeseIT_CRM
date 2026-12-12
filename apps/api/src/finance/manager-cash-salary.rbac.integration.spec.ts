@@ -412,11 +412,12 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       expect(await partsOf(app.admin, LEGACY)).toContain(legacy)
     })
 
-    it('item 1 (SR-M-4): a part on his archived project is absent for him, present for ADMIN', async () => {
+    // #1615 g3 (owner 2026-12-10, supersedes Q1): his archived project's rows are readable.
+    it('item 1 (SR-M-4): a part on his archived project is read by him and by ADMIN', async () => {
       const month = '2027-03'
       const archived = await seedPending(JUNIOR_MINE, month, app.manager.id)
       await q(`UPDATE transactions SET project_id = $1 WHERE id = $2`, [PROJECT_ARCHIVED, archived])
-      expect(await partsOf(app.manager, month)).toEqual([])
+      expect(await partsOf(app.manager, month)).toEqual([archived])
       expect(await partsOf(app.admin, month)).toEqual([archived])
     })
   })
@@ -433,6 +434,11 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       const payNoProject = await pay(app.manager, noProject)
       expect(payNoProject.status, JSON.stringify(payNoProject.body)).toBe(200)
       const manual = await seedPending(JUNIOR_MINE, '2027-04', app.manager.id)
+      const onArchived = await seedPending(JUNIOR_MINE, '2027-04', app.manager.id)
+      await q(`UPDATE transactions SET project_id = $1 WHERE id = $2`, [
+        PROJECT_ARCHIVED,
+        onArchived,
+      ])
 
       const res = await app.call(app.manager, 'GET', '/api/transactions')
       expect(res.status, JSON.stringify(res.body)).toBe(200)
@@ -446,15 +452,15 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       expect(rows.find((r) => r.id === manual)?.receiverName).toBe('PM7b junior')
       // Paid ones included: the owner's rule is the row's scope, not its status.
       expect(rows.find((r) => r.id === noProject)?.receiverName).toBe('PM7b junior')
-      // A name shows only on his salary rows with no project or his live project; an archived
-      // project's row is out of his list altogether.
+      // A name shows only on his salary rows with no project or his live project. #1615 g3: an
+      // archived project's row is in his list now (read-only), still without the payee name.
       const named = rows.filter((r) => r.receiverName !== null)
       expect(
         named.every(
           (r) => r.type === 'SALARY' && (r.projectId === null || r.projectId === PROJECT_MINE),
         ),
       ).toBe(true)
-      expect(rows.some((r) => r.projectId === PROJECT_ARCHIVED)).toBe(false)
+      expect(rows.find((r) => r.id === onArchived)?.receiverName).toBeNull()
     })
   })
 

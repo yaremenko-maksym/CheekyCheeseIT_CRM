@@ -741,3 +741,48 @@ describe('UsersController — senior-share approve/reject/cancel delegate to the
     },
   )
 })
+
+// #1615 g3 review round 1: a unit double for the MANAGER preview gate, which the mutation gate cannot
+// see through users.manager-scope.rbac.integration.spec (`mutation-gate-integration-specs.md`).
+describe('UsersController.archiveImpact — the MANAGER archive-cascade gate', () => {
+  const manager = session(makeUser({ id: 'm-1', role: 'MANAGER' }))
+  const admin = session(makeUser({ id: 'admin-id-1', role: 'ADMIN' }))
+  const impact = { pendingTransactions: [] }
+
+  function makeController(assertArchiveCascadeInScope: ReturnType<typeof vi.fn>) {
+    const usersService = { getArchiveImpact: vi.fn().mockResolvedValue(impact) }
+    const controller = new UsersController(
+      usersService as never,
+      { list: vi.fn() } as never,
+      { assertArchiveCascadeInScope } as never,
+      undefined as never,
+      undefined,
+    )
+    return { controller, usersService }
+  }
+
+  it('a MANAGER is checked against the archive cascade before the preview is read', async () => {
+    const gate = vi.fn().mockResolvedValue(undefined)
+    const { controller, usersService } = makeController(gate)
+    await expect(controller.archiveImpact(manager, 'u-9')).resolves.toBe(impact)
+    expect(gate).toHaveBeenCalledWith('m-1', 'u-9')
+    expect(usersService.getArchiveImpact).toHaveBeenCalledWith('u-9', manager)
+  })
+
+  it('a MANAGER refused by the gate reads no preview', async () => {
+    const gate = vi.fn().mockRejectedValue(new ForbiddenException('out of scope'))
+    const { controller, usersService } = makeController(gate)
+    await expect(controller.archiveImpact(manager, 'u-9')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    )
+    expect(usersService.getArchiveImpact).not.toHaveBeenCalled()
+  })
+
+  it('an ADMIN skips the gate', async () => {
+    const gate = vi.fn()
+    const { controller, usersService } = makeController(gate)
+    await expect(controller.archiveImpact(admin, 'u-9')).resolves.toBe(impact)
+    expect(gate).not.toHaveBeenCalled()
+    expect(usersService.getArchiveImpact).toHaveBeenCalledWith('u-9', admin)
+  })
+})

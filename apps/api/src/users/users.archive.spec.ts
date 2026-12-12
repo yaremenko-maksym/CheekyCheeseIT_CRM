@@ -84,6 +84,8 @@ import { makeNotificationsStub } from '../notifications/__test-helpers__/notific
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
+// PR #1623 fix round 3: the lock-order helper is proven in common/lock-order.spec.ts; inert here.
+vi.mock('../common/lock-order')
 
 function makeDb(store: FakeStore) {
   // ---- Query builder ----
@@ -554,8 +556,12 @@ vi.mock('drizzle-orm', async (importOriginal) => {
     inArray: (col: unknown, vals: unknown[]) => ({
       __predicate: (row: Record<string, unknown>) => vals.includes(row[resolveKey(col)]),
     }),
-    and: (...exprs: Array<{ __predicate: (row: Record<string, unknown>) => boolean }>) => ({
-      __predicate: (row: Record<string, unknown>) => exprs.every((e) => e.__predicate(row)),
+    // drizzle's and() skips undefined operands (#1615 g3: the MANAGER-only snapshot clause)
+    and: (
+      ...exprs: Array<{ __predicate: (row: Record<string, unknown>) => boolean } | undefined>
+    ) => ({
+      __predicate: (row: Record<string, unknown>) =>
+        exprs.every((e) => e === undefined || e.__predicate(row)),
     }),
     or: (...exprs: Array<{ __predicate: (row: Record<string, unknown>) => boolean }>) => ({
       __predicate: (row: Record<string, unknown>) => exprs.some((e) => e.__predicate(row)),

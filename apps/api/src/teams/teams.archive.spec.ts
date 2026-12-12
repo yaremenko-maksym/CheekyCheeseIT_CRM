@@ -296,7 +296,7 @@ describe('TeamsService.archive', () => {
     // `tx` — the call is wrapped in `db.transaction()` so a mid-cascade
     // failure rolls back instead of leaving partial state. The fake
     // `db.transaction` above hands the callback `{}` as the tx object.
-    expect(archiveDropTeamSpy).toHaveBeenCalledWith('team-1', {})
+    expect(archiveDropTeamSpy).toHaveBeenCalledWith('team-1', {}, undefined, adminUser)
     expect(usersService.archive).not.toHaveBeenCalled()
   })
 
@@ -598,7 +598,7 @@ describe('TeamsService.unarchive', () => {
     const team = makeArchivedTeam()
     const { service, usersService } = buildService({ team })
     await service.unarchive('team-1', adminUser)
-    expect(usersService.unarchive).toHaveBeenCalledWith('senior-1', adminUser.id)
+    expect(usersService.unarchive).toHaveBeenCalledWith('senior-1', adminUser.id, adminUser)
   })
 
   it('throws NotFoundException when team not found', async () => {

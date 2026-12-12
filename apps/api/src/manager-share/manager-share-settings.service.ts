@@ -13,6 +13,7 @@ import { ProjectAuditLogService } from '../projects/project-audit-log.service'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
 import { AuditLogService } from '../users/audit-log.service'
 import { updateUserRow } from '../users/user-write.util'
+import { withDeadlockRetry } from '../database/pg-errors'
 
 type Change = { before: number | null; after: number | null }
 /**
@@ -196,16 +197,18 @@ export class ManagerShareSettingsService {
     // Under impersonation the audit row names the real operator, not the impersonated user.
     const actorId = actor.impersonatorId ?? actor.id
 
-    return this.db.db.transaction(async (tx) => {
-      // Locked and re-read here, so `before` and `archivedAt` hold until the audit row commits.
-      const current = await level.read(tx, id)
-      if (!current) throw apiError(level.notFound, HttpStatus.NOT_FOUND)
-      level.refuse?.(current, managerSharePercent)
-      if (current.value !== managerSharePercent) {
-        await level.write(tx, id, managerSharePercent, current)
-        await level.audit(tx, actorId, id, { before: current.value, after: managerSharePercent })
-      }
-      return { id, managerSharePercent }
-    })
+    return withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        // Locked and re-read here, so `before` and `archivedAt` hold until the audit row commits.
+        const current = await level.read(tx, id)
+        if (!current) throw apiError(level.notFound, HttpStatus.NOT_FOUND)
+        level.refuse?.(current, managerSharePercent)
+        if (current.value !== managerSharePercent) {
+          await level.write(tx, id, managerSharePercent, current)
+          await level.audit(tx, actorId, id, { before: current.value, after: managerSharePercent })
+        }
+        return { id, managerSharePercent }
+      }),
+    )
   }
 }

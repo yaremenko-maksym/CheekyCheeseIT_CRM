@@ -99,7 +99,7 @@ function setup(
       viewerId={undefined}
       viewerRole={undefined}
       rates={undefined}
-      isAdmin={false}
+      canArchive={false}
       canOpenEdit={false}
       {...handlers}
       {...props}
@@ -210,26 +210,26 @@ describe('ProjectHero — header action buttons', () => {
     expect(screen.queryByTestId('project-edit-button')).toBeNull()
   })
 
-  it('archive: visible to admin on a live project; click fires onArchive once', async () => {
-    const { onArchive } = setup({ isAdmin: true })
+  it('archive: visible with canArchive on a live project; click fires onArchive once', async () => {
+    const { onArchive } = setup({ canArchive: true })
     await userEvent.click(screen.getByTestId('project-archive-button'))
     expect(screen.getByTestId('project-archive-button')).toHaveTextContent('Архівувати')
     expect(onArchive).toHaveBeenCalledTimes(1)
   })
 
-  it('archive: hidden for non-admin', () => {
-    setup({ isAdmin: false })
+  it('archive: hidden without canArchive', () => {
+    setup({ canArchive: false })
     expect(screen.queryByTestId('project-archive-button')).toBeNull()
   })
 
-  it('archive: hidden for admin on an archived project', () => {
-    setup({ isAdmin: true }, { archivedAt: '2024-05-01T00:00:00.000Z' })
+  it('archive: hidden with canArchive on an archived project', () => {
+    setup({ canArchive: true }, { archivedAt: '2024-05-01T00:00:00.000Z' })
     expect(screen.queryByTestId('project-archive-button')).toBeNull()
   })
 
-  it('unarchive: visible to admin on an archived project, wired with project id/name and the cascade callback', async () => {
+  it('unarchive: visible with canArchive on an archived project, wired with project id/name and the cascade callback', async () => {
     const { onCascadeRequired } = setup(
-      { isAdmin: true },
+      { canArchive: true },
       { archivedAt: '2024-05-01T00:00:00.000Z' },
     )
     const btn = screen.getByTestId('project-unarchive-button')
@@ -240,13 +240,13 @@ describe('ProjectHero — header action buttons', () => {
     expect(onCascadeRequired).toHaveBeenCalledWith(ENTITIES)
   })
 
-  it('unarchive: hidden for non-admin on an archived project', () => {
-    setup({ isAdmin: false }, { archivedAt: '2024-05-01T00:00:00.000Z' })
+  it('unarchive: hidden without canArchive on an archived project', () => {
+    setup({ canArchive: false }, { archivedAt: '2024-05-01T00:00:00.000Z' })
     expect(screen.queryByTestId('project-unarchive-button')).toBeNull()
   })
 
-  it('unarchive: hidden for admin on a live project', () => {
-    setup({ isAdmin: true })
+  it('unarchive: hidden with canArchive on a live project', () => {
+    setup({ canArchive: true })
     expect(screen.queryByTestId('project-unarchive-button')).toBeNull()
   })
 })

@@ -611,12 +611,21 @@ export class UsersService {
     return this.archiveSvc.archive(id, actorId, actor)
   }
 
-  unarchive(id: string, actorId: string | null = null): Promise<User> {
-    return this.archiveSvc.unarchive(id, actorId)
+  unarchive(
+    id: string,
+    actorId: string | null = null,
+    actor: WriteActor | null = null,
+  ): Promise<User> {
+    return this.archiveSvc.unarchive(id, actorId, actor)
   }
 
-  unarchivePairTx(tx: DrizzleTx, id: string, actorId: string | null = null): Promise<void> {
-    return this.archiveSvc.unarchivePairTx(tx, id, actorId)
+  unarchivePairTx(
+    tx: DrizzleTx,
+    id: string,
+    actorId: string | null = null,
+    actor: WriteActor | null = null,
+  ): Promise<void> {
+    return this.archiveSvc.unarchivePairTx(tx, id, actorId, actor)
   }
 
   getArchiveImpact(id: string, currentUser: SessionUser): Promise<ArchiveImpact> {
