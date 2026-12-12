@@ -10396,10 +10396,6 @@ msgstr "The layout is being assembled in the background — no need to refresh t
 msgid "Зображення JPEG"
 msgstr "JPEG image"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
-msgid "Витрата компанії"
-msgstr "Company expense"
-
 #: apps/web/app/components/archive/ArchivePendingTransactionsList.tsx
 msgid "Дохід сеньйора (неоплачена частка)"
 msgstr "Senior's income (unpaid share)"
@@ -14082,6 +14078,10 @@ msgstr "Choose a team and give a reason."
 msgid "Найнято за місяць"
 msgstr "Hired this month"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
+msgid "Витрата за вашим проєктом"
+msgstr "Expense on your project"
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Записати подачу"
@@ -14788,7 +14788,7 @@ msgstr "Legal name"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Витрата за вашим проєктом ділиться з CheekyCheeseIT за вашою часткою."
-msgstr "An expense on your project is split with CheekyCheeseIT by your share."
+msgstr "An expense on your project is split with CheekyCheeseIT in proportion to your share."
 
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "Скрипт скопійовано"

@@ -10396,10 +10396,6 @@ msgstr "Верстка збирається у фоні — сторінку о�
 msgid "Зображення JPEG"
 msgstr "Зображення JPEG"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
-msgid "Витрата компанії"
-msgstr "Витрата компанії"
-
 #: apps/web/app/components/archive/ArchivePendingTransactionsList.tsx
 msgid "Дохід сеньйора (неоплачена частка)"
 msgstr "Дохід сеньйора (неоплачена частка)"
@@ -14081,6 +14077,10 @@ msgstr "Виберіть команду й вкажіть причину."
 #: apps/web/app/routes/_authenticated/routing/components/HRDashboard.tsx
 msgid "Найнято за місяць"
 msgstr "Найнято за місяць"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
+msgid "Витрата за вашим проєктом"
+msgstr "Витрата за вашим проєктом"
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/job-queue/JobQueueActions.tsx

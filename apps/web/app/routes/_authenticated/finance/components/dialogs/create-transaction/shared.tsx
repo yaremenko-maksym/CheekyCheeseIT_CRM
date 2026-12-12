@@ -122,7 +122,7 @@ export const TYPE_DESCRIPTION_MESSAGES: Record<string, MessageDescriptor> = {
   ADMIN_INCOME: msg`Дохід із власного проєкту`, // en: Income from an own project
   SENIOR_INCOME: msg`Дохід сеньйора з проєкту`, // en: Senior income from a project
   DROP_INCOME: msg`Дохід дропа з проєкту`, // en: Drop income from a project
-  EXPENSE: msg`Витрата компанії`, // en: Company expense
+  EXPENSE: msg`Витрата за вашим проєктом`, // en: Expense on your project
   SALARY: msg`Зарплата співробітнику`, // en: Employee salary
   DIVIDEND: DIVIDEND_DESCRIPTION_MESSAGE,
   MANAGER_PAYOUT: msg`Виплата менеджеру з власних коштів`, // en: Payout to a manager from own funds
@@ -130,7 +130,7 @@ export const TYPE_DESCRIPTION_MESSAGES: Record<string, MessageDescriptor> = {
 
 export const ADMIN_EXPENSE_DESCRIPTION_MESSAGE = msg`Витрата компанії або спільна з менеджером` // en: Company expense, or shared with a manager
 
-/** The card description a viewer sees: only an ADMIN can split an EXPENSE with a manager. */
+/** The card description a viewer sees: only an ADMIN can split an EXPENSE with a manager; a MANAGER records a project expense. */
 export function typeDescriptionMessage(txType: DialogTxType, isAdmin: boolean): MessageDescriptor {
   return isAdmin && txType === 'EXPENSE'
     ? ADMIN_EXPENSE_DESCRIPTION_MESSAGE

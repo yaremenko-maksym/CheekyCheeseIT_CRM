@@ -53,6 +53,7 @@ export function ExpenseScopeFields({
 }) {
   const { t } = useLingui()
   if (isManager) {
+    // en: An expense on your project is split with CheekyCheeseIT in proportion to your share.
     return (
       <p
         className="text-xs text-muted-foreground"

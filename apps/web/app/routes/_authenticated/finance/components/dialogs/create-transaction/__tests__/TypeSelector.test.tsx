@@ -1,6 +1,6 @@
 /**
  * `TypeSelector`: the EXPENSE card tells an ADMIN that an expense can be shared with a manager;
- * every other viewer (a MANAGER's expense is always a PROJECT expense) sees a plain company expense.
+ * a non-ADMIN viewer (MANAGER — the only other role offered EXPENSE) sees a project expense.
  */
 import { render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -26,9 +26,9 @@ describe('TypeSelector — card description', () => {
     expect(within(card).getByText('Витрата компанії або спільна з менеджером')).toBeInTheDocument()
   })
 
-  it('a non-ADMIN sees the EXPENSE card as a plain company expense', () => {
+  it('a non-ADMIN sees the EXPENSE card as a project expense', () => {
     const card = renderCard('EXPENSE', false)
-    expect(within(card).getByText('Витрата компанії')).toBeInTheDocument()
+    expect(within(card).getByText('Витрата за вашим проєктом')).toBeInTheDocument()
     expect(card).not.toHaveTextContent('спільна з менеджером')
   })
 

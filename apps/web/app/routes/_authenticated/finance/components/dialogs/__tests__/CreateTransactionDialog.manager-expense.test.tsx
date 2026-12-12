@@ -120,10 +120,10 @@ describe('CreateTransactionDialog — MANAGER EXPENSE (owner 2026-12-12)', () =>
     expect(screen.queryByRole('option', { name: 'Draft Project' })).not.toBeInTheDocument()
   })
 
-  it('describes the EXPENSE card as a company expense, without the ADMIN-only manager split', () => {
+  it('describes the EXPENSE card as a project expense, without the ADMIN-only manager split', () => {
     openExpense()
     const card = screen.getByTestId('create-transaction-type-expense')
-    expect(within(card).getByText('Витрата компанії')).toBeInTheDocument()
+    expect(within(card).getByText('Витрата за вашим проєктом')).toBeInTheDocument()
     expect(card).not.toHaveTextContent('Витрата компанії або спільна з менеджером')
   })
 
