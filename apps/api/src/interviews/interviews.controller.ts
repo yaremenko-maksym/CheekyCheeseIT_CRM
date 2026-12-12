@@ -33,7 +33,7 @@ import { InterviewsService } from './interviews.service'
  * ADMIN/HR see boards, SENIOR sees own"). `@Roles` + `RolesGuard` is a
  * defense-in-depth role-set gate that runs BEFORE the handler:
  *   - findBySenior / create / update / move → ADMIN, SENIOR, HR, MANAGER
- *   - remove                                → ADMIN, HR, MANAGER (SENIOR cannot delete)
+ *   - remove                                → ADMIN, HR (SENIOR and MANAGER cannot delete; owner 2026-12-05)
  * MANAGER (manager-role plan PR 3b): the boards of the seniors among the people he reads.
  * It does NOT replace the per-endpoint team-scope logic in InterviewsService
  * (HR own-team only, SENIOR own-board only, IDOR guards) — that stays in the
