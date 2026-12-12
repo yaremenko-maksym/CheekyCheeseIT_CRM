@@ -12,9 +12,11 @@ import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_MESSAGES } from '../../../constant
 export function ExpenseCategoryField({
   category,
   setCategory,
+  error,
 }: {
   category: string
   setCategory: (v: string) => void
+  error?: string | undefined
 }) {
   const { t, i18n } = useLingui()
   return (
@@ -26,9 +28,15 @@ export function ExpenseCategoryField({
         value={category}
         onChange={(e) => setCategory(e.target.value)}
         placeholder={t`Категорія витрати`}
-        className="h-9 text-sm"
+        className={cn('h-9 text-sm', error && 'border-destructive')}
+        aria-invalid={!!error}
         data-testid="create-transaction-expense-category-input"
       />
+      {error && (
+        <p className="text-[11px] text-destructive" data-testid="create-transaction-error-category">
+          {error}
+        </p>
+      )}
       <div className="flex flex-wrap gap-1.5">
         {EXPENSE_CATEGORIES.map((c) => (
           <button

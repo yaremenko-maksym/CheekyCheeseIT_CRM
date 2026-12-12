@@ -17,6 +17,7 @@ import type { TransactionDto } from '@crm/shared'
 import { formatTxOrCreated } from '../utils/tx-date'
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
+import { useAuth } from '@/context/auth'
 import { Button } from '@/components/ui/button'
 import {
   typeLabelMessage,
@@ -180,6 +181,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
   ) {
     const { t, i18n } = useLingui()
     const locale = useLocale()
+    const { user } = useAuth()
     const isAdmin = role === 'ADMIN'
     const isSenior = role === 'SENIOR'
     // Manager-role plan PR 7b: a MANAGER pays a salary and settles a company IOU of his own
@@ -325,8 +327,18 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
           {/* QA-LOW-3: a MANAGER's rows arrive with every party stripped (owner Q3), so the
               sender -> receiver pair would read "<project> → —"; the project link below is the cell. */}
           {role !== 'MANAGER' && <FromTo tx={tx} />}
+          {/* PR #1629 QA-MED-1: his own payout (the API returns him no other) names him as receiver. */}
+          {role === 'MANAGER' && tx.type === 'MANAGER_PAYOUT' && (
+            <FromTo
+              tx={{
+                ...tx,
+                receiverId: tx.receiverId ?? user?.id ?? null,
+                receiverName: tx.receiverName ?? user?.displayName ?? null,
+              }}
+            />
+          )}
           {/* D-PAYEE: the mapper unmasks a receiver for a MANAGER only on a salary he may pay. */}
-          {role === 'MANAGER' && tx.receiverName && (
+          {role === 'MANAGER' && tx.type !== 'MANAGER_PAYOUT' && tx.receiverName && (
             <p className="text-sm truncate" data-testid="tx-row-manager-payee">
               {tx.receiverName}
             </p>

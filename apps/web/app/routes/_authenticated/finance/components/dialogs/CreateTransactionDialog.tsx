@@ -399,6 +399,7 @@ export function CreateTransactionDialog({
     dividendReceiverId,
     companyBalance,
     expenseScope: expense.expenseScope,
+    category,
   })
 
   const mutation = useCreateTransactionMutation({
@@ -669,7 +670,14 @@ export function CreateTransactionDialog({
           )}
 
           {type === 'EXPENSE' && (
-            <ExpenseCategoryField category={category} setCategory={setCategory} />
+            <ExpenseCategoryField
+              category={category}
+              setCategory={(v) => {
+                setCategory(v)
+                clearFieldError('category')
+              }}
+              error={fieldErrors.category}
+            />
           )}
 
           {type === 'DIVIDEND' && (

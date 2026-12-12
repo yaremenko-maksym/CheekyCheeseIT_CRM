@@ -324,13 +324,16 @@ function AdminTransferContent({ tx }: { tx: TransactionDto }) {
 // ADMIN who booked it (senderId), mirroring the `FromTo` cell of the list.
 function ManagerPayoutContent({ tx }: { tx: TransactionDto }) {
   const { t } = useLingui()
+  // PR #1629 QA-MED-1: a MANAGER's DTO masks the receiver, and the API returns him only his own payouts.
+  const { user } = useAuth()
+  const self = user?.role === 'MANAGER' ? user : null
   return (
     <>
       <Row icon={<User className="h-4 w-4" />} label={t`Відправник`}>
         <span className="text-muted-foreground">{tx.senderLabel ?? 'CheekyCheeseIT'}</span>
       </Row>
       <Row icon={<User className="h-4 w-4" />} label={t`Отримувач`}>
-        <UserLink id={tx.receiverId} name={tx.receiverName} />
+        <UserLink id={tx.receiverId ?? self?.id} name={tx.receiverName ?? self?.displayName} />
       </Row>
       {tx.notes && (
         <Row icon={<FileText className="h-4 w-4" />} label={t`Примітки`}>

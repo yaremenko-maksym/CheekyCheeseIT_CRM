@@ -176,6 +176,22 @@ describe('CreateTransactionDialog — EXPENSE scope (owner 2026-12-12)', () => {
     )
   })
 
+  // PR #1629 QA-LOW-1: an empty category used to reach the API and show its raw 400.
+  it('submitting without a category flags the category and posts nothing', () => {
+    openExpense()
+    fillValidExpense()
+    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
+      target: { value: '  ' },
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('create-transaction-error-category')).toHaveTextContent(
+      'Вкажіть категорію витрати',
+    )
+    expect(vi.mocked(api.post).mock.calls.some(([url]) => url === '/transactions/expense')).toBe(
+      false,
+    )
+  })
+
   it('submitting MANAGER_SETTLEMENT without a manager flags the receiver', async () => {
     openExpense()
     await pickOption('create-transaction-expense-scope-trigger', 'Розрахунок з менеджером')

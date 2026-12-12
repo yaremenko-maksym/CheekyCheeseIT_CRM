@@ -63,9 +63,12 @@ const PAYOUT = {
   updatedAt: '2026-08-01T00:00:00.000Z',
 } as unknown as TransactionDto
 
-function renderDetail(tx: TransactionDto) {
+function renderDetail(
+  tx: TransactionDto,
+  user: Record<string, unknown> = { id: 'viewer-id', role: 'ADMIN' },
+) {
   currentTx = tx
-  mockUser.mockReturnValue({ id: 'viewer-id', role: 'ADMIN' })
+  mockUser.mockReturnValue(user)
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
@@ -83,5 +86,24 @@ describe('TransactionDetailDialog — MANAGER_PAYOUT parties', () => {
     expect(screen.getByText('Отримувач')).toBeInTheDocument()
     expect(screen.getAllByText('Марія Менеджер').length).toBeGreaterThan(0)
     expect(screen.queryByText('Адмін Власник')).toBeNull()
+  })
+
+  // PR #1629 QA-MED-1: the MANAGER's DTO masks the receiver; the API returns only his own payouts.
+  it('names the MANAGER himself as the receiver of his masked payout', async () => {
+    const masked = {
+      ...PAYOUT,
+      senderId: null,
+      senderName: null,
+      receiverId: null,
+      receiverName: null,
+    } as TransactionDto
+    renderDetail(masked, {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      role: 'MANAGER',
+      displayName: 'Марія Менеджер',
+    })
+    expect(await screen.findByText('Отримувач')).toBeInTheDocument()
+    expect(screen.getByText('CheekyCheeseIT')).toBeInTheDocument()
+    expect(screen.getAllByText('Марія Менеджер').length).toBeGreaterThan(0)
   })
 })

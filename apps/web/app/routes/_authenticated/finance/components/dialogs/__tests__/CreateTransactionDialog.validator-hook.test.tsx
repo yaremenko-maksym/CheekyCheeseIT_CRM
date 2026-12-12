@@ -36,6 +36,7 @@ function validate(over: Partial<Args> = {}): Record<string, string> {
     dividendReceiverId: 'adm-2',
     companyBalance: 500,
     expenseScope: 'GENERAL',
+    category: 'Банк',
     ...over,
   }
   const { result } = renderHook(() => useCreateTransactionValidator(args), {
