@@ -328,6 +328,7 @@ function ArchiveDialog({
         <div
           role="status"
           className={cn(
+            // Stryker disable next-line StringLiteral: layout only, the E2E measures the sheet
             'sticky -bottom-4 mt-1 -mb-4 min-h-12 pb-2 text-sm text-amber-300',
             mutation.data === 'changed' ? 'bg-card' : 'pointer-events-none',
           )}

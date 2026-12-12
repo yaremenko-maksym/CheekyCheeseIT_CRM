@@ -832,7 +832,9 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
     renderPage()
     fireEvent.click(screen.getByText('open'))
-    expect(await screen.findByTestId('archive-confirm-name-input')).toHaveFocus()
+    const input = await screen.findByTestId('archive-confirm-name-input')
+    expect(input).toHaveFocus()
+    expect(input).not.toHaveClass('h-11')
   })
 
   it('a SENIOR with no team and no project gets the plain confirm too', async () => {
@@ -1168,6 +1170,11 @@ describe('ArchiveUserConfirmDialog (users list): the phone sheet', () => {
     )
     expect(within(sheet).getAllByRole('button')).toEqual([cancel(), submit()])
     expect(submit()).toHaveClass('h-11', 'w-full')
+    expect(input).toHaveClass('h-11')
+    // The empty notice place lies over the impact: it neither hides it nor takes its taps.
+    const notice = within(sheet).getByRole('status')
+    expect(notice).toHaveClass('pointer-events-none')
+    expect(notice).not.toHaveClass('bg-card')
     // The keyboard would cover the impact, so the field waits for a tap.
     expect(input).not.toHaveFocus()
     expect(screen.getByTestId(FULL)).toBeInTheDocument()
@@ -1248,10 +1255,28 @@ describe('ArchiveUserConfirmDialog (users list): the phone sheet', () => {
     typeName(input)
     fireEvent.click(cancel())
     expect(screen.getByTestId(SUMMARY)).toBeInTheDocument()
+    // The exit animation never ends here, so the closing sheet stays in the DOM.
+    const sheet = screen.getByRole('dialog')
+    const running = { finished: new Promise<never>(() => {}), playState: 'running' } as unknown
+    sheet.getAnimations = () => [running as Animation]
     rerender(tree(null))
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+    expect(screen.getByTestId(SUMMARY)).toBeInTheDocument()
+    expect(screen.queryByTestId(FULL)).not.toBeInTheDocument()
     rerender(tree(HR))
     expect(await screen.findByTestId(FULL)).toBeInTheDocument()
     expect(screen.queryByTestId(SUMMARY)).not.toBeInTheDocument()
+  })
+
+  it('stays folded when the archive is done, until it has slid out', async () => {
+    const { onClose } = renderDialog(HR)
+    typeName(await nameField())
+    fireEvent.click(submit())
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(submit()).not.toHaveAttribute('aria-busy'))
+    expect(del).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId(SUMMARY)).toBeInTheDocument()
+    expect(screen.queryByTestId(FULL)).not.toBeInTheDocument()
   })
 
   it('«Скасувати» closes it and forgets the typed name', async () => {
@@ -1274,6 +1299,7 @@ describe('ArchiveUserConfirmDialog (users list): the phone sheet', () => {
         'Дані змінилися. Перевірте їх і підтвердьте ще раз.',
       ),
     )
+    expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveClass('bg-card')
     expect(screen.getByTestId(FULL)).toHaveTextContent('2 команд')
     expect(input).toHaveFocus()
     fireEvent.change(input, { target: { value: 'O' } })
