@@ -159,6 +159,8 @@ describe('LaraJobs run: sitemap index -> job URLs -> JSON-LD or visible fields -
     expect(batch.outcome).toBe('SUCCEEDED')
     expect(batch.counts.normalized).toBe(3)
     expect(batch.counts.invalid).toBe(0)
+    expect(batch.requests.find((r) => r.url === SYNTHETIC.url)?.status).toBe(410)
+    expect(batch.requests.find((r) => r.url === LARAVEL_3086.url)?.status).toBe(410)
   })
 
   it('honours robots.txt: a disallowed job page is never requested and the run fails closed', async () => {
