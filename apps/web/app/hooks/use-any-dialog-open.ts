@@ -23,7 +23,8 @@ import { useEffect, useState } from 'react'
 const DIALOG_SELECTOR =
   '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
 
-// Exported ONLY so the SSR guard below is reachable from a test without a
+// Also read directly by the undo shortcut (`UploadIndicator`), at the key press.
+// The export makes the SSR guard below reachable from a test without a
 // render: `useAnyDialogOpen` calls this during render (useState initialiser),
 // so a document-less render is impossible by construction — but a direct call
 // with `document` stubbed away is not. That is what makes the guard a real,

@@ -24,7 +24,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import type { UserProfileDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -840,9 +840,8 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     await confirmPlain()
     fireEvent.click(await undoButton())
     await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/users/u-1/unarchive'))
-    await vi.waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Сеньйора та команду відновлено'),
-    )
+    // Nothing but the person was archived, so nothing else is said to be back (SOL-U3B-M-4).
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Користувача відновлено'))
   })
 
   const tx = {
@@ -931,6 +930,125 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     expect(del).not.toHaveBeenCalled()
   })
 
+  const CHANGED = 'Дані змінилися. Перевірте їх і підтвердьте ще раз.'
+  const status = () => within(screen.getByRole('dialog')).getByRole('status')
+
+  it('an impact that changed since it was shown stops the archive and asks again (SOL-U3B-H-1)', async () => {
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    let answer!: (value: unknown) => void
+    get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2))
+    // The check is part of the pending archive: the text stays, the button is busy.
+    expect(screen.getByTestId('archive-plain-confirm')).toBeInTheDocument()
+    expect(screen.getByTestId('archive-confirm-submit')).toHaveAttribute('aria-busy', 'true')
+
+    await act(async () => answer({ data: { ...EMPTY_HR, teamsCount: 1 } }))
+    const input = await screen.findByTestId('archive-confirm-name-input')
+    await vi.waitFor(() => expect(status()).toHaveTextContent(CHANGED))
+    expect(del).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+
+    // Confirmed against the new impact: archived, with no undo.
+    get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
+    fireEvent.change(input, { target: { value: 'Oleksiy Kovalenko' } })
+    expect(status()).toHaveTextContent(CHANGED)
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole('group', { name: ARCHIVED })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Відновити' })).not.toBeInTheDocument()
+  })
+
+  it('a changed impact empties the typed name, and a later open starts without the notice', async () => {
+    get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    const input = await screen.findByTestId('archive-confirm-name-input')
+    fireEvent.change(input, { target: { value: 'Oleksiy Kovalenko' } })
+    get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 2 } })
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await vi.waitFor(() => expect(status()).toHaveTextContent(CHANGED))
+    expect(input).toHaveValue('')
+    expect(del).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    get.mockReturnValue(new Promise(() => {}))
+    fireEvent.click(screen.getByText('open'))
+    expect(await screen.findByTestId('archive-impact-loading')).toBeInTheDocument()
+    expect(status()).toBeEmptyDOMElement()
+  })
+
+  it('offline the archive fails at once and is not sent after a reconnect', async () => {
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    get.mockRejectedValue(new Error('Network Error'))
+    act(() => onlineManager.setOnline(false))
+    try {
+      fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+      expect(await screen.findByTestId('archive-impact-error')).toBeInTheDocument()
+      expect(status()).toBeEmptyDOMElement()
+      expect(toast.error).not.toHaveBeenCalled()
+    } finally {
+      get.mockResolvedValue({ data: EMPTY_HR })
+      act(() => onlineManager.setOnline(true))
+    }
+    await act(async () => new Promise<void>((done) => setTimeout(done, 0)))
+    expect(del).not.toHaveBeenCalled()
+    expect(screen.queryByRole('group')).not.toBeInTheDocument()
+  })
+
+  it('a DELETE that ends after the account changed leaves nothing in the next session (SOL-U3B-H-2)', async () => {
+    let finish!: (value: unknown) => void
+    del.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const { qc } = renderPage()
+    qc.setQueryData(['users-admin', { archived: 'false' }], [HR])
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
+    act(() => clearSnackbars()) // what `auth.tsx` does on a changed account
+    await act(async () => finish({ data: {} }))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByRole('group')).not.toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(post).not.toHaveBeenCalled()
+    // The archive did happen: a list the next session already loaded is stale.
+    expect(qc.getQueryState(['users-admin', { archived: 'false' }])?.isInvalidated).toBe(true)
+  })
+
+  it('a failure that ends after the account changed says nothing either', async () => {
+    let fail!: (reason: unknown) => void
+    del.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
+    act(() => clearSnackbars())
+    await act(async () => fail(null))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('an account changed during the check sends no DELETE under the new session', async () => {
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    let answer!: (value: unknown) => void
+    get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2))
+    act(() => clearSnackbars())
+    await act(async () => answer({ data: EMPTY_HR }))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(del).not.toHaveBeenCalled()
+    expect(screen.queryByRole('group')).not.toBeInTheDocument()
+  })
+
   it('a failed undo says so', async () => {
     post.mockRejectedValue(null)
     renderPage()
@@ -968,10 +1086,13 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     fireEvent.click(screen.getByText('open'))
     await screen.findByTestId('archive-plain-confirm')
     let answer!: (value: unknown) => void
-    get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    get
+      .mockResolvedValueOnce({ data: EMPTY_HR })
+      .mockReturnValue(new Promise((resolve) => (answer = resolve)))
     fireEvent.click(screen.getByTestId('archive-confirm-submit'))
     await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
-    expect(get).toHaveBeenCalledTimes(2)
+    // The open, the check before the DELETE, the refetch after it.
+    expect(get).toHaveBeenCalledTimes(3)
     // The text stays where it is, only the button waits.
     expect(screen.getByTestId('archive-plain-confirm')).toBeInTheDocument()
     expect(screen.getByTestId('archive-confirm-submit')).toHaveAttribute('aria-disabled', 'true')

@@ -372,6 +372,48 @@ test.describe('Users page refactor (PR 2)', () => {
         expect(restores).toHaveLength(1)
       })
     }
+
+    for (const width of [375, 1280]) {
+      test(`an impact that changed sends nothing and asks again in place (${width})`, async ({
+        asAdmin: page,
+      }) => {
+        await page.setViewportSize({ width, height: width === 375 ? 812 : 900 })
+        const uk = await loadMessages('uk')
+        let teams = 1
+        await page.route(new RegExp(`${API_RE}/users/${USERS.hr.id}/archive-impact$`), (r) =>
+          r.fulfill({ json: { type: 'user', role: 'HR', teamsCount: teams } }),
+        )
+        const deletes: string[] = []
+        page.on('request', (r) => {
+          if (r.method() === 'DELETE') deletes.push(r.url())
+        })
+        await page.goto('/users')
+        if (width === 375) {
+          await page.getByTestId(`user-row-${USERS.hr.id}`).click({ button: 'right' })
+          await page.getByRole('button', { name: assertInCatalog(uk, 'Архівувати') }).click()
+        } else {
+          await page.getByTestId(`user-row-menu-${USERS.hr.id}`).click()
+          await page.getByTestId(`user-row-archive-${USERS.hr.id}`).click()
+        }
+        const dialog = page.getByTestId('archive-confirm-dialog')
+        const submit = page.getByTestId('archive-confirm-submit')
+        await page.getByTestId('archive-confirm-name-input').fill(USERS.hr.displayName)
+        await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+        const boxes = async () => [await dialog.boundingBox(), await submit.boundingBox()]
+        const before = await boxes()
+        teams = 2
+        await submit.click()
+        const notice = dialog.getByText(
+          assertInCatalog(uk, 'Дані змінилися. Перевірте їх і підтвердьте ще раз.'),
+        )
+        await expect(notice).toBeVisible()
+        await expect(page.getByTestId('archive-confirm-name-input')).toHaveValue('')
+        expect(await boxes()).toEqual(before)
+        expect(deletes).toEqual([])
+        const dir = process.env['USERS_SCREENSHOTS_DIR']
+        if (dir) await page.screenshot({ path: `${dir}/archive-changed-${width}.png` })
+      })
+    }
   })
 
   test.describe('Toggle archived users', () => {

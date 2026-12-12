@@ -251,6 +251,25 @@ describe('feedback a11y and timing (CR #1548)', () => {
     expect(archived('Софія Кравчук')).not.toBeInTheDocument()
   })
 
+  it('⌘Z does nothing while a dialog is open, and works again after it', async () => {
+    renderIndicator()
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    dialog.setAttribute('data-state', 'open')
+    document.body.append(dialog)
+    const undo = vi.fn(() => Promise.resolve())
+    act(() => undoToast({ message: msg`Архівовано: Олег Романюк`, undo }))
+    fireEvent.keyDown(document.body, { key: 'z', metaKey: true })
+    expect(undo).not.toHaveBeenCalled()
+    expect(archived('Олег Романюк')).toBeInTheDocument()
+    await act(async () => {
+      dialog.remove()
+      await Promise.resolve()
+    })
+    fireEvent.keyDown(document.body, { key: 'z', metaKey: true })
+    expect(undo).toHaveBeenCalledTimes(1)
+  })
+
   it('an open dialog pauses the timers until it closes', async () => {
     renderIndicator()
     const dialog = document.createElement('div')

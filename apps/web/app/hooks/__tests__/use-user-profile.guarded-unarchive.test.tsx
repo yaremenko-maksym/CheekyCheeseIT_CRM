@@ -292,8 +292,9 @@ describe('a restore from elsewhere spends the archive undo', () => {
   it.each([
     ['row', <Control key="c" id="row" userId="u-1" />],
     ['profile', <ProfileControl key="p" userId="u-1" />],
-  ])('from the %s', async (id, control) => {
-    post.mockResolvedValue({ data: {} })
+  ])('from the %s, at its start and for good, even if it fails', async (id, control) => {
+    const write = deferred<{ data: unknown }>()
+    post.mockReturnValue(write.promise)
     setup(
       <>
         <Offers />
@@ -303,18 +304,31 @@ describe('a restore from elsewhere spends the archive undo', () => {
     expect(screen.getByTestId('offers')).toHaveTextContent('u-1,u-2')
     fireEvent.click(screen.getByTestId(id))
     await waitFor(() => expect(screen.getByTestId('offers')).toHaveTextContent(/^u-2$/))
+    await act(async () => write.reject({}))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(screen.getByTestId('offers')).toHaveTextContent(/^u-2$/)
   })
+})
 
-  it('a failed restore keeps the offer', async () => {
-    post.mockRejectedValue({})
+describe('one restore per person across the profile menu and the Users list', () => {
+  it.each([
+    ['row', 'profile'],
+    ['profile', 'row'],
+  ])('a restore pending from the %s is not sent again from the %s', async (first, second) => {
+    const write = deferred<{ data: unknown }>()
+    post.mockReturnValue(write.promise)
     setup(
       <>
-        <Offers />
         <Control id="row" userId="u-1" />
+        <ProfileControl userId="u-1" />
       </>,
     )
-    fireEvent.click(screen.getByTestId('row'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalled())
-    expect(screen.getByTestId('offers')).toHaveTextContent('u-1,u-2')
+    fireEvent.click(screen.getByTestId(first))
+    await waitFor(() => expect(busy(second)).toBe('true'))
+    fireEvent.click(screen.getByTestId(second))
+    await settle()
+    expect(post).toHaveBeenCalledTimes(1)
+    await act(async () => write.resolve({ data: {} }))
+    await waitFor(() => expect(busy(second)).toBe('false'))
   })
 })
