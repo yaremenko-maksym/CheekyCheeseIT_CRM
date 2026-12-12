@@ -74,8 +74,9 @@ export function TechAutocompleteInput({
     }
     window.addEventListener('keydown', onEscape, true)
     return () => window.removeEventListener('keydown', onEscape, true)
-    // Stryker disable next-line ArrayDeclaration: any constant dependency subscribes exactly once
+    // Stryker disable ArrayDeclaration: any constant dependency subscribes exactly once
   }, [])
+  // Stryker restore ArrayDeclaration
 
   const limitReached = value.length >= maxItems
 

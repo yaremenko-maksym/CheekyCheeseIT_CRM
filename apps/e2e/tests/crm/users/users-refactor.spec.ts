@@ -1079,26 +1079,30 @@ test.describe('Users desktop table geometry', () => {
         await expect(page.getByTestId('users-list')).toBeVisible()
         const cells = page.getByTestId('user-tech')
         await expect(cells).toHaveCount(TECH_ROWS.length)
-        for (const cell of (await cells.all()).slice(0, -1)) {
+        // Collected, then asserted once: which chips are cut and which rows fold depends on the width.
+        const broken: string[] = []
+        for (const [row, cell] of (await cells.all()).slice(0, -1).entries()) {
           const bounds = await box(cell)
+          const inside = (b: { x: number; width: number }) =>
+            b.x + b.width <= bounds.x + bounds.width - 11
           const chips = await cell.getByTestId('user-chip').all()
           expect(chips.length).toBeGreaterThan(0)
           for (const chip of chips) {
             const own = await box(chip)
             // Wide enough to read: ten letters or the whole name.
             const cut = (await chip.getAttribute('title')) !== null
-            if (cut) expect(own.width).toBeGreaterThanOrEqual(90)
-            else expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-            expect(own.x + own.width).toBeLessThanOrEqual(bounds.x + bounds.width - 11)
+            const readable = cut
+              ? own.width >= 90
+              : await chip.evaluate((el) => el.scrollWidth <= el.clientWidth)
+            if (!readable || !inside(own)) broken.push(`row ${row}: ${await chip.innerText()}`)
           }
-          const more = cell.getByRole('button', { name: /^Ще \d+/ })
-          if ((await more.count()) > 0) {
+          for (const more of await cell.getByRole('button', { name: /^Ще \d+/ }).all()) {
             const target = await box(more)
-            expect(target.width).toBeGreaterThanOrEqual(44)
-            expect(target.height).toBeGreaterThanOrEqual(44)
-            expect(target.x + target.width).toBeLessThanOrEqual(bounds.x + bounds.width - 11)
+            if (target.width < 44 || target.height < 44 || !inside(target))
+              broken.push(`row ${row}: ${await more.innerText()}`)
           }
         }
+        expect(broken).toEqual([])
         await expect(cells.last()).toHaveText('Немає')
         const scroller = page.getByTestId('users-desk-table').locator('xpath=..')
         expect(await scroller.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
