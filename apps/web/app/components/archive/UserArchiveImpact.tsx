@@ -224,9 +224,14 @@ export function UserArchiveImpactSummary({
 }
 
 function renderSummary(entityName: string, impact: UserImpact): React.ReactNode {
+  const { role } = impact
   const projects = impact.projectsCount ?? 0
+  const leadsTeam = role === 'SENIOR' || role === 'DROP'
+  const assignsTeams = role === 'HR' || role === 'MANAGER'
+  const worksOnProjects = role === 'JUNIOR'
 
-  if (impact.role === 'SENIOR' || impact.role === 'DROP') {
+  // Stryker disable StringLiteral: Lingui's macro must read the `{' '}` of these messages as literals at compile time; an instrumented one misses the en entry and the dry run fails before any mutant
+  if (leadsTeam) {
     if (impact.teamName && projects > 0) {
       return (
         <Trans>
@@ -265,7 +270,7 @@ function renderSummary(entityName: string, impact: UserImpact): React.ReactNode 
       )
     }
   }
-  if (impact.role === 'HR' || impact.role === 'MANAGER') {
+  if (assignsTeams) {
     return (
       <Trans>
         Профіль <Name>{entityName}</Name> піде в архів, його буде прибрано з{' '}
@@ -280,7 +285,7 @@ function renderSummary(entityName: string, impact: UserImpact): React.ReactNode 
       </Trans>
     )
   }
-  if (impact.role === 'JUNIOR') {
+  if (worksOnProjects) {
     return (
       <Trans>
         Профіль <Name>{entityName}</Name> піде в архів, його буде прибрано з{' '}
@@ -300,4 +305,5 @@ function renderSummary(entityName: string, impact: UserImpact): React.ReactNode 
       Профіль <Name>{entityName}</Name> піде в архів.
     </Trans>
   )
+  // Stryker restore StringLiteral
 }
