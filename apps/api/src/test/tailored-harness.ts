@@ -69,6 +69,10 @@ export class TailoredHarness {
     return this.session.databaseService.db
   }
   sql = (text: string, params: unknown[] = []) => this.session.admin.query(text, params)
+  /** The migration role's pool: a fixture transaction held open across a request (lock races). */
+  get admin(): CrmAppSession['admin'] {
+    return this.session.admin
+  }
 
   async open(): Promise<void> {
     this.session = await openCrmAppSession({ appPoolMax: 4 })

@@ -9313,3 +9313,80 @@ the unit level (`manager-money-scope.util.spec.ts`).
 it (2xx), while another manager's DROP row is absent from the list and its settle returns 403.
 
 Source: PR #1617 security review (SR-L-1).
+
+## 524. Every E2E leg pays its own build and set-up: about 150 s fixed cost on each of 11 legs (2026-12-12)
+
+**Open (human-planned, DevOps).** Each E2E matrix leg in `ci.yml` checks out, installs, runs `pnpm build`
+(34–65 s per leg) and seeds its own database before its first test. Measured on the 3 most recent successful PR
+runs of `ci.yml` (gh runs 48895846236, 48898179746, 48899238242): the job minus its "Run E2E tests" step is
+about 130–190 s on every leg, while the test step itself is 37–63 s on the three lightest legs (landing, cache,
+docs-money). So most of the runner time of a light leg is set-up.
+**Options.** Build once in an upstream job and hand the `dist` output to the legs as an artifact (adds a serial
+step before the matrix; a net win only if download + restore is well under the build time), or fold the lightest
+legs together (fewer legs, less runner-queue pressure; see 527). Both change CI structure and the required
+`E2E Tests` aggregate must keep its exact name.
+**Verify:** total runner-seconds of the E2E legs per PR run drop, and the longest E2E job does not grow.
+
+Source: gardener run 2026-12-12 (CI speed measurement).
+
+## 525. Item 496 re-measured: import still dominates unit-test time, in `@crm/web` as well (2026-12-12)
+
+**Open (human-planned, Coder/DevOps). An update to item 496, not a new problem;** close both together. Vitest's own summary line in the CI logs (gh run 48899238242):
+`@crm/api` shard 1/2 reports `import 473.37s, tests 157.62s` (wall 236.63 s), shard 2/2 `import 413.62s,
+tests 152.48s`; `@crm/web` shard 2/2 reports `import 413.44s, environment 132.70s, setup 75.20s, tests 336.52s`
+(wall 340.03 s). Import is cumulative across workers, but it is still about 3× the test time in api.
+Single slow files are secondary: `app.module.container.spec.ts` 28.6 s (2 tests), `resume-text-extraction.service.spec.ts`
+25.7 s, `ResumeFactsForm.sections.test.tsx` 22.2 s, `JobQueueActions.test.tsx` 21.0 s.
+**Candidate directions.** Find the heavy import roots (barrel files that pull the whole Nest module graph or the
+Lingui catalogs into every spec), measure with `vitest --reporter=verbose` or a
+per-file import profile (Vitest 4 no longer uses `vite-node`); consider `deps.optimizer` for web. Changing pool/isolation settings changes test
+semantics and needs a separate decision.
+**Verify:** the `import` figure in the same summary line drops on both api shards with the same test count.
+
+Source: gardener run 2026-12-12 (CI speed measurement).
+
+## 526. Integration shards are unbalanced: 389 s against 221 s (2026-12-12)
+
+**Open (human-planned, DevOps).** The three hash shards of `Integration (shard i/3)` each hold 117 files but run
+389.51 s, 221.08 s and 350.88 s (vitest summary, gh run 48899238242; job 454 s / 291 s / 421 s). Integration files run
+one at a time, so a few heavy files decide a shard: shard 1 holds `job-opportunities-store-forward-ddl.integration.spec.ts`
+(28.2 s) and `canonical.store.integration.spec.ts` (23.0 s). `Integration (shard 1/3)` is the longest test job of a
+PR run once the E2E legs are rebalanced (PR #1627).
+**Options.** Pin the heaviest files to the existing `ledger concurrency` leg the same way that leg was split out
+(each hash shard excludes them); or a fourth hash shard (one more runner job, see 527).
+**Verify:** the three hash shards' vitest `Duration` values are within about 60 s of each other, and every
+integration file still runs in exactly one leg.
+
+Source: gardener run 2026-12-12 (CI speed measurement).
+
+## 527. PR wall time is runner-queue bound, not job bound (2026-12-12)
+
+**Open (human-planned, owner/DevOps).** A PR run of `ci.yml` starts about 30 jobs. When several PR runs overlap,
+jobs wait for a runner: in gh run 48899238242 `Integration (shard 3/3)` started 465 s after the first job and
+ended 4 s before the run did (wall 890 s), and in 48895846236 `E2E (misc)` started at +395 s. The one sampled run
+without overlap started every job within 4 s of the first. So wall time moves by several minutes with load,
+independent of any single job's length.
+**Options.** Fewer, fuller legs (524), skipping legs whose inputs did not change (path-scoped legs), or more runner
+capacity. A paid runner plan is an owner decision.
+**Verify:** compare per-job start offsets across PR runs before and after; wall time alone is too noisy.
+
+Source: gardener run 2026-12-12 (CI speed measurement).
+
+## 528. Tests that wait in real time (2026-12-12)
+
+**Open (human-planned, AutoTest/Coder).** Fixed real waits found by grep, not fake timers:
+
+- `cascade-impact-panel.test.tsx` (web): 9 real `setTimeout` waits (seven of 500–600 ms past the dialog's 400 ms
+  debounce before asserting "no request", one of 300 ms, one of 100 ms); the file takes 20.0 s in CI (41 tests).
+  Items 195 and 439 were a leaked Radix overlay (`data-scroll-locked`) under load, not these waits, but fake
+  timers interact with Radix's own timers, so the switch needs its own run under load, not a mechanical edit.
+- Integration specs with real sleeps around lease and timestamp semantics: `job-run-worker.lease.integration.spec.ts`
+  (1.2–1.5 s), `canonical.store.integration.spec.ts` (1.1 s), `job-sourcing.cron.integration.spec.ts` (0.5 s, 0.8 s). They test real clock behaviour against Postgres; replacing
+  them needs a clock seam. Same family as item 495 (the 10–24 s real timeouts), which is larger; fix them together.
+  Not in this list: `interviews-move-order.integration.spec.ts` (0.5 s ×2) holds Postgres row locks to prove lock
+  contention, so its sleeps are part of what it tests.
+- E2E: 38 `waitForTimeout(...)` calls in `apps/e2e/tests`, the longest 3000 ms in `company-share-cta.spec.ts`.
+  **Verify:** each replaced wait is an assertion on the awaited condition (or fake-timer advance), and the file's test
+  count and assertions are unchanged.
+
+Source: gardener run 2026-12-12 (CI speed measurement).
