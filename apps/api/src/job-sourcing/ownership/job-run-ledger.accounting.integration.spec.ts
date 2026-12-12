@@ -122,6 +122,7 @@ async function slotOf(
   runId: string,
   profile: Parameters<typeof nextSlot>[1] = DAILY_PROFILE,
   floorMinutes = 0,
+  slowdownLevel = 0,
 ): Promise<{ next: string | null; expected: string }> {
   const { rows } = await session.admin.query(
     `SELECT r.ended_at, s.next_attempt_at, s.manifest_id
@@ -131,7 +132,7 @@ async function slotOf(
   const r = rows[0]
   const expected = nextSlot(r.ended_at as Date, profile, {
     floorMinutes,
-    slowdownLevel: 0,
+    slowdownLevel,
     staggerKey: r.manifest_id as string,
   })
   return {
@@ -253,6 +254,63 @@ describe.skipIf(!hasDatabaseUrl())(
       })
     })
 
+    describe('self-heal 2026-12-12: the early retry', () => {
+      const RETRY_S = 30 * 60
+
+      it.each(['TRANSIENT_NETWORK', 'UPSTREAM'] as const)(
+        'AC 1: a first %s failure is due again in 30 min, its cooldown capped to match',
+        async (code) => {
+          const s = await kit.reporting()
+          const run = await kit.claimOne(s)
+          await ledger.finish(handleOf(run), { outcome: 'FAILED', errorCode: code })
+          const row = await fx.sourceRow(s)
+          expect([row.consecutive_failures, row.last_error_code]).toEqual([1, code])
+          expect(row.next_in_s).toBeGreaterThan(RETRY_S - 60)
+          expect(row.next_in_s).toBeLessThanOrEqual(RETRY_S)
+          expect(row.cooldown_in_s).toBeLessThanOrEqual(RETRY_S)
+        },
+      )
+
+      it('AC 1: the second consecutive transient failure keeps the cadence and the backoff', async () => {
+        const s = await kit.reporting({ consecutiveFailures: 1 })
+        const run = await kit.claimOne(s)
+        await ledger.finish(handleOf(run), { outcome: 'FAILED', errorCode: 'TRANSIENT_NETWORK' })
+        const row = await fx.sourceRow(s)
+        expect(row.consecutive_failures).toBe(2)
+        // Backoff 2 h (base 1 h, doubled) and the slowdown-widened cadence slot.
+        expect(row.cooldown_in_s).toBeGreaterThan(HOUR / 1000 + 60)
+        const slot = await slotOf(run.runId, DAILY_PROFILE, 0, 1)
+        expect(slot.next).toBe(slot.expected)
+      })
+
+      it.each(['RATE_LIMIT', 'ACCESS_POLICY', 'PARSE_DRIFT', 'PAYLOAD_TOO_LARGE'] as const)(
+        'AC 1: a first %s failure keeps today`s cadence and 1 h backoff',
+        async (code) => {
+          const s = await kit.reporting()
+          const run = await kit.claimOne(s)
+          await ledger.finish(handleOf(run), { outcome: 'FAILED', errorCode: code })
+          const row = await fx.sourceRow(s)
+          expect(row.consecutive_failures).toBe(1)
+          expect(row.cooldown_in_s).toBeGreaterThan(HOUR / 1000 - 60)
+          // The cadence slot, widened by the slowdown a RATE_LIMIT raises (U2).
+          const slot = await slotOf(run.runId, DAILY_PROFILE, 0, code === 'RATE_LIMIT' ? 1 : 0)
+          expect(slot.next).toBe(slot.expected)
+        },
+      )
+
+      it('AC 2: a run a shutdown cancelled leaves the failure count and is due within 30 min', async () => {
+        const s = await kit.reporting({ consecutiveFailures: 1 })
+        const run = await kit.claimOne(s)
+        await ledger.finish(handleOf(run), { outcome: 'CANCELLED', errorCode: 'CANCELLED' })
+        const row = await fx.sourceRow(s)
+        expect([row.consecutive_failures, row.last_error_code]).toEqual([1, 'CANCELLED'])
+        expect(row.next_in_s).toBeGreaterThan(RETRY_S - 60)
+        expect(row.next_in_s).toBeLessThanOrEqual(RETRY_S)
+        const runs = await fx.runs(s)
+        expect(runs.map((r) => [r.outcome, r.error_code])).toEqual([['CANCELLED', 'CANCELLED']])
+      })
+    })
+
     describe('half-open probe (owner 2026-12-04): a capped source is asked again', () => {
       /** Move the probe clock: `last_attempt_at` back by `ms` (`ageSource` leaves it alone). */
       const ageAttempt = async (s: string, ms: number) => {
@@ -341,8 +399,23 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(await kit.claimManual(s)).toEqual({ kind: 'REFUSED', reason: 'FAILURE_CAP' })
       })
 
+      it('self-heal 2026-12-12: a probe a shutdown cancelled is NOT spent; it is due again within 30 min', async () => {
+        const s = await capOut('PARSE_DRIFT')
+        await ageAttempt(s, 25 * HOUR)
+        const probe = await kit.claimOne(s)
+        await ledger.finish(handleOf(probe), { outcome: 'CANCELLED', errorCode: 'CANCELLED' })
+        const row = await fx.sourceRow(s)
+        expect([row.consecutive_failures, row.last_error_code, row.cooling]).toEqual([
+          3,
+          'PARSE_DRIFT',
+          false,
+        ])
+        // 30 min, or the daily cadence slot when that is sooner -- never the 72 h probe hold.
+        expect(row.next_in_s).toBeGreaterThan(0)
+        expect(row.next_in_s).toBeLessThanOrEqual(30 * 60)
+      })
+
       it.each([
-        ['is cancelled (NEUTRAL)', { outcome: 'CANCELLED', errorCode: 'CANCELLED' }],
         ['hits a cost stop (COST_STOP)', { outcome: 'PARTIAL', errorCode: 'COST_STOP' }],
       ] as const)(
         'a probe that %s is spent: the counter stays and the next probe waits 72 h',
@@ -444,7 +517,8 @@ describe.skipIf(!hasDatabaseUrl())(
       it('a failure backs off, and claimSource is refused inside the cooldown', async () => {
         const s = await kit.reporting()
         const run = await kit.claimOne(s)
-        await ledger.finish(handleOf(run), { outcome: 'FAILED', errorCode: 'UPSTREAM' })
+        // Not a transient code: a first UPSTREAM / TRANSIENT_NETWORK failure takes the early retry.
+        await ledger.finish(handleOf(run), { outcome: 'FAILED', errorCode: 'PARSE_DRIFT' })
         const row = await fx.sourceRow(s)
         expect(row.consecutive_failures).toBe(1)
         // The first backoff is the base, one hour; the cadence is the entry's next slot (U1b AC 3).
@@ -459,7 +533,7 @@ describe.skipIf(!hasDatabaseUrl())(
         ['PARTIAL', 'PAGE_CAP'],
         ['PARTIAL', 'DEADLINE'],
         ['PARTIAL', 'COST_STOP'],
-        ['CANCELLED', 'CANCELLED'],
+        // CANCELLED (a shutdown cut) is due again within 30 min instead: the early-retry block.
       ] as const)(
         '%s / %s with a page persisted leaves the counter unchanged',
         async (outcome, code) => {

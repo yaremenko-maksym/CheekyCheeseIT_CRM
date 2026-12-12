@@ -115,6 +115,11 @@ export interface WorkerOptions {
   readonly runDeadlineMs: number
   /** How long after the deadline an unsettled adapter is waited for before the worker ends the run. */
   readonly deadlineGraceMs: number
+  /**
+   * How long Nest's shutdown waits for the runs it cancelled to finish (self-heal 2026-12-12). Must
+   * stay under the container's stop grace (`stop_grace_period` of `api` in docker-compose.prod.yml).
+   */
+  readonly shutdownBudgetMs: number
 }
 
 export const DEFAULT_WORKER_OPTIONS: Omit<WorkerOptions, 'owner'> = Object.freeze({
@@ -122,6 +127,7 @@ export const DEFAULT_WORKER_OPTIONS: Omit<WorkerOptions, 'owner'> = Object.freez
   heartbeatMs: 60_000,
   runDeadlineMs: 60 * 60_000,
   deadlineGraceMs: 2 * 60_000,
+  shutdownBudgetMs: 45_000,
 })
 
 export interface WorkerDeps {
@@ -269,6 +275,7 @@ export function validateWorkerOptions(
   if (!positive(o.heartbeatMs) || 3 * o.heartbeatMs > ledger.leaseMs) {
     throw new RangeError('worker: the heartbeat interval must be at most a third of the lease')
   }
+  if (!positive(o.shutdownBudgetMs)) throw new RangeError('worker: the shutdown budget is positive')
   if (!positive(o.runDeadlineMs) || !positive(o.deadlineGraceMs)) {
     throw new RangeError('worker: the deadline and its grace are positive')
   }
@@ -277,7 +284,7 @@ export function validateWorkerOptions(
   }
 }
 
-type Settled =
+export type Settled =
   | { readonly kind: 'BATCH'; readonly batch: CollectionBatch }
   | { readonly kind: 'THREW'; readonly error: unknown }
   | { readonly kind: 'UNSETTLED' }
@@ -409,12 +416,45 @@ export function endingOf(
   }
 }
 
+/**
+ * Self-heal (2026-12-12): a run a shutdown cancelled ends `CANCELLED / CANCELLED` (neutral, due again
+ * soon) whatever the aborted adapter returned or threw -- an abort surfaces as `CANCELLED`, a
+ * transport error or a throw depending on where it lands. Only when the shutdown's close came FIRST
+ * (BANNED / FENCED / DEADLINE keep their own ending), and never over a batch that SUCCEEDED.
+ */
+export function shutdownEnding(
+  base: RunEnding,
+  cut: boolean,
+  state: RunControl['state'],
+  settled: Settled,
+): RunEnding {
+  if (!cut || state.closed !== 'CANCELLED') return base
+  if (settled.kind === 'BATCH' && settled.batch.outcome === 'SUCCEEDED') return base
+  return {
+    outcome: 'CANCELLED',
+    errorCode: 'CANCELLED',
+    errorMessage: 'the worker shut down before the run ended',
+  }
+}
+
 export class JobRunWorker {
   readonly options: WorkerOptions
 
   private started: Promise<number> | null = null
 
   private active = 0
+
+  /** Set once Nest starts shutting down: no new claim, every live run is cancelled. */
+  private stopping = false
+
+  /** The context of each run still inside `collect`, by run id (the runs a shutdown cancels). */
+  private readonly live = new Map<string, RunControl>()
+
+  /** Run ids whose context the shutdown closed while the adapter was still running. */
+  private readonly cut = new Set<string>()
+
+  /** Every run between its claim and its report; a shutdown waits for these to finish. */
+  private readonly inflight = new Set<Promise<RunReport>>()
 
   private readonly now: () => Date
 
@@ -430,8 +470,31 @@ export class JobRunWorker {
     this.logger = deps.logger ?? new Logger(JobRunWorker.name)
   }
 
-  /** Nest calls this at shutdown. */
+  /**
+   * Nest calls this at shutdown, before the database pool closes (destroy hooks run in reverse
+   * module order). Refuse new claims, cancel every live run, wait at most `shutdownBudgetMs` for
+   * the runs to finish through `finish` (so a deploy ends them `CANCELLED`, not `LEASE_EXPIRED`),
+   * then close. A run still unfinished at the budget is left to start-up recovery, as before.
+   */
   async onModuleDestroy(): Promise<void> {
+    this.stopping = true
+    for (const [runId, control] of this.live) {
+      this.cut.add(runId)
+      control.close('CANCELLED')
+    }
+    if (this.inflight.size > 0) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const budget = new Promise<'TIMEOUT'>((resolve) => {
+        timer = setTimeout(() => resolve('TIMEOUT'), this.options.shutdownBudgetMs)
+      })
+      const outcome = await Promise.race([Promise.allSettled([...this.inflight]), budget])
+      clearTimeout(timer)
+      if (outcome === 'TIMEOUT') {
+        this.logger.warn(
+          `run worker shutdown: ${this.inflight.size} run(s) did not finish within ${this.options.shutdownBudgetMs} ms; start-up recovery ends them`,
+        )
+      }
+    }
     await this.deps.close?.()
   }
 
@@ -478,7 +541,7 @@ export class JobRunWorker {
   }): Promise<{ claimed: number; refused: ClaimRefused[]; settled: Promise<RunReport[]> }> {
     await this.start()
     const free = this.options.poolSize - this.active
-    if (free < 1) return { claimed: 0, refused: [], settled: Promise.resolve([]) }
+    if (free < 1 || this.stopping) return { claimed: 0, refused: [], settled: Promise.resolve([]) }
     // The slots are held WHILE the claim runs, so two passes at once cannot both claim them.
     this.active += free
     let claimed: ClaimedRun[]
@@ -520,6 +583,7 @@ export class JobRunWorker {
     purpose?: ClaimPurpose
   }) {
     await this.start()
+    if (this.stopping) return { kind: 'REFUSED' as const, reason: 'SHUTTING_DOWN' as const }
     if (this.active >= this.options.poolSize) {
       return { kind: 'REFUSED' as const, reason: 'POOL_FULL' as const }
     }
@@ -537,10 +601,13 @@ export class JobRunWorker {
   /** Run one claimed run to its end. Never throws. `scope` undefined reads as `LIST_AND_DETAIL`. */
   async runClaimed(run: ClaimedRun, scope?: RunScope): Promise<RunReport> {
     this.active += 1
+    const running = this.execute(run, scope)
+    this.inflight.add(running)
     let report: RunReport
     try {
-      report = await this.execute(run, scope)
+      report = await running
     } finally {
+      this.inflight.delete(running)
       this.active -= 1
     }
     this.notifyRunEnded(report)
@@ -701,7 +768,8 @@ export class JobRunWorker {
     // CR-L-3: computed ONCE, and read both for the ending below and for the summary returned at
     // the end of this method.
     const counts = settled.kind === 'BATCH' ? summaryCounts(settled.batch.counts) : null
-    const base = endingOf(settled, state, secrets)
+    const cut = this.cut.delete(run.runId)
+    const base = shutdownEnding(endingOf(settled, state, secrets), cut, state, settled)
     // sources-09: the attempt's own count of what it read and could not keep, which only this
     // batch knows — the page writes record what they PERSISTED. Absent when the adapter never
     // returned a batch, and when its counts do not balance (`counts` is null then, the same
@@ -787,6 +855,12 @@ export class JobRunWorker {
         }, this.options.heartbeatMs),
       )
     }
+    // A run that reaches its adapter after the shutdown began is cut at once.
+    this.live.set(handle.runId, control)
+    if (this.stopping) {
+      this.cut.add(handle.runId)
+      control.close('CANCELLED')
+    }
     beat()
     timers.add(setTimeout(() => control.close('DEADLINE'), this.options.runDeadlineMs))
     const grace = new Promise<Settled>((resolve) => {
@@ -807,6 +881,7 @@ export class JobRunWorker {
       ])
     } finally {
       for (const t of timers) clearTimeout(t)
+      this.live.delete(handle.runId)
       // Whatever the adapter does after this, it does through a closed context.
       control.close('CANCELLED')
     }

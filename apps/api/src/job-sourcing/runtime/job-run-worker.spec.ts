@@ -33,6 +33,7 @@ import {
   endingOf,
   meterWindowsFor,
   refusalOf,
+  shutdownEnding,
   validateWorkerOptions,
 } from './job-run-worker'
 
@@ -890,6 +891,7 @@ describe('worker options carry ceilings', () => {
     heartbeatMs: 60_000,
     runDeadlineMs: 3_600_000,
     deadlineGraceMs: 60_000,
+    shutdownBudgetMs: 45_000,
   }
 
   it('accepts the defaults against the ledger defaults', () => {
@@ -1356,6 +1358,125 @@ describe('the heartbeat, the deadline and the end of a run', () => {
     await w.worker.onModuleDestroy()
     expect(closed).toBe(1)
     await expect(world().worker.onModuleDestroy()).resolves.toBeUndefined()
+  })
+})
+
+describe('graceful shutdown (self-heal 2026-12-12)', () => {
+  const longRun = { runDeadlineMs: 5_000, deadlineGraceMs: 1_000 }
+
+  it('a run in flight is cancelled and FINISHED as CANCELLED / CANCELLED before close', async () => {
+    let reason: unknown = null
+    let closedAfter: string[] = []
+    const w = world({
+      options: longRun,
+      // The adapter answers its abort the way a real one can: with a FAILED transport batch.
+      collect: (_c, ctx) =>
+        new Promise((resolve) => {
+          ctx.signal.addEventListener('abort', () => {
+            reason = ctx.signal.reason
+            resolve(batch('ERROR', 'TRANSIENT_NETWORK'))
+          })
+        }),
+      deps: {
+        close: async () => {
+          closedAfter = [...w.log]
+        },
+      },
+    })
+    const pass = await w.worker.startDue({ cycleId: uuid(1) })
+    expect(pass.claimed).toBe(1)
+    await sleep(10)
+    await w.worker.onModuleDestroy()
+    expect(reason).toBe('CANCELLED')
+    expect(w.finishes[0]?.ending).toMatchObject({
+      outcome: 'CANCELLED',
+      errorCode: 'CANCELLED',
+      errorMessage: 'the worker shut down before the run ended',
+    })
+    expect(closedAfter).toContain('finish:CANCELLED')
+    const [report] = await pass.settled
+    expect(report?.outcome).toBe('CANCELLED')
+  })
+
+  it('an adapter that THROWS on the abort still ends CANCELLED, not a counted failure', async () => {
+    const w = world({
+      options: longRun,
+      collect: (_c, ctx) =>
+        new Promise((_resolve, reject) => {
+          ctx.signal.addEventListener('abort', () => reject(new Error('aborted')))
+        }),
+    })
+    await w.worker.startDue({ cycleId: uuid(1) })
+    await sleep(10)
+    await w.worker.onModuleDestroy()
+    expect(w.finishes[0]?.ending.outcome).toBe('CANCELLED')
+    expect(w.finishes[0]?.ending.errorCode).toBe('CANCELLED')
+  })
+
+  it('AC 3: runs that do not settle within the budget leave shutdown bounded; recovery ends them', async () => {
+    let closed = 0
+    const w = world({
+      options: { ...longRun, shutdownBudgetMs: 50 },
+      collect: () => new Promise(() => {}),
+      deps: {
+        close: async () => {
+          closed += 1
+        },
+      },
+    })
+    await w.worker.startDue({ cycleId: uuid(1) })
+    await sleep(10)
+    const started = Date.now()
+    await w.worker.onModuleDestroy()
+    expect(Date.now() - started).toBeLessThan(500)
+    expect(closed).toBe(1)
+    expect(w.finishes).toHaveLength(0)
+  })
+
+  it('after shutdown began, no pass claims and the manual path is refused', async () => {
+    const w = world()
+    await w.worker.onModuleDestroy()
+    const pass = await w.worker.startDue({ cycleId: uuid(1) })
+    expect(pass.claimed).toBe(0)
+    expect(w.log.some((l) => l.startsWith('claim'))).toBe(false)
+    await expect(
+      w.worker.runSource({ cycleId: uuid(1), sourceId: uuid(9), actor: 'a' }),
+    ).resolves.toEqual({ kind: 'REFUSED', reason: 'SHUTTING_DOWN' })
+  })
+
+  it('the shutdown budget is a positive option', () => {
+    expect(() => world({ options: { shutdownBudgetMs: 0 } })).toThrow(/shutdown budget/)
+  })
+})
+
+describe('shutdownEnding', () => {
+  const base: RunEnding = { outcome: 'FAILED', errorCode: 'TRANSIENT_NETWORK' }
+  const open = { closed: 'CANCELLED', banCode: null, unrecordedBan: null } as const
+  const threw = { kind: 'THREW', error: new Error('x') } as const
+
+  it('keeps the ending of a run the shutdown did not cut', () => {
+    expect(shutdownEnding(base, false, open, threw)).toBe(base)
+  })
+
+  it('keeps a ban, a fence or a deadline that closed the run first', () => {
+    for (const closed of ['BANNED', 'FENCED', 'DEADLINE'] as const) {
+      expect(shutdownEnding(base, true, { ...open, closed }, threw)).toBe(base)
+    }
+  })
+
+  it('never overrides a batch that SUCCEEDED', () => {
+    const ok: RunEnding = { outcome: 'SUCCEEDED', errorCode: null }
+    const settled = { kind: 'BATCH', batch: batch('EXHAUSTED') } as const
+    expect(shutdownEnding(ok, true, open, settled)).toBe(ok)
+  })
+
+  it('a cut run ends CANCELLED / CANCELLED, whatever the adapter answered', () => {
+    expect(shutdownEnding(base, true, open, threw)).toEqual({
+      outcome: 'CANCELLED',
+      errorCode: 'CANCELLED',
+      errorMessage: 'the worker shut down before the run ended',
+    })
+    expect(shutdownEnding(base, true, open, { kind: 'UNSETTLED' }).outcome).toBe('CANCELLED')
   })
 })
 
