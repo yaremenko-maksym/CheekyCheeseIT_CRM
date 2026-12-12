@@ -35,7 +35,7 @@ import {
 } from '../constants'
 
 const TYPE_EXPECTED: Record<TransactionType, [uk: string, en: string]> = {
-  ADMIN_INCOME: ['Дохід адміна', 'Admin income'],
+  ADMIN_INCOME: ['Дохід з проєкту', 'Project income'],
   SENIOR_INCOME: ['Дохід сеньйора', 'Senior income'],
   EXPENSE: ['Витрата', 'Expense'],
   SALARY: ['Зарплата', 'Salary'],
@@ -48,8 +48,8 @@ const TYPE_EXPECTED: Record<TransactionType, [uk: string, en: string]> = {
   TOV_INCOME: ['Дохід (архів)', 'Income (archived)'],
   SENIOR_PENDING_PAYOUT: ['Очікуваний розрахунок із сеньйором', 'Pending senior settlement'],
   SENIOR_PAID: ['Розрахунок із сеньйором', 'Senior settlement'],
-  ADMIN_INCOME_CASH: ['Дохід адміна (готівка)', 'Admin income (cash)'],
-  ADMIN_INCOME_CRYPTO: ['Дохід адміна (USDT)', 'Admin income (USDT)'],
+  ADMIN_INCOME_CASH: ['Дохід з проєкту (готівка)', 'Project income (cash)'],
+  ADMIN_INCOME_CRYPTO: ['Дохід з проєкту (USDT)', 'Project income (USDT)'],
   SENIOR_INCOME_CRYPTO: ['Дохід сеньйора (USDT)', 'Senior income (USDT)'],
   DIVIDEND_TO_ADMIN: ['Дивіденди адміну', 'Dividends to admin'],
   DIVIDEND_TAX: ['Податок на дивіденди', 'Dividend tax'],

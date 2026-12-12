@@ -24,7 +24,28 @@ import {
   archiveImpactSchema,
   projectStatusSchema,
   rejectProjectSchema,
+  projectSchema,
 } from './projects'
+
+describe('projectSchema.managerId — ADMIN-only manager id on GET /api/projects (CR-M-2)', () => {
+  const managerId = projectSchema.shape.managerId
+
+  it('accepts a uuid (ADMIN viewer, project has a manager)', () => {
+    expect(managerId.safeParse('a0000000-0000-4000-8000-000000000002').success).toBe(true)
+  })
+
+  it('accepts null (non-ADMIN viewer, or no manager)', () => {
+    expect(managerId.safeParse(null).success).toBe(true)
+  })
+
+  it('refuses a missing value — the API always sends the key', () => {
+    expect(managerId.safeParse(undefined).success).toBe(false)
+  })
+
+  it('refuses a non-uuid', () => {
+    expect(managerId.safeParse('manager-1').success).toBe(false)
+  })
+})
 
 const baseCreate = {
   name: 'Acme Project',

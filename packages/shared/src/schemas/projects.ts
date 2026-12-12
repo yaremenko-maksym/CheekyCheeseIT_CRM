@@ -154,6 +154,11 @@ export const projectSchema = z.object({
    */
   seniorPresentedRole: z.string().nullable().optional(),
   /**
+   * The project's manager (owner 2026-12-10: offered as an ADMIN_INCOME receiver).
+   * ADMIN viewers only; `null` for every other role and when the project has no manager.
+   */
+  managerId: z.string().uuid().nullable(),
+  /**
    * Drop-only: when set, the project's income flows through the DROP user
    * and the finance distribution includes the drop's share (Phase 2).
    * `null` = legacy senior-project (no drop) — finance behavior unchanged.

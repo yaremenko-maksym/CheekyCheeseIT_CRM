@@ -127,12 +127,12 @@ export class TeamsController {
    * Drop role - phase 1 (AC5 frontend). HTTP boundary for the
    * `TeamsService.rotateSenior` primitive — replaces the current active
    * senior of a drop-team with a new SENIOR that has no active team
-   * membership. RBAC (ADMIN or HR of this team) is enforced inside the
-   * service; we still let RolesGuard pass without `@Roles(...)` so HR
-   * (who is "any authenticated user" for guard purposes here) can call
-   * this endpoint and have the inline check decide.
+   * membership. The guard admits ADMIN, HR and MANAGER; the service narrows
+   * them: HR to a team he is an active member of, a MANAGER (issue #1615
+   * group 4) to a live team he manages and a senior exclusively his.
    */
   @Post(':id/rotate-senior')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   rotateSenior(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,

@@ -30,13 +30,9 @@ export type DialogTxType = TransactionType | 'DIVIDEND'
 const DIVIDEND_LABEL_MESSAGE = msg`Дивіденд` // en: Dividend
 const DIVIDEND_DESCRIPTION_MESSAGE = msg`Виведення дивідендів із балансу рахунку компанії` // en: Withdraw dividends from the company account balance
 
-export function typeLabel(
-  t: DialogTxType,
-  i18n: { _: (d: MessageDescriptor) => string },
-  role?: string,
-): string {
+export function typeLabel(t: DialogTxType, i18n: { _: (d: MessageDescriptor) => string }): string {
   if (t === 'DIVIDEND') return i18n._(DIVIDEND_LABEL_MESSAGE)
-  return i18n._(typeLabelMessage(t, role))
+  return i18n._(typeLabelMessage(t))
 }
 
 // task-salary-company-account. UI-only funding source sentinel:
@@ -69,6 +65,8 @@ export type ProjectOption = {
   effectiveSeniorShareSource?: 'PROJECT' | 'TEAM' | 'USER_DEFAULT' | null
   effectiveDropSharePercent?: number | null
   effectiveDropShareSource?: 'PROJECT' | 'USER_DEFAULT' | null
+  /** ADMIN viewers only (owner 2026-12-10): offered as an ADMIN_INCOME receiver. */
+  managerId?: string | null
 }
 export type UserOption = { id: string; displayName: string; role: string }
 export type ExchangeRate = { usdUah: string; usdtUah: string; eurUah: string; date: string }

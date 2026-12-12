@@ -82,6 +82,7 @@ function makeProject(overrides: Partial<ProjectDto> = {}): ProjectDto {
     startDate: '2026-01-01T00:00:00.000Z',
     seniorId: SENIOR_ID,
     seniorName: 'Senior One',
+    managerId: null,
     dropId: null,
     dropName: null,
     dropSharePercent: null,

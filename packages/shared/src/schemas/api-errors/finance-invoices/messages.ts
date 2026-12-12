@@ -168,7 +168,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_ADMIN_INCOME_PROJECT_MUST_BE_ADMIN_OWNED: /* i18n */ {
       id: 'api-error.FINANCE_ADMIN_INCOME_PROJECT_MUST_BE_ADMIN_OWNED',
-      message: 'Дохід адміністратора можна заявити лише за проєктом адміністратора',
+      message: 'Дохід з проєкту можна заявити лише за проєктом адміністратора',
     },
     FINANCE_ADMIN_INCOME_RECEIVER_FIXED_FOR_ACCOUNTANT: /* i18n */ {
       id: 'api-error.FINANCE_ADMIN_INCOME_RECEIVER_FIXED_FOR_ACCOUNTANT',
@@ -176,7 +176,11 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN: /* i18n */ {
       id: 'api-error.FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN',
-      message: 'Отримувач має бути активним адміністратором',
+      message: 'Отримувачем може бути лише активний адміністратор або менеджер цього проєкту',
+    },
+    FINANCE_INCOME_RECEIVER_NOT_ALLOWED: /* i18n */ {
+      id: 'api-error.FINANCE_INCOME_RECEIVER_NOT_ALLOWED',
+      message: 'Отримати дохід може лише активний адміністратор або менеджер цього проєкту',
     },
     FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN',

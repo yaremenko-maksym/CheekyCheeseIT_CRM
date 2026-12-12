@@ -460,6 +460,51 @@ describe('PartnerAccountsSection — unknown and stale (§3.2)', () => {
   })
 })
 
+describe('PartnerAccountsSection — who owes whom (owner 2026-12-10)', () => {
+  it.each([
+    [120, 'You owe the manager $120.00'],
+    [-5, 'The manager owes you $5.00'],
+    [0, 'Settled'],
+    [0.004, 'Settled'],
+  ])('a balance of %s reads "%s" under the figure', async (balance, sentence) => {
+    listMock.mockResolvedValue(list([account({ balance, negative: balance < 0 })]))
+    renderSection()
+    expect(await screen.findByTestId(`partner-account-debt-${A}`)).toHaveTextContent(sentence)
+  })
+
+  it('an unknown balance gets no sentence', async () => {
+    listMock.mockResolvedValue(
+      list([
+        account({
+          legacy: null,
+          balance: null,
+          legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
+        }),
+      ]),
+    )
+    renderSection()
+    await screen.findByTestId(`partner-account-balance-${A}`)
+    expect(screen.queryByTestId(`partner-account-debt-${A}`)).not.toBeInTheDocument()
+  })
+
+  it('a stale balance keeps the approximate mark in the sentence', async () => {
+    listMock.mockResolvedValue(list([account({ stale: true })]))
+    renderSection()
+    expect(await screen.findByTestId(`partner-account-debt-${A}`)).toHaveTextContent(
+      'You owe the manager ≈ $120.00',
+    )
+  })
+
+  it('mobile: the card shows the sentence too', async () => {
+    setDevice('mobile')
+    listMock.mockResolvedValue(list([account({ balance: -5, negative: true })]))
+    renderSection()
+    expect(await screen.findByTestId(`partner-account-debt-${A}`)).toHaveTextContent(
+      'The manager owes you $5.00',
+    )
+  })
+})
+
 describe('PartnerAccountsSection — drill-down sheet (§4)', () => {
   it('Details opens the sheet for that manager; Close closes it', async () => {
     listMock.mockResolvedValue(list([account(), account({ userId: B, displayName: 'Other' })]))

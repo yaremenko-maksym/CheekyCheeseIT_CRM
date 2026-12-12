@@ -18,12 +18,15 @@ import type { UserOption } from './shared'
 // pre-selection — covering BOTH routes (createAdminIncome AND
 // declareUsdtProjectIncome). `adminUsers` is role-filtered (=== 'ADMIN'): a drop
 // structurally cannot appear here.
+// Owner 2026-12-10: plus the selected project's own manager (`projectManager`, an
+// active MANAGER resolved by the dialog) — the server accepts no other manager.
 export function AdminIncomeReceiverField({
   receiverId,
   setReceiverId,
   clearFieldError,
   fieldErrors,
   adminUsers,
+  projectManager,
   isSelectedProjectUsdt,
   companyBalance,
   fmtUsdt,
@@ -33,6 +36,7 @@ export function AdminIncomeReceiverField({
   clearFieldError: (field: string) => void
   fieldErrors: Record<string, string>
   adminUsers: UserOption[]
+  projectManager: UserOption | undefined
   isSelectedProjectUsdt: boolean
   companyBalance: number
   fmtUsdt: (n: number) => string
@@ -66,6 +70,18 @@ export function AdminIncomeReceiverField({
               {u.displayName}
             </SelectItem>
           ))}
+          {projectManager && (
+            <SelectItem
+              value={projectManager.id}
+              className="text-sm"
+              data-testid="admin-income-receiver-project-manager"
+            >
+              {projectManager.displayName}
+              <span className="ml-1.5 text-xs text-muted-foreground">
+                <Trans>менеджер проєкту</Trans>
+              </span>
+            </SelectItem>
+          )}
           <SelectSeparator />
           <SelectItem value={COMPANY_ACCOUNT_RECEIVER} className="text-sm">
             <Trans>Рахунок компанії</Trans>

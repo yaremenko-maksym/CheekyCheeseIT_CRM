@@ -3,6 +3,7 @@ import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { ArchiveImpact, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
+import { isDeadlock } from '../database/pg-errors'
 import { NotificationsService } from '../notifications/notifications.service'
 import { projects, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -22,7 +23,12 @@ import {
   wasFormerMemberOfTeam as wasFormerMemberOfTeamRead,
 } from './team-membership-read.util'
 import { markSeniorDirty, markSeniorsDirty } from '../job-sourcing/dirty-producers'
-import { addTeamMember, assertSeniorOnNoActiveTeam, removeTeamMember } from './team-membership.util'
+import {
+  addTeamMember,
+  assertManagerStillMayAdd,
+  assertSeniorOnNoActiveTeam,
+  removeTeamMember,
+} from './team-membership.util'
 import type { TeamMembershipDeps } from './team-membership.util'
 import type { ProjectWithMembers } from './team-mapping.util'
 
@@ -613,8 +619,8 @@ export class TeamsService {
   }
 
   /**
-   * Rotate the active SENIOR of a drop-team. Caller is ADMIN or an HR of
-   * this team (RBAC check below). The new senior cannot already be in
+   * Rotate the active SENIOR of a drop-team. Caller is ADMIN, an HR of
+   * this team, or the MANAGER of this live team (RBAC check below). The new senior cannot already be in
    * another active team — caller must archive/detach first. The current
    * active senior (if any) gets `leftAt=now()`; the new senior is added
    * as a member. DROP stays.
@@ -624,20 +630,23 @@ export class TeamsService {
     newSeniorId: string,
     currentUser: SessionUser,
   ): Promise<TeamResponse> {
-    return this.db.db.transaction(async (tx) => {
-      const team = await tx
-        .select()
-        .from(teams)
-        .where(eq(teams.id, teamId))
-        .then((rows) => rows[0])
+    const seniorRow = { role: users.role, archivedAt: users.archivedAt }
+    const teamRow = { type: teams.type, archivedAt: teams.archivedAt, managerId: teams.managerId }
+    const notActiveSenior = ([u]: { role: string; archivedAt: Date | null }[]): boolean =>
+      u?.role !== 'SENIOR' || u.archivedAt !== null
+    const wrongRole = () => apiError('TEAM_USER_NOT_FOUND_OR_WRONG_ROLE', HttpStatus.BAD_REQUEST)
+    // The team and RBAC checks: ADMIN, HR of this team, or (issue #1615 group 4) a MANAGER on a live
+    // DROP team he manages, to a senior exclusively his.
+    const assertMayRotate = async (
+      tx: DrizzleTx,
+      [team]: { type: string; archivedAt: Date | null; managerId: string | null }[],
+    ): Promise<void> => {
       if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
-      if (team.type !== 'DROP') {
-        throw apiError('TEAM_DROP_TEAMS_ONLY', HttpStatus.BAD_REQUEST)
-      }
+      if (team.type !== 'DROP') throw apiError('TEAM_DROP_TEAMS_ONLY', HttpStatus.BAD_REQUEST)
       if (team.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
-
-      // RBAC: ADMIN or HR of this team.
-      if (currentUser.role !== 'ADMIN') {
+      if (currentUser.role === 'MANAGER') {
+        await assertManagerStillMayAdd(tx, team, newSeniorId, currentUser)
+      } else if (currentUser.role !== 'ADMIN') {
         if (currentUser.role !== 'HR') throw new ForbiddenException()
         const isHrHere = await tx
           .select()
@@ -652,10 +661,41 @@ export class TeamsService {
           .then((rows) => rows[0])
         if (!isHrHere) throw new ForbiddenException()
       }
+    }
+    const rotation = this.db.db.transaction(async (tx) => {
+      // SR-M-3 (PR #1620): no lock until the request is known good. A user row locked FOR UPDATE
+      // blocks the FK KEY SHARE of the audit insert, so locking an acting HR / MANAGER here
+      // (`newSeniorId` = another rotation's actor) closed a cycle. The team and RBAC checks run
+      // first, so an out-of-scope caller learns nothing about `newSeniorId`; then the senior
+      // read refuses a non-SENIOR (the actor is never one) before this request holds anything.
+      await assertMayRotate(tx, await tx.select(teamRow).from(teams).where(eq(teams.id, teamId)))
+      const unlocked = await tx.select(seniorRow).from(users).where(eq(users.id, newSeniorId))
+      if (notActiveSenior(unlocked)) throw wrongRole()
+      // SR-L-4: a senior already on a team (this team's own one included) is refused before the
+      // lock too. Otherwise a rotation naming T's senior holds `users(S)` while a concurrent add to T
+      // holds the team row and waits on S for its notification's FK KEY SHARE: 40P01.
+      await assertSeniorOnNoActiveTeam(tx, newSeniorId)
+      // Every role takes the same locks, in the order of PR #1559 (the new senior's user row, then
+      // the team row), and every check is repeated on the locked rows: two rotations of one team
+      // serialise on the team row, so neither deadlocks (40P01) nor leaves two active seniors
+      // (SR-L-1). A change during the wait answers as it would have before it.
+      const locked = await tx
+        .select(seniorRow)
+        .from(users)
+        .where(eq(users.id, newSeniorId))
+        .for('update')
+      if (notActiveSenior(locked)) throw wrongRole()
+      // NO KEY UPDATE, not UPDATE: it still conflicts with itself, `archiveDropTeam`'s FOR UPDATE
+      // and a `managerId` / `archivedAt` write, but lets the FK KEY SHARE of audit and membership
+      // inserts through, so archiving the acting HR / MANAGER mid-rotate cannot close a cycle
+      // (CR-M-5).
+      await assertMayRotate(
+        tx,
+        await tx.select(teamRow).from(teams).where(eq(teams.id, teamId)).for('no key update'),
+      )
 
-      await this.assertUserRole(newSeniorId, 'SENIOR', tx, true)
-
-      // Reject if new senior already has an active team membership.
+      // The senior's role was proven on the locked row above.
+      // Reject if new senior already has an active team membership (repeated under the locks).
       await assertSeniorOnNoActiveTeam(tx, newSeniorId)
 
       const now = new Date()
@@ -702,6 +742,14 @@ export class TeamsService {
       const swapped = currentSenior ? [currentSenior.userId, newSeniorId] : [newSeniorId]
       await markSeniorsDirty(tx, swapped, 'senior.team')
       return updated[0]!
+    })
+    // Safety net only: the lock order above closes every known cycle (PR #1620 fix round 3), and
+    // the specs pass without this. A deadlock that still gets through is a 409, never a 500.
+    return rotation.catch((err: unknown) => {
+      if (isDeadlock(err)) {
+        throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
+      }
+      throw err
     })
   }
 

@@ -8,12 +8,10 @@ export function TypeSelector({
   availableTypes,
   type,
   onSelectType,
-  role,
 }: {
   availableTypes: DialogTxType[]
   type: DialogTxType
   onSelectType: (txType: DialogTxType) => void
-  role?: string | undefined
 }) {
   const { i18n } = useLingui()
   return (
@@ -38,9 +36,7 @@ export function TypeSelector({
           >
             <span className="text-muted-foreground shrink-0">{TYPE_ICONS[txType]}</span>
             <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium leading-tight">
-                {typeLabel(txType, i18n, role)}
-              </div>
+              <div className="text-sm font-medium leading-tight">{typeLabel(txType, i18n)}</div>
               <div className="text-[11px] text-muted-foreground leading-tight mt-0.5">
                 {i18n._(TYPE_DESCRIPTION_MESSAGES[txType]!)}
               </div>

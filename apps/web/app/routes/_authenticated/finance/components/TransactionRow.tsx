@@ -31,7 +31,7 @@ import { settlementSplit } from '../cascade-preview'
 import { canAttachReceipt } from './receipt-permissions'
 import { FromTo } from './transaction-row/FromTo'
 
-function TypeBadge({ type, role }: { type: TransactionDto['type']; role: string }) {
+function TypeBadge({ type }: { type: TransactionDto['type'] }) {
   const { i18n } = useLingui()
   return (
     <span
@@ -40,7 +40,7 @@ function TypeBadge({ type, role }: { type: TransactionDto['type']; role: string 
         TYPE_COLORS[type],
       )}
     >
-      {i18n._(typeLabelMessage(type, role))}
+      {i18n._(typeLabelMessage(type))}
     </span>
   )
 }
@@ -310,14 +310,14 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
         }
         tabIndex={onClick ? 0 : undefined}
         aria-label={
-          onClick ? t`Відкрити транзакцію: ${i18n._(typeLabelMessage(tx.type, role))}` : undefined
+          onClick ? t`Відкрити транзакцію: ${i18n._(typeLabelMessage(tx.type))}` : undefined
         }
         data-testid={`tx-row-${tx.id}`}
         data-tx-type={tx.type}
         data-tx-deleted={isDeleted ? 'true' : undefined}
       >
         <td className="py-3 px-4 whitespace-nowrap">
-          <TypeBadge type={tx.type} role={role} />
+          <TypeBadge type={tx.type} />
         </td>
 
         {/* From → To */}

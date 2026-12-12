@@ -76,6 +76,7 @@ describe('AdminIncomeReceiverField', () => {
       clearFieldError: vi.fn(),
       fieldErrors: {} as Record<string, string>,
       adminUsers: ADMINS,
+      projectManager: undefined,
       isSelectedProjectUsdt: false,
       companyBalance: 1234.5,
       fmtUsdt: fmt,

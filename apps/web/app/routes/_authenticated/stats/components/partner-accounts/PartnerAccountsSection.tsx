@@ -31,7 +31,7 @@ import { LegacyErrorText, PartnerAccountDetail } from './PartnerAccountDetail'
 import { OwnerHoldings } from './OwnerHoldings'
 import { PartnerAccountMarkers } from './PartnerAccountMarkers'
 import { PartnerBalanceFigure } from './PartnerBalanceFigure'
-import { partnerStatus, sortAccounts } from './partner-format'
+import { formatPartnerAmount, partnerStatus, sortAccounts } from './partner-format'
 
 // 6.5rem, not the spec's 7.5rem: four 7.5rem columns pushed the table past the card at 768 / 1024 (QA-R2-L-1).
 // Stryker disable next-line StringLiteral: pure layout (column min width and right alignment); happy-dom computes no layout, so no test can tell these classes from none.
@@ -71,8 +71,8 @@ function BalanceHint() {
         </TooltipTrigger>
         <TooltipContent side="top" className="max-w-64 text-xs leading-relaxed">
           <Trans>
-            Баланс = попередній баланс + зароблено − на руках. Додатний: компанія винна менеджеру.
-            Від’ємний: менеджер винен компанії.
+            Баланс = попередній баланс + зароблено − на руках. Додатний: ви винні менеджеру.
+            Від’ємний: менеджер винен вам.
           </Trans>
         </TooltipContent>
       </UITooltip>
@@ -106,15 +106,53 @@ function DetailsButton({
   )
 }
 
+/** Owner 2026-12-10: who owes whom, in words, under the balance; nothing when it is unknown. */
+function DebtSentence({
+  userId,
+  balance,
+  approximate,
+}: {
+  userId: string
+  balance: number | null
+  approximate: boolean
+}) {
+  if (balance === null) return null
+  // Same cent rounding as the figure: a balance that prints as $0.00 reads «Розраховано».
+  const cents = Math.round(balance * 100)
+  const amount = formatPartnerAmount(Math.abs(balance), { approximate })
+  return (
+    <span
+      className="text-right text-xs font-normal text-muted-foreground"
+      data-testid={`partner-account-debt-${userId}`}
+    >
+      {cents > 0 ? (
+        <Trans>
+          Ви винні менеджеру <span className="whitespace-nowrap">{amount}</span>
+        </Trans>
+      ) : cents < 0 ? (
+        <Trans>
+          Менеджер винен вам <span className="whitespace-nowrap">{amount}</span>
+        </Trans>
+      ) : (
+        <Trans>Розраховано</Trans>
+      )}
+    </span>
+  )
+}
+
 function balanceOf(account: PartnerAccountDto) {
   const s = partnerStatus(account)
+  const balance = s.unknown ? null : account.balance
   return (
-    <PartnerBalanceFigure
-      value={s.unknown ? null : account.balance}
-      approximate={s.stale}
-      emphasis="strong"
-      testId={`partner-account-balance-${account.userId}`}
-    />
+    <span className="inline-flex flex-col items-end gap-0.5">
+      <PartnerBalanceFigure
+        value={balance}
+        approximate={s.stale}
+        emphasis="strong"
+        testId={`partner-account-balance-${account.userId}`}
+      />
+      <DebtSentence userId={account.userId} balance={balance} approximate={s.stale} />
+    </span>
   )
 }
 
@@ -272,8 +310,8 @@ function AccountCards({
             <div className="flex items-start justify-between gap-3">
               <h4
                 className={cn(
-                  // Stryker disable next-line StringLiteral: pure layout and weight (shrink below content width, medium weight); happy-dom computes no layout or font.
-                  'min-w-0 font-medium',
+                  // Stryker disable next-line StringLiteral: pure layout and weight (shrink below content width, break a long name, medium weight); happy-dom computes no layout or font.
+                  'min-w-0 break-words font-medium',
                   a.archived ? 'text-muted-foreground' : 'text-foreground',
                 )}
               >
@@ -443,7 +481,7 @@ export function PartnerAccountsSection() {
         <p className="text-xs text-muted-foreground">
           <Trans>
             Рахунок кожного менеджера з компанією: попередній баланс + зароблено − на руках. Додатне
-            значення — компанія винна менеджеру.
+            значення — ви винні менеджеру.
           </Trans>
         </p>
       </CardHeader>

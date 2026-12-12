@@ -55,6 +55,7 @@ function makeProject(id: string, name: string, seniorId: string, seniorName: str
     startDate: '2026-01-01T00:00:00.000Z',
     seniorId,
     seniorName,
+    managerId: null,
     dropId: null,
     dropName: null,
     dropSharePercent: null,
