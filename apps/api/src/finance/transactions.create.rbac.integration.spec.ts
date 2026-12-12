@@ -19,7 +19,7 @@ import { ZodExceptionFilter } from '../zod-exception.filter'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { TransactionsService } from './transactions.service'
 import type { InvoicesService } from '../invoices/invoices.service'
-import { projects, transactions, users } from '../database/schema'
+import { documents, projects, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 
@@ -220,6 +220,7 @@ describe.skipIf(!hasDatabaseUrl())(
     let jwt: JwtService
     let dbSvc: DatabaseService
     const createdTxIds: string[] = []
+    const createdDocIds: string[] = []
 
     beforeAll(async () => {
       try {
@@ -335,6 +336,9 @@ describe.skipIf(!hasDatabaseUrl())(
         const db = dbSvc.db
         if (createdTxIds.length) {
           await db.delete(transactions).where(inArray(transactions.id, createdTxIds))
+        }
+        if (createdDocIds.length) {
+          await db.delete(documents).where(inArray(documents.id, createdDocIds))
         }
         await db.delete(projects).where(inArray(projects.id, TEST_PROJECT_IDS))
         await db.delete(users).where(inArray(users.id, TEST_USER_IDS))
@@ -751,6 +755,37 @@ describe.skipIf(!hasDatabaseUrl())(
       it('ADMIN → 201 (regression)', async () => {
         const { status } = await post('/api/transactions/expense', ADMIN, expensePayload())
         expect(status).toBe(201)
+      })
+
+      it('a receipt file bound to another expense → 409, not a 500', async () => {
+        const docId = randomUUID()
+        await dbSvc.db.insert(documents).values({
+          id: docId,
+          ownerId: ADMIN.id,
+          projectId: null,
+          category: 'RECEIPT',
+          name: `create-rbac-${docId}.pdf`,
+          originalName: `create-rbac-${docId}.pdf`,
+          s3Key: `test/create-rbac/${docId}.pdf`,
+          thumbnailS3Key: null,
+          sizeBytes: 512,
+          mimeType: 'application/pdf',
+          uploadedBy: ADMIN.id,
+        })
+        createdDocIds.push(docId)
+        // A non-USDT expense takes a receipt file; each submit is a new operation (its own key).
+        const withFile = () => ({
+          amount: 50,
+          currency: 'USD',
+          category: 'Прочее',
+          idempotencyKey: randomUUID(),
+          receiptDocumentId: docId,
+        })
+        const first = await post('/api/transactions/expense', ADMIN, withFile())
+        expect(first.status).toBe(201)
+        const second = await post('/api/transactions/expense', ADMIN, withFile())
+        expect(second.status).toBe(409)
+        expect(second.json).toMatchObject({ code: 'FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND' })
       })
 
       for (const [label, persona] of FORBIDDEN) {
