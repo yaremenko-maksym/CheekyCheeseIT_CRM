@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import type { ExpenseScope } from '@crm/shared'
 import type { DialogTxType, ProjectOption } from './shared'
 
 // Project selector + the USDT gate hints (SENIOR / DROP).
@@ -22,6 +23,7 @@ export function ProjectSelectSection({
   isManager,
   userId,
   onProjectChange,
+  expenseScope,
 }: {
   type: DialogTxType
   projectId: string
@@ -33,12 +35,17 @@ export function ProjectSelectSection({
   isManager?: boolean
   userId: string | undefined
   onProjectChange: (v: string) => void
+  /** Owner 2026-12-12: a PROJECT-scoped EXPENSE picks one of the ACTIVE projects. */
+  expenseScope?: ExpenseScope
 }) {
   const { t } = useLingui()
   return (
     <>
       {/* Project selector */}
-      {(type === 'SENIOR_INCOME' || type === 'ADMIN_INCOME' || type === 'DROP_INCOME') && (
+      {(type === 'SENIOR_INCOME' ||
+        type === 'ADMIN_INCOME' ||
+        type === 'DROP_INCOME' ||
+        (type === 'EXPENSE' && expenseScope === 'PROJECT')) && (
         <div className="space-y-1.5">
           <Label className="text-xs text-muted-foreground">
             <Trans>Проєкт</Trans>
@@ -64,7 +71,9 @@ export function ProjectSelectSection({
                 ? adminProjects
                 : type === 'DROP_INCOME'
                   ? dropProjects
-                  : myProjects
+                  : type === 'EXPENSE'
+                    ? projects.filter((p) => p.status === 'ACTIVE')
+                    : myProjects
               ).map((p) => (
                 <SelectItem key={p.id} value={p.id} className="text-sm">
                   {p.name}
@@ -93,6 +102,19 @@ export function ProjectSelectSection({
           <Trans>
             У вас немає активного проєкту, на який можна внести дохід. Тут можна внести дохід лише
             за вашими активними проєктами, оплата яких не в USDT.
+          </Trans>
+        </p>
+      )}
+
+      {/* #1629 CR-L-1: same for a MANAGER EXPENSE (his ACTIVE managed projects only). */}
+      {type === 'EXPENSE' && isManager && !projects.some((p) => p.status === 'ACTIVE') && (
+        <p
+          className="text-xs text-muted-foreground italic"
+          data-testid="manager-expense-no-projects-hint"
+        >
+          <Trans>
+            У вас немає активного проєкту, за яким можна внести витрату. Тут можна внести витрату
+            лише за активними проєктами, де ви менеджер.
           </Trans>
         </p>
       )}

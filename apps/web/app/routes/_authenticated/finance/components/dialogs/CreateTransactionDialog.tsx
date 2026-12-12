@@ -51,6 +51,7 @@ import {
   ManagerPayoutReceiverField,
 } from './create-transaction/ManagerPayoutFields'
 import { ExpenseCategoryField } from './create-transaction/ExpenseCategoryField'
+import { ExpenseScopeFields, useExpenseScopeState } from './create-transaction/ExpenseScopeFields'
 import { ObligationPreviewBanner } from './create-transaction/ObligationPreviewBanner'
 import { ReceiptField } from './create-transaction/ReceiptField'
 import { ProjectSelectSection } from './create-transaction/ProjectSelectSection'
@@ -92,7 +93,8 @@ export function CreateTransactionDialog({
   // reach this dialog (FinancePage guards them out).
   const isDrop = user?.role === 'DROP'
   // Manager-role plan PR 7b: a MANAGER creates ADMIN_INCOME (receiver pinned to himself
-  // server-side, own non-USDT projects) and SALARY (his scoped users) — nothing else here.
+  // server-side, own non-USDT projects) and SALARY (his scoped users). Owner 2026-12-12: also an
+  // EXPENSE, which the API takes only as a PROJECT expense of his own live project.
   const isManager = user?.role === 'MANAGER'
   // DIVIDEND (synthetic option) is ADMIN-only — dividends are withdrawn by an
   // ADMIN partner.
@@ -108,7 +110,7 @@ export function CreateTransactionDialog({
       : isDrop
         ? ['DROP_INCOME']
         : isManager
-          ? ['ADMIN_INCOME', 'SALARY']
+          ? ['ADMIN_INCOME', 'EXPENSE', 'SALARY']
           : []
 
   const [type, setType] = useState<DialogTxType>(availableTypes[0] ?? 'SENIOR_INCOME')
@@ -117,6 +119,7 @@ export function CreateTransactionDialog({
   const [amount, setAmount] = useState('')
   const [currency, setCurrency] = useState<Currency>('USD')
   const [category, setCategory] = useState('')
+  const expense = useExpenseScopeState(isManager ? 'PROJECT' : 'GENERAL')
 
   // task-salary-company-account / task-salary-pay-flow: funding source per-type.
   // EXPENSE / ADMIN_INCOME keep the company-account funding selector. SALARY no
@@ -290,7 +293,8 @@ export function CreateTransactionDialog({
     ? managerUsers.find((u) => u.id === selectedAdminProject.managerId)
     : undefined
   const isSelectedProjectUsdt =
-    // Stryker disable next-line ConditionalExpression: `selectedAdminProject` is derived from `adminProjects.find(p => p.id === projectId)`, and every type-switch (the type-card onClick) resets `projectId` to '' in the SAME handler — so for any type other than 'ADMIN_INCOME', `selectedAdminProject` is already undefined by construction and this guard changes nothing observable. Kept as defence-in-depth against that invariant ever decoupling.
+    // A PROJECT-scoped EXPENSE also sets `projectId` (owner 2026-12-12), so this type guard is
+    // load-bearing: pinned by `CreateTransactionDialog.expense-scope.test.tsx` (USDT project case).
     type === 'ADMIN_INCOME' && selectedAdminProject?.paymentType === 'USDT'
   // Mirrors `senior && senior.role !== 'ADMIN'` in `bookCompanyObligations` —
   // needed both for the obligation-preview banner and (implicitly, via the
@@ -394,6 +398,8 @@ export function CreateTransactionDialog({
     transferReceiverId,
     dividendReceiverId,
     companyBalance,
+    expenseScope: expense.expenseScope,
+    category,
   })
 
   const mutation = useCreateTransactionMutation({
@@ -421,6 +427,8 @@ export function CreateTransactionDialog({
     dividendIdempotencyKey,
     dividendReceiverId,
     isAdminIncomeCompanyFunded,
+    expenseScope: expense.expenseScope,
+    expenseCategory: expense.expenseCategory,
     onClose,
     resetForm,
   })
@@ -439,6 +447,7 @@ export function CreateTransactionDialog({
     setAmount('')
     setCurrency('USD')
     setCategory('')
+    expense.resetExpenseScope()
     setSalaryMonth(defaultSalaryMonthFor(isManager))
     setReceipt(emptyReceiptState())
     setNotes('')
@@ -497,6 +506,7 @@ export function CreateTransactionDialog({
     setType(txType)
     setProjectId('')
     setReceiverId('')
+    expense.resetExpenseScope()
     setFieldErrors({})
     // Reset fundingSource to per-type default and restore the
     // default currency (any USDT-lock is re-derived from funding).
@@ -565,6 +575,19 @@ export function CreateTransactionDialog({
 
           <div className="h-px bg-border/60" />
 
+          {type === 'EXPENSE' && (
+            <ExpenseScopeFields
+              {...expense}
+              setProjectId={setProjectId}
+              receiverId={receiverId}
+              setReceiverId={setReceiverId}
+              clearFieldError={clearFieldError}
+              fieldErrors={fieldErrors}
+              managers={managerUsers}
+              isManager={isManager}
+            />
+          )}
+
           <ProjectSelectSection
             type={type}
             projectId={projectId}
@@ -577,6 +600,7 @@ export function CreateTransactionDialog({
             // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders (gated by the authenticated route it lives on) — `?.` is a defensive no-op here, not an observable branch; same reasoning as the identical `user?.id` suppressions on the project pools above.
             userId={user?.id}
             onProjectChange={handleProjectChange}
+            expenseScope={expense.expenseScope}
           />
 
           {type === 'ADMIN_INCOME' && isAdmin && (
@@ -617,7 +641,9 @@ export function CreateTransactionDialog({
               §2: ADMIN_INCOME uses the flat receiver Select above).
               task-salary-pay-flow: SALARY has no funding selector here — chosen
               at pay time (PaySalaryDialog). */}
+          {/* Company funding is ADMIN-only on the API (PR 7b). */}
           {type === 'EXPENSE' &&
+            !isManager &&
             renderFundingSourceToggle({
               ...fundingToggleProps,
               sectionLabel: t`Джерело коштів`,
@@ -644,7 +670,14 @@ export function CreateTransactionDialog({
           )}
 
           {type === 'EXPENSE' && (
-            <ExpenseCategoryField category={category} setCategory={setCategory} />
+            <ExpenseCategoryField
+              category={category}
+              setCategory={(v) => {
+                setCategory(v)
+                clearFieldError('category')
+              }}
+              error={fieldErrors.category}
+            />
           )}
 
           {type === 'DIVIDEND' && (

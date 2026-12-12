@@ -217,6 +217,9 @@ describe('CreateTransactionDialog — EXPENSE mandatory receipt', () => {
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://example.com/expense.pdf' },
     })
+    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
+      target: { value: 'Хостинг' },
+    })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
   })

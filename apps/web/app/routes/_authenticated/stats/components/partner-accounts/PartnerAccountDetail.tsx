@@ -11,6 +11,7 @@ import { PartnerAccountMarkers } from './PartnerAccountMarkers'
 import { PartnerBalanceFigure } from './PartnerBalanceFigure'
 import {
   cutoffMonthLabel,
+  formatPartnerAmount,
   groupDrilldown,
   partnerStatus,
   type DrilldownGrouping,
@@ -30,15 +31,26 @@ export function DirectionSentence({
   if (status.unknown) return null
   // partnerStatus reports a null balance as unknown, so the `?? 0` never applies here.
   const cents = Math.round(Math.abs(account.balance ?? 0) * 100)
-  // ADMIN wording matches the row sentence (owner 2026-12-10); the MANAGER keeps "the company".
+  // ADMIN wording matches the row sentence (owner 2026-12-10). Owner 2026-12-12: the MANAGER's
+  // sentence names CheekyCheeseIT (brand literal, proper-noun carve-out as in `FromTo`) and the
+  // amount, because it is the only indicator on his page.
+  const amount = formatPartnerAmount(cents / 100, { approximate: status.stale })
   let text
-  if (cents === 0)
-    text = viewer === 'ADMIN' ? <Trans>Розраховано</Trans> : <Trans>Розрахунок завершено</Trans>
+  if (cents === 0) text = <Trans>Розраховано</Trans>
   else if (status.negative)
-    text = viewer === 'ADMIN' ? <Trans>Менеджер винен вам</Trans> : <Trans>Ви винні компанії</Trans>
+    text =
+      viewer === 'ADMIN' ? (
+        <Trans>Менеджер винен вам</Trans>
+      ) : (
+        <Trans>Ви винні CheekyCheeseIT {amount}</Trans>
+      )
   else
     text =
-      viewer === 'ADMIN' ? <Trans>Ви винні менеджеру</Trans> : <Trans>Компанія винна вам</Trans>
+      viewer === 'ADMIN' ? (
+        <Trans>Ви винні менеджеру</Trans>
+      ) : (
+        <Trans>CheekyCheeseIT винна вам {amount}</Trans>
+      )
   return <p className="text-sm text-foreground">{text}</p>
 }
 
@@ -55,7 +67,7 @@ export function LegacyErrorText({ account }: { account: PartnerAccountDto }) {
 }
 
 /** §4.2 item 3: the earned breakdown, by project or by period; the total is the API's figure. */
-export function EarnedBreakdown({ account }: { account: PartnerAccountDto }) {
+function EarnedBreakdown({ account }: { account: PartnerAccountDto }) {
   const { t } = useLingui()
   const [by, setBy] = useState<DrilldownGrouping>('project')
   const groups = groupDrilldown(account.drilldown, by)

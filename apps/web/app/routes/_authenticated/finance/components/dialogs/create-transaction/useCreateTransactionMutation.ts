@@ -5,6 +5,8 @@ import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { parseStrictAmount } from '@/lib/utils'
 import { financeApi, companyAccountApi } from '../../../api'
 import type { ReceiptState } from '../../ReceiptInput'
+import type { ExpenseCategory, ExpenseScope } from '@crm/shared'
+import { expenseScopeFields } from './shared'
 import type { Currency, DialogTxType, FundingSourceUI } from './shared'
 
 type CreateTransactionMutationArgs = {
@@ -32,6 +34,8 @@ type CreateTransactionMutationArgs = {
   dividendIdempotencyKey: string
   dividendReceiverId: string
   isAdminIncomeCompanyFunded: boolean
+  expenseScope: ExpenseScope
+  expenseCategory: ExpenseCategory
   onClose: () => void
   resetForm: () => void
 }
@@ -63,6 +67,8 @@ export function useCreateTransactionMutation({
   dividendIdempotencyKey,
   dividendReceiverId,
   isAdminIncomeCompanyFunded,
+  expenseScope,
+  expenseCategory,
   onClose,
   resetForm,
 }: CreateTransactionMutationArgs) {
@@ -169,6 +175,8 @@ export function useCreateTransactionMutation({
           txDate: txDate || null,
           // Send COMPANY_ACCOUNT explicitly when chosen; omit for legacy path.
           ...(fundingSource === 'COMPANY_ACCOUNT' && { fundingSource: 'COMPANY_ACCOUNT' }),
+          // The settlement manager reuses the dialog's `receiverId` slot.
+          ...expenseScopeFields(expenseScope, projectId, receiverId, expenseCategory),
         })
       }
       if (type === 'SALARY') {

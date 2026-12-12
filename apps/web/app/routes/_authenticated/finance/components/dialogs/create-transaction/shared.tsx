@@ -2,7 +2,7 @@ import type React from 'react'
 import { ArrowLeftRight, Coins, HandCoins, TrendingUp, Wallet } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { TransactionType } from '@crm/shared'
+import type { ExpenseCategory, ExpenseScope, TransactionType } from '@crm/shared'
 import { addCalendarMonths, currencySchema, kyivDayOf, roundShareAmount } from '@crm/shared'
 import { typeLabelMessage } from '../../../constants'
 
@@ -67,6 +67,25 @@ export type ProjectOption = {
   effectiveDropShareSource?: 'PROJECT' | 'USER_DEFAULT' | null
   /** ADMIN viewers only (owner 2026-12-10): offered as an ADMIN_INCOME receiver. */
   managerId?: string | null
+  /** `GET /projects` returns it; only ACTIVE projects are offered for an expense (owner 2026-12-12). */
+  status?: string | null
+}
+
+// Owner 2026-12-12: who carries an EXPENSE. Exactly the keys `refineExpenseScope` accepts
+// for the scope — a projectId outside PROJECT or a managerId outside MANAGER_SETTLEMENT is
+// a 400, so stale dialog state (a project picked before switching scope) never leaks.
+export function expenseScopeFields(
+  scope: ExpenseScope,
+  projectId: string,
+  managerId: string,
+  expenseCategory: ExpenseCategory,
+):
+  | { expenseScope: 'GENERAL' }
+  | { expenseScope: 'PROJECT'; projectId: string }
+  | { expenseScope: 'MANAGER_SETTLEMENT'; managerId: string; expenseCategory: ExpenseCategory } {
+  if (scope === 'PROJECT') return { expenseScope: scope, projectId }
+  if (scope === 'MANAGER_SETTLEMENT') return { expenseScope: scope, managerId, expenseCategory }
+  return { expenseScope: 'GENERAL' }
 }
 export type UserOption = { id: string; displayName: string; role: string }
 export type ExchangeRate = { usdUah: string; usdtUah: string; eurUah: string; date: string }

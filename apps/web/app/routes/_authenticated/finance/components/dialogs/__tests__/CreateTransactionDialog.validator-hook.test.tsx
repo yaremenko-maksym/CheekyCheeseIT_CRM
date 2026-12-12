@@ -35,6 +35,8 @@ function validate(over: Partial<Args> = {}): Record<string, string> {
     transferReceiverId: 'adm-2',
     dividendReceiverId: 'adm-2',
     companyBalance: 500,
+    expenseScope: 'GENERAL',
+    category: 'Банк',
     ...over,
   }
   const { result } = renderHook(() => useCreateTransactionValidator(args), {
@@ -71,6 +73,39 @@ describe('project', () => {
 
   it('EXPENSE does not carry a project', () => {
     expect(validate({ type: 'EXPENSE', projectId: '' }).project).toBeUndefined()
+  })
+
+  it('a PROJECT-scoped EXPENSE requires a project', () => {
+    expect(validate({ type: 'EXPENSE', expenseScope: 'PROJECT', projectId: '' }).project).toBe(
+      'Виберіть проєкт',
+    )
+    expect(
+      validate({ type: 'EXPENSE', expenseScope: 'PROJECT', projectId: 'proj-1' }).project,
+    ).toBeUndefined()
+  })
+})
+
+describe('expense manager', () => {
+  it('a MANAGER_SETTLEMENT EXPENSE requires a manager', () => {
+    expect(
+      validate({ type: 'EXPENSE', expenseScope: 'MANAGER_SETTLEMENT', receiverId: '' }).receiver,
+    ).toBe('Виберіть менеджера')
+    expect(
+      validate({ type: 'EXPENSE', expenseScope: 'MANAGER_SETTLEMENT', receiverId: 'mgr-1' })
+        .receiver,
+    ).toBeUndefined()
+  })
+
+  it('a GENERAL EXPENSE needs neither a project nor a manager', () => {
+    expect(
+      validate({ type: 'EXPENSE', expenseScope: 'GENERAL', projectId: '', receiverId: '' }),
+    ).toEqual({})
+  })
+
+  it('a PROJECT EXPENSE does not ask for a manager', () => {
+    expect(
+      validate({ type: 'EXPENSE', expenseScope: 'PROJECT', receiverId: '' }).receiver,
+    ).toBeUndefined()
   })
 })
 

@@ -633,6 +633,9 @@ describe('CreateTransactionDialog — EXPENSE funding-source toggle (shared rend
     fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
     fireEvent.click(screen.getByTestId('create-transaction-funding-company'))
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '80' } })
+    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
+      target: { value: 'Хостинг' },
+    })
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://etherscan.io/tx/0xexpense1' },
     })
@@ -692,6 +695,9 @@ describe('CreateTransactionDialog — EXPENSE funding-source toggle (shared rend
     fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
     fireEvent.click(screen.getByTestId('create-transaction-funding-company'))
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '80' } })
+    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
+      target: { value: 'Хостинг' },
+    })
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://etherscan.io/tx/0xexpense2' },
     })
