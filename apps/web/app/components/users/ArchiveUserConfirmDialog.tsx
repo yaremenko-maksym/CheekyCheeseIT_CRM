@@ -99,7 +99,8 @@ function ArchiveDialog({
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async ({ shown, session }: { shown: UserImpact; session: symbol }) => {
-      const checked = await queryClient.fetchQuery(impactQuery).then(
+      // No retry: it would answer after a reconnect and send an archive pressed while offline.
+      const checked = await queryClient.fetchQuery({ ...impactQuery, retry: false }).then(
         // The cached object, not the answer: an equal answer keeps the identity of the shown one.
         () => queryClient.getQueryData(impactQuery.queryKey),
         () => undefined,

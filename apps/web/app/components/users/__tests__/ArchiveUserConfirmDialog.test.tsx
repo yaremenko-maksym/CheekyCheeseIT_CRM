@@ -43,6 +43,7 @@ vi.mock('sonner', () => ({
 
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
+import { createQueryClient } from '@/lib/query-client'
 import { clearSnackbars } from '@/lib/undo-toast'
 import { UploadIndicator } from '@/components/shell/UploadIndicator'
 import { ArchiveUserConfirmDialog } from '../ArchiveUserConfirmDialog'
@@ -786,10 +787,12 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
   }
   const OTHER = makeUser({ id: 'u-2', role: 'HR', displayName: 'Ірина Мельник' })
 
-  function renderPage(page: ReactNode = <Page />) {
-    const qc = new QueryClient({
+  function renderPage(
+    page: ReactNode = <Page />,
+    qc = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    })
+    }),
+  ) {
     const tree = (ui: ReactNode) => (
       <I18nTestProvider>
         <QueryClientProvider client={qc}>
@@ -999,6 +1002,22 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     await act(async () => new Promise<void>((done) => setTimeout(done, 0)))
     expect(del).not.toHaveBeenCalled()
     expect(screen.queryByRole('group')).not.toBeInTheDocument()
+  })
+
+  it('with the app defaults a failed check is not asked again behind the press (SOL-U3B2-H-1)', async () => {
+    renderPage(<Page />, createQueryClient())
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    get.mockRejectedValueOnce(new Error('Network Error'))
+    act(() => onlineManager.setOnline(false))
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2))
+    act(() => onlineManager.setOnline(true))
+    // The app default retries once after 1 s; the network is back by then.
+    await act(async () => new Promise<void>((done) => setTimeout(done, 1300)))
+    expect(del).not.toHaveBeenCalled()
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(screen.getByTestId('archive-impact-error')).toBeInTheDocument()
   })
 
   it('a DELETE that ends after the account changed leaves nothing in the next session (SOL-U3B-H-2)', async () => {
