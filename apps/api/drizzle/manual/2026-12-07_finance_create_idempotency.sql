@@ -4,12 +4,11 @@
 -- =============================================================================
 --
 -- WIRING
---   Production runs only what .github/workflows/deploy.yml copies and applies. This file needs
---   its copy step and its apply step there (DevOps zone; scripts/devops/check-prod-ddl-wiring.py
---   fails the PR until both exist).
---   The API works without these indexes: every create reads for an existing row with the same
---   key first, so a sequential retry is still replayed. Only two truly concurrent requests with
---   one key need the index (the loser gets 23505 and the service returns the winner's row).
+--   Copied by .github/workflows/deploy.yml and applied by scripts/devops/deploy-stack-on-vps.sh
+--   before the container swap, so the API that writes the keys never runs without the indexes.
+--   Without them only the read before the write guards a key: a sequential retry is still
+--   replayed, but two concurrent requests with one key can both write. With them the loser gets
+--   23505 and the service answers from the winner's row.
 --
 -- APPLY
 --   psql -v ON_ERROR_STOP=1 --single-transaction < <this file>

@@ -115,7 +115,13 @@ const MANAGER_RECEIVER: SessionUser = {
   displayName: 'Create Acct Manager',
   role: 'MANAGER',
 }
-const ALL_PERSONAS = [ADMIN, ADMIN2, SENIOR, JUNIOR, HR, DROP, MANAGER_RECEIVER]
+const MANAGER_2: SessionUser = {
+  ...MANAGER_RECEIVER,
+  id: '5acc0000-0000-4000-acc0-0000000000a2',
+  email: 'create-acct-manager-2@test.local',
+  displayName: 'Create Acct Manager 2',
+}
+const ALL_PERSONAS = [ADMIN, ADMIN2, SENIOR, JUNIOR, HR, DROP, MANAGER_RECEIVER, MANAGER_2]
 const TEST_USER_IDS = ALL_PERSONAS.map((u) => u.id)
 
 // An admin-owned project (senior = ADMIN). ADMIN_INCOME by its owner targets
@@ -413,19 +419,25 @@ describe.skipIf(!hasDatabaseUrl())(
       ...RECEIPT,
     })
 
+    const SENIOR_PROJECT_EXPENSE = { expenseScope: 'PROJECT', projectId: SENIOR_PROJECT_ID }
     // What ADMIN2 may submit himself, so that nothing before the key's creator check refuses him.
     const OWN_FOR_ADMIN2: Record<string, Record<string, unknown>> = {
       expense: {},
       'admin-income': { projectId: ADMIN2_PROJECT_ID },
       'admin-transfer': { receiverId: MANAGER_RECEIVER_ID },
     }
+    // Relative to today: a fixed day would leave the 31-day window and start to need a reason.
+    const kyivDaysAgo = (days: number) =>
+      new Date(Date.parse(`${kyivToday()}T00:00:00Z`) - days * 86_400_000)
+        .toISOString()
+        .slice(0, 10)
     const OTHER_LINK = { receiptExternalUrl: 'https://etherscan.io/tx/0xcreateacctrbacother' }
     const COMMON: Array<[string, Record<string, unknown>]> = [
       ['amount', { amount: 77 }],
       ['currency', { currency: 'USD' }],
       ['note', { notes: 'other' }],
       ['receipt link', OTHER_LINK],
-      ['date', { txDate: '2026-12-03' }],
+      ['date', { txDate: kyivDaysAgo(1) }],
     ]
     const OTHER_DATA: Record<string, Array<[string, Record<string, unknown>]>> = {
       expense: [
@@ -518,7 +530,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // SR-M-3 (owner decision 2026-12-12): the same key with other data is refused.
       const today = kyivToday()
-      const dated = () => ({ ...makePayload(), txDate: '2026-12-02' })
+      const dated = () => ({ ...makePayload(), txDate: kyivDaysAgo(3) })
 
       it('replays a date and an amount written another way (today, 10 and 10.00)', async () => {
         const payload = { ...makePayload(), amount: 10, txDate: today }
@@ -594,25 +606,99 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(await rowsForKey(payload.idempotencyKey)).toHaveLength(1)
       })
 
-      // SR-L-1: the HTTP 403 cases pass on RolesGuard alone. This one calls the service with a
-      // payload only the role check can refuse (his own project, a PROJECT expense, an ADMIN
-      // recipient), so it fails when that check is removed from the service.
-      it('the service itself refuses a SENIOR by his role and writes nothing', async () => {
+      it('an id in upper case is the same id', async () => {
+        const ids = { projectId: ADMIN_PROJECT_ID, receiverId: ADMIN2.id }
+        const own = {
+          expense: { expenseScope: 'PROJECT', projectId: ids.projectId },
+          'admin-income': ids,
+          'admin-transfer': { receiverId: ids.receiverId },
+        }[route]
+        const payload: Record<string, unknown> = { ...makePayload(), ...own }
+        const first = await post(url, ADMIN, payload)
+        expect(first.status, JSON.stringify(first.json)).toBe(201)
+        const upper = Object.fromEntries(
+          Object.entries(own).map(([k, v]) => [k, k.endsWith('Id') ? v.toUpperCase() : v]),
+        )
+        expect(upper).not.toEqual(own)
+        const replay = await post(url, ADMIN, { ...payload, ...upper })
+        expect(replay.status, JSON.stringify(replay.json)).toBe(201)
+        expect((replay.json as { id: string }).id).toBe((first.json as { id: string }).id)
+      })
+    })
+
+    // The web form sends one of these three shapes (`expenseScopeFields`); older clients send none.
+    describe('POST /transactions/expense: the scope belongs to the compared data', () => {
+      const url = '/api/transactions/expense'
+      const general = { expenseScope: 'GENERAL' }
+      const project = { expenseScope: 'PROJECT', projectId: ADMIN_PROJECT_ID }
+      const settlement = {
+        expenseScope: 'MANAGER_SETTLEMENT',
+        managerId: MANAGER_RECEIVER_ID,
+        expenseCategory: 'TRANSFER_FEE',
+      }
+
+      it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+        ['no scope', {}, {}],
+        ['no scope, then the default spelled out', {}, { ...general, expenseCategory: 'OTHER' }],
+        ['GENERAL', general, general],
+        ['PROJECT', project, project],
+        ['MANAGER_SETTLEMENT', settlement, settlement],
+      ])('%s: an honest retry replays the one row', async (_name, sent, again) => {
+        const payload = expensePayload()
+        const first = await post(url, ADMIN, { ...payload, ...sent })
+        expect(first.status, JSON.stringify(first.json)).toBe(201)
+        const replay = await post(url, ADMIN, { ...payload, ...again })
+        expect(replay.status, JSON.stringify(replay.json)).toBe(201)
+        expect((replay.json as { id: string }).id).toBe((first.json as { id: string }).id)
+      })
+
+      it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+        ['GENERAL to PROJECT', general, project],
+        ['GENERAL to MANAGER_SETTLEMENT', general, settlement],
+        ['PROJECT to GENERAL', project, general],
+        ['PROJECT to no scope', project, {}],
+        ['another project', project, { ...project, projectId: ADMIN_PROJECT_2_ID }],
+        ['MANAGER_SETTLEMENT to GENERAL', settlement, general],
+        ['another manager', settlement, { ...settlement, managerId: MANAGER_2.id }],
+        ['another category', settlement, { ...settlement, expenseCategory: 'TAX' }],
+        ['a dropped category', settlement, { ...settlement, expenseCategory: undefined }],
+      ])('%s: 409 and still one row', async (_name, sent, changed) => {
+        const payload = expensePayload()
+        const first = await post(url, ADMIN, { ...payload, ...sent })
+        expect(first.status, JSON.stringify(first.json)).toBe(201)
+        const other = await post(url, ADMIN, { ...payload, ...changed })
+        expect(other.status, JSON.stringify(other.json)).toBe(409)
+        expect(other.json).toMatchObject({
+          reason: 'INTENT_MISMATCH',
+          existingTransactionId: (first.json as { id: string }).id,
+        })
+        const rows = await dbSvc.db.query.transactions.findMany({
+          where: (t, { eq }) => eq(t.idempotencyKey, payload.idempotencyKey),
+        })
+        expect(rows).toHaveLength(1)
+      })
+    })
+
+    // The HTTP 403 cases below pass on RolesGuard alone. These call the service, so each route goes
+    // red when its own role check is removed. That check answers the bare 403; every other refusal
+    // on these paths carries an error code.
+    describe.each([
+      ['createExpense', () => ({ ...expensePayload(), ...SENIOR_PROJECT_EXPENSE })],
+      ['createAdminIncome', () => ({ ...adminIncomePayload(), projectId: SENIOR_PROJECT_ID })],
+      ['createAdminTransfer', () => adminTransferPayload()],
+      ['createSalary', () => salaryPayload()],
+    ] as const)('%s: the role check in the service', (method, makePayload) => {
+      it.each(FORBIDDEN)('%s is refused and nothing is written', async (_label, persona) => {
         const svc = app.get(TransactionsService)
         const payload = makePayload()
-        const create = {
-          expense: () =>
-            svc.createExpense(
-              { ...payload, expenseScope: 'PROJECT', projectId: SENIOR_PROJECT_ID } as never,
-              SENIOR,
-            ),
-          'admin-income': () =>
-            svc.createAdminIncome({ ...payload, projectId: SENIOR_PROJECT_ID } as never, SENIOR),
-          'admin-transfer': () => svc.createAdminTransfer(payload as never, SENIOR),
-        }[route]
-        // The bare refusal of the role check; every other 403 on these paths carries a code.
-        await expect(create()).rejects.toMatchObject({ status: 403, message: 'Forbidden' })
-        expect(await rowsForKey(payload.idempotencyKey)).toHaveLength(0)
+        await expect(svc[method](payload as never, persona)).rejects.toMatchObject({
+          status: 403,
+          message: 'Forbidden',
+        })
+        const written = await dbSvc.db.query.transactions.findMany({
+          where: (t, { eq }) => eq(t.idempotencyKey, payload.idempotencyKey),
+        })
+        expect(written).toHaveLength(0)
       })
     })
 

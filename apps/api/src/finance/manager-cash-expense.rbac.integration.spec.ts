@@ -149,6 +149,27 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER expense write path over HT
     expect(await rowsByNote(body.notes)).toHaveLength(1)
   })
 
+  // #1615 g3 keeps the row of an archived project readable for him; a replay is not a read.
+  it('Task 1.1: a project archived between two attempts refuses the replay like a create', async () => {
+    const body = expense({ expenseScope: 'PROJECT', projectId: PROJECT_MINE })
+    expect((await post(app.manager, body)).status).toBe(201)
+
+    await q(`UPDATE projects SET archived_at = now() WHERE id = $1`, [PROJECT_MINE])
+    try {
+      const replay = await post(app.manager, body)
+      const create = await post(app.manager, { ...body, idempotencyKey: randomUUID() })
+      expect(replay.status).toBe(403)
+      expect(replay.body).toMatchObject({ code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' })
+      expect({ status: create.status, body: create.body }).toEqual({
+        status: replay.status,
+        body: replay.body,
+      })
+    } finally {
+      await q(`UPDATE projects SET archived_at = NULL WHERE id = $1`, [PROJECT_MINE])
+    }
+    expect(await rowsByNote(body.notes)).toHaveLength(1)
+  })
+
   it("AC 4: another manager's project is refused by the service", async () => {
     await expectRefused(
       app.manager,

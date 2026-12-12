@@ -1,7 +1,7 @@
 import { HttpException } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { PgDialect } from 'drizzle-orm/pg-core'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { captureRejection } from '../common/testing/capture-rejection'
 import { AdminIncomeService } from './admin-income.service'
 import { CompanyAccountService } from './company-account.service'
@@ -30,6 +30,14 @@ const LINK = `https://etherscan.io/tx/${HASH}`
 const FILE = 'https://example.com/receipt/1'
 const DAY = '2026-12-09'
 const AT = new Date(`${DAY}T00:00:00.000Z`)
+
+// The routes bound the submitted date by today, so the clock stands still next to `DAY`.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${DAY}T10:00:00.000Z`) })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 /** Every lookup by key answers with the next entry; the last one repeats. */
 function make(lookups: unknown[], writeError?: Error, runTransaction = false) {
@@ -274,6 +282,33 @@ describe.each(ROUTES.slice(0, 3))('$route: which unique index refused the insert
     const h = make([undefined, r.stored], violation('uq_something_else'))
     expect(await captureRejection(() => r.create(h, r.sent))).toMatchObject(r.noWinner)
     expect(h.lookup).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a deposit whose row committed between the key lookup and the hash lookup', () => {
+  const r = ROUTES[3]!
+
+  it('replays the row under its own key', async () => {
+    const h = make([undefined, r.stored, r.stored])
+    expect(await r.create(h, r.sent)).toMatchObject({ id: 'tx-1' })
+    expect(paramsOf(h.lookup.mock.calls[2]![0].where)).toEqual([r.type, KEY])
+  })
+
+  it('refuses another date with 409', async () => {
+    const h = make([undefined, r.stored, r.stored])
+    await expectMismatch(() => r.create(h, { ...r.sent, txDate: '2026-12-08' }))
+  })
+
+  it("refuses another creator's key with 403", async () => {
+    const foreign = { ...r.stored, createdBy: 'senior-2' }
+    const h = make([undefined, foreign, foreign])
+    expect(await captureRejection(() => r.create(h, r.sent))).toMatchObject({ status: 403 })
+  })
+
+  it('a row that holds another key keeps the replay by hash', async () => {
+    const h = make([undefined, { ...r.stored, id: 'tx-other' }, undefined])
+    expect(await r.create(h, r.sent)).toMatchObject({ id: 'tx-other' })
+    expect(h.write).not.toHaveBeenCalled()
   })
 })
 

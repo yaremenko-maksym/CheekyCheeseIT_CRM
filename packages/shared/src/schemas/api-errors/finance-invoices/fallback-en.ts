@@ -209,7 +209,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_SALARY_IDEMPOTENCY_CONFLICT:
     'This salary was not saved: a record with different details already exists for this employee and month. The existing record is unchanged.',
   FINANCE_CREATE_IDEMPOTENCY_CONFLICT:
-    'Not saved: {reason, select, DELETED {this form was already submitted and the record it created has since been deleted. Check the list, then send again to create a new record.} other {this operation is already recorded with different data. Check the list before you send again.}}',
+    '{reason, select, DELETED {The earlier record of this transaction was deleted. No new record was created. Check the list and submit again only if the transaction must be recorded again.} other {This transaction is already recorded with different details. No new record was created. Check the existing record. If its details are wrong, ask an administrator to review it.}}',
   FINANCE_ROUNDED_PAYOUT_AMOUNT_ZERO:
     "After rounding, the payout amount became zero even though the obligation isn't zero — choose a different payout currency",
   FINANCE_OBLIGATION_OVERPAID:

@@ -414,7 +414,9 @@ export class AdminIncomeService {
         const winner = await findReplay()
         if (winner) return { id: winner.id }
       }
-      // Preserve the consumed-hash conflict response.
+      // Every other unique violation answers as a consumed hash, as before Task 1.1. For
+      // `uq_consumed_tx_hashes_tx_hash` that is the fact; for `uq_transactions_receipt_document_id`
+      // (the receipt file belongs to another transaction) no error code exists yet.
       if (isUniqueViolation(err)) {
         throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
       }

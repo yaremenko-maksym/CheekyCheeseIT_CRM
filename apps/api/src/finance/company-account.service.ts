@@ -343,7 +343,9 @@ export class CompanyAccountService {
       ),
     })
     if (existing) {
-      return toDepositDto(existing, account.confirmationThreshold)
+      // It may be this key's own row, committed after the first read: same checks as above.
+      const winner = await findReplay()
+      return toDepositDto(winner ?? existing, account.confirmationThreshold)
     }
 
     // ── SECURITY (task-onchain-payment-integrity, HOLE 2): CROSS-PATH fast-fail.

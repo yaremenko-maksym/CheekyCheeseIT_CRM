@@ -43,9 +43,9 @@
  * two instances. Only the API boundary (`@/lib/axios` + `../../../api`) is
  * mocked, discriminated by URL.
  */
-import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { roundShareAmount } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -176,6 +176,8 @@ const declareUsdtProjectIncomeMock = vi.fn().mockResolvedValue({})
 const createDropIncomeMock = vi.fn().mockResolvedValue({})
 const createAdminIncomeMock = vi.fn().mockResolvedValue({})
 const createExpenseMock = vi.fn().mockResolvedValue({})
+const getAccountMock = vi.fn().mockResolvedValue({ balance: 1234 })
+const createDividendMock = vi.fn().mockResolvedValue({})
 vi.mock('../../../api', () => ({
   financeApi: {
     declareUsdtProjectIncome: (...args: unknown[]) => declareUsdtProjectIncomeMock(...args),
@@ -186,8 +188,8 @@ vi.mock('../../../api', () => ({
     createSalary: vi.fn().mockResolvedValue({}),
   },
   companyAccountApi: {
-    getAccount: vi.fn().mockResolvedValue({ balance: 1234 }),
-    createDividend: vi.fn().mockResolvedValue({}),
+    getAccount: () => getAccountMock(),
+    createDividend: (...args: unknown[]) => createDividendMock(...args),
   },
 }))
 
@@ -978,7 +980,7 @@ describe('CreateTransactionDialog — Escape closes the dialog (standard interac
   })
 })
 
-describe('CreateTransactionDialog — a refused idempotency key (Task 1.1, SR-M-3)', () => {
+describe('CreateTransactionDialog — the create idempotency key (Task 1.1)', () => {
   const conflict = (reason: string) =>
     Object.assign(new Error('409'), {
       response: {
@@ -999,19 +1001,293 @@ describe('CreateTransactionDialog — a refused idempotency key (Task 1.1, SR-M-
   async function submitExpense() {
     renderDialog()
     await screen.findByTestId('create-transaction-type-admin_income')
+    await fillAndSubmitExpense(1)
+  }
+
+  function fillExpense() {
     fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
     fireEvent.click(screen.getByTestId('create-transaction-funding-company'))
+    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
+      target: { value: 'Хостинг' },
+    })
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '80' } })
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://etherscan.io/tx/0xexpense1' },
     })
+  }
+
+  async function fillAndSubmitExpense(calls: number) {
+    fillExpense()
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(calls))
+  }
+
+  const http = (status: number) =>
+    Object.assign(new Error(String(status)), { response: { status, data: {} } })
+
+  /** The finance page keeps the dialog mounted and closes it, so the test's `open` stays true. */
+  async function closeAndResubmit() {
+    await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).not.toBeDisabled())
+    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+    await fillAndSubmitExpense(2)
   }
 
   it.each([
-    ['INTENT_MISMATCH', /цю операцію вже записано з іншими даними\. Перевірте список/],
-    ['DELETED', /запис згодом видалено\. Перевірте список/],
+    ['no response', new Error('Network Error')],
+    ['a 500', http(500)],
+    ['a 503', http(503)],
+  ])('%s, then close and the same data again: the OLD key is sent', async (_why, failure) => {
+    createExpenseMock.mockRejectedValueOnce(failure)
+    await submitExpense()
+    await closeAndResubmit()
+    expect(keyOf(1)).toBe(keyOf(0))
+  })
+
+  it.each([
+    ['a 400', () => createExpenseMock.mockRejectedValueOnce(http(400))],
+    ['a 499', () => createExpenseMock.mockRejectedValueOnce(http(499))],
+    ['a success', () => createExpenseMock.mockResolvedValueOnce({})],
+  ])('%s, then close: a NEW key', async (_why, arrange) => {
+    arrange()
+    await submitExpense()
+    await closeAndResubmit()
+    expect(keyOf(1)).not.toBe(keyOf(0))
+  })
+
+  it('a refusal after a lost answer does not settle the lost one: the OLD key stays', async () => {
+    createExpenseMock.mockRejectedValueOnce(new Error('Network Error'))
+    await submitExpense()
+    createExpenseMock.mockRejectedValueOnce(http(401))
+    await closeAndResubmit()
+    await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).not.toBeDisabled())
+    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+    await fillAndSubmitExpense(3)
+    expect(keyOf(1)).toBe(keyOf(0))
+    expect(keyOf(2)).toBe(keyOf(0))
+  })
+
+  const incomeKeyOf = (call: number) =>
+    (createAdminIncomeMock.mock.calls[call] as [{ idempotencyKey: string }])[0].idempotencyKey
+
+  /** The other type with a key of its own: an income of a non-USDT project to another ADMIN. */
+  async function fillAndSubmitIncome(calls: number) {
+    fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
+    await selectProject('FOP Own Project')
+    await selectReceiver('Admin Two')
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '300' } })
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://example.com/income.png' },
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(createAdminIncomeMock).toHaveBeenCalledTimes(calls))
+  }
+
+  async function close() {
+    await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).not.toBeDisabled())
+    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+  }
+
+  it.each([
+    ['succeeds', () => createAdminIncomeMock.mockResolvedValueOnce({})],
+    ['gets a 409', () => createAdminIncomeMock.mockRejectedValueOnce(conflict('DELETED'))],
+  ])('an income that %s leaves the key of an unanswered expense alone', async (_what, arrange) => {
+    createExpenseMock.mockRejectedValueOnce(new Error('Network Error'))
+    await submitExpense()
+    await close()
+    arrange()
+    await fillAndSubmitIncome(1)
+    await close()
+    await fillAndSubmitExpense(2)
+    expect(keyOf(1)).toBe(keyOf(0))
+    expect(incomeKeyOf(0)).not.toBe(keyOf(0))
+  })
+
+  it('an unanswered expense does not keep the income key over a close', async () => {
+    createAdminIncomeMock.mockRejectedValueOnce(http(400))
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    await fillAndSubmitIncome(1)
+    await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).not.toBeDisabled())
+    createExpenseMock.mockRejectedValueOnce(new Error('Network Error'))
+    await fillAndSubmitExpense(1)
+    await close()
+    await fillAndSubmitIncome(2)
+    expect(incomeKeyOf(1)).not.toBe(incomeKeyOf(0))
+  })
+
+  it.each([
+    ['is lost', new Error('Network Error'), true],
+    ['is a 400', http(400), false],
+  ])(
+    'the answer %s after a type switch: it counts for the expense, not for the income',
+    async (_what, failure, keepsKey) => {
+      // An income key that a wrongly attributed answer would keep alive.
+      createAdminIncomeMock.mockRejectedValueOnce(http(400))
+      renderDialog()
+      await screen.findByTestId('create-transaction-type-admin_income')
+      await fillAndSubmitIncome(1)
+      await waitFor(() =>
+        expect(screen.getByTestId('create-transaction-submit')).not.toBeDisabled(),
+      )
+
+      let fail: (err: Error) => void = () => {}
+      createExpenseMock.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+      await fillAndSubmitExpense(1)
+      fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
+      await act(async () => fail(failure))
+      await close()
+
+      await fillAndSubmitIncome(2)
+      expect(incomeKeyOf(1)).not.toBe(incomeKeyOf(0))
+      await fillAndSubmitExpense(2)
+      expect(keyOf(1) === keyOf(0)).toBe(keepsKey)
+    },
+  )
+
+  it('a submit paused offline goes out as it was sent, whatever the form shows by then', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    try {
+      renderDialog()
+      await screen.findByTestId('create-transaction-type-admin_income')
+      onlineManager.setOnline(false)
+      await fillAndSubmitExpense(0)
+      await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).toBeDisabled())
+      await fillAndSubmitIncome(0)
+      await act(async () => onlineManager.setOnline(true))
+
+      await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
+      expect(createAdminIncomeMock).not.toHaveBeenCalled()
+      expect(createExpenseMock.mock.calls[0]![0]).toMatchObject({
+        idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        amount: 80,
+        currency: 'USDT',
+        category: 'Хостинг',
+        receiptExternalUrl: 'https://etherscan.io/tx/0xexpense1',
+        fundingSource: 'COMPANY_ACCOUNT',
+      })
+      // The expense came from the company pool; the income now on screen did not.
+      await waitFor(() =>
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ['company-account'] }),
+      )
+    } finally {
+      onlineManager.setOnline(true)
+      invalidate.mockRestore()
+    }
+  })
+
+  it.each([
+    ['a success', null],
+    ['a 409', conflict('INTENT_MISMATCH')],
+    ['a 400', http(400)],
+  ])('%s that comes late to an old key leaves the newer key alone', async (_what, failure) => {
+    let answer!: { ok: (v: unknown) => void; fail: (e: Error) => void }
+    createExpenseMock.mockReturnValueOnce(
+      new Promise((ok, fail) => {
+        answer = { ok, fail }
+      }),
+    )
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    // A double click before the button turns disabled: two requests with one key.
+    fillExpense()
+    const submit = screen.getByTestId('create-transaction-submit')
+    act(() => {
+      submit.click()
+      submit.click()
+    })
+    await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(2))
+    expect(keyOf(1)).toBe(keyOf(0))
+
+    // The second one succeeded and closed the form. The next expense gets no answer.
+    createExpenseMock.mockRejectedValueOnce(new Error('Network Error'))
+    await waitFor(() => expect(submit).not.toBeDisabled())
+    await fillAndSubmitExpense(3)
+    expect(keyOf(2)).not.toBe(keyOf(0))
+    await waitFor(() => expect(submit).not.toBeDisabled())
+
+    await act(async () => (failure ? answer.fail(failure) : answer.ok({})))
+    await close()
+    await fillAndSubmitExpense(4)
+    expect(keyOf(3)).toBe(keyOf(2))
+  })
+
+  it('a lost dividend above half of the balance can be sent again from the open form', async () => {
+    // The first request was booked: every later read of the balance is lower.
+    getAccountMock.mockResolvedValueOnce({ balance: 500 })
+    getAccountMock.mockResolvedValue({ balance: 200 })
+    createDividendMock.mockClear()
+    createDividendMock.mockRejectedValueOnce(new Error('Network Error'))
+    try {
+      renderDialog()
+      fireEvent.click(await screen.findByTestId('create-transaction-type-dividend'))
+      fireEvent.change(screen.getByTestId('create-transaction-dividend-amount'), {
+        target: { value: '300' },
+      })
+      fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+        target: { value: 'https://etherscan.io/tx/0xdividend1' },
+      })
+      const submit = screen.getByTestId('create-transaction-submit')
+      await waitFor(() => {
+        fireEvent.click(submit)
+        expect(createDividendMock).toHaveBeenCalledTimes(1)
+      })
+      await waitFor(() => expect(submit).not.toBeDisabled())
+      // Time for a refetch to land, if the failure started one.
+      await act(() => new Promise((done) => setTimeout(done, 20)))
+
+      fireEvent.click(submit)
+      await waitFor(() => expect(createDividendMock).toHaveBeenCalledTimes(2))
+      expect(createDividendMock.mock.calls[1]).toEqual(createDividendMock.mock.calls[0])
+    } finally {
+      getAccountMock.mockReset().mockResolvedValue({ balance: 1234 })
+    }
+  })
+
+  it('a plain cancel with no attempt renews the key', async () => {
+    const spy = vi.spyOn(crypto, 'randomUUID')
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    const madeBeforeCancel = spy.mock.results.length
+    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+    await fillAndSubmitExpense(1)
+    const index = spy.mock.results.findIndex((r) => r.value === keyOf(0))
+    spy.mockRestore()
+    expect(index).toBeGreaterThanOrEqual(madeBeforeCancel)
+  })
+
+  it('a request in flight keeps the submit disabled over a type switch and a close', async () => {
+    createExpenseMock.mockReturnValueOnce(new Promise(() => {}))
+    await submitExpense()
+    const submit = () => screen.getByTestId('create-transaction-submit')
+    await waitFor(() => expect(submit()).toBeDisabled())
+    fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
+    // The observer answers on the next tick; let it.
+    await act(async () => {})
+    expect(submit()).toBeDisabled()
+    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+    await act(async () => {})
+    expect(submit()).toBeDisabled()
+  })
+
+  it('the failed type loses its banner on a type switch and on close', async () => {
+    createExpenseMock.mockRejectedValue(conflict('INTENT_MISMATCH'))
+    const banner = /Цю транзакцію вже записано/
+    await submitExpense()
+    await screen.findByText(banner)
+    fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
+    await waitFor(() => expect(screen.queryByText(banner)).not.toBeInTheDocument())
+
+    await fillAndSubmitExpense(2)
+    await screen.findByText(banner)
+    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+    await waitFor(() => expect(screen.queryByText(banner)).not.toBeInTheDocument())
+    createExpenseMock.mockReset().mockResolvedValue({})
+  })
+
+  it.each([
+    ['INTENT_MISMATCH', /Цю транзакцію вже записано з іншими даними\. Новий запис не створено/],
+    ['DELETED', /Попередній запис цієї транзакції видалено\. Новий запис не створено/],
   ])('%s: shows why, does not resend by itself, next submit has a fresh key', async (why, text) => {
     createExpenseMock.mockRejectedValueOnce(conflict(why))
     await submitExpense()

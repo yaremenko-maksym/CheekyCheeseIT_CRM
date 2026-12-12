@@ -622,7 +622,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_CREATE_IDEMPOTENCY_CONFLICT: /* i18n */ {
       id: 'api-error.FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
       message:
-        'Не збережено: {reason, select, DELETED {цю форму вже було надіслано, а створений нею запис згодом видалено. Перевірте список і надішліть ще раз, щоб створити новий запис.} other {цю операцію вже записано з іншими даними. Перевірте список, перш ніж надсилати ще раз.}}',
+        '{reason, select, DELETED {Попередній запис цієї транзакції видалено. Новий запис не створено. Перевірте список і надішліть форму ще раз, лише якщо транзакцію потрібно записати знову.} other {Цю транзакцію вже записано з іншими даними. Новий запис не створено. Перевірте наявний запис. Якщо дані в ньому неправильні, попросіть адміністратора його переглянути.}}',
     },
     FINANCE_ROUNDED_PAYOUT_AMOUNT_ZERO: /* i18n */ {
       id: 'api-error.FINANCE_ROUNDED_PAYOUT_AMOUNT_ZERO',

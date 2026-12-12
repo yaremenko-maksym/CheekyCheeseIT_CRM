@@ -2888,7 +2888,7 @@ msgstr "Підтвердити можна лише виплату"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_CREATE_IDEMPOTENCY_CONFLICT"
-msgstr "Не збережено: {reason, select, DELETED {цю форму вже було надіслано, а створений нею запис згодом видалено. Перевірте список і надішліть ще раз, щоб створити новий запис.} other {цю операцію вже записано з іншими даними. Перевірте список, перш ніж надсилати ще раз.}}"
+msgstr "{reason, select, DELETED {Попередній запис цієї транзакції видалено. Новий запис не створено. Перевірте список і надішліть форму ще раз, лише якщо транзакцію потрібно записати знову.} other {Цю транзакцію вже записано з іншими даними. Новий запис не створено. Перевірте наявний запис. Якщо дані в ньому неправильні, попросіть адміністратора його переглянути.}}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

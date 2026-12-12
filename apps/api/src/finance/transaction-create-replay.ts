@@ -37,13 +37,18 @@ export type SubmittedTransaction = {
   ]?: TransactionRow[K] | undefined
 }
 
+/** Postgres stores a uuid in lower case, the request may carry it in upper case. */
+const UUID_COLUMNS = new Set(['receiverId', 'projectId', 'managerId', 'receiptDocumentId'])
+
 function isSameSubmission(row: TransactionRow, submitted: SubmittedTransaction): boolean {
   const { amount, txDate, ...columns } = submitted
   if (amount !== undefined && amountsDiffer(amount, Number(row.amount))) return false
   if (txDate && txDate !== formatTransactionBusinessDate(row.txDate)) return false
-  return Object.entries(columns).every(
-    ([column, value]) => value === undefined || value === row[column as keyof TransactionRow],
-  )
+  return Object.entries(columns).every(([column, value]) => {
+    if (value === undefined) return true
+    const sent = UUID_COLUMNS.has(column) ? (value?.toLowerCase() ?? null) : value
+    return sent === row[column as keyof TransactionRow]
+  })
 }
 
 /** 409 in the envelope of the salary path (`salary-creation-intent.ts`). */

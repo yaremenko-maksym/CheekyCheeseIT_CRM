@@ -270,3 +270,14 @@ export function computeObligationPreviews(
   }
   return previews
 }
+
+/**
+ * The creates whose key survives a close (Task 1.1). Each type has its own key: an answer to one
+ * type says nothing about an unanswered attempt of another.
+ */
+export type CreateKeyType = 'EXPENSE' | 'ADMIN_INCOME'
+
+/** `unanswered`: attempts with this key whose outcome is unknown (in flight or never answered). */
+export const newCreateKey = () => ({ key: crypto.randomUUID() as string, unanswered: 0 })
+
+export type CreateKeys = Record<CreateKeyType, ReturnType<typeof newCreateKey>>

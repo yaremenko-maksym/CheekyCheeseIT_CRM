@@ -2888,7 +2888,7 @@ msgstr "Only a payout can be confirmed"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_CREATE_IDEMPOTENCY_CONFLICT"
-msgstr "Not saved: {reason, select, DELETED {this form was already submitted and the record it created has since been deleted. Check the list, then send again to create a new record.} other {this operation is already recorded with different data. Check the list before you send again.}}"
+msgstr "{reason, select, DELETED {The earlier record of this transaction was deleted. No new record was created. Check the list and submit again only if the transaction must be recorded again.} other {This transaction is already recorded with different details. No new record was created. Check the existing record. If its details are wrong, ask an administrator to review it.}}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

@@ -74,8 +74,8 @@ beforeEach(async () => {
   vi.mocked(api.post).mockClear()
   vi.mocked(useMutation)
     .mockReset()
-    .mockImplementation(((opts: { mutationFn: () => Promise<unknown> }) => ({
-      mutate: () => void opts.mutationFn().catch(() => {}),
+    .mockImplementation(((opts: { mutationFn: (variables: unknown) => Promise<unknown> }) => ({
+      mutate: (variables: unknown) => void opts.mutationFn(variables).catch(() => {}),
       isPending: false,
       error: null,
     })) as never)

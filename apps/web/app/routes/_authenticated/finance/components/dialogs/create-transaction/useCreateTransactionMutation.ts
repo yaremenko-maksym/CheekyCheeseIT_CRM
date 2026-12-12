@@ -1,14 +1,15 @@
+import type { MutableRefObject } from 'react'
 import { useMutation, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { parseStrictAmount } from '@/lib/utils'
 import { financeApi, companyAccountApi } from '../../../api'
-import { getApiErrorCode } from '@/lib/axios-utils'
+import { getApiErrorCode, getAxiosStatus } from '@/lib/axios-utils'
 import type { ReceiptState } from '../../ReceiptInput'
 import type { ExpenseCategory, ExpenseScope } from '@crm/shared'
-import { expenseScopeFields } from './shared'
-import type { Currency, DialogTxType, FundingSourceUI } from './shared'
+import { expenseScopeFields, newCreateKey } from './shared'
+import type { CreateKeys, Currency, DialogTxType, FundingSourceUI } from './shared'
 
 type CreateTransactionMutationArgs = {
   qc: QueryClient
@@ -18,9 +19,7 @@ type CreateTransactionMutationArgs = {
   isSelectedProjectUsdt: boolean
   projectId: string
   receiverId: string
-  createIdempotencyKey: string
-  /** The server refused the key (its record is deleted or holds other data): take a fresh one. */
-  onIdempotencyConflict: () => void
+  createKeys: MutableRefObject<CreateKeys>
   usdtIncomeIdempotencyKey: string
   notes: string
   txDate: string
@@ -52,8 +51,7 @@ export function useCreateTransactionMutation({
   isSelectedProjectUsdt,
   projectId,
   receiverId,
-  createIdempotencyKey,
-  onIdempotencyConflict,
+  createKeys,
   usdtIncomeIdempotencyKey,
   notes,
   txDate,
@@ -75,9 +73,15 @@ export function useCreateTransactionMutation({
   resetForm,
 }: CreateTransactionMutationArgs) {
   const { t } = useLingui()
-  return useMutation({
-    retry: false,
-    mutationFn: async () => {
+  /**
+   * One submit, frozen: react-query re-reads the options while a request is pending or paused
+   * offline, so everything that depends on what was sent travels as the mutation's variables.
+   */
+  const freezeAttempt = () => {
+    const keyType =
+      type === 'EXPENSE' || (type === 'ADMIN_INCOME' && !isSelectedProjectUsdt) ? type : null
+    const createKey = keyType && createKeys.current[keyType]
+    const send = async () => {
       const amt = parseStrictAmount(amount)
       // Build XOR receipt fields: exactly one populated, or both null.
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
@@ -113,7 +117,7 @@ export function useCreateTransactionMutation({
       }
       if (type === 'ADMIN_INCOME') {
         return financeApi.createAdminIncome({
-          idempotencyKey: createIdempotencyKey,
+          idempotencyKey: createKey!.key,
           projectId,
           amount: amt,
           // company-account income is always USDT; send locked currency for clarity.
@@ -170,7 +174,7 @@ export function useCreateTransactionMutation({
       }
       if (type === 'EXPENSE') {
         return financeApi.createExpense({
-          idempotencyKey: createIdempotencyKey,
+          idempotencyKey: createKey!.key,
           amount: amt,
           currency: isUsdtLocked ? 'USDT' : currency,
           category,
@@ -230,22 +234,54 @@ export function useCreateTransactionMutation({
         })
       }
       throw new Error('Unknown type')
+    }
+    return { type, fundingSource, isAdminIncomeCompanyFunded, keyType, createKey, send }
+  }
+  type Attempt = ReturnType<typeof freezeAttempt>
+
+  /** An answer renews only the key it was sent with: a late one finds a newer key in its place. */
+  function renewCreateKey({ keyType, createKey }: Attempt) {
+    // The other types carry null, which is no entry.
+    if (createKeys.current[keyType!] === createKey) createKeys.current[keyType!] = newCreateKey()
+  }
+
+  // Not the company balance: the form checks a resubmit against it, and a lost debit is already in it.
+  function refreshLists() {
+    void qc.invalidateQueries({ queryKey: ['transactions'] })
+    // Also refreshes the partner accounts: their key sits under this prefix.
+    void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+  }
+
+  const mutation = useMutation({
+    retry: false,
+    onMutate: ({ createKey }: Attempt) => {
+      if (createKey) createKey.unanswered += 1
     },
+    mutationFn: ({ send }: Attempt) => send(),
     // Any other failure keeps the key: a resubmit after a lost answer must replay, not duplicate.
-    onError: (err) => {
-      if (getApiErrorCode(err) === 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT') onIdempotencyConflict()
+    onError: (err, attempt) => {
+      const isConflict = getApiErrorCode(err) === 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT'
+      // After a 5xx or no response (NaN) the row may exist.
+      const isRefused = Number(getAxiosStatus(err)) < 500
+      // The form stays open, and the person must find that row before sending again.
+      if (isConflict || !isRefused) refreshLists()
+      if (isConflict) {
+        renewCreateKey(attempt)
+      } else if (attempt.createKey && isRefused) {
+        // Only a refusal settles the attempt; otherwise it stays unanswered.
+        attempt.createKey.unanswered -= 1
+      }
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      // Also refreshes the partner accounts: their key sits under this prefix.
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+    onSuccess: (_data, attempt) => {
+      renewCreateKey(attempt)
+      refreshLists()
       // Drop role - phase 2. Confirm the new flow loudly so the DROP user
       // knows their tx is registered + queued for validation. Other types
       // already surface via the table refresh so a toast would be noise.
-      if (type === 'DROP_INCOME') {
+      if (attempt.type === 'DROP_INCOME') {
         toast.success(t`Дохід зареєстровано, очікує валідації`)
       }
-      if (type === 'DIVIDEND') {
+      if (attempt.type === 'DIVIDEND') {
         void qc.invalidateQueries({ queryKey: ['company-account'] })
         toast.success(t`Дивіденди виведено`)
       }
@@ -254,11 +290,16 @@ export function useCreateTransactionMutation({
       // receiverId sentinel);
       // `fundingSource === 'COMPANY_ACCOUNT'` covers EXPENSE (unaffected by
       // task-admin-income-unified — still its own toggle).
-      if (fundingSource === 'COMPANY_ACCOUNT' || isAdminIncomeCompanyFunded) {
+      if (attempt.fundingSource === 'COMPANY_ACCOUNT' || attempt.isAdminIncomeCompanyFunded) {
         void qc.invalidateQueries({ queryKey: ['company-account'] })
       }
       onClose()
       resetForm()
     },
   })
+  return {
+    ...mutation,
+    mutate: () => mutation.mutate(freezeAttempt()),
+    mutateAsync: () => mutation.mutateAsync(freezeAttempt()),
+  }
 }

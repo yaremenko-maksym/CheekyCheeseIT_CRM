@@ -1,14 +1,19 @@
 import { ForbiddenException, HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import { captureRejection } from '../common/testing/capture-rejection'
-import { findTransactionCreateReplay } from './transaction-create-replay'
+import { findTransactionCreateReplay, type SubmittedTransaction } from './transaction-create-replay'
 
 const KEY = 'a0000000-0000-4000-8000-000000000001'
 const ADMIN = { id: 'me', role: 'ADMIN' }
 const MANAGER = { id: 'me', role: 'MANAGER' }
 
 /** A db double: `row` is what the key finds, `project` what the row's project reads as. */
-const replay = (row: unknown, actor = ADMIN, project?: unknown) =>
+const replay = (
+  row: unknown,
+  actor = ADMIN,
+  project?: unknown,
+  submitted: SubmittedTransaction = {},
+) =>
   findTransactionCreateReplay(
     {
       query: {
@@ -19,7 +24,7 @@ const replay = (row: unknown, actor = ADMIN, project?: unknown) =>
     'EXPENSE',
     KEY,
     actor,
-    {},
+    submitted,
   )
 
 describe('findTransactionCreateReplay', () => {
@@ -57,6 +62,42 @@ describe('findTransactionCreateReplay', () => {
       replay({ id: 'tx-1', createdBy: 'other', deletedAt: new Date() }),
     )
     expect(err).toBeInstanceOf(ForbiddenException)
+  })
+
+  describe('letter case', () => {
+    const id = 'abcdef00-0000-4000-8000-00000000000a'
+    const live = { id: 'tx-1', createdBy: 'me', deletedAt: null }
+
+    it.each(['receiverId', 'projectId', 'managerId', 'receiptDocumentId'] as const)(
+      'an uppercase %s is the same id',
+      async (column) => {
+        const row = { ...live, [column]: id }
+        expect(await replay(row, ADMIN, undefined, { [column]: id.toUpperCase() })).toBe(row)
+        const err = await captureRejection(() => replay(row, ADMIN, undefined, { [column]: null }))
+        expect((err as HttpException).getStatus()).toBe(409)
+      },
+    )
+
+    it('an id that was not sent is not compared, a sent one is', async () => {
+      const row = { ...live, managerId: id }
+      expect(await replay(row, ADMIN, undefined, { managerId: undefined })).toBe(row)
+      const err = await captureRejection(() =>
+        replay(row, ADMIN, undefined, { managerId: 'abcdef00-0000-4000-8000-00000000000b' }),
+      )
+      expect((err as HttpException).getStatus()).toBe(409)
+    })
+
+    it('null against null is the same', async () => {
+      const row = { ...live, receiptDocumentId: null }
+      expect(await replay(row, ADMIN, undefined, { receiptDocumentId: null })).toBe(row)
+    })
+
+    it('text is compared as written', async () => {
+      const err = await captureRejection(() =>
+        replay({ ...live, notes: 'Taxi' }, ADMIN, undefined, { notes: 'TAXI' }),
+      )
+      expect((err as HttpException).getStatus()).toBe(409)
+    })
   })
 
   describe('a MANAGER and the project of his row', () => {
