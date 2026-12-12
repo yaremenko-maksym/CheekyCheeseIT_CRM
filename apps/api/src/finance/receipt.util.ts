@@ -39,3 +39,12 @@ export async function assertReceiptDocumentBindable(
     throw apiError('FINANCE_RECEIPT_DOCUMENT_NOT_OWNED', HttpStatus.FORBIDDEN)
   }
 }
+
+/**
+ * `uq_transactions_receipt_document_id` refused a create: the receipt file is bound to another
+ * transaction (one file proves one transaction). The create paths throw this once a replay by
+ * idempotency key has found nothing, so it never hides a retry of the same create.
+ */
+export function receiptAlreadyBound() {
+  return apiError('FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND', HttpStatus.CONFLICT)
+}

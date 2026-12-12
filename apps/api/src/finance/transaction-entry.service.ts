@@ -24,7 +24,7 @@ import {
 } from './company-account-balance'
 import { resolveExpenseAttribution } from './expense-attribution.util'
 import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
-import { assertReceiptDocumentBindable } from './receipt.util'
+import { assertReceiptDocumentBindable, receiptAlreadyBound } from './receipt.util'
 import {
   assertSalaryCreationIntent,
   assertSalaryReplayTargetLive,
@@ -214,6 +214,7 @@ export class TransactionEntryService {
         const winner = await findReplay()
         if (winner) return { id: winner.id }
       }
+      if (constraint === 'uq_transactions_receipt_document_id') throw receiptAlreadyBound()
       throw err
     }
     const { txId, row } = created
@@ -616,6 +617,7 @@ export class TransactionEntryService {
         const winner = await findReplay()
         if (winner) return { id: winner.id }
       }
+      if (constraint === 'uq_transactions_receipt_document_id') throw receiptAlreadyBound()
       throw err
     }
 

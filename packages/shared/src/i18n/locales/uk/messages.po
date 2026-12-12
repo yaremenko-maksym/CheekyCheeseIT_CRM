@@ -3252,6 +3252,11 @@ msgstr "Немає прав прикріпити цей документ чек�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND"
+msgstr "Цей чек уже прикріплено до іншої транзакції. Нічого не збережено. Прикріпіть інший чек."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_RECEIPT_DOCUMENT_WRONG_CATEGORY"
 msgstr "Прикріпити до транзакції можна лише документ категорії «Чек»"
 

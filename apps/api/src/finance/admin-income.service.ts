@@ -23,7 +23,7 @@ import { bookCompanyObligations } from './company-obligations.util'
 import { resolveDropShare } from './drop-share-resolver'
 import { consumeTxHash, settlementConsumesTransfer } from './onchain-tx'
 import { OnChainClaimService } from './onchain-claim.service'
-import { assertReceiptDocumentBindable } from './receipt.util'
+import { assertReceiptDocumentBindable, receiptAlreadyBound } from './receipt.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { findTransactionCreateReplay } from './transaction-create-replay'
@@ -304,7 +304,10 @@ export class AdminIncomeService {
         amount: data.amount,
         currency,
         projectId: data.projectId,
-        receiverId,
+        // Absent: the project owner is credited, and the own-project rule above makes that the
+        // caller, whom the replay already pins as the creator. Comparing the caller keeps a retry
+        // without a receiver from replaying a row booked to someone else; nothing server-derived.
+        receiverId: data.receiverId === undefined ? currentUser.id : receiverId,
         fundingSource,
         notes: data.notes ?? null,
         receiptDocumentId: data.receiptDocumentId ?? null,
@@ -414,9 +417,9 @@ export class AdminIncomeService {
         const winner = await findReplay()
         if (winner) return { id: winner.id }
       }
-      // Every other unique violation answers as a consumed hash, as before Task 1.1. For
-      // `uq_consumed_tx_hashes_tx_hash` that is the fact; for `uq_transactions_receipt_document_id`
-      // (the receipt file belongs to another transaction) no error code exists yet.
+      if (constraint === 'uq_transactions_receipt_document_id') throw receiptAlreadyBound()
+      // Every other unique violation answers as a consumed hash, as before Task 1.1: for
+      // `uq_consumed_tx_hashes_tx_hash` that is the fact.
       if (isUniqueViolation(err)) {
         throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
       }

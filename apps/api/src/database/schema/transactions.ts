@@ -453,8 +453,8 @@ export const transactions = pgTable(
     fundingSource: varchar('funding_source', { length: 16 }),
     /**
      * Client-supplied idempotency key. Shared across idempotent create flows —
-     * one nullable column, one key namespace, guarded by five DISJOINT partial
-     * unique indexes (one per `type`):
+     * one nullable column, one key namespace, guarded by one DISJOINT partial
+     * unique index per `type`:
      *   - BIZ-19 (MED-2): DIVIDEND_TO_ADMIN (createDividend).
      *   - PR #367 (MED-1): ADMIN_INCOME    (createAdminIncome and declareUsdtProjectIncome).
      *   - backlog 73/A-3: SENIOR_INCOME    (createSeniorIncome).
