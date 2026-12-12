@@ -171,7 +171,9 @@ export function larajobsVisiblePosting(
   // The employer's description is the only free markup on the page, so every site field is read
   // outside it: the hero before it starts, the facts aside after it ends. The aside is the LAST
   // one (the site's comes after the description), and the description ends at the last bottom
-  // block before that aside, so no literal inside the description can move either boundary.
+  // block before that aside, so no literal inside the description can move either boundary
+  // while the site's own aside is present. shortcut: a template without that aside would let an
+  // aside injected into the description pass as the facts; add a template marker check if it drops.
   // Both are bounded by the page's last `</main>` and the aside by its own `</aside>`: the live
   // page carries a footer and scripts after `</main>`, which are never read as the aside.
   const mainAt = html.indexOf('<main id="main"')
