@@ -4,23 +4,6 @@ import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 const PROJECT = PROJECTS[0]!
 const PROJECT_ID = PROJECT.id
 const PROJECT_NAME = PROJECT.name
-const SECOND_ADMIN = {
-  ...USERS.admin,
-  id: 'a0000000-0000-4000-8000-000000000099',
-  email: 'admin2@cheekycheese.dev',
-  displayName: 'Second Admin',
-}
-
-async function mockTransferAdmins(page: import('@playwright/test').Page) {
-  await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), (r) =>
-    r.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify([USERS.admin, SECOND_ADMIN]),
-    }),
-  )
-}
-
 // Origin-agnostic API path prefix — matches any host/port. See fixtures.ts
 // comment (API_GLOB / API_RE) for the rationale: vite dev proxies /api/*
 // through localhost:3000, so the browser URL is http://localhost:3000/api/*.
@@ -474,7 +457,11 @@ test.describe('Finance — создание транзакции', () => {
     await expect(
       dialog.getByText(assertInCatalog(uk, 'Дохід сеньйора'), { exact: true }),
     ).toBeVisible()
-    await expect(dialog.getByText(assertInCatalog(uk, 'Витрата компанії'))).not.toBeVisible()
+    await expect(
+      dialog.getByText(
+        assertInCatalog(uk, 'Витрата компанії або спільна з менеджером за проєктом'),
+      ),
+    ).not.toBeVisible()
   })
 
   test('ADMIN: открывает диалог EXPENSE с категорией', async ({ asAdmin }) => {
@@ -498,33 +485,28 @@ test.describe('Finance — создание транзакции', () => {
     await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Нова транзакція') }).click()
     await expect(asAdmin.getByRole('dialog')).toBeVisible()
 
-    // ADMIN видит EXPENSE (Витрата компанії) в списке типов — кликаем по карточке
-    await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Витрата компанії') }).click()
+    // ADMIN sees the EXPENSE card, whose description names the manager-shared option.
+    await asAdmin
+      .getByRole('button', {
+        name: assertInCatalog(uk, 'Витрата компанії або спільна з менеджером за проєктом'),
+      })
+      .click()
     // Категория «Інше» — suggestion chip повинен бути видимий
     await expect(
       asAdmin.getByRole('dialog').getByRole('button', { name: assertInCatalog(uk, 'Інше') }),
     ).toBeVisible()
   })
 
-  test('ADMIN_TRANSFER: ADMIN sees a fixed outgoing direction with no swap affordance', async ({
-    asAdmin,
-  }) => {
+  // Owner request 2026-12-12: a partner transfer is no longer created from this dialog.
+  test('ADMIN: the create picker offers no partner transfer', async ({ asAdmin }) => {
     const uk = await loadMessages('uk')
-    await mockTransferAdmins(asAdmin)
     await mockTransactions(asAdmin, [])
     await asAdmin.goto('/finance')
     await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Нова транзакція') }).click()
 
     const dialog = asAdmin.getByRole('dialog')
-    await dialog.getByTestId('create-transaction-type-admin_transfer').click()
-
-    const senderCard = dialog.getByTestId('transfer-sender-card')
-    await expect(senderCard).toContainText(USERS.admin.displayName)
-    await expect(dialog.getByTestId('transfer-receiver-card')).toContainText(
-      SECOND_ADMIN.displayName,
-    )
-    // The direction row is read-only: no swap button, no clickable card.
-    await expect(senderCard.locator('..').getByRole('button')).toHaveCount(0)
+    await expect(dialog.getByTestId('create-transaction-type-expense')).toBeVisible()
+    await expect(dialog.getByTestId('create-transaction-type-admin_transfer')).toHaveCount(0)
   })
 })
 

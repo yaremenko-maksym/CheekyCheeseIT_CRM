@@ -332,7 +332,7 @@ test.describe('Type-switch resets funding source to per-type default', () => {
 })
 
 // ═══════════════════════════════════════════════════════════════════════════
-// RBAC — funding-source section NOT shown for SENIOR_INCOME or ADMIN_TRANSFER
+// RBAC — funding-source section NOT shown for SENIOR_INCOME or MANAGER_PAYOUT
 // ═══════════════════════════════════════════════════════════════════════════
 
 test.describe('RBAC — funding-source section absent for unsupported types', () => {
@@ -353,11 +353,11 @@ test.describe('RBAC — funding-source section absent for unsupported types', ()
     await expect(dialog.getByTestId('create-transaction-funding-source-section')).not.toBeVisible()
   })
 
-  test('ADMIN: ADMIN_TRANSFER type does NOT show funding-source section', async ({ asAdmin }) => {
+  test('ADMIN: MANAGER_PAYOUT type does NOT show funding-source section', async ({ asAdmin }) => {
     await mockAdminDialogRoutes(asAdmin)
     const dialog = await openDialog(asAdmin)
 
-    await dialog.getByTestId('create-transaction-type-admin_transfer').click()
+    await dialog.getByTestId('create-transaction-type-manager_payout').click()
 
     await expect(dialog.getByTestId('create-transaction-funding-source-section')).not.toBeVisible()
   })
