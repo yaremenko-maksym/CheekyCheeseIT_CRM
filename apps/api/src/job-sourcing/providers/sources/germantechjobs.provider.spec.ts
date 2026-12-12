@@ -146,12 +146,12 @@ describe('the declared byte cap and item cap', () => {
     expect(germanTechJobsSpec.type).toBe('GERMANTECHJOBS_API')
   })
 
-  it('accepts a 6 MB feed of 4,500 records (prod read up to 3.7 MB / 2,300 records; 4 MiB failed on 2026-12-08)', async () => {
+  it('accepts a 6 MB feed of 5,000 records (prod read up to 3.7 MB / 2,300 records; 4 MiB failed on 2026-12-08)', async () => {
     // 40 tags a record: about 47 JSON nodes each, so the feed is past both the old 4 MiB byte cap
     // and the default 200k node bound. Both must admit it.
     const tags = Array.from({ length: 40 }, (_, t) => `technology-tag-number-${t}`)
     const body = JSON.stringify(
-      Array.from({ length: 4_500 }, (_, i) => ({
+      Array.from({ length: 5_000 }, (_, i) => ({
         _id: `big${i}`,
         jobUrl: `big-${i}`,
         name: 'Backend Engineer',
@@ -164,7 +164,7 @@ describe('the declared byte cap and item cap', () => {
     expect(Buffer.byteLength(body)).toBeGreaterThan(4 * 1024 * 1024)
     const { batch } = await run(body)
     expect(batch.outcome).toBe('SUCCEEDED')
-    expect(batch.counts).toMatchObject({ raw: 4_500 })
+    expect(batch.counts).toMatchObject({ raw: 5_000 })
   })
 
   it('a body of exactly the 10 MiB cap is read; one byte more is PAYLOAD_TOO_LARGE with nothing kept', async () => {

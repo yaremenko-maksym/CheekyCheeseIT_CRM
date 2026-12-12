@@ -252,13 +252,18 @@ export class JobSourceHealthService {
             // The metric values against the baseline, plus the reasons and run ids (ADR section
             // 10). Small by construction (a handful of short codes + a few scalars), so always
             // within the 8192-char evidence CHECK; no truncation branch to leave untested.
-            evidence: buildEvidence(
-              runs,
-              facts.reasons,
-              source.consecutiveFailures,
-              now,
-              declaredCapBytes,
-            ),
+            // `nearCap` is read back by the alert's state-before query, so a racing duplicate of a
+            // near-cap PAYLOAD_GROWTH event is no new entry.
+            evidence: {
+              ...buildEvidence(
+                runs,
+                facts.reasons,
+                source.consecutiveFailures,
+                now,
+                declaredCapBytes,
+              ),
+              nearCap,
+            },
             firstBadRunId: firstBad,
             lastGoodRunId: lastGoodRunId(runs),
             adapterVersion: latestRun?.adapterVersion ?? null,

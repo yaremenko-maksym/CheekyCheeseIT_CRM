@@ -308,11 +308,17 @@ There is no feature flag for the HR queue UI: the route is always mounted. Per-s
 
 **What exists.** The detector pass (`runDetectorPass`, end of each tick) writes `job_source_health_events` only on a
 change, and `SourceHealthAlertService.alertOnTransition` notifies active ADMINs on entry into `FAILING`, `CAPPED`,
-`BLOCKED`, `EMPTY`, `PAUSED`, `DEGRADED` — `DEGRADED` alerts only with reason `SCHEMA_DRIFT` (`health-alert-policy.ts`); its other reasons are
-recorded but notify nobody (at most 3 emails per source per Kyiv day, in-app beyond). An unchanged state
+`BLOCKED`, `EMPTY`, `PAUSED`, `DEGRADED` — `DEGRADED` alerts only with reason `SCHEMA_DRIFT`, or with
+`PAYLOAD_GROWTH` when the latest run's average page (`bytes_read / request_count`; the whole body for a one-request
+feed such as GermanTechJobs) is at or above 75 % of the source's declared byte cap (`declaredCapBytesFor`,
+`isNearCap`) (`health-alert-policy.ts`). `PAYLOAD_GROWTH` from bytes over 3× the 14-day median alone, and the other
+`DEGRADED` reasons, are recorded (health event, weekly report) but notify nobody. A source already in `PAYLOAD_GROWTH`
+that later reaches 75 % of its cap alerts once, keyed on its existing event (at most 3 emails per source per Kyiv day,
+in-app beyond). FAILING alerts from the 2nd consecutive failure. Byte caps: default 2 MiB, shared ceiling 10 MiB
+(GermanTechJobs declares 10 MiB since 2026-12-12), Arbeitnow 24 MiB by owner decision. An unchanged state
 emits nothing, so notifications are suppressed by construction. Thresholds: `HEALTH_THRESHOLDS`
 (`health/detectors.ts`) — volume drop 0.3 over 7 days of history, silence 4× the cadence, 2 empty runs, 10 % invalid
-records, slowdown 3×, deadline 30 days. Access: the latest 401/403/451 → `ACCESS_CHANGED`, 429 → `THROTTLED` and a host
+records, slowdown and payload growth 3×, near cap 75 %, deadline 30 days. Access: the latest 401/403/451 → `ACCESS_CHANGED`, 429 → `THROTTLED` and a host
 pause. Model health flags: `job_model_health_flags`. Weekly report: Monday 09:00 Kyiv.
 
 **Plan v1 alerts not built:** missing heartbeat, unreconciled costly requests, growing backlog, exhausted budget,
