@@ -45,6 +45,12 @@ export function ManagerStatsView() {
     // layout keeps its loaded height.
     const a = data?.partnerAccount
     const s = a && partnerStatus(a)
+    // Stryker disable next-line LogicalOperator: s is `a && partnerStatus(a)` and partnerStatus always returns an object, so `a || s` is truthy exactly when `a && s` is
+    const balance =
+      a && s
+        ? formatPartnerAmount(s.unknown ? null : a.balance, { approximate: s.stale })
+        : undefined
+    const stale = s?.stale
     body = (
       <div
         className="space-y-4"
@@ -53,11 +59,7 @@ export function ManagerStatsView() {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <StatCard
             title={t`Баланс`}
-            value={
-              a && s
-                ? formatPartnerAmount(s.unknown ? null : a.balance, { approximate: s.stale })
-                : undefined
-            }
+            value={balance}
             icon={<Wallet className="h-5 w-5" />}
             color={s?.negative ? 'red' : 'blue'}
             // Only on the loaded figure: the placeholder card is not the balance.
@@ -67,7 +69,7 @@ export function ManagerStatsView() {
         {a ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <DirectionSentence account={a} viewer="MANAGER" />
-            {s?.stale && <StaleBadge testId={`partner-account-stale-${a.userId}`} />}
+            {stale && <StaleBadge testId={`partner-account-stale-${a.userId}`} />}
           </div>
         ) : (
           <Skeleton className="h-5 w-64 max-w-full" data-testid="manager-direction-skeleton" />
