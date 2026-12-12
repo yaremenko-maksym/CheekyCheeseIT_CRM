@@ -85,7 +85,7 @@ after MP-05.**
 
 - **Run outcome** (`job_collection_outcome`): `STARTED`, `SUCCEEDED` (a valid empty feed is a success), `PARTIAL`
   (a designed stop: `PAGE_CAP`, `COST_STOP`, `DEADLINE`), `FAILED` (any other `COLLECTION_ERROR_CODES` value),
-  `CANCELLED` (ADMIN disable, or the API shutting down mid-run; neutral, no back-off, due again within 30 min).
+  `CANCELLED` (ADMIN disable, or the API shutting down mid-run; neutral, no back-off; a shutdown cut is due again within 30 min).
 - **Coverage** (`job_collection_coverage`): `FULL_INVENTORY`, `WINDOW`, `PARTIAL`. Only `FULL_INVENTORY` feeds
   inventory-miss closure; `PARTIAL` never claims inventory.
 - **Error codes that change state:** `ACCESS_POLICY` (`AUTH_PAUSE_CODE`) pauses the source until an ADMIN resets
