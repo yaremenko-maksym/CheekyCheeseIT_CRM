@@ -39,7 +39,12 @@ function harness(
   opts: {
     admins?: string[]
     /** The latest OTHER event of the source, as the log has it under the lock. */
-    before?: { state: string; reason?: string; failures?: number } | null
+    before?: {
+      state: string
+      reason?: string
+      failures?: number
+      near_cap?: boolean | string | null
+    } | null
     /** Alerts this source already raised earlier the same Kyiv day, as the count query returns it. */
     alertsToday?: number | string
   } = {},
@@ -51,7 +56,7 @@ function harness(
     const text = dialect.sqlToQuery(q).sql
     statements.push(text)
     if (text.includes('pg_advisory_xact_lock')) return { rows: [] }
-    if (text.trimStart().startsWith('SELECT to_state')) {
+    if (text.trimStart().startsWith('SELECT e.to_state')) {
       return {
         rows:
           before === null
@@ -62,6 +67,7 @@ function harness(
                   reason_code: before.reason ?? null,
                   // Absent when undefined: the driver always sends the key, so both shapes must read as 0.
                   failures: before.failures,
+                  near_cap: before.near_cap ?? null,
                 },
               ],
       }
@@ -217,7 +223,7 @@ describe('SourceHealthAlertService.alertOnTransition', () => {
     expect(h.emitInTx).toHaveBeenCalledTimes(1)
   })
 
-  it('alerts DEGRADED only with the SCHEMA_DRIFT or PAYLOAD_GROWTH reason', async () => {
+  it('alerts DEGRADED only with SCHEMA_DRIFT, or PAYLOAD_GROWTH near the cap', async () => {
     const h = harness()
     await h.service.alertOnTransition(
       h.tx,
@@ -232,15 +238,39 @@ describe('SourceHealthAlertService.alertOnTransition', () => {
     )
     expect(slow.createManyInTx).not.toHaveBeenCalled()
 
+    // Payload headroom (2026-12-12): growth below 75% of the cap is recorded, never alerted.
+    const belowCap = harness()
+    await belowCap.service.alertOnTransition(
+      belowCap.tx,
+      transition({ to: { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', nearCap: false } }),
+    )
+    expect(belowCap.createManyInTx).not.toHaveBeenCalled()
+    expect(belowCap.emitInTx).not.toHaveBeenCalled()
+
     // sources-10: a page near its declared cap reaches the same channel as SCHEMA_DRIFT.
     const growth = harness()
     await growth.service.alertOnTransition(
       growth.tx,
-      transition({ to: { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH' } }),
+      transition({ to: { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', nearCap: true } }),
     )
     expect(growth.createManyInTx.mock.calls[0]![1][0].data.state).toBe('DEGRADED')
     // The reason rides in the data, so the text names a size signal, not a format change (N1).
     expect(growth.createManyInTx.mock.calls[0]![1][0].data.reason).toBe('PAYLOAD_GROWTH')
+  })
+
+  it('a racing duplicate of a near-cap PAYLOAD_GROWTH event reads nearCap from the log and sends nothing', async () => {
+    const to = { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', nearCap: true }
+    for (const near_cap of [true, 't']) {
+      const dup = harness({ before: { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', near_cap } })
+      await dup.service.alertOnTransition(dup.tx, transition({ to }))
+      expect(dup.createManyInTx).not.toHaveBeenCalled()
+    }
+    // A PAYLOAD_GROWTH event below the cap (or written before nearCap existed) is no alert yet.
+    for (const near_cap of [false, null]) {
+      const up = harness({ before: { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', near_cap } })
+      await up.service.alertOnTransition(up.tx, transition({ to }))
+      expect(up.createManyInTx).toHaveBeenCalledTimes(1)
+    }
   })
 
   it('with 2 alerts raised earlier today the 3rd still emails; with 3 it does not', async () => {
@@ -289,13 +319,18 @@ describe('the statements (pinned)', () => {
 
   it('state before: the latest OTHER TRANSITION of this source', () => {
     const q = dialect.sqlToQuery(stateBeforeSql(t))
-    expect(q.params).toEqual([t.sourceId, t.eventId])
+    expect(q.params).toEqual([ALERT_DEDUPE_PREFIX, t.sourceId, t.eventId])
     for (const fragment of [
-      "SELECT to_state, reason_code, (evidence->>'consecutiveFailures')::int AS failures FROM job_source_health_events",
-      'source_id = $1',
-      "kind = 'TRANSITION'",
-      'id <> $2',
-      'ORDER BY at DESC, id DESC LIMIT 1',
+      "SELECT e.to_state, e.reason_code, (e.evidence->>'consecutiveFailures')::int AS failures,",
+      "((e.evidence->>'nearCap')::boolean",
+      'OR EXISTS (SELECT 1 FROM notifications n',
+      "WHERE n.type = 'SOURCE_HEALTH_ALERT'",
+      'AND n.dedupe_key = $1::text || e.id::text)) AS near_cap',
+      'FROM job_source_health_events e',
+      'e.source_id = $2',
+      "e.kind = 'TRANSITION'",
+      'e.id <> $3',
+      'ORDER BY e.at DESC, e.id DESC LIMIT 1',
     ]) {
       expect(q.sql, fragment).toContain(fragment)
     }

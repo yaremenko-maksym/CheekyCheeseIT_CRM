@@ -20,11 +20,11 @@ const PLAIN_ALERT_STATES = ['FAILING', 'CAPPED', 'BLOCKED', 'EMPTY', 'PAUSED'] a
 export const FAILURE_STREAK_ALERT_THRESHOLD = 2
 
 /**
- * `SCHEMA_DRIFT` (ADR section 11) and `PAYLOAD_GROWTH` (sources-10, owner decision 2026-11-20:
- * "Limit 24 MiB + alert": a page near its declared cap must reach the operator before the cap fails
- * the run). `PAYLOAD_GROWTH` also covers bytes over 3x the 14-day median, which now alerts too: the
- * near-cap signal has no reason code of its own because `reason_code` is pinned by a CHECK
- * (`ck_job_source_health_events_states`) and a new code needs DDL. Accepted widening (fix round 2).
+ * `SCHEMA_DRIFT` (ADR section 11) alerts as such. `PAYLOAD_GROWTH` covers two signals under one
+ * reason code (`reason_code` is pinned by the CHECK `ck_job_source_health_events_states`, so a new
+ * code needs DDL): bytes over 3x the 14-day median, and the latest run near its declared byte cap
+ * (`isNearCap`, 75%). Only the near-cap one alerts (sources payload headroom, 2026-12-12: growth is
+ * not a failure, 13 alerts for succeeding sources); the event and the weekly-report line stay.
  */
 // Typed with `null` so `includes(ref.reason)` needs no separate null guard.
 const DEGRADED_ALERT_REASONS: readonly (string | null)[] = ['SCHEMA_DRIFT', 'PAYLOAD_GROWTH']
@@ -40,11 +40,14 @@ export interface StateRef {
   readonly reason: string | null
   /** Consecutive failures when the state was entered (`evidence.consecutiveFailures`). FAILING reads it. */
   readonly failures?: number | null
+  /** The latest run is near its declared byte cap (`isNearCap`). DEGRADED / PAYLOAD_GROWTH reads it. */
+  readonly nearCap?: boolean
 }
 
 /** The alerting state a `(state, reason)` pair represents, or `null` when it does not alert. */
 export function alertStateOf(ref: StateRef): AlertState | null {
   if (ref.state === 'DEGRADED') {
+    if (ref.reason === 'PAYLOAD_GROWTH' && ref.nearCap !== true) return null
     return DEGRADED_ALERT_REASONS.includes(ref.reason) ? 'DEGRADED' : null
   }
   // A missing count reads as 0: a FAILING ref without one does not alert.

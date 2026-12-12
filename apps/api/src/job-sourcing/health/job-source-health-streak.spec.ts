@@ -33,11 +33,13 @@ function harness(opts: {
   latest?: { toState: string; reasonCode: string | null } | null
   withAlerts?: boolean
   manifestId?: string | null
+  type?: string
+  runs?: unknown[]
 }) {
   vi.mocked(classifyHealth).mockReturnValue(opts.verdict as never)
   const source = {
     id: SOURCE_ID,
-    type: 'REMOTIVE_API',
+    type: opts.type ?? 'REMOTIVE_API',
     adminState: 'ACTIVE',
     readiness: 'READY',
     consecutiveFailures: opts.failures,
@@ -45,10 +47,14 @@ function harness(opts: {
     manifestId: opts.manifestId === undefined ? 'remotive_api' : opts.manifestId,
   }
   const latest = opts.latest === undefined ? { toState: 'FAILING', reasonCode: null } : opts.latest
-  const selects = [[source], []]
-  const insert = vi.fn(() => ({
-    values: () => ({ returning: async () => [{ id: NEW_EVENT_ID, at: NEW_EVENT_AT }] }),
+  const selects = [
+    [source],
+    (opts.runs ?? []).map((r) => ({ sourceId: SOURCE_ID, ...(r as object) })),
+  ]
+  const values = vi.fn((_row: Record<string, unknown>) => ({
+    returning: async () => [{ id: NEW_EVENT_ID, at: NEW_EVENT_AT }],
   }))
+  const insert = vi.fn(() => ({ values }))
   const tx = { insert }
   const db = {
     select: () => query(selects.shift() ?? []),
@@ -66,7 +72,7 @@ function harness(opts: {
     { db } as unknown as DatabaseService,
     opts.withAlerts === false ? undefined : alerts,
   )
-  return { service, alertOnTransition, db, insert, tx }
+  return { service, alertOnTransition, db, insert, values, tx }
 }
 
 describe('JobSourceHealthService.runDetectorPass — the FAILING streak branch', () => {
@@ -82,11 +88,163 @@ describe('JobSourceHealthService.runDetectorPass — the FAILING streak branch',
     expect(h.alertOnTransition).toHaveBeenCalledTimes(1)
     expect(h.alertOnTransition).toHaveBeenCalledWith(h.tx, {
       eventId: EVENT_ID,
-      at: EVENT_AT,
+      // budgeted on the pass's day, not the FAILING event's (EVENT_AT); deduped by the event id
+      at: NOW,
       sourceId: SOURCE_ID,
       sourceName: 'remotive_api',
-      to: { state: 'FAILING', reason: null, failures: 2 },
+      to: { state: 'FAILING', reason: null, failures: 2, nearCap: false },
       since: null,
+    })
+  })
+
+  // GermanTechJobs declares a 10 MiB cap; one request, so the run's bytes are its page.
+  const gtjRun = (bytesRead: number) => ({
+    runId: 'run-1',
+    startedAt: new Date(NOW.getTime() - 60_000),
+    endedAt: new Date(NOW.getTime() - 30_000),
+    outcome: 'SUCCEEDED',
+    received: 2_000,
+    created: 0,
+    invalid: 0,
+    bytesRead,
+    requestCount: 1,
+    lastHttpStatus: 200,
+    newestItemPublishedAt: null,
+    envelopeFingerprint: null,
+    errorCode: null,
+    errorMessage: null,
+    adapterVersion: null,
+    configVersion: null,
+  })
+  const growth = { state: 'DEGRADED', reasonCode: 'PAYLOAD_GROWTH' }
+
+  it('an unchanged PAYLOAD_GROWTH that reaches 75% of the cap alerts once, keyed on the existing event', async () => {
+    const h = harness({
+      failures: 0,
+      verdict: growth,
+      latest: { toState: 'DEGRADED', reasonCode: 'PAYLOAD_GROWTH' },
+      type: 'GERMANTECHJOBS_API',
+      runs: [gtjRun(Math.ceil(0.75 * 10 * 1024 * 1024))],
+    })
+    await h.service.runDetectorPass(NOW)
+    expect(h.insert).not.toHaveBeenCalled()
+    expect(h.alertOnTransition).toHaveBeenCalledTimes(1)
+    expect(h.alertOnTransition.mock.calls[0]![1]).toMatchObject({
+      eventId: EVENT_ID,
+      to: { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', nearCap: true },
+    })
+  })
+
+  it('a near-cap repeat alert is budgeted on the pass day, keyed on the days-old event', async () => {
+    const h = harness({
+      failures: 0,
+      verdict: growth,
+      latest: { toState: 'DEGRADED', reasonCode: 'PAYLOAD_GROWTH' },
+      type: 'GERMANTECHJOBS_API',
+      runs: [gtjRun(9 * 1024 * 1024)],
+    })
+    await h.service.runDetectorPass(NOW)
+    expect(h.alertOnTransition.mock.calls[0]![1]).toMatchObject({ eventId: EVENT_ID, at: NOW })
+    expect(EVENT_AT).not.toEqual(NOW)
+  })
+
+  it('a source without an adapter-specific cap is held to the 2 MiB transport default', async () => {
+    const h = harness({
+      failures: 0,
+      verdict: growth,
+      latest: { toState: 'DEGRADED', reasonCode: 'PAYLOAD_GROWTH' },
+      type: 'REMOTIVE_API',
+      runs: [gtjRun(Math.ceil(0.75 * 2 * 1024 * 1024))],
+    })
+    await h.service.runDetectorPass(NOW)
+    expect(h.alertOnTransition.mock.calls[0]![1]).toMatchObject({
+      to: { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', nearCap: true },
+    })
+  })
+
+  it('an ATS source is held to its own declared cap (10 MiB), not the default', async () => {
+    const below = harness({
+      failures: 0,
+      verdict: growth,
+      latest: { toState: 'DEGRADED', reasonCode: 'PAYLOAD_GROWTH' },
+      type: 'ASHBY_ATS',
+      runs: [gtjRun(7 * 1024 * 1024)],
+    })
+    await below.service.runDetectorPass(NOW)
+    expect(below.alertOnTransition).not.toHaveBeenCalled()
+    const near = harness({
+      failures: 0,
+      verdict: growth,
+      latest: { toState: 'DEGRADED', reasonCode: 'PAYLOAD_GROWTH' },
+      type: 'ASHBY_ATS',
+      runs: [gtjRun(Math.ceil(0.75 * 10 * 1024 * 1024))],
+    })
+    await near.service.runDetectorPass(NOW)
+    expect(near.alertOnTransition).toHaveBeenCalledTimes(1)
+  })
+
+  it('a 304 after a near-cap answer keeps nearCap and the same event key: no second alert', async () => {
+    const notModified = {
+      ...gtjRun(0),
+      runId: 'run-304',
+      startedAt: new Date(NOW.getTime() - 10_000),
+      endedAt: new Date(NOW.getTime() - 9_000),
+      received: 0,
+      lastHttpStatus: 304,
+    }
+    const h = harness({
+      failures: 0,
+      verdict: growth,
+      latest: { toState: 'DEGRADED', reasonCode: 'PAYLOAD_GROWTH' },
+      type: 'GERMANTECHJOBS_API',
+      runs: [notModified, gtjRun(9 * 1024 * 1024)],
+    })
+    await h.service.runDetectorPass(NOW)
+    expect(h.insert).not.toHaveBeenCalled()
+    // the same event id as the first alert: the dedupe key finds it and nothing new is sent
+    expect(h.alertOnTransition.mock.calls[0]![1]).toMatchObject({
+      eventId: EVENT_ID,
+      to: { nearCap: true },
+    })
+  })
+
+  it('an unchanged PAYLOAD_GROWTH below 75% of the cap raises none', async () => {
+    const h = harness({
+      failures: 0,
+      verdict: growth,
+      latest: { toState: 'DEGRADED', reasonCode: 'PAYLOAD_GROWTH' },
+      type: 'GERMANTECHJOBS_API',
+      runs: [gtjRun(Math.floor(0.75 * 10 * 1024 * 1024) - 1)],
+    })
+    await h.service.runDetectorPass(NOW)
+    expect(h.alertOnTransition).not.toHaveBeenCalled()
+    expect(h.db.transaction).not.toHaveBeenCalled()
+  })
+
+  it('an unchanged SCHEMA_DRIFT near the cap raises none from here: it alerted on its own event', async () => {
+    const h = harness({
+      failures: 0,
+      verdict: { state: 'DEGRADED', reasonCode: 'SCHEMA_DRIFT' },
+      latest: { toState: 'DEGRADED', reasonCode: 'SCHEMA_DRIFT' },
+      type: 'GERMANTECHJOBS_API',
+      runs: [gtjRun(9 * 1024 * 1024)],
+    })
+    await h.service.runDetectorPass(NOW)
+    expect(h.alertOnTransition).not.toHaveBeenCalled()
+  })
+
+  it('a new PAYLOAD_GROWTH event hands nearCap to the alerts', async () => {
+    const h = harness({
+      failures: 0,
+      verdict: growth,
+      latest: { toState: 'HEALTHY', reasonCode: null },
+      type: 'GERMANTECHJOBS_API',
+      runs: [gtjRun(3_000_000)],
+    })
+    await h.service.runDetectorPass(NOW)
+    expect(h.alertOnTransition.mock.calls[0]![1]).toMatchObject({
+      eventId: NEW_EVENT_ID,
+      to: { state: 'DEGRADED', reason: 'PAYLOAD_GROWTH', nearCap: false },
     })
   })
 
@@ -142,6 +300,22 @@ describe('JobSourceHealthService.runDetectorPass — the FAILING streak branch',
       eventId: NEW_EVENT_ID,
       at: NEW_EVENT_AT,
       to: { state: 'FAILING', reason: null, failures: 1 },
+    })
+  })
+
+  // `stateBeforeSql` reads `evidence.nearCap` back, so the written evidence is part of the contract.
+  it('a new event stores the provenance evidence together with its nearCap flag', async () => {
+    const h = harness({
+      failures: 1,
+      verdict: { state: 'FAILING', reasonCode: null },
+      latest: { toState: 'HEALTHY', reasonCode: null },
+    })
+    await h.service.runDetectorPass(NOW)
+    expect(h.values).toHaveBeenCalledTimes(1)
+    expect(h.values.mock.calls[0]![0].evidence).toMatchObject({
+      reasons: expect.any(Array),
+      metrics: expect.objectContaining({ PAYLOAD_GROWTH: expect.any(Object) }),
+      nearCap: false,
     })
   })
 
