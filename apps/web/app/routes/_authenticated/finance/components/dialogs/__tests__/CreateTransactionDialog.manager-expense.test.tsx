@@ -59,8 +59,11 @@ const PROJECTS = [
   },
 ]
 
+let projectsData: unknown[] = PROJECTS
+
 beforeEach(async () => {
   await loadCatalog('uk')
+  projectsData = PROJECTS
   vi.mocked(useQuery)
     .mockReset()
     .mockImplementation(((opts: { queryKey: unknown[] }) => ({
@@ -68,7 +71,7 @@ beforeEach(async () => {
         opts.queryKey[0] === 'users-all'
           ? USERS
           : opts.queryKey[0] === 'projects'
-            ? PROJECTS
+            ? projectsData
             : undefined,
       isLoading: false,
       isFetching: false,
@@ -115,6 +118,19 @@ describe('CreateTransactionDialog — MANAGER EXPENSE (owner 2026-12-12)', () =>
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
     expect(await screen.findByRole('option', { name: 'Managed Project' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Draft Project' })).not.toBeInTheDocument()
+  })
+
+  it('explains an empty project list when he has no ACTIVE managed project', () => {
+    projectsData = PROJECTS.filter((p) => p.status !== 'ACTIVE')
+    openExpense()
+    expect(screen.getByTestId('manager-expense-no-projects-hint')).toHaveTextContent(
+      'У вас немає активного проєкту, за яким можна внести витрату.',
+    )
+  })
+
+  it('shows no empty-list hint while he has an ACTIVE managed project', () => {
+    openExpense()
+    expect(screen.queryByTestId('manager-expense-no-projects-hint')).not.toBeInTheDocument()
   })
 
   it('submitting without a project flags the project and posts nothing', () => {

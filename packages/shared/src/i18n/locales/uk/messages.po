@@ -507,10 +507,6 @@ msgstr "Без змін адаптера чи конфігурації з наш
 msgid "Зміна реквізитів"
 msgstr "Зміна реквізитів"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
-msgid "Проєкт (з менеджером проєкту)"
-msgstr "Проєкт (з менеджером проєкту)"
-
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "PDF-документ. За потреби скористайтеся кнопкою «Завантажити для перегляду» нижче, щоб переглянути контракт у зовнішній програмі"
 msgstr "PDF-документ. За потреби скористайтеся кнопкою «Завантажити для перегляду» нижче, щоб переглянути контракт у зовнішній програмі"
@@ -597,6 +593,10 @@ msgstr "Зв’яжіться з вашим HR, щоб він додав вас 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
 msgid "Назва вакансії"
 msgstr "Назва вакансії"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Витрата зменшує прибуток проєкту й ділиться з менеджером за його часткою."
+msgstr "Витрата зменшує прибуток проєкту й ділиться з менеджером за його часткою."
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Згенерувати заново пункти, місце роботи {position}"
@@ -1858,6 +1858,11 @@ msgstr "Назва, посилання {position}"
 msgid "Відкрити на {0}"
 msgstr "Відкрити на {0}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Тип витрати на розрахунок"
+msgstr "Тип витрати на розрахунок"
+
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "PDF не пройшов візуальну перевірку"
@@ -2151,10 +2156,6 @@ msgstr "Реквізити не вказано"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
 msgid "Відкрити"
 msgstr "Відкрити"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
-msgid "Комісія за переказ"
-msgstr "Комісія за переказ"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Прикріпити"
@@ -5038,11 +5039,6 @@ msgstr "триває"
 msgid "Крок 1 з 2: вибір доходів до виплати"
 msgstr "Крок 1 з 2: вибір доходів до виплати"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
-msgid "Вид витрати"
-msgstr "Вид витрати"
-
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Виплату підтверджено вручну"
 msgstr "Виплату підтверджено вручну"
@@ -6107,6 +6103,10 @@ msgstr "Скасувати редагування"
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Скинути фільтри"
 msgstr "Скинути фільтри"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Збір за переказ"
+msgstr "Збір за переказ"
 
 #. placeholder {0}: interview.companyName
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
@@ -8761,6 +8761,10 @@ msgstr "{0, plural, one {# HR у команді зберігає активни�
 msgid "Розділи, що не вмістилися на панелі."
 msgstr "Розділи, що не вмістилися на панелі."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+msgid "У вас немає активного проєкту, за яким можна внести витрату. Тут можна внести витрату лише за активними проєктами, де ви менеджер."
+msgstr "У вас немає активного проєкту, за яким можна внести витрату. Тут можна внести витрату лише за активними проєктами, де ви менеджер."
+
 #: apps/web/app/routes/_authenticated/finance/components/Pagination.tsx
 msgid "Попередня сторінка"
 msgstr "Попередня сторінка"
@@ -8980,10 +8984,6 @@ msgstr "Зберегти реквізити"
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Партнерські рахунки з’являться, коли в команді буде менеджер."
 msgstr "Партнерські рахунки з’являться, коли в команді буде менеджер."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
-msgid "Конвертація, комісія чи податок за розрахунок з менеджером. Ділиться з ним за його стандартною часткою."
-msgstr "Конвертація, комісія чи податок за розрахунок з менеджером. Ділиться з ним за його стандартною часткою."
 
 #: apps/web/app/routes/_authenticated/team/index.tsx
 msgid "Натисніть «Створити сеньйора», щоб сформувати першу команду"
@@ -11229,6 +11229,10 @@ msgstr "Найнято"
 msgid "Черга з’явиться, коли адміністратор призначить вас менеджером команди."
 msgstr "Черга з’явиться, коли адміністратор призначить вас менеджером команди."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Проєкт (спільно з менеджером)"
+msgstr "Проєкт (спільно з менеджером)"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Потрібна повторна перевірка"
 msgstr "Потрібна повторна перевірка"
@@ -12003,10 +12007,6 @@ msgstr "Ваша частка"
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "є проєкт"
 msgstr "є проєкт"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
-msgid "Витрата зменшує прибуток проєкту й ділиться з його менеджером за його часткою."
-msgstr "Витрата зменшує прибуток проєкту й ділиться з його менеджером за його часткою."
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -13400,6 +13400,10 @@ msgstr "Перегляд зарплати"
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Шапку резюме оновлено"
 msgstr "Шапку резюме оновлено"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Конвертація, збір чи податок під час розрахунку з менеджером. Ділиться за його часткою за замовчуванням."
+msgstr "Конвертація, збір чи податок під час розрахунку з менеджером. Ділиться за його часткою за замовчуванням."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/DividendFields.tsx
 msgid "Сума дивідендів у USDT"

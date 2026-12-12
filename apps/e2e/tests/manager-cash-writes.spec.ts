@@ -2,7 +2,7 @@
  * manager-cash-writes.spec.ts — manager-role plan PR 7b part 1, web side (task item 5).
  *
  * A MANAGER reaches the forms the API now allows him, and nothing else:
- *   - the create dialog offers ADMIN_INCOME and SALARY only;
+ *   - the create dialog offers ADMIN_INCOME, SALARY and EXPENSE (owner 2026-12-12, #1629) only;
  *   - "Розрахуватися" on a SALARY reminder and on a company IOU of his snapshot opens the dialog
  *     with himself as the only payer (ADMIN_PERSONAL) — no company account, no ADMIN directory.
  *
@@ -69,12 +69,14 @@ async function openFinanceWith(page: Page, rows: unknown[]): Promise<void> {
 }
 
 test.describe('MANAGER cash writes (PR 7b)', () => {
-  test('the create dialog offers ADMIN_INCOME and SALARY only', async ({ page }) => {
+  test('the create dialog offers ADMIN_INCOME, SALARY and EXPENSE only', async ({ page }) => {
     await openFinanceWith(page, [])
     await page.getByTestId('finance-create-transaction-button').click()
     await expect(page.getByTestId('create-transaction-type-admin_income')).toBeVisible()
     await expect(page.getByTestId('create-transaction-type-salary')).toBeVisible()
-    for (const hidden of ['expense', 'admin_transfer', 'dividend', 'senior_income']) {
+    // Owner 2026-12-12 (#1629): a MANAGER books an EXPENSE on his own project.
+    await expect(page.getByTestId('create-transaction-type-expense')).toBeVisible()
+    for (const hidden of ['admin_transfer', 'manager_payout', 'dividend', 'senior_income']) {
       await expect(page.getByTestId(`create-transaction-type-${hidden}`)).toHaveCount(0)
     }
   })

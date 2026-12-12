@@ -106,6 +106,19 @@ export function ProjectSelectSection({
         </p>
       )}
 
+      {/* #1629 CR-L-1: same for a MANAGER EXPENSE (his ACTIVE managed projects only). */}
+      {type === 'EXPENSE' && isManager && !projects.some((p) => p.status === 'ACTIVE') && (
+        <p
+          className="text-xs text-muted-foreground italic"
+          data-testid="manager-expense-no-projects-hint"
+        >
+          <Trans>
+            У вас немає активного проєкту, за яким можна внести витрату. Тут можна внести витрату
+            лише за активними проєктами, де ви менеджер.
+          </Trans>
+        </p>
+      )}
+
       {/* task-drop-share-override-and-receiver (Surface B, ADR D2). Gate
               hints — shown only when the SENIOR/DROP genuinely has projects but
               ALL of them are USDT-payment (the filtered pool is empty despite a
