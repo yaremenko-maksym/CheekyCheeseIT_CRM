@@ -131,8 +131,6 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
     return { conn, pid }
   }
 
-  const isOk = (res: HttpResult): boolean => res.status >= 200 && res.status < 300
-
   async function cleanup(): Promise<void> {
     await q(`DELETE FROM notifications WHERE user_id = ANY($1::uuid[])`, [USERS])
     await q(`DELETE FROM team_audit_log WHERE target_id = ANY($1::uuid[])`, [TEAMS])
@@ -442,7 +440,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       expect(rotWaited).toBe(false)
       expect(await activeMembers(DROP_L4)).toEqual([SEN_L4, HR_L4].sort())
       const told = await q(
-        `SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND type = 'TEAM_MEMBER_ADDED' AND subject_id = $2`,
+        `SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND type = 'TEAM_NEW_MEMBER' AND subject_id = $2`,
         [SEN_L4, DROP_L4],
       )
       expect(told.rows[0].n).toBe(1)
@@ -455,10 +453,11 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
 
   /**
    * Two rotations of one team to two valid seniors, released together by tx B on the team row:
-   * they serialise on that row. Each ends 2xx (or 409 from the deadlock net), never 500, and the
-   * team ends with exactly one active senior.
+   * they serialise on that row. Both are 201: the second detaches the senior the first attached
+   * (CR-L-1: no 409, so a deadlock caught by the net fails this case). The team ends with exactly
+   * one active senior.
    */
-  it('two rotations of one team to two valid seniors serialise: 2xx or 409, never 500, one senior', async () => {
+  it('two rotations of one team to two valid seniors serialise: both 201, one senior', async () => {
     const b = await blocker()
     let both: Promise<HttpResult[]> | undefined
     try {
@@ -475,13 +474,10 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       await b.conn.query('COMMIT')
 
       const results = await both
-      for (const res of results) {
-        expect(isOk(res) || res.status === 409, `status ${res.status}`).toBe(true)
-      }
+      expect(results.map((res) => res.status)).toEqual([201, 201])
       const active = await activeMembers(DROP_SER)
       expect(active).toHaveLength(1)
       expect([SER_1, SER_2]).toContain(active[0])
-      expect(results.some(isOk)).toBe(true)
     } finally {
       await b.conn.query('ROLLBACK').catch(() => undefined)
       b.conn.release()

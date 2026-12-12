@@ -513,6 +513,8 @@ describe('TeamsService.rotateSenior', () => {
   const TEAM_READ = { cols: ['type', 'archivedAt', 'managerId'], table: 'teams' }
   /** The unlocked active-SENIOR read, the last one before any lock (SR-M-3, PR #1620). */
   const PRE_READ = { cols: ['role', 'archivedAt'], table: 'users' }
+  /** The unlocked one-active-team read right after it, still before any lock (SR-L-4, PR #1620). */
+  const MEMBER_READ = { cols: [], table: 'team_members' }
   /** The only locks, in the PR #1559 order (SR-L-1, PR #1620). */
   const LOCKS = [
     { cols: ['role', 'archivedAt'], table: 'users', lock: 'update' },
@@ -520,7 +522,7 @@ describe('TeamsService.rotateSenior', () => {
   ]
   const locks = (selects: Select[]) => selects.filter((s) => s.lock !== undefined)
   const WRONG_ROLE = { code: 'TEAM_USER_NOT_FOUND_OR_WRONG_ROLE', statusCode: 400 }
-  /** Past every RBAC gate: `rest.team_members` makes the one-active-team check refuse. */
+  /** Past every RBAC gate: `rest.team_members` makes the locked one-active-team check refuse. */
   const PAST_RBAC = { code: 'TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', statusCode: 400 }
   /** The tie is to `mgr-1`, so the MANAGER's `isExclusivelyMine` still passes on it. */
   const ON_A_TEAM = { team_members: [{ id: 'tm-1', managerId: 'mgr-1' }] }
@@ -531,15 +533,20 @@ describe('TeamsService.rotateSenior', () => {
    * Records every select (columns, table, lock mode). Answers: a `.for(...)` read of `teams` gets
    * `lockedTeam`; a plain read of `teams` gets `unlockedTeam` (default: `lockedTeam`); a `.for(...)`
    * read of `users` gets `lockedSenior` (default: the unlocked answer); `limit` (the
-   * `isExclusivelyMine` user read) gets `limitRows`; a `team_members` read gets the next of
-   * `memberReads`, if any; any other read gets `rest[table]`, where `rest.users` defaults to one
-   * active SENIOR and every other table to `[]`.
+   * `isExclusivelyMine` user read) gets the next of `limitReads`, then `limitRows`; a `team_members`
+   * read after the unlocked senior read and before any lock gets `preLockMembers` (default `[]`);
+   * any other `team_members` read gets the next of `memberReads`, if any; any other read gets
+   * `rest[table]`, where `rest.users` defaults to one active SENIOR and every other table to `[]`.
    */
   function harness(
     lockedTeam: Record<string, unknown> | undefined,
     opts: {
       unlockedTeam?: Record<string, unknown>
       limitRows?: unknown[]
+      /** Answers to successive `isExclusivelyMine` user reads, before `limitRows` takes over. */
+      limitReads?: unknown[][]
+      /** The answer to the unlocked one-active-team read (SR-L-4). */
+      preLockMembers?: unknown[]
       rest?: Record<string, unknown[]>
       lockedSenior?: unknown[]
       /** Answers to successive `team_members` reads, before `rest.team_members` takes over. */
@@ -547,10 +554,15 @@ describe('TeamsService.rotateSenior', () => {
     } = {},
   ) {
     const memberReads = [...(opts.memberReads ?? [])]
+    const limitReads = [...(opts.limitReads ?? [])]
     const rest: Record<string, unknown[]> = { users: ACTIVE_SENIOR, ...opts.rest }
     const unlockedTeam = 'unlockedTeam' in opts ? opts.unlockedTeam : lockedTeam
     const { svc, db } = service({ users: [], teams: [], teamMembers: [], projects: [] })
     const selects: Select[] = []
+    const preLock = (): boolean =>
+      selects.some(
+        (x) => x.table === 'users' && !x.lock && x.cols.join() === PRE_READ.cols.join(),
+      ) && !selects.some((x) => x.lock !== undefined)
     db.select = vi.fn().mockImplementation((cols?: Record<string, unknown>) => {
       const s: Select = { cols: Object.keys(cols ?? {}), table: '' }
       selects.push(s)
@@ -561,7 +573,7 @@ describe('TeamsService.rotateSenior', () => {
         },
         innerJoin: () => chain,
         where: () => chain,
-        limit: () => Promise.resolve(opts.limitRows ?? []),
+        limit: () => Promise.resolve(limitReads.shift() ?? opts.limitRows ?? []),
         for: (mode: string) => {
           s.lock = mode
           if (s.table === 'users') return Promise.resolve(opts.lockedSenior ?? rest.users)
@@ -569,6 +581,9 @@ describe('TeamsService.rotateSenior', () => {
         },
         then: (fn: (rows: unknown[]) => unknown) => {
           if (s.table === 'teams') return Promise.resolve(fn(unlockedTeam ? [unlockedTeam] : []))
+          if (s.table === 'team_members' && preLock()) {
+            return Promise.resolve(fn(opts.preLockMembers ?? []))
+          }
           if (s.table === 'team_members' && memberReads.length > 0) {
             return Promise.resolve(fn(memberReads.shift()!))
           }
@@ -589,7 +604,7 @@ describe('TeamsService.rotateSenior', () => {
       { rest: ON_A_TEAM, limitRows: [{ role: 'SENIOR', createdById: 'mgr-1' }] },
     ],
   ])(
-    '%s checks the team unlocked, reads the senior unlocked, then locks the senior and the team',
+    '%s checks the team, the senior and his teams unlocked, then locks the senior and the team',
     async (_who, actor, opts) => {
       const { svc, selects } = harness(liveDrop, opts)
       await expect(svc.rotateSenior('team-1', 'sn-2', actor)).rejects.toMatchObject({
@@ -598,9 +613,25 @@ describe('TeamsService.rotateSenior', () => {
       expect(selects[0]).toEqual(TEAM_READ)
       expect(locks(selects)).toEqual(LOCKS)
       const first = selects.findIndex((s) => s.lock !== undefined)
-      expect(selects.slice(first - 1, first + 2)).toEqual([PRE_READ, ...LOCKS])
+      expect(selects.slice(first - 2, first + 2)).toEqual([PRE_READ, MEMBER_READ, ...LOCKS])
     },
   )
+
+  // SR-L-4 (PR #1620): a senior already on an active team (this one's own senior included) is
+  // refused before any lock, so the rotation never holds his row against a concurrent add to the
+  // team, which notifies him under the team-row lock.
+  it.each<[string, SessionUser, Parameters<typeof harness>[1]]>([
+    ['ADMIN', adminUser, {}],
+    ['an HR member', hr, { rest: ON_A_TEAM }],
+    ['the MANAGER', manager, { limitRows: [{ role: 'SENIOR', createdById: 'mgr-1' }] }],
+  ])('%s naming a senior already on a team → 400 before any lock', async (_who, actor, opts) => {
+    const { svc, selects } = harness(liveDrop, { ...opts, preLockMembers: [{ id: 'tm-1' }] })
+    await expect(svc.rotateSenior('team-1', 'sn-2', actor)).rejects.toMatchObject({
+      response: expect.objectContaining(PAST_RBAC),
+    })
+    expect(locks(selects)).toEqual([])
+    expect(selects.slice(-2)).toEqual([PRE_READ, MEMBER_READ])
+  })
 
   // SR-M-3 (PR #1620): a user who is not an active SENIOR is refused before any lock, so a rotation
   // naming another rotation's actor never holds that actor's row.
@@ -763,6 +794,20 @@ describe('TeamsService.rotateSenior', () => {
         response: expect.objectContaining({ code: 'MANAGER_TEAM_OUT_OF_SCOPE', statusCode: 403 }),
       })
       expect(locks(selects)).toEqual(LOCKS)
+    })
+
+    // CR-L-3: the exclusivity check is repeated under the locks; a senior no longer exclusively his
+    // after the wait is refused there, before any write.
+    it('a senior exclusively his before the locks but not after → 403, no writes', async () => {
+      const { svc, selects, db } = harness(liveDrop, {
+        limitReads: [[{ role: 'SENIOR', createdById: 'mgr-1' }], []],
+      })
+      await expect(svc.rotateSenior('team-1', 'sn-2', manager)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'MANAGER_USER_NOT_EXCLUSIVE', statusCode: 403 }),
+      })
+      expect(locks(selects)).toEqual(LOCKS)
+      expect(db.insert).not.toHaveBeenCalled()
+      expect(db.update).not.toHaveBeenCalled()
     })
 
     it('a DROP team with no manager → 403 MANAGER_TEAM_OUT_OF_SCOPE', async () => {

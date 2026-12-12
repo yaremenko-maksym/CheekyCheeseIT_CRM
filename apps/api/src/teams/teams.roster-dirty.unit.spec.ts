@@ -19,11 +19,11 @@ vi.mock('../job-sourcing/dirty-producers')
 const admin = { id: 'admin-1', role: 'ADMIN' } as SessionUser
 const TEAM = { id: 'team-1', name: 'D', type: 'DROP', archivedAt: null, telegramChannel: null }
 /**
- * `rotateSenior`'s first reads (SR-M-3, PR #1620): the team and the new senior unlocked, then the
- * senior's users row locked before the team row (SR-L-1).
+ * `rotateSenior`'s first reads (SR-M-3, SR-L-4, PR #1620): the team, the new senior and his teams
+ * unlocked, then the senior's users row locked before the team row (SR-L-1).
  */
 const SENIOR = [{ role: 'SENIOR', archivedAt: null }]
-const ROTATE_READS = [[TEAM], SENIOR, SENIOR, [TEAM]]
+const ROTATE_READS = [[TEAM], SENIOR, [], SENIOR, [TEAM]]
 
 /** A handle whose every select resolves to the next queued result; writes resolve to `[TEAM]`. */
 function handle(selects: unknown[][]) {

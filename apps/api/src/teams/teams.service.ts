@@ -662,6 +662,10 @@ export class TeamsService {
       await assertMayRotate(tx, await tx.select(teamRow).from(teams).where(eq(teams.id, teamId)))
       const unlocked = await tx.select(seniorRow).from(users).where(eq(users.id, newSeniorId))
       if (notActiveSenior(unlocked)) throw wrongRole()
+      // SR-L-4: a senior already on a team (this team's own one included) is refused before the
+      // lock too. Otherwise a rotation naming T's senior holds `users(S)` while a concurrent add to T
+      // holds the team row and waits on S for its notification's FK KEY SHARE: 40P01.
+      await assertSeniorOnNoActiveTeam(tx, newSeniorId)
       // Every role takes the same locks, in the order of PR #1559 (the new senior's user row, then
       // the team row), and every check is repeated on the locked rows: two rotations of one team
       // serialise on the team row, so neither deadlocks (40P01) nor leaves two active seniors
@@ -682,7 +686,7 @@ export class TeamsService {
       )
 
       // The senior's role was proven on the locked row above.
-      // Reject if new senior already has an active team membership.
+      // Reject if new senior already has an active team membership (repeated under the locks).
       await assertSeniorOnNoActiveTeam(tx, newSeniorId)
 
       const now = new Date()
