@@ -23,6 +23,7 @@
  */
 import { BadRequestException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
+import { getTableName } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
@@ -119,10 +120,32 @@ function makeService(initial: Partial<MockState> = {}) {
     },
   })
 
+  // #1622: the named receiver is re-read under `FOR SHARE` in the transaction; the lock read
+  // returns the same rows the pre-check saw (the lock itself is pinned in admin-income.service.spec).
+  let lastUser: Record<string, unknown> | undefined
+  const lockedRow = (table: unknown) =>
+    getTableName(table as never) === 'users'
+      ? lastUser
+      : {
+          managerId: (state.projectRow as { managerId?: unknown } | undefined)?.managerId ?? null,
+          status: state.projectRow?.status,
+        }
   const drizzleClient = {
     insert: () => makeInsertBuilder(),
     transaction: async (cb: (tx: unknown) => Promise<unknown>) => {
-      const dbtx = { insert: () => makeInsertBuilder() }
+      const dbtx = {
+        insert: () => makeInsertBuilder(),
+        select: () => ({
+          from: (table: unknown) => ({
+            where: () => ({
+              for: async () => {
+                const row = lockedRow(table)
+                return row ? [row] : []
+              },
+            }),
+          }),
+        }),
+      }
       return cb(dbtx)
     },
     query: {
@@ -130,7 +153,8 @@ function makeService(initial: Partial<MockState> = {}) {
       users: {
         findFirst: async (args: unknown) => {
           state.usersFindFirstArgs.push(args)
-          return state.userQueue.shift()
+          lastUser = state.userQueue.shift()
+          return lastUser
         },
       },
     },

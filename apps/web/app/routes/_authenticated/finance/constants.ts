@@ -135,7 +135,7 @@ export function cascadeWarningMessage(warning: CascadeWarning): string {
  * Latin "Admin" leaking into the label (COPY-M-fin-11).
  */
 export const TYPE_LABEL_MESSAGES = {
-  ADMIN_INCOME: msg`Дохід адміна`, // en: Admin income
+  ADMIN_INCOME: msg`Дохід з проєкту`, // en: Project income
   SENIOR_INCOME: msg`Дохід сеньйора`, // en: Senior income
   EXPENSE: msg`Витрата`, // en: Expense
   SALARY: msg`Зарплата`, // en: Salary
@@ -148,8 +148,8 @@ export const TYPE_LABEL_MESSAGES = {
   TOV_INCOME: msg`Дохід (архів)`, // en: Income (archived)
   SENIOR_PENDING_PAYOUT: msg`Очікуваний розрахунок із сеньйором`, // en: Pending senior settlement
   SENIOR_PAID: msg`Розрахунок із сеньйором`, // en: Senior settlement
-  ADMIN_INCOME_CASH: msg`Дохід адміна (готівка)`, // en: Admin income (cash)
-  ADMIN_INCOME_CRYPTO: msg`Дохід адміна (USDT)`, // en: Admin income (USDT)
+  ADMIN_INCOME_CASH: msg`Дохід з проєкту (готівка)`, // en: Project income (cash)
+  ADMIN_INCOME_CRYPTO: msg`Дохід з проєкту (USDT)`, // en: Project income (USDT)
   SENIOR_INCOME_CRYPTO: msg`Дохід сеньйора (USDT)`, // en: Senior income (USDT)
   DIVIDEND_TO_ADMIN: msg`Дивіденди адміну`, // en: Dividends to admin
   DIVIDEND_TAX: msg`Податок на дивіденди`, // en: Dividend tax
@@ -158,18 +158,9 @@ export const TYPE_LABEL_MESSAGES = {
   MANAGER_PAYOUT: msg`Виплата менеджеру`, // en: Manager payout
 } satisfies Record<TransactionType, MessageDescriptor>
 
-// PR 7b review round 1 (QA-LOW-2): a MANAGER books ADMIN_INCOME on his own project, and
-// «Дохід адміна» names the wrong person for him. ADMIN and every other role keep the label above.
-const MANAGER_INCOME_LABEL_MESSAGE = msg`Дохід з проєкту` // en: Project income
-
-/** The type label a viewer of `role` reads. */
-export function typeLabelMessage(
-  type: TransactionType,
-  role: string | undefined,
-): MessageDescriptor {
-  return role === 'MANAGER' && type === 'ADMIN_INCOME'
-    ? MANAGER_INCOME_LABEL_MESSAGE
-    : TYPE_LABEL_MESSAGES[type]
+/** The type label every viewer reads (owner 2026-12-10: «Дохід з проєкту» for all roles). */
+export function typeLabelMessage(type: TransactionType): MessageDescriptor {
+  return TYPE_LABEL_MESSAGES[type]
 }
 
 /**

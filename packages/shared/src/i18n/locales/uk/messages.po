@@ -1181,10 +1181,6 @@ msgctxt "senior availability"
 msgid "Вільно"
 msgstr "Вільно"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
-msgid "Менеджер винен компанії"
-msgstr "Менеджер винен компанії"
-
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Налаштувати signing secret"
 msgstr "Налаштувати signing secret"
@@ -1485,10 +1481,6 @@ msgstr "файл більший за 1 МБ"
 msgid "Скасувати пропозицію {pendingPercent}%?"
 msgstr "Скасувати пропозицію {pendingPercent}%?"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
-msgid "Рахунок кожного менеджера з компанією: попередній баланс + зароблено − на руках. Додатне значення — компанія винна менеджеру."
-msgstr "Рахунок кожного менеджера з компанією: попередній баланс + зароблено − на руках. Додатне значення — компанія винна менеджеру."
-
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Вставте сюди текст резюме цілком"
 msgstr "Вставте сюди текст резюме цілком"
@@ -1640,6 +1632,10 @@ msgstr "Змінено {0}"
 #: apps/web/app/components/stats/FinanceChart.tsx
 msgid "Прибуток"
 msgstr "Прибуток"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
+msgid "менеджер проєкту"
+msgstr "менеджер проєкту"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -2243,7 +2239,7 @@ msgstr "HR"
 msgid "Заповнено не все"
 msgstr "Заповнено не все"
 
-#. placeholder {0}: i18n._(typeLabelMessage(tx.type, role))
+#. placeholder {0}: i18n._(typeLabelMessage(tx.type))
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Відкрити транзакцію: {0}"
 msgstr "Відкрити транзакцію: {0}"
@@ -2807,7 +2803,7 @@ msgstr "Баланс адміністратора бачить лише він �
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ADMIN_INCOME_PROJECT_MUST_BE_ADMIN_OWNED"
-msgstr "Дохід адміністратора можна заявити лише за проєктом адміністратора"
+msgstr "Дохід з проєкту можна заявити лише за проєктом адміністратора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3037,7 +3033,12 @@ msgstr "Отримувача заархівовано — заявити дох�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN"
-msgstr "Отримувач має бути активним адміністратором"
+msgstr "Отримувачем може бути лише активний адміністратор або менеджер цього проєкту"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_INCOME_RECEIVER_NOT_ALLOWED"
+msgstr "Отримати дохід може лише активний адміністратор або менеджер цього проєкту"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4764,6 +4765,10 @@ msgstr "Ваші пропозиції"
 msgid "Вакансія лишається в черзі, але жоден сеньйор із ваших команд не збігається за стеком."
 msgstr "Вакансія лишається в черзі, але жоден сеньйор із ваших команд не збігається за стеком."
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Ви винні менеджеру <0>{amount}</0>"
+msgstr "Ви винні менеджеру <0>{amount}</0>"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Заявку на виплату створено"
 msgstr "Заявку на виплату створено"
@@ -5813,10 +5818,6 @@ msgstr "Перевірити"
 msgid "Не вдалося створити PDF. Спробуйте ще раз."
 msgstr "Не вдалося створити PDF. Спробуйте ще раз."
 
-#: apps/web/app/routes/_authenticated/finance/constants.ts
-msgid "Дохід адміна"
-msgstr "Дохід адміна"
-
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
@@ -6860,7 +6861,6 @@ msgid "Підписання контракту"
 msgstr "Підписання контракту"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Баланс = попередній баланс + зароблено − на руках. Додатний: компанія винна менеджеру. Від’ємний: менеджер винен компанії."
 msgstr "Баланс = попередній баланс + зароблено − на руках. Додатний: компанія винна менеджеру. Від’ємний: менеджер винен компанії."
 
@@ -6893,6 +6893,10 @@ msgstr "Дату не можна змінити: оплату підтвердж
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Немає доступних команд дропа."
 msgstr "Немає доступних команд дропа."
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
+msgid "Ви винні менеджеру"
+msgstr "Ви винні менеджеру"
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "Завантажено ще {added}. Усі вакансії показано: {shown}"
@@ -7870,6 +7874,10 @@ msgstr "Немає доступу до профілю — якщо він пот
 msgid "Створіть свою команду або приєднайтеся до команди дропа, щоб повернути доступ до проєктів і співбесід"
 msgstr "Створіть свою команду або приєднайтеся до команди дропа, щоб повернути доступ до проєктів і співбесід"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Менеджер винен вам <0>{amount}</0>"
+msgstr "Менеджер винен вам <0>{amount}</0>"
+
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Не вдалося відтворити медіа. Спробуйте оновити доступ."
 msgstr "Не вдалося відтворити медіа. Спробуйте оновити доступ."
@@ -8076,10 +8084,6 @@ msgstr "PDF-документ"
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Очікує підтвердження адміном (готівка)"
 msgstr "Очікує підтвердження адміном (готівка)"
-
-#: apps/web/app/routes/_authenticated/finance/constants.ts
-msgid "Дохід адміна (готівка)"
-msgstr "Дохід адміна (готівка)"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Кадрування"
@@ -9562,6 +9566,10 @@ msgstr "Назва команди"
 msgid "Не вдалося виконати запит. Спробуйте ще раз."
 msgstr "Не вдалося виконати запит. Спробуйте ще раз."
 
+#: apps/web/app/routes/_authenticated/finance/constants.ts
+msgid "Дохід з проєкту (USDT)"
+msgstr "Дохід з проєкту (USDT)"
+
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Усе, що чекає рішення"
 msgstr "Усе, що чекає рішення"
@@ -9778,6 +9786,10 @@ msgstr "Не вдалося зберегти пароль. Спробуйте щ
 #: apps/web/app/lib/axios-utils.ts
 msgid "Формат файлу не підтримується."
 msgstr "Формат файлу не підтримується."
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
+msgid "Менеджер винен вам"
+msgstr "Менеджер винен вам"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "текст стоїть не у своєму місці роботи"
@@ -10794,6 +10806,10 @@ msgstr "Транзакцій у вашому доступі поки немає"
 msgid "Оновлено щойно"
 msgstr "Оновлено щойно"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Рахунок кожного менеджера з компанією: попередній баланс + зароблено − на руках. Додатне значення — ви винні менеджеру."
+msgstr "Рахунок кожного менеджера з компанією: попередній баланс + зароблено − на руках. Додатне значення — ви винні менеджеру."
+
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 msgid "Користувача створено, контракт готовий до підписання"
 msgstr "Користувача створено, контракт готовий до підписання"
@@ -11278,10 +11294,6 @@ msgstr "Старий:"
 msgid "Спробуйте зберегти частку ще раз"
 msgstr "Спробуйте зберегти частку ще раз"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
-msgid "Компанія винна менеджеру"
-msgstr "Компанія винна менеджеру"
-
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Частина тексту не читається з PDF. Скоротіть поля зі списку або оберіть інший шаблон."
 msgstr "Частина тексту не читається з PDF. Скоротіть поля зі списку або оберіть інший шаблон."
@@ -11343,6 +11355,11 @@ msgstr "Перевірка"
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Попередній перегляд PDF резюме до підтвердження"
 msgstr "Попередній перегляд PDF резюме до підтвердження"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Розраховано"
+msgstr "Розраховано"
 
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Частка в проєкті «{projectName}» тепер {percent}%"
@@ -13400,10 +13417,6 @@ msgstr "Зобов’язання"
 msgid "На сторінці знайдено накладання або обрізаний текст. Скоротіть поля зі списку або оберіть інший шаблон."
 msgstr "На сторінці знайдено накладання або обрізаний текст. Скоротіть поля зі списку або оберіть інший шаблон."
 
-#: apps/web/app/routes/_authenticated/finance/constants.ts
-msgid "Дохід адміна (USDT)"
-msgstr "Дохід адміна (USDT)"
-
 #: apps/web/app/routes/login.tsx
 msgid "Немає доступу? Зверніться до адміністратора."
 msgstr "Немає доступу? Зверніться до адміністратора."
@@ -15350,6 +15363,10 @@ msgstr "До сплати"
 msgid "Київ, вул. Хрещатик, 1"
 msgstr "Київ, вул. Хрещатик, 1"
 
+#: apps/web/app/routes/_authenticated/finance/constants.ts
+msgid "Дохід з проєкту (готівка)"
+msgstr "Дохід з проєкту (готівка)"
+
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "З клієнтом"
 msgstr "З клієнтом"
@@ -16109,6 +16126,10 @@ msgstr "Не вдалося завантажити дані виплати. Сп
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Немає активних проєктів-отримувачів доходу за {monthLabel}."
 msgstr "Немає активних проєктів-отримувачів доходу за {monthLabel}."
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Баланс = попередній баланс + зароблено − на руках. Додатний: ви винні менеджеру. Від’ємний: менеджер винен вам."
+msgstr "Баланс = попередній баланс + зароблено − на руках. Додатний: ви винні менеджеру. Від’ємний: менеджер винен вам."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/TransferSwapField.tsx
 msgid "отримує"

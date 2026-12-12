@@ -271,7 +271,7 @@ describe('TransactionsTable', () => {
 
   it('combines the type and status filters and «Скинути» resets both', async () => {
     renderTable([a, b, c])
-    await chooseOption(0, 'Дохід адміна')
+    await chooseOption(0, 'Дохід з проєкту')
     await chooseOption(1, 'Очікує валідації')
     expect(rowOrder()).toEqual(['c'])
     await userEvent.click(screen.getByRole('button', { name: /Скинути/ }))
@@ -375,10 +375,10 @@ describe('TransactionsTable', () => {
     ).not.toBeInTheDocument()
   })
 
-  // CR-L-8 / SPEC-L-5: the type filter names ADMIN_INCOME neutrally for a MANAGER; ADMIN unchanged.
+  // Owner 2026-12-10: the type filter names ADMIN_INCOME neutrally for every role.
   it.each([
     ['MANAGER', 'Дохід з проєкту', 'Дохід адміна'],
-    ['ADMIN', 'Дохід адміна', 'Дохід з проєкту'],
+    ['ADMIN', 'Дохід з проєкту', 'Дохід адміна'],
   ])('type filter for %s offers «%s», not «%s»', async (role, shown, hidden) => {
     renderTable([a], { role: role as TableProps['role'] })
     await userEvent.click(screen.getAllByRole('combobox')[0]!)

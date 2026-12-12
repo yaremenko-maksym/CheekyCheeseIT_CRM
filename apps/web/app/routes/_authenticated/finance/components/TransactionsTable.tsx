@@ -260,9 +260,9 @@ export function TransactionsTable({
     () =>
       Object.keys(TYPE_LABEL_MESSAGES).map((value) => ({
         value,
-        label: t(typeLabelMessage(value as keyof typeof TYPE_LABEL_MESSAGES, role)),
+        label: t(typeLabelMessage(value as keyof typeof TYPE_LABEL_MESSAGES)),
       })),
-    [t, role],
+    [t],
   )
   const STATUS_OPTIONS = useMemo(
     () =>

@@ -38,6 +38,25 @@ import {
 } from './income-share-snapshot.util'
 
 /**
+ * The ADMIN-named income receiver rule (both income routes): any active ADMIN, or the
+ * project's own active MANAGER (owner 2026-12-10 — the cash lands in his hands, so his holding
+ * rises; the row's manager-share snapshot is unaffected). Any other MANAGER gets
+ * FINANCE_INCOME_RECEIVER_NOT_ALLOWED; every other refusal keeps the historical
+ * FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN.
+ */
+function namedIncomeReceiver(
+  receiver: { id: string; role: string; archivedAt: Date | null } | undefined,
+  projectManagerId: string | null,
+): string {
+  if (receiver?.role === 'ADMIN' && !receiver.archivedAt) return receiver.id
+  if (receiver?.role === 'MANAGER') {
+    if (!receiver.archivedAt && receiver.id === projectManagerId) return receiver.id
+    throw apiError('FINANCE_INCOME_RECEIVER_NOT_ALLOWED', HttpStatus.BAD_REQUEST)
+  }
+  throw apiError('FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN', HttpStatus.BAD_REQUEST)
+}
+
+/**
  * Admin income recording: the ADMIN_INCOME write paths (`createAdminIncome` for
  * FOP/GIG projects, `declareUsdtProjectIncome` for USDT-payment projects) with
  * their RBAC gates, on-chain hash claim, idempotency and company-obligation
@@ -67,6 +86,53 @@ export class AdminIncomeService {
     assertManagerCashScope(currentUser, [
       { managerId: managerShare.managerId, periodMonth: kyivPeriodMonth(txDate) },
     ])
+  }
+
+  /**
+   * The pre-transaction fast 400 for an ADMIN-named receiver: the same rule as the locked
+   * re-check (`resolveNamedIncomeReceiver`), on unlocked reads, so a refused receiver opens no
+   * transaction. Returns the receiver id the insert books.
+   */
+  private async checkNamedIncomeReceiver(
+    receiverId: string,
+    projectManagerId: string | null,
+  ): Promise<string> {
+    const receiver = await this.db.db.query.users.findFirst({
+      where: eq(users.id, receiverId),
+    })
+    return namedIncomeReceiver(receiver, projectManagerId)
+  }
+
+  /**
+   * #1622 Concurrency design: the binding receiver check, run FIRST inside the insert's own
+   * transaction, before `resolveManagerShareSnapshot`. Lock order: the named receiver's `users`
+   * row `FOR SHARE`, then the income's `projects` row `FOR SHARE` (users before projects, as the
+   * other MANAGER write paths order them). Until commit, neither the receiver's role / archive
+   * nor the project's `managerId` / `status` can change, so a MANAGER receiver is booked only while he is
+   * the project's active manager, and the share snapshot reads the same locked project row.
+   */
+  private async resolveNamedIncomeReceiver(
+    dbtx: DrizzleTx,
+    receiverId: string,
+    projectId: string,
+  ): Promise<string> {
+    const [receiver] = await dbtx
+      .select({ id: users.id, role: users.role, archivedAt: users.archivedAt })
+      .from(users)
+      .where(eq(users.id, receiverId))
+      .for('share')
+    // SR-L-1: the pre-transaction status guard read the project unlocked; re-run the same
+    // guard (same codes) on the locked row, before the receiver rule, as the pre-check orders them.
+    const project = assertProjectActive(
+      (
+        await dbtx
+          .select({ managerId: projects.managerId, status: projects.status })
+          .from(projects)
+          .where(eq(projects.id, projectId))
+          .for('share')
+      )[0],
+    )
+    return namedIncomeReceiver(receiver, project.managerId)
   }
 
   async createAdminIncome(
@@ -126,6 +192,8 @@ export class AdminIncomeService {
     // credited is a SEPARATE choice from project eligibility above.
     let receiverId: string
     let fundingSource: 'COMPANY_ACCOUNT' | null
+    // #1622: set only for an ADMIN-named receiver, re-checked under lock in the transaction.
+    let namedReceiverId: string | null = null
     if (data.receiverId === undefined || currentUser.role === 'MANAGER') {
       // Legacy default — unchanged behaviour: credit the project's owner. A MANAGER's receiver
       // was pinned to himself above, and he is the project's owner.
@@ -138,15 +206,9 @@ export class AdminIncomeService {
       receiverId = currentUser.id
       fundingSource = 'COMPANY_ACCOUNT'
     } else {
-      // A specific admin. Same
-      // "active ADMIN" validation declareUsdtProjectIncome already applies.
-      const receiver = await this.db.db.query.users.findFirst({
-        where: eq(users.id, data.receiverId),
-      })
-      if (!receiver || receiver.role !== 'ADMIN' || receiver.archivedAt) {
-        throw apiError('FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN', HttpStatus.BAD_REQUEST)
-      }
-      receiverId = receiver.id
+      // A specific admin, or this project's own manager (owner 2026-12-10).
+      receiverId = await this.checkNamedIncomeReceiver(data.receiverId, project.managerId)
+      namedReceiverId = receiverId
       fundingSource = null
     }
 
@@ -237,6 +299,8 @@ export class AdminIncomeService {
     let tx: typeof transactions.$inferSelect
     try {
       tx = await this.db.db.transaction(async (dbtx) => {
+        if (namedReceiverId)
+          await this.resolveNamedIncomeReceiver(dbtx, namedReceiverId, project.id)
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         await this.assertManagerIncomeScope(
@@ -447,6 +511,8 @@ export class AdminIncomeService {
     const toCompanyPool = data.receiverId === COMPANY_ACCOUNT_RECEIVER
     let receiverId: string
     let fundingSource: 'COMPANY_ACCOUNT' | null
+    // #1622: set only for an ADMIN-named receiver, re-checked under lock in the transaction.
+    let namedReceiverId: string | null = null
     if (toCompanyPool) {
       receiverId = currentUser.id
       fundingSource = 'COMPANY_ACCOUNT'
@@ -455,13 +521,8 @@ export class AdminIncomeService {
       receiverId = currentUser.id
       fundingSource = null
     } else {
-      const receiver = await this.db.db.query.users.findFirst({
-        where: eq(users.id, data.receiverId),
-      })
-      if (!receiver || receiver.role !== 'ADMIN' || receiver.archivedAt) {
-        throw apiError('FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN', HttpStatus.BAD_REQUEST)
-      }
-      receiverId = receiver.id
+      receiverId = await this.checkNamedIncomeReceiver(data.receiverId, project.managerId)
+      namedReceiverId = receiverId
       fundingSource = null
     }
 
@@ -508,6 +569,8 @@ export class AdminIncomeService {
     let txId: string
     try {
       txId = await this.db.db.transaction(async (dbtx) => {
+        if (namedReceiverId)
+          await this.resolveNamedIncomeReceiver(dbtx, namedReceiverId, project.id)
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         await this.assertManagerIncomeScope(

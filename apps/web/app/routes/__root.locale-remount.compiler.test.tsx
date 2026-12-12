@@ -35,12 +35,14 @@ describe('LocaleScopedApp — a render-time i18n._ read follows a live locale sw
   it('shows the uk label, then the en label after activateLocale', async () => {
     await loadCatalog('uk')
     render(<LocaleScopedApp />, { wrapper: I18nTestProvider })
-    expect(screen.getByTestId('probe-label').textContent).toBe('Дохід адміна')
+    expect(screen.getByTestId('probe-label').textContent).toBe('Дохід з проєкту')
 
     await act(async () => {
       await loadCatalog('en')
     })
 
-    await waitFor(() => expect(screen.getByTestId('probe-label').textContent).toBe('Admin income'))
+    await waitFor(() =>
+      expect(screen.getByTestId('probe-label').textContent).toBe('Project income'),
+    )
   })
 })

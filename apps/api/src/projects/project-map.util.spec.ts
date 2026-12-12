@@ -93,6 +93,7 @@ describe('mapProjectToDto', () => {
       seniorId: 'sen1',
       seniorName: 'Sen',
       seniorPresentedRole: null,
+      managerId: null,
       dropId: 'drop1',
       dropName: 'Drp',
       dropSharePercent: 7,
@@ -123,6 +124,18 @@ describe('mapProjectToDto', () => {
       updatedAt: '2026-01-02T03:04:05.000Z',
       members: [],
     })
+  })
+
+  // Owner 2026-12-10: the ADMIN income dialog offers the project's manager as a receiver.
+  it.each([
+    ['ADMIN', 'mgr1'],
+    ['MANAGER', null],
+    ['SENIOR', null],
+    ['HR', null],
+    ['DROP', null],
+    ['JUNIOR', null],
+  ] as const)('managerId: %s gets %s', (role, expected) => {
+    expect(map(fixture({ managerId: 'mgr1' }), role).managerId).toBe(expected)
   })
 
   it('JUNIOR gets the masked allowlist view with legend persona', () => {

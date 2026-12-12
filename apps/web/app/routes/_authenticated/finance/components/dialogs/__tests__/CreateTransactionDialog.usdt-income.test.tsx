@@ -90,6 +90,7 @@ const PROJECTS = [
     dropId: 'drop-1',
     dropName: 'Dropper One',
     paymentType: 'USDT',
+    managerId: 'manager-2',
     effectiveSeniorSharePercent: 26,
     effectiveSeniorShareSource: 'PROJECT',
     effectiveDropSharePercent: 12,
@@ -115,6 +116,7 @@ const PROJECTS = [
     dropId: 'drop-3',
     dropName: 'Dropper Three',
     paymentType: 'FOP',
+    managerId: 'manager-1',
     effectiveDropSharePercent: 5,
     effectiveDropShareSource: 'USER_DEFAULT',
   },
@@ -136,6 +138,8 @@ const ALL_USERS = [
   { id: 'admin-1', displayName: 'Admin One', role: 'ADMIN' },
   { id: 'admin-2', displayName: 'Admin Two', role: 'ADMIN' },
   { id: 'senior-1', displayName: 'Senior Person', role: 'SENIOR' },
+  { id: 'manager-1', displayName: 'Manager One', role: 'MANAGER' },
+  { id: 'manager-2', displayName: 'Manager Two', role: 'MANAGER' },
 ]
 
 // Mutable per-test override (mirrors the `currentRole`/`currentUserId`
@@ -278,6 +282,83 @@ describe('CreateTransactionDialog — AC9: receiver Select is a flat active-admi
     await screen.findByTestId('create-transaction-type-admin_income')
     await selectReceiver('Admin Two')
     expect(screen.getByTestId('admin-income-receiver-trigger')).toHaveTextContent('Admin Two')
+  })
+})
+
+// Owner 2026-12-10: the selected project's own manager joins the receiver list.
+describe("CreateTransactionDialog — the project's manager as an ADMIN_INCOME receiver", () => {
+  async function openReceivers() {
+    fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
+    return screen.getByRole('listbox')
+  }
+
+  it('offers no manager before a project is chosen', async () => {
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    const listbox = await openReceivers()
+    expect(await within(listbox).findByText('Admin One')).toBeInTheDocument()
+    expect(within(listbox).queryByText('Manager One')).not.toBeInTheDocument()
+    expect(within(listbox).queryByText('Manager Two')).not.toBeInTheDocument()
+  })
+
+  it("offers only the selected project's manager, with the hint, and sends his id", async () => {
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    await selectProject('FOP Own Project')
+    const listbox = await openReceivers()
+    const option = await within(listbox).findByTestId('admin-income-receiver-project-manager')
+    expect(option).toHaveTextContent('Manager One')
+    expect(option).toHaveTextContent('менеджер проєкту')
+    expect(within(listbox).queryByText('Manager Two')).not.toBeInTheDocument()
+    fireEvent.click(option)
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://example.com/receipt.png' },
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(createAdminIncomeMock).toHaveBeenCalledTimes(1))
+    const [payload] = createAdminIncomeMock.mock.calls[0] as [Record<string, unknown>]
+    expect(payload).toMatchObject({ projectId: 'proj-fop-own', receiverId: 'manager-1' })
+  })
+
+  it("switching project clears the chosen manager and offers the new project's manager", async () => {
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    await selectProject('FOP Own Project')
+    fireEvent.click(
+      await within(await openReceivers()).findByTestId('admin-income-receiver-project-manager'),
+    )
+    expect(screen.getByTestId('admin-income-receiver-trigger')).toHaveTextContent('Manager One')
+    await selectProject('USDT Third Party Project')
+    expect(screen.getByTestId('admin-income-receiver-trigger')).toHaveTextContent(
+      'Виберіть отримувача',
+    )
+    const listbox = await openReceivers()
+    expect(
+      await within(listbox).findByTestId('admin-income-receiver-project-manager'),
+    ).toHaveTextContent('Manager Two')
+    expect(within(listbox).queryByText('Manager One')).not.toBeInTheDocument()
+  })
+
+  it('offers no manager when the project has none, or he is not an active user', async () => {
+    currentProjects = PROJECTS.map((p) =>
+      p.id === 'proj-fop-own' ? { ...p, managerId: 'archived-manager' } : p,
+    ) as typeof PROJECTS
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    await selectProject('FOP Own Project')
+    let listbox = await openReceivers()
+    expect(await within(listbox).findByText('Admin One')).toBeInTheDocument()
+    expect(
+      within(listbox).queryByTestId('admin-income-receiver-project-manager'),
+    ).not.toBeInTheDocument()
+    fireEvent.keyDown(listbox, { key: 'Escape' })
+    await selectProject('USDT Own Project')
+    listbox = await openReceivers()
+    expect(
+      within(listbox).queryByTestId('admin-income-receiver-project-manager'),
+    ).not.toBeInTheDocument()
   })
 })
 

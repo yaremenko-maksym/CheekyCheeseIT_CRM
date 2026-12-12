@@ -131,7 +131,6 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
   // in this test environment (verified: every `*.test.tsx` in this repo
   // that touches a Radix `<Select>` only ever asserts the CLOSED trigger's
   // text/disabled state, never an opened option list).
-  // PR 7b fix round 4 (CPY-3): the label follows the viewer role, as in `TransactionsTable`.
   const TYPE_OPTIONS = useMemo(
     () =>
       // Stryker disable next-line ObjectLiteral: an emptied `{}` return still
@@ -143,14 +142,14 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
       // happy-dom limitation as the deps array below.
       Object.keys(TYPE_LABEL_MESSAGES).map((value) => ({
         value,
-        label: i18n._(typeLabelMessage(value as keyof typeof TYPE_LABEL_MESSAGES, role)),
+        label: i18n._(typeLabelMessage(value as keyof typeof TYPE_LABEL_MESSAGES)),
       })),
     // Stryker disable next-line ArrayDeclaration: a `[]` deps array only differs
-    // from `[i18n, role]` across a RE-render (a live locale switch or a role change) —
+    // from `[i18n]` across a RE-render (a live locale switch) —
     // the comment above already explains why this is only observable by opening the Radix
     // `<Select>`, which happy-dom does not support (verified: no `*.test.tsx` in
     // this repo asserts an OPENED Select's option list).
-    [i18n, role],
+    [i18n],
   )
   const STATUS_OPTIONS = useMemo(
     () =>
