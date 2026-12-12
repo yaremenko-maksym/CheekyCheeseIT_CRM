@@ -50,6 +50,10 @@ const DROP_SER = nsId(NS, 27)
 const OLD_SER = nsId(NS, 36)
 const SER_1 = nsId(NS, 37)
 const SER_2 = nsId(NS, 38)
+// SR-L-4: manager A's DROP_L4 with its senior SEN_L4; HR_L4 (created by A) is the HR he adds.
+const DROP_L4 = nsId(NS, 28)
+const SEN_L4 = nsId(NS, 39)
+const HR_L4 = nsId(NS, 40)
 const HRS = [HR_RACE, HR_SR3]
 const USERS = [
   OLD_A,
@@ -66,8 +70,20 @@ const USERS = [
   OLD_SER,
   SER_1,
   SER_2,
+  SEN_L4,
+  HR_L4,
 ]
-const TEAMS = [DROP_A, DROP_B, DROP_OWNER, DROP_A_ARCH, REGULAR_A, DROP_RACE, DROP_SR3, DROP_SER]
+const TEAMS = [
+  DROP_A,
+  DROP_B,
+  DROP_OWNER,
+  DROP_A_ARCH,
+  REGULAR_A,
+  DROP_RACE,
+  DROP_SR3,
+  DROP_SER,
+  DROP_L4,
+]
 const POLLS = 200
 const POLL_MS = 50
 
@@ -118,6 +134,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
   const isOk = (res: HttpResult): boolean => res.status >= 200 && res.status < 300
 
   async function cleanup(): Promise<void> {
+    await q(`DELETE FROM notifications WHERE user_id = ANY($1::uuid[])`, [USERS])
     await q(`DELETE FROM team_audit_log WHERE target_id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
@@ -143,6 +160,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       [OLD_SER, null],
       [SER_1, null],
       [SER_2, null],
+      [SEN_L4, app.manager.id],
     ]
     for (const [id, createdBy] of seniors) {
       await q(
@@ -168,6 +186,15 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       DROP_B,
       OLD_B,
     ])
+    await q(
+      `INSERT INTO teams (id, name, type, manager_id) VALUES ($1, 'Rotate drop L4', 'DROP', $2)`,
+      [DROP_L4, app.manager.id],
+    )
+    await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [DROP_L4, SEN_L4])
+    await q(
+      `INSERT INTO users (id, email, display_name, role, created_by_id) VALUES ($1, $2, 'Rotate spec HR L4', 'HR', $3)`,
+      [HR_L4, `${HR_L4}@rotate.spec`, app.manager.id],
+    )
     // The race HR: onboarded (signed contract + active ToS), an active member of DROP_RACE beside
     // its current senior, so the rotate writes the detach audit row (`actor_id = HR_RACE`).
     for (const hr of HRS) {
@@ -368,6 +395,61 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       await b.conn.query('ROLLBACK').catch(() => undefined)
       b.conn.release()
       await Promise.allSettled([r1, r2])
+    }
+  }, 60_000)
+
+  /**
+   * SR-L-4: a rotation naming the team's current senior S, while T's MANAGER adds an HR to T. The add
+   * holds the team row FOR UPDATE and then inserts a notification for every active member, S among
+   * them (FK KEY SHARE on `users(S)`). Tx B holds `notifications` in SHARE mode, so the add is
+   * parked after its team lock, before its first notification insert. A rotation that locked
+   * `users(S)` before checking S's membership would wait on the add's team row while the add waits
+   * on S: 40P01. The rotation must answer 400 before it takes any lock, and the add must commit
+   * with its notification to S.
+   */
+  it('a rotation naming the current senior vs a MANAGER add to that team: 400 before any lock, the add notifies', async () => {
+    const b = await blocker()
+    let add: Promise<HttpResult> | undefined
+    let rot: Promise<HttpResult> | undefined
+    try {
+      await b.conn.query('LOCK TABLE notifications IN SHARE MODE')
+      add = app.call(app.manager, 'POST', `/api/teams/${DROP_L4}/members`, { userId: HR_L4 })
+      // Existence before absence: the add must be seen parked on B (it then holds the team row).
+      let addPid = 0
+      expect(
+        await eventually(async () => {
+          addPid = (await blockedBy(b.pid))[0] ?? 0
+          return addPid > 0
+        }),
+      ).toBe(true)
+
+      let rotSettled = false
+      rot = rotate(app.admin, DROP_L4, SEN_L4).finally(() => {
+        rotSettled = true
+      })
+      // The rotation either settles or is seen waiting on the add's team row (the bug).
+      const rotWaited = await eventually(async () =>
+        rotSettled ? true : (await blockedBy(addPid)).length > 0,
+      ).then((seen) => seen && !rotSettled)
+      await b.conn.query('COMMIT')
+
+      const [addRes, rotRes] = await Promise.all([add, rot])
+      expect({ status: rotRes.status, code: codeOf(rotRes) }).toEqual({
+        status: 400,
+        code: 'TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM',
+      })
+      expect(reachedReason(addRes)).toBeNull()
+      expect(rotWaited).toBe(false)
+      expect(await activeMembers(DROP_L4)).toEqual([SEN_L4, HR_L4].sort())
+      const told = await q(
+        `SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND type = 'TEAM_MEMBER_ADDED' AND subject_id = $2`,
+        [SEN_L4, DROP_L4],
+      )
+      expect(told.rows[0].n).toBe(1)
+    } finally {
+      await b.conn.query('ROLLBACK').catch(() => undefined)
+      b.conn.release()
+      await Promise.allSettled([add, rot])
     }
   }, 60_000)
 
