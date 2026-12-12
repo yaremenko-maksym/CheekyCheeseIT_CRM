@@ -8,6 +8,7 @@ import { assertArchiveCascadeInScope, type WriteActor } from '../users/manager-u
 import type { UsersService } from '../users/users.service'
 import { isManagersTeam } from './team-access.util'
 import type { TeamsDb } from './team-membership-read.util'
+import { withDeadlockRetry } from '../database/pg-errors'
 
 /**
  * Collaborators the archive cluster needs from `TeamsService`. Passed per call
@@ -55,17 +56,19 @@ export async function archiveTeam(deps: TeamArchiveDeps, teamId: string, current
   // what makes AC7's "одной операцией, а не по одному" true at the
   // database level, not just in the code's shape.
   if (team.type === 'DROP') {
-    await deps.db.transaction(async (tx) => {
-      // #1615 g3: the drop cascade (the drop, his projects) stays in a MANAGER's scope. This early
-      // check is only the fast answer; the binding one runs inside `archiveDropTeam` under the drop
-      // + team locks (CR-H-2), and a drop changed since this read answers 409 via `expectedDropId`.
-      let dropId: string | undefined
-      if (currentUser.role === 'MANAGER') {
-        dropId = await activeDropId(tx, teamId)
-        if (dropId) await assertArchiveCascadeInScope({ db: tx }, currentUser.id, dropId)
-      }
-      return deps.archiveDropTeam(teamId, tx, dropId, currentUser)
-    })
+    await withDeadlockRetry(() =>
+      deps.db.transaction(async (tx) => {
+        // #1615 g3: the drop cascade (the drop, his projects) stays in a MANAGER's scope. This early
+        // check is only the fast answer; the binding one runs inside `archiveDropTeam` under the drop
+        // + team locks (CR-H-2), and a drop changed since this read answers 409 via `expectedDropId`.
+        let dropId: string | undefined
+        if (currentUser.role === 'MANAGER') {
+          dropId = await activeDropId(tx, teamId)
+          if (dropId) await assertArchiveCascadeInScope({ db: tx }, currentUser.id, dropId)
+        }
+        return deps.archiveDropTeam(teamId, tx, dropId, currentUser)
+      }),
+    )
     return deps.findOne(teamId, currentUser)
   }
 

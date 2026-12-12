@@ -28,7 +28,22 @@ const DROP_A = nsId(NS, 16)
 const SEN_CD = nsId(NS, 17) // live senior of A's archived project CD (CD-2 lock order)
 const SEN_CD2 = nsId(NS, 18) // the senior a concurrent write moves project CD2 to
 const SEN_SH = nsId(NS, 19) // senior of projects SH / SHR, approver of their share changes (SR-M-3)
-const USERS = [SEN_A1, J_A1, SEN_A2, SEN_B, SEN_AC, SEN_BX, DROP_A, SEN_CD, SEN_CD2, SEN_SH]
+const ADM_X = nsId(NS, 70) // two extra ADMINs for the deadlock-retry races (SR-M-6 / 7 / 8)
+const ADM_Y = nsId(NS, 71)
+const USERS = [
+  SEN_A1,
+  J_A1,
+  SEN_A2,
+  SEN_B,
+  SEN_AC,
+  SEN_BX,
+  DROP_A,
+  SEN_CD,
+  SEN_CD2,
+  SEN_SH,
+  ADM_X,
+  ADM_Y,
+]
 const TEAM_A1 = nsId(NS, 20)
 const TEAM_A2 = nsId(NS, 21)
 const TEAM_B = nsId(NS, 22)
@@ -50,6 +65,9 @@ const PROJ_SHR = nsId(NS, 61) // live project of SEN_SH with a pending share cha
 const PROJ_ADM = nsId(NS, 62) // live project whose senior is the ADMIN (SR-M-4)
 const PROJ_RX = nsId(NS, 63) // A's live project an ADMIN moves to B while A archives it (CR-H-4)
 const PROJ_LV = nsId(NS, 64) // A's own live FOP project (senior = A): the SR-M-2 control
+const PROJ_UX = nsId(NS, 65) // archived project of ADMIN X (SR-M-7)
+const PROJ_UY = nsId(NS, 66) // archived project of ADMIN Y (SR-M-7)
+const PROJ_MS = nsId(NS, 67) // archived project of ADMIN X, manager share set while it unarchives (SR-M-8)
 const PROJECTS = [
   PROJ_A1,
   PROJ_B,
@@ -65,6 +83,9 @@ const PROJECTS = [
   PROJ_ADM,
   PROJ_RX,
   PROJ_LV,
+  PROJ_UX,
+  PROJ_UY,
+  PROJ_MS,
 ]
 const TX_PEND_A = nsId(NS, 40) // pending income to senior A1 on A's project: A's snapshot
 const TX_PEND_B = nsId(NS, 41) // pending income to senior A1 on B's project: B's snapshot
@@ -120,6 +141,8 @@ describe.skipIf(!hasDatabaseUrl())(
         [SEN_CD, 'SENIOR'],
         [SEN_CD2, 'SENIOR'],
         [SEN_SH, 'SENIOR'],
+        [ADM_X, 'ADMIN'],
+        [ADM_Y, 'ADMIN'],
       ]
       for (const [id, role] of roles) {
         await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
@@ -178,6 +201,9 @@ describe.skipIf(!hasDatabaseUrl())(
       // The admin-income route takes only the caller's own project (seniorId === self).
       await project(PROJ_LV, mgrA, mgrA)
       await q(`UPDATE projects SET payment_type = 'FOP' WHERE id = $1`, [PROJ_LV])
+      await project(PROJ_UX, ADM_X, mgrA, true)
+      await project(PROJ_UY, ADM_Y, mgrA, true)
+      await project(PROJ_MS, ADM_X, mgrA, true)
       for (const projectId of [PROJ_SH, PROJ_SHR]) {
         await q(`UPDATE projects SET pending_senior_share_percent_override = 30 WHERE id = $1`, [
           projectId,
@@ -443,6 +469,108 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(is2xx(res), JSON.stringify(res.body)).toBe(true)
       expect(waited, 'the archive never waited on the actor row before the project').toBe(true)
       expect(await archivedAt('projects', PROJ_ADM)).not.toBeNull()
+    })
+
+    /**
+     * PR #1623 fix round 4 (owner decision 2026-12-12): the deadlock class is closed by a bounded
+     * retry of the whole transaction on 40P01, not by lock order. Each case below builds the cycle
+     * on purpose: the holder blocks every request on its SECOND lock, so all of them hold their
+     * first lock when the holder commits. Without the retry Postgres kills one side: a 500.
+     */
+    async function raceBehindHolder(
+      holderSql: string,
+      holderParams: unknown[],
+      fires: (() => Promise<HttpResult>)[],
+    ) {
+      const holder = await app.pool.connect()
+      try {
+        await holder.query('BEGIN')
+        await holder.query(holderSql, holderParams)
+        const holderPid = (await holder.query(`SELECT pg_backend_pid() AS pid`)).rows[0].pid
+        const pending: Promise<HttpResult>[] = []
+        let blocked = 0
+        for (const fire of fires) {
+          pending.push(fire())
+          // Bounded wait until this request too is blocked on a row lock (existence before absence).
+          for (let i = 0; i < 200 && blocked < pending.length; i++) {
+            await new Promise((r) => setTimeout(r, 25))
+            blocked = (
+              await q(
+                `SELECT count(*)::int AS n FROM pg_stat_activity
+                  WHERE wait_event_type = 'Lock' AND state = 'active'
+                    AND datname = current_database() AND pid <> $1`,
+                [holderPid],
+              )
+            ).rows[0].n
+          }
+        }
+        await holder.query('COMMIT')
+        return { results: await Promise.all(pending), blocked }
+      } finally {
+        holder.release()
+      }
+    }
+    const adminX = { id: ADM_X, email: `${ADM_X}@archive.spec`, role: 'ADMIN' as const }
+    const adminY = { id: ADM_Y, email: `${ADM_Y}@archive.spec`, role: 'ADMIN' as const }
+
+    it('SR-M-6: two ADMINs archive each other: both refused 403, never a 500', async () => {
+      // The holder blocks each archive on the TARGET's FOR UPDATE, after its KEY SHARE on the actor.
+      const { results, blocked } = await raceBehindHolder(
+        `SELECT id FROM users WHERE id = ANY($1::uuid[]) FOR NO KEY UPDATE`,
+        [[ADM_X, ADM_Y]],
+        [
+          () => app.call(adminX, 'DELETE', `/api/users/${ADM_Y}`),
+          () => app.call(adminY, 'DELETE', `/api/users/${ADM_X}`),
+        ],
+      )
+      expect(blocked, 'both archives were blocked behind the holder').toBe(2)
+      for (const res of results) {
+        expect(res.status, JSON.stringify(res.body)).toBe(403)
+        expect(deniedReason(res)).toBe('CANNOT_ARCHIVE_ANOTHER_ADMIN')
+      }
+      expect(await archivedAt('users', ADM_X)).toBeNull()
+      expect(await archivedAt('users', ADM_Y)).toBeNull()
+    })
+
+    it("SR-M-7: two ADMIN seniors unarchive each other's projects: both 2xx, never a 500", async () => {
+      // The holder blocks each unarchive on its project, after the senior's FOR UPDATE.
+      const { results, blocked } = await raceBehindHolder(
+        `SELECT id FROM projects WHERE id = ANY($1::uuid[]) FOR UPDATE`,
+        [[PROJ_UX, PROJ_UY]],
+        [
+          () => app.call(adminX, 'POST', `/api/projects/${PROJ_UY}/unarchive`),
+          () => app.call(adminY, 'POST', `/api/projects/${PROJ_UX}/unarchive`),
+        ],
+      )
+      expect(blocked, 'both unarchives were blocked behind the holder').toBe(2)
+      for (const res of results) expect(is2xx(res), JSON.stringify(res.body)).toBe(true)
+      expect(await archivedAt('projects', PROJ_UX)).toBeNull()
+      expect(await archivedAt('projects', PROJ_UY)).toBeNull()
+    })
+
+    it('SR-M-8: a project manager-share set races a project unarchive: both 2xx, never a 500', async () => {
+      // The setter queues on the project first, so it locks it first and then needs KEY SHARE on
+      // ADMIN X, whose row the unarchive (X is the senior) already holds FOR UPDATE.
+      const { results, blocked } = await raceBehindHolder(
+        `SELECT id FROM projects WHERE id = $1 FOR UPDATE`,
+        [PROJ_MS],
+        [
+          () =>
+            app.call(adminX, 'PATCH', `/api/projects/${PROJ_MS}/manager-share`, {
+              managerSharePercent: 20,
+            }),
+          () => app.call(app.admin, 'POST', `/api/projects/${PROJ_MS}/unarchive`),
+        ],
+      )
+      expect(blocked, 'both writers were blocked behind the holder').toBe(2)
+      for (const res of results) expect(is2xx(res), JSON.stringify(res.body)).toBe(true)
+      const row = (
+        await q(`SELECT archived_at, manager_share_percent_override FROM projects WHERE id = $1`, [
+          PROJ_MS,
+        ])
+      ).rows[0]
+      expect(row.archived_at).toBeNull()
+      expect(row.manager_share_percent_override).toBe(20)
     })
 
     it('CR-H-4: an ADMIN moves his project to B while A archives it: A is refused, nothing archived, no 500', async () => {
