@@ -240,6 +240,15 @@ describe('buildEvidence metrics (SPEC-M-5)', () => {
     })
   })
 
+  // Round 2: `isNearCap` skips a 304, so the evidence must too, or a near-cap entry reads 0 bytes.
+  it('PAYLOAD_GROWTH: the average page is the latest NON-304 run, even when the newest run is a 304', () => {
+    const runs = [
+      run({ runId: 'nm-latest', bytesRead: 0, requestCount: 1, lastHttpStatus: 304 }),
+      run({ runId: 'r2', bytesRead: 40_000_000, requestCount: 2 }),
+    ]
+    expect(metricsOf(runs, T0, 25_165_824).PAYLOAD_GROWTH.avgPageBytes).toBe(20_000_000)
+  })
+
   it('PAYLOAD_GROWTH: a null and a zero byte reading are excluded from the baseline median', () => {
     const runs = [
       run({ runId: 'latest', bytesRead: 9_000 }),

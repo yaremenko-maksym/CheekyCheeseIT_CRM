@@ -72,7 +72,11 @@ export function stateBeforeSql(t: AlertTransition): SQL {
  * id, so the key is the event id inside the dedupe key. Counting raised alerts, not entries rebuilt
  * from the log, is what makes a FAILING streak alert count: it is raised on a pass that writes no
  * event, keyed on the FAILING event before it. A streak alert therefore falls on its FAILING
- * event's Kyiv day. Exported so a unit spec can pin the statement; its behaviour is
+ * event's Kyiv day. Known gap (accepted 2026-12-12): an alert raised on a later day for an older
+ * event (a streak or a repeat-pass near-cap alert) is bucketed on that event's day, not on the day it
+ * was sent, so a source can exceed the email cap on that later day by such alerts. Notifications are
+ * ADMIN-only and still deduplicated per event; bucketing by send time needs the send moment in the
+ * notification data. Exported so a unit spec can pin the statement; its behaviour is
  * `source-health-alerts.integration.spec.ts`.
  */
 export function alertsTodaySql(t: AlertTransition): SQL {
