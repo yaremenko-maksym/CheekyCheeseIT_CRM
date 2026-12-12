@@ -84,6 +84,8 @@ function baseArgs(over: Partial<Args> = {}): Args {
     dividendIdempotencyKey: 'k-div',
     dividendReceiverId: 'adm-2',
     isAdminIncomeCompanyFunded: false,
+    expenseScope: 'GENERAL',
+    expenseCategory: 'OTHER',
     onClose: onClose as unknown as () => void,
     resetForm: resetForm as unknown as () => void,
     ...over,
@@ -212,8 +214,48 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
       receiptDocumentId: 'doc-1',
       receiptExternalUrl: null,
       txDate: null,
+      expenseScope: 'GENERAL',
     })
     expect('fundingSource' in (createExpense.mock.calls[0]![0] as object)).toBe(false)
+  })
+
+  // Owner 2026-12-12: who carries the expense. Exactly the fields `refineExpenseScope`
+  // accepts per scope — a stray projectId / managerId is a 400 from the API.
+  describe('EXPENSE scope fields', () => {
+    const scopeKeys = () =>
+      Object.keys(createExpense.mock.calls[0]![0] as object)
+        .filter((k) => ['expenseScope', 'projectId', 'managerId', 'expenseCategory'].includes(k))
+        .sort()
+
+    it('GENERAL sends the scope only, even with a stale project / receiver in state', async () => {
+      await submit({ type: 'EXPENSE', expenseScope: 'GENERAL' })
+      expect(createExpense.mock.calls[0]![0]).toMatchObject({ expenseScope: 'GENERAL' })
+      expect(scopeKeys()).toEqual(['expenseScope'])
+    })
+
+    it('PROJECT sends the scope and the project', async () => {
+      await submit({ type: 'EXPENSE', expenseScope: 'PROJECT', projectId: 'proj-9' })
+      expect(createExpense.mock.calls[0]![0]).toMatchObject({
+        expenseScope: 'PROJECT',
+        projectId: 'proj-9',
+      })
+      expect(scopeKeys()).toEqual(['expenseScope', 'projectId'])
+    })
+
+    it('MANAGER_SETTLEMENT sends the scope, the manager and the expense kind', async () => {
+      await submit({
+        type: 'EXPENSE',
+        expenseScope: 'MANAGER_SETTLEMENT',
+        receiverId: 'mgr-7',
+        expenseCategory: 'TRANSFER_FEE',
+      })
+      expect(createExpense.mock.calls[0]![0]).toMatchObject({
+        expenseScope: 'MANAGER_SETTLEMENT',
+        managerId: 'mgr-7',
+        expenseCategory: 'TRANSFER_FEE',
+      })
+      expect(scopeKeys()).toEqual(['expenseCategory', 'expenseScope', 'managerId'])
+    })
   })
 
   it('EXPENSE from the company account sends fundingSource and a locked USDT currency', async () => {

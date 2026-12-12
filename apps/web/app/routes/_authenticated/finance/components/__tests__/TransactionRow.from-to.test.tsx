@@ -418,4 +418,26 @@ describe('TransactionRow — MANAGER parties cell (QA-LOW-3)', () => {
     // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
     expect(container.querySelector('a[to="/projects/$projectId"]')).toBeNull()
   })
+
+  // Owner 2026-12-12 (task AC3): a PROJECT-scoped EXPENSE names its project under the pair. The
+  // DTO already carries `projectName`; a MANAGER_SETTLEMENT manager is not on the DTO (follow-up).
+  it('a PROJECT-scoped EXPENSE shows its project link under the pair', () => {
+    const { container } = renderRow(
+      makeTx({
+        type: 'EXPENSE',
+        senderId: ADMIN_ID,
+        senderName: ADMIN_NAME,
+        receiverId: null,
+        receiverLabel: 'Hosting',
+        receiverName: null,
+        expenseScope: 'PROJECT',
+        projectId: 'proj-1',
+        projectName: 'Scoped Project',
+      }),
+    )
+    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+    expect(container.querySelector('a[to="/projects/$projectId"]')).toHaveTextContent(
+      'Scoped Project',
+    )
+  })
 })

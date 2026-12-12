@@ -71,6 +71,11 @@ msgstr "Manual confirmation"
 msgid "Редагування параметрів проєкту: ставка, валюта, домен і налаштування частки."
 msgstr "Edit project settings: rate, currency, domain, and share settings."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Хто несе витрату"
+msgstr "Who carries this expense"
+
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Він з’явиться тут, щойно його сформують"
 msgstr "It will appear here once it is drawn up"
@@ -84,6 +89,7 @@ msgstr "Technical roles"
 msgid "Не вдалося відновити користувача. Спробуйте ще раз"
 msgstr "Could not restore the user. Try again"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Інше"
@@ -121,6 +127,7 @@ msgid "Змінна з таким ключем уже існує"
 msgstr "A variable with this key already exists"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ManagerPayoutFields.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Виберіть менеджера"
 msgstr "Select a manager"
@@ -499,6 +506,10 @@ msgstr "No adapter or config change on our side"
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Зміна реквізитів"
 msgstr "Change payout details"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Проєкт (з менеджером проєкту)"
+msgstr "Project (shared with its manager)"
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "PDF-документ. За потреби скористайтеся кнопкою «Завантажити для перегляду» нижче, щоб переглянути контракт у зовнішній програмі"
@@ -2145,6 +2156,10 @@ msgstr "No payout details set"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
 msgid "Відкрити"
 msgstr "Open"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Комісія за переказ"
+msgstr "Transfer fee"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Прикріпити"
@@ -5030,6 +5045,11 @@ msgstr "in progress"
 msgid "Крок 1 з 2: вибір доходів до виплати"
 msgstr "Step 1 of 2: select income entries for the payout"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Вид витрати"
+msgstr "Expense kind"
+
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Виплату підтверджено вручну"
 msgstr "The payout has been confirmed manually"
@@ -5123,6 +5143,7 @@ msgstr "Try again"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
@@ -5465,6 +5486,10 @@ msgstr "Rejection form: reason"
 msgid "Година"
 msgstr "Hour"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Податок"
+msgstr "Tax"
+
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 msgid "Кастомні змінні"
 msgstr "Custom variables"
@@ -5751,6 +5776,10 @@ msgstr "Rate"
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Нотатку не можна редагувати — вона залишається в історії джерела. Зафіксуйте оголошення провайдера або рішення."
 msgstr "A note can't be edited — it stays in the source's history. Record a provider announcement or a decision."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Розрахунок з менеджером"
+msgstr "Settlement with a manager"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
@@ -6966,6 +6995,10 @@ msgstr "Paused until {when}: {reason}"
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Не вдалося завантажити PDF"
 msgstr "Could not load the PDF"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Конвертація валюти"
+msgstr "Currency conversion"
 
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 msgid "Без реквізитів ми не зможемо вам заплатити — вкажіть гаманець USDT або банківський рахунок"
@@ -8963,6 +8996,10 @@ msgstr "Save payout details"
 msgid "Партнерські рахунки з’являться, коли в команді буде менеджер."
 msgstr "Partner accounts appear once the team has a manager."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Конвертація, комісія чи податок за розрахунок з менеджером. Ділиться з ним за його стандартною часткою."
+msgstr "A conversion, fee or tax paid to settle with a manager. Split with that manager by their default share."
+
 #: apps/web/app/routes/_authenticated/team/index.tsx
 msgid "Натисніть «Створити сеньйора», щоб сформувати першу команду"
 msgstr "Click “Create senior” to form the first team"
@@ -9083,6 +9120,7 @@ msgstr "Maximum"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
@@ -10329,6 +10367,10 @@ msgstr "Check the form fields — there are errors"
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Акт виконаних робіт (дохід сеньйора)"
 msgstr "Certificate of completed work (senior income)"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Витрату несе лише власник. Частки менеджерів не змінюються."
+msgstr "Only the owner carries this expense. Manager shares do not change."
 
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку."
@@ -11916,6 +11958,10 @@ msgstr "Required experience (months)"
 msgid "Адміністратор"
 msgstr "Admin"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Компанія (лише власник)"
+msgstr "Company (owner only)"
+
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Метод оплати"
@@ -11973,6 +12019,10 @@ msgstr "Your share"
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "є проєкт"
 msgstr "has a project"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Витрата зменшує прибуток проєкту й ділиться з його менеджером за його часткою."
+msgstr "Reduces the project's profit and is split with its manager by the manager's share."
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -14241,6 +14291,7 @@ msgstr "Your projects as senior"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Виберіть проєкт"
 msgstr "Select a project"
 
@@ -15197,6 +15248,7 @@ msgstr "No receipts yet"
 msgid "Підписант"
 msgstr "Signatory"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 msgid "Відправник"

@@ -51,6 +51,7 @@ import {
   ManagerPayoutReceiverField,
 } from './create-transaction/ManagerPayoutFields'
 import { ExpenseCategoryField } from './create-transaction/ExpenseCategoryField'
+import { ExpenseScopeFields, useExpenseScopeState } from './create-transaction/ExpenseScopeFields'
 import { ObligationPreviewBanner } from './create-transaction/ObligationPreviewBanner'
 import { ReceiptField } from './create-transaction/ReceiptField'
 import { ProjectSelectSection } from './create-transaction/ProjectSelectSection'
@@ -117,6 +118,7 @@ export function CreateTransactionDialog({
   const [amount, setAmount] = useState('')
   const [currency, setCurrency] = useState<Currency>('USD')
   const [category, setCategory] = useState('')
+  const expense = useExpenseScopeState()
 
   // task-salary-company-account / task-salary-pay-flow: funding source per-type.
   // EXPENSE / ADMIN_INCOME keep the company-account funding selector. SALARY no
@@ -290,7 +292,8 @@ export function CreateTransactionDialog({
     ? managerUsers.find((u) => u.id === selectedAdminProject.managerId)
     : undefined
   const isSelectedProjectUsdt =
-    // Stryker disable next-line ConditionalExpression: `selectedAdminProject` is derived from `adminProjects.find(p => p.id === projectId)`, and every type-switch (the type-card onClick) resets `projectId` to '' in the SAME handler — so for any type other than 'ADMIN_INCOME', `selectedAdminProject` is already undefined by construction and this guard changes nothing observable. Kept as defence-in-depth against that invariant ever decoupling.
+    // A PROJECT-scoped EXPENSE also sets `projectId` (owner 2026-12-12), so this type guard is
+    // load-bearing: pinned by `CreateTransactionDialog.expense-scope.test.tsx` (USDT project case).
     type === 'ADMIN_INCOME' && selectedAdminProject?.paymentType === 'USDT'
   // Mirrors `senior && senior.role !== 'ADMIN'` in `bookCompanyObligations` —
   // needed both for the obligation-preview banner and (implicitly, via the
@@ -394,6 +397,7 @@ export function CreateTransactionDialog({
     transferReceiverId,
     dividendReceiverId,
     companyBalance,
+    expenseScope: expense.expenseScope,
   })
 
   const mutation = useCreateTransactionMutation({
@@ -421,6 +425,8 @@ export function CreateTransactionDialog({
     dividendIdempotencyKey,
     dividendReceiverId,
     isAdminIncomeCompanyFunded,
+    expenseScope: expense.expenseScope,
+    expenseCategory: expense.expenseCategory,
     onClose,
     resetForm,
   })
@@ -439,6 +445,7 @@ export function CreateTransactionDialog({
     setAmount('')
     setCurrency('USD')
     setCategory('')
+    expense.resetExpenseScope()
     setSalaryMonth(defaultSalaryMonthFor(isManager))
     setReceipt(emptyReceiptState())
     setNotes('')
@@ -497,6 +504,7 @@ export function CreateTransactionDialog({
     setType(txType)
     setProjectId('')
     setReceiverId('')
+    expense.resetExpenseScope()
     setFieldErrors({})
     // Reset fundingSource to per-type default and restore the
     // default currency (any USDT-lock is re-derived from funding).
@@ -565,6 +573,18 @@ export function CreateTransactionDialog({
 
           <div className="h-px bg-border/60" />
 
+          {type === 'EXPENSE' && (
+            <ExpenseScopeFields
+              {...expense}
+              setProjectId={setProjectId}
+              receiverId={receiverId}
+              setReceiverId={setReceiverId}
+              clearFieldError={clearFieldError}
+              fieldErrors={fieldErrors}
+              managers={managerUsers}
+            />
+          )}
+
           <ProjectSelectSection
             type={type}
             projectId={projectId}
@@ -577,6 +597,7 @@ export function CreateTransactionDialog({
             // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders (gated by the authenticated route it lives on) — `?.` is a defensive no-op here, not an observable branch; same reasoning as the identical `user?.id` suppressions on the project pools above.
             userId={user?.id}
             onProjectChange={handleProjectChange}
+            expenseScope={expense.expenseScope}
           />
 
           {type === 'ADMIN_INCOME' && isAdmin && (

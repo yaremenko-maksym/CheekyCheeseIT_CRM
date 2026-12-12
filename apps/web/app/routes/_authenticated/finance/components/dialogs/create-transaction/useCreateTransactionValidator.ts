@@ -3,6 +3,7 @@ import { receiptMandatoryError } from '@crm/shared'
 import { translateZodMessage } from '@/lib/axios-utils'
 import { parseStrictAmount } from '@/lib/utils'
 import type { ReceiptState } from '../../ReceiptInput'
+import type { ExpenseScope } from '@crm/shared'
 import type { Currency, DialogTxType } from './shared'
 
 type CreateTransactionValidatorArgs = {
@@ -17,6 +18,7 @@ type CreateTransactionValidatorArgs = {
   transferReceiverId: string
   dividendReceiverId: string
   companyBalance: number
+  expenseScope: ExpenseScope
 }
 
 // AC4: collect ALL validation errors up front (keyed by field) so the user
@@ -34,6 +36,7 @@ export function useCreateTransactionValidator({
   transferReceiverId,
   dividendReceiverId,
   companyBalance,
+  expenseScope,
 }: CreateTransactionValidatorArgs) {
   const { t } = useLingui()
   return function validate(): Record<string, string> {
@@ -47,6 +50,13 @@ export function useCreateTransactionValidator({
 
     if (type === 'ADMIN_INCOME' || type === 'SENIOR_INCOME' || type === 'DROP_INCOME') {
       if (!projectId) errors.project = t`Виберіть проєкт`
+    }
+    // Owner 2026-12-12: the scope's target is required, mirroring `refineExpenseScope`.
+    if (type === 'EXPENSE' && expenseScope === 'PROJECT' && !projectId) {
+      errors.project = t`Виберіть проєкт`
+    }
+    if (type === 'EXPENSE' && expenseScope === 'MANAGER_SETTLEMENT' && !receiverId) {
+      errors.receiver = t`Виберіть менеджера`
     }
     // task-receipts-frontend: mandatory + currency-aware (USDT → explorer-only)
     // for ALL showReceipt types now — delegates to the SAME shared pure

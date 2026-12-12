@@ -320,6 +320,27 @@ function AdminTransferContent({ tx }: { tx: TransactionDto }) {
   )
 }
 
+// Owner 2026-12-12: the company pays the manager. The sender is the company alias, not the
+// ADMIN who booked it (senderId), mirroring the `FromTo` cell of the list.
+function ManagerPayoutContent({ tx }: { tx: TransactionDto }) {
+  const { t } = useLingui()
+  return (
+    <>
+      <Row icon={<User className="h-4 w-4" />} label={t`Відправник`}>
+        <span className="text-muted-foreground">{tx.senderLabel ?? 'CheekyCheeseIT'}</span>
+      </Row>
+      <Row icon={<User className="h-4 w-4" />} label={t`Отримувач`}>
+        <UserLink id={tx.receiverId} name={tx.receiverName} />
+      </Row>
+      {tx.notes && (
+        <Row icon={<FileText className="h-4 w-4" />} label={t`Примітки`}>
+          <span className="text-muted-foreground">{tx.notes}</span>
+        </Row>
+      )}
+    </>
+  )
+}
+
 function PayoutContent({ tx }: { tx: TransactionDto }) {
   const { t } = useLingui()
   const pr = tx.payoutRequest
@@ -752,6 +773,7 @@ function TransactionInfoBlock({
           {tx.type === 'ADMIN_TRANSFER' && <AdminTransferContent tx={tx} />}
           {tx.type === 'PAYOUT' && <PayoutContent tx={tx} />}
           {tx.type === 'PAYOUT_ADMIN' && <PayoutAdminContent tx={tx} />}
+          {tx.type === 'MANAGER_PAYOUT' && <ManagerPayoutContent tx={tx} />}
         </>
       )}
 

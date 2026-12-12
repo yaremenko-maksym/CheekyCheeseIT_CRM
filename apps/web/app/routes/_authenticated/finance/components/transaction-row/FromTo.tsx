@@ -148,6 +148,12 @@ export function FromTo({ tx: rawTx }: { tx: TransactionDto }) {
     // this case the row fell through to `default` and rendered a bare "—"
     // (no participant at all), unlike the senior row right above it.
     case 'DROP_PENDING_PAYOUT':
+    // Owner 2026-12-12: the company pays a manager his earned share
+    // (createManagerPayout: senderId = the paying ADMIN, no senderLabel,
+    // receiverId = the manager). The sender reads as the company alias, not
+    // the admin who pressed the button; without this case the row fell
+    // through to `default` and rendered a bare «—».
+    case 'MANAGER_PAYOUT':
       return (
         <div className="flex items-center gap-1.5 min-w-0">
           <Party id={null} name={null} label={tx.senderLabel ?? 'CheekyCheeseIT'} type="user" />
