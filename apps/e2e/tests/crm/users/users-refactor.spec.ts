@@ -305,11 +305,31 @@ test.describe('Users page refactor (PR 2)', () => {
 
   // Optional USERS_SCREENSHOTS_DIR saves the confirm, its pending state and the snackbar per width.
   test.describe('Plain archive with undo', () => {
-    for (const width of [375, 1280, 1440]) {
+    const phone = (width: number) => width < 640
+    const openConfirm = async (page: Page, width: number, user: { id: string }) => {
+      if (phone(width)) {
+        // The phone row opens its actions by a long press; the context-menu gesture is the same.
+        await page.getByTestId(`user-row-${user.id}`).click({ button: 'right' })
+        await page.getByRole('button', { name: 'Архівувати' }).click()
+      } else {
+        await page.getByTestId(`user-row-menu-${user.id}`).click()
+        await page.getByTestId(`user-row-archive-${user.id}`).click()
+      }
+      // Under 640 px the confirm is a bottom sheet (users.md §2.9).
+      const dialog = phone(width)
+        ? page.getByRole('dialog', { name: 'Архівувати', exact: true })
+        : page.getByTestId('archive-confirm-dialog')
+      await expect(dialog).toBeVisible()
+      if (phone(width)) await expect(dialog).toHaveAttribute('data-presentation', 'bottom')
+      await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+      return dialog
+    }
+
+    for (const width of [320, 375, 1280, 1440]) {
       test(`the confirm keeps its size while pending, then one undo restores (${width})`, async ({
         asAdmin: page,
       }) => {
-        await page.setViewportSize({ width, height: width === 375 ? 812 : 900 })
+        await page.setViewportSize({ width, height: phone(width) ? 812 : 900 })
         const shot = async (name: string) => {
           const dir = process.env['USERS_SCREENSHOTS_DIR']
           if (dir) await page.screenshot({ path: `${dir}/${name}-${width}.png` })
@@ -332,18 +352,9 @@ test.describe('Users page refactor (PR 2)', () => {
         })
 
         await page.goto('/users')
-        if (width === 375) {
-          // The phone row opens its actions by a long press; the context-menu gesture is the same.
-          await page.getByTestId(`user-row-${USERS.hr.id}`).click({ button: 'right' })
-          await page.getByRole('button', { name: assertInCatalog(uk, 'Архівувати') }).click()
-        } else {
-          await page.getByTestId(`user-row-menu-${USERS.hr.id}`).click()
-          await page.getByTestId(`user-row-archive-${USERS.hr.id}`).click()
-        }
+        const dialog = await openConfirm(page, width, USERS.hr)
         await expect(page.getByTestId('archive-plain-confirm')).toBeVisible()
         await expect(page.getByTestId('archive-confirm-name-input')).toHaveCount(0)
-        const dialog = page.getByTestId('archive-confirm-dialog')
-        await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
         const submit = page.getByTestId('archive-confirm-submit')
         const boxes = async () => [await dialog.boundingBox(), await submit.boundingBox()]
         const before = await boxes()
@@ -355,6 +366,8 @@ test.describe('Users page refactor (PR 2)', () => {
         expect(await boxes()).toEqual(before)
         await submit.click({ force: true })
         await shot('archive-pending')
+        // On a phone the snackbar takes the bar's place: a mouse left there would pause its timer.
+        await page.mouse.move(0, 0)
         finishDelete()
 
         await expect(dialog).toHaveCount(0)
@@ -373,11 +386,11 @@ test.describe('Users page refactor (PR 2)', () => {
       })
     }
 
-    for (const width of [375, 1280]) {
+    for (const width of [320, 375, 1280]) {
       test(`an impact that changed sends nothing and asks again in place (${width})`, async ({
         asAdmin: page,
       }) => {
-        await page.setViewportSize({ width, height: width === 375 ? 812 : 900 })
+        await page.setViewportSize({ width, height: phone(width) ? 812 : 900 })
         const uk = await loadMessages('uk')
         let teams = 1
         await page.route(new RegExp(`${API_RE}/users/${USERS.hr.id}/archive-impact$`), (r) =>
@@ -388,18 +401,14 @@ test.describe('Users page refactor (PR 2)', () => {
           if (r.method() === 'DELETE') deletes.push(r.url())
         })
         await page.goto('/users')
-        if (width === 375) {
-          await page.getByTestId(`user-row-${USERS.hr.id}`).click({ button: 'right' })
-          await page.getByRole('button', { name: assertInCatalog(uk, 'Архівувати') }).click()
-        } else {
-          await page.getByTestId(`user-row-menu-${USERS.hr.id}`).click()
-          await page.getByTestId(`user-row-archive-${USERS.hr.id}`).click()
-        }
-        const dialog = page.getByTestId('archive-confirm-dialog')
+        const dialog = await openConfirm(page, width, USERS.hr)
         const submit = page.getByTestId('archive-confirm-submit')
         await page.getByTestId('archive-confirm-name-input').fill(USERS.hr.displayName)
-        await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
-        const boxes = async () => [await dialog.boundingBox(), await submit.boundingBox()]
+        // On a phone the folded impact unfolds again, so there the sheet grows upwards.
+        const boxes = async () => [
+          phone(width) ? null : await dialog.boundingBox(),
+          await submit.boundingBox(),
+        ]
         const before = await boxes()
         teams = 2
         await submit.click()
@@ -407,11 +416,113 @@ test.describe('Users page refactor (PR 2)', () => {
           assertInCatalog(uk, 'Дані змінилися. Перевірте їх і підтвердьте ще раз.'),
         )
         await expect(notice).toBeVisible()
-        await expect(page.getByTestId('archive-confirm-name-input')).toHaveValue('')
+        const input = page.getByTestId('archive-confirm-name-input')
+        await expect(input).toHaveValue('')
         expect(await boxes()).toEqual(before)
+        const field = (await input.boundingBox())!
+        expect(field.y + field.height).toBeLessThanOrEqual((await notice.boundingBox())!.y)
         expect(deletes).toEqual([])
         const dir = process.env['USERS_SCREENSHOTS_DIR']
         if (dir) await page.screenshot({ path: `${dir}/archive-changed-${width}.png` })
+      })
+    }
+
+    // Short enough for the impact to scroll under the bar. The keyboard is the visual viewport
+    // reporting less height, which is what the sheet listens to.
+    for (const width of [320, 375]) {
+      test(`the phone sheet keeps the name field and its bar above the keyboard (${width})`, async ({
+        asAdmin: page,
+      }) => {
+        await page.setViewportSize({ width, height: 667 })
+        const shot = async (name: string) => {
+          const dir = process.env['USERS_SCREENSHOTS_DIR']
+          if (dir) await page.screenshot({ path: `${dir}/${name}-${width}.png` })
+        }
+        const keyboard = (height: number) =>
+          page.evaluate((visible) => {
+            const viewport = window.visualViewport!
+            Object.defineProperty(viewport, 'height', { configurable: true, get: () => visible })
+            viewport.dispatchEvent(new Event('resize'))
+          }, 667 - height)
+        const pendingTransactions = ['2026-06', '2026-07'].map((salaryMonth) => ({
+          id: salaryMonth,
+          type: 'SALARY',
+          salaryMonth,
+          txDate: null,
+          amount: '1250.00',
+          currency: 'USD',
+        }))
+        await page.route(new RegExp(`${API_RE}/users/${USERS.senior.id}/archive-impact$`), (r) =>
+          r.fulfill({
+            json: {
+              type: 'user',
+              role: 'SENIOR',
+              teamName: 'Alpha',
+              projectsCount: 3,
+              projectNames: ['Vertex', 'Lumen', 'Orbit'],
+              hrAccountantsOnTeam: 1,
+              juniorsAffected: 3,
+              pendingTransactions,
+            },
+          }),
+        )
+        await page.route(new RegExp(`${API_RE}/users/${USERS.senior.id}$`), (r) =>
+          r.request().method() === 'DELETE' ? new Promise<void>(() => {}) : r.fallback(),
+        )
+        await page.goto('/users')
+        const dialog = await openConfirm(page, width, USERS.senior)
+        const input = page.getByTestId('archive-confirm-name-input')
+        const submit = page.getByTestId('archive-confirm-submit')
+        const cancel = dialog.getByRole('button', { name: 'Скасувати' })
+        await expect(page.getByTestId('archive-warning-senior')).toBeVisible()
+        await expect(input).not.toBeFocused()
+        await shot('archive-sheet-full')
+
+        // A real press: the sheet must not slide from under the pointer and read it as outside.
+        await input.scrollIntoViewIfNeeded()
+        const field = (await input.boundingBox())!
+        await page.mouse.move(field.x + 40, field.y + field.height / 2)
+        await page.mouse.down()
+        await page.waitForTimeout(150)
+        await page.mouse.up()
+        await expect(input).toBeFocused()
+        await expect(page.getByTestId('archive-impact-summary')).toBeVisible()
+
+        await keyboard(300)
+        for (const part of [cancel, input, submit]) {
+          await expect(async () => {
+            const box = (await part.boundingBox())!
+            expect(box.y).toBeGreaterThanOrEqual(0)
+            expect(box.y + box.height).toBeLessThanOrEqual(367)
+          }).toPass({ timeout: 3_000 })
+          const box = (await part.boundingBox())!
+          expect(box.height).toBeGreaterThanOrEqual(44)
+        }
+        await shot('archive-sheet-keyboard')
+        await page.keyboard.type(USERS.senior.displayName)
+        await expect(submit).not.toHaveAttribute('aria-disabled')
+        await submit.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+        await shot('archive-sheet-typed')
+
+        const bar = async () => [
+          await dialog.boundingBox(),
+          await cancel.boundingBox(),
+          await submit.boundingBox(),
+        ]
+        const before = await bar()
+        await submit.click()
+        await expect(submit).toHaveAttribute('aria-busy', 'true')
+        expect(await bar()).toEqual(before)
+        await cancel.click({ force: true })
+        await page.keyboard.press('Escape')
+        await page.mouse.click(width / 2, 8)
+        await expect(submit).toHaveAttribute('aria-busy', 'true')
+        // The bar may follow the keyboard down, the impact does not unfold over the running request.
+        await expect(page.getByTestId('archive-impact-summary')).toBeVisible()
+        await shot('archive-sheet-pending')
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+        ).toBeLessThanOrEqual(0)
       })
     }
   })

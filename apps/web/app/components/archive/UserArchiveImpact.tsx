@@ -193,3 +193,111 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
     </>
   )
 }
+
+/** The same consequences in one line, for the phone while the keyboard covers half the screen
+ *  (users.md §2.1 N2). The full text above is what the reader confirms; this only keeps it in mind. */
+export function UserArchiveImpactSummary({
+  entityName,
+  impact,
+}: {
+  entityName: string
+  impact: UserImpact
+}) {
+  const openPayments = impact.pendingTransactions?.length ?? 0
+  return (
+    <p data-testid="archive-impact-summary">
+      {renderSummary(entityName, impact)}
+      {openPayments > 0 ? (
+        <>
+          {' '}
+          <Plural
+            value={openPayments}
+            one="# незакрита транзакція залишиться й підлягатиме виплаті."
+            few="# незакриті транзакції залишаться й підлягатимуть виплаті."
+            many="# незакритих транзакцій залишаться й підлягатимуть виплаті."
+            other="# незакритої транзакції залишаться й підлягатимуть виплаті."
+          />
+        </>
+      ) : null}
+    </p>
+  )
+}
+
+function renderSummary(entityName: string, impact: UserImpact): React.ReactNode {
+  const projects = impact.projectsCount ?? 0
+
+  if (impact.role === 'SENIOR' || impact.role === 'DROP') {
+    if (impact.teamName && projects > 0) {
+      return (
+        <Trans>
+          <Name>{entityName}</Name>, команда «{impact.teamName}» і{' '}
+          <Plural
+            value={projects}
+            one="# проєкт"
+            few="# проєкти"
+            many="# проєктів"
+            other="# проєкту"
+          />{' '}
+          підуть в архів.
+        </Trans>
+      )
+    }
+    if (impact.teamName) {
+      return (
+        <Trans>
+          <Name>{entityName}</Name> і команда «{impact.teamName}» підуть в архів.
+        </Trans>
+      )
+    }
+    if (projects > 0) {
+      return (
+        <Trans>
+          <Name>{entityName}</Name> і{' '}
+          <Plural
+            value={projects}
+            one="# проєкт"
+            few="# проєкти"
+            many="# проєктів"
+            other="# проєкту"
+          />{' '}
+          підуть в архів.
+        </Trans>
+      )
+    }
+  }
+  if (impact.role === 'HR' || impact.role === 'MANAGER') {
+    return (
+      <Trans>
+        Профіль <Name>{entityName}</Name> піде в архів, його буде прибрано з{' '}
+        <Plural
+          value={impact.teamsCount ?? 0}
+          one="# команди"
+          few="# команд"
+          many="# команд"
+          other="# команди"
+        />
+        .
+      </Trans>
+    )
+  }
+  if (impact.role === 'JUNIOR') {
+    return (
+      <Trans>
+        Профіль <Name>{entityName}</Name> піде в архів, його буде прибрано з{' '}
+        <Plural
+          value={projects}
+          one="# активного проєкту"
+          few="# активних проєктів"
+          many="# активних проєктів"
+          other="# активного проєкту"
+        />
+        .
+      </Trans>
+    )
+  }
+  return (
+    <Trans>
+      Профіль <Name>{entityName}</Name> піде в архів.
+    </Trans>
+  )
+}

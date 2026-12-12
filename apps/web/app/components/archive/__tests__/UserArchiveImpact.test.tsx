@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import type { ArchiveImpact } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { UserArchiveImpact } from '../UserArchiveImpact'
+import { UserArchiveImpact, UserArchiveImpactSummary } from '../UserArchiveImpact'
 
 type UserImpact = Extract<ArchiveImpact, { type: 'user' }>
 const base = { type: 'user' as const, pendingTransactions: [] }
@@ -363,5 +363,86 @@ describe('UserArchiveImpact', () => {
       />,
     )
     expect(screen.getByTestId('archive-warning-junior')).toHaveTextContent('з 2 активних проєктів')
+  })
+})
+
+describe('UserArchiveImpactSummary (users.md §2.1 N2: the line above the phone keyboard)', () => {
+  const tx = (id: string) => ({
+    id,
+    type: 'SALARY' as const,
+    salaryMonth: '2026-07',
+    txDate: null,
+    amount: '500.00',
+    currency: 'USD',
+  })
+  const summaries: Array<[string, UserImpact, string, string]> = [
+    [
+      'SENIOR with a team and projects',
+      {
+        ...base,
+        role: 'SENIOR',
+        teamName: 'Alpha',
+        projectsCount: 2,
+        pendingTransactions: [tx('a'), tx('b')],
+      },
+      'Олена, команда «Alpha» і 2 проєкти підуть в архів. 2 незакриті транзакції залишаться й підлягатимуть виплаті.',
+      'Олена, the “Alpha” team and 2 projects will be archived. 2 open transactions will remain payable.',
+    ],
+    [
+      'DROP with a team and no project',
+      { ...base, role: 'DROP', teamName: 'Alpha', projectsCount: 0 },
+      'Олена і команда «Alpha» підуть в архів.',
+      'Олена and the “Alpha” team will be archived.',
+    ],
+    [
+      'SENIOR with projects and no team',
+      { ...base, role: 'SENIOR', teamName: null, projectsCount: 5 },
+      'Олена і 5 проєктів підуть в архів.',
+      'Олена and 5 projects will be archived.',
+    ],
+    [
+      'DROP with nothing counted',
+      { ...base, role: 'DROP', teamName: null },
+      'Профіль Олена піде в архів.',
+      'The profile Олена will be archived.',
+    ],
+    [
+      'HR',
+      { ...base, role: 'HR', teamsCount: 1, pendingTransactions: [tx('a')] },
+      'Профіль Олена піде в архів, його буде прибрано з 1 команди. 1 незакрита транзакція залишиться й підлягатиме виплаті.',
+      'The profile Олена will be archived and removed from 1 team. 1 open transaction will remain payable.',
+    ],
+    [
+      'MANAGER',
+      { ...base, role: 'MANAGER' },
+      'Профіль Олена піде в архів, його буде прибрано з 0 команд.',
+      'The profile Олена will be archived and removed from 0 teams.',
+    ],
+    [
+      'JUNIOR',
+      { ...base, role: 'JUNIOR', projectsCount: 2 },
+      'Профіль Олена піде в архів, його буде прибрано з 2 активних проєктів.',
+      'The profile Олена will be archived and removed from 2 active projects.',
+    ],
+    [
+      'ADMIN',
+      { ...base, role: 'ADMIN' },
+      'Профіль Олена піде в архів.',
+      'The profile Олена will be archived.',
+    ],
+  ]
+
+  it.each(summaries)('%s', async (_name, impact, uk, en) => {
+    for (const [locale, text] of [
+      ['uk', uk],
+      ['en', en],
+    ] as const) {
+      await loadCatalog(locale)
+      const { unmount } = render(<UserArchiveImpactSummary entityName="Олена" impact={impact} />, {
+        wrapper: I18nTestProvider,
+      })
+      expect(screen.getByTestId('archive-impact-summary').textContent).toBe(text)
+      unmount()
+    }
   })
 })

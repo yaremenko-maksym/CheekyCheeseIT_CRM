@@ -679,6 +679,11 @@ msgstr "This key is reserved by the system"
 msgid "Транзакцію не можна редагувати (це виплата або транзакція прив’язана до заявки на виплату)"
 msgstr "The transaction cannot be edited (it is a payout, or a transaction linked to a payout request)"
 
+#. placeholder {0}: impact.teamName
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "<0>{entityName}</0> і команда «{0}» підуть в архів."
+msgstr "<0>{entityName}</0> and the “{0}” team will be archived."
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Не налаштовано"
 msgstr "Not configured"
@@ -1732,6 +1737,10 @@ msgstr "Sum of all paid salaries to company employees, all time."
 msgid "Закріплену ідентичність рекордера буде очищено. Перед підключенням нового джерела потрібно буде налаштувати новий signing secret."
 msgstr "This clears the recorder the connection is pinned to. You'll need to set a new signing secret before connecting a new source."
 
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Профіль <0>{entityName}</0> піде в архів."
+msgstr "The profile <0>{entityName}</0> will be archived."
+
 #. placeholder {0}: vacancy.applicationsCount
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Відгуків: {0}"
@@ -1792,6 +1801,10 @@ msgstr "Saving…"
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Приховати пароль"
 msgstr "Hide password"
+
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "{openPayments, plural, one {# незакрита транзакція залишиться й підлягатиме виплаті.} few {# незакриті транзакції залишаться й підлягатимуть виплаті.} many {# незакритих транзакцій залишаться й підлягатимуть виплаті.} other {# незакритої транзакції залишаться й підлягатимуть виплаті.}}"
+msgstr "{openPayments, plural, one {# open transaction will remain payable.} other {# open transactions will remain payable.}}"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/stats.tsx
@@ -2101,6 +2114,10 @@ msgstr "Mon"
 msgid "Політика діє до"
 msgstr "Policy valid until"
 
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Профіль <0>{entityName}</0> піде в архів, його буде прибрано з {projects, plural, one {# активного проєкту} few {# активних проєктів} many {# активних проєктів} other {# активного проєкту}}."
+msgstr "The profile <0>{entityName}</0> will be archived and removed from {projects, plural, one {# active project} other {# active projects}}."
+
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Поточний місяць"
 msgstr "Current month"
@@ -2156,6 +2173,7 @@ msgstr "Archived"
 msgid "Як працює закладка «До CRM»"
 msgstr "How the “To CRM” bookmark works"
 
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "{name} більше не зможе увійти в CRM. Профіль можна відновити з архіву."
 msgstr "{name} will no longer be able to sign in to the CRM. The profile can be restored from the archive."
@@ -4707,6 +4725,7 @@ msgstr "Vacancy created"
 #: apps/web/app/components/user-profile/admin-actions/AdminActionsMenu.tsx
 #: apps/web/app/components/user-profile/admin-actions/ArchiveUserDialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
@@ -6377,6 +6396,10 @@ msgstr "Connection created, but the secret couldn't be saved"
 msgid "Контракт не створено (немає активного шаблону для ролі). Його можна додати пізніше через профіль користувача."
 msgstr "The contract was not created (no active template for the role). It can be added later through the user's profile."
 
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "<0>{entityName}</0> і {projects, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}} підуть в архів."
+msgstr "<0>{entityName}</0> and {projects, plural, one {# project} other {# projects}} will be archived."
+
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Тут з’являться події за вашими проєктами, грошима та документами"
 msgstr "Events about your projects, money and documents will appear here"
@@ -7459,6 +7482,7 @@ msgstr "Creating the PDF…"
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/EmailChangeWarningDialog.tsx
@@ -9400,6 +9424,10 @@ msgstr "Back to the list"
 msgid "Внутрішня помилка. Спробуйте ще раз."
 msgstr "Internal error. Try again."
 
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+msgid "Користувач: <0>{name}</0>"
+msgstr "User: <0>{name}</0>"
+
 #. placeholder {0}: parts.length
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExistingSalaryParts.tsx
 msgid "Вже внесено за цей місяць: {0, plural, one {# частина зарплати} few {# частини зарплати} many {# частин зарплати} other {# частини зарплати}}"
@@ -11159,6 +11187,11 @@ msgstr "Resume is queued for recognition"
 #: apps/web/app/hooks/use-vacancies.ts
 msgid "Відгук видалено"
 msgstr "Application deleted"
+
+#. placeholder {0}: impact.teamName
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "<0>{entityName}</0>, команда «{0}» і {projects, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}} підуть в архів."
+msgstr "<0>{entityName}</0>, the “{0}” team and {projects, plural, one {# project} other {# projects}} will be archived."
 
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Обмеження швидкості"
@@ -13750,6 +13783,11 @@ msgstr "Restoration reason (required)"
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
 msgid "Не можна архівувати себе"
 msgstr "Can't archive yourself"
+
+#. placeholder {0}: impact.teamsCount ?? 0
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Профіль <0>{entityName}</0> піде в архів, його буде прибрано з {0, plural, one {# команди} few {# команд} many {# команд} other {# команди}}."
+msgstr "The profile <0>{entityName}</0> will be archived and removed from {0, plural, one {# team} other {# teams}}."
 
 #: apps/web/app/routes/login.tsx
 msgid "Запрошення вже використано — особисту адресу підтверджено. Увійдіть через Google кнопкою нижче."
