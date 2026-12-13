@@ -91,4 +91,19 @@ describe('TransactionDetailDialog — ADMIN-period row is read-only', () => {
     fireEvent.click(screen.getByTestId('detail-close'))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
+
+  it('adminPeriod without quick-payout eligibility still renders the Закрити footer', async () => {
+    const tx = { ...ROW, adminPeriod: true }
+    currentTx = tx
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <TransactionDetailDialog tx={tx} onClose={() => {}} canQuickPayout={false} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(await screen.findByTestId('tx-admin-period-badge')).toBeInTheDocument()
+    expect(screen.getByTestId('detail-close')).toHaveTextContent('Закрити')
+    expect(screen.queryByTestId('detail-quick-payout')).toBeNull()
+  })
 })

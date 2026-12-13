@@ -500,18 +500,18 @@ export function TransactionDetailDialog({
   // receipt is meaningful. For purely on-chain transactions (PAYOUT,
   // PAYOUT_ADMIN) the receipt panel becomes an «Open in Etherscan» surface
   // via TX hash links inline instead.
-  // Stryker disable next-line BooleanLiteral: the `false` alternative only
-  // matters when `row` is falsy, and `row` is falsy exactly when `tx` is
-  // (`<Dialog open={!!tx}>`) — the dialog is closed and its content
-  // unmounted, so `showReceiptPanel` never reaches any JSX a test could
-  // observe on that branch.
   const hasExistingReceipt = !!(row?.receiptDocumentId || row?.receiptExternalUrl)
   // Former partner history §2: an ADMIN-era row is read-only here too (no attach, no payout).
   const readOnly = !!row?.adminPeriod
   // A read-only row without a receipt has nothing to show in the panel: no empty split view.
   const showReceiptPanel = row
     ? RECEIPT_ELIGIBLE_TYPES.has(row.type) && !(readOnly && !hasExistingReceipt)
-    : false
+    : // Stryker disable next-line BooleanLiteral: the `false` alternative only
+      // matters when `row` is falsy, and `row` is falsy exactly when `tx` is
+      // (`<Dialog open={!!tx}>`) — the dialog is closed and its content
+      // unmounted, so `showReceiptPanel` never reaches any JSX a test could
+      // observe on that branch.
+      false
   const showAttachButton = row
     ? !readOnly &&
       canAttachReceipt(
@@ -605,10 +605,9 @@ export function TransactionDetailDialog({
             )}
           </CrmDialogBody>
 
-          {/* Footer surfaces the quick payout shortcut alongside the implicit
-            close button (Esc / backdrop). Only rendered when the parent
-            signals eligibility — RBAC + status checks live there. */}
-          {/* A read-only (ADMIN-period) row keeps only the close button. */}
+          {/* Footer: the quick payout shortcut, rendered only when the parent
+            signals eligibility (RBAC + status checks live there). A read-only
+            (ADMIN-period) row gets the footer with only an explicit close button. */}
           {row && (readOnly || (canQuickPayout && onQuickPayout)) && (
             <CrmDialogFooter>
               <Button variant="outline" size="sm" onClick={onClose} data-testid="detail-close">
