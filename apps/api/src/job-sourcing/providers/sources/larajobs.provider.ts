@@ -90,6 +90,7 @@ function textOf(fragment: string | null): string | null {
 
 /** Every `<tag ...>text</tag>` of `kind` inside `fragment`, as text. */
 function tagTexts(fragment: string | null, kind: 'span' | 'a'): string[] {
+  // Stryker disable next-line ConditionalExpression: equivalent, re.exec(null) reads the string 'null', which neither tag pattern matches, so the result is the same empty list
   if (fragment === null) return []
   const out: string[] = []
   const re =
@@ -106,6 +107,7 @@ function tagTexts(fragment: string | null, kind: 'span' | 'a'): string[] {
 /** The facts list (`<dt>Label</dt><dd>Value</dd>`) as label -> text. */
 function factsOf(dl: string | null): Map<string, string> {
   const facts = new Map<string, string>()
+  // Stryker disable next-line ConditionalExpression: equivalent, re.exec(null) reads the string 'null', which the facts pattern never matches, so the map stays empty either way
   if (dl === null) return facts
   const re = /<dt>([^<]{1,100})<\/dt><dd>([\s\S]{0,2000}?)<\/dd>/g
   for (let m = re.exec(dl); m !== null; m = re.exec(dl)) {
@@ -135,6 +137,7 @@ const MONTHS = [
  * the JSON-LD pages carry; null for anything else, an impossible calendar date included. A month table, not `Date.parse` (zone-dependent).
  */
 export function larajobsVisibleDate(raw: string | undefined): string | null {
+  // Stryker disable next-line StringLiteral: equivalent, any placeholder for an absent raw fails the anchored date pattern exactly as the empty string does
   const m = /^([A-Za-z]{3,9}) (\d{1,2}), (\d{4})(?: \(UTC\))?$/.exec(raw ?? '')
   if (m === null) return null
   const month = MONTHS.indexOf(m[1]!.toLowerCase()) + 1
@@ -142,6 +145,7 @@ export function larajobsVisibleDate(raw: string | undefined): string | null {
   const day = Number(m[2])
   // An impossible calendar day (`November 32`, `February 29, 2026`) reads as absent, not rolled over.
   const at = new Date(Date.UTC(year, month - 1, day))
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: equivalent, the clauses imply each other (month 0 always gives a month mismatch; a 1-2 digit day rolls the month exactly when it changes the date), so dropping or AND-ing one never changes the result
   if (month === 0 || at.getUTCMonth() !== month - 1 || at.getUTCDate() !== day) return null
   return `${m[3]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
@@ -178,12 +182,16 @@ export function larajobsVisiblePosting(
   // page carries a footer and scripts after `</main>`, which are never read as the aside.
   const mainAt = html.indexOf('<main id="main"')
   const mainEnd = html.lastIndexOf('</main>')
+  // Stryker disable next-line ConditionalExpression,UnaryOperator: equivalent, with mainAt -1 the hero is html.slice(-1, descAt), which is empty, so the title is null and the page is never read either way
   const descAt = mainAt === -1 ? -1 : html.indexOf(DESCRIPTION_OPEN, mainAt)
   if (descAt === -1) return null
   const asideAt = html.lastIndexOf(ASIDE_OPEN, mainEnd)
+  // Stryker disable next-line ConditionalExpression,EqualityOperator,UnaryOperator: equivalent, an aside before the description makes descEnd (lastIndexOf from asideAt) fall below descAt, so the descEnd check returns null anyway; two distinct markers never share an index
   const asideEnd = asideAt < descAt ? -1 : html.indexOf('</aside>', asideAt)
+  // Stryker disable next-line EqualityOperator: equivalent, the closing aside and closing main markers are different literals and can never start at the same index
   if (asideEnd === -1 || asideEnd > mainEnd) return null
   const descEnd = html.lastIndexOf('<div class="detail-bottom">', asideAt)
+  // Stryker disable next-line EqualityOperator: equivalent, the bottom block and description markers are different literals and can never start at the same index
   if (descEnd < descAt) return null
   const hero = html.slice(mainAt, descAt)
   const aside = html.slice(asideAt, asideEnd)
@@ -202,13 +210,15 @@ export function larajobsVisiblePosting(
   const skills =
     skillsAt === -1
       ? []
-      : tagTexts(between(aside, '<div class="detail-tags">', '</div>', skillsAt), 'a')
+      : // Stryker disable next-line StringLiteral: equivalent, tagTexts picks the span pattern only for 'span', so any other kind (the empty string included) selects the same anchor pattern
+        tagTexts(between(aside, '<div class="detail-tags">', '</div>', skillsAt), 'a')
   const onlyRemote =
     heroTags.includes('Remote') && !heroTags.includes('On-site') && !heroTags.includes('Hybrid')
   const posted = larajobsVisibleDate(facts.get('Originally posted'))
   const expires = larajobsVisibleDate(facts.get('Listing expires'))
   const location = facts.get('Location')
   const node = {
+    // Stryker disable next-line StringLiteral: equivalent, the JSON-LD reader never reads @context (isJobPosting checks @type only, and @context is not a raw field)
     '@context': 'https://schema.org',
     '@type': 'JobPosting',
     url: job.url,
@@ -235,6 +245,7 @@ export function larajobsSelect(
   now: Date,
 ): IdentitySelection {
   const selected = selectByIdentity(postings, { url: job.url })
+  // Stryker disable next-line ConditionalExpression: equivalent, selectByIdentity returns kind none for an empty postings list, so the postings length alone decides the branch
   if (selected.kind !== 'none' || postings.length > 0) return selected
   const visible = larajobsVisiblePosting(html, job, now)
   return visible === null ? { kind: 'none' } : { kind: 'match', posting: visible }
