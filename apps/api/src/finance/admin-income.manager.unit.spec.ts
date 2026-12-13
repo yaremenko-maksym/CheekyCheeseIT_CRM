@@ -19,7 +19,10 @@ vi.mock('./onchain-tx', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./onchain-tx')>()),
   consumeTxHash: vi.fn(async () => ({ claimed: true, reclaimedAfterRelease: false })),
 }))
-vi.mock('./receipt.util', () => ({ assertReceiptDocumentBindable: vi.fn() }))
+vi.mock('./receipt.util', async (orig) => ({
+  ...(await orig<typeof import('./receipt.util')>()),
+  assertReceiptDocumentBindable: vi.fn(),
+}))
 vi.mock('./company-obligations.util', () => ({ bookCompanyObligations: vi.fn() }))
 vi.mock('./senior-share-snapshot.util', () => ({
   resolveSeniorShareSnapshot: vi.fn(async () => ({ value: 30, source: 'USER_DEFAULT' })),

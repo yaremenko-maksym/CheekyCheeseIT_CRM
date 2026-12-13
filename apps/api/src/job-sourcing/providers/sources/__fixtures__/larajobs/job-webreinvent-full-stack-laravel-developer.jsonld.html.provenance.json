@@ -1,0 +1,12 @@
+{
+  "url": "https://larajobs.com/jobs/webreinvent-technologies-pvt-ltd-full-stack-laravel-developer-2939",
+  "fetchedAt": "2026-12-12T19:45:53.000Z",
+  "httpStatus": 200,
+  "rawSha256": "64a2c1ee0c8cbff48bf8c7d6f4e047080933d39e946d3ca0d167452f21755fcc",
+  "fileSha256": "9d50d5dd5c1ad6a074a224d7dc3d867fbed9b7e8524d51e605b0b028043ea4e6",
+  "trimmedBy": "python3 -I trim.py (scratch, not committed): the canonical <link>, every application/ld+json <script> and the whole <main id=\"main\"> element copied verbatim into a minimal html shell; the header, footer and asset links dropped; never a byte cut inside a kept element",
+  "termsUrl": "https://larajobs.com/terms-of-service",
+  "termsCheckedAt": "2026-12-02",
+  "permission": "PROHIBITED",
+  "notes": "200 text/html, 28229 bytes. One JSON-LD JobPosting (title, HTML description, datePosted bare date, validThrough ISO with zone, url = the sitemap URL, hiringOrganization {name}, jobLocation PostalAddress, employmentType FULL_TIME; no identifier, no baseSalary) plus a BreadcrumbList. Canonical <link> = the sitemap URL. The apply button is LaraJobs' own /jobs/<slug>-<ulid>/apply redirect. No personal data in the kept markup. PROHIBITED: the terms (version 2026-11-05, read 2026-12-02 for the RSS decision; not re-read for this surface) forbid bulk harvest or systematic accumulation. Collected under LARAJOBS_OWNER_DECISION (ACCEPT_PROHIBITED_RISK, 2026-12-02), carried from /rss to the sitemap surface as an A1 decision of 2026-12-12 (task sources-larajobs-sitemap), not a new owner approval. robots.txt (2026-12-12) disallows only /?, /*-jobs?, /*-jobs/*? and /index.php and declares the sitemap. One plain GET at <= 1 req/s with the transport's own User-Agent; no challenge, no block."
+}

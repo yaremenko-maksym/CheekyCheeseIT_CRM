@@ -15,7 +15,6 @@ import {
   isItTitle,
   parseHelloworldCompany,
 } from './helloworld.provider'
-import { larajobsProvider, larajobsSpec } from './larajobs.provider'
 import { parsePythonTitle, pythonOrgProvider, pythonOrgSpec } from './pythonorg.provider'
 import { parseSolidCompany, solidJobsProvider, solidJobsSpec } from './solidjobs.provider'
 
@@ -358,51 +357,6 @@ describe('helloworld mapEntry', () => {
   it('uses the declared 24-hour window', async () => {
     expect(await windowOf(helloworldSpec, config())).toEqual({
       from: new Date('2026-11-23T20:00:00Z'),
-      to: NOW,
-    })
-  })
-})
-
-describe('larajobs mapEntry', () => {
-  const config = () => larajobsProvider.parseConfig({ namespace: 'larajobs', configVersion: 1 })
-
-  it('splits a padded "Position — Company" title into title and employer', () => {
-    const mapped = larajobsSpec.mapEntry(
-      entry({ title: '  Laravel Developer \u2014 Acme  ' }),
-      config(),
-    )
-    expect(mapped).toMatchObject({
-      namespace: 'larajobs',
-      title: 'Laravel Developer',
-      companyName: 'Acme',
-      url: 'https://example.test/job/1',
-    })
-  })
-
-  it('maps an absent title to an empty title and no employer', () => {
-    const mapped = larajobsSpec.mapEntry(entry({ title: null }), config())
-    expect(mapped.title).toBe('')
-    expect(mapped.companyName).toBeNull()
-  })
-
-  it('ignores the boilerplate description and summary: no description, declared HTML', () => {
-    const mapped = larajobsSpec.mapEntry(entry({ content: '<p>Full</p>', summary: 'S' }), config())
-    expect(mapped.description).toBeNull()
-    expect(mapped.descriptionKind).toBe('html')
-  })
-
-  it('copies the categories as tags and the dates unchanged', () => {
-    const mapped = larajobsSpec.mapEntry(
-      entry({ categories: ['Laravel'], dates: [DATE] }),
-      config(),
-    )
-    expect(mapped.tags).toEqual(['Laravel'])
-    expect(mapped.dates).toEqual([DATE])
-  })
-
-  it('uses the declared 14-day window', async () => {
-    expect(await windowOf(larajobsSpec, config())).toEqual({
-      from: new Date('2026-11-10T20:00:00Z'),
       to: NOW,
     })
   })

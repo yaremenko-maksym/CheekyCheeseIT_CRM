@@ -30,10 +30,10 @@ import {
  * Owner decision 2026-10-24: no block on response size (8 MiB cap); raised on 2026-11-19 to 10 MiB
  * after page 1 measured 9 569 670 bytes; raised on 2026-11-20 (owner decision in chat: "Limit 24 MiB
  * + alert") to `ARBEITNOW_MAX_BYTES` (24 MiB = 25 165 824 bytes, ALLOWLISTED_MAX_RESPONSE_BYTES_CEILING).
- * Headroom is substantial (~15.6 MB over the 9 569 670 bytes measured on 2026-11-19). Early warning at
- * >= 80% (20 132 660 bytes): every page at or past it is logged at the fetch (`logger.warn` in
- * `collectPages`, the exact per-page signal); and a run whose AVERAGE page (`bytes_read / request_count`)
- * is past it turns the health status DEGRADED / PAYLOAD_GROWTH, which alerts ADMINs (in-app + e-mail,
+ * Headroom is substantial (~15.6 MB over the 9 569 670 bytes measured on 2026-11-19). Early warning:
+ * every page at or past 80% (20 132 660 bytes) is logged at the fetch (`logger.warn` in `collectPages`,
+ * the exact per-page signal); and a run whose AVERAGE page (`bytes_read / request_count`) is at or past
+ * 75% (18 874 368 bytes, `isNearCap`) turns the health status DEGRADED / PAYLOAD_GROWTH, which alerts ADMINs (in-app + e-mail,
  * the SCHEMA_DRIFT channel). The average misses one large page among small ones (no per-page column
  * yet, backlog). ONE setting lifts BOTH refusals that applied:
  * `collectJsonPages` copies `limits.maxBytes` into the request (`FetchRequest.maxBytes`, honoured by the
@@ -65,7 +65,7 @@ export const ARBEITNOW_SOURCE_STATUS = {
   permission: 'PUBLIC_API_DOCUMENTED',
   // Stryker disable next-line StringLiteral: status description text only; manifest permission tests assert blocked and permission fields
   reason:
-    'permitted by the documented API terms; pages are large (page 1 was 4209793 bytes decoded on 2026-10-24 and 9569670 on 2026-11-19) and are read under the declared per-source cap of 25165824 bytes (24 MiB, owner decision 2026-11-20) with an 80% early warning threshold',
+    'permitted by the documented API terms; pages are large (page 1 was 4209793 bytes decoded on 2026-10-24 and 9569670 on 2026-11-19) and are read under the declared per-source cap of 25165824 bytes (24 MiB, owner decision 2026-11-20) with a 75% ADMIN early warning (80% per-page log line)',
 } as const
 
 /**

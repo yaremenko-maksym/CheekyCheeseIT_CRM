@@ -509,10 +509,11 @@ describe('createSeniorIncome — AC1: an archived senior is refused before any I
     )
   })
 
-  it('an UNRELATED unique-violation (e.g. the receipt-document index) is rethrown, not misattributed as an idempotency race (backlog 73/A-3)', async () => {
+  it('an UNRELATED unique-violation is rethrown, not misattributed as an idempotency race (backlog 73/A-3)', async () => {
     const unrelatedViolation = Object.assign(new Error('duplicate key value'), {
       code: '23505',
-      constraint: 'uq_transactions_receipt_document_id',
+      // The receipt index has its own answer: receipt-already-bound.unit.spec.ts.
+      constraint: 'uq_something_else',
     })
     const { svc } = makeService(SENIOR_PROJECT, ACTIVE_SENIOR, () => {
       throw unrelatedViolation
@@ -668,10 +669,11 @@ describe('createDropIncome — AC1: an archived drop is refused before any INSER
     )
   })
 
-  it('an UNRELATED unique-violation (e.g. the receipt-document index) is rethrown, not misattributed as an idempotency race (backlog 73/A-3)', async () => {
+  it('an UNRELATED unique-violation is rethrown, not misattributed as an idempotency race (backlog 73/A-3)', async () => {
     const unrelatedViolation = Object.assign(new Error('duplicate key value'), {
       code: '23505',
-      constraint: 'uq_transactions_receipt_document_id',
+      // The receipt index has its own answer: receipt-already-bound.unit.spec.ts.
+      constraint: 'uq_something_else',
     })
     const { svc } = makeService(DROP_PROJECT, ACTIVE_DROP, () => {
       throw unrelatedViolation

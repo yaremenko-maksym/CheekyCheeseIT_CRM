@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { MANIFEST_DEFINITIONS } from '../manifest.definitions'
 import { BERLIN_NAMESPACE, berlinStartupJobsProvider } from './berlinstartupjobs.provider'
 import { HELLOWORLD_NAMESPACE, helloworldProvider } from './helloworld.provider'
-import { LARAJOBS_NAMESPACE, larajobsProvider } from './larajobs.provider'
 import { PYTHONORG_NAMESPACE, pythonOrgProvider } from './pythonorg.provider'
 import { SOLIDJOBS_NAMESPACE, solidJobsProvider } from './solidjobs.provider'
 
@@ -14,7 +13,6 @@ import { SOLIDJOBS_NAMESPACE, solidJobsProvider } from './solidjobs.provider'
 const SOURCES = [
   { name: 'berlinstartupjobs', provider: berlinStartupJobsProvider, namespace: BERLIN_NAMESPACE },
   { name: 'helloworld', provider: helloworldProvider, namespace: HELLOWORLD_NAMESPACE },
-  { name: 'larajobs', provider: larajobsProvider, namespace: LARAJOBS_NAMESPACE },
   { name: 'pythonorg', provider: pythonOrgProvider, namespace: PYTHONORG_NAMESPACE },
   { name: 'solidjobs', provider: solidJobsProvider, namespace: SOLIDJOBS_NAMESPACE },
 ] as const

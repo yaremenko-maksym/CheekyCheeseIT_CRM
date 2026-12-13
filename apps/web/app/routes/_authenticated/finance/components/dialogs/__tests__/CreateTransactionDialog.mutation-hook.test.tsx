@@ -575,6 +575,17 @@ describe('a failed create refreshes the lists when its row may exist', () => {
   it.each([
     ['409 INTENT_MISMATCH', conflict('INTENT_MISMATCH')],
     ['409 DELETED', conflict('DELETED')],
+  ])(
+    '%s: the list, the summary and the company balance (the next submit is a new operation)',
+    async (_why, err) => {
+      expect(await refreshedAfter(createExpense, err)).toEqual([
+        ...LISTS,
+        { queryKey: ['company-account'] },
+      ])
+    },
+  )
+
+  it.each([
     ['no response', new Error('Network Error')],
     ['500', failure(500)],
     ['502', failure(502)],

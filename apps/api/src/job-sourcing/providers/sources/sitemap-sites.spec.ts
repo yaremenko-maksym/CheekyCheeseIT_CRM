@@ -679,11 +679,11 @@ describe("the trio has PR #1443's second round", () => {
     const job = { id, url: hub(id) }
     const upper = { ...posting, identifier: id.toUpperCase() }
     const none = { ...posting, identifier: null }
-    expect(THEHUB_SITE.select([none, upper], job, page)).toEqual({
+    expect(THEHUB_SITE.select([none, upper], job, page, NOW)).toEqual({
       kind: 'match',
       posting: { ...upper, identifier: id },
     })
-    expect(THEHUB_SITE.select([none], job, page)).toEqual({ kind: 'none' })
+    expect(THEHUB_SITE.select([none], job, page, NOW)).toEqual({ kind: 'none' })
   })
 
   it('Landing.jobs: an upper-case loc and the lower-case JSON-LD identifier make one observation (S-4)', async () => {

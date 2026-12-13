@@ -32,6 +32,7 @@ function make(
     fresh?: Record<string, unknown>
     flip?: boolean
     auditFails?: boolean
+    writeError?: Error
   } = {},
 ) {
   const updateWheres: unknown[] = []
@@ -83,7 +84,12 @@ function make(
         {
           where: (w: unknown) => {
             updateWheres.push(w)
-            return { returning: async () => (reads.flip === false ? [] : [{ id: 'salary-1' }]) }
+            return {
+              returning: async () => {
+                if (reads.writeError) throw reads.writeError
+                return reads.flip === false ? [] : [{ id: 'salary-1' }]
+              },
+            }
           },
         }
       ),
@@ -319,6 +325,22 @@ describe('paySalary — ADMIN keeps his rules (PR 7b)', () => {
     await expect(h.svc.paySalary('salary-1', personal, ADMIN)).resolves.toEqual({
       id: 'salary-1',
     })
+  })
+
+  it('a file receipt bound to another transaction answers 409, anything else rethrows', async () => {
+    const payer = { id: ADMIN.id, role: 'ADMIN', displayName: 'A' }
+    const violation = (constraint: string) =>
+      Object.assign(new Error('duplicate key'), { code: '23505', constraint })
+    const bound = make({}, payer, undefined, {
+      writeError: violation('uq_transactions_receipt_document_id'),
+    })
+    await expect(bound.svc.paySalary('salary-1', personal, ADMIN)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND' },
+    })
+    const other = violation('uq_something_else')
+    const h = make({}, payer, undefined, { writeError: other })
+    await expect(h.svc.paySalary('salary-1', personal, ADMIN)).rejects.toBe(other)
   })
 
   it('claims any snapshot without a manager predicate', async () => {

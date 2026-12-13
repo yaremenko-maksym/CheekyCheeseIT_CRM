@@ -611,7 +611,8 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
 
   it('23505 on a DIFFERENT constraint is rethrown, not misread as an idempotency race', async () => {
     const h = build({ project: k.project, user: k.user })
-    const err = pg23505('uq_transactions_receipt_document_id')
+    // The receipt index has its own answer: receipt-already-bound.unit.spec.ts.
+    const err = pg23505('uq_something_else')
     failInsertWith(h, err)
     h.txFindFirst
       .mockResolvedValueOnce(undefined)

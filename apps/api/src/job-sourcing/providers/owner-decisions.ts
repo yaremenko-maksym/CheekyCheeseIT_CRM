@@ -162,7 +162,7 @@ export const GERMANTECHJOBS_OWNER_DECISION: OwnerDecision = Object.freeze({
   decidedAt: '2026-11-24',
   decision: 'ACCEPT_RISK',
   endpointVariant: 'jobs-light',
-  scope: `Exactly germantechjobs.de/api/jobsLight, one plain GET a run. The site's terms position is knowingly accepted as risk, NOT resolved; robots.txt for * does not disallow /api/. The 4 MiB byte cap applies to this host only. ${NO_EVASION}`,
+  scope: `Exactly germantechjobs.de/api/jobsLight, one plain GET a run. The site's terms position is knowingly accepted as risk, NOT resolved; robots.txt for * does not disallow /api/. Its own byte cap (4 MiB at the decision; 10 MiB since 2026-12-12, prod runs reached 3.7 MB) applies to this host only. ${NO_EVASION}`,
   reference:
     'docs/superpowers/research/2026-11-24-sources-wave-3-discovery.md (owner decisions 2026-11-24)',
 })
@@ -230,9 +230,9 @@ export const HELLOWORLD_OWNER_DECISION: OwnerDecision = Object.freeze({
 export const LARAJOBS_OWNER_DECISION: OwnerDecision = Object.freeze({
   decidedAt: '2026-12-02',
   decision: 'ACCEPT_PROHIBITED_RISK',
-  endpointVariant: 'rss',
-  scope: `Exactly the first page of the public RSS feed larajobs.com/rss (one GET per run, no cursor followed). The terms (https://larajobs.com/terms-of-service, version 2026-11-05: "RSS and MCP are for personal, non-commercial job-search use only"; no bulk harvest or systematic accumulation), the feed's own notice ("personal, non-commercial use only … no redistribution") and robots.txt (Disallow: / for every agent, measured 2026-12-02) are knowingly accepted as risk, NOT resolved. ${NO_EVASION}`,
-  reference: `Owner decision, 2026-12-02 (task larajobs-rss): migrate the LaraJobs source from the dead /feed to /rss although the feed now states personal, non-commercial use only, and accept the robots.txt Disallow: / risk explicitly; the cadence is every 4 h. Accepted risk, not a documented permission.`,
+  endpointVariant: 'jobs-sitemap',
+  scope: `Exactly larajobs.com/sitemap.xml, its sitemaps/jobs/<n>.xml parts and the /jobs/<slug>-<id> pages they list (index + 2 parts + at most 25 detail pages per run, no apply redirect followed). The owner's 2026-12-02 acceptance covered the public RSS feed larajobs.com/rss under terms (https://larajobs.com/terms-of-service, version 2026-11-05) that limit RSS to personal, non-commercial use and forbid bulk harvest or systematic accumulation, and under robots.txt Disallow: /. The feed is gone since 2026-12-09; robots.txt (2026-12-12) now allows the job pages and declares the sitemap. Carried to this surface as an A1 decision of 2026-12-12 (task sources-larajobs-sitemap, rollback = one PR), NOT a new owner approval; the terms risk is knowingly accepted, NOT resolved. ${NO_EVASION}`,
+  reference: `Owner decision, 2026-12-02 (task larajobs-rss): migrate the LaraJobs source from the dead /feed to /rss although the feed now states personal, non-commercial use only, and accept the robots.txt Disallow: / risk explicitly; the cadence is every 4 h. Accepted risk, not a documented permission. Moved to the sitemap surface on 2026-12-12 as an A1 decision (no new owner question).`,
 })
 // Wave 3, sitemap family (task-sources-w3-sitemap): terms unread or unclear, owner pre-approved
 // "add everything possible", so the decision is the accepted kind, not a documented permission.

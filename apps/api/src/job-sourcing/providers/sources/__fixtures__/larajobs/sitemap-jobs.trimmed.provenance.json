@@ -1,0 +1,12 @@
+{
+  "url": "https://larajobs.com/sitemaps/jobs/1.xml",
+  "fetchedAt": "2026-12-12T19:45:38.000Z",
+  "httpStatus": 200,
+  "rawSha256": "f88ee95a4740e78dfb09b82b226afb8ce75def991571f0a2aef6cb7d831bbaf1",
+  "fileSha256": "54161ed7932fe652944a0a33b7250fe7037a38d7a010d97d61acfafe5a40aa34",
+  "trimmedBy": "python3 -I trim.py (scratch, not committed): the XML declaration, the <urlset> open and close lines and 3 whole <url> lines kept in document order (each <url> element is one line in the capture), bytes copied verbatim; never a byte cut",
+  "termsUrl": "https://larajobs.com/terms-of-service",
+  "termsCheckedAt": "2026-12-02",
+  "permission": "PROHIBITED",
+  "notes": "200 application/xml, 141537 bytes, 1000 <url> elements; sitemaps/jobs/2.xml held 841 more (2026-12-12). Every <loc> is https://larajobs.com/jobs/<slug>-<id> with a unique decimal id (1841 of 1841). <lastmod> is ISO with zone and moves on edits (337 inversions against id order across both parts), so the adapter orders by id. Kept: the JSON-LD job (2939), a no-JSON-LD job not captured beside this file (3086), and the visible-fallback job (4390). PROHIBITED: the terms (version 2026-11-05, read 2026-12-02 for the RSS decision; not re-read for this surface) forbid bulk harvest or systematic accumulation. Collected under LARAJOBS_OWNER_DECISION (ACCEPT_PROHIBITED_RISK, 2026-12-02), carried from /rss to the sitemap surface as an A1 decision of 2026-12-12 (task sources-larajobs-sitemap), not a new owner approval. robots.txt (2026-12-12) disallows only /?, /*-jobs?, /*-jobs/*? and /index.php and declares the sitemap. One plain GET at <= 1 req/s with the transport's own User-Agent; no challenge, no block."
+}

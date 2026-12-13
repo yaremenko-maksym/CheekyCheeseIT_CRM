@@ -24,7 +24,11 @@ import {
 } from './company-account-balance'
 import { resolveExpenseAttribution } from './expense-attribution.util'
 import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
-import { assertReceiptDocumentBindable } from './receipt.util'
+import {
+  assertReceiptDocumentBindable,
+  receiptAlreadyBound,
+  rethrowReceiptAlreadyBound,
+} from './receipt.util'
 import {
   assertSalaryCreationIntent,
   assertSalaryReplayTargetLive,
@@ -214,6 +218,7 @@ export class TransactionEntryService {
         const winner = await findReplay()
         if (winner) return { id: winner.id }
       }
+      if (constraint === 'uq_transactions_receipt_document_id') throw receiptAlreadyBound()
       throw err
     }
     const { txId, row } = created
@@ -616,6 +621,7 @@ export class TransactionEntryService {
         const winner = await findReplay()
         if (winner) return { id: winner.id }
       }
+      if (constraint === 'uq_transactions_receipt_document_id') throw receiptAlreadyBound()
       throw err
     }
 
@@ -659,39 +665,41 @@ export class TransactionEntryService {
       await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
     }
 
-    const tx = await this.db.db.transaction(async (dbtx) => {
-      const [receiver] = await dbtx
-        .select({ role: users.role, archivedAt: users.archivedAt })
-        .from(users)
-        .where(eq(users.id, data.receiverId))
-        .for('share')
-      if (!receiver) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-      if (receiver.role !== 'MANAGER') {
-        throw apiError('FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER', HttpStatus.BAD_REQUEST)
-      }
-      if (receiver.archivedAt) {
-        throw apiError('FINANCE_TRANSFER_RECEIVER_ARCHIVED', HttpStatus.BAD_REQUEST)
-      }
-      const [row] = await dbtx
-        .insert(transactions)
-        .values(
-          withPeriodMonth({
-            type: 'MANAGER_PAYOUT',
-            status: 'PAID',
-            amount: String(data.amount),
-            currency: currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
-            senderId: currentUser.id,
-            receiverId: data.receiverId,
-            receiptDocumentId: data.receiptDocumentId ?? null,
-            receiptExternalUrl: data.receiptExternalUrl ?? null,
-            notes: data.notes ?? null,
-            txDate,
-            createdBy: currentUser.id,
-          }),
-        )
-        .returning()
-      return row!
-    })
+    const tx = await this.db.db
+      .transaction(async (dbtx) => {
+        const [receiver] = await dbtx
+          .select({ role: users.role, archivedAt: users.archivedAt })
+          .from(users)
+          .where(eq(users.id, data.receiverId))
+          .for('share')
+        if (!receiver) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+        if (receiver.role !== 'MANAGER') {
+          throw apiError('FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER', HttpStatus.BAD_REQUEST)
+        }
+        if (receiver.archivedAt) {
+          throw apiError('FINANCE_TRANSFER_RECEIVER_ARCHIVED', HttpStatus.BAD_REQUEST)
+        }
+        const [row] = await dbtx
+          .insert(transactions)
+          .values(
+            withPeriodMonth({
+              type: 'MANAGER_PAYOUT',
+              status: 'PAID',
+              amount: String(data.amount),
+              currency: currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
+              senderId: currentUser.id,
+              receiverId: data.receiverId,
+              receiptDocumentId: data.receiptDocumentId ?? null,
+              receiptExternalUrl: data.receiptExternalUrl ?? null,
+              notes: data.notes ?? null,
+              txDate,
+              createdBy: currentUser.id,
+            }),
+          )
+          .returning()
+        return row!
+      })
+      .catch(rethrowReceiptAlreadyBound)
 
     await this.lifecycle.afterTransactionCreated(tx.id, tx, currentUser)
     return { id: tx.id }

@@ -38,7 +38,10 @@ vi.mock('./onchain-tx', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./onchain-tx')>()),
   consumeTxHash: consumeTxHashMock,
 }))
-vi.mock('./receipt.util', () => ({ assertReceiptDocumentBindable: assertBindableMock }))
+vi.mock('./receipt.util', async (orig) => ({
+  ...(await orig<typeof import('./receipt.util')>()),
+  assertReceiptDocumentBindable: assertBindableMock,
+}))
 vi.mock('./company-obligations.util', () => ({ bookCompanyObligations: bookObligationsMock }))
 vi.mock('./senior-share-snapshot.util', () => ({ resolveSeniorShareSnapshot: seniorSnapshotMock }))
 vi.mock('./drop-share-resolver', () => ({ resolveDropShare: dropShareMock }))

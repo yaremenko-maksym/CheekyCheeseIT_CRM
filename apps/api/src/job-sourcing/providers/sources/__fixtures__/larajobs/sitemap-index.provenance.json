@@ -1,0 +1,12 @@
+{
+  "url": "https://larajobs.com/sitemap.xml",
+  "fetchedAt": "2026-12-12T19:45:33.000Z",
+  "httpStatus": 200,
+  "rawSha256": "264a790612b955cf8bfa61d26433bf083960cdbf43ce3f966b63093c610f574b",
+  "fileSha256": "264a790612b955cf8bfa61d26433bf083960cdbf43ce3f966b63093c610f574b",
+  "trimmedBy": "not trimmed: the whole response, byte for byte",
+  "termsUrl": "https://larajobs.com/terms-of-service",
+  "termsCheckedAt": "2026-12-02",
+  "permission": "PROHIBITED",
+  "notes": "200 application/xml, 503 bytes. A <sitemapindex> of 5 children: sitemaps/site.xml, sitemaps/content.xml, sitemaps/jobs/1.xml, sitemaps/jobs/2.xml, sitemaps/consultants/1.xml. Only sitemaps/jobs/<n>.xml are read. PROHIBITED: the terms (version 2026-11-05, read 2026-12-02 for the RSS decision; not re-read for this surface) forbid bulk harvest or systematic accumulation. Collected under LARAJOBS_OWNER_DECISION (ACCEPT_PROHIBITED_RISK, 2026-12-02), carried from /rss to the sitemap surface as an A1 decision of 2026-12-12 (task sources-larajobs-sitemap), not a new owner approval. robots.txt (2026-12-12) disallows only /?, /*-jobs?, /*-jobs/*? and /index.php and declares the sitemap. One plain GET at <= 1 req/s with the transport's own User-Agent; no challenge, no block."
+}

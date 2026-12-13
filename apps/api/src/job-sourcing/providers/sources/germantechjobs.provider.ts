@@ -19,7 +19,7 @@ import { isNonItTitle } from './non-it-title'
  *
  * MEASURED 2026-11-24 (`__fixtures__/germantechjobs/jobs-light.json`, provenance beside it):
  *  - ONE unparameterised JSON ARRAY of 1264 records, 1,795,863 bytes: no envelope, page or cursor.
- *    That is above 80% of the default 2 MiB cap, so this feed declares its own 4 MiB cap (see below).
+ *    That is above 80% of the default 2 MiB cap, so this feed declares its own cap (see below).
  *  - NOT every record is IT: `techCategory` is a coarse site tag ("Manager", "Data", "Architect"), and
  *    the capture holds a sales role ("Exclusive Mandate: Strategic Sales Director Telco"). The title
  *    is therefore run through the funnel's NON_IT verdict (`non-it-title.ts`) and such records are skipped.
@@ -44,13 +44,23 @@ export const GERMANTECHJOBS_NAMESPACE = 'germantechjobs'
 /** The scope marker that makes a clean run WINDOW rather than FULL_INVENTORY. */
 export const GERMANTECHJOBS_SCOPE_QUERY = 'jobs-light'
 /**
- * The byte cap for this one feed: 4 MiB. The measured body is 1,795,863 bytes; the default 2 MiB
- * leaves 14% headroom and the listing grows. 4 MiB is under the shared 10 MiB ceiling
- * (`MAX_RESPONSE_BYTES_CEILING`), so no allowlist entry is needed: only this provider declares it.
+ * The byte cap for this one feed: 10 MiB, the shared ceiling (`MAX_RESPONSE_BYTES_CEILING`), so no
+ * allowlist entry is needed: only this provider declares it. Prod runs read 2.0-3.7 MB (1300-2300
+ * items) and the old 4 MiB cap failed `PAYLOAD_TOO_LARGE` on 2026-12-08/09; 10 MiB is 2.7x the
+ * largest successful run. The body is buffered and parsed whole (`parseBoundedJson`), so the ceiling
+ * is the memory bound; nothing larger without a measurement.
  */
-export const GERMANTECHJOBS_MAX_BYTES = 4 * 1024 * 1024
-/** Observed 1264 records on 2026-11-24; a feed past 5000 is the provider ignoring the shape we know. */
-const MAX_ITEMS = 5000
+export const GERMANTECHJOBS_MAX_BYTES = 10 * 1024 * 1024
+/**
+ * Observed 2300 records at most (prod, 2026-12); about 1.4 KB each, so 10 MiB is about 7400. Past
+ * 7500 is the provider ignoring the shape we know.
+ */
+const MAX_ITEMS = 7500
+/**
+ * About 51 JSON nodes per record (the fixture), so 7500 records are about 385k nodes: the default
+ * 200k would refuse a feed at ~3900 records, under the byte cap.
+ */
+const MAX_NODES = 500_000
 
 const configSchema = baseSourceConfigSchema
   .extend({
@@ -140,6 +150,7 @@ export const germanTechJobsSpec: ApiJsonSourceSpec<Config, Envelope, Item> = {
   }),
   limits: {
     maxBytes: GERMANTECHJOBS_MAX_BYTES,
+    maxNodes: MAX_NODES,
     maxPages: 1,
     maxItemsPerPage: MAX_ITEMS,
   },
