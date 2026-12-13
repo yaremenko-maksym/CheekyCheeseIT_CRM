@@ -610,12 +610,19 @@ export function TransactionDetailDialog({
             (ADMIN-period) row gets the footer with only an explicit close button. */}
           {row && (readOnly || (canQuickPayout && onQuickPayout)) && (
             <CrmDialogFooter>
-              <Button variant="outline" size="sm" onClick={onClose} data-testid="detail-close">
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-11 sm:min-h-8"
+                onClick={onClose}
+                data-testid="detail-close"
+              >
                 {t`Закрити`}
               </Button>
               {!readOnly && canQuickPayout && onQuickPayout && (
                 <Button
                   size="sm"
+                  className="min-h-11 sm:min-h-8"
                   onClick={() => onQuickPayout(row)}
                   data-testid="detail-quick-payout"
                 >
