@@ -48,6 +48,7 @@ uk/en, Vitest (unit + `*.integration.spec.ts` on `crm_qa`).
 ### Task 1: Read scope and read-only projection for a former partner (G1, API)
 
 **Files:**
+
 - Modify: `apps/api/src/finance/manager-money-scope.util.ts` (add `managerReadScope`, `isFormerPartner`)
 - Modify: `apps/api/src/finance/transactions.service.ts` (list `managerWhere`, its `managerMoneyScope` call)
 - Modify: `apps/api/src/finance/transaction-read.util.ts` (`loadTransactionForViewer` MANAGER branch)
@@ -56,6 +57,7 @@ uk/en, Vitest (unit + `*.integration.spec.ts` on `crm_qa`).
 - Test: `apps/api/src/finance/manager-money-scope.util.spec.ts`, `apps/api/src/finance/manager-money-read.rbac.integration.spec.ts`, `apps/api/src/finance/transaction-read.manager.unit.spec.ts`
 
 **Interfaces:**
+
 - Produces: `managerReadScope(managerId: string, formerPartner: boolean): SQL` — `managerMoneyScope(managerId)`
   when `formerPartner` is false; otherwise
   `or(managerMoneyScope(managerId), lte(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH))`.
@@ -67,9 +69,9 @@ uk/en, Vitest (unit + `*.integration.spec.ts` on `crm_qa`).
   MANAGER row keeps `mapTxForManager` (which sets `adminPeriod: false`).
 
 - [ ] **Step 1: Unit test** `managerReadScope` with the existing `compileWhere` helper: `false` compiles to
-  exactly the `managerMoneyScope` SQL; `true` adds `period_month <= $n` with param `'2026-11'` OR-ed to it.
+      exactly the `managerMoneyScope` SQL; `true` adds `period_month <= $n` with param `'2026-11'` OR-ed to it.
 - [ ] **Step 2: Integration tests**, seeding a pre-cutoff `ADMIN_TRANSFER` between the ADMIN and partner
-  P (MANAGER, `admin_until` set) and a pre-cutoff PENDING SALARY to a junior:
+      P (MANAGER, `admin_until` set) and a pre-cutoff PENDING SALARY to a junior:
   - `former partner lists and reads a pre-cutoff row with parties` → present, `adminPeriod === true`,
     `senderName` and `receiverName` non-null.
   - `manager without admin_until gets 403 on a pre-cutoff row` → 403 single read, absent from list.
@@ -77,35 +79,38 @@ uk/en, Vitest (unit + `*.integration.spec.ts` on `crm_qa`).
     senior-payout settle each answer 403 (existing guards; the test pins them).
 - [ ] **Step 3: Run** `pnpm --filter @crm/api test -- manager-money transaction-read` → new tests FAIL.
 - [ ] **Step 4: Implement.** `managerReadScope` only in the two read paths; resolve the flag once per
-  request. Do not touch `loadManagerRowFacts`, `assertManagerRowInScope`, `managerClaimPredicates`,
-  `managerReceiptWriteGuard` or any other write guard.
+      request. Do not touch `loadManagerRowFacts`, `assertManagerRowInScope`, `managerClaimPredicates`,
+      `managerReceiptWriteGuard` or any other write guard.
 - [ ] **Step 5: Run** the same command → PASS, non-zero count.
 - [ ] **Step 6: Commit** `feat(finance): former partner reads ADMIN-era rows read-only` with `ac_verified:`.
 
 ### Task 2: Legacy breakdown in the partner account (G2, API + shared)
 
 **Files:**
+
 - Modify: `packages/shared/src/schemas/finance/partner-accounts.ts` (`partnerAccountSchema`)
 - Modify: `apps/api/src/finance/partner-account.ts` (`buildPartnerAccount`)
 - Test: `apps/api/src/finance/partner-account.spec.ts`, `apps/api/src/finance/partner-accounts.rbac.integration.spec.ts`
 
 **Interfaces:**
+
 - Produces: `legacyBreakdown: { ownerHoldingUsd: number; partnerHoldingUsd: number; lateRowCount: number } | null`
   on `PartnerAccountDto`. Non-null only inside the existing `target.adminUntil !== null` branch when the
   owner resolved (the two `legacyHolding` reads ran). Refine: `legacyBreakdown !== null ⇒ legacy !== null`.
 
 - [ ] **Step 1: Unit tests**: holdings owner 105 502.22 / partner 100 809.70 → `legacy.usd = 2346.26`,
-  `legacyBreakdown = { ownerHoldingUsd: 105502.22, partnerHoldingUsd: 100809.7, lateRowCount: <seeded> }`;
-  ambiguous owner (`resolveLegacyOwner` null) → `legacy === null`, `legacyBreakdown === null`;
-  manager without `admin_until` → `legacy.usd === 0`, `legacyBreakdown === null`.
+      `legacyBreakdown = { ownerHoldingUsd: 105502.22, partnerHoldingUsd: 100809.7, lateRowCount: <seeded> }`;
+      ambiguous owner (`resolveLegacyOwner` null) → `legacy === null`, `legacyBreakdown === null`;
+      manager without `admin_until` → `legacy.usd === 0`, `legacyBreakdown === null`.
 - [ ] **Step 2: Integration test**: the 25 % manager on the partner's `GET /partner-accounts/:userId` → 403 (pinned).
 - [ ] **Step 3: Run** → FAIL. **Step 4: Implement** from the values `legacyFigure` already gets.
-  **Step 5: Run** → PASS.
+      **Step 5: Run** → PASS.
 - [ ] **Step 6: Commit** `feat(finance): expose legacy breakdown on partner account`.
 
 ### Task 3: Web — earlier-period block, ADMIN-period badge, transfer label (G1/G2 UI)
 
 **Files:**
+
 - Modify: `apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx`
 - Create: `apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx`
 - Modify: `apps/web/app/routes/_authenticated/finance/constants.ts` (`TYPE_LABEL_MESSAGES.ADMIN_TRANSFER`, shared by `TransactionsTable` and `TransactionDetailDialog`)
@@ -115,22 +120,24 @@ uk/en, Vitest (unit + `*.integration.spec.ts` on `crm_qa`).
 - Design: `docs/design/former-partner-history.md` (Tier 2 conformance note, ui-ux-designer)
 
 **Interfaces:**
+
 - Consumes: `legacyBreakdown` (Task 2), `adminPeriod` (Task 1).
 
 - [ ] **Step 1: Design note** (ui-ux-designer, Tier 2): block under the balance card, badge style from
-  existing status badges, four classes.
+      existing status badges, four classes.
 - [ ] **Step 2: Tests**: `LegacyBreakdownCard` shows owner / partner / half-difference / late-row count;
-  hidden when `legacyBreakdown` is null and `legacy` non-null; shows the existing unknown-legacy state
-  when `legacy` is null. Row: `adminPeriod` shows the badge and no action buttons. Label: `ADMIN_TRANSFER`
-  reads "transfer between partners" (uk + en).
+      hidden when `legacyBreakdown` is null and `legacy` non-null; shows the existing unknown-legacy state
+      when `legacy` is null. Row: `adminPeriod` shows the badge and no action buttons. Label: `ADMIN_TRANSFER`
+      reads "transfer between partners" (uk + en).
 - [ ] **Step 3: Run** `pnpm --filter @crm/web test -- LegacyBreakdownCard TransactionRow` → FAIL.
-  **Step 4: Implement** with existing `StatCard` / badge components and Lingui macros.
-  **Step 5: Run** → PASS; `pnpm --filter @crm/web typecheck`.
+      **Step 4: Implement** with existing `StatCard` / badge components and Lingui macros.
+      **Step 5: Run** → PASS; `pnpm --filter @crm/web typecheck`.
 - [ ] **Step 6: Commit** `feat(web): earlier-period block and ADMIN-period badge` with a `vision:` line.
 
 ### Task 4: MANAGER pays a post-cutoff junior salary on his live projects (G4)
 
 **Files:**
+
 - Modify: `apps/api/src/finance/manager-money-scope.util.ts` (add `managerJuniorSalaryScope`)
 - Modify: `apps/api/src/finance/manager-cash-write.policy.ts` (`ManagerRowFacts`, `isManagerSalaryRow`, `loadManagerRowFacts`, `assertManagerRowInScope`, `assertManagerSalaryPayable`)
 - Modify: `apps/api/src/finance/salary-payment.service.ts` (`paySalary` early guard and claim predicates)
@@ -139,6 +146,7 @@ uk/en, Vitest (unit + `*.integration.spec.ts` on `crm_qa`).
 - Test: `apps/api/src/finance/manager-cash-write.policy.unit.spec.ts`, `apps/api/src/finance/salary-payment.manager.unit.spec.ts`, new `apps/api/src/finance/salary-payment.manager-junior.rbac.integration.spec.ts`
 
 **Interfaces:**
+
 - Produces: `managerJuniorSalaryScope(managerId: string): SQL` — all of: `type = 'SALARY'`,
   `status = 'PENDING'`, `deleted_at IS NULL`, `period_month > LEGACY_LAST_PERIOD_MONTH`,
   `manager_id IS NULL OR manager_id = managerId`, receiver role `JUNIOR` and not archived, receiver ≠
@@ -156,41 +164,43 @@ uk/en, Vitest (unit + `*.integration.spec.ts` on `crm_qa`).
   `type = 'SALARY' AND sender_id = managerId` to the read scope only.
 
 - [ ] **Step 1: Unit tests** (policy): junior on his project, snapshot null, period 2026-12, PENDING →
-  payable; snapshot = another manager → not payable; period 2026-11 → not payable (any manager);
-  `juniorOnHisProject=false` and snapshot null → not payable; PAID → not payable; row project archived →
-  not payable.
+      payable; snapshot = another manager → not payable; period 2026-11 → not payable (any manager);
+      `juniorOnHisProject=false` and snapshot null → not payable; PAID → not payable; row project archived →
+      not payable.
 - [ ] **Step 2: Integration tests**: MANAGER pays a PENDING junior SALARY (snapshot null) on his live
-  project → 200, read-back returns the row, `manager_id` / `manager_share_percent` unchanged; junior with
-  `left_at` set → 403; archived project → 403; another manager's junior → 403 and absent from list;
-  PAID junior salary of his junior paid by the ADMIN → absent from his list; 2026-11 junior row → 403
-  for the former partner too.
+      project → 200, read-back returns the row, `manager_id` / `manager_share_percent` unchanged; junior with
+      `left_at` set → 403; archived project → 403; another manager's junior → 403 and absent from list;
+      PAID junior salary of his junior paid by the ADMIN → absent from his list; 2026-11 junior row → 403
+      for the former partner too.
 - [ ] **Step 3: Run** → FAIL. **Step 4: Implement.** Backdating window, receipt rules and
-  `assertManagerCashParty` untouched. **Step 5: Run**
-  `pnpm --filter @crm/api test -- salary-payment manager-cash-write manager-money` → PASS.
+      `assertManagerCashParty` untouched. **Step 5: Run**
+      `pnpm --filter @crm/api test -- salary-payment manager-cash-write manager-money` → PASS.
 - [ ] **Step 6: Commit** `feat(finance): manager pays junior salary on his projects`.
 
 ### Task 5: MANAGER declares income on his own USDT / drop project (G5)
 
 **Files:**
+
 - Modify: `apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx` (manager project pool, senior-preview flag)
 - Modify: `apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionMutation.ts` (USDT branch receiver)
 - Modify: `ProjectSelectSection.tsx` (stale "USDT excluded" note)
 - Test: colocated dialog / mutation tests; `apps/api/src/finance/usdt-income-obligations.integration.spec.ts`
 
 **Interfaces:**
+
 - Consumes: existing `declareUsdtProjectIncome` (no API change).
 
 - [ ] **Step 1: API pin test**: `manager declares on his own USDT project with a drop` → `ADMIN_INCOME`
-  receiver = manager, `senior_share_percent = 0`, `drop_share_percent = 5` (project override), exactly one
-  `DROP_PENDING_PAYOUT`; fixture sets `manager_id` = manager and `senior_id` ≠ `manager_id` in a second
-  case to pin which column the API scopes on. A USDT project with another `manager_id` → existing scope
-  refusal. Expected to PASS already; if not, stop and report.
+      receiver = manager, `senior_share_percent = 0`, `drop_share_percent = 5` (project override), exactly one
+      `DROP_PENDING_PAYOUT`; fixture sets `manager_id` = manager and `senior_id` ≠ `manager_id` in a second
+      case to pin which column the API scopes on. A USDT project with another `manager_id` → existing scope
+      refusal. Expected to PASS already; if not, stop and report.
 - [ ] **Step 2: Web tests**: for a MANAGER the ADMIN_INCOME pool lists his ACTIVE projects by the column
-  the API scopes on (from Step 1), USDT included, and no other manager's project; the USDT branch sends
-  `receiverId = user.id`; the obligation preview shows the drop cut and no bogus senior cut.
+      the API scopes on (from Step 1), USDT included, and no other manager's project; the USDT branch sends
+      `receiverId = user.id`; the obligation preview shows the drop cut and no bogus senior cut.
 - [ ] **Step 3: Run** → web tests FAIL. **Step 4: Implement**: drop the `paymentType !== 'USDT'` filter for
-  MANAGER, filter by the API's scope column and ACTIVE status, send his id as receiver, fix the senior
-  preview flag and the stale comments. **Step 5: Run** → PASS.
+      MANAGER, filter by the API's scope column and ACTIVE status, send his id as receiver, fix the senior
+      preview flag and the stale comments. **Step 5: Run** → PASS.
 - [ ] **Step 6: Commit** `fix(web): manager can declare income on his USDT project`.
 
 ---
