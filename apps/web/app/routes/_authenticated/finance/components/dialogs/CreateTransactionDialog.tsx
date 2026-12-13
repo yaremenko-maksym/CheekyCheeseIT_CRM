@@ -102,9 +102,9 @@ export function CreateTransactionDialog({
   // ADMIN partner.
   // task-admin-income-unified: the former separate `USDT_INCOME` type is gone
   // (see the DialogTxType comment) — ADMIN_INCOME is now the only admin-income
-  // entry for ADMIN; the USDT route inside it is further
-  // gated to ADMIN-only by `isSelectedProjectUsdt`'s project pool below
-  // (declareUsdtProjectIncome stays ADMIN-only server-side, unchanged).
+  // entry for ADMIN and MANAGER; the USDT route inside it is decided by
+  // `isSelectedProjectUsdt`'s project pool below. Since G5 declareUsdtProjectIncome
+  // also takes a MANAGER on his own USDT project (server-side check), not only an ADMIN.
   const availableTypes: DialogTxType[] = isAdmin
     ? ['ADMIN_INCOME', 'EXPENSE', 'SALARY', 'MANAGER_PAYOUT', 'DIVIDEND']
     : isSenior

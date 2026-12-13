@@ -13,15 +13,17 @@ import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 import { PROFIT_TYPE_RULE, typesWithRule } from './profit-layer'
 
 /**
- * Manager-role plan PR 7a (design §5 "Money", §4.4a): the transactions a MANAGER reads. One SQL
- * predicate for the list, the single read and a user's money rows, so the three cannot drift.
+ * Manager-role plan PR 7a (design §5 "Money", §4.4a): the transactions that are a MANAGER's money.
+ * One SQL predicate behind his write paths and his read scope (`managerReadScope`), so they cannot drift.
  *
  * A row is his only when its stored period is after the cutoff and either
  *   - it carries his manager snapshot and is of a type that is ever profit or cash (an EXPENSE
  *     only with a project or settlement scope), or
  *   - he is its sender or receiver and it is cash (his own payouts, IOUs and transfers).
  * Everything else is hidden: rows up to `LEGACY_LAST_PERIOD_MONTH` (his ADMIN-era rows too),
- * dividends, company deposits, general expenses, HR salaries he paid and other managers' rows.
+ * dividends, company deposits, general expenses, salaries he paid (SALARY is not a CASH type) and
+ * other managers' rows. This is the WRITE scope; what he READS is `managerReadScope` below, which
+ * adds his juniors' payable salaries and every post-cutoff SALARY he sent (an HR salary included).
  * A row of his archived project stays readable (#1615 g3, owner 2026-12-10, supersedes Q1); every
  * cash WRITE adds `projectNotArchived()` itself, so an archived project's row is never written.
  * Both type lists come from `PROFIT_TYPE_RULE`: a type added later stays hidden until it is

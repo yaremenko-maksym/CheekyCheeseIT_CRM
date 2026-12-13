@@ -51,6 +51,7 @@ const JUNIOR_P = nsId(NS, 13) // receives the pre-cutoff salary (in no manager's
 const T_FP_XFER = nsId(NS, 60) // an ADMIN_TRANSFER between the ADMIN and him at 2026-11
 const T_FP_SAL = nsId(NS, 61) // a PENDING junior SALARY at 2026-11 (no snapshot)
 const T_FP_IOU = nsId(NS, 62) // an open senior IOU at 2026-11 (no snapshot)
+const FP_RECEIPT = nsId(NS, 70) // an ADMIN-uploaded RECEIPT document bound to T_FP_XFER
 const USERS = [SENIOR_A, JUNIOR_S, FORMER, JUNIOR_P]
 const PROJECTS = [PROJ_A, PROJ_B, PROJ_A_ARCH]
 const TXS = [
@@ -106,6 +107,8 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
       [TXS],
     )
     await q(`DELETE FROM transactions WHERE id = ANY($1::uuid[])`, [TXS])
+    await q(`DELETE FROM document_access_log WHERE target_id = $1`, [FP_RECEIPT])
+    await q(`DELETE FROM documents WHERE id = $1`, [FP_RECEIPT])
     await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [PROJECTS])
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
     await q(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [USERS])
@@ -528,6 +531,30 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
       for (const id of [T_FP_XFER, T_FP_SAL, T_FP_IOU]) {
         expect(ids(list.body), id).not.toContain(id)
         expect((await app.call(mgrA, 'GET', `/api/transactions/${id}`)).status, id).toBe(403)
+      }
+    })
+
+    // Final fix wave I1: `formerPartnerReadsReceipt` (documents `findActiveOrThrow`) over the real DB.
+    // The ADMIN uploaded the receipt of a pre-cutoff row; the former partner opens it by id, a plain
+    // manager gets the documents 404.
+    it('former partner opens the RECEIPT of a pre-cutoff row; a plain manager gets 404', async () => {
+      await q(
+        `INSERT INTO documents (id, owner_id, category, name, s3_key, size_bytes, mime_type, uploaded_by)
+         VALUES ($1, $2, 'RECEIPT', 'receipt.pdf', $3, 10, 'application/pdf', $2)`,
+        [FP_RECEIPT, app.admin.id, `money-spec/${FP_RECEIPT}.pdf`],
+      )
+      await q(`UPDATE transactions SET receipt_document_id = $1 WHERE id = $2`, [
+        FP_RECEIPT,
+        T_FP_XFER,
+      ])
+      for (const action of ['download', 'preview']) {
+        const path = `/api/documents/${FP_RECEIPT}/${action}`
+        const fp = await app.call(former, 'GET', path)
+        expect(fp.status, `${path} ${JSON.stringify(fp.body)}`).toBe(200)
+        expect((fp.body as { url?: string | null }).url, path).toBeTruthy()
+        const plain = await app.call(mgrA, 'GET', path)
+        expect(plain.status, path).toBe(404)
+        expect(plain.body).toMatchObject({ code: 'DOCUMENT_NOT_FOUND' })
       }
     })
 
