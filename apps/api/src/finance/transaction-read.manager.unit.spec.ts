@@ -222,6 +222,9 @@ describe('loadTransactionForViewer — former partner (MANAGER with admin_until)
         salaryOverrideConflict: true,
         dropCascadeOrigin: 'CASCADE',
         receiptExternalUrl: 'https://r',
+        // the sender is an ADMIN, so a MANAGER `mapTx` would mask this label; he gets it as stored
+        senderLabel: 'Client',
+        receiverLabel: 'Partner wallet',
         settledAmount: '5',
         settledCurrency: 'USDT',
         seniorSharePercent: 30,
@@ -246,12 +249,15 @@ describe('loadTransactionForViewer — former partner (MANAGER with admin_until)
       projectId: 'p-1',
       projectName: 'P',
       senderId: 'adm-1',
+      senderLabel: 'Client',
       senderName: 'Admin',
       receiverId: 'mgr-1',
+      receiverLabel: 'Partner wallet',
       receiverName: 'Partner',
       notes: 'private',
       txHash: '0xabc',
       receiptDocumentId: 'doc-1',
+      receiptExternalUrl: 'https://r',
       salaryMonth: '2026-11',
       txDate: new Date(txDate).toISOString(),
       validatedAt: '2026-11-20T00:00:00.000Z',
@@ -273,8 +279,15 @@ describe('loadTransactionForViewer — former partner (MANAGER with admin_until)
       'expenseScope',
       'salaryOverrideConflict',
       'dropCascadeOrigin',
+      'payoutRequestId',
+      'settledAmount',
+      'seniorSharePercent',
     ]) {
       expect(dto).toHaveProperty(key, null)
+    }
+    // the party labels and the external receipt link are named, so they arrive non-null
+    for (const key of ['senderLabel', 'receiverLabel', 'receiptExternalUrl']) {
+      expect(dto[key], key).not.toBeNull()
     }
     // the payout request is not part of the projection, so it is never enriched
     expect(dto.payoutRequest).toBeNull()

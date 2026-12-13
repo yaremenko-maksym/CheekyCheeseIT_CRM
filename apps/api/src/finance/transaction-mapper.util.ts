@@ -283,8 +283,8 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
  *
  * Allowlist projection, like `mapTxForManager` (fix round 1, F1): every key of the full DTO starts as
  * null; the `mapTxForManager` base fields are copied back, plus only what he saw as an ADMIN and
- * needs to read the row: both parties (ids and names, unmasked, read from the row itself), the notes,
- * the hash and the receipt document. Audit and management data (`txFromAddress`, `validatedBy`,
+ * needs to read the row: both parties (ids, labels and names, unmasked, read from the row itself), the
+ * notes, the hash and the receipt (document or external link). Audit and management data (`txFromAddress`, `validatedBy`,
  * `createdBy`, the expense classification, the override conflict, the cascade origin) stays null,
  * and a field added to `mapTx` later reaches him as null until it is named here.
  */
@@ -306,12 +306,15 @@ export function mapTxForFormerPartnerHistory(tx: TxWithRelations, viewer: Sessio
     projectId: full.projectId,
     projectName: full.projectName,
     senderId: tx.senderId,
+    senderLabel: tx.senderLabel,
     senderName: tx.sender?.displayName ?? null,
     receiverId: tx.receiverId,
+    receiverLabel: tx.receiverLabel,
     receiverName: tx.receiver?.displayName ?? null,
     notes: tx.notes,
     txHash: tx.txHash,
     receiptDocumentId: tx.receiptDocumentId,
+    receiptExternalUrl: tx.receiptExternalUrl,
     createdBy: null,
     canAttachReceipt: false,
     payKeepsReceipt: false,
