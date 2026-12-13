@@ -212,7 +212,7 @@ describe('OwnerHoldings (§3.3)', () => {
 describe('LateLegacyRows (§4.4)', () => {
   const people = new Map([[ID, 'Kostya']])
 
-  it('a transfer between the two partners renders one row per holding, with distinct keys', () => {
+  it('a transfer between the two partners renders one row per holding, with distinct keys, counted as one entry', () => {
     setDevice('desktop')
     const both = new Map([
       [ID, 'Kostya'],
@@ -231,6 +231,9 @@ describe('LateLegacyRows (§4.4)', () => {
         .slice(1)
       expect(body).toHaveLength(2)
       expect(body.map((r) => r.textContent).join(' ')).toMatch(/Kostya.*Owner|Owner.*Kostya/)
+      expect(screen.getByTestId('partner-account-late-rows')).toHaveTextContent(
+        'Late entries for November 2026 and earlier (1 entry)',
+      )
       expect(err.mock.calls.flat().join(' ')).not.toMatch(/same key/)
     } finally {
       err.mockRestore()

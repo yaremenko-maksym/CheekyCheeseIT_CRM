@@ -36,6 +36,8 @@ export function LateLegacyRows({
   const [all, setAll] = useState(false)
   if (rows.length === 0) return null
   const count = rows.length
+  // The heading counts transactions: a transfer between the two partners is one entry, two rows.
+  const entries = new Set(rows.map((r) => r.transactionId)).size
   const sorted = [...rows].sort((a, b) => b.txDate.localeCompare(a.txDate))
   const shown = all ? sorted : sorted.slice(0, FIRST_ROWS)
   const locale = activeLocale()
@@ -60,12 +62,12 @@ export function LateLegacyRows({
       <p className="text-xs font-medium text-foreground">
         {i18n._(HEADING.id, {
           month: formatMonthLabel(LEGACY_LAST_MONTH, locale),
-          count,
+          count: entries,
         })}
       </p>
       <p className="text-xs text-muted-foreground">
         <Trans>
-          Ці записи належать до листопада 2026 або раніше, але внесені після 1 грудня. Вони змінюють
+          Ці записи належать до листопада 2026 або раніше, але внесені з 1 грудня. Вони змінюють
           попередній баланс.
         </Trans>
       </p>

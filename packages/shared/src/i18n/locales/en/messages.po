@@ -807,10 +807,6 @@ msgstr "Font size"
 msgid "Відхилення…"
 msgstr "Rejecting…"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
-msgid "Ці записи належать до листопада 2026 або раніше, але внесені після 1 грудня. Вони змінюють попередній баланс."
-msgstr "These entries belong to November 2026 or earlier but were booked on or after 1 December. They change the earlier balance."
-
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "дозвіл джерела не підтверджено"
 msgstr "the source's permission is not confirmed"
@@ -12595,6 +12591,10 @@ msgstr "Could not confirm manually"
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Очистити пошук"
 msgstr "Clear search"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
+msgid "Ці записи належать до листопада 2026 або раніше, але внесені з 1 грудня. Вони змінюють попередній баланс."
+msgstr "These entries belong to November 2026 or earlier but were booked on or after 1 December. They change the earlier balance."
 
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося повернути в чернетку"
