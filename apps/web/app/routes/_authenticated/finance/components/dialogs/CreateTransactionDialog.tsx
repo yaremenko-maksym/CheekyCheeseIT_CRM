@@ -268,8 +268,11 @@ export function CreateTransactionDialog({
     ? Array.from(
         new Map(
           projects
-            // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
-            .filter((p) => p.seniorId === user?.id || p.paymentType === 'USDT')
+            .filter(
+              (p) =>
+                // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above. (Inside the arrow so the directive leads a node holding `user?.id`; above `.filter` in the member chain it attached to no such node and the mutant ran.)
+                p.seniorId === user?.id || p.paymentType === 'USDT',
+            )
             .map((p) => [p.id, p]),
         ).values(),
       )

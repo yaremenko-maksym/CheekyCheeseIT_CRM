@@ -161,3 +161,86 @@ describe('TransactionRow — ADMIN-period row is read-only (former partner histo
     expect(screen.queryByTestId(`tx-row-settle-senior-payout-${TX_ID}`)).toBeNull()
   })
 })
+
+// Each gate the `locked` flag joins is pinned on both sides: the open row shows its one button,
+// and every single condition flipped (lock, role, type, status, deletion) hides it.
+describe('TransactionRow — the action gates around the ADMIN-period lock', () => {
+  const PAYOUT_ID = '33333333-3333-4333-8333-333333333333'
+  const INITIATE: Partial<TransactionDto> = {
+    type: 'SENIOR_INCOME',
+    status: 'VALIDATED',
+    senderLabel: null,
+  }
+  const PAY_PAYOUT: Partial<TransactionDto> = {
+    type: 'PAYOUT',
+    status: 'PENDING_PAYMENT',
+    senderLabel: null,
+    senderId: ME,
+    payoutRequestId: PAYOUT_ID,
+  }
+  const EDIT: Partial<TransactionDto> = {
+    type: 'SENIOR_INCOME',
+    status: 'REJECTED',
+    senderLabel: null,
+  }
+  const DELETED: Partial<TransactionDto> = {
+    type: 'EXPENSE',
+    status: 'PAID',
+    deletedAt: '2026-11-20T10:00:00.000Z',
+  }
+  const initiateId = `tx-row-initiate-payout-${TX_ID}`
+  const payPayoutId = `row-pay-payout-${TX_ID}`
+  const editId = `tx-row-edit-${TX_ID}`
+  const restoreId = `tx-row-restore-${TX_ID}`
+
+  it('SENIOR sees «Виплатити» on his own open VALIDATED income, not on an ADMIN-period one', () => {
+    const { unmount } = renderRow(makeTx(INITIATE), 'SENIOR')
+    expect(screen.getByTestId(initiateId)).toBeInTheDocument()
+    unmount()
+    renderRow(makeTx({ ...INITIATE, adminPeriod: true }), 'SENIOR')
+    expect(screen.queryByTestId(initiateId)).toBeNull()
+  })
+
+  it('SENIOR sees «Оплатити» on his own open PAYOUT, not on an ADMIN-period one', () => {
+    const { unmount } = renderRow(makeTx(PAY_PAYOUT), 'SENIOR')
+    expect(screen.getByTestId(payPayoutId)).toBeInTheDocument()
+    unmount()
+    renderRow(makeTx({ ...PAY_PAYOUT, adminPeriod: true }), 'SENIOR')
+    expect(screen.queryByTestId(payPayoutId)).toBeNull()
+  })
+
+  it('SENIOR sees «Виправити» on an open REJECTED SENIOR_INCOME', () => {
+    renderRow(makeTx(EDIT), 'SENIOR')
+    expect(screen.getByTestId(editId)).toBeInTheDocument()
+  })
+
+  it.each([
+    { name: 'an ADMIN-period row', role: 'SENIOR', tx: { ...EDIT, adminPeriod: true } },
+    { name: 'an ADMIN viewer', role: 'ADMIN', tx: EDIT },
+    { name: 'a REJECTED row of another type', role: 'SENIOR', tx: { ...EDIT, type: 'EXPENSE' } },
+    { name: 'a PENDING SENIOR_INCOME', role: 'SENIOR', tx: { ...EDIT, status: 'PENDING' } },
+  ] as { name: string; role: string; tx: Partial<TransactionDto> }[])(
+    'no «Виправити» for $name',
+    ({ role, tx }) => {
+      renderRow(makeTx(tx), role)
+      expect(screen.queryByTestId(editId)).toBeNull()
+    },
+  )
+
+  it('ADMIN sees «Відновити» on a deleted row', () => {
+    renderRow(makeTx(DELETED), 'ADMIN')
+    expect(screen.getByTestId(restoreId)).toBeInTheDocument()
+  })
+
+  it.each([
+    { name: 'a live row (ADMIN)', role: 'ADMIN', tx: { ...DELETED, deletedAt: null } },
+    { name: 'a deleted row seen by a MANAGER', role: 'MANAGER', tx: DELETED },
+    { name: 'a deleted ADMIN-period row', role: 'ADMIN', tx: { ...DELETED, adminPeriod: true } },
+  ] as { name: string; role: string; tx: Partial<TransactionDto> }[])(
+    'no «Відновити» on $name',
+    ({ role, tx }) => {
+      renderRow(makeTx(tx), role)
+      expect(screen.queryByTestId(restoreId)).toBeNull()
+    },
+  )
+})

@@ -5,7 +5,7 @@
  * `canQuickPayout`. The control row (same DTO, no `adminPeriod`) shows both actions.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
@@ -55,6 +55,14 @@ describe('TransactionDetailDialog — ADMIN-period row is read-only', () => {
     expect(await screen.findByTestId('detail-attach-receipt')).toBeInTheDocument()
     expect(screen.getByTestId('detail-quick-payout')).toBeInTheDocument()
     expect(screen.queryByTestId('tx-admin-period-badge')).toBeNull()
+  })
+
+  it('the type pill leads the title as a one-line pill (it must not wrap at 320px)', async () => {
+    renderDetail(ROW)
+    await screen.findByTestId('detail-attach-receipt')
+    const heading = screen.getByRole('heading', { name: /Деталі транзакції/ })
+    // The fixture is an ADMIN_TRANSFER, so the pill reads the short «Переказ» label.
+    expect(within(heading).getByText('Переказ')).toHaveClass('rounded-full', 'whitespace-nowrap')
   })
 
   it('adminPeriod: badge in the title, the receipt stays, no attach and no quick payout', async () => {
