@@ -59,6 +59,11 @@ import {
   LANDINGJOBS_SOURCE_STATUS,
 } from './sources/landingjobs.provider'
 import {
+  LARAJOBS_BOUNDS,
+  LARAJOBS_ENDPOINT_VARIANT,
+  LARAJOBS_HOST,
+} from './sources/larajobs.provider'
+import {
   JUSTJOIN_BOUNDS,
   JUSTJOIN_ENDPOINT_VARIANT,
   JUSTJOIN_HOST,
@@ -1078,10 +1083,20 @@ export const MANIFEST_DEFINITIONS: readonly TypeDefinition[] = [
     ownerDecisions: [LARAJOBS_OWNER_DECISION],
     auth: 'NONE',
     attribution: 'NONE_RECORDED',
-    endpointVariant: 'rss',
-    scopeKind: 'FEED_WINDOW',
-    hostKey: () => 'larajobs.com',
-    // Every 4 h: /rss holds ~5 h of postings (50 items), so a daily run misses most (owner, 2026-12-02).
+    endpointVariant: LARAJOBS_ENDPOINT_VARIANT,
+    scopeKind: 'BROWSE',
+    hostKey: () => LARAJOBS_HOST,
+    // robots.txt + index + 2 job sitemaps + at most 25 detail pages (`LARAJOBS_BOUNDS`) = 29, under
+    // this bound of 30. No redirect is followed (task sources-16), so none costs a hop.
+    requestsPerRun: LARAJOBS_BOUNDS.maxDetails + 5,
+    hostRequestBudget: { perMinute: 30, perHour: 60 },
+    payloadFixtures: [
+      'sitemap-index.xml',
+      'sitemap-jobs.trimmed.xml',
+      'job-recro-principal-engineer.visible.html.txt',
+      'job-webreinvent-full-stack-laravel-developer.jsonld.html.txt',
+    ],
+    // Every 4 h (owner, 2026-12-02, kept): 23-126 new postings a day against 25 details a run.
     fetchProfile: { intervalMinutes: 4 * 60, offIntervalMinutes: null, window: null },
     // Stryker disable next-line ObjectLiteral: manifest.ts reads an absent configVersion as 1, so {} is the same entry
     entries: [fresh('larajobs.rss.feed', {}, { configVersion: 1 })],

@@ -104,11 +104,15 @@ export interface SitemapJsonLdSite {
    * toward drift only while its posting is younger than `DRIFT_WINDOW_MS` (CR-L-1, PR #1443).
    */
   readonly createdAtMs: (job: SitemapJob) => number | null
-  /** The page's posting for this job (the JSON-LD rarely carries the same key on every site). */
+  /**
+   * The page's posting for this job (the JSON-LD rarely carries the same key on every site). `now`
+   * is the run's clock (`ctx.now()`), for a site that normalises a posting of its own.
+   */
   readonly select: (
     postings: JsonLdJobPosting[],
     job: SitemapJob,
     html: string,
+    now: Date,
   ) => IdentitySelection
   /**
    * The employer's original posting the page links for THIS job, when the site has one (dedup);
@@ -895,7 +899,7 @@ export async function collectSitemapJsonLd(
       url: p.url && identityUrlOf(site, p.url),
     }))
     const identityJob = { ...job, url: identityUrlOf(site, job.url) }
-    const selected = site.select(postings, identityJob, fetched.bodyText)
+    const selected = site.select(postings, identityJob, fetched.bodyText, ctx.now())
     if (selected.kind !== 'match') {
       reportPage(null)
       counts.invalid += 1

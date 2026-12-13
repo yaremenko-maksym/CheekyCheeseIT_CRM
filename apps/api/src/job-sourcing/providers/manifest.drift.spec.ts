@@ -782,6 +782,15 @@ describe('the wave-3 payload fixtures are named by their definitions and exist o
     ['FOURDAYWEEK_API', ['jobs-engineering.json']],
     ['GERMANTECHJOBS_API', ['jobs-light.json']],
     ['JOBTECH_API', ['jobs-data-it.json']],
+    [
+      'LARAJOBS_RSS',
+      [
+        'sitemap-index.xml',
+        'sitemap-jobs.trimmed.xml',
+        'job-recro-principal-engineer.visible.html.txt',
+        'job-webreinvent-full-stack-laravel-developer.jsonld.html.txt',
+      ],
+    ],
   ]
   it.each(expected)(
     '%s names its payload fixtures, and each is a file in its fixture directory',
