@@ -298,11 +298,16 @@ describe('formerPartnerReadsReceipt', () => {
   const receipt = { id: 'doc-1', category: 'RECEIPT' as DocumentCategory }
 
   it('a former partner reads the receipt of a live pre-cutoff row, whoever uploaded it', async () => {
-    const { db, wheres, tables } = receiptDb('2026-11-30', [{ id: 'tx-1' }])
+    const { db, select, wheres, tables } = receiptDb('2026-11-30', [{ id: 'tx-1' }])
     await expect(formerPartnerReadsReceipt(db as never, MGR, receipt)).resolves.toBe(true)
     expect(wheres).toHaveLength(1)
     // the VIEW, so a deleted row never admits its receipt
     expect(tables).toEqual([users, nonDeletedTransactions])
+    // The lookup projects the row id only (the real-DB proof: manager-money-read.rbac.integration).
+    const cols = (select.mock.lastCall as unknown[] | undefined)?.[0] as Record<string, unknown>
+    expect(Object.keys(cols)).toEqual(['id'])
+    // A view column is a fresh proxy per access: compare its name, not its identity.
+    expect((cols.id as { name?: string }).name).toBe('id')
     const { sql, params } = render(wheres[0])
     expect(sql).toBe(
       '("non_deleted_transactions"."receipt_document_id" = $1 and "non_deleted_transactions"."period_month" <= $2)',

@@ -263,6 +263,11 @@ describe('paySalary — MANAGER pays his junior’s salary (G4)', () => {
     await h.svc.paySalary('salary-1', personal, MANAGER)
     const arg = h.findTx.mock.calls[0]![0] as { extras?: Record<string, unknown> }
     expect(Object.keys(arg.extras ?? {})).toEqual(['juniorOnHisProject', 'juniorSalaryInScope'])
+    // The driver selects each extra under its SQL alias; an empty one is a zero-length identifier.
+    expect(arg.extras).toMatchObject({
+      juniorOnHisProject: { fieldAlias: 'junior_on_his_project' },
+      juniorSalaryInScope: { fieldAlias: 'junior_salary_in_scope' },
+    })
     // Fix round 1, SR-M-1: the early gate reads the whole junior salary scope, the same predicate
     // the claim uses: PENDING, not deleted, receiver not archived, junior on his live project.
     const scope = claimParams((arg.extras!.juniorSalaryInScope as { sql: unknown }).sql)
@@ -292,6 +297,15 @@ describe('paySalary — MANAGER pays his junior’s salary (G4)', () => {
     // The snapshot is never written by his pay.
     expect(h.sets[0]).not.toHaveProperty('managerId')
     expect(h.sets[0]).not.toHaveProperty('managerSharePercent')
+  })
+
+  // Like his snapshot conjunct above: the claim carries the junior scope as its own conjunct, not
+  // only inside the receipt guard (which also takes it), so a guard change never drops it.
+  it('claims the junior scope as its own conjunct, besides the receipt guard’s copy', async () => {
+    const h = make(junior, me)
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    const claim = claimParams(h.updateWheres[0])
+    expect(claim.sql.match(/jm\.left_at is null/g)).toHaveLength(2)
   })
 
   it.each([

@@ -1,6 +1,11 @@
 import type { SessionUser } from '@crm/shared'
 import { isManagerPayKeepingReceipt, isManagerReceiptBindable } from './manager-cash-write.policy'
-import { mapTx, mapTxForManager, type TxWithRelations } from './transaction-mapper.util'
+import {
+  mapTx,
+  mapTxForFormerPartnerHistory,
+  mapTxForManager,
+  type TxWithRelations,
+} from './transaction-mapper.util'
 
 const ADMIN_ID = 'admin-1'
 const EMP_ID = 'emp-1'
@@ -681,5 +686,23 @@ describe('mapTxForManager — payKeepsReceipt (fix round 7)', () => {
     expect(mapTx(makeTx({ ...salary, ...adminFile } as never), viewer('ADMIN'))).not.toHaveProperty(
       'payKeepsReceipt',
     )
+  })
+})
+
+// Former partner history (design 2026-12-12 §5.1): both parties are named from the row itself.
+describe('mapTxForFormerPartnerHistory — party names', () => {
+  const legacy = { periodMonth: '2026-11' }
+
+  it('names both parties, unmasked', () => {
+    const dto = mapTxForFormerPartnerHistory(makeTx(legacy as never), viewer('MANAGER'))
+    expect(dto.senderName).toBe('Emp Name')
+    expect(dto.receiverName).toBe('Emp2 Name')
+  })
+
+  it('names nobody when a party user is gone (null relations), without throwing', () => {
+    const tx = makeTx({ ...legacy, sender: null, receiver: null } as never)
+    const dto = mapTxForFormerPartnerHistory(tx, viewer('MANAGER'))
+    expect(dto.senderName).toBeNull()
+    expect(dto.receiverName).toBeNull()
   })
 })
