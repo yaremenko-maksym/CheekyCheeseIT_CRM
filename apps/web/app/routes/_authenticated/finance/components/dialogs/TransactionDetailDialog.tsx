@@ -51,6 +51,7 @@ import { settlementSplit } from '../../cascade-preview'
 import { ReceiptPanel } from './receipt-panel'
 import { AttachReceiptSheet } from './AttachReceiptSheet'
 import { canAttachReceipt } from '../receipt-permissions'
+import { AdminPeriodBadge } from '../TransactionRow'
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -506,8 +507,11 @@ export function TransactionDetailDialog({
   // observe on that branch.
   const showReceiptPanel = row ? RECEIPT_ELIGIBLE_TYPES.has(row.type) : false
   const hasExistingReceipt = !!(row?.receiptDocumentId || row?.receiptExternalUrl)
+  // Former partner history §2: an ADMIN-era row is read-only here too (no attach, no payout).
+  const readOnly = !!row?.adminPeriod
   const showAttachButton = row
-    ? canAttachReceipt(
+    ? !readOnly &&
+      canAttachReceipt(
         row,
         user?.id,
         // Stryker disable next-line StringLiteral: canAttachReceipt only compares
@@ -528,17 +532,18 @@ export function TransactionDetailDialog({
       <Dialog open={!!tx} onOpenChange={(o) => !o && onClose()}>
         <CrmDialogContent maxWidth={showReceiptPanel ? 'sm:max-w-5xl' : 'sm:max-w-lg'}>
           <CrmDialogHeader>
-            <DialogTitle className="flex items-center gap-2.5 text-base">
+            <DialogTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pr-10 text-base">
               {row && (
                 <span
                   className={cn(
-                    'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium',
+                    'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap',
                     TYPE_COLORS[row.type],
                   )}
                 >
                   {i18n._(typeLabelMessage(row.type))}
                 </span>
               )}
+              {row?.adminPeriod && <AdminPeriodBadge />}
               {t`Деталі транзакції`}
             </DialogTitle>
             <DialogDescription className="sr-only">
@@ -600,7 +605,7 @@ export function TransactionDetailDialog({
           {/* Footer surfaces the quick payout shortcut alongside the implicit
             close button (Esc / backdrop). Only rendered when the parent
             signals eligibility — RBAC + status checks live there. */}
-          {row && canQuickPayout && onQuickPayout && (
+          {row && !readOnly && canQuickPayout && onQuickPayout && (
             <CrmDialogFooter>
               <Button variant="outline" size="sm" onClick={onClose}>
                 {t`Закрити`}

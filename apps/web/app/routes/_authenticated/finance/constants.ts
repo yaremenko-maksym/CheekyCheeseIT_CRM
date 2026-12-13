@@ -139,7 +139,7 @@ export const TYPE_LABEL_MESSAGES = {
   SENIOR_INCOME: msg`Дохід сеньйора`, // en: Senior income
   EXPENSE: msg`Витрата`, // en: Expense
   SALARY: msg`Зарплата`, // en: Salary
-  ADMIN_TRANSFER: msg`Переказ`, // en: Transfer
+  ADMIN_TRANSFER: msg`Переказ між партнерами`, // en: Transfer between partners
   PAYOUT: msg`Виплата`, // en: Payout
   PAYOUT_ADMIN: msg`Частка партнера`, // en: Partner share
   DROP_INCOME: msg`Дохід дропа`, // en: Drop income

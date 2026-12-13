@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { partnerAccountsApi } from '../../../finance/api'
 import { StatCard } from '../StatCard'
+import { LegacyBreakdownCard } from './LegacyBreakdownCard'
 import { DirectionSentence } from './PartnerAccountDetail'
 import { StaleBadge } from './PartnerAccountMarkers'
 import { formatPartnerAmount, partnerStatus } from './partner-format'
@@ -17,7 +18,8 @@ export const MANAGER_SUMMARY_QUERY_KEY = ['finance-summary', 'manager'] as const
 /**
  * MANAGER `/stats` (§5): the manager's own partner account only — nothing company-wide is fetched
  * or rendered. Owner 2026-12-12: only who owes whom relative to CheekyCheeseIT — one balance card
- * and one sentence. The breakdown figures stay in the API response.
+ * and one sentence. The breakdown figures stay in the API response. A former partner also gets
+ * the earlier-period block (`LegacyBreakdownCard`, former partner history §5.2).
  */
 export function ManagerStatsView() {
   const { t } = useLingui()
@@ -81,6 +83,12 @@ export function ManagerStatsView() {
               <Trans>Ваш баланс тимчасово невідомий. Зверніться до адміністратора.</Trans>
             </AlertDescription>
           </Alert>
+        )}
+        {a?.legacyBreakdown && (
+          // Same grid as the balance card: at lg+ it sits in column 1, under the balance.
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <LegacyBreakdownCard account={a} />
+          </div>
         )}
       </div>
     )

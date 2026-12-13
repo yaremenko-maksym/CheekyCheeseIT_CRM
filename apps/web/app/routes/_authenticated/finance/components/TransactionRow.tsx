@@ -79,6 +79,19 @@ function DeletedBadge({ reason }: { reason: string | null | undefined }) {
   )
 }
 
+/** Former partner history §2: a row of the ADMIN era. Not a status, so neutral tokens. */
+export function AdminPeriodBadge() {
+  const { t } = useLingui()
+  return (
+    <span
+      className="inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground whitespace-nowrap"
+      data-testid="tx-admin-period-badge"
+    >
+      {t`Період адміна`}
+    </span>
+  )
+}
+
 type TransactionRowProps = {
   tx: TransactionDto
   role: string
@@ -191,8 +204,11 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // one when the viewer is ADMIN AND explicitly toggled
     // «показать удалённые» — every other viewer never receives it (AC2/AC3).
     // No further mutating action is available on it (must restore first) —
-    // every `can*`/`show*` gate below is additionally guarded by `!isDeleted`.
+    // every `can*`/`show*` gate below is additionally guarded by `!locked`.
     const isDeleted = !!tx.deletedAt
+    // Former partner history §2: an ADMIN-era row is read-only — no action at all, restore
+    // included. The API rejects these writes itself; this only hides the affordances.
+    const locked = isDeleted || !!tx.adminPeriod
 
     // task-cascade-preview-ui (task 5). `null` on every row without a settle
     // accumulator — which is nearly all of them, so the list is unchanged for
@@ -200,29 +216,27 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     const settlement = settlementSplit(tx)
     const remainingToPay = settlement?.remaining ?? 0
 
-    const canValidate =
-      !isDeleted && isAdmin && tx.type === 'SENIOR_INCOME' && tx.status === 'PENDING'
+    const canValidate = !locked && isAdmin && tx.type === 'SENIOR_INCOME' && tx.status === 'PENDING'
     // feat/finance-payout-flow (#7): SENIOR sees «Выплатить» on their own
     // VALIDATED SENIOR_INCOME rows that haven't been included in a payout yet
     // (payoutRequestId is null). Clicking opens PayoutDialog pre-selecting
     // this row; they can then add more VALIDATED rows before submitting.
     const showInitiatePayout =
-      !isDeleted &&
+      !locked &&
       isSenior &&
       tx.type === 'SENIOR_INCOME' &&
       tx.status === 'VALIDATED' &&
       !tx.payoutRequestId &&
       tx.receiverId === currentUserId
-    const canEdit =
-      !isDeleted && isSenior && tx.type === 'SENIOR_INCOME' && tx.status === 'REJECTED'
+    const canEdit = !locked && isSenior && tx.type === 'SENIOR_INCOME' && tx.status === 'REJECTED'
     // Owner D-PAY-SCOPE (PR 7b fix round 5): a MANAGER's DTO names the receiver exactly on the
     // salary rows the server lets him pay (`isManagerSalaryRow`), so the button follows that name.
     const canPaySalary =
-      !isDeleted &&
+      !locked &&
       (isAdmin || (role === 'MANAGER' && tx.receiverName !== null)) &&
       tx.type === 'SALARY' &&
       tx.status === 'PENDING'
-    const canAddSalaryPart = !isDeleted && isAdmin && tx.type === 'SALARY'
+    const canAddSalaryPart = !locked && isAdmin && tx.type === 'SALARY'
     // task-senior-settle-in-tx-row. ADMIN see «Выплатить» on a
     // SENIOR_PENDING_PAYOUT row (the company's IOU to a senior from a
     // drop-project) while it is still PENDING_PAYMENT. Clicking settles the IOU
@@ -238,12 +252,12 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // below is intentionally IDENTICAL to the senior branch — no additional
     // restriction is introduced for the drop mirror.
     const canSettleSeniorPayout =
-      !isDeleted &&
+      !locked &&
       isCashWriter &&
       (tx.type === 'SENIOR_PENDING_PAYOUT' || tx.type === 'DROP_PENDING_PAYOUT') &&
       tx.status === 'PENDING_PAYMENT'
     const canAdminEdit =
-      !isDeleted &&
+      !locked &&
       isAdmin &&
       tx.type !== 'PAYOUT' &&
       tx.type !== 'PAYOUT_ADMIN' &&
@@ -251,7 +265,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     const canAdminDelete = canAdminEdit
     // task-soft-delete-and-money-audit. ADMIN-only, and only on an already-
     // deleted row (mirrors the server-side `restoreTransaction` guard).
-    const canRestore = isDeleted && isAdmin
+    const canRestore = isDeleted && isAdmin && !tx.adminPeriod
     // Inline «Оплатить» for the «Выплата» row (PAYOUT type, PENDING_PAYMENT).
     // New flow (task-payout-auto-on-validate): when an ADMIN clicks
     // «Подтвердить» on a SENIOR_INCOME, the backend atomically creates a
@@ -259,7 +273,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // inline «Выплатить» pill — they just show «Ожидает выплаты» status.
     // Scoped by senderId so a SENIOR only sees the pill for their own payouts.
     const showPayPayout =
-      !isDeleted &&
+      !locked &&
       isSenior &&
       tx.type === 'PAYOUT' &&
       tx.status === 'PENDING_PAYMENT' &&
@@ -270,7 +284,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // PENDING_PAYMENT. The action records which admin actually received the
     // off-platform money and flips the PAYOUT to PAID (see ConfirmPayoutDialog).
     const showConfirmPayout =
-      !isDeleted && isAdmin && tx.type === 'PAYOUT' && tx.status === 'PENDING_PAYMENT'
+      !locked && isAdmin && tx.type === 'PAYOUT' && tx.status === 'PENDING_PAYMENT'
     // task-receipts-frontend. Compact row entry for attach/replace-receipt —
     // visible from ≥768px only (see `onAttachReceipt` doc above). Gated on
     // BOTH the shared RBAC/status rule AND the handler actually being wired
@@ -279,7 +293,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // not render an inert button.
     const hasReceipt = !!(tx.receiptDocumentId || tx.receiptExternalUrl)
     const showAttachReceipt =
-      !isDeleted && !!onAttachReceipt && canAttachReceipt(tx, currentUserId, role)
+      !locked && !!onAttachReceipt && canAttachReceipt(tx, currentUserId, role)
 
     return (
       <m.tr
@@ -451,6 +465,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
           <div className="flex flex-wrap items-center gap-1">
             <StatusBadge status={tx.status} />
             {isDeleted && <DeletedBadge reason={tx.deletionReason} />}
+            {tx.adminPeriod && <AdminPeriodBadge />}
           </div>
           {tx.rejectionReason && (
             <p

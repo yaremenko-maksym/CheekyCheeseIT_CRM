@@ -1,0 +1,163 @@
+/**
+ * Former partner history (`docs/design/former-partner-history.md` §2): a row of the ADMIN era
+ * (`tx.adminPeriod === true`) carries the «Період адміна» badge and renders NO action in the row,
+ * whichever action its type, status and the viewer's role would otherwise open (settle, salary
+ * pay, restore, attach receipt, edit, delete). Each case has a control without `adminPeriod` that
+ * does render a button, so "no button" is never vacuous.
+ */
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import type { TransactionDto } from '@crm/shared'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+
+beforeAll(async () => {
+  await loadCatalog('uk')
+})
+
+vi.mock('motion/react', () => ({
+  AnimatePresence: ({ children }: { children: React.ReactNode }) => children,
+  m: new Proxy(
+    {},
+    {
+      get:
+        (_t, tag: string) =>
+        ({ children, ...props }: Record<string, unknown>) => {
+          const Tag = tag as keyof React.JSX.IntrinsicElements
+          const { layout, initial, animate, exit, transition, ...rest } = props as Record<
+            string,
+            unknown
+          >
+          void layout
+          void initial
+          void animate
+          void exit
+          void transition
+          return <Tag {...rest}>{children as React.ReactNode}</Tag>
+        },
+    },
+  ),
+}))
+
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, ...props }: { children: React.ReactNode } & Record<string, unknown>) => (
+    <a {...(props as Record<string, unknown>)}>{children}</a>
+  ),
+}))
+
+import { TransactionRow } from '../TransactionRow'
+
+const ME = '11111111-1111-4111-8111-111111111111'
+const TX_ID = '22222222-2222-4222-8222-222222222222'
+
+function makeTx(overrides: Partial<TransactionDto> = {}): TransactionDto {
+  return {
+    id: TX_ID,
+    type: 'SENIOR_PENDING_PAYOUT',
+    status: 'PENDING_PAYMENT',
+    amount: '560',
+    currency: 'USDT',
+    senderId: null,
+    senderLabel: 'COMPANY',
+    senderName: null,
+    receiverId: ME,
+    receiverLabel: null,
+    receiverName: null,
+    projectId: null,
+    projectName: null,
+    payoutRequestId: null,
+    seniorSharePercent: null,
+    seniorSharePercentSource: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    txHash: null,
+    txFromAddress: null,
+    validatedBy: null,
+    validatedAt: null,
+    rejectionReason: null,
+    notes: null,
+    salaryMonth: null,
+    txDate: null,
+    recipientId: ME,
+    createdBy: ME,
+    createdAt: '2026-11-01T10:00:00.000Z',
+    updatedAt: '2026-11-01T10:00:00.000Z',
+    ...overrides,
+  }
+}
+
+const noop = () => {}
+
+function renderRow(tx: TransactionDto, role: string) {
+  return render(
+    <table>
+      <tbody>
+        <TransactionRow
+          tx={tx}
+          role={role}
+          rates={undefined}
+          currentUserId={ME}
+          onValidate={noop}
+          onEdit={noop}
+          onAdminEdit={noop}
+          onDelete={noop}
+          onPaySalary={noop}
+          onAddSalaryPart={noop}
+          onSettleSeniorPayout={noop}
+          onInitiatePayout={noop}
+          onOpenPayoutDetail={noop}
+          onConfirmPayout={noop}
+          onAttachReceipt={noop}
+          onRestore={noop}
+        />
+      </tbody>
+    </table>,
+    { wrapper: I18nTestProvider },
+  )
+}
+
+const CASES: { name: string; role: string; tx: Partial<TransactionDto> }[] = [
+  { name: 'ADMIN settle on SENIOR_PENDING_PAYOUT', role: 'ADMIN', tx: {} },
+  {
+    name: 'ADMIN salary pay on a PENDING SALARY',
+    role: 'ADMIN',
+    tx: { type: 'SALARY', status: 'PENDING', senderLabel: null },
+  },
+  {
+    name: 'ADMIN restore on a deleted row',
+    role: 'ADMIN',
+    tx: { type: 'EXPENSE', status: 'PAID', deletedAt: '2026-11-20T10:00:00.000Z' },
+  },
+  {
+    name: 'MANAGER salary pay and attach receipt',
+    role: 'MANAGER',
+    tx: {
+      type: 'SALARY',
+      status: 'PENDING',
+      senderLabel: null,
+      receiverName: 'Junior',
+      canAttachReceipt: true,
+    },
+  },
+]
+
+describe('TransactionRow — ADMIN-period row is read-only (former partner history §2)', () => {
+  it.each(CASES)('control without adminPeriod: $name renders a button', ({ role, tx }) => {
+    renderRow(makeTx(tx), role)
+    expect(
+      within(screen.getByTestId(`tx-row-${TX_ID}`)).queryAllByRole('button').length,
+    ).toBeGreaterThan(0)
+    expect(screen.queryByTestId('tx-admin-period-badge')).toBeNull()
+  })
+
+  it.each(CASES)('adminPeriod: $name renders no button and the badge', ({ role, tx }) => {
+    renderRow(makeTx({ ...tx, adminPeriod: true }), role)
+    const row = screen.getByTestId(`tx-row-${TX_ID}`)
+    expect(within(row).queryAllByRole('button')).toHaveLength(0)
+    expect(within(row).getByTestId('tx-admin-period-badge')).toHaveTextContent('Період адміна')
+  })
+
+  it('canSettleSeniorPayout is switched off: no settle button on an ADMIN-period IOU', () => {
+    renderRow(makeTx({ adminPeriod: true }), 'ADMIN')
+    expect(screen.queryByTestId(`tx-row-settle-senior-payout-${TX_ID}`)).toBeNull()
+  })
+})

@@ -878,6 +878,10 @@ msgstr "The “To CRM” bookmark"
 msgid "Так, записати все одно"
 msgstr "Yes, log it anyway"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
+msgid "Попередній баланс (половина різниці)"
+msgstr "Earlier balance (half the difference)"
+
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -6102,6 +6106,10 @@ msgstr "Marking…"
 msgid "Скасувати редагування"
 msgstr "Cancel editing"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
+msgid "Власник — на руках"
+msgstr "Owner — on hand"
+
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
@@ -6925,6 +6933,10 @@ msgstr "No drop teams available."
 msgid "Ви винні менеджеру"
 msgstr "You owe the manager"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
+msgid "Ви — на руках"
+msgstr "You — on hand"
+
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "Завантажено ще {added}. Усі вакансії показано: {shown}"
 msgstr "Loaded {added} more. All vacancies shown: {shown}"
@@ -7001,10 +7013,6 @@ msgstr "Currency conversion"
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 msgid "Без реквізитів ми не зможемо вам заплатити — вкажіть гаманець USDT або банківський рахунок"
 msgstr "Without payout details we cannot pay you — add a USDT wallet or a bank account"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
-msgid "У вас немає активного проєкту, на який можна внести дохід. Тут можна внести дохід лише за вашими активними проєктами."
-msgstr "You have no active project to record income on. Here you can record income only on your own active projects."
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "ATS не прочитав PDF"
@@ -8650,6 +8658,10 @@ msgstr "Amount"
 msgid "Заповніть виділені поля"
 msgstr "Fill in the highlighted fields"
 
+#: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
+msgid "Період адміна"
+msgstr "ADMIN period"
+
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "День"
 msgstr "Day"
@@ -10057,6 +10069,10 @@ msgstr "Awaiting {drop}"
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Дата підпису"
 msgstr "Signature date"
+
+#: apps/web/app/routes/_authenticated/finance/constants.ts
+msgid "Переказ між партнерами"
+msgstr "Transfer between partners"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 msgid "Ще дії"
@@ -13398,6 +13414,10 @@ msgstr "Salary review"
 msgid "Шапку резюме оновлено"
 msgstr "Resume header updated"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
+msgid "{count, plural, one {Враховано # запис, внесений після 01.12} few {Враховано # записи, внесені після 01.12} many {Враховано # записів, внесених після 01.12} other {Враховано # запису, внесеного після 01.12}}"
+msgstr "{count, plural, one {# row booked after 01.12 is included} other {# rows booked after 01.12 are included}}"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/DividendFields.tsx
 msgid "Сума дивідендів у USDT"
 msgstr "Dividend amount in USDT"
@@ -14424,6 +14444,10 @@ msgstr "The current Terms version will be deactivated (kept in history). All use
 msgid "Перевірка зупинилася"
 msgstr "The check stopped"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
+msgid "Попередній період (до 30.11)"
+msgstr "Earlier period (until 30.11)"
+
 #: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
 msgid "Налаштування компанії: гаманець для отримання USDT і реквізити, які автоматично додаються в кінець кожного нового контракту під час підписання."
 msgstr "Company settings: the wallet for receiving USDT and the details that are automatically added to the end of every new contract at signing."
@@ -14811,6 +14835,10 @@ msgstr "Hidden"
 #: apps/web/app/components/ui/image-upload-field.tsx
 msgid "PNG, JPEG, WebP — до {MAX_MB} МБ. Файл завантажується в захищене сховище."
 msgstr "PNG, JPEG, WebP — up to {MAX_MB} MB. The file is uploaded to secure storage."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+msgid "У вас немає активного проєкту, на який можна внести дохід. Тут можна внести дохід лише за вашими активними проєктами."
+msgstr "You have no active project to record income on. Here you can record income only on your own active projects."
 
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "До CRM"
@@ -15424,10 +15452,6 @@ msgstr "Terms of Service accepted"
 #: apps/web/app/routes/_authenticated/vacancies/components/ResumePreviewDialog.tsx
 msgid "Попередній перегляд недоступний для цього формату файлу — завантажте, щоб відкрити."
 msgstr "Preview is unavailable for this file format — download it to open."
-
-#: apps/web/app/routes/_authenticated/finance/constants.ts
-msgid "Переказ"
-msgstr "Transfer"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
