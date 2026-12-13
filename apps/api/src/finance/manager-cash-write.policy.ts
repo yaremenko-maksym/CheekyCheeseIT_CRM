@@ -125,7 +125,7 @@ export async function assertManagerProjectInScope(
 
 /**
  * A MANAGER writes on an existing row only while he can still read it: the write paths answer with
- * the `findOne` read-back, which applies `managerMoneyScope`. His read scope keeps archived projects
+ * the `findOne` read-back, which applies `managerReadScope`. His read scope keeps archived projects
  * (#1615 g3), so the archived-project clause is explicit here: a write on one stays refused. Every
  * other role is decided by the caller.
  */

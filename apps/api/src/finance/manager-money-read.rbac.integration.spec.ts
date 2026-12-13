@@ -503,7 +503,23 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
         receiverName: 'Money spec former partner',
         canAttachReceipt: false,
         payKeepsReceipt: false,
+        // F1: the history projection is an allowlist; audit data stays null
+        createdBy: null,
+        validatedBy: null,
+        txFromAddress: null,
       })
+    })
+
+    // Fix round 1 (F4): the pre-cutoff IOU is his to read, another manager's post-cutoff row never.
+    it('former partner reads his pre-cutoff IOU, never another manager post-cutoff row', async () => {
+      const list = await app.call(former, 'GET', '/api/transactions')
+      expect(list.status, JSON.stringify(list.body)).toBe(200)
+      expect(ids(list.body)).toContain(T_FP_IOU)
+      expect(ids(list.body)).not.toContain(T_B_INC)
+      const iou = await app.call(former, 'GET', `/api/transactions/${T_FP_IOU}`)
+      expect(iou.status, JSON.stringify(iou.body)).toBe(200)
+      expect(iou.body).toMatchObject({ id: T_FP_IOU, adminPeriod: true })
+      expect((await app.call(former, 'GET', `/api/transactions/${T_B_INC}`)).status).toBe(403)
     })
 
     it('manager without admin_until gets 403 on a pre-cutoff row', async () => {

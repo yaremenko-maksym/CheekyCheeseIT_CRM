@@ -23,8 +23,10 @@ vi.mock('./document-upload-rbac.util', async (importOriginal) => {
   return { ...actual, assertCanUpload: vi.fn(actual.assertCanUpload) }
 })
 
+import { nonDeletedTransactions, users } from '../database/schema'
 import {
   assertManagerMayUpload,
+  formerPartnerReadsReceipt,
   getManagerDocumentScope,
   managerSeesDocument,
   managerVisibilityClauses,
@@ -271,4 +273,62 @@ describe('assertManagerMayUpload — RECEIPT (D-RECEIPT)', () => {
     ).resolves.toBeUndefined()
     expect(cash.assertManagerReceiptUpload).not.toHaveBeenCalled()
   })
+})
+
+// Former partner history (design 2026-12-12 §5.1, fix round 1 F2): the read-only RECEIPT exception.
+describe('formerPartnerReadsReceipt', () => {
+  /** `adminUntil`: his `users` row; `txRows`: what the pre-cutoff receipt-row lookup finds. */
+  function receiptDb(adminUntil: string | null, txRows: { id: string }[]) {
+    const wheres: SQL[] = []
+    const tables: unknown[] = []
+    const select = vi.fn(() => ({
+      from: (table: unknown) => ({
+        where: (where: SQL) => ({
+          limit: async () => {
+            tables.push(table)
+            if (table === users) return [{ adminUntil }]
+            wheres.push(where)
+            return txRows
+          },
+        }),
+      }),
+    }))
+    return { db: { db: { select } }, select, wheres, tables }
+  }
+  const receipt = { id: 'doc-1', category: 'RECEIPT' as DocumentCategory }
+
+  it('a former partner reads the receipt of a live pre-cutoff row, whoever uploaded it', async () => {
+    const { db, wheres, tables } = receiptDb('2026-11-30', [{ id: 'tx-1' }])
+    await expect(formerPartnerReadsReceipt(db as never, MGR, receipt)).resolves.toBe(true)
+    expect(wheres).toHaveLength(1)
+    // the VIEW, so a deleted row never admits its receipt
+    expect(tables).toEqual([users, nonDeletedTransactions])
+    const { sql, params } = render(wheres[0])
+    expect(sql).toBe(
+      '("non_deleted_transactions"."receipt_document_id" = $1 and "non_deleted_transactions"."period_month" <= $2)',
+    )
+    expect(params).toEqual(['doc-1', '2026-11'])
+  })
+
+  it('no live pre-cutoff row carries it: refused', async () => {
+    const { db } = receiptDb('2026-11-30', [])
+    await expect(formerPartnerReadsReceipt(db as never, MGR, receipt)).resolves.toBe(false)
+  })
+
+  it('a plain manager (no admin_until) is refused before any receipt lookup', async () => {
+    const { db, wheres } = receiptDb(null, [{ id: 'tx-1' }])
+    await expect(formerPartnerReadsReceipt(db as never, MGR, receipt)).resolves.toBe(false)
+    expect(wheres).toHaveLength(0)
+  })
+
+  it.each(['RESUME', 'SCAN', 'CONTRACT', 'AVATAR', 'INVOICE', 'LOGO'] as const)(
+    'a %s document is never his through this rule, without a read',
+    async (category) => {
+      const { db, select } = receiptDb('2026-11-30', [{ id: 'tx-1' }])
+      await expect(
+        formerPartnerReadsReceipt(db as never, MGR, { id: 'doc-1', category }),
+      ).resolves.toBe(false)
+      expect(select).not.toHaveBeenCalled()
+    },
+  )
 })

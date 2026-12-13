@@ -275,7 +275,7 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
 })
 
 // Former partner history (design 2026-12-12 §5.1): a MANAGER with `admin_until` also lists every row
-// up to the cutoff, shown as he saw it as an ADMIN and marked `adminPeriod: true`.
+// up to the cutoff, with its parties, notes, hash and receipt (an allowlist) and `adminPeriod: true`.
 describe('TransactionsService.findAll — former partner (MANAGER with admin_until)', () => {
   const adminEra = {
     ...tx('t-old', 'ADMIN_TRANSFER', 'p-1'),
@@ -285,6 +285,9 @@ describe('TransactionsService.findAll — former partner (MANAGER with admin_unt
     sender: { displayName: 'Admin', role: 'ADMIN' },
     receiver: { displayName: 'Partner', role: 'ADMIN' },
     notes: 'handover',
+    createdBy: 'adm-1',
+    validatedBy: 'adm-1',
+    txFromAddress: '0xfrom',
     deletedAt: null,
   }
   const current = { ...adminEra, id: 't-new', periodMonth: '2026-12' }
@@ -309,6 +312,11 @@ describe('TransactionsService.findAll — former partner (MANAGER with admin_unt
       notes: 'handover',
       canAttachReceipt: false,
       payKeepsReceipt: false,
+      // fix round 1 (F1): the list maps through the same allowlist; audit data stays null
+      createdBy: null,
+      validatedBy: null,
+      txFromAddress: null,
+      payoutRequest: null,
     })
     expect(now).toMatchObject({ id: 't-new', adminPeriod: false, notes: null, senderId: null })
   })

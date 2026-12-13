@@ -7,13 +7,7 @@ import * as schema from '../database/schema'
 import { transactions, type Transaction } from '../database/schema'
 import { receiptAttachActorSql } from './manager-cash-write.policy'
 import { isFormerPartner, managerReadScope } from './manager-money-scope.util'
-import {
-  isAdminPeriodRow,
-  mapTx,
-  mapTxForFormerPartnerHistory,
-  mapTxForManager,
-  type TxWithRelations,
-} from './transaction-mapper.util'
+import { mapTx, mapTxForManagerRead, type TxWithRelations } from './transaction-mapper.util'
 import {
   assertTransactionReadAccess,
   assertTransactionVisible,
@@ -54,7 +48,7 @@ export async function loadTransactionForViewer(
   // Manager-role plan PR 7a (AC 5): a MANAGER reads a row only inside `managerMoneyScope` (its
   // manager snapshot is his, or it is his own cash), stripped (item 11); any other row is 403.
   // Former partner history (design 2026-12-12 §5.1): a former partner also reads every pre-cutoff
-  // row (`managerReadScope`), as he saw it as an ADMIN, read-only.
+  // row (`managerReadScope`), read-only, through the history allowlist (`mapTxForManagerRead`).
   if (currentUser.role === 'MANAGER') {
     const formerPartner = await isFormerPartner(db, currentUser.id)
     const inScope = await db
@@ -63,9 +57,8 @@ export async function loadTransactionForViewer(
       .where(and(eq(transactions.id, tx.id), managerReadScope(currentUser.id, formerPartner)))
       .limit(1)
     if (inScope.length === 0) throw new ForbiddenException()
-    if (!formerPartner || !isAdminPeriodRow(tx)) return mapTxForManager(tx, currentUser)
-    await enrichPayoutRequest(db, tx)
-    return mapTxForFormerPartnerHistory(tx, currentUser)
+    // Both projections null `payoutRequest`, so neither needs `enrichPayoutRequest`.
+    return mapTxForManagerRead(tx, currentUser, formerPartner)
   }
   assertTransactionReadAccess(tx, currentUser)
   // (masking of the internal counterparty happens in mapTx below via `currentUser`)

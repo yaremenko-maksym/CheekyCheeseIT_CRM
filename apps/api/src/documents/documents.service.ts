@@ -65,6 +65,7 @@ import { deriveStatusBadge, mapContractVirtualEntry, mapDocument } from './docum
 import { assertCanUpload } from './document-upload-rbac.util'
 import {
   assertManagerMayUpload,
+  formerPartnerReadsReceipt,
   getManagerDocumentScope,
   managerSeesDocument,
 } from './document-manager-access.util'
@@ -745,9 +746,11 @@ export class DocumentsService {
     }
 
     // Manager-role plan PR 3b: the by-id twin of his list clauses; a refusal hides existence too.
+    // Former partner history (design 2026-12-12 §5.1, F2): also a pre-cutoff row's RECEIPT, read only.
     if (
       actor.role === 'MANAGER' &&
-      managerSeesDocument(await getManagerDocumentScope(this.db, actor.id), doc)
+      (managerSeesDocument(await getManagerDocumentScope(this.db, actor.id), doc) ||
+        (await formerPartnerReadsReceipt(this.db, actor.id, doc)))
     ) {
       return doc
     }

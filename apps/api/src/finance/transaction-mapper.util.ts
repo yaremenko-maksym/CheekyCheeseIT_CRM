@@ -277,21 +277,55 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
 
 /**
  * Former partner history (design 2026-12-12 §5.1): a row up to `LEGACY_LAST_PERIOD_MONTH` reaches a
- * former partner as the `mapTx` projection he saw as an ADMIN (parties, notes, hash, receipt), marked
- * `adminPeriod: true` and with no action affordance: the row is read-only for him (every write path
- * keeps `managerMoneyScope`). Only `mapTxForManagerRead` calls it, for exactly those rows.
+ * former partner marked `adminPeriod: true` and with no action affordance: the row is read-only for
+ * him (every write path keeps `managerMoneyScope`). Only `mapTxForManagerRead` calls it, for exactly
+ * those rows.
+ *
+ * Allowlist projection, like `mapTxForManager` (fix round 1, F1): every key of the full DTO starts as
+ * null; the `mapTxForManager` base fields are copied back, plus only what he saw as an ADMIN and
+ * needs to read the row: both parties (ids and names, unmasked, read from the row itself), the notes,
+ * the hash and the receipt document. Audit and management data (`txFromAddress`, `validatedBy`,
+ * `createdBy`, the expense classification, the override conflict, the cascade origin) stays null,
+ * and a field added to `mapTx` later reaches him as null until it is named here.
  */
 export function mapTxForFormerPartnerHistory(tx: TxWithRelations, viewer: SessionUser) {
+  const full = mapTx(tx, viewer)
+  const blank = Object.fromEntries(Object.keys(full).map((k) => [k, null])) as {
+    [K in keyof typeof full]: null
+  }
   return {
-    ...mapTx(tx, { ...viewer, role: 'ADMIN' }),
-    isDateLocked: false,
+    ...blank,
+    id: full.id,
+    type: full.type,
+    status: full.status,
+    amount: full.amount,
+    currency: full.currency,
+    originalAmount: full.originalAmount,
+    originalCurrency: full.originalCurrency,
+    exchangeRate: full.exchangeRate,
+    projectId: full.projectId,
+    projectName: full.projectName,
+    senderId: tx.senderId,
+    senderName: tx.sender?.displayName ?? null,
+    receiverId: tx.receiverId,
+    receiverName: tx.receiver?.displayName ?? null,
+    notes: tx.notes,
+    txHash: tx.txHash,
+    receiptDocumentId: tx.receiptDocumentId,
+    createdBy: null,
     canAttachReceipt: false,
     payKeepsReceipt: false,
+    salaryMonth: full.salaryMonth,
+    txDate: full.txDate,
+    validatedAt: full.validatedAt,
+    isDateLocked: false,
+    createdAt: full.createdAt,
+    updatedAt: full.updatedAt,
     adminPeriod: true,
   }
 }
 
-/** A MANAGER's row: his ADMIN-era view when he is a former partner and the row is pre-cutoff. */
+/** A MANAGER's row: the history allowlist when he is a former partner and the row is pre-cutoff. */
 export function mapTxForManagerRead(
   tx: TxWithRelations,
   viewer: SessionUser,

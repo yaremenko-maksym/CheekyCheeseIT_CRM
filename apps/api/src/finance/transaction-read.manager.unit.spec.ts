@@ -155,7 +155,7 @@ describe('loadTransactionForViewer — MANAGER', () => {
 })
 
 // Former partner history (design 2026-12-12 §5.1): a MANAGER with `admin_until` reads every row up to
-// the cutoff as he saw it as an ADMIN, read-only (`adminPeriod: true`, no action affordance).
+// the cutoff through the history allowlist, read-only (`adminPeriod: true`, no action affordance).
 describe('loadTransactionForViewer — former partner (MANAGER with admin_until)', () => {
   const adminEra = (over: Record<string, unknown> = {}) =>
     row({
@@ -191,7 +191,8 @@ describe('loadTransactionForViewer — former partner (MANAGER with admin_until)
       notes: 'private',
       txHash: '0xabc',
       receiptDocumentId: 'doc-1',
-      createdBy: 'adm-1',
+      // audit data stays null (fix round 1, F1)
+      createdBy: null,
       // no action affordance, though an ADMIN would see the hash-locked date
       isDateLocked: false,
       canAttachReceipt: false,
@@ -199,18 +200,85 @@ describe('loadTransactionForViewer — former partner (MANAGER with admin_until)
     })
   })
 
-  it('a row up to the cutoff gets the payout enrichment an ADMIN gets', async () => {
-    const { db, findFirst } = stubDb(adminEra({ type: 'SENIOR_INCOME' }), true, '2026-11-30')
-    findFirst.mockResolvedValueOnce({ seniorSharePercent: 30, seniorSharePercentSource: 'PROJECT' })
-    const dto = await loadTransactionForViewer(db, 'tx-1', manager)
-    expect(dto.payoutRequest).toEqual({
-      seniorId: 'sen-1',
-      incomeAmount: '10',
-      payableAmount: '7',
-      seniorSharePercent: 30,
-      seniorSharePercentSource: 'PROJECT',
-    })
-    expect(findFirst).toHaveBeenCalledTimes(2)
+  // Fix round 1 (F1): the history projection is an allowlist. A fully populated row, a late one
+  // (period 2026-11, dated in December), reaches him with every key outside the named list null.
+  it.each([
+    ['a pre-cutoff row', '2026-11-10T00:00:00Z'],
+    ['a late row (period 2026-11, dated from 2026-12-01)', '2026-12-05T00:00:00Z'],
+  ])('%s: every field outside the history allowlist is null', async (_name, txDate) => {
+    const { db, findFirst } = stubDb(
+      adminEra({
+        txDate: new Date(txDate),
+        currency: 'USDT',
+        originalAmount: '9',
+        originalCurrency: 'USD',
+        exchangeRate: '1.1',
+        salaryMonth: '2026-11',
+        validatedAt: new Date('2026-11-20T00:00:00Z'),
+        txFromAddress: '0xfrom',
+        validatedBy: 'adm-1',
+        expenseCategory: 'OFFICE',
+        expenseScope: 'PROJECT',
+        salaryOverrideConflict: true,
+        dropCascadeOrigin: 'CASCADE',
+        receiptExternalUrl: 'https://r',
+        settledAmount: '5',
+        settledCurrency: 'USDT',
+        seniorSharePercent: 30,
+        recipientId: 'r-1',
+        rejectionReason: 'x',
+        deletedBy: 'adm-1',
+        deletionReason: 'y',
+      }),
+      true,
+      '2026-11-30',
+    )
+    const dto = (await loadTransactionForViewer(db, 'tx-1', manager)) as Record<string, unknown>
+    const allowed: Record<string, unknown> = {
+      id: 'tx-1',
+      type: 'ADMIN_TRANSFER',
+      status: 'VALIDATED',
+      amount: '10',
+      currency: 'USDT',
+      originalAmount: '9',
+      originalCurrency: 'USD',
+      exchangeRate: '1.1',
+      projectId: 'p-1',
+      projectName: 'P',
+      senderId: 'adm-1',
+      senderName: 'Admin',
+      receiverId: 'mgr-1',
+      receiverName: 'Partner',
+      notes: 'private',
+      txHash: '0xabc',
+      receiptDocumentId: 'doc-1',
+      salaryMonth: '2026-11',
+      txDate: new Date(txDate).toISOString(),
+      validatedAt: '2026-11-20T00:00:00.000Z',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-02T00:00:00.000Z',
+      isDateLocked: false,
+      canAttachReceipt: false,
+      payKeepsReceipt: false,
+      adminPeriod: true,
+    }
+    for (const [key, value] of Object.entries(dto)) {
+      expect([key, value]).toEqual([key, key in allowed ? allowed[key] : null])
+    }
+    for (const key of [
+      'txFromAddress',
+      'validatedBy',
+      'createdBy',
+      'expenseCategory',
+      'expenseScope',
+      'salaryOverrideConflict',
+      'dropCascadeOrigin',
+    ]) {
+      expect(dto).toHaveProperty(key, null)
+    }
+    // the payout request is not part of the projection, so it is never enriched
+    expect(dto.payoutRequest).toBeNull()
+    expect(findFirst).toHaveBeenCalledTimes(1)
   })
 
   it('a row after the cutoff keeps the stripped MANAGER view', async () => {
