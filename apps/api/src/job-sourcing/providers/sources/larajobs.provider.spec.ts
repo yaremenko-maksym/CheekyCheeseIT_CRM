@@ -406,3 +406,245 @@ describe('LaraJobs provider', () => {
     )
   })
 })
+
+/**
+ * A SYNTHETIC visible page in the capture's shape, small enough that each test can move one
+ * boundary (hero, description, aside, `</main>`) and read exactly what changed.
+ */
+const HERO =
+  '<div class="detail-hero"><h1>PHP Developer</h1><p class="detail-company">Acme</p><div class="detail-tags"><span class="tag">On-site</span><span class="tag">Full-time</span></div></div>'
+const FACTS =
+  '<dl><dt>Location</dt><dd>Spain</dd><dt>Originally posted</dt><dd>November 18, 2026</dd><dt>Listing expires</dt><dd>December 18, 2026</dd></dl>'
+const SKILLS =
+  '<div class="detail-stack"><span class="filter-label">Skills</span><div class="detail-tags"><a class="tag" href="/php">PHP</a></div></div>'
+const heroWith = (inner: string) => `<div class="detail-hero">${inner}</div>`
+const tagsOf = (...tags: string[]) =>
+  `<div class="detail-tags">${tags.map((t) => `<span class="tag">${t}</span>`).join('')}</div>`
+const TITLE = '<h1>PHP Developer</h1>'
+
+function page({
+  beforeMain = '',
+  hero = HERO,
+  description = '<p>Build things.</p>',
+  aside = FACTS + SKILLS,
+}: { beforeMain?: string; hero?: string; description?: string; aside?: string } = {}): string {
+  return (
+    `<html><head><link rel="canonical" href="${SYNTHETIC.url}"></head><body>${beforeMain}` +
+    `<main id="main" class="detail-shell">${hero}<div class="detail-grid"><div>` +
+    `<div class="job-description">${description}</div><div class="detail-bottom"><h2>Interested?</h2></div></div>` +
+    `<aside class="detail-aside">${aside}</aside></div></main></body></html>`
+  )
+}
+const read = (html: string) => larajobsVisiblePosting(html, SYNTHETIC, NOW)
+
+describe('larajobsVisiblePosting on a synthetic page: each boundary', () => {
+  it('reads every field of the baseline page exactly', () => {
+    const p = read(page())
+    expect(p).toMatchObject({
+      title: 'PHP Developer',
+      hiringOrganization: 'Acme',
+      description: '<p>Build things.</p>',
+      jobLocations: ['Spain'],
+      jobLocationType: null,
+      employmentType: ['FULL_TIME'],
+      skills: ['PHP'],
+      issues: [],
+    })
+    expect(p?.datePosted?.raw).toBe('2026-11-18')
+    expect(p?.validThrough?.raw).toBe('2026-12-18T00:00:00+00:00')
+  })
+
+  it('reads nothing from a page larger than the 1 MiB budget, and reads one of exactly 1 MiB', () => {
+    const base = page()
+    const exact = base + ' '.repeat(1024 * 1024 - base.length)
+    expect(exact).toHaveLength(1024 * 1024)
+    expect(read(exact)?.title).toBe('PHP Developer')
+    expect(read(`${exact} `)).toBeNull()
+  })
+
+  it('reads the hero only from <main>: a site header <h1> before it is not the title', () => {
+    const p = read(page({ beforeMain: '<header><h1>LaraJobs</h1></header>' }))
+    expect(p?.title).toBe('PHP Developer')
+  })
+
+  it('reads a page whose <main> starts at offset 1', () => {
+    const body = page()
+      .slice(page().indexOf('<main id="main"'))
+      .replace('</main>', `<link rel="canonical" href="${SYNTHETIC.url}"></main>`)
+    expect(read(` ${body}`)?.title).toBe('PHP Developer')
+  })
+
+  it('reads nothing without <main id="main">', () => {
+    expect(read(page().replace('<main id="main"', '<main id="other"'))).toBeNull()
+  })
+
+  it('reads nothing without a description block', () => {
+    expect(read(page().replace('<div class="job-description">', '<div class="x">'))).toBeNull()
+  })
+
+  it('reads nothing when the aside never closes', () => {
+    expect(read(page().replace('</aside>', ''))).toBeNull()
+  })
+
+  it('reads nothing without the bottom block that ends the description', () => {
+    expect(read(page().replace('<div class="detail-bottom">', '<div class="x">'))).toBeNull()
+  })
+
+  it('reads nothing when the description is only whitespace', () => {
+    expect(read(page({ description: '  \n ' }))).toBeNull()
+  })
+
+  it("drops the description's closing </div> even when whitespace precedes the bottom block", () => {
+    const html = page().replace(
+      '</div><div class="detail-bottom">',
+      '</div>\n  <div class="detail-bottom">',
+    )
+    expect(read(html)?.description).toBe('<p>Build things.</p>')
+  })
+
+  it('reads nothing when the title never closes', () => {
+    expect(read(page({ hero: heroWith('<h1>PHP Developer<p>x</p>') }))).toBeNull()
+  })
+
+  it('reads nothing when the title is only markup and whitespace', () => {
+    expect(read(page({ hero: heroWith('<h1> <br> </h1>') }))).toBeNull()
+  })
+
+  it('strips markup, decodes entities and collapses whitespace in a field', () => {
+    const p = read(page({ hero: heroWith('<h1> <b>Senior</b><br>Laravel  &amp;\n PHP </h1>') }))
+    expect(p?.title).toBe('Senior Laravel & PHP')
+    expect(p?.raw.title).toBe('Senior Laravel & PHP')
+  })
+
+  it('a field of 4000 characters is read; one of 4001 is not', () => {
+    const company = (n: number) =>
+      page({ hero: heroWith(`${TITLE}<p class="detail-company">${'x'.repeat(n)}</p>`) })
+    expect(read(company(4000))?.raw.hiringOrganization).toBe('x'.repeat(4000))
+    expect(read(company(4001))?.raw.hiringOrganization).toBeNull()
+  })
+
+  it('reads the hero tags only from the tags block, whatever sits before it', () => {
+    // A `</div>` right before the block, and a tag-shaped span outside it.
+    const hero = heroWith(
+      `<span class="tag">Remote</span>${TITLE}<div class="x"></div>${tagsOf('Part-time')}`,
+    )
+    const p = read(page({ hero }))
+    expect(p?.employmentType).toEqual(['PART_TIME'])
+    expect(p?.jobLocationType).toBeNull()
+  })
+
+  it('maps every employment tag to its schema.org value', () => {
+    const tags = ['Full-time', 'Part-time', 'Contract', 'Temporary', 'Internship', 'Freelance']
+    const p = read(page({ hero: heroWith(TITLE + tagsOf(...tags)) }))
+    expect(p?.employmentType).toEqual([
+      'FULL_TIME',
+      'PART_TIME',
+      'CONTRACTOR',
+      'TEMPORARY',
+      'INTERN',
+      'CONTRACTOR',
+    ])
+  })
+
+  it('a padded Remote tag still reads as remote', () => {
+    const p = read(page({ hero: heroWith(TITLE + tagsOf(' Remote ')) }))
+    expect(p?.jobLocationType).toBe('TELECOMMUTE')
+  })
+
+  it.each([['On-site'], ['Hybrid']])('Remote together with %s is not TELECOMMUTE', (other) => {
+    const p = read(page({ hero: heroWith(TITLE + tagsOf('Remote', other)) }))
+    expect(p?.jobLocationType).toBeNull()
+  })
+
+  it('a facts value keeps its text when an HTML comment holding ">" sits inside it', () => {
+    const aside = FACTS.replace('<dd>Spain</dd>', '<dd>Spain<!-- a>b --></dd>')
+    expect(read(page({ aside }))?.jobLocations).toEqual(['Spain'])
+  })
+
+  it('a later empty fact never erases an earlier value, and a padded label still matches', () => {
+    const dup = FACTS.replace(
+      '<dt>Location</dt><dd>Spain</dd>',
+      '<dt> Location </dt><dd>Spain</dd><dt>Location</dt><dd> </dd>',
+    )
+    expect(read(page({ aside: dup }))?.jobLocations).toEqual(['Spain'])
+  })
+
+  it('reads the facts only from the <dl>, not from pairs earlier in the aside', () => {
+    const aside =
+      '<div class="apply-card"><dt>Location</dt><dd>Mars</dd></div><dl><dt>Originally posted</dt><dd>November 18, 2026</dd></dl>' +
+      SKILLS
+    expect(read(page({ aside }))?.jobLocations).toEqual([])
+  })
+
+  it('maps no location, posted date or expiry the facts do not carry', () => {
+    const p = read(page({ aside: '<dl><dt>Salary</dt><dd>n/a</dd></dl>' + SKILLS }))
+    expect(p?.raw.jobLocation).toBeUndefined()
+    expect(p?.raw.datePosted).toBeUndefined()
+    expect(p?.raw.validThrough).toBeUndefined()
+    expect(p?.jobLocations).toEqual([])
+    expect(p?.datePosted).toBeNull()
+    expect(p?.validThrough).toBeNull()
+    expect(p?.issues).toEqual([])
+  })
+
+  it('reads no skills from an aside without a Skills label, even with other tag lists', () => {
+    const aside =
+      FACTS +
+      '<div class="detail-stack"><span class="filter-label">Focus areas</span><div class="detail-tags"><a class="tag" href="/b">Backend</a></div></div>'
+    expect(read(page({ aside }))?.skills).toEqual([])
+  })
+
+  it('reads no skills when the Skills label has no tags block after it', () => {
+    const aside = `${FACTS}<span class="filter-label">Skills</span>`
+    expect(read(page({ aside }))?.skills).toEqual([])
+  })
+
+  it('reads skills only from the tags block after the label, and drops a blank tag', () => {
+    const aside =
+      FACTS +
+      '<span class="filter-label">Skills</span><a class="tag" href="/y">Extra</a>' +
+      '<div class="detail-tags"><a class="tag" href="/php">PHP</a><a class="tag" href="/x"> </a></div>'
+    const p = read(page({ aside }))
+    expect(p?.skills).toEqual(['PHP'])
+    expect(p?.raw.skills).toEqual(['PHP'])
+  })
+})
+
+describe('LARAJOBS_SITE surface', () => {
+  it('accepts a job URL without a slug and refuses one embedded in another URL', () => {
+    expect(LARAJOBS_SITE.jobUrl.exec('https://larajobs.com/jobs/8981')?.[1]).toBe('8981')
+    expect(
+      LARAJOBS_SITE.jobUrl.test('https://evil.example/?u=https://larajobs.com/jobs/php-1'),
+    ).toBe(false)
+  })
+
+  it('accepts a multi-digit sitemap part and refuses a suffixed or embedded one', () => {
+    const part = LARAJOBS_SITE.sitemapPart!
+    expect(part.exec('https://larajobs.com/sitemaps/jobs/12.xml')?.[1]).toBe('12')
+    expect(part.test('https://larajobs.com/sitemaps/jobs/2.xml.gz')).toBe(false)
+    expect(part.test('https://evil.example/https://larajobs.com/sitemaps/jobs/2.xml')).toBe(false)
+  })
+
+  it('declares an HTML description and no creation time', () => {
+    expect(LARAJOBS_SITE.descriptionKind).toBe('html')
+    expect(LARAJOBS_SITE.createdAtMs(RECRO)).toBeNull()
+  })
+})
+
+describe('larajobsVisibleDate: every month and the anchors', () => {
+  it.each([
+    ['March 3, 2026', '2026-03-03'],
+    ['April 30, 2026', '2026-04-30'],
+    ['May 1, 2026', '2026-05-01'],
+    ['June 15, 2026', '2026-06-15'],
+    ['July 4, 2026', '2026-07-04'],
+    ['August 31, 2026', '2026-08-31'],
+    ['September 9, 2026', '2026-09-09'],
+    ['October 10, 2026', '2026-10-10'],
+    ['December 25, 2026', '2026-12-25'],
+    ['Posted November 18, 2026', null],
+    ['November 18, 2026 extra', null],
+  ])('%s -> %s', (raw, expected) => {
+    expect(larajobsVisibleDate(raw)).toBe(expected)
+  })
+})
