@@ -46,15 +46,17 @@ It renders a plain `<p>` with no id or test id, so a second instance is safe. It
 «Ви винні CheekyCheeseIT {amount}», «CheekyCheeseIT винна вам {amount}» or «Розраховано».
 When `legacy.stale` is true, add `StaleBadge testId="manager-legacy-stale"` next to it.
 
-**Title:** uk `Попередній період (до 30.11)`, en `Earlier period (until 30.11)`. The dates are literal
+**Title:** uk `Попередній період (по 30.11)`, en `Earlier period (to 30 Nov)` (final copy after copy review). The dates are literal
 because the cutoff is fixed history. They must match `LEGACY_LAST_MONTH` and `PARTNER_CUTOFF_MONTH`.
 
 **Late-row note.** Render it only when `lateRowCount > 0`. Place it below the `<dl>` with
 `mt-2 text-xs text-muted-foreground`. Write it as a module-level `msg` plural, like `LateLegacyRows`
 (the `plural()` macro breaks under Stryker):
 
-- uk: `{count, plural, one {Враховано # запис, внесений після 01.12} few {Враховано # записи, внесені після 01.12} many {Враховано # записів, внесених після 01.12} other {Враховано # запису, внесеного після 01.12}}`
-- en: `{count, plural, one {# row booked after 01.12 is included} other {# rows booked after 01.12 are included}}`
+- uk: `{count, plural, one {Враховано # запис, внесений з 1 грудня} few {Враховано # записи, внесені з 1 грудня} many {Враховано # записів, внесених з 1 грудня} other {Враховано # запису, внесеного з 1 грудня}}`
+- en: `{count, plural, one {Includes # entry booked on or after 1 December} other {Includes # entries booked on or after 1 December}}`
+- `count` is the number of distinct transactions: a late transfer between the owner and the former
+  partner is one entry, though it moves both holdings.
 
 **States**
 
@@ -78,19 +80,21 @@ Condition: `tx.adminPeriod === true`.
 - **`AdminPeriodBadge`:** the `DeletedBadge` pill classes
   (`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap`)
   with neutral tokens `border-border bg-muted text-muted-foreground`. It is not a status, so it gets
-  no status colour. Copy: uk `Період адміна`, en `ADMIN period`. Test id: `tx-admin-period-badge`.
+  no status colour. Copy (final, after copy review): uk `Попередній період`, en `Earlier period`. Test id: `tx-admin-period-badge`.
 - **List row (`TransactionRow.tsx`):** put the badge in the status cell's
   `flex flex-wrap items-center gap-1`, after `StatusBadge`. The row renders **no** buttons in the
   actions cell: no edit, approve, payout, restore or attach-receipt. Keep the `<td>` for column
-  alignment. A row click still opens the detail dialog (read-only viewing).
+  alignment. A row click still opens the detail dialog (read-only viewing). The participant cell
+  uses the ADMIN sender → receiver layout on these rows, also for a MANAGER viewer, so transfer
+  direction and expense rows read as they did in the ADMIN period.
 - **Detail dialog (`TransactionDetailDialog.tsx`):** put the same badge in `DialogTitle`, after the
   type pill. The footer keeps only `Закрити`. Hide attach/replace receipt and `Виплатити`.
 - Hiding these buttons only changes the screen. The API must reject edits to these rows itself.
 
 ## 3. `ADMIN_TRANSFER` label
 
-Change `TYPE_LABEL_MESSAGES.ADMIN_TRANSFER` in `finance/constants.ts`: uk `Переказ між партнерами`,
-en `Transfer between partners`. These are suggestions; copy-reviewer gives the final copy. The type
+Change `TYPE_LABEL_MESSAGES.ADMIN_TRANSFER` in `finance/constants.ts`. Final copy after copy review:
+uk `Переказ`, en `Transfer`. The type
 pill renders everywhere (row, dialog title, `LateLegacyRows`, filters). It is `whitespace-nowrap`. At
 320 the transactions table sits in an `overflow-x-auto` wrapper (`TransactionsTable.tsx`), so the
 longer pill scrolls and never clips.

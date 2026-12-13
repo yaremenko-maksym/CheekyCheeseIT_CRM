@@ -4,7 +4,7 @@
  * Unit tests for the partner-account building blocks (`docs/design/partner-accounts.md`
  * §3, §4): the money figure, the markers, the owner block, the late rows and the detail.
  */
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   render as rtlRender,
   screen,
@@ -211,6 +211,31 @@ describe('OwnerHoldings (§3.3)', () => {
 
 describe('LateLegacyRows (§4.4)', () => {
   const people = new Map([[ID, 'Kostya']])
+
+  it('a transfer between the two partners renders one row per holding, with distinct keys', () => {
+    setDevice('desktop')
+    const both = new Map([
+      [ID, 'Kostya'],
+      [OTHER, 'Owner'],
+    ])
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      render(
+        <LateLegacyRows
+          rows={[lateRow(1, { usd: -5 }), lateRow(1, { userId: OTHER, usd: 5 })]}
+          people={both}
+        />,
+      )
+      const body = within(screen.getByTestId('partner-account-late-rows'))
+        .getAllByRole('row')
+        .slice(1)
+      expect(body).toHaveLength(2)
+      expect(body.map((r) => r.textContent).join(' ')).toMatch(/Kostya.*Owner|Owner.*Kostya/)
+      expect(err.mock.calls.flat().join(' ')).not.toMatch(/same key/)
+    } finally {
+      err.mockRestore()
+    }
+  })
 
   it('renders nothing without rows', () => {
     setDevice('desktop')

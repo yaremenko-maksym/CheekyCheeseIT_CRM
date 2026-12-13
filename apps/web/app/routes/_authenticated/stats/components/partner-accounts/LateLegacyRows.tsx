@@ -40,7 +40,8 @@ export function LateLegacyRows({
   const shown = all ? sorted : sorted.slice(0, FIRST_ROWS)
   const locale = activeLocale()
   const view = shown.map((r) => ({
-    id: r.transactionId,
+    // One transfer between the two partners yields a row per holding: key on both ids.
+    id: `${r.transactionId}:${r.userId}`,
     date: formatDate(r.txDate, locale, 'shortYYUtc'),
     person: people.get(r.userId) ?? '—',
     type:
