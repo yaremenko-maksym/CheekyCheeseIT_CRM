@@ -209,6 +209,8 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // Former partner history §2: an ADMIN-era row is read-only — no action at all, restore
     // included. The API rejects these writes itself; this only hides the affordances.
     const locked = isDeleted || !!tx.adminPeriod
+    // The masked MANAGER participant cell, except on an ADMIN-period row (both parties, spec §5.1).
+    const managerLayout = role === 'MANAGER' && !tx.adminPeriod
 
     // task-cascade-preview-ui (task 5). `null` on every row without a settle
     // accumulator — which is nearly all of them, so the list is unchanged for
@@ -339,10 +341,12 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
         {/* From → To */}
         <td className="py-3 px-4 min-w-0 max-w-56">
           {/* QA-LOW-3: a MANAGER's rows arrive with every party stripped (owner Q3), so the
-              sender -> receiver pair would read "<project> → —"; the project link below is the cell. */}
-          {role !== 'MANAGER' && <FromTo tx={tx} />}
+              sender -> receiver pair would read "<project> → —"; the project link below is the cell.
+              PR #1639 QA-LOW-2: an ADMIN-period row reaches a former partner with both parties
+              (spec §5.1), so it keeps the ADMIN pair. */}
+          {!managerLayout && <FromTo tx={tx} />}
           {/* PR #1629 QA-MED-1: his own payout (the API returns him no other) names him as receiver. */}
-          {role === 'MANAGER' && tx.type === 'MANAGER_PAYOUT' && (
+          {managerLayout && tx.type === 'MANAGER_PAYOUT' && (
             <FromTo
               tx={{
                 ...tx,
@@ -352,14 +356,14 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             />
           )}
           {/* D-PAYEE: the mapper unmasks a receiver for a MANAGER only on a salary he may pay. */}
-          {role === 'MANAGER' && tx.type !== 'MANAGER_PAYOUT' && tx.receiverName && (
+          {managerLayout && tx.type !== 'MANAGER_PAYOUT' && tx.receiverName && (
             <p className="text-sm truncate" data-testid="tx-row-manager-payee">
               {tx.receiverName}
             </p>
           )}
           {/* Project link below the pair. ADMIN_INCOME's pair already names the project, so it is
               skipped there — except for a MANAGER, who has no pair (PR #1601 QA-LOW-1). */}
-          {tx.projectName && tx.projectId && (tx.type !== 'ADMIN_INCOME' || role === 'MANAGER') && (
+          {tx.projectName && tx.projectId && (tx.type !== 'ADMIN_INCOME' || managerLayout) && (
             <Link
               to="/projects/$projectId"
               params={{ projectId: tx.projectId }}

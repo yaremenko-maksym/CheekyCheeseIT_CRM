@@ -40,7 +40,10 @@ vi.mock('motion/react', () => ({
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, ...props }: { children: React.ReactNode } & Record<string, unknown>) => (
-    <a {...(props as Record<string, unknown>)}>{children}</a>
+    // `href` gives the anchor its link role, so a party link is told apart from a plain alias.
+    <a href="#" {...(props as Record<string, unknown>)}>
+      {children}
+    </a>
   ),
 }))
 
@@ -243,4 +246,74 @@ describe('TransactionRow — the action gates around the ADMIN-period lock', () 
       expect(screen.queryByTestId(restoreId)).toBeNull()
     },
   )
+})
+
+// QA-LOW-2 (spec §5.1): a former partner reads a pre-cutoff row with its parties, as he did as an
+// ADMIN. The API sends them unmasked on these rows; every other MANAGER row keeps the masked layout.
+describe('TransactionRow — an ADMIN-period row shows both parties to a former partner', () => {
+  const OTHER = '44444444-4444-4444-8444-444444444444'
+  const PROJECT = '55555555-5555-4555-8555-555555555555'
+  const TRANSFER: Partial<TransactionDto> = {
+    type: 'ADMIN_TRANSFER',
+    status: 'PAID',
+    senderLabel: null,
+    senderId: OTHER,
+    senderName: 'Partner One',
+    receiverId: ME,
+    receiverName: 'Partner Two',
+  }
+  const EXPENSE: Partial<TransactionDto> = {
+    type: 'EXPENSE',
+    status: 'PAID',
+    senderLabel: null,
+    senderId: OTHER,
+    senderName: 'Partner One',
+    receiverId: null,
+    receiverLabel: 'Hosting Ltd',
+  }
+  const INCOME: Partial<TransactionDto> = {
+    type: 'ADMIN_INCOME',
+    status: 'VALIDATED',
+    senderLabel: null,
+    projectId: PROJECT,
+    projectName: 'Acme',
+    receiverName: 'Partner Two',
+  }
+  const rowEl = () => screen.getByTestId(`tx-row-${TX_ID}`)
+
+  it('a transfer names the sender and the receiver', () => {
+    renderRow(makeTx({ ...TRANSFER, adminPeriod: true }), 'MANAGER')
+    expect(within(rowEl()).getByRole('link', { name: 'Partner One' })).toBeInTheDocument()
+    expect(within(rowEl()).getByRole('link', { name: 'Partner Two' })).toBeInTheDocument()
+    expect(within(rowEl()).queryByTestId('tx-row-manager-payee')).toBeNull()
+  })
+
+  it('an expense names who paid and to whom, not an empty cell', () => {
+    renderRow(makeTx({ ...EXPENSE, adminPeriod: true }), 'MANAGER')
+    expect(within(rowEl()).getByRole('link', { name: 'Partner One' })).toBeInTheDocument()
+    expect(within(rowEl()).getByText('Hosting Ltd')).toBeInTheDocument()
+  })
+
+  it('an income names the project once, in the pair, with no second project link', () => {
+    renderRow(makeTx({ ...INCOME, adminPeriod: true }), 'MANAGER')
+    expect(within(rowEl()).getAllByText('Acme')).toHaveLength(1)
+    expect(within(rowEl()).queryByRole('link', { name: 'Acme' })).toBeNull()
+  })
+
+  it('a live MANAGER transfer keeps the masked layout: the payee only, no sender', () => {
+    renderRow(makeTx(TRANSFER), 'MANAGER')
+    expect(within(rowEl()).getByTestId('tx-row-manager-payee')).toHaveTextContent('Partner Two')
+    expect(within(rowEl()).queryByText('Partner One')).toBeNull()
+  })
+
+  it('a live MANAGER income keeps the project link (he has no pair)', () => {
+    renderRow(makeTx(INCOME), 'MANAGER')
+    expect(within(rowEl()).getByRole('link', { name: 'Acme' })).toBeInTheDocument()
+  })
+
+  it('an ADMIN reads the same transfer with both parties (the layout he had)', () => {
+    renderRow(makeTx(TRANSFER), 'ADMIN')
+    expect(within(rowEl()).getByRole('link', { name: 'Partner One' })).toBeInTheDocument()
+    expect(within(rowEl()).getByRole('link', { name: 'Partner Two' })).toBeInTheDocument()
+  })
 })
