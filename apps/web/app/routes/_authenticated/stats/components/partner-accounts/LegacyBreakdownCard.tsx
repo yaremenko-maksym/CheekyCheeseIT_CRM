@@ -10,7 +10,7 @@ import { StaleBadge } from './PartnerAccountMarkers'
 import { PartnerBalanceFigure } from './PartnerBalanceFigure'
 
 // A module-level `msg` plural, not the `plural()` macro (breaks under Stryker, see LateLegacyRows).
-const LATE_NOTE = msg`{count, plural, one {Враховано # запис, внесений після 01.12} few {Враховано # записи, внесені після 01.12} many {Враховано # записів, внесених після 01.12} other {Враховано # запису, внесеного після 01.12}}`
+const LATE_NOTE = msg`{count, plural, one {Враховано # запис, внесений з 1 грудня} few {Враховано # записи, внесені з 1 грудня} many {Враховано # записів, внесених з 1 грудня} other {Враховано # запису, внесеного з 1 грудня}}`
 
 function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
@@ -35,7 +35,7 @@ export function LegacyBreakdownCard({ account }: { account: PartnerAccountDto })
       <CardHeader className="px-4 pt-4 pb-2">
         <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
           <History className="h-4 w-4" aria-hidden="true" />
-          <Trans>Попередній період (до 30.11)</Trans>
+          <Trans>Попередній період (по 30.11)</Trans>
         </CardTitle>
       </CardHeader>
       <CardContent className="px-4 pb-4">

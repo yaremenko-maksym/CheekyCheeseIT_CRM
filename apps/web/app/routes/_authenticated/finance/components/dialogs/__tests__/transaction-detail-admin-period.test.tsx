@@ -1,6 +1,6 @@
 /**
  * Former partner history (`docs/design/former-partner-history.md` §2): the detail dialog of an
- * ADMIN-era row (`adminPeriod === true`) is read-only. The title carries the «Період адміна»
+ * ADMIN-era row (`adminPeriod === true`) is read-only. The title carries the «Попередній період»
  * badge; attach / replace receipt and the quick payout are hidden even when the parent passes
  * `canQuickPayout`. The control row (same DTO, no `adminPeriod`) shows both actions.
  */
@@ -63,7 +63,7 @@ describe('TransactionDetailDialog — ADMIN-period row is read-only', () => {
     expect(screen.getByRole('heading', { name: /Деталі транзакції/ })).toContainElement(
       screen.getByTestId('tx-admin-period-badge'),
     )
-    expect(screen.getByTestId('tx-admin-period-badge')).toHaveTextContent('Період адміна')
+    expect(screen.getByTestId('tx-admin-period-badge')).toHaveTextContent('Попередній період')
     expect(screen.queryByTestId('detail-attach-receipt')).toBeNull()
     expect(screen.queryByTestId('detail-quick-payout')).toBeNull()
   })

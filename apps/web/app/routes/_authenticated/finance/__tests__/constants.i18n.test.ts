@@ -39,7 +39,7 @@ const TYPE_EXPECTED: Record<TransactionType, [uk: string, en: string]> = {
   SENIOR_INCOME: ['Дохід сеньйора', 'Senior income'],
   EXPENSE: ['Витрата', 'Expense'],
   SALARY: ['Зарплата', 'Salary'],
-  ADMIN_TRANSFER: ['Переказ між партнерами', 'Transfer between partners'],
+  ADMIN_TRANSFER: ['Переказ', 'Transfer'],
   PAYOUT: ['Виплата', 'Payout'],
   PAYOUT_ADMIN: ['Частка партнера', 'Partner share'],
   DROP_INCOME: ['Дохід дропа', 'Drop income'],

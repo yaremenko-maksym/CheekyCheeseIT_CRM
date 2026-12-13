@@ -93,7 +93,7 @@ describe('CreateTransactionDialog — admin type set', () => {
       'create-transaction-type-dividend',
     ])
     expect(screen.queryByTestId('create-transaction-type-admin_transfer')).not.toBeInTheDocument()
-    expect(screen.queryByText('Переказ між партнерами')).not.toBeInTheDocument()
+    expect(screen.queryByText('Переказ')).not.toBeInTheDocument()
   })
 
   it('SENIOR does NOT get the admin set (no over-grant)', () => {

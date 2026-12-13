@@ -54,24 +54,24 @@ describe('LegacyBreakdownCard (en)', () => {
     renderCard(account())
     const card = screen.getByTestId('manager-legacy-breakdown')
     expect(within(card).getByRole('heading', { level: 3 })).toHaveTextContent(
-      'Earlier period (until 30.11)',
+      'Earlier period (to 30 Nov)',
     )
-    expect(card).toHaveTextContent('Owner — on hand')
+    expect(card).toHaveTextContent('Owner — in hand')
     expect(screen.getByTestId('manager-legacy-owner-holding')).toHaveTextContent('$105,502.22')
-    expect(card).toHaveTextContent('You — on hand')
+    expect(card).toHaveTextContent('You — in hand')
     expect(screen.getByTestId('manager-legacy-partner-holding')).toHaveTextContent('$100,809.70')
     expect(card).toHaveTextContent('Earlier balance (half the difference)')
     expect(screen.getByTestId('manager-legacy-figure')).toHaveTextContent('$2,346.26')
     expect(card).toHaveTextContent('CheekyCheeseIT owes you $2,346.26')
     expect(screen.getByTestId('manager-legacy-late-note')).toHaveTextContent(
-      '3 rows booked after 01.12 are included',
+      'Includes 3 entries booked on or after 1 December',
     )
   })
 
   it('one late row reads in the singular', () => {
     renderCard(account({ legacyBreakdown: { ...BREAKDOWN, lateRowCount: 1 } }))
     expect(screen.getByTestId('manager-legacy-late-note')).toHaveTextContent(
-      '1 row booked after 01.12 is included',
+      'Includes 1 entry booked on or after 1 December',
     )
   })
 
@@ -110,12 +110,12 @@ describe('LegacyBreakdownCard (uk)', () => {
   it('reads the glossary words and the uk plural', () => {
     renderCard(account({ legacyBreakdown: { ...BREAKDOWN, lateRowCount: 3 } }))
     const card = screen.getByTestId('manager-legacy-breakdown')
-    expect(card).toHaveTextContent('Попередній період (до 30.11)')
+    expect(card).toHaveTextContent('Попередній період (по 30.11)')
     expect(card).toHaveTextContent('Власник — на руках')
     expect(card).toHaveTextContent('Ви — на руках')
     expect(card).toHaveTextContent('Попередній баланс (половина різниці)')
     expect(screen.getByTestId('manager-legacy-late-note')).toHaveTextContent(
-      'Враховано 3 записи, внесені після 01.12',
+      'Враховано 3 записи, внесені з 1 грудня',
     )
   })
 })

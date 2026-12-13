@@ -1,6 +1,6 @@
 /**
  * Former partner history (`docs/design/former-partner-history.md` §2): a row of the ADMIN era
- * (`tx.adminPeriod === true`) carries the «Період адміна» badge and renders NO action in the row,
+ * (`tx.adminPeriod === true`) carries the «Попередній період» badge and renders NO action in the row,
  * whichever action its type, status and the viewer's role would otherwise open (settle, salary
  * pay, restore, attach receipt, edit, delete). Each case has a control without `adminPeriod` that
  * does render a button, so "no button" is never vacuous.
@@ -153,7 +153,7 @@ describe('TransactionRow — ADMIN-period row is read-only (former partner histo
     renderRow(makeTx({ ...tx, adminPeriod: true }), role)
     const row = screen.getByTestId(`tx-row-${TX_ID}`)
     expect(within(row).queryAllByRole('button')).toHaveLength(0)
-    expect(within(row).getByTestId('tx-admin-period-badge')).toHaveTextContent('Період адміна')
+    expect(within(row).getByTestId('tx-admin-period-badge')).toHaveTextContent('Попередній період')
   })
 
   it('canSettleSeniorPayout is switched off: no settle button on an ADMIN-period IOU', () => {

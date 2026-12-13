@@ -823,6 +823,10 @@ msgstr "Search by name, email, telegram…"
 msgid "Не вдалося зберегти — спробуйте ще раз"
 msgstr "Could not save — try again"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+msgid "Немає проєкту, на який ви можете внести дохід. Тут — лише ваші активні проєкти в USDT і ті, де сеньйор — ви."
+msgstr "No project you can record income on. Only your active USDT projects and the ones where you are the senior show here."
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Не вдалося завантажити резюме сеньйора."
 msgstr "Couldn't load the senior's resume."
@@ -4896,6 +4900,10 @@ msgstr "The year must be between 1950 and 2100"
 msgid "Рідна"
 msgstr "Native"
 
+#: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
+msgid "Попередній період"
+msgstr "Earlier period"
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "востаннє бачили {lastSeenAgo}"
 msgstr "last seen {lastSeenAgo}"
@@ -6113,7 +6121,7 @@ msgstr "Cancel editing"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
 msgid "Власник — на руках"
-msgstr "Owner — on hand"
+msgstr "Owner — in hand"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
@@ -6940,7 +6948,7 @@ msgstr "You owe the manager"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
 msgid "Ви — на руках"
-msgstr "You — on hand"
+msgstr "You — in hand"
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "Завантажено ще {added}. Усі вакансії показано: {shown}"
@@ -8010,6 +8018,10 @@ msgstr "{n, plural, one {# senior on your teams matches the stack} other {# seni
 msgid "Не готове: {reasonText}"
 msgstr "Not ready: {reasonText}"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
+msgid "Попередній період (по 30.11)"
+msgstr "Earlier period (to 30 Nov)"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Це тимчасово. Спробуйте ще раз за кілька хвилин."
 msgstr "This is temporary. Try again in a few minutes."
@@ -8662,10 +8674,6 @@ msgstr "Amount"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
 msgid "Заповніть виділені поля"
 msgstr "Fill in the highlighted fields"
-
-#: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
-msgid "Період адміна"
-msgstr "ADMIN period"
 
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "День"
@@ -10074,10 +10082,6 @@ msgstr "Awaiting {drop}"
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Дата підпису"
 msgstr "Signature date"
-
-#: apps/web/app/routes/_authenticated/finance/constants.ts
-msgid "Переказ між партнерами"
-msgstr "Transfer between partners"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 msgid "Ще дії"
@@ -13419,10 +13423,6 @@ msgstr "Salary review"
 msgid "Шапку резюме оновлено"
 msgstr "Resume header updated"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
-msgid "{count, plural, one {Враховано # запис, внесений після 01.12} few {Враховано # записи, внесені після 01.12} many {Враховано # записів, внесених після 01.12} other {Враховано # запису, внесеного після 01.12}}"
-msgstr "{count, plural, one {# row booked after 01.12 is included} other {# rows booked after 01.12 are included}}"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/DividendFields.tsx
 msgid "Сума дивідендів у USDT"
 msgstr "Dividend amount in USDT"
@@ -14261,6 +14261,10 @@ msgstr "Resume deleted"
 msgid "Відхилити пропозицію"
 msgstr "Reject the proposal"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
+msgid "{count, plural, one {Враховано # запис, внесений з 1 грудня} few {Враховано # записи, внесені з 1 грудня} many {Враховано # записів, внесених з 1 грудня} other {Враховано # запису, внесеного з 1 грудня}}"
+msgstr "{count, plural, one {Includes # entry booked on or after 1 December} other {Includes # entries booked on or after 1 December}}"
+
 #: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
 msgid "Вибір дропа для проєкту"
 msgstr "Choose a drop for the project"
@@ -14448,10 +14452,6 @@ msgstr "The current Terms version will be deactivated (kept in history). All use
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Перевірка зупинилася"
 msgstr "The check stopped"
-
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
-msgid "Попередній період (до 30.11)"
-msgstr "Earlier period (until 30.11)"
 
 #: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
 msgid "Налаштування компанії: гаманець для отримання USDT і реквізити, які автоматично додаються в кінець кожного нового контракту під час підписання."
@@ -14840,10 +14840,6 @@ msgstr "Hidden"
 #: apps/web/app/components/ui/image-upload-field.tsx
 msgid "PNG, JPEG, WebP — до {MAX_MB} МБ. Файл завантажується в захищене сховище."
 msgstr "PNG, JPEG, WebP — up to {MAX_MB} MB. The file is uploaded to secure storage."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
-msgid "У вас немає активного проєкту, на який можна внести дохід. Тут можна внести дохід лише за вашими активними проєктами."
-msgstr "You have no active project to record income on. Here you can record income only on your own active projects."
 
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "До CRM"
@@ -15457,6 +15453,10 @@ msgstr "Terms of Service accepted"
 #: apps/web/app/routes/_authenticated/vacancies/components/ResumePreviewDialog.tsx
 msgid "Попередній перегляд недоступний для цього формату файлу — завантажте, щоб відкрити."
 msgstr "Preview is unavailable for this file format — download it to open."
+
+#: apps/web/app/routes/_authenticated/finance/constants.ts
+msgid "Переказ"
+msgstr "Transfer"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx

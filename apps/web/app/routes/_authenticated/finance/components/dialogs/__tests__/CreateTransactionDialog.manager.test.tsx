@@ -184,11 +184,11 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     })
     renderDialog()
     const hint = screen.getByTestId('manager-income-no-projects-hint')
-    expect(hint).toHaveTextContent('У вас немає активного проєкту, на який можна внести дохід.')
+    expect(hint).toHaveTextContent('Немає проєкту, на який ви можете внести дохід.')
     // CPY-1 (owner Q3): the hint never says an admin records it; since G5 a USDT project is his
-    // to declare too, so it no longer says USDT is excluded.
-    expect(hint).toHaveTextContent('Тут можна внести дохід лише за вашими активними проєктами.')
-    expect(hint).not.toHaveTextContent('USDT')
+    // to declare too, so it names USDT as included. PR #1639 COPY-M-1: it states the real filter
+    // (ACTIVE, and USDT or the manager is the senior).
+    expect(hint).toHaveTextContent('Тут — лише ваші активні проєкти в USDT і ті, де сеньйор — ви.')
     expect(hint).not.toHaveTextContent('адміністратор')
   })
 
