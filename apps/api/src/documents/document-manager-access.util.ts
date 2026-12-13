@@ -1,14 +1,16 @@
 import { HttpStatus } from '@nestjs/common'
-import { and, eq, inArray, type SQL } from 'drizzle-orm'
+import { and, eq, inArray, lte, type SQL } from 'drizzle-orm'
 import type { DocumentCategory } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { getManagerProjectIds, getManagerScope } from '../common/manager-scope'
 import type { DatabaseService } from '../database/database.service'
-import { documents, users } from '../database/schema'
+import { documents, nonDeletedTransactions, users } from '../database/schema'
 import {
   assertManagerReceiptUpload,
   managerOutOfScopeError,
 } from '../finance/manager-cash-write.policy'
+import { isFormerPartner } from '../finance/manager-money-scope.util'
+import { LEGACY_LAST_PERIOD_MONTH } from '../finance/period-month.util'
 import { assertManagerMayWriteUser } from '../users/manager-user-writes'
 import { MANAGER_READABLE_TARGET_ROLES } from '../users/users-access.service'
 import { assertCanUpload } from './document-upload-rbac.util'
@@ -23,7 +25,8 @@ import { assertCanUpload } from './document-upload-rbac.util'
  * - LOGO: read, as SENIOR and HR read it.
  * - RECEIPT, AVATAR, INVOICE: his own rows only (the clauses every role has). The signed employee
  *   contracts (virtual entries) stay his own: a stored snapshot carries payout requisites (PR body,
- *   decision brief).
+ *   decision brief). One read-only exception: a former partner opens by id the RECEIPT of a
+ *   pre-cutoff transaction (`formerPartnerReadsReceipt`).
  *
  * Uploads: RESUME / SCAN for a user exclusively his (`isExclusivelyMine`, AC 4) whose role he reads
  * (#1595 SO-1: never a document he could not see afterwards); a RECEIPT of his own for a cash row he
@@ -71,7 +74,10 @@ export function managerVisibilityClauses(
   return clauses
 }
 
-/** The by-id twin of `managerVisibilityClauses` (download, preview, thumbnail). */
+/**
+ * The by-id twin of `managerVisibilityClauses` (download, preview, thumbnail). The by-id gate also
+ * asks `formerPartnerReadsReceipt`, which has no list twin.
+ */
 export function managerSeesDocument(
   scope: ManagerDocumentScope,
   doc: { category: DocumentCategory; ownerId: string; projectId: string | null },
@@ -128,4 +134,31 @@ export async function assertManagerMayUpload(
     return
   }
   assertCanUpload('MANAGER', managerId, category, ownerId)
+}
+
+/**
+ * Former partner history (design 2026-12-12 §5.1, fix round 1 F2): a former partner (server-side
+ * `isFormerPartner`) READS the RECEIPT of a live transaction up to `LEGACY_LAST_PERIOD_MONTH` (the
+ * rows his history read admits), whoever uploaded it. By-id only (download, preview, thumbnail):
+ * upload (`assertManagerMayUpload`) and delete keep their own checks, the list keeps his own rows.
+ */
+export async function formerPartnerReadsReceipt(
+  db: DatabaseService,
+  managerId: string,
+  doc: { id: string; category: DocumentCategory },
+): Promise<boolean> {
+  if (doc.category !== 'RECEIPT') return false
+  if (!(await isFormerPartner(db.db, managerId))) return false
+  // The VIEW keeps a deleted row out: his history read never shows one either.
+  const rows = await db.db
+    .select({ id: nonDeletedTransactions.id })
+    .from(nonDeletedTransactions)
+    .where(
+      and(
+        eq(nonDeletedTransactions.receiptDocumentId, doc.id),
+        lte(nonDeletedTransactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
+      ),
+    )
+    .limit(1)
+  return rows.length > 0
 }

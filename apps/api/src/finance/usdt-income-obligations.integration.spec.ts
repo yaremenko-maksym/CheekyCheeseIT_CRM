@@ -1,7 +1,7 @@
 import { Global, Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -85,7 +85,24 @@ const ADMIN_KOSTYA: SessionUser = {
   displayName: 'USDT Kostya',
 }
 
-const TEST_OWN_USERS = [SENIOR, DROP, JUNIOR]
+// G5: a MANAGER declares income on his own USDT project (receiver = himself).
+const MANAGER: SessionUser = {
+  ...SENIOR,
+  id: 'ce440000-0000-4000-bb00-000000000008',
+  email: 'usdt-manager@test.spec',
+  displayName: 'USDT Manager',
+  role: 'MANAGER',
+  seniorSharePercent: 0,
+}
+const OTHER_MANAGER: SessionUser = {
+  ...MANAGER,
+  id: 'ce440000-0000-4000-bb00-000000000009',
+  email: 'usdt-other-manager@test.spec',
+  displayName: 'USDT Other Manager',
+}
+const MANAGER_SHARE = 10
+
+const TEST_OWN_USERS = [SENIOR, DROP, JUNIOR, MANAGER, OTHER_MANAGER]
 const TEST_OWN_USER_IDS = TEST_OWN_USERS.map((u) => u.id)
 
 const ACCOUNT_ID = 'ce440000-0000-4000-cc00-000000000001'
@@ -93,11 +110,20 @@ const USDT_DROP_PROJECT = 'ce440000-0000-4000-dd00-000000000001'
 const USDT_SENIOR_PROJECT = 'ce440000-0000-4000-dd00-000000000002'
 const FOP_DROP_PROJECT = 'ce440000-0000-4000-dd00-000000000003'
 const USDT_OVERRIDE_PROJECT = 'ce440000-0000-4000-dd00-000000000004'
+// G5: manager-owned (senior = manager = MANAGER) with a drop on a 5% project override.
+const MGR_OWNED_DROP_PROJECT = 'ce440000-0000-4000-dd00-000000000005'
+// G5: senior is SENIOR, manager is MANAGER — the scope column is manager_id, not senior_id.
+const MGR_TEAM_PROJECT = 'ce440000-0000-4000-dd00-000000000006'
+// G5: senior is MANAGER, manager is OTHER_MANAGER — out of MANAGER's scope.
+const OTHER_MGR_PROJECT = 'ce440000-0000-4000-dd00-000000000007'
 const MY_PROJECT_IDS = [
   USDT_DROP_PROJECT,
   USDT_SENIOR_PROJECT,
   FOP_DROP_PROJECT,
   USDT_OVERRIDE_PROJECT,
+  MGR_OWNED_DROP_PROJECT,
+  MGR_TEAM_PROJECT,
+  OTHER_MGR_PROJECT,
 ]
 // Unique marker on the pool-funding COMPANY_DEPOSIT so cleanup can target ONLY
 // this spec's deposit (it has no projectId) without touching seed/other rows.
@@ -337,16 +363,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
     dbSvc = moduleRef.get(DatabaseService)
 
     const db = dbSvc.db
-    await db
-      .delete(projects)
-      .where(
-        inArray(projects.id, [
-          USDT_DROP_PROJECT,
-          USDT_SENIOR_PROJECT,
-          FOP_DROP_PROJECT,
-          USDT_OVERRIDE_PROJECT,
-        ]),
-      )
+    await db.delete(projects).where(inArray(projects.id, MY_PROJECT_IDS))
     await clearLedger()
     await db.delete(users).where(inArray(users.id, TEST_OWN_USER_IDS))
     await db
@@ -359,6 +376,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
           role: u.role,
           seniorSharePercent: u.seniorSharePercent,
           ...(u.role === 'DROP' ? { dropSharePercent: DROP_SHARE } : {}),
+          ...(u.role === 'MANAGER' ? { managerSharePercent: MANAGER_SHARE } : {}),
           googleId: `test-google-${u.id}`,
         })),
       )
@@ -420,6 +438,51 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
           paymentType: 'USDT',
           dropSharePercentOverride: DROP_OVERRIDE,
         },
+        {
+          id: MGR_OWNED_DROP_PROJECT,
+          name: 'USDT Manager-owned Drop Project',
+          companyName: 'USDT MgrDropCorp',
+          domain: 'fintech',
+          startDate: new Date('2025-01-01'),
+          seniorId: MANAGER.id,
+          managerId: MANAGER.id,
+          dropId: DROP.id,
+          currency: 'USDT',
+          rate: 1000,
+          paymentType: 'USDT',
+          status: 'ACTIVE',
+          // Same value as the user default on purpose: the assertion on the source column
+          // proves the project override won, not the default.
+          dropSharePercentOverride: DROP_SHARE,
+        },
+        {
+          id: MGR_TEAM_PROJECT,
+          name: 'USDT Manager Team Project',
+          companyName: 'USDT MgrTeamCorp',
+          domain: 'ai',
+          startDate: new Date('2025-01-01'),
+          seniorId: SENIOR.id,
+          managerId: MANAGER.id,
+          dropId: null,
+          currency: 'USDT',
+          rate: 1000,
+          paymentType: 'USDT',
+          status: 'ACTIVE',
+        },
+        {
+          id: OTHER_MGR_PROJECT,
+          name: 'USDT Other Manager Project',
+          companyName: 'USDT OtherMgrCorp',
+          domain: 'ai',
+          startDate: new Date('2025-01-01'),
+          seniorId: MANAGER.id,
+          managerId: OTHER_MANAGER.id,
+          dropId: null,
+          currency: 'USDT',
+          rate: 1000,
+          paymentType: 'USDT',
+          status: 'ACTIVE',
+        },
       ])
       .onConflictDoNothing()
 
@@ -457,19 +520,74 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
     // later in the same suite and read every project/receiver.
     if (dbSvc) {
       await clearLedger()
-      await dbSvc.db
-        .delete(projects)
-        .where(
-          inArray(projects.id, [
-            USDT_DROP_PROJECT,
-            USDT_SENIOR_PROJECT,
-            FOP_DROP_PROJECT,
-            USDT_OVERRIDE_PROJECT,
-          ]),
-        )
+      await dbSvc.db.delete(projects).where(inArray(projects.id, MY_PROJECT_IDS))
       await dbSvc.db.delete(users).where(inArray(users.id, TEST_OWN_USER_IDS))
     }
     if (_pool) await _pool.end()
+  })
+
+  // ── G5: a MANAGER declares income on his own USDT project ─────────────────────
+  // The scope column is `projects.manager_id` (`assertManagerProjectInScope`), not `senior_id`;
+  // the receiver is pinned to the caller (`assertManagerCashParty`).
+  async function incomeOn(projectId: string) {
+    return dbSvc.db
+      .select({
+        id: transactions.id,
+        receiverId: transactions.receiverId,
+        fundingSource: transactions.fundingSource,
+        managerId: transactions.managerId,
+        seniorSharePercent: transactions.seniorSharePercent,
+        seniorSharePercentSource: transactions.seniorSharePercentSource,
+        dropSharePercent: transactions.dropSharePercent,
+        dropSharePercentSource: transactions.dropSharePercentSource,
+      })
+      .from(transactions)
+      .where(and(eq(transactions.projectId, projectId), eq(transactions.type, 'ADMIN_INCOME')))
+  }
+
+  it('G5: manager declares on his manager-owned USDT project with a drop → receiver = manager, no senior cut, one drop IOU at the project override', async () => {
+    const income = await declare(
+      { projectId: MGR_OWNED_DROP_PROJECT, amount: 1000, receiverId: MANAGER.id },
+      MANAGER,
+    )
+
+    const incomes = await incomeOn(MGR_OWNED_DROP_PROJECT)
+    expect(incomes).toHaveLength(1)
+    expect(incomes[0]).toMatchObject({
+      id: income.id,
+      receiverId: MANAGER.id,
+      fundingSource: null,
+      managerId: MANAGER.id,
+      seniorSharePercent: 0,
+      seniorSharePercentSource: null,
+      dropSharePercent: DROP_SHARE,
+      dropSharePercentSource: 'PROJECT',
+    })
+
+    const dropIous = (await obligationsFor(DROP.id)).filter(
+      (o) => o.sourceType === 'DROP_PENDING_PAYOUT',
+    )
+    expect(dropIous).toHaveLength(1)
+    expect(Number(dropIous[0]!.amount)).toBeCloseTo(1000 * (DROP_SHARE / 100), 2)
+    // Manager-owned: the senior (the manager himself) is owed no cut.
+    expect(await obligationsFor(MANAGER.id)).toHaveLength(0)
+  })
+
+  it('G5: manager declares on a USDT project he manages but does not senior → accepted, receiver = manager', async () => {
+    await declare({ projectId: MGR_TEAM_PROJECT, amount: 1000, receiverId: MANAGER.id }, MANAGER)
+    const incomes = await incomeOn(MGR_TEAM_PROJECT)
+    expect(incomes).toHaveLength(1)
+    expect(incomes[0]).toMatchObject({ receiverId: MANAGER.id, managerId: MANAGER.id })
+  })
+
+  it('G5: manager cannot declare on a USDT project of another manager, even as its senior (403 scope)', async () => {
+    await expect(
+      declare({ projectId: OTHER_MGR_PROJECT, amount: 1000, receiverId: MANAGER.id }, MANAGER),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' },
+      status: 403,
+    })
+    expect(await incomeOn(OTHER_MGR_PROJECT)).toHaveLength(0)
   })
 
   // ── AC9: paymentType declaration gate ──────────────────────────────────────

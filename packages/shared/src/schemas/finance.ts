@@ -243,6 +243,7 @@ export type {
 export {
   partnerAccountDrilldownRowSchema,
   legacyLateRowSchema,
+  legacyBreakdownSchema,
   partnerAccountSchema,
   ownerHoldingSchema,
   partnerAccountsListSchema,
@@ -251,6 +252,7 @@ export {
 export type {
   PartnerAccountDrilldownRow,
   LegacyLateRow,
+  LegacyBreakdown,
   PartnerAccountDto,
   OwnerHoldingDto,
   PartnerAccountsListDto,

@@ -1,7 +1,7 @@
 /**
  * Manager-role plan PR 7b (item 5): a MANAGER reaches the two create forms the API now allows
- * him from this dialog — ADMIN_INCOME (receiver pinned to himself server-side, own non-USDT
- * projects) and SALARY (his scoped `/users`). Everything else stays hidden: EXPENSE (no
+ * him from this dialog — ADMIN_INCOME (receiver pinned to himself server-side; own non-USDT
+ * projects, and any of his USDT projects since G5) and SALARY (his scoped `/users`). Everything else stays hidden: EXPENSE (no
  * project-scope field yet), ADMIN_TRANSFER (no ADMIN directory for him), DIVIDEND, and the
  * company-account balance he cannot read.
  */
@@ -102,38 +102,93 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     expect(screen.getByTestId('create-transaction-project-trigger')).toBeInTheDocument()
   })
 
-  // createAdminIncome keeps the own-projects rule for a MANAGER (`project.seniorId === caller`,
-  // else FINANCE_INCOME_OWN_PROJECTS_ONLY): the pool is his manager-owned, non-USDT projects only.
-  it('ADMIN_INCOME lists only the non-USDT projects he is the senior of (createAdminIncome rule)', async () => {
+  // His `GET /projects` is already his (`manager_id = me`, server-side). The two income endpoints
+  // differ: createAdminIncome (non-USDT) also needs `project.seniorId === caller` (else
+  // FINANCE_INCOME_OWN_PROJECTS_ONLY); declareUsdtProjectIncome (USDT) takes any of his projects
+  // (G5). Both refuse a project that is not ACTIVE.
+  it('ADMIN_INCOME lists his ACTIVE non-USDT projects he is the senior of and his ACTIVE USDT projects', async () => {
     const projects = [
-      { id: 'p-own', name: 'Own Fiat', seniorId: 'manager-1', paymentType: 'BANK' },
-      { id: 'p-usdt', name: 'Own USDT', seniorId: 'manager-1', paymentType: 'USDT' },
-      { id: 'p-team', name: 'Team Fiat', seniorId: 'senior-9', paymentType: 'BANK' },
+      {
+        id: 'p-own',
+        name: 'Own Fiat',
+        seniorId: 'manager-1',
+        paymentType: 'BANK',
+        status: 'ACTIVE',
+      },
+      {
+        id: 'p-usdt',
+        name: 'Own USDT',
+        seniorId: 'manager-1',
+        paymentType: 'USDT',
+        status: 'ACTIVE',
+      },
+      {
+        id: 'p-usdt-team',
+        name: 'Team USDT',
+        seniorId: 'senior-9',
+        paymentType: 'USDT',
+        status: 'ACTIVE',
+      },
+      {
+        id: 'p-team',
+        name: 'Team Fiat',
+        seniorId: 'senior-9',
+        paymentType: 'BANK',
+        status: 'ACTIVE',
+      },
+      {
+        id: 'p-draft',
+        name: 'Draft USDT',
+        seniorId: 'manager-1',
+        paymentType: 'USDT',
+        status: 'DRAFT',
+      },
+      {
+        id: 'p-own-rejected',
+        name: 'Rejected Fiat',
+        seniorId: 'manager-1',
+        paymentType: 'BANK',
+        status: 'REJECTED',
+      },
     ]
     withData({ projects })
     renderDialog()
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
     expect(await screen.findByRole('option', { name: 'Own Fiat' })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Own USDT' })).not.toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Own USDT' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Team USDT' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Team Fiat' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Draft USDT' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Rejected Fiat' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('manager-income-no-projects-hint')).not.toBeInTheDocument()
   })
 
   it('ADMIN_INCOME explains an empty project list instead of an empty select', () => {
     withData({
       projects: [
-        { id: 'p-usdt', name: 'Own USDT', seniorId: 'manager-1', paymentType: 'USDT' },
-        { id: 'p-team', name: 'Team Fiat', seniorId: 'senior-9', paymentType: 'BANK' },
+        {
+          id: 'p-draft',
+          name: 'Draft USDT',
+          seniorId: 'manager-1',
+          paymentType: 'USDT',
+          status: 'DRAFT',
+        },
+        {
+          id: 'p-team',
+          name: 'Team Fiat',
+          seniorId: 'senior-9',
+          paymentType: 'BANK',
+          status: 'ACTIVE',
+        },
       ],
     })
     renderDialog()
     const hint = screen.getByTestId('manager-income-no-projects-hint')
-    expect(hint).toHaveTextContent('У вас немає активного проєкту, на який можна внести дохід.')
-    // CPY-1 (owner Q3): a MANAGER may declare USDT income too, so the hint never says an admin
-    // records it; it states which projects this form takes.
-    expect(hint).toHaveTextContent(
-      'Тут можна внести дохід лише за вашими активними проєктами, оплата яких не в USDT.',
-    )
+    expect(hint).toHaveTextContent('Немає проєкту, на який ви можете внести дохід.')
+    // CPY-1 (owner Q3): the hint never says an admin records it; since G5 a USDT project is his
+    // to declare too, so it names USDT as included. PR #1639 COPY-M-1: it states the real filter
+    // (ACTIVE, and USDT or the manager is the senior).
+    expect(hint).toHaveTextContent('Тут — лише ваші активні проєкти в USDT і ті, де сеньйор — ви.')
     expect(hint).not.toHaveTextContent('адміністратор')
   })
 

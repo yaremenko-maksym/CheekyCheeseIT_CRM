@@ -26,6 +26,8 @@ type CreateTransactionMutationArgs = {
   isUsdtLocked: boolean
   currency: Currency
   isAdmin: boolean
+  /** The signed-in user's id — a MANAGER's own receiver id on a USDT project income (G5). */
+  userId: string
   fundingSource: FundingSourceUI
   seniorIncomeIdempotencyKey: string
   dropIncomeIdempotencyKey: string
@@ -58,6 +60,7 @@ export function useCreateTransactionMutation({
   isUsdtLocked,
   currency,
   isAdmin,
+  userId,
   fundingSource,
   seniorIncomeIdempotencyKey,
   dropIncomeIdempotencyKey,
@@ -96,16 +99,16 @@ export function useCreateTransactionMutation({
       // no way for the branch taken here to disagree with what the user saw.
       // Stryker disable next-line ConditionalExpression: empirically verified — `pnpm vitest run` on this file (unmutated harness) FAILS "non-USDT project → createAdminIncome, receiverId sent explicitly (ADMIN)" and 7 other tests when this condition is hand-forced to `true` (confirmed by direct simulation, not assumed). Stryker's own coverage-based test selection for this async-arrow-function / early-return shape does not attribute the kill correctly — a tool limitation, not an untested branch.
       if (type === 'ADMIN_INCOME' && isSelectedProjectUsdt) {
-        // task-drop-share-override-and-receiver (Surface B, ADR D3, unchanged
-        // by this task). ADMIN-only USDT project-income declaration with an
-        // explicit receiver (an ADMIN's uuid or the 'COMPANY_ACCOUNT' sentinel
-        // — sent as-is from the Select). Receipt is MANDATORY (explorer-only —
-        // `createUsdtIncomeSchema` currency is a `z.literal('USDT')`).
+        // task-drop-share-override-and-receiver (Surface B, ADR D3). USDT project-income
+        // declaration. An ADMIN sends the explicit receiver from the Select (an ADMIN's
+        // uuid or the 'COMPANY_ACCOUNT' sentinel, as-is); a MANAGER has no picker and the
+        // API pins him as the receiver (G5), so he sends his own id. Receipt is MANDATORY
+        // (explorer-only — `createUsdtIncomeSchema` currency is a `z.literal('USDT')`).
         return financeApi.declareUsdtProjectIncome({
           projectId,
           amount: amt,
           currency: 'USDT',
-          receiverId,
+          receiverId: isAdmin ? receiverId : userId,
           receiptDocumentId,
           receiptExternalUrl,
           // MED-1 (security-review PR #367): stable per-open idempotency key so a

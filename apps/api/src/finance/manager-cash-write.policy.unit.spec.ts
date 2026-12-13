@@ -1,4 +1,5 @@
 import { ForbiddenException, HttpException } from '@nestjs/common'
+import { sql } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -458,6 +459,30 @@ describe('assertManagerRowInScope (SR-M-2: scope before not-found / type / statu
   ])('refuses a MANAGER on %s with the same 403', (_label, row) => {
     expect(codeOf(() => assertManagerRowInScope(MANAGER, row))).toEqual(OUT_OF_SCOPE)
   })
+
+  // G4 (design 2026-12-12 §5.3): his junior's salary with no snapshot passes the early gate only
+  // when the whole `managerJuniorSalaryScope` holds for it (`juniorSalaryInScope`, read in SQL).
+  const junior = { ...mine, managerId: null, type: 'SALARY', juniorSalaryInScope: true }
+
+  it('passes a MANAGER on his junior’s post-cutoff SALARY with no snapshot (G4)', () => {
+    expect(codeOf(() => assertManagerRowInScope(MANAGER, junior))).toBeNull()
+  })
+
+  it.each([
+    // Fix round 1, SR-M-1: a PAID, deleted or archived-receiver row reads `false`, so it answers the
+    // scope 403 before any not-pending / receiver-archived error could tell it apart.
+    ['a row outside the junior salary scope', { ...junior, juniorSalaryInScope: false }],
+    ['an unread scope fact', { ...junior, juniorSalaryInScope: undefined }],
+    [
+      'a membership fact without the scope fact',
+      { ...junior, juniorSalaryInScope: undefined, juniorOnHisProject: true },
+    ],
+    ['a pre-cutoff junior salary', { ...junior, periodMonth: '2026-11' }],
+    ['another manager’s snapshot', { ...junior, managerId: 'manager-2' }],
+    ['a non-SALARY row', { ...junior, type: 'SENIOR_PENDING_PAYOUT' }],
+  ])('refuses a MANAGER on %s with the same 403 (G4)', (_label, row) => {
+    expect(codeOf(() => assertManagerRowInScope(MANAGER, row))).toEqual(OUT_OF_SCOPE)
+  })
 })
 
 describe('managerClaimPredicates (CR-H-2)', () => {
@@ -517,6 +542,23 @@ describe('managerReceiptWriteGuard (fix round 5, SO-4)', () => {
     expect(q.sql).toContain('"transactions"."receipt_document_id" is null')
     expect(q.sql).toContain('"transactions"."receipt_external_url" = $')
     expect(q.params).toEqual(expect.arrayContaining(['https://r', 'PAID']))
+  })
+})
+
+describe('managerReceiptWriteGuard with a salary scope (G4)', () => {
+  it('replaces his money scope with the scope the caller passes', () => {
+    const none = { receiptDocumentId: null, receiptExternalUrl: null }
+    const scope = sql`marker_scope = 1`
+    const q = new PgDialect().sqlToQuery(managerReceiptWriteGuard(MANAGER, none, scope)!)
+    expect(q.sql).toContain('marker_scope = 1')
+    expect(q.sql).not.toContain('"transactions"."manager_id" = $')
+    expect(q.sql).toContain('"transactions"."receipt_document_id" is null')
+    expect(q.sql).toContain('ap.archived_at is not null')
+  })
+
+  it('still adds nothing for ADMIN', () => {
+    const none = { receiptDocumentId: null, receiptExternalUrl: null }
+    expect(managerReceiptWriteGuard(ADMIN, none, sql`x`)).toBeUndefined()
   })
 })
 

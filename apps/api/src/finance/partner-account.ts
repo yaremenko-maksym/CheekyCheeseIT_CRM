@@ -1,6 +1,7 @@
 import { HttpStatus } from '@nestjs/common'
 import {
   MONEY_SCALE,
+  type LegacyBreakdown,
   type LegacyLateRow,
   type PartnerAccountDrilldownRow,
   type PartnerAccountDto,
@@ -154,6 +155,7 @@ export async function buildPartnerAccount(
   // SO-1: an ambiguous owner leaves it (and so the balance) unknown, for this account only.
   let legacy: Money | null = { usd: 0, stale: false }
   let lateRows: LegacyLateRow[] = []
+  let legacyBreakdown: LegacyBreakdown | null = null
   if (target.adminUntil !== null) {
     const owner = resolveLegacyOwner(await deps.legacyPartners(), target.id)
     if (owner === null) {
@@ -167,6 +169,12 @@ export async function buildPartnerAccount(
       ])
       legacy = legacyFigure(ownerHolding, partnerHolding)
       lateRows = [...ownerHolding.lateRows, ...partnerHolding.lateRows]
+      legacyBreakdown = {
+        ownerHoldingUsd: ownerHolding.usd,
+        partnerHoldingUsd: partnerHolding.usd,
+        // QA-MED-1: a late transfer between the two partners is a late row of both HOLDINGs.
+        lateRowCount: new Set(lateRows.map((r) => r.transactionId)).size,
+      }
     }
   }
 
@@ -185,6 +193,7 @@ export async function buildPartnerAccount(
     stale: earned.stale || inHand.stale || legacy?.stale === true,
     archived: target.archivedAt !== null,
     drilldown: earned.drilldown,
+    legacyBreakdown,
     ...(legacy === null ? { legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS' as const } : {}),
     ...(opts.includeLateRows ? { lateLegacyRows: lateRows } : {}),
   }

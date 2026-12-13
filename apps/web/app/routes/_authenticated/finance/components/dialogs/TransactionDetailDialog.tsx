@@ -51,6 +51,7 @@ import { settlementSplit } from '../../cascade-preview'
 import { ReceiptPanel } from './receipt-panel'
 import { AttachReceiptSheet } from './AttachReceiptSheet'
 import { canAttachReceipt } from '../receipt-permissions'
+import { AdminPeriodBadge } from '../TransactionRow'
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -499,15 +500,21 @@ export function TransactionDetailDialog({
   // receipt is meaningful. For purely on-chain transactions (PAYOUT,
   // PAYOUT_ADMIN) the receipt panel becomes an «Open in Etherscan» surface
   // via TX hash links inline instead.
-  // Stryker disable next-line BooleanLiteral: the `false` alternative only
-  // matters when `row` is falsy, and `row` is falsy exactly when `tx` is
-  // (`<Dialog open={!!tx}>`) — the dialog is closed and its content
-  // unmounted, so `showReceiptPanel` never reaches any JSX a test could
-  // observe on that branch.
-  const showReceiptPanel = row ? RECEIPT_ELIGIBLE_TYPES.has(row.type) : false
   const hasExistingReceipt = !!(row?.receiptDocumentId || row?.receiptExternalUrl)
+  // Former partner history §2: an ADMIN-era row is read-only here too (no attach, no payout).
+  const readOnly = !!row?.adminPeriod
+  // A read-only row without a receipt has nothing to show in the panel: no empty split view.
+  const showReceiptPanel = row
+    ? RECEIPT_ELIGIBLE_TYPES.has(row.type) && !(readOnly && !hasExistingReceipt)
+    : // Stryker disable next-line BooleanLiteral: the `false` alternative only
+      // matters when `row` is falsy, and `row` is falsy exactly when `tx` is
+      // (`<Dialog open={!!tx}>`) — the dialog is closed and its content
+      // unmounted, so `showReceiptPanel` never reaches any JSX a test could
+      // observe on that branch.
+      false
   const showAttachButton = row
-    ? canAttachReceipt(
+    ? !readOnly &&
+      canAttachReceipt(
         row,
         user?.id,
         // Stryker disable next-line StringLiteral: canAttachReceipt only compares
@@ -528,17 +535,18 @@ export function TransactionDetailDialog({
       <Dialog open={!!tx} onOpenChange={(o) => !o && onClose()}>
         <CrmDialogContent maxWidth={showReceiptPanel ? 'sm:max-w-5xl' : 'sm:max-w-lg'}>
           <CrmDialogHeader>
-            <DialogTitle className="flex items-center gap-2.5 text-base">
+            <DialogTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pr-10 text-base">
               {row && (
                 <span
                   className={cn(
-                    'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium',
+                    'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap',
                     TYPE_COLORS[row.type],
                   )}
                 >
                   {i18n._(typeLabelMessage(row.type))}
                 </span>
               )}
+              {row?.adminPeriod && <AdminPeriodBadge />}
               {t`Деталі транзакції`}
             </DialogTitle>
             <DialogDescription className="sr-only">
@@ -597,22 +605,31 @@ export function TransactionDetailDialog({
             )}
           </CrmDialogBody>
 
-          {/* Footer surfaces the quick payout shortcut alongside the implicit
-            close button (Esc / backdrop). Only rendered when the parent
-            signals eligibility — RBAC + status checks live there. */}
-          {row && canQuickPayout && onQuickPayout && (
+          {/* Footer: the quick payout shortcut, rendered only when the parent
+            signals eligibility (RBAC + status checks live there). A read-only
+            (ADMIN-period) row gets the footer with only an explicit close button. */}
+          {row && (readOnly || (canQuickPayout && onQuickPayout)) && (
             <CrmDialogFooter>
-              <Button variant="outline" size="sm" onClick={onClose}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-11 sm:min-h-8"
+                onClick={onClose}
+                data-testid="detail-close"
+              >
                 {t`Закрити`}
               </Button>
-              <Button
-                size="sm"
-                onClick={() => onQuickPayout(row)}
-                data-testid="detail-quick-payout"
-              >
-                <Wallet className="h-3.5 w-3.5 mr-1" />
-                {t`Виплатити`}
-              </Button>
+              {!readOnly && canQuickPayout && onQuickPayout && (
+                <Button
+                  size="sm"
+                  className="min-h-11 sm:min-h-8"
+                  onClick={() => onQuickPayout(row)}
+                  data-testid="detail-quick-payout"
+                >
+                  <Wallet className="h-3.5 w-3.5 mr-1" />
+                  {t`Виплатити`}
+                </Button>
+              )}
             </CrmDialogFooter>
           )}
         </CrmDialogContent>

@@ -13,6 +13,7 @@ const access = vi.hoisted(() => ({
   managerVisibilityClauses: vi.fn(),
   managerSeesDocument: vi.fn(),
   assertManagerMayUpload: vi.fn(),
+  formerPartnerReadsReceipt: vi.fn(),
 }))
 vi.mock('./document-manager-access.util', () => access)
 vi.mock('./document-scope.util', () => ({
@@ -102,6 +103,8 @@ describe('DocumentsService.upload — MANAGER', () => {
       'p-1',
     )
     expect(compression.compress).not.toHaveBeenCalled()
+    // F2 (design 2026-12-12 §5.1): the former partner read rule never widens an upload.
+    expect(access.formerPartnerReadsReceipt).not.toHaveBeenCalled()
   })
 
   it('a passed gate goes on to processing; the owner defaults to himself', async () => {
@@ -161,5 +164,49 @@ describe('DocumentsService by-id gate — MANAGER', () => {
       response: expect.objectContaining({ code: 'DOCUMENT_NOT_FOUND' }),
     })
     expect(access.getManagerDocumentScope).not.toHaveBeenCalled()
+    expect(access.formerPartnerReadsReceipt).not.toHaveBeenCalled()
+  })
+})
+
+// Former partner history (design 2026-12-12 §5.1, fix round 1 F2): the read-only RECEIPT exception.
+describe('DocumentsService — former partner reads a pre-cutoff receipt', () => {
+  // A receipt the other ADMIN uploaded and owns.
+  const receipt = {
+    id: 'd-r',
+    category: 'RECEIPT',
+    ownerId: 'admin-2',
+    uploadedBy: 'admin-2',
+    projectId: null,
+    thumbnailS3Key: null,
+    deletedAt: null,
+  }
+
+  it('the by-id gate passes a receipt the former partner rule admits', async () => {
+    access.managerSeesDocument.mockReturnValue(false)
+    access.formerPartnerReadsReceipt.mockResolvedValue(true)
+    const { service, db } = makeService(receipt)
+    await expect(service.getThumbnailUrl(manager, receipt.id)).resolves.toBeNull()
+    expect(access.formerPartnerReadsReceipt).toHaveBeenCalledWith(db, manager.id, receipt)
+  })
+
+  it('a receipt the rule refuses (a plain manager) is a 404, existence hidden', async () => {
+    access.managerSeesDocument.mockReturnValue(false)
+    access.formerPartnerReadsReceipt.mockResolvedValue(false)
+    const { service } = makeService(receipt)
+    await expect(service.getThumbnailUrl(manager, receipt.id)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'DOCUMENT_NOT_FOUND', statusCode: 404 }),
+    })
+  })
+
+  it('a delete stays owner-or-ADMIN only and never asks the read rule', async () => {
+    access.formerPartnerReadsReceipt.mockResolvedValue(true)
+    const { service } = makeService(receipt)
+    await expect(service.softDelete(manager, receipt.id)).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'DOCUMENT_DELETE_OWNER_OR_ADMIN_ONLY',
+        statusCode: 403,
+      }),
+    })
+    expect(access.formerPartnerReadsReceipt).not.toHaveBeenCalled()
   })
 })

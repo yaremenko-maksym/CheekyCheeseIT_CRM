@@ -807,10 +807,6 @@ msgstr "Font size"
 msgid "Відхилення…"
 msgstr "Rejecting…"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
-msgid "Ці записи належать до листопада 2026 або раніше, але внесені після 1 грудня. Вони змінюють попередній баланс."
-msgstr "These entries belong to November 2026 or earlier but were booked on or after 1 December. They change the earlier balance."
-
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "дозвіл джерела не підтверджено"
 msgstr "the source's permission is not confirmed"
@@ -822,6 +818,10 @@ msgstr "Search by name, email, telegram…"
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
 msgid "Не вдалося зберегти — спробуйте ще раз"
 msgstr "Could not save — try again"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+msgid "Немає проєкту, на який ви можете внести дохід. Тут — лише ваші активні проєкти в USDT і ті, де сеньйор — ви."
+msgstr "No project you can record income on. Only your active USDT projects and the ones where you are the senior show here."
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Не вдалося завантажити резюме сеньйора."
@@ -877,6 +877,10 @@ msgstr "The “To CRM” bookmark"
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Так, записати все одно"
 msgstr "Yes, log it anyway"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
+msgid "Попередній баланс (половина різниці)"
+msgstr "Earlier balance (half the difference)"
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
@@ -4892,6 +4896,10 @@ msgstr "The year must be between 1950 and 2100"
 msgid "Рідна"
 msgstr "Native"
 
+#: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
+msgid "Попередній період"
+msgstr "Earlier period"
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "востаннє бачили {lastSeenAgo}"
 msgstr "last seen {lastSeenAgo}"
@@ -6107,6 +6115,10 @@ msgstr "Marking…"
 msgid "Скасувати редагування"
 msgstr "Cancel editing"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
+msgid "Власник — на руках"
+msgstr "Owner — in hand"
+
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
@@ -6930,6 +6942,10 @@ msgstr "No drop teams available."
 msgid "Ви винні менеджеру"
 msgstr "You owe the manager"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
+msgid "Ви — на руках"
+msgstr "You — in hand"
+
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "Завантажено ще {added}. Усі вакансії показано: {shown}"
 msgstr "Loaded {added} more. All vacancies shown: {shown}"
@@ -7006,10 +7022,6 @@ msgstr "Currency conversion"
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 msgid "Без реквізитів ми не зможемо вам заплатити — вкажіть гаманець USDT або банківський рахунок"
 msgstr "Without payout details we cannot pay you — add a USDT wallet or a bank account"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
-msgid "У вас немає активного проєкту, на який можна внести дохід. Тут можна внести дохід лише за вашими активними проєктами, оплата яких не в USDT."
-msgstr "You have no active project to record income on. Here you can record income only on your own active projects that are not paid in USDT."
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "ATS не прочитав PDF"
@@ -8001,6 +8013,10 @@ msgstr "{n, plural, one {# senior on your teams matches the stack} other {# seni
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Не готове: {reasonText}"
 msgstr "Not ready: {reasonText}"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
+msgid "Попередній період (по 30.11)"
+msgstr "Earlier period (to 30 Nov)"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Це тимчасово. Спробуйте ще раз за кілька хвилин."
@@ -12576,6 +12592,10 @@ msgstr "Could not confirm manually"
 msgid "Очистити пошук"
 msgstr "Clear search"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
+msgid "Ці записи належать до листопада 2026 або раніше, але внесені з 1 грудня. Вони змінюють попередній баланс."
+msgstr "These entries belong to November 2026 or earlier but were booked on or after 1 December. They change the earlier balance."
+
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося повернути в чернетку"
 msgstr "Could not revert to draft"
@@ -14240,6 +14260,10 @@ msgstr "Resume deleted"
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Відхилити пропозицію"
 msgstr "Reject the proposal"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
+msgid "{count, plural, one {Враховано # запис, внесений з 1 грудня} few {Враховано # записи, внесені з 1 грудня} many {Враховано # записів, внесених з 1 грудня} other {Враховано # запису, внесеного з 1 грудня}}"
+msgstr "{count, plural, one {Includes # entry booked on or after 1 December} other {Includes # entries booked on or after 1 December}}"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
 msgid "Вибір дропа для проєкту"

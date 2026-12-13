@@ -10,6 +10,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { AdminIncomeService } from './admin-income.service'
+import { bookCompanyObligations } from './company-obligations.util'
+import { resolveDropShare } from './drop-share-resolver'
 
 const managerShareMock = vi.hoisted(() => vi.fn())
 vi.mock('./manager-share-snapshot.util', () => ({ resolveManagerShareSnapshot: managerShareMock }))
@@ -195,6 +197,50 @@ describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () =
       other.svc.declareUsdtProjectIncome({ ...usdt, receiverId: ADMIN.id }, MANAGER),
     ).rejects.toMatchObject(NOT_SELF)
     expect([...pool.inserted, ...other.inserted]).toHaveLength(0)
+  })
+
+  // G5: his own USDT project with a drop. Manager-owned (`seniorId === managerId`) owes no senior
+  // cut; the drop IOU is booked at the resolved (project-override) share.
+  it('manager-owned USDT project with a drop: no senior cut, one drop IOU', async () => {
+    const dropShare = { value: 5, source: 'PROJECT' }
+    vi.mocked(resolveDropShare).mockReturnValue(dropShare as never)
+    const DROP_ROW = { id: 'drop-1', role: 'DROP', archivedAt: null, dropSharePercent: 5 }
+    const h = make({
+      paymentType: 'USDT',
+      project: { dropId: DROP_ROW.id, dropSharePercentOverride: 5 },
+      users: [MANAGER_ROW, DROP_ROW],
+    })
+    await h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: MANAGER.id }, MANAGER)
+    expect(h.inserted[0]).toMatchObject({
+      receiverId: MANAGER.id,
+      managerId: MANAGER.id,
+      seniorSharePercent: 0,
+      seniorSharePercentSource: null,
+      dropSharePercent: 5,
+      dropSharePercentSource: 'PROJECT',
+    })
+    expect(vi.mocked(bookCompanyObligations)).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        senior: null,
+        drop: { id: DROP_ROW.id, shareSnapshot: dropShare },
+      }),
+    )
+  })
+
+  it('a USDT project he manages but does not senior: accepted, the senior cut is still owed', async () => {
+    const SENIOR_ROW = { id: 'senior-9', role: 'SENIOR', archivedAt: null, seniorSharePercent: 30 }
+    const h = make({
+      paymentType: 'USDT',
+      project: { seniorId: SENIOR_ROW.id },
+      users: [SENIOR_ROW],
+    })
+    await h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: MANAGER.id }, MANAGER)
+    expect(h.inserted[0]).toMatchObject({ receiverId: MANAGER.id, seniorSharePercent: 30 })
+    expect(vi.mocked(bookCompanyObligations)).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ senior: expect.objectContaining({ id: SENIOR_ROW.id }) }),
+    )
   })
 
   it('refuses another manager’s snapshot and writes nothing', async () => {

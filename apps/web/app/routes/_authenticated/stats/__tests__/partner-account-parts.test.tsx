@@ -4,7 +4,7 @@
  * Unit tests for the partner-account building blocks (`docs/design/partner-accounts.md`
  * §3, §4): the money figure, the markers, the owner block, the late rows and the detail.
  */
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   render as rtlRender,
   screen,
@@ -66,6 +66,7 @@ function account(over: Partial<PartnerAccountDto> = {}): PartnerAccountDto {
     stale: false,
     archived: false,
     drilldown: [],
+    legacyBreakdown: null,
     ...over,
   }
 }
@@ -211,6 +212,34 @@ describe('OwnerHoldings (§3.3)', () => {
 describe('LateLegacyRows (§4.4)', () => {
   const people = new Map([[ID, 'Kostya']])
 
+  it('a transfer between the two partners renders one row per holding, with distinct keys, counted as one entry', () => {
+    setDevice('desktop')
+    const both = new Map([
+      [ID, 'Kostya'],
+      [OTHER, 'Owner'],
+    ])
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      render(
+        <LateLegacyRows
+          rows={[lateRow(1, { usd: -5 }), lateRow(1, { userId: OTHER, usd: 5 })]}
+          people={both}
+        />,
+      )
+      const body = within(screen.getByTestId('partner-account-late-rows'))
+        .getAllByRole('row')
+        .slice(1)
+      expect(body).toHaveLength(2)
+      expect(body.map((r) => r.textContent).join(' ')).toMatch(/Kostya.*Owner|Owner.*Kostya/)
+      expect(screen.getByTestId('partner-account-late-rows')).toHaveTextContent(
+        'Late entries for November 2026 and earlier (1 entry)',
+      )
+      expect(err.mock.calls.flat().join(' ')).not.toMatch(/same key/)
+    } finally {
+      err.mockRestore()
+    }
+  })
+
   it('renders nothing without rows', () => {
     setDevice('desktop')
     const { container } = render(<LateLegacyRows rows={[]} people={people} />)
@@ -246,6 +275,15 @@ describe('LateLegacyRows (§4.4)', () => {
     expect(within(block).getAllByRole('row').slice(1)).toHaveLength(5)
   })
 
+  it('heading counts transactions, Show all counts rows: 3 transfers = 6 rows, 3 entries', () => {
+    setDevice('desktop')
+    const rows = [1, 2, 3].flatMap((i) => [lateRow(i), lateRow(i, { userId: OTHER, usd: -i })])
+    render(<LateLegacyRows rows={rows} people={people} />)
+    const block = screen.getByTestId('partner-account-late-rows')
+    expect(block).toHaveTextContent('Late entries for November 2026 and earlier (3 entries)')
+    expect(within(block).getByRole('button', { name: 'Show all (6)' })).toBeInTheDocument()
+  })
+
   it('no Show all at exactly 5 rows; singular heading for one row', () => {
     setDevice('desktop')
     const { unmount } = render(
@@ -259,7 +297,23 @@ describe('LateLegacyRows (§4.4)', () => {
     )
   })
 
-  it('mobile: a list; an unknown person is «—» and an unknown type stays raw', () => {
+  it('both renderings are mounted; a container query (not the viewport) decides which shows', () => {
+    setDevice('desktop')
+    render(<LateLegacyRows rows={[lateRow(1)]} people={people} />)
+    const block = screen.getByTestId('partner-account-late-rows')
+    expect(block).toHaveClass('@container')
+    // jsdom has no container queries: pin the classes that do the switch, not the layout.
+    expect(screen.getByTestId('partner-account-late-rows-list')).toHaveClass('@min-[24rem]:hidden')
+    expect(screen.getByTestId('partner-account-late-rows-table')).toHaveClass(
+      'hidden',
+      '@min-[24rem]:block',
+    )
+    expect(
+      within(screen.getByTestId('partner-account-late-rows-table')).getByRole('table'),
+    ).toBeInTheDocument()
+  })
+
+  it('the stacked list: an unknown person is «—» and an unknown type stays raw', () => {
     setDevice('mobile')
     render(
       <LateLegacyRows
@@ -267,8 +321,7 @@ describe('LateLegacyRows (§4.4)', () => {
         people={people}
       />,
     )
-    const block = screen.getByTestId('partner-account-late-rows')
-    expect(within(block).queryByRole('table')).toBeNull()
+    const block = screen.getByTestId('partner-account-late-rows-list')
     const item = within(block).getByRole('listitem')
     expect(item).toHaveTextContent('· —')
     expect(item).toHaveTextContent('SOMETHING_NEW')

@@ -24,7 +24,7 @@ import {
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { resolveJuniorSalaryAmount } from './junior-salary-attribution.util'
-import { managerMoneyScope } from './manager-money-scope.util'
+import { managerReadScope } from './manager-money-scope.util'
 import { previousSalaryMonthKey } from './salary-month.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 
@@ -471,8 +471,11 @@ export class SalaryService {
     if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
       throw apiError('FINANCE_SALARY_MONTH_GAP_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
-    // QA-MED-1, SR-M-4 (PR 7b): a MANAGER sees only the parts inside his money scope. The one
-    // predicate (`managerMoneyScope`, archived projects included), not a copy that could drift.
+    // QA-MED-1, SR-M-4 (PR 7b): a MANAGER sees only the parts his transactions list shows. The one
+    // read predicate (`managerReadScope`, archived projects included), not a copy that could drift:
+    // his money scope, his junior's payable salary and every post-cutoff salary he sent. A part he
+    // already PAID stays in, so the duplicate-part warning is not blind to it (no double pay).
+    // `formerPartner: false` on purpose: a pre-cutoff row is read-only history, never a part he pays.
     const managerScope =
       currentUser.role === 'MANAGER'
         ? [
@@ -481,7 +484,7 @@ export class SalaryService {
               new QueryBuilder()
                 .select({ id: transactions.id })
                 .from(transactions)
-                .where(managerMoneyScope(currentUser.id)),
+                .where(managerReadScope(currentUser.id, false)),
             ),
           ]
         : []

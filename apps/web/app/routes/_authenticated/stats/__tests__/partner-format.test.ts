@@ -27,6 +27,7 @@ function account(over: Partial<PartnerAccountDto> = {}): PartnerAccountDto {
     stale: false,
     archived: false,
     drilldown: [],
+    legacyBreakdown: null,
     ...over,
   }
 }

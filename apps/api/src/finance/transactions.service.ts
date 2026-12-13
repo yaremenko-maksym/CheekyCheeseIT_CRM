@@ -51,9 +51,14 @@ import { roundShareAmount } from '@crm/shared'
 // file's old local-export surface — same binding as the @crm/shared import
 // above, not a second implementation.
 export { roundShareAmount }
-import { managerMoneyScope, managerSnapshotScope } from './manager-money-scope.util'
+import {
+  isFormerPartner,
+  juniorOnHisProject,
+  managerReadScope,
+  managerSnapshotScope,
+} from './manager-money-scope.util'
 import { receiptAttachActorSql } from './manager-cash-write.policy'
-import { mapTx, mapTxForManager, type TxWithRelations } from './transaction-mapper.util'
+import { mapTx, mapTxForManagerRead, type TxWithRelations } from './transaction-mapper.util'
 import { loadTransactionForViewer } from './transaction-read.util'
 import {
   computeDropDistribution as computeDropDistributionImpl,
@@ -332,13 +337,16 @@ export class TransactionsService {
       isManager && filters?.partyUserId && filters.partyUserId !== currentUser.id
         ? filters.partyUserId
         : undefined
+    // Former partner history (design 2026-12-12 §5.1): resolved once, server-side; read only.
+    const formerPartner =
+      isManager && !otherParty && (await isFormerPartner(this.db.db, currentUser.id))
     const managerWhere = otherParty
       ? and(
           isNull(transactions.deletedAt),
           managerSnapshotScope(currentUser.id),
           or(eq(transactions.senderId, otherParty), eq(transactions.receiverId, otherParty)),
         )
-      : and(isNull(transactions.deletedAt), managerMoneyScope(currentUser.id))
+      : and(isNull(transactions.deletedAt), managerReadScope(currentUser.id, formerPartner))
 
     const allTxs = (await this.db.db.query.transactions.findMany({
       ...(isManager
@@ -394,7 +402,13 @@ export class TransactionsService {
         ...(isManager ? { receiptDocument: { columns: { uploadedBy: true } } } : {}),
       },
       ...(isManager
-        ? { extras: { receiptAttachActorId: receiptAttachActorSql.as('receipt_attach_actor_id') } }
+        ? {
+            extras: {
+              receiptAttachActorId: receiptAttachActorSql.as('receipt_attach_actor_id'),
+              // G4 (design 2026-12-12 §5.3): his junior's salary names its payee.
+              juniorOnHisProject: juniorOnHisProject(currentUser.id).as('junior_on_his_project'),
+            },
+          }
         : {}),
     })) as TxWithRelations[]
 
@@ -437,7 +451,7 @@ export class TransactionsService {
           tx.type !== 'PAYOUT_CONFIRMED',
       )
     } else if (currentUser.role === 'MANAGER') {
-      // The WHERE above already holds him to `managerMoneyScope` (allowlist).
+      // The WHERE above already holds him to `managerReadScope` (allowlist).
     } else if (currentUser.role !== 'ADMIN') {
       // Allowlist, not fall-through: ADMIN sees all; a role without a branch
       // above sees nothing.
@@ -461,7 +475,7 @@ export class TransactionsService {
     }
     if (filters?.month) result = result.filter((tx) => tx.salaryMonth === filters.month)
 
-    if (isManager) return result.map((tx) => mapTxForManager(tx, currentUser))
+    if (isManager) return result.map((tx) => mapTxForManagerRead(tx, currentUser, formerPartner))
     return result.map((tx) => mapTx(tx, currentUser))
   }
 

@@ -32,6 +32,15 @@ export const legacyLateRowSchema = z.object({
 })
 export type LegacyLateRow = z.infer<typeof legacyLateRowSchema>
 
+/** The inputs of a computed legacy figure (former partner history §5.2): both legacy HOLDINGs, USD,
+ * as `computeLegacyHolding` read them, and how many late November rows they contain. */
+export const legacyBreakdownSchema = z.object({
+  ownerHoldingUsd: z.number(),
+  partnerHoldingUsd: z.number(),
+  lateRowCount: z.number().int().nonnegative(),
+})
+export type LegacyBreakdown = z.infer<typeof legacyBreakdownSchema>
+
 export const partnerAccountSchema = z
   .object({
     userId: z.string().uuid(),
@@ -52,6 +61,9 @@ export const partnerAccountSchema = z
     /** The manager is archived (`users.archived_at` set); the ADMIN list sorts the row last (PR 9b Q1). */
     archived: z.boolean(),
     drilldown: z.array(partnerAccountDrilldownRowSchema),
+    /** Set only when `legacy` was computed from the two legacy HOLDINGs (a former partner with a
+     * resolved owner); null for a manager hired after the cutoff and for an unknown legacy. */
+    legacyBreakdown: legacyBreakdownSchema.nullable(),
     /** ADMIN viewer only. */
     lateLegacyRows: z.array(legacyLateRowSchema).optional(),
   })
@@ -63,6 +75,12 @@ export const partnerAccountSchema = z
       ctx.addIssue({
         code: 'custom',
         message: 'legacy and balance must be null exactly when legacyError is set',
+      })
+    }
+    if (a.legacyBreakdown !== null && a.legacy === null) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'legacyBreakdown is set only with a known legacy figure',
       })
     }
   })

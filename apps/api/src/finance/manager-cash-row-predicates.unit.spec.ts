@@ -126,6 +126,44 @@ describe('isManagerSalaryPayable (SO-3)', () => {
   })
 })
 
+// G4 (design 2026-12-12 §5.3): a junior's post-cutoff salary with no snapshot, the junior an active
+// member of a live project he manages (`juniorOnHisProject`, read in SQL).
+describe('isManagerSalaryRow / isManagerSalaryPayable — his junior on his project (G4)', () => {
+  const junior: ManagerRowFacts = { ...salary, managerId: null, juniorOnHisProject: true }
+
+  it('pays a PENDING post-cutoff junior salary with no snapshot', () => {
+    expect(isManagerSalaryRow(junior, ME)).toBe(true)
+    expect(isManagerSalaryPayable(junior, ME)).toBe(true)
+  })
+
+  it('pays it with his own snapshot too (the snapshot rule)', () => {
+    expect(isManagerSalaryPayable({ ...junior, managerId: ME }, ME)).toBe(true)
+  })
+
+  it.each([
+    ['another manager’s snapshot', { managerId: 'manager-2' }],
+    ['a pre-cutoff period', { periodMonth: '2026-11' }],
+    ['a junior not on his live project', { juniorOnHisProject: false }],
+    ['an unread membership fact', { juniorOnHisProject: undefined }],
+    ['a null membership fact', { juniorOnHisProject: null }],
+    ['an archived row project', { projectArchivedAt: GONE }],
+    ['an unread row project', { projectArchivedAt: undefined }],
+    ['an archived receiver', { receiverArchivedAt: GONE }],
+    ['himself as the receiver', { receiverId: ME }],
+    ['no receiver', { receiverId: null }],
+    ['a non-SALARY row', { type: 'SENIOR_PENDING_PAYOUT' }],
+  ])('is not his row for %s', (_label, over) => {
+    expect(isManagerSalaryRow({ ...junior, ...over } as ManagerRowFacts, ME)).toBe(false)
+  })
+
+  it.each([
+    ['PAID', { status: 'PAID' }],
+    ['deleted', { deletedAt: GONE }],
+  ])('is not payable once %s', (_label, over) => {
+    expect(isManagerSalaryPayable({ ...junior, ...over } as ManagerRowFacts, ME)).toBe(false)
+  })
+})
+
 describe('isManagerOwnReceipt (SO-1)', () => {
   const link = 'https://explorer/tx'
   it.each([
@@ -379,6 +417,24 @@ describe('assertManagerSalaryPayable (D-PAY-SCOPE)', () => {
     expect(p.columns).toEqual({ archivedAt: true })
   })
 
+  it('passes his junior’s salary with no snapshot on his live project (G4)', async () => {
+    const h = conn({ archivedAt: null })
+    const row = { ...salary, managerId: null, juniorOnHisProject: true }
+    expect(await asyncCodeOf(assertManagerSalaryPayable(h.conn, MANAGER, row))).toBeNull()
+  })
+
+  it.each([
+    ['a junior not on his live project', { juniorOnHisProject: false }],
+    ['an unread membership fact', {}],
+    ['a pre-cutoff junior salary', { juniorOnHisProject: true, periodMonth: '2026-11' }],
+  ])('is the scope 403 for a null snapshot and %s (G4)', async (_label, over) => {
+    const h = conn({ archivedAt: null })
+    const row = { ...salary, managerId: null, ...over }
+    expect(await asyncCodeOf(assertManagerSalaryPayable(h.conn, MANAGER, row))).toEqual(
+      OUT_OF_SCOPE,
+    )
+  })
+
   it('passes his manual salary with no project, without a project read', async () => {
     const h = conn(undefined)
     const manual = { ...salary, projectId: null }
@@ -458,6 +514,19 @@ describe('assertManagerReceiptUpload', () => {
     })
     expect(dialect.sqlToQuery(sql`${fields.receiverArchivedAt}`).sql).toBe(
       '"facts_receiver"."archived_at"',
+    )
+  })
+
+  it('reads the junior membership fact and widens the scope to his payable junior salaries (G4)', async () => {
+    const h = selectReturning([{ ...salary, managerId: null, juniorOnHisProject: true }])
+    expect(await asyncCodeOf(assertManagerReceiptUpload(h.conn, ME, 'tx-1', undefined))).toBeNull()
+    const dialect = new PgDialect()
+    const read = dialect.sqlToQuery(h.wheres[0] as never)
+    expect(read.sql).toContain('jm.left_at is null')
+    expect(read.sql).toContain('"transactions"."manager_id" is null or')
+    const fields = h.select.mock.calls[0]![0]
+    expect(dialect.sqlToQuery(sql`${fields.juniorOnHisProject}`).sql).toContain(
+      'jm.user_id = "transactions"."receiver_id"',
     )
   })
 

@@ -284,6 +284,10 @@ export const transactionSchema = z.object({
   // MANAGER only (fix round 7): his pay / settle of this row keeps the receipt already on it (one he
   // did not bind), so his dialog sends none; absent for every other role.
   payKeepsReceipt: z.boolean().nullable().optional(),
+  // MANAGER only (former partner history, design 2026-12-12 §5.1): `true` on a row up to the legacy
+  // cutoff read by a former partner, shown as he saw it as an ADMIN and read-only; `false` on every
+  // other MANAGER row; absent for every other role.
+  adminPeriod: z.boolean().optional(),
 })
 export type TransactionDto = z.infer<typeof transactionSchema>
 

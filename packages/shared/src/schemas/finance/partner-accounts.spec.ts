@@ -34,6 +34,7 @@ const account = {
   stale: false,
   archived: false,
   drilldown: [drill],
+  legacyBreakdown: { ownerHoldingUsd: 300, partnerHoldingUsd: 100, lateRowCount: 1 },
   lateLegacyRows: [late],
 }
 const owner = { userId: U2, displayName: 'O', holdingAfterCutoff: -5, stale: true }
@@ -85,6 +86,7 @@ describe('partner-account schemas (manager-role plan PR 9a)', () => {
       legacy: null,
       balance: null,
       negative: false,
+      legacyBreakdown: null,
       legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS' as const,
     }
     expect(partnerAccountSchema.parse(degraded)).toEqual(degraded)
@@ -126,6 +128,28 @@ describe('partner-account schemas (manager-role plan PR 9a)', () => {
       code: 'custom',
       message: 'legacy and balance must be null exactly when legacyError is set',
     })
+  })
+
+  // Former partner history §5.2: the breakdown behind a computed legacy figure, null otherwise.
+  it('legacyBreakdown is a required nullable; it never rides with an unknown legacy', () => {
+    expect(partnerAccountSchema.parse({ ...account, legacyBreakdown: null }).legacyBreakdown).toBe(
+      null,
+    )
+    const { legacyBreakdown: _lb, ...noBreakdown } = account
+    expect(partnerAccountSchema.safeParse(noBreakdown).success).toBe(false)
+    const result = partnerAccountSchema.safeParse({
+      ...account,
+      legacy: null,
+      balance: null,
+      legacyError: 'PARTNER_ACCOUNT_LEGACY_OWNER_AMBIGUOUS',
+    })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({
+        code: 'custom',
+        message: 'legacyBreakdown is set only with a known legacy figure',
+      }),
+    ])
   })
 
   it('rejects a missing figure', () => {

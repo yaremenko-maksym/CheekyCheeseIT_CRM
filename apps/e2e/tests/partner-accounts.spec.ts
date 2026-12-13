@@ -48,6 +48,7 @@ function account(over: Record<string, unknown> = {}) {
       { projectId: PROJECT, projectName: 'Atlas Shop', periodMonth: '2026-12', earned: 30 },
       { projectId: null, projectName: null, periodMonth: '2027-01', earned: 20 },
     ],
+    legacyBreakdown: { ownerHoldingUsd: 300, partnerHoldingUsd: 100, lateRowCount: 1 },
     lateLegacyRows: [
       {
         transactionId: 'c0000000-0000-4000-8000-0000000000a1',

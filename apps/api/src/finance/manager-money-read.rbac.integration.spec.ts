@@ -45,7 +45,14 @@ const X_INC = nsId(NS, 56) // record-only rewrite: an income whose IOU's obligat
 const X_IOU = nsId(NS, 57)
 const P_INC = nsId(NS, 58) // SR-M-1: a PAID income whose IOU a real settle closed
 const P_IOU = nsId(NS, 59)
-const USERS = [SENIOR_A, JUNIOR_S]
+// Former partner history (design 2026-12-12 §5.1): a MANAGER with `admin_until` and his ADMIN era.
+const FORMER = nsId(NS, 12) // MANAGER, admin_until set: reads every row up to the cutoff
+const JUNIOR_P = nsId(NS, 13) // receives the pre-cutoff salary (in no manager's people scope)
+const T_FP_XFER = nsId(NS, 60) // an ADMIN_TRANSFER between the ADMIN and him at 2026-11
+const T_FP_SAL = nsId(NS, 61) // a PENDING junior SALARY at 2026-11 (no snapshot)
+const T_FP_IOU = nsId(NS, 62) // an open senior IOU at 2026-11 (no snapshot)
+const FP_RECEIPT = nsId(NS, 70) // an ADMIN-uploaded RECEIPT document bound to T_FP_XFER
+const USERS = [SENIOR_A, JUNIOR_S, FORMER, JUNIOR_P]
 const PROJECTS = [PROJ_A, PROJ_B, PROJ_A_ARCH]
 const TXS = [
   T_A_INC,
@@ -72,6 +79,9 @@ const TXS = [
   X_IOU,
   P_INC,
   P_IOU,
+  T_FP_XFER,
+  T_FP_SAL,
+  T_FP_IOU,
 ]
 const A_SEES = [T_A_INC, T_REASSIGNED, T_PEXP, T_MGR_PAY, T_IOU, T_A_ARCH]
 
@@ -79,6 +89,11 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
   let app: ManagerDenyApp
   let mgrA: ManagerDenyApp['manager']
   let mgrB: ManagerDenyApp['manager']
+  const former: ManagerDenyApp['manager'] = {
+    id: FORMER,
+    email: `${FORMER}@money.spec`,
+    role: 'MANAGER',
+  }
 
   const q = (sql: string, params: unknown[] = []) => app.pool.query(sql, params)
   const ids = (body: unknown) =>
@@ -92,8 +107,11 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
       [TXS],
     )
     await q(`DELETE FROM transactions WHERE id = ANY($1::uuid[])`, [TXS])
+    await q(`DELETE FROM document_access_log WHERE target_id = $1`, [FP_RECEIPT])
+    await q(`DELETE FROM documents WHERE id = $1`, [FP_RECEIPT])
     await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [PROJECTS])
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
+    await q(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [USERS])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
   }
 
@@ -105,6 +123,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
     for (const [id, role] of [
       [SENIOR_A, 'SENIOR'],
       [JUNIOR_S, 'JUNIOR'],
+      [JUNIOR_P, 'JUNIOR'],
     ]) {
       await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
         id,
@@ -113,6 +132,16 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
         role,
       ])
     }
+    await q(
+      `INSERT INTO users (id, email, display_name, role, admin_until)
+       VALUES ($1, $2, 'Money spec former partner', 'MANAGER', '2026-11-30')`,
+      [FORMER, former.email],
+    )
+    await q(
+      `INSERT INTO tos_acceptances (user_id, tos_version_id)
+       SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
+      [FORMER],
+    )
     const project = (id: string, managerId: string) =>
       q(
         `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id)
@@ -252,6 +281,30 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
       `INSERT INTO pending_obligations (creditor_user_id, debtor_type, source_transaction_id, amount, status)
        VALUES ($1, 'COMPANY', $2, 40, 'PENDING')`,
       [SENIOR_A, P_IOU],
+    )
+    // The former partner's ADMIN era: a transfer between the partners, a junior salary and an IOU.
+    await tx(T_FP_XFER, 'ADMIN_TRANSFER', {
+      project: null,
+      status: 'PAID',
+      month: '2026-11',
+      sender: app.admin.id,
+      receiver: FORMER,
+    })
+    await tx(T_FP_SAL, 'SALARY', {
+      project: null,
+      status: 'PENDING',
+      month: '2026-11',
+      receiver: JUNIOR_P,
+    })
+    await tx(T_FP_IOU, 'SENIOR_PENDING_PAYOUT', {
+      month: '2026-11',
+      status: 'PENDING_PAYMENT',
+      receiver: SENIOR_A,
+    })
+    await q(
+      `INSERT INTO pending_obligations (creditor_user_id, debtor_type, source_transaction_id, amount, status)
+       VALUES ($1, 'COMPANY', $2, 100, 'PENDING')`,
+      [SENIOR_A, T_FP_IOU],
     )
   }, 300_000)
 
@@ -424,5 +477,150 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
     expect(JSON.stringify(res.body)).toContain('FINANCE_EDIT_INCOME_CASH_SETTLED')
     // The cascade's reopen ran first in the same transaction: all of it rolled back.
     expect(await snapshot()).toEqual(before)
+  })
+
+  // Former partner history (design 2026-12-12 §5.1): read-only, the write guards are unchanged.
+  describe('former partner (MANAGER with admin_until)', () => {
+    type Row = { id: string; adminPeriod?: boolean; senderName: string | null }
+    const rowOf = (body: unknown, id: string) => (body as Row[]).find((t) => t.id === id)
+
+    it('former partner lists and reads a pre-cutoff row with parties', async () => {
+      const list = await app.call(former, 'GET', '/api/transactions')
+      expect(list.status, JSON.stringify(list.body)).toBe(200)
+      expect(ids(list.body)).toEqual(expect.arrayContaining([T_FP_XFER, T_FP_SAL]))
+      expect(rowOf(list.body, T_FP_XFER)).toMatchObject({
+        adminPeriod: true,
+        senderName: 'Deny spec ADMIN',
+        receiverName: 'Money spec former partner',
+      })
+      expect(rowOf(list.body, T_FP_SAL)).toMatchObject({
+        adminPeriod: true,
+        receiverName: 'Money spec JUNIOR',
+      })
+      const one = await app.call(former, 'GET', `/api/transactions/${T_FP_XFER}`)
+      expect(one.status, JSON.stringify(one.body)).toBe(200)
+      expect(one.body).toMatchObject({
+        id: T_FP_XFER,
+        adminPeriod: true,
+        senderName: 'Deny spec ADMIN',
+        receiverName: 'Money spec former partner',
+        canAttachReceipt: false,
+        payKeepsReceipt: false,
+        // F1: the history projection is an allowlist; audit data stays null
+        createdBy: null,
+        validatedBy: null,
+        txFromAddress: null,
+      })
+    })
+
+    // Fix round 1 (F4): the pre-cutoff IOU is his to read, another manager's post-cutoff row never.
+    it('former partner reads his pre-cutoff IOU, never another manager post-cutoff row', async () => {
+      const list = await app.call(former, 'GET', '/api/transactions')
+      expect(list.status, JSON.stringify(list.body)).toBe(200)
+      expect(ids(list.body)).toContain(T_FP_IOU)
+      expect(ids(list.body)).not.toContain(T_B_INC)
+      const iou = await app.call(former, 'GET', `/api/transactions/${T_FP_IOU}`)
+      expect(iou.status, JSON.stringify(iou.body)).toBe(200)
+      expect(iou.body).toMatchObject({ id: T_FP_IOU, adminPeriod: true })
+      expect((await app.call(former, 'GET', `/api/transactions/${T_B_INC}`)).status).toBe(403)
+    })
+
+    it('manager without admin_until gets 403 on a pre-cutoff row', async () => {
+      const list = await app.call(mgrA, 'GET', '/api/transactions')
+      expect(list.status).toBe(200)
+      for (const id of [T_FP_XFER, T_FP_SAL, T_FP_IOU]) {
+        expect(ids(list.body), id).not.toContain(id)
+        expect((await app.call(mgrA, 'GET', `/api/transactions/${id}`)).status, id).toBe(403)
+      }
+    })
+
+    // Final fix wave I1: `formerPartnerReadsReceipt` (documents `findActiveOrThrow`) over the real DB.
+    // The ADMIN uploaded the receipt of a pre-cutoff row; the former partner opens it by id, a plain
+    // manager gets the documents 404.
+    it('former partner opens the RECEIPT of a pre-cutoff row; a plain manager gets 404', async () => {
+      await q(
+        `INSERT INTO documents (id, owner_id, category, name, s3_key, size_bytes, mime_type, uploaded_by)
+         VALUES ($1, $2, 'RECEIPT', 'receipt.pdf', $3, 10, 'application/pdf', $2)`,
+        [FP_RECEIPT, app.admin.id, `money-spec/${FP_RECEIPT}.pdf`],
+      )
+      await q(`UPDATE transactions SET receipt_document_id = $1 WHERE id = $2`, [
+        FP_RECEIPT,
+        T_FP_XFER,
+      ])
+      for (const action of ['download', 'preview']) {
+        const path = `/api/documents/${FP_RECEIPT}/${action}`
+        const fp = await app.call(former, 'GET', path)
+        expect(fp.status, `${path} ${JSON.stringify(fp.body)}`).toBe(200)
+        expect((fp.body as { url?: string | null }).url, path).toBeTruthy()
+        const plain = await app.call(mgrA, 'GET', path)
+        expect(plain.status, path).toBe(404)
+        expect(plain.body).toMatchObject({ code: 'DOCUMENT_NOT_FOUND' })
+      }
+    })
+
+    it('former partner cannot write a pre-cutoff row', async () => {
+      const state = async () =>
+        (
+          await q(
+            `SELECT t.id, t.status, t.amount, t.tx_date::text, t.sender_id, t.receipt_external_url,
+                    t.deleted_at, o.status AS ob_status
+               FROM transactions t LEFT JOIN pending_obligations o ON o.source_transaction_id = t.id
+              WHERE t.id = ANY($1::uuid[]) ORDER BY t.id`,
+            [[T_FP_XFER, T_FP_SAL, T_FP_IOU]],
+          )
+        ).rows
+      const before = await state()
+      const writes: [string, () => Promise<{ status: number; body: unknown }>][] = [
+        [
+          'paySalary',
+          () =>
+            app.call(former, 'PATCH', `/api/transactions/${T_FP_SAL}/pay`, {
+              fundingSource: 'ADMIN_PERSONAL',
+              currency: 'USD',
+              receiptExternalUrl: 'https://example.com/former-partner-receipt',
+            }),
+        ],
+        [
+          'edit',
+          () =>
+            app.call(former, 'PATCH', `/api/transactions/${T_FP_XFER}/admin-edit`, {
+              txDate: '2026-11-20',
+            }),
+        ],
+        [
+          'delete',
+          () =>
+            app.call(former, 'DELETE', `/api/transactions/${T_FP_XFER}`, {
+              reason: 'former partner spec',
+            }),
+        ],
+        [
+          'receipt attach',
+          () =>
+            app.call(former, 'PATCH', `/api/transactions/${T_FP_XFER}/receipt`, {
+              receiptExternalUrl: 'https://example.com/former-partner-receipt',
+            }),
+        ],
+        [
+          'senior-payout settle',
+          () =>
+            app.call(
+              former,
+              'POST',
+              `/api/pending-settlements/by-source-transaction/${T_FP_IOU}/settle-company`,
+              {
+                fundingSource: 'ADMIN_PERSONAL',
+                currency: 'USD',
+                receiptExternalUrl: 'https://drive.google.com/file/former-partner-settle',
+              },
+            ),
+        ],
+      ]
+      for (const [name, call] of writes) {
+        const res = await call()
+        expect(res.status, `${name}: ${JSON.stringify(res.body)}`).toBe(403)
+      }
+      expect(await state()).toEqual(before)
+    })
   })
 })

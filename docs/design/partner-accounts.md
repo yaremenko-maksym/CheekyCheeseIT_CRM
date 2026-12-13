@@ -241,10 +241,10 @@ interface PartnerBalanceFigureProps {
 
 Rendered **inside the equation, directly under the Earlier balance row**, only when `lateLegacyRows?.length > 0`.
 
-- Sub-heading (`text-xs`): «Пізні записи за {month} і раніше ({count})» / "Late entries for {month} and earlier ({count})" with `{month}` = November 2026 label; ICU plural for `{count}` (uk: `one/few/many/other`, en: `one/other`) — Lingui `<Plural>` / `i18n._` per the repo's rule for string props.
-- One line of explanation (`text-xs text-muted-foreground`): «Ці записи належать до листопада 2026 або раніше, але внесені після 1 грудня. Вони змінюють попередній баланс.» / "These entries belong to November 2026 or earlier but were booked on or after 1 December. They change the earlier balance."
-- A list (≥ `sm`: `Table`; mobile: stacked rows, two lines each): **Date** (`txDate`) · **Person** (resolve `userId` against `account.userId` and `owners[].userId`; unresolved → «—») · **Type** (existing `TYPE_LABEL_MESSAGES[type]` from `finance/constants.ts`; unknown type → raw `type`) · **Amount** (`amount` + `currency`, original currency, via the existing `fmtAmount`) · **Effect on his in-hand, USD** (`usd`, signed) — header «Вплив, USD» / "Effect, USD".
-- Show the first 5 (newest first); more → `Button variant="ghost" size="sm"` «Показати всі ({count})» / "Show all ({count})" (`aria-expanded`). No pagination.
+- Sub-heading (`text-xs`): «Пізні записи за {month} і раніше ({count})» / "Late entries for {month} and earlier ({count})" with `{month}` = November 2026 label; ICU plural for `{count}` (uk: `one/few/many/other`, en: `one/other`) — Lingui `<Plural>` / `i18n._` per the repo's rule for string props. `{count}` here is the number of distinct transactions: a transfer between the two partners renders two rows (one per holding) but counts as one entry, matching the manager card's note.
+- One line of explanation (`text-xs text-muted-foreground`): «Ці записи належать до листопада 2026 або раніше, але внесені з 1 грудня. Вони змінюють попередній баланс.» / "These entries belong to November 2026 or earlier but were booked on or after 1 December. They change the earlier balance."
+- A list that follows the width of the block, not the viewport (container query on the block: `Table` when the block is ≥ 24rem wide, otherwise stacked rows, two lines each — the drawer is narrower than the viewport at 768–1024): **Date** (`txDate`) · **Person** (resolve `userId` against `account.userId` and `owners[].userId`; unresolved → «—») · **Type** (existing `TYPE_LABEL_MESSAGES[type]` from `finance/constants.ts`; unknown type → raw `type`) · **Amount** (`amount` + `currency`, original currency, via the existing `fmtAmount`) · **Effect on his in-hand, USD** (`usd`, signed) — header «Вплив, USD» / "Effect, USD".
+- Show the first 5 (newest first); more → `Button variant="ghost" size="sm"` «Показати всі ({count})» / "Show all ({count})" (`aria-expanded`). No pagination. This button's `{count}` is the number of rows, so it can be larger than the heading's entry count.
 - `usd` is the row's signed effect on **that person's** legacy HOLDING (not on the manager's balance) — hence the "Person" column and the header «Вплив, USD»; do not relabel it "Balance effect".
 - MANAGER viewer: `lateLegacyRows` is absent from the API (ADMIN-only), so this block is not rendered; no placeholder.
 
@@ -493,7 +493,7 @@ Wrap all in Lingui macros (`<Trans>`, `` t`…` ``; string props needing plurals
 | 35    | Разом                                                                                                                          | Total                                                                                                                               |
 | 36    | Зароблених сум ще немає                                                                                                        | No earnings yet                                                                                                                     |
 | 37    | Пізні записи за {month} і раніше ({count}) — `{count, plural, one {# запис} few {# записи} many {# записів} other {# запису}}` | Late entries for {month} and earlier ({count}) — `{count, plural, one {# entry} other {# entries}}`                                 |
-| 38    | Ці записи належать до листопада 2026 або раніше, але внесені після 1 грудня. Вони змінюють попередній баланс.                  | These entries belong to November 2026 or earlier but were booked on or after 1 December. They change the earlier balance.           |
+| 38    | Ці записи належать до листопада 2026 або раніше, але внесені з 1 грудня. Вони змінюють попередній баланс.                      | These entries belong to November 2026 or earlier but were booked on or after 1 December. They change the earlier balance.           |
 | 39    | Дата · Особа · Тип · Сума · Вплив, USD                                                                                         | Date · Person · Type · Amount · Effect, USD                                                                                         |
 | 40    | Показати всі ({count})                                                                                                         | Show all ({count})                                                                                                                  |
 | 41    | Закрити                                                                                                                        | Close                                                                                                                               |
@@ -521,7 +521,7 @@ balance" is the product term (`CONTEXT.md`); «старий баланс», "leg
 `partner-account-row-{userId}` · `partner-account-balance-{userId}` · `partner-account-negative-{userId}` ·
 `partner-account-stale-{userId}` · `partner-account-unknown-{userId}` · `partner-account-archived-{userId}` ·
 `partner-account-legacy-error-{userId}` · `partner-account-details-{userId}` · `partner-account-sheet` ·
-`partner-account-late-rows` · `stats-owner-holdings` · `owner-holding-{userId}` · `stats-page-manager` ·
+`partner-account-late-rows` · `partner-account-late-rows-list` · `partner-account-late-rows-table` · `stats-owner-holdings` · `owner-holding-{userId}` · `stats-page-manager` ·
 `manager-partner-balance` · `manager-payout-balance-warning`. The old `stats-partner-balances` is removed; its tests move
 to these.
 

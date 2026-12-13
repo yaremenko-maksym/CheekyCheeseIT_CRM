@@ -118,7 +118,16 @@ function make(
   }
   const lifecycle = { safeAutoCreateInvoice: vi.fn(async () => undefined) }
   const svc = new SalaryPaymentService(db as never, salary as never, lifecycle as never)
-  return { svc, updateWheres, sets, audit, auditInTx, selected, transaction: conn.transaction }
+  return {
+    svc,
+    updateWheres,
+    sets,
+    audit,
+    auditInTx,
+    selected,
+    transaction: conn.transaction,
+    findTx: conn.query.transactions.findFirst,
+  }
 }
 
 const claimParams = (where: unknown) => new PgDialect().sqlToQuery(where as never)
@@ -240,6 +249,83 @@ describe('paySalary — MANAGER (PR 7b)', () => {
     await expect(h.svc.paySalary('salary-1', personal, MANAGER)).resolves.toEqual({
       id: 'salary-1',
     })
+  })
+})
+
+// G4 (design 2026-12-12 §5.3): his junior's PENDING post-cutoff salary with no snapshot, the junior
+// an active member of a live project he manages (`juniorOnHisProject`, read with the row).
+describe('paySalary — MANAGER pays his junior’s salary (G4)', () => {
+  const me = { id: MANAGER.id, role: 'MANAGER', displayName: 'M' }
+  const junior = { managerId: null, juniorOnHisProject: true, juniorSalaryInScope: true }
+
+  it('reads the junior facts with the row, for a MANAGER only', async () => {
+    const h = make(junior, me)
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    const arg = h.findTx.mock.calls[0]![0] as { extras?: Record<string, unknown> }
+    expect(Object.keys(arg.extras ?? {})).toEqual(['juniorOnHisProject', 'juniorSalaryInScope'])
+    // The driver selects each extra under its SQL alias; an empty one is a zero-length identifier.
+    expect(arg.extras).toMatchObject({
+      juniorOnHisProject: { fieldAlias: 'junior_on_his_project' },
+      juniorSalaryInScope: { fieldAlias: 'junior_salary_in_scope' },
+    })
+    // Fix round 1, SR-M-1: the early gate reads the whole junior salary scope, the same predicate
+    // the claim uses: PENDING, not deleted, receiver not archived, junior on his live project.
+    const scope = claimParams((arg.extras!.juniorSalaryInScope as { sql: unknown }).sql)
+    expect(scope.sql).toContain('"transactions"."deleted_at" is null')
+    expect(scope.sql).toContain('ra.archived_at is not null')
+    expect(scope.sql).toContain('jm.left_at is null')
+    expect(scope.params).toEqual(expect.arrayContaining([MANAGER.id, 'SALARY', 'PENDING']))
+    const a = make({}, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
+    await a.svc.paySalary('salary-1', personal, ADMIN)
+    expect((a.findTx.mock.calls[0]![0] as { extras?: unknown }).extras).toBeUndefined()
+  })
+
+  it('pays it, claiming a row still inside the junior scope, not his snapshot', async () => {
+    const h = make(junior, me)
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).resolves.toEqual({
+      id: 'salary-1',
+    })
+    const claim = claimParams(h.updateWheres[0])
+    expect(claim.sql).toContain('jm.left_at is null')
+    expect(claim.sql).toContain('"transactions"."manager_id" is null or')
+    expect(claim.sql).not.toMatch(
+      /and "transactions"\."manager_id" = \$\d+ and "transactions"\."period_month"/,
+    )
+    expect(claim.params).toEqual(
+      expect.arrayContaining([MANAGER.id, 'SALARY', 'PENDING', '2026-11']),
+    )
+    // The snapshot is never written by his pay.
+    expect(h.sets[0]).not.toHaveProperty('managerId')
+    expect(h.sets[0]).not.toHaveProperty('managerSharePercent')
+  })
+
+  // Like his snapshot conjunct above: the claim carries the junior scope as its own conjunct, not
+  // only inside the receipt guard (which also takes it), so a guard change never drops it.
+  it('claims the junior scope as its own conjunct, besides the receipt guard’s copy', async () => {
+    const h = make(junior, me)
+    await h.svc.paySalary('salary-1', personal, MANAGER)
+    const claim = claimParams(h.updateWheres[0])
+    expect(claim.sql.match(/jm\.left_at is null/g)).toHaveLength(2)
+  })
+
+  it.each([
+    ['a junior not on his live project', { ...junior, juniorOnHisProject: false }],
+    ['a pre-cutoff junior salary', { ...junior, periodMonth: '2026-11' }],
+    ['another manager’s snapshot', { ...junior, managerId: 'manager-2' }],
+    // Fix round 1, SR-M-1: outside the junior salary scope the 403 comes first, never the 400.
+    ['a row the ADMIN already paid', { ...junior, status: 'PAID', juniorSalaryInScope: false }],
+    ['a deleted row', { ...junior, deletedAt: new Date(), juniorSalaryInScope: false }],
+    ['a row whose receiver is archived', { ...junior, juniorSalaryInScope: false }],
+  ])('refuses %s with the scope 403 and writes nothing', async (_label, over) => {
+    const h = make(over, me)
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
+  it('refuses his junior’s salary of an archived row project before any write', async () => {
+    const h = make({ ...junior, projectId: 'project-1' }, me, { archivedAt: new Date() })
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.updateWheres).toHaveLength(0)
   })
 })
 

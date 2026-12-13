@@ -1,6 +1,11 @@
 import type { SessionUser } from '@crm/shared'
 import { isManagerPayKeepingReceipt, isManagerReceiptBindable } from './manager-cash-write.policy'
-import { mapTx, mapTxForManager, type TxWithRelations } from './transaction-mapper.util'
+import {
+  mapTx,
+  mapTxForFormerPartnerHistory,
+  mapTxForManager,
+  type TxWithRelations,
+} from './transaction-mapper.util'
 
 const ADMIN_ID = 'admin-1'
 const EMP_ID = 'emp-1'
@@ -368,6 +373,20 @@ describe('mapTxForManager — the payee of his own payable salary row (D-PAY-SCO
     const paid = { ...payable, status: 'PAID' }
     expect(mapTxForManager(makeTx(paid as never), MANAGER).receiverName).toBe('Junior Name')
   })
+
+  // G4 (design 2026-12-12 §5.3): his junior's salary with no snapshot, read with `juniorOnHisProject`.
+  it('shows the name on his junior’s salary with no snapshot', () => {
+    const junior = { ...payable, managerId: null, juniorOnHisProject: true }
+    expect(mapTxForManager(makeTx(junior as never), MANAGER).receiverName).toBe('Junior Name')
+  })
+
+  it.each([
+    ['a junior not on his live project', false],
+    ['an unread membership fact', undefined],
+  ])('keeps the name masked on a no-snapshot salary for %s (G4)', (_label, flag) => {
+    const row = { ...payable, managerId: null, juniorOnHisProject: flag }
+    expect(mapTxForManager(makeTx(row as never), MANAGER).receiverName).toBeNull()
+  })
 })
 
 // Fix round 5 (SO-1, Master A1): a MANAGER gets the receipt pair only where he bound the receipt
@@ -667,5 +686,23 @@ describe('mapTxForManager — payKeepsReceipt (fix round 7)', () => {
     expect(mapTx(makeTx({ ...salary, ...adminFile } as never), viewer('ADMIN'))).not.toHaveProperty(
       'payKeepsReceipt',
     )
+  })
+})
+
+// Former partner history (design 2026-12-12 §5.1): both parties are named from the row itself.
+describe('mapTxForFormerPartnerHistory — party names', () => {
+  const legacy = { periodMonth: '2026-11' }
+
+  it('names both parties, unmasked', () => {
+    const dto = mapTxForFormerPartnerHistory(makeTx(legacy as never), viewer('MANAGER'))
+    expect(dto.senderName).toBe('Emp Name')
+    expect(dto.receiverName).toBe('Emp2 Name')
+  })
+
+  it('names nobody when a party user is gone (null relations), without throwing', () => {
+    const tx = makeTx({ ...legacy, sender: null, receiver: null } as never)
+    const dto = mapTxForFormerPartnerHistory(tx, viewer('MANAGER'))
+    expect(dto.senderName).toBeNull()
+    expect(dto.receiverName).toBeNull()
   })
 })

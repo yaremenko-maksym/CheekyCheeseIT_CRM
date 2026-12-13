@@ -95,16 +95,16 @@ export function CreateTransactionDialog({
   // reach this dialog (FinancePage guards them out).
   const isDrop = user?.role === 'DROP'
   // Manager-role plan PR 7b: a MANAGER creates ADMIN_INCOME (receiver pinned to himself
-  // server-side, own non-USDT projects) and SALARY (his scoped users). Owner 2026-12-12: also an
+  // server-side; own non-USDT projects, and any of his USDT projects since G5) and SALARY (his scoped users). Owner 2026-12-12: also an
   // EXPENSE, which the API takes only as a PROJECT expense of his own live project.
   const isManager = user?.role === 'MANAGER'
   // DIVIDEND (synthetic option) is ADMIN-only — dividends are withdrawn by an
   // ADMIN partner.
   // task-admin-income-unified: the former separate `USDT_INCOME` type is gone
   // (see the DialogTxType comment) — ADMIN_INCOME is now the only admin-income
-  // entry for ADMIN; the USDT route inside it is further
-  // gated to ADMIN-only by `isSelectedProjectUsdt`'s project pool below
-  // (declareUsdtProjectIncome stays ADMIN-only server-side, unchanged).
+  // entry for ADMIN and MANAGER; the USDT route inside it is decided by
+  // `isSelectedProjectUsdt`'s project pool below. Since G5 declareUsdtProjectIncome
+  // also takes a MANAGER on his own USDT project (server-side check), not only an ADMIN.
   const availableTypes: DialogTxType[] = isAdmin
     ? ['ADMIN_INCOME', 'EXPENSE', 'SALARY', 'MANAGER_PAYOUT', 'DIVIDEND']
     : isSenior
@@ -261,22 +261,31 @@ export function CreateTransactionDialog({
   // was never limited to the caller's own projects) rather than filtering USDT
   // projects OUT, which is what created the hole this task closes (a USDT
   // project silently missing from the list taught nobody why).
-  // PR 7b: createAdminIncome keeps the own-projects rule for a MANAGER too (`seniorId === caller`),
-  // so his pool is the same filter; `GET /projects` already drops archived ones for him.
-  const adminOwnProjects =
-    // Stryker disable next-line ConditionalExpression: forcing `true` only changes the value for SENIOR/DROP, who never read it (see the ArrayDeclaration note below) — equivalent.
-    isAdmin || isManager
-      ? // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
-        projects.filter((p) => p.seniorId === user?.id)
-      : // Stryker disable next-line ArrayDeclaration: reached only by SENIOR/DROP, for whom `adminOwnProjects` feeds `adminProjects`'s non-admin branch further down — but THAT branch only renders for `type === 'ADMIN_INCOME'`, a type SENIOR/DROP never have in `availableTypes`. Computed, never read.
-        []
-  // Stryker disable next-line ArrayDeclaration: same reasoning as `adminOwnProjects` above — SENIOR/DROP never render the ADMIN_INCOME project pool that reads this.
-  const adminUsdtProjects = isAdmin ? projects.filter((p) => p.paymentType === 'USDT') : []
+  // MANAGER (PR 7b, G5): his `GET /projects` is already his (`manager_id = me`, server-side). The
+  // two income routes differ: createAdminIncome (non-USDT) also needs `seniorId === caller`;
+  // declareUsdtProjectIncome (USDT) takes any of his projects. Both refuse a non-ACTIVE project.
   const adminProjects = isAdmin
     ? Array.from(
-        new Map([...adminOwnProjects, ...adminUsdtProjects].map((p) => [p.id, p])).values(),
+        new Map(
+          projects
+            .filter(
+              (p) =>
+                // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above. (Inside the arrow so the directive leads a node holding `user?.id`; above `.filter` in the member chain it attached to no such node and the mutant ran.)
+                p.seniorId === user?.id || p.paymentType === 'USDT',
+            )
+            .map((p) => [p.id, p]),
+        ).values(),
       )
-    : adminOwnProjects.filter((p) => p.paymentType !== 'USDT')
+    : // Stryker disable next-line ConditionalExpression: forcing `true` only changes the value for SENIOR/DROP, who never read it — the ADMIN_INCOME pool renders only for `type === 'ADMIN_INCOME'`, a type SENIOR/DROP never have in `availableTypes`.
+      isManager
+      ? projects.filter(
+          (p) =>
+            p.status === 'ACTIVE' &&
+            // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
+            (p.paymentType === 'USDT' || p.seniorId === user?.id),
+        )
+      : // Stryker disable next-line ArrayDeclaration: reached only by SENIOR/DROP — computed, never read (see above).
+        []
   // Drop role - phase 2. DROP user can only declare income on drop-projects
   // routed through them. Backend enforces this too — UI mirrors the rule.
   // task-drop-share-override-and-receiver (Surface B, ADR D2): USDT-payment
@@ -299,16 +308,19 @@ export function CreateTransactionDialog({
     ? managerUsers.find((u) => u.id === selectedAdminProject.managerId)
     : undefined
   const isSelectedProjectUsdt =
-    // A MANAGER's PROJECT expense also sets `projectId`; the guard keeps the USDT route to ADMIN_INCOME.
-    // Stryker disable next-line ConditionalExpression: unobservable by construction — an ADMIN's EXPENSE never sets `projectId` (no PROJECT scope; a type switch clears it), and a MANAGER's `adminProjects` pool excludes USDT, so `selectedAdminProject` is never a USDT project outside ADMIN_INCOME.
+    // A MANAGER's PROJECT expense also sets `projectId` (his pool now holds USDT projects, G5);
+    // the guard keeps the USDT income route to ADMIN_INCOME.
     type === 'ADMIN_INCOME' && selectedAdminProject?.paymentType === 'USDT'
-  // Mirrors `senior && senior.role !== 'ADMIN'` in `bookCompanyObligations` —
-  // needed both for the obligation-preview banner and (implicitly, via the
-  // preview itself) nowhere else: the server re-derives this independently,
-  // this is purely a client-side PREDICTION.
-  const selectedProjectSeniorIsAdmin = selectedAdminProject?.seniorId
-    ? adminUserIds.has(selectedAdminProject.seniorId)
-    : // Stryker disable next-line BooleanLiteral: this value is only READ inside `computeObligationPreviews`, which is only CALLED when `isSelectedProjectUsdt` is true — a state that requires `selectedAdminProject` to be defined, which makes `selectedAdminProject?.seniorId` truthy, which means this `: false` fallback never executes in any reachable call. Unobservable by construction, not by absence of a test.
+  // Mirrors `owesSeniorCut` in admin-income.service (no cut for an ADMIN senior or a
+  // manager-owned project, `seniorId === managerId`) — a client-side PREDICTION only; the
+  // server re-derives it. A MANAGER viewer gets `managerId` masked, but every project he
+  // sees is his (`GET /projects` scopes on `manager_id = me`), so he is the manager.
+  // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
+  const selectedProjectManagerId = isManager ? user?.id : selectedAdminProject?.managerId
+  const selectedProjectOwesNoSeniorCut = selectedAdminProject?.seniorId
+    ? adminUserIds.has(selectedAdminProject.seniorId) ||
+      selectedAdminProject.seniorId === selectedProjectManagerId
+    : // Stryker disable next-line BooleanLiteral: with no `seniorId` (none set, or an ADMIN senior masked to null for a MANAGER viewer) `computeObligationPreviews` adds no SENIOR row whatever this flag says — it requires `project.seniorId` first. Unobservable by construction, not by absence of a test.
       false
 
   // task-admin-income-unified (§2). ADMIN_INCOME's "is this routed to the
@@ -410,6 +422,8 @@ export function CreateTransactionDialog({
     isUsdtLocked,
     currency,
     isAdmin,
+    // Stryker disable next-line OptionalChaining,StringLiteral: user is always defined once this dialog renders — see the identical note above.
+    userId: user?.id ?? '',
     fundingSource,
     seniorIncomeIdempotencyKey,
     dropIncomeIdempotencyKey,
@@ -532,7 +546,12 @@ export function CreateTransactionDialog({
   // Stryker disable next-line ConditionalExpression, LogicalOperator, EqualityOperator, StringLiteral: empirically verified equivalent (full dialog suite, 112/112 tests, still green with this condition forced `false`) — `usdRate` is only CONSUMED by `computeObligationPreviews`, itself only called when `isSelectedProjectUsdt` is true, and `isUsdtLocked` forces `effectiveCurrency` to `'USDT'` in every state where that holds — so this ternary's `else` branch is unreachable exactly where the value matters.
   const usdRate = effectiveCurrency === 'USDT' || effectiveCurrency === 'USD' ? 1 : (rate ?? 1)
   const obligationPreviews = isSelectedProjectUsdt
-    ? computeObligationPreviews(selectedAdminProject, amtNum, selectedProjectSeniorIsAdmin, usdRate)
+    ? computeObligationPreviews(
+        selectedAdminProject,
+        amtNum,
+        selectedProjectOwesNoSeniorCut,
+        usdRate,
+      )
     : // Stryker disable next-line ArrayDeclaration: only reached when `isSelectedProjectUsdt` is false, in which case the banner's OWN render condition below (`isSelectedProjectUsdt && obligationPreviews.length > 0`) is already false regardless of this array's contents — never observably rendered.
       []
   const showObligationBanner =

@@ -45,7 +45,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": false,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "manualSalary": {
     "id": "00000000-0000-4000-8000-000000000002",
@@ -93,7 +94,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": false,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "archivedProjectSalary": {
     "id": "00000000-0000-4000-8000-000000000003",
@@ -141,7 +143,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": false,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "ownSalary": {
     "id": "00000000-0000-4000-8000-000000000004",
@@ -189,7 +192,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": false,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "ownHandover": {
     "id": "00000000-0000-4000-8000-000000000005",
@@ -237,7 +241,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": true,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "authoredAdminFile": {
     "id": "00000000-0000-4000-8000-000000000006",
@@ -285,7 +290,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": false,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "authoredOwnFile": {
     "id": "00000000-0000-4000-8000-000000000007",
@@ -333,7 +339,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": false,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "authoredHandoverOwnLink": {
     "id": "00000000-0000-4000-8000-000000000008",
@@ -381,7 +388,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": true,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "authoredHandoverNoReceipt": {
     "id": "00000000-0000-4000-8000-000000000009",
@@ -429,7 +437,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": true,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "paidSalaryOwnLink": {
     "id": "00000000-0000-4000-8000-000000000010",
@@ -477,7 +486,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": false,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "foreignHandover": {
     "id": "00000000-0000-4000-8000-000000000011",
@@ -525,7 +535,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": false,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "authoredPendingAdminFile": {
     "id": "00000000-0000-4000-8000-000000000012",
@@ -573,7 +584,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": false,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "archivedReceiverSalary": {
     "id": "00000000-0000-4000-8000-000000000013",
@@ -621,7 +633,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": false,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "ownExpense": {
     "id": "00000000-0000-4000-8000-000000000014",
@@ -669,7 +682,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": true,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "foreignExpense": {
     "id": "00000000-0000-4000-8000-000000000015",
@@ -717,7 +731,8 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": false,
-    "payKeepsReceipt": false
+    "payKeepsReceipt": false,
+    "adminPeriod": false
   },
   "payableSalaryAdminFile": {
     "id": "00000000-0000-4000-8000-000000000016",
@@ -765,6 +780,7 @@
     "expenseScope": null,
     "salaryOverrideConflict": null,
     "canAttachReceipt": false,
-    "payKeepsReceipt": true
+    "payKeepsReceipt": true,
+    "adminPeriod": false
   }
 }
