@@ -6,7 +6,7 @@ import { apiError } from '../common/api-error'
 import * as schema from '../database/schema'
 import { transactions, type Transaction } from '../database/schema'
 import { receiptAttachActorSql } from './manager-cash-write.policy'
-import { isFormerPartner, managerReadScope } from './manager-money-scope.util'
+import { isFormerPartner, juniorOnHisProject, managerReadScope } from './manager-money-scope.util'
 import { mapTx, mapTxForManagerRead, type TxWithRelations } from './transaction-mapper.util'
 import {
   assertTransactionReadAccess,
@@ -38,7 +38,13 @@ export async function loadTransactionForViewer(
       // Fix round 5 (SO-1): who bound the receipt (`isManagerOwnReceipt`, MANAGER only).
       receiptDocument: { columns: { uploadedBy: true } },
     },
-    extras: { receiptAttachActorId: receiptAttachActorSql.as('receipt_attach_actor_id') },
+    extras: {
+      receiptAttachActorId: receiptAttachActorSql.as('receipt_attach_actor_id'),
+      // G4 (design 2026-12-12 §5.3): his junior's salary names its payee (`isManagerSalaryRow`).
+      ...(currentUser.role === 'MANAGER'
+        ? { juniorOnHisProject: juniorOnHisProject(currentUser.id).as('junior_on_his_project') }
+        : {}),
+    },
   })) as TxWithRelations | undefined
 
   if (!tx) throw apiError('FINANCE_TRANSACTION_NOT_FOUND', HttpStatus.NOT_FOUND)

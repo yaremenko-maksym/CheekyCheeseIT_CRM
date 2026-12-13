@@ -1,8 +1,14 @@
-import { and, eq, gt, inArray, lte, ne, or, sql, type SQL } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 
 import type * as schema from '../database/schema'
-import { projects, transactions, transactionTypeEnum, users } from '../database/schema'
+import {
+  projectMembers,
+  projects,
+  transactions,
+  transactionTypeEnum,
+  users,
+} from '../database/schema'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 import { PROFIT_TYPE_RULE, typesWithRule } from './profit-layer'
 
@@ -51,16 +57,56 @@ export function managerMoneyScope(managerId: string): SQL {
 
 /**
  * Former partner history (design 2026-12-12 §5.1): what a MANAGER READS in the transactions list and
- * the single read. A former partner (`isFormerPartner`) also reads every row up to
- * `LEGACY_LAST_PERIOD_MONTH`, any type and any party: everything he saw as an ADMIN. READ ONLY:
- * every write path keeps `managerMoneyScope` (and its own guards), so a pre-cutoff row is never his
- * to pay, edit, delete or attach to.
+ * the single read. His money scope, plus (G4, §5.3) the junior salaries he may pay
+ * (`managerJuniorSalaryScope`) and the post-cutoff salaries he paid himself: SALARY is not a CASH
+ * type, so the party branch of `managerMoneyScope` never shows a salary he sent once it is PAID.
+ * A former partner (`isFormerPartner`) also reads every row up to `LEGACY_LAST_PERIOD_MONTH`, any
+ * type and any party: everything he saw as an ADMIN. READ ONLY: every write path keeps
+ * `managerMoneyScope` (and its own guards), so a pre-cutoff row is never his to pay, edit, delete or
+ * attach to.
  */
 export function managerReadScope(managerId: string, formerPartner: boolean): SQL {
-  if (!formerPartner) return managerMoneyScope(managerId)
-  return or(
+  const own = or(
     managerMoneyScope(managerId),
-    lte(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
+    managerJuniorSalaryScope(managerId),
+    and(
+      eq(transactions.type, 'SALARY'),
+      eq(transactions.senderId, managerId),
+      gt(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
+    ),
+  ) as SQL
+  if (!formerPartner) return own
+  return or(own, lte(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH)) as SQL
+}
+
+/**
+ * G4 (design 2026-12-12 §5.3): the row's receiver is a JUNIOR and an active member
+ * (`left_at IS NULL`) of a live project this manager manages. Raw aliases only, like
+ * `projectNotArchived`: a relational `findMany` renders a column object with the root alias, and
+ * `loadManagerRowFacts` already joins `projects`. Also selected as `ManagerRowFacts.juniorOnHisProject`.
+ */
+export function juniorOnHisProject(managerId: string): SQL<boolean> {
+  return sql<boolean>`exists (select 1 from ${projectMembers} jm join ${projects} jp on jp.id = jm.project_id join ${users} ju on ju.id = jm.user_id where jm.user_id = ${transactions.receiverId} and ju.role = 'JUNIOR' and jm.left_at is null and jp.archived_at is null and jp.manager_id = ${managerId})`
+}
+
+/**
+ * G4 (design 2026-12-12 §5.3): the junior salaries a MANAGER may pay beyond his snapshot rows. A
+ * PENDING, not deleted SALARY after the cutoff, whose snapshot is null or his (never another
+ * manager's), whose receiver is not him and not archived and is a junior on his live project
+ * (`juniorOnHisProject`), and whose own project, if any, is not archived. Pre-cutoff junior salaries
+ * stay ADMIN-paid. The pay keeps the row's snapshot: profit attribution never follows the payer.
+ */
+export function managerJuniorSalaryScope(managerId: string): SQL {
+  return and(
+    eq(transactions.type, 'SALARY'),
+    eq(transactions.status, 'PENDING'),
+    isNull(transactions.deletedAt),
+    gt(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
+    or(isNull(transactions.managerId), eq(transactions.managerId, managerId)),
+    ne(transactions.receiverId, managerId),
+    sql`not exists (select 1 from ${users} ra where ra.id = ${transactions.receiverId} and ra.archived_at is not null)`,
+    juniorOnHisProject(managerId),
+    projectNotArchived(),
   ) as SQL
 }
 

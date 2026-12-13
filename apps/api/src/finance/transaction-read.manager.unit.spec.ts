@@ -1,6 +1,6 @@
 /**
  * Manager-role plan PR 7a (AC 5): a MANAGER opens one transaction only when it is inside his money
- * scope (`managerMoneyScope`: his row snapshot or his own cash, after the cutoff), and then gets the
+ * scope (`managerReadScope`: his money scope plus his juniors' payable salaries and the salaries he paid), and then gets the
  * stripped view (owner Q3, PR #1551 item 11). Everything else is 403; a deleted row stays 404
  * (visibility runs first). The rows the scope admits are pinned by `manager-money-scope.util.spec.ts`
  * and, on a real DB, by `manager-money-read.rbac.integration.spec.ts`.
@@ -13,7 +13,7 @@ import type { SessionUser } from '@crm/shared'
 import type * as schema from '../database/schema'
 import { transactions, users } from '../database/schema'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
-import { managerMoneyScope, managerReadScope } from './manager-money-scope.util'
+import { managerReadScope } from './manager-money-scope.util'
 import { loadTransactionForViewer } from './transaction-read.util'
 
 const manager = { id: 'mgr-1', role: 'MANAGER' } as unknown as SessionUser
@@ -89,7 +89,7 @@ describe('loadTransactionForViewer — MANAGER', () => {
     expect(wheres).toHaveLength(1)
     expect(Object.keys(shapes[0]!)).toEqual(['id'])
     expect(compileWhere(wheres[0])).toEqual(
-      compileWhere(and(eq(transactions.id, 'tx-1'), managerMoneyScope('mgr-1'))),
+      compileWhere(and(eq(transactions.id, 'tx-1'), managerReadScope('mgr-1', false))),
     )
   })
 
@@ -306,7 +306,7 @@ describe('loadTransactionForViewer — former partner (MANAGER with admin_until)
     const dto = await loadTransactionForViewer(db, 'tx-1', manager)
     expect(dto).toMatchObject({ adminPeriod: false, notes: null, receiverName: null })
     expect(compileWhere(wheres[0])).toEqual(
-      compileWhere(and(eq(transactions.id, 'tx-1'), managerMoneyScope('mgr-1'))),
+      compileWhere(and(eq(transactions.id, 'tx-1'), managerReadScope('mgr-1', false))),
     )
   })
 

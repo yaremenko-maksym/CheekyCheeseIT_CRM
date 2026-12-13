@@ -35,6 +35,7 @@ import {
   sameReceiptState,
 } from './manager-cash-write.policy'
 import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
+import { juniorOnHisProject, managerJuniorSalaryScope } from './manager-money-scope.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 import { SalaryService } from './salary.service'
@@ -92,8 +93,17 @@ export class SalaryPaymentService {
     // from his own pocket (never the company account, never on another's behalf).
     assertCashWriterRole(currentUser)
 
+    // G4 (design 2026-12-12 §5.3): a MANAGER's row carries `juniorOnHisProject`, read with it.
+    const isManager = currentUser.role === 'MANAGER'
     const tx = await this.db.db.query.transactions.findFirst({
       where: eq(transactions.id, id),
+      ...(isManager
+        ? {
+            extras: {
+              juniorOnHisProject: juniorOnHisProject(currentUser.id).as('junior_on_his_project'),
+            },
+          }
+        : {}),
     })
     // SR-M-2: a MANAGER learns nothing about a row outside his scope, not even that it exists.
     assertManagerRowInScope(currentUser, tx)
@@ -355,9 +365,14 @@ export class SalaryPaymentService {
     // PR 7b + CR-H-2: a re-snapshot racing a MANAGER's payment must not let him pay a row no
     // longer his, nor one no longer after the cutoff.
     // SO-6: his pay re-asserts the receipt he decided on, so an ADMIN's attach in between wins.
-    const receiptGuard = managerReceiptWriteGuard(currentUser, tx)
+    // G4: his junior's salary has no snapshot; its claim holds the row to the junior scope instead.
+    const juniorScope =
+      isManager && tx.managerId === null ? managerJuniorSalaryScope(currentUser.id) : undefined
+    const receiptGuard = managerReceiptWriteGuard(currentUser, tx, juniorScope)
     paymentSnapshotPredicates.push(
-      ...managerClaimPredicates(currentUser.role === 'MANAGER' ? currentUser.id : undefined),
+      ...(juniorScope
+        ? [juniorScope]
+        : managerClaimPredicates(isManager ? currentUser.id : undefined)),
       ...(receiptGuard ? [receiptGuard] : []),
     )
 

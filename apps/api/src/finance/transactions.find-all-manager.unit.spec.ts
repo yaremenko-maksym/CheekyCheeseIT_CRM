@@ -1,6 +1,6 @@
 /**
  * Manager-role plan PR 7a (AC 4, AC 5): a MANAGER reads the transactions inside his money scope
- * (`managerMoneyScope`: the row's manager snapshot is his, or it is his own cash, after the cutoff),
+ * (`managerReadScope`: his money scope, his juniors' payable salaries, the salaries he paid; after the cutoff),
  * as one SQL filter beside "not deleted"; every row goes through the stripped MANAGER view (owner
  * Q3, PR #1551 item 11). The rows the scope admits are pinned by `manager-money-scope.util.spec.ts`;
  * the HTTP proof on a real DB is `manager-money-read.rbac.integration.spec.ts`.
@@ -11,11 +11,7 @@ import type { SessionUser } from '@crm/shared'
 import { transactions } from '../database/schema'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
-import {
-  managerMoneyScope,
-  managerReadScope,
-  managerSnapshotScope,
-} from './manager-money-scope.util'
+import { managerReadScope, managerSnapshotScope } from './manager-money-scope.util'
 
 const manager = {
   id: 'mgr-1',
@@ -61,7 +57,7 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
     const out = await svc.findAll(manager, { projectId: 'p-1', includeDeleted: true })
     expect(out.map((t) => t.id)).toEqual(['t-income'])
     expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
-      compileWhere(and(isNull(transactions.deletedAt), managerMoneyScope('mgr-1'))),
+      compileWhere(and(isNull(transactions.deletedAt), managerReadScope('mgr-1', false))),
     )
   })
 
@@ -216,7 +212,7 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
     const { svc, findMany } = setup([])
     await svc.findAll(manager, { partyUserId: 'mgr-1' })
     expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
-      compileWhere(and(isNull(transactions.deletedAt), managerMoneyScope('mgr-1'))),
+      compileWhere(and(isNull(transactions.deletedAt), managerReadScope('mgr-1', false))),
     )
   })
 
@@ -321,12 +317,12 @@ describe('TransactionsService.findAll — former partner (MANAGER with admin_unt
     expect(now).toMatchObject({ id: 't-new', adminPeriod: false, notes: null, senderId: null })
   })
 
-  it('a manager without admin_until keeps managerMoneyScope and the stripped view', async () => {
+  it('a manager without admin_until keeps his own read scope (no history) and the stripped view', async () => {
     const { svc, findMany } = setup([adminEra], null)
     const [dto] = await svc.findAll(manager)
     expect(dto).toMatchObject({ adminPeriod: false, notes: null })
     expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
-      compileWhere(and(isNull(transactions.deletedAt), managerMoneyScope('mgr-1'))),
+      compileWhere(and(isNull(transactions.deletedAt), managerReadScope('mgr-1', false))),
     )
   })
 

@@ -51,7 +51,12 @@ import { roundShareAmount } from '@crm/shared'
 // file's old local-export surface — same binding as the @crm/shared import
 // above, not a second implementation.
 export { roundShareAmount }
-import { isFormerPartner, managerReadScope, managerSnapshotScope } from './manager-money-scope.util'
+import {
+  isFormerPartner,
+  juniorOnHisProject,
+  managerReadScope,
+  managerSnapshotScope,
+} from './manager-money-scope.util'
 import { receiptAttachActorSql } from './manager-cash-write.policy'
 import { mapTx, mapTxForManagerRead, type TxWithRelations } from './transaction-mapper.util'
 import { loadTransactionForViewer } from './transaction-read.util'
@@ -397,7 +402,13 @@ export class TransactionsService {
         ...(isManager ? { receiptDocument: { columns: { uploadedBy: true } } } : {}),
       },
       ...(isManager
-        ? { extras: { receiptAttachActorId: receiptAttachActorSql.as('receipt_attach_actor_id') } }
+        ? {
+            extras: {
+              receiptAttachActorId: receiptAttachActorSql.as('receipt_attach_actor_id'),
+              // G4 (design 2026-12-12 §5.3): his junior's salary names its payee.
+              juniorOnHisProject: juniorOnHisProject(currentUser.id).as('junior_on_his_project'),
+            },
+          }
         : {}),
     })) as TxWithRelations[]
 

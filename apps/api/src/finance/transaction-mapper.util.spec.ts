@@ -368,6 +368,20 @@ describe('mapTxForManager — the payee of his own payable salary row (D-PAY-SCO
     const paid = { ...payable, status: 'PAID' }
     expect(mapTxForManager(makeTx(paid as never), MANAGER).receiverName).toBe('Junior Name')
   })
+
+  // G4 (design 2026-12-12 §5.3): his junior's salary with no snapshot, read with `juniorOnHisProject`.
+  it('shows the name on his junior’s salary with no snapshot', () => {
+    const junior = { ...payable, managerId: null, juniorOnHisProject: true }
+    expect(mapTxForManager(makeTx(junior as never), MANAGER).receiverName).toBe('Junior Name')
+  })
+
+  it.each([
+    ['a junior not on his live project', false],
+    ['an unread membership fact', undefined],
+  ])('keeps the name masked on a no-snapshot salary for %s (G4)', (_label, flag) => {
+    const row = { ...payable, managerId: null, juniorOnHisProject: flag }
+    expect(mapTxForManager(makeTx(row as never), MANAGER).receiverName).toBeNull()
+  })
 })
 
 // Fix round 5 (SO-1, Master A1): a MANAGER gets the receipt pair only where he bound the receipt
