@@ -275,6 +275,15 @@ describe('LateLegacyRows (§4.4)', () => {
     expect(within(block).getAllByRole('row').slice(1)).toHaveLength(5)
   })
 
+  it('heading counts transactions, Show all counts rows: 3 transfers = 6 rows, 3 entries', () => {
+    setDevice('desktop')
+    const rows = [1, 2, 3].flatMap((i) => [lateRow(i), lateRow(i, { userId: OTHER, usd: -i })])
+    render(<LateLegacyRows rows={rows} people={people} />)
+    const block = screen.getByTestId('partner-account-late-rows')
+    expect(block).toHaveTextContent('Late entries for November 2026 and earlier (3 entries)')
+    expect(within(block).getByRole('button', { name: 'Show all (6)' })).toBeInTheDocument()
+  })
+
   it('no Show all at exactly 5 rows; singular heading for one row', () => {
     setDevice('desktop')
     const { unmount } = render(
