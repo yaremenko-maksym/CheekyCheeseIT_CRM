@@ -259,6 +259,31 @@ describe('buildPartnerAccount', () => {
     })
   })
 
+  // QA-MED-1: a late transfer between the owner and the former partner is a late row of both
+  // HOLDINGs; the note counts transactions, so it is counted once.
+  it('counts a late transaction held by both partners once', async () => {
+    const late = (userId: string) => ({
+      transactionId: 'tx-between',
+      userId,
+      type: 'TRANSFER',
+      periodMonth: '2026-11',
+      txDate: '2026-12-05',
+      amount: '1',
+      currency: 'USD',
+      usd: -1,
+    })
+    const d = deps({
+      legacyHolding: async (userId: string) =>
+        userId === 'owner'
+          ? { ...legacy(300), lateRows: [late('owner')] }
+          : { ...legacy(100), lateRows: [late('kostya')] },
+    })
+    const acc = await buildPartnerAccount(KOSTYA, d, { includeLateRows: true })
+    expect(acc.legacyBreakdown?.lateRowCount).toBe(1)
+    // Each side's row stays listed: the list shows whose HOLDING it moved.
+    expect(acc.lateLegacyRows).toHaveLength(2)
+  })
+
   it('archived is true exactly when the target has archivedAt (PR 9b Q1)', async () => {
     const archived = await buildPartnerAccount(
       { ...HIRED_LATER, archivedAt: new Date('2026-12-05T00:00:00Z') },

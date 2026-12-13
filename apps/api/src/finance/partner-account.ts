@@ -172,7 +172,8 @@ export async function buildPartnerAccount(
       legacyBreakdown = {
         ownerHoldingUsd: ownerHolding.usd,
         partnerHoldingUsd: partnerHolding.usd,
-        lateRowCount: lateRows.length,
+        // QA-MED-1: a late transfer between the two partners is a late row of both HOLDINGs.
+        lateRowCount: new Set(lateRows.map((r) => r.transactionId)).size,
       }
     }
   }
