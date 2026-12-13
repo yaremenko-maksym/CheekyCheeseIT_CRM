@@ -670,10 +670,11 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
   })
 
   // task-i18n-stage3d-pr2 (mutation gate, AC10). The footer condition is
-  // `row && canQuickPayout && onQuickPayout` — three ANDs. Every existing
-  // test either has all three truthy or (`canQuickPayout` defaulted) all
-  // three falsy together, so an AND→OR mutation on any pair never flips the
-  // observed outcome. These two isolate each remaining truthy/falsy split.
+  // `row && (readOnly || (canQuickPayout && onQuickPayout))`. Every other
+  // test has the payout pair both truthy or both falsy, so an AND→OR
+  // mutation on it never flips the observed outcome. These two isolate each
+  // remaining truthy/falsy split; the footer itself (`detail-close`) must be
+  // absent too, since the payout button now carries its own guard.
   it('canQuickPayout is false even though onQuickPayout is provided: footer button still does not render', async () => {
     currentTx = { ...TX, type: 'SENIOR_INCOME', status: 'VALIDATED' } as TransactionDto
     mockUser.mockReturnValue({ id: 'viewer-id', role: 'SENIOR' })
@@ -690,6 +691,7 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
     )
     await screen.findByText('Дата')
     expect(screen.queryByTestId('detail-quick-payout')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('detail-close')).not.toBeInTheDocument()
   })
 
   it('tx is null even though canQuickPayout+onQuickPayout are provided: footer button still does not render', () => {
