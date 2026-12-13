@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
-import { and, asc, eq, inArray, isNotNull, isNull, notExists } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, notExists, or } from 'drizzle-orm'
 // QueryBuilder assembles SQL without a client — used by
 // `salaryReceiverNotArchivedFilter` to build a correlated sub-select that some
 // OTHER statement executes. See that method for why it must not go through `db`.
@@ -24,7 +24,7 @@ import {
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { resolveJuniorSalaryAmount } from './junior-salary-attribution.util'
-import { managerMoneyScope } from './manager-money-scope.util'
+import { managerJuniorSalaryScope, managerMoneyScope } from './manager-money-scope.util'
 import { previousSalaryMonthKey } from './salary-month.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 
@@ -473,6 +473,8 @@ export class SalaryService {
     }
     // QA-MED-1, SR-M-4 (PR 7b): a MANAGER sees only the parts inside his money scope. The one
     // predicate (`managerMoneyScope`, archived projects included), not a copy that could drift.
+    // G4 fix round 1 (SR-L-1): plus his junior's payable salary (`managerJuniorSalaryScope`), the
+    // rows his list and pay admit, so the duplicate-part warning is not blind to them.
     const managerScope =
       currentUser.role === 'MANAGER'
         ? [
@@ -481,7 +483,9 @@ export class SalaryService {
               new QueryBuilder()
                 .select({ id: transactions.id })
                 .from(transactions)
-                .where(managerMoneyScope(currentUser.id)),
+                .where(
+                  or(managerMoneyScope(currentUser.id), managerJuniorSalaryScope(currentUser.id)),
+                ),
             ),
           ]
         : []

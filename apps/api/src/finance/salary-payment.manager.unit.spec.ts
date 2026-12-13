@@ -250,13 +250,20 @@ describe('paySalary — MANAGER (PR 7b)', () => {
 // an active member of a live project he manages (`juniorOnHisProject`, read with the row).
 describe('paySalary — MANAGER pays his junior’s salary (G4)', () => {
   const me = { id: MANAGER.id, role: 'MANAGER', displayName: 'M' }
-  const junior = { managerId: null, juniorOnHisProject: true }
+  const junior = { managerId: null, juniorOnHisProject: true, juniorSalaryInScope: true }
 
-  it('reads the junior membership fact with the row, for a MANAGER only', async () => {
+  it('reads the junior facts with the row, for a MANAGER only', async () => {
     const h = make(junior, me)
     await h.svc.paySalary('salary-1', personal, MANAGER)
     const arg = h.findTx.mock.calls[0]![0] as { extras?: Record<string, unknown> }
-    expect(Object.keys(arg.extras ?? {})).toEqual(['juniorOnHisProject'])
+    expect(Object.keys(arg.extras ?? {})).toEqual(['juniorOnHisProject', 'juniorSalaryInScope'])
+    // Fix round 1, SR-M-1: the early gate reads the whole junior salary scope, the same predicate
+    // the claim uses: PENDING, not deleted, receiver not archived, junior on his live project.
+    const scope = claimParams((arg.extras!.juniorSalaryInScope as { sql: unknown }).sql)
+    expect(scope.sql).toContain('"transactions"."deleted_at" is null')
+    expect(scope.sql).toContain('ra.archived_at is not null')
+    expect(scope.sql).toContain('jm.left_at is null')
+    expect(scope.params).toEqual(expect.arrayContaining([MANAGER.id, 'SALARY', 'PENDING']))
     const a = make({}, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
     await a.svc.paySalary('salary-1', personal, ADMIN)
     expect((a.findTx.mock.calls[0]![0] as { extras?: unknown }).extras).toBeUndefined()
@@ -285,6 +292,10 @@ describe('paySalary — MANAGER pays his junior’s salary (G4)', () => {
     ['a junior not on his live project', { ...junior, juniorOnHisProject: false }],
     ['a pre-cutoff junior salary', { ...junior, periodMonth: '2026-11' }],
     ['another manager’s snapshot', { ...junior, managerId: 'manager-2' }],
+    // Fix round 1, SR-M-1: outside the junior salary scope the 403 comes first, never the 400.
+    ['a row the ADMIN already paid', { ...junior, status: 'PAID', juniorSalaryInScope: false }],
+    ['a deleted row', { ...junior, deletedAt: new Date(), juniorSalaryInScope: false }],
+    ['a row whose receiver is archived', { ...junior, juniorSalaryInScope: false }],
   ])('refuses %s with the scope 403 and writes nothing', async (_label, over) => {
     const h = make(over, me)
     await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)

@@ -93,7 +93,9 @@ export class SalaryPaymentService {
     // from his own pocket (never the company account, never on another's behalf).
     assertCashWriterRole(currentUser)
 
-    // G4 (design 2026-12-12 §5.3): a MANAGER's row carries `juniorOnHisProject`, read with it.
+    // G4 (design 2026-12-12 §5.3): a MANAGER's row carries `juniorOnHisProject` (his salary row)
+    // and `juniorSalaryInScope` (the whole junior pay scope, the claim's predicate; fix round 1,
+    // SR-M-1), read with it.
     const isManager = currentUser.role === 'MANAGER'
     const tx = await this.db.db.query.transactions.findFirst({
       where: eq(transactions.id, id),
@@ -101,6 +103,9 @@ export class SalaryPaymentService {
         ? {
             extras: {
               juniorOnHisProject: juniorOnHisProject(currentUser.id).as('junior_on_his_project'),
+              juniorSalaryInScope: sql<boolean>`(${managerJuniorSalaryScope(currentUser.id)})`.as(
+                'junior_salary_in_scope',
+              ),
             },
           }
         : {}),

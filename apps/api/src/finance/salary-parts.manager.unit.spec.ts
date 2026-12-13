@@ -61,13 +61,27 @@ describe('getSalaryParts — a MANAGER reads only inside managerMoneyScope (SR-M
     expect(where.sql).toContain(
       '"non_deleted_transactions"."id" in (select "id" from "transactions"',
     )
-    // #1615 g3 (owner 2026-12-10): his archived projects stay readable, so no archived clause.
-    expect(where.sql).not.toContain('archived_at')
+    // #1615 g3 (owner 2026-12-10): his archived projects stay readable, so the money-scope branch
+    // has no archived clause; the only ones are the G4 junior branch's own (raw aliases ra/jp/ap).
+    expect(where.sql.replace(/\b(ra|jp|ap)\.archived_at/g, '')).not.toContain('archived_at')
     expect(where.sql).toContain('"transactions"."manager_id" = ')
     expect(where.sql).toContain('"transactions"."period_month" > ')
     expect(where.params.slice(0, 3)).toEqual(['SALARY', QUERY.receiverId, MONTH])
     expect(where.params).toContain('manager-1')
     expect(where.params).toContain('2026-11')
+  })
+
+  // Fix round 1, SR-L-1: the parts list shows his junior's PENDING no-snapshot part his list and
+  // pay already admit (`managerJuniorSalaryScope`), so the duplicate-part warning is not blind to it.
+  it('a MANAGER read also admits his junior’s payable salary part (G4)', async () => {
+    const manager = capture()
+    await manager.svc.getSalaryParts(user('MANAGER'), QUERY)
+    const where = compileWhere(manager.cap.where)
+
+    expect(where.sql).toContain('"transactions"."manager_id" is null or')
+    expect(where.sql).toContain('jm.left_at is null')
+    expect(where.sql).toContain("ju.role = 'JUNIOR'")
+    expect(where.params).toContain('PENDING')
   })
 
   it('an ADMIN read carries no manager predicate', async () => {

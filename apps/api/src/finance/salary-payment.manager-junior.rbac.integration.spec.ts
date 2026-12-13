@@ -23,10 +23,11 @@ const JUNIOR_LEFT = nsId(NS, 0x11) // member of PROJECT_MINE who has left
 const JUNIOR_OTHER = nsId(NS, 0x12) // active member of PROJECT_OTHER (another manager's)
 const JUNIOR_ARCH = nsId(NS, 0x13) // active member of PROJECT_ARCHIVED only
 const SENIOR_MINE = nsId(NS, 0x14) // a SENIOR, active member of PROJECT_MINE
+const JUNIOR_GONE = nsId(NS, 0x15) // an archived JUNIOR, still an active member of PROJECT_MINE
 const PROJECT_MINE = nsId(NS, 0x20)
 const PROJECT_OTHER = nsId(NS, 0x21)
 const PROJECT_ARCHIVED = nsId(NS, 0x22)
-const RECEIVERS = [JUNIOR_MINE, JUNIOR_LEFT, JUNIOR_OTHER, JUNIOR_ARCH, SENIOR_MINE]
+const RECEIVERS = [JUNIOR_MINE, JUNIOR_LEFT, JUNIOR_OTHER, JUNIOR_ARCH, SENIOR_MINE, JUNIOR_GONE]
 const PROJECTS = [PROJECT_MINE, PROJECT_OTHER, PROJECT_ARCHIVED]
 const POST_CUTOFF = '2026-12'
 const LEGACY = '2026-11'
@@ -103,7 +104,8 @@ describe.skipIf(!hasDatabaseUrl())('G4 — MANAGER pays his junior’s salary ov
          ($1, $3, '2026-01-01', '2026-12-05'),
          ($4, $5, '2026-01-01', NULL),
          ($6, $7, '2026-01-01', NULL),
-         ($1, $8, '2026-01-01', NULL)`,
+         ($1, $8, '2026-01-01', NULL),
+         ($1, $9, '2026-01-01', NULL)`,
       [
         PROJECT_MINE,
         JUNIOR_MINE,
@@ -113,9 +115,11 @@ describe.skipIf(!hasDatabaseUrl())('G4 — MANAGER pays his junior’s salary ov
         PROJECT_ARCHIVED,
         JUNIOR_ARCH,
         SENIOR_MINE,
+        JUNIOR_GONE,
       ],
     )
     await q(`UPDATE projects SET archived_at = now() WHERE id = $1`, [PROJECT_ARCHIVED])
+    await q(`UPDATE users SET archived_at = now() WHERE id = $1`, [JUNIOR_GONE])
   }, 300_000)
 
   afterAll(async () => {
@@ -153,18 +157,28 @@ describe.skipIf(!hasDatabaseUrl())('G4 — MANAGER pays his junior’s salary ov
   const listOf = async (who: Session) =>
     (await app.call(who, 'GET', '/api/transactions')).body as ListRow[]
 
-  /** Refused with the scope 403; the whole row and its journal unchanged; hidden from his reads. */
-  async function expectDenied(id: string, opts: { hiddenFromReads?: boolean } = {}) {
+  /**
+   * Refused with the scope 403; the whole row and its journal unchanged; absent from his list and,
+   * unless `singleRead` is off (a deleted row's single read answers its own 404), 403 on his read.
+   */
+  async function expectDenied(
+    id: string,
+    opts: { hiddenFromReads?: boolean; singleRead?: boolean } = {},
+  ) {
     const before = await fullRow(id)
+    const journalBefore = await journalCount(id)
     expect(before).toBeDefined()
     const res = await pay(app.manager, id)
     expect(deniedReason(res)).toBeNull()
+    expect(res.status, JSON.stringify(res.body)).toBe(403)
     expect(codeOf(res)).toBe(OUT_OF_SCOPE)
     expect(await fullRow(id)).toEqual(before)
-    expect(await journalCount(id)).toBe(0)
+    expect(await journalCount(id)).toBe(journalBefore)
     if (opts.hiddenFromReads !== false) {
       expect((await listOf(app.manager)).some((r) => r.id === id)).toBe(false)
-      expect((await app.call(app.manager, 'GET', `/api/transactions/${id}`)).status).toBe(403)
+      if (opts.singleRead !== false) {
+        expect((await app.call(app.manager, 'GET', `/api/transactions/${id}`)).status).toBe(403)
+      }
     }
   }
 
@@ -247,6 +261,24 @@ describe.skipIf(!hasDatabaseUrl())('G4 — MANAGER pays his junior’s salary ov
     expect(res.status, JSON.stringify(res.body)).toBe(200)
     expect((await listOf(app.manager)).some((r) => r.id === id)).toBe(false)
     expect((await app.call(app.manager, 'GET', `/api/transactions/${id}`)).status).toBe(403)
+  })
+
+  // Fix round 1, SR-M-1: outside the junior salary scope the scope 403 comes first, never the
+  // not-pending 400 or the receiver-archived error that would tell the row apart.
+  it('denied: his junior’s salary the ADMIN already paid answers 403, not 400', async () => {
+    const id = await seedPending(JUNIOR_MINE)
+    expect((await pay(app.admin, id)).status).toBe(200)
+    await expectDenied(id)
+  })
+
+  it('denied: a deleted no-snapshot salary of his junior', async () => {
+    const id = await seedPending(JUNIOR_MINE)
+    await q(`UPDATE transactions SET deleted_at = now() WHERE id = $1`, [id])
+    await expectDenied(id, { singleRead: false })
+  })
+
+  it('denied: a no-snapshot salary whose junior receiver is archived', async () => {
+    await expectDenied(await seedPending(JUNIOR_GONE))
   })
 
   it('denied: a pre-cutoff junior salary for a former partner too (read-only history)', async () => {

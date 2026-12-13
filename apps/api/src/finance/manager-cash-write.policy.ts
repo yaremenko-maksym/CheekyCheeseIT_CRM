@@ -44,8 +44,10 @@ export function assertManagerCashScope(
 /**
  * A MANAGER's first check on a row he names: a missing row answers the same 403 as another
  * manager's, before any not-found / type / status / role error could tell them apart (SR-M-2).
- * G4 (design 2026-12-12 §5.3): a post-cutoff SALARY with no snapshot passes too when its receiver
- * is a junior on his live project (`juniorOnHisProject`, read by the caller; unread fails closed).
+ * G4 (design 2026-12-12 §5.3): a post-cutoff SALARY with no snapshot passes too when the whole
+ * `managerJuniorSalaryScope` holds for it (`juniorSalaryInScope`, read by the caller in SQL; unread
+ * fails closed). Fix round 1, SR-M-1: the same predicate as the claim, so a PAID, deleted or
+ * archived-receiver junior row answers this 403, never a not-pending / receiver-archived error.
  */
 export function assertManagerRowInScope(
   user: CashActor,
@@ -54,7 +56,7 @@ export function assertManagerRowInScope(
         managerId: string | null
         periodMonth: string
         type?: string
-        juniorOnHisProject?: boolean | null
+        juniorSalaryInScope?: boolean | null
       }
     | undefined,
 ): void {
@@ -68,12 +70,12 @@ function isJuniorSalaryInScope(row: {
   managerId: string | null
   periodMonth: string
   type?: string
-  juniorOnHisProject?: boolean | null
+  juniorSalaryInScope?: boolean | null
 }): boolean {
   return (
     row.type === 'SALARY' &&
     row.managerId === null &&
-    row.juniorOnHisProject === true &&
+    row.juniorSalaryInScope === true &&
     row.periodMonth > LEGACY_LAST_PERIOD_MONTH
   )
 }

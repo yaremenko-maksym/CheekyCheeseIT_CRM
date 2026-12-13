@@ -460,16 +460,23 @@ describe('assertManagerRowInScope (SR-M-2: scope before not-found / type / statu
     expect(codeOf(() => assertManagerRowInScope(MANAGER, row))).toEqual(OUT_OF_SCOPE)
   })
 
-  // G4 (design 2026-12-12 §5.3): his junior's salary with no snapshot passes the early gate.
-  const junior = { ...mine, managerId: null, type: 'SALARY', juniorOnHisProject: true }
+  // G4 (design 2026-12-12 §5.3): his junior's salary with no snapshot passes the early gate only
+  // when the whole `managerJuniorSalaryScope` holds for it (`juniorSalaryInScope`, read in SQL).
+  const junior = { ...mine, managerId: null, type: 'SALARY', juniorSalaryInScope: true }
 
   it('passes a MANAGER on his junior’s post-cutoff SALARY with no snapshot (G4)', () => {
     expect(codeOf(() => assertManagerRowInScope(MANAGER, junior))).toBeNull()
   })
 
   it.each([
-    ['a junior not on his live project', { ...junior, juniorOnHisProject: false }],
-    ['an unread membership fact', { ...junior, juniorOnHisProject: undefined }],
+    // Fix round 1, SR-M-1: a PAID, deleted or archived-receiver row reads `false`, so it answers the
+    // scope 403 before any not-pending / receiver-archived error could tell it apart.
+    ['a row outside the junior salary scope', { ...junior, juniorSalaryInScope: false }],
+    ['an unread scope fact', { ...junior, juniorSalaryInScope: undefined }],
+    [
+      'a membership fact without the scope fact',
+      { ...junior, juniorSalaryInScope: undefined, juniorOnHisProject: true },
+    ],
     ['a pre-cutoff junior salary', { ...junior, periodMonth: '2026-11' }],
     ['another manager’s snapshot', { ...junior, managerId: 'manager-2' }],
     ['a non-SALARY row', { ...junior, type: 'SENIOR_PENDING_PAYOUT' }],
