@@ -5,7 +5,7 @@
  * `canQuickPayout`. The control row (same DTO, no `adminPeriod`) shows both actions.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
@@ -36,12 +36,12 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
-function renderDetail(tx: TransactionDto) {
+function renderDetail(tx: TransactionDto, onClose: () => void = () => {}) {
   currentTx = tx
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <TransactionDetailDialog tx={tx} onClose={() => {}} canQuickPayout onQuickPayout={() => {}} />
+      <TransactionDetailDialog tx={tx} onClose={onClose} canQuickPayout onQuickPayout={() => {}} />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
@@ -74,5 +74,21 @@ describe('TransactionDetailDialog — ADMIN-period row is read-only', () => {
     expect(screen.getByTestId('tx-admin-period-badge')).toHaveTextContent('Попередній період')
     expect(screen.queryByTestId('detail-attach-receipt')).toBeNull()
     expect(screen.queryByTestId('detail-quick-payout')).toBeNull()
+    expect(screen.getByTestId('detail-close')).toHaveTextContent('Закрити')
+  })
+
+  it('adminPeriod without a receipt: no empty receipt panel, the footer keeps only Закрити', async () => {
+    const onClose = vi.fn()
+    renderDetail(
+      { ...ROW, adminPeriod: true, receiptDocumentId: null, receiptExternalUrl: null },
+      onClose,
+    )
+    expect(await screen.findByTestId('tx-admin-period-badge')).toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-panel-empty')).toBeNull()
+    expect(screen.queryByTestId('receipt-panel-external')).toBeNull()
+    expect(screen.queryByTestId('detail-attach-receipt')).toBeNull()
+    expect(screen.queryByTestId('detail-quick-payout')).toBeNull()
+    fireEvent.click(screen.getByTestId('detail-close'))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

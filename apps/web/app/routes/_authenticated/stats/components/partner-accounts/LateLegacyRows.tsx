@@ -12,7 +12,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { ByDevice } from '@/hooks/use-device-class'
 import { TYPE_LABEL_MESSAGES, fmtAmount } from '../../../finance/constants'
 import { PartnerBalanceFigure } from './PartnerBalanceFigure'
 import { LEGACY_LAST_MONTH, activeLocale } from './partner-format'
@@ -55,8 +54,10 @@ export function LateLegacyRows({
   }))
 
   return (
+    // The block is the container: the table needs ~377px, and the drawer's content box can be
+    // narrower than the viewport suggests, so the switch follows the width, not the device.
     <div
-      className="space-y-2 border-l-2 border-border pl-3"
+      className="@container space-y-2 border-l-2 border-border pl-3"
       data-testid="partner-account-late-rows"
     >
       <p className="text-xs font-medium text-foreground">
@@ -71,63 +72,62 @@ export function LateLegacyRows({
           попередній баланс.
         </Trans>
       </p>
-      <ByDevice
-        mobile={
-          <ul className="space-y-2">
+      {/* Below the width the table needs (24rem), the stacked list; from it on, the table. */}
+      <div className="@min-[24rem]:hidden" data-testid="partner-account-late-rows-list">
+        <ul className="space-y-2">
+          {view.map((r) => (
+            <li key={r.id} className="text-xs">
+              <div className="flex justify-between gap-2">
+                <span className="text-foreground">
+                  {r.date} · {r.person}
+                </span>
+                <PartnerBalanceFigure value={r.usd} />
+              </div>
+              <div className="text-muted-foreground">
+                {r.type} · {r.amount}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="hidden @min-[24rem]:block" data-testid="partner-account-late-rows-table">
+        <Table className="text-xs">
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">
+                <Trans>Дата</Trans>
+              </TableHead>
+              <TableHead scope="col">
+                <Trans>Особа</Trans>
+              </TableHead>
+              <TableHead scope="col">
+                <Trans>Тип</Trans>
+              </TableHead>
+              <TableHead scope="col" className="text-right">
+                <Trans>Сума</Trans>
+              </TableHead>
+              <TableHead scope="col" className="text-right">
+                <Trans>Вплив, USD</Trans>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {view.map((r) => (
-              <li key={r.id} className="text-xs">
-                <div className="flex justify-between gap-2">
-                  <span className="text-foreground">
-                    {r.date} · {r.person}
-                  </span>
+              <TableRow key={r.id}>
+                <TableCell className="whitespace-nowrap">{r.date}</TableCell>
+                <TableCell>{r.person}</TableCell>
+                <TableCell>{r.type}</TableCell>
+                <TableCell className="whitespace-nowrap text-right tabular-nums">
+                  {r.amount}
+                </TableCell>
+                <TableCell className="text-right">
                   <PartnerBalanceFigure value={r.usd} />
-                </div>
-                <div className="text-muted-foreground">
-                  {r.type} · {r.amount}
-                </div>
-              </li>
-            ))}
-          </ul>
-        }
-        desktop={
-          <Table className="text-xs">
-            <TableHeader>
-              <TableRow>
-                <TableHead scope="col">
-                  <Trans>Дата</Trans>
-                </TableHead>
-                <TableHead scope="col">
-                  <Trans>Особа</Trans>
-                </TableHead>
-                <TableHead scope="col">
-                  <Trans>Тип</Trans>
-                </TableHead>
-                <TableHead scope="col" className="text-right">
-                  <Trans>Сума</Trans>
-                </TableHead>
-                <TableHead scope="col" className="text-right">
-                  <Trans>Вплив, USD</Trans>
-                </TableHead>
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {view.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell className="whitespace-nowrap">{r.date}</TableCell>
-                  <TableCell>{r.person}</TableCell>
-                  <TableCell>{r.type}</TableCell>
-                  <TableCell className="whitespace-nowrap text-right tabular-nums">
-                    {r.amount}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <PartnerBalanceFigure value={r.usd} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        }
-      />
+            ))}
+          </TableBody>
+        </Table>
+      </div>
       {count > FIRST_ROWS && (
         <Button
           type="button"

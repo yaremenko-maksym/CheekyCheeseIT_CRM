@@ -16,7 +16,8 @@ function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
       <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd>{children}</dd>
+      {/* ml-auto: once the row wraps (320) the value sits under its label, right-aligned. */}
+      <dd className="ml-auto">{children}</dd>
     </div>
   )
 }

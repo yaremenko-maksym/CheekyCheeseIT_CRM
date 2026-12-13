@@ -505,10 +505,13 @@ export function TransactionDetailDialog({
   // (`<Dialog open={!!tx}>`) — the dialog is closed and its content
   // unmounted, so `showReceiptPanel` never reaches any JSX a test could
   // observe on that branch.
-  const showReceiptPanel = row ? RECEIPT_ELIGIBLE_TYPES.has(row.type) : false
   const hasExistingReceipt = !!(row?.receiptDocumentId || row?.receiptExternalUrl)
   // Former partner history §2: an ADMIN-era row is read-only here too (no attach, no payout).
   const readOnly = !!row?.adminPeriod
+  // A read-only row without a receipt has nothing to show in the panel: no empty split view.
+  const showReceiptPanel = row
+    ? RECEIPT_ELIGIBLE_TYPES.has(row.type) && !(readOnly && !hasExistingReceipt)
+    : false
   const showAttachButton = row
     ? !readOnly &&
       canAttachReceipt(
@@ -605,19 +608,22 @@ export function TransactionDetailDialog({
           {/* Footer surfaces the quick payout shortcut alongside the implicit
             close button (Esc / backdrop). Only rendered when the parent
             signals eligibility — RBAC + status checks live there. */}
-          {row && !readOnly && canQuickPayout && onQuickPayout && (
+          {/* A read-only (ADMIN-period) row keeps only the close button. */}
+          {row && (readOnly || (canQuickPayout && onQuickPayout)) && (
             <CrmDialogFooter>
-              <Button variant="outline" size="sm" onClick={onClose}>
+              <Button variant="outline" size="sm" onClick={onClose} data-testid="detail-close">
                 {t`Закрити`}
               </Button>
-              <Button
-                size="sm"
-                onClick={() => onQuickPayout(row)}
-                data-testid="detail-quick-payout"
-              >
-                <Wallet className="h-3.5 w-3.5 mr-1" />
-                {t`Виплатити`}
-              </Button>
+              {!readOnly && canQuickPayout && onQuickPayout && (
+                <Button
+                  size="sm"
+                  onClick={() => onQuickPayout(row)}
+                  data-testid="detail-quick-payout"
+                >
+                  <Wallet className="h-3.5 w-3.5 mr-1" />
+                  {t`Виплатити`}
+                </Button>
+              )}
             </CrmDialogFooter>
           )}
         </CrmDialogContent>

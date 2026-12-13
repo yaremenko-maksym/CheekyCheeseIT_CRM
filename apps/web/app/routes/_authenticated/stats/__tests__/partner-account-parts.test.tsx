@@ -288,7 +288,23 @@ describe('LateLegacyRows (§4.4)', () => {
     )
   })
 
-  it('mobile: a list; an unknown person is «—» and an unknown type stays raw', () => {
+  it('both renderings are mounted; a container query (not the viewport) decides which shows', () => {
+    setDevice('desktop')
+    render(<LateLegacyRows rows={[lateRow(1)]} people={people} />)
+    const block = screen.getByTestId('partner-account-late-rows')
+    expect(block).toHaveClass('@container')
+    // jsdom has no container queries: pin the classes that do the switch, not the layout.
+    expect(screen.getByTestId('partner-account-late-rows-list')).toHaveClass('@min-[24rem]:hidden')
+    expect(screen.getByTestId('partner-account-late-rows-table')).toHaveClass(
+      'hidden',
+      '@min-[24rem]:block',
+    )
+    expect(
+      within(screen.getByTestId('partner-account-late-rows-table')).getByRole('table'),
+    ).toBeInTheDocument()
+  })
+
+  it('the stacked list: an unknown person is «—» and an unknown type stays raw', () => {
     setDevice('mobile')
     render(
       <LateLegacyRows
@@ -296,8 +312,7 @@ describe('LateLegacyRows (§4.4)', () => {
         people={people}
       />,
     )
-    const block = screen.getByTestId('partner-account-late-rows')
-    expect(within(block).queryByRole('table')).toBeNull()
+    const block = screen.getByTestId('partner-account-late-rows-list')
     const item = within(block).getByRole('listitem')
     expect(item).toHaveTextContent('· —')
     expect(item).toHaveTextContent('SOMETHING_NEW')

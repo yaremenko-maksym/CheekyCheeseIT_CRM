@@ -80,6 +80,19 @@ describe('LegacyBreakdownCard (en)', () => {
     expect(screen.queryByTestId('manager-legacy-late-note')).toBeNull()
   })
 
+  it('every value cell is pushed to the right edge, so a wrapped value (320) is right-aligned', () => {
+    renderCard(account())
+    // Layout is a class contract (jsdom has no flex layout): the <dd> carries ml-auto.
+    for (const testId of [
+      'manager-legacy-owner-holding',
+      'manager-legacy-partner-holding',
+      'manager-legacy-figure',
+    ]) {
+      // eslint-disable-next-line testing-library/no-node-access -- pins the value cell class
+      expect(screen.getByTestId(testId).closest('dd')).toHaveClass('ml-auto')
+    }
+  })
+
   it('a negative legacy is destructive and reads as the manager owing', () => {
     renderCard(account({ legacy: -120.5, balance: -100 }))
     const figure = screen.getByTestId('manager-legacy-figure')
