@@ -135,12 +135,10 @@ export function useCreateTransactionMutation({
           // task-admin-income-unified (§2): `receiverId` REPLACES the old
           // `fundingSource` toggle. ADMIN always sends an explicit value
           // (validate() enforces it — an admin uuid or the COMPANY_ACCOUNT
-          // sentinel). The non-admin branch is unreachable from the dialog (only
-          // ADMIN is offered ADMIN_INCOME); it keeps the hook's legacy contract:
-          // 'legacy' sends nothing (server credits the project owner) and
-          // 'COMPANY_ACCOUNT' sends the same sentinel.
-          // Manager finance parity (D-INCOME): a MANAGER sends a receiver only when he picked an
-          // ADMIN; himself (the default) sends nothing, as before.
+          // sentinel). Manager finance parity (D-INCOME): a MANAGER sends a receiver
+          // only when he picked an ADMIN; himself (the default) falls through to the
+          // legacy contract: 'legacy' sends nothing (server credits the caller) and
+          // 'COMPANY_ACCOUNT' (unreachable for him: no funding toggle) the sentinel.
           ...(isAdmin || (receiverId && receiverId !== userId)
             ? { receiverId }
             : fundingSource === 'COMPANY_ACCOUNT'
