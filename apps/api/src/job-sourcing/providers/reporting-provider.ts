@@ -1364,6 +1364,15 @@ export interface FetchedText {
   conditional?: true
 }
 
+/**
+ * Backlog 295: one response body as BYTES, with the raw `Content-Type` that declares their
+ * charset, so a byte-faithful decoder (the XML port's) decides the encoding. Statuses as `FetchedText`.
+ */
+export interface FetchedBytes extends Omit<FetchedText, 'bodyText'> {
+  bytes: Uint8Array
+  contentType: string | null
+}
+
 export interface FetchRequest {
   url: string
   method?: 'GET' | 'POST'
@@ -1416,6 +1425,12 @@ export interface CollectionContext {
   /** Values that must never appear in a report. Redaction happens before anything is reported. */
   secrets: readonly string[]
   fetchText(request: FetchRequest): Promise<FetchedText>
+  /**
+   * Backlog 295: `fetchText` without the UTF-8 decode, under the same gate. Optional (licensed
+   * outside-file edit for the XML feed binding), so a context or test double without it still builds;
+   * the XML binding falls back to `fetchText` when it is absent.
+   */
+  fetchBytes?(request: FetchRequest): Promise<FetchedBytes>
   /**
    * U2: the envelope fingerprint of a decoded response (`envelope-fingerprint.ts`); the run keeps
    * the first one it is given. Optional, so a context that records no metrics need not offer it.

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { JobMeterUnit } from '@crm/shared'
 import {
+  type BoundedFetchedBytes,
   type BoundedFetchOptions,
+  boundedFetchBytes,
   boundedFetchText,
   transportOptionsFor,
 } from '../http/bounded-fetch'
@@ -22,7 +24,9 @@ import {
   type CachedResponse,
   type CollectionContext,
   type CollectionErrorCode,
+  type FetchedBytes,
   type FetchedText,
+  type FetchRequest,
   type MeterReservation,
   type ValidatedCheckpoint,
   validatedCheckpointSchema,
@@ -108,6 +112,12 @@ const isRefusal = (error: unknown): error is Refusal =>
 export interface ContextDeps {
   /** The transport. Production: `boundedFetchText`. */
   readonly transport?: ((url: string, opts: BoundedFetchOptions) => Promise<string>) | undefined
+  /**
+   * Backlog 295: the bytes transport behind `fetchBytes`. Production: `boundedFetchBytes`. Absent
+   * while `transport` is given (a test double), the text transport's body is UTF-8 encoded.
+   */
+  readonly bytesTransport?:
+    ((url: string, opts: BoundedFetchOptions) => Promise<BoundedFetchedBytes>) | undefined
   /** T8's `recordHostBan`, bound to the database. */
   readonly recordBan: (ban: HostBan) => Promise<unknown>
   /** The page write (the record store's `saveObservationPage`), with the page-write budget. */
@@ -196,6 +206,15 @@ export interface RunControl {
 
 export function buildCollectionContext(deps: ContextDeps, input: ContextInput): RunControl {
   const transport = deps.transport ?? boundedFetchText
+  const textTransport = deps.transport
+  const bytesTransport =
+    deps.bytesTransport ??
+    (textTransport === undefined
+      ? boundedFetchBytes
+      : async (url: string, opts: BoundedFetchOptions): Promise<BoundedFetchedBytes> => ({
+          bytes: new TextEncoder().encode(await textTransport(url, opts)),
+          contentType: null,
+        }))
   const mono = deps.monotonicNow ?? (() => performance.now())
   const now = deps.now ?? (() => new Date())
   const { run, meter } = input
@@ -364,6 +383,125 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
     return ban
   }
 
+  /**
+   * One request through the run's gate, for either body shape (`fetchText` / `fetchBytes`): the
+   * deadline, the lease, the ceiling, the send permit and the ban latch are checked here once, so
+   * the two fetches cannot drift apart. `sizeOf` is the body's byte count for the run metrics.
+   */
+  type Sent<T> =
+    | { status: 200; body: T }
+    | {
+        status: number
+        body: null
+        headers: Record<string, string>
+        etag: null
+        conditional?: true
+      }
+  async function send<T>(
+    request: FetchRequest,
+    via: (url: string, opts: BoundedFetchOptions) => Promise<T>,
+    sizeOf: (body: T) => number,
+  ): Promise<Sent<T>> {
+    assertOpen()
+    // Backlog 343 (i): a routine run that saved its `pageCap` pages reads no further.
+    assertPageCap()
+    if (now().getTime() >= input.deadline.getTime()) {
+      close('DEADLINE')
+      throw new ContextRefusedError('DEADLINE', 'the run`s deadline passed before this request')
+    }
+    // SR-L-22: the lease is re-validated before a permit is consumed.
+    assertLease()
+    // U11 (SR-H-1): a true upper bound. The run may send at most its declared `requestsPerRun`
+    // requests; the next one is refused BEFORE any I/O and before a permit is consumed, so the
+    // per-host budget (which counts a STARTED run as that figure) can never be breached.
+    assertCeiling()
+    if (meter !== null) {
+      if (permits < 1) {
+        throw new ContextRefusedError(
+          'NOT_MARKED_SENT',
+          'a metered request was attempted without a committed markSent',
+        )
+      }
+      permits -= 1
+    }
+    // The refusal handler rides on the TRANSPORT promise, not on the race (SR-M-2): a request
+    // already on the wire when the run closes (deadline, lost lease, cancel) can still be refused
+    // by the host, and that ban is recorded even though nobody awaits the answer any more. When
+    // the request is still awaited, the pause is written BEFORE the adapter sees the refusal.
+    const first = requestCount === 0
+    requestCount += 1
+    const conditional =
+      first &&
+      storedValidators !== null &&
+      request.method !== 'POST' &&
+      request.url === storedValidators.url
+    const options = transportOptionsFor(request)
+    let shown: StoredValidators | null = null
+    const answer = via(request.url, {
+      allowedHosts: input.allowedHosts,
+      ...options,
+      ...(conditional && {
+        headers: { ...options.headers, ...conditionalHeadersOf(storedValidators) },
+      }),
+      onValidators: (seen, validators) => {
+        validatorsSeen ||= seen
+        shown = validatorsOf(request.url, validators)
+      },
+      // SR-M-4: each redirect hop is a real request. Count it against the ceiling and refuse the
+      // hop that would exceed it BEFORE the transport sends it (the initial hop is counted above).
+      // Only a budget host (non-null ceiling) counts hops; a host with no budget behaves as pre-U11
+      // (one count per `fetchText`, redirects free) so T7/U2 multi-request runs are untouched.
+      ...(input.requestsPerRun !== null
+        ? {
+            onHop: () => {
+              assertCeiling()
+              requestCount += 1
+            },
+          }
+        : {}),
+    }).then(
+      (body) => {
+        bytesRead += sizeOf(body)
+        lastHttpStatus = 200
+        if (first) {
+          answeredFirst = { shown }
+          // Unless the loop calls `observeSinglePage`, this run stores nothing and drops the old.
+          nextValidators = null
+        }
+        return body
+      },
+      async (error: unknown) => {
+        if (error instanceof SourceHttpStatusError) lastHttpStatus = error.status
+        if (isRefusal(error)) {
+          lastHttpStatus = error instanceof SourceBlockedError ? error.status : 429
+          await track(onRefusal(error))
+        }
+        throw error
+      },
+    )
+    // When the race below is lost to a close, nobody awaits `answer`: its failure is expected.
+    answer.catch(() => undefined)
+    try {
+      return { status: 200, body: await Promise.race([answer, aborted]) }
+    } catch (error) {
+      // Any other status is the adapter's answer (T6): its status, never its body.
+      if (error instanceof SourceHttpStatusError) {
+        // U6b: a 304 to the validators WE sent is a conditional answer; the stored ones stand.
+        const asked = error.status === 304 && conditional
+        return {
+          status: error.status,
+          body: null,
+          headers: {},
+          etag: null,
+          ...(asked && { conditional: true as const }),
+        }
+      }
+      // A refusal of THIS request: the run is latched already; now abort its signal too.
+      if (isRefusal(error)) controller.abort(closed)
+      throw error
+    }
+  }
+
   const ctx: CollectionContext = {
     run: {
       sourceId: run.sourceId,
@@ -387,104 +525,22 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
       if (answeredFirst !== null) nextValidators = answeredFirst.shown
     },
     async fetchText(request): Promise<FetchedText> {
-      assertOpen()
-      assertPageCap()
-      if (now().getTime() >= input.deadline.getTime()) {
-        close('DEADLINE')
-        throw new ContextRefusedError('DEADLINE', 'the run`s deadline passed before this request')
+      const answer = await send(request, transport, (body) => Buffer.byteLength(body))
+      if (answer.body !== null)
+        return { status: 200, bodyText: answer.body, headers: {}, etag: null }
+      const { body: _none, ...status } = answer
+      return { ...status, bodyText: '' }
+    },
+    // Backlog 295: the same gate as `fetchText` (deadline, lease, ceiling, permit, ban latch), the
+    // body as bytes with the `Content-Type` that declares their charset.
+    async fetchBytes(request): Promise<FetchedBytes> {
+      const answer = await send(request, bytesTransport, (body) => body.bytes.byteLength)
+      if (answer.body !== null) {
+        const { bytes, contentType } = answer.body
+        return { status: 200, bytes, contentType, headers: {}, etag: null }
       }
-      // SR-L-22: the lease is re-validated before a permit is consumed.
-      assertLease()
-      // U11 (SR-H-1): a true upper bound. The run may send at most its declared `requestsPerRun`
-      // requests; the next one is refused BEFORE any I/O and before a permit is consumed, so the
-      // per-host budget (which counts a STARTED run as that figure) can never be breached.
-      assertCeiling()
-      if (meter !== null) {
-        if (permits < 1) {
-          throw new ContextRefusedError(
-            'NOT_MARKED_SENT',
-            'a metered request was attempted without a committed markSent',
-          )
-        }
-        permits -= 1
-      }
-      // The refusal handler rides on the TRANSPORT promise, not on the race (SR-M-2): a request
-      // already on the wire when the run closes (deadline, lost lease, cancel) can still be refused
-      // by the host, and that ban is recorded even though nobody awaits the answer any more. When
-      // the request is still awaited, the pause is written BEFORE the adapter sees the refusal.
-      const first = requestCount === 0
-      requestCount += 1
-      const conditional =
-        first &&
-        storedValidators !== null &&
-        request.method !== 'POST' &&
-        request.url === storedValidators.url
-      const options = transportOptionsFor(request)
-      let shown: StoredValidators | null = null
-      const answer = transport(request.url, {
-        allowedHosts: input.allowedHosts,
-        ...options,
-        ...(conditional && {
-          headers: { ...options.headers, ...conditionalHeadersOf(storedValidators) },
-        }),
-        onValidators: (seen, validators) => {
-          validatorsSeen ||= seen
-          shown = validatorsOf(request.url, validators)
-        },
-        // SR-M-4: each redirect hop is a real request. Count it against the ceiling and refuse the
-        // hop that would exceed it BEFORE the transport sends it (the initial hop is counted above).
-        // Only a budget host (non-null ceiling) counts hops; a host with no budget behaves as pre-U11
-        // (one count per `fetchText`, redirects free) so T7/U2 multi-request runs are untouched.
-        ...(input.requestsPerRun !== null
-          ? {
-              onHop: () => {
-                assertCeiling()
-                requestCount += 1
-              },
-            }
-          : {}),
-      }).then(
-        (body) => {
-          bytesRead += Buffer.byteLength(body)
-          lastHttpStatus = 200
-          if (first) {
-            answeredFirst = { shown }
-            // Unless the loop calls `observeSinglePage`, this run stores nothing and drops the old.
-            nextValidators = null
-          }
-          return body
-        },
-        async (error: unknown) => {
-          if (error instanceof SourceHttpStatusError) lastHttpStatus = error.status
-          if (isRefusal(error)) {
-            lastHttpStatus = error instanceof SourceBlockedError ? error.status : 429
-            await track(onRefusal(error))
-          }
-          throw error
-        },
-      )
-      // When the race below is lost to a close, nobody awaits `answer`: its failure is expected.
-      answer.catch(() => undefined)
-      try {
-        const bodyText = await Promise.race([answer, aborted])
-        return { status: 200, bodyText, headers: {}, etag: null }
-      } catch (error) {
-        // Any other status is the adapter's answer (T6): its status, never its body.
-        if (error instanceof SourceHttpStatusError) {
-          // U6b: a 304 to the validators WE sent is a conditional answer; the stored ones stand.
-          const asked = error.status === 304 && conditional
-          return {
-            status: error.status,
-            bodyText: '',
-            headers: {},
-            etag: null,
-            ...(asked && { conditional: true as const }),
-          }
-        }
-        // A refusal of THIS request: the run is latched already; now abort its signal too.
-        if (isRefusal(error)) controller.abort(closed)
-        throw error
-      }
+      const { body: _none, ...status } = answer
+      return { ...status, bytes: new Uint8Array(0), contentType: null }
     },
     meter: {
       async reserve(unit: JobMeterUnit, amount: number): Promise<MeterReservation | null> {

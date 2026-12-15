@@ -54,6 +54,8 @@ describe('boundedFetchBytes (backlog 295)', () => {
   it('leaves boundedFetchText a lossy UTF-8 read of the same bytes, as before', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(respond(CP1251)))
     const text = await boundedFetchText(url, { allowedHosts: hosts, minGapMs: 0 })
-    expect(text).toBe('�'.repeat(CP1251.length))
+    expect(text).toBe(new TextDecoder('utf-8').decode(CP1251))
+    expect(text).toContain('�')
+    expect(text).not.toContain('П')
   })
 })
