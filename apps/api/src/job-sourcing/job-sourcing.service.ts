@@ -646,7 +646,10 @@ export class JobSourcingService {
     // PASS 2 — full rows, for the bounded set we might actually show.
     // Unranked queues need only one page; ranked queues need the window.
     const wanted = stackKeywords.length === 0 ? SUGGESTIONS_PAGE_SIZE : SUGGESTION_RANKING_WINDOW
-    const rows = await this.loadSuggestionRows(visible.slice(0, wanted).map((r) => r.id))
+    const rows = await this.loadSuggestionRows(
+      seniorId,
+      visible.slice(0, wanted).map((r) => r.id),
+    )
 
     if (stackKeywords.length === 0) {
       return {
@@ -693,8 +696,12 @@ export class JobSourcingService {
     }
   }
 
-  /** Full suggestion rows (description included) for an explicit id list. */
-  private async loadSuggestionRows(ids: string[]): Promise<SuggestionRow[]> {
+  /**
+   * Full suggestion rows (description included) for an explicit id list. Scoped by itself to the
+   * senior's NEW suggestions (backlog #40), so the query does not rest on the caller's filtering; a
+   * suggestion answered between the two passes drops out here instead of flashing once.
+   */
+  private async loadSuggestionRows(seniorId: string, ids: string[]): Promise<SuggestionRow[]> {
     if (ids.length === 0) return []
     const rows = await this.db.db
       .select({
@@ -709,7 +716,13 @@ export class JobSourcingService {
       .from(jobSuggestions)
       .innerJoin(jobPostings, eq(jobSuggestions.postingId, jobPostings.id))
       .leftJoin(users, eq(jobSuggestions.statusChangedBy, users.id))
-      .where(inArray(jobSuggestions.id, ids))
+      .where(
+        and(
+          inArray(jobSuggestions.id, ids),
+          eq(jobSuggestions.seniorId, seniorId),
+          eq(jobSuggestions.status, 'NEW'),
+        ),
+      )
       .orderBy(desc(jobPostings.publishedAt), desc(jobPostings.collectedAt))
     return rows
   }
@@ -1538,7 +1551,8 @@ export class JobSourcingService {
    */
   async listSources(actor: SessionUser, now: Date = new Date()): Promise<JobSourceDto[]> {
     this.assertCanManageSources(actor)
-    const rows = await this.db.db.select().from(jobSources)
+    // Backlog 421: a stable order (the ADMIN source page's), so a toggled source keeps its place.
+    const rows = await this.db.db.select().from(jobSources).orderBy(jobSources.type, jobSources.id)
     if (rows.length === 0) return []
     const facts = await this.sourceOperationalFacts()
     // The same latest-TRANSITION read the ADMIN source page uses, so both show one state.

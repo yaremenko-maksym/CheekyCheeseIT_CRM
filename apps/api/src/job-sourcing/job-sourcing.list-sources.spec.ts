@@ -50,7 +50,14 @@ function harness(
   const execute = vi.fn(async (_q: SQL) => ({ rows: facts }))
   const healthWhere = vi.fn((_w: SQL) => ({ orderBy: async () => transitions }))
   const selectDistinctOn = vi.fn(() => ({ from: () => ({ where: healthWhere }) }))
-  const db = { db: { select: () => ({ from: async () => rows }), execute, selectDistinctOn } }
+  // `orderBy` since backlog 421 (`listSources` sorts by type, id).
+  const db = {
+    db: {
+      select: () => ({ from: () => ({ orderBy: async () => rows }) }),
+      execute,
+      selectDistinctOn,
+    },
+  }
   return {
     service: new JobSourcingService(db as never, {} as never, new JobSourceRegistry([])),
     execute,
