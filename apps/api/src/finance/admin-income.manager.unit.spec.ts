@@ -43,6 +43,8 @@ const HASH = '0x' + 'cd'.repeat(32)
 const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
 const ADMIN_ONLY = { response: { code: 'FINANCE_MANAGER_CASH_ADMIN_ONLY' }, status: 403 }
 const NOT_SELF = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_SELF' }, status: 403 }
+const NOT_ALLOWED = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED' }, status: 403 }
+const ACTIVE_ADMIN_ROW = { id: ADMIN.id, role: 'ADMIN', archivedAt: null, adminUntil: null }
 
 function make(
   opts: {
@@ -50,6 +52,9 @@ function make(
     live?: unknown
     users?: unknown[]
     project?: Record<string, unknown> | null
+    // Rows returned, in order, by `dbtx.select(...).from().where().for('share')` (the locked
+    // named-receiver re-check: the receiver's users row, then the project row).
+    locked?: unknown[][]
   } = {},
 ) {
   const inserted: Record<string, unknown>[] = []
@@ -65,8 +70,11 @@ function make(
     ...opts.project,
   }
   const liveFindFirst = vi.fn(async () => ('live' in opts ? opts.live : { archivedAt: null }))
+  const lockedQueue = [...(opts.locked ?? [])]
+  const lockedFor = vi.fn(async () => lockedQueue.shift() ?? [])
   const dbtx = {
     query: { projects: { findFirst: liveFindFirst } },
+    select: () => ({ from: () => ({ where: () => ({ for: lockedFor }) }) }),
     insert: (table: unknown) => ({
       values: (row: Record<string, unknown>) => {
         if (getTableName(table as never) === 'transactions') inserted.push(row)
@@ -92,7 +100,7 @@ function make(
   }
   const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
   const svc = new AdminIncomeService(db as never, onChainClaim as never, lifecycle as never)
-  return { svc, inserted, liveFindFirst, usersFindFirst }
+  return { svc, inserted, liveFindFirst, usersFindFirst, lockedFor }
 }
 
 const snapshot = (managerId: string | null) => ({
@@ -133,16 +141,61 @@ describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
     })
   })
 
-  it('refuses the company pool (ADMIN only) and another receiver (himself only)', async () => {
+  it('refuses the company pool (ADMIN only) before any receiver read', async () => {
     const pool = make()
     await expect(
       pool.svc.createAdminIncome({ ...income, receiverId: COMPANY_ACCOUNT_RECEIVER }, MANAGER),
     ).rejects.toMatchObject(ADMIN_ONLY)
-    const other = make()
+    expect(pool.usersFindFirst).not.toHaveBeenCalled()
+    expect(pool.inserted).toHaveLength(0)
+  })
+
+  // D-INCOME: a MANAGER may name an active partner (ADMIN, not archived, not demoted) as receiver.
+  it('credits an active ADMIN he names, re-checked under lock', async () => {
+    const h = make({
+      users: [ACTIVE_ADMIN_ROW],
+      locked: [[ACTIVE_ADMIN_ROW], [{ managerId: MANAGER.id, status: 'ACTIVE' }]],
+    })
     await expect(
-      other.svc.createAdminIncome({ ...income, receiverId: ADMIN.id }, MANAGER),
-    ).rejects.toMatchObject(NOT_SELF)
-    expect([...pool.inserted, ...other.inserted]).toHaveLength(0)
+      h.svc.createAdminIncome({ ...income, receiverId: ADMIN.id }, MANAGER),
+    ).resolves.toEqual({ id: 'tx-1' })
+    expect(h.lockedFor).toHaveBeenCalledTimes(2)
+    expect(h.lockedFor).toHaveBeenCalledWith('share')
+    expect(h.inserted[0]).toMatchObject({
+      type: 'ADMIN_INCOME',
+      receiverId: ADMIN.id,
+      fundingSource: null,
+      managerId: MANAGER.id,
+    })
+  })
+
+  it.each<[string, Record<string, unknown> | undefined]>([
+    ['an archived ADMIN', { ...ACTIVE_ADMIN_ROW, archivedAt: new Date() }],
+    ['a former partner (admin_until set)', { ...ACTIVE_ADMIN_ROW, adminUntil: '2026-11-30' }],
+    ['a SENIOR', { id: 'senior-1', role: 'SENIOR', archivedAt: null, adminUntil: null }],
+    ['another MANAGER', { id: 'manager-2', role: 'MANAGER', archivedAt: null, adminUntil: null }],
+    ['an unknown user', undefined],
+  ])('refuses %s as receiver with NOT_ALLOWED and writes nothing', async (_label, row) => {
+    const h = make({ users: [row] })
+    await expect(
+      h.svc.createAdminIncome({ ...income, receiverId: (row?.id as string) ?? 'ghost' }, MANAGER),
+    ).rejects.toMatchObject(NOT_ALLOWED)
+    expect(h.lockedFor).not.toHaveBeenCalled()
+    expect(h.inserted).toHaveLength(0)
+  })
+
+  it('refuses an ADMIN demoted between the pre-check and the lock (locked re-check)', async () => {
+    const h = make({
+      users: [ACTIVE_ADMIN_ROW],
+      locked: [
+        [{ ...ACTIVE_ADMIN_ROW, adminUntil: '2026-12-15' }],
+        [{ managerId: MANAGER.id, status: 'ACTIVE' }],
+      ],
+    })
+    await expect(
+      h.svc.createAdminIncome({ ...income, receiverId: ADMIN.id }, MANAGER),
+    ).rejects.toMatchObject(NOT_ALLOWED)
+    expect(h.inserted).toHaveLength(0)
   })
 
   it.each([

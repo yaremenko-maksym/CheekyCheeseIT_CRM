@@ -44,11 +44,24 @@ import {
  * rises; the row's manager-share snapshot is unaffected). Any other MANAGER gets
  * FINANCE_INCOME_RECEIVER_NOT_ALLOWED; every other refusal keeps the historical
  * FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN.
+ *
+ * D-INCOME: a MANAGER actor (createAdminIncome only; he names himself on the default path) may
+ * name only an active partner — an ADMIN not archived and not demoted (`admin_until IS NULL`,
+ * the `allowedCashPartySql` rule); anyone else, or an unknown user, is 403
+ * FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED.
  */
 function namedIncomeReceiver(
-  receiver: { id: string; role: string; archivedAt: Date | null } | undefined,
+  receiver:
+    { id: string; role: string; archivedAt: Date | null; adminUntil: string | null } | undefined,
   projectManagerId: string | null,
+  actorRole: SessionUser['role'],
 ): string {
+  if (actorRole === 'MANAGER') {
+    if (receiver?.role === 'ADMIN' && !receiver.archivedAt && !receiver.adminUntil) {
+      return receiver.id
+    }
+    throw apiError('FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED', HttpStatus.FORBIDDEN)
+  }
   if (receiver?.role === 'ADMIN' && !receiver.archivedAt) return receiver.id
   if (receiver?.role === 'MANAGER') {
     if (!receiver.archivedAt && receiver.id === projectManagerId) return receiver.id
@@ -97,11 +110,12 @@ export class AdminIncomeService {
   private async checkNamedIncomeReceiver(
     receiverId: string,
     projectManagerId: string | null,
+    actorRole: SessionUser['role'],
   ): Promise<string> {
     const receiver = await this.db.db.query.users.findFirst({
       where: eq(users.id, receiverId),
     })
-    return namedIncomeReceiver(receiver, projectManagerId)
+    return namedIncomeReceiver(receiver, projectManagerId, actorRole)
   }
 
   /**
@@ -116,9 +130,15 @@ export class AdminIncomeService {
     dbtx: DrizzleTx,
     receiverId: string,
     projectId: string,
+    actorRole: SessionUser['role'],
   ): Promise<string> {
     const [receiver] = await dbtx
-      .select({ id: users.id, role: users.role, archivedAt: users.archivedAt })
+      .select({
+        id: users.id,
+        role: users.role,
+        archivedAt: users.archivedAt,
+        adminUntil: users.adminUntil,
+      })
       .from(users)
       .where(eq(users.id, receiverId))
       .for('share')
@@ -133,7 +153,7 @@ export class AdminIncomeService {
           .for('share')
       )[0],
     )
-    return namedIncomeReceiver(receiver, project.managerId)
+    return namedIncomeReceiver(receiver, project.managerId, actorRole)
   }
 
   async createAdminIncome(
@@ -161,9 +181,9 @@ export class AdminIncomeService {
     // ADMIN, or (PR 7b) a MANAGER on his own snapshot; the project must be the caller's own
     // (seniorId === self).
     assertCashWriterRole(currentUser)
-    // PR 7b: a MANAGER is the receiver himself, never another ADMIN or the company pool.
+    // PR 7b: a MANAGER never credits the company pool. D-INCOME: he names himself or an active
+    // ADMIN; that rule runs with the named-receiver check below (pre-check, then under lock).
     assertAdminOnlyCash(currentUser, data.receiverId === COMPANY_ACCOUNT_RECEIVER)
-    assertManagerCashParty(currentUser, data.receiverId ?? currentUser.id)
     // SO-2: an unknown project answers a MANAGER the same 403 as another manager's.
     await assertManagerProjectInScope(this.db.db, currentUser, data.projectId)
 
@@ -196,9 +216,12 @@ export class AdminIncomeService {
     let fundingSource: 'COMPANY_ACCOUNT' | null
     // #1622: set only for an ADMIN-named receiver, re-checked under lock in the transaction.
     let namedReceiverId: string | null = null
-    if (data.receiverId === undefined || currentUser.role === 'MANAGER') {
-      // Legacy default — unchanged behaviour: credit the project's owner. A MANAGER's receiver
-      // was pinned to himself above, and he is the project's owner.
+    if (
+      data.receiverId === undefined ||
+      (currentUser.role === 'MANAGER' && data.receiverId === currentUser.id)
+    ) {
+      // Legacy default — unchanged behaviour: credit the project's owner. A MANAGER naming
+      // himself lands here too: he is the project's owner.
       receiverId = projectOwnerId
       fundingSource = null
     } else if (data.receiverId === COMPANY_ACCOUNT_RECEIVER) {
@@ -208,8 +231,13 @@ export class AdminIncomeService {
       receiverId = currentUser.id
       fundingSource = 'COMPANY_ACCOUNT'
     } else {
-      // A specific admin, or this project's own manager (owner 2026-12-10).
-      receiverId = await this.checkNamedIncomeReceiver(data.receiverId, project.managerId)
+      // A specific admin, or this project's own manager (owner 2026-12-10). A MANAGER actor:
+      // an active ADMIN only (D-INCOME).
+      receiverId = await this.checkNamedIncomeReceiver(
+        data.receiverId,
+        project.managerId,
+        currentUser.role,
+      )
       namedReceiverId = receiverId
       fundingSource = null
     }
@@ -318,7 +346,7 @@ export class AdminIncomeService {
     try {
       tx = await this.db.db.transaction(async (dbtx) => {
         if (namedReceiverId)
-          await this.resolveNamedIncomeReceiver(dbtx, namedReceiverId, project.id)
+          await this.resolveNamedIncomeReceiver(dbtx, namedReceiverId, project.id, currentUser.role)
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         await this.assertManagerIncomeScope(
@@ -468,6 +496,7 @@ export class AdminIncomeService {
     // ADMIN, or (PR 7b) a MANAGER on his own snapshot, receiving the money himself.
     assertCashWriterRole(currentUser)
     assertAdminOnlyCash(currentUser, data.receiverId === COMPANY_ACCOUNT_RECEIVER)
+    // D2 conflict reported: USDT receiver stays pinned to self (#1639); see task-manager-finance-parity.
     assertManagerCashParty(currentUser, data.receiverId)
 
     // PR #367 (MED-1): idempotency replay guard. A double-submit (double click /
@@ -548,7 +577,11 @@ export class AdminIncomeService {
       receiverId = currentUser.id
       fundingSource = null
     } else {
-      receiverId = await this.checkNamedIncomeReceiver(data.receiverId, project.managerId)
+      receiverId = await this.checkNamedIncomeReceiver(
+        data.receiverId,
+        project.managerId,
+        currentUser.role,
+      )
       namedReceiverId = receiverId
       fundingSource = null
     }
@@ -597,7 +630,7 @@ export class AdminIncomeService {
     try {
       txId = await this.db.db.transaction(async (dbtx) => {
         if (namedReceiverId)
-          await this.resolveNamedIncomeReceiver(dbtx, namedReceiverId, project.id)
+          await this.resolveNamedIncomeReceiver(dbtx, namedReceiverId, project.id, currentUser.role)
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         await this.assertManagerIncomeScope(

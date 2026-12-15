@@ -971,7 +971,7 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
         const h = make({ projectRow, users: [activePm] })
         await call(h.svc, PM)
         expect(h.locks.map((l) => [l.table, l.fields, paramsOf(l.where), l.strength])).toEqual([
-          ['users', ['id', 'role', 'archivedAt'], [PM], 'share'],
+          ['users', ['id', 'role', 'archivedAt', 'adminUntil'], [PM], 'share'],
           ['projects', ['managerId', 'status'], [PROJECT_ID], 'share'],
         ])
         const lockOrder = h.lockFor.mock.invocationCallOrder
