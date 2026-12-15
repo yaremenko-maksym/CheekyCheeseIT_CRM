@@ -64,7 +64,7 @@ jobs:
       - name: List PR-changed files
         run: |
           git diff --name-only --diff-filter=ACMR "$BASE_SHA...$HEAD_SHA" \
-            | grep -E '\.(ts|tsx|js|jsx|json|md|yml|yaml)$' \
+            | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|json|md|yml|yaml)$' \
             | while IFS= read -r f; do if [ -f "$f" ]; then printf '%s\n' "$f"; fi; done \
             > /tmp/pr-files.txt || true
           echo "Found $(wc -l < /tmp/pr-files.txt) candidate files."
@@ -108,8 +108,8 @@ jobs:
                 'formatting that `prettier --write` would have corrected, but the changes were committed',
                 'anyway. Common cause: `git commit --no-verify` / `git push --no-verify`.',
                 '',
-                '**Policy**: hook bypass is forbidden (see `docs/agents/CLAUDE-coder.md` § «Запрещённые',
-                'паттерны»). If the underlying hook is genuinely broken, fix it as a separate commit',
+                '**Policy**: hook bypass is forbidden (see `.claude/rules/common/git-policy.md`, "Zero-tolerance',
+                'patterns"). If the underlying hook is genuinely broken, fix it as a separate commit',
                 'first, then push without `--no-verify`.',
                 '',
                 'To resolve:',
