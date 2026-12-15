@@ -199,7 +199,7 @@ describe('applyButtonHrefs is linear on hostile pages', () => {
     ['class attributes without the token', (size: number) => repeatTo('<a class="x" ', '', size)],
     ['open class values', (size: number) => repeatTo(' class="bg-lime-500 ', '', size)],
   ])('2 MiB of %s scales linearly', (_name, build) => {
-    expectLinearScaling(build, applyButtonHrefs, MIB2)
+    expectLinearScaling(build, applyButtonHrefs, MIB2, `nextleveljobs: ${_name as string}`)
   })
 
   it('a button after 2 MiB of near misses is still found', () => {
@@ -207,6 +207,7 @@ describe('applyButtonHrefs is linear on hostile pages', () => {
       (size) => repeatTo('<a class="bg-lime-500" >', BUTTON('https://a.example/1'), size),
       applyButtonHrefs,
       MIB2,
+      'nextleveljobs: button after near misses',
     )
     expect(scaledResult).toEqual(['https://a.example/1'])
   })
