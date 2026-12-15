@@ -14,13 +14,21 @@
 # candidates must carry the worktree/scratchpad marker in argv, and only
 # node/esbuild executables qualify (shells, git, claude binaries are skipped).
 #
-# Rule (c), any executable: a process whose argv names a path under a FINISHED
-# agent scratchpad session (<root>/<project>/<session>/...) is reaped when the
-# session dir is gone or has no file modified for REAPER_SCRATCH_MAX_AGE_HOURS
-# (default 6) AND the process itself is older than that. Backlog 149: a
-# reviewer's `zsh -c` busy-loops outlived it by 22 h; rules (a)/(b) skip shells.
-# Only the current user's processes; `claude` binaries and this script's own
-# process tree are never candidates.
+# Rule (c): a dev-server-shaped process (node, vite, nest, tsx, pnpm, npm,
+# esbuild, playwright, chromium) whose argv names a path under a FINISHED agent
+# scratchpad session is reaped when it is older than
+# REAPER_SCRATCH_MAX_AGE_HOURS (default 6) and the session is finished. A
+# session is <root>/<project>/<uuid>/ — the harness names it by the session
+# UUID and writes tasks/ and/or started/ into it (checked on disk 2026-12-15).
+# Finished = the UUID dir is gone, or it carries that marker, is readable, and
+# has no entry newer than the cutoff. Anything else — a file at session depth
+# (e.g. <project>/api.log), a dir without the marker, a find error — is NOT
+# finished. Only the current user's processes; `claude` binaries and this
+# script's own process tree are never candidates. Backlog 149.
+#
+# Rule (c) is DRY-RUN by default: it logs `WOULD-REAP` lines and kills nothing
+# unless REAPER_SCRATCH_ENFORCE=1 (launchd runs the main checkout's copy; the
+# owner flips the flag after reading one dry-run log). Rules (a)/(b) are live.
 #
 # Installed as a launchd agent (every 30 min) by install-devserver-reaper.sh.
 # Manual dry-run: REAPER_DRY_RUN=1 scripts/devops/reap-zombie-devservers.sh
@@ -28,8 +36,11 @@ set -u
 
 MAX_AGE="${REAPER_MAX_AGE_SECONDS:-21600}"
 DRY_RUN="${REAPER_DRY_RUN:-0}"
+SCRATCH_ENFORCE="${REAPER_SCRATCH_ENFORCE:-0}"
 LOG="${REAPER_LOG:-$HOME/Library/Logs/cheekycheeseit-devserver-reaper.log}"
-MARKER='\.claude/worktrees/|/tmp/claude-'
+# Test-only override: lets the test switch rules (a)/(b) off so it never reaps real processes.
+MARKER="${REAPER_MARKER:-\.claude/worktrees/|/tmp/claude-}"
+UUID_RE='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 SCRATCH_MAX_AGE=$((${REAPER_SCRATCH_MAX_AGE_HOURS:-6} * 3600))
 # Test-only override: lets the test reach the threshold in seconds, not hours.
 SCRATCH_MAX_AGE="${REAPER_SCRATCH_MAX_AGE_SECONDS:-$SCRATCH_MAX_AGE}"
@@ -99,8 +110,15 @@ done < <(pgrep -f "$MARKER")
 
 # Rule (c): processes under a finished scratchpad session (see header).
 scratch_cutoff_ref=""
-scratch_finished() { # $1 = session dir; finished = gone, or nothing newer than cutoff
-  [ -d "$1" ] || return 0
+scratch_finished() { # $1 = <root>/<project>/<uuid>; any doubt = NOT finished
+  local parent="${1%/*}"
+  # "gone" only when the project dir is listable: -e also fails on a permission error
+  if [ ! -e "$1" ]; then
+    [ -d "$parent" ] && [ -r "$parent" ] && [ -x "$parent" ] && return 0
+    return 1
+  fi
+  [ -d "$1" ] && [ -r "$1" ] && [ -x "$1" ] || return 1     # not a dir, or unreadable
+  [ -d "$1/tasks" ] || [ -d "$1/started" ] || return 1      # no harness session marker
   if [ -z "$scratch_cutoff_ref" ]; then
     local c stamp
     c=$(($(date +%s) - SCRATCH_MAX_AGE))
@@ -109,8 +127,13 @@ scratch_finished() { # $1 = session dir; finished = gone, or nothing newer than 
     scratch_cutoff_ref=$(mktemp "${TMPDIR:-/tmp}/reaper-cutoff.XXXXXX") || return 1
     touch -t "$stamp" "$scratch_cutoff_ref" || return 1
   fi
-  [ -z "$(find "$1" -newer "$scratch_cutoff_ref" -print 2>/dev/null | head -1)" ]
+  local newer
+  # A find error (unreadable subdir) exits non-zero: treat as live, never as "nothing newer".
+  newer=$(find "$1" -newer "$scratch_cutoff_ref" -print -quit 2>/dev/null) || return 1
+  [ -z "$newer" ]
 }
+SC_VICTIMS=()
+SC_REASONS=()
 
 while IFS= read -r pid; do
   [ -n "$pid" ] || continue
@@ -118,18 +141,36 @@ while IFS= read -r pid; do
   case " ${VICTIMS[*]-} " in *" $pid "*) continue ;; esac
   cmdline=$(ps -p "$pid" -o command= 2>/dev/null) || continue
   comm=$(ps -p "$pid" -o comm= 2>/dev/null) || continue
-  [ "$(basename "$comm")" = claude ] && continue
-  sess=$(echo "$cmdline" | grep -oE "$SCRATCH_ROOT_RE/[^/ ]+/[^/ ]+" | head -1)
+  # Dev-server shapes only (same family as rules (a)/(b) plus the launchers and
+  # the browsers agents start); shells, editors and pagers are never candidates.
+  case "$(basename "$comm")" in
+    node | esbuild | vite | nest | tsx | pnpm | npm | playwright* | [Cc]hromium* | chrome-headless-shell | "Google Chrome for Testing"*) ;;
+    *) continue ;;
+  esac
+  sess=$(echo "$cmdline" | grep -oE "$SCRATCH_ROOT_RE/[^/ ]+/$UUID_RE(/| |\$)" | head -1)
+  sess="${sess%[/ ]}"
   [ -n "$sess" ] || continue
   etime=$(ps -p "$pid" -o etime= 2>/dev/null | tr -d ' ') || continue
   [ -n "$etime" ] || continue
   age=$(etime_to_seconds "$etime")
   [ "$age" -gt "$SCRATCH_MAX_AGE" ] || continue
   scratch_finished "$sess" || continue
-  VICTIMS+=("$pid")
-  REASONS+=("pid=$pid finished scratchpad ($sess) age ${age}s > ${SCRATCH_MAX_AGE}s :: ${cmdline:0:160}")
+  SC_VICTIMS+=("$pid")
+  SC_REASONS+=("pid=$pid finished scratchpad ($sess) age ${age}s > ${SCRATCH_MAX_AGE}s :: ${cmdline:0:160}")
 done < <(pgrep -U "$(id -u)" -f "$SCRATCH_ROOT_RE/")
 [ -n "$scratch_cutoff_ref" ] && rm -f "$scratch_cutoff_ref"
+
+if [ "${#SC_VICTIMS[@]}" -gt 0 ]; then
+  if [ "$SCRATCH_ENFORCE" = "1" ]; then
+    VICTIMS+=("${SC_VICTIMS[@]}")
+    REASONS+=("${SC_REASONS[@]}")
+  else
+    for r in "${SC_REASONS[@]}"; do
+      log "WOULD-REAP (rule c dry-run; REAPER_SCRATCH_ENFORCE=1 to enforce) $r"
+      echo "WOULD-REAP $r"
+    done
+  fi
+fi
 
 if [ "${#VICTIMS[@]}" -eq 0 ]; then
   exit 0 # quiet no-op — keep the log signal-only
