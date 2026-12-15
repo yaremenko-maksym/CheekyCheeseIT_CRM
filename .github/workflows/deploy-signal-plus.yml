@@ -73,10 +73,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       # push:false, load:true — this build's whole point is to gate PRs
       # (and re-confirm push:main) cheaply; it never needs to reach GHCR.
@@ -86,7 +86,7 @@ jobs:
       # this job just makes THAT failure visible on the PR itself instead
       # of only after merge.
       - name: Build signal-plus image locally (test stage gates pytest + shell GPG test)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: services/signal-plus
           push: false
@@ -251,17 +251,17 @@ jobs:
       PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       # Tags: sha (immutable, matches this run's commit — usable for a
       # manual rollback via `docker compose ... pull` after editing .env's
@@ -273,7 +273,7 @@ jobs:
       # this reuses those layers instead of rebuilding from scratch —
       # build-and-test already gated this exact content (`needs:` above).
       - name: Build & push signal-plus image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: services/signal-plus
           push: true
@@ -297,7 +297,7 @@ jobs:
       # shell's default mode before the chmod runs): scoped to a subshell so
       # it cannot leak into any later command in this same script.
       - name: Write .env on VPS
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         env:
           # Travels over the encrypted SSH channel as an env var, never
           # substituted into the YAML string — same reasoning as deploy.yml's
@@ -338,7 +338,7 @@ jobs:
             echo "==> /opt/signal-plus/.env written (mode 600)"
 
       - name: Copy docker-compose.yml to VPS
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -359,7 +359,7 @@ jobs:
           strip_components: 2
 
       - name: Pull and start signal-plus (docker compose -p signal-plus up -d)
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_ACTOR: ${{ github.actor }}

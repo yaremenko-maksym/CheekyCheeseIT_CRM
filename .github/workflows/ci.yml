@@ -55,7 +55,7 @@ jobs:
       AWS_ACCESS_KEY_ID: crmdevaccesskey
       AWS_SECRET_ACCESS_KEY: crmdevsecretkey
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 2
@@ -112,7 +112,7 @@ jobs:
       - name: Detect non-docs changes
         id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           predicate-quantifier: 'every'
           filters: |
@@ -126,7 +126,7 @@ jobs:
       - name: Detect hook corpus changes
         id: filter_hooks
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           filters: |
             hooks:
@@ -164,18 +164,18 @@ jobs:
             echo "- hook corpus sweep: \`$HOOKS\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: steps.scope.outputs.code == 'true'
         with:
           version: 7.32.4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.scope.outputs.code == 'true'
         with:
           node-version: '22'
           cache: 'pnpm'
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: steps.scope.outputs.code == 'true'
         with:
           path: .turbo
@@ -351,6 +351,14 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         run: python3 scripts/devops/check-ssh-action-host-key-pinned.py
 
+      # Supply-chain guard (backlog 145/206): every `uses:` must be a local path, a docker
+      # digest, or a 40-hex commit SHA with its `# vX.Y.Z` tag comment — a tag is mutable,
+      # a SHA is not. `# pin-exempt: <reason>` is the listed escape hatch. Its test runs in
+      # the `guard_tests` job (run-guard-tests.sh picks up tests/test-*.sh).
+      - name: actions SHA-pin guard
+        if: steps.scope.outputs.code == 'true'
+        run: python3 scripts/devops/check-actions-pinned-sha.py
+
       # Guard tests (run-guard-tests.sh) moved to the parallel `guard_tests` job
       # and the ci-failed labelling moved to the `quality` aggregator below
       # (audit #5/#6, 2026-10): this job is now only the "core" leg.
@@ -390,7 +398,7 @@ jobs:
             filter: ''
             exclude: install-playwright-system-deps
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 2
@@ -400,7 +408,7 @@ jobs:
       - name: Detect non-docs changes
         id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           predicate-quantifier: 'every'
           filters: |
@@ -412,7 +420,7 @@ jobs:
       - name: Detect hook corpus changes
         id: filter_hooks
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           filters: |
             hooks:
@@ -425,7 +433,7 @@ jobs:
       - name: Detect guard-relevant changes
         id: filter_guards
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           filters: |
             guards:
@@ -461,12 +469,12 @@ jobs:
           echo "run_guards=$RUN_GUARDS" >> "$GITHUB_OUTPUT"
           echo "Run scope: event=$EVENT code=$CODE hooks=$HOOKS run_guards=$RUN_GUARDS"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: steps.scope.outputs.run_guards == 'true'
         with:
           version: 7.32.4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.scope.outputs.run_guards == 'true'
         with:
           node-version: '22'
@@ -506,7 +514,7 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 2
@@ -516,7 +524,7 @@ jobs:
       - name: Detect non-docs changes
         id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           predicate-quantifier: 'every'
           filters: |
@@ -535,12 +543,12 @@ jobs:
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "Run scope: event=$EVENT code=$CODE"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: steps.scope.outputs.code == 'true'
         with:
           version: 7.32.4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.scope.outputs.code == 'true'
         with:
           node-version: '22'
@@ -606,7 +614,7 @@ jobs:
       AWS_ACCESS_KEY_ID: crmdevaccesskey
       AWS_SECRET_ACCESS_KEY: crmdevsecretkey
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 2
@@ -616,7 +624,7 @@ jobs:
       - name: Detect non-docs changes
         id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           predicate-quantifier: 'every'
           filters: |
@@ -635,12 +643,12 @@ jobs:
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "Run scope: event=$EVENT code=$CODE"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: steps.scope.outputs.code == 'true'
         with:
           version: 7.32.4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.scope.outputs.code == 'true'
         with:
           node-version: '22'
@@ -649,7 +657,7 @@ jobs:
       # Typst pin + cache key: identical to timing_specs / ats_suite — the résumé render specs
       # need the real binary, at the exact Dockerfile version (see those jobs and
       # scripts/devops/install-typst-from-dockerfile.sh).
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: typst-cache
         if: steps.scope.outputs.code == 'true'
         with:
@@ -724,14 +732,14 @@ jobs:
     env:
       DATABASE_URL: postgresql://crm_user:password@localhost:5432/crm_ci
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.sha }}
 
       - name: Detect API / shared changes
         id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           filters: |
             api:
@@ -750,19 +758,19 @@ jobs:
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
           echo "Timing specs scope: event=$EVENT run=$RUN"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: steps.scope.outputs.run == 'true'
         with:
           version: 7.32.4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.scope.outputs.run == 'true'
         with:
           node-version: '22'
           cache: 'pnpm'
 
       # Same Typst pin + cache key as `unit_api` (the render timing spec needs the real binary).
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: typst-cache
         if: steps.scope.outputs.run == 'true'
         with:
@@ -815,14 +823,14 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.sha }}
 
       - name: Detect résumé rendering changes
         id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           filters: |
             ats:
@@ -851,19 +859,19 @@ jobs:
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
           echo "ATS suite scope: event=$EVENT run=$RUN"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: steps.scope.outputs.run == 'true'
         with:
           version: 7.32.4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.scope.outputs.run == 'true'
         with:
           node-version: '22'
           cache: 'pnpm'
 
       # Same Typst pin + cache key as `unit_api`.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: typst-cache
         if: steps.scope.outputs.run == 'true'
         with:
@@ -895,7 +903,7 @@ jobs:
 
       - name: Upload ATS evidence (PDFs + log + actual extracted text)
         if: failure() && steps.scope.outputs.run == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ats-suite-failure
           path: |
@@ -923,7 +931,7 @@ jobs:
     env:
       OPENRESUME_SHA: 4f8255a2c763479837f69f1dccf2a3338730cd79
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.sha }}
           # Third-party code runs in this job; leave no token in .git/config for it.
@@ -932,7 +940,7 @@ jobs:
       - name: Detect résumé rendering changes
         id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           # Same list as `ats_suite` — keep the two in step.
           filters: |
@@ -962,18 +970,18 @@ jobs:
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
           echo "ATS oracle scope: event=$EVENT run=$RUN"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: steps.scope.outputs.run == 'true'
         with:
           version: 7.32.4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.scope.outputs.run == 'true'
         with:
           node-version: '22'
           cache: 'pnpm'
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: typst-cache
         if: steps.scope.outputs.run == 'true'
         with:
@@ -1124,7 +1132,7 @@ jobs:
       AWS_ACCESS_KEY_ID: crmdevaccesskey
       AWS_SECRET_ACCESS_KEY: crmdevsecretkey
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 2
@@ -1139,7 +1147,7 @@ jobs:
       - name: Detect non-docs changes
         id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           predicate-quantifier: 'every'
           filters: |
@@ -1158,18 +1166,18 @@ jobs:
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "Run scope: event=$EVENT code=$CODE"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: steps.scope.outputs.code == 'true'
         with:
           version: 7.32.4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.scope.outputs.code == 'true'
         with:
           node-version: '22'
           cache: 'pnpm'
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: steps.scope.outputs.code == 'true'
         with:
           path: .turbo
@@ -1461,7 +1469,7 @@ jobs:
       AWS_ACCESS_KEY_ID: crmdevaccesskey
       AWS_SECRET_ACCESS_KEY: crmdevsecretkey
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 2
@@ -1476,7 +1484,7 @@ jobs:
       - name: Detect non-docs changes
         id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           predicate-quantifier: 'every'
           filters: |
@@ -1495,18 +1503,18 @@ jobs:
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "Run scope: event=$EVENT code=$CODE"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: steps.scope.outputs.code == 'true'
         with:
           version: 7.32.4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.scope.outputs.code == 'true'
         with:
           node-version: '22'
           cache: 'pnpm'
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: steps.scope.outputs.code == 'true'
         with:
           path: .turbo
@@ -1515,7 +1523,7 @@ jobs:
 
       # Same Typst install as `quality` — see this job's header comment above
       # for why the gate needs it too.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: typst-cache
         if: steps.scope.outputs.code == 'true'
         with:
@@ -1620,7 +1628,7 @@ jobs:
 
       - name: Upload mutation report
         if: always() && steps.scope.outputs.code == 'true' && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mutation-report-pr-${{ github.event.pull_request.number }}-${{ matrix.package.slug }}
           path: reports/mutation/
@@ -2039,7 +2047,7 @@ jobs:
       # Раньше этот job чекаутил голый `github.sha`, поэтому диспатч с явным
       # `-f ref=...` гонял E2E по одному дереву, а typecheck/unit — по другому,
       # и вердикт «main зелёный» собирался из разных коммитов.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 2
@@ -2059,7 +2067,7 @@ jobs:
       - name: Detect non-docs changes
         id: filter
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           predicate-quantifier: 'every'
           filters: |
@@ -2078,25 +2086,25 @@ jobs:
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "Run scope: event=$EVENT code=$CODE"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: steps.scope.outputs.code == 'true'
         with:
           version: 7.32.4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.scope.outputs.code == 'true'
         with:
           node-version: '22'
           cache: 'pnpm'
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: steps.scope.outputs.code == 'true'
         with:
           path: .turbo
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: pw-cache
         if: steps.scope.outputs.code == 'true'
         with:
@@ -2227,7 +2235,7 @@ jobs:
       # actions/cache saves only when the job SUCCEEDS, and the run that most
       # needs to seed this cache is the one whose tests went red after a slow
       # install. The save step below runs with `always()`.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: apt-debs
         if: steps.scope.outputs.code == 'true'
         with:
@@ -2407,7 +2415,7 @@ jobs:
         if: always() && steps.scope.outputs.code == 'true'
         run: bash scripts/devops/apt-deb-cache.sh save ~/.cache/apt-debs
 
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: always() && steps.scope.outputs.code == 'true' && steps.apt-debs.outputs.cache-hit != 'true'
         with:
           path: ~/.cache/apt-debs
@@ -2488,7 +2496,7 @@ jobs:
 
       - name: Upload Playwright report
         if: failure() && steps.scope.outputs.code == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-report-${{ matrix.shard.name }}-${{ github.sha }}
           path: apps/e2e/playwright-report/
@@ -2637,7 +2645,7 @@ jobs:
     steps:
       # Пин на main, а НЕ `inputs.ref` — belt-and-braces к гарду выше: job
       # исполняет скрипт с PAT, поэтому дерево берём только с main.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
           fetch-depth: 1

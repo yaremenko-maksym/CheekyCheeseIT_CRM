@@ -68,44 +68,44 @@ jobs:
 '
 
 ALL_PINNED_YML="${HEAD}      - name: a
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           host: \${{ secrets.VPS_HOST }}
           fingerprint: $FP
           script: ls
       - name: b
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: \${{ secrets.VPS_HOST }}
           fingerprint: $FP
           source: x
       - name: c
-        uses: appleboy/ssh-action@v1.2.3
+        uses: appleboy/ssh-action@91f3272fc5907f4699dcf59761eb622a07342f5a # v1.2.3
         with:
           host: \${{ secrets.VPS_HOST }}
           fingerprint: $FP
           script: ls
 "
 UNPINNED_SSH_YML="${HEAD}      - name: a
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           host: \${{ secrets.VPS_HOST }}
           script: ls
 "
 UNPINNED_SCP_YML="${HEAD}      - name: b
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: \${{ secrets.VPS_HOST }}
           source: x
 "
 # The pinned step comes SECOND; the first must not inherit its fingerprint across the boundary.
 TWO_STEPS_YML="${HEAD}      - name: a
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           host: \${{ secrets.VPS_HOST }}
           script: ls
       - name: b
-        uses: appleboy/ssh-action@v1.2.3
+        uses: appleboy/ssh-action@91f3272fc5907f4699dcf59761eb622a07342f5a # v1.2.3
         with:
           fingerprint: $FP
           script: ls
@@ -113,7 +113,7 @@ TWO_STEPS_YML="${HEAD}      - name: a
 # Cheat: prose + the word inside the script body, but no input.
 CHEAT_TEXT_YML="${HEAD}      # fingerprint: $FP  (pinned, honest)
       - name: a
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           host: \${{ secrets.VPS_HOST }}
           script: |
@@ -121,47 +121,79 @@ CHEAT_TEXT_YML="${HEAD}      # fingerprint: $FP  (pinned, honest)
             fingerprint: $FP
 "
 VARS_YML="${HEAD}      - name: a
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           fingerprint: \${{ vars.VPS_HOST_FINGERPRINT }}
           script: ls
 "
 EMPTY_YML="${HEAD}      - name: a
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           fingerprint:
           script: ls
 "
 UNCLASSIFIED_YML="${HEAD}      - name: a
-        uses: appleboy/ssh-action@v9.9.9
+        uses: appleboy/ssh-action@9999999999999999999999999999999999999999 # v9.9.9
         with:
           fingerprint: $FP
           script: ls
 "
-DISAGREE_YML="${HEAD}      - name: a
+# ── backlog 258: SHA pin + tag-label comment ──────────────────────────────────────
+TAG_REF_YML="${HEAD}      - name: a
         uses: appleboy/ssh-action@v1.2.0
         with:
           fingerprint: $FP
           script: ls
+"
+BRANCH_REF_YML="${HEAD}      - name: a
+        uses: appleboy/ssh-action@master
+        with:
+          fingerprint: $FP
+          script: ls
+"
+# v1.2.3's SHA labelled v1.2.0: the comment lies about what runs.
+COMMENT_MISMATCH_YML="${HEAD}      - name: a
+        uses: appleboy/ssh-action@91f3272fc5907f4699dcf59761eb622a07342f5a # v1.2.0
+        with:
+          fingerprint: $FP
+          script: ls
+"
+NO_COMMENT_YML="${HEAD}      - name: a
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17
+        with:
+          fingerprint: $FP
+          script: ls
+"
+# Mismatch AND unpinned: the comment check must not short-circuit the fingerprint check.
+COMMENT_MISMATCH_UNPINNED_YML="${HEAD}      - name: a
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.6
+        with:
+          source: x
+"
+DISAGREE_YML="${HEAD}      - name: a
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        with:
+          fingerprint: $FP
+          script: ls
       - name: b
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           fingerprint: $FP2
           source: x
 "
 EXEMPT_UNPINNED_YML="${HEAD}      - name: old
-        uses: appleboy/ssh-action@v0.9.9
+        uses: appleboy/ssh-action@0000000000000000000000000000000000000099 # v0.9.9
         with:
           host: \${{ secrets.VPS_HOST }}
           script: ls
 "
 EXEMPT_WITH_FP_YML="${HEAD}      - name: old
-        uses: appleboy/ssh-action@v0.9.9
+        uses: appleboy/ssh-action@0000000000000000000000000000000000000099 # v0.9.9
         with:
           fingerprint: $FP
           script: ls
 "
-EXEMPT_ENTRY='("appleboy/ssh-action", "v0.9.9"): "test fixture: version predates fingerprint"'
+EXEMPT_ENTRY='("appleboy/ssh-action", "0000000000000000000000000000000000000099"): ("v0.9.9", "test fixture: version predates fingerprint")'
 
 # ── SR-M-3: weakenings of the literal check / of the with:-vs-env: scoping ─────────
 # Each fingerprint below is NOT a valid literal. They exist to kill three mutants of the guard:
@@ -169,7 +201,7 @@ EXEMPT_ENTRY='("appleboy/ssh-action", "v0.9.9"): "test fixture: version predates
 #   (b) the regex replaced by startswith("SHA256:")        -> the "SHA256:" + expression case
 #   (c) children of env: counted as children of with:      -> the env:-only fingerprint cases
 step_with_fp() { # <fingerprint text>
-  printf '%s      - name: a\n        uses: appleboy/ssh-action@v1.2.0\n        with:\n          host: ${{ secrets.VPS_HOST }}\n          fingerprint: %s\n          script: ls\n' "$HEAD" "$1"
+  printf '%s      - name: a\n        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0\n        with:\n          host: ${{ secrets.VPS_HOST }}\n          fingerprint: %s\n          script: ls\n' "$HEAD" "$1"
 }
 SHORT_FP_YML="$(step_with_fp 'SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGz')"        # 42 chars
 LONG_FP_YML="$(step_with_fp 'SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzoo')"       # 44 chars
@@ -178,7 +210,7 @@ PREFIX_ONLY_FP_YML="$(step_with_fp 'SHA256:${{ vars.VPS_HOST_FINGERPRINT }}')"
 BARE_PREFIX_FP_YML="$(step_with_fp 'SHA256:')"
 # fingerprint only under env: (before and after with:) — NOT an action input.
 ENV_BEFORE_WITH_YML="${HEAD}      - name: a
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         env:
           fingerprint: $FP
         with:
@@ -186,7 +218,7 @@ ENV_BEFORE_WITH_YML="${HEAD}      - name: a
           script: ls
 "
 ENV_AFTER_WITH_YML="${HEAD}      - name: a
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           host: \${{ secrets.VPS_HOST }}
           script: ls
@@ -202,19 +234,19 @@ MATRIX_VERSION_YML="${HEAD}      - name: a
           script: ls
 "
 UPPER_OWNER_UNPINNED_YML="${HEAD}      - name: a
-        uses: Appleboy/ssh-action@v1.2.0
+        uses: Appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           host: \${{ secrets.VPS_HOST }}
           script: ls
 "
 UPPER_OWNER_PINNED_YML="${HEAD}      - name: a
-        uses: APPLEBOY/SSH-ACTION@v1.2.0
+        uses: APPLEBOY/SSH-ACTION@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           fingerprint: $FP
           script: ls
 "
 SUBPATH_YML="${HEAD}      - name: a
-        uses: appleboy/ssh-action/sub@v1.2.0
+        uses: appleboy/ssh-action/sub@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           fingerprint: $FP
           script: ls
@@ -236,7 +268,7 @@ DOCKER_URI_YML="${HEAD}      - name: a
 # A comment about appleboy is prose, not a step: it must not fail an otherwise clean repo.
 COMMENT_ONLY_MENTION_YML="${HEAD}      # appleboy/ssh-action is pinned below (see deploy.yml)
       - name: a
-        uses: appleboy/ssh-action@v1.2.0 # appleboy v1.2.0, the proven one
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0 — appleboy, the proven one
         with:
           fingerprint: $FP
           script: ls
@@ -249,7 +281,7 @@ runs:
   using: composite
   steps:
     - name: ssh in
-      uses: appleboy/ssh-action@v1.2.0
+      uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
       with:
         host: \${{ secrets.VPS_HOST }}
         script: ls
@@ -259,7 +291,7 @@ runs:
   using: composite
   steps:
     - name: ssh in
-      uses: appleboy/ssh-action@v1.2.0
+      uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
       with:
         fingerprint: $FP
         script: ls
@@ -283,11 +315,11 @@ assert_red "ssh-action step without fingerprint -> red" \
   -- run_guard "$(make_case unpinned-ssh "$UNPINNED_SSH_YML")"
 
 assert_red "scp-action step without fingerprint -> red" \
-  --contains "appleboy/scp-action@v0.1.7" --contains "supports pinning but has no" \
+  --contains "appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634" --contains "supports pinning but has no" \
   -- run_guard "$(make_case unpinned-scp "$UNPINNED_SCP_YML")"
 
 assert_red "pinned LATER step does not rescue the unpinned earlier one -> red" \
-  --contains "appleboy/ssh-action@v1.2.0" \
+  --contains "appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17" \
   -- run_guard "$(make_case two-steps "$TWO_STEPS_YML")"
 
 assert_red "CHEAT: 'fingerprint:' only in a comment and a script body -> red" \
@@ -302,9 +334,29 @@ assert_red "empty fingerprint: -> red" \
   --contains "supports pinning but has no" \
   -- run_guard "$(make_case empty-fp "$EMPTY_YML")"
 
-assert_red "unclassified action version -> red (must be decided from its action.yml)" \
-  --contains "unclassified appleboy action/version" \
+assert_red "unknown SHA (in neither table) -> red (must be decided from its action.yml)" \
+  --contains "unknown appleboy SHA" --contains "9999999999999999999999999999999999999999" \
   -- run_guard "$(make_case unclassified "$UNCLASSIFIED_YML")"
+
+assert_red "tag ref instead of a SHA -> red (backlog 258)" \
+  --contains "pin appleboy actions by commit SHA, backlog 258" \
+  -- run_guard "$(make_case tag-ref "$TAG_REF_YML")"
+
+assert_red "branch ref instead of a SHA -> red (backlog 258)" \
+  --contains "pin appleboy actions by commit SHA, backlog 258" \
+  -- run_guard "$(make_case branch-ref "$BRANCH_REF_YML")"
+
+assert_red "known SHA whose '# tag' comment disagrees with the table -> red" \
+  --contains "comment says \`# v1.2.0\` but the table resolves this SHA to v1.2.3" \
+  -- run_guard "$(make_case comment-mismatch "$COMMENT_MISMATCH_YML")"
+
+assert_red "known SHA without the '# tag' comment -> red" \
+  --contains "missing trailing \`# v1.2.0\` comment" \
+  -- run_guard "$(make_case no-comment "$NO_COMMENT_YML")"
+
+assert_red "comment mismatch does not skip the fingerprint check -> red on both" \
+  --contains "the table resolves this SHA to v0.1.7" --contains "supports pinning but has no" \
+  -- run_guard "$(make_case comment-mismatch-unpinned "$COMMENT_MISMATCH_UNPINNED_YML")"
 
 assert_red "two different literals across steps -> red" \
   --contains "disagree on the fingerprint" \
@@ -344,8 +396,8 @@ assert_red "fingerprint only under env: (listed AFTER with:) -> red [kills: env 
   -- run_guard "$(make_case env-after-with "$ENV_AFTER_WITH_YML")"
 
 # ── SR-M-1: discovery fails closed ─────────────────────────────────────────────────
-assert_red "version as an expression with spaces (\${{ matrix.v }}) is classified, not dropped -> red" \
-  --contains "unclassified appleboy action/version" \
+assert_red "version as an expression with spaces (\${{ matrix.v }}) is parsed, not dropped -> red" \
+  --contains "pin appleboy actions by commit SHA" \
   -- run_guard "$(make_case matrix-version "$MATRIX_VERSION_YML")"
 
 assert_red "'Appleboy/' owner case is parsed and held to the rule (unpinned) -> red" \
@@ -430,7 +482,7 @@ PY
 for mode in more fewer third nofp; do mutate_canary "$WS/canary-$mode.yml" "$mode"; done
 
 WRONG_IN_DEPLOY_YML="${HEAD}      - name: a
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           fingerprint: $WRONG
           script: ls

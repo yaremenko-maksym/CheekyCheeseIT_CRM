@@ -175,7 +175,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Resolve image tag
         id: meta
@@ -302,7 +302,7 @@ jobs:
           echo "build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -315,7 +315,7 @@ jobs:
       # so both paths get a consistent, known-working buildx rather than
       # relying on whatever the runner image happens to ship by default.
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       # ── Rollback path: verify the requested tag actually exists ─────────
       # task-infra-rollback-deploys-not-rebuilds: when INPUT_TAG is set (see
@@ -599,7 +599,7 @@ jobs:
       # (possibly abbreviated) rollback target locally.
       - name: Checkout (rollback target file verification) — full history
         if: ${{ inputs.image_tag != '' }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
@@ -798,7 +798,7 @@ jobs:
       # job (above `build:`) before adding a new build-arg.
       - name: Build & push API image
         if: ${{ inputs.image_tag == '' }}
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: apps/api/Dockerfile
@@ -890,7 +890,7 @@ jobs:
       # before adding a new build-arg.
       - name: Build & push nginx image
         if: ${{ inputs.image_tag == '' }}
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: nginx/Dockerfile
@@ -937,7 +937,7 @@ jobs:
       # required media dependency even though the Workers-AI integration also
       # happens to consume the same GitHub secret.
       - name: Checkout deployment validation
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Validate meeting recorder media R2 deployment inputs
         env:
@@ -955,7 +955,7 @@ jobs:
         run: bash scripts/devops/check-extraction-worker-secret.sh
 
       - name: Write .env.production via SSH
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         env:
           # All values are passed as SSH environment variables — they travel
           # over the encrypted SSH channel, never substituted into the YAML string.
@@ -1317,7 +1317,7 @@ jobs:
       # whatever ref triggered this run, same as before this PR. ───────────
       - name: Checkout (for compose files)
         if: ${{ inputs.image_tag == '' }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # ── Rollback path: pin the checkout to the ACTUAL commit being
       # redeployed, not whatever `main` happens to be right now ───────────
@@ -1343,7 +1343,7 @@ jobs:
       # resolve the (possibly abbreviated) sha locally sidesteps that limit.
       - name: Checkout (for compose files) — rollback, full history
         if: ${{ inputs.image_tag != '' }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
@@ -1387,7 +1387,7 @@ jobs:
           echo "==> Compose files + DDL will be taken from commit $(git rev-parse HEAD) (rollback target '${TARGET}')"
 
       - name: Copy compose files and DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -1492,7 +1492,7 @@ jobs:
 
       - name: Copy telemetry DDL via SCP (only if present)
         if: steps.telemetry-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -1542,7 +1542,7 @@ jobs:
 
       - name: Copy CSP reports DDL via SCP (only if present)
         if: steps.csp-reports-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -1581,7 +1581,7 @@ jobs:
 
       - name: Copy consumed_tx_hashes DDL via SCP (only if present)
         if: steps.consumed-tx-hashes-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -1640,7 +1640,7 @@ jobs:
 
       - name: Copy drop-share-pending-parity DDL via SCP (only files present)
         if: steps.dspp-ddl-check.outputs.any_exist == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -1675,7 +1675,7 @@ jobs:
 
       - name: Copy vacancy salary range DDL via SCP (only if present)
         if: steps.vacancy-salary-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -1713,7 +1713,7 @@ jobs:
 
       - name: Copy transaction soft-delete DDL via SCP (only if present)
         if: steps.transaction-soft-delete-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -1747,7 +1747,7 @@ jobs:
 
       - name: Copy file storage hardening DDL via SCP (only if present)
         if: steps.file-storage-hardening-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -1792,7 +1792,7 @@ jobs:
 
       - name: Copy non_deleted_transactions view DDL via SCP (only if present)
         if: steps.non-deleted-tx-view-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -1835,7 +1835,7 @@ jobs:
 
       - name: Copy salary paid-amount DDL via SCP (only if present)
         if: steps.salary-paid-amount-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -1879,7 +1879,7 @@ jobs:
 
       - name: Copy vacancy domain expansion DDL via SCP (only if present)
         if: steps.vacancy-domain-expansion-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -1916,7 +1916,7 @@ jobs:
 
       - name: Copy job sourcing DDL via SCP (only if present)
         if: steps.job-sourcing-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -1956,7 +1956,7 @@ jobs:
 
       - name: Copy senior resume template DDL via SCP (only if present)
         if: steps.senior-resume-template-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -1995,7 +1995,7 @@ jobs:
 
       - name: Copy job source budgets DDL via SCP (only if present)
         if: steps.job-source-budgets-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2040,7 +2040,7 @@ jobs:
 
       - name: Copy admin-income drop-backfill column DDL via SCP (only if present)
         if: steps.admin-income-drop-backfill-column-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2074,7 +2074,7 @@ jobs:
 
       - name: Copy admin-income drop-backfill report DDL via SCP (only if present)
         if: steps.admin-income-drop-backfill-report-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2114,7 +2114,7 @@ jobs:
 
       - name: Copy drop-obligation company-name snapshot DDL via SCP (only if present)
         if: steps.drop-obligation-company-name-snapshot-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2160,7 +2160,7 @@ jobs:
 
       - name: Copy sender/receiver invariant DDL via SCP (only if present)
         if: steps.sender-receiver-invariant-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2185,7 +2185,7 @@ jobs:
       # claim in this PR's own body/migration-file header that attributed
       # #367's wiring to a separate commit).
       - name: Copy senior/drop income idempotency DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2209,7 +2209,7 @@ jobs:
       # round 1 granted for the step directly above, not an unreviewed
       # zone-of-write violation.
       - name: Copy pending_obligations payout-link DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2237,7 +2237,7 @@ jobs:
       # Coder's — this is the same deliberate, task-file-sanctioned exception
       # PR #590/#598 already established for the step directly above.
       - name: Copy settled-amount snapshot DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2262,7 +2262,7 @@ jobs:
       # satisfying that gate (mirrors the same DEFAULT the guard's own error
       # message names: "the pattern used for e.g. 2026-07-22_vacancies.sql").
       - name: Copy invoice-signature void/snapshot DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2296,7 +2296,7 @@ jobs:
       # satisfying that gate (mirrors the same DEFAULT the guard's own error
       # message names: "the pattern used for e.g. 2026-07-22_vacancies.sql").
       - name: Copy approvals foundation DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2327,7 +2327,7 @@ jobs:
       # listed in that script's KNOWN_NOT_WIRED — this is the wiring half of
       # satisfying that gate.
       - name: Copy project status DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2344,7 +2344,7 @@ jobs:
       # reads this table, so without it EVERY sign-in fails. The file and its
       # wiring have to land in the same merge — this is not an optional extra.
       - name: Copy user_emails DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2362,7 +2362,7 @@ jobs:
       # and the ADMIN resend endpoint both read/write this table — without
       # it those 500 the instant an admin sets a personal email.
       - name: Copy user_email_invites DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2393,7 +2393,7 @@ jobs:
       # half of satisfying that gate, same pattern as
       # 2026-09-02_user_email_invites.sql directly above.
       - name: Copy pending senior share DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2411,7 +2411,7 @@ jobs:
       # same PR's code ships. Zero data risk. Same reasoning as the copy step
       # directly above for why this wiring is Coder-authored in this PR.
       - name: Copy approval_status CANCELLED DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2432,7 +2432,7 @@ jobs:
       # (CR-H-2, code-review PR #624: the migration and its wiring ship
       # together or prod 500s the moment the image lands).
       - name: Copy notification subject columns DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2454,7 +2454,7 @@ jobs:
       # (CR-H-2, code-review PR #624: the migration and its wiring ship
       # together or prod 500s the moment the image lands).
       - name: Copy notification email outbox DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2467,7 +2467,7 @@ jobs:
           #   → /opt/crm/apps/api/drizzle/manual/2026-09-12_notification_emails.sql
 
       - name: Copy notification preferences DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2487,7 +2487,7 @@ jobs:
       # — here the INSERT that writes `skip_reason = 'STALE'` would violate
       # the enum type).
       - name: Copy notification email STALE skip reason DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2506,7 +2506,7 @@ jobs:
       # moment this PR's image lands (sessionUserSchema now requires `locale`,
       # and the Drizzle row has no such column without this file applied).
       - name: Copy user locale DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2524,7 +2524,7 @@ jobs:
       # a no-op guard there; it still ships so rows booked with the old prose
       # before this deploy are converged and the AC is checkable.
       - name: Copy company-account label code migration via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2541,7 +2541,7 @@ jobs:
       # before the seed can reference the new enum values, so they are applied by
       # two separate psql invocations (no `-1`).
       - name: Copy vacancy sourcing schema DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2554,7 +2554,7 @@ jobs:
           #   → /opt/crm/apps/api/drizzle/manual/2026-10-05_vacancy_sourcing_schema.sql
 
       - name: Copy vacancy sources seed via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2567,7 +2567,7 @@ jobs:
           #   → /opt/crm/apps/api/drizzle/manual/2026-10-05_vacancy_sources_seed.sql
 
       - name: Copy meeting recorder integration DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2580,7 +2580,7 @@ jobs:
           #   → /opt/crm/apps/api/drizzle/manual/2026-10-07_meeting_recorder_integration.sql
 
       - name: Copy interviews auto-match key DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2593,7 +2593,7 @@ jobs:
           #   → /opt/crm/apps/api/drizzle/manual/2026-10-22_interviews_call_meet_code.sql
 
       - name: Copy salary creation intent DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2606,7 +2606,7 @@ jobs:
           #   → /opt/crm/apps/api/drizzle/manual/2026-10-10_salary_creation_intent.sql
 
       - name: Copy meeting recorder media DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
@@ -2633,7 +2633,7 @@ jobs:
 
       - name: Copy meeting recorder media purge DDL via SCP (only if present)
         if: steps.meeting-recorder-media-purge-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
@@ -2649,7 +2649,7 @@ jobs:
       # DDL, privileges check after the multipart-salary prepare). Copy order is irrelevant.
 
       - name: Copy db roles DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2662,7 +2662,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-10-18_db_roles.sql
 
       - name: Copy db grants DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2675,7 +2675,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-10-18_db_grants.sql
 
       - name: Copy db privileges catalog check via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2690,7 +2690,7 @@ jobs:
       # ── job opportunities store: part 1 (types/tables/FKs) THEN part 2 (indexes) ──
 
       - name: Copy job opportunities store DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2703,7 +2703,7 @@ jobs:
           #   → /opt/crm/apps/api/drizzle/manual/2026-10-17_job_opportunities_store.sql
 
       - name: Copy job opportunities store indexes DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2718,7 +2718,7 @@ jobs:
       # ── job queue append-only triggers THEN the read-only catalog check (r5 Task 1.3b) ──
 
       - name: Copy job queue append-only triggers DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2731,7 +2731,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-10-18_job_queue_append_only_triggers.sql
 
       - name: Copy job queue append-only catalog check via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2748,7 +2748,7 @@ jobs:
       # changed CHECK predicate under an unchanged constraint name is swallowed. This
       # file does the DROP-and-ADD. See its header.
       - name: Copy job queue REASON_REDACTED forward DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2766,7 +2766,7 @@ jobs:
       # BEFORE 2026-10-18_db_grants.sql — see its header for why that order closes the
       # window in which the old function could use the new grants.
       - name: Copy job queue redaction-callable upgrade DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2783,7 +2783,7 @@ jobs:
       # (listed in the rollback preflight above): a rollback target that predates the move
       # out of manual-staged/ is refused before anything reaches the VPS.
       - name: Copy job collection runs single-flight DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2800,7 +2800,7 @@ jobs:
       # the grants, with --single-transaction. Hard-required, same as the step above.
       # Package B (Task 2.5 T8) adds one step per file directly below this one.
       - name: Copy job sources manifest seed delta via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2816,7 +2816,7 @@ jobs:
       # (hosts first, then host keys) and BEFORE the grants, with --single-transaction.
       # Hard-required, same as the step above.
       - name: Copy job source hosts via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2829,7 +2829,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-10-24_job_source_hosts.sql
 
       - name: Copy job sources host keys via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2842,7 +2842,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-10-24_job_sources_host_keys.sql
 
       - name: Copy job record store DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2859,7 +2859,7 @@ jobs:
       # with --single-transaction; a NULL tx_date fails the deploy before the container swap.
       # Hard-required (rollback preflight above).
       - name: Copy tx_date NOT NULL DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2872,7 +2872,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-10-27_transactions_tx_date_not_null.sql
 
       - name: Copy job bridge deliveries DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2885,7 +2885,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-10-31_job_bridge_deliveries.sql
 
       - name: Copy job inventory misses DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2898,7 +2898,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-11-01_job_source_record_inventory_misses.sql
 
       - name: Copy job source record source_id DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2911,7 +2911,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-11-02_job_source_records_source_id.sql
 
       - name: Copy job run metrics slowdown DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2924,7 +2924,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-10-31_job_run_metrics_slowdown.sql
 
       - name: Copy job source health events DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2937,7 +2937,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-10-31_job_source_health_events.sql
 
       - name: Copy job sources inventory uniqueness DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2950,7 +2950,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-11-02_job_sources_inventory_uniqueness.sql
 
       - name: Copy job queue submissions per senior DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2963,7 +2963,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-11-04_job_queue_submissions_per_senior.sql
 
       - name: Copy job opportunities evaluation verdict DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2976,7 +2976,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-11-04_job_opportunities_evaluation_verdict.sql
 
       - name: Copy job opportunities role family DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -2989,7 +2989,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-11-05_job_opportunities_role_family.sql
 
       - name: Copy job opportunities manual team DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3002,7 +3002,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-11-05_job_opportunities_manual_team.sql
 
       - name: Copy job model health DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3015,7 +3015,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-11-06_job_model_health.sql
 
       - name: Copy senior availability DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3028,7 +3028,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-11-14_senior_availability.sql
 
       - name: Copy job dirty work pending partial index DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3041,7 +3041,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-11-02_job_dirty_work_pending_partial.sql
 
       - name: Copy job dirty work partition partial indexes DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3057,7 +3057,7 @@ jobs:
       # the container swap. Every senior-resume read and the extraction cron select these columns,
       # so an image that serves traffic before it is applied answers 500 on the whole resume surface.
       - name: Copy senior resumes verification DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3073,7 +3073,7 @@ jobs:
       # the container swap. Every senior-resume read selects this column, so an image that serves
       # traffic before it is applied answers 500 on the whole resume surface.
       - name: Copy senior resumes recheck needed DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3089,7 +3089,7 @@ jobs:
       # (same table) and before the container swap: the new API selects senior_resumes.header, so
       # traffic before it is applied answers 500 on the whole resume surface.
       - name: Copy senior resumes header DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3105,7 +3105,7 @@ jobs:
       # grants name job_role_classifications and fail on a missing table) and before the container
       # swap (the new API selects users.technical_roles and the job_opportunities role columns).
       - name: Copy technical roles DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3123,7 +3123,7 @@ jobs:
       # position relative to the grants file; it is applied before the container swap because the
       # role-AI candidate scan reads it.
       - name: Copy role PENDING index DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3139,7 +3139,7 @@ jobs:
       # and role PENDING index above; it widens the role_status CHECK on job_opportunities to include
       # 'OUT_OF_SCOPE'. Applied before the container swap because the new API writes 'OUT_OF_SCOPE'.
       - name: Copy role status OUT_OF_SCOPE DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3157,7 +3157,7 @@ jobs:
       # each write fails with 42703. Creates no relation, so it needs no position relative to the
       # grants file.
       - name: Copy job opportunities salary DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3179,7 +3179,7 @@ jobs:
       # to the grants file. Re-runnable (ADD VALUE IF NOT EXISTS); the apply is irreversible by
       # design — Postgres cannot drop an enum value (see the file's ROLLBACK header).
       - name: Copy interview stage SUBMITTED DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3198,7 +3198,7 @@ jobs:
       # column, an FK and an index to an existing table and creates no relation, so it needs no
       # position relative to the grants file. Re-runnable (IF NOT EXISTS throughout).
       - name: Copy interviews job-opportunity DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3211,7 +3211,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-11-19_interviews_job_opportunity.sql
 
       - name: Copy tailored resumes DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3224,7 +3224,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-11-21_tailored_resumes.sql
 
       - name: Copy remove Muse API DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3237,7 +3237,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-11-23_remove_muse_api.sql
 
       - name: Copy job opportunity relevance DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3252,7 +3252,7 @@ jobs:
       # Order constraint: deploy-stack-on-vps.sh applies this file before 2026-10-18_db_grants.sql,
       # which grants on nbu_daily_rates and fails 42P01 while the table does not exist.
       - name: Copy NBU daily rates DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3268,7 +3268,7 @@ jobs:
       # new API writes and reads job_queue_generation_entries.published_at on every queue publish
       # and list, so traffic before it is applied answers 500 on the whole vacancy queue.
       - name: Copy job queue entries published_at DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3285,7 +3285,7 @@ jobs:
       # Q-C) and fails the deploy while any users.role or contract_templates.target_role holds
       # ACCOUNTANT, so no stored row is left that the next API refuses to parse.
       - name: Copy accountant role retire data step via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3301,7 +3301,7 @@ jobs:
       # retire data step (which leaves no row holding ACCOUNTANT) and before the container swap: the
       # new API's shared enum has no ACCOUNTANT, and the file rebuilds the role type without it.
       - name: Copy role type drop accountant DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3316,7 +3316,7 @@ jobs:
       # Order constraint: deploy-stack-on-vps.sh applies this file right after the role type drop
       # accountant rebuild and before the container swap: the new API writes and reads MANAGER.
       - name: Copy role manager DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3331,7 +3331,7 @@ jobs:
       # Order constraint: deploy-stack-on-vps.sh applies this file right after the role manager
       # step and before the container swap: the new API reads and writes the three columns.
       - name: Copy manager scope columns DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3347,7 +3347,7 @@ jobs:
       # columns step and before the container swap: the new API inserts telemetry batches that
       # may carry `main_thread_stall`, and one unknown enum label fails the whole batch.
       - name: Copy telemetry main thread stall DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3363,7 +3363,7 @@ jobs:
       # thread stall step and before the container swap: the new API writes
       # transactions.period_month on every insert (manager-role plan PR 4).
       - name: Copy transactions period month DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3378,7 +3378,7 @@ jobs:
       # Order constraint: deploy-stack-on-vps.sh applies this file right after the transactions
       # period month step and before the container swap (manager-role plan PR 4b: SET NOT NULL).
       - name: Copy transactions period month NOT NULL DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3394,7 +3394,7 @@ jobs:
       # period month NOT NULL step and before the container swap: the new API reads and writes the
       # manager share columns (manager-role plan PR 5a).
       - name: Copy manager share snapshot DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3411,7 +3411,7 @@ jobs:
       # salary_override_conflict. Applied after the manager share snapshot step and before the
       # container swap: the new API reads and writes these columns.
       - name: Copy expense attribution DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3430,7 +3430,7 @@ jobs:
       # such a row again) is live. Runs once: the backup table comment is the marker; later runs
       # print "already applied". De-wire both into KNOWN_NOT_WIRED after the prod run.
       - name: Copy retained IOU close backup DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3443,7 +3443,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql
 
       - name: Copy retained IOU close data-fix via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3460,7 +3460,7 @@ jobs:
       # data-fix after the swap, skipped on a rollback deploy, like the retained IOU close above.
       # De-wire the backfill into KNOWN_NOT_WIRED after the prod run.
       - name: Copy MANAGER_PAYOUT enum label DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3473,7 +3473,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql
 
       - name: Copy cash manager snapshot backfill via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3489,7 +3489,7 @@ jobs:
       # before the container swap: the PR 9 API selects users.admin_until, so the column must exist
       # first; the two transactions party indexes only speed up reads. admin_until applies first.
       - name: Copy users.admin_until DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3502,7 +3502,7 @@ jobs:
           #   -> /opt/crm/apps/api/drizzle/manual/2026-12-09_users_admin_until.sql
 
       - name: Copy transactions party indexes DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3518,7 +3518,7 @@ jobs:
       # runs on every deploy, before the container swap: the new API writes the keys, and only these
       # unique indexes stop two concurrent requests with one key from creating two money rows.
       - name: Copy finance create idempotency indexes DDL via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3537,7 +3537,7 @@ jobs:
       # an older API is rejected before touching the VPS: once multiple rows for
       # one receiver/month exist, the old unique constraint cannot be restored.
       - name: Copy multipart salary prepare migration via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3548,7 +3548,7 @@ jobs:
           target: '/opt/crm'
 
       - name: Copy multipart salary activate migration via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3679,7 +3679,7 @@ jobs:
       # unlike the two deliberately `if: always()` checkouts later in this job
       # that exist so their post-mortem steps survive a failed deploy.
       - name: Checkout (for the deploy script)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Same scp-action pattern as scripts/devops/check-backup-freshness.sh and
       # check-security-headers.sh in the copy-compose job: the file lands under
@@ -3690,7 +3690,7 @@ jobs:
       # subject to any argument limit, whereas every route that ships the body
       # as a command string is (twice proven, see below).
       - name: Copy the deploy script to the VPS via SCP
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3701,7 +3701,7 @@ jobs:
           target: '/opt/crm'
 
       - name: Pull, up, migrate, health-check via SSH
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         env:
           IMAGE_TAG: ${{ needs.build.outputs.image_tag }}
           GH_ACTOR: ${{ github.actor }}
@@ -3831,7 +3831,7 @@ jobs:
       - name: Fetch drop-share-pending-parity DDL summary via SSH
         id: dspp_ddl_summary
         if: always()
-        uses: appleboy/ssh-action@v1.2.3
+        uses: appleboy/ssh-action@91f3272fc5907f4699dcf59761eb622a07342f5a # v1.2.3
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
@@ -3887,7 +3887,7 @@ jobs:
       # prerendered content yet simply serves the EN fallback (still a valid
       # 200), so notifying it early is harmless, not incorrect.
       - name: Checkout (for IndexNow ping script)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Ping IndexNow (Bing + Yandex)
         env:
@@ -3979,7 +3979,7 @@ jobs:
       # so this block gets its own always-run checkout rather than depending on that one.
       - name: Checkout (for backup-freshness + alert scripts)
         if: always()
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Check backup freshness on VPS (SSH)
         id: backup_freshness_ssh
@@ -3987,7 +3987,7 @@ jobs:
         continue-on-error: true
         # v1.2.3, NOT v1.2.0 like the other ssh-action steps in this file — see the
         # "VERSION PIN" comment in the block above for why this one step must differ.
-        uses: appleboy/ssh-action@v1.2.3
+        uses: appleboy/ssh-action@91f3272fc5907f4699dcf59761eb622a07342f5a # v1.2.3
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
