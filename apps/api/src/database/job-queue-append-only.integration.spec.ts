@@ -1155,6 +1155,45 @@ describe.skipIf(!hasDatabaseUrl())('job queue append-only triggers + R-B retenti
       expect(plain[0].redacted).toBe(true)
     })
 
+    // Backlog 293. `[:print:]` (UTF-8 ctype) admits the zero-width and bidi-control
+    // characters: they cannot forge a log LINE, but they mislead a human reading one (a
+    // zero-width space hides inside an id, a right-to-left override reorders what follows).
+    // Every code point of the refused ranges is driven, not a sample, so narrowing a range
+    // by one fails here.
+    it('refuses a request id carrying a zero-width or bidi-control character (backlog 293)', async () => {
+      const id = await newAction({ actorId: actor, opportunityId: opportunity })
+      const ranges: [number, number][] = [
+        [0x200b, 0x200f],
+        [0x202a, 0x202e],
+        [0x2066, 0x2069],
+        [0xfeff, 0xfeff],
+      ]
+      const codePoints = ranges.flatMap(([from, to]) =>
+        Array.from({ length: to - from + 1 }, (_, i) => from + i),
+      )
+      expect(codePoints).toHaveLength(15)
+      for (const cp of codePoints) {
+        const label = `U+${cp.toString(16).toUpperCase().padStart(4, '0')}`
+        const err = await rejected(REDACT, [id, `dsr-${String.fromCodePoint(cp)}ok`, actor])
+        expect({ label, code: err.code, message: err.message }).toEqual({
+          label,
+          code: INVALID_PARAMETER,
+          message:
+            'crm_retention_redact_action_reason: request id must contain only printable characters',
+        })
+      }
+      const { rows } = await q(`SELECT reason FROM job_queue_actions WHERE id=$1`, [id])
+      expect(rows[0].reason).toBe(`${TAG} reason`)
+
+      // The neighbours of the refused ranges are not swept up: a plain ASCII id and an id
+      // with an ordinary printable non-ASCII letter still redact.
+      const { rows: plain } = await q(REDACT, [id, 'dsr-2026-12-15-ascii', actor])
+      expect(plain[0].redacted).toBe(true)
+      const second = await newAction({ actorId: actor, opportunityId: opportunity })
+      const { rows: accented } = await q(REDACT, [second, 'dsr-é-2026', actor])
+      expect(accented[0].redacted).toBe(true)
+    })
+
     it('still refuses a blank or over-long request id with its OWN message, not the printable one', async () => {
       // The two guards are separate branches raising one SQLSTATE, and the thing worth
       // pinning is that each still names its own reason: a refusal that said "printable"

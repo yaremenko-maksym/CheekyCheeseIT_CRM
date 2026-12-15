@@ -228,17 +228,25 @@ export const projectFinanceSettings = pgTable('project_finance_settings', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 })
 
-export const projectMembers = pgTable('project_members', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  projectId: uuid('project_id')
-    .notNull()
-    .references(() => projects.id, { onDelete: 'cascade' }),
-  userId: uuid('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  joinedAt: timestamp('joined_at', { withTimezone: true }).defaultNow().notNull(),
-  leftAt: timestamp('left_at', { withTimezone: true }),
-})
+export const projectMembers = pgTable(
+  'project_members',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    joinedAt: timestamp('joined_at', { withTimezone: true }).defaultNow().notNull(),
+    leftAt: timestamp('left_at', { withTimezone: true }),
+  },
+  // Forward DDL: drizzle/manual/2026-12-15_membership_indexes.sql (same names, same columns).
+  (t) => [
+    index('project_members_project_user_idx').on(t.projectId, t.userId),
+    index('project_members_user_idx').on(t.userId),
+  ],
+)
 
 // ---------------------------------------------------------------------------
 // Project Credentials — work-account passwords stored per project.
