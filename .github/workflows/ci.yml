@@ -1130,9 +1130,14 @@ jobs:
     # Sharded into 3 legs, each with its own Postgres: one serial leg (fileParallelism: false, 280 files) was the slowest PR job at 11-15 min.
     # A 4th leg runs job-run-ledger.concurrency.integration.spec.ts alone (gardener 2026-11-28, category #10): its
     # single test ("1000 iterations, no deadlock") takes ~124 s, and the hash shard that held it ran 606-616 s against
-    # 292-500 s for the others. The three hash shards EXCLUDE it, so the 4 legs cover the original file set exactly
-    # (288 = 96 + 96 + 95 + 1, checked with vitest's own sequencer). All legs sit in this one matrix, so the
-    # `integration` aggregator below still gates the ledger spec. A new concurrency spec belongs in the same leg.
+    # 292-500 s for the others. The three hash shards EXCLUDE every file pinned to that leg, so the 4 legs cover
+    # the full file set exactly. All legs sit in this one matrix, so the `integration` aggregator below still
+    # gates the ledger spec. A new concurrency spec belongs in the same leg.
+    # Backlog 526 (2026-12-15): the two heaviest hash-shard files, measured over 6 PR runs (median per-file wall,
+    # import included), job-opportunities-store-forward-ddl (~30 s) and canonical.store (~24 s), are pinned to
+    # the same leg, renamed `ledger + heavy` (not a required context; the `integration` aggregator is).
+    # Files: 356 = 118 + 118 + 117 + 3 (set from vitest `list --filesOnly`, hash legs from vitest's sha1 shard
+    # split; the same method reproduced the CI logs of the previous layout, 119 + 118 + 118 + 1, file for file).
     # The CLI `--exclude` is ignored once the integration vitest config defines `test.projects`; adding projects
     # there means moving this exclude into each project, or the ledger spec runs twice.
     # Runs DB-backed *.integration.spec.ts against a real Postgres instance.
@@ -1143,15 +1148,15 @@ jobs:
       matrix:
         include:
           - name: shard 1/3
-            vitest_args: --shard=1/3 --exclude=**/job-run-ledger.concurrency.integration.spec.ts integration.spec
+            vitest_args: --shard=1/3 --exclude=**/job-run-ledger.concurrency.integration.spec.ts --exclude=**/job-opportunities-store-forward-ddl.integration.spec.ts --exclude=**/canonical.store.integration.spec.ts integration.spec
           - name: shard 2/3
-            vitest_args: --shard=2/3 --exclude=**/job-run-ledger.concurrency.integration.spec.ts integration.spec
+            vitest_args: --shard=2/3 --exclude=**/job-run-ledger.concurrency.integration.spec.ts --exclude=**/job-opportunities-store-forward-ddl.integration.spec.ts --exclude=**/canonical.store.integration.spec.ts integration.spec
           - name: shard 3/3
-            vitest_args: --shard=3/3 --exclude=**/job-run-ledger.concurrency.integration.spec.ts integration.spec
+            vitest_args: --shard=3/3 --exclude=**/job-run-ledger.concurrency.integration.spec.ts --exclude=**/job-opportunities-store-forward-ddl.integration.spec.ts --exclude=**/canonical.store.integration.spec.ts integration.spec
           # Positional filter = path substring; it also contains `integration.spec`, so vitest.config.mts
           # still detects an integration run (serial files + the DB guard).
-          - name: ledger concurrency
-            vitest_args: job-run-ledger.concurrency.integration.spec
+          - name: ledger + heavy
+            vitest_args: job-run-ledger.concurrency.integration.spec job-opportunities-store-forward-ddl.integration.spec canonical.store.integration.spec
     # Read-only: the `ci-failed` label is owned by the `ci_failed_label` job.
     permissions:
       contents: read
@@ -1336,6 +1341,8 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         env:
           VITEST_ARGS: ${{ matrix.vitest_args }}
+          # Backlog 497: 200 iterations on PRs; the full 1000 still runs on push to main and on dispatch. Only the ledger spec reads it.
+          T3_CONCURRENCY_ITERATIONS: ${{ github.event_name == 'pull_request' && '200' || '1000' }}
         run: |
           # Unquoted on purpose: VITEST_ARGS is a space-separated argument list from the matrix above;
           # `set -f` keeps the `**/` in --exclude from being globbed by the shell.
@@ -1868,11 +1875,18 @@ jobs:
             #
             # tests/legacy-in-shell.spec.ts (redesign v2, Task 0.13): legacy
             # surfaces in the shell, real seeded dev-login like tests/shell-v2.spec.ts.
-            files: tests/auth.spec.ts tests/navigation.spec.ts tests/app-shell-responsive.spec.ts tests/e2e-origin-agnostic-guard.spec.ts tests/notifications-popup-overflow.spec.ts tests/notification-types.spec.ts tests/job-source-admin-responsive.spec.ts tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts
-          - name: team-users
+            # tests/profile-self-edit, requisites-warning, onboarding-regression-pr110 (backlog
+            # 135.2, 2026-12-15, from misc): mock-only (mockAuthAs + page.route, no loginViaApi),
+            # chromium project like the rest of this list; ~31 s. Predicted leg specs ~155 s.
+            files: tests/auth.spec.ts tests/navigation.spec.ts tests/app-shell-responsive.spec.ts tests/e2e-origin-agnostic-guard.spec.ts tests/notifications-popup-overflow.spec.ts tests/notification-types.spec.ts tests/job-source-admin-responsive.spec.ts tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts tests/profile-self-edit.spec.ts tests/requisites-warning.spec.ts tests/onboarding-regression-pr110.spec.ts
+          # Renamed from `team-users` (backlog 135.2, 2026-12-15): tests/team.spec.ts moved to
+          # drop-finance and tests/users.spec.ts to drop-lifecycle — both mock-only (asAdmin /
+          # mockAuthAs + page.route, no loginViaApi), ~94 s of this leg's ~236 s spec time (it was
+          # the slowest leg, median job 6.8 min). What stays is the role / job-queue set.
+          - name: roles-jobs
             # tests/locale-switcher.spec.ts (task-i18n-stage2, Task 7): the
             # profile-overview language switcher (own profile only) — task
-            # file directs this shard ("где живёт профиль"), same mocked-auth
+            # file directs this shard ("where the profile lives"), same mocked-auth
             # pattern as the other three files here (`mockAuthAs`, no live
             # backend calls).
             # tests/job-queue.spec.ts (Task 7.6): the vacancy queue /job-queue — mocked render states plus real-API team visibility on the seed
@@ -1880,9 +1894,9 @@ jobs:
             # tests/job-queue-external-submission.spec.ts (external vacancy intake PR 1): the «register external submission» dialog and #external= hand-off, mocked dialog flows plus real-API post-login restore and SENIOR 403
             # tests/manager-role.spec.ts (manager-role plan PR 2): MANAGER nav visibility and role-home landing (/onboarding, /profile), mocked auth like the role specs here
             # tests/manager-profile-money.spec.ts (manager-role follow-up, PR #1602): MANAGER money tab on another user's profile (scoped list, no total-earned card), mocked API like manager-role.spec.ts
-            # tests/manager-share-create.spec.ts (manager-role plan, PR #1611): MANAGER share slider on create, real stack like users.spec.ts
+            # tests/manager-share-create.spec.ts (manager-role plan, PR #1611): MANAGER share slider on create, real stack (loginViaApi)
             # tests/junior-hub.spec.ts moved to drop-lifecycle (gardener 2026-12-12): mock-only (asAdmin fixture + page.route), ~40 s of this leg's ~298 s spec time.
-            files: tests/team.spec.ts tests/users.spec.ts tests/rbac-hr-on-senior.spec.ts tests/locale-switcher.spec.ts tests/hr-create-senior.spec.ts tests/team-share-override.spec.ts tests/hr-dashboard.spec.ts tests/rbac-senior-junior.spec.ts tests/senior-create-default.spec.ts tests/senior-teamless.spec.ts tests/job-source-admin-rbac-api.spec.ts tests/job-queue.spec.ts tests/senior-roles.spec.ts tests/tailored-resume.spec.ts tests/job-queue-external-submission.spec.ts tests/manager-role.spec.ts tests/manager-profile-money.spec.ts tests/salary-required.spec.ts tests/manager-share-create.spec.ts
+            files: tests/rbac-hr-on-senior.spec.ts tests/locale-switcher.spec.ts tests/hr-create-senior.spec.ts tests/team-share-override.spec.ts tests/hr-dashboard.spec.ts tests/rbac-senior-junior.spec.ts tests/senior-create-default.spec.ts tests/senior-teamless.spec.ts tests/job-source-admin-rbac-api.spec.ts tests/job-queue.spec.ts tests/senior-roles.spec.ts tests/tailored-resume.spec.ts tests/job-queue-external-submission.spec.ts tests/manager-role.spec.ts tests/manager-profile-money.spec.ts tests/salary-required.spec.ts tests/manager-share-create.spec.ts
           - name: projects
             # tests/project-status-filter-ui.spec.ts (task-project-status-filter-ui,
             # PR #646, feat/project-status-filter-ui, not yet merged as of this line
@@ -1937,7 +1951,13 @@ jobs:
             # misc's 5:31-6:28) for exactly the class of spec (live-backend) that
             # costs more per test than a mocked one — same tradeoff already made for
             # pending.spec.ts above, just without the domain match.
-            files: tests/projects.spec.ts tests/projects-senior-share-override.spec.ts tests/drop-attach-project.spec.ts tests/project-status-filter-ui.spec.ts tests/pending.spec.ts tests/notification-settings.spec.ts tests/project-credentials.spec.ts
+            # tests/vacancies.spec.ts (backlog 135.2, 2026-12-15, from misc): REAL stack (loginViaApi), but
+            # self-isolated: Date.now()-suffixed vacancy/application, zero residue, needs only the seed
+            # ADMIN/HR/DROP users and the S3 stand every non-landing leg starts. Placed here, not in a
+            # drop-* leg, because those archive/rotate seed users it logs in as. ~31 s.
+            # tests/ui-invariants-pr56.spec.ts (same move): mock-only (mockAuthAs + page.route), ~5 s.
+            # Predicted leg specs ~136 s.
+            files: tests/projects.spec.ts tests/projects-senior-share-override.spec.ts tests/drop-attach-project.spec.ts tests/project-status-filter-ui.spec.ts tests/pending.spec.ts tests/notification-settings.spec.ts tests/project-credentials.spec.ts tests/vacancies.spec.ts tests/ui-invariants-pr56.spec.ts
           - name: finance
             # company-share-cta.spec.ts (task-company-share-cta, PR #445): CTA
             # strip + two-step payout modal for the senior's company-share
@@ -1949,7 +1969,9 @@ jobs:
             # unlikely to make it the new critical-path leg.
             # manager-cash-writes.spec.ts (PR #1603): MANAGER finance forms, mocked routes like its neighbours.
             # partner-accounts.spec.ts (PR #1608): partner accounts on /stats + the payout warning, mocked routes.
-            files: tests/finance.spec.ts tests/finance-senior-flow.spec.ts tests/company-share-cta.spec.ts tests/finance-funding-source.spec.ts tests/finance-senior-payment-flow.spec.ts tests/finance-smoke-regressions.spec.ts tests/phase8-payout-company.spec.ts tests/finance-admin-edit-tx-date.spec.ts tests/manager-cash-writes.spec.ts tests/partner-accounts.spec.ts
+            # tests/phase8-payout-company.spec.ts moved to drop-finance (backlog 135.2, 2026-12-15):
+            # mock-only, ~12 s, so this leg's specs drop from ~161 s to ~150 s.
+            files: tests/finance.spec.ts tests/finance-senior-flow.spec.ts tests/company-share-cta.spec.ts tests/finance-funding-source.spec.ts tests/finance-senior-payment-flow.spec.ts tests/finance-smoke-regressions.spec.ts tests/finance-admin-edit-tx-date.spec.ts tests/manager-cash-writes.spec.ts tests/partner-accounts.spec.ts
           - name: misc
             # Heaviest shard by file count and wall time: test step ~4:28, job ~7:25
             # of the 22-minute job timeout on a push run on main (gh run 44584768393,
@@ -1957,7 +1979,13 @@ jobs:
             # tests/job-sourcing-mobile.spec.ts used to sit here; PR #1431 removed it
             # with the suggestion dialog it covered.
             # tests/interviews.spec.ts moved to docs-money (gardener 2026-12-12): mock-only (mockAuthAs + page.route), ~40 s of this leg's ~264 s spec time.
-            files: tests/profile-self-edit.spec.ts tests/requisites-warning.spec.ts tests/admin-actions.spec.ts tests/onboarding-logout.spec.ts tests/documents-pdf-preview.spec.ts tests/persist-query.spec.ts tests/vacancies.spec.ts tests/crm/ tests/polish-regressions.spec.ts tests/senior-archive-regression.spec.ts tests/onboarding-regression-pr110.spec.ts tests/ui-invariants-pr56.spec.ts tests/onboarding-flow.spec.ts tests/admin-templates.spec.ts
+            # Rebalanced (backlog 135.2, 2026-12-15): tests/crm/ (one directory token, ~145 s, mock-only
+            # except resume-verification) is too big for any other leg's headroom, so it stays and the
+            # other files left instead: vacancies + ui-invariants-pr56 to projects, profile-self-edit +
+            # requisites-warning + onboarding-regression-pr110 to auth-nav, admin-actions +
+            # admin-templates + onboarding-flow + polish-regressions to cache-docs-money (~97 s in all).
+            # Predicted leg specs ~159 s, from ~256 s.
+            files: tests/onboarding-logout.spec.ts tests/documents-pdf-preview.spec.ts tests/persist-query.spec.ts tests/crm/ tests/senior-archive-regression.spec.ts
           - name: drop-finance
             # tests/drop-payout-currency.spec.ts (PR #521, feat/drop-payout-currency,
             # not yet merged as of this line landing): drop obligation payout in
@@ -2014,7 +2042,11 @@ jobs:
             # in parallel, so overall E2E wall time = slowest shard) — two
             # more direct-API tests (a handful of REST calls each, no UI)
             # have no realistic way to close a ~150-200s gap.
-            files: tests/pending-settlement.spec.ts tests/drop-role-end-to-end.spec.ts tests/rbac-matrix-smoke.spec.ts tests/drop-share-usdt-income.spec.ts tests/drop-share-usdt-gates.spec.ts tests/project-payment-type-and-drop-share.spec.ts tests/drop-share-slider.spec.ts tests/transaction-receipts.spec.ts tests/drop-payout-currency.spec.ts tests/drop-backend-rbac-api.spec.ts tests/drop-confirm-payout-edges.spec.ts tests/drop-confirm-payout.spec.ts tests/drop-confirm-payout-rbac.spec.ts tests/drop-junior-unlock.spec.ts tests/drop-distribution.spec.ts tests/drop-distribution-edge.spec.ts tests/project-draft-status.spec.ts tests/drop-income-ui.spec.ts
+            # tests/team.spec.ts (backlog 135.2, 2026-12-15, from team-users) and
+            # tests/phase8-payout-company.spec.ts (from finance): both mock-only (asAdmin /
+            # mockAuthAs + page.route, no loginViaApi), so the drop-* real-API writes here cannot
+            # reach them; ~64 s. Predicted leg specs ~151 s.
+            files: tests/pending-settlement.spec.ts tests/drop-role-end-to-end.spec.ts tests/rbac-matrix-smoke.spec.ts tests/drop-share-usdt-income.spec.ts tests/drop-share-usdt-gates.spec.ts tests/project-payment-type-and-drop-share.spec.ts tests/drop-share-slider.spec.ts tests/transaction-receipts.spec.ts tests/drop-payout-currency.spec.ts tests/drop-backend-rbac-api.spec.ts tests/drop-confirm-payout-edges.spec.ts tests/drop-confirm-payout.spec.ts tests/drop-confirm-payout-rbac.spec.ts tests/drop-junior-unlock.spec.ts tests/drop-distribution.spec.ts tests/drop-distribution-edge.spec.ts tests/project-draft-status.spec.ts tests/drop-income-ui.spec.ts tests/team.spec.ts tests/phase8-payout-company.spec.ts
           - name: drop-lifecycle
             # New shard, 2026-08-18 (PR #573, backlog item 139) — the
             # team-lifecycle half of the same 12-file KNOWN_UNSHARDED sweep
@@ -2026,23 +2058,31 @@ jobs:
             # team, so a separate shard also groups them by what they
             # actually test, not just by filename prefix.
             # tests/junior-hub.spec.ts (gardener 2026-12-12, from team-users): mock-only, rebalances team-users (~298 s spec time).
-            files: tests/drop-archive-real.spec.ts tests/drop-archive-user-real.spec.ts tests/drop-archive-impact-contract.spec.ts tests/drop-project-create.spec.ts tests/drop-duplicate-email.spec.ts tests/drop-multi-hr.spec.ts tests/interviews-drop-team-board.spec.ts tests/drop-archive-cascade.spec.ts tests/drop-create-ui-regressions.spec.ts tests/drop-junior-rbac.spec.ts tests/drop-rotate-senior.spec.ts tests/drop-routing-hub.spec.ts tests/drop-rbac.spec.ts tests/drop-route-guards.spec.ts tests/drop-findings-pr198.spec.ts tests/drop-create.spec.ts tests/drop-add-senior.spec.ts tests/drop-senior-readonly.spec.ts tests/junior-hub.spec.ts
+            # tests/users.spec.ts (backlog 135.2, 2026-12-15, from team-users): mock-only (asAdmin
+            # fixture + page.route, no loginViaApi), so the archive specs here cannot reach it; ~41 s.
+            # Predicted leg specs ~147 s.
+            files: tests/drop-archive-real.spec.ts tests/drop-archive-user-real.spec.ts tests/drop-archive-impact-contract.spec.ts tests/drop-project-create.spec.ts tests/drop-duplicate-email.spec.ts tests/drop-multi-hr.spec.ts tests/interviews-drop-team-board.spec.ts tests/drop-archive-cascade.spec.ts tests/drop-create-ui-regressions.spec.ts tests/drop-junior-rbac.spec.ts tests/drop-rotate-senior.spec.ts tests/drop-routing-hub.spec.ts tests/drop-rbac.spec.ts tests/drop-route-guards.spec.ts tests/drop-findings-pr198.spec.ts tests/drop-create.spec.ts tests/drop-add-senior.spec.ts tests/drop-senior-readonly.spec.ts tests/junior-hub.spec.ts tests/users.spec.ts
           # `docs-money`: documents + invoices + payout specs gated in the
           # gate-ungated-e2e-specs task, plus meeting-recorder (folded into docs-money
           # to save one runner slot; mock-based, runs under standard chromium project).
           # Small mocked/real-API specs grouped in ONE leg so they do not each pay
           # a full runner set-up (checkout + install + build + seed).
           # tests/interviews.spec.ts (gardener 2026-12-12, from misc): mock-only, rebalances misc (~264 s spec time) against this leg (~39 s).
-          - name: docs-money
-            files: tests/documents-pr1.spec.ts tests/documents-pr3.spec.ts tests/invoice-public-verify.spec.ts tests/invoices-signing-flow.spec.ts tests/invoice-aggregate.spec.ts tests/invoice-signing-real.spec.ts tests/payout-admin-projectid-regression.spec.ts tests/payout-auto-cascade-invoice.spec.ts tests/payout-manual-confirm-method.spec.ts tests/phase2-auto-distribution-regression.spec.ts tests/senior-confirm-payout.spec.ts tests/senior-payout-no-dup.spec.ts tests/senior-project-distribution-regression.spec.ts tests/meeting-recorder.spec.ts tests/interviews.spec.ts
           # `cache`: the Service-Worker / cache-integration project (Playwright project
           # `cache`, serviceWorkers:'allow'). The default `chromium` project blocks service
-          # workers and `testIgnore`s tests/cache/, so these specs need their own leg
-          # (run step below passes `--project=cache`). Same stack as the other shards:
+          # workers and `testIgnore`s tests/cache/, so these specs need the `cache` project
+          # (run step below passes `--project=chromium --project=cache` for this leg; each
+          # project drops the other's files). Same stack as the other shards:
           # production build served by `vite preview` + the real API. The directory-prefix
           # token lets the shard-coverage guard cover every spec under tests/cache/.
-          - name: cache
-            files: tests/cache/
+          # Merged (backlog 524, 2026-12-15): `cache` and `docs-money` were the two shortest
+          # legs (median job 3.5 / 3.9 min, of which ~155 s is fixed setup and only ~40 / ~83 s
+          # specs), so one runner now pays that setup once.
+          # tests/admin-actions, admin-templates, onboarding-flow, polish-regressions
+          # (backlog 135.2, 2026-12-15, from misc): mock-only (mockAuthAs / asAdmin + page.route,
+          # no loginViaApi), so no seeded-DB coupling; ~31 s off misc. Predicted leg specs ~153 s.
+          - name: cache-docs-money
+            files: tests/cache/ tests/documents-pr1.spec.ts tests/documents-pr3.spec.ts tests/invoice-public-verify.spec.ts tests/invoices-signing-flow.spec.ts tests/invoice-aggregate.spec.ts tests/invoice-signing-real.spec.ts tests/payout-admin-projectid-regression.spec.ts tests/payout-auto-cascade-invoice.spec.ts tests/payout-manual-confirm-method.spec.ts tests/phase2-auto-distribution-regression.spec.ts tests/senior-confirm-payout.spec.ts tests/senior-payout-no-dup.spec.ts tests/senior-project-distribution-regression.spec.ts tests/meeting-recorder.spec.ts tests/interviews.spec.ts tests/admin-actions.spec.ts tests/admin-templates.spec.ts tests/onboarding-flow.spec.ts tests/polish-regressions.spec.ts
           # task-landing-e2e-in-ci.md Part 2. Different stack shape than every
           # other leg above (no apps/web dev server; apps/landing prerender +
           # `vite preview` instead — see the matrix.shard.name == 'landing'
@@ -2558,8 +2598,10 @@ jobs:
         run: |
           if [ "${{ matrix.shard.name }}" = "landing" ]; then
             pnpm --filter @crm/e2e exec playwright test --project=landing
-          elif [ "${{ matrix.shard.name }}" = "cache" ]; then
-            pnpm --filter @crm/e2e exec playwright test --project=cache
+          elif [ "${{ matrix.shard.name }}" = "cache-docs-money" ]; then
+            # Folded leg (backlog 524): chromium runs the docs-money files, `cache` the tests/cache/ ones.
+            # shellcheck disable=SC2086 # the file list is split into args on purpose, as in the `else` branch
+            pnpm --filter @crm/e2e exec playwright test $SHARD_FILES --project=chromium --project=cache
           elif [ "${{ matrix.shard.name }}" = "webkit-iphone" ]; then
             pnpm --filter @crm/e2e exec playwright test --project=webkit-iphone
           else
