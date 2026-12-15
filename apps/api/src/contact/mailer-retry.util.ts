@@ -56,7 +56,7 @@ export async function sendWithRetry(
   logger: { warn(message: string): void },
   label: string,
 ): Promise<string | null> {
-  let lastReason = 'unknown'
+  let lastReason: string | null = null
   for (let attempt = 1; attempt <= MAX_SEND_ATTEMPTS; attempt++) {
     try {
       await send()

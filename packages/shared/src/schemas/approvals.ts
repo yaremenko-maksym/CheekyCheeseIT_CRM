@@ -129,7 +129,9 @@ export type ApproveApprovalInput = z.infer<typeof approveApprovalInputSchema>
  * subject type calling `ApprovalsService.reject()` directly, or any path
  * that skips the endpoint-level DTO, was unprotected without this). The
  * field itself is `rejectionReasonSchema` below, which `rejectProjectSchema`
- * reuses, so the bound and its messages live in one place.
+ * reuses. `rejectPendingShareSchema` (pending-share.ts) still carries its own
+ * identical literal: the senior-share domain is outside this cleanup, so it
+ * was left as is (its spec pins the same 500 bound and messages).
  */
 export const rejectionReasonSchema = z
   .string()
