@@ -176,3 +176,50 @@ archived_at IS NULL AND admin_until IS NULL`, ordered by `displayName`. Shared s
 
 - Removing the company account (separate task, after this one merges).
 - Changing salary receiver scope (D1).
+
+## Fix round 1 (PR #1640 reviews 6346944229 / 6346948017 / 6347079023, 2026-12-15)
+
+Owner decisions 2026-12-15 (chat, via Master): SP-5 `payerAdminId` is MANAGER-only; D2 override:
+the USDT project income receiver may be an allowed ADMIN.
+
+1. CR-H-1: both mutation gates green. Shared: kill `cashPartySchema` -> `z.object({})` and the
+   `income.ts` refine `code` / `message` survivors. API: kill the six survivors
+   (`admin-income.service.ts` MANAGER branch, `manager-cash-write.policy.ts` `managerPaidRowSql`,
+   `pending-settlement.service.ts` `payer !== undefined`, `salary-payment.service.ts` `senderId !== null`
+   and the D-CLAIM `{ actorId, partyId }` args, `transaction-entry.service.ts` MANAGER_SETTLEMENT
+   branch) with unit cases, or remove a genuinely redundant condition with a written reason. Report
+   the JSON report scores of the shared, API and web gates.
+2. SR-M-1 / CR-M-1: `senderId` joins `SubmittedTransaction` and `UUID_COLUMNS`
+   (`transaction-create-replay.ts`); the expense replay passes
+   `senderId: isCompanyFunded ? null : (data.payerAdminId ?? currentUser.id)`. Same key, other payer
+   -> 409 `INTENT_MISMATCH` (unit test). Audit the other replay paths that take a client-chosen party
+   (salary pay, income, settle, payout confirm); fix any gap the same way, with a test.
+3. SP-5 (owner decision 2026-12-15): `payerAdminId` on an expense is MANAGER-only. An ADMIN actor
+   always sends from himself (BIZ-06): an ADMIN passing a `payerAdminId` other than his own id -> 403
+   (refusal, consistent with `createAdminTransfer`). Tests for both actors. The A1 line is replaced.
+4. D2 override (owner decision 2026-12-15): the #1639 self-pin on the MANAGER USDT project income
+   receiver is removed. Receiver = himself or an allowed ADMIN via `assertCashPartyAllowed`, like other
+   income. Shared schema + API + web picker + unit and integration tests (allowed ADMIN ok; another
+   MANAGER / archived ADMIN / former partner / SENIOR -> 403).
+5. Payout confirm: a MANAGER naming an unknown recipient gets 403
+   `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED` (party check before the existence lookup), not 400
+   `FINANCE_RECIPIENT_ADMIN_NOT_FOUND`. ADMIN behaviour unchanged. Test.
+6. SP-1 / CR-M-2: `REFUSED_PARTIES` in `manager-finance-parity.rbac.integration.spec.ts` gains
+   another MANAGER and one of JUNIOR / HR / DROP, across all integration paths.
+7. SP-2: the salary-pay integration case asserts the ADMIN's holding moved and the manager's did not.
+   SP-4: the paid row is read back through `getSalaryParts` as the MANAGER and is visible.
+8. CR-L-2: `ConfirmPayoutDialog` shows an inline error with retry (Lingui uk + en) when
+   `GET /finance/cash-parties` fails or returns nothing. Unit test.
+9. SP-3 / AC10: vision check of `ConfirmPayoutDialog` and the `CreateTransactionDialog` payer field at
+   320 / 768 / 1024 / 1440; screenshots attached to the PR.
+10. Copy: uk msgstr of the NOT_ALLOWED message keeps "or receiving" («Платником або отримувачем можете
+    бути лише ви або активний партнер (ADMIN).»); en "Paid by" -> "Who paid"; en "Expense from a
+    project or without one"; en "The payer or recipient must be you or an active partner (ADMIN)."
+11. SR-L-1 / CR-L-3: the concurrency-window entry gets an id and a backlog item; the task file's
+    Concurrency design matches it. CR-L-1: backlog item to decompose `salary-payment.service.ts`,
+    `CreateTransactionDialog.tsx`, `transactions.service.ts`.
+12. One PR comment answering SP-1..6, SR-M-1, SR-L-1, CR-H-1, CR-M-1/2, CR-L-1/2/3. SP-6: accepted,
+    consistent with the single-ADMIN decision.
+
+Verification: typecheck, lint, unit (api/web/shared) with non-zero counts; the full API integration
+suite on a CI-prepared scratch DB; finance E2E locally; mutation gate report scores.
