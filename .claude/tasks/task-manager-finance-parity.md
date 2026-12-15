@@ -113,7 +113,11 @@ period_month > LEGACY_LAST_PERIOD_MONTH AND EXISTS (SELECT 1 FROM transaction_au
 pm.target_id = transactions.id AND pm.action = 'PAY' AND pm.metadata->>'payingManagerId' =
 <managerId>)`. Nothing else widens.
 - **D-RECEIPT.** `isManagerOwnReceipt`: for a PAID pay-writes row,
-  `linkWriterIsHim = row.senderId === managerId || row.receiptAttachActorId === managerId`.
+  `linkWriterIsHim = row.senderId === managerId || (row.paidByHim === true &&
+row.receiptAttachActorId === managerId)`, where `paidByHim` = `managerPaidRowSql(managerId)` (the
+  row carries his in-tx PAY entry, `metadata.payingManagerId`). Amended after leaf F: the first
+  form reversed the fix round 5 SO-1 pin (his older ATTACH vouching for a settle's identical
+  receipt); the PAY-entry condition keeps SO-1 green.
 - **D-EXP-SCHEMA.** `createExpenseSchema` gains `payerAdminId: z.string().uuid().optional()`; a
   refine rejects it with `fundingSource === 'COMPANY_ACCOUNT'` (issue path `['payerAdminId']`).
 - **D-EXP.** Expense create: MANAGER may use `expenseScope` PROJECT, or MANAGER_SETTLEMENT only with
