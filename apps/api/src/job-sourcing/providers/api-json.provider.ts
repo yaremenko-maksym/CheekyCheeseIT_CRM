@@ -448,7 +448,9 @@ function widenScope(scope: SourceCoverageScope, overlapMs: number): SourceCovera
   }
 }
 
-type BuiltPageRequest = { ok: true; value: PageRequest } | { ok: false; message: string }
+type BuiltPageRequest =
+  | { ok: true; value: PageRequest }
+  | { ok: false; code: 'PARSE_DRIFT' | 'ADAPTER_INVARIANT'; message: string }
 
 /**
  * What happens after a page has been observed — decided BEFORE the page is persisted, because the
@@ -500,10 +502,15 @@ function buildPageRequest<TConfig extends SourceConfigFields, TEnvelope, TItem>(
   at: PageTarget,
 ): BuiltPageRequest {
   try {
-    return { ok: true, value: spec.pageRequest(config, at) }
+    const value = spec.pageRequest(config, at)
+    // Checked here, BEFORE the meter is reserved, rather than where the key is built: a throw
+    // there would leave a reservation with nothing to resolve it.
+    if (value.cacheKey !== undefined) assertCacheSlot(value.cacheKey)
+    return { ok: true, value }
   } catch (error) {
     return {
       ok: false,
+      code: error instanceof CacheSlotError ? 'ADAPTER_INVARIANT' : 'PARSE_DRIFT',
       message: error instanceof Error ? error.message : 'the page request could not be built',
     }
   }
@@ -559,6 +566,31 @@ function conditionalHeaders(cached: CachedResponse): Record<string, string> {
     headers['if-modified-since'] = cached.lastModified
   }
   return headers
+}
+
+/**
+ * What a cache SLOT may be: a short lowercase label (backlog 297). The slot is stored in clear in
+ * front of the request digest, and unlike the digest it is not one-way, so a slot an adapter built
+ * by interpolation (a query string, a token, a signed URL) would store that value readably. The
+ * charset excludes everything such a value needs (`? = / @ . %`, upper case), and the length bound
+ * keeps a label a label. Anything the request varies on belongs in the request, where the digest
+ * covers it.
+ */
+export const CACHE_SLOT_RE = /^[a-z0-9:_-]{1,64}$/
+
+/** An adapter built a cache slot outside `CACHE_SLOT_RE`: a programming error, never data. */
+export class CacheSlotError extends Error {
+  constructor(slot: string) {
+    // The slot itself is NOT in the message: it may be the very credential the rule keeps out.
+    super(
+      `adapter invariant: a cache slot must match ${String(CACHE_SLOT_RE)} (got ${slot.length} characters)`,
+    )
+    this.name = 'CacheSlotError'
+  }
+}
+
+export function assertCacheSlot(slot: string): void {
+  if (!CACHE_SLOT_RE.test(slot)) throw new CacheSlotError(slot)
 }
 
 /**
@@ -883,7 +915,7 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
             startedAt,
             endedAt: ctx.now(),
             cost: null,
-            error: { code: 'PARSE_DRIFT', message: built.message },
+            error: { code: built.code, message: built.message },
           },
           ctx.secrets,
         ),

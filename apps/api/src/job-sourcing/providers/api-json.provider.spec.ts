@@ -17,7 +17,12 @@ vi.mock('../store/record-payload', async (importOriginal) => {
     },
   }
 })
-import { AdapterIdentityCollisionError } from './api-json.provider'
+import {
+  AdapterIdentityCollisionError,
+  assertCacheSlot,
+  CACHE_SLOT_RE,
+  CacheSlotError,
+} from './api-json.provider'
 import { SourcePayloadTooLargeError } from '../http/source-errors'
 import {
   type ApiJsonSourceSpec,
@@ -1851,6 +1856,56 @@ describe('the response cache refuses a validator it could not send back', () => 
     expect(h.sent[0]?.headers?.['if-none-match']).toBeUndefined()
     expect(h.sent[0]?.headers?.['if-modified-since']).toBeUndefined()
     expect(batch.observations.map((o) => o.identity.nativeId)).toEqual(['1'])
+  })
+})
+
+/** Backlog 297: the readable cache slot is a short literal label, never interpolated data. */
+describe('a cache slot outside the label charset is an adapter bug', () => {
+  it('pins the slot rule', () => {
+    expect(String(CACHE_SLOT_RE)).toBe('/^[a-z0-9:_-]{1,64}$/')
+  })
+
+  it.each(['p1', 'board', 'feed:v3:p12', 'a_b-c', 'x'.repeat(64)])('accepts %j', (slot) => {
+    expect(() => assertCacheSlot(slot)).not.toThrow()
+  })
+
+  it.each([
+    ['?', 'board?page=1'],
+    ['=', 'key=secret'],
+    ['/', 'jobs/1'],
+    ['@', 'user@host'],
+    ['> 64 chars', 'x'.repeat(65)],
+    ['upper case', 'Board'],
+    ['a dot', 'api.example.com'],
+    ['a JSON tuple', '["WWR_RSS","board",3,1,null]'],
+  ])('refuses a slot with %s, without echoing it', (_why, slot) => {
+    expect(() => assertCacheSlot(slot)).toThrow(CacheSlotError)
+    expect(() => assertCacheSlot(slot)).not.toThrow(slot)
+  })
+
+  it('refuses an empty slot', () => {
+    expect(() => assertCacheSlot('')).toThrow(CacheSlotError)
+  })
+
+  it('the loop refuses the page as ADAPTER_INVARIANT before reserving, reading the cache or fetching', async () => {
+    const h = harness({ pages: [onePage([job('1')])] })
+    const batch = await collectJsonPages(
+      makeSpec({
+        meter: { unit: 'REQUEST', amountPerRequest: 1 },
+        pageRequest: () => ({
+          cacheKey: 'jobs?token=abc123',
+          request: { url: 'https://api.example.com/jobs' },
+        }),
+      }),
+      config(),
+      h.ctx,
+    )
+
+    expect(batch.outcome).toBe('FAILED')
+    expect(batch.requests.at(-1)?.error?.code).toBe('ADAPTER_INVARIANT')
+    expect(batch.requests.at(-1)?.error?.message).not.toContain('abc123')
+    expect(h.sent).toHaveLength(0)
+    expect(h.calls.filter((c) => c.startsWith('reserve') || c.startsWith('cache.'))).toEqual([])
   })
 })
 
