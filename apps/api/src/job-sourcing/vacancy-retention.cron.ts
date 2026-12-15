@@ -1,8 +1,14 @@
-import { Injectable, Logger } from '@nestjs/common'
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { Cron } from '@nestjs/schedule'
+import type { Env } from '../config/env'
 import { DatabaseService } from '../database/database.service'
 import { dbErrorLogSuffix, safeErrorStack } from '../database/pg-errors'
-import { vacancyRetentionEnabled } from './retention'
+import {
+  purgeClosedTickCycles,
+  purgeUnclaimedAvailabilityWork,
+  vacancyRetentionEnabled,
+} from './retention'
 import {
   type SweepResult,
   VACANCY_RETENTION_FAILURE_MARKER,
@@ -18,21 +24,56 @@ export const VACANCY_RETENTION_CRON = '43 4 * * *'
 
 export { VACANCY_RETENTION_FAILURE_MARKER }
 
+/** Grep-able marker of a failed housekeeping purge (tick cycles, unclaimed availability work). */
+export const HOUSEKEEPING_PURGE_FAILURE_MARKER = 'job_sourcing_housekeeping_purge_failed'
+
 /**
  * The daily vacancy sweep (owner 2026-11-25): removes every sourced opportunity past
  * `VACANCY_RETENTION_DAYS` by publication date, and any CLOSED/EXPIRED one a closer left behind
  * (closures purge inline; this is the safety net). Bounded per tick by the sweep's own batch
  * limits. Never rethrows: a failure is logged with a grep-able marker and retried next night.
  * Off while `VACANCY_RETENTION_ENABLED` is false (SR-M-3).
+ *
+ * The same nightly slot then runs two housekeeping purges (owner 2026-12-15), each in its own
+ * try/catch and NOT gated by `VACANCY_RETENTION_ENABLED` (that switch covers vacancies only):
+ * closed tick cycles past 30 days (backlog 343(ii)) and unclaimed `AVAILABILITY:*` dirty work past
+ * 14 days while `JOB_AVAILABILITY_RECONCILE_ENABLED` is off (backlog 347 item 2). See `retention.ts`.
  */
 @Injectable()
 export class VacancyRetentionCronService {
   private readonly logger = new Logger(VacancyRetentionCronService.name)
 
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    @Optional() @Inject(ConfigService) private readonly config?: ConfigService<Env, true>,
+  ) {}
 
   @Cron(VACANCY_RETENTION_CRON)
   async handleRetention(): Promise<void> {
+    await this.vacancySweep()
+    await this.housekeeping('tick cycles', () => purgeClosedTickCycles(this.db.db))
+    await this.housekeeping('unclaimed availability work', () =>
+      // The same reading as JobAvailabilityReconciliationCronService: anything but `true` is off.
+      purgeUnclaimedAvailabilityWork(
+        this.db.db,
+        this.config?.get('JOB_AVAILABILITY_RECONCILE_ENABLED', { infer: true }) === true,
+      ),
+    )
+  }
+
+  /** One purge; logs its count including zero and never rethrows (a @Cron rejection kills the scheduler). */
+  private async housekeeping(what: string, purge: () => Promise<number>): Promise<void> {
+    try {
+      this.logger.log(`Job sourcing retention: purged ${await purge()} ${what}`)
+    } catch (error: unknown) {
+      this.logger.error(
+        `${HOUSEKEEPING_PURGE_FAILURE_MARKER} Job sourcing retention of ${what} failed; will retry next cycle${dbErrorLogSuffix(error)}`,
+        safeErrorStack(error),
+      )
+    }
+  }
+
+  private async vacancySweep(): Promise<void> {
     if (!vacancyRetentionEnabled()) {
       this.logger.log('Vacancy retention: VACANCY_RETENTION_ENABLED is false; nothing removed')
       return

@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  CLOSED_TICK_CYCLE_PURGE_SQL,
+  TICK_CYCLE_RETENTION_DAYS,
+  UNCLAIMED_AVAILABILITY_PURGE_SQL,
+  UNCLAIMED_AVAILABILITY_RETENTION_DAYS,
+  purgeClosedTickCycles,
+  purgeUnclaimedAvailabilityWork,
   NEW_STORE_CLEANUP_DISABLED,
   NEW_STORE_CLEANUP_ENABLED,
   type ObservationContext,
@@ -244,5 +250,58 @@ describe('vacancyRetentionEnabled — the SR-M-3 kill switch, read at call time'
       vi.stubEnv('VACANCY_RETENTION_ENABLED', v)
       expect(() => vacancyRetentionEnabled(), v).toThrow()
     }
+  })
+})
+
+/** The raw text of a `sql.raw(...)` query handed to `execute`. */
+const rawText = (q: unknown): string =>
+  (q as { queryChunks: { value: string[] }[] }).queryChunks.map((c) => c.value.join('')).join('')
+const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
+
+describe('housekeeping retention (owner 2026-12-15)', () => {
+  it('pins the horizons: tick cycles 30 days, unclaimed availability work 14 days', () => {
+    expect(TICK_CYCLE_RETENTION_DAYS).toBe(30)
+    expect(UNCLAIMED_AVAILABILITY_RETENTION_DAYS).toBe(14)
+    expect(CLOSED_TICK_CYCLE_PURGE_SQL).toContain("closed_at < now() - interval '30 days'")
+    expect(UNCLAIMED_AVAILABILITY_PURGE_SQL).toContain("created_at < now() - interval '14 days'")
+  })
+
+  it('tick purge: only CLOSED SCHEDULED `tick:` cycles, and none still referenced (FK-safe)', () => {
+    const q = oneLine(CLOSED_TICK_CYCLE_PURGE_SQL)
+    for (const part of [
+      "c.trigger = 'SCHEDULED'",
+      "starts_with(c.trigger_key, 'tick:')",
+      "c.status = 'CLOSED'",
+      'NOT EXISTS (SELECT 1 FROM job_collection_runs r WHERE r.cycle_id = c.id)',
+      'NOT EXISTS (SELECT 1 FROM job_account_meter_reservations m WHERE m.cycle_id = c.id)',
+      'NOT EXISTS (SELECT 1 FROM job_dirty_work d WHERE d.cycle_id = c.id)',
+    ])
+      expect(q).toContain(part)
+  })
+
+  it('availability purge: PENDING, unclaimed, AVAILABILITY:* rows of record/opportunity kinds only', () => {
+    const q = oneLine(UNCLAIMED_AVAILABILITY_PURGE_SQL)
+    for (const part of [
+      "status = 'PENDING'",
+      'claim_owner IS NULL',
+      "starts_with(reason, 'AVAILABILITY:')",
+      "entity_kind IN ('SOURCE_RECORD', 'OPPORTUNITY')",
+    ])
+      expect(q).toContain(part)
+    for (const kind of ['SENIOR', 'EXCLUSION', 'PROJECT_CLIENT']) expect(q).not.toContain(kind)
+  })
+
+  it('purgeClosedTickCycles executes its statement and returns the row count', async () => {
+    const execute = vi.fn().mockResolvedValue({ rows: [{ id: 'a' }, { id: 'b' }] })
+    await expect(purgeClosedTickCycles({ execute })).resolves.toBe(2)
+    expect(rawText(execute.mock.calls[0]?.[0])).toBe(CLOSED_TICK_CYCLE_PURGE_SQL)
+  })
+
+  it('purgeUnclaimedAvailabilityWork: flag off deletes, flag on touches nothing', async () => {
+    const execute = vi.fn().mockResolvedValue({ rows: [{ id: 'a' }] })
+    await expect(purgeUnclaimedAvailabilityWork({ execute }, true)).resolves.toBe(0)
+    expect(execute).not.toHaveBeenCalled()
+    await expect(purgeUnclaimedAvailabilityWork({ execute }, false)).resolves.toBe(1)
+    expect(rawText(execute.mock.calls[0]?.[0])).toBe(UNCLAIMED_AVAILABILITY_PURGE_SQL)
   })
 })

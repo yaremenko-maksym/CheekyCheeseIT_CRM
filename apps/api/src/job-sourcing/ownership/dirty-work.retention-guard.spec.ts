@@ -1,13 +1,19 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { UNCLAIMED_AVAILABILITY_PURGE_SQL } from '../retention'
 
 /**
  * r5 Task 4.6 S5, CR-M-3 / SR-L-3 / CR-M-5: the derived version of SENIOR / EXCLUSION /
  * PROJECT_CLIENT dirty work is the newest `target_version` among the entity's own rows, so it is
- * monotonic only while nothing deletes from `job_dirty_work`. A future retention job must follow
- * the rule at `NEW_STORE_CLEANUP_DISABLED` (`job-sourcing/retention.ts`) and change this guard
- * deliberately.
+ * monotonic only while nothing deletes those rows from `job_dirty_work`.
+ *
+ * ONE deletion is allowed (backlog 347 item 2, owner decision 2026-12-15): unclaimed
+ * `AVAILABILITY:*` rows of SOURCE_RECORD / OPPORTUNITY entities older than 14 days, while the
+ * availability flag is off — `UNCLAIMED_AVAILABILITY_PURGE_SQL` in `job-sourcing/retention.ts`.
+ * This guard pins that statement word for word, requires it to be the only deletion in that one
+ * file, and still fails on every other deletion anywhere. A further rule must follow the comment
+ * beside that constant and change this guard deliberately.
  *
  * THIS IS A TRIPWIRE, NOT A PROOF. It reads the repository's own code (API sources, drizzle SQL
  * including `manual*`, `scripts/`, `.github/workflows/`) and fails on the deletion shapes below.
@@ -81,7 +87,17 @@ function walk(dir: string, keep: (p: string) => boolean, out: string[] = []): st
 
 const CODE = /\.(ts|mts|cts|js|mjs|cjs|sql|sh|py|ya?ml)$/
 
-describe('job_dirty_work is never pruned (S5 derived-version invariant)', () => {
+/** The one file allowed to delete from the table, and the exact statement it may run. */
+const ALLOWED_FILE = 'apps/api/src/job-sourcing/retention.ts'
+const ALLOWED_RULE = `DELETE FROM job_dirty_work
+ WHERE status = 'PENDING'
+   AND claim_owner IS NULL
+   AND starts_with(reason, 'AVAILABILITY:')
+   AND entity_kind IN ('SOURCE_RECORD', 'OPPORTUNITY')
+   AND created_at < now() - interval '14 days'
+RETURNING id`
+
+describe('job_dirty_work is pruned only by the owner-reviewed availability rule (S5 derived-version invariant)', () => {
   it.each([
     ['plain', 'DELETE FROM job_dirty_work WHERE status = $1'],
     ['quoted and schema-qualified', 'delete from "public"."job_dirty_work" where true'],
@@ -121,7 +137,22 @@ describe('job_dirty_work is never pruned (S5 derived-version invariant)', () => 
     expect(isTest('apps/api/src/job-sourcing/retention.ts')).toBe(false)
   })
 
-  it('no production code, SQL, script or workflow in the repository deletes from job_dirty_work', () => {
+  it('the one allowed rule is exactly the owner-reviewed statement (backlog 347 item 2, 2026-12-15)', () => {
+    expect(UNCLAIMED_AVAILABILITY_PURGE_SQL).toBe(ALLOWED_RULE)
+    // It cannot reach the derived-version kinds, and it only takes never-claimed PENDING rows.
+    for (const kind of ['SENIOR', 'EXCLUSION', 'PROJECT_CLIENT'])
+      expect(ALLOWED_RULE).not.toContain(kind)
+  })
+
+  it('the allowed file holds that one deletion and no other (no second statement, no drizzle delete)', () => {
+    const text = readFileSync(join(REPO, ALLOWED_FILE), 'utf8')
+    expect(normaliseSql(text).match(/\bdelete from job_dirty_work\b/g)).toHaveLength(1)
+    expect(deletionsIn(text)).toEqual([SQL_DELETES[0]?.source])
+    // The one statement in the file is the constant, written once.
+    expect(text.split('DELETE FROM job_dirty_work').length - 1).toBe(1)
+  })
+
+  it('no production code, SQL, script or workflow in the repository deletes from job_dirty_work except the allowed rule', () => {
     const roots: [string, (p: string) => boolean][] = [
       [join(REPO, 'apps/api/src'), (p) => /\.ts$/.test(p) && !isTest(p)],
       [join(REPO, 'apps/api/drizzle'), (p) => CODE.test(p)],
@@ -136,6 +167,6 @@ describe('job_dirty_work is never pruned (S5 derived-version invariant)', () => 
       .flatMap(([dir, keep]) => walk(dir, keep))
       .filter((f) => deletionsIn(readFileSync(f, 'utf8')).length > 0)
       .map((f) => relative(REPO, f))
-    expect(offenders).toEqual([])
+    expect(offenders).toEqual([ALLOWED_FILE])
   })
 })
