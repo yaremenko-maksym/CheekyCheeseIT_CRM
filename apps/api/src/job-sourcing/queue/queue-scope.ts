@@ -1,5 +1,5 @@
 import { type SQL, sql } from 'drizzle-orm'
-import { MATCH_RULE_VERSION } from '../runtime/recompute-inputs'
+import { MATCH_RULE_VERSION, REPRESENTATIVE_EXPIRY_PASSED } from '../runtime/recompute-inputs'
 
 /**
  * r5 Task 6.1 — queue visibility: WHO may see WHICH part of the `/job-queue`.
@@ -156,7 +156,10 @@ const liveTeam = (alias: string, teamId: string) =>
  *          live rule and keywords, is accepted too (CR-M-2). The verdict is
  *          opportunity-level (`opportunityVerdict`): a per-senior stop-list is
  *          `SCOPED_RESTRICTIONS` and does not hide the opportunity from the team, owner A1g. The
- *          grant itself is revision-independent: the schema states no revision rule for it.
+ *          grant itself is revision-independent: the schema states no revision rule for it. An OPEN
+ *          verdict is also checked live against the posting's expiry (backlog 350): once the
+ *          representative revision's `EXPIRY` date passes, the grant shows nothing (fails closed)
+ *          until the reconciliation sweep re-evaluates it.
  *   SUBSCRIPTION  an unrevoked, unexpired standing triage subscription of the team
  *          (`job_team_triage_subscriptions`, r5 Task 6.4c) whose `role_family` equals the
  *          opportunity's persisted layer-1 `role_family` (NULL — never evaluated or UNKNOWN —
@@ -214,6 +217,8 @@ export function visibleOpportunityPredicate(scope: JobQueueViewScope, opportunit
                          AND gop.evaluated_revision = gop.revision
                          AND gop.evaluation_verdict = 'OPEN'
                          AND gop.evaluated_inputs_version IN (${scope.inputsVersion}, ${scope.previousInputsVersion})
+                         AND NOT EXISTS (SELECT 1 FROM job_opportunities o
+                                          WHERE o.id = gop.id AND ${REPRESENTATIVE_EXPIRY_PASSED})
                          AND ${liveTeam('gt', scope.teamId)})
            OR EXISTS (SELECT 1 FROM job_opportunities sop
                         JOIN job_team_triage_subscriptions s ON s.role_family = sop.role_family

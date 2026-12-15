@@ -1560,6 +1560,65 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueService against Postgres (Task 6.2)'
       expect((await service.card(admin(), id('opp73Triage'))).noMatchReason).toBe('TRIAGE')
     })
 
+    // Backlog 411 (SR2-L-1): the stats count the actor's own team's seniors only.
+    it("no-match reason: another team's senior's TRIAGE row leaves team A's card a zero match", async () => {
+      await mkOpp('opp411Triage')
+      await grant('opp411Triage', 'teamA')
+      await evaluated('opp411Triage', 'OPEN')
+      await verifyEmployer('opp411Triage')
+      await match('opp411Triage', 'senB', 'TRIAGE', { reasons: [] })
+      expect((await service.card(hrA(), id('opp411Triage'))).noMatchReason).toBe('NO_MATCH')
+      // the row is live: the STUDIO view, which has team B's senior, does count it
+      expect((await service.card(admin(), id('opp411Triage'))).noMatchReason).toBe('TRIAGE')
+    })
+
+    it("no-match reason: another team's senior's LEAD row leaves team A's card a zero match", async () => {
+      await mkOpp('opp411Lead')
+      // the grant first: a live LEAD makes an opportunity no triage item (backlog 426)
+      await grant('opp411Lead', 'teamA')
+      await evaluated('opp411Lead', 'OPEN')
+      await verifyEmployer('opp411Lead')
+      await lead('opp411Lead', 'senB')
+      const card = await service.card(hrA(), id('opp411Lead'))
+      expect(card).toMatchObject({ matchedSeniorCount: 0 })
+      expect(card.noMatchReason).toBe('NO_MATCH')
+      expect((await service.card(admin(), id('opp411Lead'))).noMatchReason).toBeNull()
+    })
+
+    it('backlog 350: a granted card evaluated OPEN whose posting EXPIRY has passed is the same 404', async () => {
+      await mkOpp('opp350')
+      await grant('opp350', 'teamA')
+      await evaluated('opp350', 'OPEN')
+      await verifyEmployer('opp350')
+      expect((await service.card(hrA(), id('opp350'))).opportunityId).toBe(id('opp350'))
+      const { rows } = await sqlq(
+        `SELECT source_record_id FROM job_opportunity_sources WHERE opportunity_id = $1`,
+        [id('opp350')],
+      )
+      const dates = (value: string) => ({
+        dates: [{ semantics: 'EXPIRY', status: 'OK', raw: 'x', value }],
+      })
+      const revise = async (hash: string, normalized: unknown) => {
+        const rev = await sqlq(
+          `INSERT INTO job_source_record_revisions
+             (source_record_id, adapter_version, normalizer_version, content_hash, normalized, original_identity)
+           VALUES ($1, 'a', 'n', $2, $3::jsonb, '{}') RETURNING id`,
+          [rows[0].source_record_id, hash.repeat(64), JSON.stringify(normalized)],
+        )
+        await sqlq(`UPDATE job_source_records SET latest_revision_id = $2 WHERE id = $1`, [
+          rows[0].source_record_id,
+          rev.rows[0].id,
+        ])
+      }
+      // a future expiry still shows the card
+      await revise('3', dates(new Date(Date.now() + 86_400_000).toISOString()))
+      expect((await service.card(hrA(), id('opp350'))).opportunityId).toBe(id('opp350'))
+      // a passed one fails closed until the sweep re-evaluates it; ADMIN STUDIO still sees it
+      await revise('5', dates(new Date(Date.now() - 60_000).toISOString()))
+      expect(await refusal(service.card(hrA(), id('opp350')))).toEqual(NOT_FOUND)
+      expect((await service.card(admin(), id('opp350'))).opportunityId).toBe(id('opp350'))
+    })
+
     it('no-match reason: triage, stop-list and a manual card with no match are three answers', async () => {
       // evaluated OPEN, but the employer is not verified: triage
       expect((await service.card(hrA(), id('oppGrant'))).noMatchReason).toBe('TRIAGE')

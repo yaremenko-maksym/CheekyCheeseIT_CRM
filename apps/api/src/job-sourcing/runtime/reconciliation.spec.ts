@@ -7,7 +7,9 @@ vi.mock('../ownership/dirty-work.store', async (orig) => ({
   ...(await orig<typeof import('../ownership/dirty-work.store')>()),
   enqueueDirty: (...a: unknown[]) => enqueue(...a),
 }))
-vi.mock('./recompute-inputs', () => ({
+vi.mock('./recompute-inputs', async (importOriginal) => ({
+  // the real `REPRESENTATIVE_EXPIRY_PASSED` SQL (backlog 350); the rest is stubbed below
+  ...(await importOriginal<typeof import('./recompute-inputs')>()),
   MATCH_RULE_VERSION: 'RULE-1',
   loadRoster: (...a: unknown[]) => roster(...a),
   // A transparent stand-in: the real digest has its own table in recompute-inputs.spec.ts.
@@ -156,6 +158,42 @@ describe('reconcileOnce', () => {
     )
     expect(r).toMatchObject({ scanned: 2, stale: 1, enqueued: 0, skipped: 1 })
     expect(enqueue).not.toHaveBeenCalled()
+  })
+
+  it('backlog 350: an OPEN verdict past its posting EXPIRY is re-evaluated under its own lineage, past a DONE EVAL row', async () => {
+    const fresh = [tuple(m(S1, 'p1', 'e1'))]
+    const evalReason = reconcileReason(live, [m(S1, 'p1', 'e1')], 'INPUTS:[]')
+    const expired = reconcileReason(live, [m(S1, 'p1', 'e1')], 'INPUTS:[]|EXPIRY_PASSED')
+    expect(expired).not.toBe(evalReason)
+    const r = await reconcileOnce(
+      dbOf([
+        { ...opp(1, fresh, 3, [['DONE', evalReason]]), unevaluated: false, expiry_passed: true },
+      ]),
+    )
+    expect(r).toMatchObject({ scanned: 1, stale: 1, enqueued: 1, skipped: 0 })
+    expect(enqueue.mock.calls[0]?.slice(1)).toEqual(['OPPORTUNITY', id(1), 3, expired])
+  })
+
+  it('backlog 350: a DONE row of the expiry lineage ends it (the re-evaluation verdict is no longer OPEN)', async () => {
+    const fresh = [tuple(m(S1, 'p1', 'e1'))]
+    const expired = reconcileReason(live, [m(S1, 'p1', 'e1')], 'INPUTS:[]|EXPIRY_PASSED')
+    const r = await reconcileOnce(
+      dbOf([{ ...opp(1, fresh, 3, [['DONE', expired]]), expiry_passed: true }]),
+    )
+    expect(r).toMatchObject({ scanned: 1, stale: 1, enqueued: 0, skipped: 1 })
+  })
+
+  it('backlog 350: the page query asks whether an OPEN current verdict is past its posting EXPIRY', async () => {
+    const db = dbOf([])
+    await reconcileOnce(db)
+    const text = new PgDialect()
+      .sqlToQuery(db.execute.mock.calls[0]?.[0] as never)
+      .sql.replace(/\s+/g, ' ')
+    expect(text).toContain(
+      "(o.evaluation_verdict = 'OPEN' AND o.evaluated_revision = o.revision AND o.availability IN ('OPEN', 'UNKNOWN') AND EXISTS (",
+    )
+    expect(text).toContain("d->>'semantics' = 'EXPIRY'")
+    expect(text).toContain(') AS expiry_passed')
   })
 
   it('the page query asks for the unevaluated state of the current revision and live inputs', async () => {
