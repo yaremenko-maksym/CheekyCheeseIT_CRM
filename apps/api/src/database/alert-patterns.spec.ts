@@ -8,6 +8,7 @@ import {
   findAlertScript,
   parsePrinted,
   readAlertPattern,
+  readGoldenSamples,
 } from './__test-helpers__/alert-patterns'
 
 /**
@@ -92,4 +93,31 @@ describe('the alert’s published pattern interface', () => {
       expect(() => parsePrinted(output)).toThrow(/unexpected shape/)
     })
   })
+})
+
+/**
+ * Backlog 242: the alert's patterns are ERE (`grep -Ei`) and are read here as JavaScript RegExp.
+ * The shared golden file pins inputs and verdicts, not syntax: the shell test asserts the same
+ * lines through grep, so a construct the two dialects read differently fails one side.
+ */
+describe('golden samples agree with the JavaScript reading of the published patterns', () => {
+  const samples = readGoldenSamples()
+
+  it('reads a non-empty set covering both verdicts on both tiers', () => {
+    for (const tier of ['contract', 'full'] as const) {
+      for (const verdict of ['MATCH', 'NOMATCH'] as const) {
+        expect(
+          samples.filter((s) => s.tier === tier && s.verdict === verdict).length,
+        ).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it.each(samples.map((s) => [s.verdict, s.tier, s.text] as const))(
+    '%s on %s: %s',
+    (verdict, tier, text) => {
+      const re = tier === 'contract' ? alertContractPattern() : alertPattern()
+      expect(re.test(text)).toBe(verdict === 'MATCH')
+    },
+  )
 })

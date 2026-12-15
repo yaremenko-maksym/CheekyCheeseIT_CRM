@@ -1,0 +1,24 @@
+# Golden samples for the patterns check-api-permission-denied.sh publishes (backlog 242).
+# Read by BOTH sides: scripts/devops/tests/test-check-api-permission-denied.sh (grep -Ei) and
+# apps/api/src/database/alert-patterns.spec.ts (new RegExp(text, 'i')). Each side asserts every
+# verdict, so a pattern whose ERE and JavaScript readings differ fails a test on one side.
+# Format: VERDICT<TAB>TIER<TAB>log line. VERDICT is MATCH or NOMATCH; TIER is contract
+# (--print-contract-pattern) or full (--print-pattern). Lines starting with # are comments.
+MATCH	contract	[Nest] 1  - 12/15/2026, 3:00:02 AM   ERROR [DatabasePrivilege] db_privilege_denied sqlstate=42501 table=users ctx=UsersService.list
+MATCH	contract	[DATABASEPRIVILEGE] DB_PRIVILEGE_DENIED SQLSTATE=42501 table=unknown ctx=x
+NOMATCH	contract	DatabasePrivilege db_privilege_denied sqlstate=42501 table=users
+NOMATCH	contract	[DatabasePrivilege] db_privilege_denied sqlstate=42502 table=users
+NOMATCH	contract	[OtherContext] db_privilege_denied sqlstate=42501 table=users
+NOMATCH	contract	sqlstate=42501 [DatabasePrivilege] db_privilege_denied
+NOMATCH	contract	error: permission denied for table users
+MATCH	full	[DatabasePrivilege] db_privilege_denied sqlstate=42501 table=users ctx=a
+MATCH	full	error: permission denied for table users
+MATCH	full	ERROR: PERMISSION DENIED FOR SEQUENCE users_id_seq
+MATCH	full	xpermission denied<
+MATCH	full	error: must be owner of table users
+MATCH	full	error: must be superuser to alter trigger
+NOMATCH	full	error: must be admin of table users
+NOMATCH	full	db_sqlstate=42501 something failed
+NOMATCH	full	code: 42501
+NOMATCH	full	permission granted for table users
+NOMATCH	full	permissiondenied
