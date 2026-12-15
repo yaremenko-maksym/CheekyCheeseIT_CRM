@@ -77,8 +77,11 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
-          FILES=$(gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only)
-          if printf '%s\n' "$FILES" | grep -q '^\.github/workflows/'; then
+          # Old names of renamed files count too (`gh pr diff --name-only` lists only new names).
+          FILES=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          # Here-string, not a pipe: a pipe into `grep -q` can SIGPIPE the writer (CR-L-2).
+          if grep -q '^\.github/workflows/' <<<"$FILES"; then
             echo "touches_workflows=true" >> "$GITHUB_OUTPUT"
           else
             echo "touches_workflows=false" >> "$GITHUB_OUTPUT"
@@ -154,6 +157,29 @@ jobs:
       # See its header and
       # scripts/devops/tests/test-check-required-checks-complete.sh (proves
       # the exact PR #503 shape goes red).
+      # Backlog 289: GitHub refuses to merge a draft, and the refusal used to show only in the job
+      # log while the red check read like a code problem. Refuse here, before waiting or merging,
+      # and say "draft" in the check summary and on the PR.
+      - name: Refuse a draft PR
+        id: draft_check
+        if: steps.pipeline_files.outputs.touches_workflows == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          IS_DRAFT=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json isDraft -q .isDraft)
+          if [ "$IS_DRAFT" = "true" ]; then
+            echo "draft=true" >> "$GITHUB_OUTPUT"
+            FIX="Fix: run \`gh pr ready $PR_NUMBER\`, then remove and re-apply the \`merge-approved\` label."
+            printf '### Not merged: PR is a draft\n\n%s\n' "$FIX" >> "$GITHUB_STEP_SUMMARY"
+            gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$(printf '### Not merged: PR is a draft\n\n%s\n' "$FIX")" ||
+              echo "::warning::could not comment on PR #$PR_NUMBER"
+            echo "::error title=PR is draft::PR #$PR_NUMBER is a draft and was not merged. Run gh pr ready $PR_NUMBER, then re-apply merge-approved."
+            exit 1
+          fi
+          echo "draft=false" >> "$GITHUB_OUTPUT"
+
       - name: Wait for required checks
         id: wait_checks
         if: steps.pipeline_files.outputs.touches_workflows == 'false'
@@ -265,7 +291,13 @@ jobs:
           REQUIRED_CONTEXTS_OUTCOME: ${{ steps.required_contexts.outcome }}
           WAIT_CHECKS_OUTCOME: ${{ steps.wait_checks.outcome }}
           SQUASH_OUTCOME: ${{ steps.squash.outcome }}
+          IS_DRAFT: ${{ steps.draft_check.outputs.draft }}
         run: |
+          # A draft is already explained by "Refuse a draft PR" (summary + comment); no second comment.
+          if [ "$IS_DRAFT" = "true" ]; then
+            echo "Draft PR — cause already reported by 'Refuse a draft PR'."
+            exit 0
+          fi
           if [ "$CHECKOUT_OUTCOME" = "failure" ]; then
             REPORT="Шаг 'Checkout main' не смог получить исходники для guard-скрипта — вероятно, транзиентный сбой GitHub (сеть/rate limit), не связанный с этим PR. Смотри лог запуска ниже."
           elif [ "$REQUIRED_CONTEXTS_OUTCOME" = "failure" ]; then
@@ -297,61 +329,118 @@ jobs:
           gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$BODY"
           echo "::error::Auto-merge did not complete for PR #$PR_NUMBER while merge-approved is set — see the PR comment for the named cause. This is a genuine auto-merge failure, not the pipeline-files boundary case."
 
-      # ВАЖНО (review PR #441, HIGH): оба диспатча ниже гейтятся ЯВНО по
-      # результату сквоша, а не по дефолтному `success()` всех предыдущих шагов.
-      # Иначе они выстраиваются в цепочку: упал диспатч деплоя (транзиентный
-      # сбой GH API, рейт-лимит) → шаг диспатча CI не выполняется вообще, и
-      # post-merge валидации молча не будет. Диспатчи независимы друг от друга:
-      # каждый нужен сам по себе и не является предусловием другого.
-      - name: Dispatch production deploy
-        if: always() && steps.squash.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          # GITHUB_TOKEN-пуш от squash-merge выше НЕ создаёт push-событие для
-          # workflows (GitHub anti-recursion), поэтому push-триггер deploy.yml на
-          # авто-мерджах не срабатывает. workflow_dispatch — документированное
-          # исключение: диспатчим Deploy явно.
-          gh workflow run deploy.yml --repo "$REPO" --ref main
-
-      # task-infra-post-merge-ci (2026-07-27). Ровно та же механика и ровно та
-      # же причина, что у деплоя выше — но её отсутствие было не видно:
-      # `ci.yml` УЖЕ слушает `push: branches: [main]`, просто это мёртвый
-      # триггер, потому что каждый мерж идёт сквошем от GITHUB_TOKEN. Результат:
-      # последний прогон CI на main был 2026-06-13, хотя pull_request-проверки
-      # всё это время были зелёными. Диспатчим CI на main явно, чтобы
-      # фактическое состояние main валидировалось после КАЖДОГО мержа.
-      #
-      # Без `|| true`: если диспатч не прошёл, post-merge валидации не будет —
-      # это ровно та слепая зона, которую задача и закрывает, поэтому падаем
-      # громко, а не молча.
-      - name: Dispatch post-merge CI on main
-        if: always() && steps.squash.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          gh workflow run ci.yml --repo "$REPO" --ref main
-
-      # task-signal-plus-deploy-gap (2026-11-23). deploy-signal-plus.yml listens
-      # to `push: branches: [main]` with the signal-plus `paths:` filter. Because
-      # squash-merges pushed by GITHUB_TOKEN create no push event, signal-plus
-      # code merged via auto-merge never triggered deploy-signal-plus.yml (incident: PR #1231).
-      # Dispatch deploy-signal-plus.yml when the merged PR touches any path in its
-      # push.paths filter ('services/signal-plus/**', the workflow file itself).
-      # Gated exactly like the two dispatches above: independent, no `|| true`.
-      - name: Dispatch Signal Plus deploy
+      # One step for every post-merge dispatch (backlog 262). Its name says the merge already
+      # succeeded, so a red run here is never read as "the merge failed". GITHUB_TOKEN squash
+      # merges raise no push event (GitHub anti-recursion), so deploy.yml, ci.yml and
+      # deploy-signal-plus.yml must be dispatched explicitly (workflow_dispatch is the documented
+      # exception). On #1063 the ci.yml dispatch got HTTP 500 once; each call now retries
+      # 3 times (sleep 10 s, then 30 s). The dispatches stay independent: one failing does not
+      # skip the others (review PR #441, HIGH), and the step fails only after all were tried.
+      # For ci.yml a successful API call is not enough: the step polls (bounded, 6 x 10 s) until
+      # a workflow_dispatch run on main created at or after the dispatch time exists.
+      # Gated on the squash outcome explicitly, not on success() of every earlier step.
+      # DISPATCH_RETRY_SLEEPS / RUN_POLL_SLEEP exist so the script can be run locally with a
+      # stubbed `gh` and no real waits.
+      - name: Dispatch post-merge runs (merge already succeeded)
         if: always() && steps.squash.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
+          DISPATCH_RETRY_SLEEPS: '10 30'
+          RUN_POLL_SLEEP: '10'
+          DOCS_ONLY_RE: '(\.md$|^\.claude/|^docs/)'
         run: |
-          FILES=$(gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only)
-          # Mirrors deploy-signal-plus.yml `push.paths` (both entries) and the drift PATHS in deploy-freshness.yml.
-          if printf '%s\n' "$FILES" | grep -qE '^(services/signal-plus/|\.github/workflows/deploy-signal-plus\.yml$)'; then
-            gh workflow run deploy-signal-plus.yml --repo "$REPO" --ref main
+          set -uo pipefail
+          # $1 = label, rest = the dispatch command. One attempt per sleep, plus a final one.
+          dispatch() {
+            local label="$1" attempt=1 delay
+            shift
+            for delay in $DISPATCH_RETRY_SLEEPS last; do
+              if "$@"; then
+                echo "$label: dispatched (attempt $attempt)"
+                return 0
+              fi
+              [ "$delay" = last ] && break
+              echo "::warning::$label: dispatch attempt $attempt failed; retrying in ${delay}s"
+              sleep "$delay"
+              attempt=$((attempt + 1))
+            done
+            echo "::warning::$label: dispatch failed after $attempt attempts"
+            return 1
+          }
+
+          MERGE_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json mergeCommit -q .mergeCommit.oid) || MERGE_SHA=unknown
+          [[ "$MERGE_SHA" =~ ^[0-9a-f]{40}$ ]] || MERGE_SHA=unknown
+          FAILED=""
+          # Read once; reused by the deploy and signal-plus decisions below. Empty on a read error.
+          # The pulls/files API, not `gh pr diff --name-only`: the latter lists only the new name
+          # of a renamed file, so `apps/x.ts -> docs/x.md` read as docs-only. Old names count too.
+          FILES=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)') || FILES=""
+
+          # Backlog 144: skip the prod deploy only when the file list was read AND every file is
+          # docs (same set as deploy.yml `paths-ignore`; owner-verdict-merge.yml uses the same
+          # DOCS_ONLY_RE). Fail toward deploying: a read error or a grep error (rc 2) deploys.
+          # Here-string, not `printf | grep -q`: under pipefail a SIGPIPE'd printf (141) read as
+          # "docs-only" (CR-L-2). grep -v rc: 0 = a non-docs file, 1 = every file is docs.
+          rc=0
+          grep -qvE "$DOCS_ONLY_RE" <<<"$FILES" || rc=$?
+          # The pulls/files API returns at most 3000 files: a list that long may be truncated,
+          # so it never counts as docs-only (SR-L, round 2).
+          if [ -n "$FILES" ] && [ "$rc" -eq 1 ] && [ "$(wc -l <<<"$FILES")" -lt 3000 ]; then
+            echo "PR #$PR_NUMBER is docs-only (every file matches $DOCS_ONLY_RE) — no prod deploy dispatched"
           else
-            echo "PR #$PR_NUMBER does not touch signal-plus deploy paths — no signal-plus deploy dispatched"
+            dispatch deploy.yml gh workflow run deploy.yml --repo "$REPO" --ref main || FAILED="$FAILED deploy.yml"
+          fi
+
+          if dispatch ci.yml gh workflow run ci.yml --repo "$REPO" --ref main; then
+            # CR-L-1: the run is identified by the merge commit (headSha == MERGE_SHA), never by a
+            # timestamp: someone else's run cannot satisfy it and clock skew cannot miss it. No
+            # run on that SHA within the bounded wait (or MERGE_SHA unknown) = not validated, red.
+            RUN_ID=""
+            if [ "$MERGE_SHA" != unknown ]; then
+              for poll in 1 2 3 4 5 6; do
+                sleep "$RUN_POLL_SLEEP"
+                RUN_ID=$(gh run list --repo "$REPO" --workflow ci.yml --commit "$MERGE_SHA" --event workflow_dispatch --limit 5 \
+                  --json headSha,databaseId --jq "[.[] | select(.headSha == \"$MERGE_SHA\")][0].databaseId // empty") || RUN_ID=""
+                [ -n "$RUN_ID" ] && break
+                echo "ci.yml run on $MERGE_SHA not visible yet (poll $poll/6)"
+              done
+            fi
+            if [ -n "$RUN_ID" ]; then
+              echo "Post-merge CI started on $MERGE_SHA: run $RUN_ID"
+            else
+              FAILED="$FAILED ci.yml"
+              echo "::error title=Merged, post-merge CI not validated::PR #$PR_NUMBER merged as $MERGE_SHA; no ci.yml run confirmed on that commit (a later merge may have moved main first) — check, or run: gh workflow run ci.yml --ref main"
+            fi
+          else
+            FAILED="$FAILED ci.yml"
+            echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; post-merge CI did not start — run: gh workflow run ci.yml --ref main"
+          fi
+
+          # task-signal-plus-deploy-gap (2026-11-23, incident PR #1231): mirrors deploy-signal-plus.yml
+          # `push.paths` (both entries) and the drift PATHS in deploy-freshness.yml.
+          if [ -n "$FILES" ]; then
+            # rc 0 = match, 1 = none; a grep error (rc 2) dispatches too (fail toward deploying).
+            rc=0
+            grep -qE '^(services/signal-plus/|\.github/workflows/deploy-signal-plus\.yml$)' <<<"$FILES" || rc=$?
+            if [ "$rc" -ne 1 ]; then
+              dispatch deploy-signal-plus.yml gh workflow run deploy-signal-plus.yml --repo "$REPO" --ref main ||
+                FAILED="$FAILED deploy-signal-plus.yml"
+            else
+              echo "PR #$PR_NUMBER does not touch signal-plus deploy paths — no signal-plus deploy dispatched"
+            fi
+          else
+            FAILED="$FAILED deploy-signal-plus.yml(diff)"
+          fi
+
+          if [ -n "$FAILED" ]; then
+            for wf in $FAILED; do
+              case "$wf" in
+                ci.yml) ;; # already reported above with its own fix command
+                *) echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; $wf was not dispatched — run: gh workflow run ${wf%(diff)} --ref main" ;;
+              esac
+            done
+            exit 1
           fi

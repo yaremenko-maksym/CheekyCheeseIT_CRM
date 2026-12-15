@@ -220,12 +220,29 @@ jobs:
             "$marker" "$HEAD_SHA" "$report" "$next")
           gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$body"
 
+      # Backlog 144 (CR-M-1): the same docs-only skip as auto-merge-on-label.yml's post-merge
+      # dispatch (same DOCS_ONLY_RE = deploy.yml `paths-ignore`). Old names of renames count too.
+      # Fail toward deploying: an unreadable/empty files.json or a grep error (rc 2) deploys.
       - name: Dispatch production deploy
         if: always() && steps.squash.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: gh workflow run deploy.yml --repo "$REPO" --ref main
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          D: ${{ runner.temp }}/owner-verdict
+          DOCS_ONLY_RE: '(\.md$|^\.claude/|^docs/)'
+        run: |
+          FILES=$(jq -r '.[] | .filename, (.previous_filename // empty)' "$D/files.json") || FILES=""
+          # Here-string, not a pipe into `grep -q` (CR-L-2). grep -v rc: 0 = a non-docs file, 1 = all docs.
+          rc=0
+          grep -qvE "$DOCS_ONLY_RE" <<<"$FILES" || rc=$?
+          # The pulls/files API returns at most 3000 files: a list that long may be truncated,
+          # so it never counts as docs-only (SR-L, round 2).
+          if [ -n "$FILES" ] && [ "$rc" -eq 1 ] && [ "$(wc -l <<<"$FILES")" -lt 3000 ]; then
+            echo "PR #$PR_NUMBER is docs-only (every file matches $DOCS_ONLY_RE) — no prod deploy dispatched"
+          else
+            gh workflow run deploy.yml --repo "$REPO" --ref main
+          fi
 
       - name: Dispatch post-merge CI on main
         if: always() && steps.squash.outcome == 'success'
@@ -241,8 +258,13 @@ jobs:
           REPO: ${{ github.repository }}
           D: ${{ runner.temp }}/owner-verdict
         run: |
-          # Mirrors auto-merge-on-label.yml (deploy-signal-plus.yml `push.paths`).
-          if jq -r '.[].filename' "$D/files.json" | grep -qE '^(services/signal-plus/|\.github/workflows/deploy-signal-plus\.yml$)'; then
+          # Mirrors auto-merge-on-label.yml (deploy-signal-plus.yml `push.paths`). An unreadable
+          # files.json fails the step (it used to read as "no signal-plus paths"); rc 0 = match,
+          # 1 = none, a grep error (rc 2) dispatches (fail toward deploying).
+          FILES=$(jq -r '.[] | .filename, (.previous_filename // empty)' "$D/files.json")
+          rc=0
+          grep -qE '^(services/signal-plus/|\.github/workflows/deploy-signal-plus\.yml$)' <<<"$FILES" || rc=$?
+          if [ "$rc" -ne 1 ]; then
             gh workflow run deploy-signal-plus.yml --repo "$REPO" --ref main
           else
             echo "no signal-plus paths — no signal-plus deploy dispatched"

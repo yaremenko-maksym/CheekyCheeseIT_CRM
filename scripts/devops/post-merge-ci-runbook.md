@@ -280,7 +280,7 @@ task-infra-silent-failures (2026-08-01) добавил `.github/workflows/deploy
 # Идут ли post-merge прогоны вообще
 gh run list --branch main --workflow=ci.yml --limit 10
 
-# Диспатчится ли CI после мержа (шаг "Dispatch post-merge CI on main")
+# Is CI dispatched after a merge (step "Dispatch post-merge runs (merge already succeeded)")
 gh run list --workflow=auto-merge-on-label.yml --limit 5
 
 # Открытые алерты
@@ -291,9 +291,10 @@ gh issue list --label ci-main-broken --state open   # фолбэк-канал
 gh workflow run ci.yml --ref main
 ```
 
-**Симптом: post-merge прогонов нет.** Проверить шаг `Dispatch post-merge CI on
-main` в последнем `auto-merge-on-label` ране; он падает громко (без
-`|| true`), так что молчаливой потери быть не должно.
+**Symptom: no post-merge runs.** Check the step `Dispatch post-merge runs (merge
+already succeeded)` in the latest `auto-merge-on-label` run. It retries each dispatch,
+confirms the CI run started, and fails loudly (`Merged, dispatch failed`), so a silent
+loss should not happen.
 
 **Симптом: прогон зелёный, но подозрительно быстрый.** Открыть Job Summary →
 `### CI scope`. `work-steps enabled: false` на push/dispatch означает
