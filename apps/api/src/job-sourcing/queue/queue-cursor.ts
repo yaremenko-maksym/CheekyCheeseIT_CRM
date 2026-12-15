@@ -1,5 +1,5 @@
 import { createHash, createHmac, hkdfSync, timingSafeEqual } from 'node:crypto'
-import { HttpStatus } from '@nestjs/common'
+import { HttpStatus, Logger } from '@nestjs/common'
 import { z } from 'zod'
 import { apiError } from '../../common/api-error'
 
@@ -7,8 +7,16 @@ import { apiError } from '../../common/api-error'
  * r5 Task 6.2 — the opaque queue cursors: `base64url(json).base64url(hmac)`.
  *
  * Checked in two steps, BOTH before any data SQL:
- *   `parseCursor`          shape and integrity, no clock: anything forged, truncated or of another
- *                          kind is `JOB_QUEUE_CURSOR_MALFORMED` (400);
+ *   `parseCursor`          shape, then integrity, no clock. A token that is not a cursor at all
+ *                          (truncated, not JSON, outside the schema, a signature that is not 43
+ *                          base64url characters) or a genuine cursor of another kind is
+ *                          `JOB_QUEUE_CURSOR_MALFORMED` (400). A well-formed cursor whose MAC does
+ *                          not verify is `JOB_QUEUE_REFRESH_REQUIRED` (409, backlog 352b): after a
+ *                          `SESSION_SECRET` rotation every outstanding cursor looks exactly like that,
+ *                          and a client knows how to recover from a 409, not from a 400. Tampering
+ *                          stays observable through one structured warn per refusal
+ *                          (`job_queue_cursor_mac_mismatch`, no cursor contents, no secret); the
+ *                          unverified payload is never returned or acted on;
  *   `assertCursorCurrent`  expiry and the request signature (actor + scope + policy + filters): a
  *                          genuine cursor that no longer fits is `JOB_QUEUE_REFRESH_REQUIRED`.
  *
@@ -59,19 +67,21 @@ export function signCursor(payload: QueueCursor, secret: string): string {
 }
 
 const malformed = () => apiError('JOB_QUEUE_CURSOR_MALFORMED', HttpStatus.BAD_REQUEST)
+export const refreshRequired = () => apiError('JOB_QUEUE_REFRESH_REQUIRED', HttpStatus.CONFLICT)
 
-/** The verified payload of a cursor of kind `kind`; any other token is a 400. */
+/** The canonical text of an HMAC-SHA256 in base64url (no padding): exactly 43 characters. */
+const MAC_TEXT = /^[A-Za-z0-9_-]{43}$/
+
+const logger = new Logger('JobQueueCursor')
+
+/** The verified payload of a cursor of kind `kind`; not a cursor: 400; a MAC that fails: 409. */
 export function parseCursor<K extends QueueCursor['t']>(
   token: string,
   kind: K,
   secret: string,
 ): Extract<QueueCursor, { t: K }> {
   const [body, signature, ...rest] = token.split('.') as [string, string?, ...string[]]
-  if (signature === undefined || rest.length > 0) throw malformed()
-  // Compared as text: base64 decoding is lenient, so two spellings can decode to one MAC.
-  const given = Buffer.from(signature)
-  const expected = Buffer.from(mac(body, secret).toString('base64url'))
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw malformed()
+  if (signature === undefined || rest.length > 0 || !MAC_TEXT.test(signature)) throw malformed()
   let decoded: unknown
   try {
     decoded = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'))
@@ -79,7 +89,15 @@ export function parseCursor<K extends QueueCursor['t']>(
     // Not JSON: `decoded` stays undefined, which the schema below refuses.
   }
   const parsed = cursorSchema.safeParse(decoded)
-  if (!parsed.success || parsed.data.t !== kind) throw malformed()
+  if (!parsed.success) throw malformed()
+  // Compared as text: base64 decoding is lenient, so two spellings can decode to one MAC.
+  const given = Buffer.from(signature)
+  const expected = Buffer.from(mac(body, secret).toString('base64url'))
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+    logger.warn({ event: 'job_queue_cursor_mac_mismatch' })
+    throw refreshRequired()
+  }
+  if (parsed.data.t !== kind) throw malformed()
   return parsed.data as Extract<QueueCursor, { t: K }>
 }
 
@@ -87,8 +105,6 @@ export function parseCursor<K extends QueueCursor['t']>(
 export function assertCursorCurrent(cursor: QueueCursor, signature: string, now: Date): void {
   if (cursor.e * 1000 <= now.getTime() || cursor.s !== signature) throw refreshRequired()
 }
-
-export const refreshRequired = () => apiError('JOB_QUEUE_REFRESH_REQUIRED', HttpStatus.CONFLICT)
 
 /** A short, stable digest of a request's identifying parts (JSON-encoded, so parts cannot run together). */
 export function requestSignature(parts: readonly unknown[]): string {

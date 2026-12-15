@@ -1092,7 +1092,7 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueService against Postgres (Task 6.2)'
       ])
     })
 
-    it('cursor misuse: another filter, actor or team grants nothing; a forgery is a 400', async () => {
+    it('cursor misuse: another filter, actor or team grants nothing; a forged MAC is a 409', async () => {
       const page = await service.list(hrA(), q({ limit: 1 }))
       const cursor = page.nextCursor as string
       expect(await refusal(service.list(hrA(), q({ limit: 1, cursor, tab: 'HIDDEN' })))).toEqual(
@@ -1105,7 +1105,8 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueService against Postgres (Task 6.2)'
       expect(await refusal(service.list(admin(), q({ limit: 1, cursor })))).toEqual(REFRESH)
       expect(
         await refusal(service.list(hrA(), q({ limit: 1, cursor: `${cursor.slice(0, -2)}xx` }))),
-      ).toEqual(MALFORMED)
+        // Backlog 352b: a well-formed cursor whose MAC fails is refresh-required, not malformed.
+      ).toEqual(REFRESH)
     })
 
     it('a signed cursor aimed at a foreign generation is still refused by the generation check', async () => {

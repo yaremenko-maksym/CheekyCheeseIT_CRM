@@ -1,6 +1,6 @@
 import { createHmac, hkdfSync } from 'node:crypto'
-import type { HttpException } from '@nestjs/common'
-import { describe, expect, it } from 'vitest'
+import { type HttpException, Logger } from '@nestjs/common'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   assertCursorCurrent,
   type ContinuationCursor,
@@ -69,14 +69,41 @@ describe('signCursor / parseCursor', () => {
     expect(extra).toBeUndefined()
   })
 
-  it('refuses a cursor signed with another secret', () => {
-    expect(codeOf(() => parseCursor(signCursor(LIST, 'other'), 'L', SECRET))).toEqual(MALFORMED)
-  })
+  describe('a well-formed cursor whose MAC fails is refresh-required, and logged (backlog 352b)', () => {
+    afterEach(() => vi.restoreAllMocks())
 
-  it('refuses a tampered payload', () => {
-    const [, signature] = signCursor(LIST, SECRET).split('.')
-    const body = Buffer.from(JSON.stringify({ ...LIST, k: 8 })).toString('base64url')
-    expect(codeOf(() => parseCursor(`${body}.${signature}`, 'L', SECRET))).toEqual(MALFORMED)
+    it('signed with secret A, resolved with secret B (a SESSION_SECRET rotation): 409', () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+      const token = signCursor(LIST, 'secret-A-secret-A-secret-A-secret-A')
+      expect(codeOf(() => parseCursor(token, 'L', 'secret-B-secret-B-secret-B-secret-B'))).toEqual(
+        REFRESH,
+      )
+      // One static event: no cursor contents, no secret.
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledWith({ event: 'job_queue_cursor_mac_mismatch' })
+    })
+
+    it('a tampered payload under the old signature: 409, logged', () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+      const [, signature] = signCursor(LIST, SECRET).split('.')
+      const body = Buffer.from(JSON.stringify({ ...LIST, k: 8 })).toString('base64url')
+      expect(codeOf(() => parseCursor(`${body}.${signature}`, 'L', SECRET))).toEqual(REFRESH)
+      expect(warn).toHaveBeenCalledTimes(1)
+    })
+
+    it('the MAC is checked before the kind: a forged cursor of another kind is 409, not 400', () => {
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+      expect(codeOf(() => parseCursor(signCursor(SOURCES, 'other'), 'L', SECRET))).toEqual(REFRESH)
+    })
+
+    it('a structurally bad token stays 400 and logs nothing', () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+      const body = Buffer.from(JSON.stringify({ ...LIST, g: 'x' })).toString('base64url')
+      const [, signature] = signCursor(LIST, 'other').split('.')
+      expect(codeOf(() => parseCursor(`${body}.${signature}`, 'L', SECRET))).toEqual(MALFORMED)
+      expect(codeOf(() => parseCursor('forged.cursor', 'L', SECRET))).toEqual(MALFORMED)
+      expect(warn).not.toHaveBeenCalled()
+    })
   })
 
   it('refuses a signature of the wrong length and a non-canonical spelling of the right one', () => {
