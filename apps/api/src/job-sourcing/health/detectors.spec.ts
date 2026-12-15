@@ -613,6 +613,36 @@ describe('detectStaleFeed', () => {
 })
 
 describe('detectBoardGone', () => {
+  // backlog 342b: a list 410 ended the latest run (UPSTREAM_GONE) -- the provider says it is gone.
+  it('fires on an UPSTREAM_GONE latest run for any source, with no history needed', () => {
+    const gone = run({
+      startedAt: NOW,
+      received: 0,
+      lastHttpStatus: 410,
+      errorCode: 'UPSTREAM_GONE',
+      outcome: 'FAILED',
+    })
+    expect(detectBoardGone(snap([gone], { isEmployerBoard: true }))).toEqual(['BOARD_GONE'])
+    expect(detectBoardGone(snap([gone], { isEmployerBoard: false }))).toEqual(['BOARD_GONE'])
+  })
+
+  it('does not fire when UPSTREAM_GONE is an older run, not the latest', () => {
+    const runs = [
+      run({ startedAt: NOW, received: 4 }),
+      run({
+        startedAt: new Date(NOW.getTime() - DAY_MS),
+        errorCode: 'UPSTREAM_GONE',
+        outcome: 'FAILED',
+      }),
+    ]
+    expect(detectBoardGone(snap(runs, { isEmployerBoard: true }))).toEqual([])
+  })
+
+  it('does not fire on a generic UPSTREAM failure of a non-board feed', () => {
+    const failed = run({ startedAt: NOW, errorCode: 'UPSTREAM', outcome: 'FAILED' })
+    expect(detectBoardGone(snap([failed], { isEmployerBoard: false }))).toEqual([])
+  })
+
   it('does not fire for a non-board feed', () => {
     const runs = [
       run({ startedAt: NOW, received: 0 }),

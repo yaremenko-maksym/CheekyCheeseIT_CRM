@@ -1,4 +1,4 @@
-import { SourceBlockedError, SourceRateLimitedError } from '../../http/source-errors'
+import { SourceBlockedError, SourceRateLimitedError, listGoneCode } from '../../http/source-errors'
 import { isRunFenced } from '../../ownership/run-ownership'
 import {
   type CollectionContext,
@@ -93,6 +93,7 @@ export function createMeteredFetch(
   notFoundIsAnAnswer: boolean,
   redirectIsAnAnswer?: boolean,
   goneIsAnAnswer?: boolean,
+  isListRequest?: boolean,
 ) => Promise<Fetched> {
   let requestsMade = 0
   /**
@@ -102,7 +103,9 @@ export function createMeteredFetch(
    * only it knows whether the body was usable. `notFoundIsAnAnswer` lets a detail's 404 through;
    * `redirectIsAnAnswer` lets an unfollowed 3xx through (a `followRedirects: false` request);
    * `goneIsAnAnswer` lets a detail's 410 through (the posting is gone, as with a 404). A list,
-   * sitemap or robots request never sets it: there a 410 stays an UPSTREAM failure.
+   * sitemap or robots request never sets it: there a 410 stays an UPSTREAM failure, unless
+   * `isListRequest` says this is the source's LIST endpoint, where a 410 means the whole source is
+   * gone (`UPSTREAM_GONE`, backlog 342b). Sitemaps and robots never set it.
    */
   async function metered(
     at: number,
@@ -110,6 +113,7 @@ export function createMeteredFetch(
     notFoundIsAnAnswer: boolean,
     redirectIsAnAnswer = false,
     goneIsAnAnswer = false,
+    isListRequest = false,
   ): Promise<Fetched> {
     const startedAt = ctx.now()
     const refuse = (failure: Failure, why: StopReason, cost: RequestReport['cost'] = null) => {
@@ -222,7 +226,7 @@ export function createMeteredFetch(
     }
     if (unreconciled !== null) return refuse(unreconciled, 'ERROR', cost)
     const { response } = answer
-    const code = classify(response.status)
+    const code = (isListRequest ? listGoneCode(response.status) : null) ?? classify(response.status)
     const answered =
       (notFoundIsAnAnswer && response.status === 404) ||
       (goneIsAnAnswer && response.status === 410) ||

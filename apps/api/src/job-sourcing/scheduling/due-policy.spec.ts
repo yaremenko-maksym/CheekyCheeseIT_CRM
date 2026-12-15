@@ -607,6 +607,30 @@ describe('isDue', () => {
     })
   })
 
+  // backlog 342b: a list 410 ended the last run, so the source is gone until an ADMIN reset.
+  describe('a source whose last run ended UPSTREAM_GONE', () => {
+    const gone = dueRow({ lastErrorCode: 'UPSTREAM_GONE', consecutiveFailures: 1 })
+
+    it('is never due, on a scheduled or a manual trigger', () => {
+      expect(isDue(gone, ctx())).toEqual({ due: false, reason: 'SOURCE_GONE' })
+      expect(isDue(gone, ctx({ trigger: 'MANUAL' }))).toEqual({ due: false, reason: 'SOURCE_GONE' })
+    })
+
+    it('is not opened by the half-open probe once capped, however long ago it was tried', () => {
+      const capped = dueRow({
+        lastErrorCode: 'UPSTREAM_GONE',
+        consecutiveFailures: 5,
+        lastAttemptAt: at(-500 * 60 * MINUTE),
+      })
+      expect(isDue(capped, ctx())).toEqual({ due: false, reason: 'SOURCE_GONE' })
+    })
+
+    it('is due again once the code is cleared (the ADMIN reset), and a generic UPSTREAM is not skipped', () => {
+      expect(isDue({ ...gone, lastErrorCode: null }, ctx())).toEqual({ due: true })
+      expect(isDue({ ...gone, lastErrorCode: 'UPSTREAM' }, ctx())).toEqual({ due: true })
+    })
+  })
+
   it('every refusal reason is reachable and listed', () => {
     const seen = new Set<string>()
     const probes: [DueRow, DueContext][] = [
@@ -616,6 +640,7 @@ describe('isDue', () => {
       [dueRow({ manifestId: null }), ctx()],
       [dueRow({ triggerMode: 'MANUAL' }), ctx()],
       [dueRow(), ctx({ readiness: BLOCKED })],
+      [dueRow({ lastErrorCode: 'UPSTREAM_GONE' }), ctx()],
       [dueRow({ consecutiveFailures: 3 }), ctx()],
       [dueRow({ cooldownUntil: at(MINUTE) }), ctx()],
       [dueRow(), ctx({ costBlocked: true })],

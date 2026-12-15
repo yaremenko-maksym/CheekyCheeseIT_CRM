@@ -44,6 +44,23 @@ describe('classifyHealth', () => {
     expect(verdict).toEqual({ state: 'FAILING', reasonCode: 'ACCESS_CHANGED' })
   })
 
+  // backlog 342b: a list 410 fails its run, so a gone source must read FAILING / BOARD_GONE.
+  it('FAILING and CAPPED name BOARD_GONE when it fired; ACCESS_CHANGED still comes first', () => {
+    expect(classifyHealth(facts({ consecutiveFailures: 1, reasons: ['BOARD_GONE'] }))).toEqual({
+      state: 'FAILING',
+      reasonCode: 'BOARD_GONE',
+    })
+    expect(
+      classifyHealth(
+        facts({ atFailureCap: true, consecutiveFailures: 3, reasons: ['BOARD_GONE'] }),
+      ),
+    ).toEqual({ state: 'CAPPED', reasonCode: 'BOARD_GONE' })
+    expect(
+      classifyHealth(facts({ consecutiveFailures: 1, reasons: ['BOARD_GONE', 'ACCESS_CHANGED'] }))
+        .reasonCode,
+    ).toBe('ACCESS_CHANGED')
+  })
+
   it('EMPTY on EMPTY_RESPONSE, above DEGRADED and SILENT', () => {
     const verdict = classifyHealth(
       facts({ reasons: ['EMPTY_RESPONSE', 'SCHEMA_DRIFT', 'NO_NEW_ITEMS'] }),

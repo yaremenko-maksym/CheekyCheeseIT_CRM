@@ -432,17 +432,20 @@ describe('setEnabled — disable', () => {
 })
 
 describe('resetFailures — clears an access pause, audited (Task 6.5)', () => {
-  it('clears ACCESS_POLICY only, and names it in the entry; other entries keep their shape', async () => {
+  it('clears ACCESS_POLICY and UPSTREAM_GONE only, and names it in the entry; other entries keep their shape', async () => {
     const h = harness({})
     expect(
       await h.ledger.resetFailures({ sourceId: SOURCE, actor: ACTOR, reason: 'rekeyed' }),
     ).toBe(true)
     const [reset] = h.statements
-    expect(reset?.sql).toContain('last_error_code = CASE WHEN last_error_code = $1::text THEN NULL')
-    expect(reset?.sql).toContain("'clearedErrorCode', CASE WHEN last_error_code = ")
+    // backlog 342b: UPSTREAM_GONE (a gone source, skipped by due selection) is the reset's to clear too.
+    expect(reset?.sql).toContain(
+      'last_error_code = CASE WHEN last_error_code IN ($1::text, $2::text) THEN NULL',
+    )
+    expect(reset?.sql).toContain("'clearedErrorCode', CASE WHEN last_error_code IN (")
     expect(reset?.sql).toContain('jsonb_strip_nulls(jsonb_build_object(')
     expect(reset?.params).toEqual(
-      expect.arrayContaining(['ACCESS_POLICY', ACTOR, 'rekeyed', SOURCE]),
+      expect.arrayContaining(['ACCESS_POLICY', 'UPSTREAM_GONE', ACTOR, 'rekeyed', SOURCE]),
     )
   })
 })

@@ -47,6 +47,8 @@ export const COLLECTION_ERROR_CODES = [
   'RATE_LIMIT',
   'TRANSIENT_NETWORK',
   'UPSTREAM',
+  // backlog 342b: a list endpoint answered 410, the source is gone (`listGoneCode`, http/source-errors).
+  'UPSTREAM_GONE',
   'PARSE_DRIFT',
   'INVALID_RECORD',
   'PERSISTENCE',
