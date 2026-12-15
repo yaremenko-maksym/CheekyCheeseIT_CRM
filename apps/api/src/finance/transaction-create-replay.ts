@@ -23,6 +23,7 @@ export type SubmittedTransaction = {
   [
     K in
       | 'currency'
+      | 'senderId'
       | 'receiverId'
       | 'receiverLabel'
       | 'projectId'
@@ -38,7 +39,13 @@ export type SubmittedTransaction = {
 }
 
 /** Postgres stores a uuid in lower case, the request may carry it in upper case. */
-const UUID_COLUMNS = new Set(['receiverId', 'projectId', 'managerId', 'receiptDocumentId'])
+const UUID_COLUMNS = new Set([
+  'senderId',
+  'receiverId',
+  'projectId',
+  'managerId',
+  'receiptDocumentId',
+])
 
 function isSameSubmission(row: TransactionRow, submitted: SubmittedTransaction): boolean {
   const { amount, txDate, ...columns } = submitted

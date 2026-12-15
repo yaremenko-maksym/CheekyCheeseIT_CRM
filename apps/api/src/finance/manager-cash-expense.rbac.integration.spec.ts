@@ -228,6 +228,50 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER expense write path over HT
     }
   })
 
+  // SR-M-1 / CR-M-1: the payer is part of the intent; the same key naming another payer is refused.
+  it('fix round 1: the same key with another payerAdminId is 409 INTENT_MISMATCH, one row', async () => {
+    const body = expense({ expenseScope: 'MANAGER_SETTLEMENT', managerId: app.manager.id })
+    const first = await post(app.manager, body)
+    expect(first.status, JSON.stringify(first.body)).toBe(201)
+    const again = await post(app.manager, { ...body, payerAdminId: app.admin.id })
+    expect(again.status).toBe(409)
+    expect(again.body).toMatchObject({
+      code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
+      reason: 'INTENT_MISMATCH',
+      existingTransactionId: (first.body as { id: string }).id,
+    })
+    expect(await rowsByNote(body.notes)).toEqual([
+      expect.objectContaining({ sender_id: app.manager.id }),
+    ])
+  })
+
+  // SP-5 (owner decision 2026-12-15): naming the payer is MANAGER-only.
+  it('fix round 1: an ADMIN naming another payer is 403 PAYER_MUST_BE_SELF, no row', async () => {
+    await expectRefused(
+      app.admin,
+      expense({ payerAdminId: app.manager.id }),
+      'FINANCE_EXPENSE_PAYER_MUST_BE_SELF',
+    )
+  })
+
+  it('fix round 1: an ADMIN naming himself and a MANAGER naming the ADMIN are written', async () => {
+    const own = expense({ payerAdminId: app.admin.id })
+    expect((await post(app.admin, own)).status).toBe(201)
+    expect((await rowsByNote(own.notes))[0]).toMatchObject({ sender_id: app.admin.id })
+
+    const named = expense({
+      expenseScope: 'PROJECT',
+      projectId: PROJECT_MINE,
+      payerAdminId: app.admin.id,
+    })
+    const res = await post(app.manager, named)
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    expect((await rowsByNote(named.notes))[0]).toMatchObject({
+      sender_id: app.admin.id,
+      manager_id: app.manager.id,
+    })
+  })
+
   it("AC 7: another manager's MANAGER_SETTLEMENT is ADMIN only", async () => {
     await expectRefused(
       app.manager,

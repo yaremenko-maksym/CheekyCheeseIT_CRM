@@ -88,7 +88,8 @@ export class TransactionEntryService {
     currentUser: SessionUser,
   ) {
     // ADMIN, or (PR 7b / D-EXP) a MANAGER on a PROJECT expense of his own snapshot or a
-    // MANAGER_SETTLEMENT expense naming himself. senderId = payerAdminId ?? currentUser.id.
+    // MANAGER_SETTLEMENT expense naming himself. senderId = payerAdminId ?? currentUser.id
+    // (payerAdminId: MANAGER only, SP-5).
     assertCashWriterRole(currentUser)
     // GENERAL (also an absent scope), another manager's settlement and company funding are ADMIN only.
     assertAdminOnlyCash(
@@ -99,6 +100,11 @@ export class TransactionEntryService {
           (data.expenseScope === 'MANAGER_SETTLEMENT' && data.managerId === currentUser.id)
         ),
     )
+    // SP-5 (owner decision 2026-12-15): naming the payer is MANAGER-only; an ADMIN always pays
+    // from himself (BIZ-06). Before the replay lookup, so a replay never masks the refusal.
+    if (currentUser.role === 'ADMIN' && (data.payerAdminId ?? currentUser.id) !== currentUser.id) {
+      throw apiError('FINANCE_EXPENSE_PAYER_MUST_BE_SELF', HttpStatus.FORBIDDEN)
+    }
 
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
     // receipt re-check on the service, not only in Zod at the controller
@@ -162,6 +168,8 @@ export class TransactionEntryService {
       findTransactionCreateReplay(db, 'EXPENSE', data.idempotencyKey, currentUser, {
         amount: data.amount,
         currency,
+        // SR-M-1: the payer is part of the intent; `null` (company-funded) matches a stored null.
+        senderId,
         receiverLabel: data.category,
         fundingSource,
         expenseCategory: data.expenseCategory ?? 'OTHER',
@@ -198,7 +206,7 @@ export class TransactionEntryService {
             throw apiError('FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', HttpStatus.BAD_REQUEST)
           }
         }
-        // D-EXP: a named payer is the caller or an allowed ADMIN, for every cash-writer role.
+        // D-EXP: a named payer is the caller or an allowed ADMIN (an ADMIN can name only himself).
         // A plain read on the write transaction, after the company-account lock.
         if (data.payerAdminId !== undefined) {
           await assertCashPartyAllowed(dbtx, currentUser.id, data.payerAdminId)

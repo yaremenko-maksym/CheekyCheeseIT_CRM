@@ -135,6 +135,7 @@ const ROUTES = [
     sent: { ...SENT, category: 'Hosting' },
     stored: {
       ...STORED,
+      senderId: ADMIN.id,
       receiverLabel: 'Hosting',
       expenseCategory: 'OTHER',
       expenseScope: 'GENERAL',
@@ -366,6 +367,8 @@ describe('expense from the company pool: the second lookup, under the account lo
     currency: 'USDT',
     receiptExternalUrl: LINK,
     fundingSource: 'COMPANY_ACCOUNT',
+    // A company-funded expense has no personal sender; `null` is compared and matches.
+    senderId: null,
   }
 
   it('replays a debit that committed while it waited, before the balance gate', async () => {
@@ -388,6 +391,13 @@ describe('null against a stored value', () => {
   ])('an expense sent without %s does not match a row that has it', async (column, value) => {
     const r = ROUTES[0]!
     const h = make([{ ...r.stored, [column]: value }])
+    await expectMismatch(() => r.create(h, r.sent))
+  })
+
+  // SR-M-1: no payer means the caller pays; a row paid by someone else is another intent.
+  it('an expense sent without a payer does not match a row another user paid', async () => {
+    const r = ROUTES[0]!
+    const h = make([{ ...r.stored, senderId: 'admin-2' }])
     await expectMismatch(() => r.create(h, r.sent))
   })
 

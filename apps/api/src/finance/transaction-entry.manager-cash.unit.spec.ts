@@ -33,9 +33,16 @@ const kyivMonth = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyi
 const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
 const ADMIN_ONLY = { response: { code: 'FINANCE_MANAGER_CASH_ADMIN_ONLY' }, status: 403 }
 const NOT_ALLOWED = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED' }, status: 403 }
+const PAYER_MUST_BE_SELF = { response: { code: 'FINANCE_EXPENSE_PAYER_MUST_BE_SELF' }, status: 403 }
+const INTENT_MISMATCH = { response: { reason: 'INTENT_MISMATCH' }, status: 409 }
 
-/** `partyRows`: what the D-ASSERT allowed-party read on the write transaction returns. */
-function make(opts: { project?: unknown; user?: unknown; partyRows?: unknown[] } = {}) {
+/**
+ * `partyRows`: what the D-ASSERT allowed-party read on the write transaction returns.
+ * `stored`: the row an earlier create wrote under the same idempotency key.
+ */
+function make(
+  opts: { project?: unknown; user?: unknown; partyRows?: unknown[]; stored?: unknown } = {},
+) {
   const inserted: Record<string, unknown>[] = []
   const insertChain = (row: Record<string, unknown>) => {
     inserted.push(row)
@@ -57,7 +64,7 @@ function make(opts: { project?: unknown; user?: unknown; partyRows?: unknown[] }
     db: {
       transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(dbtx)),
       query: {
-        transactions: { findFirst: vi.fn(async () => undefined) },
+        transactions: { findFirst: vi.fn(async () => opts.stored) },
         users: {
           findFirst: vi.fn(async () =>
             'user' in opts
@@ -122,6 +129,12 @@ describe('TransactionEntryService.createExpense — MANAGER (PR 7b)', () => {
   it.each([
     ['no scope (GENERAL by default)', { ...expense }],
     ['a GENERAL scope', { ...expense, expenseScope: 'GENERAL' as const }],
+    // Naming himself as the manager makes only a MANAGER_SETTLEMENT his (D4).
+    ['no scope naming himself', { ...expense, managerId: MANAGER.id }],
+    [
+      'a GENERAL scope naming himself',
+      { ...expense, expenseScope: 'GENERAL' as const, managerId: MANAGER.id },
+    ],
     [
       "another manager's MANAGER_SETTLEMENT",
       { ...expense, expenseScope: 'MANAGER_SETTLEMENT' as const, managerId: 'manager-2' },
@@ -228,23 +241,89 @@ describe('TransactionEntryService.createExpense — settlement and named payer (
     expect(h.rows()[0]).toMatchObject({ senderId: ADMIN.id })
   })
 
-  it('an ADMIN may name another active ADMIN as payer; the party is checked for him too', async () => {
+  // SP-5 (owner decision 2026-12-15): a named payer is MANAGER-only; an ADMIN pays from himself.
+  it.each([
+    ['another active ADMIN', 'admin-2'],
+    ['the MANAGER', MANAGER.id],
+  ])('an ADMIN naming %s as payer gets 403 before any read', async (_l, payerAdminId) => {
     const h = make()
-    expenseAttributionMock.mockResolvedValue(projectAttribution(null))
-    await h.svc.createExpense(
-      { ...expense, expenseScope: 'GENERAL' as const, payerAdminId: 'admin-2' },
-      ADMIN,
-    )
-    expect(partyParams(h)).toEqual(expect.arrayContaining([ADMIN.id, 'admin-2']))
-    expect(h.rows()[0]).toMatchObject({ senderId: 'admin-2' })
+    await expect(
+      h.svc.createExpense({ ...expense, idempotencyKey: 'k-1', payerAdminId }, ADMIN),
+    ).rejects.toMatchObject(PAYER_MUST_BE_SELF)
+    expect(h.partySelect).not.toHaveBeenCalled()
+    expect(expenseAttributionMock).not.toHaveBeenCalled()
+    expect(h.rows()).toHaveLength(0)
   })
 
-  it('an ADMIN naming a party that is not allowed is refused too', async () => {
-    const h = make({ partyRows: [{ allowed: false }] })
+  it('an ADMIN naming himself as payer is booked as if he named no one', async () => {
+    const h = make()
     expenseAttributionMock.mockResolvedValue(projectAttribution(null))
     await expect(
-      h.svc.createExpense({ ...expense, payerAdminId: 'admin-old' }, ADMIN),
-    ).rejects.toMatchObject(NOT_ALLOWED)
+      h.svc.createExpense(
+        { ...expense, expenseScope: 'GENERAL' as const, payerAdminId: ADMIN.id },
+        ADMIN,
+      ),
+    ).resolves.toEqual({ id: 'tx-1' })
+    expect(h.rows()[0]).toMatchObject({ senderId: ADMIN.id, createdBy: ADMIN.id })
+  })
+
+  it('a replay never masks the refusal: an ADMIN key with a stored row still gets 403', async () => {
+    const h = make({ stored: { id: 'tx-old', createdBy: ADMIN.id, deletedAt: null } })
+    await expect(
+      h.svc.createExpense({ ...expense, idempotencyKey: 'k-1', payerAdminId: 'admin-2' }, ADMIN),
+    ).rejects.toMatchObject(PAYER_MUST_BE_SELF)
+  })
+})
+
+// SR-M-1 / CR-M-1: the payer is part of the intent a key names, like the other compared columns.
+describe('TransactionEntryService.createExpense — a key that comes back with another payer', () => {
+  const sent = {
+    idempotencyKey: 'k-1',
+    amount: 50,
+    currency: 'USD',
+    category: 'Hosting',
+    ...RECEIPT,
+    expenseScope: 'MANAGER_SETTLEMENT' as const,
+    managerId: MANAGER.id,
+  }
+  const storedBy = (senderId: string | null) => ({
+    id: 'tx-old',
+    createdBy: MANAGER.id,
+    deletedAt: null,
+    amount: '50.000000',
+    currency: 'USD',
+    receiverLabel: 'Hosting',
+    fundingSource: null,
+    expenseCategory: 'OTHER',
+    expenseScope: 'MANAGER_SETTLEMENT',
+    projectId: null,
+    managerId: MANAGER.id,
+    notes: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: RECEIPT.receiptExternalUrl,
+    senderId,
+  })
+
+  it.each([
+    ['himself, now an ADMIN', MANAGER.id, { payerAdminId: ADMIN.id }],
+    ['an ADMIN, now the payer dropped', ADMIN.id, {}],
+    ['an ADMIN, now another ADMIN', ADMIN.id, { payerAdminId: 'admin-2' }],
+  ])('stored paid by %s: 409 INTENT_MISMATCH, nothing written', async (_l, storedSender, extra) => {
+    const h = make({ stored: storedBy(storedSender) })
+    await expect(h.svc.createExpense({ ...sent, ...extra }, MANAGER)).rejects.toMatchObject(
+      INTENT_MISMATCH,
+    )
+    expect(h.rows()).toHaveLength(0)
+  })
+
+  it.each([
+    ['himself, retried without a payer', MANAGER.id, {}],
+    ['an ADMIN, retried with the same ADMIN', ADMIN.id, { payerAdminId: ADMIN.id }],
+  ])('stored paid by %s: replays the original row', async (_l, storedSender, extra) => {
+    const h = make({ stored: storedBy(storedSender) })
+    await expect(h.svc.createExpense({ ...sent, ...extra }, MANAGER)).resolves.toEqual({
+      id: 'tx-old',
+    })
     expect(h.rows()).toHaveLength(0)
   })
 })
