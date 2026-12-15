@@ -105,6 +105,24 @@ export const CRITICAL_PATH_GLOBS = Object.freeze([
   'apps/api/src/database/schema/**',
   // webhooks (signature verification is an auth surface)
   '**/*webhook*',
+  // credentials in outbound requests or logs, and redaction boundaries (backlog 325). Named globs
+  // plus the measured redactors whose names say neither; added credential headers in any other
+  // product file are caught by `addsCredentialToRequest`.
+  'apps/api/src/credentials/**',
+  'apps/api/src/**/*credential*',
+  'apps/api/src/**/*secret*',
+  'packages/*/src/**/*secret*',
+  'apps/api/src/**/*redact*',
+  'packages/*/src/**/*redact*',
+  'apps/api/src/**/*sanitiz*',
+  'apps/api/src/job-sourcing/providers/reporting-provider.ts',
+  'apps/api/src/job-sourcing/providers/sources/quota-provider.ts', // `withSecrets`
+  'apps/api/src/job-sourcing/providers/api-json.provider.ts', // outbound header allowlist
+  'apps/api/src/config/http-logger-serializers.ts',
+  // captured third-party content committed as fixtures (personal data lands in the repo)
+  '**/__raw-captures__/**',
+  'apps/api/src/job-sourcing/**/__fixtures__/**',
+  'apps/web/app/bookmarklet/__fixtures__/**',
   // CI/CD pipeline, the agent-process hooks and their registration, and this gate itself — each
   // of them gates the whole process
   '.github/workflows/**',
@@ -121,6 +139,22 @@ export const COPY_GLOBS = Object.freeze([
 
 export const isCritical = matcher(CRITICAL_PATH_GLOBS)
 export const isCopy = matcher(COPY_GLOBS)
+
+// An added line that sets a credential header or query parameter. Bounded quantifier: the patch
+// is attacker-controlled text.
+const CREDENTIAL_LINE_RE =
+  /(?:^|[^a-z0-9-])(?:authorization|x-[a-z0-9-]{0,40}key|api[-_]key)['"]?\s*[:,]|[?&](?:api_?key|access_token)=|searchParams\.(?:set|append)\(\s*['"][a-z_-]{0,40}(?:key|token|secret)['"]|\b(?:withSecrets|requireApiKey)\(/i
+/**
+ * §2.1 "code that places a credential in an outbound request" for product code no glob names.
+ * Reads the `patch` of a pulls/files entry. No `patch` (binary, oversized, a bare path) means the
+ * check did not look, so it returns false and the path globs decide. Never echo the patch.
+ */
+export function addsCredentialToRequest(entry) {
+  if (!entry || typeof entry.patch !== 'string' || !isProductCode(entry.filename)) return false
+  return entry.patch
+    .split('\n')
+    .some((l) => l.startsWith('+') && !l.startsWith('+++') && CREDENTIAL_LINE_RE.test(l))
+}
 /** Documentation is markdown — nothing else, wherever it lives. */
 export const isDoc = (p) => p.endsWith('.md')
 /**
@@ -727,7 +761,7 @@ export const STEPS = Object.freeze([
     'security',
     'reviews',
     'security-reviewer',
-    (ctx) => ctx.files.some(isCritical),
+    (ctx) => ctx.files.some(isCritical) || ctx.entries.some(addsCredentialToRequest),
     'the diff touches a critical-path zone (`contracts.md` §2.1)',
   ),
   verdictStep(
@@ -876,6 +910,7 @@ function buildCtx(pr, paths = normalizeFiles(pr.files).paths) {
   return {
     ...pr,
     files: paths,
+    entries: normalizeFiles(pr.files).entries, // with `patch`, for addsCredentialToRequest
     // Every path the PR owns, rename sources included — the set a verdict's drift is judged
     // against. Rename sources are in deliberately: they make the set wider, hence the judgement
     // stricter.

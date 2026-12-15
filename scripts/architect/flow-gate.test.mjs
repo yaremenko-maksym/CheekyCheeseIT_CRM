@@ -16,6 +16,7 @@ import {
   bodyLine,
   lastWorkCommit,
   isCritical,
+  addsCredentialToRequest,
   isTestFile,
   isProductCode,
   isUiCode,
@@ -1987,4 +1988,106 @@ test('SR-M-5/CR-M-11: a measurement for a non-member sha, stated by a comment', 
   )
   assert.equal(status(r, 'QA'), 'stale')
   assert.match(failureFor(r, 'QA'), /no longer part of the PR/)
+})
+
+// --- backlog 325: secret handling and captured third-party content are §2.1 zones ----------------
+
+const PROVIDER = 'apps/api/src/job-sourcing/providers/sources/acme.provider.ts' // no zone by name
+const credentialPatch = [
+  '@@ -10,6 +10,7 @@ export async function fetchPage(url: string, apiKey: string) {',
+  '   const res = await fetch(url, {',
+  '     headers: {',
+  '+      Authorization: `Bearer ${apiKey}`,',
+  "       accept: 'application/json',",
+  '     },',
+  '   })',
+].join('\n')
+
+test('325: a diff adding a credential to an outbound request header requires Security-Review', () => {
+  assert.equal(isCritical(PROVIDER), false)
+  const r = ev(
+    good({ files: [{ filename: PROVIDER, status: 'modified', patch: credentialPatch }] }),
+  )
+  assert.equal(status(r, 'Security-Review'), 'missing')
+  // The patch text is never echoed into the gate's output.
+  assert.doesNotMatch(JSON.stringify(r), /Bearer/)
+})
+
+test('325: other credential header and query forms in added product-code lines count', () => {
+  for (const line of [
+    "+  'x-api-key': key,",
+    "+  'X-RapidAPI-Key': key,",
+    "+  headers.set('authorization', token)",
+    '+  const url = `https://api.example.com/v1?apikey=${key}`',
+    '+  const url = `${base}&access_token=${token}`',
+    "+      url.searchParams.set('app_key', appKey)", // Adzuna
+    "+    const key = requireApiKey('JOOBLE_API', env, options.credential)", // key in the URL path
+    '+      withSecrets(ctx, [apiKey]),',
+  ]) {
+    const entry = { filename: PROVIDER, patch: `@@ -1 +1 @@\n${line}` }
+    assert.equal(addsCredentialToRequest(entry), true, line)
+  }
+})
+
+test('325: removed or context lines, test files and a missing patch do not trigger the content check', () => {
+  const removed = credentialPatch.replace('+      Authorization', '-      Authorization')
+  assert.equal(addsCredentialToRequest({ filename: PROVIDER, patch: removed }), false)
+  const spec = PROVIDER.replace('.ts', '.spec.ts')
+  assert.equal(addsCredentialToRequest({ filename: spec, patch: credentialPatch }), false)
+  // GitHub omits `patch` for binary and oversized files: the check did not look, the globs decide.
+  assert.equal(addsCredentialToRequest({ filename: PROVIDER, status: 'modified' }), false)
+  assert.equal(addsCredentialToRequest(PROVIDER), false)
+  const files = [{ filename: PROVIDER, status: 'modified', patch: removed }, API_SPEC]
+  assert.equal(status(ev(good({ files })), 'Security-Review'), 'not-required')
+})
+
+test('325: a diff committing a captured third-party page requires Security-Review', () => {
+  for (const p of [
+    'apps/api/src/job-sourcing/providers/sources/__fixtures__/acme/search-page.json',
+    'apps/api/src/job-sourcing/providers/sources/__raw-captures__/3.2/acme.html',
+    'apps/api/src/job-sourcing/__fixtures__/board.html',
+    'apps/web/app/bookmarklet/__fixtures__/acme-job.html',
+  ]) {
+    assert.equal(isCritical(p), true, p)
+  }
+  const page = 'apps/api/src/job-sourcing/providers/sources/__fixtures__/acme/search-page.json'
+  const r = ev(good({ files: [page, API_SPEC] }))
+  assert.equal(status(r, 'Security-Review'), 'missing')
+})
+
+test('325: relocating captured content out of its directory requires Security-Review', () => {
+  const files = [
+    {
+      filename: 'apps/api/src/job-sourcing/providers/sources/captures/acme.json',
+      previous_filename: 'apps/api/src/job-sourcing/providers/sources/__fixtures__/acme.json',
+      status: 'renamed',
+    },
+    API_SPEC,
+  ]
+  assert.equal(status(ev(good({ files })), 'Security-Review'), 'missing')
+})
+
+test('325: credential stores and redaction boundaries are critical by path', () => {
+  for (const p of [
+    'apps/api/src/credentials/credentials.service.ts',
+    'apps/api/src/job-sourcing/quota-credentials.ts',
+    'apps/api/src/integrations/meeting-recorder/meeting-recorder-secret-crypto.service.ts',
+    'apps/api/src/job-sourcing/providers/reporting-provider.ts',
+    'apps/api/src/job-sourcing/providers/sources/quota-provider.ts',
+    'apps/api/src/job-sourcing/providers/api-json.provider.ts',
+    'apps/api/src/config/http-logger-serializers.ts',
+    'apps/api/src/telemetry/sanitize.ts',
+    'apps/api/src/csp-reports/sanitize-url-field.ts',
+    'packages/inference/src/internal/secret-redactor.ts',
+  ]) {
+    assert.equal(isCritical(p), true, p)
+  }
+})
+
+test('325 negative: an unrelated docs file stays out of the zone', () => {
+  const doc = 'docs/architecture/2026-12-15-notes.md'
+  assert.equal(isCritical(doc), false)
+  assert.equal(ev(bare([doc])).docsOnly, true)
+  const r = ev(good({ files: [API, API_SPEC, doc] }))
+  assert.equal(status(r, 'Security-Review'), 'not-required')
 })

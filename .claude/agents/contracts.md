@@ -92,6 +92,18 @@ see `autonomy-levels.md`).
 - RBAC / role visibility / data masking
 - wallets / transactions / company-account (USDT)
 - Drizzle migrations / new tables
+- secrets: code that places a credential in an outbound request (header, query, body) or formats one
+  for a log
+- redaction: code that defines or relaxes a redaction boundary (what a redactor, sanitizer or log
+  serializer strips)
+- captured third-party content: code or a diff that commits or relocates fetched pages as fixtures
+
+Flow Gate (`scripts/architect/flow-gate.mjs`, `CRITICAL_PATH_GLOBS`) mechanises the zones by path,
+plus a content check: an added product-code line that sets a credential header or query key. The
+check reads the diff patch, and GitHub omits it for binary and oversized files; there, and wherever a
+zone carries no matching file name, Master applies the zone by behaviour and dispatches
+`security-reviewer` itself. A `Security-Review | n/a` line is a hint, never proof the diff is
+outside the zones.
 
 **Split by domain.** Plan write work in these zones as one domain per PR, never one PR for all: each
 PR then carries one Concurrency design (§2.3) and a review set that can converge (§4.2). A domain is
