@@ -55,6 +55,7 @@ function make(
     // Rows returned, in order, by `dbtx.select(...).from().where().for('share')` (the locked
     // named-receiver re-check: the receiver's users row, then the project row).
     locked?: unknown[][]
+    replay?: Record<string, unknown>
   } = {},
 ) {
   const inserted: Record<string, unknown>[] = []
@@ -90,7 +91,7 @@ function make(
       query: {
         projects: { findFirst: vi.fn(async () => (opts.project === null ? undefined : project)) },
         users: { findFirst: usersFindFirst },
-        transactions: { findFirst: vi.fn(async () => undefined) },
+        transactions: { findFirst: vi.fn(async () => opts.replay) },
       },
     },
   }
@@ -180,6 +181,30 @@ describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
     await expect(
       h.svc.createAdminIncome({ ...income, receiverId: (row?.id as string) ?? 'ghost' }, MANAGER),
     ).rejects.toMatchObject(NOT_ALLOWED)
+    expect(h.lockedFor).not.toHaveBeenCalled()
+    expect(h.inserted).toHaveLength(0)
+  })
+
+  it('replays his own income naming an ADMIN: same id, nothing written', async () => {
+    const h = make({
+      users: [ACTIVE_ADMIN_ROW],
+      replay: {
+        id: 'tx-old',
+        createdBy: MANAGER.id,
+        projectId: 'p-1',
+        deletedAt: null,
+        amount: '100',
+        currency: 'UAH',
+        receiverId: ADMIN.id,
+        fundingSource: null,
+        notes: null,
+        receiptDocumentId: null,
+        receiptExternalUrl: income.receiptExternalUrl,
+      },
+    })
+    await expect(
+      h.svc.createAdminIncome({ ...income, receiverId: ADMIN.id }, MANAGER),
+    ).resolves.toEqual({ id: 'tx-old' })
     expect(h.lockedFor).not.toHaveBeenCalled()
     expect(h.inserted).toHaveLength(0)
   })
