@@ -27,6 +27,7 @@ describe('canonicalUrlOf is linear on hostile pages', () => {
       (size) => repeatTo('<link ', '', size),
       canonicalUrlOf,
       MIB2,
+      'canonical: unclosed <link',
     )
     expect(scaledResult).toBeNull()
   })
@@ -36,6 +37,7 @@ describe('canonicalUrlOf is linear on hostile pages', () => {
       (size) => repeatTo('<link rel="x">', '', size),
       canonicalUrlOf,
       MIB2,
+      'canonical: closed non-canonical',
     )
     expect(scaledResult).toBeNull()
   })
@@ -45,6 +47,7 @@ describe('canonicalUrlOf is linear on hostile pages', () => {
       (size) => repeatTo('<link ', '>', size),
       canonicalUrlOf,
       MIB2,
+      'canonical: unclosed closed once',
     )
     expect(scaledResult).toBeNull()
   })
@@ -55,6 +58,7 @@ describe('canonicalUrlOf is linear on hostile pages', () => {
       (size) => repeatTo('<link rel="x">', tail, size),
       canonicalUrlOf,
       MIB2,
+      'canonical: found after non-canonical',
     )
     expect(scaledResult).toBe('https://x.example/job/1')
   })
@@ -72,7 +76,9 @@ describe('canonicalUrlOf is linear on hostile pages', () => {
       }
       return sink
     }
-    expect(() => expectLinearScaling((size) => 'a'.repeat(size), quadratic, 8192)).toThrow()
+    expect(() =>
+      expectLinearScaling((size) => 'a'.repeat(size), quadratic, 8192, 'quadratic-bite'),
+    ).toThrow()
   })
 })
 
