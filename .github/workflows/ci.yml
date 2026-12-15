@@ -1487,7 +1487,7 @@ jobs:
   # task-mutation-gate-mechanical and nothing about the three packages'
   # Stryker runs depends on one another. `mutation_summary` below rolls the
   # three legs back into the single `Mutation Gate` required-check context —
-  # the exact shape `e2e` / `e2e_summary` already use for the 8 E2E shards
+  # the exact shape `e2e` / `e2e_summary` already use for the 10 E2E legs
   # (see that pair further down; this one copies it on purpose).
   mutation:
     name: Mutation Gate (${{ matrix.package.name }})
