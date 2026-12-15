@@ -218,19 +218,21 @@ function portFailure(error: unknown): DecodedEnvelope<never> {
  * Parse already-decoded text: re-encoded as UTF-8 and declared `utf-8` to the port, which makes
  * the port's decode an identity whatever the document's own declaration says (no BOM injected).
  *
- * THE BYTE CAP IS CHECKED ON THE TEXT, IN UTF-16 CODE UNITS. A decoded text never has more code
- * units than its source had bytes (one byte decodes to at most one unit, in every encoding XML
- * permits), so `text.length > maxBytes` refuses exactly what the provider's bytes could not have
- * been. The UTF-8 re-encoding is ours and may be longer (a cp1251 letter is two UTF-8 bytes), so the
- * port's own byte check is set to the re-encoding's length rather than charged to the provider.
+ * A TEXT READ (`decodedFromBytes` false) arrived as UTF-8, so its UTF-8 length IS the provider's
+ * byte count and the port checks it as before. A text the bytes seam DECODED is checked in UTF-16
+ * code units instead: a decoded text never has more units than its source had bytes (one byte
+ * decodes to at most one unit, in every encoding XML permits), so `text.length > maxBytes` refuses
+ * only what the provider's bytes could not have been. The UTF-8 re-encoding is then ours and may be
+ * longer (a cp1251 letter is two UTF-8 bytes), so it is not charged to the provider.
  */
 export function parseXmlBody(
   bodyText: string,
   limits: XmlLimits,
   port: XmlPort,
   recordElements: readonly string[],
+  decodedFromBytes = false,
 ): DecodedEnvelope<XmlDocument> {
-  if (bodyText.length > limits.maxBytes) {
+  if (decodedFromBytes && bodyText.length > limits.maxBytes) {
     return {
       ok: false,
       code: 'PAYLOAD_TOO_LARGE',
@@ -241,7 +243,9 @@ export function parseXmlBody(
   try {
     const document = port.parseDocument(
       bytes,
-      { ...limits, maxBytes: Math.max(limits.maxBytes, bytes.byteLength) },
+      decodedFromBytes
+        ? { ...limits, maxBytes: Math.max(limits.maxBytes, bytes.byteLength) }
+        : limits,
       'utf-8',
     )
     return {
@@ -298,7 +302,7 @@ export function xmlBodySeam(
     const failure = undecodable
     undecodable = null
     if (failure !== null && bodyText === '') return portFailure(failure)
-    return parseXmlBody(bodyText, limits, port, recordElements)
+    return parseXmlBody(bodyText, limits, port, recordElements, fetchBytes !== undefined)
   }
   if (fetchBytes === undefined) return { ctx, decode }
   const fetchText = async (request: FetchRequest): Promise<FetchedText> => {

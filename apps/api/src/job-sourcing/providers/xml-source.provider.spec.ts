@@ -217,8 +217,9 @@ describe('replacement characters in a body that does not declare UTF-8 are drift
     expect(batch.coverage).toBe('PARTIAL')
     expect(batch.observations).toEqual([])
     expect(batch.requests.at(-1)?.error?.code).toBe('PARSE_DRIFT')
-    expect(batch.requests.at(-1)?.error?.message).toMatch(
-      /declares "windows-1251" and arrived holding replacement characters/,
+    // Backlog 298: asked per entry; the one entry is quarantined, which is over the 0.2 ratio.
+    expect(batch.requests.at(-1)?.error?.message).toBe(
+      '1 of 1 entries quarantined, over the 0.2 ratio',
     )
   })
 
