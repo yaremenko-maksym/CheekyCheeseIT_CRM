@@ -82,7 +82,7 @@ On a conflict of 1–2 vs an external pattern — document WHY, propose an adapt
 **Allowed:** `docs/architecture/**` · `.claude/agents/**` (frontmatter + golden rules + agent snippets) ·
 `.claude/rules/**` · `.claude/RULES.md` · `.claude/hooks/**` · `.claude/skills/**` ·
 `.claude/settings*.json` (**only** hook registration — not `permissions` / `enabledPlugins` / `env`) ·
-`.github/workflows/**` (additive / process gates) · `scripts/architect/**` · `.claude/tasks/task-architect-*.md` · **narrowly** in the DevOps zone: `scripts/devops/check-guard-tests-exist.sh`, `scripts/devops/tests/test-pre-*.sh`, `scripts/devops/tests/test-hook-*.sh`, `scripts/devops/tests/lib/hook-harness.sh` and `scripts/devops/tests/lib/command-corpus.txt` — the meta-guard over the hooks, the tests on them, and the corpus those tests read.
+`.github/workflows/**` (additive / process gates) · `scripts/architect/**` · `.claude/tasks/task-architect-*.md` · **narrowly** in the DevOps zone: `scripts/devops/check-guard-tests-exist.sh`, `scripts/devops/tests/test-pre-*.sh`, `scripts/devops/tests/test-hook-*.sh`, `scripts/devops/tests/lib/hook-harness.sh`, `scripts/devops/tests/lib/command-corpus.txt` and the `.claude/hooks/**` scan section of `scripts/devops/check-no-russian-letters.mjs` (`AGENT_ROOT`, `AGENT_EXCEPTIONS` and the `.claude/hooks` scan; the rest of that file stays DevOps) — the meta-guard over the hooks, the tests on them, the corpus those tests read, and the language scan over the hooks.
 
 > Synchronized with `.claude/rules/common/zone-of-write.md` 2026-08-17 (PR #553, CR-L-1).
 > Before that, the canonical rule file was **narrower and older** than this list (it allowed agent
@@ -102,6 +102,11 @@ On a conflict of 1–2 vs an external pattern — document WHY, propose an adapt
 > tests that read it would leave an Architect test asserting against rows in someone else's PR. The
 > three readers are named on purpose: an earlier edition of this line said "and nothing else", which
 > was false. The reason is recorded in full in `zone-of-write.md`, section "Tests on hooks".
+>
+> Extended 2026-12-15 (backlog 268): **ownership follows file location**, not subject. A
+> DevOps-located guard whose subject is `.claude/**` stays DevOps; you edit a part of one only through
+> a named grant. The `.claude/hooks/**` scan of `check-no-russian-letters.mjs` is that grant; review
+> enforces it, since a path hook cannot see a section. Why: `docs/architecture/rules-rationale/zone-of-write.md`.
 
 **Forbidden:** `apps/**`, `packages/**` (Coder) · `docs/business/**`, `.claude/briefs/**` (Master/business docs) ·
 `.claude/knowledge/legal/**` (Legal) · `.claude/tasks/<active>` (Master owns).

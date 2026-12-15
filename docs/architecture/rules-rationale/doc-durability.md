@@ -25,6 +25,21 @@ fixing one rule by breaking another.
 Hence the boundary runs along **lifespan**, not along document type — a task file is read the same day
 it is written, so coordinate rot has no time to occur.
 
+## Absolute claims and complete lists (added 2026-12-15, backlog 270 and 285)
+
+Both are claims a careful reader **confirms** instead of checking. An absolute reads as more
+authoritative than the qualified version, so an author who has already measured the narrower truth
+can still ship the absolute at the summarising step: a dependency review named two entity-bearing
+parser options in its body and opened with "no option can resolve an entity". A reviewer reading the
+two together harmonises them; only an attempt to falsify the headline surfaced it. A rejection by
+adjective ("slowest, lax") has the same shape: the measured record was sharper and nobody could
+re-derive the adjective.
+
+A list that is true as far as it goes survives the reader who would catch a false one: a PR body
+listed five cache-key fields, all true, and omitted `query`, so two sources on one board shared a
+cache entry. The repair is construction: derive the list from the thing it describes, or attach the
+command that re-derives it, so no reader has to keep it in step by care.
+
 ## Sources
 
 - `mattpocock/skills` — `triage/AGENT-BRIEF.md` ("durability over precision").

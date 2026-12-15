@@ -18,7 +18,7 @@ paths:
 and visually correct on 4 device classes: mobile · tablet · laptop · large screen.**
 
 "Usable" = no horizontal overflow; nothing clipped or unreachable; primary actions
-available; controls/targets comfortable for touch on mobile; content scans rather than breaks.
+available; controls/targets comfortable for touch below 1024 px (Mobile and Tablet); content scans rather than breaks.
 
 This is a **hard gate** — on par with design-gate. A UI task without confirmed adaptivity across all 4 classes =
 `Verdict: BLOCK`.
@@ -41,7 +41,7 @@ with fallbacks.
   card stack OR horizontal scroll with a sticky first column (do NOT clip); large modals →
   full-screen / bottom-sheet; touch targets **≥44×44px** (larger than the a11y minimum of 24px); do NOT rely on
   hover-only (touch does not hover) — actions visible/available on tap; long labels wrap/truncate.
-- **Tablet (640–1023):** 1–2 columns; sidebar may be visible (`md:flex`) or collapsible; condensed
+- **Tablet (640–1023):** touch targets **≥44×44px**, as on Mobile (a tablet is a touch device); 1–2 columns; sidebar may be visible (`md:flex`) or collapsible; condensed
   toolbars; forms — 1–2 columns.
 - **Laptop (1024–1439):** the main desktop target for operators; full layout.
 - **Large (≥1440):** content columns (lists/details/forms) — `max-w` cap so lines don't stretch
@@ -59,7 +59,7 @@ with fallbacks.
   gate before merge, see `.claude/rules/common/design-fidelity-review.md`. This file sets WHAT must be
   adaptive; fidelity-review — the acceptance of mockup conformance on each class.
 - **Coder:** mobile-first; builds all 4 classes; before "done" — a Playwright check on the test widths
-  (overflow scan + touch targets on mobile).
+  (overflow scan + touch targets below 1024 px).
 - **ui-ux-designer Mode B:** the fidelity audit runs on ALL test widths (320/375/768/1024/1280/1440/1920),
   not just desktop. Drift/overflow/clipping on any class → BLOCK.
 - **code-reviewer:** on a PR touching `apps/web/**`/`apps/landing/**` visuals — verifies the presence of
@@ -81,7 +81,7 @@ with fallbacks.
 ## Verification (Playwright)
 
 On every UI task: run the test widths → assert no horizontal page scroll
-(`document.scrollWidth <= clientWidth`), key blocks visible/reachable, on mobile touch targets ≥44px,
+(`document.scrollWidth <= clientWidth`), key blocks visible/reachable, touch targets ≥44px below 1024 px,
 sidebar→Sheet works. Mobile+desktop screenshots in the PR/Mode B.
 
 ## Related rules
@@ -90,5 +90,5 @@ sidebar→Sheet works. Mobile+desktop screenshots in the PR/Mode B.
 - `.claude/rules/common/design-gate.md` — designer-in-the-loop; responsive — part of the fidelity gate (Mode B over all classes).
 - `docs/design/foundation.md` §10 — concrete mobile patterns of the design system.
 - `.claude/rules/ecc/web/testing.md` — visual regression at breakpoints 320/375/768/1024/1440/1920.
-- `.claude/skills/accessibility/` — target-size (24px a11y minimum; on mobile we aim ≥44px).
+- `.claude/skills/accessibility/` — target-size (24px a11y minimum; below 1024 px we aim ≥44px).
 - `.claude/skills/claude-design-workflow/` — generation of frames for all device classes.
