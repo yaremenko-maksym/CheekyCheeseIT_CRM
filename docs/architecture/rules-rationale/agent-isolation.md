@@ -229,9 +229,15 @@ syntax error also exits 2.
 - **131 (2026-09-02):** a designer's Playwright MCP screenshots from its worktree landed in another
   agent's worktree because the tool took its output directory from the session default. Neither hook
   sees the file appear — no `git` or `kill` command ran. The tool cannot be bound to the calling
-  agent's scratchpad, so the rule makes an explicit absolute output path inside the agent's own
-  worktree or own scratchpad subdirectory mandatory; the check is that a screenshot taken by agent A
-  does not appear in agent B's directory.
+  agent's scratchpad; the check is that a screenshot taken by agent A does not appear in agent B's
+  directory.
+- **148 part 1 (2026-09-03, #646):** a first draft of rule 9 made an absolute path inside the agent's
+  own worktree mandatory, but on #646 the MCP accepted only paths under the parent session's allowed
+  roots and refused exactly that path. The repo's config pins no `--output-dir` for the Playwright MCP
+  server, so the limit could not be confirmed or moved by reading; the rule states it as a known,
+  unverified limit. What did work for a subagent was its own Node script on the monorepo's
+  `@playwright/test`, so rule 9 names that route for files to cite, and for MCP screenshots asks for
+  an agent-prefixed filename and the path the tool reports back.
 - **146 (2026-09-03):** ui-ux-designer and manual-qa worked in parallel on separate stacks
   (3030/3031 and 3040/3041) through one shared Playwright MCP browser of the parent session. Another
   agent swapped the URL and user; the dev-login cookie on `localhost` (RFC 6265 — cookies do not
@@ -259,8 +265,9 @@ the `pkill`/`killall` pattern — but sent SIGKILL to another live agent's proce
 PID from a wrong identification: a process mistaken for a zombie of its own session. The hook closes
 the pattern mechanism only; it cannot know whose PID is whose, because that is a fact from the
 outside world. So the rule adds the verification step before `kill <PID>`: `ps -o etime=,command= -p
-<PID>` must be compared with one's own ports (`lsof -ti tcp:<own port>`), working directory, and start
-time — never with the assumption "it has been hanging for a long time, so it is a zombie". On a
+<PID>` must be compared with one's own command and start time, and `lsof -a -p <PID> -d cwd` with one's
+own working directory (`ps` does not print the cwd), plus one's own ports (`lsof -ti tcp:<own port>`)
+— never with the assumption "it has been hanging for a long time, so it is a zombie". On a
 mismatch or doubt, report to the orchestrator before any kill.
 
 ## Write-then-post files need a per-agent directory (rule 3)
@@ -272,9 +279,13 @@ then judged on step lines written for another change. `agent-isolation.md` alrea
 worktrees (one flat shared scratchpad, so ownership must be derived from the agent's own identifier);
 the hook enforces the worktree half, not files. The conventional write-then-post guidance said
 "write the body to the scratchpad first" without saying where. The cure is the cheapest and
-mechanical one: every agent writes under its own subdirectory,
-`<scratchpad>/<agent-id>/pr-body.md`, so a plain basename cannot collide; `dev-flow-resilience`
-names that file and `agent-isolation.md` states the rule.
+mechanical one: every agent writes under its own directory, `<scratchpad>/<agent-dir>/pr-<N>-body.md`.
+The directory makes it per agent; the PR number in the name keeps two bodies of one agent apart (a
+first draft named it `pr-body.md`, which an agent posting on two PRs overwrote). `<agent-dir>` must be
+derivable by the agent itself, so the rule spells out the derivation (worktree basename, else
+`<role>-<epoch>`). The reviewer and legal prompts used to keep a role-wide `/tmp/<role>-output/`
+directory, shared by every agent of that role; they now point to the same rule. `agent-isolation.md`
+rule 3 is the one home of the location; the skills and prompts point to it.
 
 ## Sources
 

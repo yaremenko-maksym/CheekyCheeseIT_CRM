@@ -54,8 +54,19 @@ construction.
 The path is derived from the **agent's own** identifier: its worktree (`git rev-parse
 --show-toplevel`) or its session-scratchpad, which the harness issues to each agent personally.
 
-Files follow the same rule: write-then-post and scratch files go under a per-agent scratchpad
-subdirectory (`<scratchpad>/<agent-id>/pr-body.md`), never a flat filename in the shared scratchpad.
+Files follow the same rule. This is the one home of the scratch-file location; prompts and skills
+point here. Every scratch file of yours goes under your **agent directory** `<scratchpad>/<agent-dir>/`:
+
+- `<scratchpad>` — the session scratchpad path the harness gives you; without one, `${TMPDIR:-/tmp}`.
+- `<agent-dir>` — the basename of `git rev-parse --show-toplevel` if you were dispatched with your own
+  worktree; otherwise `<role>-<epoch>`, with `<epoch>` from `date +%s` taken **once** at your start.
+  Expand both once and reuse the literal path.
+- The write-then-post body (PR review, PR description, legal Mode B) is
+  `<agent-dir>/pr-<N>-body.md`: one file per PR, so a session that posts on several PRs keeps each
+  body. Name the path in your report so Master can recover it.
+
+A flat filename in the shared scratchpad (`pr-body.md`) or a role-wide directory
+(`/tmp/<role>-output/`) is shared with every sibling of that role.
 
 ### 4. A foreign tree is not mutated. Ever
 
@@ -72,8 +83,9 @@ Use a **literal** path and a name of your own (`co-pr1024`, not `checkout` — s
 
 `pkill -f` / `killall` hit by pattern and extinguish any agent's processes. Your own processes are
 killed by PID: `lsof -ti tcp:<your port>` → `kill <PID>`. Before `kill <PID>`, confirm the PID is
-yours: `ps -o etime=,command= -p <PID>` must match your own port, working directory, and start time
-(a long `etime` alone does not make it a zombie). If it does not match or you are unsure, report to
+yours: `ps -o etime=,command= -p <PID>` must match your own command and start time, and
+`lsof -a -p <PID> -d cwd` must show your own worktree as its working directory (`ps` does not print
+the cwd; a long `etime` alone does not make it a zombie). If it does not match or you are unsure, report to
 the orchestrator instead of killing. A deliberate mass sweep is the owner's prerogative, not the
 task's.
 
@@ -111,10 +123,19 @@ signal: signals inherited from the parent — the `CLAUDE.md` path, the scratchp
 — belong to the parent and are not checked, and a `locked` worktree is the normal state of your own
 directory.
 
-### 9. Playwright MCP screenshots — an explicit path of your own
+### 9. Screenshots — your agent directory, or the path the tool reports
 
-Pass an absolute screenshot filename inside your own worktree or your own scratchpad subdirectory
-(`<scratchpad>/<agent-id>/`); never a relative name, which lands in a shared or foreign tree.
+A screenshot file you write yourself goes to `<scratchpad>/<agent-dir>/screenshots/` (rule 3). For a
+set you will cite (QA evidence, responsive sets, measurements) the reliable route is your own Node
+script on the monorepo's `@playwright/test`, run from Bash in your own worktree: measured to work for
+a subagent (backlog 148, #646).
+
+With the Playwright MCP `browser_take_screenshot`, the tool decides where the file lands: on #646 a
+relative name landed in the root of another agent's worktree. Start the filename with your
+`<agent-dir>` so the file is attributable, and cite only the path the tool reports back.
+**Known limit, not re-verified:** on #646 the MCP accepted only paths under the parent session's
+allowed roots and refused an absolute path into the agent's own worktree (backlog 148 part 1). The repo pins no `--output-dir` for that server, so its output
+directory is the tool's default and this rule cannot move it.
 
 ### 10. One agent per shared Playwright MCP browser
 

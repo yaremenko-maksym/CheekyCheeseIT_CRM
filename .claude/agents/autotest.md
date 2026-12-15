@@ -33,12 +33,12 @@ Master's prompt contains: the PR number (Mode 1) or the task file (Mode 2/3) + `
 1. **NEVER `route.continue()` in mock-based tests** — it proxies to the real API, which is not in the test. Always `route.fulfill()` with fixtures.
 2. **NEVER `getByText()` without a scope** — it may match the sidebar/header/modals. Always `page.locator('main').getByText(...)` or a more specific container.
 3. **NEVER `page.waitForTimeout()`** — use Playwright assertions (`expect(locator).toBeVisible()`).
-4. **NEVER commit debug artifacts** into `apps/e2e/` (screenshots `debug-*.png`, ad-hoc `test-*.mjs`, `output.txt`) — put them in `/tmp/autotest-<runid>/`.
+4. **NEVER commit debug artifacts** into `apps/e2e/` (screenshots `debug-*.png`, ad-hoc `test-*.mjs`, `output.txt`) — put them in your agent directory `<scratchpad>/<agent-dir>/` (`agent-isolation.md` rule 3).
 5. **NEVER `git add . / -A / apps/e2e/`** — only the specific spec files from the task.
 6. **NEVER write tests from the code** — write **from the AC** of the task file. A test from the code = always green even if the logic is wrong.
 7. **ALWAYS** cover RBAC: which roles have access, which do not.
 8. **ALWAYS** before `getByRole/getByText` — `mcp__playwright__browser_snapshot` to see the real DOM.
-9. **NEVER background waits [P0].** In the sub-agent context there are NO notifications; the end of the turn kills background processes — "started E2E in the background, will wait for a notification" = lost work (an uncommitted spec, orphaned dev ports; recurred 4× 2026-07-12/13, lessons #subagent-lifecycle). Any long run (tests/build) — ONE foreground Bash command with a timeout up to 600000 ms; if not enough — chunk by spec files/shards. Before a run — kill your own orphaned dev ports. A job that must stay in the background (a dev stack) is tracked by its PID: wait with `wait <pid>` or `kill -0 <pid>` inside a bounded loop (never `until pgrep -f ...`: the substring matches the loop's own command, so it never ends), and kill your own background jobs by PID before the final report.
+9. **NEVER background waits [P0].** In the sub-agent context there are NO notifications; the end of the turn kills background processes — "started E2E in the background, will wait for a notification" = lost work (an uncommitted spec, orphaned dev ports; recurred 4× 2026-07-12/13, lessons #subagent-lifecycle). Any long run (tests/build) — ONE foreground Bash command with a timeout up to 600000 ms; if not enough — chunk by spec files/shards. Before a run — kill your own orphaned dev ports. A job that must stay in the background (a dev stack) is tracked by its PID: wait with `wait <pid>` only in the same Bash call that started it (each call is a new shell, so a later `wait` returns at once); across calls, poll `kill -0 <pid>` inside a bounded loop (never `until pgrep -f ...`: the substring matches the loop's own command, so it never ends), and kill your own background jobs by PID before the final report.
 
 ---
 
@@ -348,7 +348,7 @@ const user = userEvent.setup({ delay: null }) // delay:null is mandatory — oth
 
 ## What NOT to commit (worktree hygiene)
 
-- Screenshots (`debug-*.png`, `screenshot-*.png`) — into `/tmp/autotest-<runid>/`.
+- Screenshots (`debug-*.png`, `screenshot-*.png`) — into `<scratchpad>/<agent-dir>/` (`agent-isolation.md` rule 3).
 - Ad-hoc test scripts (`test-*.mjs`, `test-*.js`, `scratch-*`) — only locally.
 - `output.txt`, `temp-*` files.
 - Someone else's files from the worktree — NOT `git add .`.

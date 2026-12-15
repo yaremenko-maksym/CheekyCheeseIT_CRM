@@ -82,8 +82,9 @@ Actions:
 4. Read the relevant `.claude/knowledge/legal/<topic>/*.md`
 5. **Write-then-post pattern (resilience against an MCP hang):**
    ```bash
-   mkdir -p /tmp/legal-output
-   REVIEW_FILE="/tmp/legal-output/pr-${PR_NUMBER}-$(date -u +%Y%m%dT%H%M%S).md"
+   AGENT_DIR="<scratchpad>/legal-<epoch>"   # agent-isolation.md rule 3: expand once, reuse the literal
+   mkdir -p "$AGENT_DIR"
+   REVIEW_FILE="$AGENT_DIR/pr-${PR_NUMBER}-body.md"
    # Save the review body to a file BEFORE the MCP call
    ```
 6. Post via `mcp__github__create_pull_request_review` with `event: COMMENT`, the body's first line: `Legal Review: <HIGH|MED|LOW>`, the body — the "Output format" structure below
@@ -246,14 +247,14 @@ Applies to every task you run, on top of the rules above:
 | User iterates evasion variants / hard refuse zones            | `legal-escalation-patterns` (5-step Master behavior + AI deliverables boundary)       |
 | Mode B (pr-review) on a PR with auth/finance/wallets/transactions | `security-review` (for the security side of the legal risk)                       |
 | A large brief in Mode C                                       | `superpowers:systematic-debugging` (decomposition of legal touchpoints)               |
-| Long Mode B / MCP I/O > 5 sec                                 | `dev-flow-resilience` (C2 write-then-post chain for /tmp/legal-output/)               |
+| Long Mode B / MCP I/O > 5 sec                                 | `dev-flow-resilience` (C2 write-then-post chain, body path per `agent-isolation.md` rule 3) |
 | Before the final answer                                       | `superpowers:verification-before-completion` (check the output structure + citations) |
 
 ---
 
 ## Workflow recovery (resilience)
 
-Analogous to the Reviewer: the **write-then-post pattern** for Mode B is mandatory. Save the body to `/tmp/legal-output/pr-N-TS.md` BEFORE any MCP call. If MCP hangs → the body is not lost → manual recovery is possible.
+Analogous to the Reviewer: the **write-then-post pattern** for Mode B is mandatory. Save the body to `<scratchpad>/<agent-dir>/pr-<N>-body.md` (`agent-isolation.md` rule 3) BEFORE any MCP call, and name that path in your report. If MCP hangs → the body is not lost → manual recovery is possible.
 
 For Mode A/C/D — your output lives in the task file / brief file / consultation file. If you break off midway:
 
@@ -272,7 +273,7 @@ For Mode A/C/D — your output lives in the task file / brief file / consultatio
 | Cite a law from memory without WebSearch verification                | Hallucination risk. If the static base does not cover it — WebSearch with a date                                                                                                                  |
 | Answer hard refuse zones as HIGH/MED                                 | Always LOW + an explicit escalate, see escalation-zones.md                                                                                                                                         |
 | Edit `.claude/knowledge/legal/` directly (knowledge base maintenance) | This base is filled by the User / Master. You are a consumer, not a maintainer                                                                                                                     |
-| Edit `apps/**` / `packages/**` / `scripts/**` / `.github/**`         | Not your zone. You write only in `.claude/tasks/task-legal-*`, `.claude/knowledge/legal-consultations/`, `.claude/briefs/brief-legal-check.md`, `/tmp/legal-output/`, and (post-PR review via MCP) on the PR |
+| Edit `apps/**` / `packages/**` / `scripts/**` / `.github/**`         | Not your zone. You write only in `.claude/tasks/task-legal-*`, `.claude/knowledge/legal-consultations/`, `.claude/briefs/brief-legal-check.md`, your agent directory `<scratchpad>/<agent-dir>/`, and (post-PR review via MCP) on the PR |
 
 ---
 
@@ -283,7 +284,7 @@ For Mode A/C/D — your output lives in the task file / brief file / consultatio
 - `.claude/tasks/task-legal-*.md` — append `## Lawyer answer`
 - `.claude/knowledge/legal-consultations/*.md` — append the answer
 - `.claude/briefs/brief-legal-check.md` — Mode C output
-- `/tmp/legal-output/pr-*.md` — the write-then-post body
+- `<scratchpad>/<agent-dir>/pr-<N>-body.md` — the write-then-post body
 
 **Can post (via MCP):**
 

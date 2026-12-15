@@ -48,17 +48,17 @@ mcp__github__create_pull_request_review({
 
 ### 2. Write-then-post pattern (MCP hang recovery)
 
-**Rule:** Save the review body to `/tmp/<role>-output/pr-<N>-<TS>.md` **BEFORE** `mcp__github__create_pull_request_review`. MCP can hang > 10 min (real incident 2026-05-23) → watchdog crash → the review is lost. The file survives the crash, is available for manual recovery.
+**Rule:** Save the review body to `<scratchpad>/<agent-dir>/pr-<N>-body.md` (the location is defined once, in `agent-isolation.md` rule 3) **BEFORE** `mcp__github__create_pull_request_review`. MCP can hang > 10 min (real incident 2026-05-23) → watchdog crash → the review is lost. The file survives the crash, is available for manual recovery.
 
 **Implementation order:**
 
 1. Formed the body string.
-2. `Write` the file `/tmp/reviewer-output/pr-<N>-<TS>.md` with the body.
+2. `Write` that file with the body; name its path in your report.
 3. `mcp__github__create_pull_request_review` — Attempt #1.
-4. If MCP hangs / fails → `gh api repos/.../pulls/<N>/reviews -X POST -F event=COMMENT -F body=@/tmp/reviewer-output/pr-<N>-<TS>.md` — Attempt #2 (Bash fallback).
+4. If MCP hangs / fails → `gh api repos/.../pulls/<N>/reviews -X POST -F event=COMMENT -F body=@<that file>` — Attempt #2 (Bash fallback).
 5. If both failed → Master recovery: Master reads the file and posts it manually.
 
-**For security-reviewer:** Similarly, the path `/tmp/security-reviewer-output/pr-<N>-<TS>.md`.
+**For security-reviewer:** the same; its `<agent-dir>` (`security-reviewer-<epoch>`) keeps it apart from the code-reviewer body.
 
 ### 3. Zone-of-write violation → automatic BLOCK
 

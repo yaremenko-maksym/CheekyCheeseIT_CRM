@@ -81,7 +81,7 @@ When writing a spec — determine exactly which component renders. Do NOT copy t
 
 ### 6. Screenshot hygiene
 
-**Rule:** Debug screenshots — in `/tmp/autotest-<runid>/`, **NOT** in `apps/e2e/`. Others' commits later sweep them via `git add .`.
+**Rule:** Debug screenshots — in your agent directory `<scratchpad>/<agent-dir>/` (`agent-isolation.md` rule 3), **NOT** in `apps/e2e/`. Others' commits later sweep them via `git add .`.
 
 **Implementation:**
 
@@ -122,7 +122,7 @@ or the language must not redden the tests. A `data-testid` is not built from tra
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `page.getByText(<raw role label>)` for a button click      | `page.getByTestId(...)` or `page.getByRole('button', { name: i18n._(ROLE_LABELS.ACCOUNTANT) })` — text from the catalog |
 | `radio.click()` + immediate `waitForRequest(POST)`         | Click label → wait for UI contract (toast/visible field) → assertions without waitForRequest                            |
-| Debug screenshots in `apps/e2e/debug-*.png` in the repo    | `/tmp/autotest-<runid>/*.png` (git-ignored)                                                                             |
+| Debug screenshots in `apps/e2e/debug-*.png` in the repo    | `<scratchpad>/<agent-dir>/*.png` (outside the repo, `agent-isolation.md` rule 3)                                        |
 | UI text change without a spec.ts update in the same commit | Atomic commit: component.tsx + spec.ts together                                                                         |
 | `it.skip('...flaky...')` to skip an unstable test          | Isolate the root cause (race / timing / async) + add a retry in the config                                              |
 | `--no-verify` to shove through a push with a failing E2E   | Run the test in isolation, add `it.retry(2)` locally, push without --no-verify                                          |

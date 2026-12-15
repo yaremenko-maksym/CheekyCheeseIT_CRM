@@ -94,4 +94,4 @@ Narrative blocks removed verbatim from the always-on rule to cut per-request byt
 
 - **Heavy Coders (each boots vite+api + full Vitest) + a live UT stack** → CPU starvation →
   pre-push timeout flakes (NOT code). Before push — sweep the zombie dev ports of finished agents:
-  `for p in 3010 3011 3014 3016 3017 3018; do lsof -ti tcp:$p; done` → kill (preserving live :3000/:3001).
+  `for p in 3010 3011 3014 3016 3017 3018; do lsof -ti tcp:$p; done` → kill (preserving live :3000/:3001). Superseded (#1644 fix round 1): the rule now sweeps the launcher's `SCRATCH_PORT_PAIRS` and kills only after the `agent-isolation.md` rule 5 identity check — the old list missed 3012/3013/3015/3019 and killed by port alone (backlog 139).
