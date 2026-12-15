@@ -3077,7 +3077,7 @@ msgstr "Цей запис поза межами вашого доступу: п�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED"
-msgstr "Стороною платежу може бути лише ви або активний партнер (ADMIN)."
+msgstr "Платником або отримувачем можете бути лише ви або активний партнер (ADMIN)."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

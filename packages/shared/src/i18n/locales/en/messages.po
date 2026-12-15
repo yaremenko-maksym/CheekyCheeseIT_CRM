@@ -16,7 +16,7 @@ msgstr ""
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Хто оплатив"
-msgstr "Paid by"
+msgstr "Who paid"
 
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "Відновлення можливе — пара «{pairWord}+команда» повернеться, але проєкти відновлювати окремо."
@@ -3077,7 +3077,7 @@ msgstr "This entry is outside your scope: the project is archived, unknown or no
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED"
-msgstr "The paying or receiving party must be you or an active partner (ADMIN)."
+msgstr "The payer or recipient must be you or an active partner (ADMIN)."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -8362,7 +8362,7 @@ msgstr "Full-time"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Витрата за проєктом або без проєкту"
-msgstr "Expense on a project or without one"
+msgstr "Expense from a project or without one"
 
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Не вдалося скопіювати. Виділіть адресу вручну."
