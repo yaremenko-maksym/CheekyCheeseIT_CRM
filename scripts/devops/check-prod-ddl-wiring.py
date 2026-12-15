@@ -256,6 +256,15 @@ KNOWN_NOT_WIRED = {
     # preflight entry refused rollback to images older than #1174. The backup table
     # (_tx_date_kyiv_backfill_backup_20261025) is kept, never dropped — privilege class E
     # in privilege-classes.ts. De-wiring is also step 1 of the file's ROLLBACK ORDER.
+    "2026-12-15_job_queue_purge_keep_suppressed.sql",  # deliberately NOT wired yet —
+    # backlog 353, STAGED expand-only DDL (owner decision 2026-12-15: the two-year
+    # purge keeps SUPPRESSED rows). Wiring it alone does nothing useful: the triggers
+    # file re-applied on every deploy carries the old body and would revert it, and
+    # the catalog check pins the old body's md5 (5e5e8979...) and would fail the
+    # deploy. Promotion = one PR that copies the new body into the triggers file,
+    # re-pins the md5 (measured 2853ec93f9f1b139d866192cbccf102b on PG 16; also
+    # PINNED_PURGE_MD5 in job-queue-purge-keep-suppressed.integration.spec.ts) and then
+    # either wires this file or deletes it. See the file header.
 }
 
 
