@@ -21,7 +21,8 @@ function sources(dir: string): string[] {
  * Every way a module reaches the worker: a static `from '…'` clause, a dynamic `import('…')`, and a
  * `require('…')` (backlog 363). Group 1 is the worker module's name.
  */
-const WORKER_IMPORT = /(?:from |import\(|require\()['"][./]*\/extraction-worker\/([\w-]+)['"]/g
+const WORKER_IMPORT =
+  /(?:from |import\(\s*|require\(\s*)['"][./]*\/extraction-worker\/([\w-]+)['"]/g
 
 function filesMatching(pattern: RegExp): string[] {
   const files = sources(SRC)
@@ -85,12 +86,14 @@ describe('extraction boundary (5.4c-3)', () => {
       "import { a } from '../../extraction-worker/static-form'",
       "const b = await import('../extraction-worker/dynamic-form')",
       "const c = require('../../extraction-worker/require-form')",
+      "const e = await import(\n  '../../extraction-worker/wrapped-form'\n)",
       "import { d } from '../extraction-workers/not-the-worker'",
     ].join('\n')
     expect([...fixture.matchAll(WORKER_IMPORT)].map((m) => m[1])).toEqual([
       'static-form',
       'dynamic-form',
       'require-form',
+      'wrapped-form',
     ])
   })
 

@@ -405,6 +405,36 @@ describe('отправщик — отказы и ретраи', () => {
     expect(gw.failed[0]!.reason).not.toContain('ivan@gmail.com')
   })
 
+  // Backlog 380: the DB case above pins one sink; the warn, error and telemetry lines are pinned
+  // here, so a log line that interpolated the raw message would fail too.
+  it('a Resend body quoting an address reaches no log line and no telemetry', async () => {
+    const leaked = 'leak-check@example.test'
+    const send = async () => {
+      throw new Error(`Resend API HTTP 422: invalid recipient "${leaked}"`)
+    }
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+
+    await makeService({
+      gateway: makeGateway([claimed({ attempts: 2 })]),
+      send,
+    }).service.drainOnce()
+    const giveUp = makeService({
+      gateway: makeGateway([claimed({ attempts: MAX_EMAIL_ATTEMPTS })]),
+      send,
+    })
+    await giveUp.service.drainOnce()
+
+    const logged = [[...warn.mock.calls], [...error.mock.calls]]
+    warn.mockRestore()
+    error.mockRestore()
+
+    expect(logged[0]!.length).toBeGreaterThan(0)
+    expect(logged[1]!.length).toBeGreaterThan(0)
+    expect(giveUp.recorded).toHaveLength(1)
+    expect(JSON.stringify([logged, giveUp.recorded])).not.toContain(leaked)
+  })
+
   it('ошибка без ответа провайдера записывается КЛАССОМ, а не текстом', async () => {
     // Сетевой сбой (`TypeError: fetch failed`) не имеет статуса HTTP. Писать
     // его текст в базу нельзя тем же соображением, что и тело ответа, а знать,
