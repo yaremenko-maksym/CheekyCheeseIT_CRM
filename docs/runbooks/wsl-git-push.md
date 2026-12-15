@@ -45,9 +45,12 @@ by the stream watchdog with the work unpushed.
    git bundle verify <branch>.bundle
    ```
 
-   The receiver fetches it into a clone that can push, then pushes:
+   The bundle names `origin/main` as a prerequisite, so the receiver first fetches `origin/main` (the
+   import fails if the receiver's clone lacks the base commit), then imports the bundle and pushes:
 
    ```bash
+   git fetch origin main
+   git bundle verify <path>/<branch>.bundle
    git fetch <path>/<branch>.bundle <branch>:<branch>
    DATABASE_URL= git push -u origin <branch>
    ```

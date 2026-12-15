@@ -106,10 +106,14 @@ inside its floor (not swept).
   membership, and must do so without granting a retention `DELETE`. Recorded in the backlog.
 
 **2026-12-15 (data-source policy: vacancy text from train-excluded sources).** Vacancy text collected
-from a source whose terms or `robots.txt` say `ai-train=no` (Workable and Teamtailor; Jobgether's terms
-and `robots.txt` say the same) is never used to train or fine-tune a model, in the inference layer or
-anywhere else. It may be stored, shown, matched and sent to a model for inference, which those signals
-do not forbid. Nothing trains or fine-tunes on any collected vacancy text today; a future training or
+from a source whose terms or response headers exclude AI training is never used to train or fine-tune a
+model, in the inference layer or anywhere else. Workable sends `Content-Signal: ai-train=no` (recorded
+in the Workable owner decision in `apps/api/src/job-sourcing/providers/owner-decisions.ts`); any other
+source found to send the same signal is covered the same way. Such text may be stored, shown, matched
+and sent to a model for inference, which an `ai-train=no` signal does not forbid. **Jobgether is the
+exception:** its terms (research R26) forbid using its content to "train, fine-tune or operate"
+machine-learning models, so inference on Jobgether text is not allowed by its terms; it rests only on
+the owner's accepted risk (Q10). Nothing trains or fine-tunes on any collected vacancy text today; a future training or
 fine-tuning path must filter these sources out before any such text reaches it. Verification: a search
 of `apps/` and `packages/` for a training or fine-tuning path finds none, or the one it finds excludes
 these sources.
