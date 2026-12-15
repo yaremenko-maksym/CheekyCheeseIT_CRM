@@ -1778,6 +1778,82 @@ describe('conditional-request plumbing', () => {
  * finding alone, every test here would have asserted a refusal and the arithmetic below — one
  * reconcile per reserve, no more and no fewer — would never have been written.
  */
+/** Backlog 296: a host-chosen validator is bounded and charset-checked on BOTH sides of the cache. */
+describe('the response cache refuses a validator it could not send back', () => {
+  const MODIFIED = 'Wed, 21 Oct 2026 07:28:00 GMT'
+  const body = { jobs: [job('1')], next: null }
+
+  it.each([
+    ['oversized', 'e'.repeat(513)],
+    ['header-splitting', '"v1"\r\nx-evil: 1'],
+    ['non-ASCII', '"v\u00e9"'],
+  ])('store side: an %s etag is not stored, beside a good last-modified', async (_n, etag) => {
+    const h = harness({ pages: [{ etag, headers: { 'last-modified': MODIFIED }, body }] })
+    const batch = await collectJsonPages(makeSpec(), config(), h.ctx)
+
+    expect(h.cache.get('p1')).toEqual({
+      etag: null,
+      lastModified: MODIFIED,
+      bodyText: expect.any(String),
+    })
+    expect(batch.outcome).toBe('SUCCEEDED')
+  })
+
+  it('store side: nothing is stored when neither validator could be sent back', async () => {
+    const h = harness({
+      pages: [{ etag: 'e'.repeat(513), headers: { 'last-modified': 'm'.repeat(129) }, body }],
+    })
+    const batch = await collectJsonPages(makeSpec(), config(), h.ctx)
+
+    expect(h.cache.has('p1')).toBe(false)
+    expect(batch.observations).toHaveLength(1)
+  })
+
+  it('store side: the bounds themselves are kept', async () => {
+    const h = harness({
+      pages: [{ etag: 'e'.repeat(512), headers: { 'last-modified': 'm'.repeat(128) }, body }],
+    })
+    await collectJsonPages(makeSpec(), config(), h.ctx)
+
+    expect(h.cache.get('p1')?.etag).toBe('e'.repeat(512))
+    expect(h.cache.get('p1')?.lastModified).toBe('m'.repeat(128))
+  })
+
+  it('send side: a seeded entry with an illegal etag sends only the good last-modified', async () => {
+    const h = harness({
+      pages: [{ status: 304 }],
+      cacheSeed: {
+        p1: {
+          etag: '"v1"\r\nx-evil: 1',
+          lastModified: MODIFIED,
+          bodyText: JSON.stringify({ jobs: [job('cached')], next: null }),
+        },
+      },
+    })
+    await collectJsonPages(makeSpec(), config(), h.ctx)
+
+    expect(h.sent[0]?.headers).toEqual({ 'if-modified-since': MODIFIED })
+  })
+
+  it('send side: a seeded entry whose validators are both unsendable sends none', async () => {
+    const h = harness({
+      pages: [onePage([job('1')])],
+      cacheSeed: {
+        p1: {
+          etag: 'e'.repeat(513),
+          lastModified: 'm'.repeat(129),
+          bodyText: JSON.stringify({ jobs: [job('cached')], next: null }),
+        },
+      },
+    })
+    const batch = await collectJsonPages(makeSpec(), config(), h.ctx)
+
+    expect(h.sent[0]?.headers?.['if-none-match']).toBeUndefined()
+    expect(h.sent[0]?.headers?.['if-modified-since']).toBeUndefined()
+    expect(batch.observations.map((o) => o.identity.nativeId)).toEqual(['1'])
+  })
+})
+
 describe('every reservation an attempt takes is resolved exactly once', () => {
   const metered = { unit: 'REQUEST' as const, amountPerRequest: 1 }
 
@@ -3831,12 +3907,21 @@ describe('the JSON binding admits only argued-for request headers (SR-M-4)', () 
   it('keeps exactly the allowlist, lowercased', async () => {
     expect([...ALLOWED_JSON_REQUEST_HEADERS].sort()).toEqual([
       'accept',
-      'accept-language',
       'authorization',
       'content-type',
       'x-rapidapi-host',
       'x-rapidapi-key',
     ])
+  })
+
+  it('drops accept-language: no JSON adapter sends it (backlog 323)', async () => {
+    const h = harness({ pages: [onePage([job('1')])] })
+    await collectJsonPages(
+      sending({ accept: 'application/json', 'Accept-Language': 'uk,en;q=0.9' }),
+      config(),
+      h.ctx,
+    )
+    expect(h.sent[0]?.headers).toEqual({ accept: 'application/json' })
   })
 
   it('drops user-agent, cookie, referer, origin and x-forwarded-for in any letter case', async () => {
