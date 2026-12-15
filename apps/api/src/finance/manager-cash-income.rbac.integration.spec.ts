@@ -300,13 +300,25 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
         expect(res.status, JSON.stringify(res.body)).toBe(200)
         return (res.body as { breakdown: { income: number } }).breakdown.income
       }
+      // Security review round 2: the manager's own partner account does not move (AC6).
+      const managerInHand = async () => {
+        const res = await app.call(
+          app.admin,
+          'GET',
+          `/api/finance/partner-accounts/${app.manager.id}`,
+        )
+        expect(res.status, JSON.stringify(res.body)).toBe(200)
+        return (res.body as { inHand: number }).inHand
+      }
       const before = await holding()
+      const managerBefore = await managerInHand()
       const { res, notes } = await usdtIncome(app.manager, { receiverId: app.admin.id })
       expect(res.status, JSON.stringify(res.body)).toBe(201)
       expect(await incomeByNote(notes)).toEqual([
         { receiver_id: app.admin.id, manager_id: app.manager.id, funding_source: null },
       ])
       expect((await holding()) - before).toBeCloseTo(100, 2)
+      expect(await managerInHand()).toBeCloseTo(managerBefore, 2)
     })
 
     it.each([

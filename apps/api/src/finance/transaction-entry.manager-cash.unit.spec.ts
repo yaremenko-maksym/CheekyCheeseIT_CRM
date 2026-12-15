@@ -267,6 +267,28 @@ describe('TransactionEntryService.createExpense — settlement and named payer (
     expect(h.rows()[0]).toMatchObject({ senderId: ADMIN.id, createdBy: ADMIN.id })
   })
 
+  // SO2-1 (fix round 2): Zod `.uuid()` admits upper case; the session id is the stored lower case.
+  it('a MANAGER naming himself in upper case still books his own MANAGER_SETTLEMENT', async () => {
+    const h = make()
+    expenseAttributionMock.mockResolvedValue(settlementAttribution(MANAGER.id))
+    await expect(
+      h.svc.createExpense({ ...settlement, managerId: MANAGER.id.toUpperCase() }, MANAGER),
+    ).resolves.toEqual({ id: 'tx-1' })
+    expect(h.rows()[0]).toMatchObject({ senderId: MANAGER.id, expenseScope: 'MANAGER_SETTLEMENT' })
+  })
+
+  it('an ADMIN naming himself in upper case as payer is booked, not the payer 403', async () => {
+    const h = make()
+    expenseAttributionMock.mockResolvedValue(projectAttribution(null))
+    await expect(
+      h.svc.createExpense(
+        { ...expense, expenseScope: 'GENERAL' as const, payerAdminId: ADMIN.id.toUpperCase() },
+        ADMIN,
+      ),
+    ).resolves.toEqual({ id: 'tx-1' })
+    expect(h.rows()[0]).toMatchObject({ createdBy: ADMIN.id })
+  })
+
   it('a replay never masks the refusal: an ADMIN key with a stored row still gets 403', async () => {
     const h = make({ stored: { id: 'tx-old', createdBy: ADMIN.id, deletedAt: null } })
     await expect(

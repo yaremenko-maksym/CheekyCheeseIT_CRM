@@ -105,6 +105,10 @@ describe('assertManagerCashParty', () => {
     expect(() => assertManagerCashParty(MANAGER, MANAGER.id)).not.toThrow()
   })
 
+  it('lets a MANAGER name himself in upper case (SO2-1: Zod `.uuid()` admits it)', () => {
+    expect(() => assertManagerCashParty(MANAGER, MANAGER.id.toUpperCase())).not.toThrow()
+  })
+
   it.each([
     ['another user', 'admin-1'],
     ['the company pool (no party)', null],

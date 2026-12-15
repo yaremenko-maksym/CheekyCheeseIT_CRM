@@ -9411,7 +9411,9 @@ checks through `findTransactionCreateReplay`. Routing it through the same helper
 both routes) also closes item 531.
 **Verify:** a second USDT income with the same key and other data answers 409 `INTENT_MISMATCH`; another
 ADMIN's key answers 403; a key first used on one income route and then on the other is refused, not replayed as
-the other route's row.
+the other route's row. The shared helper's two further checks apply to the USDT route too: a soft-deleted row
+answers 409 `DELETED`, never a silent replay; a MANAGER's key on a row of a project he no longer manages answers
+the scope 403 (project scope re-checked on replay). Added by PR #1640 fix round 2 (security review note).
 
 Source: PR #1633 review follow-ups.
 

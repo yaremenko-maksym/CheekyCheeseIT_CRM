@@ -238,7 +238,7 @@ export class AdminIncomeService {
     let namedReceiverId: string | null = null
     if (
       data.receiverId === undefined ||
-      (currentUser.role === 'MANAGER' && data.receiverId === currentUser.id)
+      (currentUser.role === 'MANAGER' && data.receiverId.toLowerCase() === currentUser.id)
     ) {
       // Legacy default — unchanged behaviour: credit the project's owner. A MANAGER naming
       // himself lands here too: he is the project's owner. An ADMIN naming himself does not: the
@@ -591,7 +591,7 @@ export class AdminIncomeService {
     if (toCompanyPool) {
       receiverId = currentUser.id
       fundingSource = 'COMPANY_ACCOUNT'
-    } else if (currentUser.role === 'MANAGER' && data.receiverId === currentUser.id) {
+    } else if (currentUser.role === 'MANAGER' && data.receiverId.toLowerCase() === currentUser.id) {
       // PR 7b: a MANAGER receiving himself needs no named check (it admits only an active ADMIN
       // for him). An ADMIN naming himself keeps the named path, as on createAdminIncome.
       receiverId = currentUser.id

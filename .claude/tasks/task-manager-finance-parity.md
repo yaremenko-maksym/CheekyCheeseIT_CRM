@@ -190,8 +190,8 @@ archived_at IS NULL AND admin_until IS NULL`, ordered by `displayName`. Shared s
   sweep descriptions and the shared `/finance/cash-parties` E2E mock).
 - Verified: manager cash integration specs on a scratch DB (9 files, 160 passed, 0 skipped); full
   typecheck and lint; `manager-cash-writes` and `phase8-payout-company` E2E on the production build;
-  dialog vision capture at 320 / 768 / 1024 / 1440 (findings only; `ConfirmPayoutDialog` not
-  captured, so AC10 is partial there). The 9 integration files that fail on an unseeded scratch DB
+  dialog vision capture at 320 / 768 / 1024 / 1440 (findings only; `ConfirmPayoutDialog` was
+  captured in fix round 1, item 9). The 9 integration files that fail on an unseeded scratch DB
   pass on a CI-prepared one (db:push + db:seed + the `ci.yml` fixtures): 9 files, 156 passed.
 
 ## Open owner questions

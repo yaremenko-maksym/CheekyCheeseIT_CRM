@@ -190,7 +190,8 @@ export class PayoutConfirmationService {
   //   - RBAC: ADMIN, or the MANAGER of the payout's snapshot. Anyone else → 403.
   //   - PAYOUT row must exist, type = PAYOUT, status = PENDING_PAYMENT.
   //   - `recipientAdminId` must exist. ADMIN actor: role = ADMIN, NOT archived.
-  //     MANAGER actor (D-PAYOUT): himself or an allowed ADMIN, checked in the write tx.
+  //     MANAGER actor (D-PAYOUT): himself or an allowed ADMIN, checked before the existence
+  //     lookup (an unknown id is the 403, never the 400) and again in the write tx.
   //
   // Idempotency:
   //   - A second click on an already-PAID PAYOUT throws 400 («Already
@@ -213,7 +214,8 @@ export class PayoutConfirmationService {
     readBack: (id: string) => Promise<T>,
   ): Promise<{ payout: T; confirmed: T | null }> {
     // Manager-role plan PR 7b: ADMIN, or the MANAGER of this payout's post-cutoff snapshot.
-    // D-PAYOUT: a MANAGER's recipient (himself or an allowed ADMIN) is checked in the write tx.
+    // D-PAYOUT: a MANAGER's recipient (himself or an allowed ADMIN) is checked before the
+    // recipient lookup and re-asserted in the write tx.
     assertCashWriterRole(currentUser)
 
     // Drop role - phase 4 refactor (task-drop-phase4-refactor-remove-tov.md

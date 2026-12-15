@@ -97,12 +97,17 @@ export class TransactionEntryService {
       data.fundingSource === 'COMPANY_ACCOUNT' ||
         !(
           data.expenseScope === 'PROJECT' ||
-          (data.expenseScope === 'MANAGER_SETTLEMENT' && data.managerId === currentUser.id)
+          (data.expenseScope === 'MANAGER_SETTLEMENT' &&
+            data.managerId?.toLowerCase() === currentUser.id)
         ),
     )
     // SP-5 (owner decision 2026-12-15): naming the payer is MANAGER-only; an ADMIN always pays
     // from himself (BIZ-06). Before the replay lookup, so a replay never masks the refusal.
-    if (currentUser.role === 'ADMIN' && (data.payerAdminId ?? currentUser.id) !== currentUser.id) {
+    // Zod `.uuid()` admits upper case; a session id is the stored lower-case uuid (SO2-1).
+    if (
+      currentUser.role === 'ADMIN' &&
+      (data.payerAdminId ?? currentUser.id).toLowerCase() !== currentUser.id
+    ) {
       throw apiError('FINANCE_EXPENSE_PAYER_MUST_BE_SELF', HttpStatus.FORBIDDEN)
     }
 

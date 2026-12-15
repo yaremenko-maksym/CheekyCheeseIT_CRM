@@ -102,7 +102,8 @@ export function managerClaimPredicates(managerScopeId: string | undefined): SQL[
 /** A MANAGER's cash party (payer, recipient, receiver, sender) is always himself, never another
  * user and never the company pool. */
 export function assertManagerCashParty(user: CashActor, partyId: string | null | undefined): void {
-  if (user.role === 'MANAGER' && partyId !== user.id) {
+  // Zod `.uuid()` admits upper case; a session id is the stored lower-case uuid (SO2-1).
+  if (user.role === 'MANAGER' && partyId?.toLowerCase() !== user.id) {
     throw apiError('FINANCE_MANAGER_CASH_PARTY_NOT_SELF', HttpStatus.FORBIDDEN)
   }
 }

@@ -139,6 +139,8 @@ describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
   it.each([
     ['by default', {}],
     ['naming himself', { receiverId: MANAGER.id }],
+    // SO2-1 (fix round 2): Zod `.uuid()` admits upper case; still his own, no named-party read.
+    ['naming himself in upper case', { receiverId: MANAGER.id.toUpperCase() }],
   ])('credits himself %s, on a live project of his own snapshot', async (_label, extra) => {
     const h = make()
     await expect(h.svc.createAdminIncome({ ...income, ...extra }, MANAGER)).resolves.toEqual({
@@ -261,12 +263,16 @@ describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () =
     receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
   }
 
-  it('credits himself personally without looking a receiver up', async () => {
+  it.each([
+    ['', MANAGER.id],
+    // SO2-1 (fix round 2): Zod `.uuid()` admits upper case; still the self path.
+    [' (his id in upper case)', MANAGER.id.toUpperCase()],
+  ])('credits himself personally without looking a receiver up%s', async (_label, receiverId) => {
     // The only user read is the project's senior (himself); a receiver lookup would take it.
     const h = make({ paymentType: 'USDT' })
-    await expect(
-      h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: MANAGER.id }, MANAGER),
-    ).resolves.toEqual({ id: 'tx-1' })
+    await expect(h.svc.declareUsdtProjectIncome({ ...usdt, receiverId }, MANAGER)).resolves.toEqual(
+      { id: 'tx-1' },
+    )
     expect(h.usersFindFirst).toHaveBeenCalledTimes(1)
     expect(h.inserted[0]).toMatchObject({
       type: 'ADMIN_INCOME',

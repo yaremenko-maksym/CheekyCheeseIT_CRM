@@ -713,9 +713,9 @@ export class PendingSettlementService {
     // committed (same convention as the invoice trigger above and
     // TransactionsService.paySalary — a logging hiccup must not turn a
     // successful settlement into a 500).
-    // A kept receipt's PAY entry already committed with the flip (`settleObligationInTx`).
+    // A MANAGER's PAY entry already committed with the flip (`settleObligationInTx`, SO2-2).
     const flippedRow = created[0]
-    if (flippedRow && !managerReceipt?.keep) {
+    if (flippedRow && actor.role !== 'MANAGER') {
       try {
         await this.db.db.insert(transactionAuditLog).values(settlePayAuditValues(plan, flippedRow))
       } catch (auditErr) {

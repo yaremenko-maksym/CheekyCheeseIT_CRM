@@ -67,11 +67,11 @@ function build(
   payer: SessionUser,
   flipped: Record<string, unknown> = {},
   facts: Record<string, unknown> | null = NO_RECEIPT,
-  opts: { party?: boolean[]; flipMisses?: boolean } = {},
+  opts: { party?: boolean[]; flipMisses?: boolean; txInsertFails?: boolean } = {},
 ) {
   const updates: Array<{ table: unknown; set: Record<string, unknown>; where: unknown }> = []
   const inserts: Array<Record<string, unknown>> = []
-  // The PAY entries written inside the settle transaction (a kept receipt's).
+  // The PAY entries written inside the settle transaction (every MANAGER settle's, SO2-2).
   const txInserts: Array<Record<string, unknown>> = []
   const factsChain = {
     from: () => factsChain,
@@ -101,7 +101,12 @@ function build(
   })
   const dbtx = {
     select,
-    insert: () => ({ values: async (v: Record<string, unknown>) => void txInserts.push(v) }),
+    insert: () => ({
+      values: async (v: Record<string, unknown>) => {
+        if (opts.txInsertFails) throw new Error('audit insert failed')
+        txInserts.push(v)
+      },
+    }),
     update: (table: unknown) => ({
       set: (set: Record<string, unknown>) => ({
         where: (where: unknown) => {
@@ -326,13 +331,31 @@ describe('settle date without txDate (PR 7b, CR-M-1)', () => {
 })
 
 describe('settle PAY entry (fix round 6, SO-4)', () => {
+  // SO2-2 (fix round 2): his paid-row visibility reads this entry, so it commits with the flip.
+  it('a MANAGER settle writes its PAY entry inside the settle transaction, never post-commit', async () => {
+    const h = build(MANAGER, { receiptDocumentId: 'doc-1', receiptExternalUrl: null })
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    expect(h.txInserts.filter((v) => v['action'] === 'PAY')).toHaveLength(1)
+    expect(h.txInserts[0]).toMatchObject({ action: 'PAY', targetId: SRC_ID, actorId: MANAGER.id })
+    expect(h.inserts.filter((v) => v['action'] === 'PAY')).toHaveLength(0)
+  })
+
+  it('a failed PAY entry fails the MANAGER settle, so the transaction rolls the flip back', async () => {
+    const h = build(MANAGER, {}, NO_RECEIPT, { txInsertFails: true })
+    await expect(
+      h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER)),
+    ).rejects.toThrow('audit insert failed')
+    // The error leaves the transaction callback (Drizzle rolls back) and nothing retries it later.
+    expect(h.inserts).toHaveLength(0)
+  })
+
   it.each([
     ['a file', { receiptDocumentId: 'doc-1', receiptExternalUrl: null }],
     ['a link', { receiptDocumentId: null, receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' }],
   ])('records the receipt the flip wrote (%s)', async (_label, receipt) => {
     const h = build(MANAGER, receipt)
     await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
-    const pay = h.inserts.find((v) => v['action'] === 'PAY')
+    const pay = h.txInserts.find((v) => v['action'] === 'PAY')
     expect(pay?.['metadata']).toMatchObject({
       newDocId: receipt.receiptDocumentId,
       newExtUrl: receipt.receiptExternalUrl,
@@ -405,7 +428,9 @@ describe('settle of an IOU carrying a receipt he did not bind (fix round 7, SO-2
     await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
     expect(h.flipWhere().sql).toContain('"transactions"."receipt_external_url" is null')
     expect(h.flipSet()).toMatchObject({ receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
-    expect(h.txInserts).toHaveLength(0)
+    // SO2-2: the PAY entry commits with the flip, never post-commit.
+    expect(h.txInserts).toHaveLength(1)
+    expect(h.inserts.filter((v) => v['action'] === 'PAY')).toHaveLength(0)
   })
 
   it('a MANAGER flip without a receipt decision carries no receipt guard', async () => {
@@ -441,7 +466,7 @@ describe('settle payer: himself or an active ADMIN (D-SETTLE)', () => {
     expect(h.partyReads).toHaveLength(1)
     expect(render(h.partyReads[0]!.allowed).params).toEqual([ADMIN.id, MANAGER.id])
     expect(h.flipSet()).toMatchObject({ senderId: ADMIN.id })
-    const pay = h.inserts.find((v) => v['action'] === 'PAY')
+    const pay = h.txInserts.find((v) => v['action'] === 'PAY')
     expect(pay).toMatchObject({ actorId: MANAGER.id })
     expect(pay?.['metadata']).toMatchObject({ payingManagerId: MANAGER.id })
   })
@@ -459,7 +484,7 @@ describe('settle payer: himself or an active ADMIN (D-SETTLE)', () => {
     const h = build(ADMIN)
     const impersonated: SessionUser = { ...MANAGER, impersonatorId: 'operator-1' }
     await h.svc.settleByCompanySourceTransaction(SRC_ID, impersonated, personal(ADMIN))
-    const pay = h.inserts.find((v) => v['action'] === 'PAY')
+    const pay = h.txInserts.find((v) => v['action'] === 'PAY')
     expect(pay).toMatchObject({ actorId: 'operator-1' })
     expect(pay?.['metadata']).toMatchObject({ payingManagerId: MANAGER.id })
   })
@@ -469,7 +494,7 @@ describe('settle payer: himself or an active ADMIN (D-SETTLE)', () => {
     await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
     expect(render(h.partyReads[0]!.allowed).params).toEqual([MANAGER.id, MANAGER.id])
     expect(h.flipSet()).toMatchObject({ senderId: MANAGER.id })
-    const pay = h.inserts.find((v) => v['action'] === 'PAY')
+    const pay = h.txInserts.find((v) => v['action'] === 'PAY')
     expect(pay?.['metadata']).toMatchObject({ payingManagerId: MANAGER.id })
   })
 
@@ -536,7 +561,10 @@ describe('settle payer: himself or an active ADMIN (D-SETTLE)', () => {
     await h.svc.settleByCompanySourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
     expect(h.partyReads).toHaveLength(0)
     expect(h.flipWhere().sql).not.toContain('cp.')
+    // An ADMIN's PAY entry stays post-commit (SO2-2 moves only a MANAGER's into the transaction).
+    expect(h.txInserts).toHaveLength(0)
     const pay = h.inserts.find((v) => v['action'] === 'PAY')
+    expect(pay).toBeDefined()
     expect(pay?.['metadata']).not.toHaveProperty('payingManagerId')
   })
 

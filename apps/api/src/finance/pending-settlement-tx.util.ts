@@ -465,7 +465,9 @@ export async function settleObligationInTx(
       managerParty,
     )
   }
-  if (plan.managerReceipt?.keep) {
+  // A MANAGER's PAY entry commits with the flip: his paid-row visibility (D-RECEIPT) reads it, so a
+  // lost entry would hide the row from him (SO2-2). An ADMIN's stays post-commit best-effort.
+  if (plan.managerScopeId) {
     await dbtx.insert(transactionAuditLog).values(settlePayAuditValues(plan, paidRow))
   }
   // Point closingTransactionId at the SAME row we just flipped (self-
