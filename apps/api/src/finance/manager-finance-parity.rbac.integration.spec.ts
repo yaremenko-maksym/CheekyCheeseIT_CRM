@@ -48,11 +48,18 @@ const ADMIN_RECEIPT = 'https://example.com/mfp-parity-admin-receipt'
 
 const codeOf = (res: { body: unknown }) => (res.body as { code?: string }).code
 const NOT_ALLOWED = 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED'
-const REFUSED_PARTIES = [
-  ['an archived ADMIN', ARCHIVED_ADMIN],
-  ['a former partner (admin_until set)', FORMER_PARTNER],
-  ['a SENIOR', SENIOR_PARTY],
-] as const
+let app: ManagerDenyApp
+/**
+ * AC 2 / AC 9 denial matrix. The id is a thunk: `app.otherManager` exists only after `beforeAll`,
+ * while `it.each` collects its cases before that.
+ */
+const REFUSED_PARTIES: readonly (readonly [string, () => string])[] = [
+  ['an archived ADMIN', () => ARCHIVED_ADMIN],
+  ['a former partner (admin_until set)', () => FORMER_PARTNER],
+  ['a SENIOR', () => SENIOR_PARTY],
+  ['an HR', () => HR],
+  ['another MANAGER', () => app.otherManager.id],
+]
 
 const session = (id: string, role: Session['role']): Session => ({
   id,
@@ -61,7 +68,6 @@ const session = (id: string, role: Session['role']): Session => ({
 })
 
 describe.skipIf(!hasDatabaseUrl())('Manager finance parity — allowed cash party over HTTP', () => {
-  let app: ManagerDenyApp
   let seq = 0
 
   const q = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) =>
@@ -202,14 +208,44 @@ describe.skipIf(!hasDatabaseUrl())('Manager finance parity — allowed cash part
     return res.body as { inHand: number }
   }
 
+  // The ADMIN's holding: the list's `owners[].holdingAfterCutoff` (`computeInHand`, which debits
+  // every PAID row he sent). `/api/balances/admin/:id` reads no SALARY row, so it cannot show this.
+  const ownerHolding = async (adminId: string) => {
+    const res = await app.call(app.admin, 'GET', '/api/finance/partner-accounts')
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    const owner = (
+      res.body as { owners: { userId: string; holdingAfterCutoff: number }[] }
+    ).owners.find((o) => o.userId === adminId)
+    expect(owner, `owner ${adminId} listed`).toBeDefined()
+    return owner?.holdingAfterCutoff ?? Number.NaN
+  }
+
+  /** His salary-parts read (`getSalaryParts`) of the junior's post-cutoff month, the part by id. */
+  const salaryPart = async (who: Session, id: string) => {
+    const res = await app.call(
+      who,
+      'GET',
+      `/api/finance/salary-parts?receiverId=${JUNIOR}&month=${POST_CUTOFF}`,
+    )
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    return (res.body as { parts: { id: string }[] }).parts.find((p) => p.id === id)
+  }
+
   describe('salary pay payerAdminId', () => {
     it('an active ADMIN: written, the ADMIN pays, the PAY entry names him as actor', async () => {
       const id = await seedSalary(app.manager.id)
       const managerBefore = await accountOf(app.manager.id)
+      const adminBefore = await ownerHolding(app.admin.id)
       const res = await pay(app.manager, id, { payerAdminId: app.admin.id })
       expect(res.status, JSON.stringify(res.body)).toBe(200)
-      const [row] = await q<{ status: string; sender_id: string; funding_source: string }>(
-        `SELECT status, sender_id, funding_source FROM transactions WHERE id = $1`,
+      const [row] = await q<{
+        status: string
+        sender_id: string
+        funding_source: string
+        amount: string
+        currency: string
+      }>(
+        `SELECT status, sender_id, funding_source, amount, currency FROM transactions WHERE id = $1`,
         [id],
       )
       // AC 6: the row debits the ADMIN's own pocket, not the manager's.
@@ -217,7 +253,14 @@ describe.skipIf(!hasDatabaseUrl())('Manager finance parity — allowed cash part
         status: 'PAID',
         sender_id: app.admin.id,
         funding_source: 'ADMIN_PERSONAL',
+        amount: expect.any(String),
+        currency: 'USD',
       })
+      // SP-2: the ADMIN's holding moved by exactly the paid amount (USD row, no rate).
+      expect((await ownerHolding(app.admin.id)) - adminBefore).toBeCloseTo(-Number(row?.amount), 2)
+      // SP-4: his salary-parts read still lists the part, now PAID. The DTO carries no payer
+      // field; the ADMIN payer is the `sender_id` asserted above.
+      expect(await salaryPart(app.manager, id)).toMatchObject({ id, status: 'PAID' })
       expect(await payAudit(id)).toEqual([
         expect.objectContaining({
           actor_id: app.manager.id,
@@ -232,7 +275,7 @@ describe.skipIf(!hasDatabaseUrl())('Manager finance parity — allowed cash part
       '%s: 403, the row stays PENDING, nothing written',
       async (_l, party) => {
         const id = await seedSalary(app.manager.id)
-        await expectNothingWritten(() => pay(app.manager, id, { payerAdminId: party }))
+        await expectNothingWritten(() => pay(app.manager, id, { payerAdminId: party() }))
         const [row] = await q<{ status: string; sender_id: string | null }>(
           `SELECT status, sender_id FROM transactions WHERE id = $1`,
           [id],
@@ -277,6 +320,9 @@ describe.skipIf(!hasDatabaseUrl())('Manager finance parity — allowed cash part
         [id],
       )
       expect(row).toEqual({ status: 'PAID', manager_id: null, sender_id: app.admin.id })
+      // SP-4: only the PAY entry keeps it in his salary-parts scope (no snapshot).
+      expect(await salaryPart(app.manager, id)).toMatchObject({ id, status: 'PAID' })
+      expect(await salaryPart(app.otherManager, id)).toBeUndefined()
 
       const masked = {
         id,
@@ -360,7 +406,7 @@ describe.skipIf(!hasDatabaseUrl())('Manager finance parity — allowed cash part
 
     it.each(REFUSED_PARTIES)('%s: 403, the IOU stays open, nothing written', async (_l, party) => {
       const id = await seedIou()
-      await expectNothingWritten(() => settle(id, party))
+      await expectNothingWritten(() => settle(id, party()))
       const [row] = await q<{ status: string; ob: string }>(
         `SELECT t.status, o.status AS ob FROM transactions t
          JOIN pending_obligations o ON o.source_transaction_id = t.id WHERE t.id = $1`,
@@ -405,7 +451,7 @@ describe.skipIf(!hasDatabaseUrl())('Manager finance parity — allowed cash part
     })
 
     it.each(REFUSED_PARTIES)('%s: 403, nothing written', async (_l, party) => {
-      const { notes, call } = income(party)
+      const { notes, call } = income(party())
       await expectNothingWritten(call)
       expect(await byNote(notes)).toEqual([])
     })
@@ -450,7 +496,7 @@ describe.skipIf(!hasDatabaseUrl())('Manager finance parity — allowed cash part
       '%s: 403, the payout stays pending, nothing written',
       async (_l, party) => {
         const id = await seedPayout()
-        await expectNothingWritten(() => confirm(id, party))
+        await expectNothingWritten(() => confirm(id, party()))
         expect(await statusOf(id)).toBe('PENDING_PAYMENT')
       },
     )
@@ -502,7 +548,7 @@ describe.skipIf(!hasDatabaseUrl())('Manager finance parity — allowed cash part
     })
 
     it.each(REFUSED_PARTIES)('%s: 403, nothing written', async (_l, party) => {
-      const { notes, call } = expense(party)
+      const { notes, call } = expense(party())
       await expectNothingWritten(call)
       expect(await byNote(notes)).toEqual([])
     })
