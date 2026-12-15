@@ -67,7 +67,8 @@ jobs:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       PR_NUM: ${{ github.event.pull_request.number }}
-      PR_BODY: ${{ github.event.pull_request.body }}
+      # No PR_BODY env (backlog 170): a body over 128 KiB in an env var killed the runner with
+      # "Argument list too long" (MAX_ARG_STRLEN). The gate step reads it from the event file.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -86,7 +87,9 @@ jobs:
           # Conscious opt-out: a line starting with `guard-test-na:` AND a
           # non-empty reason. Anchored + \S so a casual/quoted mention (e.g.
           # quoting this gate's own comment) does NOT trip it.
-          if printf '%s\n' "${PR_BODY:-}" | grep -qiE '^[[:space:]]*guard-test-na:[[:space:]]*\S'; then
+          # The body comes from the event file, never an env var (backlog 170).
+          jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/pr-body.txt"
+          if grep -qiE '^[[:space:]]*guard-test-na:[[:space:]]*\S' "$RUNNER_TEMP/pr-body.txt"; then
             echo "Opt-out marker 'guard-test-na: <reason>' present — gate waived."
             echo "status=waived" >> "$GITHUB_OUTPUT"
             exit 0
