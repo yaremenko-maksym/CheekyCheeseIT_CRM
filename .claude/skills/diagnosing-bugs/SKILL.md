@@ -133,6 +133,12 @@ This is the entry into `codebase-design` (deepening the module), not a reason to
 There is a seam: minimal repro → failing test → watch it fail → fix → watch it pass →
 run the phase 1 loop against the original (non-minimized) scenario.
 
+**Both sides of the bound.** A finding names only the refusal ("X leaked", "X was unbounded"); the
+expected values come from the **specification**, not the bug report. Write the acceptance case first
+(input at the limit passes, the exact expected output), then the refusal case (one past the limit is
+refused). Assert **what** a value became, not merely that it changed. Done = every new bound in the
+diff has a case at the limit **and** one past it.
+
 **The mutation gate.** A test that went green but does not kill a mutant is tautological
 (`coder.md` §2.6). The gate catches this mechanically; know it in advance.
 
@@ -141,7 +147,7 @@ run the phase 1 loop against the original (non-minimized) scenario.
 Mandatory before "done":
 
 - [ ] The original repro no longer reproduces (run the phase 1 loop)
-- [ ] The regression test passes (or the absence of a seam is documented)
+- [ ] The regression test passes (or the absence of a seam is documented), with an acceptance and a refusal case per bound
 - [ ] All `[DEBUG-...]` instrumentation removed (by a grep on the prefix)
 - [ ] Throwaway harnesses removed
 - [ ] The correct hypothesis named in the commit message / PR body — so the next debugger learns

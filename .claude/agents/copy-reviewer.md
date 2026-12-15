@@ -121,6 +121,8 @@ Commit: <the head sha you read>
 headRefOid -q .headRefOid` — so it names what you actually saw rather than whatever landed while
 you worked.
 
+Also put `Reviewed: <PR>@<head sha> via gh pr diff` in the body, with the same sha as `Commit:`. Read the PR at that sha, never the tree you stand in (it is Master's live workspace); Master rejects a report whose sha != the PR head (skill `code-review-discipline` §8).
+
 - **PASS** — it works; minor taste remarks move out separately and mark as optional.
 - **ISSUES** — there are defects, fix before merge.
 - **BLOCK** — empty headings, the text reads like a translation, the layout breaks on mobile,

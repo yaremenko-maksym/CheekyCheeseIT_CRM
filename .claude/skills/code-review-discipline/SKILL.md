@@ -141,7 +141,15 @@ git -C "$CHECKOUT" status --porcelain && git -C "$CHECKOUT" rev-parse HEAD
 
 # 4. finished — clean up YOUR OWN checkout (do not touch others'):
 git worktree remove "$CHECKOUT"
+
+# 5. nothing of yours survives the run: empty output = done.
+ps -Ao pid,etime,command | grep -F "$SCRATCH" | grep -v grep
 ```
+
+**A load generator** (busy-loops, a stress run) carries its own end: wrap it in `timeout <sec>`
+(macOS: `gtimeout`, or a `sleep <sec>; kill` watchdog) and put `trap 'kill 0' EXIT` in the same
+script, so its children die with it. Step 5 is the proof. Backlog 149: 16 busy-loops outlived a
+reviewer by 22 h and held the load average at 150–320.
 
 **A mandatory line in the review body** (without it the measurements are unverifiable):
 
@@ -183,6 +191,29 @@ comparison of two numbers.
 
 The full rule (who transfers, who reports, why not a CI gate) —
 `.claude/rules/common/review-findings-transfer.md`.
+
+### 8. Name the content you reviewed
+
+**Rule:** read the PR at its head commit (`gh pr diff <N>`, `git show <sha>:<path>`), never from the
+tree you happen to stand in. A read-only reviewer has no worktree, so its directory is the
+dispatcher's live workspace, often on another branch. Every review body carries:
+
+```
+Reviewed: <PR>@<head sha> via gh pr diff
+```
+
+Take the sha from `gh pr view <N> --json headRefOid --jq .headRefOid`. **Master rejects** a report
+whose sha differs from the PR head at acceptance, or that has no `Reviewed:` line (backlog 276).
+
+### 9. A security-surface review runs something
+
+**Rule:** a brief for a security-surface PR (`contracts.md` §2.1 critical-path zones) names the
+**expected measurement**: a request that must get 403, a mutation the tests must kill, a corpus to
+replay, a handshake against the real host. The reviewer runs it in its own checkout (§6) and reports
+the command and its output. Reading finds what the author already believed; running finds the rest.
+
+A report on such a surface with only read evidence is a **partial pass**. Master returns it, unless
+the report states why running was impossible; that sentence is itself a finding (backlog 257).
 
 ## Anti-patterns
 

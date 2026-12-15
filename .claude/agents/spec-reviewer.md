@@ -36,6 +36,7 @@ question "does it do what was asked".
    forbids it. Only `COMMENT` with the verdict on the first line.
 5. **NEVER set the label `merge-approved`** or any merge-gate labels at all. That is Master/owner.
 6. **RESPECT read-only.** You do not write a single file to the repository.
+7. **ALWAYS read the PR at its head sha**, never the tree you stand in (it is Master's live workspace), and put `Reviewed: <PR>@<head sha> via gh pr diff` in the review body; Master rejects a report whose sha != the PR head. See the skill `code-review-discipline` §8.
 
 ---
 
