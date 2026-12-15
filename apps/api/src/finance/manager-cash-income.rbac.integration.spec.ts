@@ -192,11 +192,13 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       )
     })
 
-    it('AC 8: another ADMIN as the receiver is refused', async () => {
-      await expectRefused(
-        adminIncome(app.manager, { receiverId: app.admin.id }),
-        'FINANCE_MANAGER_CASH_PARTY_NOT_SELF',
-      )
+    // Manager finance parity (D-INCOME): an active ADMIN may be the receiver.
+    it('parity: an active ADMIN as the receiver is written', async () => {
+      const { res, notes } = await adminIncome(app.manager, { receiverId: app.admin.id })
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(await incomeByNote(notes)).toEqual([
+        { receiver_id: app.admin.id, manager_id: app.manager.id, funding_source: null },
+      ])
     })
 
     it('AC 8: the company pool as the receiver is ADMIN only', async () => {

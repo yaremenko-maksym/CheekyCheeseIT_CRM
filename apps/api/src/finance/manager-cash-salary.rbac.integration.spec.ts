@@ -301,14 +301,26 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       await expectPayRefused(app.manager, id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
     })
 
-    it('AC 8: an ADMIN as the payer is refused', async () => {
+    // Manager finance parity (D2 / D-AUDIT): he may name an active ADMIN as the payer; the row
+    // debits that ADMIN and the PAY entry names him as the paying manager.
+    it('parity: an active ADMIN as the payer is written, his PAY entry names him', async () => {
       const id = await seedPending(JUNIOR_MINE, POST_CUTOFF, app.manager.id)
-      await expectPayRefused(
-        app.manager,
-        id,
-        { payerAdminId: app.admin.id },
-        'FINANCE_MANAGER_CASH_PARTY_NOT_SELF',
+      const res = await pay(app.manager, id, { payerAdminId: app.admin.id })
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      expect(await rowById(id)).toEqual({
+        status: 'PAID',
+        sender_id: app.admin.id,
+        funding_source: 'ADMIN_PERSONAL',
+      })
+      const entries = await q<{ actor_id: string; metadata: Record<string, unknown> }>(
+        `SELECT actor_id, metadata FROM transaction_audit_log WHERE target_id = $1 AND action = 'PAY'`,
+        [id],
       )
+      expect(entries).toHaveLength(1)
+      expect(entries[0]).toMatchObject({
+        actor_id: app.manager.id,
+        metadata: { payingManagerId: app.manager.id },
+      })
     })
 
     it('AC 8: company-account funding is ADMIN only', async () => {

@@ -203,10 +203,35 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER expense write path over HT
     await expectRefused(app.manager, expense({}), 'FINANCE_MANAGER_CASH_ADMIN_ONLY')
   })
 
-  it('AC 7: a MANAGER_SETTLEMENT expense is ADMIN only, even for himself', async () => {
+  // Manager finance parity (D4 / D-EXP): his own MANAGER_SETTLEMENT is written, paid by him or by
+  // the named active ADMIN; another manager's stays ADMIN only.
+  it('parity: his own MANAGER_SETTLEMENT is written, sender = him or the named payer', async () => {
+    for (const [extra, sender] of [
+      [{}, app.manager.id],
+      [{ payerAdminId: app.admin.id }, app.admin.id],
+    ] as const) {
+      const body = expense({
+        expenseScope: 'MANAGER_SETTLEMENT',
+        managerId: app.manager.id,
+        ...extra,
+      })
+      const res = await post(app.manager, body)
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(await rowsByNote(body.notes)).toEqual([
+        {
+          sender_id: sender,
+          manager_id: app.manager.id,
+          expense_scope: 'MANAGER_SETTLEMENT',
+          project_id: null,
+        },
+      ])
+    }
+  })
+
+  it("AC 7: another manager's MANAGER_SETTLEMENT is ADMIN only", async () => {
     await expectRefused(
       app.manager,
-      expense({ expenseScope: 'MANAGER_SETTLEMENT', managerId: app.manager.id }),
+      expense({ expenseScope: 'MANAGER_SETTLEMENT', managerId: app.otherManager.id }),
       'FINANCE_MANAGER_CASH_ADMIN_ONLY',
     )
   })
