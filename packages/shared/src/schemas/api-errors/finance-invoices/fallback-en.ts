@@ -76,6 +76,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     'This entry is outside your scope: the project is archived, unknown or not yours, the period is before December 2026, or this action is not available to a manager for this entry. As a manager you can record only on your own active projects, from December 2026.',
   FINANCE_MANAGER_CASH_PARTY_NOT_SELF:
     'As a manager you can record only money you pay or receive yourself.',
+  FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED:
+    'The paying or receiving party must be you or an active partner (ADMIN).',
   FINANCE_MANAGER_CASH_ADMIN_ONLY: 'Only an admin can record this kind of entry.',
   FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER: 'The recipient must be a manager.',
   FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD: 'A settlement can only be dated from December 2026 onward.',

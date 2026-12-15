@@ -5,6 +5,7 @@ import type * as schema from '../database/schema'
 import {
   projectMembers,
   projects,
+  transactionAuditLog,
   transactions,
   transactionTypeEnum,
   users,
@@ -63,7 +64,8 @@ export function managerMoneyScope(managerId: string): SQL {
  * (`managerJuniorSalaryScope`) and the post-cutoff salaries he paid himself: SALARY is not a CASH
  * type, so the party branch of `managerMoneyScope` never shows a salary he sent once it is PAID.
  * A former partner (`isFormerPartner`) also reads every row up to `LEGACY_LAST_PERIOD_MONTH`, any
- * type and any party: everything he saw as an ADMIN. READ ONLY: every write path keeps
+ * type and any party: everything he saw as an ADMIN. D-READ: also a post-cutoff SALARY he paid with an
+ * ADMIN as the payer, found through its PAY audit entry (`metadata.payingManagerId`). READ ONLY: every write path keeps
  * `managerMoneyScope` (and its own guards), so a pre-cutoff row is never his to pay, edit, delete or
  * attach to.
  */
@@ -75,6 +77,12 @@ export function managerReadScope(managerId: string, formerPartner: boolean): SQL
       eq(transactions.type, 'SALARY'),
       eq(transactions.senderId, managerId),
       gt(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
+    ),
+    and(
+      eq(transactions.type, 'SALARY'),
+      gt(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
+      // Raw alias `pm`, like `projectNotArchived`: composes in a relational read and an id subquery.
+      sql`exists (select 1 from ${transactionAuditLog} pm where pm.target_id = ${transactions.id} and pm.action = 'PAY' and pm.metadata->>'payingManagerId' = ${managerId})`,
     ),
   ) as SQL
   if (!formerPartner) return own

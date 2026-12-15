@@ -255,9 +255,21 @@ export const createExpenseSchema = z
     expenseScope: expenseScopeSchema.optional(),
     projectId: z.string().uuid().optional(),
     managerId: z.string().uuid().optional(),
+    // D-EXP-SCHEMA: the paying cash party (himself or an active ADMIN); absent = the actor pays.
+    payerAdminId: z.string().uuid().optional(),
   })
   .superRefine(refineCompanyAccountUsdt)
   .superRefine(refineExpenseScope)
+  .superRefine((d, ctx) => {
+    // The company account pays a COMPANY_ACCOUNT expense, never a person.
+    if (d.payerAdminId !== undefined && d.fundingSource === 'COMPANY_ACCOUNT') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['payerAdminId'],
+        message: 'COMPANY_ACCOUNT funding takes no payerAdminId',
+      })
+    }
+  })
   // task-receipts-backend: receipt MANDATORY. Effective currency = USDT when
   // funded from the company account (USDT-only) → explorer-only; else the input
   // currency → file/url.

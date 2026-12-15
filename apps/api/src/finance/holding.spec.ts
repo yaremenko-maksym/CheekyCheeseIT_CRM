@@ -254,6 +254,21 @@ describe('holdingBalance', () => {
     const self = row({ type: 'ADMIN_TRANSFER', amount: '5', receiverId: ME, senderId: ME })
     expect(holdingBalance([self], ME, new Map(), LIVE).balance).toBe(0)
   })
+
+  // Manager finance parity AC6: a MANAGER who records a salary or an expense with an ADMIN as the
+  // paying party (sender = that ADMIN) moves the ADMIN's holding, never his own.
+  it('an ADMIN-sender PAID salary or expense a manager recorded counts against the ADMIN, not the manager', () => {
+    const MANAGER_ID = 'u-manager'
+    const ADMIN_ID = 'u-admin'
+    const salary = row({ type: 'SALARY', amount: '30', senderId: ADMIN_ID, receiverId: 'u-junior' })
+    const expense = row({ type: 'EXPENSE', amount: '12', senderId: ADMIN_ID })
+    expect(holdingBalance([salary, expense], ADMIN_ID, new Map(), LIVE).balance).toBe(-42)
+    expect(holdingBalance([salary, expense], MANAGER_ID, new Map(), LIVE).balance).toBe(0)
+    // The same rows with the manager as the payer move his holding instead.
+    const own = [salary, expense].map((r) => ({ ...r, senderId: MANAGER_ID }))
+    expect(holdingBalance(own, MANAGER_ID, new Map(), LIVE).balance).toBe(-42)
+    expect(holdingBalance(own, ADMIN_ID, new Map(), LIVE).balance).toBe(0)
+  })
 })
 
 describe('computeInHand / computeLegacyHolding (the two wrappers)', () => {

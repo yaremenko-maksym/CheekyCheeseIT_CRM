@@ -211,6 +211,10 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF',
       message: 'Як менеджер ви можете вносити лише гроші, які платите або отримуєте самі.',
     },
+    FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED: /* i18n */ {
+      id: 'api-error.FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED',
+      message: 'Стороною платежу може бути лише ви або активний партнер (ADMIN).',
+    },
     FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER',
       message: 'Отримувач має бути менеджером.',

@@ -3071,6 +3071,11 @@ msgstr "This entry is outside your scope: the project is archived, unknown or no
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED"
+msgstr "The paying or receiving party must be you or an active partner (ADMIN)."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_SELF"
 msgstr "As a manager you can record only money you pay or receive yourself."
 
