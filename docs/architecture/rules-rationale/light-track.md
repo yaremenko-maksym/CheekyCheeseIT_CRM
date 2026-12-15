@@ -50,8 +50,23 @@ The non-obvious part of the rule — "a foreground-call timeout does not count a
 property of the harness: on timeout it **moves the command to the background** rather than killing it.
 An agent that relies on the call timeout as its bound gets exactly the 25-hour outcome.
 
+## Fresh worktree commits: the cheap PATH route beside the install route (2026-10-22)
+
+A fresh agent worktree has no `node_modules`, so husky's `pre-commit` fails with `ENOENT:
+lint-staged` and nothing can be committed — even a branch whose whole diff is two markdown files. The
+expensive fix (`pnpm install --frozen-lockfile`, plus a web build for the generated route tree on
+code changes) was documented; the cheap fix was not: put the main checkout's `node_modules/.bin` on
+`PATH` for the commit so the real `lint-staged` and `prettier --write` run against the worktree's
+staged files. One coder blocked by this reflexively ran the forbidden `git commit --no-verify`,
+caught itself, reset and recommitted through the hooks; a second found the `PATH` route on its own.
+The undocumented cheap path is what an agent under time pressure reaches past for the forbidden one.
+The cheap route is valid only when the worktree's lockfile is identical to the main checkout's —
+mismatched dependencies would run tools at the wrong versions — and does not provide binaries for
+tests, typecheck or a build, so those cases still take `pnpm install --frozen-lockfile`.
+
 ## Sources
 
+- 2026-10-22 incident — backlog entry 286 (fresh worktree without `node_modules`; cheap PATH route vs install route).
 - Context-diet audit 2026-06-11 — the light/full boundary.
 - ADR `docs/architecture/2026-06-16-agent-infra-wisdom-transfer.md` FM-1 / FM-6 / FM-7 — concurrency ceiling, `DATABASE_URL=` empty.
 - Incident 2026-07-24 + PR #403 — zombie devservers, three-layer fix.

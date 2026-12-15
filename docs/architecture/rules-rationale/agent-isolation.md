@@ -224,8 +224,62 @@ The `bash -n` + `{"decision":"block"}` assertion in the smoke exists because the
 `cross-agent-blast` **died on parsing and "passed" all eight blocking cases, doing nothing** — a
 syntax error also exits 2.
 
+## Playwright MCP output path and shared browser (rules 9–10)
+
+- **131 (2026-09-02):** a designer's Playwright MCP screenshots from its worktree landed in another
+  agent's worktree because the tool took its output directory from the session default. Neither hook
+  sees the file appear — no `git` or `kill` command ran. The tool cannot be bound to the calling
+  agent's scratchpad, so the rule makes an explicit absolute output path inside the agent's own
+  worktree or own scratchpad subdirectory mandatory; the check is that a screenshot taken by agent A
+  does not appear in agent B's directory.
+- **146 (2026-09-03):** ui-ux-designer and manual-qa worked in parallel on separate stacks
+  (3030/3031 and 3040/3041) through one shared Playwright MCP browser of the parent session. Another
+  agent swapped the URL and user; the dev-login cookie on `localhost` (RFC 6265 — cookies do not
+  distinguish ports) was erased by a sibling's login. Both agents' visual QA was invalid and
+  measurements may have been of the other's screen. 131 is a symptom of the same ownership problem:
+  the browser does not belong to the agent. Hence at most one agent drives the shared MCP browser at
+  a time (the orchestrator serialises visual agents); parallel visual agents run their own
+  `npx playwright` with their own `storageState` / `--user-data-dir` in their own worktree.
+
+## Signals the isolation rule does not check (rule 8)
+
+A coder on PR #623 (2026-09-02) stopped without starting work — about 120 thousand tokens and one lost
+turn — although `git rev-parse --show-toplevel` matched the issued path. It took three inherited
+signals as proof of a mismatch: the `CLAUDE.md` path in the system reminder, the session-scratchpad
+path, and the session memory contents. All three belong to the parent session and are inherited by
+every subagent; they say nothing about the agent's own directory. The `locked` flag on its worktree
+also looked suspicious, but the harness marks all agent directories that way — it means "in use by
+you", not "foreign". The only signal is the `--show-toplevel` match with the issued path; the rule
+says so explicitly so a matching agent does not stop or report a mismatch.
+
+## A PID kill needs identity, not just a target (rule 5)
+
+Backlog 139 (2026-09-03): a coder on PR #623 followed the letter of rule 5 — it killed by PID, not by
+the `pkill`/`killall` pattern — but sent SIGKILL to another live agent's process. It had obtained the
+PID from a wrong identification: a process mistaken for a zombie of its own session. The hook closes
+the pattern mechanism only; it cannot know whose PID is whose, because that is a fact from the
+outside world. So the rule adds the verification step before `kill <PID>`: `ps -o etime=,command= -p
+<PID>` must be compared with one's own ports (`lsof -ti tcp:<own port>`), working directory, and start
+time — never with the assumption "it has been hanging for a long time, so it is a zombie". On a
+mismatch or doubt, report to the orchestrator before any kill.
+
+## Write-then-post files need a per-agent directory (rule 3)
+
+Backlog 307 (2026-10-24): two agents of one session each wrote their PR description to `pr-body.md`
+in the shared session scratchpad. The second `gh pr edit --body-file` then published one PR's
+description onto the other PR — a published artifact, not just a lost scratch file, that the Flow Gate
+then judged on step lines written for another change. `agent-isolation.md` already learned this for
+worktrees (one flat shared scratchpad, so ownership must be derived from the agent's own identifier);
+the hook enforces the worktree half, not files. The conventional write-then-post guidance said
+"write the body to the scratchpad first" without saying where. The cure is the cheapest and
+mechanical one: every agent writes under its own subdirectory,
+`<scratchpad>/<agent-id>/pr-body.md`, so a plain basename cannot collide; `dev-flow-resilience`
+names that file and `agent-isolation.md` states the rule.
+
 ## Sources
 
+- 2026-09-02 / 2026-09-03 incidents — backlog entries 131, 132, 139, 146 (Playwright MCP default path, inherited signals, PID misidentification, shared MCP browser).
+- 2026-10-24 incident — backlog entry 307 (flat `pr-body.md` in the shared session scratchpad published onto another PR).
 - `docs/architecture/2026-08-17-agent-collision-mechanics.md` — analysis of all seven cases, verification runs, rejected options.
 - Incidents: PR #493 (shared reviewer directory), #497 (dispatch without isolation), #544 (wiping a foreign worktree), #545 (shared scratch DB), #547 (`pkill` by mask), #551 (mutating a foreign tree).
 - 2026-09-02 — the opaque-variable worktree loop; origin of `WORKTREE-OPAQUE`.

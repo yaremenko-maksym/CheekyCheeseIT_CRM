@@ -46,6 +46,17 @@ creep onto the security surface.
    `Skip-Review: light-track: one-line config typo, no logic`. Hooks and `settings*.json` are
    critical paths, so `Security-Review` is required for them as well.
 
+### Fresh worktree without `node_modules` (pre-commit needs `lint-staged` / `prettier`)
+
+- **Cheap route** — only when the worktree's lockfile is identical to the main checkout's: put the main
+  checkout's `node_modules/.bin` on `PATH` for the commit
+  (`PATH=/abs/main/node_modules/.bin:$PATH git commit ...`); the real hook runs against your staged
+  files, no install.
+- **Install route** — when the lockfile differs or you need tests / typecheck / build in the worktree:
+  `pnpm install --frozen-lockfile` in the worktree.
+
+`git commit --no-verify` is never a route.
+
 ## Parallel dispatch (concurrency ceiling)
 
 When dispatching agents in parallel (Master session):
