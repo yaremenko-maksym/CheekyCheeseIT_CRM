@@ -346,3 +346,42 @@ AC2/AC3 needed no dialog change (the MANAGER picker and the error toast already 
 6. Skipped: the dialog chooses the grid by class (`cn('grid gap-2', isManager ? 'grid-cols-2' :
    'grid-cols-3')`), so only a class assertion kills the className-literal mutants; a
    behaviour assertion would reopen the survivor.
+
+## Fix round 3 (PR #1640 security SR3, second opinion, manual QA, 2026-12-16)
+
+All LOW; every item is fixed in this round.
+
+1. SR3 LOW-1 (+ second opinion): a MANAGER naming himself as `managerId` in upper case on a
+   `MANAGER_SETTLEMENT` expense passes the self check, but `resolveExpenseAttribution` returns the
+   supplied-case id and `canWriteBatchCash` compares it strictly to the lower-case session id, so
+   the write answers 403. Fix at the root: `TransactionEntryService.createExpense` lower-cases
+   `managerId` and `payerAdminId` once on entry, so the self checks, attribution, policy checks and
+   replay intent all see one value. Test: the real attribution path with an upper-case own id
+   answers 201 (not a mocked attribution).
+2. SR3 LOW-2: an ADMIN replay with an upper-case `payerAdminId` compares the raw id with the stored
+   lower-case `senderId` and answers 409 `INTENT_MISMATCH` instead of replaying. Item 1 fixes it.
+   Test: the replay returns the original id.
+3. Second opinion: `TransactionsService.findAll` compares `filters.partyUserId` with the session id
+   case-sensitively (fails closed). Lower-case `partyUserId` once before both uses. Unit test.
+4. MQA-2: the MANAGER party picker (`useManagerPartyOptions`) in PaySalaryDialog,
+   SettleSeniorPayoutDialog (both through `FundingSourceFields`) and CreateTransactionDialog
+   silently offers only "Я" when `/finance/cash-parties` fails. Surface the error with a retry,
+   reusing ConfirmPayoutDialog's alert (extracted as `CashPartiesLoadError`). Unit test per dialog;
+   Lingui uk + en.
+5. QA nit: ConfirmPayoutDialog's recipient placeholder «— оберіть адміна —» reads oddly for a
+   MANAGER whose list starts with "Я": role-neutral «— оберіть отримувача —» / "— choose the
+   recipient —", uk + en catalogs.
+6. Backlog: MQA-1 (ADMIN payer shown as a null sender to a MANAGER), MQA-3 (settle date defaults to
+   an old source date and answers 400 `FINANCE_TX_DATE_TOO_OLD` for a MANAGER), MQA-4 (ADMIN
+   pay/settle dialogs list a former partner from `/users`).
+
+### Fix round 3 assumptions (A1)
+
+- Item 5: one role-neutral placeholder for every role instead of a per-role string: the label is
+  «Кому надійшла оплата», so "recipient" fits an ADMIN and a MANAGER alike, and the picker is a
+  recipient picker (not a payer picker, as the review example suggested).
+- Item 4: payer pickers use their own message («Не вдалося завантажити список платників.»); the
+  recipient picker keeps «Не вдалося завантажити список отримувачів.». One shared presentational
+  component, two messages.
+- Item 4: each consumer calls `useCashParties` beside `useManagerPartyOptions` (same query key, one
+  request), as ConfirmPayoutDialog does; `useManagerPartyOptions` keeps its return type.

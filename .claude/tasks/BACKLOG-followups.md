@@ -9518,3 +9518,37 @@ Source: PR #1640 review (security 6346948017 SR-L-1, code 6347079023 CR-L-3), en
 **Verify:** each file is under 800 lines; unit, integration and E2E suites pass unchanged.
 
 Source: PR #1640 code review 6347079023 CR-L-1.
+
+## 540. A MANAGER sees an ADMIN-paid expense with an empty sender (2026-12-16)
+
+**Open (low, product call).** When a MANAGER records an expense and names an ADMIN as the payer
+(`payerAdminId`), his own read of that row shows the sender as empty: the MANAGER read mapper strips the
+counterparty. The manager finance parity design note said such a row "shows as the company". Decide which one
+is right; revisit together with the Company Account removal task, which changes what "the company" means.
+**Verify:** a MANAGER's read of an expense he recorded with an ADMIN payer shows the agreed sender label, and
+the ADMIN's read is unchanged.
+
+Source: PR #1640 manual QA MQA-1.
+
+## 541. MANAGER settle defaults the date to the source row's day and answers 400 (2026-12-16)
+
+**Open (low, Coder).** The settle dialog (and the confirm-payout dialog) defaults the payment date to the
+source row's business day (`latestSettleBusinessDay`). For a MANAGER the backend bounds the cash write date
+(`resolveCashWriteTxDate`), so an old source row gives a default that the server refuses with 400
+`FINANCE_TX_DATE_TOO_OLD`. Default a MANAGER's date to the latest day the server accepts, or show the bound in
+the date picker.
+**Verify:** a MANAGER settling an obligation whose source row is older than the allowed window submits the
+default date successfully; an ADMIN's default is unchanged.
+
+Source: PR #1640 manual QA MQA-3.
+
+## 542. ADMIN pay and settle dialogs list a former partner as payer (2026-12-16)
+
+**Open (low, Coder).** The ADMIN payer list in `FundingSourceFields` (PaySalaryDialog, SettleSeniorPayoutDialog)
+comes from `/users` filtered by role ADMIN, so a former partner (archived or past `admin_until`) is offered.
+Check whether the backend accepts such a payer on salary pay and settle; if it does, refuse him there, and in
+either case source the list from `/finance/cash-parties` (active ADMINs only), as the MANAGER picker does.
+**Verify:** the ADMIN payer list holds only active ADMINs; a request naming a former partner as payer is
+refused by the server.
+
+Source: PR #1640 manual QA MQA-4.
