@@ -360,15 +360,17 @@ jobs:
         run: python3 scripts/devops/check-actions-pinned-sha.py
 
       # Image-layer leak guard (backlog 120): a build-arg is baked into an anonymously
-      # pullable image layer. Every `${{ secrets.X }}` in a `build-args:` block must be in
-      # scripts/devops/build-arg-secrets.allowlist with a reason; a new one or a stale entry
-      # fails. See the script's header for why this is a list, not a value classifier.
+      # pullable image layer. Every secret that reaches a build-arg (a `build-args:` block or a
+      # `run:` line with `--build-arg`, directly or through `env:`) must be in
+      # scripts/devops/build-arg-secrets.allowlist with a reason; a new one, a stale entry or an
+      # unresolved `env.X` fails. See the script's header for scope and known limits.
       - name: Build-arg secrets allow-list
         if: steps.scope.outputs.code == 'true'
         run: python3 scripts/devops/check-build-arg-secrets.py
 
       # Origin-gate flip guard (backlog FilterC): flipping ORIGIN_GATE_MODE to `enforce`
-      # (deploy.yml env or the nginx/Dockerfile ARG default) requires a clean
+      # (workflow/job/step env, a literal build-arg, or the nginx/Dockerfile ARG default)
+      # requires a clean
       # check-cloudflare-ips-freshness.sh in the same PR run; anything else exits 0 at once.
       # The checkout is fetch-depth 2 of the merge commit, so the PR base sha is fetched
       # explicitly. BASE_SHA reaches the shell through env only.
