@@ -4,6 +4,7 @@ import { Pool } from 'pg'
 import * as schema from './schema'
 import { loadEnvQuietly } from './load-env-quietly'
 import { assertSeedTargetIsDisposable } from './seed-db-guard'
+import { withAppendOnlyTriggersDisabled } from './seed-append-only-triggers'
 import { seedUsers } from './seed/users'
 import { seedTeams } from './seed/teams'
 import { seedProjects } from './seed/projects'
@@ -56,7 +57,10 @@ async function main() {
   const ctx: SeedCtx = { db }
 
   // ---- 1. Truncate + 2. Users ----
-  await seedUsers(ctx)
+  // Backlog 232: the TRUNCATE cascades into the append-only `job_queue_actions`. Only here, after
+  // assertSeedTargetIsDisposable above, are its two triggers switched off for this step, and back
+  // on in a `finally` even if the step throws (see seed-append-only-triggers.ts for the fences).
+  await withAppendOnlyTriggersDisabled(pool, () => seedUsers(ctx))
 
   // ---- 3. Teams ----
   await seedTeams(ctx)
