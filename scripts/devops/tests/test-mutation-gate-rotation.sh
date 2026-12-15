@@ -143,7 +143,15 @@ assert_red "empty rotation slice ($EMPTY_K/1000 on @crm/shared) exits non-zero, 
 # partial (rotated) night; only a full clean run closes it.
 ALERT="$GUARD_DIR/post-merge-alert.sh"
 COV='rotation 3/7 — @crm/api: 69 of 688 files; @crm/web: 69 of 492 files (shared, inference: full)'
-alert() { env DRY_RUN=1 KIND=mutation ALERT_REPO=o/r COMMIT_SHA=abc1234 RUN_URL=https://run "$@" bash "$ALERT"; }
+# The dry-run prints gh args with `printf %q`, which escapes spaces on bash 5 (CI) but not
+# on macOS bash 3.2; strip the backslashes so the substring checks match on both.
+alert() {
+  local out rc
+  out=$(env DRY_RUN=1 KIND=mutation ALERT_REPO=o/r COMMIT_SHA=abc1234 RUN_URL=https://run "$@" bash "$ALERT" 2>&1)
+  rc=$?
+  printf '%s\n' "${out//\\/}"
+  return "$rc"
+}
 
 assert_green "alert: rotated clean night + open issue -> comment 'slice 3/7 clean' with coverage, no close" \
   --contains 'issue comment 42' --contains 'slice 3/7 clean' --contains '69 of 688 files' \
