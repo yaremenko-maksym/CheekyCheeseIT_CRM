@@ -41,6 +41,10 @@ assert_red "refuses the live crm_db" --contains "crm_db is the live database" \
   -- run DATABASE_URL="$LIVE" bash "$SCRIPT" --dry-run
 assert_red "refuses crm_db with a query string" --contains "crm_db is the live database" \
   -- run DATABASE_URL="$LIVE?sslmode=disable" bash "$SCRIPT" --dry-run
+assert_red "refuses dbname=crm_db in the query string" --contains "query string sets dbname" \
+  -- run DATABASE_URL="postgresql://u:p@localhost:5432/crm_qa?dbname=crm_db" bash "$SCRIPT" --dry-run
+assert_red "refuses a %-encoded live name" --contains "does not look disposable" \
+  -- run DATABASE_URL="postgresql://u:p@localhost:5432/%63rm_db" bash "$SCRIPT" --dry-run
 assert_red "refuses a missing DATABASE_URL" --contains "DATABASE_URL is not set" \
   -- run env -u DATABASE_URL bash "$SCRIPT" --dry-run
 assert_red "refuses an empty DATABASE_URL" --contains "DATABASE_URL is not set" \

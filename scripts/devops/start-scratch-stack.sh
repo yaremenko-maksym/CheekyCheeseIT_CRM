@@ -66,6 +66,15 @@ DB_NAME="${DATABASE_URL%%\?*}"
 DB_NAME="${DB_NAME##*/}"
 [ -n "$DB_NAME" ] && [ "$DB_NAME" != "$DATABASE_URL" ] || die "refused: cannot read a database name from DATABASE_URL"
 [ "$DB_NAME" != "crm_db" ] || die "refused: crm_db is the live database (live-db-access.md). Use a scratch db such as crm_qa."
+# Allowlist, same rule as apps/api/src/database/seed-db-guard.ts (crm_ prefix): a %-encoded or
+# odd name cannot slip past the crm_db denylist above.
+printf '%s' "$DB_NAME" | grep -Eq '^crm_[a-z0-9_]+$' ||
+  die "refused: database name '$DB_NAME' does not look disposable (expected crm_<name>, lowercase)."
+# libpq lets the query string override the path's database: refuse those keys outright.
+case "$DATABASE_URL" in
+  *\?*dbname=* | *\&dbname=* | *\?*database=* | *\?*options=*)
+    die "refused: DATABASE_URL query string sets dbname/database/options; put the scratch db in the path only." ;;
+esac
 
 # ── free port pair ─────────────────────────────────────────────────────────────
 command -v lsof >/dev/null || die "refused: lsof is not on PATH, so free ports cannot be verified"
