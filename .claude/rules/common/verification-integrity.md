@@ -57,7 +57,7 @@ upstream in a pipeline, can fail while the chain's own exit code is 0.
 
 ## (A) Never discard the channel you would learn from
 
-Three forms. In all three the failure went somewhere nobody read, and the consumer turned that
+Four forms. In all four the failure went somewhere nobody read, and the consumer turned that
 silence into a positive finding.
 
 1. **`producer 2>/dev/null | counter`.** The producer's error went to the discarded channel; the
@@ -70,6 +70,9 @@ silence into a positive finding.
 3. **A terminating condition that is also true before the thing starts.** "Nothing is pending" is
    true of a job whose steps have not been created yet. A wait that ends on an absence will end
    immediately, and report the empty state as a result.
+4. **A window onto the output (`| tail -N`, `| head -N`).** A merge reports one conflict per file;
+   the last six lines of that report are a window onto some of the files. The case that would have
+   corrected the reader was cut off, and the rest reads as the whole answer.
 
 **The correct forms, each one cheap:**
 
@@ -80,12 +83,20 @@ silence into a positive finding.
   A counter is a measurement, never a link in a chain of preconditions.
 - For "has it finished", **assert that it started** before you accept that it is not running.
   Existence before absence, always.
+- Output used as **evidence** is captured whole to a file, then filtered by a predicate that cannot
+  drop a case: the count first (`grep -c '^CONFLICT' out.txt`), then the full list. Never `tail` /
+  `head` a `git merge` / `rebase` / `cherry-pick` / `push` or a test summary you will act on.
 
 ### The zsh gotcha that produces a confident `0`
 
 The Bash tool's shell is **zsh**, so zsh word rules apply to every command.
 
 > **Write `${VAR}:path`, never `$VAR:path`.** After a bare `$VAR`, zsh reads what follows the colon as a modifier and mangles the word. Quoting does not help; braces do. Same family: `kill $VAR` does not word-split in zsh (`light-track.md`). Never discard the error that would show it.
+>
+> **Never name a shell variable `path`, `cdpath`, `fpath`, `manpath`, `PATH` or `PROMPT`.** In zsh
+> `path` is an array tied to `PATH`: `path="dir/$f"` in a loop replaces the command search path, and
+> every later command fails with `command not found` while the loop prints empty fields that read as
+> zero. Use `file`, `blob` or `target`.
 
 (Reproduction: rationale file.)
 
