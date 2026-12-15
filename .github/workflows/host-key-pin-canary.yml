@@ -51,7 +51,7 @@ jobs:
       - name: ssh-action v1.2.0 NEGATIVE (wrong fingerprint, expect FAIL)
         id: ssh120_neg
         continue-on-error: true
-        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
@@ -67,7 +67,7 @@ jobs:
       - name: ssh-action v1.2.0 POSITIVE (correct fingerprint, expect PASS)
         id: ssh120_pos
         continue-on-error: true
-        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
@@ -83,7 +83,7 @@ jobs:
       - name: ssh-action v1.2.3 NEGATIVE (wrong fingerprint, expect FAIL)
         id: ssh123_neg
         continue-on-error: true
-        uses: appleboy/ssh-action@91f3272fc5907f4699dcf59761eb622a07342f5a # v1.2.3
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
@@ -99,7 +99,7 @@ jobs:
       - name: ssh-action v1.2.3 POSITIVE (correct fingerprint, expect PASS)
         id: ssh123_pos
         continue-on-error: true
-        uses: appleboy/ssh-action@91f3272fc5907f4699dcf59761eb622a07342f5a # v1.2.3
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
@@ -117,7 +117,7 @@ jobs:
       - name: scp-action v0.1.7 NEGATIVE (wrong fingerprint, expect FAIL)
         id: scp_neg
         continue-on-error: true
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
@@ -130,7 +130,7 @@ jobs:
       - name: scp-action v0.1.7 POSITIVE (correct fingerprint, expect PASS)
         id: scp_pos
         continue-on-error: true
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
@@ -146,7 +146,7 @@ jobs:
         id: verify
         if: always()
         continue-on-error: true
-        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
@@ -173,7 +173,7 @@ jobs:
         id: cleanup
         if: always()
         continue-on-error: true
-        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
