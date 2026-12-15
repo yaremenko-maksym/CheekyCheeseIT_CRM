@@ -69,9 +69,76 @@ Critical zone (finance + RBAC, `contracts.md` §2.1): security-reviewer mandator
   re-asserted in the UPDATE predicate, so an ADMIN archived/demoted between check and write is refused.
 - No new lock order. Lock-order LOW/MED findings without data loss -> backlog (owner rule 2026-12-02).
 
+## Planner design (stage planner, binding for every leaf)
+
+Names and shapes below are fixed. A leaf that needs a different one stops and reports.
+
+- **D-ERR.** New 403 code `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED` (no params). en fallback:
+  "The paying or receiving party must be you or an active partner (ADMIN)." uk: "Стороною платежу
+  може бути лише ви або активний партнер (ADMIN)." The old `FINANCE_MANAGER_CASH_PARTY_NOT_SELF`
+  stays and stays in use for the cash handover sender (self-only, unchanged).
+- **D-SQL.** `allowedCashPartySql(actorId: string, partyId: string | SQL): SQL<boolean>` in
+  `manager-cash-write.policy.ts` = `EXISTS (SELECT 1 FROM users cp WHERE cp.id = <partyId> AND
+(cp.id = <actorId> OR (cp.role = 'ADMIN' AND cp.archived_at IS NULL AND cp.admin_until IS NULL)))`.
+  "Allowed party" everywhere means exactly this predicate.
+- **D-ASSERT.** `assertCashPartyAllowed(conn, actorId: string, partyId: string): Promise<void>`:
+  role-agnostic, runs `SELECT allowedCashPartySql(...)` on `conn` (pass the write transaction when
+  one exists), throws 403 `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED` when false.
+  `assertManagerCashPartyAllowed(conn, user, partyId)`: returns at once unless `user.role ===
+'MANAGER'`, else `assertCashPartyAllowed(conn, user.id, partyId)`. Plain read, no row lock (no new
+  lock order). `assertManagerCashParty` (sync, self-only) stays for the handover.
+- **D-SETTLE.** `assertManagerSettleRequest` keeps the ADMIN_PERSONAL requirement and the tx-date
+  rule; it no longer checks the party. The settle service checks the party itself with
+  `assertManagerCashPartyAllowed` and re-asserts it in its claim UPDATE (`allowedCashPartySql`).
+- **D-PAYER.** Payer / recipient checks in salary pay, pending settle and payout confirm become:
+  MANAGER actor: `assertManagerCashPartyAllowed` + the row must exist (self or allowed ADMIN);
+  ADMIN actor: unchanged (`payer.role === 'ADMIN'`, existing error codes). This closes the latent
+  `payer.role !== 'ADMIN' && actor.role !== 'MANAGER'` bypass.
+- **D-CLAIM.** For a MANAGER, the salary pay claim UPDATE and the settle claim UPDATE carry
+  `allowedCashPartySql(currentUser.id, payerId)` among their predicates. On 0 rows the failure
+  explainer re-reads the party and throws 403 `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED` when the party
+  is the cause.
+- **D-AUDIT.** A MANAGER salary pay writes its PAY audit entry inside the flip transaction (as the
+  keepReceipt path already does), with `metadata.payingManagerId = currentUser.id` (the manager, also
+  under impersonation), and skips the post-commit best-effort insert. Settle PAY entries get the same
+  metadata key when the actor is a MANAGER.
+- **D-READ.** `managerReadScope(managerId, formerPartner)` gains one OR branch: `type = 'SALARY' AND
+period_month > LEGACY_LAST_PERIOD_MONTH AND EXISTS (SELECT 1 FROM transaction_audit_log pm WHERE
+pm.target_id = transactions.id AND pm.action = 'PAY' AND pm.metadata->>'payingManagerId' =
+<managerId>)`. Nothing else widens.
+- **D-RECEIPT.** `isManagerOwnReceipt`: for a PAID pay-writes row,
+  `linkWriterIsHim = row.senderId === managerId || row.receiptAttachActorId === managerId`.
+- **D-EXP-SCHEMA.** `createExpenseSchema` gains `payerAdminId: z.string().uuid().optional()`; a
+  refine rejects it with `fundingSource === 'COMPANY_ACCOUNT'` (issue path `['payerAdminId']`).
+- **D-EXP.** Expense create: MANAGER may use `expenseScope` PROJECT, or MANAGER_SETTLEMENT only with
+  `managerId === currentUser.id`; GENERAL and COMPANY_ACCOUNT stay 403 ADMIN-only. `senderId =
+payerAdminId ?? currentUser.id`; a supplied `payerAdminId` is checked with
+  `assertCashPartyAllowed(tx, currentUser.id, payerAdminId)` for every cash-writer role.
+- **D-INCOME.** `createAdminIncome`: a MANAGER may name himself or an allowed ADMIN as receiver
+  (the existing locked `resolveNamedIncomeReceiver` path; add the `admin_until IS NULL` +
+  `archived_at IS NULL` rule for a MANAGER actor). COMPANY sentinel stays ADMIN-only.
+  `declareUsdtProjectIncome` keeps its #1639 self-only receiver pin (reported conflict with D2).
+- **D-PAYOUT.** `confirmPayout`: MANAGER recipient = self or allowed ADMIN (check inside the write
+  transaction when one exists).
+- **D-API.** `GET /api/finance/cash-parties`, `@Roles('ADMIN', 'MANAGER')`, returns
+  `CashParty[] = { id: string(uuid), displayName: string }[]`: users with `role = 'ADMIN' AND
+archived_at IS NULL AND admin_until IS NULL`, ordered by `displayName`. Shared schema
+  `cashPartySchema` / `cashPartiesResponseSchema` in `packages/shared/src/schemas/finance/cash-parties.ts`.
+- **D-WEB.** Party pickers for a MANAGER: "Me" (his own id) first, then the ADMINs from
+  `/finance/cash-parties` (excluding himself). MANAGER_SETTLEMENT expense locks `managerId` to him.
+  "Paid by" display keeps the existing masking (an ADMIN party shows as the company).
+
 ## Assumptions
 
-(planner adds A1 lines here and in the PR body)
+- A1: new code `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED` rather than re-wording `..._NOT_SELF`, since
+  the handover keeps the self-only rule and its message.
+- A1: "active ADMIN" = `role = 'ADMIN' AND archived_at IS NULL AND admin_until IS NULL`.
+- A1: ADMIN actors keep their existing payer rules on old paths; the new expense `payerAdminId` field
+  applies the allowed-party rule to every cash writer; a request without it is unchanged.
+- A1: read-back of a null-snapshot junior salary he paid with an ADMIN payer goes through the PAY
+  audit entry (`payingManagerId`), not a widened status/period scope.
+- A1: "paid by" display keeps the existing counterparty masking.
+- A1: `declareUsdtProjectIncome` keeps the #1639 self-only receiver pin (D2 conflict, reported).
 
 ## Out of scope
 
