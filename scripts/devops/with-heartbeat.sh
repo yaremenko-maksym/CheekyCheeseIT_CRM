@@ -51,6 +51,8 @@ ticker() {
     sleep_pid=$!
     wait "$sleep_pid" 2>/dev/null || true
     sleep_pid=""
+    # The script was SIGKILLed (no EXIT trap ran): stop instead of ticking forever as an orphan.
+    kill -0 "$$" 2>/dev/null || exit 0
     printf 'with-heartbeat: still running (%ss interval): %s\n' "$INTERVAL" "$*" >&2
   done
 }
