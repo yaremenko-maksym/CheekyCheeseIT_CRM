@@ -725,11 +725,17 @@ describe('isManagerOwnReceipt (D-RECEIPT)', () => {
     receiptExternalUrl: 'https://example.com/r',
     receiptUploadedBy: undefined,
     receiptAttachActorId: MANAGER.id,
+    paidByHim: true,
     ...over,
   })
 
-  it('an ADMIN-sender PAID salary whose latest receipt write is his is his receipt', () => {
+  it('an ADMIN-sender PAID salary he paid whose latest receipt write is his is his receipt', () => {
     expect(isManagerOwnReceipt(paidSalary(), MANAGER.id)).toBe(true)
+  })
+
+  it('the same row without his PAY entry is not his, even with his journaled write (SO-1)', () => {
+    expect(isManagerOwnReceipt(paidSalary({ paidByHim: false }), MANAGER.id)).toBe(false)
+    expect(isManagerOwnReceipt(paidSalary({ paidByHim: undefined }), MANAGER.id)).toBe(false)
   })
 
   it('the same row with no journaled receipt write is not his', () => {

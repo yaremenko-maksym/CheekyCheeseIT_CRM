@@ -374,6 +374,8 @@ export type ManagerRowFacts = {
   receiptExternalUrl: string | null
   receiptUploadedBy: string | null | undefined
   receiptAttachActorId: string | null | undefined
+  /** D-RECEIPT: the row carries his PAY entry (`managerPaidRowSql`, written in-tx); unread fails closed. */
+  paidByHim?: boolean | null
   /** G4: the receiver is a junior on his live project (`juniorOnHisProject`); unread fails closed. */
   juniorOnHisProject?: boolean | null
 }
@@ -442,7 +444,9 @@ const SETTLE_REVERTED_TYPES: ReadonlySet<string> = new Set([
  * row whose pay writes the receipt (`PAY_WRITES_RECEIPT`), otherwise its author, or its payer once
  * PAID; and the latest journaled receipt write (ATTACH / REPLACE / PAY) that recorded the current
  * receipt, if any, is his (`receiptAttachActorSql`). A paid pay-writes row is his when he is its
- * payer or when that journaled write is his (D-RECEIPT: he paid it with an ADMIN as the payer). A reverted IOU (`SETTLE_REVERTED_TYPES`) is his only through his own matching entry: there
+ * payer, or when he paid it with an ADMIN as the payer (his in-tx PAY entry, `paidByHim`) and that
+ * journaled write is his (D-RECEIPT); his older ATTACH alone never vouches for a settle's receipt
+ * (fix round 5, SO-1). A reverted IOU (`SETTLE_REVERTED_TYPES`) is his only through his own matching entry: there
  * the author fallback never applies, since its receipt came from a settle (fix round 6, SO-5). So a
  * lost best-effort PAY entry never shows him an ADMIN's or the company's receipt. A row with no
  * receipt has none.
@@ -455,7 +459,8 @@ export function isManagerOwnReceipt(row: ManagerRowFacts, managerId: string): bo
     (row.receiptAttachActorId === managerId || !SETTLE_REVERTED_TYPES.has(row.type))
   const linkWriterIsHim =
     PAY_WRITES_RECEIPT.has(row.type) && row.status === 'PAID'
-      ? row.senderId === managerId || row.receiptAttachActorId === managerId
+      ? row.senderId === managerId ||
+        (row.paidByHim === true && row.receiptAttachActorId === managerId)
       : authorVouches || (row.status === 'PAID' && row.senderId === managerId)
   return (
     linkWriterIsHim && (row.receiptAttachActorId === null || row.receiptAttachActorId === managerId)
@@ -570,6 +575,15 @@ export const receiptAttachActorSql = sql<
 >`(select case when (tal.metadata->>'newDocId') is not distinct from ${transactions.receiptDocumentId}::text and (tal.metadata->>'newExtUrl') is not distinct from ${transactions.receiptExternalUrl} then coalesce(tal.actor_id::text, '') else '' end from ${transactionAuditLog} tal where tal.target_id = ${transactions.id} and tal.action in ('ATTACH', 'REPLACE', 'PAY') order by tal.created_at desc limit 1)`
 
 /**
+ * D-RECEIPT: the row has a PAY entry naming him as the paying manager (`metadata.payingManagerId`).
+ * A MANAGER salary pay writes it in the pay transaction, so a lost best-effort entry never vouches.
+ * Raw alias, like `receiptAttachActorSql`.
+ */
+export function managerPaidRowSql(managerId: string): SQL<boolean> {
+  return sql<boolean>`exists (select 1 from ${transactionAuditLog} pb where pb.target_id = ${transactions.id} and pb.action = 'PAY' and pb.metadata->>'payingManagerId' = ${managerId})`
+}
+
+/**
  * The `ManagerRowFacts` of one row inside his read scope (`managerMoneyScope`) whose project is not
  * archived, or `undefined`. The one read of the RECEIPT upload gate and the MANAGER attach path, so
  * the two see one row; both write, so an archived project's row stays out (#1615 g3).
@@ -598,6 +612,7 @@ export async function loadManagerRowFacts(
       receiptExternalUrl: transactions.receiptExternalUrl,
       receiptUploadedBy: documents.uploadedBy,
       receiptAttachActorId: receiptAttachActorSql,
+      paidByHim: managerPaidRowSql(managerId),
       juniorOnHisProject: juniorOnHisProject(managerId),
     })
     .from(transactions)

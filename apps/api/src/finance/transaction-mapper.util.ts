@@ -24,6 +24,8 @@ export type TxWithRelations = Transaction & {
   // absent elsewhere (fails closed).
   receiptDocument?: { uploadedBy: string } | null
   receiptAttachActorId?: string | null
+  // D-RECEIPT: loaded only by the reads a MANAGER reaches (`managerPaidRowSql`); absent elsewhere (fails closed).
+  paidByHim?: boolean | null
   // G4: loaded only by the reads a MANAGER reaches (`juniorOnHisProject`); absent elsewhere (fails closed).
   juniorOnHisProject?: boolean | null
   payoutRequest?: {
