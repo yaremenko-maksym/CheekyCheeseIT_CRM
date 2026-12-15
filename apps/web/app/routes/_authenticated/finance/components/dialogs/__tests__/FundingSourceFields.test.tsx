@@ -38,6 +38,7 @@ function renderFields(props: {
   account: string
   disableCompanyAccount?: boolean
   selfPayer?: { id: string; displayName: string }
+  enabled?: boolean
 }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -50,6 +51,7 @@ function renderFields(props: {
         disableCompanyAccount={props.disableCompanyAccount ?? false}
         disableCompanyAccountReason="reason"
         selfPayer={props.selfPayer}
+        {...(props.enabled === undefined ? {} : { enabled: props.enabled })}
       />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
@@ -137,5 +139,20 @@ describe('FundingSourceFields — payer list (manager finance parity)', () => {
     expect(screen.queryByTestId('fsf-account-company')).not.toBeInTheDocument()
     expect(getMock).not.toHaveBeenCalled()
     expect(getAccountMock).not.toHaveBeenCalled()
+  })
+
+  // Fix round 1 (CR-H-1): a disabled field (closed dialog) reads no cash parties, even for a
+  // MANAGER self-payer; the payer list is then just himself.
+  it('MANAGER: a disabled field does not read the cash parties', async () => {
+    currentUser = MANAGER
+    renderFields({
+      account: MANAGER.id,
+      selfPayer: { id: MANAGER.id, displayName: 'Менеджер' },
+      enabled: false,
+    })
+    expect(await screen.findByTestId('fsf-account-admin-manager-id')).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(getCashPartiesMock).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('fsf-account-admin-admin-a')).not.toBeInTheDocument()
   })
 })

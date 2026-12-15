@@ -68,7 +68,8 @@ export function ExpenseScopeFields({
   isManager?: boolean
   /** MANAGER only: the chosen payer id ('' = himself). */
   payerId?: string
-  setPayerId?: (v: string) => void
+  // Required: the only caller spreads `useExpenseScopeState`, which always carries it.
+  setPayerId: (v: string) => void
   /** MANAGER only (`useManagerPartyOptions`): himself first, then the active ADMINs. */
   managerParties?: ManagerPartyOption[]
 }) {
@@ -147,7 +148,7 @@ export function ExpenseScopeFields({
           <Label className="text-xs text-muted-foreground">
             <Trans>Хто оплатив</Trans>
           </Label>
-          <Select value={payerId || selfId} onValueChange={(v) => setPayerId?.(v)}>
+          <Select value={payerId || selfId} onValueChange={setPayerId}>
             <SelectTrigger
               className="h-9 text-sm"
               aria-label={t`Хто оплатив`}

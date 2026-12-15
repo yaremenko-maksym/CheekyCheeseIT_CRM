@@ -265,3 +265,30 @@ describe('CreateTransactionDialog — MANAGER ADMIN_INCOME receiver', () => {
     expect(body).not.toHaveProperty('receiverId')
   })
 })
+
+// Fix round 1 (CR-H-1): `/finance/cash-parties` is read only while a MANAGER's dialog is open.
+describe('CreateTransactionDialog — MANAGER cash-parties query gate', () => {
+  const cashPartiesEnabled = () =>
+    vi
+      .mocked(useQuery)
+      .mock.calls.filter(
+        ([opts]) => (opts as { queryKey: unknown[] }).queryKey[0] === 'finance-cash-parties',
+      )
+      .map(([opts]) => (opts as { enabled?: boolean }).enabled)
+
+  it('a closed dialog never enables the cash-parties query', () => {
+    render(<CreateTransactionDialog open={false} onClose={() => {}} />, {
+      wrapper: I18nTestProvider,
+    })
+    const enabled = cashPartiesEnabled()
+    expect(enabled.length).toBeGreaterThan(0)
+    expect(enabled.every((e) => e === false)).toBe(true)
+  })
+
+  it('an open MANAGER dialog enables the cash-parties query', () => {
+    openExpense()
+    const enabled = cashPartiesEnabled()
+    expect(enabled.length).toBeGreaterThan(0)
+    expect(enabled.every((e) => e === true)).toBe(true)
+  })
+})

@@ -217,3 +217,45 @@ describe('ExpenseScopeFields', () => {
     }
   })
 })
+
+// Fix round 1 (CR-H-1): the MANAGER payer picker without the parties prop, and without a self entry.
+describe('ExpenseScopeFields — payer picker fallbacks', () => {
+  function renderManager(managerParties?: { id: string; displayName: string; isSelf: boolean }[]) {
+    render(
+      <ExpenseScopeFields
+        expenseScope="PROJECT"
+        setExpenseScope={vi.fn()}
+        expenseCategory="OTHER"
+        setExpenseCategory={vi.fn()}
+        receiverId=""
+        setReceiverId={vi.fn()}
+        clearFieldError={vi.fn()}
+        fieldErrors={{}}
+        managers={[]}
+        isManager
+        setPayerId={vi.fn()}
+        {...(managerParties ? { managerParties } : {})}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    return screen.getByRole('combobox', { name: 'Хто оплатив' })
+  }
+
+  it('without managerParties the payer picker offers no option', async () => {
+    fireEvent.click(renderManager())
+    await screen.findByRole('listbox')
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+  })
+
+  it('with no self entry and no chosen payer the picker shows its empty placeholder state', () => {
+    const payer = renderManager([{ id: 'adm-1', displayName: 'Максим', isSelf: false }])
+    expect(payer).toHaveAttribute('data-placeholder')
+    expect(payer).not.toHaveTextContent('Максим')
+  })
+
+  it('with a self entry and no chosen payer the picker selects himself', () => {
+    const payer = renderManager(PARTIES)
+    expect(payer).not.toHaveAttribute('data-placeholder')
+    expect(payer).toHaveTextContent('Я (Kostya)')
+  })
+})

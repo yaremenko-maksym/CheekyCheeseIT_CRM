@@ -215,6 +215,24 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
     expect(payload.fundingSource).toBe('ADMIN_PERSONAL')
     expect(payload.payerAdminId).toBe('kostya-id')
   })
+
+  // Fix round 1 (CR-H-1): an empty pick is never a payer id; it falls back to himself, as the
+  // company account does. Unreachable with schema-valid cash parties (uuid ids), pinned here.
+  it('an empty-id pick still pays as himself', async () => {
+    getCashPartiesMock.mockResolvedValueOnce([{ id: '', displayName: 'Без id' }])
+    renderDialog()
+    const blank = await screen.findByTestId('pay-salary-account-admin-')
+    expect(blank).toHaveTextContent('Без id')
+    fireEvent.click(blank)
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(payload.payerAdminId).toBe('manager-id')
+  })
 })
 
 describe('PaySalaryDialog — ADMIN keeps the full payer list (PR 7b control)', () => {
