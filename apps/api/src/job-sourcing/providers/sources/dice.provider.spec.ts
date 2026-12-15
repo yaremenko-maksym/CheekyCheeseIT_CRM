@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fakeCollectionContext, type FakeResponse } from '../../../test/fake-collection-context'
-import { expectLinearScaling } from './__test-helpers__/linearity'
 import { sourceFixtureFile, sourceProvenance } from '../../../test/source-fixtures'
 import { extractJobPostings, selectByIdentity } from '../../structuring/json-ld'
 import { RobotsPolicy } from '../../structuring/robots-policy'
@@ -259,18 +258,12 @@ describe('the listing', () => {
     expect(pushArgumentsOf('<script>self.__next_f.push([)</script>')).toEqual([])
   })
 
-  it('parses 4 MiB of repeated push openers in linear time (NU-M-1)', () => {
+  // Deterministic half (NU-M-1): the timing half (100 ms budget, backlog 278) lives in
+  // `dice.provider.timing.spec.ts`.
+  it('parses 4 MiB of repeated push openers and finds no search job lists (NU-M-1)', () => {
     const opener = '<script>self.__next_f.push(['
-    // The lazy regex took 45 s on this input; a linear scan takes a few ms.
-    // Checked by scaling (1 MiB vs 4 MiB, ratio < 10) instead of an absolute
-    // budget, which flakes under CPU load — see __test-helpers__/linearity.
-    const { scaledResult } = expectLinearScaling(
-      (size) => opener.repeat(Math.ceil(size / opener.length)),
-      parseDiceListing,
-      4 * 1024 * 1024,
-      'dice: repeated push openers',
-    )
-    expect(scaledResult).toEqual({ ok: false, message: '0 search job lists' })
+    const adversarial = opener.repeat(Math.ceil((4 * 1024 * 1024) / opener.length))
+    expect(parseDiceListing(adversarial)).toEqual({ ok: false, message: '0 search job lists' })
   })
 
   it('a list without totalPages is not the search list', () => {

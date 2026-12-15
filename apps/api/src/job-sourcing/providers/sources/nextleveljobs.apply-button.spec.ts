@@ -2,7 +2,6 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { applyButtonHrefs, employerAtsUrl, NEXTLEVELJOBS_SITE } from './nextleveljobs.provider'
-import { expectLinearScaling } from './__test-helpers__/linearity'
 
 // Backlog 341f: bounded-fetch resolves each hop's host before fetch; fetch is stubbed here, so is DNS.
 vi.mock('../../http/egress-lookup', () => ({ assertEgressAllowed: async () => undefined }))
@@ -166,52 +165,38 @@ describe('applyButtonHrefs reads what the old regex read', () => {
 })
 
 /**
- * Linearity is checked by scaling (n vs 4n equal-work blocks, paired-round
- * median ratio < 10, 3000 ms ceiling on the 4n run — see
- * __test-helpers__/linearity), not by an absolute
- * wall-clock budget, which flakes under CPU load even when the scan is linear.
+ * The deterministic half of the hostile-page guarantee: the same 2 MiB hostile inputs with exact
+ * functional results and no stopwatch. The timing half (100 ms budget) lives in
+ * `nextleveljobs.apply-button.timing.spec.ts` (backlog 278).
  */
-describe('applyButtonHrefs is linear on hostile pages', () => {
+describe('applyButtonHrefs on hostile pages', () => {
   const MIB2 = 2 * 1024 * 1024
-  // The hostile generators are sized by target bytes so the same shape can be
-  // built at n and at 4n for the scaling check.
-  const repeatTo = (unit: string, tail: string, targetBytes: number) =>
-    unit.repeat(Math.floor((targetBytes - tail.length) / unit.length)) + tail
+  const repeat = (unit: string, tail = '') =>
+    unit.repeat(Math.floor((MIB2 - tail.length) / unit.length)) + tail
 
   it.each([
-    ['unclosed `<a `', (size: number) => repeatTo('<a ', '', size)],
-    ['unclosed `<a ` closed once at the end', (size: number) => repeatTo('<a ', '>', size)],
-    ['button classes, unclosed', (size: number) => repeatTo('<a class="bg-lime-500" ', '', size)],
-    [
-      'button classes closed once at the end',
-      (size: number) => repeatTo('<a class="bg-lime-500" ', '>', size),
-    ],
+    ['unclosed `<a `', repeat('<a ')],
+    ['unclosed `<a ` closed once at the end', repeat('<a ', '>')],
+    ['button classes, unclosed', repeat('<a class="bg-lime-500" ')],
+    ['button classes closed once at the end', repeat('<a class="bg-lime-500" ', '>')],
     [
       'one tag of many hrefs, closed once',
-      (size: number) => `<a class="bg-lime-500"${repeatTo(' href="https://a"', '>', size)}`,
+      `<a class="bg-lime-500"${repeat(' href="https://a"', '>')}`,
     ],
     [
       'many hrefs, then a long run of spaces',
-      (size: number) =>
-        `<a class="bg-lime-500"${repeatTo(' href="https://a"', `>${' '.repeat(100_000)}`, size)}`,
+      `<a class="bg-lime-500"${repeat(' href="https://a"', `>${' '.repeat(100_000)}`)}`,
     ],
-    [
-      'buttons without their text',
-      (size: number) => repeatTo('<a class="bg-lime-500" href="https://a.example/1">', '', size),
-    ],
-    ['class attributes without the token', (size: number) => repeatTo('<a class="x" ', '', size)],
-    ['open class values', (size: number) => repeatTo(' class="bg-lime-500 ', '', size)],
-  ])('2 MiB of %s scales linearly', (_name, build) => {
-    expectLinearScaling(build, applyButtonHrefs, MIB2, `nextleveljobs: ${_name as string}`)
+    ['buttons without their text', repeat('<a class="bg-lime-500" href="https://a.example/1">')],
+    ['class attributes without the token', repeat('<a class="x" ')],
+    ['open class values', repeat(' class="bg-lime-500 ')],
+  ])('2 MiB of %s finds no button', (_name, html) => {
+    expect(applyButtonHrefs(html)).toEqual([])
   })
 
   it('a button after 2 MiB of near misses is still found', () => {
-    const { scaledResult } = expectLinearScaling(
-      (size) => repeatTo('<a class="bg-lime-500" >', BUTTON('https://a.example/1'), size),
-      applyButtonHrefs,
-      MIB2,
-      'nextleveljobs: button after near misses',
-    )
-    expect(scaledResult).toEqual(['https://a.example/1'])
+    expect(
+      applyButtonHrefs(repeat('<a class="bg-lime-500" >', BUTTON('https://a.example/1'))),
+    ).toEqual(['https://a.example/1'])
   })
 })

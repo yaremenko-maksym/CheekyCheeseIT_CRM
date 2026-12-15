@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fakeCollectionContext, type FakeResponse } from '../../../test/fake-collection-context'
-import { expectLinearScaling } from './__test-helpers__/linearity'
 import { sourceFixtureFile, sourceProvenance } from '../../../test/source-fixtures'
 import { extractJobPostings } from '../../structuring/json-ld'
 import { RobotsPolicy } from '../../structuring/robots-policy'
@@ -190,18 +189,12 @@ describe('the listing', () => {
     expect(serverStateOf(`<p>${'no state here '.repeat(8)}</p></script>`)).toBe(undefined)
   })
 
-  it('parses 4 MiB of repeated state openers in linear time (NU-M-1)', () => {
+  // Deterministic half (NU-M-1): the timing half (100 ms budget, backlog 278) lives in
+  // `nofluff.provider.timing.spec.ts`.
+  it('parses 4 MiB of repeated state openers and finds no serverApp-state script (NU-M-1)', () => {
     const opener = '<script id="serverApp-state" type="application/json">'
-    // The lazy regex took 44 s on this input; a linear scan takes a few ms.
-    // Checked by scaling (1 MiB vs 4 MiB, ratio < 10) instead of an absolute
-    // budget, which flakes under CPU load — see __test-helpers__/linearity.
-    const { scaledResult } = expectLinearScaling(
-      (size) => opener.repeat(Math.ceil(size / opener.length)),
-      parseNofluffListing,
-      4 * 1024 * 1024,
-      'nofluff: repeated state openers',
-    )
-    expect(scaledResult).toEqual({
+    const adversarial = opener.repeat(Math.ceil((4 * 1024 * 1024) / opener.length))
+    expect(parseNofluffListing(adversarial)).toEqual({
       ok: false,
       message: 'no serverApp-state script',
     })
