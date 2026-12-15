@@ -26,10 +26,12 @@ import {
   jobSourceHosts,
   jobSources,
 } from '../../database/schema'
+import { productionLedgerCatalog } from '../runtime/production-catalog'
 import { MAX_CONSECUTIVE_FAILURES } from '../scheduling/due-policy'
 import { classifyHealth } from './classify-health'
-import { isNearCap, runDetectors } from './detectors'
+import { runDetectors } from './detectors'
 import { alertStateOf, type StateRef } from './health-alert-policy'
+import { cadenceMsOf, isAlertingNearCap } from './near-cap-alert'
 import { SourceHealthAlertService } from './source-health-alert.service'
 import {
   declaredCapBytesFor,
@@ -177,6 +179,8 @@ export class JobSourceHealthService {
 
     const alerts = this.alerts
     let eventsWritten = 0
+    // The fetch profiles live in code (the manifest snapshot), read once per pass.
+    const catalog = productionLedgerCatalog()
     for (const source of sources) {
       const runs = runsBySource.get(source.id) ?? []
       const declaredCapBytes = declaredCapBytesFor(source.type)
@@ -197,7 +201,9 @@ export class JobSourceHealthService {
         reasons: runDetectors(snapshot),
       }
       // Only near-cap PAYLOAD_GROWTH alerts (`alertStateOf`); growth over the median is recorded only.
-      const nearCap = isNearCap(snapshot)
+      // A run older than one cadence (after a long 304 streak) is not near-cap evidence any more.
+      const entry = source.manifestId === null ? undefined : catalog.entry(source.manifestId)
+      const nearCap = isAlertingNearCap(snapshot, cadenceMsOf(entry))
       const verdict = classifyHealth(facts)
       const prev = latestBySource.get(source.id)
       const prevState = prev?.toState ?? null

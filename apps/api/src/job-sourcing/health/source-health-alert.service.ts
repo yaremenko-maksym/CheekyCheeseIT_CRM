@@ -68,15 +68,14 @@ export function stateBeforeSql(t: AlertTransition): SQL {
 
 /**
  * How many alerts this source raised earlier on the Kyiv day of `t.at` (this event excluded): its
- * events of that day that carry a `SOURCE_HEALTH_ALERT` notification. Notifications carry no source
+ * events that carry a `SOURCE_HEALTH_ALERT` notification SENT that day. Notifications carry no source
  * id, so the key is the event id inside the dedupe key. Counting raised alerts, not entries rebuilt
  * from the log, is what makes a FAILING streak alert count: it is raised on a pass that writes no
- * event, keyed on the FAILING event before it. A streak alert therefore falls on its FAILING
- * event's Kyiv day. Known gap (accepted 2026-12-12): an alert raised on a later day for an older
- * event (a streak or a repeat-pass near-cap alert) is bucketed on that event's day, not on the day it
- * was sent, so a source can exceed the email cap on that later day by such alerts. Notifications are
- * ADMIN-only and still deduplicated per event; bucketing by send time needs the send moment in the
- * notification data. Exported so a unit spec can pin the statement; its behaviour is
+ * event, keyed on the FAILING event before it. The day is the alert's send moment (`data.sentAt`,
+ * #1638), so an alert raised today for an older event (a streak or a repeat-pass near-cap alert)
+ * counts against today's email cap. A row written before `sentAt` existed falls back to its event's
+ * Kyiv day. One event has one alert (deduplicated per event), so its rows share one `sentAt`.
+ * Exported so a unit spec can pin the statement; its behaviour is
  * `source-health-alerts.integration.spec.ts`.
  */
 export function alertsTodaySql(t: AlertTransition): SQL {
@@ -84,10 +83,11 @@ export function alertsTodaySql(t: AlertTransition): SQL {
   return sql`
     SELECT count(*)::int AS alerts FROM job_source_health_events e
      WHERE e.source_id = ${t.sourceId} AND e.id <> ${t.eventId}
-       AND e.at >= ${midnight} AND e.at < ${midnight} + interval '1 day'
        AND EXISTS (SELECT 1 FROM notifications n
                     WHERE n.type = 'SOURCE_HEALTH_ALERT'
-                      AND n.dedupe_key = ${ALERT_DEDUPE_PREFIX}::text || e.id::text)`
+                      AND n.dedupe_key = ${ALERT_DEDUPE_PREFIX}::text || e.id::text
+                      AND coalesce((n.data->>'sentAt')::timestamptz, e.at) >= ${midnight}
+                      AND coalesce((n.data->>'sentAt')::timestamptz, e.at) < ${midnight} + interval '1 day')`
 }
 
 type Row = Record<string, string | null>
@@ -120,6 +120,9 @@ export class SourceHealthAlertService {
             reason: t.to.reason,
             failures: capped ? (t.to.failures ?? null) : null,
             since: capped && t.since !== null ? t.since.toISOString() : null,
+            // The send moment: `alertsTodaySql` buckets the email budget by it (a streak alert's
+            // `t.at` is the pass clock, not its older event's). Stored as written; the data schema ignores the extra key.
+            sentAt: t.at.toISOString(),
           },
           // One alert per transition event; a redelivery of the same event finds the row.
           dedupeKey: `${ALERT_DEDUPE_PREFIX}${t.eventId}`,
