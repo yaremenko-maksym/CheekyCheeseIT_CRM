@@ -183,8 +183,8 @@ export class TransactionsController {
     )
   }
 
-  // Manager-role plan PR 7b: a MANAGER reaches the service, which pins him to a PROJECT expense
-  // of his own snapshot (`manager-cash-write.policy.ts`).
+  // Manager-role plan PR 7b + task-manager-finance-parity (D-EXP): a MANAGER reaches the service,
+  // which allows a PROJECT expense of his own snapshot or his own MANAGER_SETTLEMENT.
   @Post('expense')
   @Roles('ADMIN', 'MANAGER')
   createExpense(@Body() body: unknown, @CurrentUser() user: SessionUser) {
