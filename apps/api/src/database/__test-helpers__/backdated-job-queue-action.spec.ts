@@ -233,7 +233,33 @@ describe('insertBackdatedJobQueueActionAsTableOwner', () => {
     // test asking for '2 years 1 day' gets PostgreSQL's calendar answer and not a 730-day
     // approximation of it.
     expect(insert?.sql).toContain(`now() - $5::interval`)
-    expect(insert?.params).toEqual(['opp-1', 'actor-1', 'tag-1', 'because', '2 years 1 day'])
+    expect(insert?.params).toEqual([
+      'opp-1',
+      'actor-1',
+      'tag-1',
+      'because',
+      '2 years 1 day',
+      'DISMISSED',
+    ])
+  })
+
+  it('binds a requested kind as a parameter, never into the SQL text (backlog 353)', async () => {
+    const calls: { sql: string; params?: unknown[] | undefined }[] = []
+    const client = {
+      query: async (text: string, params?: unknown[]) => {
+        calls.push({ sql: String(text), params })
+        if (String(text).includes('SELECT t.tgenabled')) return { rows: [{ tgenabled: 'A' }] }
+        return { rows: [{ id: 'row-id-1' }] }
+      },
+      release: () => undefined,
+    }
+    const pool = { connect: async () => client as unknown as PoolClient } as unknown as Pool
+
+    await insertBackdatedJobQueueActionAsTableOwner(pool, { ...ROW, kind: 'SUPPRESSED' })
+
+    const insert = calls.find((c) => c.sql.includes('INSERT INTO public.job_queue_actions'))
+    expect(insert?.sql).not.toContain('SUPPRESSED')
+    expect(insert?.params?.[5]).toBe('SUPPRESSED')
   })
 
   it('sends an omitted reason and an explicitly null one alike, both as SQL NULL', async () => {
@@ -252,7 +278,7 @@ describe('insertBackdatedJobQueueActionAsTableOwner', () => {
         pool,
         reason === undefined ? ROW : { ...ROW, reason },
       )
-      return calls.find((c) => c.length === 5)
+      return calls.find((c) => c.length === 6)
     }
 
     // Both become SQL NULL, and the test name says so rather than claiming a distinction
