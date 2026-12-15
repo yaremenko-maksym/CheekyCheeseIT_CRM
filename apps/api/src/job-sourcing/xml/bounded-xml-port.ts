@@ -66,7 +66,11 @@ export class BoundedXmlPort implements XmlPort {
    */
   constructor(private readonly parse: XmlParserAdapter = parseXmlString) {}
 
-  parseDocument(bytes: Uint8Array, limits: XmlLimits = DEFAULT_XML_LIMITS): XmlDocument {
+  parseDocument(
+    bytes: Uint8Array,
+    limits: XmlLimits = DEFAULT_XML_LIMITS,
+    charset: string | null = null,
+  ): XmlDocument {
     if (bytes.byteLength > limits.maxBytes) {
       throw new XmlPortError(
         'TOO_MANY_BYTES',
@@ -74,7 +78,7 @@ export class BoundedXmlPort implements XmlPort {
       )
     }
 
-    const decoded = decodeXml(bytes)
+    const decoded = decodeXml(bytes, charset)
 
     if (DOCTYPE_PATTERN.test(decoded.text)) {
       throw new XmlPortError(

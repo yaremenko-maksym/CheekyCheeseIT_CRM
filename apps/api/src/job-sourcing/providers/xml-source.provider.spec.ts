@@ -217,8 +217,9 @@ describe('replacement characters in a body that does not declare UTF-8 are drift
     expect(batch.coverage).toBe('PARTIAL')
     expect(batch.observations).toEqual([])
     expect(batch.requests.at(-1)?.error?.code).toBe('PARSE_DRIFT')
-    expect(batch.requests.at(-1)?.error?.message).toMatch(
-      /declares "windows-1251" and arrived holding replacement characters/,
+    // Backlog 298: asked per entry; the one entry is quarantined, which is over the 0.2 ratio.
+    expect(batch.requests.at(-1)?.error?.message).toBe(
+      '1 of 1 entries quarantined, over the 0.2 ratio',
     )
   })
 
@@ -553,5 +554,82 @@ describe('the transport takes the parser`s byte cap, not its 2 MiB default', () 
   it('an unraised spec carries the default parser cap as its request cap', () => {
     const paged = xmlPagedSpec(personioSpec(), xmlPort)
     expect(paged.requestMaxBytes).toBe(DEFAULT_XML_SOURCE_LIMITS.maxBytes)
+  })
+})
+
+/** Backlog 295 + 298 through the XML binding (`collectXmlPages`), with a bytes-serving context. */
+describe('the XML binding reads bytes and quarantines per entry', () => {
+  const positions = (encoding: string, names: string[]) =>
+    `<?xml version="1.0" encoding="${encoding}"?><workzag-jobs>${names
+      .map((name, i) => `<position><id>${i + 1}</id><name>${name}</name></position>`)
+      .join('')}</workzag-jobs>`
+  const withBytes = (bytes: Uint8Array, contentType: string | null = null) => ({
+    ...fakeCollectionContext({ responses: [] }).ctx,
+    fetchBytes: async () => ({
+      status: 200,
+      bytes,
+      contentType,
+      headers: {},
+      etag: null,
+    }),
+  })
+  // windows-1251 for the Russian letters used here: `А`..`я` at 0xC0..0xFF, ASCII as-is.
+  const cp1251 = (text: string) =>
+    Uint8Array.from([...text], (ch) => {
+      const code = ch.charCodeAt(0)
+      return code < 0x80 ? code : code - 0x410 + 0xc0
+    })
+
+  it('a windows-1251 document collects with correct Cyrillic', async () => {
+    const bytes = cp1251(positions('windows-1251', ['Разработчик']))
+    const batch = await collectXmlPages(personioSpec(), config(), withBytes(bytes))
+
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(batch.observations.map((o) => o.originalFields.title.value)).toEqual(['Разработчик'])
+  })
+
+  it('a UTF-16 document (BOM) declaring utf-16 collects', async () => {
+    const text = positions('utf-16', ['Розробник'])
+    const bytes = new Uint8Array([0xff, 0xfe, ...Buffer.from(text, 'utf16le')])
+    const batch = await collectXmlPages(personioSpec(), config(), withBytes(bytes))
+
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(batch.observations.map((o) => o.originalFields.title.value)).toEqual(['Розробник'])
+  })
+
+  it('one U+FFFD entry of five is quarantined and the rest kept; two of five refuse the page', async () => {
+    const names = (bad: number) =>
+      Array.from({ length: 5 }, (_, i) => (i < bad ? 'Broken &#xFFFD;' : `Engineer ${i}`))
+    const kept = await collectXmlPages(
+      personioSpec(),
+      config(),
+      fakeCollectionContext({ responses: [{ bodyText: positions('windows-1251', names(1)) }] }).ctx,
+    )
+    const refused = await collectXmlPages(
+      personioSpec(),
+      config(),
+      fakeCollectionContext({ responses: [{ bodyText: positions('windows-1251', names(2)) }] }).ctx,
+    )
+
+    expect(kept.outcome).not.toBe('FAILED')
+    expect(kept.counts).toMatchObject({ raw: 5, normalized: 4, quarantined: 1 })
+    expect(refused.outcome).toBe('FAILED')
+    expect(refused.observations).toEqual([])
+    expect(refused.requests.at(-1)?.error?.code).toBe('PARSE_DRIFT')
+  })
+
+  it('a throwing quarantine hook costs one invalid item, never the run', async () => {
+    const throwing = {
+      toJSON: () => {
+        throw new Error('no json')
+      },
+    }
+    const spec = personioSpec({
+      itemSchema: positionSchema.transform((p) => ({ ...p, extra: throwing })),
+    } as Partial<XmlSourceSpec<Config, Position>>)
+    const f = fakeCollectionContext({ responses: [{ bodyText: positions('windows-1251', ['A']) }] })
+    const batch = await collectXmlPages(spec, config(), f.ctx)
+
+    expect(batch.counts).toMatchObject({ raw: 1, invalid: 1, normalized: 0 })
   })
 })

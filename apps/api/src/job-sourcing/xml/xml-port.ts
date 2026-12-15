@@ -225,6 +225,10 @@ export interface XmlParserAdapter {
 }
 
 export interface XmlPort {
-  /** Parses, or throws `XmlPortError`. Never returns a partially-parsed document. */
-  parseDocument(bytes: Uint8Array, limits?: XmlLimits): XmlDocument
+  /**
+   * Parses, or throws `XmlPortError`. Never returns a partially-parsed document. `charset` is the
+   * external declaration the bytes arrived with (a `Content-Type` charset, backlog 295), ranked
+   * between the BOM and the XML declaration — see `decodeFromCharset` in `decode.ts`.
+   */
+  parseDocument(bytes: Uint8Array, limits?: XmlLimits, charset?: string | null): XmlDocument
 }

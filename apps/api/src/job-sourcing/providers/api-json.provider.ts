@@ -290,6 +290,13 @@ export interface PagedSourceSpec<TConfig extends SourceConfigFields, TEnvelope, 
    */
   readonly requestMaxBytes?: number
   /**
+   * Per-entry quarantine (backlog 298, feed/XML bindings only). Absent, every page behaves as before:
+   * an identity collision refuses the page. Present, an entry `causeOf` names, and every entry of an
+   * identity collision, is QUARANTINED alone; the page is refused only when its quarantined share
+   * goes over `maxRatio`.
+   */
+  readonly entryQuarantine?: EntryQuarantine<TEnvelope, TItem>
+  /**
    * What one page costs. Reserved BEFORE any I/O, per the store's reservation ordering.
    *
    * `amountPerRequest` is the WORST CASE. A source whose real cost differs from it (credits per
@@ -804,6 +811,8 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
     decision.kind === 'RESUME' ? [decision.from.position.cursor] : [],
   )
   const nativeIdByIdentityKey = new Map<string, string>()
+  // Backlog 298: per-entry quarantines on LANDED pages, by cause, logged once per run below.
+  const entryCausesOfRun = new Map<string, number>()
   // Backlog 470: the quarantined items that do not cost the inventory claim (`deriveCoverage`).
   const presence = { held: [], quarantined: [] as string[], notOpen: 0, listingComplete: false }
 
@@ -1329,6 +1338,9 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
             // named the observe-failure path, and this one has the same shape — and it is why
             // the merge lives here rather than beside `observePage`.
             keepPageCounts(counts, pageResult.counts)
+            for (const [cause, n] of pageResult.entryCauses) {
+              entryCausesOfRun.set(cause, (entryCausesOfRun.get(cause) ?? 0) + n)
+            }
             if (pageResult.storeRefused > 0) {
               storeRefused += pageResult.storeRefused
               storeRefusedPage = at.page
@@ -1480,6 +1492,11 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
     )
   }
 
+  // Backlog 298: structured drift, once per run and cause, never per entry.
+  for (const [cause, count] of entryCausesOfRun) {
+    logger.warn({ event: 'feed_entry_quarantined', source: spec.type, cause, count })
+  }
+
   // U6b: only a fresh run that read the whole resource in one page may have its validators stored.
   if (stop === 'EXHAUSTED' && pagesCompleted === 1 && !resumed) ctx.observeSinglePage?.()
 
@@ -1588,6 +1605,25 @@ function decodeJsonEnvelope<TEnvelope>(
 }
 
 /**
+ * Backlog 298: a binding-specific reason to quarantine ONE entry instead of the page. `causeOf` runs
+ * on a validated item and returns a short cause code, or `null` to keep it. It must not throw.
+ * (Licensed outside-file edit, leaf H1: the paged loop is shared, so the hook has to live here.)
+ *
+ * Bounds of the design, stated so they are not read as total: the ratio counts only these per-entry
+ * causes, not `buildSourceObservation` quarantines; a page refused over the ratio is not logged as
+ * `feed_entry_quarantined` (its failure is the report); and a collision across pages quarantines the
+ * later entry only, since the earlier one's page has already landed.
+ */
+export interface EntryQuarantine<TEnvelope, TItem> {
+  /** The page is refused when quarantined / raw entries is OVER this share (exactly it is kept). */
+  readonly maxRatio: number
+  causeOf(item: TItem, envelope: TEnvelope): string | null
+}
+
+/** The cause an identity collision carries when `entryQuarantine` turns it into a per-entry quarantine. */
+export const IDENTITY_COLLISION_CAUSE = 'IDENTITY_COLLISION'
+
+/**
  * A discriminated union rather than one record with a nullable `failure`. With the flat shape, the
  * failure returns had to carry `observations: []` and `nextCursor: null` — fields the caller never
  * reads on that branch, so no test could tell what they held. A shape that cannot express the
@@ -1601,6 +1637,8 @@ type PageResult =
       counts: PageCounts
       /** Items the store gate refused on this page (a subset of `counts.invalid`). */
       storeRefused: number
+      /** Backlog 298: entries quarantined by `entryQuarantine` on this page, by cause. */
+      entryCauses: Map<string, number>
     }
   // `counts` is on BOTH arms because the caller reads it on both: a failed page's items were
   // still received, and the attempt still has to account for them. That is the opposite of the
@@ -1668,6 +1706,17 @@ async function observePage<TConfig extends SourceConfigFields, TEnvelope, TItem>
   const observations: SourceObservation[] = []
   let storeRefused = 0
   let turnStart = performance.now()
+  // Backlog 298 (only with `spec.entryQuarantine`): per-entry quarantines by cause, the identity
+  // keys a collision poisoned on this page, and the first collision's message for the refusal.
+  const quarantine = spec.entryQuarantine
+  const entryCauses = new Map<string, number>()
+  const poisonedKeys = new Set<string>()
+  let collisionMessage: string | null = null
+  const quarantineEntry = (cause: string, item: unknown): void => {
+    counts.quarantined += 1
+    entryCauses.set(cause, (entryCauses.get(cause) ?? 0) + 1)
+    addSample(at.page, `QUARANTINED: ${cause}`, item)
+  }
 
   for (const item of pageItems) {
     // One page is up to 5,000 items and one synchronous pass over them blocked the event loop for
@@ -1695,6 +1744,24 @@ async function observePage<TConfig extends SourceConfigFields, TEnvelope, TItem>
       // Stryker disable next-line OptionalChaining: as above — a failed Zod result always has an
       // issue, so the optional chain is unreachable; the fallback's absence IS asserted.
       addSample(at.page, `ITEM_SCHEMA: ${validated.error.issues[0]?.message ?? 'invalid'}`, item)
+      continue
+    }
+
+    let entryCause: string | null
+    try {
+      entryCause = quarantine?.causeOf(validated.data, envelope) ?? null
+    } catch (error) {
+      // A throwing hook is ONE item we could not judge, as an extractor exception is below.
+      counts.invalid += 1
+      addSample(
+        at.page,
+        `QUARANTINE_THREW: ${error instanceof Error ? error.message : 'causeOf threw'}`,
+        item,
+      )
+      continue
+    }
+    if (entryCause !== null) {
+      quarantineEntry(entryCause, item)
       continue
     }
 
@@ -1776,8 +1843,32 @@ async function observePage<TConfig extends SourceConfigFields, TEnvelope, TItem>
       // id is unknown records `''` against its identity key, and the NEXT item on that same key —
       // with a good id — compares `'' !== 'that id'` and is reported as a collapse. A success
       // becomes FAILED. `records a null native id without inventing a collision` kills it (CR-M-2).
+      if (quarantine !== undefined && poisonedKeys.has(identityKey)) {
+        quarantineEntry(IDENTITY_COLLISION_CAUSE, item)
+        continue
+      }
       if (canonical !== '') {
         const seen = nativeIdByIdentityKey.get(identityKey)
+        if (seen !== undefined && seen !== canonical && quarantine !== undefined) {
+          // Backlog 298: the colliding ENTRIES are quarantined, not the page. The earlier entry on
+          // this key leaves the page's observations too (when it is on this page); later entries on
+          // the key are quarantined by `poisonedKeys` above.
+          collisionMessage ??= new AdapterIdentityCollisionError(identityKey, seen, canonical)
+            .message
+          poisonedKeys.add(identityKey)
+          const earlier = observations.findIndex((o) => o.identity.identityKey === identityKey)
+          if (earlier !== -1) {
+            observations.splice(earlier, 1)
+            counts.normalized -= 1
+            counts.quarantined += 1
+            entryCauses.set(
+              IDENTITY_COLLISION_CAUSE,
+              (entryCauses.get(IDENTITY_COLLISION_CAUSE) ?? 0) + 1,
+            )
+          }
+          quarantineEntry(IDENTITY_COLLISION_CAUSE, item)
+          continue
+        }
         if (seen !== undefined && seen !== canonical) {
           // The offending item was already counted in `raw`, so it needs a disposition or the
           // balance invariant refuses the whole batch — and an adapter invariant failure would then
@@ -1818,7 +1909,28 @@ async function observePage<TConfig extends SourceConfigFields, TEnvelope, TItem>
     }
   }
 
-  return { ok: true, observations, nextCursor, counts, storeRefused }
+  if (quarantine !== undefined && counts.raw > 0) {
+    let entryQuarantined = 0
+    for (const n of entryCauses.values()) entryQuarantined += n
+    if (entryQuarantined / counts.raw > quarantine.maxRatio) {
+      return {
+        ok: false,
+        counts,
+        failure:
+          collisionMessage === null
+            ? {
+                code: 'PARSE_DRIFT',
+                message: `${entryQuarantined} of ${counts.raw} entries quarantined, over the ${quarantine.maxRatio} ratio`,
+              }
+            : {
+                code: 'ADAPTER_INVARIANT',
+                message: `${collisionMessage}; ${entryQuarantined} of ${counts.raw} entries quarantined, over the ${quarantine.maxRatio} ratio`,
+              },
+      }
+    }
+  }
+
+  return { ok: true, observations, nextCursor, counts, storeRefused, entryCauses }
 }
 
 // ---------------------------------------------------------------------------
