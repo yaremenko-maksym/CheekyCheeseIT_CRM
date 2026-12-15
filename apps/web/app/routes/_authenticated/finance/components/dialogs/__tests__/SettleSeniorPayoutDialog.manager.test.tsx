@@ -1,6 +1,7 @@
 /**
- * Manager-role plan PR 7b (item 5): a MANAGER settles a company IOU of his own snapshot from his
- * own pocket only (ADMIN_PERSONAL, payer = himself). His row is masked — `dropCascadeOrigin`
+ * Manager-role plan PR 7b (item 5): a MANAGER settles a company IOU of his own snapshot with
+ * ADMIN_PERSONAL funding, payer = himself by default or (manager finance parity, D-WEB) an active
+ * ADMIN from `/finance/cash-parties`. His row is masked — `dropCascadeOrigin`
  * arrives null — so a DROP IOU reads as cascade-origin and the company account is off anyway;
  * the dialog must still submit with him as the payer rather than demand an ADMIN pick.
  */
@@ -38,6 +39,7 @@ const getAccountMock = vi.fn().mockResolvedValue({ balance: 5000 })
 vi.mock('../../../api', () => ({
   financeApi: {
     settleSeniorPayoutFromTransaction: (...args: unknown[]) => settleMock(...args),
+    getCashParties: () => Promise.resolve([{ id: 'maksym-id', displayName: 'Максим' }]),
   },
   companyAccountApi: { getAccount: () => getAccountMock() },
 }))
@@ -76,13 +78,15 @@ beforeEach(async () => {
 })
 
 describe('SettleSeniorPayoutDialog — MANAGER settles from his own pocket (PR 7b)', () => {
-  it('offers only himself as the payer and never asks for the ADMIN directory', async () => {
+  it('offers himself first, then the cash-party ADMINs, and never asks for the ADMIN directory', async () => {
     renderDialog(SENIOR_IOU)
     expect(await screen.findByTestId('settle-senior-account-admin-manager-id')).toHaveTextContent(
       'З вашого особистого рахунку',
     )
     expect(screen.queryByTestId('settle-senior-account-company')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('settle-senior-account-admin-maksym-id')).not.toBeInTheDocument()
+    expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toHaveTextContent(
+      'Максим',
+    )
     expect(getMock.mock.calls.filter(([url]) => String(url).startsWith('/users'))).toHaveLength(0)
     expect(getAccountMock).not.toHaveBeenCalled()
   })
@@ -138,6 +142,15 @@ describe('SettleSeniorPayoutDialog — MANAGER keeps a receipt already on the IO
     expect(payload).not.toHaveProperty('receiptDocumentId')
     expect(payload).not.toHaveProperty('receiptExternalUrl')
     expect(screen.queryByTestId('settle-senior-error-receipt')).not.toBeInTheDocument()
+  })
+
+  it('submits ADMIN_PERSONAL with the ADMIN he picked as payerAdminId', async () => {
+    renderDialog({ ...SENIOR_IOU, payKeepsReceipt: true })
+    fireEvent.click(await screen.findByTestId('settle-senior-account-admin-maksym-id'))
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
+    const [, payload] = settleMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: 'maksym-id' })
   })
 
   it('keeps the receipt input when the flag is false', async () => {

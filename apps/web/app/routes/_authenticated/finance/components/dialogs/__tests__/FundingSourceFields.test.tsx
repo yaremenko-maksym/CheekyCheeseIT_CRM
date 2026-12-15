@@ -10,7 +10,9 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: undefined }) }))
+const MANAGER = { id: 'manager-id', displayName: 'Менеджер', role: 'MANAGER' }
+let currentUser: typeof MANAGER | undefined
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: currentUser }) }))
 
 const getMock = vi.fn().mockResolvedValue({ data: [] })
 vi.mock('@/lib/axios', () => ({
@@ -18,13 +20,25 @@ vi.mock('@/lib/axios', () => ({
 }))
 
 const getAccountMock = vi.fn().mockResolvedValue({ balance: 4321 })
+// Manager finance parity: a MANAGER's payer list reads `/finance/cash-parties` (the manager's
+// own id is filtered out even if the API ever returned it).
+const getCashPartiesMock = vi.fn().mockResolvedValue([
+  { id: 'admin-a', displayName: 'Адмін А' },
+  { id: 'manager-id', displayName: 'Менеджер' },
+  { id: 'admin-b', displayName: 'Адмін Б' },
+])
 vi.mock('../../../api', () => ({
   companyAccountApi: { getAccount: () => getAccountMock() },
+  financeApi: { getCashParties: () => getCashPartiesMock() },
 }))
 
 import { COMPANY_ACCOUNT_VALUE, FundingSourceFields } from '../FundingSourceFields'
 
-function renderFields(props: { account: string; disableCompanyAccount?: boolean }) {
+function renderFields(props: {
+  account: string
+  disableCompanyAccount?: boolean
+  selfPayer?: { id: string; displayName: string }
+}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
@@ -35,6 +49,7 @@ function renderFields(props: { account: string; disableCompanyAccount?: boolean 
         testIdPrefix="fsf"
         disableCompanyAccount={props.disableCompanyAccount ?? false}
         disableCompanyAccountReason="reason"
+        selfPayer={props.selfPayer}
       />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
@@ -48,6 +63,8 @@ beforeEach(async () => {
   await loadCatalog('uk')
   getAccountMock.mockClear()
   getMock.mockClear()
+  getCashPartiesMock.mockClear()
+  currentUser = undefined
 })
 
 describe('FundingSourceFields — company account for an ADMIN payer', () => {
@@ -79,5 +96,46 @@ describe('FundingSourceFields — company account for an ADMIN payer', () => {
     expect(companyButton()).toHaveClass('cursor-not-allowed')
     expect(companyButton()).not.toHaveClass('border-primary')
     expect(selectedDot()).toBeNull()
+  })
+})
+
+describe('FundingSourceFields — payer list (manager finance parity)', () => {
+  it('ADMIN: partners come from /users filtered to ADMIN, plus the company account', async () => {
+    getMock.mockResolvedValueOnce({
+      data: [
+        { id: 'admin-a', displayName: 'Адмін А', role: 'ADMIN' },
+        { id: 'hr-1', displayName: 'HR', role: 'HR' },
+      ],
+    })
+    renderFields({ account: COMPANY_ACCOUNT_VALUE })
+    expect(await screen.findByTestId('fsf-account-admin-admin-a')).toHaveTextContent(
+      'З особистого рахунку партнера',
+    )
+    expect(screen.queryByTestId('fsf-account-admin-hr-1')).not.toBeInTheDocument()
+    expect(companyButton()).toBeInTheDocument()
+    expect(getCashPartiesMock).not.toHaveBeenCalled()
+  })
+
+  it('MANAGER: himself first, then the cash-party ADMINs; no company account or balance', async () => {
+    currentUser = MANAGER
+    renderFields({ account: MANAGER.id, selfPayer: { id: MANAGER.id, displayName: 'Менеджер' } })
+    await screen.findByTestId('fsf-account-admin-admin-a')
+    const payers = screen
+      .getAllByTestId(/^fsf-account-admin-/)
+      .map((el) => el.getAttribute('data-testid'))
+    expect(payers).toEqual([
+      'fsf-account-admin-manager-id',
+      'fsf-account-admin-admin-a',
+      'fsf-account-admin-admin-b',
+    ])
+    const self = screen.getByTestId('fsf-account-admin-manager-id')
+    expect(self).toHaveTextContent('Я (Менеджер)')
+    expect(self).toHaveTextContent('З вашого особистого рахунку')
+    expect(screen.getByTestId('fsf-account-admin-admin-a')).toHaveTextContent(
+      'З особистого рахунку партнера',
+    )
+    expect(screen.queryByTestId('fsf-account-company')).not.toBeInTheDocument()
+    expect(getMock).not.toHaveBeenCalled()
+    expect(getAccountMock).not.toHaveBeenCalled()
   })
 })

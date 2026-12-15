@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { companyAccountApi } from '../../api'
+import { useManagerPartyOptions } from '../../hooks/useCashParties'
 
 export type Currency = 'USDT' | 'USD' | 'EUR' | 'UAH'
 type UserOption = { id: string; displayName: string; role: string }
@@ -30,8 +31,9 @@ export const CURRENCIES: Currency[] = ['USDT', 'USD', 'EUR', 'UAH']
 type SelfPayer = { id: string; displayName: string }
 
 /**
- * Manager-role plan PR 7b: the payer a MANAGER is pinned to — himself (the API refuses the
- * company account and any other payer for him). `undefined` for every other role.
+ * Manager-role plan PR 7b: the MANAGER's own payer entry — his default payer (the API refuses
+ * the company account for him). `undefined` for every other role. Manager finance parity: he may
+ * switch to an active ADMIN (`useManagerPartyOptions`).
  */
 export function useSelfPayer(): SelfPayer | undefined {
   const { user } = useAuth()
@@ -99,9 +101,10 @@ export function FundingSourceFields({
   disableCompanyAccount?: boolean
   disableCompanyAccountReason?: string | undefined
   /**
-   * Manager-role plan PR 7b: a MANAGER pays only from his own pocket. When set, the payer
-   * list is exactly this user, the company account is not offered, and neither the ADMIN
-   * directory nor the company balance is requested (he cannot read them).
+   * Manager-role plan PR 7b: a MANAGER never pays from the company account. When set, the
+   * payer list is himself first, then the active ADMINs from `/finance/cash-parties`
+   * (manager finance parity, D-WEB); the company account is not offered, and neither `/users`
+   * nor the company balance is requested (he cannot read them).
    */
   selfPayer?: SelfPayer | undefined
 }) {
@@ -117,7 +120,10 @@ export function FundingSourceFields({
     enabled: enabled && !selfPayer,
   })
   const adminUsers = useMemo(() => allUsers.filter((u) => u.role === 'ADMIN'), [allUsers])
-  const payers = selfPayer ? [selfPayer] : adminUsers
+  const managerParties = useManagerPartyOptions(enabled && !!selfPayer)
+  const payers = selfPayer
+    ? managerParties
+    : adminUsers.map((u) => ({ id: u.id, displayName: u.displayName, isSelf: false }))
 
   // Company account balance — shown as a hint when «Счёт компании» is selected.
   const { data: companyAccount } = useQuery({
@@ -206,7 +212,7 @@ export function FundingSourceFields({
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium leading-tight">{u.displayName}</div>
                 <div className="text-[11px] text-muted-foreground leading-tight mt-0.5">
-                  {selfPayer ? (
+                  {u.isSelf ? (
                     <Trans>З вашого особистого рахунку</Trans>
                   ) : (
                     <Trans>З особистого рахунку партнера</Trans>
