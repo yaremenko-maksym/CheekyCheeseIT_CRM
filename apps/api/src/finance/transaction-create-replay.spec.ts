@@ -68,7 +68,7 @@ describe('findTransactionCreateReplay', () => {
     const id = 'abcdef00-0000-4000-8000-00000000000a'
     const live = { id: 'tx-1', createdBy: 'me', deletedAt: null }
 
-    it.each(['receiverId', 'projectId', 'managerId', 'receiptDocumentId'] as const)(
+    it.each(['senderId', 'receiverId', 'projectId', 'managerId', 'receiptDocumentId'] as const)(
       'an uppercase %s is the same id',
       async (column) => {
         const row = { ...live, [column]: id }
