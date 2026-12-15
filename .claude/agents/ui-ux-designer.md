@@ -268,18 +268,9 @@ Screenshots (before / after if Mode D applied cosmetic fixes):
 ## Useful commands (CRM-specific)
 
 ```bash
-# Dev stack (if not brought up) - YOUR OWN, on scratch ports against the scratch DB crm_qa
-# (never :3000/:3001 or crm_db: the owner's live pair; pre:bash:live-db-guard refuses both).
-# PORTS: 3010 (web) and 3011 (api) below are an EXAMPLE, not THE port. Other agents run at the
-# same time, and an example port that every agent copies is how two stacks end up on one pair.
-# Pick a pair no other live agent holds (light-track.md lists 3010 3011 3014 3016 3017 3018) and
-# use it in every command and URL below. `lsof -ti tcp:<port>` printing nothing = free; if it
-# prints something, choose another pair - do NOT kill what holds it (it may be another agent's).
-# Assignments go BEFORE dev-ttl.sh (it runs "$@", so `dev-ttl.sh -- NAME=v cmd` fails with
-# "command not found"); dev-ttl.sh is required by pre:bash:devserver-ttl-gate.
-cd <repo-root>
-DATABASE_URL= PGDATABASE=crm_qa VITE_PROXY_API_TARGET=http://localhost:3011 scripts/devops/dev-ttl.sh -- pnpm --filter @crm/web dev --port 3010 > /tmp/web.log 2>&1 &
-DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa PGDATABASE=crm_qa API_PORT=3011 scripts/devops/dev-ttl.sh -- pnpm --filter @crm/api dev > /tmp/api.log 2>&1 &
+# Dev stack (if not brought up) - YOUR OWN, on a free scratch port pair against the scratch DB.
+# Prints WEB_URL / API_URL / PIDs; the 3010/3011 below are placeholders for the printed ports.
+DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa scripts/devops/start-scratch-stack.sh
 
 # Dev login to check the UI under different roles
 curl -c /tmp/cookies.txt -X POST http://localhost:3011/api/auth/dev-login \

@@ -38,7 +38,7 @@ Master's prompt contains: the PR number (Mode 1) or the task file (Mode 2/3) + `
 6. **NEVER write tests from the code** — write **from the AC** of the task file. A test from the code = always green even if the logic is wrong.
 7. **ALWAYS** cover RBAC: which roles have access, which do not.
 8. **ALWAYS** before `getByRole/getByText` — `mcp__playwright__browser_snapshot` to see the real DOM.
-9. **NEVER background waits [P0].** In the sub-agent context there are NO notifications; the end of the turn kills background processes — "started E2E in the background, will wait for a notification" = lost work (an uncommitted spec, orphaned dev ports; recurred 4× 2026-07-12/13, lessons #subagent-lifecycle). Any long run (tests/build) — ONE foreground Bash command with a timeout up to 600000 ms; if not enough — chunk by spec files/shards. Before a run — kill your own orphaned dev ports.
+9. **NEVER background waits [P0].** In the sub-agent context there are NO notifications; the end of the turn kills background processes — "started E2E in the background, will wait for a notification" = lost work (an uncommitted spec, orphaned dev ports; recurred 4× 2026-07-12/13, lessons #subagent-lifecycle). Any long run (tests/build) — ONE foreground Bash command with a timeout up to 600000 ms; if not enough — chunk by spec files/shards. Before a run — kill your own orphaned dev ports. A job that must stay in the background (a dev stack) is tracked by its PID: wait with `wait <pid>` or `kill -0 <pid>` inside a bounded loop (never `until pgrep -f ...`: the substring matches the loop's own command, so it never ends), and kill your own background jobs by PID before the final report.
 
 ---
 

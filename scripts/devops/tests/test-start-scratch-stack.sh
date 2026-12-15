@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# test-start-scratch-stack.sh — proves scripts/devops/start-scratch-stack.sh refuses the live
+# database and a missing DATABASE_URL, and that --dry-run skips a busy port pair instead of
+# touching it. Every case is --dry-run or a refusal: nothing here starts a server.
+#
+# Port occupancy is faked with an `lsof` stub on PATH (FAKE_BUSY_PORTS), so the result does not
+# depend on what happens to listen on this machine.
+set -u
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$SELF_DIR/lib/harness.sh"
+
+SCRIPT="$GUARD_DIR/start-scratch-stack.sh"
+
+echo "== test-start-scratch-stack.sh =="
+echo
+
+if ! bash -n "$SCRIPT"; then
+  echo "FATAL: syntax error in $SCRIPT"
+  exit 1
+fi
+
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/scratch-stack-test.XXXXXX")
+trap 'rm -rf "$TMP"' EXIT
+
+mkdir "$TMP/bin"
+cat >"$TMP/bin/lsof" <<'EOF'
+#!/bin/bash
+# fake lsof: `lsof -ti tcp:<port>` prints a pid when <port> is in FAKE_BUSY_PORTS
+port="${2#tcp:}"
+case " ${FAKE_BUSY_PORTS:-} " in *" $port "*) echo 4242 ;; esac
+exit 0
+EOF
+chmod +x "$TMP/bin/lsof"
+
+QA=postgresql://crm_user:password@localhost:5432/crm_qa
+LIVE=postgresql://crm_user:password@localhost:5432/crm_db
+
+run() { env PATH="$TMP/bin:$PATH" "$@"; }
+
+assert_red "refuses the live crm_db" --contains "crm_db is the live database" \
+  -- run DATABASE_URL="$LIVE" bash "$SCRIPT" --dry-run
+assert_red "refuses crm_db with a query string" --contains "crm_db is the live database" \
+  -- run DATABASE_URL="$LIVE?sslmode=disable" bash "$SCRIPT" --dry-run
+assert_red "refuses a missing DATABASE_URL" --contains "DATABASE_URL is not set" \
+  -- run env -u DATABASE_URL bash "$SCRIPT" --dry-run
+assert_red "refuses an empty DATABASE_URL" --contains "DATABASE_URL is not set" \
+  -- run DATABASE_URL= bash "$SCRIPT" --dry-run
+assert_red "refuses the live 3000/3001 pair as a candidate" --contains "live pair" \
+  -- run DATABASE_URL="$QA" SCRATCH_PORT_PAIRS="3000:3001" bash "$SCRIPT" --dry-run
+assert_red "all pairs busy: refuses, kills nothing" --contains "no free port pair" \
+  -- run DATABASE_URL="$QA" FAKE_BUSY_PORTS="3010 3013" SCRATCH_PORT_PAIRS="3010:3011 3012:3013" bash "$SCRIPT" --dry-run
+assert_red "unknown argument is refused" --contains "unknown argument" \
+  -- run DATABASE_URL="$QA" bash "$SCRIPT" --bogus
+
+assert_green "--dry-run on a free first pair picks it" \
+  --contains "WEB_PORT=3010" --contains "API_PORT=3011" --contains "DRY_RUN=1" \
+  -- run DATABASE_URL="$QA" FAKE_BUSY_PORTS="" bash "$SCRIPT" --dry-run
+assert_green "--dry-run skips a pair with one busy port" \
+  --contains "WEB_PORT=3012" --contains "API_PORT=3013" --not-contains "WEB_PORT=3010" \
+  -- run DATABASE_URL="$QA" FAKE_BUSY_PORTS="3011" bash "$SCRIPT" --dry-run
+assert_green "--dry-run prints dev-ttl.sh with assignments before it, never the URL" \
+  --contains "API_PORT=3011 $GUARD_DIR/dev-ttl.sh -- pnpm --filter @crm/api dev" \
+  --contains "DATABASE_URL= PGDATABASE=crm_qa VITE_PROXY_API_TARGET=http://localhost:3011 $GUARD_DIR/dev-ttl.sh -- pnpm --filter @crm/web dev --port 3010" \
+  --not-contains "password" \
+  -- run DATABASE_URL="$QA" bash "$SCRIPT" --dry-run
+
+guard_test_summary "test-start-scratch-stack.sh"
