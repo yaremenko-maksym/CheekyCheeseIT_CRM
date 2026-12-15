@@ -99,7 +99,7 @@ short groups (`-fB b`) and unique long prefixes (`--force-c b`).
   that does not answer, passes.
 - **`SHARED-CWD-CHECKOUT`** refuses `checkout`/`switch` (with arguments) and `reset`/`restore` from an agent,
   decided per git dir. Never shared: a scratch root, and the agent's own `.claude/worktrees/agent-<prefix of its
-  agent_id, 8+ chars>`. Shared: `CLAUDE_PROJECT_DIR` and any other `.claude/worktrees/` or `.t3/worktrees/`
+agent_id, 8+ chars>`. Shared: `CLAUDE_PROJECT_DIR` and any other `.claude/worktrees/` or `.t3/worktrees/`
   tree, for every agent; and anything else when the agent has no tree of its own (its cwd is not in its agent
   tree, not in a scratch root, and not outside `CLAUDE_PROJECT_DIR`). The main thread and `delegate_task`
   children (no `agent_id`) are not gated. Not covered: `gh pr checkout`, merge, rebase, pull, stash.
