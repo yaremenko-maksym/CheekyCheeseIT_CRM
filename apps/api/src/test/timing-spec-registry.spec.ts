@@ -36,6 +36,12 @@ const REPO_ROOT = findRepoRoot(SRC_ROOT)
 
 /** Paths relative to `apps/api/src`, sorted. */
 const PINNED_TIMING_SPECS = [
+  // deterministic counterpart for the four below: the same hostile inputs with exact functional
+  // assertions in the sibling `<name>.spec.ts` (backlog 278 convention, S4 zero-flaky move)
+  'job-sourcing/providers/sources/dice.provider.timing.spec.ts',
+  'job-sourcing/providers/sources/nextleveljobs.apply-button.timing.spec.ts',
+  'job-sourcing/providers/sources/nofluff.provider.timing.spec.ts',
+  'job-sourcing/providers/sources/sitemap-canonical.timing.spec.ts',
   // deterministic counterpart: job-sourcing/queue/job-queue.mp13.integration.spec.ts
   'job-sourcing/queue/job-queue.mp13.timing.spec.ts',
   'job-sourcing/xml/growth.timing.spec.ts',
