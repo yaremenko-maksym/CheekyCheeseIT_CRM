@@ -302,18 +302,18 @@ function summaryCounts(counts: CollectionBatch['counts']): RunReport['counts'] {
 }
 
 /**
- * sources-09 (CR-M-1 / SO-E1 / CR-L-1, fix round 1; CR-M-2, fix round 2): what the attempt read and
- * could not keep, split into the two the run row can tell apart — schema-invalid items and
- * discarded pages (`refused`, which the ledger adds to `invalid`) and the ones OUR OWN page write
- * lost (`lost`, which it adds to `persistence_errors`). Their sum is what the ledger adds to
- * `received`, so exactly one disposition answers for every item: that is the identity the run's two
- * CHECK constraints need.
+ * sources-09 (CR-M-1 / SO-E1 / CR-L-1, fix round 1; CR-M-2, fix round 2; backlog 471): what the
+ * attempt read and could not keep, split into the three the run row can tell apart — schema-invalid
+ * items and discarded pages (`refused`, which the ledger adds to `invalid`), quarantined items
+ * (`quarantined`, which it adds to `quarantined`) and the ones OUR OWN page write lost (`lost`,
+ * which it adds to `persistence_errors`). Their sum is what the ledger adds to `received`, so
+ * exactly one disposition answers for every item: that is the identity the run's two CHECK
+ * constraints need.
  *
- * QUARANTINE IS IN NEITHER (fix round 2, Master A1). A quarantined item (`counts.quarantined`:
- * identity or observation refused, e.g. a title-less or employer-less posting) is not counted in
- * any persisted counter, exactly as on main. Counting it as `invalid` made a source whose every
- * item is quarantined read as SCHEMA_DRIFT on its first run after deploy. The `quarantined` column
- * that would give it an honest bucket is a follow-up (DDL in both CHECKs and the deploy wiring).
+ * QUARANTINE IS NEVER `refused` (fix round 2, Master A1). A quarantined item (`counts.quarantined`:
+ * identity or observation refused, e.g. a title-less or employer-less posting) counted as `invalid`
+ * made a source whose every item is quarantined read as SCHEMA_DRIFT. It has its own column now
+ * (backlog 471), so such a source stores received = N, quarantined = N, not an empty feed.
  *
  * `discarded` IS NOT A SYNONYM FOR "PERSISTENCE". `discardPageCounts` also runs where `observePage`
  * itself failed (parse drift mid-page) and where a page is dropped on the page cap — the page never
@@ -329,7 +329,7 @@ export function refusalOf(
   counts: CollectionCounts,
   errorCode: CollectionErrorCode | null,
   committedInLostPages: number,
-): { refused: number; lost: number } {
+): { refused: number; quarantined: number; lost: number } {
   // A committed chunk's observations are part of the page the provider then discarded, so this can
   // only clamp a broken invariant — and the clamp keeps the two increments summing to the third,
   // which a negative `lost` would not (the CHECK would then refuse the whole ending).
@@ -337,6 +337,7 @@ export function refusalOf(
   const lost = errorCode === 'PERSISTENCE' ? counts.discarded - committed : 0
   return {
     refused: counts.invalid + counts.discarded - committed - lost,
+    quarantined: counts.quarantined,
     lost,
   }
 }
@@ -880,7 +881,11 @@ export class JobRunWorker {
     const ending = {
       ...base,
       ...(control !== null && { metrics: control.metrics() }),
-      ...(refusal !== null && { refused: refusal.refused, lost: refusal.lost }),
+      ...(refusal !== null && {
+        refused: refusal.refused,
+        quarantined: refusal.quarantined,
+        lost: refusal.lost,
+      }),
     }
     let finished = true
     try {

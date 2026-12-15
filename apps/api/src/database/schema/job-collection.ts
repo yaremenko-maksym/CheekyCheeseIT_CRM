@@ -283,6 +283,15 @@ export const jobCollectionRuns = pgTable(
     envelopeFingerprint: text('envelope_fingerprint'),
     /** Whether any response of the run carried `ETag` or `Last-Modified` (ADR section 7). */
     validatorsSeen: boolean('validators_seen'),
+    /**
+     * Backlog 471: items the run read that the identity / observation seam quarantined (for
+     * example an employer board whose postings all lack a company). Counted in `received` AND
+     * here, never in `invalid`: `invalid / received` raises SCHEMA_DRIFT, and quarantine is not the
+     * provider drifting. Without it an all-quarantined board stored `received = 0`, an empty feed.
+     * LAST on purpose: production gets it from the manual/
+     * `2026-12-15_job_collection_runs_quarantined.sql` (`ADD COLUMN` appends).
+     */
+    quarantined: integer('quarantined').notNull().default(0),
   },
   (t) => [
     check(
@@ -410,13 +419,13 @@ export const jobCollectionRuns = pgTable(
     ),
     check(
       'ck_job_collection_runs_counts_nonneg',
-      sql`${t.received} >= 0 AND ${t.created} >= 0 AND ${t.revised} >= 0 AND ${t.unchanged} >= 0 AND ${t.duplicates} >= 0 AND ${t.invalid} >= 0 AND ${t.persistenceErrors} >= 0`,
+      sql`${t.received} >= 0 AND ${t.created} >= 0 AND ${t.revised} >= 0 AND ${t.unchanged} >= 0 AND ${t.duplicates} >= 0 AND ${t.invalid} >= 0 AND ${t.quarantined} >= 0 AND ${t.persistenceErrors} >= 0`,
     ),
     // At most one disposition per received item, at every moment — including
     // mid-run, when most items are not dispositioned yet.
     check(
       'ck_job_collection_runs_dispositions_bounded',
-      sql`${t.created} + ${t.revised} + ${t.unchanged} + ${t.duplicates} + ${t.invalid} + ${t.persistenceErrors} <= ${t.received}`,
+      sql`${t.created} + ${t.revised} + ${t.unchanged} + ${t.duplicates} + ${t.invalid} + ${t.quarantined} + ${t.persistenceErrors} <= ${t.received}`,
     ),
     /**
      * On SUCCEEDED, EXACTLY one disposition per received item and no
@@ -427,7 +436,7 @@ export const jobCollectionRuns = pgTable(
      */
     check(
       'ck_job_collection_runs_succeeded_complete',
-      sql`${t.outcome} <> 'SUCCEEDED' OR (${t.persistenceErrors} = 0 AND ${t.created} + ${t.revised} + ${t.unchanged} + ${t.duplicates} + ${t.invalid} = ${t.received})`,
+      sql`${t.outcome} <> 'SUCCEEDED' OR (${t.persistenceErrors} = 0 AND ${t.created} + ${t.revised} + ${t.unchanged} + ${t.duplicates} + ${t.invalid} + ${t.quarantined} = ${t.received})`,
     ),
     // Sanitized, not raw: 500 characters is a sentence, not an upstream body.
     // A CHECK cannot recognise a secret; it CAN make pasting a response body in

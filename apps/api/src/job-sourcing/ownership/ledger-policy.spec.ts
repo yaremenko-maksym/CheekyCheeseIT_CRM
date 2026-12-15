@@ -535,6 +535,7 @@ describe('terminalCounters (sources-09)', () => {
     expect(terminalCounters({ refused: 2, lost: 3 }, { received: 0 })).toEqual({
       received: 5,
       invalid: 2,
+      quarantined: 0,
       persistenceErrors: 3,
       nonEmpty: true,
     })
@@ -544,6 +545,7 @@ describe('terminalCounters (sources-09)', () => {
     expect(terminalCounters({}, { received: 0 })).toEqual({
       received: 0,
       invalid: 0,
+      quarantined: 0,
       persistenceErrors: 0,
       nonEmpty: false,
     })
@@ -553,6 +555,7 @@ describe('terminalCounters (sources-09)', () => {
     expect(terminalCounters({ refused: 3 }, { received: 0 })).toEqual({
       received: 3,
       invalid: 3,
+      quarantined: 0,
       persistenceErrors: 0,
       nonEmpty: true,
     })
@@ -562,7 +565,33 @@ describe('terminalCounters (sources-09)', () => {
     expect(terminalCounters({ lost: 4 }, { received: 0 })).toEqual({
       received: 4,
       invalid: 0,
+      quarantined: 0,
       persistenceErrors: 4,
+      nonEmpty: true,
+    })
+  })
+
+  // Backlog 471: an all-quarantined run stores received = N and quarantined = N (not an empty
+  // feed), and the SUCCEEDED CHECK's sum still balances: quarantined alone answers for received.
+  it('an all-quarantined ending counts received = N, quarantined = N, and balances', () => {
+    const c = terminalCounters({ quarantined: 7 }, { received: 0 })
+    expect(c).toEqual({
+      received: 7,
+      invalid: 0,
+      quarantined: 7,
+      persistenceErrors: 0,
+      nonEmpty: true,
+    })
+    // ck_job_collection_runs_succeeded_complete on a row whose page writes persisted nothing.
+    expect(c.persistenceErrors === 0 && c.invalid + c.quarantined === c.received).toBe(true)
+  })
+
+  it('quarantine beside refused and lost items: each in its own column, all in received', () => {
+    expect(terminalCounters({ refused: 1, quarantined: 2, lost: 3 }, { received: 0 })).toEqual({
+      received: 6,
+      invalid: 1,
+      quarantined: 2,
+      persistenceErrors: 3,
       nonEmpty: true,
     })
   })

@@ -400,8 +400,13 @@ describe('job_collection_runs (AC2)', () => {
     // and the per-account slot would then lock nothing. The writer must name it.
     expect(c.hasDefault).toBe(false)
     // LAST before U2's metric columns, where the forward DDLs' `ADD COLUMN` put them — the
-    // forward-DDL spec compares column order between that path and `db:push`.
-    expect(names(jobCollectionRuns).slice(-7)).toEqual(['account_key', ...U2_RUN_METRICS])
+    // forward-DDL spec compares column order between that path and `db:push`. Backlog 471's
+    // `quarantined` comes after them, appended by its own later `ADD COLUMN`.
+    expect(names(jobCollectionRuns).slice(-8)).toEqual([
+      'account_key',
+      ...U2_RUN_METRICS,
+      'quarantined',
+    ])
   })
 
   it('U2: six nullable metric columns with no default, appended after account_key', () => {
@@ -484,6 +489,20 @@ describe('job_collection_runs (AC2)', () => {
     const s = checkSql(jobCollectionRuns, 'ck_job_collection_runs_succeeded_complete')
     expect(s).toContain('SUCCEEDED')
     expect(s).toContain('persistence_errors')
+  })
+
+  // Backlog 471: a quarantined item counts in `received` and in `quarantined`, so both sums and the
+  // non-negative CHECK name the column, and an old row (quarantined DEFAULT 0) still satisfies them.
+  it('counts quarantined items as a disposition in every counter CHECK', () => {
+    expect(jobCollectionRuns.quarantined.notNull).toBe(true)
+    expect(jobCollectionRuns.quarantined.default).toBe(0)
+    for (const name of [
+      'ck_job_collection_runs_counts_nonneg',
+      'ck_job_collection_runs_dispositions_bounded',
+      'ck_job_collection_runs_succeeded_complete',
+    ]) {
+      expect(checkSql(jobCollectionRuns, name)).toContain('quarantined')
+    }
   })
 
   it('pairs the terminal outcome with an end instant', () => {

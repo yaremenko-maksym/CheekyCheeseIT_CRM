@@ -171,6 +171,23 @@ describe('jobCollectionReportSchema', () => {
     const r = { ...ok, outcome: 'PARTIAL', created: 3, persistenceErrors: 1 }
     expect(jobCollectionReportSchema.safeParse(r).success).toBe(true)
   })
+  // Backlog 471: an all-quarantined report balances on `quarantined` alone, and the field is part
+  // of the one-disposition sum; absent, it is 0 (the run column's default).
+  it('quarantined items are a disposition: an all-quarantined report balances', () => {
+    const allQuarantined = {
+      ...ok,
+      received: 5,
+      created: 0,
+      revised: 0,
+      unchanged: 0,
+      duplicates: 0,
+      invalid: 0,
+      quarantined: 5,
+    }
+    expect(jobCollectionReportSchema.parse(allQuarantined).quarantined).toBe(5)
+    expect(jobCollectionReportSchema.safeParse({ ...ok, quarantined: 1 }).success).toBe(false)
+    expect(jobCollectionReportSchema.parse(ok).quarantined).toBe(0)
+  })
   it('a SUCCEEDED outcome cannot hide persistence errors', () => {
     const r = { ...ok, created: 3, persistenceErrors: 1 }
     expect(jobCollectionReportSchema.safeParse(r).success).toBe(false)

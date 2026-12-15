@@ -504,6 +504,7 @@ describe('numeric ceilings agree with the columns that store them (CR-M-2)', () 
       'unchanged',
       'duplicates',
       'invalid',
+      'quarantined',
       'persistenceErrors',
     ] as const) {
       refusedAt(jobCollectionReportSchema, { ...atCeiling, [field]: PG_INT_MAX + 1 }, [field])
