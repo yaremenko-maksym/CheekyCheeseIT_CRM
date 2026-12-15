@@ -1,0 +1,204 @@
+# Nightly 1000-iteration run of job-run-ledger.concurrency.integration.spec.ts (backlog 497, owner decision
+# 2026-12-15): PR and push runs in ci.yml use 200 iterations; the full 1000 runs here once a night. A failure
+# (of the spec or of any setup step) opens or comments on the alert issue through
+# scripts/devops/post-merge-alert.sh (KIND=ledger-concurrency), the channel the other nightlies use; a green
+# night closes it.
+# Setup mirrors ci.yml's `integration_shard` job (same Postgres service, env, schema push, seed and fixtures,
+# same action pins); keep the two in step when that job's DB preparation changes.
+name: Ledger concurrency (nightly 1000 iterations)
+
+on:
+  schedule:
+    - cron: '41 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ledger-concurrency-nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ledger_concurrency:
+    name: Ledger concurrency (1000 iterations)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Only for the github.token fallback when TELEMETRY_ISSUES_PAT does not work
+      # (the alert then lands in this repo), same as mutation-nightly.yml.
+      issues: write
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: crm_ci
+          POSTGRES_USER: crm_user
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
+      DATABASE_URL: postgresql://crm_user:password@localhost:5432/crm_ci
+      S3_ENDPOINT: http://localhost:9000
+      S3_FORCE_PATH_STYLE: 'true'
+      S3_REGION: us-east-1
+      S3_BUCKET: crm-documents
+      S3_USE_SSE: 'false'
+      AWS_ACCESS_KEY_ID: crmdevaccesskey
+      AWS_SECRET_ACCESS_KEY: crmdevsecretkey
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 7.32.4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build
+
+      # Push schema directly to fresh CI Postgres (no migration history needed).
+      - name: Push DB schema
+        run: pnpm --filter @crm/api db:push
+
+      # Seed canonical users (stable UUIDs) so integration specs can satisfy FK
+      # constraints without per-test inserts of baseline data.
+      - name: Seed DB
+        run: pnpm --filter @crm/api db:seed
+
+      # Insert QA fixtures required by two integration specs:
+      #
+      # 1) documents-unified.integration.spec.ts test #11:
+      #      ADMIN must see DRAFT contracts. Seed creates SIGNED + READY_TO_SIGN only.
+      #      Adds QA SENIOR (27b9524e-...) + DRAFT employee_contract.
+      #
+      # 2) onboarding-contract.integration.spec.ts tests 1b + 3:
+      #      DRAFT-only user (QA_FIX3, 354d26e9-...) must exist with DRAFT contract.
+      #
+      # source_template_id is resolved at runtime (seed assigns random UUIDs via
+      # .returning()), so we SELECT the active SENIOR template inserted by db:seed.
+      #
+      # employee_contracts has partial unique index WHERE status != 'CANCELLED' —
+      # ON CONFLICT DO NOTHING is safe on a fresh CI DB.
+      - name: Insert integration test fixtures (QA SENIORs + DRAFT contracts)
+        env:
+          PGPASSWORD: password
+        run: |
+          psql -h localhost -U crm_user -d crm_ci <<'SQL'
+            -- ── Fixture 1: qa-ac6-7x9k2m (documents-unified test #11) ──────────
+            INSERT INTO users (
+              id, email, display_name, legal_full_name,
+              role, senior_share_percent, created_at, updated_at
+            ) VALUES (
+              '27b9524e-0b48-4226-8f90-65b4662c1250',
+              'qa-ac6-7x9k2m@cheekycheese.dev',
+              'QA Senior Draft',
+              'QA Тестовий Сеньйор',
+              'SENIOR', 26, NOW(), NOW()
+            ) ON CONFLICT (id) DO NOTHING;
+
+            INSERT INTO employee_contracts (
+              user_id, source_template_id, body_markdown,
+              status, signed_contract_id, created_by_user_id, created_at, updated_at
+            )
+            SELECT
+              '27b9524e-0b48-4226-8f90-65b4662c1250',
+              id,
+              'QA DRAFT contract fixture — documents-unified integration test',
+              'DRAFT', NULL,
+              'a8f4d3b1-c2e5-4a1f-9b3d-8c7e6f5a4b21',
+              NOW(), NOW()
+            FROM contract_templates
+            WHERE target_role = 'SENIOR' AND is_active = true
+            LIMIT 1
+            ON CONFLICT DO NOTHING;
+
+            -- ── Fixture 2: qa-fix3-uuid (onboarding-contract tests 1b + 3) ─────
+            INSERT INTO users (
+              id, email, display_name, legal_full_name,
+              role, senior_share_percent, created_at, updated_at
+            ) VALUES (
+              '354d26e9-0234-4e09-bcc9-dea5770cbdf4',
+              'qa-fix3-uuid@cheekycheese.dev',
+              'QA Fix3',
+              'QA Fix3 Seed UUID Testovyi',
+              'SENIOR', 26, NOW(), NOW()
+            ) ON CONFLICT (id) DO NOTHING;
+
+            INSERT INTO employee_contracts (
+              user_id, source_template_id, body_markdown,
+              status, signed_contract_id, created_by_user_id, created_at, updated_at
+            )
+            SELECT
+              '354d26e9-0234-4e09-bcc9-dea5770cbdf4',
+              id,
+              'QA DRAFT contract fixture — onboarding-contract integration test',
+              'DRAFT', NULL,
+              'a8f4d3b1-c2e5-4a1f-9b3d-8c7e6f5a4b21',
+              NOW(), NOW()
+            FROM contract_templates
+            WHERE target_role = 'SENIOR' AND is_active = true
+            LIMIT 1
+            ON CONFLICT DO NOTHING;
+          SQL
+
+      # Positional filter = path substring; it contains `integration.spec`, so vitest.config.mts detects an
+      # integration run (serial files + the DB guard).
+      - name: Run ledger concurrency spec (1000 iterations)
+        id: spec
+        env:
+          T3_CONCURRENCY_ITERATIONS: '1000'
+        run: pnpm --filter @crm/api exec vitest run --reporter=verbose job-run-ledger.concurrency.integration.spec
+
+      # The alert steps run on every outcome: a skipped spec (a setup step failed) counts as a failure.
+      - name: Read tested commit
+        id: commit
+        if: always()
+        run: |
+          DELIM="COMMIT_SUBJECT_EOF_$(openssl rand -hex 8)"
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "subject<<$DELIM"
+            git log -1 --pretty=%s
+            echo "$DELIM"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Resolve alert channel
+        id: channel
+        if: always()
+        env:
+          PAT: ${{ secrets.TELEMETRY_ISSUES_PAT }}
+          PUBLIC_REPO: ${{ github.repository }}
+        run: ./scripts/devops/resolve-alert-channel.sh
+
+      # Body = run metadata only (post-merge-alert.sh's channel boundary).
+      - name: Open / update / close the alert issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
+          ALERT_REPO: ${{ steps.channel.outputs.repo }}
+          RESULT: ${{ steps.spec.outcome == 'success' && 'success' || 'failure' }}
+          FAILED_LEGS: 'nightly ledger concurrency spec, 1000 iterations (job-run-ledger.concurrency.integration.spec.ts or a setup step; see the run log)'
+          COMMIT_SHA: ${{ steps.commit.outputs.sha }}
+          COMMIT_SUBJECT: ${{ steps.commit.outputs.subject }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          KIND: ledger-concurrency
+        run: ./scripts/devops/post-merge-alert.sh
