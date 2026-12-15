@@ -23,7 +23,7 @@ Any situation with potential criminal liability:
 - Camera / document check
 - Notification / decision from ДПС
 - Dispute with ПФУ on ЕСВ
-- Requests from Фінмоніторинга, ДБР, СБУ
+- Requests from Держфінмоніторингу, ДБР, СБУ
 
 **Response template:**
 
@@ -43,9 +43,9 @@ Any active stage:
 
 > This is a court stage. AI cannot cover the procedural nuances and the defense strategy. MANDATORYLY hand over to a lawyer with the required specialization.
 
-### 4. Specific tax amounts > 100k gрн
+### 4. Specific tax amounts > 100k грн
 
-Exact calculations of tax obligations for a sum > 100,000 gрн (per period). AI can give a general framework but not the exact figure:
+Exact calculations of tax obligations for a sum > 100,000 грн (per period). AI can give a general framework but not the exact figure:
 
 - Obligations for large deals
 - Calculation of PIT for non-residents
@@ -55,7 +55,7 @@ Exact calculations of tax obligations for a sum > 100,000 gрн (per period). AI
 
 **Response template:**
 
-> A sum > 100k gрн — AI can describe the general framework, but the exact calculation of obligations must be done by a tax consultant. Use the AI answer as a «sanity check» of the direction, not as the final figure.
+> A sum > 100k грн — AI can describe the general framework, but the exact calculation of obligations must be done by a tax consultant. Use the AI answer as a «sanity check» of the direction, not as the final figure.
 
 ### 5. Sanctions / OFAC compliance specifics
 
@@ -89,7 +89,7 @@ Any situation where the User is already **in** a legal dispute:
 
 These situations are usually covered by AI at the level of general guidance, but for action-critical decisions a human review is recommended:
 
-- Conclusion of large contracts (> 500k gрн or USD equivalent)
+- Conclusion of large contracts (> 500k грн or USD equivalent)
 - Major change in employment structure (mass transfer of JUNIOR' to a new mode)
 - Registration of a new legal entity (ТОВ, ФОП, non-resident)
 - Trademark / IP registration

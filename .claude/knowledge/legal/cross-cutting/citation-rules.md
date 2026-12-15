@@ -4,7 +4,7 @@ Every significant claim in a Legal agent's answer must have a source. This is a 
 
 ## What counts as a «significant claim»
 
-- An assertion about a law norm («FOP 3rd group limit 7M gрn»)
+- An assertion about a law norm («FOP 3rd group limit 7M UAH»)
 - An assertion about a deadline / procedure («a tax declaration is submitted by 1 May»)
 - An assertion about a rate / amount / limit (any number)
 - An assertion about a right / duty of the subject («GDPR requires consent»)
@@ -82,11 +82,11 @@ Commentary: [Practice note Sayenko Kharenko](https://...) (дата сбора: 
 
 **Inline (recommended for short claims):**
 
-> FOP 3rd group has an income limit of 7M gрn ([Стаття 291.4 ПКУ](https://zakon.rada.gov.ua/laws/show/2755-17#n4877)) — exceeding it requires transition.
+> FOP 3rd group has an income limit of 7M UAH ([Стаття 291.4 ПКУ](https://zakon.rada.gov.ua/laws/show/2755-17#n4877)) — exceeding it requires transition.
 
 **In the «Sources» section (for aggregated claims):**
 
-> FOP 3rd group has an income limit of 7M gрn in 2026, exceeding it requires transition to the general system. The declaration is submitted quarterly.
+> FOP 3rd group has an income limit of 7M UAH in 2026, exceeding it requires transition to the general system. The declaration is submitted quarterly.
 >
 > ### Sources
 >
