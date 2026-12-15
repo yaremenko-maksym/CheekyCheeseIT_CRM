@@ -144,6 +144,10 @@ msgstr "Enter a note (up to 500 characters)."
 msgid "Загальні примітки"
 msgstr "General notes"
 
+#: apps/web/app/components/job-sourcing/QuotaBar.tsx
+msgid "Оновиться {resetAt}."
+msgstr "Resets {resetAt}."
+
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 msgid "Видалити вакансію"
@@ -388,10 +392,6 @@ msgstr "Enable"
 msgid "Вкажіть деталі ручного підтвердження"
 msgstr "Provide the manual-confirmation details"
 
-#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
-msgid "за розкладом і за кнопкою"
-msgstr "on a schedule and on button press"
-
 #: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Немає доступних дропів"
@@ -485,6 +485,10 @@ msgstr "Don't log it"
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Усі сеньйори зі збігом внесли компанію до стоп-листа"
 msgstr "All matching seniors stop-listed this company"
+
+#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
+msgid "Ліміт джерела на місяць вичерпано"
+msgstr "This month's source limit is used up"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
@@ -1750,10 +1754,6 @@ msgstr "Sort direction: ascending"
 msgid "Не вдалося порахувати наслідки архівації"
 msgstr "Could not calculate the consequences of archiving"
 
-#: apps/web/app/components/job-sourcing/QuotaBar.tsx
-msgid "Ліміт: {used} / {total}"
-msgstr "Quota: {used} / {total}"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptField.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
@@ -2079,6 +2079,10 @@ msgstr "Copy {label}"
 msgid "Скільки дроп залишає собі з кожної виплати"
 msgstr "How much the drop keeps from each payout"
 
+#: apps/web/app/components/job-sourcing/use-source-health-labels.ts
+msgid "Джерело відповідає, але нових вакансій немає вчетверо довше за звичайний проміжок між ними, або найновіша вакансія у стрічці старша за допустимий вік."
+msgstr "The source answers, but no new jobs have arrived for four times its usual gap between them, or the newest job in the feed is older than the allowed age."
+
 #: apps/web/app/components/documents/document-labels.ts
 msgid "Видалити не можна: рахунок видаляється разом із транзакцією"
 msgstr "Can’t delete: an invoice is deleted together with its transaction"
@@ -2185,6 +2189,10 @@ msgstr "Generation stalled and was stopped. Try again."
 msgid "Проєкт «{companyName}» підтверджено"
 msgstr "Project “{companyName}” confirmed"
 
+#: apps/web/app/components/job-sourcing/QuotaBar.tsx
+msgid "{label}: {used} / {total, plural, one {# виклик моделі} few {# виклики моделі} many {# викликів моделі} other {# виклику моделі}}"
+msgstr "{label}: {used} / {total, plural, one {# model call} other {# model calls}}"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SalaryFields.tsx
 msgid "Співробітник"
 msgstr "Employee"
@@ -2213,6 +2221,10 @@ msgstr "Reset failures: {name}"
 #: apps/web/app/components/ui/image-upload-field.tsx
 msgid "Тип {mimeType} не підтримується. Можна завантажити PNG, JPEG або WebP"
 msgstr "Type {mimeType} is not supported. You can upload PNG, JPEG or WebP"
+
+#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
+msgid "Ліміт джерела"
+msgstr "Source limit"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
@@ -4884,10 +4896,6 @@ msgstr "Drop's share (%)"
 msgid "Частки"
 msgstr "Shares"
 
-#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
-msgid "Залишилось {remaining} з {limit}"
-msgstr "{remaining} of {limit} left"
-
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Рік має бути між 1950 і 2100"
 msgstr "The year must be between 1950 and 2100"
@@ -5222,10 +5230,6 @@ msgstr "Changing the email may break Google sign-in for <0>{0}</0>. Make sure th
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Місяць завершення, місце роботи {position}"
 msgstr "End month, job {position}"
-
-#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
-msgid "на місяць"
-msgstr "per month"
 
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Переказів ще не було"
@@ -5929,10 +5933,6 @@ msgstr "Add an entry to the journal"
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Чернетка"
 msgstr "Draft"
-
-#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
-msgid "Ліміт налаштовано неправильно — збір зупинено. Перевірте налаштування джерела."
-msgstr "The limit is misconfigured — collection is stopped. Check the source settings."
 
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "До співбесід"
@@ -7578,6 +7578,11 @@ msgstr "Label is required"
 msgid "Повна інформація про фінансову транзакцію, статус і прикріплений чек."
 msgstr "Full information about the financial transaction, its status, and the attached receipt."
 
+#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
+msgctxt "job source collection state"
+msgid "Зупинено"
+msgstr "Stopped"
+
 #: apps/web/app/components/onboarding/ContractWaitScreen.tsx
 msgid "Контракт готується"
 msgstr "The contract is being prepared"
@@ -7806,10 +7811,6 @@ msgstr "Reject the share proposal"
 msgid "Збереження шапки скасує результат цієї перевірки. Після цього запустіть її знову."
 msgstr "Saving the header discards this check's result. Run it again afterwards."
 
-#: apps/web/app/components/job-sourcing/QuotaBar.tsx
-msgid "Ліміт: {used} / {total, plural, one {# запит} few {# запити} many {# запитів} other {# запиту}}"
-msgstr "Quota: {used} / {total, plural, one {# request} other {# requests}}"
-
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 msgid "Пошук ролі…"
 msgstr "Search roles…"
@@ -7832,6 +7833,10 @@ msgstr "Close vacancy"
 #: apps/web/app/lib/nav-model.ts
 msgid "Вакансії"
 msgstr "Vacancies"
+
+#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
+msgid "Ліміт джерела на місяць: залишилось {remaining} з {limit}"
+msgstr "This month's source limit: {remaining} of {limit} left"
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Поля заповнено зі сторінки {prefillHost}. Перевірте їх, перш ніж записувати подачу."
@@ -7896,10 +7901,6 @@ msgstr "Apply"
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Закриті повністю"
 msgstr "Fully closed"
-
-#: apps/web/app/components/job-sourcing/QuotaBar.tsx
-msgid "Ліміт: {used} / {total, plural, one {# запис} few {# записи} many {# записів} other {# запису}}"
-msgstr "Quota: {used} / {total, plural, one {# record} other {# records}}"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
@@ -8044,6 +8045,10 @@ msgstr "Close"
 msgid "10 цифр"
 msgstr "10 digits"
 
+#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
+msgid "Збір запускається за розкладом"
+msgstr "Collection runs on a schedule"
+
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося зберегти контракт"
 msgstr "Could not save the contract"
@@ -8057,6 +8062,10 @@ msgstr "Keep"
 msgid "Оплату зараховано на рахунок компанії"
 msgstr "The payment has been credited to the company account"
 
+#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
+msgid "Ліміт джерела на добу: залишилось {remaining} з {limit}"
+msgstr "Today's source limit: {remaining} of {limit} left"
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Пункти"
 msgstr "Bullets"
@@ -8064,10 +8073,6 @@ msgstr "Bullets"
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx
 msgid "Повернути контракт у чернетку?"
 msgstr "Revert the contract to draft?"
-
-#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
-msgid "на добу"
-msgstr "per day"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Незаповнені поля"
@@ -8224,6 +8229,10 @@ msgstr "Could not copy the script. Drag the “To CRM” link to the bookmarks b
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Не вдалося завантажити проєкти"
 msgstr "Could not load the projects"
+
+#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
+msgid "Ліміт акаунта на місяць"
+msgstr "This month's account limit"
 
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Частка в проєкті «{projectName}»: пропозицію відхилено — лишається попередня. Адміністратор побачить причину"
@@ -8783,6 +8792,10 @@ msgstr "Proposal cancelled — {percent}% is now in effect"
 msgid "{0, plural, one {# HR у команді зберігає активний статус і продовжує отримувати оплату — на архівацію це не впливає.} few {# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується.} many {# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується.} other {# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується.}} Це еквівалентно архівації сеньйора <0>{1}</0>."
 msgstr "{0, plural, one {# HR on the team stays an active member and keeps getting paid — archiving does not affect this HR.} other {# HR on the team stay active members and keep getting paid — archiving does not affect them.}} This is equivalent to archiving senior <0>{1}</0>."
 
+#: apps/web/app/components/job-sourcing/QuotaBar.tsx
+msgid "Вичерпано, збір зупинено."
+msgstr "Used up, collection is stopped."
+
 #: apps/web/app/components/shell/TabletRail.tsx
 msgid "Розділи, що не вмістилися на панелі."
 msgstr "Sections that did not fit on the rail."
@@ -8923,6 +8936,10 @@ msgstr "Team size"
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Подачу записано: {who}"
 msgstr "Submission logged: {who}"
+
+#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
+msgid "Ліміт джерела налаштовано неправильно, збір зупинено. Перевірте налаштування джерела."
+msgstr "The source limit is set up wrong, so collection is stopped. Check the source settings."
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Видалити співбесіду"
@@ -9168,6 +9185,10 @@ msgstr "Vacancy status filter"
 msgid "Виправлення транзакції"
 msgstr "Transaction correction"
 
+#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
+msgid "Ліміт джерела на місяць"
+msgstr "This month's source limit"
+
 #: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
 msgid "Відкрити вакансію"
 msgstr "Open the vacancy"
@@ -9224,6 +9245,10 @@ msgstr "Net profit for the last month"
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
 msgid "Навички (по одній у рядку)"
 msgstr "Skills (one per line)"
+
+#: apps/web/app/components/job-sourcing/QuotaBar.tsx
+msgid "{label}: {used} / {total, plural, one {# запит} few {# запити} many {# запитів} other {# запиту}}"
+msgstr "{label}: {used} / {total, plural, one {# request} other {# requests}}"
 
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Скасувати подачу"
@@ -9378,6 +9403,14 @@ msgstr "Vacancy link"
 #: apps/web/app/routes/login.tsx
 msgid "Доступ до CRM закрито. Якщо це помилка, напишіть адміністратору."
 msgstr "Your access to the CRM has been turned off. If this is a mistake, contact an admin."
+
+#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
+msgid "Ліміт джерела вичерпано"
+msgstr "The source limit is used up"
+
+#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
+msgid "Ліміт акаунта"
+msgstr "Account limit"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
 msgid "Введіть додатне число"
@@ -9668,6 +9701,10 @@ msgstr "Payment details updated"
 msgid "Шрифт із засічками, ім’я по центру"
 msgstr "Serif font, centered name"
 
+#: apps/web/app/components/job-sourcing/QuotaBar.tsx
+msgid "{label}: {used} / {total}"
+msgstr "{label}: {used} / {total}"
+
 #: apps/web/app/components/senior-availability/SeniorAvailabilityLabel.tsx
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 msgid "Зайнято"
@@ -9685,10 +9722,6 @@ msgstr "These sites are not collected, or only partly. Open the search in a new 
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Перемістити «{label}» вгору"
 msgstr "Move “{label}” up"
-
-#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
-msgid "за кнопкою"
-msgstr "on button press"
 
 #: apps/web/app/routes/_authenticated/project.tsx
 #: apps/web/app/routes/_authenticated/project.tsx
@@ -10100,6 +10133,10 @@ msgstr "Any change takes effect once the senior confirms it. The default is {def
 msgid "Опубліковані ({0})"
 msgstr "Published ({0})"
 
+#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
+msgid "Ліміт джерела на добу"
+msgstr "Today's source limit"
+
 #: apps/web/app/routes/_authenticated/project.tsx
 msgid "Контакт HR"
 msgstr "HR contact"
@@ -10211,6 +10248,10 @@ msgstr "History ({0})"
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 msgid "ім’я сеньйора"
 msgstr "senior's name"
+
+#: apps/web/app/components/job-sourcing/HealthStateHelp.tsx
+msgid "Що означає «{label}»"
+msgstr "What “{label}” means"
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Підпис — юридичне ПІБ з профілю"
@@ -10897,6 +10938,10 @@ msgstr "No access to this section — if you need it for work, contact an admin"
 msgid "Працюю тут зараз"
 msgstr "I work here now"
 
+#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
+msgid "Збір запускається за розкладом і кнопкою"
+msgstr "Collection runs on a schedule and when started by hand"
+
 #: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
 msgid "Проєкт з дропом"
 msgstr "Project with a drop"
@@ -11154,6 +11199,10 @@ msgstr "Filtered out by automatic screening"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Відкрити в Etherscan"
 msgstr "Open in Etherscan"
+
+#: apps/web/app/components/job-sourcing/QuotaBar.tsx
+msgid "{label}: {used} / {total, plural, one {# запис} few {# записи} many {# записів} other {# запису}}"
+msgstr "{label}: {used} / {total, plural, one {# record} other {# records}}"
 
 #: apps/web/app/components/documents/document-labels.ts
 msgid "Підписано"
@@ -12909,6 +12958,10 @@ msgstr "Awaiting validation"
 msgid "Не вдалося відхилити"
 msgstr "Could not reject"
 
+#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
+msgid "Призупинено: {reason}"
+msgstr "Paused: {reason}"
+
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "PDF до підтвердження"
 msgstr "PDF before confirmation"
@@ -13534,10 +13587,6 @@ msgstr "over {count, plural, one {# month} other {# months}}"
 msgid "Подано"
 msgstr "Submitted"
 
-#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
-msgid "Ліміт вичерпано"
-msgstr "Limit reached"
-
 #: apps/web/app/components/user-profile/self-edit/ProfileEditFields.tsx
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/components/users/user-dialog/TechStackSection.tsx
@@ -13707,10 +13756,6 @@ msgstr "Remove file"
 msgid "Попередній перегляд PDF"
 msgstr "PDF preview"
 
-#: apps/web/app/components/job-sourcing/QuotaBar.tsx
-msgid "Ліміт: {used} / {total, plural, one {# виклик моделі} few {# виклики моделі} many {# викликів моделі} other {# виклику моделі}}"
-msgstr "Quota: {used} / {total, plural, one {# model call} other {# model calls}}"
-
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Команда «{teamHeading}»"
 msgstr "Team “{teamHeading}”"
@@ -13799,6 +13844,10 @@ msgstr "Left the project"
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
 msgid "Не вдалося завантажити ваш рахунок"
 msgstr "Couldn't load your account"
+
+#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
+msgid "Збір запускається кнопкою"
+msgstr "Collection runs when started by hand"
 
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 msgid "Пошук співбесіди"
@@ -13983,6 +14032,10 @@ msgstr "Last event"
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Шаблон можна змінити після перевірки."
 msgstr "You can change the template after the check."
+
+#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
+msgid "джерело відмовило в доступі (ACCESS_POLICY)"
+msgstr "the source refused access (ACCESS_POLICY)"
 
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Подано: {who} · {when}"
@@ -15214,10 +15267,6 @@ msgstr "Draft saved"
 msgid "Запис вкладки"
 msgstr "Tab recording"
 
-#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
-msgid "за розкладом"
-msgstr "on a schedule"
-
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Податок на дивіденди"
 msgstr "Dividend tax"
@@ -15531,6 +15580,10 @@ msgstr "All amounts in USD."
 msgid "PDF не пройшов перевірку читабельності для ATS."
 msgstr "The PDF failed the ATS readability check."
 
+#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
+msgid "Ліміт акаунта на добу"
+msgstr "Today's account limit"
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 #: apps/web/app/components/projects/ProjectRow.tsx
@@ -15551,6 +15604,10 @@ msgstr "Tax ID (RNOKPP, 10 digits)"
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Відв’язати дропа від проєкту"
 msgstr "Detach the drop from the project"
+
+#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
+msgid "Ліміт джерела на добу вичерпано"
+msgstr "Today's source limit is used up"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Відпустіть зображення"
@@ -15663,6 +15720,10 @@ msgstr "No rate assigned"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
 msgid "Баланс рахунку компанії"
 msgstr "Company account balance"
+
+#: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
+msgid "Ліміт джерела: залишилось {remaining} з {limit}"
+msgstr "Source limit: {remaining} of {limit} left"
 
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Можливо, користувача архівовано — перевірте фільтр «В архіві» у списку"
