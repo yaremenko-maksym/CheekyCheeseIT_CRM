@@ -35,17 +35,18 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
 const DIST = path.join(ROOT, 'dist')
 
-// Keep in sync with app/lib/seo.ts SITE_ORIGIN — see that file's module doc
-// for why this one literal is duplicated instead of shared via import (this
-// is a plain Node ESM script, not part of the Vite/TS build graph).
+// Copy of app/lib/seo.ts SITE_ORIGIN (the source of truth). This is a plain
+// Node ESM script outside the Vite/TS build graph, so it cannot import it;
+// `prerender-seo.spec.ts` fails if the two differ.
 const SITE_ORIGIN = 'https://cheekycheese.tech'
 
 const API_ORIGIN = process.env['PRERENDER_API_ORIGIN'] ?? SITE_ORIGIN
 const PORT = Number(process.env['PRERENDER_PORT'] ?? 4173)
 
-// Keep in sync with app/i18n/locale.ts LOCALES/DEFAULT_LOCALE — same
-// duplication rationale as SITE_ORIGIN above (plain Node ESM script, cannot
-// import a `.ts` module with `as const`/type syntax without a build step).
+// Copy of app/i18n/locale.ts LOCALES/DEFAULT_LOCALE (the source of truth) —
+// same duplication rationale as SITE_ORIGIN above (plain Node ESM script,
+// cannot import a `.ts` module with `as const`/type syntax without a build
+// step); `prerender-seo.spec.ts` fails if they differ.
 // task-landing-i18n.md — owner scope-change 2026-07-25: 5 locales.
 //
 // NOT JUST a route list any more (2026-07-31 rate-limit fix) —
@@ -55,7 +56,8 @@ const PORT = Number(process.env['PRERENDER_PORT'] ?? 4173)
 // without a matching change on the app side would UNDER-count that weight,
 // silently thinning the rate-limit pacing's safety margin — currently ~40
 // requests of slack (RATE_LIMIT_BUDGET 60 vs a real 6-per-vacancy-route
-// count), so one added locale does not bite today, but keep this in sync.
+// count), so one added locale does not bite today. `prerender-seo.spec.ts`
+// keeps this array equal to the app's LOCALES, so the two cannot drift.
 const LOCALES = ['en', 'uk', 'ru', 'es', 'pt']
 const DEFAULT_LOCALE = 'en'
 
@@ -1591,6 +1593,8 @@ export {
   computeAlternateHrefs,
   vacancyHreflangExcludes,
   LOCALES,
+  DEFAULT_LOCALE,
+  SITE_ORIGIN,
   createRateLimiter,
   estimateRequestWeight,
   rateLimitError,

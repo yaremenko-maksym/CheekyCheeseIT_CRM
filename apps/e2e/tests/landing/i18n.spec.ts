@@ -31,7 +31,9 @@ import {
   UNTRANSLATED_VACANCY_TITLE,
 } from './fixtures'
 
-// Keep in sync with app/lib/seo.ts SITE_ORIGIN — `<link rel="canonical">` is
+// Copy of apps/landing/app/lib/seo.ts SITE_ORIGIN (the source of truth; the
+// e2e package does not import landing code). If they drift, the canonical
+// assertions below fail against the served page. `<link rel="canonical">` is
 // ALWAYS the fixed production origin (SEO requirement: canonical must not
 // vary by whatever host actually served the page), never `page.url()`'s own
 // origin — this test run's `localhost:3002` in particular.

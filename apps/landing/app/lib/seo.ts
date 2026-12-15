@@ -15,10 +15,9 @@ import { DEFAULT_LOCALE, LOCALES, localizedPath, type Locale } from '@/i18n/loca
  * `<script type="application/ld+json">`, see `use-document-head.ts`) and
  * plain unit tests (`__tests__/seo.spec.ts`) — no browser environment needed.
  *
- * `SITE_ORIGIN` here MUST be kept in sync with the identical literal in
- * `scripts/prerender.mjs` (plain Node ESM — cannot import this `.ts` module
- * without a build step, so the domain is duplicated in exactly those two
- * places; both call this out in a comment).
+ * `SITE_ORIGIN` here is the source of truth. `scripts/prerender.mjs` (plain
+ * Node ESM — cannot import this `.ts` module without a build step) carries a
+ * copy, and `__tests__/prerender-seo.spec.ts` fails if the two differ.
  */
 export const SITE_ORIGIN = 'https://cheekycheese.tech'
 export const SITE_NAME = 'CheekyCheeseIT'

@@ -127,18 +127,20 @@ export type ApproveApprovalInput = z.infer<typeof approveApprovalInputSchema>
  * `rejectProjectSchema` in projects.ts already had its own 500-cap, but
  * that only protects the ONE endpoint built on top of THIS one; a future
  * subject type calling `ApprovalsService.reject()` directly, or any path
- * that skips the endpoint-level DTO, was unprotected without this). Same
- * bound and message as `rejectProjectSchema`'s — one number, not two to
- * keep in sync.
+ * that skips the endpoint-level DTO, was unprotected without this). The
+ * field itself is `rejectionReasonSchema` below, which `rejectProjectSchema`
+ * reuses, so the bound and its messages live in one place.
  */
+export const rejectionReasonSchema = z
+  .string()
+  .trim()
+  .min(1, 'zod.REJECTION_REASON_REQUIRED')
+  .max(500, 'zod.REJECTION_REASON_TOO_LONG')
+
 export const rejectApprovalInputSchema = z.object({
   subjectType: approvalSubjectTypeSchema,
   subjectId: z.string().uuid(),
   approverUserId: z.string().uuid(),
-  reason: z
-    .string()
-    .trim()
-    .min(1, 'zod.REJECTION_REASON_REQUIRED')
-    .max(500, 'zod.REJECTION_REASON_TOO_LONG'),
+  reason: rejectionReasonSchema,
 })
 export type RejectApprovalInput = z.infer<typeof rejectApprovalInputSchema>

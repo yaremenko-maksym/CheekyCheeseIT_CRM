@@ -9,8 +9,9 @@ import { DUR_SMOOTH_SCROLL, EASE_SOFT } from './motion'
  * covers the router's OWN native (non-JS) `scrollIntoView` landing for a
  * CROSS-page hash link (`hashScrollIntoView` stays default `true` there,
  * see `lib/hash-link-props.ts`'s module doc); this JS constant covers the
- * SAME-page case this module owns. Keep both in sync if the header height
- * ever changes.
+ * SAME-page case this module owns. The source is the header height in
+ * `nav.tsx`: a change there must update this constant and every
+ * `scroll-mt-[82px]` (a Tailwind class cannot read a JS constant).
  */
 const HEADER_OFFSET = 66 + 16
 

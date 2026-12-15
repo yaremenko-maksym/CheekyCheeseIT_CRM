@@ -10,8 +10,9 @@
  * same `from`/reply-to config (`CONTACT_FROM_EMAIL` / `CONTACT_PUBLIC_EMAIL`),
  * no new env var.
  *
- * Retry policy mirrors `ContactService.sendWithRetry` exactly (2 attempts,
- * 500ms backoff) — the ONE difference from that service: a delivery failure
+ * Retry policy is the shared `sendWithRetry` loop in `../contact/mailer-retry.util`
+ * (2 attempts, 500ms backoff), the same one `ContactService` uses — the ONE
+ * difference from that service: a delivery failure
  * here does NOT throw upward. `ContactService` can afford to fail the HTTP
  * request it is answering (a visitor resubmits the form); `UsersService.
  * createUser` cannot — an admin creating an employee record must not have
@@ -45,13 +46,8 @@ import { renderEmailLayout } from '../common/email-layout'
 import { emphasize, escapeHtml } from '../common/escape-html'
 import type { Env } from '../config/env'
 import { ResendMailerService } from '../contact/resend-mailer.service'
-import { safeErrorReason, sleep } from '../contact/mailer-retry.util'
+import { sendWithRetry } from '../contact/mailer-retry.util'
 import { TelemetryErrorsService } from '../telemetry/telemetry-errors.service'
-
-/** Mirrors ContactService.MAX_SEND_ATTEMPTS — "2 попытки с бэкоффом". */
-const MAX_SEND_ATTEMPTS = 2
-/** Mirrors ContactService.RETRY_BACKOFF_MS. */
-const RETRY_BACKOFF_MS = 500
 
 export interface SendInviteInput {
   to: string
@@ -176,40 +172,29 @@ export class PersonalEmailInviteMailerService {
     html: string
     replyTo: string
   }): Promise<boolean> {
-    let lastError: unknown
-    for (let attempt = 1; attempt <= MAX_SEND_ATTEMPTS; attempt++) {
-      try {
-        await this.mailer.send(input)
-        return true
-      } catch (err) {
-        lastError = err
-        // LOW-3 (security-review PR #623 round 4): `err.message` can echo
-        // back Resend's own response body, which sometimes quotes the
-        // rejected recipient address — see `safeErrorReason`'s doc in
-        // `../contact/mailer-retry.util`.
-        // The per-attempt WARN line is exactly the same leak channel as the
-        // telemetry record two catches down, just to a different sink.
-        this.logger.warn(
-          `sendInvite(): Resend send attempt ${attempt}/${MAX_SEND_ATTEMPTS} failed: ${safeErrorReason(err)}`,
-        )
-        if (attempt < MAX_SEND_ATTEMPTS) {
-          await sleep(RETRY_BACKOFF_MS)
-        }
-      }
-    }
+    // LOW-3 (security-review PR #623 round 4): `err.message` can echo back
+    // Resend's own response body, which sometimes quotes the rejected
+    // recipient address, so both the per-attempt WARN line and the telemetry
+    // record below carry only `safeErrorReason` (see `../contact/mailer-retry.util`).
+    const failureReason = await sendWithRetry(
+      () => this.mailer.send(input),
+      this.logger,
+      'sendInvite()',
+    )
+    if (failureReason === null) return true
 
-    // PII note (LOW-3, security-review PR #623 round 4): `lastError.message`
+    // PII note (LOW-3, security-review PR #623 round 4): the last error's message
     // can echo back the value Resend rejected — e.g. its own validation
     // error quotes the malformed recipient address, which is exactly the
-    // PII this file otherwise never logs (ContactService.sendWithRetry's own
-    // rule, mirrored here). Record a fixed, non-quoting reason instead of
+    // PII this file otherwise never logs (the same rule `ContactService`
+    // follows). Record a fixed, non-quoting reason instead of
     // the raw message — the failure is still visible in the digest an
     // assistant reads, just without echoing anything the provider sent back.
     await this.telemetry.recordError({
       source: 'API',
       message: 'Personal-email invite delivery failed after retries',
       route: '/api/users',
-      meta: { reason: safeErrorReason(lastError) },
+      meta: { reason: failureReason },
     })
     // Deliberately swallowed — see module doc for why this must not throw.
     return false

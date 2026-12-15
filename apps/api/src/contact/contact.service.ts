@@ -48,13 +48,8 @@ import { DatabaseService } from '../database/database.service'
 import { users } from '../database/schema'
 import { TelemetryErrorsService } from '../telemetry/telemetry-errors.service'
 import { TurnstileService } from '../vacancies/turnstile.service'
-import { safeErrorReason, sleep } from './mailer-retry.util'
+import { sendWithRetry } from './mailer-retry.util'
 import { ResendMailerService, type SendEmailInput } from './resend-mailer.service'
-
-/** "2 попытки с бэкоффом" (task §Ретрай) — first send + ONE retry. */
-const MAX_SEND_ATTEMPTS = 2
-/** Backoff before the single retry attempt. */
-const RETRY_BACKOFF_MS = 500
 
 @Injectable()
 export class ContactService {
@@ -164,28 +159,19 @@ export class ContactService {
   }
 
   /**
-   * `MAX_SEND_ATTEMPTS` attempts with a fixed backoff between them. On total
+   * The shared retry loop (`sendWithRetry` in `./mailer-retry.util`). On total
    * failure: log via `TelemetryErrorsService` (so a repeated-delivery-
    * failure shows up in the telemetry digest an assistant reads — task
    * §Ретрай) then throw 502 with the same visitor-facing fallback copy as
    * every other failure mode in this service.
    */
   private async sendWithRetry(input: SendEmailInput): Promise<void> {
-    let lastError: unknown
-    for (let attempt = 1; attempt <= MAX_SEND_ATTEMPTS; attempt++) {
-      try {
-        await this.mailer.send(input)
-        return
-      } catch (err) {
-        lastError = err
-        this.logger.warn(
-          `submit(): Resend send attempt ${attempt}/${MAX_SEND_ATTEMPTS} failed: ${safeErrorReason(err)}`,
-        )
-        if (attempt < MAX_SEND_ATTEMPTS) {
-          await sleep(RETRY_BACKOFF_MS)
-        }
-      }
-    }
+    const failureReason = await sendWithRetry(
+      () => this.mailer.send(input),
+      this.logger,
+      'submit()',
+    )
+    if (failureReason === null) return
 
     // PII note: never log the visitor's name/email/message — only the
     // body-free failure reason from `safeErrorReason` and the fixed route string.
@@ -193,7 +179,7 @@ export class ContactService {
       source: 'API',
       message: 'Contact form email delivery failed after retries',
       route: '/api/public/contact',
-      meta: { reason: safeErrorReason(lastError) },
+      meta: { reason: failureReason },
     })
 
     throw new BadGatewayException(
