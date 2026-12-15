@@ -275,5 +275,26 @@ Items 2-12 done; item 1 done for the shared and API gates, the web gate awaits C
 - Item 9: vision at 320 / 768 / 1024 / 1440, screenshots linked in the PR.
 - Items 10-11: copy fixes compiled; backlog 538 (MFP-CONC-1) and 539 (decomposition).
 - Item 12: one PR comment answers every finding.
-- Open owner question (A2): a MANAGER has no web entry point to `ConfirmPayoutDialog` (the row
-  button is ADMIN-only), so the MANAGER recipient rule is reachable through the API only.
+- ~~Open owner question (A2): a MANAGER has no web entry point to `ConfirmPayoutDialog`~~ —
+  answered 2026-12-15: the MANAGER gets the confirm-payout button (Add-on below).
+
+## Add-on (owner 2026-12-15): MANAGER confirm-payout button
+
+Owner decision 2026-12-15: the MANAGER gets the confirm-payout button.
+
+1. The confirm-payout button is visible to a MANAGER on PAYOUT rows he can confirm per the server's
+   rule (the same scope predicate `payout-confirmation.service.ts` applies, never wider). If the row
+   data in the web cannot tell scope, the button shows on rows the MANAGER already sees in his
+   finance list and the API 403 is the guard; the PR body states it. Hidden for SENIOR / JUNIOR /
+   HR / DROP as today.
+2. In the dialog the MANAGER's recipient picker offers himself + active ADMINs from
+   `GET /finance/cash-parties` (the path the ADMIN dialog already uses; the fix round 1 error/retry
+   state applies).
+3. A 403 from the API shows the existing error toast/text (Lingui uk + en only if a new string is
+   needed).
+4. Tests: unit (button visibility per role; MANAGER picker contents) + one E2E against the real API
+   (MANAGER confirms a PAYOUT in his scope, recipient = self). API 403 coverage stays as is.
+5. Vision at 320 / 768 / 1024 / 1440 of the MANAGER row button + dialog; JPEGs on an assets branch,
+   linked in the PR body.
+6. PR body: the open A2 question removed; "owner decision 2026-12-15: MANAGER gets the
+   confirm-payout button" added.
