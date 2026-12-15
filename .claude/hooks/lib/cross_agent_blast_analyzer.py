@@ -1067,39 +1067,58 @@ if mutating or redirect_targets:
             )
 
 # ---- which tree each git command acts on ---------------------------------------
+def under(p, top):
+    return bool(p and top) and (p == top or p.startswith(top.rstrip("/") + "/"))
+
+
 def git_runs():
-    """(git dir, subcommand, its args) for every git segment, in order. The dir is
-    `-C <literal>`, else the last literal `cd` before it, else cwd; None when a non-literal
-    `cd`/`-C` or `--git-dir`/`--work-tree` hides it. Redirect tokens are dropped."""
-    out, base = [], cwd
+    """(candidate git dirs, subcommand, its args) for every git segment, in order. The dir
+    is `-C <literal>`, else the last literal `cd`/`pushd` before it (`popd` restores), else
+    cwd; None when a non-literal `cd`/`-C`, `cd -` or `--git-dir`/`--work-tree` hides it.
+    cmdscan flattens `( )`, so `(cd a); git x` would read as running in `a`: when the line
+    has a parenthesis, the dir before each `cd` stays a candidate too (refuse if any
+    candidate refuses). Redirect tokens are dropped. Wrappers and assignments
+    (`env X=1 git`, `command git`) are already unwrapped by cmdscan."""
+    paren = "(" in cmd or ")" in cmd
+    out, bases, stack = [], [cwd], []
     for g in scanned:
         name = cmd_name(g.name or "")
-        if name in ("cd", "pushd") and g.depth == 0:
+        if g.depth == 0 and name == "popd":
+            bases = stack.pop() if stack else bases  # an empty stack: popd fails, dir unchanged
+            continue
+        if g.depth == 0 and name in ("cd", "pushd"):
             ops = [a for a in g.argv if a == "-" or not a.startswith("-")]
             if not ops:
-                base = os.path.expanduser("~")
-            elif ops[0] == "-" or NONLITERAL.search(ops[0]) or base is None:
-                base = None
+                new = os.path.expanduser("~")
+            elif ops[0] == "-" or NONLITERAL.search(ops[0]):
+                new = None
             else:
-                base = resolve(ops[0], base)
+                new = None if None in bases else resolve(ops[0], bases[0])
+            if name == "pushd":
+                stack.append(bases)
+            bases = list(dict.fromkeys([new] + (bases if paren else [])))
             continue
         if name != "git":
             continue
         args = [a for a in g.argv if not REDIRECT_TOKEN.match(a)]
-        gdir, i = base, 0
+        gdirs, i = list(bases), 0
         while i < len(args) and args[i].startswith("-"):
             if args[i] == "-C" and i + 1 < len(args):
-                gdir = None if gdir is None or NONLITERAL.search(args[i + 1]) else resolve(args[i + 1], gdir)
+                gdirs = [None if d is None or NONLITERAL.search(args[i + 1]) else resolve(args[i + 1], d)
+                         for d in gdirs]
             elif args[i].startswith(("--git-dir", "--work-tree")):
-                gdir = None
+                gdirs = [None]
             i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
-        out.append((gdir, args[i] if i < len(args) else "", args[i + 1:]))
+        out.append((gdirs, args[i] if i < len(args) else "", args[i + 1:]))
     return out
 
 
 def git_out(gdir, *argv):
+    native = wl.native_path(gdir)  # native Windows python cannot run git -C /c/...
+    if native is None:
+        return None
     try:
-        r = subprocess.run(["git", "-C", gdir, *argv], capture_output=True, text=True,
+        r = subprocess.run(["git", "-C", native, *argv], capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=10,
                            env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -1118,82 +1137,120 @@ def norm(p):
 # all three itself ("already used by worktree"), but `checkout --ignore-other-worktrees -B b`
 # succeeds, and the incidents of 2026-08/09 ran on a git that let `-B` through. A search for
 # a marker, not a resolution: a non-literal branch name, or a git dir / listing this hook
-# cannot read, is allowed (stated gap; git's own check still applies).
-def forced_branch(sub, args):
-    if sub in ("checkout", "switch"):
-        short, long_ = ("-B", None) if sub == "checkout" else ("-C", "--force-create")
-        for k, a in enumerate(args):
-            if a == "--":
-                break
-            if a in (short, long_):
-                return args[k + 1] if k + 1 < len(args) else None
-            if long_ and a.startswith(long_ + "="):
-                return a[len(long_) + 1:]
-            if a.startswith(short) and len(a) > 2 and not a.startswith("--"):
-                return a[2:]
-        return None
-    if sub == "branch" and any(a in ("-f", "--force") for a in args) and not any(
-            a in ("-d", "-D", "-m", "-M", "-c", "-C", "--delete", "--move", "--copy") for a in args):
-        pos = [a for a in args if not a.startswith("-")]
-        return pos[0] if pos else None
+# cannot read, is allowed (stated gap; git's own check still applies). Options are read the
+# way git's parse-options reads them: short groups (`-fB b`, `-qBb`) and unique long-option
+# prefixes (`--force-c b`, `--forc`).
+def long_is(a, full, shortest):
+    name = a.partition("=")[0]
+    return len(name) >= len(shortest) and full.startswith(name)
+
+
+def short_flag(args, letter, takes):
+    """The value of short option `letter` in args (own word, group tail, or next word),
+    "" when it is present with no value, None when absent. `takes` lists the letters
+    whose value ends a group."""
+    k = 0
+    while k < len(args):
+        a = args[k]
+        if a == "--":
+            return None
+        if a.startswith("-") and not a.startswith("--") and len(a) > 1:
+            for j, ch in enumerate(a[1:]):
+                if ch == letter:
+                    tail = a[2 + j:]
+                    return tail if letter in takes and tail else (
+                        (args[k + 1] if k + 1 < len(args) else "") if letter in takes else "")
+                if ch in takes:
+                    k += 0 if a[2 + j:] else 1  # the next word is that option's value
+                    break
+        k += 1
     return None
 
 
-for gdir, sub, rest in git_runs():
+def forced_branch(sub, args):
+    if sub == "checkout":
+        return short_flag(args, "B", "bB") or None
+    if sub == "switch":
+        for k, a in enumerate(args):
+            if a == "--":
+                break
+            if a.startswith("--") and long_is(a, "--force-create", "--force-"):
+                return a.partition("=")[2] or (args[k + 1] if k + 1 < len(args) else None)
+        return short_flag(args, "C", "cC") or None
+    if sub == "branch":
+        longs = [a for a in args if a.startswith("--")]
+        force = short_flag(args, "f", "u") is not None or any(long_is(a, "--force", "--forc") for a in longs)
+        other = any(short_flag(args, ch, "u") is not None for ch in "dDmMcC") or any(
+            long_is(a, full, full[:5]) for a in longs for full in ("--delete", "--move", "--copy"))
+        if force and not other:
+            pos = [a for a in args if not a.startswith("-")]
+            return pos[0] if pos else None
+    return None
+
+
+for gdirs, sub, rest in git_runs():
     b = forced_branch(sub, rest)
-    if not b or NONLITERAL.search(b) or gdir is None:
+    if not b or NONLITERAL.search(b):
         continue
-    listing, top = git_out(gdir, "worktree", "list", "--porcelain"), git_out(gdir, "rev-parse", "--show-toplevel")
-    if listing is None or top is None:
-        continue
-    holder, wt = None, None
-    for line in listing.split("\n"):
-        if line.startswith("worktree "):
-            wt = norm(line[len("worktree "):])
-        elif line == "branch refs/heads/" + b and wt != norm(top):
-            holder = wt
-    if holder:
-        reasons.append(
-            "SHARED-BRANCH-REF|`git %s` force-moves branch `%s`, which the worktree at %s has "
-            "checked out. Two trees on one ref: that tree's HEAD moves with it while its files "
-            "stay behind, and the next commit there lands on top of yours (backlog 104, 143). "
-            "Take your own branch from the tip instead: `git switch -c <own-name> origin/%s`."
-            % (sub, b, holder, b))
+    for gdir in [d for d in gdirs if d]:
+        listing, top = git_out(gdir, "worktree", "list", "--porcelain"), git_out(gdir, "rev-parse", "--show-toplevel")
+        if listing is None or top is None:
+            continue
+        holder, wt = None, None
+        for line in listing.split("\n"):
+            if line.startswith("worktree "):
+                wt = norm(line[len("worktree "):])
+            elif line == "branch refs/heads/" + b and wt != norm(top):
+                holder = wt
+        if holder:
+            reasons.append(
+                "SHARED-BRANCH-REF|`git %s` force-moves branch `%s`, which the worktree at %s has "
+                "checked out. Two trees on one ref: that tree's HEAD moves with it while its files "
+                "stay behind, and the next commit there lands on top of yours (backlog 104, 143). "
+                "Take your own branch from the tip instead: `git switch -c <own-name> origin/%s`."
+                % (sub, b, holder, b))
+            break
+    if reasons and reasons[-1].startswith("SHARED-BRANCH-REF|"):
         break
 
 
-# ---- predicate 6: a non-isolated agent moving the shared directory (backlog 312) -
+# ---- predicate 6: an agent moving a directory it shares (backlog 312) ----------
 # A read-only agent gets no worktree (agent-isolation.md rule 2): it runs in the directory
 # of the thread that dispatched it. A checkout there moves THAT thread's HEAD. Measured on
 # PR #1102: the orchestrator was left on a reviewer's `refs/pr/1102` and built a commit on
-# the wrong base. Isolated means: cwd in `.claude/worktrees/agent-<my agent_id>` (the slug
-# the harness gives, `agent-<id>`, older builds `agent-<first 8>`), or cwd in the session
-# scratchpad, or cwd outside CLAUDE_PROJECT_DIR (an explicit `cwd=`). The main thread (no
-# agent_id) is never gated here. A git dir hidden by a non-literal `cd`/`-C` is allowed
-# (stated gap, as for ordinary mutators); a git dir inside any scratch root passes: it is
-# not the shared directory, and whose scratch tree it is stays the ledger's question. Not covered: `gh pr checkout`, delegate_task children (they
-# carry no agent_id), and the HEAD movers outside this list (merge, rebase, pull, stash).
+# the wrong base. Decided per git dir, not by cwd alone. Never shared: a scratch root (any
+# session's: it is not a dispatcher's directory, and whose tree it is stays the ledger's
+# question) and my own `.claude/worktrees/agent-<my agent_id>` (the harness slug: `agent-<id>`,
+# older builds `agent-<first 8>`). Shared: anything else when I have no tree of my own (cwd
+# not in my agent tree, not in a scratch root, not outside CLAUDE_PROJECT_DIR, the last
+# meaning an explicit `cwd=`); and, for everyone, CLAUDE_PROJECT_DIR and any other
+# `.claude/worktrees/` or `.t3/worktrees/` tree. The main thread (no agent_id) is never gated
+# here. A git dir hidden by a non-literal `cd`/`-C` is allowed (stated gap, as for ordinary
+# mutators). Not covered: `gh pr checkout`, delegate_task children (they carry no agent_id),
+# and the HEAD movers outside this list (merge, rebase, pull, stash).
 project_dir = norm(os.environ.get("CLAUDE_PROJECT_DIR", "")).rstrip("/")
+project_dir = "" if project_dir in (".", "") else project_dir
 slug = re.search(r"/\.claude/worktrees/agent-([A-Za-z0-9]{8,})(?:/|$)", ctx.cwd)
-isolated = (not agent_id or bool(own_scratch)
-            or bool(slug and agent_id.startswith(slug.group(1)))
-            or bool(project_dir and project_dir != "." and ctx.cwd != project_dir
-                    and not ctx.cwd.startswith(project_dir + "/")))
-for gdir, sub, rest in ([] if isolated else git_runs()):
-    if sub not in ("checkout", "switch", "reset", "restore") or gdir is None:
+own_tree = ctx.cwd[:slug.end(1)] if slug and agent_id.startswith(slug.group(1)) else ""
+no_tree = not (own_tree or own_scratch or (project_dir and not under(ctx.cwd, project_dir)))
+for gdirs, sub, rest in (git_runs() if agent_id else []):
+    if sub not in ("checkout", "switch", "reset", "restore"):
         continue
     if any(a in ("-h", "--help") for a in rest) or (sub in ("checkout", "switch") and not rest):
         continue
-    if wl.root_of(tmp_norm(gdir)):  # a scratch checkout is not the shared directory
-        continue
-    reasons.append(
-        "SHARED-CWD-CHECKOUT|`git %s` would move the HEAD, index or files of %s, the directory "
-        "you share with the thread that dispatched you (you have no worktree of your own: "
-        "agent-isolation.md rule 2). On backlog 312 exactly this left the orchestrator on "
-        "a reviewer's PR head with no notice, and its next commit was built on the wrong base. "
-        "Make your own checkout and run it there: `git worktree add --detach "
-        "<your scratchpad>/<own-name> <sha>`, then `git -C <that path> %s ...`." % (sub, gdir, sub))
-    break
+    shared = [d for d in gdirs if d and not wl.root_of(tmp_norm(d)) and not under(tmp_norm(d), own_tree)
+              and (no_tree or under(tmp_norm(d), project_dir)
+                   or re.search(r"/\.(?:claude|t3)/worktrees/", tmp_norm(d), re.I))]
+    if shared:
+        reasons.append(
+            "SHARED-CWD-CHECKOUT|`git %s` would move the HEAD, index or files of %s, a directory "
+            "you share with the thread that dispatched you or with another agent, not a tree of "
+            "your own (agent-isolation.md rules 2 and 4). On backlog 312 exactly this left the "
+            "orchestrator on a reviewer's PR head with no notice, and its next commit was built on "
+            "the wrong base. Make your own checkout and run it there: `git worktree add --detach "
+            "<your scratchpad>/<own-name> <sha>`, then `git -C <that path> %s ...`."
+            % (sub, shared[0], sub))
+        break
 
 
 # ---- predicate 7: a directory link into a tree that is not mine (backlog 400) -
@@ -1216,16 +1273,17 @@ def dir_links(name, args, depth=0):
         flags = {a.lower() for a in args if re.fullmatch(r"/[A-Za-z]", a)}
         ops = [a for a in args if not re.fullmatch(r"/[A-Za-z]", a)]
         return [(ops[0], ops[1])] if flags & {"/j", "/d"} and len(ops) >= 2 else []
-    if n == "cmd":
-        k = next((i for i, a in enumerate(args) if a.lower() in ("/c", "//c", "/k", "//k")), None)
-        words = win_words(" ".join(args[k + 1:])) if k is not None else []
-        return dir_links(words[0], words[1:], depth + 1) if words else []
-    if n in ("powershell", "pwsh"):
-        k = next((i for i, a in enumerate(args)
-                  if len(a) > 1 and "-command".startswith(a.lower())), None)
-        script = " ".join(args[k + 1:]) if k is not None else ""
+    if n in ("cmd", "powershell", "pwsh"):
+        if n == "cmd":
+            k = next((i for i, a in enumerate(args) if a.lower() in ("/c", "//c", "/k", "//k")), None)
+        else:
+            k = next((i for i, a in enumerate(args)
+                      if len(a) > 1 and "-command".startswith(a.lower())), None)
+        line = " ".join(args[k + 1:]) if k is not None else ""
         out = []
-        for part in re.split(r"[;\n]", script):
+        # Every command of the chain, not the first: `cd x && mklink /J ...`. A split
+        # inside a quoted word only adds parts, so it can over-read, never hide one.
+        for part in re.split(r"&&|\|\||[&|;\n]", line):
             words = win_words(part)
             out += dir_links(words[0], words[1:], depth + 1) if words else []
         return out

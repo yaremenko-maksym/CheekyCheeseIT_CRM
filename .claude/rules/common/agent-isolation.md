@@ -149,7 +149,7 @@ A rule without observability is not a rule. For each one above:
 
 - 1, 3 — `pre:agent:dispatch-isolation` (matcher `Agent|Task`) refuses at dispatch, including an absolute `/tmp/rev<PR>` path in the prompt. Because that hook does not match `delegate_task`, isolation for `delegate_task` dispatches (including `stage-planner` and `Mode: swarm-leaf`) is verified by the mandatory `Worktree:` report line below, `pre:edit-write:zone-of-write` (refuses edits to `apps/**` / `packages/**` in main), and Master's `git status --porcelain` check on the parent checkout after each agent; a `Checkout:` line in a reviewer's report (two identical paths = a collision).
 - 2 — the same hook passes read-only types silently (smoke-test case).
-- 4 — `pre:bash:cross-agent-blast`, predicates `FOREIGN-WORKTREE`, `SHARED-BRANCH-REF` (forcing a branch another tree has checked out), `SHARED-CWD-CHECKOUT` (a non-isolated agent moving its dispatcher's HEAD) and `JUNCTION-FOREIGN` (a Windows directory link to a tree not yours).
+- 4 — `pre:bash:cross-agent-blast`, predicates `FOREIGN-WORKTREE`, `SHARED-BRANCH-REF` (forcing a branch another tree has checked out), `SHARED-CWD-CHECKOUT` (an agent moving the HEAD of a tree it shares, such as its dispatcher's) and `JUNCTION-FOREIGN` (a Windows directory link to a tree not yours).
 - 5 — same hook, `BROADCAST-KILL`.
 - 6 — same hook, `WORKTREE-REMOVE` / `WORKTREE-PRUNE` / `WORKTREE-OPAQUE` (path not literal, ownership unverifiable) / `WORKTREE-UNRECORDED` (in the shared scratchpad, no record ties it to you) / `WORKTREE-JUNCTION` (your tree still holds a link pointing out of it).
 - 7, 8 — no mechanic: the report line below. No line = the reconciliation was not done; Master returns the agent.

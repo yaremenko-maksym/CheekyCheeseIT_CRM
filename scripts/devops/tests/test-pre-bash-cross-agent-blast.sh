@@ -836,14 +836,19 @@ fi
 for c in "git checkout -B feat origin/feat" "git checkout --ignore-other-worktrees -B feat" \
          "git checkout -Bfeat" "git switch -C feat" "git switch --force-create=feat" \
          "git switch --force-create feat HEAD" "git branch -f feat HEAD" "git branch --force feat" \
-         "cd $H2_REPO && git checkout -B feat"; do
+         "cd $H2_REPO && git checkout -B feat" \
+         "git checkout -fB feat" "git checkout -qBfeat" "git switch -qC feat" "git switch --force-c feat" \
+         "git switch --force-cr=feat" "git branch -vf feat HEAD" "git branch --forc feat" \
+         "env X=1 git checkout -B feat" "command git switch -C feat" "DATABASE_URL= git branch -f feat"; do
   assert_red "143: branch checked out in another worktree: $c -> BLOCK" \
     --contains 'SHARED-BRANCH-REF' -- run_h2 "" "$H2_REPO" "$c"
 done
 assert_red "143: the refusal names the tree that holds the branch and the safe form" \
   --contains "$H2_W2" --contains 'git switch -c' -- run_h2 "" "$H2_REPO" "git checkout -B feat"
 for c in "git checkout -B own-new origin/feat" "git switch -c own-new feat" "git switch -C main" \
-         "git branch -f own-new HEAD" "git checkout -B \"\$BR\"" "git branch feat-2"; do
+         "git branch -f own-new HEAD" "git checkout -B \"\$BR\"" "git branch feat-2" \
+         "git checkout -bfeat-3" "git switch -c feat-3 feat" "git branch -D feat-gone" \
+         "git branch -f -d feat" "git switch --force feat" "git branch --format=%(refname) feat"; do
   assert_green "143: not a branch of another worktree, or not literal: $c" \
     --not-contains '"decision": "block"' -- run_h2 "" "$H2_REPO" "$c"
 done
@@ -856,7 +861,10 @@ assert_green "143: resetting the branch my own tree holds is mine to do" \
 assert_red "312: non-isolated reviewer checks out a PR ref in the orchestrator's T3 worktree -> BLOCK" \
   --contains 'SHARED-CWD-CHECKOUT' -- run_h2 agent-R "$T3_CWD" "git checkout refs/pr/1102"
 for c in "git switch feat" "git reset --hard origin/main" "git reset HEAD~1" \
-         "git restore --source=HEAD~1 apps/x.ts" "git checkout -- apps/x.ts" "git restore apps/x.ts"; do
+         "git restore --source=HEAD~1 apps/x.ts" "git checkout -- apps/x.ts" "git restore apps/x.ts" \
+         "DATABASE_URL= git checkout refs/pr/1102" "command git checkout refs/pr/1102" \
+         "env X=1 git reset --hard" "(cd $MY_SESSION/scratchpad/co-R); git checkout refs/pr/1102" \
+         "pushd $MY_SESSION/scratchpad/co-R && popd && git checkout refs/pr/1102"; do
   assert_red "312: non-isolated agent in the main checkout (no T3 path): $c -> BLOCK" \
     --contains 'SHARED-CWD-CHECKOUT' -- run_h2 agent-R "$FAKE_REPO" "$c"
 done
@@ -885,6 +893,17 @@ assert_green "312: ...also under the older agent-<first 8 chars> slug" \
   --not-contains '"decision": "block"' -- run_h2 af64488b37f785454 "$FAKE_REPO/.claude/worktrees/agent-af64488b" "git checkout feat"
 assert_red "312: another agent's id in that worktree is not isolated there -> BLOCK" \
   --contains 'SHARED-CWD-CHECKOUT' -- run_h2 b000000000000000 "$FAKE_REPO/.claude/worktrees/agent-af64488b37f785454" "git checkout feat"
+# Decided per git dir, not by cwd: an isolated agent aiming at a shared tree is refused too.
+H2_PROJECT="$FAKE_REPO"
+assert_red "312: an isolated agent aiming -C at the project checkout -> BLOCK" \
+  --contains 'SHARED-CWD-CHECKOUT' -- run_h2 af64488b37f785454 "$FAKE_REPO/.claude/worktrees/agent-af64488b37f785454" "git -C $FAKE_REPO checkout feat"
+H2_PROJECT=""
+assert_red "312: an agent in its scratch checkout aiming at a T3 worktree -> BLOCK" \
+  --contains 'SHARED-CWD-CHECKOUT' -- run_h2 agent-R "$MY_SESSION/scratchpad/co-R" "git -C $T3_CWD reset --hard"
+assert_green "312: an isolated agent's checkout in its own tree, by -C, passes" \
+  --not-contains '"decision": "block"' -- run_h2 af64488b37f785454 "$FAKE_REPO/.claude/worktrees/agent-af64488b37f785454" "git -C $FAKE_REPO/.claude/worktrees/agent-af64488b37f785454/apps checkout feat"
+assert_green "312: an isolated agent's checkout in an unrelated repo outside the project passes" \
+  --not-contains '"decision": "block"' -- run_h2 agent-R "$MY_SESSION/scratchpad/co-R" "git -C /fake/other-repo checkout main"
 
 # 400: a directory link (junction / directory symlink) into a tree that is not mine. Windows
 # commands, judged here on synthetic payloads (this suite runs on macOS and Linux).
@@ -894,7 +913,9 @@ for c in "cmd //c mklink /J node_modules $OTHER/node_modules" \
          "powershell -Command \"New-Item -ItemType Junction -Path nm -Target $OTHER/node_modules\"" \
          "pwsh -c 'ni -Path nm -ItemType SymbolicLink -Value C:/other/node_modules'" \
          "powershell.exe -NoProfile -Command \"cd x; New-Item -Type Junction nm -Target $OTHER\"" \
-         "pwsh -Command \"New-Item -Force -ItemType Junction -Path nm -Target $OTHER\""; do
+         "pwsh -Command \"New-Item -Force -ItemType Junction -Path nm -Target $OTHER\"" \
+         "cmd /c \"cd x && mklink /J nm $OTHER\"" "cmd //c \"echo hi & mklink /D nm $OTHER\"" \
+         "pwsh -c \"cd x | New-Item -ItemType Junction -Path nm -Target $OTHER\""; do
   assert_red "400: directory link to a foreign target: $c -> BLOCK" \
     --contains 'JUNCTION-FOREIGN' -- run_h2 "" "$MINE" "$c"
 done

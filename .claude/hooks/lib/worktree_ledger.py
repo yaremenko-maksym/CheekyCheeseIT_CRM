@@ -187,9 +187,12 @@ class Ctx:
         my tree) must not hand co-A over. A path that does not exist resolves to itself."""
         if not self._owned_as_written(path):
             return False
-        if os.name == "nt":
-            return True  # Windows records nothing (header), so nothing is owned there anyway
-        real = tmp_norm(os.path.realpath(path))
+        # Windows too (422 made its scratch roots recordable): realpath resolves a junction
+        # there, and a path python cannot name natively is not owned (fail-safe).
+        native = native_path(path)
+        if native is None:
+            return False
+        real = tmp_norm(to_posix(os.path.realpath(native)))
         return real == tmp_norm(path) or self._owned_as_written(real)
 
     def _owned_as_written(self, path):

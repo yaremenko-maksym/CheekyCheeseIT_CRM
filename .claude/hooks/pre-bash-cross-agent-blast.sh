@@ -113,10 +113,11 @@
 #                    `git worktree list` shows checked out in ANOTHER tree (104, 143).
 #                    A non-literal branch, or a listing git would not give, is silent:
 #                    not a claim the branch is free (git's own check still applies).
-#   SHARED-CWD-CHECKOUT  checkout/switch/reset/restore by an agent with no worktree
-#                    of its own, aimed at the directory it shares with its dispatcher
-#                    (312). Silent for a non-literal `cd`/`-C`, a scratch checkout,
-#                    the main thread, and delegate_task children (no agent_id).
+#   SHARED-CWD-CHECKOUT  checkout/switch/reset/restore by an agent aimed at a tree it
+#                    shares: its dispatcher's directory when it has no tree of its own,
+#                    the project checkout, another worktree (312). Silent for a
+#                    non-literal `cd`/`-C`, a scratch checkout, the main thread, and
+#                    delegate_task children (no agent_id).
 #   JUNCTION-FOREIGN / WORKTREE-JUNCTION  `mklink /J|/D`, `New-Item -ItemType
 #                    Junction|SymbolicLink` (also inside `cmd /c`, `powershell -c`)
 #                    to a tree that is not mine; removing my own tree while a link in
