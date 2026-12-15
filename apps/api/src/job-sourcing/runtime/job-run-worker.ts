@@ -379,6 +379,13 @@ export function endingOf(
           : 'the run reached its deadline',
     }
   }
+  if (state.pageCapped === true) {
+    // Backlog 343 (i): a routine run stopped at its `routinePages` cap ends as the adapter's own page
+    // cap does: SUCCEEDED, PARTIAL coverage (pages past the cap were not read), no presence claim.
+    // Whatever the adapter made of the refusal is moot. A succeeded run's checkpoint is never
+    // inherited, so the next tick re-reads page 1 instead of resuming at page N+1.
+    return { outcome: 'SUCCEEDED', errorCode: null, coverage: 'PARTIAL' }
+  }
   if (settled.kind === 'THREW') {
     const e = settled.error
     const code = collectionCodeOf(e)
@@ -613,7 +620,10 @@ export class JobRunWorker {
         this.active -= free
       }
       // `runClaimed` takes its slot (and its hold) synchronously, before this pass yields again.
-      const settled = Promise.all(claimed.map((run) => this.runClaimed(run, input.scope)))
+      // Backlog 343 (i): a scheduled pass that is neither a sweep nor a detail pass is routine (the
+      // tick): its runs read only the fetch profile's `routinePages`.
+      const routine = input.sweep === undefined && input.detailPass === undefined
+      const settled = Promise.all(claimed.map((run) => this.runClaimed(run, input.scope, routine)))
       return { claimed: claimed.length, refused, settled }
     } finally {
       release()
@@ -658,14 +668,17 @@ export class JobRunWorker {
     return { kind: 'RAN' as const, report: await running }
   }
 
-  /** Run one claimed run to its end. Never throws. `scope` undefined reads as `LIST_AND_DETAIL`. */
-  async runClaimed(run: ClaimedRun, scope?: RunScope): Promise<RunReport> {
+  /**
+   * Run one claimed run to its end. Never throws. `scope` undefined reads as `LIST_AND_DETAIL`.
+   * `routine` (backlog 343 (i)): cap the run at its fetch profile's `routinePages` (a tick run).
+   */
+  async runClaimed(run: ClaimedRun, scope?: RunScope, routine = false): Promise<RunReport> {
     // Fix round 1: held through the post-run step too, so a shutdown waits for both.
     const release = this.hold()
     this.active += 1
     let report: RunReport
     try {
-      report = await this.execute(run, scope)
+      report = await this.execute(run, scope, routine)
       // Stryker disable next-line BlockStatement: defensive only, `execute` catches its own throws, so no test can reach this block
     } catch (error: unknown) {
       // `execute` is not meant to throw; if it does, a shutdown must not wait on a hold nobody releases.
@@ -697,7 +710,7 @@ export class JobRunWorker {
     return Promise.resolve()
   }
 
-  private async execute(run: ClaimedRun, scope?: RunScope): Promise<RunReport> {
+  private async execute(run: ClaimedRun, scope?: RunScope, routine = false): Promise<RunReport> {
     const handle: RunHandle = {
       runId: run.runId,
       ownerToken: run.ownerToken,
@@ -777,6 +790,10 @@ export class JobRunWorker {
           deadline: new Date(this.now().getTime() + this.options.runDeadlineMs),
           leaseMs: this.deps.ledger.options.leaseMs,
           pageWriteTimeoutMs: this.options.heartbeatMs,
+          // shortcut: the list and the detail tail share this context, so a capped list ends
+          // non-SUCCEEDED in the batch and skips the tail; inert until a routinePages type has
+          // `collectDetail`. Give the tail its own budget then.
+          pageCap: routine ? (entry.fetchProfile?.routinePages ?? null) : null,
         },
       )
       // U10 (ADR 6a, #4): the detail tail. Present only for an `ON_DEMAND` adapter (one that carries

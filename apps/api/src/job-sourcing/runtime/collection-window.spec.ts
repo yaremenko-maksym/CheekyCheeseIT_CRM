@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { NoOpenCycleError } from '../ownership/job-run-ledger'
 import {
   CLOSE_GRACE_MS,
   SWEEP_RETRIED,
@@ -275,9 +276,7 @@ describe('runCollectionWindow', () => {
   })
 
   it('a claim that reports the shared cycle closed ends the window at once, without counting or polling', async () => {
-    const d = deps({
-      startDue: () => Promise.reject(new RangeError('no open cycle with that id')),
-    })
+    const d = deps({ startDue: () => Promise.reject(new NoOpenCycleError()) })
     const summary = await runCollectionWindow(d, { ...input, windowMs: 10_000 })
     expect(summary).toMatchObject({ ended: 'DRAINED', iterations: 1 })
     expect(d.ledger.countDue).not.toHaveBeenCalled()
@@ -288,6 +287,23 @@ describe('runCollectionWindow', () => {
     const generic = deps({ startDue: () => Promise.reject(new Error('no open cycle')) })
     await runCollectionWindow(generic, input)
     expect(generic.ledger.countDue).toHaveBeenCalledTimes(1)
+    // backlog 341 (a): the class decides, never the text -- a bare RangeError with the same words
+    // is an ordinary claim failure
+    const lookalike = deps({
+      startDue: () => Promise.reject(new RangeError('no open cycle with that id')),
+    })
+    await runCollectionWindow(lookalike, input)
+    expect(lookalike.ledger.countDue).toHaveBeenCalledTimes(1)
+  })
+
+  it('backlog 404: a closed cycle is an expected end, never logged as `claim failed (RangeError)`', async () => {
+    logger.error.mockClear()
+    const d = deps({ startDue: () => Promise.reject(new NoOpenCycleError()) })
+    await runCollectionWindow(d, { ...input, windowMs: 10_000 })
+    expect(logger.error).not.toHaveBeenCalled()
+    expect(logger.log).toHaveBeenCalledWith(
+      'collection window: the cycle is no longer open; nothing more to claim',
+    )
   })
 })
 

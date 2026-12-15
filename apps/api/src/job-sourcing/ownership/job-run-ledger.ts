@@ -331,6 +331,18 @@ export const inheritedCheckpoint = (sourceId: SQL, configVersion: SQL, before: S
               FROM job_collection_runs l WHERE l.source_id = ${sourceId} AND ${before}
              ORDER BY l.fencing_epoch DESC LIMIT 1), '{}'::jsonb)`
 
+/**
+ * Backlog 341 (a): the cycle a claim names is not OPEN (another replica's window, or this handler's
+ * earlier run under the same trigger key, closed it). A `RangeError` with the old message, so a
+ * caller matching the class still matches; `runCollectionWindow` checks this class, not the text.
+ */
+export class NoOpenCycleError extends RangeError {
+  constructor() {
+    super('no open cycle with that id')
+    this.name = 'NoOpenCycleError'
+  }
+}
+
 export class JobRunLedger {
   readonly options: LedgerOptions
 
@@ -876,7 +888,7 @@ export class JobRunLedger {
       sql`SELECT id, trigger, requested_by FROM job_collection_cycles WHERE id = ${cycleId}::uuid AND status = 'OPEN'`,
     )
     const c = rows[0]
-    if (c === undefined) throw new RangeError('no open cycle with that id')
+    if (c === undefined) throw new NoOpenCycleError()
     return {
       id: String(c['id']),
       trigger: String(c['trigger']),
