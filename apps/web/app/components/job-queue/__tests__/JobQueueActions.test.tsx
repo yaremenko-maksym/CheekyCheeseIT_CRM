@@ -2443,3 +2443,61 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     )
   })
 })
+
+describe('backlog 401: focus whose control goes away stays inside the card', () => {
+  const stale = () => cardFixture({ revision: cardFixture().revision + 1 })
+
+  it('«Оновити картку» hands focus to the card title', () => {
+    const { rerender } = renderCard()
+    setCard(stale())
+    rerender()
+    const refresh = screen.getByRole('button', { name: 'Оновити картку' })
+    act(() => refresh.focus())
+    fireEvent.click(refresh)
+    expect(screen.queryByTestId('job-queue-stale')).toBeNull()
+    expect(screen.getByRole('heading', { name: cardFixture().title })).toHaveFocus()
+    expect(refetch).toHaveBeenCalled()
+  })
+
+  it('«Не записувати» on a card that went stale hands focus to the senior row', async () => {
+    post.mockRejectedValueOnce(DUPLICATE)
+    const { rerender } = renderCard()
+    fireEvent.click(submitButton())
+    const confirm = await screen.findByTestId(`job-queue-duplicate-confirm-${OLENA}`)
+    const keep = within(confirm).getByRole('button', { name: 'Не записувати' })
+    await waitFor(() => expect(keep).toHaveFocus())
+    setCard(stale())
+    rerender()
+    fireEvent.click(keep)
+    expect(screen.getByTestId(`job-queue-senior-${OLENA}`)).toHaveFocus()
+  })
+
+  it('«Так, записати все одно» turning disabled on a foreign stale hands focus to «Оновити картку»', async () => {
+    post.mockRejectedValueOnce(DUPLICATE)
+    const { rerender } = renderCard()
+    fireEvent.click(submitButton())
+    const confirm = await screen.findByTestId(`job-queue-duplicate-confirm-${OLENA}`)
+    const anyway = within(confirm).getByRole('button', { name: 'Так, записати все одно' })
+    act(() => anyway.focus())
+    setCard(stale())
+    rerender()
+    expect(anyway).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Оновити картку' })).toHaveFocus()
+  })
+
+  it('a plain «Записати подачу» turning disabled on a foreign stale hands focus to «Оновити картку»', () => {
+    const { rerender } = renderCard()
+    act(() => submitButton().focus())
+    setCard(stale())
+    rerender()
+    expect(screen.getByRole('button', { name: 'Оновити картку' })).toHaveFocus()
+  })
+
+  it('a submit turning disabled on a vacancy closed at the source hands focus to the card title', () => {
+    const { rerender } = renderCard()
+    act(() => submitButton().focus())
+    setCard(cardFixture({ availability: 'CLOSED' }))
+    rerender()
+    expect(screen.getByRole('heading', { name: cardFixture().title })).toHaveFocus()
+  })
+})
