@@ -8211,7 +8211,7 @@ msgstr "Видалити назавжди?"
 #: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
 msgid "Override"
-msgstr "Override"
+msgstr "Індивідуальна"
 
 #: apps/web/app/components/users/user-dialog/WizardStep3.tsx
 msgid "Зберегти чернетку"
