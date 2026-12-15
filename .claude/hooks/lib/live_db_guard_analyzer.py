@@ -526,7 +526,9 @@ Do not forget the TTL wrapper either (a separate requirement, also mandatory):
 
 NOT A LAUNCH (this hook lets these through): the word as an argument
 (grep/ls/git show); a read-only subcommand of pnpm and npm ONLY (`pnpm why vite`,
-`npm ls`); a heredoc body with a QUOTED delimiter (`<<'EOF'`, `<<\\EOF`).
+`npm ls`); a heredoc body with a QUOTED delimiter (`<<'EOF'`, `<<\\EOF`) fed to a
+command that is not a shell (`cat > note.md <<'EOF'`). A body a shell reads as its
+program (`bash <<'EOF'`, `cat <<'EOF' | sh`, `bash <<< '...'`) IS code and is judged.
 
 REFUSED BY DESIGN, though not a launch either (not a bug; the wrapper will not
 help): the same subcommands on turbo / yarn / bun (`yarn why`, `turbo ls dev`) —

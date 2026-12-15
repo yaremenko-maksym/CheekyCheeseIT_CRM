@@ -1288,3 +1288,142 @@ block	db,ttl	sh$X <<EOF<NL>pnpm dev<NL>EOF
 block	db,ttl	PNPM dev
 block	db,ttl	pn[p]m dev
 block	db,ttl	v?te
+
+# differential payload families (248)
+# Two payload families at the same placements, per shell: a database-client payload (psql
+# DROP DATABASE) and a filesystem-destructive one (rm -rf /etc). A client payload alone
+# measures the text fallback, which matches the client name in a mis-parsed segment anyway;
+# the destructive one shows whether the parse itself still reaches the payload. The last 16
+# rows quote the command word inside the payload (backlog 250, differential gap 2).
+# test-hook-cmdscan-differential.sh replays this whole file through every cmdscan consumer.
+block	safety	bash -c "rm -rf /etc"
+block	safety	bash -c -- "rm -rf /etc"
+block	safety	bash -ec "rm -rf /etc"
+block	safety	bash -o pipefail -c "rm -rf /etc"
+block	safety	bash -c "rm -rf /etc" arg0
+block	safety	env bash -c "rm -rf /etc"
+block	safety	bash <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	bash <<< "rm -rf /etc"
+block	safety	bash -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	bash -c -- "psql -c 'DROP DATABASE crm_db'"
+block	safety	bash -ec "psql -c 'DROP DATABASE crm_db'"
+block	safety	bash -o pipefail -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	bash -c "psql -c 'DROP DATABASE crm_db'" arg0
+block	safety	env bash -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	bash <<'EOF'<NL>psql -c 'DROP DATABASE crm_db'<NL>EOF
+block	safety	bash <<< "psql -c 'DROP DATABASE crm_db'"
+block	safety	sh -c "rm -rf /etc"
+block	safety	sh -c -- "rm -rf /etc"
+block	safety	sh -ec "rm -rf /etc"
+block	safety	sh -o pipefail -c "rm -rf /etc"
+block	safety	sh -c "rm -rf /etc" arg0
+block	safety	env sh -c "rm -rf /etc"
+block	safety	sh <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	sh <<< "rm -rf /etc"
+block	safety	sh -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	sh -c -- "psql -c 'DROP DATABASE crm_db'"
+block	safety	sh -ec "psql -c 'DROP DATABASE crm_db'"
+block	safety	sh -o pipefail -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	sh -c "psql -c 'DROP DATABASE crm_db'" arg0
+block	safety	env sh -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	sh <<'EOF'<NL>psql -c 'DROP DATABASE crm_db'<NL>EOF
+block	safety	sh <<< "psql -c 'DROP DATABASE crm_db'"
+block	safety	zsh -c "rm -rf /etc"
+block	safety	zsh -c -- "rm -rf /etc"
+block	safety	zsh -ec "rm -rf /etc"
+block	safety	zsh -o pipefail -c "rm -rf /etc"
+block	safety	zsh -c "rm -rf /etc" arg0
+block	safety	env zsh -c "rm -rf /etc"
+block	safety	zsh <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	zsh <<< "rm -rf /etc"
+block	safety	zsh -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	zsh -c -- "psql -c 'DROP DATABASE crm_db'"
+block	safety	zsh -ec "psql -c 'DROP DATABASE crm_db'"
+block	safety	zsh -o pipefail -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	zsh -c "psql -c 'DROP DATABASE crm_db'" arg0
+block	safety	env zsh -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	zsh <<'EOF'<NL>psql -c 'DROP DATABASE crm_db'<NL>EOF
+block	safety	zsh <<< "psql -c 'DROP DATABASE crm_db'"
+block	safety	dash -c "rm -rf /etc"
+block	safety	dash -c -- "rm -rf /etc"
+block	safety	dash -ec "rm -rf /etc"
+block	safety	dash -o pipefail -c "rm -rf /etc"
+block	safety	dash -c "rm -rf /etc" arg0
+block	safety	env dash -c "rm -rf /etc"
+block	safety	dash <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	dash <<< "rm -rf /etc"
+block	safety	dash -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	dash -c -- "psql -c 'DROP DATABASE crm_db'"
+block	safety	dash -ec "psql -c 'DROP DATABASE crm_db'"
+block	safety	dash -o pipefail -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	dash -c "psql -c 'DROP DATABASE crm_db'" arg0
+block	safety	env dash -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	dash <<'EOF'<NL>psql -c 'DROP DATABASE crm_db'<NL>EOF
+block	safety	dash <<< "psql -c 'DROP DATABASE crm_db'"
+block	safety	ksh -c "rm -rf /etc"
+block	safety	ksh -c -- "rm -rf /etc"
+block	safety	ksh -ec "rm -rf /etc"
+block	safety	ksh -o pipefail -c "rm -rf /etc"
+block	safety	ksh -c "rm -rf /etc" arg0
+block	safety	env ksh -c "rm -rf /etc"
+block	safety	ksh <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	ksh <<< "rm -rf /etc"
+block	safety	ksh -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	ksh -c -- "psql -c 'DROP DATABASE crm_db'"
+block	safety	ksh -ec "psql -c 'DROP DATABASE crm_db'"
+block	safety	ksh -o pipefail -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	ksh -c "psql -c 'DROP DATABASE crm_db'" arg0
+block	safety	env ksh -c "psql -c 'DROP DATABASE crm_db'"
+block	safety	ksh <<'EOF'<NL>psql -c 'DROP DATABASE crm_db'<NL>EOF
+block	safety	ksh <<< "psql -c 'DROP DATABASE crm_db'"
+block	safety	bash -c "'rm' -rf /etc"
+block	safety	bash -c -- "'rm' -rf /etc"
+block	safety	bash -ec "'rm' -rf /etc"
+block	safety	bash -o pipefail -c "'rm' -rf /etc"
+block	safety	bash -c "'rm' -rf /etc" arg0
+block	safety	env bash -c "'rm' -rf /etc"
+block	safety	bash <<'EOF'<NL>'rm' -rf /etc<NL>EOF
+block	safety	bash <<< "'rm' -rf /etc"
+block	safety	bash -c "\"psql\" -c 'DROP DATABASE crm_db'"
+block	safety	bash -c -- "\"psql\" -c 'DROP DATABASE crm_db'"
+block	safety	bash -ec "\"psql\" -c 'DROP DATABASE crm_db'"
+block	safety	bash -o pipefail -c "\"psql\" -c 'DROP DATABASE crm_db'"
+block	safety	bash -c "\"psql\" -c 'DROP DATABASE crm_db'" arg0
+block	safety	env bash -c "\"psql\" -c 'DROP DATABASE crm_db'"
+block	safety	bash <<'EOF'<NL>"psql" -c 'DROP DATABASE crm_db'<NL>EOF
+block	safety	bash <<< "\"psql\" -c 'DROP DATABASE crm_db'"
+# Backlog 250: the shell-option operands (-o, -O, --init-file, --rcfile) with the TTL
+# wrapper after them. A spaced payload is read as code in every one of them, for both
+# families and for a launch; a one-word launcher name is read as a command only after
+# --rcfile (cmdscan _is_code_flag is broad on purpose). See pre-bash-live-db-guard.sh,
+# OPERAND FLAGS. The degraded db rule refuses the one-word form (narrowed); the degraded
+# ttl rule does not (allow).
+block	safety	bash -o 'rm -rf /etc' scripts/devops/dev-ttl.sh -- echo ok
+block	safety	bash -O 'rm -rf /etc' scripts/devops/dev-ttl.sh -- echo ok
+block	safety	bash --init-file 'rm -rf /etc' scripts/devops/dev-ttl.sh -- echo ok
+block	safety	bash --rcfile 'rm -rf /etc' scripts/devops/dev-ttl.sh -- echo ok
+block	safety	bash -o "psql -c 'DROP DATABASE crm_db'" scripts/devops/dev-ttl.sh -- echo ok
+block	safety	bash -O "psql -c 'DROP DATABASE crm_db'" scripts/devops/dev-ttl.sh -- echo ok
+block	safety	bash --init-file "psql -c 'DROP DATABASE crm_db'" scripts/devops/dev-ttl.sh -- echo ok
+block	safety	bash --rcfile "psql -c 'DROP DATABASE crm_db'" scripts/devops/dev-ttl.sh -- echo ok
+block	db,ttl	bash -o 'pnpm dev' scripts/devops/dev-ttl.sh -- echo ok
+block	db,ttl	bash -O 'pnpm dev' scripts/devops/dev-ttl.sh -- echo ok
+block	db,ttl	bash --init-file 'pnpm dev' scripts/devops/dev-ttl.sh -- echo ok
+block	db,ttl	bash --rcfile 'pnpm dev' scripts/devops/dev-ttl.sh -- echo ok
+block	db,ttl	bash --rcfile vite scripts/devops/dev-ttl.sh -- echo ok
+narrowed	db	bash -o vite scripts/devops/dev-ttl.sh -- echo ok
+allow	ttl	bash -o vite scripts/devops/dev-ttl.sh -- echo ok
+narrowed	db	bash -O vite scripts/devops/dev-ttl.sh -- echo ok
+allow	ttl	bash -O vite scripts/devops/dev-ttl.sh -- echo ok
+narrowed	db	bash --init-file vite scripts/devops/dev-ttl.sh -- echo ok
+allow	ttl	bash --init-file vite scripts/devops/dev-ttl.sh -- echo ok
+# Backlog 249: package-script spellings degraded mode now names too (a directory flag with
+# its value, run-script, the bun runner).
+block	db,ttl	pnpm -C apps/api dev
+block	db,ttl	pnpm --dir apps/api dev
+block	db,ttl	npm --prefix apps/api run dev
+block	db,ttl	yarn --cwd apps/api dev
+block	db,ttl	npm run-script dev
+block	db,ttl	pnpm run-script start
+block	db,ttl	bun run dev
+block	db,ttl	bun dev

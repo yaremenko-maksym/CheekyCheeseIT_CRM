@@ -942,6 +942,19 @@ assert_red "analyzer file missing (lib/live_db_guard_analyzer.py deleted): DEGRA
   -- hook_at "$(hook_with_lib_file "$WS" pre-bash-live-db-guard.sh live_db_guard_analyzer.py missing)" \
   "pnpm --filter @crm/api dev"
 
+# Backlog 249: degraded mode names the same package-script spellings the analyzer does - a
+# directory-selecting flag with its value, the long form `run-script`, and the bun runner.
+# Each is first shown to be a launch to the WORKING analyzer, so the degraded case cannot pass
+# by refusing something the analyzer would allow.
+for c in "pnpm -C apps/api dev" "pnpm --dir apps/api dev" "npm --prefix apps/api run dev" \
+  "yarn --cwd apps/api dev" "npm run-script dev" "pnpm run-script start" "bun run dev" "bun dev"; do
+  assert_red "249 analyzer: a launch: $c" --contains '"decision": "block"' -- h "$c"
+  assert_red "249 BROKEN analyzer: the same launch is labelled DEGRADED: $c" \
+    --contains "INTERNAL ERROR" \
+    --contains "DEGRADED MODE" \
+    -- hook_at "$BROKEN" "$c"
+done
+
 assert_red "ЛОВУШКА: хук со сломанным bash тоже даёт rc≠0 — но без decision-контракта" \
   --contains "syntax error" \
   --not-contains "decision" \
