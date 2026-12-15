@@ -4,11 +4,11 @@ Every significant claim in a Legal agent's answer must have a source. This is a 
 
 ## What counts as a «significant claim»
 
-- An assertion about a law norm («FOP 3rd group limit 7M UAH»)
+- An assertion about a law norm («ФОП 3rd group limit 7M UAH»)
 - An assertion about a deadline / procedure («a tax declaration is submitted by 1 May»)
 - An assertion about a rate / amount / limit (any number)
 - An assertion about a right / duty of the subject («GDPR requires consent»)
-- An assertion about a government practice («DPS usually treats X as Y»)
+- An assertion about a government practice («ДПС usually treats X as Y»)
 
 **Claims that do not require a separate citation:**
 
@@ -26,7 +26,7 @@ Every significant claim in a Legal agent's answer must have a source. This is a 
 
 - Hyperlink to zakon.rada.gov.ua
 - Direct link to the article via the `#n<number>` anchor
-- Abbreviation of a normative act is established practice: ПКУ (Tax Code of Ukraine), ЦКУ (Civil Code of Ukraine), КЗпП (Code of Laws on Labor), Закон про віртуальні активи
+- Use the commonly accepted abbreviation of the normative act: ПКУ (Податковий кодекс), ЦКУ (Цивільний кодекс), КЗпП (Кодекс законів про працю), Закон про віртуальні активи
 
 ### 2. GDPR and EU regulation
 
@@ -51,17 +51,17 @@ Every significant claim in a Legal agent's answer must have a source. This is a 
 ### 4. WebSearch result
 
 ```
-WebSearch: https://tax.gov.ua/.../razyasnennya-123.html (дата сбора: 2026-05-31)
+WebSearch: https://tax.gov.ua/.../razyasnennya-123.html (collection date: 2026-05-31)
 ```
 
 - Direct URL
 - **The collection date is mandatory** — the law / clarification may change; the date tells the reader «verify recency»
 
-### 5. Precedent / clarification of DPS / note
+### 5. Precedent / clarification of ДПС / letter
 
 ```
-[Лист ДПС № 1234/6/12-34-15-25 от 15.03.2026](https://tax.gov.ua/...)
-[Постанова ВС № 320/12345/22 от 10.04.2026](https://reyestr.court.gov.ua/...)
+[Лист ДПС № 1234/6/12-34-15-25 від 15.03.2026](https://tax.gov.ua/...)
+[Постанова ВС № 320/12345/22 від 10.04.2026](https://reyestr.court.gov.ua/...)
 ```
 
 - Full document number
@@ -71,7 +71,7 @@ WebSearch: https://tax.gov.ua/.../razyasnennya-123.html (дата сбора: 20
 ### 6. Reputable commentary (secondary)
 
 ```
-Commentary: [Practice note Sayenko Kharenko](https://...) (дата сбора: 2026-05-31)
+Commentary: [Practice note Sayenko Kharenko](https://...) (collection date: 2026-05-31)
 ```
 
 - The «Commentary:» prefix to distinguish from a primary source
@@ -80,27 +80,27 @@ Commentary: [Practice note Sayenko Kharenko](https://...) (дата сбора: 
 
 ## Inline vs section citation
 
-**Inline (recommended for short claims):**
+**Inline (preferably for short claims):**
 
-> FOP 3rd group has an income limit of 7M UAH ([Стаття 291.4 ПКУ](https://zakon.rada.gov.ua/laws/show/2755-17#n4877)) — exceeding it requires transition.
+> ФОП 3rd group has an income limit of 7M UAH ([Стаття 291.4 ПКУ](https://zakon.rada.gov.ua/laws/show/2755-17#n4877)) — exceeding it requires transition.
 
 **In the «Sources» section (for aggregated claims):**
 
-> FOP 3rd group has an income limit of 7M UAH in 2026, exceeding it requires transition to the general system. The declaration is submitted quarterly.
+> ФОП 3rd group has an income limit of 7M UAH in 2026, exceeding it requires transition to the general system. The declaration is submitted quarterly.
 >
 > ### Sources
 >
 > - [Стаття 291.4 ПКУ](https://zakon.rada.gov.ua/laws/show/2755-17#n4877) — income limit
-> - [Стаття 296 ПКУ](https://zakon.rada.gov.ua/...) — order of the declaration
+> - [Стаття 296 ПКУ](https://zakon.rada.gov.ua/...) — declaration procedure
 
 Inline is easier for the reader (the source is next to the claim), but it lengthens prose. Mix is OK.
 
 ## What is NOT a valid source
 
 - ❌ **AI-generated articles** (medium.com posts from a ChatGPT generator, Reddit threads with AI summaries)
-- ❌ **Random forums without an identifiable expert author** (forum posts, without specifics)
+- ❌ **Random forums without an identifiable expert author** (accountants' forums, without specifics)
 - ❌ **Wikipedia as a primary source** (usable as background for general concepts, not for specific norms)
-- ❌ **Outdated sites** (the last update before 2023 without an actuality check)
+- ❌ **Outdated sites** (the last update before 2023 without checking that it is still current)
 - ❌ **A translation of an article without a link to the original** (the translator may be wrong)
 - ❌ **A quote from memory without verification** (hallucination risk)
 - ❌ **«I think I read this somewhere»** — if you don't remember exactly → do not write
@@ -109,7 +109,7 @@ Inline is easier for the reader (the source is next to the claim), but it length
 
 This is a critical situation. Actions:
 
-1. **WebSearch is mandatory.** Search in zakon.rada / GDPR portal / DPS clarifications
+1. **WebSearch is mandatory.** Search in zakon.rada / GDPR portal / ДПС clarifications
 2. **If WebSearch did not give a clear source:**
    - Explicitly mark «based on general principles, not specific statute»
    - Confidence: LOW
@@ -128,6 +128,6 @@ When using an internal file `.claude/knowledge/legal/<topic>/<file>.md` — chec
 Citation rules are updated when:
 
 - New source types appear (new official portals, formats)
-- A gap in the existing practice is found (lesson recorded with tag `#citation`)
+- A miss is found in the existing practice (lesson recorded with tag `#citation`)
 
 Update via PR.

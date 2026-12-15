@@ -20,10 +20,10 @@ Any situation with potential criminal liability:
 ### 2. Disputes with government bodies
 
 - Active tax audit (planned / unplanned check by ДПС)
-- Camera / document check
-- Notification / decision from ДПС
+- Desk audit / documentary audit
+- Tax notice-decision from ДПС
 - Dispute with ПФУ on ЕСВ
-- Requests from Держфінмоніторингу, ДБР, СБУ
+- Requests from Держфінмоніторинг, ДБР, СБУ
 
 **Response template:**
 
@@ -34,22 +34,22 @@ Any situation with potential criminal liability:
 Any active stage:
 
 - Filing a claim
-- Receiving claim requirements
-- Preparation of objections / appeals
+- Receiving a statement of claim
+- Preparation of objections / statements of defence
 - Appeal / cassation
-- Execution proceedings
+- Enforcement proceedings
 
 **Response template:**
 
-> This is a court stage. AI cannot cover the procedural nuances and the defense strategy. MANDATORYLY hand over to a lawyer with the required specialization.
+> This is a court stage. AI cannot cover the procedural nuances and the defense strategy. MANDATORY: hand the matter over to a specialized lawyer.
 
 ### 4. Specific tax amounts > 100k грн
 
 Exact calculations of tax obligations for a sum > 100,000 грн (per period). AI can give a general framework but not the exact figure:
 
-- Obligations for large deals
-- Calculation of PIT for non-residents
-- Calculation of ESV for specific employment structures
+- ПДВ (VAT) obligations for large deals
+- Calculation of ПДФО for non-residents
+- Calculation of ЄСВ for specific employment structures
 - Crypto income taxation
 - Transfer pricing for cross-border transactions
 
@@ -69,7 +69,7 @@ Specific compliance with sanctions:
 
 **Response template:**
 
-> Sanctions compliance — a high-stakes area. AI can refer to the principles (UA Law on sanctions, OFAC SDN list), but the specific screening procedures and vendor approvals require a specialized compliance consultant.
+> Sanctions compliance — a high-stakes area. AI can refer to the principles (UA Закон про санкції, OFAC SDN list), but the specific screening procedures and vendor approvals require a specialized compliance consultant.
 
 ### 6. Active legal dispute
 
@@ -77,7 +77,7 @@ Any situation where the User is already **in** a legal dispute:
 
 - Notification received about a court claim
 - Application submitted to the court
-- Documents received from collectors / third parties
+- Documents received from collectors / debt collectors
 - Disagreement with a government body's actions already documented
 - The counterparty has threatened a claim
 
@@ -90,7 +90,7 @@ Any situation where the User is already **in** a legal dispute:
 These situations are usually covered by AI at the level of general guidance, but for action-critical decisions a human review is recommended:
 
 - Conclusion of large contracts (> 500k грн or USD equivalent)
-- Major change in employment structure (mass transfer of JUNIOR' to a new mode)
+- Major change in employment structure (mass transfer of JUNIORs to a new regime)
 - Registration of a new legal entity (ТОВ, ФОП, non-resident)
 - Trademark / IP registration
 - Contracts with regulated industries (banks, med, education)
@@ -105,10 +105,10 @@ These situations are usually covered by AI at the level of general guidance, but
 
 «Active» dispute = there is a documentary artifact:
 
-- Letter / note / claim from the other side
+- Letter / formal demand from the other side
 - Registered court claim
 - Issued tax notice-decision
-- Request from a government body with a requirement to respond in the term
+- Request from a government body with a requirement to respond within a deadline
 - Agreement / settlement discussed in writing
 
 Hypothetical discussions («what will happen if ...») — not active. AI can cover this as scenario analysis.
