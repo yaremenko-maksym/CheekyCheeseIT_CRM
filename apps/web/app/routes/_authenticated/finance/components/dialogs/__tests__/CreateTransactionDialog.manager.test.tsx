@@ -1,7 +1,7 @@
 /**
  * Manager-role plan PR 7b (item 5): a MANAGER reaches the two create forms the API now allows
  * him from this dialog — ADMIN_INCOME (receiver himself or an active ADMIN since manager finance
- * parity D-INCOME, himself only on a USDT project; own non-USDT
+ * parity D-INCOME, on a USDT project too since the D2 override of 2026-12-15; own non-USDT
  * projects, and any of his USDT projects since G5) and SALARY (his scoped `/users`). Everything else stays hidden: EXPENSE (no
  * project-scope field yet), ADMIN_TRANSFER (no ADMIN directory for him), DIVIDEND, and the
  * company-account balance he cannot read.
@@ -113,7 +113,8 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     expect(screen.queryByRole('option', { name: 'Рахунок компанії' })).not.toBeInTheDocument()
   })
 
-  it('ADMIN_INCOME on his USDT project keeps the self-only receiver (no picker)', async () => {
+  // D2 override (owner decision 2026-12-15): the USDT project income receiver may be an ADMIN too.
+  it('ADMIN_INCOME on his USDT project shows the same receiver picker (himself, then ADMINs)', async () => {
     withData({
       projects: [
         {
@@ -129,7 +130,14 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     renderDialog()
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
     fireEvent.click(await screen.findByRole('option', { name: 'Own USDT' }))
-    expect(screen.queryByTestId('admin-income-receiver-trigger')).not.toBeInTheDocument()
+    const trigger = screen.getByTestId('admin-income-receiver-trigger')
+    expect(trigger).toHaveTextContent('Я (Менеджер)')
+    fireEvent.click(trigger)
+    await screen.findByRole('option', { name: 'Максим' })
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Я (Менеджер)',
+      'Максим',
+    ])
   })
 
   // His `GET /projects` is already his (`manager_id = me`, server-side). The two income endpoints

@@ -95,8 +95,8 @@ export function CreateTransactionDialog({
   // dialog (mirrors SENIOR_INCOME from the senior path). Other roles never
   // reach this dialog (FinancePage guards them out).
   const isDrop = user?.role === 'DROP'
-  // Manager-role plan PR 7b: a MANAGER creates ADMIN_INCOME (receiver pinned to himself
-  // server-side; own non-USDT projects, and any of his USDT projects since G5) and SALARY (his scoped users). Owner 2026-12-12: also an
+  // Manager-role plan PR 7b: a MANAGER creates ADMIN_INCOME (receiver himself or an allowed
+  // ADMIN since manager finance parity D-INCOME / the D2 override; own non-USDT projects, and any of his USDT projects since G5) and SALARY (his scoped users). Owner 2026-12-12: also an
   // EXPENSE, which the API takes only as a PROJECT expense of his own live project.
   const isManager = user?.role === 'MANAGER'
   // DIVIDEND (synthetic option) is ADMIN-only — dividends are withdrawn by an
@@ -631,8 +631,10 @@ export function CreateTransactionDialog({
             expenseScope={expense.expenseScope}
           />
 
-          {/* D-INCOME: a MANAGER's USDT-project income keeps its self-only receiver (no field). */}
-          {type === 'ADMIN_INCOME' && (isAdmin || (isManager && !isSelectedProjectUsdt)) && (
+          {/* D-INCOME + D2 override (owner decision 2026-12-15): a MANAGER picks himself or an ADMIN
+              on every project, USDT included. No role guard: only ADMIN and MANAGER have ADMIN_INCOME
+              in `availableTypes`. */}
+          {type === 'ADMIN_INCOME' && (
             <AdminIncomeReceiverField
               receiverId={receiverId}
               setReceiverId={setReceiverId}

@@ -31,6 +31,7 @@ import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { PayoutMethod, TransactionDto } from '@crm/shared'
 import { formatDate, kyivToday, latestSettleBusinessDay, transactionBusinessDay } from '@crm/shared'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import {
@@ -90,8 +91,11 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   // every role; a MANAGER sees himself first. The backend re-validates the recipient.
   const { user } = useAuth()
   const isManager = user?.role === 'MANAGER'
-  const cashParties = useCashParties(!!tx)
-  const managerParties = useManagerPartyOptions(!!tx)
+  // One flag for both hooks: they share the query key, so a separate `!!tx` per call would leave
+  // the manager-options flag unobservable (the dialog's own query already fetches the key).
+  const isOpen = !!tx
+  const cashParties = useCashParties(isOpen)
+  const managerParties = useManagerPartyOptions(isOpen)
   const recipientOptions = isManager ? managerParties : (cashParties.data ?? [])
 
   const isCompanyAccount = method === 'COMPANY_ACCOUNT'
@@ -293,7 +297,10 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
             <Label className="text-xs">
               <Trans>Метод оплати</Trans>
             </Label>
-            <div className={cn('grid gap-2', isManager ? 'grid-cols-2' : 'grid-cols-3')}>
+            <div
+              className={cn('grid gap-2', isManager ? 'grid-cols-2' : 'grid-cols-3')}
+              data-testid="confirm-payout-method-grid"
+            >
               <MethodOption
                 value="CRYPTO"
                 active={method === 'CRYPTO'}
@@ -362,6 +369,33 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                   ))}
                 </SelectContent>
               </Select>
+              {/* CR-L-2: a failed or empty recipient list says why the submit is blocked. A
+                  MANAGER's list always holds himself, so only an ADMIN can see the empty state. */}
+              {cashParties.isError ? (
+                <Alert variant="destructive" data-testid="confirm-payout-recipients-error">
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                    <Trans>Не вдалося завантажити список отримувачів.</Trans>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void cashParties.refetch()}
+                    >
+                      <Trans>Спробувати ще раз</Trans>
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                cashParties.isSuccess &&
+                recipientOptions.length === 0 && (
+                  <p
+                    className="text-[11px] text-muted-foreground"
+                    data-testid="confirm-payout-recipients-empty"
+                  >
+                    <Trans>Немає доступних отримувачів.</Trans>
+                  </p>
+                )
+              )}
             </div>
           )}
 

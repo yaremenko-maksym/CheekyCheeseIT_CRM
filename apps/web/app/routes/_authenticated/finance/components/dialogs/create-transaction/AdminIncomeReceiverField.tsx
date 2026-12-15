@@ -21,8 +21,8 @@ import type { UserOption } from './shared'
 // structurally cannot appear here.
 // Owner 2026-12-10: plus the selected project's own manager (`projectManager`, an
 // active MANAGER resolved by the dialog) — the server accepts no other manager.
-// Manager finance parity (D-INCOME): a MANAGER (non-USDT project only; the dialog does not render
-// this on his USDT project) passes `managerParties` — himself (the default) and the active
+// Manager finance parity (D-INCOME): a MANAGER (every project, USDT included since the D2
+// override of 2026-12-15) passes `managerParties` — himself (the default) and the active
 // ADMINs, never the company account.
 export function AdminIncomeReceiverField({
   receiverId,

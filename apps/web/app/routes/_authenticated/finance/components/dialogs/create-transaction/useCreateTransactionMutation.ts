@@ -104,14 +104,16 @@ export function useCreateTransactionMutation({
       if (type === 'ADMIN_INCOME' && isSelectedProjectUsdt) {
         // task-drop-share-override-and-receiver (Surface B, ADR D3). USDT project-income
         // declaration. An ADMIN sends the explicit receiver from the Select (an ADMIN's
-        // uuid or the 'COMPANY_ACCOUNT' sentinel, as-is); a MANAGER has no picker and the
-        // API pins him as the receiver (G5), so he sends his own id. Receipt is MANDATORY
-        // (explorer-only — `createUsdtIncomeSchema` currency is a `z.literal('USDT')`).
+        // uuid or the 'COMPANY_ACCOUNT' sentinel, as-is). A MANAGER picks himself or an allowed
+        // ADMIN (D2 override, owner decision 2026-12-15); his untouched picker ('') means himself.
+        // An ADMIN's `receiverId` is never empty here (validate() requires it), so no role branch.
+        // Receipt is MANDATORY (explorer-only — `createUsdtIncomeSchema` currency is a
+        // `z.literal('USDT')`).
         return financeApi.declareUsdtProjectIncome({
           projectId,
           amount: amt,
           currency: 'USDT',
-          receiverId: isAdmin ? receiverId : userId,
+          receiverId: receiverId || userId,
           receiptDocumentId,
           receiptExternalUrl,
           // MED-1 (security-review PR #367): stable per-open idempotency key so a
