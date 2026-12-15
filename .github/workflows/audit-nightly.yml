@@ -1,0 +1,104 @@
+name: Nightly pnpm audit
+# Backlog 176 / GH #1388 (2026-12-15): the owner of the calendar. On a
+# pull_request the audit gate in ci.yml reddens only for an advisory the PR
+# itself can cause (an audit input changed); a newly-published advisory no
+# longer turns every open PR red, and ci.yml's post-merge run on main does not
+# fail on it either (continue-on-error there, fix round 1 CR-M-2). This run is
+# where it surfaces instead (an expired exception group fails PRs as well):
+# the FULL gate (no PNPM_AUDIT_PR_BASE) against main
+# every night, with the result sent through the same alert path ci.yml and
+# mutation-nightly.yml use (resolve-alert-channel.sh + post-merge-alert.sh).
+#
+# KIND=audit (added to post-merge-alert.sh for this run): KIND=ci's body says a
+# merge broke main and prod is deployed, which is wrong advice here. Its own
+# label (audit-main-red) also keeps the dedup apart from ci-main-broken, so a
+# green audit night never closes a real post-merge CI alert.
+
+on:
+  schedule:
+    # Off the hour and off mutation-nightly's 02:17, to avoid the shared-pool rush.
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: audit-nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Nightly pnpm audit (full gate)
+    runs-on: ubuntu-latest
+    # The guard's own retry budget is ~19 min worst case (registry unreachable).
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Only for the github.token fallback when TELEMETRY_ISSUES_PAT does not work
+      # (the alert then lands in this repo), same as mutation-nightly.yml.
+      issues: write
+    env:
+      PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 7.32.4
+
+      # Fix round 1 SR-L: no `pnpm install` (and so no package install scripts)
+      # in the job that holds TELEMETRY_ISSUES_PAT. `pnpm audit` reads only the
+      # lockfile and the guard imports only node builtins (verified: the gate
+      # prints its OK line in a checkout with no node_modules). No pnpm store
+      # either, so no `cache: pnpm`.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      # continue-on-error: the alert steps must run on either outcome (open or
+      # comment on red, close on recovery); "Fail the job" below keeps the run red.
+      - name: pnpm audit gate (full, expiry enforced)
+        id: audit
+        continue-on-error: true
+        run: node scripts/devops/check-pnpm-audit.mjs
+
+      - name: Read audited commit
+        id: commit
+        run: |
+          DELIM="COMMIT_SUBJECT_EOF_$(openssl rand -hex 8)"
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "subject<<$DELIM"
+            git log -1 --pretty=%s
+            echo "$DELIM"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Resolve alert channel
+        id: channel
+        env:
+          PAT: ${{ secrets.TELEMETRY_ISSUES_PAT }}
+          PUBLIC_REPO: ${{ github.repository }}
+        run: ./scripts/devops/resolve-alert-channel.sh
+
+      # Body = run metadata only (post-merge-alert.sh's channel boundary): the
+      # advisory list stays in the run log, never in the issue.
+      - name: Open / update / close the alert issue
+        env:
+          GH_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
+          ALERT_REPO: ${{ steps.channel.outputs.repo }}
+          RESULT: ${{ steps.audit.outcome == 'success' && 'success' || 'failure' }}
+          FAILED_LEGS: 'nightly pnpm audit gate (scripts/devops/check-pnpm-audit.mjs: new advisory, expired exception group, or registry unreachable; see the run log)'
+          COMMIT_SHA: ${{ steps.commit.outputs.sha }}
+          COMMIT_SUBJECT: ${{ steps.commit.outputs.subject }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          KIND: audit
+        run: ./scripts/devops/post-merge-alert.sh
+
+      - name: Fail the job when the audit gate failed
+        if: steps.audit.outcome != 'success'
+        run: |
+          echo "::error::The nightly pnpm audit gate failed on main: see the alert issue and the failed step above."
+          exit 1

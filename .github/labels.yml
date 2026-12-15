@@ -103,6 +103,13 @@
   color: b60205
   description: 'Deploy workflow red on prod — needs a revert or a hotfix'
 
+# backlog 176 (2026-12-15). Same fallback-channel reasoning as deploy-broken:
+# the nightly audit alert (audit-nightly.yml) lands here when
+# TELEMETRY_ISSUES_PAT is absent.
+- name: audit-main-red
+  color: b60205
+  description: 'Nightly pnpm audit red on main — new advisory or expired exception'
+
 - name: pm-blocker
   color: FF0000
   description: 'Agent wrote .blocked.md — Master must resolve it'

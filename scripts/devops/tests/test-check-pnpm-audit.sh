@@ -10,6 +10,9 @@
 # files — never the real `pnpm audit` output or the real exceptions file. The
 # guard itself is the real, unmodified one CI runs.
 set -u
+# The guard reads these from the environment; a stray value from the caller
+# would change the mode under test. Cases that need one set it per command.
+unset PNPM_AUDIT_PR_BASE PNPM_AUDIT_TODAY GITHUB_STEP_SUMMARY
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
 
@@ -54,6 +57,7 @@ cat >"$VALID_EXCEPTIONS" <<'JSON'
     {
       "module": "evil-pkg",
       "tier": "test-only",
+      "expires": "2099-12-31",
       "reason": "fixture: reachable only through the mutation-testing devDependency chain, never a runtime path, verified with pnpm why evil-pkg -r",
       "ghsa_ids": ["GHSA-aaaa-bbbb-cccc"]
     }
@@ -76,6 +80,7 @@ cat >"$NO_REASON_EXCEPTIONS" <<'JSON'
     {
       "module": "evil-pkg",
       "tier": "test-only",
+      "expires": "2099-12-31",
       "reason": "",
       "ghsa_ids": ["GHSA-aaaa-bbbb-cccc"]
     }
@@ -98,6 +103,7 @@ cat >"$SHORT_REASON_EXCEPTIONS" <<'JSON'
     {
       "module": "evil-pkg",
       "tier": "test-only",
+      "expires": "2099-12-31",
       "reason": "n/a",
       "ghsa_ids": ["GHSA-aaaa-bbbb-cccc"]
     }
@@ -189,7 +195,7 @@ assert_green "registry down for 2 attempts, recovers on the 3rd (within retry bu
   --contains "attempt 1/5" \
   --contains "attempt 2/5" \
   --contains "OK: no unaccepted advisory" \
-  -- env "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $RECOVERS_STATE --fail-count 2" \
+  -- env PNPM_AUDIT_TODAY=2026-12-15 "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $RECOVERS_STATE --fail-count 2" \
      "PNPM_AUDIT_RETRY_DELAY_MS=10" \
      node "$GUARD"
 
@@ -205,7 +211,7 @@ assert_green "registry down for 4 attempts, recovers on the 5th (last attempt of
   --contains "attempt 3/5" \
   --contains "attempt 4/5" \
   --contains "OK: no unaccepted advisory" \
-  -- env "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $RecoversLateState --fail-count 4" \
+  -- env PNPM_AUDIT_TODAY=2026-12-15 "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $RecoversLateState --fail-count 4" \
      "PNPM_AUDIT_RETRY_DELAY_MS=10" \
      node "$GUARD"
 
@@ -215,7 +221,7 @@ HEALTHY_STATE="$WS/healthy-state"
 assert_green "healthy registry on the first attempt is not retried at all" \
   --not-contains "attempt 1/5" \
   --contains "OK: no unaccepted advisory" \
-  -- env "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $HEALTHY_STATE --fail-count 0" \
+  -- env PNPM_AUDIT_TODAY=2026-12-15 "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $HEALTHY_STATE --fail-count 0" \
      "PNPM_AUDIT_RETRY_DELAY_MS=10" \
      node "$GUARD"
 
@@ -256,7 +262,7 @@ assert_red "default (un-overridden) backoff grows 15000 -> 30000 -> 60000 -> 120
 REAL_EXCEPTIONS="$GUARD_DIR/pnpm-audit-exceptions.json"
 assert_green "the real pnpm-audit-exceptions.json shipped in this repo is well-formed" \
   --not-contains "no (or too short a) reason" \
-  -- node "$GUARD" "$CLEAN_AUDIT" "$REAL_EXCEPTIONS"
+  -- env PNPM_AUDIT_TODAY=2026-12-15 node "$GUARD" "$CLEAN_AUDIT" "$REAL_EXCEPTIONS"
 
 # ── Tier enforcement: build/dev-only group vs the lockfile's `dev:` flag (backlog 344 i) ──
 # The guard's 4th argument is a lockfile path; fixtures are throwaway lockfiles.
@@ -264,7 +270,7 @@ TIER_AUDIT="$WS/tier-audit.json"
 printf '{"advisories": {%s}}' "$(one_advisory_json 1 listed-mod high GHSA-tier-aaaa-bbbb)" >"$TIER_AUDIT"
 TIER_EXCEPTIONS="$WS/tier-exceptions.json"
 cat >"$TIER_EXCEPTIONS" <<'JSON'
-{"audit_level": "moderate", "exceptions": [{"module": "listed-mod", "tier": "build/dev-only",
+{"audit_level": "moderate", "exceptions": [{"module": "listed-mod", "tier": "build/dev-only", "expires": "2099-12-31",
  "reason": "Fixture reason that is comfortably longer than the minimum meaningful length.",
  "ghsa_ids": ["GHSA-tier-aaaa-bbbb"]}]}
 JSON
@@ -300,12 +306,12 @@ assert_green "build/dev-only module with every version dev: true passes" \
 
 assert_green "the real repo lockfile satisfies the shipped build/dev-only tiers" \
   --contains "OK:" \
-  -- node "$GUARD" "$CLEAN_AUDIT" "$REAL_EXCEPTIONS"
+  -- env PNPM_AUDIT_TODAY=2026-12-15 node "$GUARD" "$CLEAN_AUDIT" "$REAL_EXCEPTIONS"
 
 # ── Tier cross-check: fail-closed paths (CR-H-1 / M-2 / M-3 / M-4) ──
 mk_exceptions() { # $1 = file, $2 = tier, $3 = module
   cat >"$1" <<JSON
-{"audit_level": "moderate", "exceptions": [{"module": "$3", "tier": "$2",
+{"audit_level": "moderate", "exceptions": [{"module": "$3", "tier": "$2", "expires": "2099-12-31",
  "reason": "Fixture reason that is comfortably longer than the minimum meaningful length.",
  "ghsa_ids": ["GHSA-tier-aaaa-bbbb"]}]}
 JSON
@@ -379,7 +385,7 @@ assert_red "wrong-case tier 'Build/dev-only' fails closed, naming the group" \
 
 NO_TIER_EXC="$WS/no-tier-exc.json"
 cat >"$NO_TIER_EXC" <<'JSON'
-{"audit_level": "moderate", "exceptions": [{"module": "listed-mod",
+{"audit_level": "moderate", "exceptions": [{"module": "listed-mod", "expires": "2099-12-31",
  "reason": "Fixture reason that is comfortably longer than the minimum meaningful length.",
  "ghsa_ids": ["GHSA-tier-aaaa-bbbb"]}]}
 JSON
@@ -401,5 +407,232 @@ printf '{"advisories": {%s}}' "$(one_advisory_json 1 evil-prod-pkg low GHSA-tier
 assert_red "module mismatch fails even below the severity threshold" \
   --contains "DIFFERENT module" \
   -- node "$GUARD" "$LOW_EVIL_AUDIT" "$TIER_EXCEPTIONS" "$DEV_LOCK"
+
+# ── Expiry (GH #1388): structured `expires` per group ──
+# $1 = file, $2 = the group's extra JSON members (e.g. `"expires": "2026-01-01",`)
+mk_dated_exceptions() {
+  cat >"$1" <<JSON
+{"audit_level": "moderate", "exceptions": [{"module": "evil-pkg", "tier": "test-only", $2
+ "reason": "Fixture reason that is comfortably longer than the minimum meaningful length.",
+ "ghsa_ids": ["GHSA-aaaa-bbbb-cccc"]}]}
+JSON
+}
+EXPIRED_EXC="$WS/expired-exc.json"
+mk_dated_exceptions "$EXPIRED_EXC" '"expires": "2026-01-01",'
+assert_red "full mode: a group past its expires date fails, naming the group and date" \
+  --contains "FAIL: exception group evil-pkg [GHSA-aaaa-bbbb-cccc] expired on 2026-01-01: re-triage" \
+  --contains "GATED (unaccepted, >= moderate): 0" \
+  -- env PNPM_AUDIT_TODAY=2026-01-02 node "$GUARD" "$UNACCEPTED_AUDIT" "$EXPIRED_EXC"
+
+assert_green "full mode: expires == today is still valid (expiry is after the date)" \
+  --contains "OK: no unaccepted advisory" \
+  --not-contains "expired on" \
+  -- env PNPM_AUDIT_TODAY=2026-01-01 node "$GUARD" "$UNACCEPTED_AUDIT" "$EXPIRED_EXC"
+
+for bad in 2026-13-01 2026-02-30 2027/01/15 tomorrow; do
+  BAD_DATE_EXC="$WS/bad-date-${bad//\//-}.json"
+  mk_dated_exceptions "$BAD_DATE_EXC" "\"expires\": \"$bad\","
+  assert_red "malformed expires '$bad' invalidates the group (its advisory is gated)" \
+    --contains "missing or malformed \`expires\`" \
+    --contains "expires: \"$bad\"" \
+    --contains "GATED (unaccepted, >= moderate): 1" \
+    -- env PNPM_AUDIT_TODAY=2026-01-01 node "$GUARD" "$UNACCEPTED_AUDIT" "$BAD_DATE_EXC"
+done
+
+# Fix round 1 SR-M-1: a group without `expires` is invalid, exactly like a malformed date.
+NO_DATE_EXC="$WS/no-date-exc.json"
+mk_dated_exceptions "$NO_DATE_EXC" ''
+assert_red "a group without expires invalidates the group (its advisory is gated)" \
+  --contains "missing or malformed \`expires\`" \
+  --contains "group: evil-pkg [GHSA-aaaa-bbbb-cccc]  expires: null" \
+  --contains "GATED (unaccepted, >= moderate): 1" \
+  -- node "$GUARD" "$UNACCEPTED_AUDIT" "$NO_DATE_EXC"
+assert_red "PR mode, no input changed: a group without expires still fails" \
+  --contains "missing or malformed \`expires\`" \
+  -- env PNPM_AUDIT_PR_BASE=HEAD node "$GUARD" "$CLEAN_AUDIT" "$NO_DATE_EXC"
+
+# ── PR mode (backlog 176): red only for what the PR changes ──
+# The guard diffs PNPM_AUDIT_PR_BASE..HEAD in its own repo root (<script>/../..),
+# so each case copies the real guard into a throwaway git repo.
+# $1 = repo dir, then optional files to change in the second ("PR") commit.
+mk_pr_repo() {
+  local repo="$1"
+  shift
+  mkdir -p "$repo/scripts/devops" "$repo/apps/x"
+  cp "$GUARD" "$repo/scripts/devops/check-pnpm-audit.mjs"
+  printf 'lockfileVersion: 5.4\n' >"$repo/pnpm-lock.yaml"
+  printf '{"name": "root"}\n' >"$repo/package.json"
+  printf '{"name": "x"}\n' >"$repo/apps/x/package.json"
+  printf '{}\n' >"$repo/scripts/devops/pnpm-audit-exceptions.json"
+  printf 'readme\n' >"$repo/README.md"
+  git -C "$repo" init -q
+  git -C "$repo" add -A
+  git -C "$repo" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm base
+  printf 'changed\n' >>"$repo/README.md"
+  for f in "$@"; do printf '\n' >>"$repo/$f"; done
+  git -C "$repo" add -A
+  git -C "$repo" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm pr
+}
+# Runs the copied guard; prints the step summary after its output; keeps its exit code.
+run_pr_guard() { # $1 = repo, $2 = audit, $3 = exceptions, then env assignments
+  local repo="$1" audit="$2" exc="$3"
+  shift 3
+  local summary="$repo/step-summary.md"
+  : >"$summary"
+  env GITHUB_STEP_SUMMARY="$summary" "$@" node "$repo/scripts/devops/check-pnpm-audit.mjs" "$audit" "$exc"
+  local rc=$?
+  echo "--- step summary ---"
+  cat "$summary"
+  return $rc
+}
+
+# Same, but with NO fixture args, so the real runRealAudit() retry path runs ($2.. = env assignments).
+run_pr_guard_live() { # $1 = repo, then env assignments
+  local repo="$1"
+  shift
+  local summary="$repo/step-summary.md"
+  : >"$summary"
+  env GITHUB_STEP_SUMMARY="$summary" "$@" node "$repo/scripts/devops/check-pnpm-audit.mjs"
+  local rc=$?
+  echo "--- step summary ---"
+  cat "$summary"
+  return $rc
+}
+
+PR_SAME="$WS/pr-same"
+mk_pr_repo "$PR_SAME"
+assert_green "PR mode, no audit input changed + unaccepted HIGH advisory -> pass with warning + summary" \
+  --contains "mode: pull request (no audit input differs from HEAD^1)" \
+  --contains "::warning::evil-pkg GHSA-aaaa-bbbb-cccc (high) is unaccepted — not caused by this PR" \
+  --contains "### pnpm audit: unaccepted advisories not caused by this PR" \
+  --contains "OK (pull request)" \
+  --not-contains "FAIL:" \
+  -- run_pr_guard "$PR_SAME" "$UNACCEPTED_AUDIT" "$EMPTY_EXCEPTIONS" PNPM_AUDIT_PR_BASE=HEAD^1
+
+PR_LOCK="$WS/pr-lock"
+mk_pr_repo "$PR_LOCK" pnpm-lock.yaml
+assert_red "PR mode, lockfile changed + unaccepted HIGH advisory -> fails as today" \
+  --contains "audit inputs changed: pnpm-lock.yaml" \
+  --contains "FAIL: 1 advisory(ies)" \
+  -- run_pr_guard "$PR_LOCK" "$UNACCEPTED_AUDIT" "$EMPTY_EXCEPTIONS" PNPM_AUDIT_PR_BASE=HEAD^1
+
+PR_NESTED="$WS/pr-nested"
+mk_pr_repo "$PR_NESTED" apps/x/package.json
+assert_red "PR mode, a nested package.json changed -> full gate" \
+  --contains "audit inputs changed: apps/x/package.json" \
+  --contains "FAIL: 1 advisory(ies)" \
+  -- run_pr_guard "$PR_NESTED" "$UNACCEPTED_AUDIT" "$EMPTY_EXCEPTIONS" PNPM_AUDIT_PR_BASE=HEAD^1
+
+PR_EXC="$WS/pr-exc"
+mk_pr_repo "$PR_EXC" scripts/devops/pnpm-audit-exceptions.json
+assert_red "PR mode, exceptions file changed (e.g. a group deleted) -> full gate" \
+  --contains "audit inputs changed: scripts/devops/pnpm-audit-exceptions.json" \
+  --contains "FAIL: 1 advisory(ies)" \
+  -- run_pr_guard "$PR_EXC" "$UNACCEPTED_AUDIT" "$EMPTY_EXCEPTIONS" PNPM_AUDIT_PR_BASE=HEAD^1
+
+assert_red "PR mode, base cannot be diffed -> full gate, never a silent relax" \
+  --contains "could not diff against no-such-ref" \
+  --contains "FAIL: 1 advisory(ies)" \
+  -- run_pr_guard "$PR_SAME" "$UNACCEPTED_AUDIT" "$EMPTY_EXCEPTIONS" PNPM_AUDIT_PR_BASE=no-such-ref
+
+assert_red "PR mode, no input changed: a reasonless group still fails (only calendar failures relax)" \
+  --contains "no (or too short a) reason" \
+  -- run_pr_guard "$PR_SAME" "$UNACCEPTED_AUDIT" "$NO_REASON_EXCEPTIONS" PNPM_AUDIT_PR_BASE=HEAD^1
+
+# Fix round 1 SR-M-2 / CR-M-1: an expiry is the exceptions file's own validity, not a new
+# advisory, so it fails in every mode — inputs changed, inputs unchanged, or diff unknown.
+assert_red "PR mode, inputs changed: an expired group fails" \
+  --contains "FAIL: exception group evil-pkg [GHSA-aaaa-bbbb-cccc] expired on 2026-01-01: re-triage" \
+  --not-contains "::warning::exception group" \
+  -- run_pr_guard "$PR_LOCK" "$UNACCEPTED_AUDIT" "$EXPIRED_EXC" PNPM_AUDIT_PR_BASE=HEAD^1 PNPM_AUDIT_TODAY=2026-06-01
+
+assert_red "PR mode, NO audit input changed: an expired group still fails" \
+  --contains "mode: pull request (no audit input differs from HEAD^1)" \
+  --contains "FAIL: exception group evil-pkg [GHSA-aaaa-bbbb-cccc] expired on 2026-01-01: re-triage" \
+  -- run_pr_guard "$PR_SAME" "$UNACCEPTED_AUDIT" "$EXPIRED_EXC" PNPM_AUDIT_PR_BASE=HEAD^1 PNPM_AUDIT_TODAY=2026-06-01
+
+assert_red "PR mode, exceptions file changed: an expired group fails" \
+  --contains "audit inputs changed: scripts/devops/pnpm-audit-exceptions.json" \
+  --contains "expired on 2026-01-01: re-triage" \
+  -- run_pr_guard "$PR_EXC" "$UNACCEPTED_AUDIT" "$EXPIRED_EXC" PNPM_AUDIT_PR_BASE=HEAD^1 PNPM_AUDIT_TODAY=2026-06-01
+
+assert_red "empty PNPM_AUDIT_PR_BASE (push / dispatch / nightly) is the full gate" \
+  --contains "mode: full gate (PNPM_AUDIT_PR_BASE unset)" \
+  --contains "FAIL: 1 advisory(ies)" \
+  -- run_pr_guard "$PR_SAME" "$UNACCEPTED_AUDIT" "$EMPTY_EXCEPTIONS" PNPM_AUDIT_PR_BASE=
+
+# ── Fix round 1 CR-M-3 (backlog 153): unreachable registry ──
+# PR mode with no audit input changed: an explicit ::warning that the audit did NOT run, exit 0.
+# PR mode with an audit input changed: still a failure (no unaudited dependency change).
+# Full mode (empty base: push / dispatch / nightly): still a failure.
+PR_DEAD_STATE="$WS/pr-dead-state"
+assert_green "PR mode: registry never recovers -> ::warning that the audit did NOT run, exit 0" \
+  --contains "attempt 4/5" \
+  --contains "::warning::pnpm audit did NOT run: the package registry was unreachable after 5 attempts" \
+  --contains "### pnpm audit did NOT run" \
+  --not-contains "OK:" \
+  --not-contains "FAIL:" \
+  -- run_pr_guard_live "$PR_SAME" "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $PR_DEAD_STATE --always-fail" \
+     PNPM_AUDIT_RETRY_DELAY_MS=10 PNPM_AUDIT_PR_BASE=HEAD^1
+
+PR_LOCK_DEAD_STATE="$WS/pr-lock-dead-state"
+assert_red "PR mode, audit input changed: registry never recovers -> still FAIL (no unaudited merge)" \
+  --contains "FAIL: could not reach the package registry after 5 attempts" \
+  --not-contains "did NOT run" \
+  -- run_pr_guard_live "$PR_LOCK" "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $PR_LOCK_DEAD_STATE --always-fail" \
+     PNPM_AUDIT_RETRY_DELAY_MS=10 PNPM_AUDIT_PR_BASE=HEAD^1
+
+FULL_DEAD_STATE="$WS/full-dead-state"
+assert_red "full mode (empty base): registry never recovers -> still FAIL, no warning pass" \
+  --contains "FAIL: could not reach the package registry after 5 attempts" \
+  --not-contains "did NOT run" \
+  -- run_pr_guard_live "$PR_SAME" "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $FULL_DEAD_STATE --always-fail" \
+     PNPM_AUDIT_RETRY_DELAY_MS=10 PNPM_AUDIT_PR_BASE=
+
+# pnpm 7 under --json prints a registry 5xx / network error as a JSON envelope on stdout
+# (exit 1). That is "the registry did not answer", never "output shape unrecognized".
+ERR_ENVELOPE="$WS/err-envelope.mjs"
+printf '%s\n' \
+  "process.stdout.write(JSON.stringify({ error: { code: 'ERR_PNPM_AUDIT_BAD_RESPONSE', message: 'The audit endpoint responded with 503' } }, null, 2))" \
+  'process.exit(1)' >"$ERR_ENVELOPE"
+assert_red "full mode: pnpm's JSON error envelope (registry 5xx) is retried and reported as unreachable" \
+  --contains "attempt 1/5 produced no usable output" \
+  --contains "ERR_PNPM_AUDIT_BAD_RESPONSE" \
+  --contains "FAIL: could not reach the package registry after 5 attempts" \
+  --not-contains "no \`advisories\` object" \
+  -- env "PNPM_AUDIT_CMD=node $ERR_ENVELOPE" PNPM_AUDIT_RETRY_DELAY_MS=10 node "$GUARD"
+assert_green "PR mode: pnpm's JSON error envelope (registry 5xx) -> ::warning that the audit did NOT run" \
+  --contains "::warning::pnpm audit did NOT run" \
+  -- run_pr_guard_live "$PR_SAME" "PNPM_AUDIT_CMD=node $ERR_ENVELOPE" PNPM_AUDIT_RETRY_DELAY_MS=10 PNPM_AUDIT_PR_BASE=HEAD^1
+
+# A refused connection (observed: pnpm 7.32.4 prints code ECONNREFUSED) is an outage too.
+CONNREFUSED="$WS/connrefused.mjs"
+printf '%s\n' \
+  "process.stdout.write(JSON.stringify({ error: { code: 'ECONNREFUSED', message: 'connect ECONNREFUSED 127.0.0.1:9' } }))" \
+  'process.exit(1)' >"$CONNREFUSED"
+assert_green "PR mode: ECONNREFUSED envelope -> ::warning that the audit did NOT run" \
+  --contains "::warning::pnpm audit did NOT run" \
+  -- run_pr_guard_live "$PR_SAME" "PNPM_AUDIT_CMD=node $CONNREFUSED" PNPM_AUDIT_RETRY_DELAY_MS=10 PNPM_AUDIT_PR_BASE=HEAD^1
+
+# Any other ERR_PNPM_* envelope is deterministic (no audit endpoint, bad config): no retry, and a
+# FAIL in every mode with pnpm's own message, never a "did NOT run" pass.
+NOT_NETWORK="$WS/not-network.mjs"
+printf '%s\n' \
+  "process.stdout.write(JSON.stringify({ error: { code: 'ERR_PNPM_AUDIT_ENDPOINT_NOT_EXISTS', message: 'The audit endpoint doesn t exist' } }))" \
+  'process.exit(1)' >"$NOT_NETWORK"
+assert_red "PR mode: a non-network ERR_PNPM_* envelope stays a FAIL with pnpm's message, no retry" \
+  --contains "pnpm reported: ERR_PNPM_AUDIT_ENDPOINT_NOT_EXISTS" \
+  --not-contains "attempt 1/5" \
+  --not-contains "did NOT run" \
+  -- run_pr_guard_live "$PR_SAME" "PNPM_AUDIT_CMD=node $NOT_NETWORK" PNPM_AUDIT_RETRY_DELAY_MS=10 PNPM_AUDIT_PR_BASE=HEAD^1
+
+# JSON without `advisories` and without an `error` envelope is a shape change, not an outage:
+# still the MED-2 failure, in PR mode too.
+ODD_SHAPE="$WS/odd-shape.mjs"
+printf '%s\n' "process.stdout.write(JSON.stringify({ metadata: {} }))" >"$ODD_SHAPE"
+assert_red "PR mode: JSON with neither advisories nor an error envelope stays the MED-2 FAIL" \
+  --contains "no \`advisories\` object" \
+  --not-contains "did NOT run" \
+  -- run_pr_guard_live "$PR_SAME" "PNPM_AUDIT_CMD=node $ODD_SHAPE" PNPM_AUDIT_RETRY_DELAY_MS=10 PNPM_AUDIT_PR_BASE=HEAD^1
 
 guard_test_summary "test-check-pnpm-audit.sh"

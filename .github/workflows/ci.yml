@@ -241,8 +241,24 @@ jobs:
       # scripts/devops/pnpm-audit-exceptions.json (see that file's `_comment`
       # and the guard's own module doc). An unlisted or reasonless exception
       # fails the build — see scripts/devops/check-pnpm-audit.mjs.
+      # Backlog 176: on pull_request the gate reddens only for what the PR itself
+      # changes. HEAD is the merge commit (fetch-depth: 2), so HEAD^1 is the base
+      # tip; when no audit input (lockfile, package.json, pnpm-workspace.yaml,
+      # the exceptions file, this guard) differs from it, unaccepted advisories
+      # are warnings — audit-nightly.yml owns them. An expired or undated
+      # exception group fails in every mode; an unreachable registry is a
+      # "did NOT run" warning on a PR only. Push and dispatch run the full gate
+      # (empty base). Fix round 1 CR-M-2: on a main run (post_merge_alert's own
+      # predicate) the step is continue-on-error: an advisory or an expiry is
+      # not caused by the last merge, so it must not raise ci-main-broken
+      # ("revert the last merge"); audit-nightly.yml alerts on it (KIND=audit,
+      # label audit-main-red), at most ~24 h later. Dispatch on a branch ref
+      # keeps the hard gate.
       - name: pnpm audit gate (moderate+, reasoned exceptions)
         if: steps.scope.outputs.code == 'true'
+        continue-on-error: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.ref == '' || inputs.ref == 'main') }}
+        env:
+          PNPM_AUDIT_PR_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: node scripts/devops/check-pnpm-audit.mjs
 
       # Full build needed so vite generates routeTree.gen.ts before tsc runs.
@@ -717,7 +733,8 @@ jobs:
       contents: read
     services:
       postgres:
-        image: postgres:16-alpine
+        # Same official image via the AWS ECR Public mirror: Docker Hub pull timeouts took required checks down (backlog 153).
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_DB: crm_ci
           POSTGRES_USER: crm_user
@@ -1110,7 +1127,7 @@ jobs:
       pull-requests: write
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_DB: crm_ci
           POSTGRES_USER: crm_user
@@ -1999,7 +2016,7 @@ jobs:
             files: tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_DB: crm_ci
           POSTGRES_USER: crm_user
