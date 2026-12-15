@@ -248,6 +248,25 @@ function lowercaseKeys(headers: Record<string, string>): Record<string, string> 
  * (status only, body cancelled unread).
  */
 export async function boundedFetchText(url: string, opts: BoundedFetchOptions): Promise<string> {
+  // Non-fatal UTF-8, exactly as before the bytes variant existed: every text caller is unchanged.
+  return new TextDecoder('utf-8').decode((await boundedFetchBytes(url, opts)).bytes)
+}
+
+/** The body as received, and the response's raw `Content-Type` (`null` when absent). */
+export interface BoundedFetchedBytes {
+  bytes: Uint8Array
+  contentType: string | null
+}
+
+/**
+ * `boundedFetchText` without the decode (backlog 295): the same limits, throttle, redirect handling
+ * and host pinning, returning the body's BYTES and the `Content-Type` that declares their charset,
+ * so a byte-faithful decoder (the XML port's) decides the encoding instead of a blanket UTF-8 read.
+ */
+export async function boundedFetchBytes(
+  url: string,
+  opts: BoundedFetchOptions,
+): Promise<BoundedFetchedBytes> {
   assertValidAllowedHosts(opts.allowedHosts)
   const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
@@ -353,7 +372,8 @@ export async function boundedFetchText(url: string, opts: BoundedFetchOptions): 
         )
       }
 
-      if (!response.body) return ''
+      const contentType = response.headers.get('content-type')
+      if (!response.body) return { bytes: new Uint8Array(0), contentType }
 
       const reader = response.body.getReader()
       const chunks: Uint8Array[] = []
@@ -374,7 +394,7 @@ export async function boundedFetchText(url: string, opts: BoundedFetchOptions): 
       } finally {
         reader.releaseLock()
       }
-      return new TextDecoder('utf-8').decode(concatChunks(chunks, received))
+      return { bytes: concatChunks(chunks, received), contentType }
     }
   } finally {
     clearTimeout(timer)
