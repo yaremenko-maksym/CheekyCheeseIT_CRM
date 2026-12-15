@@ -10,8 +10,16 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     groups:
+      # appleboy/* gets its own group: check-ssh-action-host-key-pinned.py fails on any
+      # appleboy SHA not in its tables until a human classifies the release, and that
+      # must not hold back the other action bumps.
       actions:
         patterns:
           - '*'
+        exclude-patterns:
+          - 'appleboy/*'
+      appleboy:
+        patterns:
+          - 'appleboy/*'
     commit-message:
       prefix: ci
