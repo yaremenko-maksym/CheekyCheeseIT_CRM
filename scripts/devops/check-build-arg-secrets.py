@@ -68,15 +68,16 @@ MIN_REASON = 10
 
 KEY_RE = re.compile(r"^(?P<indent>[ ]*)(?:-[ ]+)?build-args:(?P<rest>.*)$")
 BLOCK_IND_RE = re.compile(r"^\s*[|>][-+0-9]*\s*(?:#.*)?$")
-SECRET_RE = re.compile(r"\$\{\{\s*secrets\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
+# GitHub expression contexts are case-insensitive: `SECRETS.X` / `ENV.X` / `Env.X` all resolve
+SECRET_RE = re.compile(r"\$\{\{\s*secrets\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}", re.IGNORECASE)
 MENTION_RE = re.compile(r"secrets", re.IGNORECASE)
 ENTRY_RE = re.compile(r"^(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*(?:#\s*(?P<reason>.*))?$")
 # A YAML mapping-key line: indent, optional `- ` (a sequence item), key, `:`.
 NODE_RE = re.compile(r"^(?P<ind>[ ]*)(?P<dash>-[ ]+)?(?P<key>[A-Za-z0-9_][^:#\s]*|'[^']*'|\"[^\"]*\")"
                      r"[ ]*:(?:[ ]+(?P<rest>.*))?$")
 EXPR_RE = re.compile(r"\$\{\{(.*?)\}\}")
-ENV_REF_RE = re.compile(r"\benv\.([A-Za-z_][A-Za-z0-9_]*)")
-ENV_ODD_RE = re.compile(r"\benv\s*\[")
+ENV_REF_RE = re.compile(r"\benv\.([A-Za-z_][A-Za-z0-9_]*)", re.IGNORECASE)
+ENV_ODD_RE = re.compile(r"\benv\s*\[", re.IGNORECASE)
 BUILD_ARG_RE = re.compile(r"--build-arg(?:=|\s+)(?P<val>.*?)(?=\s+--?[A-Za-z]|\s*$)")
 SHELL_VAR_RE = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?")
 MAX_DEPTH = 8

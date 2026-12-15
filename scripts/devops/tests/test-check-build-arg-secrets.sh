@@ -162,6 +162,53 @@ EOF
 assert_red "step-level env secret through env.X -> 1" \
   --contains "secrets.STEP_TOKEN via env.TOKEN (line 7)" -- python3 "$GUARD" --root "$R"
 
+# SR-M-2 (round 2): GitHub expression contexts are case-insensitive, so `ENV.X` / `Env.X`
+# reach the same env: definition and `SECRETS.X` the same secret. Each must stay red.
+R="$(make_raw env_upper "$EMPTY" <<'EOF'
+name: Deploy
+env:
+  T: ${{ secrets.UPPER_TOKEN }}
+jobs:
+  build:
+    steps:
+      - uses: docker/build-push-action@v6
+        with:
+          build-args: T=${{ ENV.T }}
+EOF
+)"
+assert_red "SR-M-2: \${{ ENV.T }} (upper-case context) -> 1" \
+  --contains "secrets.UPPER_TOKEN via env.T (line 3)" --not-contains "OK:" -- python3 "$GUARD" --root "$R"
+
+R="$(make_raw env_mixed "$EMPTY" <<'EOF'
+name: Deploy
+env:
+  T: ${{ secrets.MIXED_TOKEN }}
+jobs:
+  build:
+    steps:
+      - uses: docker/build-push-action@v6
+        with:
+          build-args: T=${{ Env.T }}
+EOF
+)"
+assert_red "SR-M-2: \${{ Env.T }} (mixed-case context) -> 1" \
+  --contains "secrets.MIXED_TOKEN via env.T (line 3)" --not-contains "OK:" -- python3 "$GUARD" --root "$R"
+
+R="$(make_raw env_upper_def "$EMPTY" <<'EOF'
+name: Deploy
+env:
+  T: ${{ SECRETS.DEF_TOKEN }}
+jobs:
+  build:
+    steps:
+      - uses: docker/build-push-action@v6
+        with:
+          build-args: T=${{ env.T }}
+EOF
+)"
+assert_red "SR-M-2: upper-case SECRETS. inside the env definition -> 1" \
+  --contains "secrets.DEF_TOKEN via env.T (line 3)" --not-contains "OK:" -- python3 "$GUARD" --root "$R"
+
 R="$(make_raw chain "$EMPTY" <<'EOF'
 name: Deploy
 env:
