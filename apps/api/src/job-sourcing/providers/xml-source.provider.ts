@@ -10,10 +10,12 @@ import {
   xmlPort,
   XmlPortError,
 } from '../xml'
+import { charsetOf, decodeXml } from '../xml/decode'
 import {
   collectPages,
   type DecodedEnvelope,
   definePagedProvider,
+  type EntryQuarantine,
   type PageLimits,
   type PageRequest,
   type PagedSourceSpec,
@@ -22,6 +24,7 @@ import type {
   CollectionBatch,
   CollectionContext,
   CollectionErrorCode,
+  FetchedText,
   FetchRequest,
   ReportingJobSourceProvider,
   SourceConfigFields,
@@ -75,21 +78,35 @@ export interface XmlSourceSpec<TConfig extends SourceConfigFields, TItem> extend
 }
 
 /**
- * THE BODY ARRIVES AS TEXT, AND IS HANDED TO THE PORT AS THAT TEXT.
+ * THE BODY ARRIVES AS BYTES, AND THE PORT DECIDES ITS ENCODING (backlog 295).
  *
- * The fetch seam (`CollectionContext.fetchText`) has already decoded the bytes, but `XmlPort` takes
- * bytes and honours the document's own encoding declaration. Re-encoding the text as bare UTF-8
- * would let a `encoding="windows-1251"` declaration win, and the port would decode UTF-8 bytes as
- * windows-1251 — mojibake with no error anywhere. A UTF-8 byte-order mark outranks the declaration
- * in the port's encoding resolution, so prefixing one makes the decode an identity on the text we
- * were given.
+ * `xmlBodySeam` below fetches through `CollectionContext.fetchBytes` and decodes with the port's
+ * own fatal, BOM-aware decoder, honouring the `Content-Type` charset between the BOM and the XML
+ * declaration (`decodeXml`). The shared page loop is text-shaped (it caches and replays a body as
+ * text), so the seam hands it the CORRECTLY decoded text, and `parseXmlBody` re-encodes that text as
+ * UTF-8 with `utf-8` as its external charset — an identity, so no byte-order mark is injected and a
+ * `utf-16` declaration no longer contradicts one. A cached body replayed on a 304 is that same
+ * decoded text, so a replay decodes exactly as the original did.
  *
- * What this cannot do is recover a feed the FETCH decoded wrongly: a windows-1251 body already
- * read as UTF-8 arrives with replacement characters. Byte-faithful decoding needs the fetch port
- * to carry bytes, which is the binding of `fetchText` (Task 2.5), not this file.
+ * A context without `fetchBytes` (a test double) keeps the lossy `fetchText` read; the per-entry
+ * U+FFFD quarantine (`replacementCause`) is what still catches a body decoded wrongly there.
  */
-const UTF8_BOM = Uint8Array.of(0xef, 0xbb, 0xbf)
 const UTF8_ENCODER = new TextEncoder()
+
+/**
+ * Backlog 298, OWNER DECISION 2026-12-15: QUARANTINE THE OFFENDING ENTRY, KEEP THE REST, AND REFUSE
+ * THE PAGE ONLY WHEN QUARANTINED ENTRIES / ALL ENTRIES ON IT EXCEED THIS RATIO.
+ *
+ * Why: a feed is ONE document, so a page-wide refusal for one hostile entry cost the whole source on
+ * every run until the posting rolled off — and the U+FFFD half is third-party content, reachable by
+ * anyone who can get text into the feed. Partial coverage beats none: the quarantined entries are
+ * counted (`counts.quarantined`, so the run reports PARTIAL coverage, never a full inventory it did
+ * not have) and logged once per run. Above the ratio the document is no longer one bad entry but a
+ * bad document, and refusing it whole is the honest answer again. Applies to both shapes: an entry
+ * holding U+FFFD under a non-UTF-8 declaration, and an identity collapse (distinct provider ids on
+ * one identity key). Feed/XML bindings only; the JSON binding still refuses a collapse page-wide.
+ */
+export const MAX_QUARANTINED_ENTRY_RATIO = 0.2
 
 /** Bounds a provider overran: the format is right, the size is past what we set. */
 const BOUND_REASONS: ReadonlySet<XmlFailureReason> = new Set<XmlFailureReason>([
@@ -130,50 +147,19 @@ const UTF8_LABELS: ReadonlySet<string> = new Set(['utf-8', 'utf8'])
 const REPLACEMENT_CHARACTER = '�'
 
 /**
- * A BODY THE FETCH ALREADY DECODED WRONGLY, REFUSED AS DRIFT (SPEC-M-1 = SR-M-1).
+ * A BODY HOLDING U+FFFD UNDER A NON-UTF-8 DECLARATION, REFUSED PAGE-WIDE (SPEC-M-1 = SR-M-1).
  *
- * The comment above explains what the BOM prefix prevents — the declaration winning a second
- * decode — and names what it cannot do: a `windows-1251` body the fetch read as UTF-8 arrives
- * ALREADY full of U+FFFD, parses as well-formed XML, and used to be stored. Measured: a
- * windows-1251 feed collected as `SUCCEEDED` / `FULL_INVENTORY` with `????` titles — corrupted
- * content, silently, which is worse than a refusal because nothing downstream can tell.
+ * Only for a caller outside the page loop (`decodeXmlBody`, the sitemap reader), which has no entry
+ * to quarantine. The feed and XML bindings ask the same condition per entry (`replacementCause`,
+ * backlog 298) and refuse the page only above `MAX_QUARANTINED_ENTRY_RATIO`.
  *
- * THE CONDITION IS "U+FFFD AND A DECLARATION THAT IS NOT UTF-8", not U+FFFD alone. A genuinely
- * UTF-8 document may carry the character as its own content (an employer pasted it into a title),
- * and refusing that would drop a healthy feed. A document that declares `windows-1251` and reaches
- * us holding replacement characters is a document whose bytes were read as something they are not.
- *
- * WHAT IT STILL MISSES, stated because a guard whose blind spots are unwritten is read as total:
- *
- *  - FALSE NEGATIVE — no declaration at all (XML's default is UTF-8, so a declaration-less
- *    `windows-1251` body is accepted), or a declaration that says `utf-8` while the bytes were
- *    something else. Both are a lying or absent declaration, and only bytes can settle them.
- *  - FALSE NEGATIVE — a single-byte encoding mis-decoded into VALID UTF-8 characters rather than
- *    U+FFFD. Mojibake with no replacement character in it is indistinguishable from content here.
- *  - FALSE POSITIVE — a document that declares a non-UTF-8 encoding, was decoded CORRECTLY from
- *    its `Content-Type` charset, and legitimately contains U+FFFD. Refused, though it is fine.
- *  - FALSE POSITIVE, AND THE U+FFFD HALF IS THIRD-PARTY CONTENT, WHICH MAKES IT A PER-ENTRY KILL
- *    SWITCH (SR-M-3). On a board whose feed declares `windows-1251` — ordinary among this phase's
- *    cp1251-era Ukrainian and Russian targets — ONE employer pasting ONE replacement character
- *    into ONE title refuses the WHOLE feed as `PARSE_DRIFT`, on every run, until that posting
- *    rolls off. A feed is one document, so one entry costs the entire source. The availability
- *    cost of this guard is therefore not "imperfect": it is reachable by anyone who can get text
- *    into the feed, and it is written down here because a guard whose availability cost is
- *    unstated gets read as free.
- *  - REFUSED ABSOLUTELY, NOT OCCASIONALLY: A FEED DECLARING `encoding="utf-16"` CAN NEVER COLLECT
- *    THROUGH THIS BINDING (SR-M-3). Not a nuance — a whole encoding class that does not work.
- *    `decodeXmlBody` below always prefixes a UTF-8 BOM, `decodeXml` resolves the BOM before the
- *    declaration, and its conflict check fires precisely across the UTF-16 boundary
- *    (`sniffedIsUtf16 !== declaredIsUtf16` in `xml/decode.ts`) — so the document raises
- *    `ENCODING_CONFLICT` -> `PARSE_DRIFT` whatever the fetch did with its bytes, and whether or not
- *    the body is in fact well-formed UTF-16. There is no input on which such a feed succeeds.
- *
- * All of these go away the same way: the fetch port carrying BYTES, so the port's own fatal decode
- * decides and no BOM has to be injected to get a decoded string parsed. That is TASK 2.2 — the
- * fetch helper owns content type and charset (plan §Task 2.2: "content type/charset") — NOT 2.5,
- * which has no bytes or charset item at all. The deferral used to point at 2.5, which is how a
- * requirement deferred to a task that does not own it disappears. The deferral is settled; what is
- * new above is only the statement of what is being deferred.
+ * THE CONDITION IS "U+FFFD AND A DECLARATION THAT IS NOT UTF-8", not U+FFFD alone: a genuinely
+ * UTF-8 document may carry the character as its own content. With the bytes seam (backlog 295) the
+ * bindings decode bytes with the port's fatal decoder, so a wrongly decoded body is refused as
+ * `UNDECODABLE` before this runs, no BOM is injected, and a `utf-16`-declaring feed collects. What
+ * this still catches is a U+FFFD that is content (`&#xFFFD;`) or a body read through a context
+ * without `fetchBytes`. Its blind spots: no declaration, a lying `utf-8` declaration, and mojibake
+ * that decoded into valid characters rather than U+FFFD.
  */
 function mojibakeDrift(bodyText: string, declaredEncoding: string | null): string | null {
   if (declaredEncoding === null) return null
@@ -185,45 +171,150 @@ function mojibakeDrift(bodyText: string, declaredEncoding: string | null): strin
   )
 }
 
-export function decodeXmlBody(
+/** The cause an entry is quarantined for: U+FFFD under a non-UTF-8 declaration (backlog 298). */
+export const REPLACEMENT_UNDER_LEGACY_DECLARATION =
+  'REPLACEMENT_CHARACTER_UNDER_NON_UTF8_DECLARATION'
+
+/**
+ * Backlog 298, shape 1, PER ENTRY: the page-wide `mojibakeDrift` condition asked of one entry.
+ * With byte-faithful decoding a U+FFFD is content (a `&#xFFFD;` reference, or a context without
+ * `fetchBytes`), so one such entry is quarantined and the rest of the feed is kept.
+ */
+export function replacementCause(entry: unknown, declaredEncoding: string | null): string | null {
+  if (declaredEncoding === null || UTF8_LABELS.has(declaredEncoding.toLowerCase())) return null
+  return JSON.stringify(entry).includes(REPLACEMENT_CHARACTER)
+    ? REPLACEMENT_UNDER_LEGACY_DECLARATION
+    : null
+}
+
+/** The XML binding's per-entry quarantine (backlog 298): both shapes, under the ratio. */
+export function xmlEntryQuarantine<TEnvelope, TItem>(
+  declaredEncodingOf: (envelope: TEnvelope) => string | null,
+): EntryQuarantine<TEnvelope, TItem> {
+  return {
+    maxRatio: MAX_QUARANTINED_ENTRY_RATIO,
+    causeOf: (item, envelope) => replacementCause(item, declaredEncodingOf(envelope)),
+  }
+}
+
+function portFailure(error: unknown): DecodedEnvelope<never> {
+  if (error instanceof XmlPortError) {
+    return {
+      ok: false,
+      code: classify(error.reason),
+      message: `${error.reason}: ${error.message}`,
+    }
+  }
+  // The port promises `XmlPortError` and nothing else. Anything else is the port's defect, and
+  // returning it as data keeps the attempt reporting rather than rejecting.
+  return {
+    ok: false,
+    code: 'ADAPTER_INVARIANT',
+    message: `the XML port threw outside its contract: ${error instanceof Error ? error.message : String(error)}`,
+  }
+}
+
+/**
+ * Parse already-decoded text: re-encoded as UTF-8 and declared `utf-8` to the port, which makes
+ * the port's decode an identity whatever the document's own declaration says (no BOM injected).
+ *
+ * THE BYTE CAP IS CHECKED ON THE TEXT, IN UTF-16 CODE UNITS. A decoded text never has more code
+ * units than its source had bytes (one byte decodes to at most one unit, in every encoding XML
+ * permits), so `text.length > maxBytes` refuses exactly what the provider's bytes could not have
+ * been. The UTF-8 re-encoding is ours and may be longer (a cp1251 letter is two UTF-8 bytes), so the
+ * port's own byte check is set to the re-encoding's length rather than charged to the provider.
+ */
+export function parseXmlBody(
   bodyText: string,
   limits: XmlLimits,
   port: XmlPort,
   recordElements: readonly string[],
 ): DecodedEnvelope<XmlDocument> {
-  const body = UTF8_ENCODER.encode(bodyText)
-  const bytes = new Uint8Array(UTF8_BOM.length + body.length)
-  bytes.set(UTF8_BOM)
-  bytes.set(body, UTF8_BOM.length)
+  if (bodyText.length > limits.maxBytes) {
+    return {
+      ok: false,
+      code: 'PAYLOAD_TOO_LARGE',
+      message: `TOO_MANY_BYTES: XML body is ${bodyText.length} characters, over the ${limits.maxBytes} byte cap`,
+    }
+  }
+  const bytes = UTF8_ENCODER.encode(bodyText)
   try {
-    // The byte cap is the PROVIDER's body; the mark is ours, so it is not charged against it.
-    const document = port.parseDocument(bytes, {
-      ...limits,
-      maxBytes: limits.maxBytes + UTF8_BOM.length,
-    })
-    const mojibake = mojibakeDrift(bodyText, document.declaredEncoding)
-    if (mojibake !== null) return { ok: false, code: 'PARSE_DRIFT', message: mojibake }
+    const document = port.parseDocument(
+      bytes,
+      { ...limits, maxBytes: Math.max(limits.maxBytes, bytes.byteLength) },
+      'utf-8',
+    )
     return {
       ok: true,
       value: document,
       fingerprint: xmlEnvelopeFingerprint(document.root, recordElements),
     }
   } catch (error) {
-    if (error instanceof XmlPortError) {
-      return {
-        ok: false,
-        code: classify(error.reason),
-        message: `${error.reason}: ${error.message}`,
-      }
-    }
-    // The port promises `XmlPortError` and nothing else. Anything else is the port's defect, and
-    // returning it as data keeps the attempt reporting rather than rejecting.
-    return {
-      ok: false,
-      code: 'ADAPTER_INVARIANT',
-      message: `the XML port threw outside its contract: ${error instanceof Error ? error.message : String(error)}`,
+    return portFailure(error)
+  }
+}
+
+/**
+ * `parseXmlBody` plus the PAGE-WIDE mojibake refusal, for a caller outside the page loop (the
+ * sitemap reader), which has no entry to quarantine. The feed and XML bindings use `parseXmlBody`
+ * and quarantine per entry instead (backlog 298).
+ */
+export function decodeXmlBody(
+  bodyText: string,
+  limits: XmlLimits,
+  port: XmlPort,
+  recordElements: readonly string[],
+): DecodedEnvelope<XmlDocument> {
+  const document = parseXmlBody(bodyText, limits, port, recordElements)
+  if (!document.ok) return document
+  const mojibake = mojibakeDrift(bodyText, document.value.declaredEncoding)
+  return mojibake === null ? document : { ok: false, code: 'PARSE_DRIFT', message: mojibake }
+}
+
+/**
+ * The byte-faithful fetch seam of one collection (backlog 295).
+ *
+ * `ctx.fetchText` is replaced by a `fetchBytes` call whose body is decoded by the port's decoder
+ * (`decodeXml`, fatal, BOM-aware, `Content-Type` charset honoured). A body that does not decode is
+ * NOT thrown — a throw out of `fetchText` would be reported as a network failure — but recorded and
+ * answered as an empty body; `decode` reports the recorded failure as the port's own refusal. The
+ * empty body is the fail-safe: replayed from a cache or read without the record, it is malformed
+ * XML, still `PARSE_DRIFT`, never a page of nothing.
+ */
+export interface XmlBodySeam {
+  readonly ctx: CollectionContext
+  decode(bodyText: string): DecodedEnvelope<XmlDocument>
+}
+
+export function xmlBodySeam(
+  ctx: CollectionContext,
+  limits: XmlLimits,
+  port: XmlPort,
+  recordElements: readonly string[],
+): XmlBodySeam {
+  const fetchBytes = ctx.fetchBytes?.bind(ctx)
+  let undecodable: XmlPortError | null = null
+  const decode = (bodyText: string): DecodedEnvelope<XmlDocument> => {
+    const failure = undecodable
+    undecodable = null
+    if (failure !== null && bodyText === '') return portFailure(failure)
+    return parseXmlBody(bodyText, limits, port, recordElements)
+  }
+  if (fetchBytes === undefined) return { ctx, decode }
+  const fetchText = async (request: FetchRequest): Promise<FetchedText> => {
+    undecodable = null
+    const { bytes, contentType, ...answer } = await fetchBytes(request)
+    if (answer.status !== 200) return { ...answer, bodyText: '' }
+    try {
+      return { ...answer, bodyText: decodeXml(bytes, charsetOf(contentType)).text }
+    } catch (error) {
+      if (!(error instanceof XmlPortError)) throw error
+      undecodable = error
+      return { ...answer, bodyText: '' }
     }
   }
+  // A prototype-linked copy, not a spread: a context's getters and prototype methods survive.
+  return { ctx: Object.assign(Object.create(ctx) as CollectionContext, { fetchText }), decode }
 }
 
 /**
@@ -316,6 +407,8 @@ export const resolveXmlSourceLimits = (limits?: Partial<XmlSourceLimits>): XmlSo
 export function xmlPagedSpec<TConfig extends SourceConfigFields, TItem>(
   spec: XmlSourceSpec<TConfig, TItem>,
   port: XmlPort,
+  decode: (bodyText: string) => DecodedEnvelope<XmlDocument> = (bodyText) =>
+    parseXmlBody(bodyText, resolveXmlSourceLimits(spec.limits), port, spec.recordElements),
 ): PagedSourceSpec<TConfig, XmlDocument, TItem> {
   const limits = resolveXmlSourceLimits(spec.limits)
   return {
@@ -324,7 +417,8 @@ export function xmlPagedSpec<TConfig extends SourceConfigFields, TItem>(
     // The transport refuses at the same byte cap the parser holds, so a raised `maxBytes` is not
     // refused at the 2 MiB transport default before it reaches the parser. `feedPagedSpec` sets its own.
     requestMaxBytes: limits.maxBytes,
-    decodeEnvelope: (bodyText) => decodeXmlBody(bodyText, limits, port, spec.recordElements),
+    decodeEnvelope: decode,
+    entryQuarantine: xmlEntryQuarantine((document: XmlDocument) => document.declaredEncoding),
     pageRequest: (config, at): PageRequest => {
       const built = spec.pageRequest(config, at)
       return { ...built, request: honestRequest(built.request) }
@@ -338,7 +432,8 @@ export function collectXmlPages<TConfig extends SourceConfigFields, TItem>(
   ctx: CollectionContext,
   port: XmlPort = xmlPort,
 ): Promise<CollectionBatch> {
-  return collectPages(xmlPagedSpec(spec, port), config, ctx)
+  const seam = xmlBodySeam(ctx, resolveXmlSourceLimits(spec.limits), port, spec.recordElements)
+  return collectPages(xmlPagedSpec(spec, port, seam.decode), config, seam.ctx)
 }
 
 export function defineXmlProvider<TConfig extends SourceConfigFields, TItem>(
