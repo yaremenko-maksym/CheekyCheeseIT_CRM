@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { JobSourceType } from '@crm/shared'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FIXTURE_ROOT } from '../../test/fixture-provenance'
 import { __resetThrottleForTests } from '../http/bounded-fetch'
 import type { ClaimedRun } from '../ownership/job-run-ledger'
@@ -17,6 +17,9 @@ import {
   startFixtureServer,
 } from './__test-helpers__/runtime-harness'
 import { buildCollectionContext } from './collection-context'
+
+// Backlog 341f: bounded-fetch resolves each hop's host before fetch; fetch is stubbed here, so is DNS.
+vi.mock('../http/egress-lookup', () => ({ assertEgressAllowed: async () => undefined }))
 
 /**
  * r5 Task 2.5 T6 — one END-TO-END run per raised-cap source (Greenhouse, Ashby, Arbeitnow, WWR): the

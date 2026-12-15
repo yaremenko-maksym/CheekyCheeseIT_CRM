@@ -16,6 +16,9 @@ import {
   SourceRateLimitedError,
 } from './source-errors'
 
+// Backlog 341f: bounded-fetch resolves each hop's host before fetch; fetch is stubbed here, so is DNS.
+vi.mock('./egress-lookup', () => ({ assertEgressAllowed: async () => undefined }))
+
 const hosts = ['api.example.test']
 const resp = (body: string, init: ResponseInit & { url?: string } = {}) => {
   const r = new Response(body, init)

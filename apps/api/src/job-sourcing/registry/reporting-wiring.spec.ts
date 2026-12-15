@@ -24,6 +24,9 @@ import { buildCollectionContext } from '../runtime/collection-context'
 import { ReportingAdapter } from './registered-adapter'
 import { REPORTING_WIRING } from './reporting-wiring'
 
+// Backlog 341f: bounded-fetch resolves each hop's host before fetch; fetch is stubbed here, so is DNS.
+vi.mock('../http/egress-lookup', () => ({ assertEgressAllowed: async () => undefined }))
+
 /**
  * r5 Task 2.5 T6, AC 1 and AC 2: every reporting adapter's declared hosts and byte caps reach the
  * transport, through the PRODUCTION context, for every manifest entry; and the transport refuses
