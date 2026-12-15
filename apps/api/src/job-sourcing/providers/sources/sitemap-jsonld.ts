@@ -32,6 +32,7 @@ import {
 } from '../reporting-provider'
 import { decodeXmlBody } from '../xml-source.provider'
 import { RobotsPolicy } from '../../structuring/robots-policy'
+import { jsonLdDates } from './listing-detail.collector'
 import { createMeteredFetch, type Failure } from './metered-fetch'
 import {
   hasDeclaredSitemap,
@@ -463,26 +464,7 @@ export function mapSitePosting(
     tags: posting.skills,
     applicationUrl: applyUrl,
     salary: posting.baseSalary,
-    dates: [
-      ...(posting.datePosted === null
-        ? []
-        : [
-            {
-              raw: posting.datePosted.raw,
-              contract: 'ISO_ZONED' as const,
-              semantics: 'PUBLISHED' as const,
-            },
-          ]),
-      ...(posting.validThrough === null
-        ? []
-        : [
-            {
-              raw: posting.validThrough.raw,
-              contract: 'ISO_ZONED' as const,
-              semantics: 'EXPIRY' as const,
-            },
-          ]),
-    ],
+    dates: jsonLdDates(posting),
   }
 }
 

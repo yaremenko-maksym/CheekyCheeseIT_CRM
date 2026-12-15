@@ -29,12 +29,15 @@ import { boundedString, dateRaw, optionalString, positiveSafeInt, urlString } fr
  *   cloudflare    453   8.0 MB     28,539       51 ms     26 MB
  *
  * The same boards WITHOUT `content` are ~147 KB (airbnb), but they carry no description, so
- * list+detail would be 1 + N requests per board per cycle (N = 191..720) against a public API,
- * against ONE request here. One request it is, with the response cap raised from the 2 MiB default
- * to 10 MiB, the ceiling the plan sets for a per-source cap, because the measurement says the
- * default refuses every board measured. Cost of that: ~50 ms and <= 26 MB at the largest. A board
- * that outgrows 10 MiB fails as `PAYLOAD_TOO_LARGE` for THAT BOARD, loudly; list+detail is the
- * escape hatch for that day and is NOT built here.
+ * list+detail is 1 + N requests per board per cycle (N = 191..720) against a public API,
+ * against ONE request here. Both modes are built (U10, ADR 6a): `IN_LIST` (the default
+ * `greenhouseProvider`) keeps the one-request `?content=true` read; `ON_DEMAND`
+ * (`createGreenhouseProvider('ON_DEMAND')`) reads the list without `content` and fetches each
+ * posting whole by id (`greenhouseCollectDetail`), the escape hatch for a board that outgrows
+ * the list cap. In `IN_LIST`, one request it is, with the response cap raised from the 2 MiB
+ * default to 10 MiB, the ceiling the plan sets for a per-source cap, because the measurement
+ * says the default refuses every board measured. Cost of that: ~50 ms and <= 26 MB at the
+ * largest. A board that outgrows 10 MiB fails as `PAYLOAD_TOO_LARGE` for THAT BOARD, loudly.
  *
  * THE 10 MiB REACHES THE TRANSPORT (Task 2.5 T6). The request carries it in
  * `FetchRequest.maxBytes`, the production context passes it to `boundedFetchText` in place of the
@@ -245,7 +248,7 @@ const detailIdSchema = positiveSafeInt()
 export function greenhouseDetailRequest(board: string, id: number): FetchRequest {
   if (!boardToken.safeParse(board).success)
     throw new Error('greenhouse detail: invalid board token')
-  if (!detailIdSchema.safeParse(id).success || !Number.isSafeInteger(id)) {
+  if (!detailIdSchema.safeParse(id).success) {
     throw new Error('greenhouse detail: invalid id')
   }
   // SR-L-1 (before-flip, defense-in-depth): percent-encode both path segments. No behaviour change

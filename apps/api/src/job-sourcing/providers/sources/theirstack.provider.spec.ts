@@ -817,7 +817,7 @@ describe('billingSupportedBy', () => {
   it.each([
     ['a missing field', { ...SUPPORTING, observedAt: undefined }],
     ['an unknown field', { ...SUPPORTING, note: 'x' }],
-    ['a date without milliseconds', { ...SUPPORTING, observedAt: '2026-10-24T09:00:00Z' }],
+    ['an impossible calendar date', { ...SUPPORTING, observedAt: '2026-13-45T00:00:00Z' }],
     ['a date with text before it', { ...SUPPORTING, observedAt: 'on 2026-10-24T09:00:00.000Z' }],
     ['a date with text after it', { ...SUPPORTING, observedAt: '2026-10-24T09:00:00.000Z!' }],
     ['a limit of 0', { ...SUPPORTING, requestedLimit: 0 }],

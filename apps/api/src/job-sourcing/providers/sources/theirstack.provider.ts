@@ -299,7 +299,7 @@ function makeSpec(
  *     the configured `limit`, which is why this case exists.
  *   CUMULATIVELY the per-attempt figure repeats: N attempts in one window under-count by up to N
  *   times it, and nothing here bounds that by the budget. Arithmetic (not a run of the real
- *   service) on the integration spec's own account - limit 100, reserve 25, 2-record pages - attempts
+ *   service) on the integration spec's own account - B = 100 (account budget), L = 25 (reservation), 2-record pages - attempts
  *   continue while `used + 25 <= 100`: 38 attempts, 76 recorded against 38 * 5 = 190 spent, about
  *   1.9 times the budget. In general, for an account budget B, a reservation of L (the configured
  *   `limit`) and r records per page: attempts N = floor((B - L) / r) + 1, and the ratio of modelled
@@ -316,7 +316,7 @@ function makeSpec(
  */
 export const billingObservationSchema = z
   .object({
-    observedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+    observedAt: z.iso.datetime({ offset: true }),
     requestedLimit: z.number().int().min(1).max(THEIRSTACK_MAX_LIMIT),
     jobsReturned: z.number().int().min(0).max(THEIRSTACK_MAX_LIMIT),
     creditBalanceBefore: z.number().int().min(0),

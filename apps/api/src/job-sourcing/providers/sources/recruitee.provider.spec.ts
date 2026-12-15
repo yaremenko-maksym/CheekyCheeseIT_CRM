@@ -272,6 +272,21 @@ describe('the bunq capture (3 offers, all kept)', () => {
     )
   })
 
+  it('description and requirements are joined with a blank line, and an absent part adds no separator', async () => {
+    const both = await run(
+      wrap([offer(1, { description: 'About us.', requirements: 'You must code.' })]),
+    )
+    expect(byId(both.batch, '1')?.originalFields.description.value).toBe(
+      'About us.\n\nYou must code.',
+    )
+    const onlyDescription = await run(wrap([offer(1, { description: 'About us.' })]))
+    expect(byId(onlyDescription.batch, '1')?.originalFields.description.value).toBe('About us.')
+    const onlyRequirements = await run(wrap([offer(1, { requirements: 'You must code.' })]))
+    expect(byId(onlyRequirements.batch, '1')?.originalFields.description.value).toBe(
+      'You must code.',
+    )
+  })
+
   it('the mailbox address of the offer is not in anything that was stored', async () => {
     const { batch } = await run(bunq())
     expect(JSON.stringify(batch.observations)).not.toMatch(/@bunq\.recruitee\.com/)

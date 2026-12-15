@@ -206,7 +206,7 @@ export const recruiteeSpec: ApiJsonSourceSpec<Config, Envelope, Item> = {
     title: item.title,
     companyName: nonBlank(item.company_name) ?? config.employer?.name ?? null,
     location: locationOf(item),
-    description: [item.description ?? '', item.requirements ?? ''].join(''),
+    description: [item.description, item.requirements].filter(Boolean).join('\n\n'),
     remote: remoteFromFlags(item),
     employmentType: nonBlank(item.employment_type_code),
     tags: presentStrings([nonBlank(item.department)]).concat(
