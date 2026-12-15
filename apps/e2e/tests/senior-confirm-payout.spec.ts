@@ -40,6 +40,7 @@ import {
   listTransactionsByProjectViaAPI,
   getTransactionViaAPI,
   ensureCompanyWalletViaAPI,
+  VALID_USDT_WALLET,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
@@ -50,6 +51,9 @@ function uniqueSuffix(): string {
 const REAL_API = `${REAL_API_BASE}/api`
 
 test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
+  // Both tests post as seniorA; in parallel workers the ADMIN /finance page misses its row.
+  test.describe.configure({ mode: 'serial' })
+
   test('ADMIN confirms senior PAYOUT → row PAID + PAYOUT_CONFIRMED for Kostya', async ({
     page,
   }) => {
@@ -148,6 +152,97 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       // suffix.
       await loginViaApi(page, SEED_ADMIN_EMAIL)
       await page.request.delete(`${REAL_API}/projects/${projectId}`).catch(() => undefined)
+    }
+  })
+
+  // Owner decision 2026-12-15: a MANAGER confirms a payout of his own snapshot, recipient = himself.
+  // Real API end to end: the row button, the dialog's self option and the server's scope check.
+  test('MANAGER confirms a PAYOUT of his project to himself -> PAID + PAYOUT_CONFIRMED for him', async ({
+    page,
+  }) => {
+    const uk = await loadMessages('uk')
+    const suffix = uniqueSuffix()
+    const managerEmail = `e2e.mgrconfirm.${suffix}@cheekycheese.dev`
+    const managerName = `Manager Confirm ${suffix}`
+
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const created = await page.request.post(`${REAL_API}/users`, {
+      data: {
+        email: managerEmail,
+        displayName: managerName,
+        role: 'MANAGER',
+        managerSharePercent: 40,
+        paymentMethod: 'USDT_ERC20',
+        walletUsdtErc20: VALID_USDT_WALLET,
+      },
+    })
+    expect(created.status(), 'POST /users (MANAGER)').toBeLessThan(400)
+    const managerId = ((await created.json()) as { id: string }).id
+    const { projectId } = await createSeniorProjectViaAPI(page, {
+      seniorEmail: SEED_EMAILS.seniorA,
+      name: `Manager Confirm Project ${suffix}`,
+    })
+
+    try {
+      // The income takes the project's manager as its snapshot, so he is set before it exists.
+      const assigned = await page.request.patch(`${REAL_API}/projects/${projectId}`, {
+        data: { managerId },
+      })
+      expect(assigned.status(), 'PATCH /projects/:id managerId').toBeLessThan(400)
+
+      await loginViaApi(page, SEED_EMAILS.seniorA)
+      const { txId: incomeTxId } = await createSeniorIncomeViaAPI(page, {
+        projectId,
+        amount: 1000,
+        currency: 'USDT',
+      })
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      await validateTransactionViaAPI(page, incomeTxId)
+      await loginViaApi(page, SEED_EMAILS.seniorA)
+      await createPayoutRequestViaAPI(page, [incomeTxId])
+
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      const pendingPayouts = await findPendingPayoutsForProjectViaAPI(page, projectId)
+      expect(pendingPayouts).toHaveLength(1)
+      const payoutTx = pendingPayouts[0]!
+      const payoutAmount = parseFloat(payoutTx.amount)
+
+      // A MANAGER's onboarding is the ToS only (owner 2026-12-09).
+      await loginViaApi(page, managerEmail)
+      const tos = await page.request.post(`${REAL_API}/tos/accept`)
+      expect(tos.status(), 'POST /tos/accept').toBeLessThan(400)
+
+      await page.goto('/finance')
+      const confirmButton = page.getByTestId(`confirm-payout-button-${payoutTx.id}`)
+      await expect(confirmButton).toBeVisible({ timeout: 15_000 })
+      await confirmButton.click()
+
+      const dialog = page.getByTestId('confirm-payout-dialog')
+      await expect(dialog).toBeVisible()
+      // He never credits the company account.
+      await expect(page.getByTestId('confirm-payout-method-company_account')).toHaveCount(0)
+      await page.getByTestId('confirm-payout-admin-select').click()
+      await page.getByRole('option', { name: managerName }).click()
+      await page.getByTestId('confirm-payout-method-cash').click()
+      const submit = page.getByTestId('confirm-payout-submit')
+      await expect(submit).toBeEnabled()
+      await submit.click()
+      await expect(page.getByText(assertInCatalog(uk, 'Оплату підтверджено'))).toBeVisible({
+        timeout: 10_000,
+      })
+
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      const updatedPayout = await getTransactionViaAPI(page, payoutTx.id)
+      expect(updatedPayout.status).toBe('PAID')
+      const projectTxs = await listTransactionsByProjectViaAPI(page, projectId)
+      const confirmedRows = projectTxs.filter((t) => t.type === 'PAYOUT_CONFIRMED')
+      expect(confirmedRows).toHaveLength(1)
+      expect(confirmedRows[0]!.recipientId).toBe(managerId)
+      expect(parseFloat(confirmedRows[0]!.amount)).toBeCloseTo(payoutAmount, 2)
+    } finally {
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      await page.request.delete(`${REAL_API}/projects/${projectId}`).catch(() => undefined)
+      await page.request.delete(`${REAL_API}/users/${managerId}`).catch(() => undefined)
     }
   })
 })
