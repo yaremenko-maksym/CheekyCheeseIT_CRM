@@ -394,6 +394,37 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         run: python3 scripts/devops/check-actions-pinned-sha.py
 
+      # Image-layer leak guard (backlog 120): a build-arg is baked into an anonymously
+      # pullable image layer. Every secret that reaches a build-arg (a `build-args:` block or a
+      # `run:` line with `--build-arg`, directly or through `env:`) must be in
+      # scripts/devops/build-arg-secrets.allowlist with a reason; a new one, a stale entry or an
+      # unresolved `env.X` fails. See the script's header for scope and known limits.
+      - name: Build-arg secrets allow-list
+        if: steps.scope.outputs.code == 'true'
+        run: python3 scripts/devops/check-build-arg-secrets.py
+
+      # Origin-gate flip guard (backlog FilterC): flipping ORIGIN_GATE_MODE to `enforce`
+      # (workflow/job/step env, a literal build-arg, or the nginx/Dockerfile ARG default)
+      # requires a clean
+      # check-cloudflare-ips-freshness.sh in the same PR run; anything else exits 0 at once.
+      # The checkout is fetch-depth 2 of the merge commit, so the PR base sha is fetched
+      # explicitly. BASE_SHA reaches the shell through env only.
+      - name: Origin gate flip needs fresh Cloudflare ranges
+        if: github.event_name == 'pull_request' && steps.scope.outputs.code == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          python3 scripts/devops/check-origin-gate-flip.py --base "$BASE_SHA"
+
+      # Swallowed-failure scan (backlog 275): the verification-integrity shapes (stderr
+      # discarded into a counter; `grep -c` mid `&&` chain) inside committed scripts and
+      # workflow run: blocks. Existing hits are frozen in
+      # scripts/devops/swallowed-failure-baseline.txt; a new one fails.
+      - name: Swallowed-failure scan (script interiors)
+        if: steps.scope.outputs.code == 'true'
+        run: python3 scripts/devops/check-script-swallowed-failure.py
+
       # Guard tests (run-guard-tests.sh) moved to the parallel `guard_tests` job
       # and the ci-failed labelling moved to the `ci_failed_label` job below
       # (audit #5/#6, 2026-10): this job is now only the "core" leg.

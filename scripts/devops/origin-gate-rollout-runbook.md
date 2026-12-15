@@ -150,6 +150,16 @@ memory/*/lessons.md` "Mandatory User Testing").
 **Одна переменная, одно место:** `.github/workflows/deploy.yml`'s top-level
 `env:` блок — `ORIGIN_GATE_MODE: observe` → `ORIGIN_GATE_MODE: enforce`.
 
+**Enforced in CI (backlog FilterC, 2026-12-15):** the freshness precondition in step 1 is no
+longer procedural only. The `quality_core` step "Origin gate flip needs fresh Cloudflare
+ranges" (`scripts/devops/check-origin-gate-flip.py`) detects a PR that moves
+`ORIGIN_GATE_MODE` to `enforce` and fails it unless `check-cloudflare-ips-freshness.sh` is
+clean in that run. It counts as a flip: the top-level `env:` value, the `nginx/Dockerfile` ARG
+default, a job- or step-level `env: ORIGIN_GATE_MODE: enforce` (it overrides the top-level
+value), a literal `ORIGIN_GATE_MODE=enforce` in a `build-args:` block, and a literal
+`--build-arg ORIGIN_GATE_MODE=enforce` in a `run:` step. Keep the top-level value the only
+place the mode is set. Still run the check by hand at the moment of the flip (section 3.2).
+
 1. **Предусловия (все, не "хотя бы одно"):**
    - `scripts/devops/check-cloudflare-ips-freshness.sh` зелёный — см. §3.2.
      Если КРАСНЫЙ: обновить `nginx/cloudflare-ips.txt` (оба `ips-v4`/`ips-v6`),
