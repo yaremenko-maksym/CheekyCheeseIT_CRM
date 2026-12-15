@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   conditionalHeadersOf,
+  isSendableValidator,
+  MAX_ETAG_CHARS,
+  MAX_LAST_MODIFIED_CHARS,
   parseStoredValidators,
   validatorsOf,
   validatorsPatchOf,
@@ -123,5 +126,41 @@ describe('validatorsPatchOf', () => {
 
   it('a run that kept no metrics (recovery) leaves the checkpoint alone', () => {
     expect(validatorsPatchOf('SUCCEEDED', undefined)).toBeNull()
+  })
+})
+
+/** Backlog 296: the one rule both the checkpoint schema and the JSON response cache apply. */
+describe('isSendableValidator', () => {
+  it('accepts each field up to its bound, and refuses one past it', () => {
+    expect(MAX_ETAG_CHARS).toBe(512)
+    expect(MAX_LAST_MODIFIED_CHARS).toBe(128)
+    expect(isSendableValidator('e'.repeat(512), 'etag')).toBe(true)
+    expect(isSendableValidator('e'.repeat(513), 'etag')).toBe(false)
+    expect(isSendableValidator('m'.repeat(128), 'lastModified')).toBe(true)
+    expect(isSendableValidator('m'.repeat(129), 'lastModified')).toBe(false)
+  })
+
+  it.each(['"v1"\r\nx-evil: 1', '"v1"\n', '"v\u00e9"', '"v\u0000"', '"v\t1"'])(
+    'refuses %j: it could not travel as a header value',
+    (value) => {
+      expect(isSendableValidator(value, 'etag')).toBe(false)
+      expect(isSendableValidator(value, 'lastModified')).toBe(false)
+    },
+  )
+
+  it.each([null, undefined, '', ' ', '   '])('refuses %j: an empty header is no validator', (v) => {
+    expect(isSendableValidator(v, 'etag')).toBe(false)
+  })
+
+  it('accepts an ordinary weak etag and an HTTP date', () => {
+    expect(isSendableValidator('W/"v1"', 'etag')).toBe(true)
+    expect(isSendableValidator(MODIFIED, 'lastModified')).toBe(true)
+  })
+
+  it('agrees with the checkpoint schema on what can be stored', () => {
+    for (const etag of ['"v1"', 'e'.repeat(513), '"v\r\n"', '"v\u00e9"']) {
+      const stored = parseStoredValidators({ url: URL_, etag, lastModified: MODIFIED })
+      expect(stored?.etag === etag).toBe(isSendableValidator(etag, 'etag'))
+    }
   })
 })

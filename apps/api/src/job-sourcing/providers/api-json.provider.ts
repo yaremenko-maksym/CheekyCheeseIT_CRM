@@ -10,6 +10,7 @@ import {
   NEAR_CAP_WARNING_RATIO,
 } from '../http/bounded-fetch'
 import { SourcePayloadTooLargeError } from '../http/source-errors'
+import { isSendableValidator } from '../http/stored-validators'
 import { canonicalNativeId } from '../normalize/identity-key'
 import { isRunFenced } from '../ownership/run-ownership'
 import {
@@ -447,7 +448,9 @@ function widenScope(scope: SourceCoverageScope, overlapMs: number): SourceCovera
   }
 }
 
-type BuiltPageRequest = { ok: true; value: PageRequest } | { ok: false; message: string }
+type BuiltPageRequest =
+  | { ok: true; value: PageRequest }
+  | { ok: false; code: 'PARSE_DRIFT' | 'ADAPTER_INVARIANT'; message: string }
 
 /**
  * What happens after a page has been observed — decided BEFORE the page is persisted, because the
@@ -499,10 +502,15 @@ function buildPageRequest<TConfig extends SourceConfigFields, TEnvelope, TItem>(
   at: PageTarget,
 ): BuiltPageRequest {
   try {
-    return { ok: true, value: spec.pageRequest(config, at) }
+    const value = spec.pageRequest(config, at)
+    // Checked here, BEFORE the meter is reserved, rather than where the key is built: a throw
+    // there would leave a reservation with nothing to resolve it.
+    if (value.cacheKey !== undefined) assertCacheSlot(value.cacheKey)
+    return { ok: true, value }
   } catch (error) {
     return {
       ok: false,
+      code: error instanceof CacheSlotError ? 'ADAPTER_INVARIANT' : 'PARSE_DRIFT',
       message: error instanceof Error ? error.message : 'the page request could not be built',
     }
   }
@@ -540,24 +548,49 @@ function decodePage<TConfig extends SourceConfigFields, TEnvelope, TItem>(
  * value is a malformed precondition. The loop writes an entry only when a validator arrived, but
  * the cache is a port and an entry with none can still come back from it; the caller treats an
  * empty result as "nothing cached", so such an entry never licenses a 304.
+ *
+ * A validator is a value that can be SENT, judged by `isSendableValidator` (`stored-validators.ts`),
+ * the same rule the run checkpoint applies. Absent and empty are the same answer: an empty
+ * `Last-Modified` used to be stored and replayed as `if-modified-since: ""` — exactly the malformed
+ * precondition the comment above promised never to send, because the check it relied on was
+ * `!== undefined` and an empty header is defined (CR-M-3). A value past its field's bound, or with
+ * bytes illegal in a header (CR/LF, non-ASCII), is refused the same way (backlog 296): a host chose
+ * it, and it would otherwise be persisted and replayed into our own next request. Used on BOTH
+ * sides — what is worth storing and what is sent — so the two cannot disagree about what a
+ * validator is.
  */
 function conditionalHeaders(cached: CachedResponse): Record<string, string> {
   const headers: Record<string, string> = {}
-  if (isValidator(cached.etag)) headers['if-none-match'] = cached.etag
-  if (isValidator(cached.lastModified)) headers['if-modified-since'] = cached.lastModified
+  if (isSendableValidator(cached.etag, 'etag')) headers['if-none-match'] = cached.etag
+  if (isSendableValidator(cached.lastModified, 'lastModified')) {
+    headers['if-modified-since'] = cached.lastModified
+  }
   return headers
 }
 
 /**
- * A validator is a value that can be SENT. Absent and empty are the same answer: an empty
- * `Last-Modified` used to be stored and replayed as `if-modified-since: ""` — exactly the malformed
- * precondition the comment above promised never to send, because the check it relied on was
- * `!== undefined` and an empty header is defined (CR-M-3). Whitespace-only counts as empty for the
- * same reason. Used on BOTH sides — what is worth storing and what is sent — so the two cannot
- * disagree about what a validator is.
+ * What a cache SLOT may be: a short lowercase label (backlog 297). The slot is stored in clear in
+ * front of the request digest, and unlike the digest it is not one-way, so a slot an adapter built
+ * by interpolation (a query string, a token, a signed URL) would store that value readably. The
+ * charset excludes everything such a value needs (`? = / @ . %`, upper case), and the length bound
+ * keeps a label a label. Anything the request varies on belongs in the request, where the digest
+ * covers it.
  */
-function isValidator(value: string | null | undefined): value is string {
-  return typeof value === 'string' && value.trim() !== ''
+export const CACHE_SLOT_RE = /^[a-z0-9:_-]{1,64}$/
+
+/** An adapter built a cache slot outside `CACHE_SLOT_RE`: a programming error, never data. */
+export class CacheSlotError extends Error {
+  constructor(slot: string) {
+    // The slot itself is NOT in the message: it may be the very credential the rule keeps out.
+    super(
+      `adapter invariant: a cache slot must match ${String(CACHE_SLOT_RE)} (got ${slot.length} characters)`,
+    )
+    this.name = 'CacheSlotError'
+  }
+}
+
+export function assertCacheSlot(slot: string): void {
+  if (!CACHE_SLOT_RE.test(slot)) throw new CacheSlotError(slot)
 }
 
 /**
@@ -882,7 +915,7 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
             startedAt,
             endedAt: ctx.now(),
             cost: null,
-            error: { code: 'PARSE_DRIFT', message: built.message },
+            error: { code: built.code, message: built.message },
           },
           ctx.secrets,
         ),
@@ -1097,8 +1130,14 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
         // No test fails either way: there is no metered-304 test (TheirStack is a POST source, so a
         // 304 is barely reachable there).
         incurred = readCostOrFlag(costReader, bodyText)
-        const lastModified = response.headers['last-modified']
-        if ((isValidator(response.etag) || isValidator(lastModified)) && cacheKey !== undefined) {
+        // Each validator is kept only if it could be sent back (backlog 296); one that could not is
+        // dropped at storage rather than stored and filtered on every later read.
+        const etag = isSendableValidator(response.etag, 'etag') ? response.etag : null
+        const rawLastModified = response.headers['last-modified']
+        const lastModified = isSendableValidator(rawLastModified, 'lastModified')
+          ? rawLastModified
+          : undefined
+        if ((etag !== null || lastModified !== undefined) && cacheKey !== undefined) {
           /**
            * THE CACHE'S TWO FAILURES ARE NOT THE SAME FAILURE, AND DIRECTION IS WHAT DECIDES.
            *
@@ -1116,7 +1155,7 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
            */
           try {
             await ctx.cache.put(cacheKey, {
-              etag: response.etag,
+              etag,
               lastModified,
               bodyText,
             })
@@ -1519,10 +1558,12 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
  * The headers a JSON adapter may send, as an ALLOWLIST (inverted from a denylist for the reason the
  * feed binding's `honestRequest` gives: a denylist is the impersonations someone thought of). It is
  * what the five quota adapters were MEASURED to send (a search of every `headers` they build): the
- * content-negotiation pair, `content-type` for the two POST bodies, and the credential headers of
+ * content-negotiation header `accept`, `content-type` for the two POST bodies, and the credential headers of
  * the header-keyed schemes (`authorization`, RapidAPI's pair). A member nobody sends is not here:
  * `from` is by specification an e-mail address, the channel a User-Agent disclosure once went out
- * through, so it is added by the first adapter that needs it, with that argument. NOT here, and so
+ * through, so it is added by the first adapter that needs it, with that argument. `accept-language`
+ * was removed on the same ground (backlog 323): a search of every JSON adapter's `headers` found no
+ * sender, and the exact-set test cannot tell a used member from an unused one. NOT here, and so
  * dropped: `user-agent` (the transport owns our outbound identity and sets the honest one by
  * default), `cookie`, `referer`, `origin`, `x-forwarded-for`. The loop's own conditional headers
  * are added AFTER this filter, so they are unaffected.
@@ -1535,7 +1576,6 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
 export const OWN_REFERER = 'https://app.cheekycheese.tech/'
 export const ALLOWED_JSON_REQUEST_HEADERS: ReadonlySet<string> = new Set([
   'accept',
-  'accept-language',
   'authorization',
   'content-type',
   'x-rapidapi-key',

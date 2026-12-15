@@ -175,14 +175,15 @@ function assertConfigWindow(inventory: FeedInventory, config: SourceConfigFields
 }
 
 /**
- * The cache key for one document: source type, board, config version, page and cursor.
+ * The cache slot for one document: config version and page.
  *
  * The config version is in it so a config change cannot revalidate a body fetched under the old
- * config, and the cursor so two pages of a paginated feed never share an entry. A JSON tuple for
- * the same reason the identity key is one: no component can imitate a boundary.
+ * config. Type, board and cursor are not: the loop keys the entry on the request digest as well
+ * (`responseCacheKey`), which already holds the type and every request byte the board and cursor
+ * produce. The slot is a short literal label because the loop refuses any other (backlog 297).
  */
-const cacheKeyOf = (type: string, config: SourceConfigFields, at: PageTarget): string =>
-  JSON.stringify([type, config.namespace, config.configVersion, at.page, at.cursor])
+const cacheKeyOf = (config: SourceConfigFields, at: PageTarget): string =>
+  `feed:v${config.configVersion}:p${at.page}`
 
 const FEED_RECORD_ELEMENTS = ['item', 'entry', 'li'] as const
 
@@ -241,7 +242,7 @@ function feedPagedSpec<TConfig extends SourceConfigFields>(
     },
     pageRequest: (config, at) => ({
       request: honestRequest(spec.feedRequest(config, at)),
-      cacheKey: cacheKeyOf(spec.type, config, at),
+      cacheKey: cacheKeyOf(config, at),
     }),
     extractItems: (feed, config) => {
       const { keepEntry } = spec

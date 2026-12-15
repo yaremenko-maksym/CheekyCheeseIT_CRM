@@ -99,7 +99,10 @@ export function detailOnlyBatch(namespace: string, configVersion: number): Colle
  * adapter loop (`buildRequestReport`, already redacted) and redacted once more against this run's
  * secrets and capped, but it CAN carry text the loop took from an exception, e.g. the meter store's
  * message in a SmartRecruiters `PERSISTENCE` report. A foreign exception thrown out of the adapter
- * itself persists only its class name. Logs carry our sentences and class names only.
+ * itself persists only its class name. Logs carry our sentences and class names only, with ONE
+ * exception: the `collector_invalid_samples` line at run end (backlog 481) carries the batch's
+ * invalid-item samples. Those are adapter-built (`buildInvalidSample`: redacted, truncated, at most
+ * `MAX_SAMPLES`) and are redacted once more here against this run's secrets before they are logged.
  */
 
 export const POOL_SIZE_CEILING = 8
@@ -872,6 +875,20 @@ export class JobRunWorker {
           `run ${run.runId} could not be finished (${nameOf(error)}); left for recovery`,
         )
       }
+    }
+    // Backlog 481: the samples were built and then read by nobody; one structured line per run.
+    if (settled.kind === 'BATCH' && settled.batch.invalidSamples.length > 0) {
+      const samples = settled.batch.invalidSamples.map((s) => ({
+        page: s.page,
+        reason: redactText(s.reason, secrets),
+        sample: redactText(s.sample, secrets),
+      }))
+      this.logger.warn({
+        event: 'collector_invalid_samples',
+        source: run.sourceType,
+        count: samples.length,
+        samples,
+      })
     }
     if (state.unrecordedBan !== null) {
       const ban = state.unrecordedBan

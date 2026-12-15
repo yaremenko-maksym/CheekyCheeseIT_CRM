@@ -17,7 +17,12 @@ vi.mock('../store/record-payload', async (importOriginal) => {
     },
   }
 })
-import { AdapterIdentityCollisionError } from './api-json.provider'
+import {
+  AdapterIdentityCollisionError,
+  assertCacheSlot,
+  CACHE_SLOT_RE,
+  CacheSlotError,
+} from './api-json.provider'
 import { SourcePayloadTooLargeError } from '../http/source-errors'
 import {
   type ApiJsonSourceSpec,
@@ -1778,6 +1783,132 @@ describe('conditional-request plumbing', () => {
  * finding alone, every test here would have asserted a refusal and the arithmetic below — one
  * reconcile per reserve, no more and no fewer — would never have been written.
  */
+/** Backlog 296: a host-chosen validator is bounded and charset-checked on BOTH sides of the cache. */
+describe('the response cache refuses a validator it could not send back', () => {
+  const MODIFIED = 'Wed, 21 Oct 2026 07:28:00 GMT'
+  const body = { jobs: [job('1')], next: null }
+
+  it.each([
+    ['oversized', 'e'.repeat(513)],
+    ['header-splitting', '"v1"\r\nx-evil: 1'],
+    ['non-ASCII', '"v\u00e9"'],
+  ])('store side: an %s etag is not stored, beside a good last-modified', async (_n, etag) => {
+    const h = harness({ pages: [{ etag, headers: { 'last-modified': MODIFIED }, body }] })
+    const batch = await collectJsonPages(makeSpec(), config(), h.ctx)
+
+    expect(h.cache.get('p1')).toEqual({
+      etag: null,
+      lastModified: MODIFIED,
+      bodyText: expect.any(String),
+    })
+    expect(batch.outcome).toBe('SUCCEEDED')
+  })
+
+  it('store side: nothing is stored when neither validator could be sent back', async () => {
+    const h = harness({
+      pages: [{ etag: 'e'.repeat(513), headers: { 'last-modified': 'm'.repeat(129) }, body }],
+    })
+    const batch = await collectJsonPages(makeSpec(), config(), h.ctx)
+
+    expect(h.cache.has('p1')).toBe(false)
+    expect(batch.observations).toHaveLength(1)
+  })
+
+  it('store side: the bounds themselves are kept', async () => {
+    const h = harness({
+      pages: [{ etag: 'e'.repeat(512), headers: { 'last-modified': 'm'.repeat(128) }, body }],
+    })
+    await collectJsonPages(makeSpec(), config(), h.ctx)
+
+    expect(h.cache.get('p1')?.etag).toBe('e'.repeat(512))
+    expect(h.cache.get('p1')?.lastModified).toBe('m'.repeat(128))
+  })
+
+  it('send side: a seeded entry with an illegal etag sends only the good last-modified', async () => {
+    const h = harness({
+      pages: [{ status: 304 }],
+      cacheSeed: {
+        p1: {
+          etag: '"v1"\r\nx-evil: 1',
+          lastModified: MODIFIED,
+          bodyText: JSON.stringify({ jobs: [job('cached')], next: null }),
+        },
+      },
+    })
+    await collectJsonPages(makeSpec(), config(), h.ctx)
+
+    expect(h.sent[0]?.headers).toEqual({ 'if-modified-since': MODIFIED })
+  })
+
+  it('send side: a seeded entry whose validators are both unsendable sends none', async () => {
+    const h = harness({
+      pages: [onePage([job('1')])],
+      cacheSeed: {
+        p1: {
+          etag: 'e'.repeat(513),
+          lastModified: 'm'.repeat(129),
+          bodyText: JSON.stringify({ jobs: [job('cached')], next: null }),
+        },
+      },
+    })
+    const batch = await collectJsonPages(makeSpec(), config(), h.ctx)
+
+    expect(h.sent[0]?.headers?.['if-none-match']).toBeUndefined()
+    expect(h.sent[0]?.headers?.['if-modified-since']).toBeUndefined()
+    expect(batch.observations.map((o) => o.identity.nativeId)).toEqual(['1'])
+  })
+})
+
+/** Backlog 297: the readable cache slot is a short literal label, never interpolated data. */
+describe('a cache slot outside the label charset is an adapter bug', () => {
+  it('pins the slot rule', () => {
+    expect(String(CACHE_SLOT_RE)).toBe('/^[a-z0-9:_-]{1,64}$/')
+  })
+
+  it.each(['p1', 'board', 'feed:v3:p12', 'a_b-c', 'x'.repeat(64)])('accepts %j', (slot) => {
+    expect(() => assertCacheSlot(slot)).not.toThrow()
+  })
+
+  it.each([
+    ['?', 'board?page=1'],
+    ['=', 'key=secret'],
+    ['/', 'jobs/1'],
+    ['@', 'user@host'],
+    ['> 64 chars', 'x'.repeat(65)],
+    ['upper case', 'Board'],
+    ['a dot', 'api.example.com'],
+    ['a JSON tuple', '["WWR_RSS","board",3,1,null]'],
+  ])('refuses a slot with %s, without echoing it', (_why, slot) => {
+    expect(() => assertCacheSlot(slot)).toThrow(CacheSlotError)
+    expect(() => assertCacheSlot(slot)).not.toThrow(slot)
+  })
+
+  it('refuses an empty slot', () => {
+    expect(() => assertCacheSlot('')).toThrow(CacheSlotError)
+  })
+
+  it('the loop refuses the page as ADAPTER_INVARIANT before reserving, reading the cache or fetching', async () => {
+    const h = harness({ pages: [onePage([job('1')])] })
+    const batch = await collectJsonPages(
+      makeSpec({
+        meter: { unit: 'REQUEST', amountPerRequest: 1 },
+        pageRequest: () => ({
+          cacheKey: 'jobs?token=abc123',
+          request: { url: 'https://api.example.com/jobs' },
+        }),
+      }),
+      config(),
+      h.ctx,
+    )
+
+    expect(batch.outcome).toBe('FAILED')
+    expect(batch.requests.at(-1)?.error?.code).toBe('ADAPTER_INVARIANT')
+    expect(batch.requests.at(-1)?.error?.message).not.toContain('abc123')
+    expect(h.sent).toHaveLength(0)
+    expect(h.calls.filter((c) => c.startsWith('reserve') || c.startsWith('cache.'))).toEqual([])
+  })
+})
+
 describe('every reservation an attempt takes is resolved exactly once', () => {
   const metered = { unit: 'REQUEST' as const, amountPerRequest: 1 }
 
@@ -3831,12 +3962,21 @@ describe('the JSON binding admits only argued-for request headers (SR-M-4)', () 
   it('keeps exactly the allowlist, lowercased', async () => {
     expect([...ALLOWED_JSON_REQUEST_HEADERS].sort()).toEqual([
       'accept',
-      'accept-language',
       'authorization',
       'content-type',
       'x-rapidapi-host',
       'x-rapidapi-key',
     ])
+  })
+
+  it('drops accept-language: no JSON adapter sends it (backlog 323)', async () => {
+    const h = harness({ pages: [onePage([job('1')])] })
+    await collectJsonPages(
+      sending({ accept: 'application/json', 'Accept-Language': 'uk,en;q=0.9' }),
+      config(),
+      h.ctx,
+    )
+    expect(h.sent[0]?.headers).toEqual({ accept: 'application/json' })
   })
 
   it('drops user-agent, cookie, referer, origin and x-forwarded-for in any letter case', async () => {
