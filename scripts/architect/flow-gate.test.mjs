@@ -2113,6 +2113,12 @@ test('SR-M-1 negative: a bare path, a pure rename with changes 0, non-product fi
     changes: 0,
   }
   assert.equal(unreadPatch(pureRename), null)
+  // changes 0 alone is not a rename: a patchless modified or added entry still fails closed.
+  for (const status of ['modified', 'added']) {
+    const r = unreadPatch({ filename: PROVIDER, status, changes: 0 })
+    assert.match(r, /patch missing/, status)
+  }
+  assert.match(unreadPatch({ ...pureRename, previous_filename: undefined }), /patch missing/)
   for (const filename of [
     'apps/web/public/logo.png', // binary: never product code, the content check never reads it
     'packages/shared/src/i18n/locales/uk/messages.po',

@@ -235,11 +235,17 @@ export function addsCredentialToRequest(entry) {
  * Fail closed (SR-M-1): a product-code entry from the API with no `patch` (binary, a diff GitHub
  * truncated, a missing field) means the content check did not look. Returns the reason, or null.
  * A bare-path test entry (`normalizeFiles` marks it `bare`) carries no patch by construction and a
- * pure rename (`changes === 0`, when the fetch supplies it) has nothing to read.
+ * pure rename (`status: 'renamed'`, a `previous_filename`, `changes === 0`) has nothing to read.
  */
 export function unreadPatch(entry) {
   if (!entry || entry.bare || !touchesProductCode(entry)) return null
-  if (typeof entry.patch === 'string' || entry.changes === 0) return null
+  if (typeof entry.patch === 'string') return null
+  // Only a true pure rename is exempt: any other patchless entry with `changes: 0` fails closed.
+  const pureRename =
+    entry.status === 'renamed' &&
+    typeof entry.previous_filename === 'string' &&
+    entry.changes === 0
+  if (pureRename) return null
   return `patch missing for ${entry.filename}; content check could not run`
 }
 /** Documentation is markdown — nothing else, wherever it lives. */
