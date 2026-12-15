@@ -107,7 +107,25 @@ function listFiles(root) {
   return acc
 }
 
+/**
+ * Backlog #123, REPORT-ONLY (never changes the exit code). A `next-line`
+ * directive binds to the AST node that starts on the next line only; when that
+ * line opens a member chain continued below (`foo()` then `  .bar()`), the
+ * links on the following lines are not suppressed, though a reader assumes
+ * they are. True when the first non-blank, non-comment line after `index` is
+ * followed by a line starting with `.` or `?.` (a `...` spread does not count).
+ */
+function suppressesChainedCall(lines, index) {
+  for (let j = index + 1; j < lines.length; j++) {
+    const code = lines[j].trim()
+    if (code === '' || code.startsWith('//')) continue
+    return /^\s*\??\.(?!\.)/.test(lines[j + 1] ?? '')
+  }
+  return false
+}
+
 const problems = []
+const chainWarnings = []
 let directiveCount = 0
 let fileCount = 0
 
@@ -121,7 +139,8 @@ for (const file of listFiles(SCAN_ROOT)) {
   if (!content.includes('Stryker ')) continue
   fileCount++
 
-  content.split('\n').forEach((line, index) => {
+  const lines = content.split('\n')
+  lines.forEach((line, index) => {
     const match = DIRECTIVE_RE.exec(line)
     if (!match) return
     const [, kind, nextLine, mutators, rawReason] = match
@@ -130,6 +149,7 @@ for (const file of listFiles(SCAN_ROOT)) {
     directiveCount++
     const where = `${path.relative(SCAN_ROOT, file)}:${index + 1}`
     const reason = (rawReason ?? '').trim()
+    if (nextLine && suppressesChainedCall(lines, index)) chainWarnings.push(where)
 
     if (!nextLine) {
       problems.push({
@@ -164,6 +184,10 @@ for (const file of listFiles(SCAN_ROOT)) {
 console.log('== check-mutation-suppressions.mjs ==')
 console.log(`   root: ${SCAN_ROOT}`)
 console.log(`   ${directiveCount} suppression(s) across ${fileCount} file(s)`)
+for (const where of chainWarnings) console.log(`WARN chained-call suppression: ${where}`)
+console.log(
+  `   ${chainWarnings.length} chained-call suppression warning(s) (report-only: the directive covers the first line of the chain only)`,
+)
 
 if (problems.length === 0) {
   console.log('\nOK: every mutation suppression is line-scoped and states a reason.')

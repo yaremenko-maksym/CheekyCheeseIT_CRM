@@ -330,6 +330,7 @@ import {
 import { cpus } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { classifyMutant } from './lib/mutation-classify.mjs'
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(SELF_DIR, '../..')
@@ -1551,7 +1552,9 @@ function readReport(reportPath, pkg) {
       // mutant) is the one fact that tells "the runner executed zero tests"
       // apart from "tests ran and missed it". A mutant on the SAME line
       // that a test DID execute stays a real survivor two lines down.
-      if (mutant.status === 'Survived' && (mutant.testsCompleted ?? 0) === 0) {
+      // The rule itself lives in lib/mutation-classify.mjs (backlog #122) so the
+      // nightly tally applies the same one.
+      if (classifyMutant(mutant) === 'tool-failure') {
         counts.ToolFailure++
         toolFailures.push({
           where,

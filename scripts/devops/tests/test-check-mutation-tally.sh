@@ -24,7 +24,10 @@ WS="$(guard_test_workspace)"
 trap 'rm -rf "$WS"' EXIT
 
 # $1 = case name, $2 = mutant status list (space separated). Writes one
-# StrykerJS-shaped report and echoes the directory to tally.
+# StrykerJS-shaped report and echoes the directory to tally. Every mutant
+# carries `testsCompleted: 1`, as real Stryker reports do for a Survived one;
+# the pseudo-status `Survived0` writes a Survived mutant with
+# `testsCompleted: 0` — a tool failure (backlog #122).
 new_reports() {
   local name="$1"
   shift
@@ -32,11 +35,16 @@ new_reports() {
   mkdir -p "$root"
   {
     printf '{"schemaVersion":"1.0","files":{"src/thing.ts":{"language":"typescript","source":"","mutants":['
-    local first=1 status
+    local first=1 status tests
     for status in "$@"; do
       [ "$first" = "1" ] || printf ','
       first=0
-      printf '{"id":"%s","mutatorName":"ConditionalExpression","replacement":"true","status":"%s","location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}}}' "$status$RANDOM" "$status"
+      tests=1
+      if [ "$status" = "Survived0" ]; then
+        status=Survived
+        tests=0
+      fi
+      printf '{"id":"%s","mutatorName":"ConditionalExpression","replacement":"true","status":"%s","testsCompleted":%s,"location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}}}' "$status$RANDOM" "$status" "$tests"
     done
     printf ']}}}\n'
   } >"$root/shared.report.json"
@@ -47,6 +55,8 @@ ALL_KILLED="$(new_reports all-killed Killed Killed Timeout)"
 ONE_SURVIVED="$(new_reports one-survived Killed Survived Killed)"
 ONLY_NOCOV="$(new_reports only-nocov Killed NoCoverage NoCoverage)"
 SUPPRESSED="$(new_reports suppressed Killed Ignored)"
+ONLY_TOOL_FAILURE="$(new_reports only-tool-failure Killed Survived0 Survived0)"
+TOOL_FAILURE_AND_SURVIVOR="$(new_reports tool-failure-and-survivor Killed Survived Survived0)"
 
 NO_REPORTS="$WS/no-reports"
 mkdir -p "$NO_REPORTS/mutation-report-shared"
@@ -81,6 +91,29 @@ assert_red_signal "ONE survivor is enough — this is not a percentage" \
   --contains "1 surviving mutant(s)" \
   --contains "reason=survivors" \
   -- node "$GUARD" "$ONE_SURVIVED"
+
+# backlog #122 — the nightly applies mutation-gate.mjs's own rule (shared
+# lib/mutation-classify.mjs): a Survived mutant with `testsCompleted: 0` is a
+# tool failure, counted on its own line and never as a survivor.
+assert_green "a zero-test survivor is a tool failure, not a survivor (the gate leg already failed if its retry did not verify it)" \
+  --contains "result=success" \
+  --contains "tool failures: 2" \
+  --contains "2 tool failure(s)" \
+  --contains "no surviving mutants" \
+  --contains "reason=clean" \
+  -- node "$GUARD" "$ONLY_TOOL_FAILURE"
+
+assert_red_signal "a real survivor beside a tool failure: survivors 1, tool failures 1" \
+  --contains "result=failure" \
+  --contains "1 surviving mutant(s)" \
+  --contains "tool failures: 1" \
+  --contains "reason=survivors" \
+  -- node "$GUARD" "$TOOL_FAILURE_AND_SURVIVOR"
+
+assert_green "a night without tool failures prints 'tool failures: 0'" \
+  --contains "tool failures: 0" \
+  --not-contains "tool failure(s)" \
+  -- node "$GUARD" "$ALL_KILLED"
 
 assert_red_signal "THE CHEAT: every leg green and NOT ONE report produced" \
   --contains "result=failure" \

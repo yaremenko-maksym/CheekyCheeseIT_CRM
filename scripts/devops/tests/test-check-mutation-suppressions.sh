@@ -54,6 +54,30 @@ PLACEHOLDER="$(new_case placeholder-reason '// Stryker disable next-line Conditi
 SHORT_REASON="$(new_case short-reason '// Stryker disable next-line ConditionalExpression: eq')"
 FILE_SCOPED="$(new_case file-scoped '// Stryker disable all: this whole file is unusual and I would rather not explain it per line')"
 
+# backlog #123 — $1 = case name, $2 = the directive, $3 = the line after the
+# directive's code line. Writes a directive above `return items` and echoes the
+# root to scan.
+new_chain_case() {
+  local name="$1" directive="$2" after="$3"
+  local root="$WS/$name"
+  mkdir -p "$root/src"
+  {
+    printf 'export function pick(items: number[]): number[] {\n'
+    printf '  %s\n' "$directive"
+    printf '  return items\n'
+    printf '%s\n' "$after"
+    printf '}\n'
+  } >"$root/src/thing.ts"
+  printf '%s' "$root"
+}
+
+GOOD_DIRECTIVE='// Stryker disable next-line MethodExpression: the filter is a no-op on every input this function receives'
+CHAINED="$(new_chain_case chained "$GOOD_DIRECTIVE" '    .filter((n) => n > 0)')"
+CHAINED_OPTIONAL="$(new_chain_case chained-optional "$GOOD_DIRECTIVE" '    ?.filter((n) => n > 0)')"
+CHAINED_NO_REASON="$(new_chain_case chained-no-reason '// Stryker disable next-line MethodExpression' '    .filter((n) => n > 0)')"
+NOT_CHAINED="$(new_chain_case not-chained "$GOOD_DIRECTIVE" '  // a comment, not a chain link')"
+SPREAD_NOT_CHAINED="$(new_chain_case spread-not-chained "$GOOD_DIRECTIVE" '    ...rest,')"
+
 echo "== test-check-mutation-suppressions.sh =="
 echo
 
@@ -88,5 +112,35 @@ assert_red "reason too short to mean anything" \
 assert_red "file-scoped disable, however well argued, switches the gate off for everything below it" \
   --contains "file-scoped" \
   -- node "$GUARD" "$FILE_SCOPED"
+
+assert_green "a suppression above a multi-line member chain is WARNED, and the exit code stays 0" \
+  --contains "WARN chained-call suppression: src/thing.ts:2" \
+  --contains "1 chained-call suppression warning(s)" \
+  --contains "states a reason" \
+  -- node "$GUARD" "$CHAINED"
+
+assert_green "an optional-chain continuation (?.) is warned too" \
+  --contains "WARN chained-call suppression: src/thing.ts:2" \
+  -- node "$GUARD" "$CHAINED_OPTIONAL"
+
+assert_red "the warning never masks a real failure: a reasonless chained suppression stays red" \
+  --contains "suppression with no reason" \
+  --contains "WARN chained-call suppression: src/thing.ts:2" \
+  -- node "$GUARD" "$CHAINED_NO_REASON"
+
+assert_green "control: a suppression above a single-line statement is not warned" \
+  --contains "0 chained-call suppression warning(s)" \
+  --not-contains "WARN chained-call" \
+  -- node "$GUARD" "$NOT_CHAINED"
+
+assert_green "control: a spread (...) on the next line is not a chain link" \
+  --contains "0 chained-call suppression warning(s)" \
+  --not-contains "WARN chained-call" \
+  -- node "$GUARD" "$SPREAD_NOT_CHAINED"
+
+assert_green "control: the single-line fixture above is not warned" \
+  --contains "0 chained-call suppression warning(s)" \
+  --not-contains "WARN chained-call" \
+  -- node "$GUARD" "$GOOD"
 
 guard_test_summary "test-check-mutation-suppressions.sh"

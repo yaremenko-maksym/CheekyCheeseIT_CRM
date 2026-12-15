@@ -26,6 +26,12 @@
  *   survivors > 0             → failure
  *   survivors == 0            → success     (any open alert issue is closed)
  *
+ * A Survived mutant with `testsCompleted: 0` is a tool failure, not a survivor
+ * (backlog #122, shared rule in lib/mutation-classify.mjs). It is counted and
+ * printed on its own and does not turn the night red by itself: the sweep leg
+ * runs mutation-gate.mjs, which exits 1 when a tool failure stays unverified
+ * after its isolated retry, so a green leg means the retry verified it.
+ *
  * "All legs green and no evidence produced" must never read as a clean night.
  * That is the precise shape of every defect this whole task exists to fix: a
  * check that reports success because it did not actually run. If the upload
@@ -42,6 +48,7 @@
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
+import { classifyMutant } from './lib/mutation-classify.mjs'
 
 const root = process.argv[2]
 if (!root) {
@@ -49,7 +56,10 @@ if (!root) {
   process.exit(2)
 }
 
-const counts = { Survived: 0, Killed: 0, Timeout: 0, NoCoverage: 0, Ignored: 0 }
+// `ToolFailure` — a Survived mutant no test ran against (backlog #122). Same
+// rule as mutation-gate.mjs, from the shared lib/mutation-classify.mjs: it is
+// counted on its own and never as a survivor.
+const counts = { Survived: 0, ToolFailure: 0, Killed: 0, Timeout: 0, NoCoverage: 0, Ignored: 0 }
 let reportFiles = 0
 let unreadable = 0
 
@@ -57,8 +67,8 @@ let unreadable = 0
  * The four packages mutation-nightly.yml's matrix runs, by the exact report
  * BASENAME `mutation-gate.mjs`'s `writeConfig()` writes for each
  * (`pkg.name.replace(/[^a-z0-9]+/gi, '-')` — kept as a literal list here
- * rather than imported, because this script runs against DOWNLOADED
- * artifacts, never against a checkout with that module on its path). Used
+ * rather than imported from that module; the alert job runs this script from
+ * a full checkout, but the reports it reads are DOWNLOADED artifacts). Used
  * ONLY to name which leg(s) produced no evidence at all when the sweep did
  * not complete — see `missingPackages` below. If a fifth package is ever
  * added to `PACKAGES` in mutation-gate.mjs, add it here too.
@@ -93,7 +103,8 @@ function walk(dir) {
     reportFiles++
     for (const entry2 of Object.values(report.files ?? {})) {
       for (const mutant of entry2.mutants ?? []) {
-        if (mutant.status in counts) counts[mutant.status]++
+        if (classifyMutant(mutant) === 'tool-failure') counts.ToolFailure++
+        else if (mutant.status in counts) counts[mutant.status]++
       }
     }
   }
@@ -113,6 +124,11 @@ const missingPackages = [...EXPECTED_REPORTS.entries()]
 
 const sweep = (process.env.SWEEP_RESULT || 'success').trim()
 const killed = counts.Killed + counts.Timeout
+// Appended to `detail` only when non-zero, so a night without them reads as before.
+const toolFailureNote =
+  counts.ToolFailure > 0
+    ? `, ${counts.ToolFailure} tool failure(s) (zero tests ran — not verified)`
+    : ''
 
 let result
 let detail
@@ -156,13 +172,13 @@ if (sweep === 'cancelled' || sweep === 'skipped') {
   result = 'failure'
   detail =
     `${counts.Survived} surviving mutant(s) across ${reportFiles} report(s); ` +
-    `${killed} killed, ${counts.NoCoverage} never executed, ${counts.Ignored} suppressed`
+    `${killed} killed, ${counts.NoCoverage} never executed, ${counts.Ignored} suppressed${toolFailureNote}`
   reason = 'survivors'
 } else {
   result = 'success'
   detail =
     `no surviving mutants across ${reportFiles} report(s); ` +
-    `${killed} killed, ${counts.NoCoverage} never executed, ${counts.Ignored} suppressed`
+    `${killed} killed, ${counts.NoCoverage} never executed, ${counts.Ignored} suppressed${toolFailureNote}`
   reason = 'clean'
 }
 
@@ -174,3 +190,6 @@ console.log(`reason=${reason}`)
 // workflow `env:` expression) when every expected package reported, which is
 // the common case and must not print a stray "()" in the alert body.
 console.log(`missing_packages=${missingPackages.join(', ')}`)
+// stderr, not stdout: the workflow appends stdout to $GITHUB_OUTPUT, where a
+// line that is not `key=value` fails the step. stderr still lands in the log.
+console.error(`tool failures: ${counts.ToolFailure}`)
