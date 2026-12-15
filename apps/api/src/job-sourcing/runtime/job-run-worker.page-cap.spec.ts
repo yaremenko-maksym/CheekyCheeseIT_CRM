@@ -74,12 +74,20 @@ describe('JobRunWorker.startDue: only the tick is capped', () => {
     return { worker, runClaimed }
   }
 
-  it('a tick (no sweep, no detail pass) runs its claims routine', async () => {
+  it('the tick (a pass marked routine) runs its claims routine', async () => {
+    const { worker, runClaimed } = build()
+    await (
+      await worker.startDue({ cycleId: 'cyc', routine: true })
+    ).settled
+    expect(runClaimed).toHaveBeenCalledWith(run, undefined, true)
+  })
+
+  it('an unmarked pass (the daily HTML window) runs its claims uncapped', async () => {
     const { worker, runClaimed } = build()
     await (
       await worker.startDue({ cycleId: 'cyc' })
     ).settled
-    expect(runClaimed).toHaveBeenCalledWith(run, undefined, true)
+    expect(runClaimed).toHaveBeenCalledWith(run, undefined, false)
   })
 
   it('a sweep runs its claims uncapped', async () => {

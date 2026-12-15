@@ -594,6 +594,8 @@ export class JobRunWorker {
     detailPass?: DetailPassScope
     /** U10: the scope every run of this pass uses (default `LIST_AND_DETAIL`). */
     scope?: RunScope
+    /** Backlog 343 (i): the tick's pass; its runs read only the fetch profile's `routinePages`. */
+    routine?: true
   }): Promise<{ claimed: number; refused: ClaimRefused[]; settled: Promise<RunReport[]> }> {
     await this.start()
     const free = this.options.poolSize - this.active
@@ -620,9 +622,9 @@ export class JobRunWorker {
         this.active -= free
       }
       // `runClaimed` takes its slot (and its hold) synchronously, before this pass yields again.
-      // Backlog 343 (i): a scheduled pass that is neither a sweep nor a detail pass is routine (the
-      // tick): its runs read only the fetch profile's `routinePages`.
-      const routine = input.sweep === undefined && input.detailPass === undefined
+      // Backlog 343 (i): only a pass marked routine (the tick) is capped; an unmarked pass (sweep,
+      // detail pass, daily HTML) reads every page.
+      const routine = input.routine === true
       const settled = Promise.all(claimed.map((run) => this.runClaimed(run, input.scope, routine)))
       return { claimed: claimed.length, refused, settled }
     } finally {
@@ -790,9 +792,11 @@ export class JobRunWorker {
           deadline: new Date(this.now().getTime() + this.options.runDeadlineMs),
           leaseMs: this.deps.ledger.options.leaseMs,
           pageWriteTimeoutMs: this.options.heartbeatMs,
-          // shortcut: the list and the detail tail share this context, so a capped list ends
-          // non-SUCCEEDED in the batch and skips the tail; inert until a routinePages type has
-          // `collectDetail`. Give the tail its own budget then.
+          // shortcut: the list and the detail tail share this context and its page count. A capped
+          // list skips the tail; a list that ends at exactly `routinePages` pages has its first
+          // tail request refused, so the run ends PARTIAL without `present` though the list was
+          // whole. Inert until a routinePages type has `collectDetail`; give the tail its own
+          // budget then.
           pageCap: routine ? (entry.fetchProfile?.routinePages ?? null) : null,
         },
       )

@@ -417,4 +417,13 @@ describe('runCollectionWindow, detail pass (SFS U10, ADR 6a step 3)', () => {
     expect(d.worker.startDue.mock.calls[0]?.[0]).not.toHaveProperty('detailPass')
     expect(d.ledger.countDue.mock.calls[0]?.[0]).not.toHaveProperty('detailPass')
   })
+
+  it('backlog 343a: only a routine window marks its claims routine (the page cap)', async () => {
+    const d = deps({})
+    await runCollectionWindow(d, { ...input, routine: true })
+    expect(d.worker.startDue.mock.calls[0]?.[0]).toMatchObject({ routine: true })
+    const plain = deps({})
+    await runCollectionWindow(plain, input)
+    expect(plain.worker.startDue.mock.calls[0]?.[0]).not.toHaveProperty('routine')
+  })
 })

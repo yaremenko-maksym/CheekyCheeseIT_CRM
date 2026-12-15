@@ -56,6 +56,11 @@ export interface CollectionWindowInput {
    * `DETAIL_ONLY` (no list request). Mutually exclusive with `sweep`.
    */
   readonly detailPass?: boolean
+  /**
+   * Backlog 343 (i): the tick's window. Its runs read only the fetch profile's `routinePages`;
+   * every other window (sweep, detail pass, daily HTML) reads every page.
+   */
+  readonly routine?: boolean
 }
 
 /** Refusals that end when another run ends or a host gap opens: the sweep tries those again. */
@@ -137,6 +142,7 @@ export async function runCollectionWindow(
           ...sweep(),
           ...detailPass(),
           ...(input.detailPass === true ? { scope: 'DETAIL_ONLY' as const } : {}),
+          ...(input.routine === true ? { routine: true as const } : {}),
         })
         .catch((error: unknown) => {
           // Backlog 341 (a) / 404: the cycle is closed (another replica's window, or this trigger

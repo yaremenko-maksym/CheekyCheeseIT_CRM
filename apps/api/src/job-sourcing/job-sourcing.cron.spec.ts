@@ -769,8 +769,21 @@ describe('start-offset jitter (load-spreading)', () => {
       expect.anything(),
       expect.objectContaining({
         windowMs: b.svc.tuning.tickWindowMs,
+        // backlog 343a: only the tick is capped at the fetch profile's routinePages
+        routine: true,
       }),
     )
+    spy.mockRestore()
+  })
+
+  it('backlog 343a: the sweep, the detail pass and the daily HTML window are not routine', async () => {
+    const b = build({ sleep: vi.fn().mockResolvedValue(undefined) })
+    const spy = vi.spyOn(collectionWindowMod, 'runCollectionWindow')
+    await b.svc.handleSweep()
+    await b.svc.handleDetailPass()
+    await b.svc.handleHtmlCollection()
+    expect(spy).toHaveBeenCalledTimes(3)
+    for (const [, input] of spy.mock.calls) expect(input).not.toHaveProperty('routine')
     spy.mockRestore()
   })
 
