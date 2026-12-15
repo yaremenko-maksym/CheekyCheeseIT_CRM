@@ -64,16 +64,17 @@
  * mutants) put them at 11% of the mutant count and 84% of the wall time —
  * killing a static mutant costs the FULL suite regardless of which one test
  * would matter, and that is the single biggest time lever this gate has.
- * Until the `api` leg is file-sharded (`.claude/tasks/BACKLOG-followups.md`
- * #135, promoted to priority the day this was rejected — the only remaining
- * lever), a heavy diff on `--changed` runs 25-47 minutes — same figure and
- * same source as `mutation-gate-runbook.md`'s "Measured cost" section (8
- * successful CI runs, before this decision: `shared` ~10s, `web` ~230s,
- * `api` typically 250s, max 2489s). Not re-measured after the revert:
- * `ignoreStatic` never shipped, so nothing about rejecting it changes what
- * the mutation gate itself costs. That is knowingly
- * accepted: the direct, measured price of keeping this gate honest instead
- * of fast.
+ * Re-measured 2026-12-15 over the last 40 successful `pull_request` runs of
+ * `ci.yml` (`gh run list --workflow ci.yml --event pull_request --status
+ * success --limit 40` + the per-run jobs API): `Mutation Gate (@crm/api)`
+ * median 2.4 min, max 15.4 min; `@crm/web` median 3.3 / max 18.4;
+ * `@crm/shared` 0.9 / 2.0; `@crm/inference` 0.9 / 2.1. Decision (A1, backlog
+ * 135.1): PR-mode file sharding of the `api` leg is NOT built — each extra leg
+ * adds a full setup (install, build, Stryker dry run) to save minutes on a leg
+ * that is not on the critical path (E2E legs run 3.5-6.8 min median). Same
+ * figures as `mutation-gate-runbook.md` "PR gate vs nightly". That is
+ * knowingly accepted: the direct, measured price of keeping this gate honest
+ * instead of fast.
  *
  * Why rejected: turning it on for `--changed` was verified — by actually
  * running `mutation-gate-vacuum-proof.sh`, not by reasoning about it — to
@@ -856,17 +857,61 @@ function planChanged(baseSha) {
   return { plan, skipped }
 }
 
-/** Whole-package plan for the nightly run. */
-function planFull() {
-  return {
-    plan: PACKAGES.map((pkg) => ({
-      pkg,
-      patterns: [...pkg.globs, ...pkg.exclude.map((e) => `!${e}`)],
-      files: -1,
-      lines: -1,
-    })),
-    skipped: [],
+/**
+ * The rotation slice k of n (1-based k): the files whose 0-based index in the
+ * plain-sorted list satisfies `index % n === k - 1`. Pure — the rotation test
+ * imports it.
+ *
+ * shortcut: the slice is by sorted-path index, so adding/removing a file shifts
+ * later files between slices; the 7-night cycle still covers every file present
+ * for the whole week. Upgrade to a stable hash of the path if a file that churns
+ * daily ever has to be guaranteed a night of its own.
+ */
+function rotationSlice(files, k, n) {
+  return [...files].sort().filter((_, i) => i % n === k - 1)
+}
+
+/**
+ * Whole-package plan for the nightly run. With `rotation` ({k, n}, from
+ * MUTATION_ROTATION) each package mutates only its k-th slice of n of the
+ * tracked, eligible files, so a 7-night cycle sweeps every file once.
+ */
+function planFull(rotation = null) {
+  if (!rotation) {
+    return {
+      plan: PACKAGES.map((pkg) => ({
+        pkg,
+        patterns: [...pkg.globs, ...pkg.exclude.map((e) => `!${e}`)],
+        files: -1,
+        lines: -1,
+      })),
+      skipped: [],
+    }
   }
+  const plan = []
+  const skipped = []
+  for (const pkg of PACKAGES) {
+    const eligible = git(['ls-files', '--', pkg.dir])
+      .output.split('\n')
+      .filter((repoPath) => repoPath.startsWith(pkg.dir + '/'))
+      .map((repoPath) => repoPath.slice(pkg.dir.length + 1))
+      .filter((rel) => matchesAny(rel, pkg.globs) && !isExcludedFromMutation(pkg, rel))
+    if (pkg.globs.length > 0 && eligible.length === 0) {
+      fail(
+        `enumerated 0 files for ${pkg.name} — git ls-files saw nothing; refusing to report a clean sweep`,
+      )
+    }
+    const slice = rotationSlice(eligible, rotation.k, rotation.n)
+    if (slice.length === 0) {
+      console.log(
+        `mutation-gate: rotation ${rotation.k}/${rotation.n} — ${pkg.name}: empty slice ` +
+          `(${eligible.length} eligible file(s)), dropped from tonight's plan`,
+      )
+      continue
+    }
+    plan.push({ pkg, patterns: slice, files: slice.length, filesTotal: eligible.length, lines: -1 })
+  }
+  return { plan, skipped }
 }
 
 // ── running Stryker ───────────────────────────────────────────────────────────
@@ -1635,6 +1680,22 @@ async function main() {
     fail('pass --changed (PR gate) or --full (nightly). Refusing to guess.')
   }
 
+  // MUTATION_ROTATION=k/N (backlog 150): parsed first, so a malformed value
+  // fails before any other setup. Honoured only in --full.
+  const rotationRaw = (process.env.MUTATION_ROTATION || '').trim()
+  let rotation = null
+  if (rotationRaw && mode === 'changed') {
+    console.warn('::warning::MUTATION_ROTATION is ignored in --changed mode')
+  } else if (rotationRaw) {
+    const m = /^(\d+)\/(\d+)$/.exec(rotationRaw)
+    const k = m ? Number(m[1]) : NaN
+    const n = m ? Number(m[2]) : NaN
+    if (!m || n < 1 || k < 1 || k > n) {
+      fail(`MUTATION_ROTATION must be k/N with integers 1 <= k <= N, got '${rotationRaw}'`)
+    }
+    rotation = { k, n }
+  }
+
   const budgetSeconds = Number(
     process.env.MUTATION_BUDGET_SECONDS || (mode === 'full' ? 14400 : 900),
   )
@@ -1667,12 +1728,38 @@ async function main() {
     console.log(`mutation-gate: diff base ${baseInfo.sha.slice(0, 12)} (${baseInfo.how})`)
     planned = planChanged(baseInfo.sha)
   } else {
-    planned = planFull()
+    planned = planFull(rotation)
   }
 
   let { plan } = planned
   const { skipped } = planned
   if (only.length > 0) plan = plan.filter((p) => only.includes(p.pkg.name))
+
+  if (rotation) {
+    // Written before Stryker starts, so the "checked X of Y" note survives a dead sweep.
+    const label = `${rotation.k}/${rotation.n}`
+    const lines = plan.map(
+      (p) =>
+        `mutation-gate: rotation ${label} — ${p.pkg.name}: ${p.files} of ${p.filesTotal} file(s)`,
+    )
+    for (const l of lines) console.log(l)
+    summary(['### Mutation rotation', '', ...lines.map((l) => `- ${l}`), ''])
+    writeFileSync(
+      path.join(REPORT_DIR, 'rotation.json'),
+      JSON.stringify(
+        {
+          rotation: label,
+          packages: plan.map((p) => ({
+            name: p.pkg.name,
+            filesChecked: p.files,
+            filesTotal: p.filesTotal,
+          })),
+        },
+        null,
+        2,
+      ) + '\n',
+    )
+  }
 
   for (const s of skipped) console.log(`mutation-gate: skipping ${s}`)
 
@@ -2202,6 +2289,7 @@ export {
   PACKAGES,
   isExcludedFromMutation,
   planFull,
+  rotationSlice,
   groupSuppressions,
   looksIntegrationOnly,
   splitUncoveredByIntegrationHint,

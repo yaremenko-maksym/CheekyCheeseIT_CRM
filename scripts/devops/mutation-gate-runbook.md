@@ -621,6 +621,32 @@ Verify both bodies with `DRY_RUN=1 ... MUTATION_REASON=incomplete|survivors
 `scripts/devops/post-merge-ci-runbook.md` §4.1 (that file, not this one; this
 runbook has no numbered sections of its own).
 
+## Nightly rotation (`MUTATION_ROTATION`, backlog 150)
+
+`MUTATION_ROTATION=k/N` (integers, `1 <= k <= N`) makes `--full` mutate only
+slice `k` of `N` of each package's eligible files: the tracked files
+(`git ls-files`) that match the package globs and are not on its exclude list,
+plain-sorted, where file `i` (0-based) belongs to slice `i % N + 1`. Unset =
+whole package, as before. A malformed value (`0/7`, `8/7`, `x/7`, `7`, `3/0`)
+fails the gate before anything runs; in `--changed` mode the variable is
+ignored with a warning. A package whose globs enumerate zero files fails the
+gate instead of reporting a clean sweep.
+
+- **Schedule.** `mutation-nightly.yml` rotates the `@crm/api` and `@crm/web`
+  legs (`rotate: true`): `k = (days since the Unix epoch, UTC) % 7 + 1`, `N = 7`,
+  so seven consecutive nights cover every file present for the whole week.
+  `@crm/shared` and `@crm/inference` finish in minutes and stay full. Adding or
+  removing a file shifts later files between slices; that is accepted.
+- **Manual run.** The `workflow_dispatch` input `rotation`: empty = tonight's
+  computed slice, `full` = no rotation, `k/7` = that slice, e.g.
+  `gh workflow run mutation-nightly.yml --ref main -f rotation=3/7`.
+- **Evidence.** Each rotating leg writes `reports/mutation/rotation.json`
+  (`{"rotation":"k/N","packages":[{"name","filesChecked","filesTotal"}]}`)
+  before Stryker starts, so it is in the `mutation-report-*` artifact even if
+  the sweep dies. The alert job turns those files into one
+  `Coverage tonight: rotation 3/7 — @crm/api: X of Y files; ...` line in the
+  `mutants-surviving` issue body.
+
 ## PR gate vs nightly (`ignoreStatic` — considered and rejected)
 
 **Read `mutation-gate.mjs`'s own header section "PR GATE vs NIGHTLY" first;
@@ -634,14 +660,17 @@ the 2026-08-07 incident. It is OFF, unconditionally, in both `--changed` and
 
 **The case for it was real — 61 static mutants on PR #623 were 11% of the
 mutant count and 84% of the wall time — and that cost is unresolved, not
-eliminated by rejecting it.** Until the `api` leg is file-sharded
-(`.claude/tasks/BACKLOG-followups.md` #135, promoted to priority the same
-day — the only remaining lever after this rejection), a heavy diff on
-`--changed` runs 25-47 minutes — the same 8-CI-run measurement
-`BACKLOG-followups.md` #135 itself cites (`shared` ~10s, `web` ~230s, `api`
-typically 250s, max 2489s), not re-measured after the revert since
-`ignoreStatic` never actually shipped. Knowingly accepted: the measured price of
-keeping the gate honest instead of fast.
+eliminated by rejecting it.** The cost was re-measured on 2026-12-15 over the
+last 40 successful `pull_request` runs of `ci.yml`
+(`gh run list --workflow ci.yml --event pull_request --status success --limit 40`,
+then the per-run jobs API for each leg's duration): `Mutation Gate (@crm/api)`
+median 2.4 min, max 15.4 min; `@crm/web` median 3.3 min, max 18.4 min;
+`@crm/shared` 0.9 / 2.0 min; `@crm/inference` 0.9 / 2.1 min. Decision (A1,
+recorded in the 2026-12-15 backlog closeout, backlog 135.1): PR-mode file
+sharding of the `api` leg is NOT built. Each extra leg would add a full setup
+(install, build, Stryker dry run) to save minutes on a leg that is not on the
+critical path — the E2E legs run 3.5-6.8 min median. Knowingly accepted: the
+measured price of keeping the gate honest instead of fast.
 
 **What the prototype broke, verified by running `mutation-gate-vacuum-proof.sh`
 itself, not by reasoning about it:** with `ignoreStatic` active, 4 of the

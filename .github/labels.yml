@@ -125,3 +125,10 @@
 - name: legal-noted
   color: 0075ca
   description: 'Legal review posted on the PR (Mode B) — info only, does not block merge'
+
+# Backlog 137 (2026-12-15). Primary home is the private telemetry repo
+# (mutation-weekly job in telemetry-digest.yml); declared here like the other
+# workflow-created labels so a sync never deletes it.
+- name: mutation-weekly
+  color: d4c5f9
+  description: 'Weekly mutation digest: last 7 nightly sweeps and the open survivor issue'

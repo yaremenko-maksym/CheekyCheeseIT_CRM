@@ -31,6 +31,10 @@ on:
         description: 'Comma-separated package filter, e.g. "@crm/shared" (default: every package in the gate)'
         required: false
         default: ''
+      rotation:
+        description: 'Rotation slice for the api/web legs (backlog 150): empty = tonight''s computed slice, "full" = no rotation, "k/7" = that slice'
+        required: false
+        default: ''
 
 # Never two sweeps at once; a running one is not cancelled, because a sweep that
 # is 80% done is worth more than a fresh one that starts over.
@@ -54,15 +58,19 @@ jobs:
       fail-fast: false
       matrix:
         package:
-          - { name: '@crm/shared', slug: 'shared' }
+          # `rotate: true` (backlog 150): the leg mutates one slice of 7 of its files
+          # per night (MUTATION_ROTATION, see "Compute rotation slice" below), so a
+          # 7-night cycle covers the whole package. shared / inference finish in
+          # minutes and stay full.
+          - { name: '@crm/shared', slug: 'shared', rotate: false }
           # Added by backlog 461 (2026-11-19) together with the PR-gate leg in
           # ci.yml. The `--full` sweep of a package the gate never mutated before
           # reports its pre-existing survivor inventory on the first night; that
           # inventory is what `MUTATION_SURVIVOR_BUDGET` below is for, exactly as
           # it was for the three legs that came first.
-          - { name: '@crm/inference', slug: 'inference' }
-          - { name: '@crm/api', slug: 'api' }
-          - { name: '@crm/web', slug: 'web' }
+          - { name: '@crm/inference', slug: 'inference', rotate: false }
+          - { name: '@crm/api', slug: 'api', rotate: true }
+          - { name: '@crm/web', slug: 'web', rotate: true }
     env:
       # The unit suites are DB-free (integration specs exclude themselves without
       # DATABASE_URL — see apps/api/vitest.config.mts); these only exist so the
@@ -145,12 +153,31 @@ jobs:
       # per leg from what the first nightly run reports; if apps/web cannot
       # finish in one night, split that leg by directory rather than pushing the
       # budget towards GitHub's 6h job ceiling.
+      # k = (days since the Unix epoch, UTC) % 7 + 1, N = 7: consecutive nights take
+      # consecutive slices. The dispatch input overrides it; mutation-gate.mjs
+      # validates the k/N format and refuses a malformed value.
+      - name: Compute rotation slice
+        id: rotation
+        env:
+          ROTATION_INPUT: ${{ inputs.rotation }}
+        run: |
+          if [ "$ROTATION_INPUT" = "full" ]; then
+            value=""
+          elif [ -n "$ROTATION_INPUT" ]; then
+            value="$ROTATION_INPUT"
+          else
+            value="$(( $(date -u +%s) / 86400 % 7 + 1 ))/7"
+          fi
+          echo "value=$value" >> "$GITHUB_OUTPUT"
+          echo "rotation: '${value:-none}' (applies to rotate legs only)"
+
       - name: Full mutation sweep
         id: sweep
         env:
           MUTATION_BUDGET_SECONDS: '18000'
           MUTATION_SURVIVOR_BUDGET: '999999'
           MUTATION_PACKAGES: ${{ inputs.packages || matrix.package.name }}
+          MUTATION_ROTATION: ${{ matrix.package.rotate && steps.rotation.outputs.value || '' }}
         run: node scripts/devops/mutation-gate.mjs --full
 
       - name: Upload mutation report
@@ -315,6 +342,28 @@ jobs:
           node scripts/devops/check-mutation-tally.mjs downloaded-reports >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
+      # "Checked X of Y" for the alert (backlog 150): one line out of every
+      # rotation.json the rotating legs wrote. No rotation.json = no note.
+      - name: Summarise rotation coverage
+        id: coverage
+        run: |
+          # shellcheck disable=SC2016 # the single-quoted body is JavaScript; its ${...} are template literals
+          node --input-type=module -e '
+          import { readdirSync, readFileSync } from "node:fs"
+          import path from "node:path"
+          const files = readdirSync("downloaded-reports", { recursive: true }).map(String)
+          const rot = files.filter((f) => path.basename(f) === "rotation.json")
+            .map((f) => JSON.parse(readFileSync(path.join("downloaded-reports", f), "utf8")))
+          if (rot.length === 0) process.exit(0)
+          const rotated = rot.flatMap((r) => r.packages.map((p) => p.name))
+          const parts = rot.flatMap((r) => r.packages.map((p) => `${p.name}: ${p.filesChecked} of ${p.filesTotal} files`))
+          const full = files.map((f) => path.basename(f).match(/^-crm-(.+)\.report\.json$/)?.[1])
+            .filter((slug) => slug && !rotated.includes(`@crm/${slug}`))
+          const labels = [...new Set(rot.map((r) => r.rotation))].join(", ")
+          const tail = full.length ? ` (${full.join(", ")}: full)` : ""
+          console.log(`value=rotation ${labels} — ${parts.join("; ")}${tail}`)
+          ' >> "$GITHUB_OUTPUT" || echo "::warning::could not read rotation.json; alert goes without a coverage line"
+
       - name: Read swept commit
         id: commit
         run: |
@@ -343,6 +392,7 @@ jobs:
           FAILED_LEGS: ${{ steps.tally.outputs.detail }}
           MUTATION_REASON: ${{ steps.tally.outputs.reason }}
           MUTATION_MISSING_PACKAGES: ${{ steps.tally.outputs.missing_packages }}
+          MUTATION_COVERAGE: ${{ steps.coverage.outputs.value }}
           COMMIT_SHA: ${{ steps.commit.outputs.sha }}
           COMMIT_SUBJECT: ${{ steps.commit.outputs.subject }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

@@ -84,6 +84,11 @@
 #                   the run first. May be empty (e.g. reports parsed but were
 #                   corrupt, or the whole matrix job errored before any leg
 #                   started) — the body handles that case too.
+#   MUTATION_COVERAGE  KIND=mutation only (backlog 150). One line from
+#                   mutation-nightly.yml's "Summarise rotation coverage" step,
+#                   e.g. `rotation 3/7 — @crm/api: 61 of 428 files; ...`. When
+#                   non-empty, both mutation bodies add `Coverage tonight: <value>`
+#                   so a rotating night is not read as a whole-package sweep.
 #   COMMIT_SUBJECT commit subject line (untrusted input — never eval'd)
 #   LABEL          issue label (default: ci-main-broken for KIND=ci,
 #                   deploy-broken for KIND=deploy, backup-stale for KIND=backup,
@@ -122,6 +127,7 @@ case "${MUTATION_REASON:-survivors}" in
   *) MUTATION_REASON=survivors ;;
 esac
 MUTATION_MISSING_PACKAGES="${MUTATION_MISSING_PACKAGES:-}"
+MUTATION_COVERAGE="${MUTATION_COVERAGE:-}"
 
 for var in ALERT_REPO RESULT COMMIT_SHA RUN_URL; do
   if [ -z "${!var:-}" ]; then
@@ -289,6 +295,7 @@ if [ "$RESULT" = "failure" ]; then
       if [ -n "$MUTATION_MISSING_PACKAGES" ]; then
         printf '**Пакеты без отчёта:** %s\n' "$MUTATION_MISSING_PACKAGES"
       fi
+      [ -n "$MUTATION_COVERAGE" ] && printf 'Coverage tonight: %s\n' "$MUTATION_COVERAGE"
       printf '**Run:** %s\n\n' "$RUN_URL"
       printf 'Сбор не дошёл до конца — упал раньше (проверка/тест/бюджет), поэтому список\n'
       printf 'выживших ниже НЕ появится: смотреть в этом run нечего, кроме упавшего шага.\n\n'
@@ -314,6 +321,7 @@ if [ "$RESULT" = "failure" ]; then
       printf '**Commit:** `%s`\n' "$COMMIT_SHA"
       [ -n "$SUBJECT_LINE" ] && printf '%s\n' "$SUBJECT_LINE"
       printf '**Что обнаружено:** %s\n' "$FAILED_LEGS"
+      [ -n "$MUTATION_COVERAGE" ] && printf 'Coverage tonight: %s\n' "$MUTATION_COVERAGE"
       printf '**Run:** %s\n\n' "$RUN_URL"
       printf 'Выживший мутант — это изменение в рабочем коде, которое проходит весь набор\n'
       printf 'тестов. Значит, поведение в этом месте не закреплено ничем: его можно удалить,\n'
