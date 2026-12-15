@@ -18,7 +18,10 @@ Critical zone (finance + RBAC, `contracts.md` §2.1): security-reviewer mandator
   GENERAL stays ADMIN-only.
 - D5 Stay ADMIN-only: `COMPANY_ACCOUNT` funding/receiver (whole company account will be removed in a
   separate task), validate, admin-edit, delete/restore, manual-confirm, salary-month backfill.
-- Keep the #1639 USDT-project receiver pin unless it conflicts with D2 (then report, do not change).
+- ~~Keep the #1639 USDT-project receiver pin~~ — superseded by owner decision 2026-12-15 (fix round 1):
+  the USDT project income receiver of a MANAGER may be himself or an allowed ADMIN.
+- Owner decision 2026-12-15 (fix round 1, SP-5): the project has a single ADMIN. The expense
+  `payerAdminId` is MANAGER-only; an ADMIN actor always sends from himself (BIZ-06 kept).
 
 ## Acceptance criteria
 
@@ -64,9 +67,14 @@ Critical zone (finance + RBAC, `contracts.md` §2.1): security-reviewer mandator
 
 ## Concurrency design
 
-- Salary pay keeps its compare-and-set claim (PENDING -> PAID in one UPDATE with the scope predicate);
-  the payer validation (role/active/admin_until) is read **inside the same transaction** that writes, or
-  re-asserted in the UPDATE predicate, so an ADMIN archived/demoted between check and write is refused.
+- Salary pay and pending settle keep their compare-and-set claim (one UPDATE with the scope
+  predicate) and re-assert the party in that UPDATE (`allowedCashPartySql`), so an ADMIN archived /
+  demoted between check and write is refused. Income reads the named receiver `FOR SHARE`.
+- **MFP-CONC-1 (accepted best-effort, backlog 538):** payout confirmation and the expense with a named
+  payer read the party with a plain READ COMMITTED read on the write transaction, no lock and no
+  predicate on the insert. An ADMIN demoted / archived after that read and before commit is still
+  named on the row. Impact none (the money moved while he was a partner); stop rule, owner rule
+  2026-12-01 (SR-L-1 / CR-L-3, PR #1640).
 - No new lock order. Lock-order LOW/MED findings without data loss -> backlog (owner rule 2026-12-02).
 
 ## Design tier: 3
@@ -79,10 +87,13 @@ decision 2026-11-14: findings + default review only, no UI scoring before the re
 
 Names and shapes below are fixed. A leaf that needs a different one stops and reports.
 
-- **D-ERR.** New 403 code `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED` (no params). en fallback:
-  "The paying or receiving party must be you or an active partner (ADMIN)." uk: "Стороною платежу
-  може бути лише ви або активний партнер (ADMIN)." The old `FINANCE_MANAGER_CASH_PARTY_NOT_SELF`
-  stays and stays in use for the cash handover sender (self-only, unchanged).
+- **D-ERR.** New 403 code `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED` (no params). en (fix round 1):
+  "The payer or recipient must be you or an active partner (ADMIN)." uk: "Платником або
+  отримувачем можете бути лише ви або активний партнер (ADMIN)." The old
+  `FINANCE_MANAGER_CASH_PARTY_NOT_SELF` stays and stays in use for the cash handover sender
+  (self-only, unchanged). Fix round 1: new 403 code `FINANCE_EXPENSE_PAYER_MUST_BE_SELF` (no params)
+  for an ADMIN expense naming another payer; en "A partner (ADMIN) records only expenses paid from
+  their own account." uk "Партнер (ADMIN) записує лише витрати, оплачені з власного рахунку."
 - **D-SQL.** `allowedCashPartySql(actorId: string, partyId: string | SQL): SQL<boolean>` in
   `manager-cash-write.policy.ts` = `EXISTS (SELECT 1 FROM users cp WHERE cp.id = <partyId> AND
 (cp.id = <actorId> OR (cp.role = 'ADMIN' AND cp.archived_at IS NULL AND cp.admin_until IS NULL)))`.
@@ -122,14 +133,25 @@ row.receiptAttachActorId === managerId)`, where `paidByHim` = `managerPaidRowSql
   refine rejects it with `fundingSource === 'COMPANY_ACCOUNT'` (issue path `['payerAdminId']`).
 - **D-EXP.** Expense create: MANAGER may use `expenseScope` PROJECT, or MANAGER_SETTLEMENT only with
   `managerId === currentUser.id`; GENERAL and COMPANY_ACCOUNT stay 403 ADMIN-only. `senderId =
-payerAdminId ?? currentUser.id`; a supplied `payerAdminId` is checked with
-  `assertCashPartyAllowed(tx, currentUser.id, payerAdminId)` for every cash-writer role.
+payerAdminId ?? currentUser.id`. MANAGER: a supplied `payerAdminId` is checked with
+  `assertCashPartyAllowed(tx, currentUser.id, payerAdminId)`. ADMIN (fix round 1, SP-5): a
+  `payerAdminId` other than his own id is 403 `FINANCE_EXPENSE_PAYER_MUST_BE_SELF`, among the
+  pre-replay checks. The replay compares `senderId` (`isCompanyFunded ? null : payerAdminId ??
+currentUser.id`): same key, other payer -> 409 `INTENT_MISMATCH`.
 - **D-INCOME.** `createAdminIncome`: a MANAGER may name himself or an allowed ADMIN as receiver
   (the existing locked `resolveNamedIncomeReceiver` path; add the `admin_until IS NULL` +
   `archived_at IS NULL` rule for a MANAGER actor). COMPANY sentinel stays ADMIN-only.
-  `declareUsdtProjectIncome` keeps its #1639 self-only receiver pin (reported conflict with D2).
-- **D-PAYOUT.** `confirmPayout`: MANAGER recipient = self or allowed ADMIN (check inside the write
-  transaction when one exists).
+  Fix round 1 (owner decision 2026-12-15): `declareUsdtProjectIncome` drops the #1639 self-only
+  pin. A MANAGER naming himself takes the self path (no named check); naming anyone else goes
+  through `checkNamedIncomeReceiver` (MANAGER branch: active non-former ADMIN, else 403
+  `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED`) and the locked `resolveNamedIncomeReceiver` re-check,
+  as in `createAdminIncome`. Its replay compares the receiver: submitted `receiverId` (COMPANY
+  sentinel -> the caller) and `fundingSource` (COMPANY sentinel -> `COMPANY_ACCOUNT`, else null)
+  against the row; a mismatch is 409 `INTENT_MISMATCH` for every actor. Other fields keep the
+  BIZ-19 silent replay.
+- **D-PAYOUT.** `confirmPayout`: MANAGER recipient = self or allowed ADMIN. Fix round 1: for a
+  MANAGER the party check runs before the recipient existence lookup (unknown id -> 403
+  `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED`, not 400), and again inside the write transaction.
 - **D-API.** `GET /api/finance/cash-parties`, `@Roles('ADMIN', 'MANAGER')`, returns
   `CashParty[] = { id: string(uuid), displayName: string }[]`: users with `role = 'ADMIN' AND
 archived_at IS NULL AND admin_until IS NULL`, ordered by `displayName`. Shared schema
@@ -143,14 +165,22 @@ archived_at IS NULL AND admin_until IS NULL`, ordered by `displayName`. Shared s
 - A1: new code `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED` rather than re-wording `..._NOT_SELF`, since
   the handover keeps the self-only rule and its message.
 - A1: "active ADMIN" = `role = 'ADMIN' AND archived_at IS NULL AND admin_until IS NULL`.
-- A1: ADMIN actors keep their existing payer rules on old paths; the new expense `payerAdminId` field
-  applies the allowed-party rule to every cash writer; a request without it is unchanged.
+- Owner decision 2026-12-15: ADMIN actors keep their existing payer rules; the expense
+  `payerAdminId` is MANAGER-only (an ADMIN naming anyone but himself -> 403); a request without it is
+  unchanged.
+- A1 (fix round 1): the ADMIN refusal gets its own code `FINANCE_EXPENSE_PAYER_MUST_BE_SELF`; the
+  NOT_ALLOWED text ("you or an active partner") would be false for an ADMIN.
+- A1 (fix round 1): the MANAGER USDT receiver check reuses the locked `namedIncomeReceiver` path
+  (same predicate as `allowedCashPartySql`, read `FOR SHARE`) instead of a separate
+  `assertCashPartyAllowed` call.
+- A1 (fix round 1): the USDT income replay compares only the party (receiver + fundingSource); this
+  changes the BIZ-19 silent replay for ADMIN too, for that field only.
 - A1: read-back of a null-snapshot junior salary he paid with an ADMIN payer goes through the PAY
   audit entry (`payingManagerId`), not a widened status/period scope.
 - A1: "paid by" display keeps the existing counterparty masking.
 - A1: `ConfirmPayoutDialog` reads its ADMIN list from `/finance/cash-parties` for every role
   instead of the hard-coded two partners (one code path for ADMIN and MANAGER).
-- A1: `declareUsdtProjectIncome` keeps the #1639 self-only receiver pin (D2 conflict, reported).
+- Owner decision 2026-12-15: `declareUsdtProjectIncome` drops the #1639 self-only receiver pin.
 - A1: `isManagerOwnReceipt` (D-RECEIPT) vouches for an ADMIN-paid row's receipt only through his
   in-tx PAY entry (`managerPaidRowSql`); flipping the fix round 5 SO-1 pin was rejected.
 
@@ -169,8 +199,8 @@ archived_at IS NULL AND admin_until IS NULL`, ordered by `displayName`. Shared s
 - AC6 (money, not an A1): ADMIN-party rows move the ADMIN's holding and never the manager's
   (`computeHolding` keys on sender/receiver; pinned in `holding.spec.ts`). `getAdminBalance` has no
   SALARY bucket, so a salary a MANAGER pays from an ADMIN's account does not move that ADMIN's admin
-  balance, the same as an ADMIN paying salary today. Should it? Not changed here.
-- `declareUsdtProjectIncome` self-only receiver pin (#1639) vs D2.
+  balance, the same as an ADMIN paying salary today. Answered 2026-12-15: accepted as is.
+- ~~`declareUsdtProjectIncome` self-only receiver pin (#1639) vs D2~~ — answered 2026-12-15: pin removed.
 
 ## Out of scope
 

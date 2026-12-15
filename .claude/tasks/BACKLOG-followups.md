@@ -9494,3 +9494,25 @@ rethrow the receipt refusal as a raw 500.
 409 `FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND` and changes nothing.
 
 Source: PR #1637 review follow-ups.
+
+## 538. Payout confirmation and expense read the allowed party without a lock (2026-12-15)
+
+**Open (low, Coder). Accepted under the stop rule (SR-L-1 / CR-L-3, PR #1640).** The MANAGER payout
+confirmation and the expense with a named payer check the allowed party (the actor, or an active ADMIN who is
+not a former partner) with a plain read on the write transaction. An ADMIN archived or given `admin_until`
+after that read and before the insert commits is still named on the row. Money is not at risk: the row records
+the partner who was active when the money moved. Salary pay and settle re-assert the party in their claim
+`UPDATE`, and income reads the receiver `FOR SHARE`, so only these two insert paths keep the window.
+**Verify:** the party's `users` row is read `FOR SHARE` (users before projects, the income path's lock order)
+on both paths, and an ADMIN archived concurrently with the write blocks until the write commits or is refused.
+
+Source: PR #1640 review (security 6346948017 SR-L-1, code 6347079023 CR-L-3), entry MFP-CONC-1.
+
+## 539. Decompose three finance files over 800 lines (2026-12-15)
+
+**Open (low, Coder).** `salary-payment.service.ts`, `transactions.service.ts` (API) and
+`CreateTransactionDialog.tsx` (web) are each over 800 lines and grew in PR #1640. Split each along a seam
+(`decomposing-large-code`), with behaviour unchanged and the mutation gate green on the moved lines.
+**Verify:** each file is under 800 lines; unit, integration and E2E suites pass unchanged.
+
+Source: PR #1640 code review 6347079023 CR-L-1.
