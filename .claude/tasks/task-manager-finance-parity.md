@@ -302,3 +302,27 @@ Owner decision 2026-12-15: the MANAGER gets the confirm-payout button.
 Add-on status (2026-12-15): implemented. AC1 uses the fallback (the masked MANAGER row has no
 snapshot/period, so the button follows his read scope and the API 403 decides the write scope);
 AC2/AC3 needed no dialog change (the MANAGER picker and the error toast already existed).
+
+## Fix round 2 (PR #1640 reviews 6360787095 / 6360844656 / 6360748810 + second opinion, 2026-12-15)
+
+1. SO2-1: self-compare of uuids is case-sensitive. Zod `.uuid()` accepts upper case; the self
+   checks in `TransactionEntryService` (managerId compare, payer-defaults-to-self compare) and
+   `AdminIncomeService` (`receiverId` vs the current user, both entry points) compare raw strings.
+   Compare lower-cased with the helper the USDT replay code uses (or normalise at those sites).
+   Unit tests: an upper-case own id takes the self path on each site.
+2. SO2-2: the settle PAY `transactionAuditLog` entry for a MANAGER actor is written after commit
+   in a best-effort try/catch when `managerReceipt.keep` is false. His paid-row visibility
+   (`managerPaidRowSql` / D-RECEIPT) depends on it. Write it inside `settleObligationInTx` for
+   MANAGER actors (as salary pay does); the ADMIN path may stay. Tests: the entry commits with the
+   flip for a MANAGER; an audit-insert failure rolls the MANAGER settle back.
+3. CR2-M-1: `apps/e2e/tests/senior-confirm-payout.spec.ts` drops serial mode; the ADMIN test finds
+   its own row deterministically (filter to its project or payout id), not page 1 of the global
+   list. Run the file with parallel workers locally at least 3 times; update the comment.
+4. Security notes: fix the stale comments in `payout-confirmation.service.ts` (the recipient is now
+   checked before the lookup); the USDT income integration test asserts the MANAGER's holding is
+   unchanged; backlog item 530 names both USDT-replay checks of the shared helper (deleted row,
+   project scope).
+5. SP2-2: drop the stale "ConfirmPayoutDialog not captured" lines from the PR body Verification
+   section and from `## Stage status`.
+6. Optional, only if trivial: the method-grid mutation-kill unit test asserts behaviour/role, not
+   Tailwind class names, without reopening a survivor.
