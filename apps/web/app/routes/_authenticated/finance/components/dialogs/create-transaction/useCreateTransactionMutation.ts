@@ -39,6 +39,8 @@ type CreateTransactionMutationArgs = {
   isAdminIncomeCompanyFunded: boolean
   expenseScope: ExpenseScope
   expenseCategory: ExpenseCategory
+  /** MANAGER EXPENSE: the ADMIN who paid ('' = himself, field omitted). Manager finance parity D-EXP. */
+  payerAdminId?: string
   onClose: () => void
   resetForm: () => void
 }
@@ -72,6 +74,7 @@ export function useCreateTransactionMutation({
   isAdminIncomeCompanyFunded,
   expenseScope,
   expenseCategory,
+  payerAdminId = '',
   onClose,
   resetForm,
 }: CreateTransactionMutationArgs) {
@@ -136,7 +139,9 @@ export function useCreateTransactionMutation({
           // ADMIN is offered ADMIN_INCOME); it keeps the hook's legacy contract:
           // 'legacy' sends nothing (server credits the project owner) and
           // 'COMPANY_ACCOUNT' sends the same sentinel.
-          ...(isAdmin
+          // Manager finance parity (D-INCOME): a MANAGER sends a receiver only when he picked an
+          // ADMIN; himself (the default) sends nothing, as before.
+          ...(isAdmin || (receiverId && receiverId !== userId)
             ? { receiverId }
             : fundingSource === 'COMPANY_ACCOUNT'
               ? { receiverId: COMPANY_ACCOUNT_RECEIVER }
@@ -189,6 +194,7 @@ export function useCreateTransactionMutation({
           ...(fundingSource === 'COMPANY_ACCOUNT' && { fundingSource: 'COMPANY_ACCOUNT' }),
           // The settlement manager reuses the dialog's `receiverId` slot.
           ...expenseScopeFields(expenseScope, projectId, receiverId, expenseCategory),
+          ...(payerAdminId ? { payerAdminId } : {}),
         })
       }
       if (type === 'SALARY') {

@@ -30,6 +30,7 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { Textarea } from '@/components/ui/textarea'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { companyAccountApi } from '../../api'
+import { useManagerPartyOptions } from '../../hooks/useCashParties'
 import { emptyReceiptState, type ReceiptState } from '../ReceiptInput'
 import {
   newCreateKey,
@@ -122,6 +123,8 @@ export function CreateTransactionDialog({
   const [currency, setCurrency] = useState<Currency>('USD')
   const [category, setCategory] = useState('')
   const expense = useExpenseScopeState(isManager ? 'PROJECT' : 'GENERAL')
+  // Manager finance parity (D-WEB): himself first, then the active ADMINs; [] for other roles.
+  const managerParties = useManagerPartyOptions(open && isManager)
 
   // task-salary-company-account / task-salary-pay-flow: funding source per-type.
   // EXPENSE / ADMIN_INCOME keep the company-account funding selector. SALARY no
@@ -435,6 +438,9 @@ export function CreateTransactionDialog({
     isAdminIncomeCompanyFunded,
     expenseScope: expense.expenseScope,
     expenseCategory: expense.expenseCategory,
+    // D-EXP: only a non-self payer is sent; himself (or no choice) leaves the request unchanged.
+    // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
+    payerAdminId: expense.payerId !== user?.id ? expense.payerId : '',
     onClose,
     resetForm,
   })
@@ -606,6 +612,7 @@ export function CreateTransactionDialog({
               fieldErrors={fieldErrors}
               managers={managerUsers}
               isManager={isManager}
+              managerParties={managerParties}
             />
           )}
 
@@ -624,7 +631,8 @@ export function CreateTransactionDialog({
             expenseScope={expense.expenseScope}
           />
 
-          {type === 'ADMIN_INCOME' && isAdmin && (
+          {/* D-INCOME: a MANAGER's USDT-project income keeps its self-only receiver (no field). */}
+          {type === 'ADMIN_INCOME' && (isAdmin || (isManager && !isSelectedProjectUsdt)) && (
             <AdminIncomeReceiverField
               receiverId={receiverId}
               setReceiverId={setReceiverId}
@@ -635,6 +643,7 @@ export function CreateTransactionDialog({
               isSelectedProjectUsdt={isSelectedProjectUsdt}
               companyBalance={companyBalance}
               fmtUsdt={fmtUsdt}
+              {...(isManager && { managerParties })}
             />
           )}
 
