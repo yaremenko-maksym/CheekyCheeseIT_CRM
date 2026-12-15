@@ -326,3 +326,23 @@ AC2/AC3 needed no dialog change (the MANAGER picker and the error toast already 
    section and from `## Stage status`.
 6. Optional, only if trivial: the method-grid mutation-kill unit test asserts behaviour/role, not
    Tailwind class names, without reopening a survivor.
+
+### Fix round 2 status
+
+1. SO2-1 done (`6a4e6d56c`): the request-side id is lower-cased at every self-compare, in
+   `TransactionEntryService` (MANAGER_SETTLEMENT `managerId`, ADMIN `payerAdminId`),
+   `AdminIncomeService` (`createAdminIncome`, `declareUsdtProjectIncome`) and
+   `assertManagerCashParty` (same defect class, fails closed). Unit tests: an upper-case own id
+   takes the self path at each site.
+2. SO2-2 done (`6a4e6d56c`): `settleObligationInTx` writes a MANAGER's PAY entry inside the settle
+   transaction; the post-commit insert runs for an ADMIN only. Unit tests: the entry is written
+   in the transaction, never post-commit, and a failing insert rejects the settle.
+3. CR2-M-1 done (`d3cbedcc3`): serial mode removed; the ADMIN test searches the table for its own
+   project. Run ×3 with `--workers=3`: 2/2 passed each time.
+4. Security notes done (`6a4e6d56c`): `payout-confirmation.service.ts` comments, MANAGER holding
+   unchanged in the USDT income integration test, backlog 530 names the deleted-row and
+   project-scope replay checks.
+5. SP2-2 done: the PR body line is replaced; `## Stage status` was fixed in `6a4e6d56c`.
+6. Skipped: the dialog chooses the grid by class (`cn('grid gap-2', isManager ? 'grid-cols-2' :
+   'grid-cols-3')`), so only a class assertion kills the className-literal mutants; a
+   behaviour assertion would reopen the survivor.
