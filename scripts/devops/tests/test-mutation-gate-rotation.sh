@@ -37,16 +37,59 @@ import { rotationSlice } from '$GUARD'
 const files = $FILES
 const a = JSON.stringify(rotationSlice(files, 3, 7))
 const b = JSON.stringify(rotationSlice([...files].reverse(), 3, 7))
-console.log(a === b && a === JSON.stringify(['c.ts', 'j.ts']) ? 'ORDER_OK' : 'ORDER_BAD ' + a + ' ' + b)
+console.log(a === b ? 'ORDER_OK' : 'ORDER_BAD ' + a + ' ' + b)
 process.exit(a === b ? 0 : 1)"
 
-assert_green "rotationSlice: k=N edge takes index N-1, 2N-1, ..." \
-  --contains 'EDGE_OK' \
+assert_green "fnv1a32 matches the FNV-1a 32-bit reference vectors" \
+  --contains 'FNV_OK' \
+  -- node --input-type=module -e "
+import { fnv1a32 } from '$GUARD'
+const ok = fnv1a32('') === 0x811c9dc5 && fnv1a32('a') === 0xe40c292c && fnv1a32('foobar') === 0xbf9cf968
+console.log(ok ? 'FNV_OK' : 'FNV_BAD')
+process.exit(ok ? 0 : 1)"
+
+assert_green "rotationSlice: a file's slice is (fnv1a32(prefix + path) % N) + 1" \
+  --contains 'HASH_OK' \
+  -- node --input-type=module -e "
+import { fnv1a32, rotationSlice } from '$GUARD'
+const files = $FILES
+const ok = [1, 2, 3, 4, 5, 6, 7].every((k) =>
+  JSON.stringify(rotationSlice(files, k, 7, 'apps/api/')) ===
+  JSON.stringify([...files].sort().filter((f) => (fnv1a32('apps/api/' + f) % 7) + 1 === k)))
+console.log(ok ? 'HASH_OK' : 'HASH_BAD')
+process.exit(ok ? 0 : 1)"
+
+# PR #1656 review CR-H-2: with the old sorted-index slicing, a file added ahead
+# of F moved F to another slice, so churn could starve F forever.
+assert_green "rotationSlice: adding/removing files that sort before F never moves F's slice" \
+  --contains 'STABLE_OK' \
   -- node --input-type=module -e "
 import { rotationSlice } from '$GUARD'
-const s = JSON.stringify(rotationSlice($FILES, 7, 7))
-console.log(s === JSON.stringify(['g.ts']) ? 'EDGE_OK' : 'EDGE_BAD ' + s)
-process.exit(s === JSON.stringify(['g.ts']) ? 0 : 1)"
+const sliceOf = (list, f) => [1, 2, 3, 4, 5, 6, 7].filter((k) => rotationSlice(list, k, 7, 'apps/api/').includes(f))
+const files = $FILES
+const grown = ['0.ts', '00/a.ts', 'a0.ts', 'b.spec-helper.ts', ...files]
+const shrunk = files.filter((f) => f !== 'a.ts' && f !== 'b.ts')
+const ok = shrunk.every((f) => {
+  const a = sliceOf(files, f), b = sliceOf(grown, f), c = sliceOf(shrunk, f)
+  return a.length === 1 && JSON.stringify(a) === JSON.stringify(b) && JSON.stringify(a) === JSON.stringify(c)
+})
+console.log(ok ? 'STABLE_OK' : 'STABLE_BAD')
+process.exit(ok ? 0 : 1)"
+
+assert_green "planFull: every eligible @crm/api file lands in exactly one of the 7 slices" \
+  --contains 'API_PARTITION_OK' \
+  -- node --input-type=module -e "
+import { planFull } from '$GUARD'
+const seen = new Map()
+let total = -1
+for (let k = 1; k <= 7; k++) {
+  const e = planFull({ k, n: 7 }).plan.find((p) => p.pkg.name === '@crm/api')
+  total = e.filesTotal
+  for (const f of e.patterns) seen.set(f, (seen.get(f) || 0) + 1)
+}
+const ok = total > 0 && seen.size === total && [...seen.values()].every((c) => c === 1)
+console.log(ok ? 'API_PARTITION_OK ' + total : 'API_PARTITION_BAD ' + seen.size + '/' + total)
+process.exit(ok ? 0 : 1)"
 
 assert_green "rotationSlice: 1/1 is everything" \
   --contains 'ALL_OK' \
@@ -82,5 +125,45 @@ const e = planFull().plan.find((p) => p.pkg.name === '@crm/shared')
 const ok = e.files === -1 && e.patterns[0] === 'src/**/*.ts' && e.filesTotal === undefined
 console.log(ok ? 'FULL_OK' : 'FULL_BAD')
 process.exit(ok ? 0 : 1)"
+
+# CR-L-1: an empty slice fails loud. k is the first slice of 1000 that is empty
+# for @crm/shared today (5/1000 at the time of writing), so the case does not
+# turn flaky when a file starts hashing into slice 5.
+EMPTY_K=$(cd "$REPO_ROOT" && node --input-type=module -e "
+import { planFull } from '$GUARD'
+for (let k = 5; k <= 1000; k++) {
+  const e = planFull({ k, n: 1000 }).plan.find((p) => p.pkg.name === '@crm/shared')
+  if (e.files === 0) { console.log(k); break }
+}")
+assert_red "empty rotation slice ($EMPTY_K/1000 on @crm/shared) exits non-zero, naming package and slice" \
+  --contains "rotation $EMPTY_K/1000 selects 0 files in @crm/shared" \
+  -- env MUTATION_ROTATION="$EMPTY_K/1000" MUTATION_PACKAGES=@crm/shared node "$GUARD" --full
+
+# CR-H-1: post-merge-alert.sh (DRY_RUN) never closes mutants-surviving on a
+# partial (rotated) night; only a full clean run closes it.
+ALERT="$GUARD_DIR/post-merge-alert.sh"
+COV='rotation 3/7 — @crm/api: 69 of 688 files; @crm/web: 69 of 492 files (shared, inference: full)'
+alert() { env DRY_RUN=1 KIND=mutation ALERT_REPO=o/r COMMIT_SHA=abc1234 RUN_URL=https://run "$@" bash "$ALERT"; }
+
+assert_green "alert: rotated clean night + open issue -> comment 'slice 3/7 clean' with coverage, no close" \
+  --contains 'issue comment 42' --contains 'slice 3/7 clean' --contains '69 of 688 files' \
+  --contains 'stays open until a full run is clean' --not-contains 'issue close' \
+  -- alert RESULT=success DRY_RUN_OPEN_ISSUE=42 MUTATION_COVERAGE="$COV"
+
+assert_green "alert: rotated clean night + no open issue -> opens nothing" \
+  --contains 'nothing to do' --not-contains 'issue comment' --not-contains 'issue create' --not-contains 'issue close' \
+  -- alert RESULT=success DRY_RUN_OPEN_ISSUE= MUTATION_COVERAGE="$COV"
+
+assert_green "alert: unknown-coverage clean night + open issue -> comment, no close" \
+  --contains 'issue comment 42' --contains 'partial run clean' --not-contains 'issue close' \
+  -- alert RESULT=success DRY_RUN_OPEN_ISSUE=42 MUTATION_COVERAGE='coverage unknown — rotation.json could not be read'
+
+assert_green "alert: full clean run + open issue -> close, text says full run" \
+  --contains 'issue close 42' --contains 'every package, no rotation' \
+  -- alert RESULT=success DRY_RUN_OPEN_ISSUE=42 MUTATION_COVERAGE=
+
+assert_green "alert: rotated night with survivors + no open issue -> create, body carries the coverage" \
+  --contains 'issue create' --contains 'Coverage tonight: rotation 3/7' \
+  -- alert RESULT=failure MUTATION_REASON=survivors FAILED_LEGS='3 surviving mutant(s)' DRY_RUN_OPEN_ISSUE= MUTATION_COVERAGE="$COV"
 
 guard_test_summary "test-mutation-gate-rotation.sh"

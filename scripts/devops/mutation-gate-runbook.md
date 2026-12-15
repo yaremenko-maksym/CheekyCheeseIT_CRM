@@ -626,17 +626,22 @@ runbook has no numbered sections of its own).
 `MUTATION_ROTATION=k/N` (integers, `1 <= k <= N`) makes `--full` mutate only
 slice `k` of `N` of each package's eligible files: the tracked files
 (`git ls-files`) that match the package globs and are not on its exclude list,
-plain-sorted, where file `i` (0-based) belongs to slice `i % N + 1`. Unset =
-whole package, as before. A malformed value (`0/7`, `8/7`, `x/7`, `7`, `3/0`)
-fails the gate before anything runs; in `--changed` mode the variable is
-ignored with a warning. A package whose globs enumerate zero files fails the
-gate instead of reporting a clean sweep.
+where a file belongs to slice `fnv1a32(<repo-relative path>) % N + 1`
+(FNV-1a 32-bit, inline in `mutation-gate.mjs`). A file's slice depends only on
+its own path, so adding or removing other files never moves it. Slice sizes
+are uneven, because they come from a hash. Unset = whole package, as before. A
+malformed value (`0/7`, `8/7`, `x/7`, `7`, `3/0`) fails the gate before
+anything runs; in `--changed` mode the variable is ignored with a warning. A
+package whose globs enumerate zero files fails the gate instead of reporting a
+clean sweep, and so does a selected package whose slice is empty (e.g.
+`MUTATION_ROTATION=5/1000`): exit 2, with the package and slice in the job
+summary.
 
 - **Schedule.** `mutation-nightly.yml` rotates the `@crm/api` and `@crm/web`
   legs (`rotate: true`): `k = (days since the Unix epoch, UTC) % 7 + 1`, `N = 7`,
-  so seven consecutive nights cover every file present for the whole week.
-  `@crm/shared` and `@crm/inference` finish in minutes and stay full. Adding or
-  removing a file shifts later files between slices; that is accepted.
+  so seven consecutive nights cover every file present for the whole week,
+  whatever else is added or removed meanwhile. `@crm/shared` and
+  `@crm/inference` finish in minutes and stay full.
 - **Manual run.** The `workflow_dispatch` input `rotation`: empty = tonight's
   computed slice, `full` = no rotation, `k/7` = that slice, e.g.
   `gh workflow run mutation-nightly.yml --ref main -f rotation=3/7`.
@@ -646,6 +651,14 @@ gate instead of reporting a clean sweep.
   the sweep dies. The alert job turns those files into one
   `Coverage tonight: rotation 3/7 — @crm/api: X of Y files; ...` line in the
   `mutants-surviving` issue body.
+- **Issue lifecycle.** A rotated or package-restricted night is partial, so it
+  never closes the `mutants-surviving` issue. A clean partial night comments
+  `slice k/7 clean — <coverage>; the issue stays open until a full run is
+clean` on the open issue, and does nothing when no issue is open. Survivors
+  on a partial night open or comment as usual, with the coverage line. Only a
+  full run (`-f rotation=full`, all packages) with 0 survivors closes the
+  issue. If `rotation.json` is missing on a night that should have rotated,
+  the coverage line says `coverage unknown`, which also keeps the issue open.
 
 ## PR gate vs nightly (`ignoreStatic` — considered and rejected)
 
@@ -665,12 +678,13 @@ last 40 successful `pull_request` runs of `ci.yml`
 (`gh run list --workflow ci.yml --event pull_request --status success --limit 40`,
 then the per-run jobs API for each leg's duration): `Mutation Gate (@crm/api)`
 median 2.4 min, max 15.4 min; `@crm/web` median 3.3 min, max 18.4 min;
-`@crm/shared` 0.9 / 2.0 min; `@crm/inference` 0.9 / 2.1 min. Decision (A1,
-recorded in the 2026-12-15 backlog closeout, backlog 135.1): PR-mode file
-sharding of the `api` leg is NOT built. Each extra leg would add a full setup
-(install, build, Stryker dry run) to save minutes on a leg that is not on the
-critical path — the E2E legs run 3.5-6.8 min median. Knowingly accepted: the
-measured price of keeping the gate honest instead of fast.
+`@crm/shared` 0.9 / 2.0 min; `@crm/inference` 0.9 / 2.1 min. The sample is
+successful runs only, so a heavy run that hit the timeout is excluded. The
+medians sit under the E2E legs (3.5-6.8 min median), but the api and web
+maxima are more than twice the slowest E2E median: on a heavy diff the
+mutation leg is the critical path. The file-sharded `api` leg for heavy diffs
+(backlog 135.1) stays open. Until it lands, that wall time is the measured
+price of keeping the gate honest instead of fast.
 
 **What the prototype broke, verified by running `mutation-gate-vacuum-proof.sh`
 itself, not by reasoning about it:** with `ignoreStatic` active, 4 of the

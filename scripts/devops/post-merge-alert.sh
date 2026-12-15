@@ -35,6 +35,9 @@
 #   RESULT=failure + open issue     → comment on it (no duplicate issue)
 #   RESULT=success + open issue     → close it with a recovery comment
 #   RESULT=success + no open issue  → no-op (the common, quiet path)
+#   KIND=mutation + RESULT=success + MUTATION_COVERAGE non-empty (a partial
+#   night: rotation slice, restricted packages, or unknown coverage) → never
+#   close: comment the coverage on an open issue, else no-op (backlog 150).
 # Any other RESULT (cancelled / skipped) is a no-op: a run cancelled by
 # `cancel-in-progress` when the next merge/deploy lands is not a red state.
 #
@@ -88,7 +91,10 @@
 #                   mutation-nightly.yml's "Summarise rotation coverage" step,
 #                   e.g. `rotation 3/7 — @crm/api: 61 of 428 files; ...`. When
 #                   non-empty, both mutation bodies add `Coverage tonight: <value>`
-#                   so a rotating night is not read as a whole-package sweep.
+#                   so a rotating night is not read as a whole-package sweep,
+#                   and RESULT=success does NOT close the issue: a partial
+#                   night only comments `slice k/N clean — <value>`. Empty =
+#                   a full run, the only kind that may close it.
 #   COMMIT_SUBJECT commit subject line (untrusted input — never eval'd)
 #   LABEL          issue label (default: ci-main-broken for KIND=ci,
 #                   deploy-broken for KIND=deploy, backup-stale for KIND=backup,
@@ -467,11 +473,26 @@ if [ "$RESULT" = "failure" ]; then
 fi
 
 # RESULT=success
+# A partial mutation night (rotation slice / restricted packages / unknown
+# coverage) checked only part of the code, so it never closes the issue
+# (PR #1656 review CR-H-1): it comments the coverage and keeps it open.
+if [ "$KIND" = "mutation" ] && [ -n "$MUTATION_COVERAGE" ]; then
+  SLICE=$(printf '%s' "$MUTATION_COVERAGE" | sed -n 's|^rotation \([0-9][0-9]*/[0-9][0-9]*\).*|\1|p')
+  if [ -n "$SLICE" ]; then CLEAN_WHAT="slice $SLICE clean"; else CLEAN_WHAT="partial run clean"; fi
+  if [ -n "$OPEN" ]; then
+    run_gh issue comment "$OPEN" --repo "$ALERT_REPO" \
+      --body "$CLEAN_WHAT — $MUTATION_COVERAGE; the issue stays open until a full run is clean (commit \`$COMMIT_SHA\`). Run: $RUN_URL"
+    echo "post-merge-alert: partial mutation night clean — commented on #$OPEN, left open"
+  else
+    echo "post-merge-alert: partial mutation night clean, no open alert — nothing to do."
+  fi
+  exit 0
+fi
 if [ -n "$OPEN" ]; then
   case "$KIND" in
     deploy) RECOVERY_COMMENT="✅ Деплой на прод снова прошёл успешно (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     backup) RECOVERY_COMMENT="✅ В бакете \`crm-backups\` снова есть свежая резервная копия (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
-    mutation) RECOVERY_COMMENT="✅ Ночной мутационный прогон не нашёл выживших мутантов (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
+    mutation) RECOVERY_COMMENT="✅ Full nightly mutation run (every package, no rotation) found no surviving mutants (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     resume-perf) RECOVERY_COMMENT="✅ Resume-extraction perf guard снова зелёный без Stryker (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     audit) RECOVERY_COMMENT="✅ The nightly pnpm audit gate is green again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     signal-plus) RECOVERY_COMMENT="✅ Деплой signal-plus снова прошёл успешно (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;

@@ -166,8 +166,16 @@ part of `both`) the `mutation-weekly` job lists the last 7 `mutation-nightly.yml
 runs of this repo with `github.token` (`actions: read`) and the open
 `mutants-surviving` issue in `PRIVATE_REPO`, then opens one issue
 `Weekly mutation digest (<YYYY-MM-DD>)` labelled `mutation-weekly`: a table of
-the nights (date, conclusion, run link), the survivor issue link with its
-comment count, and the instruction to triage and close it. Counts and links
+the nights (date, the night's slice and verdict, run link), the survivor issue
+link with its comment count, and the instruction to triage and close it. The
+"Night" column comes from the `mutation-night-summary` artifact each nightly's
+alert job uploads (`{label, result, reason, survivors}`), e.g. `slice 3/7
+clean`, `slice 4/7: 5 survivors`, `slice 5/7: incomplete, nothing verified`,
+`full clean`; a run without the artifact shows `in progress` or `no night
+summary (<conclusion>)`. A rotated night never closes the survivor issue
+(`mutation-gate-runbook.md` "Nightly rotation"), so an issue open on Monday may
+carry `slice k/7 clean` comments: it closes on a clean full run
+(`-f rotation=full`) or by hand after triage. Counts and links
 only, never the survivor list (that stays in the nightly's artifacts). Zero
 listed runs prints "no nightly runs found in the last 7 — the nightly may be
 disabled", never an all-green table. Same `TELEMETRY_ISSUES_PAT` guard as the

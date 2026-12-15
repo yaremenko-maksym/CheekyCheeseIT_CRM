@@ -623,8 +623,30 @@ jobs:
         run: |
           set -euo pipefail
           gh run list --repo "$GITHUB_REPOSITORY" --workflow mutation-nightly.yml --limit 7 \
-            --json conclusion,createdAt,url,headSha > /tmp/mutation-runs.json
+            --json databaseId,conclusion,createdAt,url,headSha > /tmp/mutation-runs.json
           echo "==> $(jq length /tmp/mutation-runs.json) run(s) listed"
+          # Per night: the slice and its verdict, from the `mutation-night-summary`
+          # artifact the nightly's alert job uploads (mutation-nightly.yml).
+          : > /tmp/mutation-rows.md
+          for id in $(jq -r '.[].databaseId' /tmp/mutation-runs.json); do
+            run=$(jq -c --argjson id "$id" '.[] | select(.databaseId == $id)' /tmp/mutation-runs.json)
+            summary='{}'
+            if gh run download "$id" --repo "$GITHUB_REPOSITORY" -n mutation-night-summary -D "/tmp/night-$id" \
+              && [ -s "/tmp/night-$id/night-summary.json" ]; then
+              summary=$(cat "/tmp/night-$id/night-summary.json")
+            fi
+            jq -rn --argjson run "$run" --argjson s "$summary" '
+              ($s.label // "") as $l
+              | (if ($l | test("^[0-9]+/[0-9]+$")) then "slice \($l)" else $l end) as $what
+              | (if $s.result == null then
+                   (if ($run.conclusion // "") == "" then "in progress" else "no night summary (\($run.conclusion))" end)
+                 elif $s.result == "success" then "\($what) clean"
+                 elif $s.reason == "survivors" then "\($what): \($s.survivors) survivors"
+                 elif $s.reason == "incomplete" then "\($what): incomplete, nothing verified"
+                 else "\($what): \($s.result)" end) as $night
+              | "| \($run.createdAt[0:10]) | \($night) | \($run.url) |"' >> /tmp/mutation-rows.md
+          done
+          cat /tmp/mutation-rows.md
 
       - name: Create weekly mutation digest issue
         if: steps.pat-check.outputs.skip != 'true'
@@ -650,9 +672,9 @@ jobs:
             if [ "$RUNS" -eq 0 ]; then
               echo "no nightly runs found in the last 7 — the nightly may be disabled"
             else
-              echo "| Date (UTC) | Conclusion | Run |"
+              echo "| Date (UTC) | Night | Run |"
               echo "| --- | --- | --- |"
-              jq -r '.[] | "| \(.createdAt[0:10]) | \(if (.conclusion // "") == "" then "in progress" else .conclusion end) | \(.url) |"' /tmp/mutation-runs.json
+              cat /tmp/mutation-rows.md
             fi
             echo ""
             echo "## Open survivor issue"

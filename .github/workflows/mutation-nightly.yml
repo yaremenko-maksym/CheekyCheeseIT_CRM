@@ -343,26 +343,50 @@ jobs:
           cat "$GITHUB_OUTPUT"
 
       # "Checked X of Y" for the alert (backlog 150): one line out of every
-      # rotation.json the rotating legs wrote. No rotation.json = no note.
+      # rotation.json the rotating legs wrote. `value` empty means a FULL run
+      # (rotation=full, every package), the only kind post-merge-alert.sh lets
+      # close the survivors issue; any partial or unknown coverage gets a
+      # non-empty value, so a missing rotation.json fails safe (issue stays
+      # open). `label` (k/N, full, packages ...) feeds the night summary.
       - name: Summarise rotation coverage
         id: coverage
+        env:
+          ROTATION_INPUT: ${{ inputs.rotation }}
+          PACKAGES_INPUT: ${{ inputs.packages }}
         run: |
           # shellcheck disable=SC2016 # the single-quoted body is JavaScript; its ${...} are template literals
           node --input-type=module -e '
-          import { readdirSync, readFileSync } from "node:fs"
+          import { existsSync, readdirSync, readFileSync } from "node:fs"
           import path from "node:path"
-          const files = readdirSync("downloaded-reports", { recursive: true }).map(String)
+          const files = existsSync("downloaded-reports") ? readdirSync("downloaded-reports", { recursive: true }).map(String) : []
           const rot = files.filter((f) => path.basename(f) === "rotation.json")
             .map((f) => JSON.parse(readFileSync(path.join("downloaded-reports", f), "utf8")))
-          if (rot.length === 0) process.exit(0)
+          const pkgs = (process.env.PACKAGES_INPUT || "").trim()
+          if (rot.length === 0) {
+            if (pkgs) {
+              console.log(`value=packages ${pkgs} only`)
+              console.log(`label=packages ${pkgs}`)
+            } else if (process.env.ROTATION_INPUT === "full") {
+              console.log("label=full")
+            } else {
+              console.log("value=coverage unknown — this night should have rotated but no rotation.json was found")
+              console.log("label=coverage unknown")
+            }
+            process.exit(0)
+          }
           const rotated = rot.flatMap((r) => r.packages.map((p) => p.name))
           const parts = rot.flatMap((r) => r.packages.map((p) => `${p.name}: ${p.filesChecked} of ${p.filesTotal} files`))
           const full = files.map((f) => path.basename(f).match(/^-crm-(.+)\.report\.json$/)?.[1])
             .filter((slug) => slug && !rotated.includes(`@crm/${slug}`))
           const labels = [...new Set(rot.map((r) => r.rotation))].join(", ")
           const tail = full.length ? ` (${full.join(", ")}: full)` : ""
-          console.log(`value=rotation ${labels} — ${parts.join("; ")}${tail}`)
-          ' >> "$GITHUB_OUTPUT" || echo "::warning::could not read rotation.json; alert goes without a coverage line"
+          console.log(`value=rotation ${labels} — ${parts.join("; ")}${tail}${pkgs ? ` (packages ${pkgs} only)` : ""}`)
+          console.log(`label=${labels}`)
+          ' >> "$GITHUB_OUTPUT" || {
+            echo "::warning::could not read rotation.json; coverage marked unknown (the issue cannot close tonight)"
+            echo "value=coverage unknown — rotation.json could not be read" >> "$GITHUB_OUTPUT"
+            echo "label=coverage unknown" >> "$GITHUB_OUTPUT"
+          }
 
       - name: Read swept commit
         id: commit
@@ -398,6 +422,32 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           KIND: mutation
         run: ./scripts/devops/post-merge-alert.sh
+
+      # One small JSON per night for the Monday `mutation-weekly` digest
+      # (telemetry-digest.yml, backlog 137): slice label + verdict, counts only.
+      - name: Write night summary
+        if: always()
+        env:
+          LABEL: ${{ steps.coverage.outputs.label }}
+          RESULT: ${{ steps.tally.outputs.result }}
+          REASON: ${{ steps.tally.outputs.reason }}
+          DETAIL: ${{ steps.tally.outputs.detail }}
+        run: |
+          mkdir -p night-summary
+          survivors=$(printf '%s' "$DETAIL" | sed -n 's/^\([0-9][0-9]*\) surviving mutant.*/\1/p')
+          jq -n --arg label "${LABEL:-unknown}" --arg result "$RESULT" --arg reason "$REASON" \
+            --arg survivors "${survivors:-0}" \
+            '{label: $label, result: $result, reason: $reason, survivors: ($survivors | tonumber)}' \
+            > night-summary/night-summary.json
+          cat night-summary/night-summary.json
+
+      - name: Upload night summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-night-summary
+          path: night-summary/night-summary.json
+          retention-days: 14
 
       # Visible in the Actions UI too, not only as an issue.
       - name: Fail the job when mutants survive
