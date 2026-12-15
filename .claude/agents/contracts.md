@@ -456,6 +456,16 @@ gives one of three verdicts, `PASS | ISSUES | BLOCK` (`spec-reviewer.md`, `flow-
 when no task was found; Master's spec dispatch briefs name exactly these words, and a review with any
 other word is returned to the reviewer.
 
+**Brief and acceptance duties on every review** (reviewer side: skill `code-review-discipline` §8–§9):
+
+- **Head sha.** Master returns a review whose `Reviewed: <PR>@<sha>` line is missing or names a sha
+  other than the PR head at acceptance (a copy review's `Commit:` line plays that role). A review of
+  another head is a review of other code.
+- **Security measurement.** A security-reviewer brief for a §2.1 zone PR names the expected
+  measurement (a request that must get 403, a mutation the tests must kill, a corpus to replay). A
+  security report with only read evidence is a **partial pass**: Master returns it, unless it states
+  why running was impossible, and that sentence is itself a finding.
+
 **Terminology.** A **review round** is one dispatch of the review set on one head (the fix task for a
 round is written per such a round, §4.2 device 1). **`review_rounds`** is the breaker counter: the
 number of distinct heads that received at least one blocking verdict. Each term is used only in its

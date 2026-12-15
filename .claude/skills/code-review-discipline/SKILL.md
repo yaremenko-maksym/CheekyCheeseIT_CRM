@@ -142,14 +142,17 @@ git -C "$CHECKOUT" status --porcelain && git -C "$CHECKOUT" rev-parse HEAD
 # 4. finished — clean up YOUR OWN checkout (do not touch others'):
 git worktree remove "$CHECKOUT"
 
-# 5. nothing of yours survives the run: empty output = done.
-ps -Ao pid,etime,command | grep -F "$SCRATCH" | grep -v grep
+# 5. nothing of yours survives the run: empty output = done. Own uid, own literal checkout
+#    path only: the scratchpad is shared, so a sibling's live process would match "$SCRATCH".
+ps -o pid,etime,command -U "$(id -u)" | grep -F "$CHECKOUT" | grep -v grep
 ```
 
 **A load generator** (busy-loops, a stress run) carries its own end: wrap it in `timeout <sec>`
 (macOS: `gtimeout`, or a `sleep <sec>; kill` watchdog) and put `trap 'kill 0' EXIT` in the same
 script, so its children die with it. Step 5 is the proof. Backlog 149: 16 busy-loops outlived a
-reviewer by 22 h and held the load average at 150–320.
+reviewer by 22 h and held the load average at 150–320. The zombie reaper's scratchpad rule (c) is no
+backstop yet: it only logs `WOULD-REAP` until the owner sets `REAPER_SCRATCH_ENFORCE=1`, and it never
+touches shells.
 
 **A mandatory line in the review body** (without it the measurements are unverifiable):
 
@@ -203,7 +206,8 @@ Reviewed: <PR>@<head sha> via gh pr diff
 ```
 
 Take the sha from `gh pr view <N> --json headRefOid --jq .headRefOid`. **Master rejects** a report
-whose sha differs from the PR head at acceptance, or that has no `Reviewed:` line (backlog 276).
+whose sha differs from the PR head at acceptance, or that has no `Reviewed:` line (backlog 276). A copy
+review's `Commit:` line plays that role (`copy-reviewer.md`).
 
 ### 9. A security-surface review runs something
 
