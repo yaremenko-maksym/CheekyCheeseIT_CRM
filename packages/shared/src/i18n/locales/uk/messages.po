@@ -13,6 +13,11 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Хто оплатив"
+msgstr "Хто оплатив"
+
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "Відновлення можливе — пара «{pairWord}+команда» повернеться, але проєкти відновлювати окремо."
 msgstr "Відновлення можливе — пара «{pairWord}+команда» повернеться, але проєкти відновлювати окремо."
@@ -5029,6 +5034,7 @@ msgid "ПриватБанк"
 msgstr "ПриватБанк"
 
 #: apps/web/app/lib/nav-model.ts
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Мій проєкт"
 msgstr "Мій проєкт"
 
@@ -6336,6 +6342,7 @@ msgstr "Немає доступу до цієї черги"
 msgid "Покинути"
 msgstr "Покинути"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/partner-format.ts
 msgid "Без проєкту"
 msgstr "Без проєкту"
@@ -8353,6 +8360,10 @@ msgstr "Частка за замовчуванням тепер {percent}%"
 msgid "Повна зайнятість"
 msgstr "Повна зайнятість"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
+msgid "Витрата за проєктом або без проєкту"
+msgstr "Витрата за проєктом або без проєкту"
+
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Не вдалося скопіювати. Виділіть адресу вручну."
 msgstr "Не вдалося скопіювати. Виділіть адресу вручну."
@@ -9217,6 +9228,10 @@ msgstr "Відновити все"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Адресу не налаштовано"
 msgstr "Адресу не налаштовано"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Витрата без проєкту ділиться з CheekyCheeseIT за вашою часткою."
+msgstr "Витрата без проєкту ділиться з CheekyCheeseIT за вашою часткою."
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 msgid "Команду не знайдено"
@@ -11593,6 +11608,10 @@ msgstr "Частка за проєктом «{projectName}»"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Застарілий фід"
 msgstr "Застарілий фід"
+
+#: apps/web/app/routes/_authenticated/finance/hooks/useCashParties.ts
+msgid "Я ({name})"
+msgstr "Я ({name})"
 
 #. placeholder {0}: item.viewerSharePercent
 #. placeholder {1}: item.seniorName
@@ -14112,10 +14131,6 @@ msgstr "Виберіть команду й вкажіть причину."
 #: apps/web/app/routes/_authenticated/routing/components/HRDashboard.tsx
 msgid "Найнято за місяць"
 msgstr "Найнято за місяць"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
-msgid "Витрата за вашим проєктом"
-msgstr "Витрата за вашим проєктом"
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/job-queue/JobQueueActions.tsx

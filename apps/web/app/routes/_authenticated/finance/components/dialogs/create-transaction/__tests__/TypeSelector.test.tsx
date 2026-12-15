@@ -28,7 +28,8 @@ describe('TypeSelector — card description', () => {
 
   it('a non-ADMIN sees the EXPENSE card as a project expense', () => {
     const card = renderCard('EXPENSE', false)
-    expect(within(card).getByText('Витрата за вашим проєктом')).toBeInTheDocument()
+    // Text follows the non-admin EXPENSE card description in create-transaction/shared.tsx.
+    expect(within(card).getByText('Витрата за проєктом або без проєкту')).toBeInTheDocument()
     expect(card).not.toHaveTextContent('спільна з менеджером')
   })
 
