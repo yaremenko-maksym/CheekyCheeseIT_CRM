@@ -38,7 +38,7 @@ comes **before** the first long stretch, not after it. "I committed it" is not a
 Pushed: <branch> @ <sha>          (or: Pushed: nothing — <why>)
 ```
 
-Publish the full sha the command printed (`git ls-remote origin <branch> | cut -f1`), never a retyped one; the reader's `git cat-file -t <published sha>` resolves.
+The sha is the full one the command printed (`verification-integrity.md`, row "a published sha").
 
 For a **swarm leaf worker** (`Mode: swarm-leaf`, `contracts.md` §2.4), the leaf commits locally and does not push to `origin`; the planner/stage-planner owns the push. Report both `Leaf commit: <sha> (branch: <branch>)` and `Pushed: nothing — swarm leaf (planner integrates)`.
 
@@ -51,7 +51,7 @@ For a **swarm leaf worker** (`Mode: swarm-leaf`, `contracts.md` §2.4), the leaf
   (one `curl --max-time 5`, one `gh pr checks`, re-issued later), never a polling loop —
   `pre:bash:unbounded-wait` refuses one anyway (`light-track.md`).
 - **Read a large file by window** (`offset` / `limit`, or `codegraph_node`), not whole.
-- **Wrap a long foreground command in `scripts/devops/with-heartbeat.sh <command> [args...]`** — it prints one heartbeat line to stderr every 60 s (`HEARTBEAT_SECONDS` overrides the interval) while the command runs, stops the ticker on exit, and exits with the command's status.
+- **Experimental, unverified: `scripts/devops/with-heartbeat.sh <command>`** prints a stderr line every 60 s while the command runs. It helps only if the harness streams a foreground call's stderr, which nobody has measured (backlog 239 stays open). It does not prevent the cut and is no exception to the table below.
 
 ## How we know it is violated
 

@@ -71,7 +71,7 @@ At the end of the review body — a control line:
 Findings: CR-H-1, CR-H-2, CR-M-1, CR-M-2 (4)
 ```
 
-Number findings continuously as you write them, across sections — never restart or skip the sequence at a section boundary.
+Give every finding its id where you write it, in every section including prose ones. Ids stay per severity (`CR-H-1`, `CR-M-1`, …); the `(N)` of the count line counts across all sections.
 
 A finding states the channel and the invariant to restore, not the mechanics: the executor chooses the mechanics, and the round-2 check verifies the invariant, not the mechanics.
 
