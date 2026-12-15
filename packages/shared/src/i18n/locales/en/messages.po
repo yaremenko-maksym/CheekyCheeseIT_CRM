@@ -5152,6 +5152,7 @@ msgstr "Single-key shortcuts"
 msgid "Підключення увімкнено"
 msgstr "Connection enabled"
 
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
@@ -9113,6 +9114,10 @@ msgstr "Details saved"
 msgid "Активного сеньйора в команді немає."
 msgstr "There is no active senior on the team."
 
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+msgid "Немає доступних отримувачів."
+msgstr "No recipients available."
+
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Підтверджений розрахунок"
 msgstr "Confirmed settlement"
@@ -11744,6 +11749,10 @@ msgstr "characters missing in the PDF"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "підставити"
 msgstr "use this value"
+
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+msgid "Не вдалося завантажити список отримувачів."
+msgstr "Could not load the recipient list."
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "За періодами"
