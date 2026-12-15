@@ -585,26 +585,17 @@ describe('UsersService.createUser — team / project linkage (post-commit, plain
       { op: 'insert', on: 'db', table: 'teams', values: { name: 'Команда Ivan', managerId: null } },
       // r5 4.6 S5: the memberships commit in one transaction with the senior's roster dirty row.
       { op: 'tx-begin' },
+      // backlog 408: one multi-row insert, creator first, then hrIds in order
       {
         op: 'insert',
         on: 'tx',
         table: 'team_members',
         returning: false,
-        values: { teamId: 'team-new', userId: 'user-new' },
-      },
-      {
-        op: 'insert',
-        on: 'tx',
-        table: 'team_members',
-        returning: false,
-        values: { teamId: 'team-new', userId: 'hr-1' },
-      },
-      {
-        op: 'insert',
-        on: 'tx',
-        table: 'team_members',
-        returning: false,
-        values: { teamId: 'team-new', userId: 'hr-2' },
+        values: [
+          { teamId: 'team-new', userId: 'user-new' },
+          { teamId: 'team-new', userId: 'hr-1' },
+          { teamId: 'team-new', userId: 'hr-2' },
+        ],
       },
       { op: 'tx-end' },
     ])
@@ -615,7 +606,9 @@ describe('UsersService.createUser — team / project linkage (post-commit, plain
     const h = makeHarness({ created: senior })
     await h.service.createUser(baseInput({ role: 'SENIOR', teamMode: 'CREATE_NEW' }))
     const members = inserts(h.log, 'team_members')
-    expect(members.map((m) => (m.values as { userId: string }).userId)).toEqual(['user-new'])
+    expect(members.flatMap((m) => (m.values as { userId: string }[]).map((v) => v.userId))).toEqual(
+      ['user-new'],
+    )
   })
 
   it('SENIOR whose team insert returns no row -> no members written', async () => {

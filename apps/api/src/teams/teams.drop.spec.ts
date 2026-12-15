@@ -278,8 +278,9 @@ describe('TeamsService.createDropTeam', () => {
     const insertedMembers: string[] = []
     const teamRows: Record<string, unknown>[] = []
     db.insert = vi.fn().mockImplementation(() => ({
-      values: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
-        if ('userId' in vals) insertedMembers.push(vals.userId as string)
+      // Member rows arrive as one multi-row insert (`addTeamMembers`, backlog 408).
+      values: vi.fn().mockImplementation((vals: Record<string, unknown> | { userId: string }[]) => {
+        if (Array.isArray(vals)) insertedMembers.push(...vals.map((v) => v.userId))
         else teamRows.push(vals)
         return {
           returning: vi

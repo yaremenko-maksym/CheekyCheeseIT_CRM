@@ -301,23 +301,16 @@ describe('UsersService.rejoinTeam — CREATE_NEW', () => {
       MEMBERSHIP_SELECT,
       { op: 'tx-begin' },
       { op: 'insert', on: 'tx', table: 'teams', values: { name: 'Команда Ivan Petrenko' } },
+      // backlog 408: one multi-row insert, senior first, then hrIds in order
       {
         op: 'insert',
         on: 'tx',
         table: 'team_members',
-        values: { teamId: NEW_TEAM_ID, userId: SENIOR_ID },
-      },
-      {
-        op: 'insert',
-        on: 'tx',
-        table: 'team_members',
-        values: { teamId: NEW_TEAM_ID, userId: 'hr-1' },
-      },
-      {
-        op: 'insert',
-        on: 'tx',
-        table: 'team_members',
-        values: { teamId: NEW_TEAM_ID, userId: 'hr-2' },
+        values: [
+          { teamId: NEW_TEAM_ID, userId: SENIOR_ID },
+          { teamId: NEW_TEAM_ID, userId: 'hr-1' },
+          { teamId: NEW_TEAM_ID, userId: 'hr-2' },
+        ],
       },
       { op: 'tx-end' },
     ])
@@ -344,14 +337,18 @@ describe('UsersService.rejoinTeam — CREATE_NEW', () => {
     expect(ops(h.log)).toEqual(['select', 'select', 'tx-begin', 'insert'])
   })
 
-  it('a failing member insert rejects the whole call and stops further inserts (tx rollback is the db’s job)', async () => {
-    const h = makeHarness({ failMemberInsertAt: 1 })
+  it('a failing member insert rejects the whole call (tx rollback is the db’s job)', async () => {
+    const h = makeHarness({ failMemberInsertAt: 0 })
     await expect(rejoin(h, { teamMode: 'CREATE_NEW', hrIds: ['hr-1', 'hr-2'] })).rejects.toThrow(
       'member insert failed',
     )
     const memberRows = h.log.filter((e) => e.op === 'insert' && e.table === 'team_members')
-    // senior ok, hr-1 failed => hr-2 never attempted; no tx-end
-    expect(memberRows.map((e) => (e.values as Row).userId)).toEqual([SENIOR_ID, 'hr-1'])
+    // one multi-row insert carried every member; it failed, so no tx-end
+    expect(memberRows.flatMap((e) => (e.values as Row[]).map((v) => v.userId))).toEqual([
+      SENIOR_ID,
+      'hr-1',
+      'hr-2',
+    ])
     expect(ops(h.log)).not.toContain('tx-end')
   })
 })

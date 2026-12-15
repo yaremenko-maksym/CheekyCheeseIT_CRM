@@ -131,8 +131,22 @@ function makeDb({
         values: vi.fn().mockResolvedValue([]),
       }),
       update: vi.fn().mockImplementation(makeUpdateChain),
-      // the target senior sits on no other active team (`assertSeniorOnNoActiveTeam`)
-      select: () => ({ from: () => ({ innerJoin: () => ({ where: () => Promise.resolve([]) }) }) }),
+      select: () => ({
+        from: () => ({
+          // the target senior sits on no other active team (`assertSeniorOnNoActiveTeam`)
+          innerJoin: () => ({ where: () => Promise.resolve([]) }),
+          // a JUNIOR target's active `project_members` lookup (backlog 406): the active rows of
+          // `projectList` (the specs that reach it put only the target there)
+          where: () => ({
+            limit: () =>
+              Promise.resolve(
+                (projectList as Array<{ members?: Array<{ leftAt: Date | null }> }>)
+                  .flatMap((p) => p.members ?? [])
+                  .filter((m) => m.leftAt === null),
+              ),
+          }),
+        }),
+      }),
       delete: deleteFn,
       transaction: transactionFn,
       _deleteWhereFn: deleteWhereFn,

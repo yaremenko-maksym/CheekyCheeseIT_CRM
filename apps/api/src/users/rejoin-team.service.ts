@@ -4,6 +4,7 @@ import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { teamMembers, teams, type User } from '../database/schema'
+import { addTeamMembers } from '../teams/team-members-write.util'
 import type { TeamsService } from '../teams/teams.service'
 import { assertTeamStaffRoles } from './team-staff.util'
 
@@ -91,9 +92,10 @@ export class RejoinTeamService {
       const team = inserted[0]
       if (!team) throw new Error('Failed to create senior team')
       const memberIds = [seniorId, ...data.hrIds!]
-      for (const userId of memberIds) {
-        await tx.insert(teamMembers).values({ teamId: team.id, userId })
-      }
+      await addTeamMembers(
+        tx,
+        memberIds.map((userId) => ({ teamId: team.id, userId })),
+      )
       await markSeniorDirty(tx, seniorId, 'senior.team')
       return { teamId: team.id }
     })

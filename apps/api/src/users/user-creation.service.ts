@@ -3,16 +3,10 @@ import { isMonthlySalaryMissing, type Locale } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { assertAssignableManager } from '../common/manager-assign'
 import type { DatabaseService } from '../database/database.service'
-import {
-  projectMembers,
-  teamMembers,
-  teams,
-  userEmails,
-  users,
-  type User,
-} from '../database/schema'
+import { projectMembers, teams, userEmails, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
+import { addTeamMembers } from '../teams/team-members-write.util'
 import type { TeamsService } from '../teams/teams.service'
 import type { AuditLogService } from './audit-log.service'
 import type { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
@@ -325,9 +319,10 @@ export class UserCreationService {
           const memberIds = [created.id, ...enrolledHrIds(data)]
           // r5 4.6 S5: the memberships and the senior's roster dirty row commit together.
           await this.db.db.transaction(async (tx) => {
-            for (const userId of memberIds) {
-              await tx.insert(teamMembers).values({ teamId: team.id, userId })
-            }
+            await addTeamMembers(
+              tx,
+              memberIds.map((userId) => ({ teamId: team.id, userId })),
+            )
             await markSeniorDirty(tx, created.id, 'senior.team')
           })
         }

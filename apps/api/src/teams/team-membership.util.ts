@@ -9,7 +9,7 @@ import type { NotificationsService } from '../notifications/notifications.servic
 import { isExclusivelyMine } from '../common/manager-scope'
 import { MEMBER_ROLES, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
 import type { TeamAuditLogService } from './team-audit-log.service'
-import type { ProjectWithMembers } from './team-mapping.util'
+import { addTeamMembers } from './team-members-write.util'
 import type { TeamsDb } from './team-membership-read.util'
 import { buildTeamMemberAddedNotifications } from './team-notifications.util'
 
@@ -22,7 +22,6 @@ export interface TeamMembershipDeps {
   db: TeamsDb
   teamAuditLogService: Pick<TeamAuditLogService, 'record'>
   notifications: Pick<NotificationsService, 'emitInTx' | 'createManyInTx'>
-  fetchAllProjects: () => Promise<ProjectWithMembers[]>
 }
 
 /**
@@ -102,14 +101,8 @@ export async function addTeamMember(
   }
 
   // Prevent adding a JUNIOR who has an active project
-  if (user.role === 'JUNIOR') {
-    const allProjects = await deps.fetchAllProjects()
-    const hasActiveProject = allProjects.some((p) =>
-      p.members.some((m) => m.userId === userId && m.leftAt === null),
-    )
-    if (hasActiveProject)
-      throw apiError('JUNIOR_ALREADY_ON_ANOTHER_PROJECT', HttpStatus.BAD_REQUEST)
-  }
+  // Backlog 406: one bounded lookup, not a load of every project with its members.
+  if (user.role === 'JUNIOR') await assertJuniorHasNoActiveProject(deps.db, userId)
 
   // Re-add semantics after the soft-delete change to removeMember: a removed
   // member leaves a soft-deleted row (leftAt != null). Reject only ACTIVE
@@ -156,9 +149,11 @@ export async function addTeamMember(
   // which drop archive locks first, then the team row. So every other add to a DROP team locks
   // that drop row up front, before the team row and the membership insert (a SENIOR's own row
   // before it: senior before drop). A DROP joining a DROP team locks itself in `assertDropTeamSlot`.
-  // Round 12 (SO-R12-F-1): on the ADMIN/HR DROP-team add the team row is taken by the membership
-  // write's FK KEY SHARE, not FOR UPDATE by the guard; the drop-row user lock (senior before drop)
-  // is the row lock the add serialises on before the insert takes the team row.
+  // Round 12 (SO-R12-F-1), reworded for R13-SR-L-1: the ADMIN/HR DROP-team add takes no FOR UPDATE
+  // on the team row. On the insert branch the new membership row's FK takes KEY SHARE on the team
+  // row; on the reactivation branch (UPDATE of `left_at` only, no FK column changed) no team-row
+  // lock is taken at all. On both, the drop-row user lock (senior before drop) is the row lock the
+  // add serialises on.
   const onDropTeam = team.type === 'DROP'
   const guardDropTeam = async (tx: DrizzleTx): Promise<void> => {
     if (user.role === 'DROP' && onDropTeam) {
@@ -195,7 +190,7 @@ export async function addTeamMember(
 
   await deps.db.transaction(async (tx) => {
     await guardDropTeam(tx)
-    await tx.insert(teamMembers).values({ teamId, userId })
+    await addTeamMembers(tx, [{ teamId, userId }])
     // SR-R10-M-1: after notify, the same rows-then-lock order as the reactivation branch above.
     await notify(tx)
     await markSeniorDirty(tx, userId, 'senior.team')
@@ -322,14 +317,20 @@ async function assertManagerAddUnderLock(
   if (locked.role === 'SENIOR' && lockedTeam.type !== 'DROP') {
     await assertSeniorOnNoActiveTeam(tx, userId, { regularTeamsOnly: true })
   }
-  if (locked.role === 'JUNIOR') {
-    const [project] = await tx
-      .select({ id: projectMembers.id })
-      .from(projectMembers)
-      .where(and(eq(projectMembers.userId, userId), isNull(projectMembers.leftAt)))
-      .limit(1)
-    if (project) throw apiError('JUNIOR_ALREADY_ON_ANOTHER_PROJECT', HttpStatus.BAD_REQUEST)
-  }
+  if (locked.role === 'JUNIOR') await assertJuniorHasNoActiveProject(tx, userId)
+}
+
+/** A JUNIOR sits on one project: refused when any `project_members` row of his is active. */
+async function assertJuniorHasNoActiveProject(
+  handle: TeamsDb | DrizzleTx,
+  userId: string,
+): Promise<void> {
+  const [project] = await handle
+    .select({ id: projectMembers.id })
+    .from(projectMembers)
+    .where(and(eq(projectMembers.userId, userId), isNull(projectMembers.leftAt)))
+    .limit(1)
+  if (project) throw apiError('JUNIOR_ALREADY_ON_ANOTHER_PROJECT', HttpStatus.BAD_REQUEST)
 }
 
 /**

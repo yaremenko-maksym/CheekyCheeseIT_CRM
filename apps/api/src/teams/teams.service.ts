@@ -16,6 +16,7 @@ import { isExclusivelyMine } from '../common/manager-scope'
 import { archiveTeam, getTeamArchiveImpact, unarchiveTeam } from './team-archive.util'
 import type { TeamArchiveDeps } from './team-archive.util'
 import { mapTeam } from './team-mapping.util'
+import { addTeamMembers } from './team-members-write.util'
 import {
   assertUserRole as assertUserRoleRead,
   fetchAllProjects as fetchAllProjectsRead,
@@ -122,9 +123,10 @@ export class TeamsService {
       if (!inserted) throw new Error('Failed to create team')
 
       const memberIds = [seniorId, ...hrIds]
-      for (const userId of memberIds) {
-        await tx.insert(teamMembers).values({ teamId: inserted.id, userId })
-      }
+      await addTeamMembers(
+        tx,
+        memberIds.map((userId) => ({ teamId: inserted.id, userId })),
+      )
       await markSeniorDirty(tx, seniorId, 'senior.team')
 
       return inserted
@@ -371,7 +373,6 @@ export class TeamsService {
       db: this.db.db,
       teamAuditLogService: this.teamAuditLogService,
       notifications: this.notifications,
-      fetchAllProjects: () => this.fetchAllProjects(),
     }
   }
 
@@ -440,9 +441,10 @@ export class TeamsService {
     if (!team) throw new Error('Failed to create drop team')
 
     const memberIds = [dropId, ...hrIds]
-    for (const userId of memberIds) {
-      await handle.insert(teamMembers).values({ teamId: team.id, userId })
-    }
+    await addTeamMembers(
+      handle,
+      memberIds.map((userId) => ({ teamId: team.id, userId })),
+    )
     return team
   }
 
@@ -732,7 +734,7 @@ export class TeamsService {
         )
       }
 
-      await tx.insert(teamMembers).values({ teamId, userId: newSeniorId })
+      await addTeamMembers(tx, [{ teamId, userId: newSeniorId }])
       const updated = await tx
         .update(teams)
         .set({ updatedAt: now })
@@ -800,7 +802,7 @@ export class TeamsService {
 
     await assertSeniorOnNoActiveTeam(handle, seniorId)
 
-    await handle.insert(teamMembers).values({ teamId, userId: seniorId })
+    await addTeamMembers(handle, [{ teamId, userId: seniorId }])
     await markSeniorDirty(handle, seniorId, 'senior.team')
   }
 }

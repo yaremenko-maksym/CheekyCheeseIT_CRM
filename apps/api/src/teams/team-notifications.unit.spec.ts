@@ -86,7 +86,13 @@ function makeHarness(opts: {
         projects: { findMany: async () => [] },
       },
       // the added senior sits on no other active team (`assertSeniorOnNoActiveTeam`)
-      select: () => ({ from: () => ({ innerJoin: () => ({ where: () => Promise.resolve([]) }) }) }),
+      select: () => ({
+        from: () => ({
+          innerJoin: () => ({ where: () => Promise.resolve([]) }),
+          // a JUNIOR's active `project_members` lookup (backlog 406): none
+          where: () => ({ limit: () => Promise.resolve([]) }),
+        }),
+      }),
       transaction: async <T>(cb: (t: unknown) => Promise<T>): Promise<T> => cb(txHandle),
     },
   } as never
@@ -161,7 +167,7 @@ describe('«вас добавили в команду» и «в команде �
 
     await h.svc.addMember('team-1', 'hr-1', ADMIN)
 
-    expect(h.inserted).toEqual([{ teamId: 'team-1', userId: 'hr-1' }])
+    expect(h.inserted).toEqual([[{ teamId: 'team-1', userId: 'hr-1' }]])
     expect(h.updated).toHaveLength(0)
   })
 

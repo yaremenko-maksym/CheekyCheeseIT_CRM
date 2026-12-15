@@ -322,10 +322,13 @@ describe('TeamsService.create — HIGH-2: ADMIN-only (HR removed from create gat
 
     await service.create('My Team', SENIOR_ID, [HR_ID], adminUser)
 
-    const memberRows = inserted.filter(
-      (row): row is { teamId: string; userId: string } =>
-        typeof row === 'object' && row !== null && 'teamId' in row,
-    )
+    // Members arrive as one multi-row insert (`addTeamMembers`, backlog 408).
+    const memberRows = inserted
+      .flat()
+      .filter(
+        (row): row is { teamId: string; userId: string } =>
+          typeof row === 'object' && row !== null && 'teamId' in row,
+      )
     expect(memberRows).toEqual([
       { teamId: TEAM_ID, userId: SENIOR_ID },
       { teamId: TEAM_ID, userId: HR_ID },
@@ -461,8 +464,6 @@ function makeAddMemberDb(opts: {
         teams: { findFirst: findFirstFn },
         users: { findFirst: findFirstFn },
         teamMembers: { findFirst: findFirstFn },
-        // fetchAllProjects is called when target user is JUNIOR
-        projects: { findMany: vi.fn().mockResolvedValue([]) },
       },
       insert: insertFn,
       // task-notification-types-producers (позиция 6): членство и уведомление о
@@ -481,7 +482,8 @@ function makeAddMemberDb(opts: {
       }),
       select: vi.fn().mockReturnValue({
         from: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValue([]),
+          // a JUNIOR target: the active `project_members` lookup ends in `.limit(1)` (backlog 406)
+          where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }),
           innerJoin: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([]),
           }),

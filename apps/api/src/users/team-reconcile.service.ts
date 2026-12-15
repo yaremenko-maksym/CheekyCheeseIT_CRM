@@ -5,6 +5,7 @@ import { teamMembers, teams, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
 import { assertManagerOwnsTeam } from '../teams/team-access.util'
+import { addTeamMembers } from '../teams/team-members-write.util'
 import type { WriteActor } from './manager-user-writes'
 import { assertTeamStaffRoles } from './team-staff.util'
 import { seniorEditTeamId } from './team-lookup.util'
@@ -192,6 +193,6 @@ export class TeamReconcileService {
       }
       return
     }
-    await tx.insert(teamMembers).values({ teamId, userId })
+    await addTeamMembers(tx, [{ teamId, userId }])
   }
 }

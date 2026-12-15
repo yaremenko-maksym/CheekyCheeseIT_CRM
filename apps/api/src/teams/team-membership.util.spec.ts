@@ -167,7 +167,8 @@ describe('addTeamMember', () => {
       activeRows: [{ id: 'row-elsewhere' }],
     })
     await addTeamMember(m.deps, 'T1', 'u1', admin)
-    expect(m.select).not.toHaveBeenCalled()
+    // A JUNIOR reads `project_members` only (backlog 406), never the active `team_members` rows.
+    expect(m.reads.map((r) => r.table)).toEqual([projectMembers])
     expect(m.transaction).toHaveBeenCalledTimes(1)
   })
 
@@ -555,44 +556,36 @@ describe('addTeamMember', () => {
     expect(m.inserts).toHaveLength(1)
   })
 
+  // Backlog 406: one bounded `project_members` lookup instead of loading every project.
   it('400 JUNIOR_ALREADY_ON_ANOTHER_PROJECT when the junior has an active project row', async () => {
     const m = makeDeps({
       team: team([]),
       user: { role: 'JUNIOR' },
-      projects: [
-        { members: [{ userId: 'other', leftAt: null }] },
-        {
-          members: [
-            { userId: 'u1', leftAt: LEFT },
-            { userId: 'u1', leftAt: null },
-          ],
-        },
-      ],
+      projectRows: [{ id: 'pm-1' }],
     })
     await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
       refusal(400, 'JUNIOR_ALREADY_ON_ANOTHER_PROJECT'),
     )
+    expect(m.inserts).toHaveLength(0)
+    expect(m.transaction).not.toHaveBeenCalled()
   })
 
-  it('a junior whose only project rows are left, or belong to someone else, may be added', async () => {
-    const m = makeDeps({
-      team: team([]),
-      user: { role: 'JUNIOR', displayName: 'J' },
-      projects: [
-        { members: [{ userId: 'u1', leftAt: LEFT }] },
-        { members: [{ userId: 'other', leftAt: null }] },
-        { members: [] },
-      ],
-    })
+  it('a junior with no active project row (only left ones, or none) may be added: one bounded query', async () => {
+    const m = makeDeps({ team: team([]), user: { role: 'JUNIOR', displayName: 'J' } })
     await addTeamMember(m.deps, 'T1', 'u1', admin)
-    expect(m.fetchAllProjects).toHaveBeenCalledTimes(1)
+    const projectReads = m.reads.filter((r) => r.table === projectMembers)
+    expect(projectReads).toHaveLength(1)
+    expect(render(projectReads[0]!.where!)).toMatchObject({
+      sql: '("project_members"."user_id" = $1 and "project_members"."left_at" is null)',
+      params: ['u1'],
+    })
     expect(m.inserts).toHaveLength(1)
   })
 
-  it('does not load projects for a non-JUNIOR user', async () => {
+  it('does not look up projects for a non-JUNIOR user', async () => {
     const m = makeDeps({ team: team([]), user: { role: 'HR', displayName: 'H' } })
     await addTeamMember(m.deps, 'T1', 'u1', admin)
-    expect(m.fetchAllProjects).not.toHaveBeenCalled()
+    expect(m.reads.filter((r) => r.table === projectMembers)).toHaveLength(0)
   })
 
   it('400 TEAM_USER_ALREADY_MEMBER for an ACTIVE duplicate, looked up by team+user', async () => {
@@ -644,7 +637,7 @@ describe('addTeamMember', () => {
     await addTeamMember(m.deps, 'T9', 'u7', admin)
     expect(m.transaction).toHaveBeenCalledTimes(1)
     expect(m.updates).toHaveLength(0)
-    expect(m.inserts).toEqual([{ table: teamMembers, values: { teamId: 'T9', userId: 'u7' } }])
+    expect(m.inserts).toEqual([{ table: teamMembers, values: [{ teamId: 'T9', userId: 'u7' }] }])
     expect(m.emitInTx.mock.calls[0]![0]).toBe(m.tx)
     // r5 4.6 S5: the roster dirty row is enqueued on the SAME transaction handle as the insert.
     expect(vi.mocked(markSeniorDirty).mock.calls.at(-1)).toEqual([m.tx, 'u7', 'senior.team'])

@@ -41,7 +41,7 @@ describe('addTeamMember', () => {
         txRows: [[{ role: 'DROP' }], [LIVE_TEAM], [{ userId: 'd0' }], [{ teamId: 'T9' }]],
       })
       await addTeamMember(m.deps, 'T1', 'u1', actor)
-      expect(m.inserts).toEqual([{ table: teamMembers, values: { teamId: 'T1', userId: 'u1' } }])
+      expect(m.inserts).toEqual([{ table: teamMembers, values: [{ teamId: 'T1', userId: 'u1' }] }])
       expect(m.txSelects.map((r) => [r.table, r.lock])).toEqual(
         [
           [users, 'update'],
@@ -129,7 +129,7 @@ describe('addTeamMember', () => {
       txRows: [[{ role: 'DROP', archivedAt: null }], [LIVE_TEAM]],
     })
     await addTeamMember(m.deps, 'T1', 'u1', manager)
-    expect(m.inserts).toEqual([{ table: teamMembers, values: { teamId: 'T1', userId: 'u1' } }])
+    expect(m.inserts).toEqual([{ table: teamMembers, values: [{ teamId: 'T1', userId: 'u1' }] }])
     expect(vi.mocked(isExclusivelyMine)).toHaveBeenLastCalledWith({ db: m.tx }, 'mgr-1', 'u1')
   })
 
