@@ -425,7 +425,7 @@ function loadAuditJson() {
       // unaudited. The full gate (push, dispatch, nightly) always fails on it.
       const { prMode, inputsChanged } = resolvePrMode()
       if (prMode && !inputsChanged) {
-        const msg = `pnpm audit did NOT run: the package registry was unreachable after ${AUDIT_MAX_ATTEMPTS} attempts. This pull request changed no audit input and was NOT audited (exceptions file not validated either); the push-to-main and nightly gates still fail on this`
+        const msg = `pnpm audit did NOT run: the package registry was unreachable after ${AUDIT_MAX_ATTEMPTS} attempts. This pull request changed no audit input and was NOT audited (exceptions file not validated either); the nightly audit still fails on this (the main-branch audit step is continue-on-error)`
         console.log(`::warning::${msg}`)
         appendStepSummary(['### pnpm audit did NOT run', '', `⚠️ ${msg}.`])
         console.log('WARNING (pull request): audit not run; step passes. Re-run the job to audit.')
