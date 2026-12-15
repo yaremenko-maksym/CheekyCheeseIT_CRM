@@ -42,7 +42,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: "Which digest to run manually ('both' = errors + weekly-ux + csp, all three)"
+        description: "Which digest to run manually ('both' = errors + weekly-ux + csp + mutation-weekly, all four)"
         required: false
         type: choice
         default: errors
@@ -50,13 +50,15 @@ on:
           - errors
           - weekly-ux
           - csp
+          - mutation-weekly
           - both
   schedule:
     # Hourly — new/regressed prod errors -> GitHub issues (prod-error label).
     - cron: '0 * * * *'
     # Monday 07:00 UTC — weekly UX-aggregates digest issue (ux-insights label)
     # AND the CSP-violations digest issue (csp-violations label, `csp` job
-    # below) — same cron fires both jobs in one workflow run; see that job's
+    # below) AND the weekly mutation digest (mutation-weekly label,
+    # `mutation-weekly` job, backlog 137) — same cron fires both jobs in one workflow run; see that job's
     # `if:` for how it shares this schedule without racing weekly-ux (they
     # run as separate jobs within the SAME run, so the workflow-level
     # `concurrency:` group below — which is per-RUN, not per-job — never
@@ -584,3 +586,109 @@ jobs:
             --title "$TITLE" \
             --label "csp-violations" \
             --body-file /tmp/csp-issue-body.md
+
+  # ── Weekly (Monday 07:00 UTC): mutation digest → one issue (backlog 137) ──
+  # Folds the mutants-surviving channel into the Monday digest: the last 7
+  # nightly sweeps plus the open survivor issue, counts and links only. The
+  # survivor list itself stays in the nightly's artifacts (the channel boundary
+  # in scripts/devops/post-merge-alert.sh). `gh run list` reads THIS repo with
+  # github.token (hence `actions: read`); the issue goes to PRIVATE_REPO with
+  # the PAT, like every other job here.
+  mutation-weekly:
+    name: Weekly mutation digest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    if: >-
+      (github.event_name == 'workflow_dispatch' && (inputs.job == 'mutation-weekly' || inputs.job == 'both')) ||
+      (github.event_name == 'schedule' && github.event.schedule == '0 7 * * 1')
+    steps:
+      - name: Guard — TELEMETRY_ISSUES_PAT provisioned?
+        id: pat-check
+        env:
+          PAT: ${{ secrets.TELEMETRY_ISSUES_PAT }}
+        run: |
+          if [ -z "$PAT" ]; then
+            echo "::warning::TELEMETRY_ISSUES_PAT secret is not set — skipping weekly mutation digest. See scripts/devops/telemetry-digest-runbook.md."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: List the last 7 nightly mutation runs
+        if: steps.pat-check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow mutation-nightly.yml --limit 7 \
+            --json databaseId,conclusion,createdAt,url,headSha > /tmp/mutation-runs.json
+          echo "==> $(jq length /tmp/mutation-runs.json) run(s) listed"
+          # Per night: the slice and its verdict, from the `mutation-night-summary`
+          # artifact the nightly's alert job uploads (mutation-nightly.yml).
+          : > /tmp/mutation-rows.md
+          for id in $(jq -r '.[].databaseId' /tmp/mutation-runs.json); do
+            run=$(jq -c --argjson id "$id" '.[] | select(.databaseId == $id)' /tmp/mutation-runs.json)
+            summary='{}'
+            if gh run download "$id" --repo "$GITHUB_REPOSITORY" -n mutation-night-summary -D "/tmp/night-$id" \
+              && [ -s "/tmp/night-$id/night-summary.json" ]; then
+              summary=$(cat "/tmp/night-$id/night-summary.json")
+            fi
+            jq -rn --argjson run "$run" --argjson s "$summary" '
+              ($s.label // "") as $l
+              | (if ($l | test("^[0-9]+/[0-9]+$")) then "slice \($l)" else $l end) as $what
+              | (if $s.result == null then
+                   (if ($run.conclusion // "") == "" then "in progress" else "no night summary (\($run.conclusion))" end)
+                 elif $s.result == "success" then "\($what) clean"
+                 elif $s.reason == "survivors" then "\($what): \($s.survivors) survivors"
+                 elif $s.reason == "incomplete" then "\($what): incomplete, nothing verified"
+                 else "\($what): \($s.result)" end) as $night
+              | "| \($run.createdAt[0:10]) | \($night) | \($run.url) |"' >> /tmp/mutation-rows.md
+          done
+          cat /tmp/mutation-rows.md
+
+      - name: Create weekly mutation digest issue
+        if: steps.pat-check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.TELEMETRY_ISSUES_PAT }}
+        run: |
+          set -euo pipefail
+
+          gh label create "mutation-weekly" --repo "$PRIVATE_REPO" \
+            --color "d4c5f9" --description "Weekly mutation digest: last 7 nightly sweeps and the open survivor issue" \
+            2>/dev/null || true
+
+          gh issue list --repo "$PRIVATE_REPO" --label mutants-surviving --state open --limit 1 \
+            --json number,url,comments > /tmp/survivor-issue.json
+
+          ISO_DATE=$(date -u '+%Y-%m-%d')
+          TITLE="Weekly mutation digest (${ISO_DATE})"
+          RUNS=$(jq length /tmp/mutation-runs.json)
+
+          {
+            echo "## Nightly mutation sweeps (last 7)"
+            echo ""
+            if [ "$RUNS" -eq 0 ]; then
+              echo "no nightly runs found in the last 7 — the nightly may be disabled"
+            else
+              echo "| Date (UTC) | Night | Run |"
+              echo "| --- | --- | --- |"
+              cat /tmp/mutation-rows.md
+            fi
+            echo ""
+            echo "## Open survivor issue"
+            echo ""
+            if [ "$(jq length /tmp/survivor-issue.json)" -eq 0 ]; then
+              echo "no open survivor issue"
+            else
+              jq -r '.[0] | "\(.url) (#\(.number)) — \(.comments | length) comment(s)"' /tmp/survivor-issue.json
+            fi
+            echo ""
+            echo "Triage the open survivor issue, then close it; the next red night reopens a fresh one."
+          } > /tmp/mutation-weekly-body.md
+
+          gh issue create --repo "$PRIVATE_REPO" \
+            --title "$TITLE" \
+            --label "mutation-weekly" \
+            --body-file /tmp/mutation-weekly-body.md
