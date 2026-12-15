@@ -1617,6 +1617,11 @@ function decodeJsonEnvelope<TEnvelope>(
  * Backlog 298: a binding-specific reason to quarantine ONE entry instead of the page. `causeOf` runs
  * on a validated item and returns a short cause code, or `null` to keep it. It must not throw.
  * (Licensed outside-file edit, leaf H1: the paged loop is shared, so the hook has to live here.)
+ *
+ * Bounds of the design, stated so they are not read as total: the ratio counts only these per-entry
+ * causes, not `buildSourceObservation` quarantines; a page refused over the ratio is not logged as
+ * `feed_entry_quarantined` (its failure is the report); and a collision across pages quarantines the
+ * later entry only, since the earlier one's page has already landed.
  */
 export interface EntryQuarantine<TEnvelope, TItem> {
   /** The page is refused when quarantined / raw entries is OVER this share (exactly it is kept). */
@@ -1751,7 +1756,19 @@ async function observePage<TConfig extends SourceConfigFields, TEnvelope, TItem>
       continue
     }
 
-    const entryCause = quarantine?.causeOf(validated.data, envelope) ?? null
+    let entryCause: string | null
+    try {
+      entryCause = quarantine?.causeOf(validated.data, envelope) ?? null
+    } catch (error) {
+      // A throwing hook is ONE item we could not judge, as an extractor exception is below.
+      counts.invalid += 1
+      addSample(
+        at.page,
+        `QUARANTINE_THREW: ${error instanceof Error ? error.message : 'causeOf threw'}`,
+        item,
+      )
+      continue
+    }
     if (entryCause !== null) {
       quarantineEntry(entryCause, item)
       continue
