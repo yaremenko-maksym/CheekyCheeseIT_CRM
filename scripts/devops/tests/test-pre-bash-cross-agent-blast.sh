@@ -796,4 +796,165 @@ for c in "shellcheck $S" "cat $S" "git add $S" "bash scripts/devops/tests/test-s
     --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
 done
 
+# ── S2/H2 (2026-12-15): SHARED-BRANCH-REF, SHARED-CWD-CHECKOUT, JUNCTION-FOREIGN, 422 ──
+# $1 = agent_id ("" = main thread), $2 = cwd, $3 = command. CLAUDE_PROJECT_DIR is what the
+# harness gives every hook; SHARED-CWD-CHECKOUT reads it, so it is set from $H2_PROJECT here
+# and removed otherwise, never inherited from the shell that runs this suite.
+run_h2() {
+  local json
+  json=$(MSYS2_ARG_CONV_EXCL='*' python3 -c '
+import json, sys
+aid, cwd, cmd = sys.argv[1:4]
+d = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": cwd, "session_id": "'"$MY_SID"'",
+     "tool_input": {"command": cmd}}
+if aid:
+    d["agent_id"] = aid
+print(json.dumps(d))' "$1" "$2" "$3")
+  if [ -n "${H2_PROJECT:-}" ]; then
+    printf '%s' "$json" | CLAUDE_PROJECT_DIR="$H2_PROJECT" CROSS_AGENT_WORKTREE_OWNERS="$OWNERS_LEDGER" bash "$HOOK"
+  else
+    printf '%s' "$json" | env -u CLAUDE_PROJECT_DIR CROSS_AGENT_WORKTREE_OWNERS="$OWNERS_LEDGER" bash "$HOOK"
+  fi
+}
+H2_PROJECT=""
+
+# 143: two worktrees on one branch ref. Real git, because the predicate asks git which tree
+# holds the branch. The fixture sits in a scratch-shaped root, so the context gate is passed
+# by the cwd alone and no agent_id is needed (SHARED-CWD-CHECKOUT stays out of these cases).
+H2_SCR="/tmp/claude-guard-$$/h2/sess/scratchpad"
+H2_REPO="$H2_SCR/repo"
+H2_W2="$H2_SCR/w2"
+mkdir -p "$H2_SCR"
+git init -q "$H2_REPO" &&
+  git -C "$H2_REPO" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init &&
+  git -C "$H2_REPO" branch feat &&
+  git -C "$H2_REPO" worktree add -q "$H2_W2" feat
+if ! git -C "$H2_W2" rev-parse --abbrev-ref HEAD 2>&1 | grep -qx feat; then
+  echo "FATAL: the 143 fixture (two worktrees, feat checked out in $H2_W2) was not created"
+  exit 1
+fi
+for c in "git checkout -B feat origin/feat" "git checkout --ignore-other-worktrees -B feat" \
+         "git checkout -Bfeat" "git switch -C feat" "git switch --force-create=feat" \
+         "git switch --force-create feat HEAD" "git branch -f feat HEAD" "git branch --force feat" \
+         "cd $H2_REPO && git checkout -B feat"; do
+  assert_red "143: branch checked out in another worktree: $c -> BLOCK" \
+    --contains 'SHARED-BRANCH-REF' -- run_h2 "" "$H2_REPO" "$c"
+done
+assert_red "143: the refusal names the tree that holds the branch and the safe form" \
+  --contains "$H2_W2" --contains 'git switch -c' -- run_h2 "" "$H2_REPO" "git checkout -B feat"
+for c in "git checkout -B own-new origin/feat" "git switch -c own-new feat" "git switch -C main" \
+         "git branch -f own-new HEAD" "git checkout -B \"\$BR\"" "git branch feat-2"; do
+  assert_green "143: not a branch of another worktree, or not literal: $c" \
+    --not-contains '"decision": "block"' -- run_h2 "" "$H2_REPO" "$c"
+done
+assert_green "143: resetting the branch my own tree holds is mine to do" \
+  --not-contains '"decision": "block"' -- run_h2 "" "$H2_W2" "git checkout -B feat"
+
+# 312: a non-isolated agent (agent_id set, cwd = the session directory it shares with the
+# orchestrator) moved the orchestrator's HEAD. Mirrors the reflog line of the incident:
+#   checkout: moving from docs/worktree-leak-rate to refs/pr/1102
+assert_red "312: non-isolated reviewer checks out a PR ref in the orchestrator's T3 worktree -> BLOCK" \
+  --contains 'SHARED-CWD-CHECKOUT' -- run_h2 agent-R "$T3_CWD" "git checkout refs/pr/1102"
+for c in "git switch feat" "git reset --hard origin/main" "git reset HEAD~1" \
+         "git restore --source=HEAD~1 apps/x.ts" "git checkout -- apps/x.ts" "git restore apps/x.ts"; do
+  assert_red "312: non-isolated agent in the main checkout (no T3 path): $c -> BLOCK" \
+    --contains 'SHARED-CWD-CHECKOUT' -- run_h2 agent-R "$FAKE_REPO" "$c"
+done
+assert_red "312: the orchestrator's own EnterWorktree tree is not the subagent's -> BLOCK" \
+  --contains 'SHARED-CWD-CHECKOUT' -- run_h2 af64488b37f785454 "$FAKE_REPO/.claude/worktrees/feature-x" "git checkout feat"
+H2_PROJECT="$FAKE_REPO"
+assert_red "312: cwd inside CLAUDE_PROJECT_DIR is the shared directory -> BLOCK" \
+  --contains 'SHARED-CWD-CHECKOUT' -- run_h2 agent-R "$FAKE_REPO/apps" "git checkout feat"
+assert_green "312: an explicit cwd= outside CLAUDE_PROJECT_DIR is not the shared directory" \
+  --not-contains '"decision": "block"' -- run_h2 agent-R "/fake/elsewhere/own-dir" "git checkout feat"
+H2_PROJECT=""
+for c in "cd $MY_SESSION/scratchpad/co-R && git checkout refs/pr/1102" \
+         "git -C $MY_SESSION/scratchpad/co-R checkout refs/pr/1102" \
+         "git checkout" "git status" "git log --oneline -3" "git diff HEAD~1" \
+         "cd \"\$SCRATCH/co\" && git checkout refs/pr/1102"; do
+  assert_green "312: own scratch checkout, a read, or a non-literal cd (stated gap): $c" \
+    --not-contains '"decision": "block"' -- run_h2 agent-R "$T3_CWD" "$c"
+done
+assert_green "312: a checkout with the cwd inside my own scratch checkout passes" \
+  --not-contains '"decision": "block"' -- run_h2 agent-R "$MY_SESSION/scratchpad/co-R" "git checkout refs/pr/1102"
+assert_green "312: the main thread (no agent_id) is never gated by it" \
+  --not-contains '"decision": "block"' -- run_h2 "" "$T3_CWD" "git checkout refs/pr/1102"
+assert_green "312: an isolated native agent in .claude/worktrees/agent-<its id> passes" \
+  --not-contains '"decision": "block"' -- run_h2 af64488b37f785454 "$FAKE_REPO/.claude/worktrees/agent-af64488b37f785454" "git reset --hard origin/main"
+assert_green "312: ...also under the older agent-<first 8 chars> slug" \
+  --not-contains '"decision": "block"' -- run_h2 af64488b37f785454 "$FAKE_REPO/.claude/worktrees/agent-af64488b" "git checkout feat"
+assert_red "312: another agent's id in that worktree is not isolated there -> BLOCK" \
+  --contains 'SHARED-CWD-CHECKOUT' -- run_h2 b000000000000000 "$FAKE_REPO/.claude/worktrees/agent-af64488b37f785454" "git checkout feat"
+
+# 400: a directory link (junction / directory symlink) into a tree that is not mine. Windows
+# commands, judged here on synthetic payloads (this suite runs on macOS and Linux).
+for c in "cmd //c mklink /J node_modules $OTHER/node_modules" \
+         "cmd /c \"mklink /D nm $OTHER/node_modules\"" "cmd.exe /C mklink /j nm 'C:\\other\\node_modules'" \
+         "mklink /J nm $OTHER" \
+         "powershell -Command \"New-Item -ItemType Junction -Path nm -Target $OTHER/node_modules\"" \
+         "pwsh -c 'ni -Path nm -ItemType SymbolicLink -Value C:/other/node_modules'" \
+         "powershell.exe -NoProfile -Command \"cd x; New-Item -Type Junction nm -Target $OTHER\"" \
+         "pwsh -Command \"New-Item -Force -ItemType Junction -Path nm -Target $OTHER\""; do
+  assert_red "400: directory link to a foreign target: $c -> BLOCK" \
+    --contains 'JUNCTION-FOREIGN' -- run_h2 "" "$MINE" "$c"
+done
+assert_red "400: a link from my scratch checkout into a sibling's unrecorded one -> BLOCK" \
+  --contains 'JUNCTION-FOREIGN' -- run_h2 agent-A "$MY_SESSION/scratchpad/co-A" "cmd //c mklink /J nm $MY_SESSION/scratchpad/co-B/node_modules"
+for c in "cmd //c mklink /J nm $MINE/packages/shared" "mklink /J nm packages/shared" \
+         "mklink link $OTHER/f.txt" "echo \"mklink /J nm $OTHER\"" "grep -rn mklink .claude/hooks" \
+         "powershell -Command \"New-Item -ItemType Directory -Path $MINE/x\""; do
+  assert_green "400: own target, a file link, or not a command: $c" \
+    --not-contains '"decision": "block"' -- run_h2 "" "$MINE" "$c"
+done
+assert_green "400: a link inside my own recorded scratch checkout passes" \
+  --not-contains '"decision": "block"' -- run_h2 agent-A "$MY_SESSION/scratchpad/co-A" "cmd //c mklink /J $MY_SESSION/scratchpad/co-A/nm $MY_SESSION/scratchpad/co-A/real"
+# The remove half: a tree holding a link that leads out of it. Only Windows deletes through
+# a junction, so the hook walks the tree on Windows only; the walker is checked here on its
+# own, with a POSIX symlink standing in for the junction.
+H2_LT="$H2_SCR/linktree"
+mkdir -p "$H2_LT/tree/sub" "$H2_LT/outside"
+ln -s "$H2_LT/outside" "$H2_LT/tree/sub/out-link"
+ln -s "$H2_LT/tree/sub" "$H2_LT/tree/in-link"
+h2_walk() {
+  CMDSCAN_LIB="$REPO_ROOT/.claude/hooks/lib" python3 -I -B -c '
+import importlib.util, os, sys
+s = importlib.util.spec_from_file_location("wl", os.path.join(os.environ["CMDSCAN_LIB"], "worktree_ledger.py"))
+wl = importlib.util.module_from_spec(s); s.loader.exec_module(wl)
+print(wl.foreign_links(sys.argv[1], is_link=lambda e: e.is_symlink(), cap=int(sys.argv[2])))' "$@"
+}
+assert_contract "400: the walker reports the link that leads out of the tree, not the one inside it" \
+  --contains "out-link" --not-contains "in-link" -- h2_walk "$H2_LT/tree" 1000
+assert_contract "400: past its bound the walker answers None (cannot tell), not an empty list" \
+  --contains "None" -- h2_walk "$H2_LT/tree" 1
+
+# 422: the native-Windows scratchpad is {tmpdir}/claude/<cwd-slug>/<session_id>/ — Git Bash
+# spells it /tmp/claude/..., the harness C:\Users\..\AppData\Local\Temp\claude\..., which
+# to_posix makes /c/Users/... . The ledger must recognise the root in each spelling.
+W_GB="/tmp/claude/C--work-CheekyCheeseIT-CRM/$MY_SID"
+W_NAT="C:\\Users\\u\\AppData\\Local\\Temp\\claude\\C--work-CheekyCheeseIT-CRM\\$MY_SID"
+W_POS="/c/Users/u/AppData/Local/Temp/claude/C--work-CheekyCheeseIT-CRM/$MY_SID"
+seed agent-W "$MY_SID" "$W_GB/scratchpad/co-W"
+seed agent-W "$MY_SID" "$W_POS/scratchpad/co-W"
+assert_green "422: Git Bash spelling /tmp/claude/<slug>/<sess>: the creator removes its tree" \
+  --not-contains '"decision": "block"' -- run_h2 agent-W "$W_GB/scratchpad" "git worktree remove --force $W_GB/scratchpad/co-W"
+assert_red "422: ...and a sibling is refused because the record is not its own -> BLOCK" \
+  --contains 'WORKTREE-UNRECORDED' -- run_h2 agent-X "$W_GB/scratchpad" "git worktree remove --force $W_GB/scratchpad/co-W"
+assert_green "422: native spelling C:\\...\\Temp\\claude\\...: the creator removes its tree" \
+  --not-contains '"decision": "block"' -- run_h2 agent-W "$W_NAT\\scratchpad" "git worktree remove --force '$W_NAT\\scratchpad\\co-W'"
+assert_green "422: ...also typed as /c/Users/..." \
+  --not-contains '"decision": "block"' -- run_h2 agent-W "$W_NAT\\scratchpad" "git worktree remove --force $W_POS/scratchpad/co-W"
+assert_red "422: ...and a sibling is refused because the record is not its own -> BLOCK" \
+  --contains 'WORKTREE-UNRECORDED' -- run_h2 agent-X "$W_NAT\\scratchpad" "git worktree remove --force $W_POS/scratchpad/co-W"
+h2_root() {
+  CMDSCAN_LIB="$REPO_ROOT/.claude/hooks/lib" python3 -I -B -c '
+import importlib.util, os, sys
+s = importlib.util.spec_from_file_location("wl", os.path.join(os.environ["CMDSCAN_LIB"], "worktree_ledger.py"))
+wl = importlib.util.module_from_spec(s); s.loader.exec_module(wl)
+for p in sys.argv[1:]:
+    print(wl.root_of(wl.to_posix(p)))' "$@"
+}
+assert_contract "422: the post hook's root_of reads both Windows spellings, and no loose /claude/ path" \
+  --contains "('$W_GB', '$MY_SID')" --contains "('$W_POS', '$MY_SID')" --contains "None" \
+  -- h2_root "$W_GB/scratchpad/co" "$W_NAT\\scratchpad\\co" "/home/u/claude/x/$MY_SID/co"
+
 guard_test_summary "test-pre-bash-cross-agent-blast.sh"

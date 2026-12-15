@@ -109,6 +109,19 @@
 #                    a backslash, or a glob/brace expanding to them (backlog 423).
 #                    Interpreter writes, a variable-held path and the Write/Edit
 #                    tools are stated gaps (lib/worktree_ledger.py).
+#   SHARED-BRANCH-REF  `checkout -B` / `switch -C` / `branch -f` of a branch that
+#                    `git worktree list` shows checked out in ANOTHER tree (104, 143).
+#                    A non-literal branch, or a listing git would not give, is silent:
+#                    not a claim the branch is free (git's own check still applies).
+#   SHARED-CWD-CHECKOUT  checkout/switch/reset/restore by an agent with no worktree
+#                    of its own, aimed at the directory it shares with its dispatcher
+#                    (312). Silent for a non-literal `cd`/`-C`, a scratch checkout,
+#                    the main thread, and delegate_task children (no agent_id).
+#   JUNCTION-FOREIGN / WORKTREE-JUNCTION  `mklink /J|/D`, `New-Item -ItemType
+#                    Junction|SymbolicLink` (also inside `cmd /c`, `powershell -c`)
+#                    to a tree that is not mine; removing my own tree while a link in
+#                    it points outside it (400). Windows only; a non-literal target,
+#                    the PowerShell tool and `-EncodedCommand` are silent.
 #
 # CAUGHT (each verified by a case in tests/cross-agent-hooks-smoke.sh):
 #   pkill / killall in command position, incl. behind a wrapper (`sudo pkill`)
@@ -174,6 +187,9 @@
 # inside it reads as an oversight rather than as policy. Converting the file is a
 # follow-up of its own — the wording is quoted by tests, so it needs a review pass
 # rather than a sweep inside an unrelated PR.
+# Amended 2026-12-15 (backlog closeout S2/H2): predicates added from then on are
+# English, as the analyzer's newer reasons already were (LEDGER-WRITE, the junction
+# and branch predicates). The Russian epilogue stays until the conversion follow-up.
 # ---------------------------------------------------------------------------
 #
 # What stays possible on purpose:
@@ -251,7 +267,7 @@ fi
 # runtime does not send the field, the cwd signal alone still covers all three
 # incidents above, every one of which happened inside a worktree.
 # ---------------------------------------------------------------------------
-CONTEXT='\.claude/worktrees/|\.t3/worktrees/|/tmp/claude-|/private/tmp/claude-|AppData/Local/Temp/claude'
+CONTEXT='\.claude/worktrees/|\.t3/worktrees/|/tmp/claude-|/tmp/claude/|/private/tmp/claude-|AppData/Local/Temp/claude'
 if ! echo "$CWD" | grep -qiE "$CONTEXT" && [ -z "$AGENT_ID" ]; then
   exit 0
 fi
@@ -265,9 +281,12 @@ fi
 # LC_ALL=C: under a UTF-8 locale macOS tr and grep fail on an invalid byte (#1297 SR-L-6).
 # A glob or brace character goes to the analyzer too: `.c*-w*` names the ledger without
 # the word `cross-agent-` (LEDGER-WRITE, backlog 423).
+# The HEAD movers and link makers go to the analyzer too: SHARED-BRANCH-REF,
+# SHARED-CWD-CHECKOUT and JUNCTION-FOREIGN (backlog 143, 312, 400). `/tmp/claude/` is
+# the Git Bash spelling of a Windows scratchpad (backlog 422).
 echo "$CWD" | grep -qiE '\.t3/worktrees/' ||
   printf '%s' "$CMD" | LC_ALL=C tr -d "'\"\\\\" |
-  LC_ALL=C grep -qiE 'pkill|killall|taskkill|kill[[:space:]]|worktree|cross-agent-|\.t3/|\.claude/worktrees/|CheekyCheeseIT_CRM' ||
+  LC_ALL=C grep -qiE 'pkill|killall|taskkill|kill[[:space:]]|worktree|cross-agent-|\.t3/|\.claude/worktrees/|CheekyCheeseIT_CRM|checkout|switch|reset|restore|branch|mklink|junction|symboliclink' ||
   printf '%s' "$CMD" | LC_ALL=C grep -q '[$`\*?{[]' || exit 0
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

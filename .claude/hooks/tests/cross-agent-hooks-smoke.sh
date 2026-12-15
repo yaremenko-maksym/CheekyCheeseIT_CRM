@@ -524,6 +524,46 @@ bash_case allow "$MINE" 'git worktree list --porcelain'                     'rea
 bash_case block "$MINE" 'env -i bash scripts/devops/sweep-orphan-worktrees.sh --yes' 'OWNER-SWEEP: the owner sweep run by an agent, markers cleared'
 bash_case allow "$MINE" 'shellcheck scripts/devops/sweep-orphan-worktrees.sh' 'OWNER-SWEEP: reading the sweep script stays silent'
 
+echo "== pre:bash:cross-agent-blast — S2/H2 predicates (143, 312, 400, 422) =="
+# SHARED-CWD-CHECKOUT reads CLAUDE_PROJECT_DIR, which a hook gets from the harness: never
+# inherit it from the shell running this suite.
+unset CLAUDE_PROJECT_DIR
+# 143: real git, two worktrees, feat checked out in the second.
+H2R="$SMOKE_SCRATCH/h2-repo"
+H2W="$SMOKE_SCRATCH/h2-w2"
+git init -q "$H2R" && git -C "$H2R" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init &&
+  git -C "$H2R" branch feat && git -C "$H2R" worktree add -q "$H2W" feat
+if [ "$(git -C "$H2W" rev-parse --abbrev-ref HEAD 2>&1)" != "feat" ]; then
+  echo "  FAIL  the 143 fixture was not created (feat in $H2W)"
+  FAIL=$((FAIL + 1))
+fi
+bash_case block "$H2R" 'git checkout -B feat origin/feat'                   '143: checkout -B of a branch another worktree holds (SHARED-BRANCH-REF)'
+bash_case block "$H2R" 'git checkout --ignore-other-worktrees -B feat'      '143: git 2.54 lets this flag through; the hook does not'
+bash_case allow "$H2R" 'git switch -c own-feat origin/feat'                 '143: own new branch from the shared tip stays silent'
+bash_case allow "$H2R" 'git checkout -B own-new'                            '143: forcing a branch no other worktree holds stays silent'
+# 312: the reflog line of the incident was `checkout: moving from docs/... to refs/pr/1102`.
+T3P="/Users/maksym/.t3/worktrees/CheekyCheeseIT_CRM/t3-orchestrator"
+scratch_case block agent-R "$T3P" 'git checkout refs/pr/1102'               '312: non-isolated reviewer moves the orchestrator HEAD (SHARED-CWD-CHECKOUT)'
+scratch_case block agent-R "$REPO" 'git reset --hard origin/main'           '312: ...also in the main checkout'
+scratch_case allow agent-R "$T3P" "cd $SMOKE_SCRATCH/co-R && git checkout refs/pr/1102" '312: the same checkout in its own scratch checkout stays silent'
+scratch_case allow agent-R "$T3P" 'git log --oneline -5'                    '312: reading the shared tree stays silent'
+bash_case    allow "$T3P" 'git checkout refs/pr/1102'                       '312: the main thread (no agent_id) is not gated'
+scratch_case allow a1b2c3d4e5f6a7b8c "$REPO/.claude/worktrees/agent-a1b2c3d4e5f6a7b8c" 'git checkout -B x' '312: an isolated agent in its own agent-<id> tree stays silent'
+# 400: Windows directory links, synthetic payloads.
+bash_case block "$MINE" "cmd //c mklink /J node_modules $OTHER/node_modules" '400: junction into another worktree (JUNCTION-FOREIGN)'
+bash_case block "$MINE" "powershell -Command \"New-Item -ItemType Junction -Path nm -Target $OTHER\"" '400: the PowerShell spelling'
+bash_case allow "$MINE" "cmd //c mklink /J nm $MINE/packages/shared"          '400: junction inside my own worktree stays silent'
+bash_case allow "$MINE" "echo 'mklink /J nm $OTHER'"                          '400: mklink as an argument stays silent'
+# 422: native-Windows scratchpad {tmpdir}/claude/<slug>/<session>/, both spellings.
+WGB="/tmp/claude/C--work-CheekyCheeseIT-CRM/11111111-1111-1111-1111-111111111111"
+WPOS="/c/Users/u/AppData/Local/Temp/claude/C--work-CheekyCheeseIT-CRM/11111111-1111-1111-1111-111111111111"
+printf 'agent-W\t11111111-1111-1111-1111-111111111111\t%s\n' "$WGB/scratchpad/co-W" "$WPOS/scratchpad/co-W" >>"$LEDGER"
+scratch_case allow agent-W "$WGB/scratchpad" "git worktree remove --force $WGB/scratchpad/co-W" '422: /tmp/claude/<slug>/<sess>: creator removes its tree'
+scratch_case block agent-X "$WGB/scratchpad" "git worktree remove --force $WGB/scratchpad/co-W" '422: ...a sibling is refused'
+scratch_case allow agent-W 'C:\Users\u\AppData\Local\Temp\claude\C--work-CheekyCheeseIT-CRM\11111111-1111-1111-1111-111111111111\scratchpad' \
+  "git worktree remove --force $WPOS/scratchpad/co-W"                          '422: C:\...\Temp\claude\...: creator removes its tree'
+scratch_case block agent-X "$WPOS/scratchpad" "git worktree remove --force $WPOS/scratchpad/co-W" '422: ...a sibling is refused'
+
 echo "== pre:agent:dispatch-isolation — MUST BLOCK =="
 agent_case block '{"subagent_type":"coder","prompt":"fix it"}'                          'coder without isolation (PR #497, backlog 36)'
 agent_case block '{"subagent_type":"devops","prompt":"ci"}'                             'devops without isolation'

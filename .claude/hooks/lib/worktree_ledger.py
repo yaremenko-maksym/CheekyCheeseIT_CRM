@@ -58,8 +58,11 @@
 #     metadata lists a sibling's tree records nothing. Not closed: rewriting the sibling's
 #     own .git file first. An agent that can do that can also `rm -rf` the tree, which no
 #     ledger guards; the ledger stops a wrong `git worktree remove`, not a hostile shell.
-#   - Windows: git prints C:/x, the scratch roots are Git Bash /tmp/x spellings, so the
-#     post hook records nothing there (fail-safe: the remove stays refused).
+#   - Windows: the scratch root is recognised in both spellings (backlog 422, ROOT_RE), and
+#     git's C:/x output becomes /c/x, the same string as the harness's native cwd. Not
+#     closed: the two spellings of ONE directory are different strings, so a tree recorded
+#     as /c/Users/.../claude/... is not owned when typed as /tmp/claude/... (fail-safe: that
+#     remove stays refused; type the path as git prints it). Unproven on a Windows host.
 import glob, json, os, posixpath, re, subprocess, sys, time
 
 LEDGER_NAME = ".cross-agent-worktree-owners"
@@ -76,7 +79,15 @@ PENDING_MAX_AGE = 3600  # seconds; an older snapshot is stale (its command was r
 # session_id, checked against CLAUDE_CODE_SESSION_ID). Backlog 423 measured the older
 # layout where checkouts lived in <session>/scratchpad/. Either way the scratch ROOT is
 # the session directory, and `<root>/scratchpad` is a shared directory, never one tree.
-ROOT_RE = re.compile(r"^(?P<root>/tmp/claude-[^/]+/[^/]+/(?P<sess>[^/]+))(?:/|$)")
+#
+# Native Windows (backlog 422) names the directory `claude`, not `claude-<uid>`, under
+# os.tmpdir() (getClaudeTempDirName in the Claude Code source): the harness reports
+# C:\Users\<u>\AppData\Local\Temp\claude\<slug>\<session>\ (to_posix: /c/Users/...), Git Bash
+# spells the same directory /tmp/claude/<slug>/<session>/. Both forms are anchored: a loose
+# `.../claude/...` would widen where a ledger line is honoured.
+ROOT_RE = re.compile(
+    r"^(?P<root>(?:/tmp/claude-[^/]+|/tmp/claude|/[a-z]/(?:[^/]+/)*?(?i:AppData/Local/Temp)/claude)"
+    r"/[^/]+/(?P<sess>[^/]+))(?:/|$)")
 
 
 def to_posix(p):
@@ -163,7 +174,7 @@ class Ctx:
         """Where snapshots live: my cwd's scratch root, then my session's directory."""
         roots = [self.own_scratch] if self.own_scratch else []
         if self.session_id:
-            for pat in ("/tmp/claude-*/*/", "/private/tmp/claude-*/*/"):
+            for pat in ("/tmp/claude-*/*/", "/private/tmp/claude-*/*/", "/tmp/claude/*/"):
                 for d in sorted(glob.glob(pat + self.session_id)):
                     d = tmp_norm(to_posix(d))
                     if os.path.isdir(d) and d not in roots:
@@ -280,6 +291,40 @@ def list_worktrees(gdir):
         return None
     return {tmp_norm(posixpath.normpath(to_posix(l[len("worktree "):])).rstrip("/"))
             for l in r.stdout.split("\n") if l.startswith("worktree ")}
+
+
+def _is_reparse(entry):
+    """A Windows junction or directory symlink: a reparse point (FILE_ATTRIBUTE_REPARSE_POINT)."""
+    try:
+        return entry.is_symlink() or bool(entry.stat(follow_symlinks=False).st_file_attributes & 0x400)
+    except (OSError, AttributeError):
+        return False
+
+
+def foreign_links(tree, is_link=_is_reparse, cap=200000):
+    """Directory links inside `tree` that resolve OUTSIDE it (backlog 400: `git worktree remove
+    --force` on Windows deleted through junctions into another checkout). Links are not
+    followed. [] = none found; None = could not tell (unreadable root, or more than `cap`
+    entries walked). The caller runs it on Windows only; tests pass a POSIX is_link."""
+    try:
+        root = os.path.realpath(tree)
+        stack, seen = [tree], 0
+        found = []
+        while stack:
+            with os.scandir(stack.pop()) as it:
+                for e in it:
+                    seen += 1
+                    if seen > cap:
+                        return None
+                    if is_link(e):
+                        real = os.path.realpath(e.path)
+                        if os.path.isdir(real) and real != root and not real.startswith(root + os.sep):
+                            found.append(e.path)
+                    elif e.is_dir(follow_symlinks=False):
+                        stack.append(e.path)
+        return found
+    except OSError:
+        return None
 
 
 def write_pending(ctx, tool_use_id, adds):

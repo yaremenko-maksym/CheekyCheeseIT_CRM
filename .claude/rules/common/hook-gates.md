@@ -71,12 +71,36 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
   a segment the parser cannot read that mentions `cross-agent`, too many brace alternatives, or a brace left over
   next to `cross-agent`. A word made only of `*` is not refused (dotglob is a stated gap). Also stated gaps: writes from an
   interpreter, a path held in a variable, and the Write/Edit tools.
+- **Windows scratchpad (422).** A scratch root is `/tmp/claude-<x>/<slug>/<session>`, its Git Bash spelling
+  `/tmp/claude/<slug>/<session>`, or `/<drive>/…/AppData/Local/Temp/claude/<slug>/<session>`. The `/tmp/claude`
+  and `/c/…` spellings of one directory are different strings, so a remove written in the other spelling stays
+  refused (fail-safe). Unproven on a Windows host.
+- **`WORKTREE-JUNCTION`** (Windows only, 400) refuses removing your own tree while a link inside it (symlink or
+  reparse point, walked without following links) resolves to a directory outside it, or when the walk cannot finish.
 - **Tests.** `test-post-bash-worktree-ledger.sh` (real git: failed add, literal, variable, `cd` chain, the races)
   and the ledger section of `test-pre-bash-cross-agent-blast.sh`. The owner removes what nobody can:
   `scripts/devops/sweep-orphan-worktrees.sh` (`docs/runbooks/human-only.md` §14). The script refuses when any
   agent marker is set (`AGENT_MARKERS` in the script), and **`OWNER-SWEEP`** refuses running it from an agent's
   Bash tool (in command position, as a shell's script argument, or by a glob), because `env -i` clears every
   marker. Reading, linting or staging the script stays allowed.
+
+### Shared refs, shared directories, junctions (backlog 143, 312, 400)
+
+The git dir of each `git` segment is its literal `-C`, else the last literal `cd`, else cwd. A non-literal
+`cd`/`-C`, `cd -`, or `--git-dir`/`--work-tree` makes it unknown, and an unknown git dir passes (gap 1).
+
+- **`SHARED-BRANCH-REF`** refuses `checkout -B <b>`, `switch -C|--force-create <b>` and `branch -f <b>` when
+  `git worktree list --porcelain` shows `<b>` checked out in a tree other than this one. git 2.54 refuses these
+  itself, except `checkout --ignore-other-worktrees -B` (measured 2026-12-15). A non-literal branch, or a git
+  that does not answer, passes.
+- **`SHARED-CWD-CHECKOUT`** refuses `checkout`/`switch` (with arguments) and `reset`/`restore` from an agent
+  that has no tree of its own, when the git dir is outside every scratch root. An agent has its own tree when
+  its cwd is in `.claude/worktrees/agent-<prefix of its agent_id, 8+ chars>`, or in a scratch root, or outside
+  `CLAUDE_PROJECT_DIR`. The main thread and `delegate_task` children (no `agent_id`) are not gated. Not
+  covered: `gh pr checkout`, merge, rebase, pull, stash.
+- **`JUNCTION-FOREIGN`** refuses `mklink /J|/D` and `New-Item -ItemType Junction|SymbolicLink` whose literal
+  target is neither your worktree nor a scratch tree recorded for you, also inside `cmd /c` and
+  `powershell -Command`. Not read: the PowerShell tool, `-EncodedCommand`, and a script.
 
 ## From `verification-integrity.md`
 
