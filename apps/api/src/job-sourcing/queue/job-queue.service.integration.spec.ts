@@ -1613,9 +1613,16 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueService against Postgres (Task 6.2)'
       // a future expiry still shows the card
       await revise('3', dates(new Date(Date.now() + 86_400_000).toISOString()))
       expect((await service.card(hrA(), id('opp350'))).opportunityId).toBe(id('opp350'))
+      const ids = async () =>
+        (await service.list(hrA(), q({ tab: 'NEW' }))).items.map((i) => i.opportunityId)
+      // a fresh generation, so it holds opp350
+      await expireGeneration('teamA')
+      expect(await ids()).toContain(id('opp350'))
       // a passed one fails closed until the sweep re-evaluates it; ADMIN STUDIO still sees it
       await revise('5', dates(new Date(Date.now() - 60_000).toISOString()))
       expect(await refusal(service.card(hrA(), id('opp350')))).toEqual(NOT_FOUND)
+      // the published generation that holds it re-checks visibility on read
+      expect(await ids()).not.toContain(id('opp350'))
       expect((await service.card(admin(), id('opp350'))).opportunityId).toBe(id('opp350'))
     })
 
