@@ -5,6 +5,7 @@
  * `manager-cash-payout.rbac.integration.spec.ts`; this file is what the mutation gate sees.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SQL } from 'drizzle-orm'
 import { transactions } from '../database/schema'
 import { compiled, makeHarness, payoutRow, user } from '../test/payout-confirmation-harness'
 
@@ -14,14 +15,20 @@ const MANAGER = user('MANAGER', 'manager-1')
 const HASH = '0xabcdef1234567890'
 const readBack = vi.fn(async (id: string) => `dto:${id}`)
 const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
+const NOT_ALLOWED = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED' }, status: 403 }
 
-/** A payout of the given snapshot, dated after the cutoff and before NOW. */
+/**
+ * A payout of the given snapshot, dated after the cutoff and before NOW. `partyRows` is what the
+ * D-PAYOUT allowed-party read on the write transaction returns; the shared harness's `dbtx` has no
+ * `select`, so it is added here around each transaction callback.
+ */
 const harness = (
   payout: Record<string, unknown> | null,
   recipient: unknown,
   archivedBatchProjects: unknown[] = [],
-) =>
-  makeHarness({
+  partyRows: unknown[] = [{ allowed: true }],
+) => {
+  const h = makeHarness({
     archivedBatchProjects,
     txRows: [
       payout === null
@@ -37,6 +44,15 @@ const harness = (
     ],
     user: recipient,
   })
+  const partySelect = vi.fn((_fields: { allowed: SQL }) => ({
+    from: () => ({ where: () => ({ limit: async () => partyRows }) }),
+  }))
+  const run = h.transaction.getMockImplementation()!
+  h.transaction.mockImplementation(async (cb: (tx: object) => Promise<unknown>) =>
+    run(async (tx: object) => cb({ ...tx, select: partySelect })),
+  )
+  return { ...h, partySelect }
+}
 
 const MANAGER_ROW = { id: MANAGER.id, role: 'MANAGER', archivedAt: null }
 
@@ -60,6 +76,37 @@ describe('confirmPayout — MANAGER (PR 7b)', () => {
     expect(where.sql).toContain('"manager_id" = $3')
     expect(where.sql).toContain('"period_month" > $4')
     expect(h.select).toHaveBeenCalledTimes(1)
+    expect(compiled(h.partySelect.mock.calls[0]![0].allowed).params).toEqual(
+      expect.arrayContaining([MANAGER.id]),
+    )
+  })
+
+  it('confirms with an allowed ADMIN as recipient, checked on the write transaction', async () => {
+    const adminRow = { id: ADMIN.id, role: 'ADMIN', archivedAt: null }
+    const h = harness({}, adminRow)
+    await expect(
+      h.svc.confirmPayout('payout-1', ADMIN.id, MANAGER, { txHash: HASH }, readBack),
+    ).resolves.toBeDefined()
+    expect(h.partySelect).toHaveBeenCalledTimes(1)
+    expect(compiled(h.partySelect.mock.calls[0]![0].allowed).params).toEqual(
+      expect.arrayContaining([MANAGER.id, ADMIN.id]),
+    )
+    const credit = h.inserts.find((i) => i.values['type'] === 'PAYOUT_CONFIRMED')
+    expect(credit?.values['receiverId']).toBe(ADMIN.id)
+  })
+
+  it.each([
+    ['an archived ADMIN', { id: 'admin-old', role: 'ADMIN', archivedAt: new Date() }],
+    ['a former (demoted) ADMIN', { id: 'admin-old', role: 'SENIOR', archivedAt: null }],
+    ['a non-ADMIN user', { id: 'senior-9', role: 'SENIOR', archivedAt: null }],
+  ])('refuses %s as recipient with 403 NOT_ALLOWED and writes nothing', async (_l, row) => {
+    const h = harness({}, row, [], [{ allowed: false }])
+    await expect(
+      h.svc.confirmPayout('payout-1', row.id, MANAGER, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject(NOT_ALLOWED)
+    expect(h.updates).toHaveLength(0)
+    expect(h.inserts).toHaveLength(0)
+    expect(h.notify).not.toHaveBeenCalled()
   })
 
   it('refuses a batch with any archived project before any write (SR-H-1)', async () => {
@@ -96,15 +143,12 @@ describe('confirmPayout — MANAGER (PR 7b)', () => {
     expect(h.transaction).not.toHaveBeenCalled()
   })
 
-  it('refuses another recipient before any read', async () => {
-    const h = harness({}, MANAGER_ROW)
+  it('refuses an unknown recipient before the transaction', async () => {
+    const h = harness({}, undefined)
     await expect(
-      h.svc.confirmPayout('payout-1', ADMIN.id, MANAGER, { txHash: HASH }, readBack),
-    ).rejects.toMatchObject({
-      response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_SELF' },
-      status: 403,
-    })
-    expect(h.txFindFirst).not.toHaveBeenCalled()
+      h.svc.confirmPayout('payout-1', 'nobody', MANAGER, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_RECIPIENT_ADMIN_NOT_FOUND' } })
+    expect(h.transaction).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -127,6 +171,7 @@ describe('confirmPayout — ADMIN keeps his rules (PR 7b)', () => {
     const claim = h.updates.find((u) => u.table === transactions && u.set['status'] === 'PAID')!
     expect(compiled(claim.where).params).toEqual(['payout-1', 'PENDING_PAYMENT'])
     expect(h.select).not.toHaveBeenCalled()
+    expect(h.partySelect).not.toHaveBeenCalled()
   })
 
   it('still answers 404 for an unknown id', async () => {
@@ -141,6 +186,14 @@ describe('confirmPayout — ADMIN keeps his rules (PR 7b)', () => {
     await expect(
       h.svc.confirmPayout('payout-1', MANAGER.id, ADMIN, { txHash: HASH }, readBack),
     ).rejects.toMatchObject({ response: { code: 'FINANCE_RECIPIENT_MUST_BE_ADMIN' } })
+    expect(h.transaction).not.toHaveBeenCalled()
+  })
+
+  it('still refuses an archived ADMIN recipient with the ADMIN-path code', async () => {
+    const h = harness({}, { id: 'admin-old', role: 'ADMIN', archivedAt: new Date() })
+    await expect(
+      h.svc.confirmPayout('payout-1', 'admin-old', ADMIN, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_RECIPIENT_ADMIN_ARCHIVED' } })
     expect(h.transaction).not.toHaveBeenCalled()
   })
 })

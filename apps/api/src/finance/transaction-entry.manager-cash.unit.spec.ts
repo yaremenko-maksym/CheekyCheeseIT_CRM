@@ -6,6 +6,8 @@
  * `manager-cash-salary.rbac.integration.spec.ts`; this file is what the mutation gate sees.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { PgDialect } from 'drizzle-orm/pg-core'
+import type { SQL } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { TransactionEntryService } from './transaction-entry.service'
 
@@ -30,8 +32,10 @@ const kyivMonth = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyi
 
 const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
 const ADMIN_ONLY = { response: { code: 'FINANCE_MANAGER_CASH_ADMIN_ONLY' }, status: 403 }
+const NOT_ALLOWED = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED' }, status: 403 }
 
-function make(opts: { project?: unknown; user?: unknown } = {}) {
+/** `partyRows`: what the D-ASSERT allowed-party read on the write transaction returns. */
+function make(opts: { project?: unknown; user?: unknown; partyRows?: unknown[] } = {}) {
   const inserted: Record<string, unknown>[] = []
   const insertChain = (row: Record<string, unknown>) => {
     inserted.push(row)
@@ -41,9 +45,13 @@ function make(opts: { project?: unknown; user?: unknown } = {}) {
   const projectsFindFirst = vi.fn(async () =>
     'project' in opts ? opts.project : { archivedAt: null },
   )
+  const partySelect = vi.fn((_fields: { allowed: SQL }) => ({
+    from: () => ({ where: () => ({ limit: async () => opts.partyRows ?? [{ allowed: true }] }) }),
+  }))
   const dbtx = {
     insert: () => ({ values: insertChain }),
     query: { projects: { findFirst: projectsFindFirst } },
+    select: partySelect,
   }
   const db = {
     db: {
@@ -64,8 +72,20 @@ function make(opts: { project?: unknown; user?: unknown } = {}) {
   const svc = new TransactionEntryService(db as never, lifecycle as never)
   // Only the SALARY / EXPENSE rows; the salary month marker is the other insert.
   const rows = () => inserted.filter((r) => r['type'] !== undefined)
-  return { svc, rows, projectsFindFirst, lifecycle }
+  return { svc, rows, projectsFindFirst, lifecycle, partySelect }
 }
+
+/** The bound parameters of the allowed-party predicate the service asked about. */
+const partyParams = (h: ReturnType<typeof make>) =>
+  new PgDialect().sqlToQuery(h.partySelect.mock.calls[0]![0].allowed).params
+
+const settlementAttribution = (managerId: string) => ({
+  expenseScope: 'MANAGER_SETTLEMENT',
+  projectId: null,
+  managerId,
+  managerSharePercent: 50,
+  managerSharePercentSource: 'USER_DEFAULT',
+})
 
 const projectAttribution = (managerId: string | null) => ({
   expenseScope: 'PROJECT',
@@ -103,10 +123,23 @@ describe('TransactionEntryService.createExpense — MANAGER (PR 7b)', () => {
     ['no scope (GENERAL by default)', { ...expense }],
     ['a GENERAL scope', { ...expense, expenseScope: 'GENERAL' as const }],
     [
-      'a MANAGER_SETTLEMENT scope',
-      { ...expense, expenseScope: 'MANAGER_SETTLEMENT' as const, managerId: MANAGER.id },
+      "another manager's MANAGER_SETTLEMENT",
+      { ...expense, expenseScope: 'MANAGER_SETTLEMENT' as const, managerId: 'manager-2' },
+    ],
+    [
+      'a MANAGER_SETTLEMENT with no manager',
+      { ...expense, expenseScope: 'MANAGER_SETTLEMENT' as const },
     ],
     ['company funding on a PROJECT', { ...project, fundingSource: 'COMPANY_ACCOUNT' as const }],
+    [
+      'company funding on his own MANAGER_SETTLEMENT',
+      {
+        ...expense,
+        expenseScope: 'MANAGER_SETTLEMENT' as const,
+        managerId: MANAGER.id,
+        fundingSource: 'COMPANY_ACCOUNT' as const,
+      },
+    ],
   ])('refuses %s before any read (ADMIN only)', async (_label, data) => {
     const h = make()
     await expect(h.svc.createExpense(data, MANAGER)).rejects.toMatchObject(ADMIN_ONLY)
@@ -140,6 +173,79 @@ describe('TransactionEntryService.createExpense — MANAGER (PR 7b)', () => {
     await h.svc.createExpense(project, ADMIN)
     expect(h.projectsFindFirst).not.toHaveBeenCalled()
     expect(h.rows()).toHaveLength(1)
+  })
+})
+
+describe('TransactionEntryService.createExpense — settlement and named payer (D-EXP)', () => {
+  const expense = { amount: 50, currency: 'USD', category: 'Hosting', ...RECEIPT }
+  const project = { ...expense, expenseScope: 'PROJECT' as const, projectId: 'p-1' }
+  const settlement = { ...expense, expenseScope: 'MANAGER_SETTLEMENT' as const }
+
+  it('a MANAGER books a MANAGER_SETTLEMENT naming himself, with no project read', async () => {
+    const h = make()
+    expenseAttributionMock.mockResolvedValue(settlementAttribution(MANAGER.id))
+    await expect(
+      h.svc.createExpense({ ...settlement, managerId: MANAGER.id }, MANAGER),
+    ).resolves.toEqual({ id: 'tx-1' })
+    expect(h.projectsFindFirst).not.toHaveBeenCalled()
+    expect(h.partySelect).not.toHaveBeenCalled()
+    expect(h.rows()[0]).toMatchObject({
+      senderId: MANAGER.id,
+      expenseScope: 'MANAGER_SETTLEMENT',
+      managerId: MANAGER.id,
+    })
+  })
+
+  it('a MANAGER PROJECT expense paid by an allowed ADMIN records that ADMIN as sender', async () => {
+    const h = make()
+    expenseAttributionMock.mockResolvedValue(projectAttribution(MANAGER.id))
+    await h.svc.createExpense({ ...project, payerAdminId: 'admin-2' }, MANAGER)
+    expect(h.partySelect).toHaveBeenCalledTimes(1)
+    expect(partyParams(h)).toEqual(expect.arrayContaining([MANAGER.id, 'admin-2']))
+    expect(h.rows()[0]).toMatchObject({ senderId: 'admin-2', createdBy: MANAGER.id })
+  })
+
+  it.each([
+    ['an archived ADMIN', [{ allowed: false }]],
+    ['a former (demoted) ADMIN', [{ allowed: false }]],
+    ['a SENIOR', [{ allowed: false }]],
+    ['an unknown user', []],
+  ])('refuses %s as the payer with 403 NOT_ALLOWED and writes nothing', async (_l, partyRows) => {
+    const h = make({ partyRows })
+    expenseAttributionMock.mockResolvedValue(projectAttribution(MANAGER.id))
+    await expect(
+      h.svc.createExpense({ ...project, payerAdminId: 'party-x' }, MANAGER),
+    ).rejects.toMatchObject(NOT_ALLOWED)
+    expect(h.rows()).toHaveLength(0)
+    expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+  })
+
+  it('an ADMIN expense without a payer stays paid by himself, with no party read', async () => {
+    const h = make()
+    expenseAttributionMock.mockResolvedValue(projectAttribution(null))
+    await h.svc.createExpense({ ...expense, expenseScope: 'GENERAL' as const }, ADMIN)
+    expect(h.partySelect).not.toHaveBeenCalled()
+    expect(h.rows()[0]).toMatchObject({ senderId: ADMIN.id })
+  })
+
+  it('an ADMIN may name another active ADMIN as payer; the party is checked for him too', async () => {
+    const h = make()
+    expenseAttributionMock.mockResolvedValue(projectAttribution(null))
+    await h.svc.createExpense(
+      { ...expense, expenseScope: 'GENERAL' as const, payerAdminId: 'admin-2' },
+      ADMIN,
+    )
+    expect(partyParams(h)).toEqual(expect.arrayContaining([ADMIN.id, 'admin-2']))
+    expect(h.rows()[0]).toMatchObject({ senderId: 'admin-2' })
+  })
+
+  it('an ADMIN naming a party that is not allowed is refused too', async () => {
+    const h = make({ partyRows: [{ allowed: false }] })
+    expenseAttributionMock.mockResolvedValue(projectAttribution(null))
+    await expect(
+      h.svc.createExpense({ ...expense, payerAdminId: 'admin-old' }, ADMIN),
+    ).rejects.toMatchObject(NOT_ALLOWED)
+    expect(h.rows()).toHaveLength(0)
   })
 })
 
