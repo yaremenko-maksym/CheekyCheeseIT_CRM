@@ -198,17 +198,22 @@ existing groups in `scripts/devops/pnpm-audit-exceptions.json` for shape and
 level of detail — they set the bar a reviewer will hold a new one to.
 
 Every group also carries `expires` (`YYYY-MM-DD`, UTC): the date you will
-re-check it. A malformed date invalidates the group; past the date the full
-gate fails naming the group, and a group without the field prints a notice.
+re-check it. A missing or malformed date invalidates the group. Past the date
+the gate fails naming the group in every mode, pull requests included: the
+expiry is the exceptions file's own validity, not a new advisory.
 
 **Which runs gate.** On a pull request the guard compares the audit inputs
 (`pnpm-lock.yaml`, any `package.json`, `pnpm-workspace.yaml`, `.npmrc`, the
 exceptions file, the guard itself) against the merge commit's base. If your
-PR changes none of them, a new advisory or an expired group is a warning in
-the step summary and the step passes: the advisory is not yours. If it
-changes one, or the diff cannot be computed, the full gate applies. Push to
-`main`, manual dispatch, and the nightly `audit-nightly.yml` always run the
-full gate; the nightly opens an `audit-main-red` issue when it fails.
+PR changes none of them, a new advisory is a warning in the step summary and
+the step passes: the advisory is not yours. If it changes one, or the diff
+cannot be computed, the full gate applies. If the registry is unreachable
+after all retries, a pull request gets a `::warning` that the audit did NOT
+run and the step passes (re-run the job to audit); every other run fails on it.
+Push to `main`, manual dispatch, and the nightly `audit-nightly.yml` run the
+full gate. On a `main` run of `ci.yml` the audit step is continue-on-error,
+so a new advisory or an expiry does not raise `ci-main-broken` (it is not the
+last merge's fault); the nightly opens an `audit-main-red` issue instead.
 
 ## Step 5 — check version-pins.md before you touch the override
 

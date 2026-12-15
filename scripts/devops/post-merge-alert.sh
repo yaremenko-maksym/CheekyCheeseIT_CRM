@@ -337,9 +337,9 @@ if [ "$RESULT" = "failure" ]; then
       [ -n "$SUBJECT_LINE" ] && printf '%s\n' "$SUBJECT_LINE"
       printf '**Failed check:** %s\n' "$FAILED_LEGS"
       printf '**Run:** %s\n\n' "$RUN_URL"
-      printf 'Pull requests no longer go red for advisories they did not cause (backlog 176),\n'
-      printf 'so this nightly run is where a newly-published advisory or an expired\n'
-      printf 'exception group surfaces. Nothing was deployed by this run.\n\n'
+      printf 'Pull requests and post-merge CI on main no longer go red for advisories they did\n'
+      printf 'not cause (backlog 176), so this nightly run is where a newly-published advisory\n'
+      printf 'surfaces (an expired exception group also fails every PR). Nothing was deployed by this run.\n\n'
       printf '## What to do\n\n'
       printf '1. Open the run above; the guard names each unaccepted advisory or expired group.\n'
       printf '2. Fix it (bump / override) or re-triage the exception group with a new `expires`,\n'

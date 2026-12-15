@@ -1,9 +1,11 @@
 name: Nightly pnpm audit
 # Backlog 176 / GH #1388 (2026-12-15): the owner of the calendar. On a
 # pull_request the audit gate in ci.yml reddens only for an advisory the PR
-# itself can cause (an audit input changed); a newly-published advisory or an
-# expired exception group no longer turns every open PR red. This run is where
-# those surface instead: the FULL gate (no PNPM_AUDIT_PR_BASE) against main
+# itself can cause (an audit input changed); a newly-published advisory no
+# longer turns every open PR red, and ci.yml's post-merge run on main does not
+# fail on it either (continue-on-error there, fix round 1 CR-M-2). This run is
+# where it surfaces instead (an expired exception group fails PRs as well):
+# the FULL gate (no PNPM_AUDIT_PR_BASE) against main
 # every night, with the result sent through the same alert path ci.yml and
 # mutation-nightly.yml use (resolve-alert-channel.sh + post-merge-alert.sh).
 #
@@ -47,12 +49,14 @@ jobs:
         with:
           version: 7.32.4
 
+      # Fix round 1 SR-L: no `pnpm install` (and so no package install scripts)
+      # in the job that holds TELEMETRY_ISSUES_PAT. `pnpm audit` reads only the
+      # lockfile and the guard imports only node builtins (verified: the gate
+      # prints its OK line in a checkout with no node_modules). No pnpm store
+      # either, so no `cache: pnpm`.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
 
       # continue-on-error: the alert steps must run on either outcome (open or
       # comment on red, close on recovery); "Fail the job" below keeps the run red.

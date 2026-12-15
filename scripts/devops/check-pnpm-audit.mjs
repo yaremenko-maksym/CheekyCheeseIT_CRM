@@ -167,30 +167,41 @@
  *   - When an audit input DID change, or the diff cannot be computed (missing
  *     base, shallow clone, not a git checkout), the full gate runs exactly as
  *     before. Unknown is treated as changed: strictness is the default.
- *   - Only the two calendar-driven failures are relaxed: unaccepted
- *     advisories (above) and expired exception groups (below). A reasonless,
- *     tierless or malformed-date group, a module mismatch, an unknown
- *     severity, a tier violation and an unreachable registry stay FAIL in
+ *   - Only unaccepted advisories (above) are relaxed. An expired group
+ *     (below), a reasonless, tierless, undated or malformed-date group, a
+ *     module mismatch, an unknown severity and a tier violation stay FAIL in
  *     every mode.
+ *   - Unreachable registry (fix round 1 CR-M-3, backlog 153): in PR mode
+ *     (PNPM_AUDIT_PR_BASE non-empty) it is a `::warning` that the audit did
+ *     NOT run, and the step passes: a registry outage is not the PR's doing
+ *     and used to turn every open PR red. The exceptions file is not
+ *     validated on that path either. With an empty base (push, dispatch,
+ *     nightly) it stays FAIL: an instrument that did not look must not pass
+ *     silently there. "Unreachable" = no parseable output after the retries
+ *     (timeout, empty stdout, an HTML error page) or pnpm's own
+ *     `{"error": ...}` JSON envelope with a network code: a syscall code such
+ *     as ECONNREFUSED, or ERR_PNPM_AUDIT_BAD_RESPONSE (registry 5xx). Any
+ *     other ERR_PNPM_* envelope is deterministic and FAILs in every mode.
  * Approach chosen over auditing the base tree: `pnpm audit` needs the
  * workspace manifests next to the lockfile, and "inputs unchanged" already
  * proves the base audit would print the same advisories, without a second
  * network call. Empty/unset `PNPM_AUDIT_PR_BASE` (push to main,
- * workflow_dispatch, .github/workflows/audit-nightly.yml) = full gate: that is
- * the post-merge truth and the owner of new advisories.
+ * workflow_dispatch, .github/workflows/audit-nightly.yml) = full gate. The
+ * nightly run owns new advisories and alerts on them (KIND=audit); ci.yml's
+ * post-merge run on main keeps the step but marks it continue-on-error, so a
+ * calendar red never raises ci-main-broken ("revert the last merge").
  *
- * EXPIRY (GH #1388, 2026-12-15)
- * -----------------------------
- * A group may carry `"expires": "YYYY-MM-DD"` (a real calendar date, compared
- * in UTC). A malformed or impossible date makes the whole group invalid, the
- * same treatment as a missing reason. After the date (today > expires), the
- * full gate FAILS naming the group ("exception group <name> expired on
- * <date>: re-triage"); its advisories stay accepted, so the message is about
- * the stale triage, not a phantom new finding. In PR mode an expiry is only a
- * `::warning` — A1 decision: an expiry is calendar-driven, exactly the
- * redness backlog 176 forbids on PRs; the nightly run reddens instead. A group
- * without `expires` stays valid (old files keep working) and prints a
- * `::notice` so new groups get one. `PNPM_AUDIT_TODAY` (YYYY-MM-DD) overrides
+ * EXPIRY (GH #1388, 2026-12-15; fix round 1 SR-M-1, SR-M-2 / CR-M-1)
+ * ------------------------------------------------------------------
+ * Every group must carry `"expires": "YYYY-MM-DD"` (a real calendar date,
+ * compared in UTC). A missing, malformed or impossible date makes the whole
+ * group invalid, the same treatment as a missing reason: an undated group
+ * would live forever. After the date (today > expires) the gate FAILS naming
+ * the group ("exception group <name> expired on <date>: re-triage") in EVERY
+ * mode, pull requests included: the expiry is the exceptions file's own
+ * validity, not a new advisory, and a PR must not carry a stale group onto
+ * main. Its advisories stay accepted, so the message is about the stale
+ * triage, not a phantom new finding. `PNPM_AUDIT_TODAY` (YYYY-MM-DD) overrides
  * the clock ONLY for this guard's own test, so the cases that run the real
  * exceptions file do not go red on the expiry date themselves.
  *
@@ -305,14 +316,30 @@ function appendStepSummary(lines) {
 // parseable" apart from any other kind of thrown error.
 const AUDIT_UNREACHABLE = Symbol('pnpm-audit-unreachable')
 
-function looksLikeJson(str) {
+// Usable output: parseable JSON that is not pnpm's network-error envelope.
+// Under --json pnpm 7.32.4 prints errors as `{"error": {"code", "message"}}`
+// on stdout (exit 1). Observed 2026-12-15: a refused connection gives
+// `ECONNREFUSED` (syscall code), a registry 503 gives
+// `ERR_PNPM_AUDIT_BAD_RESPONSE`. Those mean the registry did not answer: retried,
+// then "unreachable". Any other `ERR_PNPM_*` code (no audit endpoint, bad
+// config, ...) is deterministic, so it is returned as-is and fails below in
+// every mode with its own message.
+const isNetworkErrorCode = (code) =>
+  typeof code !== 'string' ||
+  code === 'ERR_PNPM_AUDIT_BAD_RESPONSE' ||
+  code.startsWith('ERR_PNPM_FETCH_') ||
+  !code.startsWith('ERR_PNPM_')
+function looksLikeAuditData(str) {
   if (typeof str !== 'string' || str.trim() === '') return false
+  let parsed
   try {
-    JSON.parse(str)
-    return true
+    parsed = JSON.parse(str)
   } catch {
     return false
   }
+  const isEnvelope =
+    parsed && typeof parsed === 'object' && 'error' in parsed && !('advisories' in parsed)
+  return !(isEnvelope && isNetworkErrorCode(parsed.error?.code))
 }
 
 // Synchronous sleep — execFileSync is already synchronous top-to-bottom, and
@@ -344,28 +371,34 @@ function attemptRealAudit() {
 
 function runRealAudit() {
   for (let attempt = 1; attempt <= AUDIT_MAX_ATTEMPTS; attempt++) {
+    let out
+    let reason = 'exit 0'
     try {
-      return attemptRealAudit()
+      out = attemptRealAudit()
     } catch (err) {
       // `pnpm audit` exits non-zero whenever it finds ANY vulnerability at or
       // above ITS OWN default threshold — that is expected, not a failure,
       // and it still writes the full JSON report to stdout. That is real
-      // data: return it immediately, no retry needed.
-      if (looksLikeJson(err.stdout)) return err.stdout
-
-      // Anything else (empty stdout, a timeout, a non-JSON error page from a
-      // registry proxy, connection refused, ...) is treated as a possibly-
-      // transient network/registry problem — retry before giving up.
-      const reason = err.signal
+      // data: returned below immediately, no retry needed.
+      out = err.stdout
+      reason = err.signal
         ? `killed by ${err.signal} (timeout after ${AUDIT_TIMEOUT_MS}ms)`
         : (err.message ?? String(err))
-      if (attempt < AUDIT_MAX_ATTEMPTS) {
-        const delay = retryDelayMs(attempt)
-        console.log(
-          `   pnpm audit attempt ${attempt}/${AUDIT_MAX_ATTEMPTS} produced no usable output (${reason}) — retrying in ${delay}ms...`,
-        )
-        sleepSync(delay)
-      }
+    }
+    if (looksLikeAuditData(out)) return out
+
+    // Anything else (empty stdout, a timeout, a non-JSON error page from a
+    // registry proxy, pnpm's JSON error envelope, connection refused, ...) is
+    // treated as a possibly-transient network/registry problem — retry before
+    // giving up.
+    if (typeof out === 'string' && out.trim() !== '')
+      reason += `; stdout: ${out.trim().replace(/\s+/g, ' ').slice(0, 200)}`
+    if (attempt < AUDIT_MAX_ATTEMPTS) {
+      const delay = retryDelayMs(attempt)
+      console.log(
+        `   pnpm audit attempt ${attempt}/${AUDIT_MAX_ATTEMPTS} produced no usable output (${reason}) — retrying in ${delay}ms...`,
+      )
+      sleepSync(delay)
     }
   }
   const err = new Error('pnpm audit did not produce parseable output after all retries')
@@ -384,6 +417,15 @@ function loadAuditJson() {
     if (err[AUDIT_UNREACHABLE]) {
       console.log('== check-pnpm-audit.mjs ==')
       console.log('')
+      if ((process.env.PNPM_AUDIT_PR_BASE ?? '') !== '') {
+        // CR-M-3 / backlog 153: a registry outage is not the PR's doing; the
+        // full gate (push, dispatch, nightly) still fails on it.
+        const msg = `pnpm audit did NOT run: the package registry was unreachable after ${AUDIT_MAX_ATTEMPTS} attempts. This pull request was NOT audited (exceptions file not validated either); the push-to-main and nightly gates still fail on this`
+        console.log(`::warning::${msg}`)
+        appendStepSummary(['### pnpm audit did NOT run', '', `⚠️ ${msg}.`])
+        console.log('WARNING (pull request): audit not run; step passes. Re-run the job to audit.')
+        process.exit(0)
+      }
       console.log(
         `FAIL: could not reach the package registry after ${AUDIT_MAX_ATTEMPTS} attempts.`,
       )
@@ -421,16 +463,16 @@ function loadExceptions() {
   const byGhsa = new Map()
   const invalidGroups = []
   const badTierGroups = []
-  const badDateGroups = [] // `expires` present but not a real YYYY-MM-DD date
+  const badDateGroups = [] // `expires` missing or not a real YYYY-MM-DD date
   const expiredGroups = [] // valid group whose `expires` is before today (UTC)
-  const noExpiryGroups = [] // valid group without `expires` (notice only)
   const today = todayUtc()
 
   for (const group of parsed.exceptions ?? []) {
     const reason = group.reason ?? ''
     // SR-M-1: an unknown/missing tier is not an exception (fail closed, exact-case match).
     const tierOk = ALLOWED_TIERS.has(group.tier)
-    const dateOk = group.expires === undefined || isIsoDate(group.expires)
+    // Fix round 1 SR-M-1: a missing `expires` is invalid, exactly like a malformed one.
+    const dateOk = isIsoDate(group.expires)
     const valid = meaningfulLength(reason) >= MIN_REASON_LENGTH && tierOk && dateOk
     if (!tierOk) {
       badTierGroups.push({ module: group.module ?? '(unknown module)', tier: group.tier })
@@ -438,8 +480,6 @@ function loadExceptions() {
       badDateGroups.push({ name: groupName(group), expires: group.expires })
     } else if (!valid) {
       invalidGroups.push({ module: group.module ?? '(unknown module)', reason })
-    } else if (group.expires === undefined) {
-      noExpiryGroups.push(groupName(group))
     } else if (today > group.expires) {
       expiredGroups.push({ name: groupName(group), expires: group.expires })
     }
@@ -455,7 +495,6 @@ function loadExceptions() {
     badTierGroups,
     badDateGroups,
     expiredGroups,
-    noExpiryGroups,
     groups: parsed.exceptions ?? [],
   }
 }
@@ -528,16 +567,8 @@ function findTierViolations(exceptionGroups) {
 
 function main() {
   const audit = loadAuditJson()
-  const {
-    auditLevel,
-    byGhsa,
-    invalidGroups,
-    badTierGroups,
-    badDateGroups,
-    expiredGroups,
-    noExpiryGroups,
-    groups,
-  } = loadExceptions()
+  const { auditLevel, byGhsa, invalidGroups, badTierGroups, badDateGroups, expiredGroups, groups } =
+    loadExceptions()
   const { prMode, inputsChanged, detail: modeDetail } = resolvePrMode()
   // Backlog 176: unaccepted advisories only warn when the PR changed no audit input.
   const advisoriesAreWarnings = prMode && !inputsChanged
@@ -560,6 +591,8 @@ function main() {
     console.log('== check-pnpm-audit.mjs ==')
     console.log('')
     console.log('FAIL: could not verify — the audit report has no `advisories` object at all.')
+    if (audit && typeof audit === 'object' && audit.error)
+      console.log(`pnpm reported: ${audit.error.code ?? '?'}: ${audit.error.message ?? '?'}`)
     console.log(
       'This is NOT the same as "0 vulnerabilities found": either `pnpm audit`\'s JSON output',
     )
@@ -704,32 +737,21 @@ function main() {
 
   if (badDateGroups.length > 0) {
     failed = true
-    console.log('FAIL: exception group(s) with a malformed `expires` (expected a real YYYY-MM-DD')
+    console.log('FAIL: exception group(s) with a missing or malformed `expires` (expected a real')
     console.log(
-      'date). A group with a bad date is not an exception — its advisories are UNACCEPTED:',
+      'YYYY-MM-DD date). A group without a valid date is not an exception — its advisories are UNACCEPTED:',
     )
     for (const g of badDateGroups)
-      console.log(`   group: ${g.name}  expires: ${JSON.stringify(g.expires)}`)
+      console.log(`   group: ${g.name}  expires: ${JSON.stringify(g.expires ?? null)}`)
     console.log('')
   }
 
-  for (const g of noExpiryGroups) {
-    console.log(
-      `::notice::exception group ${g} has no "expires" date; add one (YYYY-MM-DD) so it is re-triaged`,
-    )
-  }
-
   if (expiredGroups.length > 0) {
-    // GH #1388: an expiry is calendar-driven, so a PR only warns (backlog 176).
-    if (!prMode) failed = true
-    for (const g of expiredGroups) {
-      const msg = `exception group ${g.name} expired on ${g.expires}: re-triage`
-      console.log(prMode ? `::warning::${msg}` : `FAIL: ${msg}`)
-    }
-    if (prMode) {
-      console.log('   (pull request: warning only; the nightly audit and main fail on it)')
-      appendStepSummary(expiredGroups.map((g) => `- ⚠️ ${g.name} expired on ${g.expires}`))
-    }
+    // Fix round 1 SR-M-2 / CR-M-1: an expiry is the exceptions file's own
+    // validity, not a new advisory, so it fails in every mode, PRs included.
+    failed = true
+    for (const g of expiredGroups)
+      console.log(`FAIL: exception group ${g.name} expired on ${g.expires}: re-triage`)
     console.log('')
   }
 
@@ -769,7 +791,7 @@ function main() {
     appendStepSummary([
       '### pnpm audit: unaccepted advisories not caused by this PR',
       '',
-      'No audit input changed in this PR; `audit-nightly.yml` and the push-to-main gate own these:',
+      'No audit input changed in this PR; `audit-nightly.yml` owns these:',
       '',
       ...gated.map((a) => `- [${a.severity}] ${a.module_name} ${a.github_advisory_id}`),
     ])
