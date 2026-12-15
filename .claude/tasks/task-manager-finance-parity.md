@@ -253,3 +253,27 @@ the USDT project income receiver may be an allowed ADMIN.
 
 Verification: typecheck, lint, unit (api/web/shared) with non-zero counts; the full API integration
 suite on a CI-prepared scratch DB; finance E2E locally; mutation gate report scores.
+
+### Fix round 1 status (2026-12-15)
+
+Items 2-12 done; item 1 done for the shared and API gates, the web gate awaits CI.
+
+- Item 1: un-narrowed `mutation-gate --changed` locally: `@crm/shared` 24 killed / 0 survived
+  (score 100), `@crm/api` 220 killed / 0 survived (score 100). `@crm/web`: the CI run on the
+  previous head reported 14 survived + 2 no-coverage; leaf G adds unit cases for all 16 (each
+  hand-applied mutant turns a test red) and makes `ExpenseScopeFields` `setPayerId` required. The
+  local web gate cannot finish its dry run under the machine load, so the web score is read from
+  the CI `Mutation Gate (@crm/web)` check on this head.
+- Item 2: expense replay compares `senderId`; the other client-chosen-party replay paths audited
+  (USDT income replay now compares receiver and funding source; salary pay, settle and payout
+  confirm are claim-based compare-and-set updates, so a replay cannot change the party).
+- Items 3-5: owner decisions SP-5 and D2 implemented; payout confirm checks the MANAGER party
+  before the recipient existence lookup.
+- Items 6-7: parity integration spec refuses another MANAGER and a JUNIOR / HR / DROP party,
+  asserts the ADMIN holding moved, and reads the paid row back through `getSalaryParts`.
+- Item 8: `ConfirmPayoutDialog` inline error with retry and empty state, unit-tested.
+- Item 9: vision at 320 / 768 / 1024 / 1440, screenshots linked in the PR.
+- Items 10-11: copy fixes compiled; backlog 538 (MFP-CONC-1) and 539 (decomposition).
+- Item 12: one PR comment answers every finding.
+- Open owner question (A2): a MANAGER has no web entry point to `ConfirmPayoutDialog` (the row
+  button is ADMIN-only), so the MANAGER recipient rule is reachable through the API only.
