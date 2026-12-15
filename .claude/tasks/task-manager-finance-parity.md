@@ -69,6 +69,12 @@ Critical zone (finance + RBAC, `contracts.md` §2.1): security-reviewer mandator
   re-asserted in the UPDATE predicate, so an ADMIN archived/demoted between check and write is refused.
 - No new lock order. Lock-order LOW/MED findings without data loss -> backlog (owner rule 2026-12-02).
 
+## Design tier: 3
+
+Tier-3 conformance note (planner): only new options inside existing `Select` controls and one
+existing scope control reused for a MANAGER; no new screen, layout or token. Owner standing
+decision 2026-11-14: findings + default review only, no UI scoring before the redesign.
+
 ## Planner design (stage planner, binding for every leaf)
 
 Names and shapes below are fixed. A leaf that needs a different one stops and reports.
@@ -138,6 +144,8 @@ archived_at IS NULL AND admin_until IS NULL`, ordered by `displayName`. Shared s
 - A1: read-back of a null-snapshot junior salary he paid with an ADMIN payer goes through the PAY
   audit entry (`payingManagerId`), not a widened status/period scope.
 - A1: "paid by" display keeps the existing counterparty masking.
+- A1: `ConfirmPayoutDialog` reads its ADMIN list from `/finance/cash-parties` for every role
+  instead of the hard-coded two partners (one code path for ADMIN and MANAGER).
 - A1: `declareUsdtProjectIncome` keeps the #1639 self-only receiver pin (D2 conflict, reported).
 
 ## Out of scope
