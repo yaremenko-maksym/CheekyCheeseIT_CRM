@@ -242,9 +242,7 @@ export function unreadPatch(entry) {
   if (typeof entry.patch === 'string') return null
   // Only a true pure rename is exempt: any other patchless entry with `changes: 0` fails closed.
   const pureRename =
-    entry.status === 'renamed' &&
-    typeof entry.previous_filename === 'string' &&
-    entry.changes === 0
+    entry.status === 'renamed' && typeof entry.previous_filename === 'string' && entry.changes === 0
   if (pureRename) return null
   return `patch missing for ${entry.filename}; content check could not run`
 }
