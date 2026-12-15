@@ -491,11 +491,11 @@ test('missing counts → FAIL, a skip line cannot cover it', () => {
 
 // --- verdict semantics -------------------------------------------------------------------------
 
-test('BLOCK after APPROVE → Review missing', () => {
+test('BLOCK after APPROVE → Review rejected', () => {
   const r = ev(
     good({ reviews: [...FULL_REVIEWS, rv('Verdict: BLOCK', { at: '2026-10-21T11:00:00Z' })] }),
   )
-  assert.equal(status(r, 'Review'), 'missing')
+  assert.equal(status(r, 'Review'), 'rejected')
   assert.match(
     failureFor(r, 'Review'),
     /latest `Verdict:` verdict \(by @a-reviewer, 2026-10-21T11:00:00Z\) is negative/,
@@ -542,7 +542,7 @@ test('dismissed approval does not count; dismissed BLOCK still blocks; PENDING i
       ),
       'Review',
     ),
-    'missing',
+    'rejected',
   )
   assert.equal(
     status(ev(good({ reviews: [rv('Verdict: APPROVE', { state: 'PENDING' })] })), 'Review'),
@@ -550,11 +550,11 @@ test('dismissed approval does not count; dismissed BLOCK still blocks; PENDING i
   )
 })
 
-test('Spec Review: ISSUES after PASS → Spec-Review missing', () => {
+test('Spec Review: ISSUES after PASS → Spec-Review rejected', () => {
   const r = ev(
     good({ reviews: [...FULL_REVIEWS, rv('Spec Review: ISSUES', { at: '2026-10-21T11:00:00Z' })] }),
   )
-  assert.equal(status(r, 'Spec-Review'), 'missing')
+  assert.equal(status(r, 'Spec-Review'), 'rejected')
 })
 
 test('Design Review: POLISH-REQUESTED is negative; APPROVE is accepted as a synonym of PASS', () => {
@@ -625,7 +625,7 @@ test('CR-M-3: a later security-reviewer BLOCK (template body) defeats an earlier
       ],
     }),
   )
-  assert.equal(status(r, 'Security-Review'), 'missing')
+  assert.equal(status(r, 'Security-Review'), 'rejected')
 })
 
 test('SR-M-2: quoted, fenced and commented verdicts are ignored', () => {
@@ -697,8 +697,73 @@ test('Spec-Review is required only when Task is declared', () => {
     }),
   )
   assert.equal(status(skipTask, 'Task'), 'skipped')
-  assert.equal(status(skipTask, 'Spec-Review'), 'not-required')
+  // Backlog 311: a skipped Task waives Spec-Review too, so the table says so instead of `n/a`.
+  assert.equal(status(skipTask, 'Spec-Review'), 'skipped')
   assert.equal(skipTask.pass, true, skipTask.failures.join('\n'))
+})
+
+test('backlog 311: Skip-Task shows Spec-Review as SKIPPED (no Task declared), not n/a', () => {
+  const pr = withCounts(
+    good({
+      reviews: [rv('Verdict: APPROVE')],
+      body: 'Skip-Task: drive-by fix found while reviewing #99\nPlan: none, one line\n',
+    }),
+  )
+  const r = evaluate(pr)
+  const spec = r.steps.find((s) => s.key === 'Spec-Review')
+  assert.equal(spec.status, 'skipped')
+  assert.match(spec.detail, /^no Task declared/)
+  assert.ok(r.skips.some((s) => s.step === 'Spec-Review'))
+  assert.match(render(r, pr), /\| Spec-Review \| SKIPPED \| no Task declared/)
+  assert.equal(r.pass, true, r.failures.join('\n'))
+})
+
+test('backlog 311: Spec-Review stays n/a when Task is neither declared nor validly skipped', () => {
+  const r = ev(good({ reviews: [rv('Verdict: APPROVE')], body: 'Plan: none, one line\n' }))
+  assert.equal(status(r, 'Task'), 'missing')
+  assert.equal(status(r, 'Spec-Review'), 'not-required')
+})
+
+test('backlog 311: a vitest setup file is a test file', () => {
+  // `setupFiles` of apps/web/vitest.config.ts and apps/landing/vitest.config.ts
+  assert.equal(isTestFile('apps/web/app/test/setup.ts'), true)
+  assert.equal(isTestFile('apps/landing/app/test/setup.ts'), true)
+  assert.equal(isProductCode('apps/web/app/test/setup.ts'), false)
+  assert.equal(isTestFile('apps/web/app/test/setup-helpers.ts'), false)
+  assert.equal(isTestFile('apps/web/app/setup.ts'), false)
+  const r = ev(good({ files: ['apps/web/app/test/setup.ts'] }))
+  assert.notEqual(status(r, 'Tests'), 'missing')
+})
+
+test('backlog 324: a standing negative verdict is REJECTED, not MISSING; no review stays MISSING', () => {
+  const neg = withCounts(
+    good({ reviews: [...FULL_REVIEWS, rv('Spec Review: ISSUES', { at: '2026-10-21T11:00:00Z' })] }),
+  )
+  const r = evaluate(neg)
+  assert.equal(status(r, 'Spec-Review'), 'rejected')
+  assert.equal(r.pass, false)
+  assert.ok(failureFor(r, 'Spec-Review'))
+  const text = render(r, neg)
+  assert.match(text, /\| Spec-Review \| REJECTED \|/)
+  assert.doesNotMatch(text, /nobody has looked/)
+  const blocked = ev(
+    good({ reviews: [...FULL_REVIEWS, rv('Verdict: BLOCK', { at: '2026-10-21T11:00:00Z' })] }),
+  )
+  assert.equal(status(blocked, 'Review'), 'rejected')
+  assert.equal(blocked.pass, false)
+  const none = ev(good({ reviews: FULL_REVIEWS.filter((x) => !/^Spec Review/m.test(x.body)) }))
+  assert.equal(status(none, 'Spec-Review'), 'missing')
+  assert.equal(status(ev(good()), 'Spec-Review'), 'satisfied')
+})
+
+test('backlog 324: a valid Skip line still waives a REJECTED step', () => {
+  const r = ev(
+    good({
+      reviews: [...FULL_REVIEWS, rv('Verdict: BLOCK', { at: '2026-10-21T11:00:00Z' })],
+      body: FULL_BODY + '\nSkip-Review: owner overrode the block after discussion in #12\n',
+    }),
+  )
+  assert.equal(status(r, 'Review'), 'skipped')
 })
 
 test('Copy-Review is required on catalogs and landing dictionaries only', () => {
@@ -1017,7 +1082,7 @@ test('a fresh positive BEFORE a negative does not revive it', () => {
       commits: twoCommits(),
     }),
   )
-  assert.equal(status(r, 'Review'), 'missing')
+  assert.equal(status(r, 'Review'), 'rejected')
   assert.match(failureFor(r, 'Review'), /is negative/)
 })
 
@@ -1029,7 +1094,7 @@ test('a negative verdict reads as before — unchanged behaviour, not stale', ()
       compares: [cmp(OLD, [API])],
     }),
   )
-  assert.equal(status(r, 'Review'), 'missing')
+  assert.equal(status(r, 'Review'), 'rejected')
   assert.match(failureFor(r, 'Review'), /is negative/)
 })
 
