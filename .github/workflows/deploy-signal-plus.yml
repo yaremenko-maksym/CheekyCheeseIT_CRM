@@ -320,6 +320,24 @@ jobs:
               exit 1
             fi
 
+            # Backlog 160: refuse an incomplete secret here, naming the keys, instead of
+            # writing it and leaving a container that dies on its first run. Mirrors
+            # signal_plus/config.py: Config.from_env requires these three, and
+            # SIGNAL_ACCOUNT unless the multi-account SIGNAL_ACCOUNTS form is used.
+            missing=""
+            for k in SIGNAL_GROUP_ID SIGNAL_CLI_BIN STATE_FILE; do
+              if ! printf '%s\n' "$SIGNAL_PLUS_ENV" | grep -qE "^${k}=[^[:space:]]"; then
+                missing="$missing $k"
+              fi
+            done
+            if ! printf '%s\n' "$SIGNAL_PLUS_ENV" | grep -qE '^SIGNAL_ACCOUNTS?=[^[:space:]]'; then
+              missing="$missing SIGNAL_ACCOUNT(or SIGNAL_ACCOUNTS)"
+            fi
+            if [ -n "$missing" ]; then
+              echo "::error::SIGNAL_PLUS_ENV lacks required keys:${missing}. Nothing was written; see services/signal-plus/README.md (environment table)."
+              exit 1
+            fi
+
             mkdir -p /opt/signal-plus
             (
               umask 077

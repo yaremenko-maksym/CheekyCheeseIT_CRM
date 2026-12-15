@@ -517,7 +517,7 @@ capability, кто им воспользуется, привяжет своё у
 ```bash
 cd /opt/signal-plus
 docker compose -p signal-plus run --rm -it signal-plus sh -c \
-  'signal-cli link -n "server-plus" | grep -o -m 1 "sgnl://[^ ]*" | qrencode -t ansiutf8'
+  '"${SIGNAL_CLI_BIN:-/opt/signal-cli-pinned/signal-cli}" -Djava.io.tmpdir="${SIGNAL_TMPDIR:-/data/tmp}" link -n "server-plus" | grep -o -m 1 "sgnl://[^ ]*" | qrencode -t ansiutf8'
 ```
 
 Механика пайпа проверена **исполнением**, не только рассуждением: живой

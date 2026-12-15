@@ -1,25 +1,25 @@
-# Declarative source of truth для GitHub labels.
+# Declarative source of truth for GitHub labels.
 #
-# ⚠️ ЛЮБАЯ метка, которую workflow создаёт на лету через `gh label create`,
-# ОБЯЗАНА быть объявлена здесь. Синхронизация деструктивная (`skip-delete:
-# false`): чего нет в этом файле — удаляется из репозитория. Сейчас так
-# создаются `ci-failed` (ci.yml), `e2e-broken` (notify_e2e) и `ci-main-broken`
-# (post_merge_alert) — все три ниже есть. Добавляешь новую в workflow —
-# добавь и сюда, иначе её снесёт первым же запуском sync.
+# ⚠️ EVERY label a workflow creates on the fly with `gh label create`
+# MUST be declared here. The sync is destructive (`skip-delete:
+# false`): whatever is not in this file is deleted from the repository. Today
+# `ci-failed` (ci.yml), `e2e-broken` (notify_e2e) and `ci-main-broken`
+# (post_merge_alert) are created that way, and all three are below. Adding a new
+# one in a workflow? Add it here too, or the first sync run deletes it.
 #
-# Применяется через `.github/workflows/labels-sync.yml` — ТОЛЬКО вручную
-# (`gh workflow run labels-sync.yml --ref main -f dry-run=true` сначала).
-# Почему не автоматически — в шапке того файла.
+# Applied through `.github/workflows/labels-sync.yml`, ONLY by hand
+# (`gh workflow run labels-sync.yml --ref main -f dry-run=true` first).
+# Why not automatically: see the header of that file.
 # Action: crazy-max/ghaction-github-labeler@v5.
 #
-# Локально проверить diff: `gh label list --json name,color,description --jq .`
-# Локально применить вручную: `gh label create/edit` по diff'у.
+# Check the diff locally: `gh label list --json name,color,description --jq .`
+# Apply by hand locally: `gh label create/edit` from the diff.
 #
-# Format: [{ name, color (без #), description }]
-# Color = 6-hex без префикса.
+# Format: [{ name, color (without #), description }]
+# Color = 6-hex without a prefix.
 
 # ─────────────────────────────────────────────────────────────────────────────
-# GitHub default labels (не удаляем — могут использоваться внешними тулзами)
+# GitHub default labels (kept: external tools may use them)
 # ─────────────────────────────────────────────────────────────────────────────
 
 - name: bug
@@ -59,7 +59,7 @@
   description: 'This will not be worked on'
 
 # ─────────────────────────────────────────────────────────────────────────────
-# AI Agent pipeline labels (custom, см. docs/agents/pm.md)
+# AI Agent pipeline labels (custom, see .claude/agents/contracts.md §1)
 # ─────────────────────────────────────────────────────────────────────────────
 
 - name: ai-review-ready
@@ -68,11 +68,11 @@
 
 - name: awaiting-pm-review
   color: FFA500
-  description: 'Reviewer APPROVE — PM анализирует review перед User Testing'
+  description: 'Reviewer APPROVE — Master reads the review before User Testing'
 
 - name: merge-approved
   color: 0e8a16
-  description: 'PM получил явный апрув пользователя — CI может мерджить (auto-merge-on-label.yml)'
+  description: 'Master has explicit owner approval — CI may merge (auto-merge-on-label.yml)'
 
 - name: do-not-merge
   color: b60205
@@ -80,18 +80,18 @@
 
 - name: ci-failed
   color: d73a4a
-  description: 'CI checks failed — PM создаёт fix-задачу для Coder (D2 fix, 2026-05-23)'
+  description: 'CI checks failed — Master opens a fix task for Coder (D2 fix, 2026-05-23)'
 
 - name: e2e-broken
   color: d73a4a
-  description: 'E2E failing on main — команда на паузе, watchdog issue открыт'
+  description: 'E2E failing on main — team paused, watchdog issue open'
 
 # Primary home of this label is the private telemetry repo (post_merge_alert
 # job in ci.yml); declared here for the fallback channel used when
 # TELEMETRY_ISSUES_PAT is absent. See scripts/devops/post-merge-ci-runbook.md.
 - name: ci-main-broken
   color: b60205
-  description: 'Post-merge CI красный на main — нужен откат или хотфикс'
+  description: 'Post-merge CI red on main — needs a revert or a hotfix'
 
 # task-infra-silent-failures (2026-08-01). Same fallback-channel reasoning as
 # ci-main-broken above — primary home is the private telemetry repo (alert
@@ -101,20 +101,20 @@
 # breaking the open/comment/close dedup in scripts/devops/post-merge-alert.sh).
 - name: deploy-broken
   color: b60205
-  description: 'Deploy workflow красный на прод — нужен откат или хотфикс'
+  description: 'Deploy workflow red on prod — needs a revert or a hotfix'
 
 - name: pm-blocker
   color: FF0000
-  description: 'Agent создал .blocked.md — PM нужен резолв'
+  description: 'Agent wrote .blocked.md — Master must resolve it'
 
 - name: needs-ba-action
   color: d93f0b
-  description: 'BA agent — анализ и обновление docs/business/'
+  description: 'BA agent — analysis and updates of docs/business/'
 
 - name: escalation
   color: e4e669
-  description: 'Business logic / staging bug escalation от QA или Reviewer'
+  description: 'Business logic / staging bug escalation from QA or Reviewer'
 
 - name: legal-noted
   color: 0075ca
-  description: 'Legal review posted на PR (Mode B) — info-only, не блокирует merge'
+  description: 'Legal review posted on the PR (Mode B) — info only, does not block merge'
