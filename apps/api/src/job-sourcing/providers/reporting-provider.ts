@@ -225,6 +225,15 @@ export function assertCountsBalanced(counts: CollectionCounts): void {
  * zero — and which is why `normalized` must be the count of observations we actually hand over,
  * not the count we read. A `normalized` the collector has no rows for is a report it cannot
  * balance (CR-M-5).
+ *
+ * KNOWN DISAGREEMENT, kept on purpose until the stored row can say more (backlog 474, waiting on
+ * 471). The in-memory run report built from this projection counts quarantined and discarded
+ * items in `invalid`, while the stored run row has no `quarantined` column and leaves quarantined
+ * items out of its `invalid`, so the two reports of one run differ by the quarantined count. The
+ * fold stays because the store's report refine requires exactly one disposition per received
+ * item, and `invalid` is the only store bucket that can hold an item it never got a row for;
+ * splitting the fold here without the column would make the in-memory report unbalanced instead.
+ * When the stored `quarantined` counter lands (backlog 471), quarantined moves to it here.
  */
 export function toStoredReportCounts(counts: CollectionCounts): {
   received: number
@@ -380,8 +389,9 @@ export const DROPPED_TOO_LONG = `${REDACTED} (field dropped: too long to redact)
  *
  * CANONICAL SPELLING, AND A SEPARATOR (backlog 332, sub-item d). The pattern is case-SENSITIVE on
  * the scheme names, so English prose ("a token from the board", "basic support") is no longer
- * rewritten; a lower-case scheme followed by an unregistered credential is the accepted cost, and
- * a registered secret is still removed by value whatever precedes it. The separator is either
+ * rewritten; a lower-case scheme followed by an unregistered credential is the accepted cost
+ * OUTSIDE an `Authorization:` header (inside one, `AUTHORIZATION_HEADER_RE` catches any casing),
+ * and a registered secret is still removed by value whatever precedes it. The separator is either
  * whitespace or a `:` / `=` with optional spaces around it, so the `Bearer: x` and `Token=x`
  * shapes are caught; it is MANDATORY, so `Basically` and `Tokenization` are never candidates. A
  * whitespace-only separator is written back as one space (`Bearer    x` reads `Bearer [REDACTED]`),
@@ -403,7 +413,26 @@ export const DROPPED_TOO_LONG = `${REDACTED} (field dropped: too long to redact)
  * characters and emitted the tail. Since the pattern is linear without a cap, the cap was pure
  * downside — it bought nothing and opened a bypass.
  */
-const AUTH_SCHEME_RE = /\b(Basic|Bearer|Token|ApiKey)(\s*[:=]\s*|\s+)([A-Za-z0-9+/=._~[\]-]{4,})/g
+const AUTH_SCHEME_RE =
+  /\b(Basic|Bearer|Token|ApiKey)(\s*[:=]\s*|\s+)((?:Basic|Bearer|Token|ApiKey)\s+)?([A-Za-z0-9+/=._~[\]-]{4,})/g
+
+/*
+ * SCHEME-WORD SKIP, shared by all three structural regexes. A value may itself start with a scheme
+ * word (`X-Auth-Token: Bearer <jwt>`, `Token=Bearer <x>`). Without the optional
+ * `(?:Basic|Bearer|Token|ApiKey)\s+` group the value class takes the scheme word as the
+ * credential, redacts it, and the real credential after it is emitted in clear. The group is a
+ * literal alternation followed by whitespace the value class cannot accept, so it adds a bounded
+ * number of steps per candidate start, not a rescan.
+ */
+
+/**
+ * `Authorization:` / `Proxy-Authorization:` with ANY casing of the header name and the scheme —
+ * the one place a lower-case `bearer` is certainly a credential, so the case-sensitive
+ * `AUTH_SCHEME_RE` does not lose `authorization: bearer <jwt>`. Same lookbehind and same last-
+ * element value as `HEADER_TOKEN_RE` below, so linear for the same reasons.
+ */
+const AUTHORIZATION_HEADER_RE =
+  /(?<![\w-])((?:proxy-)?authorization)(\s*[:=]\s*)((?:basic|bearer|token|apikey)\s+)?([A-Za-z0-9+/=._~[\]-]{4,})/gi
 
 /**
  * An `X-…-Token` header written as `name: value` or `name=value` — the shape an echoed request
@@ -416,7 +445,12 @@ const AUTH_SCHEME_RE = /\b(Basic|Bearer|Token|ApiKey)(\s*[:=]\s*|\s+)([A-Za-z0-9
  * scans the run once, and backing off to find `token` costs at most the run again. The value is
  * the last element, as in `AUTH_SCHEME_RE`.
  */
-const HEADER_TOKEN_RE = /(?<![\w-])(x-[a-z0-9-]*token)(\s*[:=]\s*)([A-Za-z0-9+/=._~[\]-]{4,})/gi
+const HEADER_TOKEN_RE =
+  /(?<![\w-])(x-[a-z0-9-]*token)(\s*[:=]\s*)((?:basic|bearer|token|apikey)\s+)?([A-Za-z0-9+/=._~[\]-]{4,})/gi
+
+/** `name<sep>[scheme ]` kept, the credential replaced: the shape all three passes write back. */
+const keepNameRedactValue = (_m: string, name: string, sep: string, scheme?: string): string =>
+  `${name}${sep}${scheme ?? ''}${REDACTED}`
 
 /**
  * `user:password@` wherever it appears, not only where `URL` calls it userinfo.
@@ -510,7 +544,7 @@ function redactUserinfo(text: string): string {
  * cap to get wrong, and the cost is legible from the code instead of from a measurement. The
  * userinfo scan above is the same move; these two are the remaining instances.
  *
- * The regexes that STAY are `AUTH_SCHEME_RE` and `HEADER_TOKEN_RE` — see the linearity note on
+ * The regexes that STAY are `AUTH_SCHEME_RE`, `AUTHORIZATION_HEADER_RE` and `HEADER_TOKEN_RE` — see the linearity note on
  * each.
  */
 
@@ -657,10 +691,10 @@ function redactRegisteredSecrets(text: string, secrets: readonly string[]): stri
 function redactStructural(text: string): string {
   return redactUserinfo(
     text
-      .replace(HEADER_TOKEN_RE, (_m, name: string, sep: string) => `${name}${sep}${REDACTED}`)
-      .replace(
-        AUTH_SCHEME_RE,
-        (_m, s: string, sep: string) => `${s}${sep.trim() === '' ? ' ' : sep}${REDACTED}`,
+      .replace(HEADER_TOKEN_RE, keepNameRedactValue)
+      .replace(AUTHORIZATION_HEADER_RE, keepNameRedactValue)
+      .replace(AUTH_SCHEME_RE, (_m, s: string, sep: string, scheme?: string) =>
+        keepNameRedactValue(_m, s, sep.trim() === '' ? ' ' : sep, scheme),
       ),
   )
 }
