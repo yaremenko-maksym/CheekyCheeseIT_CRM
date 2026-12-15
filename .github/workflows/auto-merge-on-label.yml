@@ -78,7 +78,8 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           FILES=$(gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only)
-          if printf '%s\n' "$FILES" | grep -q '^\.github/workflows/'; then
+          # Here-string, not a pipe: a pipe into `grep -q` can SIGPIPE the writer (CR-L-2).
+          if grep -q '^\.github/workflows/' <<<"$FILES"; then
             echo "touches_workflows=true" >> "$GITHUB_OUTPUT"
           else
             echo "touches_workflows=false" >> "$GITHUB_OUTPUT"
@@ -368,33 +369,43 @@ jobs:
           }
 
           MERGE_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json mergeCommit -q .mergeCommit.oid) || MERGE_SHA=unknown
+          [[ "$MERGE_SHA" =~ ^[0-9a-f]{40}$ ]] || MERGE_SHA=unknown
           FAILED=""
           # Read once; reused by the deploy and signal-plus decisions below. Empty on a read error.
           FILES=$(gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only) || FILES=""
 
           # Backlog 144: skip the prod deploy only when the file list was read AND every file is
-          # docs (same set as deploy.yml `paths-ignore`). A read error deploys: fail toward deploying.
-          if [ -n "$FILES" ] && ! printf '%s\n' "$FILES" | grep -qvE "$DOCS_ONLY_RE"; then
+          # docs (same set as deploy.yml `paths-ignore`; owner-verdict-merge.yml uses the same
+          # DOCS_ONLY_RE). Fail toward deploying: a read error or a grep error (rc 2) deploys.
+          # Here-string, not `printf | grep -q`: under pipefail a SIGPIPE'd printf (141) read as
+          # "docs-only" (CR-L-2). grep -v rc: 0 = a non-docs file, 1 = every file is docs.
+          rc=0
+          grep -qvE "$DOCS_ONLY_RE" <<<"$FILES" || rc=$?
+          if [ -n "$FILES" ] && [ "$rc" -eq 1 ]; then
             echo "PR #$PR_NUMBER is docs-only (every file matches $DOCS_ONLY_RE) — no prod deploy dispatched"
           else
             dispatch deploy.yml gh workflow run deploy.yml --repo "$REPO" --ref main || FAILED="$FAILED deploy.yml"
           fi
 
-          SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           if dispatch ci.yml gh workflow run ci.yml --repo "$REPO" --ref main; then
+            # CR-L-1: the run is identified by the merge commit (headSha == MERGE_SHA), never by a
+            # timestamp: someone else's run cannot satisfy it and clock skew cannot miss it. No
+            # run on that SHA within the bounded wait (or MERGE_SHA unknown) = not validated, red.
             RUN_ID=""
-            for poll in 1 2 3 4 5 6; do
-              sleep "$RUN_POLL_SLEEP"
-              RUN_ID=$(gh run list --repo "$REPO" --workflow ci.yml --branch main --event workflow_dispatch --limit 5 \
-                --json createdAt,databaseId --jq "[.[] | select(.createdAt >= \"$SINCE\")][0].databaseId // empty") || RUN_ID=""
-              [ -n "$RUN_ID" ] && break
-              echo "ci.yml run not visible yet (poll $poll/6)"
-            done
+            if [ "$MERGE_SHA" != unknown ]; then
+              for poll in 1 2 3 4 5 6; do
+                sleep "$RUN_POLL_SLEEP"
+                RUN_ID=$(gh run list --repo "$REPO" --workflow ci.yml --commit "$MERGE_SHA" --event workflow_dispatch --limit 5 \
+                  --json headSha,databaseId --jq "[.[] | select(.headSha == \"$MERGE_SHA\")][0].databaseId // empty") || RUN_ID=""
+                [ -n "$RUN_ID" ] && break
+                echo "ci.yml run on $MERGE_SHA not visible yet (poll $poll/6)"
+              done
+            fi
             if [ -n "$RUN_ID" ]; then
-              echo "Post-merge CI started: run $RUN_ID"
+              echo "Post-merge CI started on $MERGE_SHA: run $RUN_ID"
             else
               FAILED="$FAILED ci.yml"
-              echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; post-merge CI did not start — run: gh workflow run ci.yml --ref main"
+              echo "::error title=Merged, post-merge CI not validated::PR #$PR_NUMBER merged as $MERGE_SHA; no ci.yml run confirmed on that commit (a later merge may have moved main first) — check, or run: gh workflow run ci.yml --ref main"
             fi
           else
             FAILED="$FAILED ci.yml"
@@ -404,7 +415,10 @@ jobs:
           # task-signal-plus-deploy-gap (2026-11-23, incident PR #1231): mirrors deploy-signal-plus.yml
           # `push.paths` (both entries) and the drift PATHS in deploy-freshness.yml.
           if [ -n "$FILES" ]; then
-            if printf '%s\n' "$FILES" | grep -qE '^(services/signal-plus/|\.github/workflows/deploy-signal-plus\.yml$)'; then
+            # rc 0 = match, 1 = none; a grep error (rc 2) dispatches too (fail toward deploying).
+            rc=0
+            grep -qE '^(services/signal-plus/|\.github/workflows/deploy-signal-plus\.yml$)' <<<"$FILES" || rc=$?
+            if [ "$rc" -ne 1 ]; then
               dispatch deploy-signal-plus.yml gh workflow run deploy-signal-plus.yml --repo "$REPO" --ref main ||
                 FAILED="$FAILED deploy-signal-plus.yml"
             else
