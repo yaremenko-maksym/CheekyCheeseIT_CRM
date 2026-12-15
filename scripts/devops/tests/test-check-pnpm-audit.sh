@@ -10,6 +10,9 @@
 # files — never the real `pnpm audit` output or the real exceptions file. The
 # guard itself is the real, unmodified one CI runs.
 set -u
+# The guard reads these from the environment; a stray value from the caller
+# would change the mode under test. Cases that need one set it per command.
+unset PNPM_AUDIT_PR_BASE PNPM_AUDIT_TODAY GITHUB_STEP_SUMMARY
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
 
@@ -256,7 +259,7 @@ assert_red "default (un-overridden) backoff grows 15000 -> 30000 -> 60000 -> 120
 REAL_EXCEPTIONS="$GUARD_DIR/pnpm-audit-exceptions.json"
 assert_green "the real pnpm-audit-exceptions.json shipped in this repo is well-formed" \
   --not-contains "no (or too short a) reason" \
-  -- node "$GUARD" "$CLEAN_AUDIT" "$REAL_EXCEPTIONS"
+  -- env PNPM_AUDIT_TODAY=2026-12-15 node "$GUARD" "$CLEAN_AUDIT" "$REAL_EXCEPTIONS"
 
 # ── Tier enforcement: build/dev-only group vs the lockfile's `dev:` flag (backlog 344 i) ──
 # The guard's 4th argument is a lockfile path; fixtures are throwaway lockfiles.
@@ -300,7 +303,7 @@ assert_green "build/dev-only module with every version dev: true passes" \
 
 assert_green "the real repo lockfile satisfies the shipped build/dev-only tiers" \
   --contains "OK:" \
-  -- node "$GUARD" "$CLEAN_AUDIT" "$REAL_EXCEPTIONS"
+  -- env PNPM_AUDIT_TODAY=2026-12-15 node "$GUARD" "$CLEAN_AUDIT" "$REAL_EXCEPTIONS"
 
 # ── Tier cross-check: fail-closed paths (CR-H-1 / M-2 / M-3 / M-4) ──
 mk_exceptions() { # $1 = file, $2 = tier, $3 = module
@@ -401,5 +404,127 @@ printf '{"advisories": {%s}}' "$(one_advisory_json 1 evil-prod-pkg low GHSA-tier
 assert_red "module mismatch fails even below the severity threshold" \
   --contains "DIFFERENT module" \
   -- node "$GUARD" "$LOW_EVIL_AUDIT" "$TIER_EXCEPTIONS" "$DEV_LOCK"
+
+# ── Expiry (GH #1388): structured `expires` per group ──
+# $1 = file, $2 = the group's extra JSON members (e.g. `"expires": "2026-01-01",`)
+mk_dated_exceptions() {
+  cat >"$1" <<JSON
+{"audit_level": "moderate", "exceptions": [{"module": "evil-pkg", "tier": "test-only", $2
+ "reason": "Fixture reason that is comfortably longer than the minimum meaningful length.",
+ "ghsa_ids": ["GHSA-aaaa-bbbb-cccc"]}]}
+JSON
+}
+EXPIRED_EXC="$WS/expired-exc.json"
+mk_dated_exceptions "$EXPIRED_EXC" '"expires": "2026-01-01",'
+assert_red "full mode: a group past its expires date fails, naming the group and date" \
+  --contains "FAIL: exception group evil-pkg [GHSA-aaaa-bbbb-cccc] expired on 2026-01-01: re-triage" \
+  --contains "GATED (unaccepted, >= moderate): 0" \
+  -- env PNPM_AUDIT_TODAY=2026-01-02 node "$GUARD" "$UNACCEPTED_AUDIT" "$EXPIRED_EXC"
+
+assert_green "full mode: expires == today is still valid (expiry is after the date)" \
+  --contains "OK: no unaccepted advisory" \
+  --not-contains "expired on" \
+  -- env PNPM_AUDIT_TODAY=2026-01-01 node "$GUARD" "$UNACCEPTED_AUDIT" "$EXPIRED_EXC"
+
+for bad in 2026-13-01 2026-02-30 2027/01/15 tomorrow; do
+  BAD_DATE_EXC="$WS/bad-date-${bad//\//-}.json"
+  mk_dated_exceptions "$BAD_DATE_EXC" "\"expires\": \"$bad\","
+  assert_red "malformed expires '$bad' invalidates the group (its advisory is gated)" \
+    --contains "malformed \`expires\`" \
+    --contains "expires: \"$bad\"" \
+    --contains "GATED (unaccepted, >= moderate): 1" \
+    -- env PNPM_AUDIT_TODAY=2026-01-01 node "$GUARD" "$UNACCEPTED_AUDIT" "$BAD_DATE_EXC"
+done
+
+assert_green "a valid group without expires stays valid but prints a ::notice" \
+  --contains "::notice::exception group evil-pkg [GHSA-aaaa-bbbb-cccc] has no \"expires\" date" \
+  --contains "OK: no unaccepted advisory" \
+  -- node "$GUARD" "$UNACCEPTED_AUDIT" "$VALID_EXCEPTIONS"
+
+# ── PR mode (backlog 176): red only for what the PR changes ──
+# The guard diffs PNPM_AUDIT_PR_BASE..HEAD in its own repo root (<script>/../..),
+# so each case copies the real guard into a throwaway git repo.
+# $1 = repo dir, then optional files to change in the second ("PR") commit.
+mk_pr_repo() {
+  local repo="$1"
+  shift
+  mkdir -p "$repo/scripts/devops" "$repo/apps/x"
+  cp "$GUARD" "$repo/scripts/devops/check-pnpm-audit.mjs"
+  printf 'lockfileVersion: 5.4\n' >"$repo/pnpm-lock.yaml"
+  printf '{"name": "root"}\n' >"$repo/package.json"
+  printf '{"name": "x"}\n' >"$repo/apps/x/package.json"
+  printf '{}\n' >"$repo/scripts/devops/pnpm-audit-exceptions.json"
+  printf 'readme\n' >"$repo/README.md"
+  git -C "$repo" init -q
+  git -C "$repo" add -A
+  git -C "$repo" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm base
+  printf 'changed\n' >>"$repo/README.md"
+  for f in "$@"; do printf '\n' >>"$repo/$f"; done
+  git -C "$repo" add -A
+  git -C "$repo" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm pr
+}
+# Runs the copied guard; prints the step summary after its output; keeps its exit code.
+run_pr_guard() { # $1 = repo, $2 = audit, $3 = exceptions, then env assignments
+  local repo="$1" audit="$2" exc="$3"
+  shift 3
+  local summary="$repo/step-summary.md"
+  : >"$summary"
+  env GITHUB_STEP_SUMMARY="$summary" "$@" node "$repo/scripts/devops/check-pnpm-audit.mjs" "$audit" "$exc"
+  local rc=$?
+  echo "--- step summary ---"
+  cat "$summary"
+  return $rc
+}
+
+PR_SAME="$WS/pr-same"
+mk_pr_repo "$PR_SAME"
+assert_green "PR mode, no audit input changed + unaccepted HIGH advisory -> pass with warning + summary" \
+  --contains "mode: pull request (no audit input differs from HEAD^1)" \
+  --contains "::warning::evil-pkg GHSA-aaaa-bbbb-cccc (high) is unaccepted — not caused by this PR" \
+  --contains "### pnpm audit: unaccepted advisories not caused by this PR" \
+  --contains "OK (pull request)" \
+  --not-contains "FAIL:" \
+  -- run_pr_guard "$PR_SAME" "$UNACCEPTED_AUDIT" "$EMPTY_EXCEPTIONS" PNPM_AUDIT_PR_BASE=HEAD^1
+
+PR_LOCK="$WS/pr-lock"
+mk_pr_repo "$PR_LOCK" pnpm-lock.yaml
+assert_red "PR mode, lockfile changed + unaccepted HIGH advisory -> fails as today" \
+  --contains "audit inputs changed: pnpm-lock.yaml" \
+  --contains "FAIL: 1 advisory(ies)" \
+  -- run_pr_guard "$PR_LOCK" "$UNACCEPTED_AUDIT" "$EMPTY_EXCEPTIONS" PNPM_AUDIT_PR_BASE=HEAD^1
+
+PR_NESTED="$WS/pr-nested"
+mk_pr_repo "$PR_NESTED" apps/x/package.json
+assert_red "PR mode, a nested package.json changed -> full gate" \
+  --contains "audit inputs changed: apps/x/package.json" \
+  --contains "FAIL: 1 advisory(ies)" \
+  -- run_pr_guard "$PR_NESTED" "$UNACCEPTED_AUDIT" "$EMPTY_EXCEPTIONS" PNPM_AUDIT_PR_BASE=HEAD^1
+
+PR_EXC="$WS/pr-exc"
+mk_pr_repo "$PR_EXC" scripts/devops/pnpm-audit-exceptions.json
+assert_red "PR mode, exceptions file changed (e.g. a group deleted) -> full gate" \
+  --contains "audit inputs changed: scripts/devops/pnpm-audit-exceptions.json" \
+  --contains "FAIL: 1 advisory(ies)" \
+  -- run_pr_guard "$PR_EXC" "$UNACCEPTED_AUDIT" "$EMPTY_EXCEPTIONS" PNPM_AUDIT_PR_BASE=HEAD^1
+
+assert_red "PR mode, base cannot be diffed -> full gate, never a silent relax" \
+  --contains "could not diff against no-such-ref" \
+  --contains "FAIL: 1 advisory(ies)" \
+  -- run_pr_guard "$PR_SAME" "$UNACCEPTED_AUDIT" "$EMPTY_EXCEPTIONS" PNPM_AUDIT_PR_BASE=no-such-ref
+
+assert_red "PR mode, no input changed: a reasonless group still fails (only calendar failures relax)" \
+  --contains "no (or too short a) reason" \
+  -- run_pr_guard "$PR_SAME" "$UNACCEPTED_AUDIT" "$NO_REASON_EXCEPTIONS" PNPM_AUDIT_PR_BASE=HEAD^1
+
+assert_green "PR mode: an expired group is a ::warning, not a failure" \
+  --contains "::warning::exception group evil-pkg [GHSA-aaaa-bbbb-cccc] expired on 2026-01-01: re-triage" \
+  --contains "expired on 2026-01-01" \
+  --not-contains "FAIL:" \
+  -- run_pr_guard "$PR_LOCK" "$UNACCEPTED_AUDIT" "$EXPIRED_EXC" PNPM_AUDIT_PR_BASE=HEAD^1 PNPM_AUDIT_TODAY=2026-06-01
+
+assert_red "empty PNPM_AUDIT_PR_BASE (push / dispatch / nightly) is the full gate" \
+  --contains "mode: full gate (PNPM_AUDIT_PR_BASE unset)" \
+  --contains "FAIL: 1 advisory(ies)" \
+  -- run_pr_guard "$PR_SAME" "$UNACCEPTED_AUDIT" "$EMPTY_EXCEPTIONS" PNPM_AUDIT_PR_BASE=
 
 guard_test_summary "test-check-pnpm-audit.sh"

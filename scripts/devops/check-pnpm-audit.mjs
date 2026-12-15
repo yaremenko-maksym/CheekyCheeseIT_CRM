@@ -147,13 +147,60 @@
  * retry loop at a fake, deterministic, offline script instead of a real
  * network call — see test-check-pnpm-audit.sh's "registry unreachable" cases.
  *
+ * PR MODE — A PR IS RED ONLY FOR WHAT IT CHANGES (backlog 176, 2026-12-15)
+ * -----------------------------------------------------------------------
+ * A newly-published advisory used to turn this required check red on every
+ * open PR at once, including PRs that never touched a dependency: the gate
+ * went red from the calendar, not from the diff. `PNPM_AUDIT_PR_BASE` (a git
+ * revision; ci.yml sets `HEAD^1` on pull_request, where HEAD is the merge
+ * commit checked out with fetch-depth 2, so HEAD^1 is the base tip) switches
+ * the guard into PR mode:
+ *   - It lists the files that differ between that base and HEAD. When none of
+ *     them is an audit input (pnpm-lock.yaml, any package.json,
+ *     pnpm-workspace.yaml, .npmrc, the exceptions file, this guard), nothing
+ *     the audit reads was changed by the PR, so an unaccepted advisory cannot
+ *     be the PR's doing: it is printed as a `::warning` and in the step
+ *     summary ("not caused by this PR; the nightly audit owns it") and the
+ *     step passes. The exceptions file and this guard count as inputs because
+ *     a PR that deletes an exception group would otherwise pass here and turn
+ *     main red after merge.
+ *   - When an audit input DID change, or the diff cannot be computed (missing
+ *     base, shallow clone, not a git checkout), the full gate runs exactly as
+ *     before. Unknown is treated as changed: strictness is the default.
+ *   - Only the two calendar-driven failures are relaxed: unaccepted
+ *     advisories (above) and expired exception groups (below). A reasonless,
+ *     tierless or malformed-date group, a module mismatch, an unknown
+ *     severity, a tier violation and an unreachable registry stay FAIL in
+ *     every mode.
+ * Approach chosen over auditing the base tree: `pnpm audit` needs the
+ * workspace manifests next to the lockfile, and "inputs unchanged" already
+ * proves the base audit would print the same advisories, without a second
+ * network call. Empty/unset `PNPM_AUDIT_PR_BASE` (push to main,
+ * workflow_dispatch, .github/workflows/audit-nightly.yml) = full gate: that is
+ * the post-merge truth and the owner of new advisories.
+ *
+ * EXPIRY (GH #1388, 2026-12-15)
+ * -----------------------------
+ * A group may carry `"expires": "YYYY-MM-DD"` (a real calendar date, compared
+ * in UTC). A malformed or impossible date makes the whole group invalid, the
+ * same treatment as a missing reason. After the date (today > expires), the
+ * full gate FAILS naming the group ("exception group <name> expired on
+ * <date>: re-triage"); its advisories stay accepted, so the message is about
+ * the stale triage, not a phantom new finding. In PR mode an expiry is only a
+ * `::warning` — A1 decision: an expiry is calendar-driven, exactly the
+ * redness backlog 176 forbids on PRs; the nightly run reddens instead. A group
+ * without `expires` stays valid (old files keep working) and prints a
+ * `::notice` so new groups get one. `PNPM_AUDIT_TODAY` (YYYY-MM-DD) overrides
+ * the clock ONLY for this guard's own test, so the cases that run the real
+ * exceptions file do not go red on the expiry date themselves.
+ *
  * Tests: scripts/devops/tests/test-check-pnpm-audit.sh (positive AND negative
  * cases, including a deliberately-vulnerable unlisted package and a
  * deliberately-reasonless exception entry — task AC7: "внесена заведомо
  * уязвимая версия -> гейт краснеет; убрана -> зеленеет").
  */
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -193,6 +240,66 @@ function retryDelayMs(attempt) {
 const AUDIT_FIXTURE_ARG = process.argv[2]
 const EXCEPTIONS_FIXTURE_ARG = process.argv[3]
 const LOCKFILE_ARG = process.argv[4]
+
+// PR mode — see the module header's "PR MODE" section.
+const AUDIT_INPUT_PATHS = new Set([
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  '.npmrc',
+  'scripts/devops/pnpm-audit-exceptions.json',
+  'scripts/devops/check-pnpm-audit.mjs',
+])
+const isAuditInput = (p) => AUDIT_INPUT_PATHS.has(p) || path.posix.basename(p) === 'package.json'
+
+/**
+ * Returns { prMode, inputsChanged, detail }. Anything short of a clean
+ * "no audit input differs from the base" answer counts as changed.
+ */
+function resolvePrMode() {
+  const base = process.env.PNPM_AUDIT_PR_BASE ?? ''
+  if (base === '') return { prMode: false, inputsChanged: true, detail: 'PNPM_AUDIT_PR_BASE unset' }
+  let out
+  try {
+    out = execFileSync('git', ['diff', '--name-only', '--no-renames', base, 'HEAD'], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  } catch (err) {
+    const why = (err.stderr || err.message || String(err)).toString().trim().split('\n')[0]
+    return {
+      prMode: true,
+      inputsChanged: true,
+      detail: `could not diff against ${base} (${why}); running the full gate`,
+    }
+  }
+  const changed = out.split('\n').filter(Boolean).filter(isAuditInput)
+  return changed.length > 0
+    ? { prMode: true, inputsChanged: true, detail: `audit inputs changed: ${changed.join(', ')}` }
+    : { prMode: true, inputsChanged: false, detail: `no audit input differs from ${base}` }
+}
+
+// Expiry — see the module header's "EXPIRY" section.
+function isIsoDate(s) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
+  const d = new Date(`${s}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s
+}
+
+function todayUtc() {
+  const override = process.env.PNPM_AUDIT_TODAY
+  if (override === undefined) return new Date().toISOString().slice(0, 10)
+  if (!isIsoDate(override))
+    throw new Error(`PNPM_AUDIT_TODAY is not a YYYY-MM-DD date: ${override}`)
+  return override
+}
+
+const groupName = (g) => `${g.module ?? '(unknown module)'} [${(g.ghsa_ids ?? []).join(', ')}]`
+
+function appendStepSummary(lines) {
+  const file = process.env.GITHUB_STEP_SUMMARY
+  if (file) appendFileSync(file, `${lines.join('\n')}\n`)
+}
 
 // Marker so `loadAuditJson()` can tell "every retry attempt produced nothing
 // parseable" apart from any other kind of thrown error.
@@ -314,23 +421,43 @@ function loadExceptions() {
   const byGhsa = new Map()
   const invalidGroups = []
   const badTierGroups = []
+  const badDateGroups = [] // `expires` present but not a real YYYY-MM-DD date
+  const expiredGroups = [] // valid group whose `expires` is before today (UTC)
+  const noExpiryGroups = [] // valid group without `expires` (notice only)
+  const today = todayUtc()
 
   for (const group of parsed.exceptions ?? []) {
     const reason = group.reason ?? ''
     // SR-M-1: an unknown/missing tier is not an exception (fail closed, exact-case match).
     const tierOk = ALLOWED_TIERS.has(group.tier)
-    const valid = meaningfulLength(reason) >= MIN_REASON_LENGTH && tierOk
+    const dateOk = group.expires === undefined || isIsoDate(group.expires)
+    const valid = meaningfulLength(reason) >= MIN_REASON_LENGTH && tierOk && dateOk
     if (!tierOk) {
       badTierGroups.push({ module: group.module ?? '(unknown module)', tier: group.tier })
+    } else if (!dateOk) {
+      badDateGroups.push({ name: groupName(group), expires: group.expires })
     } else if (!valid) {
       invalidGroups.push({ module: group.module ?? '(unknown module)', reason })
+    } else if (group.expires === undefined) {
+      noExpiryGroups.push(groupName(group))
+    } else if (today > group.expires) {
+      expiredGroups.push({ name: groupName(group), expires: group.expires })
     }
     for (const ghsa of group.ghsa_ids ?? []) {
       byGhsa.set(ghsa, { reason, valid, module: group.module, tier: group.tier })
     }
   }
 
-  return { auditLevel, byGhsa, invalidGroups, badTierGroups, groups: parsed.exceptions ?? [] }
+  return {
+    auditLevel,
+    byGhsa,
+    invalidGroups,
+    badTierGroups,
+    badDateGroups,
+    expiredGroups,
+    noExpiryGroups,
+    groups: parsed.exceptions ?? [],
+  }
 }
 
 /**
@@ -382,22 +509,38 @@ function findTierViolations(exceptionGroups) {
   }
   const major = text.match(/^lockfileVersion:\s*'?(\d+)\./m)?.[1]
   if (!SUPPORTED_LOCKFILE_MAJORS.has(major)) {
-    return [`unsupported lockfileVersion (major ${major ?? 'missing'}); parser supports 5.x and 6.x`]
+    return [
+      `unsupported lockfileVersion (major ${major ?? 'missing'}); parser supports 5.x and 6.x`,
+    ]
   }
   const pkgs = parseLockfilePackages(text)
   if (pkgs.length === 0) return ['no packages parsed from the lockfile; cross-check cannot run']
   const problems = []
   for (const mod of modules) {
     const found = pkgs.filter((p) => p.name === mod)
-    if (found.length === 0) problems.push(`${mod}: no entry in the lockfile (stale group? prune it)`)
-    for (const p of found) if (!p.dev) problems.push(`${p.name}@${p.version}: installed without dev: true`)
+    if (found.length === 0)
+      problems.push(`${mod}: no entry in the lockfile (stale group? prune it)`)
+    for (const p of found)
+      if (!p.dev) problems.push(`${p.name}@${p.version}: installed without dev: true`)
   }
   return problems
 }
 
 function main() {
   const audit = loadAuditJson()
-  const { auditLevel, byGhsa, invalidGroups, badTierGroups, groups } = loadExceptions()
+  const {
+    auditLevel,
+    byGhsa,
+    invalidGroups,
+    badTierGroups,
+    badDateGroups,
+    expiredGroups,
+    noExpiryGroups,
+    groups,
+  } = loadExceptions()
+  const { prMode, inputsChanged, detail: modeDetail } = resolvePrMode()
+  // Backlog 176: unaccepted advisories only warn when the PR changed no audit input.
+  const advisoriesAreWarnings = prMode && !inputsChanged
   const thresholdRank = SEVERITY_RANK[auditLevel] ?? SEVERITY_RANK[DEFAULT_AUDIT_LEVEL]
 
   // MED-2 (security-review PR #536 round 2): the `advisories` key must
@@ -476,6 +619,7 @@ function main() {
   console.log(`   accepted (valid exception): ${accepted.length}`)
   console.log(`   below threshold (informational): ${belowThreshold.length}`)
   console.log(`   GATED (unaccepted, >= ${auditLevel}): ${gated.length}`)
+  console.log(`   mode: ${prMode ? 'pull request' : 'full gate'} (${modeDetail})`)
   console.log('')
 
   if (belowThreshold.length > 0) {
@@ -550,8 +694,42 @@ function main() {
 
   if (badTierGroups.length > 0) {
     failed = true
-    console.log(`FAIL: exception group(s) with an unknown or missing tier (allowed: ${[...ALLOWED_TIERS].join(', ')}):`)
-    for (const g of badTierGroups) console.log(`   module: ${g.module}  tier: ${JSON.stringify(g.tier)}`)
+    console.log(
+      `FAIL: exception group(s) with an unknown or missing tier (allowed: ${[...ALLOWED_TIERS].join(', ')}):`,
+    )
+    for (const g of badTierGroups)
+      console.log(`   module: ${g.module}  tier: ${JSON.stringify(g.tier)}`)
+    console.log('')
+  }
+
+  if (badDateGroups.length > 0) {
+    failed = true
+    console.log('FAIL: exception group(s) with a malformed `expires` (expected a real YYYY-MM-DD')
+    console.log(
+      'date). A group with a bad date is not an exception — its advisories are UNACCEPTED:',
+    )
+    for (const g of badDateGroups)
+      console.log(`   group: ${g.name}  expires: ${JSON.stringify(g.expires)}`)
+    console.log('')
+  }
+
+  for (const g of noExpiryGroups) {
+    console.log(
+      `::notice::exception group ${g} has no "expires" date; add one (YYYY-MM-DD) so it is re-triaged`,
+    )
+  }
+
+  if (expiredGroups.length > 0) {
+    // GH #1388: an expiry is calendar-driven, so a PR only warns (backlog 176).
+    if (!prMode) failed = true
+    for (const g of expiredGroups) {
+      const msg = `exception group ${g.name} expired on ${g.expires}: re-triage`
+      console.log(prMode ? `::warning::${msg}` : `FAIL: ${msg}`)
+    }
+    if (prMode) {
+      console.log('   (pull request: warning only; the nightly audit and main fail on it)')
+      appendStepSummary(expiredGroups.map((g) => `- ⚠️ ${g.name} expired on ${g.expires}`))
+    }
     console.log('')
   }
 
@@ -578,7 +756,24 @@ function main() {
     console.log('')
   }
 
-  if (gated.length > 0) {
+  if (gated.length > 0 && advisoriesAreWarnings) {
+    // Backlog 176: the PR changed no audit input, so these are not its doing.
+    console.log(`WARNING: ${gated.length} unaccepted advisory(ies) at or above "${auditLevel}" —`)
+    console.log('not caused by this PR (no audit input changed); the nightly audit owns them.')
+    for (const adv of gated) {
+      console.log(
+        `::warning::${adv.module_name} ${adv.github_advisory_id} (${adv.severity}) is unaccepted — not caused by this PR; nightly audit owns it`,
+      )
+    }
+    console.log('')
+    appendStepSummary([
+      '### pnpm audit: unaccepted advisories not caused by this PR',
+      '',
+      'No audit input changed in this PR; `audit-nightly.yml` and the push-to-main gate own these:',
+      '',
+      ...gated.map((a) => `- [${a.severity}] ${a.module_name} ${a.github_advisory_id}`),
+    ])
+  } else if (gated.length > 0) {
     failed = true
     console.log(`FAIL: ${gated.length} advisory(ies) at or above "${auditLevel}" are not covered`)
     console.log('by a valid exception in scripts/devops/pnpm-audit-exceptions.json:')
@@ -610,7 +805,11 @@ function main() {
   }
 
   if (!failed) {
-    console.log('OK: no unaccepted advisory at or above the gate threshold.')
+    console.log(
+      gated.length > 0
+        ? 'OK (pull request): no unaccepted advisory caused by this PR; see the warnings above.'
+        : 'OK: no unaccepted advisory at or above the gate threshold.',
+    )
   }
 
   process.exit(failed ? 1 : 0)

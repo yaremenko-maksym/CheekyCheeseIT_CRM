@@ -54,7 +54,8 @@
 #   RUN_URL      link to the Actions run
 # Optional env:
 #   KIND           ci (default) | deploy | backup | mutation | resume-perf |
-#                   signal-plus — selects title/body text below
+#                   signal-plus | audit — selects title/body text below
+#                   (audit: .github/workflows/audit-nightly.yml, backlog 176)
 #   FAILED_LEGS    human list of failed jobs, e.g. "quality, e2e" or "deploy";
 #                   for KIND=backup, the one-line freshness-check detail
 #                   (scripts/devops/check-backup-freshness.sh's `detail` output);
@@ -87,15 +88,15 @@
 #   LABEL          issue label (default: ci-main-broken for KIND=ci,
 #                   deploy-broken for KIND=deploy, backup-stale for KIND=backup,
 #                   mutants-surviving for KIND=mutation, signal-plus-deploy-broken
-#                   for KIND=signal-plus)
+#                   for KIND=signal-plus, audit-main-red for KIND=audit)
 #   DRY_RUN        1 → print the gh commands instead of running them
 set -euo pipefail
 
 KIND="${KIND:-ci}"
 case "$KIND" in
-  ci | deploy | backup | mutation | resume-perf | signal-plus) ;;
+  ci | deploy | backup | mutation | resume-perf | signal-plus | audit) ;;
   *)
-    echo "::error::post-merge-alert.sh: unknown KIND='$KIND' (expected ci|deploy|backup|mutation|resume-perf|signal-plus) — refusing to guess which alert text to use" >&2
+    echo "::error::post-merge-alert.sh: unknown KIND='$KIND' (expected ci|deploy|backup|mutation|resume-perf|signal-plus|audit) — refusing to guess which alert text to use" >&2
     exit 2
     ;;
 esac
@@ -106,6 +107,7 @@ case "$KIND" in
   mutation) LABEL="${LABEL:-mutants-surviving}" ;;
   resume-perf) LABEL="${LABEL:-resume-perf-broken}" ;;
   signal-plus) LABEL="${LABEL:-signal-plus-deploy-broken}" ;;
+  audit) LABEL="${LABEL:-audit-main-red}" ;;
   *) LABEL="${LABEL:-ci-main-broken}" ;;
 esac
 DRY_RUN="${DRY_RUN:-0}"
@@ -158,6 +160,7 @@ case "$KIND" in
   mutation) LABEL_DESC="Nightly mutation sweep found tests that cannot fail" ;;
   resume-perf) LABEL_DESC="Resume-extraction PDF content-stream guard timed out outside Stryker instrumentation" ;;
   signal-plus) LABEL_DESC="Deploy Signal Plus workflow red (build/push/SSH-deploy)" ;;
+  audit) LABEL_DESC="Nightly pnpm audit gate red on main (new advisory or expired exception)" ;;
   *) LABEL_DESC="CI red on main after merge" ;;
 esac
 run_gh label create "$LABEL" --repo "$ALERT_REPO" \
@@ -327,6 +330,22 @@ if [ "$RESULT" = "failure" ]; then
       printf '4. Issue закроется автоматически, когда ночной прогон не найдёт выживших.\n\n'
       printf 'Подробности — `scripts/devops/mutation-gate-runbook.md`.\n'
     )
+  elif [ "$KIND" = "audit" ]; then
+    BODY=$(
+      printf '## Nightly pnpm audit gate is red on main\n\n'
+      printf '**Commit:** `%s`\n' "$COMMIT_SHA"
+      [ -n "$SUBJECT_LINE" ] && printf '%s\n' "$SUBJECT_LINE"
+      printf '**Failed check:** %s\n' "$FAILED_LEGS"
+      printf '**Run:** %s\n\n' "$RUN_URL"
+      printf 'Pull requests no longer go red for advisories they did not cause (backlog 176),\n'
+      printf 'so this nightly run is where a newly-published advisory or an expired\n'
+      printf 'exception group surfaces. Nothing was deployed by this run.\n\n'
+      printf '## What to do\n\n'
+      printf '1. Open the run above; the guard names each unaccepted advisory or expired group.\n'
+      printf '2. Fix it (bump / override) or re-triage the exception group with a new `expires`,\n'
+      printf '   following `scripts/devops/pnpm-audit-runbook.md`.\n'
+      printf '3. The issue closes automatically when the nightly audit is green again.\n'
+    )
   elif [ "$KIND" = "resume-perf" ]; then
     BODY=$(
       printf '## Resume-extraction PDF content-stream guard упал без Stryker\n\n'
@@ -421,6 +440,7 @@ if [ "$RESULT" = "failure" ]; then
       mutation) TITLE="🧬 Выжившие мутанты на main ($SHORT_SHA)" ;;
       resume-perf) TITLE="🐌 Resume-extraction perf guard упал ($SHORT_SHA)" ;;
       signal-plus) TITLE="🚨 Деплой signal-plus упал ($SHORT_SHA)" ;;
+      audit) TITLE="🔐 Nightly pnpm audit red on main ($SHORT_SHA)" ;;
       *) TITLE="🚨 CI красный на main ($SHORT_SHA)" ;;
     esac
   fi
@@ -445,6 +465,7 @@ if [ -n "$OPEN" ]; then
     backup) RECOVERY_COMMENT="✅ В бакете \`crm-backups\` снова есть свежая резервная копия (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     mutation) RECOVERY_COMMENT="✅ Ночной мутационный прогон не нашёл выживших мутантов (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     resume-perf) RECOVERY_COMMENT="✅ Resume-extraction perf guard снова зелёный без Stryker (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
+    audit) RECOVERY_COMMENT="✅ The nightly pnpm audit gate is green again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     signal-plus) RECOVERY_COMMENT="✅ Деплой signal-plus снова прошёл успешно (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     *) RECOVERY_COMMENT="✅ post-merge CI на \`main\` снова зелёный (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
   esac

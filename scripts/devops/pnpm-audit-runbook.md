@@ -197,6 +197,19 @@ a reason by itself; "pending a future fix, deferred because X" is. Match the
 existing groups in `scripts/devops/pnpm-audit-exceptions.json` for shape and
 level of detail — they set the bar a reviewer will hold a new one to.
 
+Every group also carries `expires` (`YYYY-MM-DD`, UTC): the date you will
+re-check it. A malformed date invalidates the group; past the date the full
+gate fails naming the group, and a group without the field prints a notice.
+
+**Which runs gate.** On a pull request the guard compares the audit inputs
+(`pnpm-lock.yaml`, any `package.json`, `pnpm-workspace.yaml`, `.npmrc`, the
+exceptions file, the guard itself) against the merge commit's base. If your
+PR changes none of them, a new advisory or an expired group is a warning in
+the step summary and the step passes: the advisory is not yours. If it
+changes one, or the diff cannot be computed, the full gate applies. Push to
+`main`, manual dispatch, and the nightly `audit-nightly.yml` always run the
+full gate; the nightly opens an `audit-main-red` issue when it fails.
+
 ## Step 5 — check version-pins.md before you touch the override
 
 `.claude/rules/common/version-pins.md` has hard, named pins: the TanStack
