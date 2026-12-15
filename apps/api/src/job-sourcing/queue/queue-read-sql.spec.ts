@@ -307,8 +307,8 @@ describe('policySignature', () => {
   it('is a hex digest the generation column can hold', () => {
     expect(base()).toMatch(/^[0-9a-f]{64}$/)
   })
-  it('is the sha-256 of the kind, the team, the rule version and the versions', () => {
-    const json = JSON.stringify(['TEAM', TEAM, MATCH_RULE_VERSION, versions])
+  it('is the sha-256 of the kind, the team, the rule version, the versions and the inputs version', () => {
+    const json = JSON.stringify(['TEAM', TEAM, MATCH_RULE_VERSION, versions, 'inputs-1'])
     expect(policySignature(team, versions)).toBe(createHash('sha256').update(json).digest('hex'))
   })
   it('is stable for the same inputs', () => {
@@ -324,8 +324,34 @@ describe('policySignature', () => {
     expect(policySignature(scope, v as LiveSeniorVersion[])).not.toBe(base())
   })
   it('a union is the sha-256 of its member team ids, so another set of teams is another signature', () => {
-    const json = JSON.stringify(['TEAMS', [TEAM, TEAM_2], MATCH_RULE_VERSION, versions])
+    const json = JSON.stringify([
+      'TEAMS',
+      [TEAM, TEAM_2],
+      MATCH_RULE_VERSION,
+      versions,
+      'inputs-1',
+      'inputs-1',
+    ])
     expect(policySignature(union, versions)).toBe(createHash('sha256').update(json).digest('hex'))
+  })
+  // Backlog 352a: a studio keyword-exclusion change moves the live inputs version, so a served
+  // generation and its page-2 cursors go stale (409) on the team paths.
+  it('changes with the studio keyword-exclusion inputs version, for a team and a union', () => {
+    const moved = { ...(team as TeamScope), inputsVersion: 'inputs-2' }
+    expect(policySignature(moved, versions)).not.toBe(base())
+    const movedUnion: JobQueueViewScope = {
+      kind: 'TEAMS',
+      teams: [moved, { ...team2, inputsVersion: 'inputs-2' }],
+    }
+    expect(policySignature(movedUnion, versions)).not.toBe(policySignature(union, versions))
+  })
+  it('a previous-format inputs version alone does not change it', () => {
+    const prev = { ...(team as TeamScope), previousInputsVersion: 'other-prev' }
+    expect(policySignature(prev, versions)).toBe(base())
+  })
+  it('STUDIO keeps its pre-352a digest byte for byte (triagePolicyVersion folds it)', () => {
+    const json = JSON.stringify(['STUDIO', null, MATCH_RULE_VERSION, versions])
+    expect(policySignature(studio, versions)).toBe(createHash('sha256').update(json).digest('hex'))
   })
 })
 

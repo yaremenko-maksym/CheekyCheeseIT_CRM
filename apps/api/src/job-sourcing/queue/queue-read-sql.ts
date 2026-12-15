@@ -443,14 +443,26 @@ export const filterIdentity = (query: JobQueueListQuery): readonly unknown[] => 
  * The digest of a scope's policy inputs (stored on the generation, part of every cursor signature):
  * any change to the team, the rule version or a senior's live versions makes the generation and its
  * cursors stale. `versions` come sorted by senior id, from `loadRoster`.
+ *
+ * Backlog 352a: a TEAM / TEAMS scope also binds its live opportunity inputs version (rule version +
+ * studio-wide keyword exclusions), which the triage-grant branch keys on, so a studio keyword change
+ * makes the served order stale (a page-2 cursor answers 409) instead of lasting until expiry. STUDIO
+ * keeps its exact digest: `triagePolicyVersion` folds it, and a change there would stale every live
+ * grant on deploy.
  */
 export function policySignature(
   scope: JobQueueViewScope,
   versions: readonly LiveSeniorVersion[],
 ): string {
   const team = scope.kind === 'TEAM' ? scope.teamId : scopeTeamIds(scope)
+  const inputs =
+    scope.kind === 'TEAM'
+      ? [scope.inputsVersion]
+      : scope.kind === 'TEAMS'
+        ? scope.teams.map((t) => t.inputsVersion)
+        : []
   return createHash('sha256')
-    .update(JSON.stringify([scope.kind, team, MATCH_RULE_VERSION, versions]))
+    .update(JSON.stringify([scope.kind, team, MATCH_RULE_VERSION, versions, ...inputs]))
     .digest('hex')
 }
 
