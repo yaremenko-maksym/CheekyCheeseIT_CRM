@@ -225,10 +225,17 @@ describe('mandatory-receipt effective currency per schema', () => {
     expect(createExpenseSchema.safeParse({ ...base, payerAdminId: 'not-a-uuid' }).success).toBe(
       false,
     )
-    // Other COMPANY_ACCOUNT issues (USDT-only, explorer link) also fire; only the path matters here.
+    // Other COMPANY_ACCOUNT issues (USDT-only, explorer link) also fire; pick the payerAdminId one.
     const company = createExpenseSchema.safeParse({ ...base, fundingSource: 'COMPANY_ACCOUNT' })
     expect(company.success).toBe(false)
-    expect(company.error?.issues.map((i) => i.path)).toContainEqual(['payerAdminId'])
+    const payerIssue = company.error?.issues.find(
+      (i) => i.path.length === 1 && i.path[0] === 'payerAdminId',
+    )
+    expect(payerIssue).toMatchObject({
+      code: 'custom',
+      path: ['payerAdminId'],
+      message: 'COMPANY_ACCOUNT funding takes no payerAdminId',
+    })
   })
 
   it('paySalary: COMPANY_ACCOUNT forces an explorer link even when the stated currency is not USDT', () => {
