@@ -455,12 +455,13 @@ describe.skipIf(!hasDatabaseUrl())('Manager finance parity — allowed cash part
       },
     )
 
-    it('an unknown recipient id keeps the 400 FINANCE_RECIPIENT_ADMIN_NOT_FOUND', async () => {
+    // Fix round 1 (item 5): the party check runs before the existence lookup for a MANAGER.
+    it('an unknown recipient id is the 403 NOT_ALLOWED, not the 400 NOT_FOUND', async () => {
       const id = await seedPayout()
       const before = await footprint()
       const res = await confirm(id, randomUUID())
-      expect(res.status, JSON.stringify(res.body)).toBe(400)
-      expect(codeOf(res)).toBe('FINANCE_RECIPIENT_ADMIN_NOT_FOUND')
+      expect(res.status, JSON.stringify(res.body)).toBe(403)
+      expect(codeOf(res)).toBe(NOT_ALLOWED)
       expect(await footprint()).toEqual(before)
       expect(await statusOf(id)).toBe('PENDING_PAYMENT')
     })

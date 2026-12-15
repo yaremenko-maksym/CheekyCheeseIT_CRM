@@ -477,6 +477,10 @@ describe('settle payer: himself or an active ADMIN (D-SETTLE)', () => {
     ['an archived ADMIN', { ...ADMIN, id: 'admin-archived' }],
     ['a former partner', { ...base, id: 'former-1', role: 'SENIOR' as const }],
     ['another non-ADMIN user', SENIOR],
+    [
+      'an unknown id',
+      { ...base, id: '7f1c0d1e-1111-4222-8333-944455556666', role: 'ADMIN' as const },
+    ],
   ])('a MANAGER naming %s as payer is the 403 NOT_ALLOWED, before any write', async (_l, who) => {
     const h = build(who, {}, NO_RECEIPT, { party: [false] })
     await expect(

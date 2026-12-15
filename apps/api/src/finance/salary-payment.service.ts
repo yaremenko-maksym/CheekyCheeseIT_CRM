@@ -385,7 +385,9 @@ export class SalaryPaymentService {
       ...(receiptGuard ? [receiptGuard] : []),
     )
     // D-CLAIM: a payer archived or demoted between the assert and the flip loses him the claim.
-    const managerParty = isManager && senderId !== null ? senderId : undefined
+    // A MANAGER's senderId is never null: COMPANY_ACCOUNT funding (the only null sender) is refused
+    // for him by `assertAdminOnlyCash` above.
+    const managerParty = isManager ? senderId : undefined
     if (managerParty) {
       paymentSnapshotPredicates.push(allowedCashPartySql(currentUser.id, managerParty))
     }

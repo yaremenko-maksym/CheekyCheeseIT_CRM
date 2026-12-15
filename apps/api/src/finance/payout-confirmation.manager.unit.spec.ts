@@ -20,13 +20,15 @@ const NOT_ALLOWED = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED'
 /**
  * A payout of the given snapshot, dated after the cutoff and before NOW. `partyRows` is what the
  * D-PAYOUT allowed-party read on the write transaction returns; the shared harness's `dbtx` has no
- * `select`, so it is added here around each transaction callback.
+ * `select`, so it is added here around each transaction callback. `preRows` is what the fix round 1
+ * pre-check (on the base connection, before the recipient lookup) returns; default `partyRows`.
  */
 const harness = (
   payout: Record<string, unknown> | null,
   recipient: unknown,
   archivedBatchProjects: unknown[] = [],
   partyRows: unknown[] = [{ allowed: true }],
+  preRows: unknown[] = partyRows,
 ) => {
   const h = makeHarness({
     archivedBatchProjects,
@@ -51,7 +53,16 @@ const harness = (
   h.transaction.mockImplementation(async (cb: (tx: object) => Promise<unknown>) =>
     run(async (tx: object) => cb({ ...tx, select: partySelect })),
   )
-  return { ...h, partySelect }
+  // Fix round 1 (item 5): the base connection serves both the batch read and the party pre-check.
+  const preSelect = vi.fn((_fields: { allowed: SQL }) => ({
+    from: () => ({ where: () => ({ limit: async () => preRows }) }),
+  }))
+  const batchSelect = h.select.getMockImplementation()!
+  h.select.mockImplementation(((fields?: Record<string, unknown>) =>
+    fields && 'allowed' in fields
+      ? preSelect(fields as { allowed: SQL })
+      : (batchSelect as () => unknown)()) as never)
+  return { ...h, partySelect, preSelect }
 }
 
 const MANAGER_ROW = { id: MANAGER.id, role: 'MANAGER', archivedAt: null }
@@ -75,7 +86,9 @@ describe('confirmPayout — MANAGER (PR 7b)', () => {
     expect(where.params).toEqual(['payout-1', 'PENDING_PAYMENT', MANAGER.id, '2026-11'])
     expect(where.sql).toContain('"manager_id" = $3')
     expect(where.sql).toContain('"period_month" > $4')
-    expect(h.select).toHaveBeenCalledTimes(1)
+    // The batch read and the D-PAYOUT pre-check, both on the base connection.
+    expect(h.select).toHaveBeenCalledTimes(2)
+    expect(h.preSelect).toHaveBeenCalledTimes(1)
     expect(compiled(h.partySelect.mock.calls[0]![0].allowed).params).toEqual(
       expect.arrayContaining([MANAGER.id]),
     )
@@ -143,12 +156,27 @@ describe('confirmPayout — MANAGER (PR 7b)', () => {
     expect(h.transaction).not.toHaveBeenCalled()
   })
 
-  it('refuses an unknown recipient before the transaction', async () => {
-    const h = harness({}, undefined)
+  it('refuses an unknown recipient with 403 NOT_ALLOWED before the lookup and the transaction (fix round 1)', async () => {
+    const UNKNOWN = '7f1c0d1e-1111-4222-8333-944455556666'
+    const h = harness({}, undefined, [], [{ allowed: true }], [])
     await expect(
-      h.svc.confirmPayout('payout-1', 'nobody', MANAGER, { txHash: HASH }, readBack),
-    ).rejects.toMatchObject({ response: { code: 'FINANCE_RECIPIENT_ADMIN_NOT_FOUND' } })
+      h.svc.confirmPayout('payout-1', UNKNOWN, MANAGER, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject(NOT_ALLOWED)
+    expect(compiled(h.preSelect.mock.calls[0]![0].allowed).params).toEqual([UNKNOWN, MANAGER.id])
+    expect(h.usersFindFirst).not.toHaveBeenCalled()
     expect(h.transaction).not.toHaveBeenCalled()
+  })
+
+  it('refuses a recipient revoked after the pre-check: the in-tx check answers 403, nothing written', async () => {
+    const adminRow = { id: ADMIN.id, role: 'ADMIN', archivedAt: null }
+    const h = harness({}, adminRow, [], [{ allowed: false }], [{ allowed: true }])
+    await expect(
+      h.svc.confirmPayout('payout-1', ADMIN.id, MANAGER, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject(NOT_ALLOWED)
+    expect(h.preSelect).toHaveBeenCalledTimes(1)
+    expect(h.partySelect).toHaveBeenCalledTimes(1)
+    expect(h.updates).toHaveLength(0)
+    expect(h.inserts).toHaveLength(0)
   })
 
   it.each([

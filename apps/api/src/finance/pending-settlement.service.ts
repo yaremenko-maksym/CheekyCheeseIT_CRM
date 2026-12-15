@@ -347,9 +347,10 @@ export class PendingSettlementService {
       const payer = await this.db.db.query.users.findFirst({
         where: eq(users.id, payerAdminId),
       })
-      // D-PAYER: a MANAGER's payer passed `assertManagerCashPartyAllowed` above (himself or an
-      // active ADMIN), so only the row must exist; an ADMIN actor's payer must be an ADMIN.
-      const payerAllowed = actor.role === 'MANAGER' ? payer !== undefined : payer?.role === 'ADMIN'
+      // D-PAYER: a MANAGER's payer passed `assertManagerCashPartyAllowed` at the top of `settleByCompany`
+      // (himself or an active ADMIN), so only the row must exist (`!payer` below); an ADMIN
+      // actor's payer must be an ADMIN.
+      const payerAllowed = actor.role === 'MANAGER' || payer?.role === 'ADMIN'
       if (!payer || !payerAllowed) {
         throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
       }

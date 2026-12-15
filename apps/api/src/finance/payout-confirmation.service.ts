@@ -266,13 +266,17 @@ export class PayoutConfirmationService {
       throw apiError('FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', HttpStatus.BAD_REQUEST)
     }
 
+    // D-PAYOUT (fix round 1): a MANAGER's party is checked before the existence lookup, so an
+    // unknown id answers 403 NOT_ALLOWED like any other refused party, never the 400 NOT_FOUND.
+    // ADMIN: no read. Re-asserted on the write transaction below.
+    await assertManagerCashPartyAllowed(this.db.db, currentUser, recipientAdminId)
     const recipient = await this.db.db.query.users.findFirst({
       where: eq(users.id, recipientAdminId),
     })
     if (!recipient) throw apiError('FINANCE_RECIPIENT_ADMIN_NOT_FOUND', HttpStatus.BAD_REQUEST)
     // D-PAYER: an ADMIN actor keeps the ADMIN-recipient rules. A MANAGER's recipient is
-    // proved (himself or an active, non-demoted ADMIN) by the allowed-party assert in the
-    // write transaction below, so an archived / former / non-ADMIN party answers 403 there.
+    // proved (himself or an active, non-demoted ADMIN) by the allowed-party assert above and
+    // again in the write transaction below, so an archived / former / non-ADMIN party answers 403.
     if (currentUser.role !== 'MANAGER') {
       if (recipient.role !== 'ADMIN') {
         throw apiError('FINANCE_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)

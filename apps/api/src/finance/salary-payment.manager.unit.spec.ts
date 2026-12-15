@@ -693,6 +693,13 @@ describe('paySalary — MANAGER names an allowed payer (D-PAYER)', () => {
     })
     await expect(h.svc.paySalary('salary-1', viaAdmin, MANAGER)).rejects.toMatchObject(NOT_ALLOWED)
     expect(h.partyReads).toHaveLength(2)
+    // CR-H-1 (fix round 1): the explainer re-reads exactly { actorId: him, partyId: the payer }.
+    const reread = h.partyReads[1]!
+    expect(claimParams((reread.cols as { allowed: never }).allowed).params).toEqual([
+      ADMIN.id,
+      MANAGER.id,
+    ])
+    expect(claimParams(reread.where).params).toEqual([ADMIN.id])
     expect(h.audit).toHaveLength(0)
   })
 

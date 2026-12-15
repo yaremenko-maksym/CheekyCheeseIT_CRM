@@ -26,6 +26,7 @@ import {
   loadManagerRowFacts,
   type ManagerRowFacts,
   managerClaimPredicates,
+  managerPaidRowSql,
   managerReceiptWriteGuard,
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
@@ -747,5 +748,17 @@ describe('isManagerOwnReceipt (D-RECEIPT)', () => {
       false,
     )
     expect(isManagerOwnReceipt(paidSalary({ receiptAttachActorId: '' }), MANAGER.id)).toBe(false)
+  })
+})
+
+describe('managerPaidRowSql (D-RECEIPT, fix round 1 CR-H-1)', () => {
+  it('matches only a PAY entry of this row naming him as the paying manager', () => {
+    const q = new PgDialect().sqlToQuery(managerPaidRowSql(MANAGER.id))
+    expect(q.sql).toContain(
+      'from "transaction_audit_log" pb where pb.target_id = "transactions"."id"',
+    )
+    expect(q.sql).toContain("pb.action = 'PAY'")
+    expect(q.sql).toContain("pb.metadata->>'payingManagerId' = $1")
+    expect(q.params).toEqual([MANAGER.id])
   })
 })
