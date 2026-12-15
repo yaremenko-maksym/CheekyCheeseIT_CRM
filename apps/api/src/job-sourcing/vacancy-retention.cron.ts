@@ -44,7 +44,7 @@ export class VacancyRetentionCronService {
   private readonly logger = new Logger(VacancyRetentionCronService.name)
 
   constructor(
-    private readonly db: DatabaseService,
+    @Inject(DatabaseService) private readonly db: DatabaseService,
     @Optional() @Inject(ConfigService) private readonly config?: ConfigService<Env, true>,
   ) {}
 
