@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { applyButtonHrefs, employerAtsUrl, NEXTLEVELJOBS_SITE } from './nextleveljobs.provider'
+import { expectLinearScaling } from './__test-helpers__/linearity'
 
 // Backlog 341f: bounded-fetch resolves each hop's host before fetch; fetch is stubbed here, so is DNS.
 vi.mock('../../http/egress-lookup', () => ({ assertEgressAllowed: async () => undefined }))
@@ -164,46 +165,52 @@ describe('applyButtonHrefs reads what the old regex read', () => {
   })
 })
 
-/** The time budget. Under Stryker it is unbounded: instrumenting every expression stretches the
- * clock with no change to the scan, and a mutant that makes it super-linear is still caught there
- * by Stryker's own timeout. Every other run (unit, pre-push, CI) holds the 100 ms. */
-const BUDGET_MS =
-  process.env['STRYKER_MUTATOR_WORKER'] === undefined ? 100 : Number.POSITIVE_INFINITY
-
+/**
+ * Linearity is checked by scaling (n vs 4n equal-work blocks, paired-round
+ * median ratio < 10, 3000 ms ceiling on the 4n run — see
+ * __test-helpers__/linearity), not by an absolute
+ * wall-clock budget, which flakes under CPU load even when the scan is linear.
+ */
 describe('applyButtonHrefs is linear on hostile pages', () => {
   const MIB2 = 2 * 1024 * 1024
-  const repeat = (unit: string, tail = '') =>
-    unit.repeat(Math.floor((MIB2 - tail.length) / unit.length)) + tail
-  const timed = (html: string) => {
-    const started = performance.now()
-    const result = applyButtonHrefs(html)
-    return { result, ms: performance.now() - started }
-  }
+  // The hostile generators are sized by target bytes so the same shape can be
+  // built at n and at 4n for the scaling check.
+  const repeatTo = (unit: string, tail: string, targetBytes: number) =>
+    unit.repeat(Math.floor((targetBytes - tail.length) / unit.length)) + tail
 
   it.each([
-    ['unclosed `<a `', repeat('<a ')],
-    ['unclosed `<a ` closed once at the end', repeat('<a ', '>')],
-    ['button classes, unclosed', repeat('<a class="bg-lime-500" ')],
-    ['button classes closed once at the end', repeat('<a class="bg-lime-500" ', '>')],
+    ['unclosed `<a `', (size: number) => repeatTo('<a ', '', size)],
+    ['unclosed `<a ` closed once at the end', (size: number) => repeatTo('<a ', '>', size)],
+    ['button classes, unclosed', (size: number) => repeatTo('<a class="bg-lime-500" ', '', size)],
+    [
+      'button classes closed once at the end',
+      (size: number) => repeatTo('<a class="bg-lime-500" ', '>', size),
+    ],
     [
       'one tag of many hrefs, closed once',
-      `<a class="bg-lime-500"${repeat(' href="https://a"', '>')}`,
+      (size: number) => `<a class="bg-lime-500"${repeatTo(' href="https://a"', '>', size)}`,
     ],
     [
       'many hrefs, then a long run of spaces',
-      `<a class="bg-lime-500"${repeat(' href="https://a"', `>${' '.repeat(100_000)}`)}`,
+      (size: number) =>
+        `<a class="bg-lime-500"${repeatTo(' href="https://a"', `>${' '.repeat(100_000)}`, size)}`,
     ],
-    ['buttons without their text', repeat('<a class="bg-lime-500" href="https://a.example/1">')],
-    ['class attributes without the token', repeat('<a class="x" ')],
-    ['open class values', repeat(' class="bg-lime-500 ')],
-  ])('2 MiB of %s finishes in under 100 ms', (_name, html) => {
-    const { ms } = timed(html)
-    expect(ms).toBeLessThan(BUDGET_MS)
+    [
+      'buttons without their text',
+      (size: number) => repeatTo('<a class="bg-lime-500" href="https://a.example/1">', '', size),
+    ],
+    ['class attributes without the token', (size: number) => repeatTo('<a class="x" ', '', size)],
+    ['open class values', (size: number) => repeatTo(' class="bg-lime-500 ', '', size)],
+  ])('2 MiB of %s scales linearly', (_name, build) => {
+    expectLinearScaling(build, applyButtonHrefs, MIB2)
   })
 
   it('a button after 2 MiB of near misses is still found', () => {
-    const { result, ms } = timed(repeat('<a class="bg-lime-500" >', BUTTON('https://a.example/1')))
-    expect(result).toEqual(['https://a.example/1'])
-    expect(ms).toBeLessThan(BUDGET_MS)
+    const { scaledResult } = expectLinearScaling(
+      (size) => repeatTo('<a class="bg-lime-500" >', BUTTON('https://a.example/1'), size),
+      applyButtonHrefs,
+      MIB2,
+    )
+    expect(scaledResult).toEqual(['https://a.example/1'])
   })
 })
