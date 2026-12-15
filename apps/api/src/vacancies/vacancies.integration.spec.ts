@@ -1,14 +1,15 @@
 /**
  * Vacancies — real-backend integration spec (real Postgres + a STUBBED
- * S3Service + real Cloudflare Turnstile "always passes" test secret).
+ * S3Service + a STUBBED TurnstileService whose `verify` always passes, item 233).
  *
  * WHY this test exists (feedback_mocked_e2e_guards lesson): mocked specs
  * cannot prove that the REAL RolesGuard + REAL SQL WHERE clauses (409 dup
  * slug, applicationsCount aggregation, 24h duplicate window, PUBLISHED-only
  * visibility) actually enforce the contract. This spec drives the REAL
- * VacanciesController + PublicVacanciesController + all 3 real services
- * (VacanciesService, ApplicationsService, TurnstileService) through a real
- * Fastify HTTP pipeline.
+ * VacanciesController + PublicVacanciesController + the real services
+ * (VacanciesService, ApplicationsService) through a real Fastify HTTP
+ * pipeline; TurnstileService is stubbed in buildApp() below so no test
+ * reaches the Cloudflare siteverify endpoint.
  *
  * F1 (CI red fix, task-fix-pr-390): the CI `Integration Tests (Postgres)`
  * job (`.github/workflows/ci.yml`) runs Postgres only — the local S3-compatible
@@ -392,6 +393,10 @@ async function buildApp(): Promise<NestFastifyApplication> {
     // Same pattern as company-account.rbac.integration.spec.ts.
     .overrideGuard(RolesGuard)
     .useValue(new RolesGuard(new Reflector()))
+    // Item 233: stub TurnstileService (same `verify(token, remoteIp): Promise<boolean>` shape as
+    // the real one) so no test in this spec calls Cloudflare siteverify over the network.
+    .overrideProvider(TurnstileService)
+    .useValue({ verify: async () => true })
     .compile()
   const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter())
   await app.register(cookie, { secret: 'vacancies-integration-cookie-secret' })

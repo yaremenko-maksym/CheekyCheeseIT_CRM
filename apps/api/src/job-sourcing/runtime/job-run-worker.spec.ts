@@ -1,7 +1,7 @@
 import type { JobSourceType } from '@crm/shared'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { identityObservations } from '../../test/ledger-fixtures'
 import { SourceRateLimitedError } from '../http/source-errors'
 import type { MeterDb } from '../metering/account-meter.store'
@@ -591,16 +591,27 @@ describe('the deadline and the heartbeat (SR-M-18)', () => {
   })
 
   it('a heartbeat that finds the run fenced closes the context: the next request is refused', async () => {
-    const w = world({
-      heartbeat: async () => false,
-      collect: async (_c, ctx) => {
-        await new Promise((r) => setTimeout(r, 50))
-        await ctx.fetchText({ url: 'https://h.example/x' })
-        return batch('EXHAUSTED')
-      },
-    })
-    const [r] = await w.worker.runDue({ cycleId: uuid(1) })
-    expect(r).toMatchObject({ outcome: 'FAILED', errorCode: 'RUN_FENCED' })
+    // Item 391: drive the heartbeat with fake timers instead of racing wall-clock setTimeout
+    // sleeps — under load the real 20 ms beat could land after the adapter's 50 ms wait.
+    vi.useFakeTimers()
+    try {
+      const w = world({
+        heartbeat: async () => false,
+        collect: async (_c, ctx) => {
+          await new Promise((r) => setTimeout(r, 50))
+          await ctx.fetchText({ url: 'https://h.example/x' })
+          return batch('EXHAUSTED')
+        },
+      })
+      const run = w.worker.runDue({ cycleId: uuid(1) })
+      // One beat (20 ms) fences the run; the adapter's own 50 ms wait then wakes into a closed
+      // context. Advancing 50 ms fires both, in order, whatever the machine load.
+      await vi.advanceTimersByTimeAsync(50)
+      const [r] = await run
+      expect(r).toMatchObject({ outcome: 'FAILED', errorCode: 'RUN_FENCED' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

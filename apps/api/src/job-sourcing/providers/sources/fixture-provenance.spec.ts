@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { z } from 'zod'
+import { readProvenance } from '../../../test/fixture-provenance'
 import { ARBEITNOW_SOURCE_STATUS } from './arbeitnow.provider'
 import { HN_SOURCE_STATUS } from './hn-hiring.provider'
 import { JOBGETHER_SOURCE_STATUS } from './jobgether.provider'
@@ -25,8 +25,9 @@ import { WORKINGNOMADS_SOURCE_STATUS } from './workingnomads.provider'
  *
  * HAND-OFF (Task 3.2 -> Task 3.3, PR #1117): `apps/api/src/test/fixture-provenance.ts` plus
  * `fixture-provenance.all.spec.ts` (one shared reader walking every `__fixtures__` directory) is
- * on `origin/main`. Moving the `FIXTURES` rows, the raw-capture hash rows and the e-mail scan below
- * into it, so that one reader remains, has NOT been done yet.
+ * on `origin/main`. The provenance schema/reader below now come from that shared module (item
+ * 321); moving the `FIXTURES` rows, the raw-capture hash rows and the e-mail scan below into it,
+ * so that one reader remains, has NOT been done yet.
  */
 
 // Under the mutation gate this file runs from a Stryker sandbox, whose copies of `.mjs` and `.html`
@@ -76,32 +77,17 @@ const RAW_CAPTURES: Array<[provider: string, name: string, rawFile: string]> = [
   ['jobgether', 'deprecated-path', 'jg-depr.raw'],
 ]
 
-const provenanceSchema = z
-  .object({
-    url: z.string().url(),
-    fetchedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
-    httpStatus: z.number().int(),
-    rawSha256: z.string().regex(/^[0-9a-f]{64}$/),
-    fileSha256: z.string().regex(/^[0-9a-f]{64}$/),
-    trimmedBy: z.string().min(1),
-    termsUrl: z.string().url(),
-    termsCheckedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
-    permission: z.enum([
-      'PUBLIC_API_DOCUMENTED',
-      'PUBLIC_FEED',
-      'UNCLEAR',
-      'PROHIBITED',
-      'KEY_REQUIRED',
-    ]),
-    notes: z.string().min(1),
-  })
-  .strict()
-
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
-const provenanceOf = (provider: string, name: string) =>
-  provenanceSchema.parse(
-    JSON.parse(readFileSync(join(ROOT, provider, `${name}.provenance.json`), 'utf8')),
-  )
+
+// The shared reader's schema is deliberately loose (item 321: one `provenanceSchema`), so this
+// suite keeps its stricter local rule — ISO instants with milliseconds — as an assertion on top.
+const ISO_MS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
+const provenanceOf = (provider: string, name: string) => {
+  const p = readProvenance(provider, `${name}.provenance.json`)
+  expect(p.fetchedAt).toMatch(ISO_MS)
+  expect(p.termsCheckedAt).toMatch(ISO_MS)
+  return p
+}
 
 const fixtures = Object.entries(FIXTURES).flatMap(([provider, names]) =>
   Object.keys(names).map((name) => ({ provider, name })),
@@ -157,9 +143,7 @@ describe('fixture provenance', () => {
       'terms.html.provenance.json',
       'terms.html.txt',
     ])
-    const p = provenanceSchema.parse(
-      JSON.parse(readFileSync(join(dir, 'terms.html.provenance.json'), 'utf8')),
-    )
+    const p = provenanceOf('workingnomads', 'terms.html')
     const digest = sha256(readFileSync(join(dir, 'terms.html.txt')))
     expect(p.fileSha256).toBe(digest)
     expect(p.rawSha256).toBe(digest)
@@ -189,14 +173,15 @@ describe('fixture provenance', () => {
  *
  * PROFILE LINKS have their own zero-tolerance test below (no allow-list), decode-first rather than a
  * list of slash spellings. It looks for `linkedin.com/in/` only: a `/pub/` profile path and the
- * `lnkd.in` short domain are OUT OF SCOPE (none in the corpus), as is any other social network. PHONE NUMBERS are NOT
- * scanned: none exist in the remaining files, a phone pattern is far noisier than a profile path, and a
- * guard with no subject is decoration; the four mobile numbers found earlier left with the deleted
+ * `lnkd.in` short domain are OUT OF SCOPE (none in the corpus), as is any other social network.
+ * PHONE NUMBERS are NOT scanned: none exist in the remaining files, a phone pattern is far
+ * noisier than a profile path, and a guard with no subject is decoration; the four mobile
+ * numbers found earlier left with the deleted
  * Arbeitnow page captures.
  *
- * THE PROFILE DECODER DOES NOT SEE (none is in the tree; stated, not chased): a fifth layer of escaping
- * (the ceiling is four rounds); `%u002F`; `\u{2F}`; octal escapes; a fullwidth solidus; base64; and markup or
- * zero-width characters splitting the host or the path.
+ * THE PROFILE DECODER DOES NOT SEE (none is in the tree; stated, not chased): a fifth layer of
+ * escaping (the ceiling is four rounds); `%u002F`; `\u{2F}`; octal escapes; a fullwidth solidus;
+ * base64; and markup or zero-width characters splitting the host or the path.
  *
  * PSEUDONYMISED, NOT ANONYMISED: the account names in the hn-hiring thread fixtures were replaced by
  * `hnuserNN` so that no real account name is committed. The item ids (`id`, `parent_id`, `story_id`) are
@@ -208,7 +193,11 @@ describe('fixture provenance', () => {
  *
  * NOT COVERED (a scan that reads nothing passes like one that finds nothing, so the limits are stated):
  * the spelled-out form `x at y dot z` (none exists in the tree today); any compression but `.gz` (a
- * `.br` or `.zst` capture would pass unseen; none exists); and every directory outside the two roots,
+ * `.br` or `.zst` capture would pass unseen; none exists); personal names in free text (item 332g:
+ * the scan reads addresses and profile links, not names — a named person beside an allow-listed
+ * role mailbox stays unscanned); Cloudflare `data-cfemail` tokens (item 335: XOR-obfuscated hex
+ * with no literal `@`, so the token scan is blind to them — two sit in the Arbeitnow terms page
+ * and decode to a role mailbox); and every directory outside the two roots,
  * e.g. `job-sourcing/__fixtures__` and `meeting-recorder/__fixtures__` (grepped by hand for literal
  * addresses, found clean).
  *
@@ -764,9 +753,7 @@ describe('readiness is not derivable from permission alone', () => {
 
   it('no source is both permitted by its provenance and blocked any more (Arbeitnow was the one)', () => {
     const permittedButBlocked = STATUSES.filter(([provider, name, blocked]) => {
-      const permission = provenanceSchema.parse(
-        JSON.parse(readFileSync(join(ROOT, provider, `${name}.provenance.json`), 'utf8')),
-      ).permission
+      const permission = provenanceOf(provider, name).permission
       return permissionImpliesReady(permission) && blocked
     }).map(([provider]) => provider)
     expect(permittedButBlocked).toEqual([])
