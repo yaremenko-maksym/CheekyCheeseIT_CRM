@@ -699,7 +699,8 @@ describe('AC6 — the feed base sends only the headers an adapter may send', () 
  */
 describe('a feed whose bytes were decoded as the wrong encoding is drift', () => {
   it('refuses a windows-1251 feed that arrived full of replacement characters', async () => {
-    const body = `<?xml version="1.0" encoding="windows-1251"?><rss version="2.0"><channel><title>\ufffd\ufffd\ufffd</title>${item('g-1', 'https://example.com/j/1')}</channel></rss>`
+    // Backlog 298: asked per entry now; every entry holding U+FFFD is over the ratio, so the page fails.
+    const body = `<?xml version="1.0" encoding="windows-1251"?><rss version="2.0"><channel><title>Jobs</title>${item('g-1', 'https://example.com/j/1', '<description>\ufffd\ufffd\ufffd</description>')}</channel></rss>`
     const { batch } = await collect(body)
 
     expect(batch.outcome).toBe('FAILED')
