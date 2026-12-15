@@ -1,5 +1,5 @@
 import { useRoutePending } from '@/hooks/use-route-pending'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -78,10 +78,58 @@ export function StateBlock({
 }
 
 export function JobQueueList(props: JobQueueListProps) {
-  const { i18n } = useLingui()
-  const { items, status, tab, scrollRoot } = props
-  const { pending, showSkeleton } = useRoutePending(!items && status === 'pending')
+  const { pending, showSkeleton } = useRoutePending(!props.items && props.status === 'pending')
+  const root = useRef<HTMLDivElement>(null)
+  const retry = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
+  // backlog 381: a first-load retry unmounts its button; focus waits on the root until the result
+  const retrying = useRef(false)
+
+  useEffect(() => {
+    if (!retrying.current || pending) return
+    retrying.current = false
+    const active = document.activeElement
+    // focus the actor moved meanwhile is theirs
+    if (active !== root.current && active !== document.body) return
+    ;(listRef.current ?? retry.current)?.focus()
+  }, [pending, props.items, props.status])
+
+  return (
+    <div ref={root} tabIndex={-1} className="outline-none">
+      {/* backlog 381: always mounted, so the loading line is announced; only its text changes */}
+      <p data-testid="job-queue-status" role="status" className="sr-only">
+        {showSkeleton && <Trans>Завантажуємо чергу…</Trans>}
+      </p>
+      <ListBody
+        {...props}
+        pending={pending}
+        showSkeleton={showSkeleton}
+        listRef={listRef}
+        retryRef={retry}
+        onRetry={() => {
+          retrying.current = true
+          root.current!.focus()
+          props.onRetry()
+        }}
+      />
+    </div>
+  )
+}
+
+function ListBody({
+  pending,
+  showSkeleton,
+  listRef,
+  retryRef,
+  ...props
+}: JobQueueListProps & {
+  pending: boolean
+  showSkeleton: boolean
+  listRef: RefObject<HTMLUListElement | null>
+  retryRef: RefObject<HTMLButtonElement | null>
+}) {
+  const { i18n } = useLingui()
+  const { items, tab, scrollRoot } = props
   const foot = useRef<HTMLButtonElement>(null)
   const refreshFoot = useRef<HTMLButtonElement>(null)
   // read before the commit: a removal blurs with no event (React suppresses them during commit),
@@ -150,9 +198,6 @@ export function JobQueueList(props: JobQueueListProps) {
   if (pending || !items) {
     return pending ? (
       <div data-testid="job-queue-loading" aria-busy="true" className="flex flex-col gap-2">
-        <span className="sr-only">
-          <Trans>Завантажуємо чергу…</Trans>
-        </span>
         {[0, 1, 2].map((i) => (
           <Skeleton key={i} className="h-20 w-full" />
         ))}
@@ -164,7 +209,7 @@ export function JobQueueList(props: JobQueueListProps) {
         title={<Trans>Не вдалося завантажити чергу</Trans>}
         body={<Trans>Спробуйте ще раз.</Trans>}
       >
-        <Button variant="outline" className="min-h-11" onClick={props.onRetry}>
+        <Button ref={retryRef} variant="outline" className="min-h-11" onClick={props.onRetry}>
           <Trans>Спробувати ще раз</Trans>
         </Button>
       </StateBlock>
@@ -209,9 +254,11 @@ export function JobQueueList(props: JobQueueListProps) {
     <div className="flex flex-col gap-3">
       <ul
         ref={listRef}
+        // backlog 381: where focus lands after a first-load retry
+        tabIndex={-1}
         data-testid="job-queue-list"
         // one outer border, clipped so a hovered row stays inside the rounded corners; rows split by dividers
-        className="flex flex-col gap-2 @min-[560px]:gap-0 @min-[560px]:divide-y @min-[560px]:overflow-hidden @min-[560px]:rounded-lg @min-[560px]:border"
+        className="flex flex-col gap-2 outline-none @min-[560px]:gap-0 @min-[560px]:divide-y @min-[560px]:overflow-hidden @min-[560px]:rounded-lg @min-[560px]:border"
       >
         {items.map((item) => (
           <li key={item.opportunityId} className="min-w-0">
