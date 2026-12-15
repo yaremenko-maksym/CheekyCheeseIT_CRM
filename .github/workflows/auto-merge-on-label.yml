@@ -91,7 +91,7 @@ jobs:
       - name: Checkout main (for the required-checks guard script)
         id: checkout_main
         if: steps.pipeline_files.outputs.touches_workflows == 'false'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
 

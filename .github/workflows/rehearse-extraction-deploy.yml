@@ -40,7 +40,7 @@ jobs:
       API_IMAGE: ghcr.io/yaremenko-maksym/cheekycheeseit-crm-api:main
       NGINX_IMAGE: ghcr.io/yaremenko-maksym/cheekycheeseit-crm-nginx:main
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 

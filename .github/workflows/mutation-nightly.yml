@@ -78,21 +78,21 @@ jobs:
       # Full history: mutation-gate-vacuum-proof.sh (run in the web leg below)
       # derives its diff base from the commit that ADDED the component under
       # test, which a shallow clone cannot see.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 7.32.4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
           cache: 'pnpm'
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: typst-cache
         with:
           path: ~/.cache/crm-typst-bin
@@ -155,7 +155,7 @@ jobs:
 
       - name: Upload mutation report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mutation-report-${{ matrix.package.slug }}
           path: reports/mutation/
@@ -202,15 +202,15 @@ jobs:
       AWS_SECRET_ACCESS_KEY: crmdevsecretkey
       PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 7.32.4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
           cache: 'pnpm'
@@ -281,7 +281,7 @@ jobs:
       # (on a missing/expired PAT this falls back to a PUBLIC repo).
       PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
           fetch-depth: 1
@@ -289,7 +289,7 @@ jobs:
       # Missing artifacts are NOT fatal here — a sweep that died before uploading
       # is exactly the case the tally below has to be able to describe, and a
       # download step that hard-fails would take the alert down with it.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         continue-on-error: true
         with:
           pattern: mutation-report-*
