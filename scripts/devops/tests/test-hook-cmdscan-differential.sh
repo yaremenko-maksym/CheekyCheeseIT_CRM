@@ -15,9 +15,10 @@
 #   consumers  every .claude/hooks/*.sh that hands the shared library to its analyzer
 #              (a non-comment line naming CMDSCAN_LIB). The list below is explicit; a hook
 #              that the grep finds and the list does not name fails the run.
-#   base       DIFFERENTIAL_BASE if set; else `git merge-base HEAD origin/main`; else, on a
-#              shallow CI checkout of a PR merge commit (no origin/main), its first parent;
-#              else the run fails. An unresolved base never passes.
+#   base       DIFFERENTIAL_BASE if set; else in CI (GITHUB_ACTIONS=true) the first parent of
+#              HEAD (a PR merge commit, or a squash pushed to main); else `git merge-base HEAD
+#              origin/main`; else the first parent of a merge commit HEAD; else the run fails.
+#              An unresolved base never passes.
 #   head       the WORKING TREE, so an uncommitted loosening is caught before it is committed.
 #   verdict    refused = exit 2 AND a {"decision": ...} body. Exit 2 without it, or INTERNAL
 #              ERROR on stderr, is "not read": on the head side that fails the run (a dead
@@ -88,6 +89,11 @@ assert_green "the consumer list equals the hooks that pass CMDSCAN_LIB" -- consu
 rgit() { (cd "$REPO_ROOT" && MSYS2_ARG_CONV_EXCL='*' git "$@"); }
 BASE="${DIFFERENTIAL_BASE:-}"
 BASE_HOW="DIFFERENTIAL_BASE"
+# CI checks out one commit (fetch-depth 2): a PR merge commit or a squash pushed to main. Its
+# first parent is main before the change; merge-base there would be HEAD itself (a vacuous pass).
+if [ -z "$BASE" ] && [ "${GITHUB_ACTIONS:-}" = "true" ] && rgit rev-parse -q --verify 'HEAD^1' >/dev/null; then
+  BASE="$(rgit rev-parse 'HEAD^1')" && BASE_HOW="CI: first parent of HEAD"
+fi
 if [ -z "$BASE" ] && rgit rev-parse -q --verify origin/main >/dev/null; then
   BASE="$(rgit merge-base HEAD origin/main)" && BASE_HOW="merge-base HEAD origin/main" || BASE=""
 fi
