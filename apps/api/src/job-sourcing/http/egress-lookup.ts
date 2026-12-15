@@ -48,8 +48,9 @@ export const guardedLookup: LookupFunction = (hostname, options, callback) => {
     if (err) return callback(err, '')
     const forbidden = addresses.find((entry) => isForbiddenAddress(entry.address))
     if (addresses.length === 0 || forbidden) {
+      // The code leads the message: adapters persist `message` when they report a transport throw.
       const refusal: NodeJS.ErrnoException = new Error(
-        `egress refused: ${hostname} resolves to ${forbidden ? 'a forbidden address' : 'no address'}`,
+        `EGRESS_FORBIDDEN_ADDRESS: ${hostname} resolves to ${forbidden ? 'a forbidden address' : 'no address'}`,
       )
       refusal.code = 'EGRESS_FORBIDDEN_ADDRESS'
       return callback(refusal, '')
@@ -57,5 +58,23 @@ export const guardedLookup: LookupFunction = (hostname, options, callback) => {
     if (options.all) return callback(null, addresses)
     const [first] = addresses as [dns.LookupAddress]
     callback(null, first.address, first.family)
+  })
+}
+
+/**
+ * Promise form of `guardedLookup` for a pre-connect check: settles once every address of `hostname`
+ * is public, rejects with the `EGRESS_FORBIDDEN_ADDRESS` error otherwise. `signal` keeps the caller's
+ * timeout binding while the resolver is slow (getaddrinfo itself cannot be cancelled).
+ */
+export function assertEgressAllowed(hostname: string, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason)
+    const onAbort = (): void => reject(signal?.reason)
+    signal?.addEventListener('abort', onAbort, { once: true })
+    guardedLookup(hostname, { all: true }, (err) => {
+      signal?.removeEventListener('abort', onAbort)
+      if (err) reject(err)
+      else resolve()
+    })
   })
 }

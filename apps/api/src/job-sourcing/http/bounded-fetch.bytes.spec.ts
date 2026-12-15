@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { __resetThrottleForTests, boundedFetchBytes, boundedFetchText } from './bounded-fetch'
 
+// Backlog 341f: bounded-fetch resolves each hop's host before fetch; fetch is stubbed here, so is DNS.
+vi.mock('./egress-lookup', () => ({ assertEgressAllowed: async () => undefined }))
+
 const hosts = ['api.example.test']
 const url = 'https://api.example.test/feed'
 // "Привіт" in windows-1251: bytes a UTF-8 read cannot represent.

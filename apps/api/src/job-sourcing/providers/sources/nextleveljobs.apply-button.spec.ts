@@ -1,7 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { applyButtonHrefs, employerAtsUrl, NEXTLEVELJOBS_SITE } from './nextleveljobs.provider'
+
+// Backlog 341f: bounded-fetch resolves each hop's host before fetch; fetch is stubbed here, so is DNS.
+vi.mock('../../http/egress-lookup', () => ({ assertEgressAllowed: async () => undefined }))
 
 /**
  * H-3 (task sources-16): the "Apply here" button scan is linear. The regex it replaced spent 5.3 s
