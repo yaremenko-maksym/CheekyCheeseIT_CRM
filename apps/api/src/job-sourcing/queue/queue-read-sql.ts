@@ -150,14 +150,16 @@ const matchedEvidence = (versions: readonly LiveSeniorVersion[]): SQL =>
             'skillOverlap', m.evidence -> 'skillOverlap'))
        ${liveVersionRows(versions)} AND m.outcome = 'LEAD') AS matched_evidence`
 
-/** The columns of one queue row, for `queueRowJoins`. No description: lists never carry one. */
+/** The columns of one queue row, for `queueRowJoins`. No description: lists never carry one.
+ *  The evaluation pair is here (not only on the card) so a list item can derive `excluded` (backlog 414). */
 export const queueRowColumns = (versions: readonly LiveSeniorVersion[]): SQL => sql`
   o.id, o.revision, o.title, o.employer_name, o.location, o.availability, o.published_at,
   o.first_seen_at, src.source_record_id, src.source_type, src.source_url, src.total AS source_total,
   o.application_url, o.field_revisions->'employerName'->>'reason' AS employer_disclosure_reason,
   o.seniority, stats.matched, stats.stop_listed, ${matchedEvidence(versions)},
   sub.submitted, flags.opened, flags.hidden, d.eligibility,
-  o.salary_min, o.salary_max, o.salary_currency, o.salary_period`
+  o.salary_min, o.salary_max, o.salary_currency, o.salary_period,
+  (o.evaluated_revision = o.revision) IS TRUE AS evaluated_current, o.evaluation_verdict`
 
 /** One opportunity's row, with the description and "changed since this scope's list was built". */
 export const cardRow = (
@@ -172,7 +174,6 @@ export const cardRow = (
               AND listed.opportunity_revision < o.revision) AS newer_than_list,
              o.last_observed_at, o.stack_keywords, o.manual_team_id,
              stats.triaged, o.employer_verified,
-             (o.evaluated_revision = o.revision) IS TRUE AS evaluated_current, o.evaluation_verdict,
              (SELECT rv.normalized->>'employmentType' FROM job_source_records sr
                 JOIN job_source_record_revisions rv ON rv.id = sr.latest_revision_id
                WHERE sr.id = src.source_record_id) AS employment_type,

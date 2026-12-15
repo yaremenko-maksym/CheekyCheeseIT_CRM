@@ -2052,6 +2052,12 @@ export const jobQueueListItemSchema = z
      * optional rather than nullable, so a client and an API deployed a version apart still agree.
      */
     salary: jobQueueSalarySchema.optional(),
+    /**
+     * Backlog 414: `true` exactly when the card would say `noMatchReason: 'EXCLUDED'` (no matched or
+     * stop-listed senior, the funnel excluded the vacancy at its current revision), so the row and the
+     * card agree on the triage badge. Absent otherwise; optional for an API and a web a version apart.
+     */
+    excluded: z.literal(true).optional(),
   })
   .strict()
 

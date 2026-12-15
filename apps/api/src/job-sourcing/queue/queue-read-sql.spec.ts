@@ -361,6 +361,13 @@ describe('field scoping — what each read binds', () => {
     expect(text).not.toContain('salary_monthly_top')
   })
 
+  it('backlog 414: a row reads the evaluation the list item derives `excluded` from', () => {
+    const { text } = render(queueRowColumns(versions))
+    expect(text).toContain(
+      '(o.evaluated_revision = o.revision) IS TRUE AS evaluated_current, o.evaluation_verdict',
+    )
+  })
+
   it('the tab counts never aggregate evidence: the joins carry no blob (SO-1)', () => {
     const { text } = render(queueRowJoins(team, versions))
     expect(text).not.toContain('jsonb_agg')
@@ -530,9 +537,9 @@ describe('field scoping — what each read binds', () => {
     expect(text).toContain('o.last_observed_at, o.stack_keywords, o.manual_team_id')
     // SPEC-H-1: the no-match reason reads own TRIAGE rows, the employer check and the evaluation
     expect(text).toContain("count(*) FILTER (WHERE m.outcome = 'TRIAGE') AS triaged")
-    expect(text).toContain(
-      'stats.triaged, o.employer_verified, (o.evaluated_revision = o.revision) IS TRUE AS evaluated_current, o.evaluation_verdict,',
-    )
+    expect(text).toContain('stats.triaged, o.employer_verified,')
+    // backlog 414: the evaluation columns come with every queue row now, so the card reads them once
+    expect(text.match(/AS evaluated_current/g)).toHaveLength(1)
     // SPEC-M-1: the primary source's own employment text, from its latest revision
     expect(text).toContain(
       "(SELECT rv.normalized->>'employmentType' FROM job_source_records sr JOIN job_source_record_revisions rv ON rv.id = sr.latest_revision_id WHERE sr.id = src.source_record_id) AS employment_type",

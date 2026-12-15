@@ -138,6 +138,9 @@ export function toListItem(r: Row): JobQueueListItemDto {
     hidden: r['hidden'] === true,
     publishedAt: isoOrNull(r['published_at']),
     firstSeenAt: iso(r['first_seen_at']),
+    // Backlog 414: only the EXCLUDED answer is read here; the list row lacks the columns the later
+    // `noMatchReason` branches read, and EXCLUDED is decided before any of them.
+    ...(noMatchReason(r) === 'EXCLUDED' ? { excluded: true as const } : {}),
     // A salary without its currency is no salary (the CHECKs keep the four columns together).
     ...(r['salary_currency'] == null
       ? {}
