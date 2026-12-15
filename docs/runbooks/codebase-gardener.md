@@ -12,30 +12,103 @@ This file is the single source of truth for the gardener. The weekly task reads 
 
 ## How it is triggered
 
-- **Weekly** via `mcp__scheduled-tasks` (cron). The task wakes a fresh orchestrator session with
-  a short prompt "read this file and perform the weekly run".
-- **Mode — full auto** (owner decision): green CI + clean automatic reviewers
+- **Weekly** via the T3 scheduled task "CRM Уборщик" (Saturday 02:00 Kyiv). Its prompt is a thin
+  pointer: "read this file and perform the weekly run". Everything the run does lives here; edit the
+  prompt only to change the schedule or the pointer.
+- **Mode — full auto** (owner decision, repeated 2026-12-15): green CI + clean automatic reviewers
   (security-reviewer on sensitive changes, code-reviewer, mutation-gate) → **auto-merge → auto-deploy**.
-  There is no human gate; quality is held by the checks, not by manual approval.
-- Per run — **all categories** (not rotation). Within: audit → fix plan → loop over the plan.
-- **Each fix = a separate PR per category.** Independent CI+review+merge: one fails — the rest go on.
+  This standing permission is the owner's explicit "merge" that `git-policy.md` requires, for
+  gardener PRs only. Quality is held by the checks.
+- **The run closes what it finds.** A finding or an open backlog item ends the run in exactly one
+  state: merged fix, closed with evidence, or in the owner batch (Phase 3) / external list. "Filed to
+  the backlog for a human" is not an end state unless the item needs the owner or the outside world.
+- Per run — **all categories** (not rotation). Within: intake → audit → plan → loop → owner batch → report.
+
+## Phase 0 — Intake (what is already owed)
+
+The frontier of a run = new audit findings **plus** what earlier runs and sessions left open:
+
+- open items in `.claude/tasks/BACKLOG-followups.md` (an item is open unless it carries a
+  `**Status: CLOSED|OBSOLETE …**` line);
+- open GitHub issues (`gh issue list --state open`);
+- the "for the owner / next run" lines of the previous gardener report (the newest "CRM Уборщик" thread);
+- exception and recheck dates that have passed (audit exceptions, `recheck` / `expires` dates in
+  backlog items and issues).
+
+Triage every intake item against fresh `origin/main` before work: **CLOSED** (evidence: symbol,
+command output, merged PR) · **OBSOLETE** (removed or duplicate, with evidence) · **FIX** · **OWNER** ·
+**EXTERNAL** (prod access, a device, a third party, wall-clock) · **BLOCKED** (zone of an open PR).
+Breadth-first: ≈3–4 read-only triage children over disjoint backlog line ranges, each writing a TSV.
+Done when every intake item has a bucket and evidence.
 
 ## Phase 1 — Audit (read-only, breadth-first)
 
-Go through the categories, collect findings, produce a fix plan ranked by ROI/risk
+Go through the categories, collect findings, add them to the frontier ranked by ROI/risk
 (safe+high-ROI first). Measure the baseline numbers BEFORE (lines/files, dead exports, CI time,
-bundle, number of `any`, size of agent files).
+bundle, number of `any`, size of agent files, files >800 lines).
 
 > **Lesson from the 2026-10-05 trawl: audit estimates are overstated, verify with facts.** On the trawl, the "~1 MB of ECC garbage"
-> turned out to be nonexistent (plugin cache outside the repo), the "~51 prod `any`" turned out to be one line. Do NOT
-> dispatch an agent against an unverified target — first confirm with `grep`/`du`/`ts-prune` that there is
-> actually work to do.
+> turned out to be nonexistent (plugin cache outside the repo), the "~51 prod `any`" turned out to be one line.
+> Confirm every target with `grep`/`du`/`ts-prune`/`knip` before an agent is dispatched against it.
+> The same holds for the parallel Gemini audit: on 2026-12-12 half of the spot-checked findings were false.
+
+Two fixed audit steps every run:
+
+- **Parallel audit:** one read-only child on the newest Gemini Pro model in the catalog
+  (`orchestrator_capabilities`, search "gemini"), over the same 14 categories, writing its findings to a
+  file. Verify each finding before it enters the frontier.
+- **CI and test speed:** take the 3 latest successful PR runs of `ci.yml`
+  (`gh run list --workflow ci.yml --event pull_request --status success --limit 3`); measure each job
+  and its steps ≥30 s, the critical-path job, the vitest `Duration … (transform, setup, import, tests,
+environment)` line, the 10 slowest files, and the balance of shards. Look for fixed real-time waits
+  (1/2/4/20 s, real `setTimeout` instead of fake timers), duplicate runs, extra build/install steps,
+  unbalanced shards. Every target carries a measurement from a log. Compare per job, never wall time
+  alone: PR wall time is runner-queue bound.
 
 ## Phase 2 — Loop (execution)
 
-Dispatch writing agents in isolation (`isolation="worktree"`), reading agents normally. The parallelism
-ceiling is ≈3–4. Transfer review findings by identifiers (`CR-`/`SR-`…) and report on
-each one (lose nothing).
+Work the frontier until it is empty of FIX items.
+
+- **Group by zone, not by item.** One PR per coherent zone (a package area, the hooks, CI, the agent
+  surface, a giant file's seam). Any ≥3-file or multi-layer group goes to a stage planner
+  (`jev route --stage` → `delegate_task(isolation="worktree")`, `contracts.md` §2.4); a 1–2 file fix goes
+  to a routed role agent. Parallelism ceiling ≈3–4 writers.
+- **Critical zones** (auth, RBAC, money, migrations, prod data, `.claude/hooks/**`) keep a Claude
+  writer and a mandatory security-reviewer. A known defect with one obvious fix there is fixed in the
+  run; a fork there (two defensible behaviours) is A3 by `autonomy-levels.md` and goes to Phase 3.
+- **Reviews:** code-reviewer on every PR, security-reviewer on critical zones, `second-opinion` per PR.
+  Every H/M/L finding is fixed, answered, or `Accepted (stop rule)` (`contracts.md` §4.2) — never dropped.
+- **Merge on ready:** CI green + clean reviewers → merge (label `merge-approved`; a PR touching
+  `.github/workflows/**` merges manually with `gh pr merge --squash`). Check CI yourself with
+  `gh pr checks`; a red check is investigated in the same run, not left for next week.
+- **Backlog bookkeeping:** only the orchestrator edits `BACKLOG-followups.md`, in one PR per run
+  (`git fetch` right before committing — numbering collides with parallel sessions). A closed item
+  gets `**Status: CLOSED <date> by PR #N.**` (or `OBSOLETE <date>: <evidence>`) under its heading; a
+  closed issue is closed with the PR link.
+- Done when every FIX item is merged, and every remaining item is OWNER, EXTERNAL or BLOCKED.
+
+## Phase 3 — Owner batch (only what only the owner can decide)
+
+An item is OWNER only when it is A3 or a costly-to-redo A2 (`autonomy-levels.md`): money policy,
+paid infrastructure, product behaviour, public text, legal, an irreversible or prod-data step. Facts
+are never asked.
+
+- An A3 item stops only its own branch (`autonomy-levels.md` "the subtree is blocked, not the
+  session"). Its question waits for the batch, because `AskUserQuestion` blocks the whole session:
+  finish every independent item first.
+- Ask **once**, at the end, with `AskUserQuestion` (up to 4 questions per call, repeat calls for more):
+  each question names the item, the context in one sentence, and puts the recommended answer first.
+  Send a `PushNotification` first so the owner sees that the run is waiting.
+- After the answers, implement them in the same run under the Phase 2 rules. An answer that needs a
+  long build becomes the first frontier item of the next run, recorded in the backlog.
+- EXTERNAL and BLOCKED items go into the report with what unblocks them; BLOCKED items are re-checked
+  next run.
+
+## Report (to the owner, in Russian)
+
+Merged PRs (number, one line each); intake counts per bucket and what moved; owner answers applied;
+EXTERNAL / BLOCKED list with the unblocking condition; BEFORE/AFTER measurements (incl. CI wall time
+and the 3 slowest jobs); routing and `second-opinion` lines.
 
 ## Categories (what it does per run)
 
@@ -45,8 +118,11 @@ each one (lose nothing).
 2. **Dedup:** repeated utilities/helpers → one place. Merge ONLY behaviorally identical
    copies (compare bodies + edge-cases); diverged ones — keep, report.
 3. **Refactor/file architecture:** splitting giants (>800 lines), module boundaries.
-   **Giants (`transactions.service.ts` ~9k lines, `schema.ts`, `users.service`, large routes) are
-   human-planned, NOT a blind auto-PR.**
+   **Giants are split by the gardener itself** (owner decision 2026-12-15, replaces "human-planned"):
+   skill `decomposing-large-code`; characterization tests first; behaviour unchanged; one seam = one
+   PR; security-reviewer when the file is in a critical zone. Generated or data files (snapshots,
+   manifest definitions, `routeTree.gen.ts`) are measured but not split. Re-measure the list each run
+   (`git ls-files` + `wc -l`, non-test `.ts/.tsx` >800 lines).
 4. **Pattern consistency:** unified error-handling/DTO/hooks/naming; `CONTEXT.md` terms.
 5. **Tests:** speedup + sharding (measure CI wall-clock), de-flake, coverage gaps on
    critical paths (the signal is surviving mutants).
@@ -86,7 +162,8 @@ each one (lose nothing).
 
 - **Destructive/consolidating migrations** — only **expand-contract / parallel-change**:
   Deploy-1 create the new + backfill + verify (reversible, the old one stays in place); Deploy-2 (after
-  verification in prod) drop the old one as a separate step.
+  verification in prod) drop the old one as a separate step. Deploy-1 is gardener work; the
+  Deploy-2 drop is irreversible, so it is an OWNER item (Phase 3), never auto-merged.
 - **DB snapshot before any `DROP`/destructive DDL.**
 - Prod DDL only through `deploy.yml`. Volume data (Postgres) must not be touched destructively outside migrations.
 - Sensitive changes (finance/RBAC/auth/crypto/migrations) → security-reviewer is MANDATORY before merge.
@@ -119,8 +196,8 @@ rules + removal of the PM surface −2560 lines + CI −220s) → set up as week
 
 ## Do not conflict with active features
 
-Know the open PRs/branches; avoid their zones or rebase. On the trawl the active zone was vacancy-sourcing
-(`apps/{api,web}/**/{vacancies,job-sourcing}`, `packages/shared/**/{vacancies,job-sourcing}.ts`).
+Start from `gh pr list --state open`: the zones of open PRs are BLOCKED for this run (rebase on them
+next run, after they merge). Items in those zones are re-checked every run, not forgotten.
 
 ## Related
 
