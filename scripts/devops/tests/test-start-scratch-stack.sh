@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # test-start-scratch-stack.sh — proves scripts/devops/start-scratch-stack.sh refuses the live
 # database and a missing DATABASE_URL, and that --dry-run skips a busy port pair instead of
-# touching it. Every case is --dry-run or a refusal: nothing here starts a server.
+# touching it. The start-path cases run a COPY of the script in a fake repo root whose dev-ttl.sh
+# is a stub, with `pnpm` and `curl` stubs on PATH: the real launch, lock, PID checks and readiness
+# loop run, but no real server starts.
 #
 # Port occupancy is faked with an `lsof` stub on PATH (FAKE_BUSY_PORTS), so the result does not
 # depend on what happens to listen on this machine.
@@ -67,5 +69,74 @@ assert_green "--dry-run prints dev-ttl.sh with assignments before it, never the 
   --contains "DATABASE_URL= PGDATABASE=crm_qa VITE_PROXY_API_TARGET=http://localhost:3011 $GUARD_DIR/dev-ttl.sh -- pnpm --filter @crm/web dev --port 3010" \
   --not-contains "password" \
   -- run DATABASE_URL="$QA" bash "$SCRIPT" --dry-run
+assert_red "refuses service= in the query string" --contains "sets service=" \
+  -- run DATABASE_URL="$QA?service=live" bash "$SCRIPT" --dry-run
+assert_red "refuses PGSERVICE in the environment" --contains "PGSERVICE" \
+  -- run DATABASE_URL="$QA" PGSERVICE=live bash "$SCRIPT" --dry-run
+
+# ── real start path (stubs) ──────────────────────────────────────────────────
+ROOT2="$TMP/root"
+LOCKS="$TMP/locks"
+LOCK1="$LOCKS/crm-scratch-port-3010-3011.lock"
+mkdir -p "$ROOT2/scripts/devops" "$LOCKS"
+S2="$ROOT2/scripts/devops/start-scratch-stack.sh"
+cp "$SCRIPT" "$S2"
+printf '%s\n' '#!/bin/bash' '[ "${1:-}" = "--" ] && shift' 'exec "$@"' >"$ROOT2/scripts/devops/dev-ttl.sh"
+# pnpm stub — STUB_PNPM=live: note whether the pair lock is held, then stay alive; die: exit at once
+printf '%s\n' '#!/bin/bash' \
+  '[ -d "$TMPDIR/crm-scratch-port-3010-3011.lock" ] && echo held >>"$TMPDIR/lock-seen"' \
+  '[ "${STUB_PNPM:-live}" = die ] && exit 1' \
+  'exec sleep 30' >"$TMP/bin/pnpm"
+# curl stub — STUB_CURL=ok: 2xx; 500: a server answering 500 (fails only under -f, like real curl)
+printf '%s\n' '#!/bin/bash' \
+  '[ "${STUB_CURL:-ok}" = ok ] && exit 0' \
+  'for a in "$@"; do case "$a" in -f | -f?*) exit 22 ;; esac; done' \
+  'exit 0' >"$TMP/bin/curl"
+chmod +x "$ROOT2/scripts/devops/dev-ttl.sh" "$TMP/bin/pnpm" "$TMP/bin/curl"
+
+start() { run DATABASE_URL="$QA" TMPDIR="$LOCKS" SCRATCH_LOG_DIR="$TMP/logs" FAKE_BUSY_PORTS="" "$@"; }
+# kill what the last start left running, by the PIDs it printed
+reap_pids() {
+  local p
+  for p in $(printf '%s\n' "$_GT_OUT" | grep -E '^(API|WEB)_PID=' | cut -d= -f2); do kill "$p" 2>/dev/null; done
+  return 0
+}
+
+# start, stop what it started (by the printed PIDs), then report the pair-lock state:
+# LOCK_SEEN=1 = the lock existed while pnpm ran; LOCK_LEFT=1 = it is still there after exit.
+start_report() {
+  local out rc p
+  rm -f "$LOCKS/lock-seen"
+  out=$(start "$@" 2>&1)
+  rc=$?
+  printf '%s\n' "$out"
+  for p in $(printf '%s\n' "$out" | grep -E '^(API|WEB)_PID=' | cut -d= -f2); do kill "$p" 2>/dev/null; done
+  grep -q held "$LOCKS/lock-seen" 2>/dev/null && echo LOCK_SEEN=1
+  [ -e "$LOCK1" ] && echo LOCK_LEFT=1
+  return "$rc"
+}
+
+assert_green "healthy own stack: READY=1, the pair lock held during start and released on exit" \
+  --contains "READY=1" --contains "LOCK_SEEN=1" --not-contains "LOCK_LEFT=1" \
+  -- start_report STUB_PNPM=live STUB_CURL=ok bash "$S2" --tries 2
+
+assert_red "own PID dead but the port answers: no READY" --contains "has exited" --not-contains "READY=1" \
+  -- start STUB_PNPM=die STUB_CURL=ok bash "$S2" --tries 2
+assert_red "own stack answers 500: no READY (curl -f)" --contains "READY=0" --not-contains "READY=1" \
+  -- start STUB_PNPM=live STUB_CURL=500 bash "$S2" --tries 1
+reap_pids
+
+mkdir "$LOCK1"
+echo $$ >"$LOCK1/pid"
+assert_green "a pair locked by a live PID is skipped" --contains "WEB_PORT=3012" --contains "READY=1" \
+  -- start SCRATCH_PORT_PAIRS="3010:3011 3012:3013" STUB_CURL=ok bash "$S2" --tries 1
+reap_pids
+bash -c 'exit 0' &
+dead=$!
+wait "$dead"
+echo "$dead" >"$LOCK1/pid"
+assert_green "a lock whose PID is dead is stale: taken, then released" \
+  --contains "WEB_PORT=3010" --contains "READY=1" --not-contains "LOCK_LEFT=1" \
+  -- start_report SCRATCH_PORT_PAIRS="3010:3011 3012:3013" STUB_CURL=ok bash "$S2" --tries 1
 
 guard_test_summary "test-start-scratch-stack.sh"

@@ -11,7 +11,11 @@
 #     killed — it may be another agent's stack or the owner's live pair;
 #   - both servers run under dev-ttl.sh, assignments BEFORE it (it runs "$@", so NAME=v after `--`
 #     is a command word and fails with "command not found");
-#   - the readiness wait is bounded (--tries).
+#   - the chosen pair is claimed with an atomic lock dir (mkdir) holding this script's PID, so two
+#     agents starting in the same second cannot both take it; a lock whose PID is dead is stale;
+#   - the readiness wait is bounded (--tries) and prints READY=1 only while BOTH PIDs this script
+#     started are alive AND both answer 2xx (curl -f) — a dead own PID is an error even when
+#     something else answers on the port.
 #
 # Usage:
 #   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa scripts/devops/start-scratch-stack.sh [--dry-run] [--tries N]
@@ -27,8 +31,8 @@
 # API_LOG, WEB_LOG. Stop your stack by PID: `kill <API_PID> <WEB_PID>` (dev-ttl.sh kills the
 # whole process group on TERM). Exit 0 = both answered; non-zero = refused or not ready.
 #
-# shortcut: two agents starting at the same second can pick the same free pair; the loser's
-# server fails to bind and the readiness wait reports it. Upgrade to a lock file if that recurs.
+# Locks: ${TMPDIR:-/tmp}/crm-scratch-port-<web>-<api>.lock/pid, held only while this script runs
+# (removed on exit); after that the running servers keep the ports busy, which lsof sees.
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -50,7 +54,7 @@ while [ "$#" -gt 0 ]; do
       shift
       ;;
     -h | --help)
-      sed -n '2,32p' "$0"
+      sed -n '2,36p' "$0"
       exit 0
       ;;
     *) die "unknown argument '$1' (see --help)" 64 ;;
@@ -74,11 +78,39 @@ printf '%s' "$DB_NAME" | grep -Eq '^crm_[a-z0-9_]+$' ||
 case "$DATABASE_URL" in
   *\?*dbname=* | *\&dbname=* | *\?*database=* | *\?*options=*)
     die "refused: DATABASE_URL query string sets dbname/database/options; put the scratch db in the path only." ;;
+  *\?*service=*)
+    die "refused: DATABASE_URL query string sets service= (pg_service.conf can pick another database); put the scratch db in the path only." ;;
 esac
+# PGSERVICE / PGSERVICEFILE select a pg_service.conf entry the script cannot inspect.
+[ -z "${PGSERVICE:-}" ] && [ -z "${PGSERVICEFILE:-}" ] ||
+  die "refused: PGSERVICE/PGSERVICEFILE is set and may pick another database; unset it and name the scratch db in DATABASE_URL."
 
 # ── free port pair ─────────────────────────────────────────────────────────────
 command -v lsof >/dev/null || die "refused: lsof is not on PATH, so free ports cannot be verified"
 port_free() { [ -z "$(lsof -ti "tcp:$1")" ]; }
+
+LOCK=""
+release_lock() { [ -n "$LOCK" ] && rm -rf "$LOCK"; LOCK=""; }
+trap release_lock EXIT
+# take_lock <web> <api>: atomic mkdir; a lock whose recorded PID is dead is stale and is taken over.
+take_lock() {
+  local l="${TMPDIR:-/tmp}"
+  l="${l%/}/crm-scratch-port-$1-$2.lock"
+  if mkdir "$l" 2>/dev/null; then
+    echo "$$" >"$l/pid"
+    LOCK="$l"
+    return 0
+  fi
+  local owner
+  owner="$(cat "$l/pid" 2>/dev/null)"
+  case "$owner" in '' | *[!0-9]*) return 1 ;; esac # being created or unreadable: busy
+  kill -0 "$owner" 2>/dev/null && return 1
+  # shortcut: two agents taking over the SAME stale lock in the same instant can both win;
+  # the lock only spans agents sharing TMPDIR. Upgrade to flock(1) if either recurs.
+  rm -rf "$l" && mkdir "$l" 2>/dev/null || return 1
+  echo "$$" >"$l/pid"
+  LOCK="$l"
+}
 
 WEB_PORT=""
 API_PORT=""
@@ -87,13 +119,18 @@ for pair in $PAIRS; do
   a="${pair##*:}"
   case "$w$a" in '' | *[!0-9]*) die "bad SCRATCH_PORT_PAIRS entry '$pair' (want web:api)" 64 ;; esac
   case " $w $a " in *" 3000 "* | *" 3001 "*) die "refused: 3000/3001 are the owner's live pair" 64 ;; esac
-  if port_free "$w" && port_free "$a"; then
-    WEB_PORT="$w"
-    API_PORT="$a"
-    break
+  port_free "$w" && port_free "$a" || continue
+  if [ "$DRY_RUN" = 1 ] || take_lock "$w" "$a"; then
+    # re-check after the lock: the previous holder may have bound the ports before releasing it
+    if [ "$DRY_RUN" = 1 ] || { port_free "$w" && port_free "$a"; }; then
+      WEB_PORT="$w"
+      API_PORT="$a"
+      break
+    fi
+    release_lock
   fi
 done
-[ -n "$WEB_PORT" ] || die "no free port pair among: $PAIRS (busy ports are never killed — free one of yours by PID or set SCRATCH_PORT_PAIRS)"
+[ -n "$WEB_PORT" ] || die "no free port pair among: $PAIRS (busy or locked ports are never killed — free one of yours by PID or set SCRATCH_PORT_PAIRS)"
 
 API_URL="http://localhost:$API_PORT"
 WEB_URL="http://localhost:$WEB_PORT"
@@ -132,19 +169,22 @@ echo "API_LOG=$API_LOG"
 echo "WEB_LOG=$WEB_LOG"
 
 # ── bounded readiness wait ─────────────────────────────────────────────────────
+own_alive() { kill -0 "$API_PID" 2>/dev/null && kill -0 "$WEB_PID" 2>/dev/null; }
 i=0
+WHY="not ready after $TRIES probe(s)"
 while [ "$i" -lt "$TRIES" ]; do
-  if curl -s -o /dev/null --max-time 2 "$API_URL/api/health" && curl -s -o /dev/null --max-time 2 "$WEB_URL"; then
+  sleep 2
+  i=$((i + 1))
+  # own PIDs first: if ours died (e.g. lost a bind), whoever answers on the port is not our stack
+  own_alive || { WHY="a process this script started has exited (probe $i)"; break; }
+  if curl -fs -o /dev/null --max-time 2 "$API_URL/api/health" && curl -fs -o /dev/null --max-time 2 "$WEB_URL"; then
+    own_alive || { WHY="a process this script started exited during probe $i"; break; }
     echo "READY=1"
     exit 0
   fi
-  kill -0 "$API_PID" 2>/dev/null || break
-  kill -0 "$WEB_PID" 2>/dev/null || break
-  i=$((i + 1))
-  sleep 2
 done
 
-echo "READY=0 — not ready after $i probe(s); stopping the two processes this script started (by PID)" >&2
+echo "READY=0 — $WHY; stopping the two processes this script started (by PID)" >&2
 kill "$API_PID" "$WEB_PID" 2>/dev/null
 echo "--- tail $API_LOG ---" >&2
 tail -n 20 "$API_LOG" >&2
