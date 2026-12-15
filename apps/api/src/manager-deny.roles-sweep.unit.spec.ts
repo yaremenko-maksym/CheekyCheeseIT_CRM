@@ -420,6 +420,9 @@ const ROLES_GRANTED: Record<string, string> = {
     'his own partner account only — summary.manager.spec.ts + partner-accounts.rbac.integration.spec.ts',
   'PartnerAccountsController.getOne':
     'his own id only, a foreign id is 403 — partner-accounts.service.spec.ts + partner-accounts.rbac.integration.spec.ts',
+  // task-manager-finance-parity (D-API): the party picker list, active ADMINs' id + name only.
+  'CashPartiesController.list':
+    'active non-former ADMINs, id + displayName only; other roles 403 in the service — cash-parties.controller.unit.spec.ts',
   // Issue #1615 group 4: a live DROP team he manages, to a senior exclusively his.
   'TeamsController.rotateSenior':
     'his live DROP team, an exclusively-his senior — teams.drop.spec.ts + teams.manager-rotate-senior.rbac.integration.spec.ts',
