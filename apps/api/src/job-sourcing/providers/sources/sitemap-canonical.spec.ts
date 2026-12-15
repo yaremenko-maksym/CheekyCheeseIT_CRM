@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { expectLinearScaling } from './__test-helpers__/linearity'
 import { canonicalUrlOf } from './sitemap-jsonld'
 
 /**
@@ -16,69 +15,30 @@ const oracle = (html: string): string | null => {
 }
 
 const MIB2 = 2 * 1024 * 1024
-// The hostile generators are sized by target bytes so the same shape can be
-// built at n and at 4n for the scaling check (see __test-helpers__/linearity).
-const repeatTo = (unit: string, tail: string, targetBytes: number) =>
-  unit.repeat(Math.floor((targetBytes - tail.length) / unit.length)) + tail
+const repeat = (unit: string, tail = '') =>
+  unit.repeat(Math.floor((MIB2 - tail.length) / unit.length)) + tail
 
-describe('canonicalUrlOf is linear on hostile pages', () => {
-  it('2 MiB of unclosed `<link ` scales linearly and finds nothing', () => {
-    const { scaledResult } = expectLinearScaling(
-      (size) => repeatTo('<link ', '', size),
-      canonicalUrlOf,
-      MIB2,
-      'canonical: unclosed <link',
-    )
-    expect(scaledResult).toBeNull()
+/**
+ * The deterministic half of the hostile-page guarantee: the same 2 MiB hostile inputs with exact
+ * functional results and no stopwatch. The timing half (100 ms budgets) lives in
+ * `sitemap-canonical.timing.spec.ts` (backlog 278).
+ */
+describe('canonicalUrlOf on hostile pages', () => {
+  it('2 MiB of unclosed `<link ` finds nothing', () => {
+    expect(canonicalUrlOf(repeat('<link '))).toBeNull()
   })
 
-  it('2 MiB of closed non-canonical links scales linearly and finds nothing', () => {
-    const { scaledResult } = expectLinearScaling(
-      (size) => repeatTo('<link rel="x">', '', size),
-      canonicalUrlOf,
-      MIB2,
-      'canonical: closed non-canonical',
-    )
-    expect(scaledResult).toBeNull()
+  it('2 MiB of closed non-canonical links finds nothing', () => {
+    expect(canonicalUrlOf(repeat('<link rel="x">'))).toBeNull()
   })
 
-  it('2 MiB of unclosed `<link ` closed once at the end scales linearly', () => {
-    const { scaledResult } = expectLinearScaling(
-      (size) => repeatTo('<link ', '>', size),
-      canonicalUrlOf,
-      MIB2,
-      'canonical: unclosed closed once',
-    )
-    expect(scaledResult).toBeNull()
+  it('2 MiB of unclosed `<link ` closed once at the end finds nothing', () => {
+    expect(canonicalUrlOf(repeat('<link ', '>'))).toBeNull()
   })
 
   it('a canonical link after 2 MiB of non-canonical links is still found', () => {
     const tail = '<link rel="canonical" href="https://x.example/job/1">'
-    const { scaledResult } = expectLinearScaling(
-      (size) => repeatTo('<link rel="x">', tail, size),
-      canonicalUrlOf,
-      MIB2,
-      'canonical: found after non-canonical',
-    )
-    expect(scaledResult).toBe('https://x.example/job/1')
-  })
-
-  it('the scaling check rejects a deliberately quadratic scan', () => {
-    // A nested loop over the whole input: quadrupling the input multiplies the
-    // work ~16x, so the ratio check must bite — this guards the check itself
-    // against going soft (e.g. a bound so loose it catches nothing).
-    const quadratic = (input: string) => {
-      let sink = 0
-      for (let i = 0; i < input.length; i += 1) {
-        for (let j = 0; j < input.length; j += 1) {
-          sink += input.charCodeAt(j) & (i & 1)
-        }
-      }
-      return sink
-    }
-    expect(() =>
-      expectLinearScaling((size) => 'a'.repeat(size), quadratic, 8192, 'quadratic-bite'),
-    ).toThrow()
+    expect(canonicalUrlOf(repeat('<link rel="x">', tail))).toBe('https://x.example/job/1')
   })
 })
 
