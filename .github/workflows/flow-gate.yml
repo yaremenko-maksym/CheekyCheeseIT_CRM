@@ -159,9 +159,10 @@ jobs:
           set -euo pipefail
           mkdir -p "$D"
           # Rename sources are kept (`previous_filename`): the script classifies both names.
-          # `patch` feeds the credential-header content check (`addsCredentialToRequest`, backlog 325).
+          # `patch` feeds the credential-header content check (`addsCredentialToRequest`, backlog 325);
+          # `changes` lets a pure rename (no patch, `changes == 0`) pass instead of failing closed.
           gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" \
-            --jq '.[] | {filename, previous_filename, status, patch}' | jq -s . >"$D/files.json"
+            --jq '.[] | {filename, previous_filename, status, patch, changes}' | jq -s . >"$D/files.json"
           # `commit_id` is the commit the review was submitted against — the whole basis of the
           # freshness check. A PR comment has no equivalent field, so it keeps only `created_at`.
           # Reviews through GraphQL (SR-M-4): any edited review is negative for the strict kinds
