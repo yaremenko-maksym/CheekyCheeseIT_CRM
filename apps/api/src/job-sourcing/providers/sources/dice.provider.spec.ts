@@ -268,6 +268,7 @@ describe('the listing', () => {
       (size) => opener.repeat(Math.ceil(size / opener.length)),
       parseDiceListing,
       4 * 1024 * 1024,
+      'dice: repeated push openers',
     )
     expect(scaledResult).toEqual({ ok: false, message: '0 search job lists' })
   })
