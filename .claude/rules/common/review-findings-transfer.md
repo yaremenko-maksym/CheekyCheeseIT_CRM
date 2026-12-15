@@ -71,6 +71,10 @@ At the end of the review body — a control line:
 Findings: CR-H-1, CR-H-2, CR-M-1, CR-M-2 (4)
 ```
 
+Number findings continuously as you write them, across sections — never restart or skip the sequence at a section boundary.
+
+A finding states the channel and the invariant to restore, not the mechanics: the executor chooses the mechanics, and the round-2 check verifies the invariant, not the mechanics.
+
 ### 2. The orchestrator transfers as a list, not a retelling
 
 The fix task contains **all** identifiers from the control line — including those it was decided not
@@ -88,6 +92,8 @@ CR-L-2  not done — Accepted (stop rule), backlog <ref>
 ```
 
 "Did not do it, because…" is a valid answer. The absence of a line is not.
+
+A deferred requirement names a backlog item or task file that explicitly owns it — never a plan section; the reviewer checks that the target exists.
 
 ## How we know it is violated
 

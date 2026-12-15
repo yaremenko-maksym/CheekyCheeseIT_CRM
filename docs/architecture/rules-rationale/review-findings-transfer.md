@@ -176,3 +176,11 @@ and the PR body's `### Accepted (stop rule)` section lists every stop-rule accep
 reference. Every round has a `task-fix-pr-<N>.md` whose `## Review set ledger` carries a class id per
 finding, so a repeated class is a string match across round blocks; it is one file per PR, with one
 `### Round <R> — head <sha>` block appended per round.
+
+## Backlog closeout 2026-12-15 (items 118, 151, 290)
+
+**118 — number as you write.** On #613 the `Findings:` line was present and still did not match the body: the reviewer numbered the findings inside the "non-critical remarks" section, while one more lay in a prose section the numbering step did not reach. The loss occurred exactly at the section boundary, where "numbered the section" replaced "numbered every finding". Continuous numbering across sections removes the boundary as a place to stop; the arithmetic check still caught the miss and confirms its value rather than calling for a machine gate.
+
+**151 — state the invariant, not the mechanics.** On #650 a first-round security finding prescribed truncating signal-cli output for error channels; the coder applied truncation to all stdout and blinded a version check. The finding named mechanics where it should have named the channel and the invariant. Fix instructions carry the invariant and leave the mechanics to the executor; a second-round reviewer checks that the invariant holds, not that their own hinted mechanics were copied.
+
+**290 — a deferral names an owner.** Task 2.4b deferred byte-faithful feed decoding to a task that had no bytes or charset item, while the plan put charset in a different task. Nothing tracked the requirement and it would have fallen between the two. A destination that is never checked is indistinguishable from a decision not to do the work, so a deferral must name a backlog item or task file that contains a matching item, and the reviewer verifies that target before accepting the deferral.

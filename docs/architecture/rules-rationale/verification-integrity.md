@@ -546,3 +546,9 @@ when the truth was "the file was never opened".
 
 A claim without its assertion is indistinguishable from a claim that was never checked — which is
 the defect itself, one level up.
+
+## Backlog closeout 2026-12-15 (items 256, 301)
+
+**256 — a control that cannot fail proves nothing.** Host-key pinning was added to every deploy step and the deploy went green, but a successful step cannot distinguish "the pinned value matched" from "the action silently ignored an input it does not declare." The method that settled it paired a negative control (a deliberately wrong value, which must fail) with a positive control (the correct value on the same target, which must succeed), then asserted the positive artifact landed and the negative one did not cross. Without the positive half, a failure caused by a typo'd path, missing secret or wrong user looks exactly like a pin catching a mismatch. Controls whose success path looks identical to their absent path therefore ship with the pair, or the PR states why the pair is impossible.
+
+**301 — publish the observed object, not a retyped one.** An agent published a forty-character sha from a twelve-character comparison; the invented tail did not exist in the repository, so the checkable assertion of the `Pushed:` line was unreachable. In two further instances the same restatement happened to a sha passed to a merge and to a manifest count ("three" when five existed). In each case a real observation was restated at a width it did not cover; the cure is substitution rather than care: publish the full sha the command printed (`git ls-remote origin <b> | cut -f1`) so `git cat-file -t <published sha>` resolves, and for a count publish the command that produced it so re-running reproduces the number.

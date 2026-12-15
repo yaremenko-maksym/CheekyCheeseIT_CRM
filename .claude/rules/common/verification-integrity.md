@@ -29,20 +29,24 @@ Model instruments: the mutation gate (exit 0 without a report is a refusal) and 
 **An exit code is a claim. An artifact is a fact.** For every operation whose success you are about
 to rely on, there is a thing that exists afterwards, and checking it costs one command.
 
-| Operation           | The claim being made            | The artifact that settles it                                                          |
-| ------------------- | ------------------------------- | ------------------------------------------------------------------------------------- |
-| dependency install  | "the dependencies are there"    | `node_modules/.bin` is populated — and the tool you actually need answers `--version` |
-| `git push`          | "it is on origin"               | `git ls-remote origin <branch>` shows the sha you meant to push                       |
-| `git commit`        | "the commit exists"             | the branch head moved — the new head is not the one you started from                  |
-| a generated file    | "the file is generated"         | `grep <the exported symbol> <file>` — the declaration you need, not merely the path   |
-| a unit / E2E run    | "it passed"                     | the reported case count is **non-zero** — "0 passed" and "nothing ran" print alike    |
-| a mutation run      | "it passed"                     | the JSON report exists and names a score. Exit 0 with no report is not a pass         |
-| a CI check          | "the checks pass"               | `gh pr checks` **lists** checks at all — a count — and only then their conclusions    |
-| **your own commit** | "it touches only _these_ files" | `git diff --cached --name-only` **before** committing, `git show --stat HEAD` after   |
+| Operation           | The claim being made            | The artifact that settles it                                                                                                              |
+| ------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| dependency install  | "the dependencies are there"    | `node_modules/.bin` is populated — and the tool you actually need answers `--version`                                                     |
+| `git push`          | "it is on origin"               | `git ls-remote origin <branch>` shows the sha you meant to push                                                                           |
+| `git commit`        | "the commit exists"             | the branch head moved — the new head is not the one you started from                                                                      |
+| a generated file    | "the file is generated"         | `grep <the exported symbol> <file>` — the declaration you need, not merely the path                                                       |
+| a unit / E2E run    | "it passed"                     | the reported case count is **non-zero** — "0 passed" and "nothing ran" print alike                                                        |
+| a mutation run      | "it passed"                     | the JSON report exists and names a score. Exit 0 with no report is not a pass                                                             |
+| a CI check          | "the checks pass"               | `gh pr checks` **lists** checks at all — a count — and only then their conclusions                                                        |
+| **your own commit** | "it touches only _these_ files" | `git diff --cached --name-only` **before** committing, `git show --stat HEAD` after                                                       |
+| a published sha     | "this is the commit at origin"  | the full sha the command printed (`git ls-remote origin <b> \| cut -f1`), never a retyped one; `git cat-file -t <published sha>` resolves |
+| a count as evidence | "there are N"                   | the command that produced the count, published beside it so re-running it reproduces N — not the number alone                             |
 
 Check the staged set **before** committing (`git diff --cached --name-only`) and assert after (`git show --stat HEAD`). `git add` by name is necessary, not sufficient: the index is a whole-tree snapshot, so a commit can carry stale copies of files you never staged and silently revert another worktree's work. Fetching first does not reveal it: a sibling's commit reached through the shared local ref is already an ancestor, so nothing is behind-upstream.
 
 State the artifact, not the outcome: a sentence a reader can check in one command beats one they must believe (`Pushed: <branch> @ <sha>` is this device).
+
+A CI or deploy security control whose success path looks identical to its absent path ships with a paired negative and positive control — a deliberately wrong value that must fail and the correct value that must succeed, with an assertion that the positive control's artifact landed and the negative control's did not — or the PR says why that pair is impossible.
 
 ### The exit status of a compound belongs to its last command
 

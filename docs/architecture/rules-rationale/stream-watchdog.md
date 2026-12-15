@@ -225,3 +225,9 @@ of that class, and it is what this line exists to make visible.
 
 The output that saves you is the one written before the
 quiet part starts.
+
+## Backlog closeout 2026-12-15 (items 239, 301)
+
+**239 — a heartbeat wrapper for long commands.** On the 1.3 chain twelve agent runs were cut by the 600 s silence watchdog in one evening; the common factor was a long quiet stretch, not a long step. The four moves in the rule had been restated in every resume message and the outcome did not change: an instruction repeated and ignored is a mechanism problem. `scripts/devops/with-heartbeat.sh` prints a heartbeat line to stderr on a timer (default 60 s, overridable by `HEARTBEAT_SECONDS`) for the lifetime of a wrapped command, stops its ticker on exit, and passes the command's argv and exit status through unchanged. The mechanism keeps the stream alive without depending on the agent remembering to print.
+
+**301 — a `Pushed:` line carries the printed sha.** The line is the checkable assertion, so it must be re-runnable: publish the full sha the command printed (`git ls-remote origin <branch> | cut -f1`), never a shortened comparison retyped from memory, and a reader's `git cat-file -t <published sha>` resolves. This mirrors the verification-integrity rule for published shas.
