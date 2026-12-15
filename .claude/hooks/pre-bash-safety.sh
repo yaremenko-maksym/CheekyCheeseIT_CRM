@@ -86,6 +86,45 @@
 #   6. Writing that same SQL to a file and executing the file in the same line
 #      (`echo "…" > /tmp/x.sql && psql -f /tmp/x.sql`). Each segment alone looks
 #      innocent; the chain does not, and the whole chain is right there.
+#   9-11 (#1304). Code a later program runs that no gate reads: a prompt string
+#      (PS0-PS4) or PROMPT_COMMAND holding an expansion, an exported function
+#      (BASH_FUNC_*), a git config key git runs as a command (`git config` or a
+#      redirect/tee into a git config file or anywhere under `.git/`, a hook
+#      file included, or GIT_CONFIG_KEY_<n> /
+#      GIT_CONFIG_PARAMETERS), and an inline program named at run time
+#      (`node -e "$x"`, `python3 -c "$(cat f)"`, an unknown option before it).
+#   A heredoc or here-string body a shell reads as its program (`bash <<EOF`,
+#   `cat <<'EOF' | sh`, `cat <<<'...' | sh`) is judged as code (backlog 266, cmdscan).
+#   So is one fed to a login, remote or namespaced shell (`sudo -s`, `su`, `ssh host`,
+#   `script`, `newgrp`, `exec`, `unshare`, `nsenter`), to a command that names a shell
+#   as an operand (`docker exec -i c sh`), or to a command word named at run time
+#   (`"$SHELL" <<EOF`).
+#
+# Accepted limits (#1304; each is a decision, not an oversight):
+#   - arithmetic contexts (`(( y ))`, `[[ $y -eq 0 ]]`, an array subscript): a
+#     literal payload there is visible to predicates 1-5, and refusing every
+#     variable in arithmetic would refuse every `(( i++ ))` loop;
+#   - alias bodies: defining an alias or enabling expansion is refused outright,
+#     so no body exists for a gate to read;
+#   - a git config or hook file written by cp, mv, sed -i, an editor or a script;
+#   - a program that starts a shell by default but is not in cmdscan
+#     STDIN_SHELL_STARTERS (a list of them cannot be complete); a heredoc fed to
+#     every other program stays data (reading it as code would refuse
+#     `cat <<EOF > f` and `git commit -F -`);
+#   - an interpolation inside literal inline code (`python3 -c "print($n)"`);
+#   - a shell whose stdin is made at run time (`echo "$x" | sh`, `sh < f`) and a
+#     heredoc read by python/node (`python3 - <<'EOF'`) — see cmdscan STATED GAPS;
+#   - accepted false refusals: a harmless value for a command-running git key
+#     (`git config core.pager cat`), and a heredoc fed to `bash -c '<filter>'`,
+#     whose body is read as code because a `-c` program can hand stdin to a shell,
+#     and any mention of GIT_CONFIG_KEY_<n>=<command key> in the command text
+#     (a raw match, like the alias-form GIT_ALIAS_ENV), a dangerous-looking body
+#     fed to a shell script as data (`bash x.sh <<EOF`: a script can source its
+#     stdin), any protocol.*.allow write (it enables the `ext::` transport), and a
+#     dangerous-looking heredoc anywhere in a command that also runs a shell, even
+#     on another line (`cat > b <<'X' … X` then `bash x.sh < b`): cmdscan cannot
+#     tell which body that shell reads, and the written file is usually what runs;
+#     any redirect or tee write under `.git/` (`> .git/description`).
 #
 # Deliberate, stated gaps (same line the sibling pre-bash-cross-agent-blast.sh
 # draws, and for the same reason — closing them means either evaluating the

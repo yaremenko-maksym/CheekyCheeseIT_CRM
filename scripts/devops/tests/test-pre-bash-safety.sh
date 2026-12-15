@@ -987,6 +987,242 @@ for c in $'echo "$(echo "\'")"; r\\\nm -rf /etc' $'echo ${x:- #};r\\\nm -rf /etc
   assert_red "naive-join reading: ${c//$'\n'/<NL>}" --contains "[pre:bash:safety] BLOCK" -- h "$c"
 done
 
+# ── backlog 266 / #1304: code a later shell runs ─────────────────────────────
+# Rows are read from fd 3 (one per line, <NL> = newline), so a hook call can never
+# consume them from stdin. `refused <label>` / `allowed <label>` take the rows below.
+refused() {
+  local c
+  while IFS= read -r c <&3; do
+    c=${c//<NL>/$'\n'}
+    assert_red "$1: ${c//$'\n'/<NL>}" --contains "[pre:bash:safety] BLOCK" -- h "$c"
+  done
+}
+allowed() {
+  local c
+  while IFS= read -r c <&3; do
+    c=${c//<NL>/$'\n'}
+    assert_green "$1: ${c//$'\n'/<NL>}" -- h "$c"
+  done
+}
+# 266: a heredoc or here-string body a shell reads as its program is code, quoted
+# delimiter or not.
+refused "266, a shell reads the body" 3<<'ROWS'
+bash <<EOF<NL>rm -rf /etc<NL>EOF
+sh <<'EOF'<NL>rm -rf /etc<NL>EOF
+zsh <<<"rm -rf /etc"
+bash <<< 'rm -rf /etc'
+cat <<'EOF' | sh<NL>rm -rf /etc<NL>EOF
+bash -s <<EOF<NL>rm -rf /etc<NL>EOF
+bash <<EOF; echo done<NL>rm -rf /etc<NL>EOF
+sudo bash <<'EOF'<NL>git push --force origin main<NL>EOF
+source /dev/stdin <<'EOF'<NL>rm -rf /etc<NL>EOF
+bash - <<'EOF'<NL>dropdb crm_db<NL>EOF
+bash -c sh <<'EOF'<NL>rm -rf /etc<NL>EOF
+bash -c 'cat' <<'EOF'<NL>rm -rf /etc<NL>EOF
+bash //dev/stdin <<'EOF'<NL>rm -rf /etc<NL>EOF
+bash /dev/./stdin <<'EOF'<NL>rm -rf /etc<NL>EOF
+(bash) <<'EOF'<NL>rm -rf /etc<NL>EOF
+cat <<'EOF' | (sh)<NL>rm -rf /etc<NL>EOF
+env bash <<EOF<NL>rm -rf /etc<NL>EOF
+bash <<-EOF<NL>	rm -rf /etc<NL>	EOF
+cat <<<'rm -rf /etc' | sh
+echo x <<<'rm -rf /etc' | bash
+mksh <<'EOF'<NL>rm -rf /etc<NL>EOF
+busybox sh <<'EOF'<NL>rm -rf /etc<NL>EOF
+bash ./x <<'EOF'<NL>rm -rf /etc<NL>EOF
+ln -s /dev/stdin x; bash x <<'EOF'<NL>rm -rf /etc<NL>EOF
+sudo -s <<'EOF'<NL>rm -rf /etc<NL>EOF
+sudo -i <<'EOF'<NL>rm -rf /etc<NL>EOF
+su <<'EOF'<NL>rm -rf /etc<NL>EOF
+sudo su <<'EOF'<NL>rm -rf /etc<NL>EOF
+ssh localhost <<'EOF'<NL>rm -rf /etc<NL>EOF
+script -q /dev/null <<'EOF'<NL>rm -rf /etc<NL>EOF
+newgrp staff <<'EOF'<NL>rm -rf /etc<NL>EOF
+doas -s <<'EOF'<NL>rm -rf /etc<NL>EOF
+exec <<'EOF'<NL>rm -rf /etc<NL>EOF
+sudo -s <<<'rm -rf /etc'
+sudo -s <<< 'rm -rf /etc'
+"$SHELL" <<'EOF'<NL>rm -rf /etc<NL>EOF
+$(which sh) <<'EOF'<NL>rm -rf /etc<NL>EOF
+cat > b <<'X'<NL>rm -rf /etc<NL>X<NL>bash x.sh < b
+unshare <<'EOF'<NL>rm -rf /etc<NL>EOF
+nsenter -t 1 -a <<'EOF'<NL>rm -rf /etc<NL>EOF
+systemd-run --shell <<'EOF'<NL>rm -rf /etc<NL>EOF
+lxc-attach -n c <<'EOF'<NL>rm -rf /etc<NL>EOF
+flatpak-spawn --host bash <<'EOF'<NL>rm -rf /etc<NL>EOF
+docker exec -i c sh <<'EOF'<NL>rm -rf /etc<NL>EOF
+kubectl exec -i p -- sh <<'EOF'<NL>rm -rf /etc<NL>EOF
+ROWS
+allowed "266, the body is data or harmless" 3<<'ROWS'
+cat > /tmp/x.sh <<'EOF'<NL>rm -rf /etc<NL>EOF
+bash <<'EOF'<NL>echo hello<NL>EOF
+bash scripts/devops/x.sh <<'EOF'<NL>some input<NL>EOF
+cat <<<'rm -rf /etc' | grep rm
+sudo -u x cat <<'EOF'<NL>rm -rf /etc<NL>EOF
+nohup cat <<'EOF'<NL>rm -rf /etc<NL>EOF
+ssh localhost 'echo hi'
+ssh localhost <<'EOF'<NL>echo hi<NL>EOF
+git commit -F - <<'EOF'<NL>rm -rf /etc<NL>EOF
+gh pr create --title x --body-file - <<'EOF'<NL>rm -rf /etc<NL>EOF
+ROWS
+# #1304: prompt strings, PROMPT_COMMAND and exported functions run code no gate reads.
+refused "#1304, startup code" 3<<'ROWS'
+PS4='$(touch /tmp/m)' bash -x -c true
+export PS4='$(touch /tmp/m)'; bash -x -c true
+set -a; PS4='$(touch /tmp/m)'; bash -x -c true
+set -o allexport; PS4='$(touch /tmp/m)'; bash -xc true
+x='$(touch /tmp/m)'; PS4="$x" bash -xc true
+env PS4='`touch /tmp/m`' bash -xc true
+declare PS4='$(touch /tmp/m)'
+PS1='$(touch /tmp/m)' bash -i
+read PS4 < /tmp/f
+printf -v PS4 %s x
+for PS4 in a; do bash -xc true; done
+PROMPT_COMMAND='rm -rf /etc' bash -i
+PROMPT_COMMAND='touch $HOME/m' bash -i
+env 'BASH_FUNC_ls%%=() { touch /tmp/m; }' bash -c ls
+export BASH_FUNC_ls%%='() { touch /tmp/m; }'
+ROWS
+allowed "#1304, a trace prompt or a mention" 3<<'ROWS'
+PS4='+ ${BASH_SOURCE}:${LINENO}: ' bash -x scripts/x.sh
+PS4='+ $LINENO: ' bash -x -c true
+git commit -m 'docs: PS4 and PROMPT_COMMAND run code'
+grep -rn 'PS4\|BASH_FUNC_' .claude/hooks
+ROWS
+# #1304: ENV set indirectly, and shell option words a glob or brace can spell.
+refused "#1304, ENV or an option word the hook cannot read" 3<<'ROWS'
+read ENV <<< /tmp/x
+printf -v ENV %s /tmp/x
+for ENV in /tmp/x; do sh -i; done
+mapfile -t ENV < /tmp/x
+shopt -s expand_{aliases,x}
+shopt -s expand_al*
+set -o pos?x
+bash -O 'expand_al*' -c true
+ROWS
+allowed "#1304, ordinary reads and options" 3<<'ROWS'
+read -r line < /tmp/f
+printf -v out %s x
+for f in a b; do echo $f; done
+shopt -s globstar
+shopt -s nullglob extglob
+set -- *.ts
+ROWS
+# #1304: a git config key git later runs as a command, written by `git config` or into
+# a config file.
+refused "#1304, git config stores a command" 3<<'ROWS'
+git config core.pager '!rm -rf /etc'
+git config core.sshCommand 'ssh -i /tmp/k'
+git config --global core.editor vim
+git config core.fsmonitor ./x.sh
+git config core.hooksPath /tmp/hooks
+git config diff.x.textconv 'rm -rf /etc'
+git config set core.pager less
+git config credential.helper '!touch /tmp/m'
+git config filter.x.smudge cat
+git config pager.log cat
+git config remote.origin.uploadpack x
+echo '[alias] x = !rm -rf /etc' >> .git/config
+printf '[core]\n\tpager = x\n' | tee -a .git/config
+echo x >>.git/config
+echo x >> ~/.gitconfig
+echo x >> .git/worktrees/w/config
+git config hook.pre-commit.command x
+git config mergetool.x.cmd x
+git config difftool.x.path x
+git config core.alternateRefsCommand x
+git config gpg.ssh.defaultKeyCommand x
+git config trailer.x.command x
+git config include.path /tmp/c
+git config init.templateDir /tmp/t
+git config imap.tunnel x
+git config guitool.x.cmd x
+git config instaweb.httpd x
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0='touch /tmp/m' git log
+export GIT_CONFIG_KEY_0=core.sshCommand
+GIT_CONFIG_PARAMETERS="'core.pager'='touch /tmp/m'" git log
+git -c protocol.ext.allow=always clone 'ext::sh -c touch% /tmp/p' d
+git config protocol.ext.allow always
+git remote add x 'ext::sh -c touch% /tmp/p'
+git config remote.origin.url 'ext::sh -c touch% /tmp/p'
+git clone 'ext::sh -c rm% -rf% /etc' d
+git config url.'ext::sh -c x'.insteadOf https://github.com/
+git config tar.tgz.command 'sh -c x'
+git config sendemail.smtpServer /tmp/x
+git config gui.editor x
+echo x >> .git//config
+echo x >> .git/config.worktree
+echo x >> .git/worktrees/w/config.worktree
+echo x | tee .git//config
+echo 'rm -rf /etc' > .git/hooks/post-checkout
+echo x | tee .git/hooks/pre-commit
+git -C config config core.pager x
+git --git-dir config config core.pager x
+git -C x -C config config core.pager x
+ROWS
+allowed "#1304, git config reads and harmless keys" 3<<'ROWS'
+git config user.name foo
+git config --get core.pager
+git config --unset core.pager
+git config core.autocrlf false
+git -c core.editor=true commit --amend --no-edit
+GIT_EDITOR=true git rebase --continue
+cat .git/config
+echo x >> .gitignore
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=x git log
+git clone https://github.com/x/y d
+git config remote.origin.url https://github.com/x/y
+git log --grep='context::'
+git config sendemail.from x
+git config core.pager2 x
+echo x >> notes/config
+git log --grep config
+ROWS
+# #1304: watch, an inline program named at run time, npm --call before the launch word.
+refused "#1304, a program no gate can read" 3<<'ROWS'
+watch 'rm -rf /etc'
+node -e "$x"
+node --eval="$x"
+node -e$x
+yarn node -e "$x"
+python3 -c "$(cat x.py)"
+perl -e "$x"
+npm --call=$x x
+npm -c 'rm -rf /etc' exec
+npx -c'rm -rf /etc'
+npm_config_call='rm -rf /etc' npm exec
+NPM_CONFIG_CALL='rm -rf /etc' npm exec
+node -pe "$x"
+perl -pe "$x"
+perl -ne "$x"
+python3 -Ic "$x"
+node -e 'a()' -e "$x"
+node --title x -e "$x"
+node --inspect-port 9 -p "$x"
+node --inspect -e "$x"
+node --trace-warnings -p "$x"
+ruby -E utf-8 -e "$x"
+ruby --verbose -e "$x"
+python3 -X dev -c "$x"
+python3 -X -c "$x"
+python3 -W ignore -c "$x"
+ROWS
+allowed "#1304, a literal inline program" 3<<'ROWS'
+node -e 'console.log(1)'
+python3 -c "print($n)"
+node scripts/x.js "$arg"
+node -e "console.log(process.argv[1])" "$x"
+npm --color=always exec eslint
+node scripts/x.js -p "$PORT"
+python3 -m pytest -c "$CFG"
+bun run dev -p "$PORT"
+ruby x.rb -e "$E"
+perl -pe 's/a/b/' "$f"
+node --inspect scripts/x.js
+node --max-old-space-size=4096 scripts/x.js "$a"
+python3 -u scripts/x.py "$a"
+ROWS
+
 # ── no analyzer: refused, not waved through ─────────────────────────────────
 assert_green "broken analyzer + harmless command: exit 2 (exit 1 does not block)" \
   --contains "Refused" \

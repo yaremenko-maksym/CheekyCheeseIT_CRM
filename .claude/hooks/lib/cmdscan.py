@@ -133,16 +133,18 @@ STATED GAPS (accepted, same line pre-bash-cross-agent-blast.sh draws):
   - a launcher inside a script file this scanner cannot read: `./boot.sh`;
   - indirection through a variable: `C="pnpm dev"; $C` (the value is not
     tracked across segments).
-  - A HEREDOC BODY CONSUMED BY AN INTERPRETER: `sh <<'EOF' … EOF`,
-    `cat <<'EOF' | sh`, `bash <<EOF`. A body becomes the segment's `payload`,
-    while CODE_CAPABLE re-reads a segment's ARGUMENTS, so the body never reaches
-    the code path and no consuming command is ever consulted. Measured with a
-    marker on PATH: bash executes it and both launcher gates allow it, on an
-    unquoted delimiter as well as a quoted one. Unlike the three gaps above this
-    one is NOT accepted — it has its own high-priority backlog entry and task,
-    and its root cause is `payload` versus `arguments`, not any of the parser
-    disagreements discussed below. Until it is closed, neither launcher gate is
-    sound against this shape.
+  - a shell whose stdin is made at run time: `echo "$x" | sh`, `sh < f`,
+    `bash <(curl …)` — the program is not in the text.
+  - a heredoc read by a CODE_CAPABLE interpreter (`python3 - <<'EOF'`): the
+    body is data here, because reading python string literals as commands was
+    the round-4 false positive below.
+A heredoc body or a here-string that a SHELL reads as its program (`sh <<'EOF'`,
+`bash -s <<EOF`, `zsh <<<"…"`, `cat <<'EOF' | sh`, `cat <<<"…" | sh`,
+`source /dev/stdin <<EOF`)
+is no longer a gap (backlog 266): scan() reads it as nested code — see
+stdin_program(). A body fed to `bash -c '<program>'` or to `bash script.sh` is read
+as code too (it fails closed: `bash -c sh <<EOF` hands stdin to a shell, a script can
+source its stdin), and so is one fed to any shell of STDIN_SHELLS or `busybox sh`.
 `eval "<code>"` is NOT in that list — its argument is parsed as code, because
 trying to fool the first version of this scanner showed `eval 'pnpm dev'` and
 `eval 'rm -rf /etc'` slipping through while the old substring rule had caught
@@ -401,6 +403,84 @@ def shell_program(tokens):
         ended = False
         i += 1
     return script, False, flags, values
+
+
+# Backlog 266 / 241: a redirection word, as the tokenizer leaves it (`<<EOF`, `<<<body`, `>`,
+# `2>&1`). The same reading as the cross-agent-blast analyzer's REDIRECT_TOKEN, which scanned a
+# shell-fed body first; this is the shared copy every consumer of scan() now gets.
+STDIN_REDIRECT_RE = re.compile(r"^\d*(?:<<<|<<-?|<>|<&|>&|&>>?|>>?|>\||<)")
+# Shells whose stdin may be their program. Wider than INTERPRETERS (whose `-c` parse every
+# consumer relies on): only stdin_program() reads it, and a name here only fails closed.
+STDIN_SHELLS = INTERPRETERS | {"mksh", "oksh", "ksh93", "pdksh", "yash", "posh", "fish",
+                               "csh", "tcsh", "rc", "es", "rbash", "osh", "ysh", "elvish",
+                               "xonsh", "nu"}
+# Programs that start a login, remote or namespaced shell, which then reads stdin as its
+# program when no command is given (`su <<EOF`, `ssh host <<EOF`, `unshare <<EOF`). Fails
+# closed with one. Shortcut: a list cannot name every such program; a shell named as an
+# operand (`docker exec -i c sh <<EOF`) is caught by stdin_program instead.
+STDIN_SHELL_STARTERS = {"su", "runuser", "login", "sg", "newgrp", "ssh", "script", "sudo",
+                        "doas", "pkexec", "machinectl", "unshare", "nsenter", "chroot",
+                        "systemd-run", "systemd-nspawn", "flatpak-spawn", "lxc-attach",
+                        "toolbox", "distrobox", "distrobox-enter"}
+
+
+def _strip_redirects(words):
+    """(words without redirections, the here-strings among them)."""
+    argv, strings, i = [], [], 0
+    while i < len(words):
+        a = words[i]
+        m = STDIN_REDIRECT_RE.match(a)
+        if not m:
+            argv.append(a)
+        elif m.group(0).endswith("<<<"):
+            if a[m.end():]:
+                strings.append(a[m.end():])
+            elif i + 1 < len(words):
+                i += 1
+                strings.append(words[i])
+        elif m.end() == len(a):
+            i += 1  # the word after `> ` / `< ` / `<< `: a target or a delimiter
+        i += 1
+    return argv, strings
+
+
+def stdin_program(seg):
+    """(reads, here_strings): does `seg` run code it reads on stdin, and the here-strings it is fed.
+
+    A shell (`bash`, `sh -s x`, `busybox sh`) and `source` / `.` may run what arrives on
+    stdin: a heredoc body or a here-string fed to one is CODE. That holds with a `-c`
+    program (`bash -c sh <<EOF`) and with a script operand too: a script can source its
+    stdin, and a path can be a link to /dev/stdin, neither visible here. Reading the body
+    as code fails closed; the cost is a dangerous-looking body fed to a script as data.
+    So does a segment with no command word left after its wrappers (`sudo -s`, `su`, `doas
+    -s`: the wrapper starts a login shell), a login or remote shell starter
+    (STDIN_SHELL_STARTERS), and a command word named at run time (`"$SHELL" <<EOF`).
+    scan() feeds every body of a command to such a segment, not only its own: a body on
+    another line may be the file the shell reads (accepted false refusal, safety header).
+    """
+    name, argv = seg.name, list(seg.argv)
+    # `sudo -s <<EOF` / `sudo -s <<<'…'`: the name came from a redirect word (as its basename)
+    word = [w for w in seg.payload or () if name and STDIN_REDIRECT_RE.match(w)
+            and name in (w, w.rsplit("/", 1)[-1])]
+    if word:
+        name = ""
+    if ((not name and seg.wrappers) or name in STDIN_SHELL_STARTERS
+            or re.match(r"[$`]", name)):
+        return True, _strip_redirects(list(seg.payload or ()) + argv)[1]
+    if name in ("busybox", "toybox") and argv and argv[0] in STDIN_SHELLS:
+        name, argv = argv[0], argv[1:]  # `busybox sh`: the applet is the shell
+    if name not in STDIN_SHELLS and name not in ("source", "."):
+        # A shell named as an operand runs elsewhere and reads the body: `docker exec -i c sh`,
+        # `kubectl exec -i p -- bash`. `rc` / `es` are left out: as operands they are words.
+        if any(w.rsplit("/", 1)[-1] in STDIN_SHELLS - {"rc", "es"} for w in argv):
+            return True, _strip_redirects(argv)[1]
+        return False, []
+    argv, strings = _strip_redirects(argv)
+    if name not in ("source", "."):
+        program, _, flags = shell_program(argv)[:3]
+        if program is None and any(f in ("--version", "--help") for f in flags):
+            return False, []
+    return True, strings
 
 # Commands this module claims to understand well enough to judge by NAME ALONE.
 # Membership means one of exactly two things and nothing else:
@@ -1021,31 +1101,15 @@ def _extract_substitutions(text, protected=()):
 # segment that opened it, so `psql <<EOF ... EOF` still exposes the SQL as that
 # segment's payload, which is the surface a payload predicate can then judge.
 #
-# ── OPEN HOLE, STATED HERE BECAUSE THIS COMMENT USED TO DENY IT (SR-M-1) ──────
+# ── A SHELL THAT READS THE BODY (SR-M-1, closed by backlog 266) ──────────────
 # The sentence that stood here said "the consuming command is what decides, not
-# the text". THAT IS FALSE FOR AN INTERPRETER, and the falsehood is why the hole
-# went unlooked-at for so long: the file said the case was handled.
-#
-# What is actually true: a heredoc body becomes the segment's `payload`, while
-# the mechanism that re-reads code in another language (CODE_CAPABLE via
-# `readings(..., code=True)`) re-reads a segment's ARGUMENTS. A body is not an
-# argument, so it never reaches that path at all — no consuming command is
-# consulted, because nothing routes the body to one. The interpreter decides
-# what to run and the gate does not see it:
-#
-#     sh <<'EOF'                 -> ALLOW on both launcher gates, bash EXECUTES
-#     <launch>                      (measured with a marker on PATH; same for
-#     EOF                            bash, zsh, and `cat <<'EOF' | sh`)
-#
-# Seventeen shapes in that family, all ALLOW on the launcher gates AND on the
-# live-db guard. It is PRE-EXISTING and equally open before this change, and the
-# quoted-delimiter exemption is not what carries it — an unquoted `<<EOF` leaks
-# identically. So it is not a parser-disagreement defect and must not be filed
-# under one; its root cause is `payload` versus `arguments`.
-#
-# Tracked as its own high-priority backlog entry and task. Until it is closed,
-# NEITHER launcher gate is sound against an interpreter-consumed heredoc, and
-# nothing in this file should be read as claiming otherwise.
+# the text", while nothing consulted the consumer: a body became the segment's
+# `payload`, and only ARGUMENTS reached nested scanning, so `sh <<'EOF'` with a
+# launch in it ran (measured with a marker on PATH) and every gate allowed it.
+# Now the consumer IS consulted: scan() hands each body and here-string of a
+# line on which a shell reads its program from stdin (stdin_program) to a nested
+# scan, quoted delimiter or not. The quoted-delimiter exemption above still holds
+# for a body no shell reads (`cat > f <<'EOF'`): that body stays data.
 #
 # Grouping is a separator too (review HIGH-2): `( … )` starts a subshell and a
 # standalone `{` / `}` starts a group, so `(pnpm dev)` and `{ rm -rf /etc ; }`
@@ -1466,7 +1530,9 @@ def _consume_flags(tokens, spec, code_out):
     while tokens and tokens[0].startswith("-") and tokens[0] not in ("-", "--"):
         flag = tokens.pop(0)
         key = flag.split("=", 1)[0]
-        if key in spec["code_flags"]:
+        if key not in spec["code_flags"] and flag[1:2] != "-" and flag[:2] in spec["code_flags"]:
+            code_out.append(flag[2:])  # CR-M-19: a glued short flag, `npx -c'rm -rf /etc'`
+        elif key in spec["code_flags"]:
             if "=" in flag:
                 code_out.append(flag.split("=", 1)[1])
             elif tokens:
@@ -1911,6 +1977,7 @@ ENV_PROGRAM_SUFFIXES = (
 ENV_PROGRAM_EXACT = {
     "VISUAL", "BROWSER", "GIT_SSH", "GIT_EXTERNAL_DIFF", "GIT_PROXY_COMMAND",
     "LESSOPEN", "LESSCLOSE", "FCEDIT", "DIFFPROG", "MANPAGER",
+    "NPM_CONFIG_CALL",  # CR-M-21: `npm exec` runs it as `--call` (npm reads it case-blind)
     # POSIX make / autotools: the variable name IS the tool name. A closed,
     # documented list — the whole reason this convention can be enumerated at
     # all, unlike the wrapper list that started this PR.
@@ -2304,6 +2371,7 @@ def scan(command_line, depth=0, env=None):
         assigns.update(sub.assigns)
         return sub.code_view, sub.degraded, sub.truncated
 
+    level = []  # this line's own segments, without the nested ones
     for raw, heredocs, opened, piped in raw_segments:
         tokens, deg = _tokenize(raw)
         degraded = degraded or deg
@@ -2313,6 +2381,7 @@ def scan(command_line, depth=0, env=None):
         seg.opened = opened
         seg.piped = piped
         segments.append(seg)
+        level.append(seg)
         assigns.update(seg.env)
         # exports outlive their segment; an inline prefix does not.
         running_env.update(exports)
@@ -2326,6 +2395,29 @@ def scan(command_line, depth=0, env=None):
                 truncated = truncated or trunc2
         elif nested:
             truncated = True
+
+    # Backlog 266 / 241: a shell that reads its program on stdin runs the heredoc bodies and
+    # here-strings it is fed, so they are scanned as code, with the reader's environment.
+    # Every body of the line counts, because _split_segments hands each body to the LAST
+    # segment of its line whoever opened it (`bash <<EOF; echo x` gives the body to echo,
+    # `cat <<EOF | sh` to sh). A body no shell reads stays data (`cat > f <<'EOF'`).
+    fed = {}  # body -> the environment of the first shell that reads it
+    for seg in level:
+        if stdin_program(seg)[0]:
+            # Every here-string and heredoc on the line: a pipe can carry one to the
+            # shell from another segment (`cat <<<'…' | sh`).
+            for body in [x for g in level for x in _strip_redirects(
+                    list(g.payload or ()) + list(g.argv)
+            )[1] + list(g.heredocs)]:
+                fed.setdefault(body, seg.env)
+    if fed and depth < MAX_DEPTH:
+        for body, body_env in fed.items():
+            view, deg2, trunc2 = recurse(body, body_env)
+            code_view += "\n" + view
+            degraded = degraded or deg2
+            truncated = truncated or trunc2
+    elif fed:
+        truncated = True
 
     if depth < MAX_DEPTH:
         for inner in inners:

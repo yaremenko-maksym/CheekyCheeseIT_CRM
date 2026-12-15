@@ -62,7 +62,8 @@
 #   * launcher position means the command word of a segment, AND
 #   * a package runner's arguments are read only when the subcommand is outside
 #     the vetted read-only set (PKG_QUERY_SPEC), AND
-#   * a heredoc body with a quoted delimiter is never read as code — but only
+#   * a heredoc body with a quoted delimiter is never read as code unless a
+#     shell reads it as its program (`sh <<'EOF'`, backlog 266) — and only
 #     while the segmenter agrees it IS that body; where the two readings of the
 #     line disagree, the text is inspected rather than exempted.
 #
@@ -173,7 +174,7 @@ NOT A LAUNCH (the hook lets these through):
   • a read-only subcommand of pnpm and npm ONLY — `pnpm why vite`, `npm ls`,
     `pnpm outdated`; the list and the criterion are PKG_QUERY_SPEC in lib/cmdscan.py;
   • a heredoc body with a QUOTED delimiter (`<<'EOF'`, `<<\\EOF`) — a markdown
-    note, a PR body, python string literals.
+    note, a PR body, python string literals — unless a shell runs it (`sh <<'EOF'`).
 If one of these was refused, that is a bug in the hook, not a reason to add the wrapper.
 
 REFUSED BY DESIGN, though not a launch either (not a bug; the wrapper will not help):

@@ -123,6 +123,9 @@ def over(nbytes):
 def _pkg_launch(seg, args, depth):
     # SR-M-13: after EVERY launch word, since an option value can be one (`--filter dlx dlx $y`).
     starts = [(i + 1, False) for i, a in enumerate(args) if a in PKG_LAUNCH_WORDS]
+    # CR-M-18: `npm --call=$x x` puts the program BEFORE the launch word; read from 0 too.
+    if starts and any(re.match(r"-c|--call\b", a) for a in args[:starts[0][0] - 1]):
+        starts.insert(0, (0, False))
     if not starts:
         # CR-M-13, AUTO-SR-25/27: every non-option word before the first own subcommand is
         # rescanned, a known option value too (only it may be dynamic). A subcommand right
@@ -193,6 +196,19 @@ def _pkg_launch(seg, args, depth):
 
 
 def candidates(seg, depth=0):
+    # Memoized per top-level segment: every predicate reads it again, and a second read
+    # charges nothing (CHARGED) nor adds a refusal the first did not (TOO_COMPLEX).
+    if depth:
+        return _candidates(seg, depth)
+    if id(seg) not in CANDIDATES:
+        CANDIDATES[id(seg)] = _candidates(seg, 0)
+    return list(CANDIDATES[id(seg)])
+
+
+CANDIDATES = {}  # id(top-level segment) -> its candidates; TOP_KEEP keeps each id unique
+
+
+def _candidates(seg, depth):
     if depth == 0:
         TOP[0] = id(seg)
         TOP_KEEP.append(seg)
@@ -577,6 +593,12 @@ ENV_ASSIGN = re.compile(r"(?<![\w.])ENV\+?=")
 GIT_ALIAS_ENV = re.compile(r"GIT_CONFIG_(KEY_\w*|PARAMETERS)=\W{0,3}(alias\.|include|\$)"
                            r"|(?<![\w.])GIT_CONFIG(_GLOBAL|_SYSTEM)?=", re.I)
 DECLARERS = ("declare", "typeset", "local", "export", "readonly")
+TARGET_READERS = ("read", "mapfile", "readarray", "getopts", "printf", "wait")
+# #1304: brace and glob expansion build an option name at run time (`shopt -s expand_{x,y}`,
+# `shopt -s expand_al*`), so an option word of set / shopt / bash / sh that holds one refuses.
+OPTION_GLOB = re.compile(r"[*?\[{]")
+# #1304: `for ENV in …` assigns the loop variable; the analyzer names that segment `ENV`.
+FOR_TARGET = re.compile(r"^\s*for\s+(ENV|PS[0-4]|PROMPT_COMMAND)\b")
 
 
 def short_opts(args, letters):
@@ -654,11 +676,44 @@ def git_alias_write(args):
             return True
         if args[k].startswith(("-c", "--config-env")) and dynamic_word(args[k]):
             return True
-        k += 2 if args[k] in ("-C", "-c", "--config-env", "--git-dir", "--work-tree",
-                              "--namespace", "--attr-source") else 1
-    if "config" not in args:
-        return False
-    rest = args[args.index("config") + 1:]
+        k += 2 if args[k] in GIT_VALUE_OPTS else 1
+    for i in git_config_starts(args):
+        parsed = git_config_args(args, i)
+        if not parsed:
+            continue
+        sub, opts, operands = parsed
+        if sub == "rename-section" or "--rename-section" in opts:
+            if any(dynamic_word(o) or o.lower().split(".")[0] in ("alias", "include")
+                   or o.lower().startswith("includeif") for o in operands[1:]):
+                return True
+            continue
+        write = git_config_write(args, i)
+        if write is not None and (dynamic_word(write[0]) or git_alias_key(write[0])):
+            return True
+    return False
+
+
+# git's global options that take the next word as their value.
+GIT_VALUE_OPTS = ("-C", "-c", "--config-env", "--git-dir", "--work-tree", "--namespace",
+                  "--attr-source")
+
+
+def git_config_starts(args):
+    # Every index where `config` may be the subcommand. The word after git's global options
+    # comes first: `git -C config config core.pager x` names it after a value that is also
+    # `config`. Every other `config` word follows, so a shape this walk misreads fails closed.
+    k = 0
+    while k < len(args) and args[k].startswith("-"):
+        k += 2 if args[k] in GIT_VALUE_OPTS else 1
+    return sorted((i for i, a in enumerate(args) if a == "config"), key=lambda i: i != k)
+
+
+def git_config_args(args, start=None):
+    # (subcommand, options, operands) of the `git config` call at args[start], or None.
+    starts = git_config_starts(args) if start is None else [start]
+    if not starts:
+        return None
+    rest = args[starts[0] + 1:]
     sub = None
     if rest[:1] and rest[0] in ("set", "get", "list", "unset", "rename-section",
                                 "remove-section", "edit"):
@@ -674,19 +729,59 @@ def git_alias_write(args):
         if a != "--":
             operands.append(a)
         j += 1
-    if not operands:
-        return False
+    return (sub, opts, operands) if operands else None
+
+
+def git_config_write(args, start=None):
+    # (key, value) of a `git config` write in args, or None for a read or no config call.
+    parsed = git_config_args(args, start)
+    if not parsed:
+        return None
+    sub, opts, operands = parsed
     if sub == "rename-section" or "--rename-section" in opts:
-        return any(dynamic_word(o) or o.lower().split(".")[0] in ("alias", "include")
-                   or o.lower().startswith("includeif") for o in operands[1:])
+        return None
     reads = ("--get", "--list", "-l", "--unset", "--remove-section", "-e", "--edit")
     if sub in ("get", "list", "unset", "remove-section", "edit") or (
             sub is None and any(o.startswith(reads) for o in opts)):
-        return False
+        return None
     write = sub == "set" or len(operands) > 1 or any(
         o in ("--add", "--replace-all") for o in opts)
-    key = operands[0]
-    return write and (dynamic_word(key) or git_alias_key(key))
+    return (operands[0], operands[1] if len(operands) > 1 else "") if write else None
+
+
+# #1304: a stored git config key whose value git RUNS later, under a command this hook reads
+# as inert (`git config core.pager '<cmd>'`, then `git log`). The write is the only moment the
+# command is visible, so a write to one of these keys refuses whatever the value; so does any
+# value led by `!` (a shell command for alias, credential and pager values). Per-run
+# `git -c key=value` is not here: cmdscan reads that value as code on the same line.
+GIT_EXEC_KEY = re.compile(
+    r"(core\.(pager|editor|sshcommand|fsmonitor|hookspath|askpass|gitproxy)|sequence\.editor"
+    r"|diff\.external|diff\..+\.(textconv|command)|merge\..+\.driver"
+    r"|filter\..+\.(clean|smudge|process)|credential(\..+)?\.helper"
+    r"|gpg(\..+)?\.(program|defaultkeycommand)|hook\..+\.command|(merge|diff)tool\..+\.(cmd|path)"
+    r"|core\.alternaterefscommand|trailer\..+\.(command|cmd)|init\.templatedir|imap\.tunnel"
+    r"|guitool\..+\.cmd|instaweb\.httpd|tar\..+\.command|sendemail\.smtpserver|gui\.editor"
+    r"|pager\..+|remote\..+\.(uploadpack|receivepack)|uploadpack\.packobjectshook"
+    r"|sendemail\..*cmd|(web|man|browser)\..*(browser|cmd|path)|interactive\.difffilter"
+    r"|protocol\.(.+\.)?allow)", re.I)
+# The `ext::` transport runs its URL as a command. cmdscan (GIT_EXT_URL_RE) lifts a leading
+# `ext::<cmd>` as code, but ext's `% ` escape hides the words from it (`ext::sh -c rm% -rf% /etc`),
+# and `url.ext::….insteadOf` does not lead with it. Nothing here uses ext::, so any git word
+# that carries it refuses.
+GIT_EXT_URL = re.compile(r"(^|[\s=.'\"])ext::", re.I)
+
+
+# The same keys set for one run through the environment (GIT_ALIAS_ENV has the alias form).
+GIT_EXEC_ENV = re.compile(r"GIT_CONFIG_(KEY_\w*=\W{0,3}|PARAMETERS=.*?)(%s)\b" % GIT_EXEC_KEY.pattern, re.I)
+
+
+def git_exec_config_write(args):
+    for i in git_config_starts(args):
+        write = git_config_write(args, i)
+        if write is not None and (GIT_EXEC_KEY.fullmatch(write[0]) is not None
+                                  or write[1].lstrip()[:1] == "!"):
+            return True
+    return False
 
 
 def alias_route(cand, own):
@@ -700,6 +795,9 @@ def alias_route(cand, own):
         return any(dynamic_word(a) for a in args)
     if name in DECLARERS and (short_opts(args, "i") and dynamic_word(cmd)
                               or "ENV" in targets(name, args)):
+        return True
+    # #1304: ENV set by a builtin that reads the value at run time (`read ENV`, `printf -v ENV`).
+    if name in TARGET_READERS and "ENV" in targets(name, args):
         return True
     if own is not None and name in DECLARERS + ("read", "mapfile", "readarray", "getopts",
                                                 "printf", "wait"):
@@ -715,9 +813,10 @@ def alias_route(cand, own):
         before = args[:args.index("--")] if "--" in args else args
         if name == "shopt" or short_opts(before, "o"):
             before = args
-        return any(dynamic_word(a) for a in before)
+        return any(dynamic_word(a) or OPTION_GLOB.search(a) for a in before)
     if name in ("bash", "sh"):
-        return shell_opts_dynamic(args)
+        flags, values = cmdscan.shell_program(args)[2:]
+        return shell_opts_dynamic(args) or any(OPTION_GLOB.search(w) for w in flags + values)
     if name == "git":
         return git_alias_write(args)
     return False
@@ -740,11 +839,183 @@ for seg in scan.segments:
     # None: a reading that repeats the segment itself with its values split into words;
     # the segment already answers for it.
     own = [top if c is seg else (None if top and c.name == seg.name else False) for c in cands]
+    loop_var = FOR_TARGET.match(seg.raw)
     if (any(ALIAS_WORDS.search(w) or ENV_ASSIGN.search(w) for w in words)
             or any("ENV" in env for env in [seg.env] + [c.env for c in cands])
+            or (loop_var is not None and loop_var.group(1) == "ENV")
             or any(alias_route(c, o) for c, o in zip(cands, own))):
         blocked.append("defining an alias, or enabling alias expansion, hides a command "
                        "body no gate reads")
+
+# predicate 9: a variable that makes a later shell run code (#1304)
+# A prompt string (PS0-PS4) is expanded like a double-quoted word at every prompt and at every
+# `set -x` trace line, so `$( )` and backticks in it run (`PS4='$(cmd)' bash -x -c true`), and
+# so does a value taken from a variable. PROMPT_COMMAND runs at every prompt. BASH_FUNC_* in
+# the environment defines a function every child bash imports. The assignment itself refuses,
+# wherever it stands (a prefix, alone, `export`, `env`, a declarer, `read`, `printf -v`, `for`),
+# so `set -a` / allexport and a same-shell `set -x` need no state tracking. A prompt value that
+# only names the trace line (`PS4='+ ${BASH_SOURCE}:${LINENO}: '`) stays allowed.
+# Accepted false refusal: any other `$` in a prompt value, any PROMPT_COMMAND with a `$`.
+PROMPT_VARS = ("PS0", "PS1", "PS2", "PS3", "PS4", "PROMPT_COMMAND")
+PROMPT_REF = re.compile(r"\$(\{(LINENO|BASH_SOURCE|FUNCNAME|BASH_LINENO)(\[\d+\])?\}"
+                        r"|(LINENO|BASH_SOURCE|FUNCNAME|BASH_LINENO)\b)")
+FUNC_EXPORT = re.compile(r"(?<![\w.])BASH_FUNC_\S*=")
+
+
+def runs_at_prompt(name, value):
+    return name in PROMPT_VARS and re.search(r"[$\x60]", PROMPT_REF.sub("", str(value)))
+
+
+def startup_code(seg):
+    cands = [seg] + candidates(seg)
+    for c in cands:
+        for k, v in c.env.items():
+            if runs_at_prompt(k, v) or str(k).startswith("BASH_FUNC_"):
+                return "%s=%s" % (k, v)
+        name, args = c.name.lstrip("\\"), list(c.argv)
+        if FUNC_EXPORT.search(name) or (name in ("env",) + DECLARERS
+                                        and any(FUNC_EXPORT.search(a) for a in args)):
+            return "BASH_FUNC_"
+        if name in DECLARERS:
+            for a in args:
+                k, eq, v = a.partition("=")
+                if eq and runs_at_prompt(k, v):
+                    return a
+        if name in TARGET_READERS:
+            hit = [t for t in targets(name, args) if t in PROMPT_VARS]
+            if hit:
+                return "%s %s" % (name, hit[0])
+    loop_var = FOR_TARGET.match(seg.raw)
+    if loop_var is not None and loop_var.group(1) != "ENV":
+        return "for %s" % loop_var.group(1)
+    return None
+
+
+for seg in scan.segments:
+    if blocked:
+        break
+    hit = startup_code(seg)
+    if hit:
+        blocked.append("`%s` makes a later shell run code no gate reads (a prompt string, "
+                       "PROMPT_COMMAND or an exported function)" % hit[:80])
+
+# predicate 10: a git config write that git runs later (#1304)
+# `git config core.pager '<cmd>'` stores a command, and the `git log` that runs it reads as
+# inert. Writing straight into a git config file (`>>`, `tee`) is the same write without the
+# `git config` call, so it refuses too, and so does any write under a `.git/` directory: a hook
+# file runs under a later commit, and `config.worktree` is a config file. The path is
+# normalized first (`.git//config`, `.git/x/../config`). Other writers (cp, mv, sed -i, an
+# editor, a script) are an accepted limit: a list of every program that writes a file cannot
+# be complete.
+GIT_CONFIG_FILE = re.compile(r"(^|/)(\.git/.+|\.gitconfig|gitconfig|\.config/git/config)$")
+REDIRECT_OUT = (">", ">>", "1>", "&>", ">|", "&>>", "1>>")
+
+
+def written_paths(seg):
+    # Files a segment writes through a redirection, or as a tee operand.
+    out = []
+    argv = list(seg.argv)
+    for i, tok in enumerate(argv):
+        if tok in REDIRECT_OUT and i + 1 < len(argv):
+            out.append(argv[i + 1])
+        elif re.match(r"^\d*(&?>>?|>\|)", tok):
+            out.append(re.sub(r"^\d*(&?>>?|>\|)", "", tok))
+    if os.path.basename(seg.name) == "tee":
+        out += seg.positionals(("-o",))
+    return [p for p in out if p]
+
+
+if not blocked and GIT_EXEC_ENV.search(cmd):
+    blocked.append("a git config key that runs a command is set through the environment; git "
+                   "runs it under a command this hook reads as harmless")
+for seg in scan.segments:
+    if blocked:
+        break
+    for cand in [seg] + candidates(seg):
+        if cand.name == "git" and any(GIT_EXT_URL.search(a) for a in cand.argv):
+            blocked.append("a git `ext::` transport runs a command; git runs it under a "
+                           "fetch or clone this hook reads as harmless")
+            break
+        if cand.name == "git" and git_exec_config_write(list(cand.argv)):
+            blocked.append("a git config key that runs a command is written; git runs it later "
+                           "under a command this hook reads as harmless")
+            break
+        hit = [p for p in written_paths(cand) if GIT_CONFIG_FILE.search(os.path.normpath(p))]
+        if hit:
+            blocked.append("`%s` is a git config or hook file; a write to it can store a command "
+                           "git runs later" % hit[0])
+            break
+
+# predicate 11: an inline program named at run time (#1304)
+# `node -e "$x"`, `python3 -c "$(cat f)"`: the program text starts with a word the hook cannot
+# know, so nothing it runs can be read. A dynamic word INSIDE literal code (`python3 -c
+# "print($n)"`) stays allowed: that is everyday use, and the code around it is visible.
+# Accepted limit: an interpolation later in literal code (`node -e "f(); $x"`).
+# Per interpreter: long code flags, short code letters, short letters that take no value (a
+# cluster such as `-pe` / `-Ic` is read through them), and options whose value is the next
+# word. The walk stops at the first operand (the script) and at python `-m`, so a flag of the
+# script itself (`node x.js -p "$PORT"`, `python3 -m pytest -c "$CFG"`) is not read.
+INLINE_CODE_FLAGS = {
+    "node": (("--eval", "--print"), "ep", "ic", ("-r", "--require", "--import", "-C",
+                                                 "--conditions", "--loader")),
+    "bun": (("--eval", "--print"), "ep", "", ("-r", "--preload", "--cwd")),
+    "python": ((), "c", "bBdEhiIOPqsSuvx", ("-W", "-X")),
+    "perl": ((), "eE", "nplaswtTWXcuU", ()),
+    "ruby": ((), "e", "nplacswvdy", ("-I", "-r", "-C")),
+    "php": ((), "r", "ahilmqsHw", ("-c", "-d", "-z")),
+    "osascript": ((), "e", "", ("-l",)),
+    "expect": ((), "c", "dDinNbv", ()),
+}
+DYNAMIC_START = re.compile(r"\s*(\$[\w{(!@*#?$-]|\x60)")
+
+
+def inline_program_dynamic(cand):
+    name = re.sub(r"[\d.]+$", "", os.path.basename(cand.name))
+    args = list(cand.argv)
+    if name == "deno":
+        ops = [a for a in args if a[:1] != "-"]
+        return len(ops) > 1 and ops[0] == "eval" and DYNAMIC_START.match(ops[1]) is not None
+    if name not in INLINE_CODE_FLAGS:
+        return False
+    longs, code, plain, takes_value = INLINE_CODE_FLAGS[name]
+    i = 0
+    while i < len(args):
+        a, value = args[i], None
+        nxt = args[i + 1] if i + 1 < len(args) else ""
+        if a == "--" or a[:1] != "-" or a == "-" or (name == "python" and a.startswith("-m")):
+            return False
+        if a.split("=", 1)[0] in longs:
+            value = a.split("=", 1)[1] if "=" in a else nxt
+        elif a in takes_value or (a[:2] == "--" and "=" not in a):
+            # an unknown long option may take the next word: skipping it fails closed, but a
+            # next word that is itself an option is read (`node --inspect -e "$x"`)
+            i += nxt[:1] != "-"
+        elif a[1:2] != "-":
+            for j, ch in enumerate(a[1:], 1):
+                if ch in code:
+                    rest = a[j + 1:]
+                    # `node -pe "$x"`: a rest of flag letters is more flags, the code is next
+                    value = nxt if not rest or all(c in code + plain for c in rest) else rest
+                    if rest and value == nxt and DYNAMIC_START.match(rest):
+                        value = rest
+                    break
+                if ch not in plain:
+                    i += not a[j + 1:] and nxt[:1] != "-"  # it may take the next word
+                    break
+        if value is not None and DYNAMIC_START.match(value):
+            return True
+        i += 2 if value is not None and value is nxt and "=" not in a else 1
+    return False
+
+
+for seg in scan.segments:
+    if blocked:
+        break
+    for cand in [seg] + candidates(seg):
+        if inline_program_dynamic(cand):
+            blocked.append("`%s` runs an inline program named at run time; no gate can read "
+                           "it" % cand.name)
+            break
 
 # the analyzer admitting it did not finish
 # Nesting past MAX_DEPTH leaves code unread, so it refuses.
