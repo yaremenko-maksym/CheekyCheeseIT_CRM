@@ -61,6 +61,13 @@ on:
         default: ''
   push:
     branches: [main]
+    # Backlog 144: a push whose every file is docs (markdown, .claude/, docs/) ships no new code,
+    # so it does not rebuild prod. Any non-docs file in the push still deploys. The auto-merge
+    # dispatch applies the same rule (auto-merge-on-label.yml, DOCS_ONLY_RE).
+    paths-ignore:
+      - '**/*.md'
+      - '.claude/**'
+      - 'docs/**'
   schedule:
     # Sunday ~03:00 UTC — low-traffic window, chosen to match the
     # pg-backup.sh cron's recommended schedule (docs/runbooks/deployment.md

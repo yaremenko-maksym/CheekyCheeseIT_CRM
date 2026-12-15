@@ -950,11 +950,15 @@ is active only when `NODE_ENV=development`).
    - There is no double run: on an auto-merge the push trigger is silent (GITHUB_TOKEN),
      the dispatch step fires; on a manual merge the push fires, dispatch does not participate.
    - The race condition is covered by `concurrency: deploy-production` + `cancel-in-progress: true`.
+   - A docs-only change (every file is markdown, under `.claude/` or under `docs/`) does not
+     deploy: `deploy.yml` has a matching `paths-ignore`, and the auto-merge dispatch skips it
+     (backlog 144). If the PR file list cannot be read, the dispatch deploys anyway.
 
    **To disable auto-deploy in an emergency:**
    1. Comment out the `push:` block in `.github/workflows/deploy.yml`.
-   2. Remove the "Dispatch production deploy" step from
-      `.github/workflows/auto-merge-on-label.yml`.
+   2. Remove the `deploy.yml` dispatch from the "Dispatch post-merge runs (merge already
+      succeeded)" step in `.github/workflows/auto-merge-on-label.yml` (and the "Dispatch
+      production deploy" step in `.github/workflows/owner-verdict-merge.yml`).
    3. Commit and push.
 
 ---

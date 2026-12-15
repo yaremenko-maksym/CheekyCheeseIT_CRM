@@ -1667,7 +1667,10 @@ jobs:
     name: CI failure label
     runs-on: ubuntu-latest
     needs: [quality, integration, mutation_summary]
-    if: always() && github.event_name == 'pull_request'
+    # `!cancelled()`, not `always()`: with `cancel-in-progress: true` a superseded run would
+    # otherwise add ci-failed until the newer run removes it. A job cut by its own timeout
+    # still reports `cancelled` here and still adds the label.
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     permissions:
       pull-requests: write
     steps:

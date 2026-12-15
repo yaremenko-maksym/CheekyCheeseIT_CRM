@@ -346,6 +346,7 @@ jobs:
           REPO: ${{ github.repository }}
           DISPATCH_RETRY_SLEEPS: '10 30'
           RUN_POLL_SLEEP: '10'
+          DOCS_ONLY_RE: '(\.md$|^\.claude/|^docs/)'
         run: |
           set -uo pipefail
           # $1 = label, rest = the dispatch command. One attempt per sleep, plus a final one.
@@ -368,8 +369,16 @@ jobs:
 
           MERGE_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json mergeCommit -q .mergeCommit.oid) || MERGE_SHA=unknown
           FAILED=""
+          # Read once; reused by the deploy and signal-plus decisions below. Empty on a read error.
+          FILES=$(gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only) || FILES=""
 
-          dispatch deploy.yml gh workflow run deploy.yml --repo "$REPO" --ref main || FAILED="$FAILED deploy.yml"
+          # Backlog 144: skip the prod deploy only when the file list was read AND every file is
+          # docs (same set as deploy.yml `paths-ignore`). A read error deploys: fail toward deploying.
+          if [ -n "$FILES" ] && ! printf '%s\n' "$FILES" | grep -qvE "$DOCS_ONLY_RE"; then
+            echo "PR #$PR_NUMBER is docs-only (every file matches $DOCS_ONLY_RE) — no prod deploy dispatched"
+          else
+            dispatch deploy.yml gh workflow run deploy.yml --repo "$REPO" --ref main || FAILED="$FAILED deploy.yml"
+          fi
 
           SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           if dispatch ci.yml gh workflow run ci.yml --repo "$REPO" --ref main; then
@@ -394,7 +403,7 @@ jobs:
 
           # task-signal-plus-deploy-gap (2026-11-23, incident PR #1231): mirrors deploy-signal-plus.yml
           # `push.paths` (both entries) and the drift PATHS in deploy-freshness.yml.
-          if FILES=$(gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only); then
+          if [ -n "$FILES" ]; then
             if printf '%s\n' "$FILES" | grep -qE '^(services/signal-plus/|\.github/workflows/deploy-signal-plus\.yml$)'; then
               dispatch deploy-signal-plus.yml gh workflow run deploy-signal-plus.yml --repo "$REPO" --ref main ||
                 FAILED="$FAILED deploy-signal-plus.yml"
