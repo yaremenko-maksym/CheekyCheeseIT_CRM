@@ -3036,6 +3036,11 @@ msgstr "Редагувати можна лише дохід сеньйора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_EXPENSE_PAYER_MUST_BE_SELF"
+msgstr "Партнер (ADMIN) записує лише витрати, оплачені з власного рахунку."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_HANDOVER_NOT_PENDING"
 msgstr "Ця передача не очікує вашого підтвердження."
 

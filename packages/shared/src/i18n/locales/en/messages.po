@@ -3036,6 +3036,11 @@ msgstr "Only senior income can be edited"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_EXPENSE_PAYER_MUST_BE_SELF"
+msgstr "A partner (ADMIN) records only expenses paid from their own account."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_HANDOVER_NOT_PENDING"
 msgstr "This handover is not waiting for your confirmation."
 
