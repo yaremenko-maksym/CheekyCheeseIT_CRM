@@ -562,7 +562,8 @@ assert_red "empty PNPM_AUDIT_PR_BASE (push / dispatch / nightly) is the full gat
   -- run_pr_guard "$PR_SAME" "$UNACCEPTED_AUDIT" "$EMPTY_EXCEPTIONS" PNPM_AUDIT_PR_BASE=
 
 # ── Fix round 1 CR-M-3 (backlog 153): unreachable registry ──
-# PR mode (non-empty PNPM_AUDIT_PR_BASE): an explicit ::warning that the audit did NOT run, exit 0.
+# PR mode with no audit input changed: an explicit ::warning that the audit did NOT run, exit 0.
+# PR mode with an audit input changed: still a failure (no unaudited dependency change).
 # Full mode (empty base: push / dispatch / nightly): still a failure.
 PR_DEAD_STATE="$WS/pr-dead-state"
 assert_green "PR mode: registry never recovers -> ::warning that the audit did NOT run, exit 0" \
@@ -572,6 +573,13 @@ assert_green "PR mode: registry never recovers -> ::warning that the audit did N
   --not-contains "OK:" \
   --not-contains "FAIL:" \
   -- run_pr_guard_live "$PR_SAME" "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $PR_DEAD_STATE --always-fail" \
+     PNPM_AUDIT_RETRY_DELAY_MS=10 PNPM_AUDIT_PR_BASE=HEAD^1
+
+PR_LOCK_DEAD_STATE="$WS/pr-lock-dead-state"
+assert_red "PR mode, audit input changed: registry never recovers -> still FAIL (no unaudited merge)" \
+  --contains "FAIL: could not reach the package registry after 5 attempts" \
+  --not-contains "did NOT run" \
+  -- run_pr_guard_live "$PR_LOCK" "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $PR_LOCK_DEAD_STATE --always-fail" \
      PNPM_AUDIT_RETRY_DELAY_MS=10 PNPM_AUDIT_PR_BASE=HEAD^1
 
 FULL_DEAD_STATE="$WS/full-dead-state"

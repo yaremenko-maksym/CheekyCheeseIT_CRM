@@ -208,8 +208,10 @@ exceptions file, the guard itself) against the merge commit's base. If your
 PR changes none of them, a new advisory is a warning in the step summary and
 the step passes: the advisory is not yours. If it changes one, or the diff
 cannot be computed, the full gate applies. If the registry is unreachable
-after all retries, a pull request gets a `::warning` that the audit did NOT
-run and the step passes (re-run the job to audit); every other run fails on it.
+after all retries, a pull request that changes no audit input gets a
+`::warning` that the audit did NOT run and the step passes (re-run the job to
+audit). A pull request that changes an audit input, and every other run, fails
+on it.
 Push to `main`, manual dispatch, and the nightly `audit-nightly.yml` run the
 full gate. On a `main` run of `ci.yml` the audit step is continue-on-error,
 so a new advisory or an expiry does not raise `ci-main-broken` (it is not the

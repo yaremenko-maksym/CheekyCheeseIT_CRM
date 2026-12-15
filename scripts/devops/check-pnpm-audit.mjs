@@ -172,9 +172,11 @@
  *     module mismatch, an unknown severity and a tier violation stay FAIL in
  *     every mode.
  *   - Unreachable registry (fix round 1 CR-M-3, backlog 153): in PR mode
- *     (PNPM_AUDIT_PR_BASE non-empty) it is a `::warning` that the audit did
- *     NOT run, and the step passes: a registry outage is not the PR's doing
- *     and used to turn every open PR red. The exceptions file is not
+ *     when the PR changed no audit input, it is a `::warning` that the audit
+ *     did NOT run, and the step passes: a registry outage is not the PR's
+ *     doing and used to turn every open PR red. A PR that changed an audit
+ *     input (or whose diff is unknown) still fails, so it cannot merge
+ *     unaudited. The exceptions file is not
  *     validated on that path either. With an empty base (push, dispatch,
  *     nightly) it stays FAIL: an instrument that did not look must not pass
  *     silently there. "Unreachable" = no parseable output after the retries
@@ -417,10 +419,13 @@ function loadAuditJson() {
     if (err[AUDIT_UNREACHABLE]) {
       console.log('== check-pnpm-audit.mjs ==')
       console.log('')
-      if ((process.env.PNPM_AUDIT_PR_BASE ?? '') !== '') {
-        // CR-M-3 / backlog 153: a registry outage is not the PR's doing; the
-        // full gate (push, dispatch, nightly) still fails on it.
-        const msg = `pnpm audit did NOT run: the package registry was unreachable after ${AUDIT_MAX_ATTEMPTS} attempts. This pull request was NOT audited (exceptions file not validated either); the push-to-main and nightly gates still fail on this`
+      // CR-M-3 / backlog 153: a registry outage is not the PR's doing, so a PR
+      // that changed no audit input passes with a warning. A PR that changed an
+      // audit input (or whose diff is unknown) still fails: it must not merge
+      // unaudited. The full gate (push, dispatch, nightly) always fails on it.
+      const { prMode, inputsChanged } = resolvePrMode()
+      if (prMode && !inputsChanged) {
+        const msg = `pnpm audit did NOT run: the package registry was unreachable after ${AUDIT_MAX_ATTEMPTS} attempts. This pull request changed no audit input and was NOT audited (exceptions file not validated either); the push-to-main and nightly gates still fail on this`
         console.log(`::warning::${msg}`)
         appendStepSummary(['### pnpm audit did NOT run', '', `⚠️ ${msg}.`])
         console.log('WARNING (pull request): audit not run; step passes. Re-run the job to audit.')
