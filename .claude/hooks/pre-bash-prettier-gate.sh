@@ -19,38 +19,85 @@
 #
 # Contract:
 #   - Reads tool-call JSON from stdin.
-#   - Fast-exit (0) on every non-`git push` command.
+#   - Fast-exit (0) on every command that is not a `git ... push`.
 #   - exit 2 + JSON {decision:block, reason} on unformatted files.
-#   - FAIL LOUD (block) if prettier cannot be resolved — never silent-skip.
+#   - FAIL LOUD (block) if prettier cannot be resolved, cannot run, or is not
+#     the version the lockfile pins: never silent-skip, never a verdict computed
+#     with the wrong formatter (backlog 251).
 #   - Does NOT touch / weaken the ac_verified gate (separate hook).
 #
-# Decision tree (after `git push` is detected):
-#   - Not in a git work tree                    -> allow
+# Which directory is gated (#1506): the one the push TARGETS, not the hook's
+# cwd. `git -C <dir> push` (repeated / relative -C resolved like git does) is
+# gated in <dir>; a non-literal -C, --git-dir / --work-tree, or a relative -C
+# next to a `cd` cannot be resolved here -> BLOCK (UNVERIFIABLE-TARGET). Pushes
+# inside `bash -c` / `eval` / $(...) are found (lib/cmdscan.py); heredoc bodies are
+# text, not commands. A `git push` the scan does not surface gates the hook's cwd.
+# The gated directory is then normalised to its top level, so a push from a
+# subdirectory checks the same files as one from the root.
+#
+# Decision tree (per target directory):
+#   - Target missing / not in a git work tree   -> allow (git push fails itself)
 #   - Not the session project's repository      -> allow (another repo)
 #   - Branch is main / master / HEAD detached   -> allow (we never push there)
-#   - origin/main unresolvable (offline first)  -> allow (cannot compute diff)
+#   - Diff base: origin/main, else local main, else ONE bounded (20 s)
+#     `git fetch` of origin/main and origin/main again;
+#     still unresolvable                        -> BLOCK (NO-DIFF-BASE)
+#   - No merge-base (orphan branch, shallow clone) -> BLOCK (NO-MERGE-BASE)
 #   - No changed ts/tsx/js/jsx/json/md/yml files -> allow
 #   - prettier binary not resolvable            -> BLOCK (install instruction)
+#   - prettier --version fails                  -> BLOCK (PRETTIER-UNRUNNABLE)
+#   - HEAD's pnpm-lock.yaml pins no prettier    -> BLOCK (LOCKFILE-PRETTIER-UNKNOWN)
+#   - installed version != lockfile version     -> BLOCK (PRETTIER-VERSION-MISMATCH)
 #   - prettier --check passes                   -> allow
 #   - prettier --check fails                    -> BLOCK (write instruction)
 
 set -u
 
+block() {
+  # $1 = reason text
+  python3 -I -B -c "import json,sys; print(json.dumps({'decision':'block','reason':sys.argv[1]}))" "$1" 2>/dev/null
+  echo "[pre:bash:prettier-gate] BLOCK branch=${BRANCH:-unknown}" >&2
+  exit 2
+}
+
 CMD=$(python3 -I -B -c "import json,sys; d=json.load(sys.stdin); print(d.get('tool_input',{}).get('command',''))" 2>/dev/null || true)
 
-# Fast exit: not a `git push` invocation at all.
+# Fast exit: no `git` word or no `push` word anywhere in the command.
 [ -z "$CMD" ] && exit 0
-if ! echo "$CMD" | grep -qE '(^|[[:space:]])git[[:space:]]+push([[:space:]]|$)'; then
+if ! printf '%s' "$CMD" | grep -qE '(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)' \
+  || ! printf '%s' "$CMD" | grep -qE '(^|[^[:alnum:]_-])push([^[:alnum:]_-]|$)'; then
   exit 0
 fi
 
-# Skip `git push --help` / `-h`.
-if echo "$CMD" | grep -qE '(^|[[:space:]])(-h|--help)([[:space:]]|$)'; then
-  exit 0
-fi
+# ── Which directories does this command push from? ─────────────────────────
+# Prints one line per push: `DIR<TAB><abs path>` or `UNVERIFIABLE<TAB><why>`.
+# Nothing printed = not a push.
+# The parse is lib/cmdscan.py (via lib/prettier_gate.py), shared with the other
+# pre:bash hooks: it reads command position, `bash -c` / `eval` payloads and
+# $(...) bodies, and skips heredoc bodies, so this hook has no tokenizer of its own.
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TARGETS=$(CMDSCAN_LIB="$SELF_DIR/lib" python3 -I -B "$SELF_DIR/lib/prettier_gate.py" targets "$CMD" 2>&1) \
+  || block "PRE-PUSH BLOCK (UNVERIFIABLE-TARGET): the gate could not analyse this command, so it cannot tell which repository the push targets.
 
-# Must be inside a git work tree to enforce.
-git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
+$TARGETS
+
+Run the push as its own command, e.g. git -C /abs/path/to/worktree push"
+
+DIRS=()
+while IFS=$'\t' read -r kind val; do
+  case "$kind" in
+    UNVERIFIABLE)
+      block "PRE-PUSH BLOCK (UNVERIFIABLE-TARGET): $val.
+
+The formatting gate must check the repository the push targets, and it cannot
+resolve that one before the command runs. Push with a literal path instead:
+    git -C /abs/path/to/worktree push ...
+(.claude/rules/common/hook-gates.md, prettier pre-push gate)"
+      ;;
+    DIR) [ -n "$val" ] && DIRS+=("$val") ;;
+  esac
+done <<<"$TARGETS"
+[ "${#DIRS[@]}" -eq 0 ] && exit 0
 
 # This gate mirrors THIS repo's CI. The hook fires on every Bash call of a
 # session started here, so a push from another repository is not ours to gate.
@@ -83,6 +130,14 @@ foreign_to_project() { # $1 = project dir; exit 0 only if the cwd repo is provab
   done
   return 0
 }
+
+gate_dir() { # $1 = target dir; runs in a subshell, `exit` ends only this target
+cd "$1" 2>/dev/null || exit 0
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
+# Gate from the top level: diff paths are top-level-relative (#1506 subdirectory shape).
+TOP=$(git rev-parse --show-toplevel 2>/dev/null || echo "")
+{ [ -n "$TOP" ] && cd "$TOP" 2>/dev/null; } || exit 0
+
 if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && foreign_to_project "$CLAUDE_PROJECT_DIR"; then
   exit 0
 fi
@@ -94,20 +149,85 @@ if echo "$BRANCH" | grep -qE '^(main|master)$'; then
   exit 0
 fi
 
-# Resolve the comparison base. Prefer origin/main; fall back to local main.
-# If neither resolves (fully offline, no main ref) we cannot compute the PR
-# diff — allow the push rather than block on infrastructure we lack.
-BASE_REF=""
-if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
-  BASE_REF="origin/main"
-elif git rev-parse --verify --quiet main >/dev/null 2>&1; then
-  BASE_REF="main"
-else
-  exit 0
+# This hook runs BEFORE the permission prompt, and below it fetches and runs the
+# target's node_modules prettier. A `-C` target is chosen by the command line, so
+# only a repository sharing a git common dir with the session project or with
+# the hook's cwd (the pre-#1506 scope) gets anything executed; any other
+# not-provably-foreign target is refused before a single binary of it runs.
+HERE_COMMON=$(common_dir .)
+if [ -z "$HERE_COMMON" ] || { [ "$HERE_COMMON" != "$CWD_COMMON" ] && [ "$HERE_COMMON" != "$PROJECT_COMMON" ]; }; then
+  block "PRE-PUSH BLOCK (UNVERIFIABLE-TARGET): $TOP is neither this session's repository nor a worktree of it.
+
+The gate runs before the permission prompt and will not fetch or execute that
+checkout's prettier. Push it from a session opened in that checkout, or from a
+worktree of this session's repository."
+fi
+# A shared common dir is claimable: a forged `.git` file (`gitdir: <project>/.git/
+# worktrees/x`) or a `.git` dir with a `commondir` file reports the project's
+# common dir from any directory. A target other than the cwd's own top level must
+# therefore be a worktree the trusted common dir itself lists.
+TOP_REAL=$(pwd -P)
+if [ "$TOP_REAL" != "$CWD_TOP" ]; then
+  LISTED=0
+  while IFS= read -r WT_LINE; do
+    case "$WT_LINE" in
+      "worktree "*)
+        WT_REAL=$(cd "${WT_LINE#worktree }" 2>/dev/null && pwd -P)
+        [ -n "$WT_REAL" ] && [ "$WT_REAL" = "$TOP_REAL" ] && LISTED=1
+        ;;
+    esac
+  done <<WT_EOF
+$(git worktree list --porcelain 2>/dev/null)
+WT_EOF
+  [ "$LISTED" -eq 1 ] || block "PRE-PUSH BLOCK (UNVERIFIABLE-TARGET): $TOP claims this repository's git common dir but is not one of its registered worktrees.
+
+The gate runs before the permission prompt and will not fetch or execute that
+checkout's prettier. Push from a worktree listed by \`git worktree list\`."
+fi
+
+# Resolve the comparison base (backlog 244: an unresolvable base used to ALLOW,
+# so the gate passed without checking anything). Prefer origin/main, then local
+# main; if neither exists, fetch origin/main ONCE (bounded) and retry; still
+# nothing -> BLOCK. A stale local main only widens the diff, never hides a file.
+resolve_base() {
+  if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
+    echo origin/main
+  elif git rev-parse --verify --quiet main >/dev/null 2>&1; then
+    echo main
+  fi
+}
+BASE_REF=$(resolve_base)
+if [ -z "$BASE_REF" ] && git remote get-url origin >/dev/null 2>&1; then
+  echo "[pre:bash:prettier-gate] origin/main unresolved; fetching it once (20 s limit)" >&2
+  # Explicit refspec: a plain `fetch origin main` creates no origin/main in a
+  # single-branch clone. python3 bounds it: macOS has no `timeout`.
+  GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=10}" \
+    python3 -I -B -c 'import subprocess, sys
+try:
+    sys.exit(subprocess.run(sys.argv[1:], timeout=20, stdin=subprocess.DEVNULL).returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)' git fetch --quiet --no-tags origin '+refs/heads/main:refs/remotes/origin/main' >&2
+  BASE_REF=$(resolve_base)
+fi
+if [ -z "$BASE_REF" ]; then
+  block "PRE-PUSH BLOCK (NO-DIFF-BASE): neither origin/main nor main resolves in $TOP, and fetching origin/main did not help.
+
+Without a diff base the gate cannot tell which files this branch changed, and a
+pass would say nothing about CI's check-formatting. Fix:
+    git -C $TOP fetch origin '+refs/heads/main:refs/remotes/origin/main'
+then repeat the push."
 fi
 
 MERGE_BASE=$(git merge-base "$BASE_REF" HEAD 2>/dev/null || echo "")
-[ -z "$MERGE_BASE" ] && exit 0
+if [ -z "$MERGE_BASE" ]; then
+  SHALLOW=$(git rev-parse --is-shallow-repository 2>/dev/null || echo unknown)
+  block "PRE-PUSH BLOCK (NO-MERGE-BASE): branch $BRANCH shares no history with $BASE_REF in $TOP (shallow clone: $SHALLOW).
+
+An orphan branch, or a shallow clone cut off above the fork point, leaves the
+gate nothing to diff against. Fix: for a shallow clone run
+    git -C $TOP fetch --unshallow origin
+and rebase an orphan branch onto origin/main. Then repeat the push."
+fi
 
 # Collect changed files of formattable types (mirror CI filter). Three-dot diff
 # (merge-base..HEAD) lists only files THIS branch touched, never files changed on
@@ -135,9 +255,8 @@ fi
 # FAIL LOUD if all fail — never silent-skip a missing formatter.
 PRETTIER=""
 
-WT_TOP=$(git rev-parse --show-toplevel 2>/dev/null || echo "")
-if [ -n "$WT_TOP" ] && [ -x "$WT_TOP/node_modules/.bin/prettier" ]; then
-  PRETTIER="$WT_TOP/node_modules/.bin/prettier"
+if [ -x "$TOP/node_modules/.bin/prettier" ]; then
+  PRETTIER="$TOP/node_modules/.bin/prettier"
 fi
 
 if [ -z "$PRETTIER" ]; then
@@ -154,25 +273,18 @@ if [ -z "$PRETTIER" ]; then
   fi
 fi
 
-run_prettier_check() {
-  # Print prettier's own report to stderr (visible to the agent), return its code.
+run_prettier() {
+  # Runs the resolved prettier with "$@"; 127 when none is reachable.
   if [ -n "$PRETTIER" ]; then
-    "$PRETTIER" --check "${CHANGED_FILES[@]}" >&2
+    "$PRETTIER" "$@"
     return $?
   fi
   # Last resort: pnpm exec (needs a local install; may ENOENT in a bare worktree).
   if command -v pnpm >/dev/null 2>&1; then
-    pnpm exec prettier --check "${CHANGED_FILES[@]}" >&2
+    pnpm exec prettier "$@"
     return $?
   fi
   return 127
-}
-
-block() {
-  # $1 = reason text
-  python3 -I -B -c "import json,sys; print(json.dumps({'decision':'block','reason':sys.argv[1]}))" "$1" 2>/dev/null
-  echo "[pre:bash:prettier-gate] BLOCK branch=$BRANCH" >&2
-  exit 2
 }
 
 # FAIL LOUD when no formatter is reachable — do not let unformatted code through.
@@ -188,7 +300,43 @@ if [ -z "$PRETTIER" ] && ! command -v pnpm >/dev/null 2>&1; then
 .claude/rules/common/git-policy.md, prettier-pre-push-гейт)."
 fi
 
-if run_prettier_check; then
+# ── The formatter must be the one CI runs (backlog 251) ──────────────────────
+# CI installs from the lockfile. A different local version can make the two
+# gates mutually unsatisfiable, so a mismatch refuses WITHOUT a formatting verdict.
+VERSION_OUT=$(run_prettier --version 2>&1)
+VERSION_RC=$?
+INSTALLED=$(printf '%s\n' "$VERSION_OUT" | tail -n 1 | tr -d '[:space:]')
+if [ "$VERSION_RC" -ne 0 ] || ! printf '%s' "$INSTALLED" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+'; then
+  block "PRE-PUSH BLOCK (PRETTIER-UNRUNNABLE): prettier ${PRETTIER:-via pnpm exec} did not report a version (exit $VERSION_RC):
+$(printf '%s\n' "$VERSION_OUT" | head -n 3)
+
+The formatter cannot run, so no formatting verdict was computed. Fix, from $TOP:
+    pnpm install --frozen-lockfile
+then repeat the push."
+fi
+
+LOCK_TEXT=$(git show HEAD:pnpm-lock.yaml 2>&1)
+LOCK_RC=$?
+EXPECTED=""
+[ "$LOCK_RC" -eq 0 ] && EXPECTED=$(printf '%s\n' "$LOCK_TEXT" | python3 -I -B "$SELF_DIR/lib/prettier_gate.py" lock-version)
+if [ -z "$EXPECTED" ]; then
+  block "PRE-PUSH BLOCK (LOCKFILE-PRETTIER-UNKNOWN): HEAD's pnpm-lock.yaml in $TOP resolves no prettier version for the root importer$([ "$LOCK_RC" -ne 0 ] && printf ' (%s)' "$(printf '%s' "$LOCK_TEXT" | head -n 1)").
+
+The gate mirrors the prettier CI installs from the lockfile; without that version
+it cannot tell whether its verdict would match CI. Restore pnpm-lock.yaml."
+fi
+
+if [ "$INSTALLED" != "$EXPECTED" ]; then
+  block "PRE-PUSH BLOCK (PRETTIER-VERSION-MISMATCH): installed prettier is $INSTALLED, the lockfile pins $EXPECTED.
+
+CI formats with $EXPECTED, so a verdict from $INSTALLED says nothing about CI and
+no formatting verdict was computed. Fix the environment, not the files, from $TOP:
+    pnpm install --frozen-lockfile
+then repeat the push. (Resolved binary: ${PRETTIER:-pnpm exec prettier})"
+fi
+
+# Print prettier's own report to stderr (visible to the agent).
+if run_prettier --check "${CHANGED_FILES[@]}" >&2; then
   exit 0
 fi
 RC=$?
@@ -218,10 +366,22 @@ block "🚫 PRE-PUSH BLOCK: изменённые файлы не отформа�
 prettier) молча пропущен (свежий worktree без husky/node_modules).
 
 Исправь форматирование:
-    $FIX_CMD
+    cd $TOP && $FIX_CMD
 
 Затем закоммить изменения и повтори push:
     git add $FILE_LIST
     git commit --amend --no-edit     # или новый commit, сохранив ac_verified:
 
 См. .claude/rules/common/git-policy.md (prettier-pre-push-гейт)."
+}
+
+CWD_COMMON=$(common_dir .)
+CWD_TOP=$(cd "$(git rev-parse --show-toplevel 2>/dev/null || echo /nonexistent)" 2>/dev/null && pwd -P)
+PROJECT_COMMON=""
+[ -n "${CLAUDE_PROJECT_DIR:-}" ] && PROJECT_COMMON=$(common_dir "$CLAUDE_PROJECT_DIR")
+for TARGET_DIR in "${DIRS[@]}"; do
+  ( gate_dir "$TARGET_DIR" )
+  RC=$?
+  [ "$RC" -ne 0 ] && exit "$RC"
+done
+exit 0

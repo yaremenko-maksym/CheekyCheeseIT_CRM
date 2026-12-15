@@ -82,6 +82,27 @@ It resolves prettier worktree-safe (local `.bin` → MAIN-repo `.bin` via git-co
 if prettier is unreachable — **fail-loud BLOCK** with the instruction `pnpm install`, not a silent
 skip. On a block it prints the exact fix command `prettier --write <files>`.
 
+It refuses, without a formatting verdict, whenever its verdict would not mirror CI:
+
+- **No diff base:** neither `origin/main` nor `main` resolves even after one bounded (20 s) fetch of
+  `origin/main` → `NO-DIFF-BASE`; no merge-base (orphan branch, shallow clone cut above the fork
+  point) → `NO-MERGE-BASE`.
+- **Wrong formatter:** `prettier --version` fails → `PRETTIER-UNRUNNABLE`; HEAD's `pnpm-lock.yaml`
+  resolves no prettier for the root importer → `LOCKFILE-PRETTIER-UNKNOWN`; the installed version
+  differs from the lockfile's → `PRETTIER-VERSION-MISMATCH` naming both (fix: `pnpm install
+--frozen-lockfile`).
+
+It gates the directory the push **targets**, normalised to its top level: `git -C <dir> push`
+(repeated and relative `-C` resolved like git) checks `<dir>`, and a push from a subdirectory checks
+the same files as one from the root. A non-literal `-C`, `--git-dir` / `--work-tree`, or a relative
+`-C` after a `cd` → `UNVERIFIABLE-TARGET`. The hook runs before the permission prompt, so it fetches
+and runs prettier only in a repository sharing a git common dir with the session project or the
+hook's cwd, and a target other than the cwd's top level must also be listed by `git worktree list`
+(a forged `.git` file can claim the common dir); any other target that is not provably foreign →
+`UNVERIFIABLE-TARGET` before any of its binaries run. Pushes inside `bash -c` / `eval` / `$(...)` are found
+(`lib/cmdscan.py`); heredoc bodies are text. Not covered: `cd <dir> && git push` and `GIT_DIR=` (both
+gate the hook's cwd), and a shell fed a heredoc (`bash <<EOF`).
+
 It skips a push from **another repository** only on positive proof: a different git common dir, a
 non-shallow pushing repo, and none of this repo's identity commits present there: the pinned root
 commit `REPO_ROOT_COMMIT` (every full clone holds it, however stale) plus the session project's
