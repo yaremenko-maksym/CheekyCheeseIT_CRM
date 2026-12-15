@@ -22,7 +22,7 @@ Any situation with potential criminal liability:
 - Active tax audit (planned / unplanned check by ДПС)
 - Desk audit / documentary audit
 - Tax notice-decision from ДПС
-- Dispute with ПФУ on ЕСВ
+- Dispute with ПФУ on ЄСВ
 - Requests from Держфінмоніторинг, ДБР, СБУ
 
 **Response template:**
