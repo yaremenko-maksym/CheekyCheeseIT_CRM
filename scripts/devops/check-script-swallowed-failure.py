@@ -31,6 +31,10 @@ trailing `|`/`&&`/`||` continuations joined). Limitation: a quoted string that s
 is not tracked across them. Same predicates as the hook where they fit, minus its reader
 allow-list (any producer counts here; the acceptance probe uses `ls`).
 
+Known limits: shell only. Node scripts (`scripts/**/*.mjs|*.js`, e.g. `execSync(cmd +
+' 2>/dev/null')`) and other languages are NOT scanned, so backlog 275's Node half is still
+open; a shell fragment built inside a Node string is invisible to this guard.
+
 Exit codes: 0 clean, 1 new hit, 2 could not look (git ls-files failed, empty scope, missing
 baseline, unreadable file, crash).
 

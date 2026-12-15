@@ -156,13 +156,14 @@ jobs:
   #   the mechanism that exists so those values reach the VPS without ever
   #   touching an image layer; use it, don't route around it via build-args.
   #
-  #   No mechanical gate enforces this (a text-scan of `build-args:` blocks
-  #   would have to distinguish "public value we store as a GH secret" from
-  #   "real secret" — a distinction that lives in what the value IS, not in
-  #   its syntax — so it would either miss real leaks or flag the four
-  #   legitimate ones above on every run; a gate that cries wolf on known-safe
-  #   lines teaches the next author to route around it, not to read it). This
-  #   comment is the check.
+  #   Enforced in CI by scripts/devops/check-build-arg-secrets.py (backlog
+  #   120): every secret that reaches a build-arg (literal `${{ secrets.X }}`,
+  #   through `${{ env.X }}`, or `--build-arg` in a `run: docker build`) must
+  #   be listed in scripts/devops/build-arg-secrets.allowlist with a reason.
+  #   The guard cannot tell a public value from a real secret (that lives in
+  #   what the value IS, not in its syntax); it only makes every new one a
+  #   deliberate, reviewed allow-list entry. Whether a value may be listed at
+  #   all is decided by this comment. Its known limits are in its header.
   build:
     name: Build & Push to GHCR
     runs-on: ubuntu-latest

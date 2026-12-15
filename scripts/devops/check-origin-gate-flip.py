@@ -3,15 +3,22 @@
 Origin-gate flip guard (backlog FilterC, 2026-12-15).
 
 What this guards. The origin-IP gate's mode lives in ONE value threaded through two places:
-  * `.github/workflows/deploy.yml` top-level `env:` entry `ORIGIN_GATE_MODE: <mode>`;
+  * `.github/workflows/deploy.yml` top-level `env:` entry `ORIGIN_GATE_MODE: <mode>` (passed
+    to the nginx image as `ORIGIN_GATE_MODE=${{ env.ORIGIN_GATE_MODE }}`);
   * `nginx/Dockerfile` default `ARG ORIGIN_GATE_MODE=<mode>`.
 `scripts/devops/origin-gate-rollout-runbook.md` (sections 3.2 and 5) makes a clean
 `check-cloudflare-ips-freshness.sh` the mandatory precondition of flipping that value to
 `enforce`: with a stale `nginx/cloudflare-ips.txt`, enforce returns 403 to real Cloudflare
 traffic. Until this guard the precondition was procedural only.
 
-What it does. Reads the mode at the base ref and at HEAD in both places (`git show`). If
-neither place moves from a non-`enforce` value to `enforce`, it prints `no flip to enforce`
+What it does. Reads the mode at the base ref and at HEAD in both places (`git show`). It
+also counts every OTHER way deploy.yml can set `enforce` (CR-M-2): a job- or step-level
+`env: ORIGIN_GATE_MODE: enforce` (it overrides the top-level value), a literal
+`ORIGIN_GATE_MODE=enforce` in a `build-args:` value, and a literal
+`--build-arg ORIGIN_GATE_MODE=enforce` (a `run: docker build`). More such sites at HEAD than
+at base is a flip too. A nested `env:` entry or a build-arg value that is neither observe,
+enforce nor the pass-through `${{ env.ORIGIN_GATE_MODE }}` (or shell `$ORIGIN_GATE_MODE`)
+is exit 2: `${{ env.OTHER }}` / `${{ vars.X }}` may be enforce at run time. If nothing moves to `enforce`, it prints `no flip to enforce`
 and exits 0 without doing anything else. If a flip is detected it runs the freshness check
 (default `bash scripts/devops/check-cloudflare-ips-freshness.sh`, overridable through env
 `ORIGIN_GATE_FRESHNESS_CMD` for tests) and passes only when that check exits 0.
@@ -27,6 +34,7 @@ Tests: scripts/devops/tests/test-check-origin-gate-flip.sh
 """
 
 import argparse
+import collections
 import os
 import re
 import shlex
@@ -44,6 +52,14 @@ DOCKERFILE = "nginx/Dockerfile"
 ENV_KEY_RE = re.compile(r"^env:\s*(?:#.*)?$")
 ENV_ENTRY_RE = re.compile(r"^[ ]+ORIGIN_GATE_MODE:\s*(?P<v>[^#]*?)\s*(?:#.*)?$")
 ARG_RE = re.compile(r"^ARG[ \t]+ORIGIN_GATE_MODE=(?P<v>\S*)")
+BUILD_ARGS_KEY_RE = re.compile(r"^(?P<ind>[ ]*)(?:-[ ]+)?build-args:(?P<rest>.*)$")
+BLOCK_IND_RE = re.compile(r"^\s*[|>][-+0-9]*\s*(?:#.*)?$")
+_VAL = r"ORIGIN_GATE_MODE=[\"']?(?P<v>\$\{\{.*?\}\}|[^\s\"']*)"
+LITERAL_RE = re.compile(r"^\s*[\"']?" + _VAL)
+CLI_LITERAL_RE = re.compile(r"--build-arg(?:=|\s+)[\"']?" + _VAL)
+# the value passed on unchanged: `${{ env.ORIGIN_GATE_MODE }}`, or `$X` / `${X}` in a shell
+PASSTHROUGH_RE = re.compile(r"^(?:\$\{\{\s*env\.ORIGIN_GATE_MODE\s*\}\}"
+                            r"|\$ORIGIN_GATE_MODE|\$\{ORIGIN_GATE_MODE\})$")
 
 
 class CannotLook(Exception):
@@ -91,6 +107,59 @@ def deploy_mode(text):
     return None
 
 
+def deploy_enforce_sites(text, top_level):
+    """Counter of `enforce` assignments in deploy.yml OTHER than the top-level env entry
+    (CR-M-2): a job- or step-level `env: ORIGIN_GATE_MODE`, a literal
+    `ORIGIN_GATE_MODE=enforce` line in a `build-args:` value, and a literal
+    `--build-arg ORIGIN_GATE_MODE=enforce` anywhere (a `run: docker build`). Comment lines
+    never count. Positions are not compared (lines move); counts are."""
+    sites = collections.Counter()
+    lines = text.splitlines()
+    env_entries, arg_values = [], []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        if line.lstrip().startswith("#"):
+            continue
+        m = ENV_ENTRY_RE.match(line)
+        if m:
+            env_entries.append(unquote(m.group("v")))
+        for c in CLI_LITERAL_RE.finditer(line):
+            arg_values.append(("--build-arg literal", unquote(c.group("v"))))
+        b = BUILD_ARGS_KEY_RE.match(line)
+        if not b:
+            continue
+        rest = b.group("rest")
+        if rest.strip() and not BLOCK_IND_RE.match(rest):
+            vals = [rest]
+        else:
+            vals = []
+            while i < len(lines) and (not lines[i].strip() or len(lines[i])
+                                      - len(lines[i].lstrip(" ")) > len(b.group("ind"))):
+                if not lines[i].lstrip().startswith("#"):
+                    vals.append(lines[i])
+                i += 1
+        for v in vals:
+            m2 = LITERAL_RE.match(v)
+            if m2:
+                arg_values.append(("build-args literal", unquote(m2.group("v"))))
+    for kind, v in arg_values:
+        if v == "enforce":
+            sites[kind] += 1
+        elif v != "observe" and not PASSTHROUGH_RE.match(v):
+            # `${{ env.OTHER }}` or `${{ vars.X }}` may be enforce at run time
+            raise CannotLook("a build-arg ORIGIN_GATE_MODE in %s is %r, neither observe, enforce "
+                             "nor ${{ env.ORIGIN_GATE_MODE }}" % (DEPLOY, v))
+    for v in env_entries:
+        # a nested `${{ env.ORIGIN_GATE_MODE }}` passes the top-level value on: neutral
+        if v not in ("observe", "enforce") and not PASSTHROUGH_RE.match(v):
+            raise CannotLook("an `env:` entry ORIGIN_GATE_MODE in %s is %r, neither observe, "
+                             "enforce nor ${{ env.ORIGIN_GATE_MODE }}" % (DEPLOY, v))
+    sites["job/step-level env"] = env_entries.count("enforce") - (top_level == "enforce")
+    return sites
+
+
 def dockerfile_mode(text):
     for line in text.splitlines():
         m = ARG_RE.match(line)
@@ -131,6 +200,15 @@ def run(args):
         print("  %-30s base=%-10s head=%s" % (path, base_v, head_v))
         if head_v == "enforce" and base_v != "enforce":
             flips.append(path)
+        if path == DEPLOY:
+            head_s = deploy_enforce_sites(head_text, head_v)
+            base_s = (collections.Counter() if base_text is None
+                      else deploy_enforce_sites(base_text, base_v))
+            for kind in sorted(head_s):
+                if head_s[kind] > base_s[kind]:
+                    print("  %-30s %s enforce: base=%d head=%d" % (path, kind, base_s[kind],
+                                                                   head_s[kind]))
+                    flips.append("%s (%s)" % (path, kind))
 
     if not flips:
         print("no flip to enforce")
