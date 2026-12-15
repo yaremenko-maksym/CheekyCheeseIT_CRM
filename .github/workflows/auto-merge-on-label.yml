@@ -77,7 +77,9 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
-          FILES=$(gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only)
+          # Old names of renamed files count too (`gh pr diff --name-only` lists only new names).
+          FILES=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
           # Here-string, not a pipe: a pipe into `grep -q` can SIGPIPE the writer (CR-L-2).
           if grep -q '^\.github/workflows/' <<<"$FILES"; then
             echo "touches_workflows=true" >> "$GITHUB_OUTPUT"
@@ -372,7 +374,10 @@ jobs:
           [[ "$MERGE_SHA" =~ ^[0-9a-f]{40}$ ]] || MERGE_SHA=unknown
           FAILED=""
           # Read once; reused by the deploy and signal-plus decisions below. Empty on a read error.
-          FILES=$(gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only) || FILES=""
+          # The pulls/files API, not `gh pr diff --name-only`: the latter lists only the new name
+          # of a renamed file, so `apps/x.ts -> docs/x.md` read as docs-only. Old names count too.
+          FILES=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)') || FILES=""
 
           # Backlog 144: skip the prod deploy only when the file list was read AND every file is
           # docs (same set as deploy.yml `paths-ignore`; owner-verdict-merge.yml uses the same
