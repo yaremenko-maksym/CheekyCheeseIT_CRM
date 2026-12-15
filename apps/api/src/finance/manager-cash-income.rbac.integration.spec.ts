@@ -37,6 +37,9 @@ const ADMIN_OWN = nsId(NS, 0x25)
 const OWN_LATER_ARCHIVED = nsId(NS, 0x26)
 /** His own projects for the D-RECEIPT upload: one archived after the row, one kept live. */
 const UPLOAD_ARCHIVED = nsId(NS, 0x27)
+/** Fix round 1 (D-INCOME): ADMIN rows a MANAGER may not name — archived, and a former partner. */
+const ARCHIVED_ADMIN = nsId(NS, 0x11)
+const FORMER_PARTNER = nsId(NS, 0x12)
 const PROJECTS = [
   OWN_MINE,
   OWN_OTHER_MGR,
@@ -90,7 +93,9 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       )
     }
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
-    await q(`DELETE FROM users WHERE id = $1`, [SENIOR_ID])
+    await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [
+      [SENIOR_ID, ARCHIVED_ADMIN, FORMER_PARTNER],
+    ])
   }
 
   beforeAll(async () => {
@@ -100,6 +105,17 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       `INSERT INTO users (id, email, display_name, role, senior_share_percent)
        VALUES ($1, $2, 'PM7b senior', 'SENIOR', 30)`,
       [SENIOR_ID, `senior-${NS}@pm7b.spec`],
+    )
+    await q(
+      `INSERT INTO users (id, email, display_name, role, archived_at, admin_until) VALUES
+         ($1, $2, 'PM7b archived admin', 'ADMIN', now(), NULL),
+         ($3, $4, 'PM7b former partner', 'ADMIN', NULL, '2026-12-01')`,
+      [
+        ARCHIVED_ADMIN,
+        `admin-archived-${NS}@pm7b.spec`,
+        FORMER_PARTNER,
+        `admin-former-${NS}@pm7b.spec`,
+      ],
     )
     for (const [id, seniorId, managerId, paymentType] of [
       [OWN_MINE, app.manager.id, app.manager.id, 'FOP'],
@@ -275,11 +291,51 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       )
     })
 
-    it('AC 8: another ADMIN as the receiver is refused', async () => {
-      await expectRefused(
-        usdtIncome(app.manager, { receiverId: app.admin.id }),
-        'FINANCE_MANAGER_CASH_PARTY_NOT_SELF',
+    // Fix round 1 (owner decision 2026-12-15, D2 override): the #1639 self-pin is gone.
+    // An ADMIN has no partner account (MANAGER only) and the summary's adminBalances reads only
+    // legacy periods (<= 2026-11), so his own personal-credit balance is the reader here.
+    it('D-INCOME: an active ADMIN as the receiver is written and his balance rises', async () => {
+      const holding = async () => {
+        const res = await app.call(app.admin, 'GET', `/api/balances/admin/${app.admin.id}`)
+        expect(res.status, JSON.stringify(res.body)).toBe(200)
+        return (res.body as { breakdown: { income: number } }).breakdown.income
+      }
+      const before = await holding()
+      const { res, notes } = await usdtIncome(app.manager, { receiverId: app.admin.id })
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(await incomeByNote(notes)).toEqual([
+        { receiver_id: app.admin.id, manager_id: app.manager.id, funding_source: null },
+      ])
+      expect((await holding()) - before).toBeCloseTo(100, 2)
+    })
+
+    it.each([
+      ['another MANAGER', () => app.otherManager.id],
+      ['an archived ADMIN', () => ARCHIVED_ADMIN],
+      ['a former partner (admin_until set)', () => FORMER_PARTNER],
+      ['a SENIOR', () => SENIOR_ID],
+    ])('D-INCOME: %s as the receiver is 403 NOT_ALLOWED, nothing written', async (_l, party) => {
+      const { res, notes } = await usdtIncome(app.manager, { receiverId: party() })
+      expect(res.status, JSON.stringify(res.body)).toBe(403)
+      expect(deniedReason(res)).toBeNull()
+      expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED')
+      expect(await incomeByNote(notes)).toEqual([])
+    })
+
+    it('D-INCOME: replaying his key naming another receiver is 409, one row', async () => {
+      const mine = await usdtIncome(app.manager, {})
+      expect(mine.res.status, JSON.stringify(mine.res.body)).toBe(201)
+      const other = await usdtIncome(app.manager, {
+        idempotencyKey: mine.body.idempotencyKey,
+        receiverId: app.admin.id,
+      })
+      expect(other.res.status, JSON.stringify(other.res.body)).toBe(409)
+      expect(other.res.body).toMatchObject({ reason: 'INTENT_MISMATCH' })
+      const rows = await q(
+        `SELECT id FROM transactions WHERE type = 'ADMIN_INCOME' AND idempotency_key = $1`,
+        [mine.body.idempotencyKey],
       )
+      expect(rows).toHaveLength(1)
     })
 
     it('AC 8: the company pool as the receiver is ADMIN only', async () => {

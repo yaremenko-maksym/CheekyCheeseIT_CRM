@@ -218,11 +218,13 @@ describe.skipIf(!hasDatabaseUrl())('ADMIN income with the project manager as rec
     })
   })
 
-  describe('MANAGER caller unchanged', () => {
+  describe('MANAGER caller', () => {
+    // Fix round 1 (D-INCOME): a MANAGER may name only himself or an active ADMIN.
     it('cannot name the other manager as the receiver on his USDT project', async () => {
       const { res, notes } = await usdtIncome(app.manager, { receiverId: app.otherManager.id })
       expect(deniedReason(res)).toBeNull()
-      expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_PARTY_NOT_SELF')
+      expect(res.status).toBe(403)
+      expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED')
       expect(await incomeByNote(notes)).toEqual([])
     })
   })

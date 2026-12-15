@@ -1,7 +1,8 @@
 /**
  * Manager-role plan PR 7b (AC 4, 7) at the AdminIncomeService seam: a MANAGER records an income
- * (FOP/GIG `createAdminIncome`, USDT `declareUsdtProjectIncome`) only as its receiver, never for
- * the company pool or another ADMIN, and only on a live project of his own post-cutoff snapshot.
+ * (FOP/GIG `createAdminIncome`, USDT `declareUsdtProjectIncome`) with himself or an active partner
+ * (ADMIN, task-manager-finance-parity D-INCOME) as its receiver, never for the company pool, and
+ * only on a live project of his own post-cutoff snapshot.
  * The real-DB proof is `manager-cash-income.rbac.integration.spec.ts`; this file is what the
  * mutation gate sees. The ADMIN paths are pinned in `admin-income.service.spec.ts`.
  */
@@ -42,9 +43,21 @@ const MANAGER_ROW = { id: MANAGER.id, role: 'MANAGER', archivedAt: null, seniorS
 const HASH = '0x' + 'cd'.repeat(32)
 const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
 const ADMIN_ONLY = { response: { code: 'FINANCE_MANAGER_CASH_ADMIN_ONLY' }, status: 403 }
-const NOT_SELF = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_SELF' }, status: 403 }
 const NOT_ALLOWED = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED' }, status: 403 }
 const ACTIVE_ADMIN_ROW = { id: ADMIN.id, role: 'ADMIN', archivedAt: null, adminUntil: null }
+const INTENT_MISMATCH = {
+  status: 409,
+  response: { code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT', reason: 'INTENT_MISMATCH' },
+}
+// The receivers a MANAGER may not name (D-INCOME): anything but himself or an active partner.
+const REFUSED_RECEIVERS: Array<[string, Record<string, unknown> | undefined]> = [
+  ['an archived ADMIN', { ...ACTIVE_ADMIN_ROW, archivedAt: new Date() }],
+  ['a former partner (admin_until set)', { ...ACTIVE_ADMIN_ROW, adminUntil: '2026-11-30' }],
+  ['a SENIOR', { id: 'senior-1', role: 'SENIOR', archivedAt: null, adminUntil: null }],
+  ['a JUNIOR', { id: 'junior-1', role: 'JUNIOR', archivedAt: null, adminUntil: null }],
+  ['another MANAGER', { id: 'manager-2', role: 'MANAGER', archivedAt: null, adminUntil: null }],
+  ['an unknown user', undefined],
+]
 
 function make(
   opts: {
@@ -170,20 +183,17 @@ describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
     })
   })
 
-  it.each<[string, Record<string, unknown> | undefined]>([
-    ['an archived ADMIN', { ...ACTIVE_ADMIN_ROW, archivedAt: new Date() }],
-    ['a former partner (admin_until set)', { ...ACTIVE_ADMIN_ROW, adminUntil: '2026-11-30' }],
-    ['a SENIOR', { id: 'senior-1', role: 'SENIOR', archivedAt: null, adminUntil: null }],
-    ['another MANAGER', { id: 'manager-2', role: 'MANAGER', archivedAt: null, adminUntil: null }],
-    ['an unknown user', undefined],
-  ])('refuses %s as receiver with NOT_ALLOWED and writes nothing', async (_label, row) => {
-    const h = make({ users: [row] })
-    await expect(
-      h.svc.createAdminIncome({ ...income, receiverId: (row?.id as string) ?? 'ghost' }, MANAGER),
-    ).rejects.toMatchObject(NOT_ALLOWED)
-    expect(h.lockedFor).not.toHaveBeenCalled()
-    expect(h.inserted).toHaveLength(0)
-  })
+  it.each(REFUSED_RECEIVERS)(
+    'refuses %s as receiver with NOT_ALLOWED and writes nothing',
+    async (_label, row) => {
+      const h = make({ users: [row] })
+      await expect(
+        h.svc.createAdminIncome({ ...income, receiverId: (row?.id as string) ?? 'ghost' }, MANAGER),
+      ).rejects.toMatchObject(NOT_ALLOWED)
+      expect(h.lockedFor).not.toHaveBeenCalled()
+      expect(h.inserted).toHaveLength(0)
+    },
+  )
 
   it('replays his own income naming an ADMIN: same id, nothing written', async () => {
     const h = make({
@@ -265,16 +275,103 @@ describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () =
     })
   })
 
-  it('refuses the company pool and another receiver before any read', async () => {
+  it('refuses the company pool before any read', async () => {
     const pool = make({ paymentType: 'USDT' })
     await expect(
       pool.svc.declareUsdtProjectIncome({ ...usdt, receiverId: COMPANY_ACCOUNT_RECEIVER }, MANAGER),
     ).rejects.toMatchObject(ADMIN_ONLY)
-    const other = make({ paymentType: 'USDT' })
+    expect(pool.usersFindFirst).not.toHaveBeenCalled()
+    expect(pool.inserted).toHaveLength(0)
+  })
+
+  // Fix round 1 (owner decision 2026-12-15, D2 override): the #1639 self-pin is gone; an active
+  // partner he names is checked, then re-checked under lock, as on createAdminIncome.
+  it('credits an active ADMIN he names, re-checked under lock', async () => {
+    const h = make({
+      paymentType: 'USDT',
+      users: [ACTIVE_ADMIN_ROW, MANAGER_ROW],
+      locked: [[ACTIVE_ADMIN_ROW], [{ managerId: MANAGER.id, status: 'ACTIVE' }]],
+    })
     await expect(
-      other.svc.declareUsdtProjectIncome({ ...usdt, receiverId: ADMIN.id }, MANAGER),
-    ).rejects.toMatchObject(NOT_SELF)
-    expect([...pool.inserted, ...other.inserted]).toHaveLength(0)
+      h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: ADMIN.id }, MANAGER),
+    ).resolves.toEqual({ id: 'tx-1' })
+    expect(h.lockedFor).toHaveBeenCalledTimes(2)
+    expect(h.lockedFor).toHaveBeenCalledWith('share')
+    expect(h.inserted[0]).toMatchObject({
+      type: 'ADMIN_INCOME',
+      receiverId: ADMIN.id,
+      fundingSource: null,
+      managerId: MANAGER.id,
+    })
+  })
+
+  it.each(REFUSED_RECEIVERS)(
+    'refuses %s as receiver with NOT_ALLOWED and writes nothing',
+    async (_label, row) => {
+      const h = make({ paymentType: 'USDT', users: [row] })
+      await expect(
+        h.svc.declareUsdtProjectIncome(
+          { ...usdt, receiverId: (row?.id as string) ?? 'ghost' },
+          MANAGER,
+        ),
+      ).rejects.toMatchObject(NOT_ALLOWED)
+      expect(h.lockedFor).not.toHaveBeenCalled()
+      expect(h.inserted).toHaveLength(0)
+    },
+  )
+
+  it('refuses an ADMIN demoted between the pre-check and the lock (locked re-check)', async () => {
+    const h = make({
+      paymentType: 'USDT',
+      users: [ACTIVE_ADMIN_ROW],
+      locked: [
+        [{ ...ACTIVE_ADMIN_ROW, archivedAt: new Date() }],
+        [{ managerId: MANAGER.id, status: 'ACTIVE' }],
+      ],
+    })
+    await expect(
+      h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: ADMIN.id }, MANAGER),
+    ).rejects.toMatchObject(NOT_ALLOWED)
+    expect(h.inserted).toHaveLength(0)
+  })
+
+  describe('replay compares the party (fix round 1)', () => {
+    const stored = (extra: Record<string, unknown> = {}) => ({
+      id: 'tx-old',
+      createdBy: MANAGER.id,
+      receiverId: MANAGER.id,
+      fundingSource: null,
+      amount: '100',
+      ...extra,
+    })
+
+    it('the same key and receiver replays silently, even with another amount (BIZ-19)', async () => {
+      const h = make({ paymentType: 'USDT', replay: stored({ amount: '999' }) })
+      await expect(
+        h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: MANAGER.id }, MANAGER),
+      ).resolves.toEqual({ id: 'tx-old' })
+      expect(h.usersFindFirst).not.toHaveBeenCalled()
+      expect(h.inserted).toHaveLength(0)
+    })
+
+    it('the same key naming another receiver is 409 INTENT_MISMATCH, nothing written', async () => {
+      const h = make({ paymentType: 'USDT', replay: stored() })
+      await expect(
+        h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: ADMIN.id }, MANAGER),
+      ).rejects.toMatchObject({
+        ...INTENT_MISMATCH,
+        response: { ...INTENT_MISMATCH.response, existingTransactionId: 'tx-old' },
+      })
+      expect(h.usersFindFirst).not.toHaveBeenCalled()
+      expect(h.inserted).toHaveLength(0)
+    })
+
+    it('another user’s key is the scope 403 before the party is compared', async () => {
+      const h = make({ paymentType: 'USDT', replay: stored({ createdBy: ADMIN.id }) })
+      await expect(
+        h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: ADMIN.id }, MANAGER),
+      ).rejects.toMatchObject(OUT_OF_SCOPE)
+    })
   })
 
   // G5: his own USDT project with a drop. Manager-owned (`seniorId === managerId`) owes no senior

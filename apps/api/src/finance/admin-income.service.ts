@@ -13,7 +13,6 @@ import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
 import {
   assertAdminOnlyCash,
   assertCashWriterRole,
-  assertManagerCashParty,
   assertManagerCashScope,
   assertManagerOwnReplay,
   assertManagerProjectInScope,
@@ -26,7 +25,7 @@ import { OnChainClaimService } from './onchain-claim.service'
 import { assertReceiptDocumentBindable, receiptAlreadyBound } from './receipt.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
-import { findTransactionCreateReplay } from './transaction-create-replay'
+import { findTransactionCreateReplay, replayConflict } from './transaction-create-replay'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { kyivPeriodMonth, periodMonthAtInsert, withPeriodMonth } from './period-month.util'
@@ -45,7 +44,7 @@ import {
  * FINANCE_INCOME_RECEIVER_NOT_ALLOWED; every other refusal keeps the historical
  * FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN.
  *
- * D-INCOME: a MANAGER actor (createAdminIncome only; he names himself on the default path) may
+ * D-INCOME: a MANAGER actor (both routes; naming himself takes the self path, never this rule) may
  * name only an active partner — an ADMIN not archived and not demoted (`admin_until IS NULL`,
  * the `allowedCashPartySql` rule); anyone else, or an unknown user, is 403
  * FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED.
@@ -116,6 +115,27 @@ export class AdminIncomeService {
       where: eq(users.id, receiverId),
     })
     return namedIncomeReceiver(receiver, projectManagerId, actorRole)
+  }
+
+  /**
+   * D-INCOME fix round 1: a USDT income replay keeps the BIZ-19 silent answer for every field but
+   * the party. A MANAGER replays only his own row (403 first); then the receiver the write would
+   * book (the COMPANY sentinel books the caller) and the funding must match the stored row, else
+   * 409 INTENT_MISMATCH, for every actor. Postgres stores a uuid in lower case.
+   */
+  private usdtIncomeReplay(
+    currentUser: SessionUser,
+    submittedReceiverId: string,
+    row: typeof transactions.$inferSelect,
+  ): { id: string } {
+    assertManagerOwnReplay(currentUser, row)
+    const toCompanyPool = submittedReceiverId === COMPANY_ACCOUNT_RECEIVER
+    const receiverId = toCompanyPool ? currentUser.id : submittedReceiverId.toLowerCase()
+    const fundingSource = toCompanyPool ? 'COMPANY_ACCOUNT' : null
+    if (row.receiverId !== receiverId || row.fundingSource !== fundingSource) {
+      throw replayConflict('INTENT_MISMATCH', row.id)
+    }
+    return { id: row.id }
   }
 
   /**
@@ -221,7 +241,8 @@ export class AdminIncomeService {
       (currentUser.role === 'MANAGER' && data.receiverId === currentUser.id)
     ) {
       // Legacy default — unchanged behaviour: credit the project's owner. A MANAGER naming
-      // himself lands here too: he is the project's owner.
+      // himself lands here too: he is the project's owner. An ADMIN naming himself does not: the
+      // named path locks his row and the project and re-runs the receiver rule (CR-H-1).
       receiverId = projectOwnerId
       fundingSource = null
     } else if (data.receiverId === COMPANY_ACCOUNT_RECEIVER) {
@@ -466,8 +487,8 @@ export class AdminIncomeService {
    * Income row + both obligation blocks commit in ONE db.transaction so an
    * income can never exist without its obligations (anti-BIZ-02).
    *
-   * RBAC: ADMIN only (Q4 — enforced by the controller
-   * @Roles and re-checked here).
+   * RBAC: ADMIN, or (PR 7b) a MANAGER on his own snapshot, receiving the money himself or naming
+   * an active partner (D-INCOME fix round 1). Enforced by the controller @Roles, re-checked here.
    */
   async declareUsdtProjectIncome(
     data: {
@@ -493,11 +514,11 @@ export class AdminIncomeService {
     },
     currentUser: SessionUser,
   ) {
-    // ADMIN, or (PR 7b) a MANAGER on his own snapshot, receiving the money himself.
+    // ADMIN, or (PR 7b) a MANAGER on his own snapshot. Owner decision 2026-12-15 (D2 override):
+    // the #1639 self-pin is gone; a MANAGER receives himself or names an active partner, checked
+    // with the named receiver below (pre-check, then under lock). The company pool stays ADMIN-only.
     assertCashWriterRole(currentUser)
     assertAdminOnlyCash(currentUser, data.receiverId === COMPANY_ACCOUNT_RECEIVER)
-    // D2 conflict reported: USDT receiver stays pinned to self (#1639); see task-manager-finance-parity.
-    assertManagerCashParty(currentUser, data.receiverId)
 
     // PR #367 (MED-1): idempotency replay guard. A double-submit (double click /
     // network retry) carries the SAME key — return the EXISTING ADMIN_INCOME row
@@ -508,22 +529,20 @@ export class AdminIncomeService {
     // unique index (23505) at the tail of this method.
     //
     // Key = INTENT (same contract as dividend BIZ-19): replaying a key with a
-    // DIFFERENT payload (amount/project/receiver) still returns the FIRST
+    // DIFFERENT payload (amount/project/notes/...) still returns the FIRST
     // committed row — a silent no-op, not a 409; the new payload is ignored.
     // Acceptable by design: the caller is an ADMIN or a MANAGER replaying his own row, and the dialog generates
     // a fresh UUID per open, so a key/payload mismatch can only come from a
     // stale client retry, where returning the original row is the safe answer.
+    // Fix round 1 (D-INCOME): the party is the exception — another receiver or funding is a 409
+    // (`usdtIncomeReplay`); backlog 530 tracks the other fields.
     const replay = await this.db.db.query.transactions.findFirst({
       where: and(
         eq(transactions.type, 'ADMIN_INCOME'),
         eq(transactions.idempotencyKey, data.idempotencyKey),
       ),
     })
-    if (replay) {
-      // PR 7b: a MANAGER replays only a declaration he made himself.
-      assertManagerOwnReplay(currentUser, replay)
-      return { id: replay.id }
-    }
+    if (replay) return this.usdtIncomeReplay(currentUser, data.receiverId, replay)
     // SO-2: an unknown or another manager's project (a non-USDT one included) answers a MANAGER
     // the scope 403, before the receipt / project-status / payment-type answers below.
     await assertManagerProjectInScope(this.db.db, currentUser, data.projectId)
@@ -562,8 +581,8 @@ export class AdminIncomeService {
     // Resolve the receiver: the COMPANY_ACCOUNT marker credits the shared USDT
     // pool (fundingSource=COMPANY_ACCOUNT, receiverId=caller, excluded from the
     // caller's personal balance in getSummary — mirror of createAdminIncome);
-    // otherwise the receiver must be an active ADMIN whose personal balance is
-    // credited (fundingSource=null).
+    // a MANAGER naming himself is credited personally; otherwise the named receiver
+    // rule decides (fundingSource=null).
     const toCompanyPool = data.receiverId === COMPANY_ACCOUNT_RECEIVER
     let receiverId: string
     let fundingSource: 'COMPANY_ACCOUNT' | null
@@ -572,8 +591,9 @@ export class AdminIncomeService {
     if (toCompanyPool) {
       receiverId = currentUser.id
       fundingSource = 'COMPANY_ACCOUNT'
-    } else if (currentUser.role === 'MANAGER') {
-      // PR 7b: pinned to himself above.
+    } else if (currentUser.role === 'MANAGER' && data.receiverId === currentUser.id) {
+      // PR 7b: a MANAGER receiving himself needs no named check (it admits only an active ADMIN
+      // for him). An ADMIN naming himself keeps the named path, as on createAdminIncome.
       receiverId = currentUser.id
       fundingSource = null
     } else {
@@ -777,10 +797,7 @@ export class AdminIncomeService {
             eq(transactions.idempotencyKey, data.idempotencyKey),
           ),
         })
-        if (committed) {
-          assertManagerOwnReplay(currentUser, committed)
-          return { id: committed.id }
-        }
+        if (committed) return this.usdtIncomeReplay(currentUser, data.receiverId, committed)
         // MED-1: no row for this key ⇒ the 23505 came from the OTHER unique
         // index in this transaction — `uq_consumed_tx_hashes_tx_hash`, i.e. the
         // receipt link points at a transfer already settled elsewhere (a payout

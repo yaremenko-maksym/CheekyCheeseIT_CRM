@@ -77,15 +77,17 @@ export type CreateAdminIncomeDto = z.infer<typeof createAdminIncomeSchema>
 // an ADMIN_INCOME transaction (adopt-before-extend — identical money semantics
 // to createAdminIncome, zero churn on ledger/summary/exhaustive maps).
 //
-//   receiverId = <uuid>            → an active ADMIN: gross credits THAT admin's
-//                                    personal balance (fundingSource=null,
-//                                    receiverId=admin).
+//   receiverId = <uuid>            → an active ADMIN (or the caller himself):
+//                                    gross credits THAT person's personal
+//                                    balance (fundingSource=null).
 //   receiverId = 'COMPANY_ACCOUNT' → gross credits the shared company USDT pool
 //                                    (fundingSource=COMPANY_ACCOUNT,
 //                                    receiverId=caller, excluded from personal).
 //
 // Currency is always USDT (USDT project); the server enforces it too. RBAC:
-// ADMIN only (Q4 — ACCOUNTANT may NOT declare). Created immediately PAID (Q2).
+// ADMIN, or a MANAGER on his own snapshot naming himself or an active partner
+// (owner decision 2026-12-15; the company pool stays ADMIN-only — the server
+// decides, any uuid passes here). ACCOUNTANT may NOT declare. Created PAID (Q2).
 export const createUsdtIncomeSchema = z
   .object({
     projectId: z.string().uuid(),

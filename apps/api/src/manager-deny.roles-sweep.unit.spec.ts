@@ -396,13 +396,14 @@ const ROLES_GRANTED: Record<string, string> = {
   'EmployeeContractsController.getVariables':
     'his read scope — employee-contracts.manager-gates.spec.ts + contracts.manager-scope.rbac.integration.spec.ts',
   // Manager-role plan PR 7b part 1 (AC 4, 6, 7, 8): his own snapshot; task-manager-finance-parity: himself
-  // or an active ADMIN as the cash party (the handover and USDT income stay himself only).
+  // or an active ADMIN as the cash party (the handover stays himself only; USDT income lost its
+  // self-pin in fix round 1, owner decision 2026-12-15).
   'TransactionsController.createExpense':
     'PROJECT scope on his live project or his own MANAGER_SETTLEMENT, paid by himself or an active ADMIN — transaction-entry.manager-cash.unit.spec.ts + manager-cash-expense.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
   'TransactionsController.createAdminIncome':
     'his own project of his snapshot, himself or an active ADMIN as the receiver — manager-cash-income.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
   'FinanceSummaryController.declareUsdtProjectIncome':
-    'a USDT project of his snapshot, himself as the receiver — manager-cash-income.rbac.integration.spec.ts',
+    'a USDT project of his snapshot, himself or an active ADMIN as the receiver — manager-cash-income.rbac.integration.spec.ts + admin-income-manager-receiver.rbac.integration.spec.ts',
   'TransactionsController.createSalary':
     'a junior salary of his post-cutoff snapshot — manager-cash-salary.rbac.integration.spec.ts',
   'TransactionsController.paySalary':
