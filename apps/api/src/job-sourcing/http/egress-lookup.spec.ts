@@ -1,7 +1,7 @@
 import dns, { type LookupAddress } from 'node:dns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { guardedLookup, isForbiddenAddress } from './egress-lookup'
+import { assertEgressAllowed, guardedLookup, isForbiddenAddress } from './egress-lookup'
 
 describe('isForbiddenAddress', () => {
   it.each([
@@ -110,5 +110,37 @@ describe('guardedLookup', () => {
       cb: (err: NodeJS.ErrnoException) => void,
     ) => cb(failure)) as unknown as typeof dns.lookup)
     expect((await run({ all: true })).err).toBe(failure)
+  })
+})
+
+describe('assertEgressAllowed', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('resolves for a public host and rejects with the code for a private one', async () => {
+    stubResolution([{ address: '93.184.216.34', family: 4 }])
+    await expect(assertEgressAllowed('feed.example.com')).resolves.toBeUndefined()
+    vi.restoreAllMocks()
+    stubResolution([{ address: '10.0.0.5', family: 4 }])
+    await expect(assertEgressAllowed('feed.example.com')).rejects.toMatchObject({
+      code: 'EGRESS_FORBIDDEN_ADDRESS',
+    })
+  })
+
+  it('rejects with the abort reason without resolving when the signal is already aborted', async () => {
+    const spy = stubResolution([{ address: '93.184.216.34', family: 4 }])
+    const reason = new Error('deadline')
+    await expect(assertEgressAllowed('feed.example.com', AbortSignal.abort(reason))).rejects.toBe(
+      reason,
+    )
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('rejects with the abort reason when the signal fires while the resolver hangs', async () => {
+    vi.spyOn(dns, 'lookup').mockImplementation((() => undefined) as unknown as typeof dns.lookup)
+    const controller = new AbortController()
+    const pending = assertEgressAllowed('feed.example.com', controller.signal)
+    const reason = new Error('timeout')
+    controller.abort(reason)
+    await expect(pending).rejects.toBe(reason)
   })
 })

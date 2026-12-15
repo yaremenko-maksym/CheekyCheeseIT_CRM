@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { __resetThrottleForTests } from '../http/bounded-fetch'
 import {
   SourceBlockedError,
@@ -21,6 +21,9 @@ import {
   startFixtureServer,
 } from './__test-helpers__/runtime-harness'
 import { buildCollectionContext } from './collection-context'
+
+// Backlog 341f: bounded-fetch resolves each hop's host before fetch; fetch is stubbed here, so is DNS.
+vi.mock('../http/egress-lookup', () => ({ assertEgressAllowed: async () => undefined }))
 
 /**
  * U6a through the PRODUCTION context: the real adapter, the real `boundedFetchText` pinned to the
