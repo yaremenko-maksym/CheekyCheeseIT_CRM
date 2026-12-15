@@ -8,7 +8,8 @@
  *   2. SENIOR posts a $1000 SENIOR_INCOME (PENDING).
  *   3. ADMIN validates → backend creates payout_request +
  *      placeholder PAYOUT row (PENDING_PAYMENT).
- *   4. ADMIN opens /finance, clicks «Подтвердить оплату» on the
+ *   4. ADMIN opens /finance, narrows the table to the test's own project
+ *      with the table search, clicks «Подтвердить оплату» on the
  *      PAYOUT row, picks Kostya, submits — Phase 3 manual confirmation
  *      records that money already arrived to Kostya off-platform.
  *   5. Asserts:
@@ -51,9 +52,6 @@ function uniqueSuffix(): string {
 const REAL_API = `${REAL_API_BASE}/api`
 
 test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
-  // Both tests post as seniorA; in parallel workers the ADMIN /finance page misses its row.
-  test.describe.configure({ mode: 'serial' })
-
   test('ADMIN confirms senior PAYOUT → row PAID + PAYOUT_CONFIRMED for Kostya', async ({
     page,
   }) => {
@@ -63,9 +61,10 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
     // ── Setup ────────────────────────────────────────────────────────────
     await loginViaApi(page, SEED_ADMIN_EMAIL)
     await ensureCompanyWalletViaAPI(page)
+    const projectName = `Senior Confirm Project ${suffix}`
     const { projectId, seniorId } = await createSeniorProjectViaAPI(page, {
       seniorEmail: SEED_EMAILS.seniorA,
-      name: `Senior Confirm Project ${suffix}`,
+      name: projectName,
     })
     expect(seniorId).toBeTruthy()
 
@@ -101,7 +100,11 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       expect(payoutAmount).toBeGreaterThan(0)
 
       // ── UI: ADMIN opens /finance and confirms ───────────────
+      // ADMIN's list is global and paged client-side, so rows from parallel tests can push this
+      // payout off page 1. The table's own search matches the project name, and the suffix makes
+      // that name unique, so the filter leaves only this test's rows.
       await page.goto('/finance')
+      await page.getByPlaceholder(assertInCatalog(uk, 'Пошук…')).fill(projectName)
       const confirmButton = page.getByTestId(`confirm-payout-button-${payoutTx.id}`)
       await expect(confirmButton).toBeVisible({ timeout: 15_000 })
       await confirmButton.click()
@@ -212,6 +215,8 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       const tos = await page.request.post(`${REAL_API}/tos/accept`)
       expect(tos.status(), 'POST /tos/accept').toBeLessThan(400)
 
+      // No search filter needed: the API scopes a MANAGER's list to his own snapshot, and this
+      // manager is created by this test, so only this project's rows reach his table.
       await page.goto('/finance')
       const confirmButton = page.getByTestId(`confirm-payout-button-${payoutTx.id}`)
       await expect(confirmButton).toBeVisible({ timeout: 15_000 })
