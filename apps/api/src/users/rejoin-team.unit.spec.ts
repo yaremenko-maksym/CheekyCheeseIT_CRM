@@ -320,6 +320,17 @@ describe('UsersService.rejoinTeam — CREATE_NEW', () => {
     expect(h.addSeniorToDropTeam).not.toHaveBeenCalled()
   })
 
+  it('a repeated HR id is inserted once (no second active row of one pair)', async () => {
+    const h = makeHarness()
+    await rejoin(h, { teamMode: 'CREATE_NEW', hrIds: ['hr-1', 'hr-2', 'hr-1'] })
+    const memberInsert = h.log.find((e) => e.op === 'insert' && e.table === 'team_members')
+    expect(memberInsert?.values).toEqual([
+      { teamId: NEW_TEAM_ID, userId: SENIOR_ID },
+      { teamId: NEW_TEAM_ID, userId: 'hr-1' },
+      { teamId: NEW_TEAM_ID, userId: 'hr-2' },
+    ])
+  })
+
   it('team name uses the caller displayName of the loaded user row', async () => {
     const h = makeHarness({ user: makeUser({ displayName: 'Olena K' }) })
     await rejoin(h, { teamMode: 'CREATE_NEW', hrIds: ['hr-1'] })

@@ -182,9 +182,10 @@ function makeDb(store: FakeStore) {
           // (or none) would make `.for('update')` and a regressed
           // `.for('')` indistinguishable, which is exactly the
           // mutation-gate survivor this strictness closes.
+          // #1626: the JUNIOR branch locks its projects `.for('key share')` (lock order).
           for: (mode: string) => {
-            if (mode !== 'update') {
-              throw new Error(`[fake db] .for(${JSON.stringify(mode)}) — expected 'update'`)
+            if (mode !== (tableKey === 'projects' ? 'key share' : 'update')) {
+              throw new Error(`[fake db] .for(${JSON.stringify(mode)}) on ${String(tableKey)}`)
             }
             return thenable
           },
@@ -705,7 +706,7 @@ describe('UsersService.archive — SENIOR (pair cascade)', () => {
 })
 
 describe('UsersService.archive — HR / JUNIOR / ADMIN', () => {
-  it('HR: archives user + sets leftAt on team_members; no project_members touched', async () => {
+  it('HR: archives user + closes (leftAt) team_members; no project_members touched', async () => {
     const store = emptyStore()
     store.users.push({ id: 'hr-1', role: 'HR', displayName: 'HR1', archivedAt: null })
     store.teamMembers.push(
@@ -721,7 +722,7 @@ describe('UsersService.archive — HR / JUNIOR / ADMIN', () => {
     expect(teamAuditLogService.record).toHaveBeenCalledTimes(2)
   })
 
-  it('JUNIOR: archives user + sets leftAt on project_members', async () => {
+  it('JUNIOR: archives user + closes (leftAt) project_members', async () => {
     const store = emptyStore()
     store.users.push({ id: 'junior-1', role: 'JUNIOR', displayName: 'J', archivedAt: null })
     store.projectMembers.push({

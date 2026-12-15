@@ -30,10 +30,69 @@ const ROSTER_ROLES: ReadonlySet<string> = new Set<Role>(['SENIOR', 'HR', 'DROP',
 /** Members whose real contacts a JUNIOR viewer never sees (legend persona; a MANAGER fails closed). */
 const MASKED_FOR_JUNIOR: ReadonlySet<string> = new Set<Role>(['SENIOR', 'DROP', 'MANAGER'])
 
+/**
+ * Backlog 177: the one "who sees whose name" contour for teams, the team-side twin of `mapProject`
+ * (projects/project-map.util). Returns the target's display name, or `null` when the viewer must
+ * not learn who the target is:
+ *  - SENIOR -> DROP (mapProject's `dropName` is null for him: RBAC rule #2, legend subject = drop)
+ *  - SENIOR -> JUNIOR (mapProject redacts junior members for him: RBAC rule #1)
+ *  - DROP -> JUNIOR (`mapDropTeam` never lists a junior)
+ *  - JUNIOR -> another JUNIOR (`mapTeam` shows a junior only himself among juniors)
+ * Self is never hidden. An unknown target role is the most restricted one (JUNIOR), as in
+ * mapProject's `m.user?.role ?? 'JUNIOR'`. ADMIN / HR / MANAGER viewers see every name.
+ * Used by `mapTeam`, `mapDropTeam` and the TEAM_NEW_MEMBER producer (team-notifications.util).
+ */
+export function teamMemberNameFor(
+  viewer: { id: string; role: string },
+  target: { userId: string; role: string | null | undefined; displayName: string },
+): string | null {
+  if (target.userId === viewer.id) return target.displayName
+  const targetRole = target.role ?? 'JUNIOR'
+  const hidden =
+    (viewer.role === 'SENIOR' && (targetRole === 'DROP' || targetRole === 'JUNIOR')) ||
+    ((viewer.role === 'DROP' || viewer.role === 'JUNIOR') && targetRole === 'JUNIOR')
+  return hidden ? null : target.displayName
+}
+
+/**
+ * Backlog 370: what `mapTeam` reads from the project list, built once per request instead of a
+ * scan of every project per team. `bySenior` groups projects by `seniorId`; `managerMemberIds` is
+ * the MANAGER viewer's set of active members of his live projects (`null` for other viewers).
+ */
+export type TeamProjectIndex = {
+  bySenior: ReadonlyMap<string, ProjectWithMembers[]>
+  managerMemberIds: ReadonlySet<string> | null
+}
+
+export function indexTeamProjects(
+  allProjects: ProjectWithMembers[],
+  currentUser: SessionUser,
+): TeamProjectIndex {
+  const bySenior = new Map<string, ProjectWithMembers[]>()
+  for (const p of allProjects) {
+    const list = bySenior.get(p.seniorId)
+    if (list) list.push(p)
+    else bySenior.set(p.seniorId, [p])
+  }
+  // Manager-role plan PR 3 (design §5 people scope): of the senior's juniors, a MANAGER reads
+  // only those active on his own live projects, not the ones on another manager's project.
+  const managerMemberIds =
+    currentUser.role === 'MANAGER'
+      ? new Set(
+          allProjects
+            .filter((p) => p.managerId === currentUser.id && p.archivedAt === null)
+            .flatMap((p) => p.members.filter((m) => m.leftAt === null).map((m) => m.userId)),
+        )
+      : null
+  return { bySenior, managerMemberIds }
+}
+
 export function mapTeam(
   team: TeamWithMembers,
   allProjects: ProjectWithMembers[],
   currentUser: SessionUser,
+  // A list caller (findAll) passes one index for all its teams; a single-team caller lets it build.
+  index: TeamProjectIndex = indexTeamProjects(allProjects, currentUser),
 ) {
   // Drop role - phase 1: early return for drop-teams keeps the legacy
   // senior-team branch (below) byte-for-byte identical.
@@ -64,7 +123,7 @@ export function mapTeam(
   }> = []
 
   if (senior) {
-    const seniorProjects = allProjects.filter((p) => p.seniorId === senior.userId)
+    const seniorProjects = index.bySenior.get(senior.userId) ?? []
     const seenJuniorIds = new Set<string>()
     for (const project of seniorProjects) {
       for (const pm of project.members) {
@@ -73,7 +132,13 @@ export function mapTeam(
           juniorMembers.push({
             id: pm.id,
             userId: pm.userId,
-            displayName: pm.user.displayName,
+            // Only the rows the viewer filter below keeps reach the wire; the contour still names them.
+            displayName:
+              teamMemberNameFor(currentUser, {
+                userId: pm.userId,
+                role: 'JUNIOR',
+                displayName: pm.user.displayName,
+              }) ?? '',
             email: pm.user.email,
             avatarUrl: pm.user.avatarUrl ?? null,
             avatarDocumentId: pm.user.avatarDocumentId ?? null,
@@ -100,13 +165,8 @@ export function mapTeam(
   } else if (currentUser.role === 'SENIOR') {
     filteredJuniorMembers = []
   } else if (currentUser.role === 'MANAGER') {
-    // Manager-role plan PR 3 (design §5 people scope): of the senior's juniors, a MANAGER reads
-    // only those active on his own live projects, not the ones on another manager's project.
-    const mine = new Set(
-      allProjects
-        .filter((p) => p.managerId === currentUser.id && p.archivedAt === null)
-        .flatMap((p) => p.members.filter((m) => m.leftAt === null).map((m) => m.userId)),
-    )
+    // See `indexTeamProjects`; an index built for another viewer lists no junior (fail closed).
+    const mine = index.managerMemberIds ?? new Set<string>()
     filteredJuniorMembers = juniorMembers.filter((j) => mine.has(j.userId))
   }
 
@@ -148,26 +208,7 @@ export function mapTeam(
           (m): m is TeamMemberWithUser =>
             m.user !== null && ROSTER_ROLES.has(m.user.role) && m.leftAt === null,
         )
-        .map((m) => {
-          const memberIsLegendSubject = MASKED_FOR_JUNIOR.has(m.user.role)
-          // Mask real contacts when JUNIOR views a SENIOR or DROP team member.
-          const maskContacts = isJuniorViewer && memberIsLegendSubject
-          return {
-            id: m.id,
-            userId: m.userId,
-            displayName: m.user.displayName,
-            email: maskContacts ? null : m.user.email,
-            avatarUrl: m.user.avatarUrl ?? null,
-            avatarDocumentId: m.user.avatarDocumentId ?? null,
-            techStack: m.user.techStack ?? null,
-            technicalRoles: m.user.role === 'SENIOR' ? m.user.technicalRoles : [],
-            phone: maskContacts ? null : (m.user.phone ?? null),
-            telegram: maskContacts ? null : (m.user.telegram ?? null),
-            role: m.user.role,
-            joinedAt: m.joinedAt,
-            leftAt: m.leftAt ? m.leftAt.toISOString() : null,
-          }
-        }),
+        .map((m) => mapRosterMember(m, currentUser, isJuniorViewer)),
       ...filteredJuniorMembers,
     ],
   }
@@ -209,24 +250,39 @@ function mapDropTeam(team: TeamWithMembers, currentUser: SessionUser) {
     archivedAt: team.archivedAt ? team.archivedAt.toISOString() : null,
     createdAt: team.createdAt,
     updatedAt: team.updatedAt,
-    members: activeMembers.map((m) => {
-      const memberIsLegendSubject = MASKED_FOR_JUNIOR.has(m.user.role)
-      const maskContacts = isJuniorViewer && memberIsLegendSubject
-      return {
-        id: m.id,
-        userId: m.userId,
-        displayName: m.user.displayName,
-        email: maskContacts ? null : m.user.email,
-        avatarUrl: m.user.avatarUrl ?? null,
-        avatarDocumentId: m.user.avatarDocumentId ?? null,
-        techStack: m.user.techStack ?? null,
-        technicalRoles: m.user.role === 'SENIOR' ? m.user.technicalRoles : [],
-        phone: maskContacts ? null : (m.user.phone ?? null),
-        telegram: maskContacts ? null : (m.user.telegram ?? null),
-        role: m.user.role,
-        joinedAt: m.joinedAt,
-        leftAt: m.leftAt ? m.leftAt.toISOString() : null,
-      }
-    }),
+    members: activeMembers.map((m) => mapRosterMember(m, currentUser, isJuniorViewer)),
+  }
+}
+
+/**
+ * One static roster row, shared by `mapTeam` and `mapDropTeam`. Two masks:
+ *  - RBAC A01: a JUNIOR viewer gets no real contacts of a legend subject (SENIOR / DROP / MANAGER);
+ *    the name and avatar are the persona display fields and stay.
+ *  - Backlog 177: a member `teamMemberNameFor` hides (a DROP from a SENIOR) loses the whole
+ *    identity, as mapProject hides drop displayName / email / avatar from a SENIOR: name '' (the
+ *    string field's redacted form, as mapProject's redacted member rows), contacts and avatar null.
+ */
+function mapRosterMember(m: TeamMemberWithUser, currentUser: SessionUser, isJuniorViewer: boolean) {
+  const name = teamMemberNameFor(currentUser, {
+    userId: m.userId,
+    role: m.user.role,
+    displayName: m.user.displayName,
+  })
+  const hidden = name === null
+  const maskContacts = hidden || (isJuniorViewer && MASKED_FOR_JUNIOR.has(m.user.role))
+  return {
+    id: m.id,
+    userId: m.userId,
+    displayName: name ?? '',
+    email: maskContacts ? null : m.user.email,
+    avatarUrl: hidden ? null : (m.user.avatarUrl ?? null),
+    avatarDocumentId: hidden ? null : (m.user.avatarDocumentId ?? null),
+    techStack: m.user.techStack ?? null,
+    technicalRoles: m.user.role === 'SENIOR' ? m.user.technicalRoles : [],
+    phone: maskContacts ? null : (m.user.phone ?? null),
+    telegram: maskContacts ? null : (m.user.telegram ?? null),
+    role: m.user.role,
+    joinedAt: m.joinedAt,
+    leftAt: m.leftAt ? m.leftAt.toISOString() : null,
   }
 }

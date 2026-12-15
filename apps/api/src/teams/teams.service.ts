@@ -15,7 +15,7 @@ import { resolveManagerAssignment } from '../common/manager-assign'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { archiveTeam, getTeamArchiveImpact, unarchiveTeam } from './team-archive.util'
 import type { TeamArchiveDeps } from './team-archive.util'
-import { mapTeam } from './team-mapping.util'
+import { indexTeamProjects, mapTeam } from './team-mapping.util'
 import { addTeamMembers } from './team-members-write.util'
 import {
   assertUserRole as assertUserRoleRead,
@@ -152,6 +152,8 @@ export class TeamsService {
       this.fetchAllProjects(),
     ])
 
+    // Backlog 370: projects grouped by senior once, not scanned per team.
+    const index = indexTeamProjects(allProjects, currentUser)
     let filtered = allTeams
     if (currentUser.role === 'HR') {
       // HR sees every team they are an active HR member of, DROP-type included
@@ -188,7 +190,7 @@ export class TeamsService {
           // stale row could shadow the CURRENT senior and wrongly deny access.
           const senior = t.members.find((m) => m.user?.role === 'SENIOR' && m.leftAt === null)
           if (senior) {
-            const seniorProjects = allProjects.filter((p) => p.seniorId === senior.userId)
+            const seniorProjects = index.bySenior.get(senior.userId) ?? []
             return seniorProjects.some((p) =>
               p.members.some((m) => m.userId === currentUser.id && m.leftAt === null),
             )
@@ -206,7 +208,7 @@ export class TeamsService {
       filtered = []
     }
 
-    return filtered.map((t) => mapTeam(t, allProjects, currentUser))
+    return filtered.map((t) => mapTeam(t, allProjects, currentUser, index))
   }
 
   async findOne(id: string, currentUser: SessionUser) {

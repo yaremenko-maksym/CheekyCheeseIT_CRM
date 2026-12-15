@@ -9,7 +9,7 @@ import type { NotificationsService } from '../notifications/notifications.servic
 import { isExclusivelyMine } from '../common/manager-scope'
 import { MEMBER_ROLES, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
 import type { TeamAuditLogService } from './team-audit-log.service'
-import { addTeamMembers } from './team-members-write.util'
+import { addTeamMembers, reactivateTeamMember } from './team-members-write.util'
 import type { TeamsDb } from './team-membership-read.util'
 import { buildTeamMemberAddedNotifications } from './team-notifications.util'
 
@@ -179,7 +179,7 @@ export async function addTeamMember(
     }
     await deps.db.transaction(async (tx) => {
       await guardDropTeam(tx)
-      await tx.update(teamMembers).set({ leftAt: null }).where(eq(teamMembers.id, existing.id))
+      await reactivateTeamMember(tx, existing.id)
       // SR-R10-M-1: the advisory lock (dirty mark) after the notification insert, which locks each
       // recipient's user row. Rows first, then the lock, as `enqueueDerivedDirty` documents.
       await notify(tx)

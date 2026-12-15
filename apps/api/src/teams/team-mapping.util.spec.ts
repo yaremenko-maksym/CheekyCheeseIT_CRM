@@ -1,7 +1,7 @@
 import { ROLES } from '@crm/shared'
 import type { Role, SessionUser } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
-import { mapTeam } from './team-mapping.util'
+import { indexTeamProjects, mapTeam, teamMemberNameFor } from './team-mapping.util'
 import type { ProjectWithMembers, TeamWithMembers } from './team-mapping.util'
 
 const D = new Date('2026-01-02T03:04:05.000Z')
@@ -385,10 +385,134 @@ describe('mapTeam — DROP branch', () => {
     }
   })
 
-  it('non-JUNIOR viewers get unmasked DROP contacts', () => {
-    for (const role of ['ADMIN', 'SENIOR', 'HR', 'DROP']) {
-      expect(mapTeam(dropTeam(), [], viewer('v', role)).members[0].email).toBe('d@x.test')
+  it('ADMIN / HR / MANAGER / DROP viewers get the DROP member unmasked', () => {
+    for (const role of ['ADMIN', 'HR', 'MANAGER', 'DROP']) {
+      const d = mapTeam(dropTeam(), [], viewer('v', role)).members[0]
+      expect(d).toMatchObject({ displayName: 'name-d', email: 'd@x.test', avatarUrl: 'av-d' })
     }
+  })
+
+  // Backlog 177 (1): mapProject hides drop identity from a SENIOR; the team contour does too.
+  it('SENIOR viewer: the DROP member keeps id and role, loses name, contacts and avatar', () => {
+    const out = mapTeam(dropTeam(), [], viewer('s', 'SENIOR'))
+    const byId = Object.fromEntries(out.members.map((m) => [m.userId, m]))
+    expect(byId['d']).toMatchObject({
+      id: 'tm-d',
+      role: 'DROP',
+      displayName: '',
+      email: null,
+      phone: null,
+      telegram: null,
+      avatarUrl: null,
+      avatarDocumentId: null,
+    })
+    // Himself and the HR stay named.
+    expect(byId['s']?.displayName).toBe('name-s')
+    expect(byId['h']).toMatchObject({ displayName: 'name-h', email: 'h@x.test' })
+  })
+
+  it('SENIOR viewer: a DROP member on a senior team is masked the same way', () => {
+    const t = team('SENIOR', [member('s', user('s', 'SENIOR')), member('d', user('d', 'DROP'))])
+    const d = mapTeam(t, [], viewer('s', 'SENIOR')).members.find((m) => m.userId === 'd')
+    expect(d).toMatchObject({ displayName: '', email: null, avatarUrl: null })
+  })
+})
+
+describe('teamMemberNameFor — the teams who-sees-whom contour (backlog 177)', () => {
+  const target = (role: string | null) => ({ userId: 't', role, displayName: 'Target' })
+  const cases: Array<[string, string | null, string | null]> = [
+    ['SENIOR', 'DROP', null],
+    ['SENIOR', 'JUNIOR', null],
+    ['SENIOR', null, null],
+    ['SENIOR', 'HR', 'Target'],
+    ['DROP', 'JUNIOR', null],
+    ['DROP', 'SENIOR', 'Target'],
+    ['JUNIOR', 'JUNIOR', null],
+    ['JUNIOR', 'SENIOR', 'Target'],
+    ['JUNIOR', 'DROP', 'Target'],
+  ]
+  it.each(cases)('%s viewer -> %s target: %s', (viewerRole, targetRole, expected) => {
+    expect(teamMemberNameFor({ id: 'v', role: viewerRole }, target(targetRole))).toBe(expected)
+  })
+
+  it('ADMIN / HR / MANAGER see every name', () => {
+    for (const v of ['ADMIN', 'HR', 'MANAGER']) {
+      for (const t of ['SENIOR', 'JUNIOR', 'DROP', 'HR', 'MANAGER', null]) {
+        expect(teamMemberNameFor({ id: 'v', role: v }, target(t))).toBe('Target')
+      }
+    }
+  })
+
+  it('never hides the viewer himself', () => {
+    expect(teamMemberNameFor({ id: 't', role: 'JUNIOR' }, target('JUNIOR'))).toBe('Target')
+    expect(teamMemberNameFor({ id: 't', role: 'SENIOR' }, target('DROP'))).toBe('Target')
+  })
+})
+
+describe('indexTeamProjects / findAll grouping (backlog 370)', () => {
+  const multi = () => {
+    const teams = [
+      team('SENIOR', [member('s1', user('s1', 'SENIOR')), member('h', user('h', 'HR'))], {
+        id: 'tA',
+      }),
+      team('SENIOR', [member('s2', user('s2', 'SENIOR'))], { id: 'tB' }),
+      team('SENIOR', [], { id: 'tC' }),
+      team('DROP', [member('d', user('d', 'DROP'))], { id: 'tD' }),
+    ]
+    const projects = [
+      {
+        ...project('s1', [pm('j1', user('j1', 'JUNIOR'))]),
+        id: 'p1',
+        managerId: 'm',
+        archivedAt: null,
+      },
+      {
+        ...project('s2', [pm('j2', user('j2', 'JUNIOR'))]),
+        id: 'p2',
+        managerId: 'm2',
+        archivedAt: null,
+      },
+      {
+        ...project('s1', [pm('j3', user('j3', 'JUNIOR')), pm('j1', user('j1', 'JUNIOR'))]),
+        id: 'p3',
+        managerId: 'm',
+        archivedAt: null,
+      },
+      {
+        ...project('s2', [pm('j4', user('j4', 'JUNIOR'))]),
+        id: 'p4',
+        managerId: 'm',
+        archivedAt: null,
+      },
+    ] as unknown as ProjectWithMembers[]
+    return { teams, projects }
+  }
+
+  it.each(['ADMIN', 'HR', 'MANAGER', 'SENIOR', 'JUNIOR'])(
+    '%s viewer: one shared index maps every team exactly as the per-team scan',
+    (role) => {
+      const { teams, projects } = multi()
+      const v = viewer(role === 'MANAGER' ? 'm' : role === 'JUNIOR' ? 'j1' : 'v', role)
+      const index = indexTeamProjects(projects, v)
+      for (const t of teams) {
+        expect(mapTeam(t, projects, v, index)).toEqual(mapTeam(t, projects, v))
+      }
+    },
+  )
+
+  it('groups projects by senior and keeps a MANAGER set only for a MANAGER', () => {
+    const { projects } = multi()
+    const idx = indexTeamProjects(projects, viewer('m', 'MANAGER'))
+    expect(idx.bySenior.get('s1')?.map((p) => p.id)).toEqual(['p1', 'p3'])
+    expect(idx.bySenior.get('s2')?.map((p) => p.id)).toEqual(['p2', 'p4'])
+    expect([...(idx.managerMemberIds ?? [])].sort()).toEqual(['j1', 'j3', 'j4'])
+    expect(indexTeamProjects(projects, viewer('a', 'ADMIN')).managerMemberIds).toBeNull()
+  })
+
+  it('MANAGER viewer of a senior team sees only juniors of his own live projects', () => {
+    const { teams, projects } = multi()
+    const out = mapTeam(teams[1]!, projects, viewer('m', 'MANAGER'))
+    expect(out.members.filter((x) => x.role === 'JUNIOR').map((x) => x.userId)).toEqual(['j4'])
   })
 })
 

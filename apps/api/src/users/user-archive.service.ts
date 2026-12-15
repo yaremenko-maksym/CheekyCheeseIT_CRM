@@ -1,5 +1,5 @@
 import { ForbiddenException, HttpStatus, Inject, Injectable, forwardRef } from '@nestjs/common'
-import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import type { ArchiveImpact, ArchivePendingTransaction, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
@@ -44,10 +44,12 @@ export class UserArchiveService {
 
   /**
    * Soft-archive a user with role-specific cascade:
-   *  - SENIOR: paired with their team — archives team + active projects + sets leftAt
-   *    for HR/Acc team_members (but NOT for senior's own team_member row).
-   *  - HR / MANAGER: sets leftAt for their team memberships.
-   *  - JUNIOR: sets leftAt for their project memberships (and any team_members).
+   *  - SENIOR: paired with their team — archives his regular team + his active projects. No
+   *    membership is closed: HR on the team and JUNIORs on the projects stay open (AC7/AC9 note in
+   *    the body), and readers drop archived seniors by `notArchived` predicates
+   *    (e.g. `getBoardSeniors`), not by a closed membership.
+   *  - HR / MANAGER: closes (leftAt) their own team memberships.
+   *  - JUNIOR: closes (leftAt) their own project memberships; JUNIORs have no team_members rows.
    *  - ADMIN: just the user row.
    * Audit log entries written to user_audit_log + team_audit_log + project_audit_log.
    * All mutations in one transaction — any throw rolls back the whole cascade.
@@ -178,6 +180,28 @@ export class UserArchiveService {
           // NB: JUNIOR is never persisted in `team_members` — team membership for
           // JUNIORs is derived state (project membership ⇒ implicit team), see
           // CLAUDE.md §Teams. So we deliberately do NOT update team_members here.
+          //
+          // #1626 lock order: projects before project_members, on both paths. Project archive
+          // (`ProjectArchiveService.archive`) locks the project FOR UPDATE, then closes its junior
+          // rows; the audit insert below takes FK KEY SHARE on each project. Taking that KEY SHARE
+          // here first, in ascending id order, before any project_members row lock, makes this
+          // transaction wait for a concurrent project archive instead of deadlocking with it (40P01).
+          const memberProjectIds = await tx
+            .select({ projectId: projectMembers.projectId })
+            .from(projectMembers)
+            .where(and(eq(projectMembers.userId, id), isNull(projectMembers.leftAt)))
+          if (memberProjectIds.length > 0) {
+            await tx
+              .select({ id: projects.id })
+              .from(projects)
+              .where(inArray(projects.id, [...new Set(memberProjectIds.map((m) => m.projectId))]))
+              .orderBy(asc(projects.id))
+              .for('key share')
+          }
+          // Re-read under the locks: a project archive that committed while this waited has closed
+          // its rows already, and they get no second `project_member_removed` audit row. No new
+          // membership appears meanwhile: its insert's FK KEY SHARE on this junior's users row waits
+          // for the FOR UPDATE taken above.
           const projectMemberships = await tx
             .select({ id: projectMembers.id, projectId: projectMembers.projectId })
             .from(projectMembers)

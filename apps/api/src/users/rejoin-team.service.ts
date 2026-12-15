@@ -91,7 +91,8 @@ export class RejoinTeamService {
         .returning()
       const team = inserted[0]
       if (!team) throw new Error('Failed to create senior team')
-      const memberIds = [seniorId, ...data.hrIds!]
+      // A repeated HR id would be a second active row of one pair (a 409 under the unique index).
+      const memberIds = [...new Set([seniorId, ...data.hrIds!])]
       await addTeamMembers(
         tx,
         memberIds.map((userId) => ({ teamId: team.id, userId })),
