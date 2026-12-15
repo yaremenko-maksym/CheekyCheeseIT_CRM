@@ -1,0 +1,17 @@
+# Dependabot — GitHub Actions only (backlog 145/206). Every `uses:` is pinned to a commit
+# SHA with a `# vX.Y.Z` comment (check-actions-pinned-sha.py); Dependabot bumps both together.
+# npm is deliberately absent: package versions are owner-controlled (version-pins.md).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns:
+          - '*'
+    commit-message:
+      prefix: ci

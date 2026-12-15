@@ -351,6 +351,14 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         run: python3 scripts/devops/check-ssh-action-host-key-pinned.py
 
+      # Supply-chain guard (backlog 145/206): every `uses:` must be a local path, a docker
+      # digest, or a 40-hex commit SHA with its `# vX.Y.Z` tag comment — a tag is mutable,
+      # a SHA is not. `# pin-exempt: <reason>` is the listed escape hatch. Its test runs in
+      # the `guard_tests` job (run-guard-tests.sh picks up tests/test-*.sh).
+      - name: actions SHA-pin guard
+        if: steps.scope.outputs.code == 'true'
+        run: python3 scripts/devops/check-actions-pinned-sha.py
+
       # Guard tests (run-guard-tests.sh) moved to the parallel `guard_tests` job
       # and the ci-failed labelling moved to the `quality` aggregator below
       # (audit #5/#6, 2026-10): this job is now only the "core" leg.
