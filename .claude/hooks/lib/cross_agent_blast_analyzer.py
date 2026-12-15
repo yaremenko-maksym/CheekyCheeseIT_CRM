@@ -929,9 +929,9 @@ for n, a in toks:
         ledger_hits += [x for x in a if names_ledger(x, bases_for(x))]
 if ledger_hits:
     reasons.append(
-        "LEDGER-WRITE|команда пишет в журнал владения worktree (%s). Его ведут только "
-        "хуки: запись появляется сама после успешного `git worktree add`. Строка, "
-        "дописанная вручную, сделала бы чужой чекаут «твоим» (backlog 423)."
+        "LEDGER-WRITE|the command writes to the worktree ownership ledger (%s). Only the "
+        "hooks maintain it: a line appears by itself after a successful `git worktree add`. "
+        "A line added by hand would make a foreign checkout \"yours\" (backlog 423)."
         % ", ".join(sorted(set(ledger_hits))[:3])
     )
 
