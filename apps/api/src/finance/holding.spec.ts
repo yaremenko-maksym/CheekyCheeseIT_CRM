@@ -269,6 +269,25 @@ describe('holdingBalance', () => {
     expect(holdingBalance(own, MANAGER_ID, new Map(), LIVE).balance).toBe(-42)
     expect(holdingBalance(own, ADMIN_ID, new Map(), LIVE).balance).toBe(0)
   })
+
+  // Manager finance parity AC6, receiving side and settle: income he declared with an ADMIN
+  // receiver, a payout he confirmed to an ADMIN recipient, and an IOU he settled with an ADMIN
+  // payer (the settled row's sender is that ADMIN) move the ADMIN's holding, never his own.
+  it('an ADMIN-party income, payout confirmation or settle a manager recorded counts for the ADMIN, not the manager', () => {
+    const MANAGER_ID = 'u-manager'
+    const ADMIN_ID = 'u-admin'
+    const income = row({ type: 'ADMIN_INCOME', amount: '100', receiverId: ADMIN_ID })
+    const confirmed = row({ type: 'PAYOUT_CONFIRMED', amount: '40', receiverId: ADMIN_ID })
+    const settled = row({
+      type: 'SENIOR_PENDING_PAYOUT',
+      amount: '25',
+      senderId: ADMIN_ID,
+      receiverId: 'u-senior',
+    })
+    const rows = [income, confirmed, settled]
+    expect(holdingBalance(rows, ADMIN_ID, new Map(), LIVE).balance).toBe(115)
+    expect(holdingBalance(rows, MANAGER_ID, new Map(), LIVE).balance).toBe(0)
+  })
 })
 
 describe('computeInHand / computeLegacyHolding (the two wrappers)', () => {

@@ -153,9 +153,6 @@ archived_at IS NULL AND admin_until IS NULL`, ordered by `displayName`. Shared s
 - A1: `declareUsdtProjectIncome` keeps the #1639 self-only receiver pin (D2 conflict, reported).
 - A1: `isManagerOwnReceipt` (D-RECEIPT) vouches for an ADMIN-paid row's receipt only through his
   in-tx PAY entry (`managerPaidRowSql`); flipping the fix round 5 SO-1 pin was rejected.
-- A1: AC6 "debits the ADMIN's holding" is read as "the row names the ADMIN as sender and does not
-  credit the manager": `getAdminBalance` has no SALARY bucket, so an ADMIN's own salary pay never
-  moved that balance either; adding one is out of scope (reported).
 
 ## Stage status (stage planner, 2026-12-15)
 
@@ -163,7 +160,17 @@ archived_at IS NULL AND admin_until IS NULL`, ordered by `displayName`. Shared s
   sweep descriptions and the shared `/finance/cash-parties` E2E mock).
 - Verified: manager cash integration specs on a scratch DB (9 files, 160 passed, 0 skipped); full
   typecheck and lint; `manager-cash-writes` and `phase8-payout-company` E2E on the production build;
-  dialog vision capture at 320 / 768 / 1024 / 1440 (findings only).
+  dialog vision capture at 320 / 768 / 1024 / 1440 (findings only; `ConfirmPayoutDialog` not
+  captured, so AC10 is partial there). The 9 integration files that fail on an unseeded scratch DB
+  pass on a CI-prepared one (db:push + db:seed + the `ci.yml` fixtures): 9 files, 156 passed.
+
+## Open owner questions
+
+- AC6 (money, not an A1): ADMIN-party rows move the ADMIN's holding and never the manager's
+  (`computeHolding` keys on sender/receiver; pinned in `holding.spec.ts`). `getAdminBalance` has no
+  SALARY bucket, so a salary a MANAGER pays from an ADMIN's account does not move that ADMIN's admin
+  balance, the same as an ADMIN paying salary today. Should it? Not changed here.
+- `declareUsdtProjectIncome` self-only receiver pin (#1639) vs D2.
 
 ## Out of scope
 
