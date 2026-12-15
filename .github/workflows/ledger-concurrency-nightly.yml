@@ -1,6 +1,8 @@
 # Nightly 1000-iteration run of job-run-ledger.concurrency.integration.spec.ts (backlog 497, owner decision
 # 2026-12-15): PR and push runs in ci.yml use 200 iterations; the full 1000 runs here once a night. A failure
-# is a red scheduled run, which GitHub reports to the owner; nothing else is created.
+# (of the spec or of any setup step) opens or comments on the alert issue through
+# scripts/devops/post-merge-alert.sh (KIND=ledger-concurrency), the channel the other nightlies use; a green
+# night closes it.
 # Setup mirrors ci.yml's `integration_shard` job (same Postgres service, env, schema push, seed and fixtures,
 # same action pins); keep the two in step when that job's DB preparation changes.
 name: Ledger concurrency (nightly 1000 iterations)
@@ -22,6 +24,11 @@ jobs:
     name: Ledger concurrency (1000 iterations)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      # Only for the github.token fallback when TELEMETRY_ISSUES_PAT does not work
+      # (the alert then lands in this repo), same as mutation-nightly.yml.
+      issues: write
     services:
       postgres:
         image: postgres:16-alpine
@@ -37,6 +44,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
       DATABASE_URL: postgresql://crm_user:password@localhost:5432/crm_ci
       S3_ENDPOINT: http://localhost:9000
       S3_FORCE_PATH_STYLE: 'true'
@@ -155,6 +163,42 @@ jobs:
       # Positional filter = path substring; it contains `integration.spec`, so vitest.config.mts detects an
       # integration run (serial files + the DB guard).
       - name: Run ledger concurrency spec (1000 iterations)
+        id: spec
         env:
           T3_CONCURRENCY_ITERATIONS: '1000'
         run: pnpm --filter @crm/api exec vitest run --reporter=verbose job-run-ledger.concurrency.integration.spec
+
+      # The alert steps run on every outcome: a skipped spec (a setup step failed) counts as a failure.
+      - name: Read tested commit
+        id: commit
+        if: always()
+        run: |
+          DELIM="COMMIT_SUBJECT_EOF_$(openssl rand -hex 8)"
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "subject<<$DELIM"
+            git log -1 --pretty=%s
+            echo "$DELIM"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Resolve alert channel
+        id: channel
+        if: always()
+        env:
+          PAT: ${{ secrets.TELEMETRY_ISSUES_PAT }}
+          PUBLIC_REPO: ${{ github.repository }}
+        run: ./scripts/devops/resolve-alert-channel.sh
+
+      # Body = run metadata only (post-merge-alert.sh's channel boundary).
+      - name: Open / update / close the alert issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
+          ALERT_REPO: ${{ steps.channel.outputs.repo }}
+          RESULT: ${{ steps.spec.outcome == 'success' && 'success' || 'failure' }}
+          FAILED_LEGS: 'nightly ledger concurrency spec, 1000 iterations (job-run-ledger.concurrency.integration.spec.ts or a setup step; see the run log)'
+          COMMIT_SHA: ${{ steps.commit.outputs.sha }}
+          COMMIT_SUBJECT: ${{ steps.commit.outputs.subject }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          KIND: ledger-concurrency
+        run: ./scripts/devops/post-merge-alert.sh

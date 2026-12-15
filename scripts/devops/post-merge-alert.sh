@@ -57,8 +57,9 @@
 #   RUN_URL      link to the Actions run
 # Optional env:
 #   KIND           ci (default) | deploy | backup | mutation | resume-perf |
-#                   signal-plus | audit — selects title/body text below
+#                   signal-plus | audit | ledger-concurrency — selects title/body text below
 #                   (audit: .github/workflows/audit-nightly.yml, backlog 176)
+#                   (ledger-concurrency: .github/workflows/ledger-concurrency-nightly.yml, backlog 497)
 #   FAILED_LEGS    human list of failed jobs, e.g. "quality, e2e" or "deploy";
 #                   for KIND=backup, the one-line freshness-check detail
 #                   (scripts/devops/check-backup-freshness.sh's `detail` output);
@@ -99,15 +100,16 @@
 #   LABEL          issue label (default: ci-main-broken for KIND=ci,
 #                   deploy-broken for KIND=deploy, backup-stale for KIND=backup,
 #                   mutants-surviving for KIND=mutation, signal-plus-deploy-broken
-#                   for KIND=signal-plus, audit-main-red for KIND=audit)
+#                   for KIND=signal-plus, audit-main-red for KIND=audit,
+#                   ledger-concurrency-red for KIND=ledger-concurrency)
 #   DRY_RUN        1 → print the gh commands instead of running them
 set -euo pipefail
 
 KIND="${KIND:-ci}"
 case "$KIND" in
-  ci | deploy | backup | mutation | resume-perf | signal-plus | audit) ;;
+  ci | deploy | backup | mutation | resume-perf | signal-plus | audit | ledger-concurrency) ;;
   *)
-    echo "::error::post-merge-alert.sh: unknown KIND='$KIND' (expected ci|deploy|backup|mutation|resume-perf|signal-plus|audit) — refusing to guess which alert text to use" >&2
+    echo "::error::post-merge-alert.sh: unknown KIND='$KIND' (expected ci|deploy|backup|mutation|resume-perf|signal-plus|audit|ledger-concurrency) — refusing to guess which alert text to use" >&2
     exit 2
     ;;
 esac
@@ -119,6 +121,7 @@ case "$KIND" in
   resume-perf) LABEL="${LABEL:-resume-perf-broken}" ;;
   signal-plus) LABEL="${LABEL:-signal-plus-deploy-broken}" ;;
   audit) LABEL="${LABEL:-audit-main-red}" ;;
+  ledger-concurrency) LABEL="${LABEL:-ledger-concurrency-red}" ;;
   *) LABEL="${LABEL:-ci-main-broken}" ;;
 esac
 DRY_RUN="${DRY_RUN:-0}"
@@ -173,6 +176,7 @@ case "$KIND" in
   resume-perf) LABEL_DESC="Resume-extraction PDF content-stream guard timed out outside Stryker instrumentation" ;;
   signal-plus) LABEL_DESC="Deploy Signal Plus workflow red (build/push/SSH-deploy)" ;;
   audit) LABEL_DESC="Nightly pnpm audit gate red on main (new advisory or expired exception)" ;;
+  ledger-concurrency) LABEL_DESC="Nightly 1000-iteration job-run ledger concurrency spec red on main" ;;
   *) LABEL_DESC="CI red on main after merge" ;;
 esac
 run_gh label create "$LABEL" --repo "$ALERT_REPO" \
@@ -360,6 +364,21 @@ if [ "$RESULT" = "failure" ]; then
       printf '   following `scripts/devops/pnpm-audit-runbook.md`.\n'
       printf '3. The issue closes automatically when the nightly audit is green again.\n'
     )
+  elif [ "$KIND" = "ledger-concurrency" ]; then
+    BODY=$(
+      printf '## Nightly ledger concurrency spec is red on main\n\n'
+      printf '**Commit:** `%s`\n' "$COMMIT_SHA"
+      [ -n "$SUBJECT_LINE" ] && printf '%s\n' "$SUBJECT_LINE"
+      printf '**Failed check:** %s\n' "$FAILED_LEGS"
+      printf '**Run:** %s\n\n' "$RUN_URL"
+      printf 'PR and push CI run this spec with 200 iterations (backlog 497); this nightly run uses\n'
+      printf '1000, so a rare interleaving the short run misses can surface here. Nothing was deployed.\n\n'
+      printf '## What to do\n\n'
+      printf '1. Open the run above: a red spec step is a real ledger race or a timing assumption;\n'
+      printf '   a red setup step (install, build, schema push) is infrastructure, re-run it.\n'
+      printf '2. Reproduce locally on a scratch database with T3_CONCURRENCY_ITERATIONS=1000.\n'
+      printf '3. The issue closes automatically when the nightly run is green again.\n'
+    )
   elif [ "$KIND" = "resume-perf" ]; then
     BODY=$(
       printf '## Resume-extraction PDF content-stream guard упал без Stryker\n\n'
@@ -455,6 +474,7 @@ if [ "$RESULT" = "failure" ]; then
       resume-perf) TITLE="🐌 Resume-extraction perf guard упал ($SHORT_SHA)" ;;
       signal-plus) TITLE="🚨 Деплой signal-plus упал ($SHORT_SHA)" ;;
       audit) TITLE="🔐 Nightly pnpm audit red on main ($SHORT_SHA)" ;;
+      ledger-concurrency) TITLE="🔁 Nightly ledger concurrency spec red on main ($SHORT_SHA)" ;;
       *) TITLE="🚨 CI красный на main ($SHORT_SHA)" ;;
     esac
   fi
@@ -495,6 +515,7 @@ if [ -n "$OPEN" ]; then
     mutation) RECOVERY_COMMENT="✅ Full nightly mutation run (every package, no rotation) found no surviving mutants (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     resume-perf) RECOVERY_COMMENT="✅ Resume-extraction perf guard снова зелёный без Stryker (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     audit) RECOVERY_COMMENT="✅ The nightly pnpm audit gate is green again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
+    ledger-concurrency) RECOVERY_COMMENT="✅ The nightly 1000-iteration ledger concurrency spec is green again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     signal-plus) RECOVERY_COMMENT="✅ Деплой signal-plus снова прошёл успешно (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     *) RECOVERY_COMMENT="✅ post-merge CI на \`main\` снова зелёный (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
   esac
