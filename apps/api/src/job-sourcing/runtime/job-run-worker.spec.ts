@@ -20,6 +20,7 @@ import {
 import { JobSourceRegistry } from '../registry/job-source-registry'
 import { ReportingAdapter } from '../registry/registered-adapter'
 import type { HostBan } from '../scheduling/host-state'
+import { secretsForType } from '../quota-credentials'
 import { MAX_OBSERVATIONS_PER_PAGE } from '../store/source-record.store'
 import type { DetailTailPort, DetailTailPortDeps } from './detail-tail'
 import {
@@ -1998,6 +1999,66 @@ describe('endingOf: the sentences on the row', () => {
         [],
       ).errorCode,
     ).toBe('NOT_MARKED_SENT')
+  })
+})
+
+/**
+ * BACKLOG-followups 308, "Nothing proves a quota key reaches the redaction list": the configured
+ * key travels the production path — `secretsForType` reading the env, the worker's `secretsFor`,
+ * the run's `CollectionContext.secrets` — and is asserted ABSENT from what the run emits (its
+ * report, its persisted ending, its logs), not on the reader's return value.
+ *
+ * The adapter here registers NOTHING itself (it builds its request report with no secrets), so the
+ * only thing that can redact the key is the worker's run secrets. The key is BARE in the error
+ * text (no `?token=` / userinfo shape), so structural redaction cannot catch it. The control run
+ * with `secretsFor: () => []` leaks it, which proves the main assertion is not vacuous.
+ */
+describe('backlog 308: a configured quota key never reaches the run report', () => {
+  const KEY = 'qk7f3a9c2e5b1d4068'
+  const env = (name: string) => (name === 'RAPIDAPI_KEY' ? KEY : undefined)
+  const leakyAdapter: Collect = async () => ({
+    ...batch('ERROR', 'PARSE_DRIFT'),
+    requests: [
+      buildRequestReport(
+        {
+          attempt: 1,
+          page: 1,
+          url: 'https://h.example/x',
+          status: null,
+          startedAt: NOW,
+          endedAt: NOW,
+          cost: null,
+          error: { code: 'PARSE_DRIFT', message: `provider rejected key ${KEY} as invalid` },
+        },
+        [],
+      ),
+    ],
+  })
+
+  async function emitted(secretsFor: WorkerDeps['secretsFor']) {
+    const warns: unknown[] = []
+    const w = world({
+      collect: leakyAdapter,
+      deps: {
+        secretsFor,
+        logger: { warn: (m: unknown) => void warns.push(m), error: () => undefined },
+      },
+    })
+    const reports = await w.worker.runDue({ cycleId: uuid(1) })
+    return { reports, finishes: w.finishes, warns }
+  }
+
+  it('the key the reader returns is redacted from the report, the ending and the logs', async () => {
+    // The worker's spec adapter is keyless, so the keyed type is named here; the reader is real.
+    const out = await emitted(() => secretsForType('JSEARCH_API', env))
+    expect(out.finishes).toHaveLength(1)
+    expect(out.finishes[0]?.ending.errorMessage).toBe('provider rejected key [REDACTED] as invalid')
+    expect(JSON.stringify(out)).not.toContain(KEY)
+  })
+
+  it('control: with no run secrets the same run leaks the key (the assertion above can fail)', async () => {
+    const out = await emitted(() => [])
+    expect(JSON.stringify(out)).toContain(KEY)
   })
 })
 

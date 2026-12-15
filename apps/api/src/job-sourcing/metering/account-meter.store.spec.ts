@@ -6,6 +6,7 @@ import {
   createAccountMeter,
   MAX_METERED_ATTEMPT_ID,
   MAX_RESERVATION_AMOUNT,
+  settleDeadAttemptReservations,
   type AccountMeterBinding,
   type MeterDb,
 } from './account-meter.store'
@@ -798,5 +799,22 @@ describe('reconcile - the statement that converts the cost', () => {
       sql: '"job_account_meters"."used" + $1',
       params: [12],
     })
+  })
+})
+
+describe('settleDeadAttemptReservations: the attempt id is checked before any query (308)', () => {
+  it.each([
+    ['blank', '   '],
+    ['empty', ''],
+    ['containing #', 'run-1#REQUEST'],
+    ['too long', 'a'.repeat(MAX_METERED_ATTEMPT_ID + 1)],
+  ])('refuses an attempt id that is %s', async (_label, id) => {
+    const { db, touched } = untouchableDb()
+    const err = await settleDeadAttemptReservations(db as never, id, new Map()).catch(
+      (e: unknown) => e,
+    )
+    expect(err).toBeInstanceOf(AccountMeterError)
+    expect((err as AccountMeterError).code).toBe('INVALID_BINDING')
+    expect(touched).toEqual([])
   })
 })
