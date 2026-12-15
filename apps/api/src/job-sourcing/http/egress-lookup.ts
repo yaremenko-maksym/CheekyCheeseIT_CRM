@@ -1,0 +1,61 @@
+import dns from 'node:dns'
+import { BlockList, isIP, type LookupFunction } from 'node:net'
+
+/**
+ * Outbound egress guard for third-party source fetches (backlog 341 f): a host on the allow-list must
+ * never resolve to an address inside our own network. The check runs on the addresses the socket will
+ * actually connect to, so a DNS answer that changes between checks (rebinding) cannot slip through.
+ */
+const FORBIDDEN = new BlockList()
+for (const [network, prefix] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.168.0.0', 16],
+  ['224.0.0.0', 4],
+] as const) {
+  FORBIDDEN.addSubnet(network, prefix, 'ipv4')
+}
+FORBIDDEN.addAddress('::', 'ipv6')
+FORBIDDEN.addAddress('::1', 'ipv6')
+for (const [network, prefix] of [
+  ['fc00::', 7],
+  ['fe80::', 10],
+  ['ff00::', 8],
+] as const) {
+  FORBIDDEN.addSubnet(network, prefix, 'ipv6')
+}
+
+/** True for loopback, private, link-local, CGNAT, unique-local, multicast, unspecified — and for anything not an IP. */
+export function isForbiddenAddress(ip: string): boolean {
+  const family = isIP(ip)
+  if (family === 0) return true
+  if (family === 4) return FORBIDDEN.check(ip, 'ipv4')
+  // BlockList judges an IPv4-mapped IPv6 address (`::ffff:a.b.c.d` / `::ffff:c0a8:101`) by its IPv4 rules.
+  return FORBIDDEN.check(ip, 'ipv6')
+}
+
+/**
+ * `dns.lookup`-compatible resolver for a socket's `lookup` option. Resolves ONCE with `all: true`;
+ * if ANY address is forbidden the whole lookup fails with code `EGRESS_FORBIDDEN_ADDRESS` (no partial
+ * use), otherwise it answers in the shape the caller asked for from that same resolution.
+ */
+export const guardedLookup: LookupFunction = (hostname, options, callback) => {
+  dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
+    if (err) return callback(err, '')
+    const forbidden = addresses.find((entry) => isForbiddenAddress(entry.address))
+    if (addresses.length === 0 || forbidden) {
+      const refusal: NodeJS.ErrnoException = new Error(
+        `egress refused: ${hostname} resolves to ${forbidden ? 'a forbidden address' : 'no address'}`,
+      )
+      refusal.code = 'EGRESS_FORBIDDEN_ADDRESS'
+      return callback(refusal, '')
+    }
+    if (options.all) return callback(null, addresses)
+    const [first] = addresses as [dns.LookupAddress]
+    callback(null, first.address, first.family)
+  })
+}
