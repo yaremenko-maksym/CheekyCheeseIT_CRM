@@ -2407,6 +2407,29 @@ describe('the auth-scheme pass: prose survives, separator shapes are caught (332
     expect(redactText('X-Request-Id: abcd1234', [])).toBe('X-Request-Id: abcd1234')
   })
 
+  // A value that starts with a scheme word must not let the scheme word stand in for the credential.
+  it.each([
+    ['X-Auth-Token: Bearer eyJhbGciOi.payload.sig', `X-Auth-Token: Bearer ${REDACTED}`],
+    ['x-api-token=bearer abcd1234', `x-api-token=bearer ${REDACTED}`],
+    ['Token=Bearer abcd1234', `Token=Bearer ${REDACTED}`],
+    ['Bearer: Token abcd1234', `Bearer: Token ${REDACTED}`],
+  ])('redacts the credential after a scheme word in %j', (text, expected) => {
+    expect(redactText(text, [])).toBe(expected)
+    expect(redactSecrets(text, [])).toBe(expected)
+  })
+
+  // The case-sensitive scheme pass must not lose a lower-case scheme inside an Authorization header.
+  it.each([
+    ['authorization: bearer eyJhbGciOi.payload.sig', `authorization: bearer ${REDACTED}`],
+    ['Authorization: Bearer abcd1234', `Authorization: Bearer ${REDACTED}`],
+    ['AUTHORIZATION=basic dXNlcjpwYXNz', `AUTHORIZATION=basic ${REDACTED}`],
+    ['proxy-authorization: token ghp_abcd1234', `proxy-authorization: token ${REDACTED}`],
+    ['authorization: ghp_abcd1234', `authorization: ${REDACTED}`],
+  ])('redacts an Authorization header value of any casing in %j', (text, expected) => {
+    expect(redactText(text, [])).toBe(expected)
+    expect(redactSecrets(text, [])).toBe(expected)
+  })
+
   it.each([
     ['scheme words with no credential', () => 'Bearer '.repeat(MAX_REDACTION_INPUT_CHARS / 8)],
     [
@@ -2418,6 +2441,14 @@ describe('the auth-scheme pass: prose survives, separator shapes are caught (332
     [
       'an x- header name with no separator',
       () => `x-${'a-'.repeat(MAX_REDACTION_INPUT_CHARS / 2 - 8)}token`,
+    ],
+    [
+      'repeated authorization headers with scheme words',
+      () => 'authorization: bearer '.repeat(MAX_REDACTION_INPUT_CHARS / 22),
+    ],
+    [
+      'scheme words after a separator',
+      () => `Token=${'Bearer '.repeat(MAX_REDACTION_INPUT_CHARS / 7 - 1)}`,
     ],
   ])('stays linear at the cap: %s', (_name, make) => {
     const text = make()
