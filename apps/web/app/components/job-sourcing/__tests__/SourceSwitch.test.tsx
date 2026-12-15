@@ -15,7 +15,7 @@ vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), patch: vi.fn() } }))
 import { api } from '@/lib/axios'
 import { getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { SourceBudgetPanel } from '../SourceBudgetPanel'
-import { formatResetAt } from '../SourceBudgetRow'
+import { formatResetAt, SourceTriggerLabel } from '../SourceBudgetRow'
 
 const NOW = new Date('2026-11-10T12:00:00.000Z')
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
@@ -499,7 +499,7 @@ describe('AC3 — three-segment quota bar', () => {
     expect(within(img).getByTestId('job-source-quota-uncertain')).toHaveStyle({ width: '2.5%' })
     // The headline counts what is used (design: 232 / 500); reserved / uncertain stay in the bar.
     expect(screen.getByTestId('job-source-quota-limit').textContent).toBe(
-      'Ліміт: 120 / 200 запитів',
+      'Ліміт акаунта на місяць: 120 / 200 запитів',
     )
     // a meter that draws the bar replaces the budget line: one quota statement, not two
     expect(screen.queryByTestId('job-source-budget-row')).toBeNull()
@@ -560,7 +560,7 @@ describe('AC3 — three-segment quota bar', () => {
     expect(within(img).getByTestId('job-source-quota-reserved')).toHaveStyle({ width: '0%' })
     expect(within(img).getByTestId('job-source-quota-uncertain')).toHaveStyle({ width: '0%' })
     expect(screen.getByTestId('job-source-quota-limit').textContent).toBe(
-      'Ліміт: 232 / 500 запитів',
+      'Ліміт джерела на місяць: 232 / 500 запитів',
     )
   })
 
@@ -576,7 +576,7 @@ describe('AC3 — three-segment quota bar', () => {
     expect(screen.getByTestId('job-source-card').textContent?.match(/500/g)).toHaveLength(1)
   })
 
-  it('an exhausted legacy-counter source keeps «Ліміт вичерпано» and its reset time beside the bar', async () => {
+  it('an exhausted legacy-counter source says so once, under its bar, with the reset time', async () => {
     const resetsAt = '2026-12-01T00:00:00.000Z'
     listed = [
       source({
@@ -593,10 +593,12 @@ describe('AC3 — three-segment quota bar', () => {
     renderPanel()
     await screen.findByRole('switch', { name: 'DOU' })
     expect(screen.getAllByTestId('job-source-quota-limit')).toHaveLength(1)
-    const remaining = screen.getByTestId('job-source-budget-remaining')
-    expect(remaining).toHaveTextContent('Ліміт вичерпано')
-    expect(remaining).toHaveTextContent(`оновиться ${formatResetAt(resetsAt, 'uk')}`)
-    expect(screen.getByTestId('job-source-card').textContent).not.toContain('Залишилось')
+    // Backlog 418: without a meter the bar IS the source cap, so the row would repeat it.
+    expect(screen.queryByTestId('job-source-budget-row')).toBeNull()
+    expect(screen.getByTestId('job-source-quota-reset')).toHaveTextContent(
+      `Вичерпано, збір зупинено. Оновиться ${formatResetAt(resetsAt, 'uk')}.`,
+    )
+    expect(screen.getByTestId('job-source-card').textContent).not.toContain('залишилось')
   })
 
   it('a null meter behaves like an absent one', async () => {
@@ -668,8 +670,8 @@ describe('AC3 — three-segment quota bar', () => {
   })
 
   it.each([
-    ['RECORD' as const, 'Ліміт: 120 / 200 записів'],
-    ['MODEL_CALL' as const, 'Ліміт: 120 / 200 викликів моделі'],
+    ['RECORD' as const, 'Ліміт акаунта на місяць: 120 / 200 записів'],
+    ['MODEL_CALL' as const, 'Ліміт акаунта на місяць: 120 / 200 викликів моделі'],
   ])('names the %s unit', async (unit, text) => {
     listed = [source({ meter: meter({ unit }) })]
     renderPanel()
@@ -695,7 +697,7 @@ describe('AC3 — three-segment quota bar', () => {
       bar('Використано 1,50 USD, зарезервовано 0,25 USD, невизначено 0,00 USD з 5,00 USD'),
     ).toBeInTheDocument()
     expect(plain(screen.getByTestId('job-source-quota-limit').textContent)).toBe(
-      'Ліміт: 1,50 USD / 5,00 USD',
+      'Ліміт акаунта на місяць: 1,50 USD / 5,00 USD',
     )
     expect(plain(screen.getByTestId('job-source-quota-legend-used').textContent)).toBe(
       'Використано 1,50 USD',
@@ -707,7 +709,7 @@ describe('AC3 — three-segment quota bar', () => {
     renderPanel()
     await screen.findByRole('switch', { name: 'DOU' })
     expect(plain(screen.getByTestId('job-source-quota-limit').textContent)).toBe(
-      'Ліміт: 12 500 / 20 000 запитів',
+      'Ліміт акаунта на місяць: 12 500 / 20 000 запитів',
     )
     expect(plain(screen.getByTestId('job-source-quota-legend-used').textContent)).toBe(
       'Використано 12 500',
@@ -728,7 +730,7 @@ describe('AC3 — three-segment quota bar', () => {
     renderPanel()
     await screen.findByRole('switch', { name: 'DOU' })
     expect(screen.getByTestId('job-source-quota-limit').textContent).toBe(
-      `Ліміт: 0 / ${limit} ${word}`,
+      `Ліміт акаунта на місяць: 0 / ${limit} ${word}`,
     )
   })
 
@@ -743,7 +745,7 @@ describe('AC3 — three-segment quota bar', () => {
     renderPanel()
     await screen.findByRole('switch', { name: 'DOU' })
     expect(screen.getByTestId('job-source-quota-limit').textContent).toBe(
-      `Ліміт: 0 / ${limit} ${word}`,
+      `Ліміт акаунта на місяць: 0 / ${limit} ${word}`,
     )
   })
 
@@ -758,7 +760,7 @@ describe('AC3 — three-segment quota bar', () => {
     renderPanel()
     await screen.findByRole('switch', { name: 'DOU' })
     expect(screen.getByTestId('job-source-quota-limit').textContent).toBe(
-      `Ліміт: 0 / ${limit} ${word}`,
+      `Ліміт акаунта на місяць: 0 / ${limit} ${word}`,
     )
   })
 })
@@ -800,7 +802,7 @@ describe('Task 7.5b AC1 — a metered source keeps a budget problem on screen', 
     expect(screen.queryByTestId('job-source-budget-unlimited')).toBeNull()
   })
 
-  it('EXHAUSTED: the bar AND «Ліміт вичерпано» with the reset time', async () => {
+  it('EXHAUSTED: the bar AND the spent source cap with its window and reset time', async () => {
     const resetsAt = '2026-12-01T00:00:00.000Z'
     listed = [
       source({
@@ -812,7 +814,7 @@ describe('Task 7.5b AC1 — a metered source keeps a budget problem on screen', 
     await screen.findByRole('switch', { name: 'DOU' })
     expect(screen.getByTestId('job-source-quota-limit')).toBeInTheDocument()
     const remaining = screen.getByTestId('job-source-budget-remaining')
-    expect(remaining).toHaveTextContent('Ліміт вичерпано')
+    expect(remaining).toHaveTextContent('Ліміт джерела на місяць вичерпано')
     expect(remaining).toHaveTextContent(`оновиться ${formatResetAt(resetsAt, 'uk')}`)
     expect(remaining).toHaveClass('text-destructive')
   })
@@ -851,15 +853,15 @@ describe('Task 7.5b AC2 — the trigger label sits outside the budget row', () =
     renderPanel({ collapsible: false })
     await screen.findByRole('switch', { name: 'DOU' })
     const trigger = screen.getByTestId('job-source-trigger')
-    expect(trigger).toHaveTextContent('(за кнопкою)')
+    expect(trigger).toHaveTextContent('Збір запускається кнопкою')
     expect(screen.queryByTestId('job-source-budget-row')?.contains(trigger) ?? false).toBe(false)
   })
 
   it('names each trigger mode', async () => {
     for (const [mode, label] of [
-      ['SCHEDULED', '(за розкладом)'],
-      ['MANUAL', '(за кнопкою)'],
-      ['BOTH', '(за розкладом і за кнопкою)'],
+      ['SCHEDULED', 'Збір запускається за розкладом'],
+      ['MANUAL', 'Збір запускається кнопкою'],
+      ['BOTH', 'Збір запускається за розкладом і кнопкою'],
     ] as const) {
       listed = [source({ triggerMode: mode })]
       const view = renderPanel({ collapsible: false })
@@ -1370,7 +1372,7 @@ describe('AC7 — the collapsed section and its summary (uk)', () => {
     renderPanel({ collapsible: true })
     await screen.findByTestId('job-source-section')
     expect((await screen.findByTestId('job-source-budget-row')).textContent).toBe(
-      'Залишилось 268 з 500 на місяць (використано 232)',
+      'Ліміт джерела на місяць: залишилось 268 з 500 (використано 232)',
     )
     expect(screen.queryByTestId('job-source-trigger')).toBeNull()
     expect(screen.queryByText(/за розкладом/)).toBeNull()
@@ -1444,7 +1446,7 @@ describe('AC7 — English', () => {
       screen.getAllByRole('img', { name: 'Used 232, reserved 0, uncertain 0 of 500' }),
     ).toHaveLength(2)
     expect(screen.getAllByTestId('job-source-quota-limit')[0]?.textContent).toBe(
-      'Quota: 232 / 500 requests',
+      "This month's source limit: 232 / 500 requests",
     )
     expect(screen.getAllByTestId('job-source-quota-legend-reserved')[0]).toHaveTextContent(
       'Reserved 0',
@@ -1605,7 +1607,9 @@ describe('exact rendering contract (state chips, notes, quota, panel shell)', ()
     ]
     renderPanel()
     await ready()
-    expect(screen.getByTestId('job-source-budget-remaining').textContent).toBe('Залишилось 3 з 5 ')
+    expect(screen.getByTestId('job-source-budget-remaining').textContent).toBe(
+      'Ліміт джерела: залишилось 3 з 5',
+    )
   })
 
   it('lays the budget row out as the design says', async () => {
@@ -1624,8 +1628,10 @@ describe('exact rendering contract (state chips, notes, quota, panel shell)', ()
       'sm:gap-3',
     )
     // the trigger label is a sibling of the row, never inside it
-    expect(row.textContent).toBe('Залишилось 268 з 500 на місяць (використано 232)')
-    expect(screen.getByTestId('job-source-trigger').textContent).toBe('(за розкладом)')
+    expect(row.textContent).toBe('Ліміт джерела на місяць: залишилось 268 з 500 (використано 232)')
+    expect(screen.getByTestId('job-source-trigger').textContent).toBe(
+      'Збір запускається за розкладом',
+    )
   })
 
   it('words the failure as one sentence with a space after the headline', async () => {
@@ -1707,14 +1713,14 @@ describe('COPY — English quota, deadlines and admin pause', () => {
     renderPanel()
     await screen.findByRole('switch', { name: 'DOU' })
     expect(screen.getByTestId('job-source-quota-limit').textContent).toBe(
-      'Quota: 12,500 / 20,000 requests',
+      "This month's account limit: 12,500 / 20,000 requests",
     )
   })
 
   it.each([
-    ['REQUEST' as const, 1, 'Quota: 0 / 1 request'],
-    ['RECORD' as const, 2, 'Quota: 0 / 2 records'],
-    ['MODEL_CALL' as const, 1, 'Quota: 0 / 1 model call'],
+    ['REQUEST' as const, 1, "This month's account limit: 0 / 1 request"],
+    ['RECORD' as const, 2, "This month's account limit: 0 / 2 records"],
+    ['MODEL_CALL' as const, 1, "This month's account limit: 0 / 1 model call"],
   ])('writes %s with a limit of %i as «%s»', async (unit, limit, text) => {
     listed = [source({ meter: meter({ unit, limit, used: 0 }) })]
     renderPanel()
@@ -1730,7 +1736,9 @@ describe('COPY — English quota, deadlines and admin pause', () => {
     ]
     renderPanel()
     await screen.findByRole('switch', { name: 'DOU' })
-    expect(screen.getByTestId('job-source-quota-limit').textContent).toBe('Quota: $1.50 / $5.00')
+    expect(screen.getByTestId('job-source-quota-limit').textContent).toBe(
+      "This month's account limit: $1.50 / $5.00",
+    )
     expect(screen.getByRole('img', { name: /Used \$1\.50, reserved \$0\.25/ })).toBeInTheDocument()
   })
 
@@ -1746,6 +1754,159 @@ describe('COPY — English quota, deadlines and admin pause', () => {
     expect(screen.getAllByText('never')).toHaveLength(1)
     expect(screen.getAllByTestId('job-source-state-note')[0]?.textContent).toBe(
       'Paused by an administrator',
+    )
+  })
+})
+
+describe('Backlog 418 / 412 / 420 / 477 — the card names each limit and the effective state', () => {
+  const METER = (over: Partial<NonNullable<JobSourceDto['meter']>> = {}) => ({
+    ...NO_LIMIT_METER,
+    limit: 1000,
+    used: 240,
+    ...over,
+  })
+  const card = async () => screen.findByTestId('job-source-card')
+
+  it('418: a metered source with an ACTIVE, nearly spent cap labels the bar as the account meter and the row as the source cap, each with its window', async () => {
+    listed = [
+      source({
+        meter: METER({ window: 'MONTH' }),
+        budget: {
+          state: 'ACTIVE',
+          limit: 100,
+          window: 'DAY',
+          used: 85,
+          remaining: 15,
+          resetsAt: null,
+        },
+      }),
+    ]
+    renderPanel()
+    const c = await card()
+    expect(within(c).getByTestId('job-source-quota-limit')).toHaveTextContent(
+      /^Ліміт акаунта на місяць: 240 \/ 1\s000 запитів$/,
+    )
+    expect(within(c).getByTestId('job-source-budget-remaining')).toHaveTextContent(
+      'Ліміт джерела на добу: залишилось 15 з 100',
+    )
+  })
+
+  it('418: an ACTIVE cap below 80 % beside a meter shows no source row', async () => {
+    listed = [source({ meter: METER() })]
+    renderPanel()
+    const c = await card()
+    expect(within(c).getByTestId('job-source-quota-limit')).toBeInTheDocument()
+    expect(within(c).queryByTestId('job-source-budget-row')).not.toBeInTheDocument()
+  })
+
+  it('418: a metered source with an EXHAUSTED cap in another window renders both labels and both windows', async () => {
+    listed = [
+      source({
+        meter: METER({ window: 'MONTH' }),
+        budget: {
+          state: 'EXHAUSTED',
+          limit: 100,
+          window: 'DAY',
+          used: 100,
+          remaining: 0,
+          resetsAt: null,
+        },
+      }),
+    ]
+    renderPanel()
+    const c = await card()
+    expect(within(c).getByTestId('job-source-quota-limit')).toHaveTextContent(
+      'Ліміт акаунта на місяць',
+    )
+    expect(within(c).getByTestId('job-source-budget-remaining')).toHaveTextContent(
+      'Ліміт джерела на добу вичерпано',
+    )
+  })
+
+  it('418: a full meter with an ACTIVE cap renders an exhausted state', async () => {
+    listed = [source({ meter: METER({ used: 1000 }) })]
+    renderPanel()
+    const c = await card()
+    expect(within(c).getByTestId('job-source-quota-reset')).toHaveTextContent(
+      'Вичерпано, збір зупинено.',
+    )
+  })
+
+  it('412: a meter with resetsAt shows the formatted reset time; one with null shows none', async () => {
+    const resetsAt = ahead(3 * DAY)
+    listed = [source({ meter: METER({ resetsAt }) })]
+    const { unmount } = renderPanel()
+    const c = await card()
+    expect(within(c).getByTestId('job-source-quota-reset')).toHaveTextContent(
+      `Оновиться ${formatResetAt(resetsAt, 'uk')}.`,
+    )
+    unmount()
+
+    listed = [source({ meter: METER({ resetsAt: null }) })]
+    renderPanel()
+    const c2 = await card()
+    expect(within(c2).queryByTestId('job-source-quota-reset')).not.toBeInTheDocument()
+  })
+
+  it('420: an enabled source with a MISCONFIGURED budget reads «Зупинено», agreeing with the budget row', async () => {
+    listed = [
+      source({
+        budget: {
+          state: 'MISCONFIGURED',
+          limit: null,
+          window: null,
+          used: 0,
+          remaining: null,
+          resetsAt: null,
+        },
+      }),
+    ]
+    renderPanel()
+    const c = await card()
+    const chip = within(c).getByTestId('job-source-state-chip')
+    expect(chip).toHaveAttribute('data-state', 'stopped')
+    expect(chip).toHaveTextContent('Зупинено')
+    expect(within(c).getByTestId('job-source-budget-broken')).toHaveTextContent('збір зупинено')
+  })
+
+  it('420: an enabled source with an EXHAUSTED budget reads «Зупинено», not «Працює»', async () => {
+    listed = [
+      source({
+        budget: {
+          state: 'EXHAUSTED',
+          limit: 500,
+          window: 'MONTH',
+          used: 500,
+          remaining: 0,
+          resetsAt: null,
+        },
+      }),
+    ]
+    renderPanel()
+    const chip = within(await card()).getByTestId('job-source-state-chip')
+    expect(chip).toHaveAttribute('data-state', 'stopped')
+    expect(chip).not.toHaveTextContent('Працює')
+  })
+
+  it('477: an ACCESS_POLICY pause reads paused and names the refusal', async () => {
+    listed = [source({ lastErrorCode: 'ACCESS_POLICY' })]
+    renderPanel()
+    const c = await card()
+    expect(within(c).getByTestId('job-source-state-chip')).toHaveAttribute('data-state', 'paused')
+    expect(within(c).getByTestId('job-source-state-note')).toHaveTextContent(
+      'Призупинено: джерело відмовило в доступі (ACCESS_POLICY)',
+    )
+  })
+
+  it('419: the trigger line has a subject', () => {
+    // The panel hides the trigger (the suggestion dialog shows it), so the label is rendered alone.
+    render(
+      <I18nTestProvider>
+        <SourceTriggerLabel source={source({ triggerMode: 'BOTH' })} />
+      </I18nTestProvider>,
+    )
+    expect(screen.getByTestId('job-source-trigger')).toHaveTextContent(
+      /^Збір запускається за розкладом і кнопкою$/,
     )
   })
 })

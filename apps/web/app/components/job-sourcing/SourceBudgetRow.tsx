@@ -20,17 +20,27 @@ import { formatCount } from './quota-format'
  * never say only "limit reached".
  */
 
-/** Human window name — the unit the remainder is measured in. */
-// Module-level `msg`: these are looked up by key, not written inline where a macro could read them.
-const WINDOW_LABEL = {
-  DAY: msg`на добу`,
-  MONTH: msg`на місяць`,
-} satisfies Record<'DAY' | 'MONTH', ReturnType<typeof msg>>
+/**
+ * The source cap names itself and its window in one phrase (backlog 418 / 419): the card can also
+ * carry the account meter, and «Ліміт вичерпано на місяць» read as "used up for a month".
+ * Module-level `msg`: these are looked up by key, not written inline where a macro could read them.
+ */
+const SOURCE_LIMIT_LEFT = {
+  DAY: msg`Ліміт джерела на добу: залишилось {remaining} з {limit}`,
+  MONTH: msg`Ліміт джерела на місяць: залишилось {remaining} з {limit}`,
+  NONE: msg`Ліміт джерела: залишилось {remaining} з {limit}`,
+} satisfies Record<'DAY' | 'MONTH' | 'NONE', ReturnType<typeof msg>>
+
+const SOURCE_LIMIT_SPENT = {
+  DAY: msg`Ліміт джерела на добу вичерпано`,
+  MONTH: msg`Ліміт джерела на місяць вичерпано`,
+  NONE: msg`Ліміт джерела вичерпано`,
+} satisfies Record<'DAY' | 'MONTH' | 'NONE', ReturnType<typeof msg>>
 
 const TRIGGER_LABEL = {
-  SCHEDULED: msg`за розкладом`,
-  MANUAL: msg`за кнопкою`,
-  BOTH: msg`за розкладом і за кнопкою`,
+  SCHEDULED: msg`Збір запускається за розкладом`,
+  MANUAL: msg`Збір запускається кнопкою`,
+  BOTH: msg`Збір запускається за розкладом і кнопкою`,
 } satisfies Record<JobSourceDto['triggerMode'], ReturnType<typeof msg>>
 
 export function formatResetAt(iso: string | null, locale: string): string {
@@ -53,14 +63,14 @@ export function SourceTriggerLabel({ source }: { source: JobSourceDto }) {
   const { i18n } = useLingui()
   return (
     <p data-testid="job-source-trigger" className="text-xs text-muted-foreground">
-      ({i18n._(TRIGGER_LABEL[source.triggerMode])})
+      {i18n._(TRIGGER_LABEL[source.triggerMode])}
     </p>
   )
 }
 
 /** Sits inside a `SourceSwitchCard`, which already names the source and draws the box. */
 export function SourceBudgetRow({ source }: { source: JobSourceDto }) {
-  const { i18n, t } = useLingui()
+  const { i18n } = useLingui()
   const locale = useLocale()
   const { state, window, resetsAt } = source.budget
   // Named like the placeholders in the messages below; counts follow the active locale.
@@ -80,7 +90,7 @@ export function SourceBudgetRow({ source }: { source: JobSourceDto }) {
       <div data-testid="job-source-budget-row" data-source-type={source.type} className={root}>
         <span className="font-medium text-destructive" data-testid="job-source-budget-broken">
           <Trans>
-            Ліміт налаштовано неправильно — збір зупинено. Перевірте налаштування джерела.
+            Ліміт джерела налаштовано неправильно, збір зупинено. Перевірте налаштування джерела.
           </Trans>
         </span>
       </div>
@@ -102,11 +112,12 @@ export function SourceBudgetRow({ source }: { source: JobSourceDto }) {
           data-testid="job-source-budget-remaining"
           className={exhausted ? 'font-medium text-destructive' : 'text-muted-foreground'}
         >
-          {exhausted ? t`Ліміт вичерпано` : t`Залишилось ${remaining} з ${limit}`}{' '}
           {/* `window` is non-null whenever the server says ACTIVE/EXHAUSTED —
               a cap without a window is MISCONFIGURED and returned above. The
-              fallback keeps that a rendering detail rather than a crash. */}
-          {window ? i18n._(WINDOW_LABEL[window]) : ''}
+              window-less phrase keeps that a rendering detail, never a wrong window. */}
+          {exhausted
+            ? i18n._(SOURCE_LIMIT_SPENT[window ?? 'NONE'])
+            : i18n._(SOURCE_LIMIT_LEFT[window ?? 'NONE'].id, { remaining, limit })}
           {/* The reset instant is the actionable half — without it "limit reached"
               tells an operator nothing they can plan around. */}
           {resetsAt && (
