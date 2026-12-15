@@ -1128,18 +1128,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Sharded into 3 legs, each with its own Postgres: one serial leg (fileParallelism: false, 280 files) was the slowest PR job at 11-15 min.
-    # A 4th leg runs job-run-ledger.concurrency.integration.spec.ts alone (gardener 2026-11-28, category #10): its
-    # single test ("1000 iterations, no deadlock") takes ~124 s, and the hash shard that held it ran 606-616 s against
-    # 292-500 s for the others. The three hash shards EXCLUDE every file pinned to that leg, so the 4 legs cover
-    # the full file set exactly. All legs sit in this one matrix, so the `integration` aggregator below still
-    # gates the ledger spec. A new concurrency spec belongs in the same leg.
-    # Backlog 526 (2026-12-15): the two heaviest hash-shard files, measured over 6 PR runs (median per-file wall,
-    # import included), job-opportunities-store-forward-ddl (~30 s) and canonical.store (~24 s), are pinned to
-    # the same leg, renamed `ledger + heavy` (not a required context; the `integration` aggregator is).
-    # Files: 356 = 118 + 118 + 117 + 3 (set from vitest `list --filesOnly`, hash legs from vitest's sha1 shard
-    # split; the same method reproduced the CI logs of the previous layout, 119 + 118 + 118 + 1, file for file).
+    # A 4th leg runs job-run-ledger.concurrency.integration.spec.ts (gardener 2026-11-28, category #10): at 1000
+    # iterations its single test ("no deadlock") took ~124 s and the hash shard that held it ran 606-616 s against
+    # 292-500 s for the others. Here it runs 200 iterations (~18-27 s); the 1000-iteration run is nightly
+    # (ledger-concurrency-nightly.yml). The three hash shards EXCLUDE every file pinned to that leg, so the 4 legs
+    # cover the full file set exactly. All legs sit in this one matrix, so the `integration` aggregator below still
+    # gates the pinned specs. A new concurrency spec belongs in the same leg.
+    # Backlog 526 (2026-12-15): 10 more heavy hash-shard files are pinned to the same leg, renamed `ledger + heavy`
+    # (not a required context; the `integration` aggregator is). Chosen from per-file wall times (median, import
+    # included) of 6 PR runs, by emulating vitest's sha1 shard split so the 4 legs predict within ~60 s of each other
+    # (prediction 326/273/278/278 s on run 49577801612 medians, 306/276/304/275 s on all 6 runs).
+    # Every pin appears twice: in each hash shard's --exclude and in the `ledger + heavy` filter; keep both in sync,
+    # or a file runs twice / never. Each pin must match exactly one file (substring filter, basename glob exclude).
+    # Files: 356 = 115 + 115 + 115 + 11 (set from vitest `list --filesOnly`, hash legs from vitest's sha1 shard
+    # split; the same method reproduced the CI logs of the previous layout, 118 + 118 + 117 + 3, file for file).
     # The CLI `--exclude` is ignored once the integration vitest config defines `test.projects`; adding projects
-    # there means moving this exclude into each project, or the ledger spec runs twice.
+    # there means moving this exclude into each project, or the pinned specs run twice.
     # Runs DB-backed *.integration.spec.ts against a real Postgres instance.
     # Separated from the unit-test `quality` job so unit tests stay fast and
     # DB-free, while integration specs get migrate + seed + fixture data.
@@ -1148,15 +1152,65 @@ jobs:
       matrix:
         include:
           - name: shard 1/3
-            vitest_args: --shard=1/3 --exclude=**/job-run-ledger.concurrency.integration.spec.ts --exclude=**/job-opportunities-store-forward-ddl.integration.spec.ts --exclude=**/canonical.store.integration.spec.ts integration.spec
+            vitest_args: >-
+              --shard=1/3
+              --exclude=**/job-run-ledger.concurrency.integration.spec.ts
+              --exclude=**/job-opportunities-store-forward-ddl.integration.spec.ts
+              --exclude=**/canonical.store.integration.spec.ts
+              --exclude=**/job-sourcing.manager-scope.rbac.integration.spec.ts
+              --exclude=**/job-queue.mp13.integration.spec.ts
+              --exclude=**/manager-cash-salary.rbac.integration.spec.ts
+              --exclude=**/job-sourcing.cron.integration.spec.ts
+              --exclude=**/job-run-worker.conditional.integration.spec.ts
+              --exclude=**/transactions-period-month-not-null.integration.spec.ts
+              --exclude=**/db-privileges.integration.spec.ts
+              --exclude=**/recompute-worker.integration.spec.ts
+              integration.spec
           - name: shard 2/3
-            vitest_args: --shard=2/3 --exclude=**/job-run-ledger.concurrency.integration.spec.ts --exclude=**/job-opportunities-store-forward-ddl.integration.spec.ts --exclude=**/canonical.store.integration.spec.ts integration.spec
+            vitest_args: >-
+              --shard=2/3
+              --exclude=**/job-run-ledger.concurrency.integration.spec.ts
+              --exclude=**/job-opportunities-store-forward-ddl.integration.spec.ts
+              --exclude=**/canonical.store.integration.spec.ts
+              --exclude=**/job-sourcing.manager-scope.rbac.integration.spec.ts
+              --exclude=**/job-queue.mp13.integration.spec.ts
+              --exclude=**/manager-cash-salary.rbac.integration.spec.ts
+              --exclude=**/job-sourcing.cron.integration.spec.ts
+              --exclude=**/job-run-worker.conditional.integration.spec.ts
+              --exclude=**/transactions-period-month-not-null.integration.spec.ts
+              --exclude=**/db-privileges.integration.spec.ts
+              --exclude=**/recompute-worker.integration.spec.ts
+              integration.spec
           - name: shard 3/3
-            vitest_args: --shard=3/3 --exclude=**/job-run-ledger.concurrency.integration.spec.ts --exclude=**/job-opportunities-store-forward-ddl.integration.spec.ts --exclude=**/canonical.store.integration.spec.ts integration.spec
-          # Positional filter = path substring; it also contains `integration.spec`, so vitest.config.mts
+            vitest_args: >-
+              --shard=3/3
+              --exclude=**/job-run-ledger.concurrency.integration.spec.ts
+              --exclude=**/job-opportunities-store-forward-ddl.integration.spec.ts
+              --exclude=**/canonical.store.integration.spec.ts
+              --exclude=**/job-sourcing.manager-scope.rbac.integration.spec.ts
+              --exclude=**/job-queue.mp13.integration.spec.ts
+              --exclude=**/manager-cash-salary.rbac.integration.spec.ts
+              --exclude=**/job-sourcing.cron.integration.spec.ts
+              --exclude=**/job-run-worker.conditional.integration.spec.ts
+              --exclude=**/transactions-period-month-not-null.integration.spec.ts
+              --exclude=**/db-privileges.integration.spec.ts
+              --exclude=**/recompute-worker.integration.spec.ts
+              integration.spec
+          # Positional filters = path substrings; each also contains `integration.spec`, so vitest.config.mts
           # still detects an integration run (serial files + the DB guard).
           - name: ledger + heavy
-            vitest_args: job-run-ledger.concurrency.integration.spec job-opportunities-store-forward-ddl.integration.spec canonical.store.integration.spec
+            vitest_args: >-
+              job-run-ledger.concurrency.integration.spec
+              job-opportunities-store-forward-ddl.integration.spec
+              canonical.store.integration.spec
+              job-sourcing.manager-scope.rbac.integration.spec
+              job-queue.mp13.integration.spec
+              manager-cash-salary.rbac.integration.spec
+              job-sourcing.cron.integration.spec
+              job-run-worker.conditional.integration.spec
+              transactions-period-month-not-null.integration.spec
+              db-privileges.integration.spec
+              recompute-worker.integration.spec
     # Read-only: the `ci-failed` label is owned by the `ci_failed_label` job.
     permissions:
       contents: read
@@ -1341,8 +1395,9 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         env:
           VITEST_ARGS: ${{ matrix.vitest_args }}
-          # Backlog 497: 200 iterations on PRs; the full 1000 still runs on push to main and on dispatch. Only the ledger spec reads it.
-          T3_CONCURRENCY_ITERATIONS: ${{ github.event_name == 'pull_request' && '200' || '1000' }}
+          # Backlog 497 (owner decision): 200 iterations for every ci.yml event; the 1000-iteration run is nightly in
+          # ledger-concurrency-nightly.yml. Only the ledger spec reads it.
+          T3_CONCURRENCY_ITERATIONS: '200'
         run: |
           # Unquoted on purpose: VITEST_ARGS is a space-separated argument list from the matrix above;
           # `set -f` keeps the `**/` in --exclude from being globbed by the shell.
@@ -2638,15 +2693,13 @@ jobs:
         if: always() && steps.scope.outputs.code == 'true'
         run: docker rm -f s3-stand || true
 
-  # Aggregate status of every E2E matrix leg (12 at the time of writing: eleven Playwright legs + landing) into one PR-level check.
-  # (auth-nav, team-users, projects, finance, misc, meeting-recorder,
-  # drop-finance, drop-lifecycle, docs-money, cache, landing, webkit-iphone —
-  # recounted
-  # from the matrix; earlier counts here went stale ("5", then 8) so
-  # do not trust it blindly next time either — recount matrix.shard entries
-  # above instead of copying the number forward.)
+  # Aggregate status of every E2E matrix leg (10 at the time of writing: nine Playwright legs + landing) into one PR-level check.
+  # (auth-nav, roles-jobs, projects, finance, misc, drop-finance, drop-lifecycle,
+  # cache-docs-money, landing, webkit-iphone — recounted from the matrix; earlier
+  # counts here went stale ("5", then 8, then 12) so do not trust it blindly next
+  # time either — recount matrix.shard entries above instead of copying the number forward.)
   # Branch protection / auto-merge depend on this single job rather than
-  # юзинг 5 separate matrix-instance checks.
+  # on the separate matrix-instance checks.
   e2e_summary:
     name: E2E Tests
     runs-on: ubuntu-latest
