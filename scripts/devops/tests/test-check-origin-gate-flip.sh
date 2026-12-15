@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# test-check-origin-gate-flip.sh — proves scripts/devops/check-origin-gate-flip.py goes RED
+# when ORIGIN_GATE_MODE flips to `enforce` and the Cloudflare range freshness check is not
+# clean, stays GREEN when nothing flips (without running the check at all), and refuses
+# (exit 2, "could not look") when it cannot read the value it guards.
+#
+# Fixture: a throwaway git repo per case (base commit, head commit). The freshness check is
+# replaced through ORIGIN_GATE_FRESHNESS_CMD by a stub that records it ran and exits with
+# FAKE_RC, so the "did it run" question is answered by a marker file, not by belief.
+set -u
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$SELF_DIR/lib/harness.sh"
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+
+GUARD="$GUARD_DIR/check-origin-gate-flip.py"
+WS="$(guard_test_workspace)"
+trap 'rm -rf "$WS"' EXIT
+
+STUB="$WS/stub-freshness.sh"
+cat >"$STUB" <<'EOF'
+#!/usr/bin/env bash
+echo "stub freshness check ran" >>"$STUB_MARKER"
+echo "stub: drift detected (FAKE_RC=${FAKE_RC:-0})"
+exit "${FAKE_RC:-0}"
+EOF
+chmod +x "$STUB"
+export ORIGIN_GATE_FRESHNESS_CMD="bash $STUB"
+
+deploy_yml() { # $1 = env value line ("" = no entry)
+  printf 'name: Deploy\non:\n  push:\nenv:\n  CRM_CSP_MODE: enforcing\n'
+  printf '  # ORIGIN_GATE_MODE: enforce   (a comment must not count)\n'
+  [ -n "$1" ] && printf '  %s\n' "$1"
+  printf 'jobs:\n  build:\n    steps:\n      - run: echo ORIGIN_GATE_MODE=enforce\n'
+}
+dockerfile() { # $1 = ARG default ("" = no ARG line)
+  printf 'FROM nginx\n# ARG ORIGIN_GATE_MODE=enforce in a comment does not count\n'
+  [ -n "$1" ] && printf 'ARG ORIGIN_GATE_MODE=%s\n' "$1"
+  printf 'RUN true\n'
+}
+
+# make_repo <name> <base env line> <base arg> <head env line> <head arg>
+make_repo() {
+  local r="$WS/$1"
+  mkdir -p "$r/.github/workflows" "$r/nginx"
+  (
+    cd "$r" || exit 2
+    git init -q -b main
+    git config user.email test@example.invalid
+    git config user.name test
+    git config commit.gpgsign false
+    deploy_yml "$2" >.github/workflows/deploy.yml
+    dockerfile "$3" >nginx/Dockerfile
+    git add -A && git commit -q -m base && git tag base
+    deploy_yml "$4" >.github/workflows/deploy.yml
+    dockerfile "$5" >nginx/Dockerfile
+    git add -A && git commit -q --allow-empty -m head
+  ) || { echo "FATAL: fixture $1"; exit 2; }
+  printf '%s' "$r"
+}
+
+guard() { # $1 = repo; rest = extra args. Marker reset per call.
+  local r="$1"
+  shift
+  rm -f "$WS/marker"
+  STUB_MARKER="$WS/marker" python3 "$GUARD" --root "$r" "$@"
+}
+export -f guard 2>/dev/null || true
+export GUARD WS
+
+ran_stub() { [ -f "$WS/marker" ]; }
+
+R="$(make_repo same 'ORIGIN_GATE_MODE: observe' observe 'ORIGIN_GATE_MODE: observe' observe)"
+assert_green "no change -> 0, freshness check not run" \
+  --contains "no flip to enforce" --not-contains "stub: drift" \
+  -- guard "$R" --base base
+
+R="$(make_repo flip_ok 'ORIGIN_GATE_MODE: observe' observe 'ORIGIN_GATE_MODE: enforce' observe)"
+assert_green "observe->enforce in deploy.yml, freshness clean -> 0" \
+  --contains "flip to enforce detected in: .github/workflows/deploy.yml" \
+  --contains "flip to enforce: Cloudflare range check clean" \
+  -- env FAKE_RC=0 bash -c 'guard "$0" --base base' "$R"
+
+assert_red "observe->enforce in deploy.yml, freshness drifted -> 1" \
+  --contains "FAIL: ORIGIN_GATE_MODE flips to enforce" --contains "exited 1" \
+  --contains "origin-gate-rollout-runbook.md" --not-contains "could not look" \
+  -- env FAKE_RC=1 bash -c 'guard "$0" --base base' "$R"
+
+R="$(make_repo flip_quoted 'ORIGIN_GATE_MODE: observe' observe "ORIGIN_GATE_MODE: 'enforce'  # flip" observe)"
+assert_red "quoted 'enforce' with a trailing comment still counts as a flip" \
+  --contains "flip to enforce detected" --contains "FAIL:" \
+  -- env FAKE_RC=1 bash -c 'guard "$0" --base base' "$R"
+
+R="$(make_repo flip_docker 'ORIGIN_GATE_MODE: observe' observe 'ORIGIN_GATE_MODE: observe' enforce)"
+assert_red "flip in nginx/Dockerfile only -> runs the freshness check" \
+  --contains "flip to enforce detected in: nginx/Dockerfile" --contains "stub: drift detected" \
+  -- env FAKE_RC=1 bash -c 'guard "$0" --base base' "$R"
+
+R="$(make_repo unflip 'ORIGIN_GATE_MODE: enforce' enforce 'ORIGIN_GATE_MODE: observe' observe)"
+assert_green "enforce->observe -> 0 without running the (failing) freshness check" \
+  --contains "no flip to enforce" --not-contains "stub: drift" \
+  -- env FAKE_RC=1 bash -c 'guard "$0" --base base' "$R"
+if ran_stub; then
+  echo "  FAIL  enforce->observe ran the freshness stub (marker present)"
+  GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
+fi
+
+R="$(make_repo already 'ORIGIN_GATE_MODE: enforce' enforce 'ORIGIN_GATE_MODE: enforce' enforce)"
+assert_green "enforce at base and head is not a flip -> 0" \
+  --contains "no flip to enforce" -- env FAKE_RC=1 bash -c 'guard "$0" --base base' "$R"
+
+R="$(make_repo missing_head 'ORIGIN_GATE_MODE: observe' observe '' observe)"
+assert_red "value missing at HEAD (wiring moved) -> 2, not a pass" \
+  --contains "could not look" --contains "ORIGIN_GATE_MODE not found in .github/workflows/deploy.yml" \
+  -- guard "$R" --base base
+
+R="$(make_repo missing_arg 'ORIGIN_GATE_MODE: observe' observe 'ORIGIN_GATE_MODE: observe' '')"
+assert_red "Dockerfile ARG missing at HEAD -> 2" \
+  --contains "could not look" --contains "nginx/Dockerfile" -- guard "$R" --base base
+
+R="$(make_repo expr 'ORIGIN_GATE_MODE: observe' observe 'ORIGIN_GATE_MODE: ${{ vars.GATE }}' observe)"
+assert_red "HEAD value neither observe nor enforce (an expression) -> 2" \
+  --contains "could not look" --contains "neither observe nor enforce" -- guard "$R" --base base
+
+R="$WS/same"
+assert_red "bad base ref -> 2" \
+  --contains "could not look" --contains "does not resolve" -- guard "$R" --base no-such-ref
+assert_red "no base at all (no --base, no BASE_SHA) -> 2" \
+  --contains "could not look" --contains "no base ref" -- env BASE_SHA= bash -c 'guard "$0"' "$R"
+assert_green "BASE_SHA env is honoured" \
+  --contains "no flip to enforce" -- env BASE_SHA=base bash -c 'guard "$0"' "$R"
+
+# Exact exit codes (assert_red only proves non-zero; 1 and 2 mean different things).
+R="$WS/flip_ok"
+FAKE_RC=1 guard "$R" --base base >/dev/null
+rc=$?
+R2="$WS/same"
+guard "$R2" --base no-such-ref >/dev/null
+rc2=$?
+assert_green "exit codes are exactly 1 (violation) and 2 (could not look)" \
+  -- test "$rc:$rc2" = "1:2"
+
+guard_test_summary "test-check-origin-gate-flip"

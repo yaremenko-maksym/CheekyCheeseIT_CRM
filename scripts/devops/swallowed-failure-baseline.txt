@@ -1,0 +1,3 @@
+# Frozen swallowed-failure hits (check-script-swallowed-failure.py, backlog 275).
+# path<TAB>whitespace-collapsed line. Regenerate: --update. Shrink it; never grow it.
+scripts/devops/tests/test-pre-bash-swallowed-failure.sh	$G show a:b 2>/dev/null | grep -c x
