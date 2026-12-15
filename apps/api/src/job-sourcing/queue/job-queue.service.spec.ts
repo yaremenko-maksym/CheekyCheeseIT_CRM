@@ -912,6 +912,22 @@ describe('toListItem', () => {
     })
   })
 
+  it('backlog 414: `excluded` is set exactly when the card would say EXCLUDED, else absent', () => {
+    const excluded = { matched: '0', stop_listed: '0', evaluated_current: true }
+    expect(
+      toListItem(dbRow({ ...excluded, evaluation_verdict: 'EXCLUDED', eligibility: 'TRIAGE' })),
+    ).toMatchObject({ excluded: true })
+    // a matched senior, a stop-list, a stale or an OPEN evaluation is not EXCLUDED
+    for (const over of [
+      { ...excluded, matched: '1', evaluation_verdict: 'EXCLUDED' },
+      { ...excluded, stop_listed: '1', evaluation_verdict: 'EXCLUDED' },
+      { ...excluded, evaluated_current: false, evaluation_verdict: 'EXCLUDED' },
+      { ...excluded, evaluation_verdict: 'OPEN' },
+    ]) {
+      expect('excluded' in toListItem(dbRow(over))).toBe(false)
+    }
+  })
+
   it('carries the stored seniority as it is, UNKNOWN included', () => {
     expect(toListItem(dbRow({ seniority: 'LEAD' })).seniority).toBe('LEAD')
     expect(toListItem(dbRow({ seniority: 'UNKNOWN' })).seniority).toBe('UNKNOWN')

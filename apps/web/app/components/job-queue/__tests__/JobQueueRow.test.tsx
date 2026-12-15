@@ -126,6 +126,13 @@ describe('JobQueueRow', () => {
       expect(text.indexOf('Потребує розгляду')).toBeLessThan(text.indexOf('Сеньйор'))
     })
 
+    it('backlog 414: an excluded TRIAGE row has no triage badge or reason, as the card', () => {
+      renderRow({ eligibility: 'TRIAGE', excluded: true, matchedKeywords: ['go'] })
+      expect(screen.queryByTestId('job-queue-row-triage')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('job-queue-row-triage-reason')).not.toBeInTheDocument()
+      expect(screen.getByTestId('job-queue-row-keyword')).toHaveTextContent('Go')
+    })
+
     it('replaces the chip line with the triage reason on a TRIAGE row (SPEC-M-2)', () => {
       renderRow({ eligibility: 'TRIAGE', seniority: 'LEAD', matchedKeywords: ['go', 'react'] })
       expect(screen.queryByTestId('job-queue-row-keywords')).not.toBeInTheDocument()
@@ -154,9 +161,9 @@ describe('JobQueueRow', () => {
       renderRow({ matchedKeywords: ['go', 'react', 'sql', 'ts'] })
       const chips = within(screen.getByTestId('job-queue-row-keywords'))
       expect(chips.getAllByTestId('job-queue-row-keyword').map((c) => c.textContent)).toEqual([
-        'go',
-        'react',
-        'sql',
+        'Go',
+        'React',
+        'SQL',
         'ts',
       ])
       expect(chips.queryByTestId('job-queue-row-keywords-more')).not.toBeInTheDocument()
@@ -168,8 +175,8 @@ describe('JobQueueRow', () => {
       expect(chips.getAllByTestId('job-queue-row-keyword').map((c) => c.textContent)).toEqual([
         'a',
         'b',
-        'c',
-        'd',
+        'C',
+        'D',
       ])
       expect(chips.getByTestId('job-queue-row-keywords-more')).toHaveTextContent('+3')
     })
