@@ -1,5 +1,15 @@
 import { useId, useRef, type ReactNode } from 'react'
-import { Check, Globe, Lock, Pause, Power, TriangleAlert, type LucideIcon } from 'lucide-react'
+import {
+  Check,
+  CircleStop,
+  Globe,
+  Lock,
+  Pause,
+  Power,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react'
+import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatRelativeTime, type JobSourceDto } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
@@ -24,6 +34,21 @@ import { deriveSourceState, type SourceStateKind } from './source-state'
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000
+/** Backlog 418: an ACTIVE source cap shows its own row once this share of it is spent. */
+const NEARLY_SPENT = 0.8
+
+// Backlog 418: the bar names whose limit it draws and its window. Module-level `msg`, looked up by key.
+const ACCOUNT_LIMIT = {
+  DAY: msg`Ліміт акаунта на добу`,
+  MONTH: msg`Ліміт акаунта на місяць`,
+  LIFETIME: msg`Ліміт акаунта`,
+} satisfies Record<NonNullable<JobSourceDto['meter']>['window'], ReturnType<typeof msg>>
+
+const SOURCE_LIMIT = {
+  DAY: msg`Ліміт джерела на добу`,
+  MONTH: msg`Ліміт джерела на місяць`,
+  NONE: msg`Ліміт джерела`,
+} satisfies Record<'DAY' | 'MONTH' | 'NONE', ReturnType<typeof msg>>
 
 // Design §7 / §8, built from `globals.css` tokens only: running is outlined; disabled is the
 // `secondary` fill with `foreground` text (muted text on `secondary` is 4.23:1); paused is the
@@ -44,6 +69,13 @@ const CHIP: Record<
     variant: 'outline',
     className: 'self-start border-destructive text-destructive',
     Icon: Lock,
+  },
+  // Backlog 420: switched on, but the budget lets nothing through. Outlined like running, with a
+  // destructive icon and text and a softer line than blocked, so the two never read alike.
+  stopped: {
+    variant: 'outline',
+    className: 'self-start border-destructive/50 text-destructive',
+    Icon: CircleStop,
   },
 }
 
@@ -100,12 +132,15 @@ export function SourceSwitchCard({
     // Own context: the bare «Заблоковано» is already the finance «Locked» in the English catalog.
     // `Trans` (not `t({ message })`): Stryker rewrites the string literal the macro needs.
     blocked: <Trans context="job source readiness">Заблоковано</Trans>,
+    // Own context: the budget row beside it says «збір зупинено», this is the same fact as a state.
+    stopped: <Trans context="job source collection state">Зупинено</Trans>,
   }
 
   const pauseReason = (code: string | null): string | null => {
     if (!code) return null
     if (code === 'HTTP_429') return t`джерело просило зачекати (429)`
     if (code === 'CHALLENGE_DETECTED') return t`джерело вимагає перевірки (challenge)`
+    if (code === 'ACCESS_POLICY') return t`джерело відмовило в доступі (ACCESS_POLICY)`
     return t`код ${code}`
   }
 
@@ -115,8 +150,12 @@ export function SourceSwitchCard({
       return reasonText ? t`Не готове: ${reasonText}` : t`Не готове до роботи`
     }
     if (state.kind === 'paused') {
-      // Only an admin pause has no end time: a host ban or a cooldown always states one.
-      if (!state.pausedUntil) return t`Призупинено адміністратором`
+      // A host ban or a cooldown always states an end time; an admin pause and an access refusal
+      // (backlog 477, cleared by an ADMIN failure reset) do not, and only the refusal has a code.
+      if (!state.pausedUntil) {
+        const reason = pauseReason(state.code)
+        return reason ? t`Призупинено: ${reason}` : t`Призупинено адміністратором`
+      }
       const until = new Date(state.pausedUntil)
       const when =
         until.getTime() - now < DAY_MS
@@ -150,7 +189,14 @@ export function SourceSwitchCard({
   // The account meter (r5) is the truth for a source that has one; the legacy per-source counter
   // (DOU) has no reserved / uncertain amounts. A limit of null or 0 draws no bar.
   const { budget, meter } = source
-  const meterQuota: QuotaFigures | null = meter?.limit ? { ...meter, total: meter.limit } : null
+  const budgetWindow = budget.window ?? 'NONE'
+  const meterQuota: QuotaFigures | null = meter?.limit
+    ? {
+        ...meter,
+        total: meter.limit,
+        label: i18n._(ACCOUNT_LIMIT[meter.window]),
+      }
+    : null
   const quota: QuotaFigures | null = meter
     ? meterQuota
     : (budget.state === 'ACTIVE' || budget.state === 'EXHAUSTED') && budget.limit
@@ -160,9 +206,18 @@ export function SourceSwitchCard({
           uncertain: 0,
           total: budget.limit,
           unit: 'REQUEST',
+          label: i18n._(SOURCE_LIMIT[budgetWindow]),
+          resetsAt: budget.resetsAt,
         }
       : null
-  const showBudgetRow = !quota || budget.state === 'MISCONFIGURED' || budget.state === 'EXHAUSTED'
+  // Without a meter the bar IS the source cap, and its own spent line and reset time say it all.
+  // Beside an account meter the source cap gets its own row when spent or nearly spent (418).
+  const capNearlySpent =
+    budget.state === 'ACTIVE' && !!budget.limit && budget.used >= NEARLY_SPENT * budget.limit
+  const showBudgetRow =
+    !quota ||
+    budget.state === 'MISCONFIGURED' ||
+    (!!meter && (budget.state === 'EXHAUSTED' || capNearlySpent))
 
   const never = t`ніколи`
   const ago = (iso: string) => formatRelativeTime(iso, locale)
@@ -266,8 +321,8 @@ export function SourceSwitchCard({
       {showTrigger && <SourceTriggerLabel source={source} />}
 
       {/* A bar states the quota itself, so the budget line would repeat it; it stays only for a
-          problem the bar cannot show: a limiter the collector cannot use, or a spent allowance
-          (with its reset time). ACTIVE and UNLIMITED hide behind the bar. */}
+          problem the bar cannot show: a limiter the collector cannot use, or a spent or nearly
+          spent source cap beside an account meter. */}
       {showBudgetRow && <SourceBudgetRow source={source} />}
 
       {quota && <QuotaBar {...quota} />}

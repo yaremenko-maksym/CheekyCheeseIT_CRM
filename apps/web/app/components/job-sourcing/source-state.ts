@@ -5,9 +5,11 @@ import type { JobSourceDto } from '@crm/shared'
  * They are different causes with different remedies, so they never share a word or a colour:
  * - `disabled`: an admin turned it off (or retired it) — flip the switch to bring it back;
  * - `paused`: the system backed off (cooldown, host ban, admin pause) — wait, or look at why;
- * - `blocked`: not ready to run at all (readiness) — fix the cause, enabling is refused.
+ * - `blocked`: not ready to run at all (readiness) — fix the cause, enabling is refused;
+ * - `stopped`: switched on, but its own budget lets nothing through (`MISCONFIGURED` / `EXHAUSTED`) —
+ *   fix the limit or wait for its reset (backlog 420: the chip states the effective collection state).
  */
-export type SourceStateKind = 'running' | 'disabled' | 'paused' | 'blocked'
+export type SourceStateKind = 'running' | 'disabled' | 'paused' | 'blocked' | 'stopped'
 
 export interface SourceState {
   kind: SourceStateKind
@@ -16,6 +18,9 @@ export interface SourceState {
   /** Typed error code behind a `paused` source, when the server states one. */
   code: string | null
 }
+
+/** The ledger's access-refusal pause: no cooldown, cleared only by an ADMIN failure reset. */
+const ACCESS_POLICY = 'ACCESS_POLICY'
 
 const inFuture = (iso: string | null | undefined, now: number): iso is string =>
   !!iso && new Date(iso).getTime() > now
@@ -41,6 +46,13 @@ export function deriveSourceState(source: JobSourceDto, now: number): SourceStat
   if (inFuture(source.cooldownUntil, now)) {
     return { kind: 'paused', pausedUntil: source.cooldownUntil, code: source.lastErrorCode ?? null }
   }
+  // Backlog 477: an access refusal pauses the source with no end time, and every run says so.
+  if (source.lastErrorCode === ACCESS_POLICY) {
+    return { kind: 'paused', pausedUntil: null, code: ACCESS_POLICY }
+  }
   if (source.adminState === 'PAUSED') return { kind: 'paused', pausedUntil: null, code: null }
+  if (source.budget.state === 'MISCONFIGURED' || source.budget.state === 'EXHAUSTED') {
+    return { kind: 'stopped', pausedUntil: null, code: null }
+  }
   return { kind: 'running', pausedUntil: null, code: null }
 }
