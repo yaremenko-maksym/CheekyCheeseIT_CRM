@@ -17,6 +17,8 @@ import {
   lastWorkCommit,
   isCritical,
   addsCredentialToRequest,
+  unreadPatch,
+  normalizeFiles,
   isTestFile,
   isProductCode,
   isUiCode,
@@ -2029,16 +2031,107 @@ test('325: other credential header and query forms in added product-code lines c
   }
 })
 
-test('325: removed or context lines, test files and a missing patch do not trigger the content check', () => {
-  const removed = credentialPatch.replace('+      Authorization', '-      Authorization')
-  assert.equal(addsCredentialToRequest({ filename: PROVIDER, patch: removed }), false)
+test('325: context lines and test files do not trigger the content check', () => {
+  const context = credentialPatch.replace('+      Authorization', '       Authorization')
+  assert.equal(addsCredentialToRequest({ filename: PROVIDER, patch: context }), false)
   const spec = PROVIDER.replace('.ts', '.spec.ts')
   assert.equal(addsCredentialToRequest({ filename: spec, patch: credentialPatch }), false)
-  // GitHub omits `patch` for binary and oversized files: the check did not look, the globs decide.
+  // No `patch`: this function did not look; `unreadPatch` turns that into a requirement.
   assert.equal(addsCredentialToRequest({ filename: PROVIDER, status: 'modified' }), false)
   assert.equal(addsCredentialToRequest(PROVIDER), false)
-  const files = [{ filename: PROVIDER, status: 'modified', patch: removed }, API_SPEC]
+  // Comment-looking lines are read (fail closed): inside a template literal they are sent.
+  for (const line of [
+    '+   * Authorization: ${token}',
+    '+//api.example.com/v1?key=${key}',
+    '+  /* creds */ headers: { Authorization: t },',
+  ]) {
+    assert.equal(addsCredentialToRequest({ filename: PROVIDER, patch: line }), true, line)
+  }
+  const files = [{ filename: PROVIDER, status: 'modified', patch: context }, API_SPEC]
   assert.equal(status(ev(good({ files })), 'Security-Review'), 'not-required')
+})
+
+test('SR-M-4: a removed credential line or a removed redaction step triggers the content check', () => {
+  for (const line of [
+    '-      Authorization: `Bearer ${apiKey}`,',
+    '-      withSecrets(ctx, [apiKey]),',
+    '-  const clean = redactContacts(text, contacts)',
+    '-  return sanitizeRun(prepared, analysis)',
+  ]) {
+    const entry = { filename: PROVIDER, patch: `@@ -1 +0,0 @@\n${line}` }
+    assert.equal(addsCredentialToRequest(entry), true, line)
+  }
+  // negative control: an ADDED redaction call is not a relaxation, and an unrelated removal is not
+  assert.equal(
+    addsCredentialToRequest({ filename: PROVIDER, patch: '+  const clean = redactContacts(t)' }),
+    false,
+  )
+  assert.equal(
+    addsCredentialToRequest({ filename: PROVIDER, patch: '-  const n = rows.length' }),
+    false,
+  )
+  const removed = credentialPatch.replace('+      Authorization', '-      Authorization')
+  const r = ev(
+    good({ files: [{ filename: PROVIDER, status: 'modified', patch: removed }, API_SPEC] }),
+  )
+  assert.equal(status(r, 'Security-Review'), 'missing')
+  assert.match(
+    failureFor(r, 'Security-Review'),
+    /credential line in the patch of: .*acme\.provider\.ts/,
+  )
+})
+
+test('SR-M-1: a product-code file without a patch fails closed and the gate says why', () => {
+  const msg = `patch missing for ${PROVIDER}; content check could not run`
+  for (const entry of [
+    { filename: PROVIDER, status: 'modified' }, // field missing
+    { filename: PROVIDER, status: 'modified', patch: null }, // the jq projection of an omitted patch
+    { filename: PROVIDER, status: 'renamed', previous_filename: 'apps/api/src/x.ts', patch: null },
+  ]) {
+    assert.equal(unreadPatch(entry), msg)
+    const r = ev(good({ files: [entry, API_SPEC] }))
+    assert.equal(status(r, 'Security-Review'), 'missing')
+    assert.ok(failureFor(r, 'Security-Review').includes(msg), failureFor(r, 'Security-Review'))
+  }
+  // a satisfied step still names why it was required
+  const r = ev(
+    good({
+      files: [{ filename: PROVIDER, status: 'modified' }, API_SPEC],
+      reviews: [...FULL_REVIEWS, rv('Security Review: APPROVE')],
+    }),
+  )
+  assert.equal(status(r, 'Security-Review'), 'satisfied')
+  assert.ok(r.steps.find((s) => s.key === 'Security-Review').detail.includes(msg))
+})
+
+test('SR-M-1 negative: a bare path, a pure rename with changes 0, non-product files and docs-only PRs without patches do not over-trigger', () => {
+  assert.equal(unreadPatch(normalizeFiles([PROVIDER]).entries[0]), null) // a bare test path
+  const pureRename = {
+    filename: PROVIDER,
+    previous_filename: 'apps/api/src/job-sourcing/providers/sources/old.provider.ts',
+    status: 'renamed',
+    changes: 0,
+  }
+  assert.equal(unreadPatch(pureRename), null)
+  for (const filename of [
+    'apps/web/public/logo.png', // binary: never product code, the content check never reads it
+    'packages/shared/src/i18n/locales/uk/messages.po',
+    '.claude/hooks/x.sh',
+    'docs/a.md',
+  ]) {
+    assert.equal(unreadPatch({ filename, status: 'modified' }), null, filename)
+  }
+  assert.equal(
+    unreadPatch({ filename: PROVIDER.replace('.ts', '.spec.ts'), status: 'modified' }),
+    null,
+  )
+  const docs = [
+    { filename: 'docs/a.md', status: 'modified' },
+    { filename: '.claude/agents/x.md', status: 'added', patch: null },
+  ]
+  assert.equal(ev(bare(docs)).docsOnly, true)
+  const r = ev(good({ files: [API, API_SPEC, { filename: 'docs/a.md', status: 'modified' }] }))
+  assert.equal(status(r, 'Security-Review'), 'not-required')
 })
 
 test('325: a diff committing a captured third-party page requires Security-Review', () => {
@@ -2090,4 +2183,149 @@ test('325 negative: an unrelated docs file stays out of the zone', () => {
   assert.equal(ev(bare([doc])).docsOnly, true)
   const r = ev(good({ files: [API, API_SPEC, doc] }))
   assert.equal(status(r, 'Security-Review'), 'not-required')
+})
+
+test('SR-M-3 / CR-M-2: every credential form the reviews measured as a miss now counts', () => {
+  for (const line of [
+    '+  body: JSON.stringify({ apiKey: key }),', // camelCase body key
+    '+  const client = new OpenAI({ apiKey: env.OPENAI_KEY })',
+    '+  body: JSON.stringify({ apiKey }),', // shorthand property
+    '+  headers: { Authorization, accept },',
+    "+  'X-Auth-Token': token,",
+    "+  'X-Access-Token': token,",
+    "+  'x-telemetry-token': t,",
+    "+  'Ocp-Apim-Subscription-Key': key,",
+    "+  'Proxy-Authorization': cred,",
+    '+  Cookie: `session=${s}`,',
+    "+  headers.set('cookie', jar)",
+    '+  const url = `https://api.example.com/search?key=${key}`',
+    '+  const url = `https://api.example.com/search?token=${t}`',
+    '+  const url = `${base}&token=${encodeURIComponent(token)}`', // web3career.provider.ts
+    "+const AUTH_HEADER = 'Authorization'", // a header name held in a constant
+    '+  const url = `${base}?app_key=${k}`',
+    '+  const url = `${base}&auth_token=${t}`',
+    '+  const url = `${base}?secret=${s}`',
+    '+  body: { user_api_key: k },', // snake case keeps matching, as on the reviewed head
+  ]) {
+    const entry = { filename: PROVIDER, patch: `@@ -1 +1 @@\n${line}` }
+    assert.equal(addsCredentialToRequest(entry), true, line)
+  }
+})
+
+test('SR-M-3 negative: near-miss lines do not count', () => {
+  for (const line of [
+    "+  ['us work authorization', 'US'],", // prose that contains a header name
+    "+  'GEMINI_API_KEY',", // an env var NAME, not a request
+    "+  'Set-Cookie': c,", // a response header
+    '+  const url = `${base}?keyword=${q}`', // `keyword`, not `key`
+    '+  const url = `${base}?page_token=${next}`', // pagination, not a credential
+    "+  url.searchParams.set('keyword', q)",
+    '+  const authorizationHeader = build()',
+    "+  headers: { accept: 'application/json' },",
+  ]) {
+    const entry = { filename: PROVIDER, patch: `@@ -1 +1 @@\n${line}` }
+    assert.equal(addsCredentialToRequest(entry), false, line)
+  }
+})
+
+test('SR-M-2: redactors and sanitizers whose file names say neither are critical by path', () => {
+  for (const p of [
+    'apps/api/src/resumes/verification/contact-scan.ts',
+    'apps/api/src/resumes/verification/content-gates.ts',
+    'apps/api/src/tailored-resumes/tailored-prepare.ts',
+    'apps/api/src/tailored-resumes/tailored-generate.ts',
+    'apps/api/src/users/audit-log.service.ts',
+    'packages/shared/src/schemas/meeting-recorder.ts',
+    'packages/shared/src/schemas/html-sanitize.ts', // only `packages/*/src/**/*sanitiz*` matches
+  ]) {
+    assert.equal(isCritical(p), true, p)
+  }
+  // negative controls: siblings of the named files, and a sanitizer outside a package's src
+  for (const p of [
+    'apps/api/src/resumes/verification/render-gates.ts',
+    'apps/api/src/tailored-resumes/tailored-review.ts',
+    'apps/api/src/users/users.service.ts',
+    'packages/shared/src/schemas/vacancy.ts',
+    'packages/shared/scripts/sanitize-catalog.ts',
+  ]) {
+    assert.equal(isCritical(p), false, p)
+  }
+})
+
+test('CR-L-2: a file only a `*redact*` glob matches requires Security-Review on its own', () => {
+  for (const p of ['apps/api/src/config/log-redactor.ts', 'packages/shared/src/pii-redact.ts']) {
+    assert.equal(isCritical(p), true, p)
+    const r = ev(good({ files: [p, API_SPEC] }))
+    assert.equal(status(r, 'Security-Review'), 'missing', p)
+    assert.match(failureFor(r, 'Security-Review'), /critical path: /)
+  }
+  // negative control: a near-miss name, and a `*redact*` file outside the two globbed trees
+  assert.equal(isCritical('apps/api/src/config/log-reader.ts'), false)
+  assert.equal(isCritical('apps/web/app/lib/redact.ts'), false)
+})
+
+test('SR-M-4: code on main that already sends a credential is critical by path', () => {
+  for (const p of [
+    'apps/api/src/job-sourcing/providers/manifest.definitions.ts',
+    'apps/api/src/job-sourcing/providers/xml-source.provider.ts',
+    ...[
+      'adzuna',
+      'careerjet',
+      'findwork',
+      'jooble',
+      'jsearch',
+      'reed',
+      'theirstack',
+      'web3career',
+    ].map((n) => `apps/api/src/job-sourcing/providers/sources/${n}.provider.ts`),
+    'apps/api/src/contact/resend-mailer.service.ts',
+    'apps/api/src/vacancies/google-indexing.service.ts',
+    'apps/api/src/resumes/resume-ai.service.ts',
+    'apps/api/src/resumes/verification/inference-clients.ts',
+    'apps/api/src/job-sourcing/queue/manual-parse.service.ts',
+    'apps/api/src/job-sourcing/relevance/jev-relevance-grader.ts',
+    'apps/api/src/tailored-resumes/tailored-decision.client.ts',
+    'apps/api/src/inference/inference.module.ts',
+    'apps/api/src/inference/build-inference-config.ts',
+    'apps/api/src/inference/inference-model-resolver.service.ts',
+    'apps/api/src/extraction-worker/server.ts',
+    'apps/api/src/main.ts',
+    'packages/inference/src/adapters/openrouter.extraction-adapter.ts',
+    'packages/inference/src/client.ts',
+    'packages/inference/src/contracts/config.ts',
+    'packages/inference/src/internal/chat-completions.ts',
+    'packages/inference/src/internal/classified-chat.ts',
+    'packages/inference/src/registry/openrouter-catalog.ts',
+    'packages/inference/src/router/config.ts',
+    'packages/inference/src/router/model-listing.ts',
+    'packages/inference/src/router/model-refresh.ts',
+    'packages/inference/src/router/router.ts',
+  ]) {
+    assert.equal(isCritical(p), true, p)
+  }
+  // negative controls: an unauthenticated provider, a sibling of a named file, and an inference
+  // module that holds no credential
+  for (const p of [
+    'apps/api/src/job-sourcing/providers/sources/jobgether.provider.ts',
+    'apps/api/src/job-sourcing/providers/manifest.ts',
+    'apps/api/src/extraction-worker/worker.ts',
+    'apps/api/src/main.module.ts',
+    'packages/inference/src/router/scoring.ts',
+  ]) {
+    assert.equal(isCritical(p), false, p)
+  }
+})
+
+test('rename: a product-code SOURCE keeps the content check and the fail-closed rule', () => {
+  const moved = {
+    filename: 'apps/api/src/job-sourcing/providers/sources/acme.provider.txt',
+    previous_filename: PROVIDER,
+    status: 'renamed',
+  }
+  assert.equal(addsCredentialToRequest({ ...moved, patch: credentialPatch }), true)
+  assert.match(unreadPatch({ ...moved, patch: null }), /patch missing for .*acme\.provider\.txt/)
+  // negative control: a non-code rename on both sides is out of scope
+  const notes = { filename: 'notes/b.txt', previous_filename: 'notes/a.txt', status: 'renamed' }
+  assert.equal(addsCredentialToRequest({ ...notes, patch: credentialPatch }), false)
+  assert.equal(unreadPatch({ ...notes, patch: null }), null)
 })
