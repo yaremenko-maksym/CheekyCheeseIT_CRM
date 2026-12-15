@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { BoundedFetchedBytes } from '../http/bounded-fetch'
 import { SourceBlockedError, SourceHttpStatusError } from '../http/source-errors'
 import type { ClaimedRun } from '../ownership/job-run-ledger'
+import { baseSourceConfigSchema } from '../providers/api-json.provider'
+import { collectFeedPages } from '../providers/rss.provider'
 import { type ContextDeps, type ContextInput, buildCollectionContext } from './collection-context'
 
 /**
@@ -118,5 +120,45 @@ describe('ctx.fetchBytes (backlog 295)', () => {
     const fetched = await w.ctx.fetchBytes!(REQ)
     expect(new TextDecoder().decode(fetched.bytes)).toBe('Привіт')
     expect(fetched.contentType).toBeNull()
+  })
+})
+
+describe('the real context feeds a feed binding bytes (backlog 295, end to end)', () => {
+  it('a windows-1251 feed served as bytes + Content-Type collects with correct Cyrillic', async () => {
+    const configSchema = baseSourceConfigSchema.extend({})
+    // `Розробник` is Ukrainian; only Russian letters are in this test's cp1251 table.
+    const title = 'Разработчик'
+    const body = `<rss version="2.0"><channel><title>Jobs</title><item><title>${title}</title><link>https://${HOST}/j/1</link><guid isPermaLink="false">g-1</guid><author>Acme</author></item></channel></rss>`
+    const bytes = Uint8Array.from([...body], (ch) => {
+      const code = ch.charCodeAt(0)
+      return code < 0x80 ? code : code - 0x410 + 0xc0
+    })
+    const w = world({
+      bytesTransport: async () => ({
+        bytes,
+        contentType: 'application/rss+xml; charset=windows-1251',
+      }),
+    })
+
+    const batch = await collectFeedPages(
+      {
+        type: 'WWR_RSS',
+        adapterVersion: 'e2e-1',
+        configSchema,
+        inventory: { kind: 'COMPLETE' },
+        feedRequest: () => REQ,
+        mapEntry: (entry, cfg) => ({
+          namespace: cfg.namespace,
+          url: entry.link,
+          title: entry.title,
+          companyName: 'Acme',
+        }),
+      },
+      configSchema.parse({ namespace: 'board', configVersion: 1 }),
+      w.ctx,
+    )
+
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(batch.observations.map((o) => o.originalFields.title.value)).toEqual([title])
   })
 })
