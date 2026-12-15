@@ -298,3 +298,7 @@ Owner decision 2026-12-15: the MANAGER gets the confirm-payout button.
    linked in the PR body.
 6. PR body: the open A2 question removed; "owner decision 2026-12-15: MANAGER gets the
    confirm-payout button" added.
+
+Add-on status (2026-12-15): implemented. AC1 uses the fallback (the masked MANAGER row has no
+snapshot/period, so the button follows his read scope and the API 403 decides the write scope);
+AC2/AC3 needed no dialog change (the MANAGER picker and the error toast already existed).
