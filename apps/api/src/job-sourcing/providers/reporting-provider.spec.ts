@@ -2364,3 +2364,68 @@ describe('the request-report brand carries the value `true`', () => {
     expect(descriptor?.enumerable).toBe(false)
   })
 })
+
+/**
+ * Backlog 332 (sub-item d): the structural auth-scheme pass keys on the CANONICAL scheme spelling
+ * and on a credential-shaped separator, so English prose survives and the `Bearer: x`,
+ * `Token=x` and `X-…-Token: x` shapes no longer slip through unregistered.
+ */
+describe('the auth-scheme pass: prose survives, separator shapes are caught (332d)', () => {
+  it.each([
+    'a token from the board',
+    'the bearer bonds were sold',
+    'basic support only',
+    'Basically fine',
+    'Tokenization failed',
+    'an apikey rotation is due',
+  ])('leaves prose alone: %j', (text) => {
+    expect(redactText(text, [])).toBe(text)
+  })
+
+  it.each([
+    ['Bearer: abcd1234', `Bearer: ${REDACTED}`],
+    ['Bearer :  abcd1234', `Bearer :  ${REDACTED}`],
+    ['Token=abcd1234', `Token=${REDACTED}`],
+    ['Token = abcd1234', `Token = ${REDACTED}`],
+    ['ApiKey:abcd1234', `ApiKey:${REDACTED}`],
+    ['Basic Ym9iOmh1bnRlcjI=', `Basic ${REDACTED}`],
+  ])('redacts an unregistered credential in %j', (text, expected) => {
+    expect(redactText(text, [])).toBe(expected)
+    expect(redactSecrets(text, [])).toBe(expected)
+  })
+
+  it.each([
+    ['X-Api-Token: abcd1234', `X-Api-Token: ${REDACTED}`],
+    ['x-auth-token: abcd1234', `x-auth-token: ${REDACTED}`],
+    ['X-Access-Token=abcd1234', `X-Access-Token=${REDACTED}`],
+    ['echo X-Token: abcd1234 end', `echo X-Token: ${REDACTED} end`],
+  ])('redacts an X-…-Token header value in %j', (text, expected) => {
+    expect(redactText(text, [])).toBe(expected)
+  })
+
+  it('does not redact an X- header that is not a token', () => {
+    expect(redactText('X-Request-Id: abcd1234', [])).toBe('X-Request-Id: abcd1234')
+  })
+
+  it.each([
+    ['scheme words with no credential', () => 'Bearer '.repeat(MAX_REDACTION_INPUT_CHARS / 8)],
+    [
+      'a scheme then whitespace with no separator',
+      () => `Bearer${' '.repeat(MAX_REDACTION_INPUT_CHARS - 7)}x`,
+    ],
+    ['a scheme then a run of `=`', () => `Token${'='.repeat(MAX_REDACTION_INPUT_CHARS - 5)}`],
+    ['nested x- runs with no token', () => 'x-'.repeat(MAX_REDACTION_INPUT_CHARS / 2)],
+    [
+      'an x- header name with no separator',
+      () => `x-${'a-'.repeat(MAX_REDACTION_INPUT_CHARS / 2 - 8)}token`,
+    ],
+  ])('stays linear at the cap: %s', (_name, make) => {
+    const text = make()
+    expect(text.length).toBeLessThanOrEqual(MAX_REDACTION_INPUT_CHARS)
+
+    const started = Date.now()
+    redactText(text, [])
+
+    expect(Date.now() - started).toBeLessThan(1_000)
+  })
+})
