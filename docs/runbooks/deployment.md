@@ -953,7 +953,8 @@ is active only when `NODE_ENV=development`).
    - A docs-only change (every file is markdown, under `.claude/` or under `docs/`) does not
      deploy: `deploy.yml` has a matching `paths-ignore`, and both merge paths (auto-merge and
      Owner Verdict) skip the dispatch (backlog 144). A renamed file counts under its old and new
-     name. If the PR file list cannot be read, the dispatch deploys anyway.
+     name. If the PR file list cannot be read, or it reaches the API's 3000-file cap, the
+     dispatch deploys anyway.
 
    **To disable auto-deploy in an emergency:**
    1. Comment out the `push:` block in `.github/workflows/deploy.yml`.

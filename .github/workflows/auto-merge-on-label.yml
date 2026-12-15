@@ -386,7 +386,9 @@ jobs:
           # "docs-only" (CR-L-2). grep -v rc: 0 = a non-docs file, 1 = every file is docs.
           rc=0
           grep -qvE "$DOCS_ONLY_RE" <<<"$FILES" || rc=$?
-          if [ -n "$FILES" ] && [ "$rc" -eq 1 ]; then
+          # The pulls/files API returns at most 3000 files: a list that long may be truncated,
+          # so it never counts as docs-only (SR-L, round 2).
+          if [ -n "$FILES" ] && [ "$rc" -eq 1 ] && [ "$(wc -l <<<"$FILES")" -lt 3000 ]; then
             echo "PR #$PR_NUMBER is docs-only (every file matches $DOCS_ONLY_RE) — no prod deploy dispatched"
           else
             dispatch deploy.yml gh workflow run deploy.yml --repo "$REPO" --ref main || FAILED="$FAILED deploy.yml"
