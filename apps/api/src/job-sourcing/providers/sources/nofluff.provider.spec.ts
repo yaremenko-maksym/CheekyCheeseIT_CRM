@@ -199,6 +199,7 @@ describe('the listing', () => {
       (size) => opener.repeat(Math.ceil(size / opener.length)),
       parseNofluffListing,
       4 * 1024 * 1024,
+      'nofluff: repeated state openers',
     )
     expect(scaledResult).toEqual({
       ok: false,
