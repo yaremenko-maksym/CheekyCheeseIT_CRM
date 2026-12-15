@@ -135,7 +135,7 @@ type TransactionRowProps = {
   onOpenPayoutDetail?: (payoutRequestId: string) => void
   /**
    * Drop role - phase 3 (manual payout confirmation, spec §8.4). Opens the
-   * ConfirmPayoutDialog for an ADMIN. Shown on PAYOUT rows in
+   * ConfirmPayoutDialog for an ADMIN or a MANAGER. Shown on PAYOUT rows in
    * PENDING_PAYMENT — the confirmation flips the row to PAID and inserts a
    * new PAYOUT_CONFIRMED credit row for the chosen admin.
    */
@@ -285,8 +285,10 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // sees «Подтвердить оплату» on every PAYOUT row in
     // PENDING_PAYMENT. The action records which admin actually received the
     // off-platform money and flips the PAYOUT to PAID (see ConfirmPayoutDialog).
+    // Owner decision 2026-12-15: a MANAGER gets it too. His masked row carries no snapshot or
+    // period, so the button follows his read scope and the API decides the write scope (403).
     const showConfirmPayout =
-      !locked && isAdmin && tx.type === 'PAYOUT' && tx.status === 'PENDING_PAYMENT'
+      !locked && isCashWriter && tx.type === 'PAYOUT' && tx.status === 'PENDING_PAYMENT'
     // task-receipts-frontend. Compact row entry for attach/replace-receipt —
     // visible from ≥768px only (see `onAttachReceipt` doc above). Gated on
     // BOTH the shared RBAC/status rule AND the handler actually being wired
