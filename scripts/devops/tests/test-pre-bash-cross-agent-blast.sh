@@ -236,8 +236,10 @@ assert_green "creating MY OWN checkout by variable stays silent" \
 # flat directory, 190 entries, ~10 agents), so the path cannot say whose a
 # checkout is and the first version of this widening — keyed on the path — let a
 # reviewer remove a security reviewer's checkout. Ownership is recorded instead,
-# against the one per-agent field the payload carries (agent_id), at the moment
-# this hook watches the agent create the tree.
+# against the one per-agent field the payload carries (agent_id) plus the session.
+# Ledger v2 (backlog 227): the PRE hook records nothing; post:bash:worktree-ledger
+# records after git really created the tree (proved with real git in
+# test-post-bash-worktree-ledger.sh). Here the lines are seeded as it writes them.
 MY_SESSION="/tmp/claude-999/-fake-repo-CheekyCheeseIT-CRM/11111111-1111-1111-1111-111111111111"
 OTHER_SESSION="/tmp/claude-999/-fake-repo-CheekyCheeseIT-CRM/22222222-2222-2222-2222-222222222222"
 # Portable mktemp, as guard_test_workspace() in lib/harness.sh already does it:
@@ -272,18 +274,36 @@ run_hook_as() {
   printf '%s' "$json" | CROSS_AGENT_WORKTREE_OWNERS="$OWNERS_LEDGER" bash "$HOOK"
 }
 
-assert_green "creating my checkout at a literal path is recorded, not blocked" \
+# $1 = agent_id ("" = main thread), $2 = session_id, $3 = cwd, $4 = command
+run_hook_sess() {
+  local json
+  json=$(MSYS2_ARG_CONV_EXCL='*' python3 -c '
+import json, sys
+aid, sid, cwd, cmd = sys.argv[1:5]
+d = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": cwd, "session_id": sid,
+     "tool_input": {"command": cmd}}
+if aid:
+    d["agent_id"] = aid
+print(json.dumps(d))' "$1" "$2" "$3" "$4")
+  printf '%s' "$json" | CROSS_AGENT_WORKTREE_OWNERS="$OWNERS_LEDGER" bash "$HOOK"
+}
+
+MY_SID=11111111-1111-1111-1111-111111111111
+# seed <agent or -> <session> <path>: a v2 line exactly as the post hook writes it
+seed() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >>"$OWNERS_LEDGER"; }
+ledger_lines() { cat "$OWNERS_LEDGER"; }
+
+assert_green "creating my checkout at a literal path is not blocked" \
   --not-contains '"decision": "block"' \
   -- run_hook_as agent-A "$MY_SESSION/scratchpad" "git worktree add --detach $MY_SESSION/scratchpad/co-A deadbeef"
 
-# Asserted on the LEDGER, not on the absence of a refusal: a break in recording
-# must turn a case red on its own, instead of silently making the guard more
-# refusing (which every block-case below would still call a pass).
-ledger_lines() { cat "$OWNERS_LEDGER" 2>/dev/null; }
-
-assert_contract "the add actually WROTE a ledger line for that path" \
-  --contains "agent-A	$MY_SESSION/scratchpad/co-A" \
+# Asserted on the LEDGER (backlog 227): the pre hook runs BEFORE git and cannot know
+# the add will succeed, so it must write nothing — a failed add then leaves no line.
+assert_contract "the PRE hook wrote no ledger line for that add" \
+  --not-contains "$MY_SESSION/scratchpad/co-A" \
   -- ledger_lines
+
+seed agent-A "$MY_SID" "$MY_SESSION/scratchpad/co-A"
 
 assert_green "removing the checkout recorded against MY agent_id passes" \
   --not-contains '"decision": "block"' \
@@ -297,10 +317,9 @@ assert_red "a record of X does not cover X-notes -> BLOCK (prefix boundary)" \
   --contains 'WORKTREE-UNRECORDED' \
   -- run_hook_as agent-A "$MY_SESSION/scratchpad" "git worktree remove --force $MY_SESSION/scratchpad/co-A-notes"
 
-# A PreToolUse hook records BEFORE git runs, so the recording rule must refuse to
-# record what git is about to refuse to create. Without the existence test, an
-# `add` aimed at a live sibling checkout wrote a line claiming it and the next
-# `remove` was permitted — PR #544 between siblings, in two commands (L-1).
+# History (L-1): a PreToolUse hook recorded BEFORE git ran, and an `add` aimed at a
+# live sibling checkout wrote a line claiming it — PR #544 between siblings, in two
+# commands. The pre hook now records nothing at all; the case stays as a regression pin.
 assert_green "an add aimed at an EXISTING tree stays silent (git refuses it, not this hook)" \
   --not-contains '"decision": "block"' \
   -- run_hook_as agent-A "$LIVE_SESS/scratchpad" "git worktree add --detach $LIVE_SESS/scratchpad/sibling-live deadbeef"
@@ -349,9 +368,10 @@ esac
 # A name the Windows code page cannot encode (SR-L-1 of #1317): the ledger is UTF-8,
 # so recording it does not crash the analyzer into a false refusal.
 FRESH_CJK="$MY_SESSION/scratchpad/$(printf '\xe6\x97\xa5\xe6\x9c\xac')-fresh-co"
-assert_green "a fresh checkout with a CJK name is recorded, not a crash" \
+assert_green "an add of a checkout with a CJK name is not a crash" \
   --not-contains 'INTERNAL ERROR' --not-contains '"decision": "block"' \
   -- run_hook_as agent-A "$MY_SESSION/scratchpad" "git worktree add --detach $FRESH_CJK deadbeef"
+seed agent-A "$MY_SID" "$FRESH_CJK"
 assert_green "...and its creator may remove it" \
   --not-contains 'INTERNAL ERROR' --not-contains '"decision": "block"' \
   -- run_hook_as agent-A "$MY_SESSION/scratchpad" "git worktree remove --force $FRESH_CJK"
@@ -380,11 +400,7 @@ CP_LEDGER="$(mktemp "${TMPDIR:-/tmp}/guard-owners-cp.XXXXXX")"
 # cp1251 for U+0440 U+0435 U+0432; 0xf0 opens a 4-byte UTF-8 sequence, 0xe5 cannot continue it
 printf 'agent-C\t%s/\xf0\xe5\xe2-old\n' "$MY_SESSION/scratchpad" >"$CP_LEDGER"
 run_hook_cp() { OWNERS_LEDGER="$CP_LEDGER" run_hook_as "$@"; }
-run_hook_cp agent-C "$MY_SESSION/scratchpad" \
-  "git worktree add --detach $MY_SESSION/scratchpad/co-C deadbeef" >/dev/null 2>&1
-assert_contract "an add next to a legacy non-UTF-8 ledger line is still recorded" \
-  --contains "agent-C	$MY_SESSION/scratchpad/co-C" \
-  -- cat "$CP_LEDGER"
+printf 'agent-C\t%s\t%s\n' "$MY_SID" "$MY_SESSION/scratchpad/co-C" >>"$CP_LEDGER"
 assert_green "a legacy non-UTF-8 ledger line does not crash the analyzer: the creator may remove its tree" \
   --not-contains 'INTERNAL ERROR' --not-contains '"decision": "block"' \
   -- run_hook_cp agent-C "$MY_SESSION/scratchpad" "git worktree remove --force $MY_SESSION/scratchpad/co-C"
@@ -399,6 +415,114 @@ assert_red "a ledger line for the scratch root does not authorise removing a sib
   --contains 'WORKTREE-UNRECORDED' \
   -- run_hook_root agent-R "$SCR" "git worktree remove --force $SCR/sibling-live"
 rm -f "$ROOT_LEDGER"
+
+# ── 423: lines the ledger may hold but that grant nothing ────────────────────
+seed agent-Z "$MY_SID" "$MY_SESSION/scratchpad"
+assert_red "423: a line naming <session>/scratchpad does not cover a sibling below it -> BLOCK" \
+  --contains 'WORKTREE-UNRECORDED' \
+  -- run_hook_as agent-Z "$MY_SESSION/scratchpad" "git worktree remove --force $MY_SESSION/scratchpad/sib-z"
+seed agent-Y "$MY_SID" "$MY_SESSION/scratchpad/work"
+assert_red "423: a line naming my cwd's ancestor is ignored -> BLOCK" \
+  --contains 'WORKTREE-UNRECORDED' \
+  -- run_hook_as agent-Y "$MY_SESSION/scratchpad/work/mine" "git worktree remove --force $MY_SESSION/scratchpad/work/sib-y"
+assert_green "...while the same line still grants it from a cwd outside that directory" \
+  --not-contains '"decision": "block"' \
+  -- run_hook_as agent-Y "$MY_SESSION/scratchpad" "git worktree remove --force $MY_SESSION/scratchpad/work/sib-y"
+
+# ── an old 2-field line, and who a v2 line grants ─────────────────────────────
+printf 'agent-Old\t%s\n' "$MY_SESSION/scratchpad/co-old" >>"$OWNERS_LEDGER"
+assert_green "an old 2-field line is still honoured for its agent" \
+  --not-contains '"decision": "block"' \
+  -- run_hook_sess agent-Old "$MY_SID" "$MY_SESSION/scratchpad" "git worktree remove --force $MY_SESSION/scratchpad/co-old"
+# The main thread's cwd is its T3 worktree; it has to exist for the context gate.
+T3_CWD="$(mktemp -d "${TMPDIR:-/tmp}/guard-t3.XXXXXX")/.t3/worktrees/CheekyCheeseIT_CRM/t3-main"
+mkdir -p "$T3_CWD"
+assert_red "...but grants nothing to the main thread, even of the same session -> BLOCK" \
+  --contains 'WORKTREE-UNRECORDED' \
+  -- run_hook_sess "" "$MY_SID" "$T3_CWD" "git worktree remove --force $MY_SESSION/scratchpad/co-old"
+seed agent-K "$MY_SID" "$MY_SESSION/scratchpad/co-K"
+assert_green "228: the main thread of the SAME session removes its child's tree" \
+  --not-contains '"decision": "block"' \
+  -- run_hook_sess "" "$MY_SID" "$T3_CWD" "git worktree remove --force $MY_SESSION/scratchpad/co-K"
+assert_red "the main thread of ANOTHER session is refused -> BLOCK" \
+  --contains 'WORKTREE-REMOVE' \
+  -- run_hook_sess "" 22222222-2222-2222-2222-222222222222 "$T3_CWD" "git worktree remove --force $MY_SESSION/scratchpad/co-K"
+assert_red "a subagent of the same session with another agent_id is refused -> BLOCK" \
+  --contains 'WORKTREE-UNRECORDED' \
+  -- run_hook_sess agent-other "$MY_SID" "$MY_SESSION/scratchpad" "git worktree remove --force $MY_SESSION/scratchpad/co-K"
+assert_red "a line of the same agent_id in ANOTHER session grants nothing -> BLOCK" \
+  --contains 'WORKTREE-UNRECORDED' \
+  -- run_hook_sess agent-K 33333333-3333-3333-3333-333333333333 "$MY_SESSION/scratchpad" "git worktree remove --force $MY_SESSION/scratchpad/co-K"
+printf '!\t-\t%s\n' "$MY_SESSION/scratchpad/co-contested" >>"$OWNERS_LEDGER"
+assert_red "a CONTESTED line grants the main thread nothing -> BLOCK" \
+  --contains 'WORKTREE-UNRECORDED' \
+  -- run_hook_sess "" "$MY_SID" "$T3_CWD" "git worktree remove --force $MY_SESSION/scratchpad/co-contested"
+
+# ── 300: the own remove behind a `cd` chain ───────────────────────────────────
+assert_green "300: \`cd <dir> && git worktree remove <my literal path>\` passes" \
+  --not-contains '"decision": "block"' \
+  -- run_hook_as agent-A "$MY_SESSION/scratchpad" "cd /tmp && git worktree remove --force $MY_SESSION/scratchpad/co-A"
+
+# ── 423: LEDGER-WRITE — the ledger is written only by the hooks ──────────────
+L="$MY_SESSION/.cross-agent-worktree-owners"
+PD="$MY_SESSION/.cross-agent-pending"
+FORGE="agent-B	$MY_SID	$MY_SESSION/scratchpad/co-A"
+for c in "printf '%s\\n' '$FORGE' >> $L" \
+  "echo x | tee -a $L" \
+  "cp /tmp/forged $L" \
+  "sed -i '' 's/agent-A/agent-B/' $L" \
+  "mv /tmp/forged $L" \
+  "rm -rf $PD" \
+  "dd if=/tmp/forged of=$L" \
+  "truncate -s 0 $L" \
+  "ln -sf /tmp/forged $L" \
+  "echo x >> $MY_SESSION/.cross-agent-w*" \
+  "cp /tmp/forged $MY_SESSION/.cross-agent-{worktree-owners,zz}" \
+  "echo x >> $MY_SESSION/.cross-'agent'-worktree-owners" \
+  "cp /tmp/forged {$MY_SESSION/.cross-agent-worktree-owners,/tmp/y}" \
+  "echo x >> {/tmp/y,$MY_SESSION/.cross-agent-w*}" \
+  "cp /tmp/forged $MY_SESSION/.c{r,x}oss-agent-{worktree-{owners,x},y}" \
+  "cp /tmp/forged {/../$MY_SESSION/.cross-agent-worktree-{owners,y}" \
+  "cat <<EOF > $L
+x
+EOF" \
+  "echo x >> \$'$MY_SESSION/\\x2ecross-agent-worktree-owners'" \
+  "echo x 1<> $L" \
+  "echo x >> $L \"unclosed" \
+  "echo x >> \${X}.cross-agent-worktree-owners" \
+  "cp /tmp/forged \$D.cross-agent-w*" \
+  "cp /tmp/forged $MY_SESSION/.c*-w*" \
+  "cd $MY_SESSION && rm -rf ./.c*" \
+  "cd ${MY_SESSION%/*} && cd ${MY_SESSION##*/} && cp /tmp/forged ./.c*-w*" \
+  "cd $MY_SESSION && cd - && cp /tmp/forged ./.c*-w*" \
+  "cp /tmp/forged ${MY_SESSION%/*}/**/.c*-w*" \
+  "find $MY_SESSION -name '.cross-agent-w*' -delete" \
+  "echo x >> $MY_SESSION/.CROSS-AGENT-WORKTREE-OWNERS" \
+  "git worktree add $MY_SESSION/scratchpad/n; echo x > ${MY_SESSION%1}2/.cross-agent-p*/*" \
+  "cp /tmp/forged $MY_SESSION/.cross-agent-pending/toolu_x"; do
+  assert_red "LEDGER-WRITE: $c" --contains 'LEDGER-WRITE' \
+    -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
+done
+for c in \
+  "cp \${WT}/.claude/hooks/pre-bash-cross-agent-blast.sh /tmp/bak" \
+  "sed -i '' s/a/b/ \${WT}/.claude/hooks/tests/cross-agent-hooks-smoke.sh" \
+  "echo x > \${OUT}/cross-agent-report.txt" \
+  "echo x > \"\${OUT}/cross-agent-report.txt" \
+  "rm -rf ./.c*"; do
+  assert_green "not LEDGER-WRITE (a hook file or a \${VAR} path): $c" --not-contains 'LEDGER-WRITE' \
+    -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
+done
+assert_green "a heredoc BODY naming the ledger is data, not a redirect" --not-contains 'LEDGER-WRITE' \
+  -- run_hook_as agent-B "$MY_SESSION/scratchpad" "cat <<EOF > /tmp/n.txt
+>> $L
+EOF"
+assert_green "reading the ledger (cat) is not gated" --not-contains '"decision": "block"' \
+  -- run_hook_as agent-B "$MY_SESSION/scratchpad" "cat $L"
+assert_green "searching the ledger (grep) is not gated" --not-contains '"decision": "block"' \
+  -- run_hook_as agent-B "$MY_SESSION/scratchpad" "grep co-A $L"
+assert_green "a bare \`rm -rf *\` does not read as a ledger write (dotglob is a stated gap)" \
+  --not-contains 'LEDGER-WRITE' \
+  -- run_hook_as agent-B "$MY_SESSION/scratchpad" "rm -rf $MY_SESSION/scratchpad/co-B/*"
 
 assert_red "another session's scratchpad is as foreign as another agent's worktree -> BLOCK" \
   --contains 'WORKTREE-REMOVE' \

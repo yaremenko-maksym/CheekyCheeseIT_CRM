@@ -35,7 +35,43 @@ The smoke test also requires, of a blocked case, the body `{"decision":"block"}`
 
 ### False positives
 
-Both hooks decide by the **first token of a command segment**, not a substring: `grep -rn "pkill" .claude/hooks/` and `echo "do not run pkill"` pass. `WORKTREE-OPAQUE` is the one exception that refuses by unverifiability; do not extend that pattern to ordinary mutators (rationale file).
+Both hooks decide by the **first token of a command segment**, not a substring: `grep -rn "pkill" .claude/hooks/` and `echo "do not run pkill"` pass. `WORKTREE-OPAQUE` is the one exception that refuses by unverifiability; do not extend that pattern to ordinary mutators (rationale file). Its one deliberate reach to them: a `git worktree remove`/`move` on the same line as `ln`/`mv`/`cp`/`rsync`/`install`/`ditto` is refused (the target could be relinked after the check); the remove passes as a command of its own.
+
+### The worktree-ownership ledger (v2, backlog 227/228/234/322/423)
+
+Who may remove a scratch checkout is decided by `<session scratch root>/.cross-agent-worktree-owners`. Each line is
+`<agent_id or -> TAB <session_id> TAB <path>`. Old `<agent_id> TAB <path>` lines still count for their agent.
+Shared code: `.claude/hooks/lib/worktree_ledger.py`.
+
+- **Recording.** `pre:bash:cross-agent-blast` records nothing. For an allowed command with a `git worktree add`, it
+  saves the worktree list and a timestamp to `.cross-agent-pending/<tool_use_id>`. Then `post:bash:worktree-ledger`
+  runs; it is registered for both PostToolUse and PostToolUseFailure, because a chain can fail after the add worked.
+  It records a path only if all of these hold: the path is new in the list, is strictly below the caller's scratch
+  root, and its `.git` is newer than the snapshot. The path must also be a literal target of the command, or one of
+  at most as many new paths as the command has non-literal adds. Its `.git` must name a directory in the adding
+  repo's `worktrees/`, and that directory must name it back. If another worktree command's snapshot was open
+  when the tree appeared, the path gets a CONTESTED line (`!`) instead. A CONTESTED line grants nobody, and no
+  second owner is ever recorded for a path. The post hook never refuses.
+- **Granting.** A line matches the path itself or anything below it. An agent gets a match through its own
+  agent_id. The main thread (no agent_id) gets a match through a v2 line with its own session_id. A different
+  session never matches. These lines are always ignored: a line for the scratch root, a line for `<root>/scratchpad`,
+  and a line for the caller's cwd or any parent of it. The path must be owned both as written and as its realpath
+  (git removes what a link points at). A relative path must also be owned as every worktree it suffix-matches
+  (git's `find_worktree` tries the suffix first, case-folded on macOS). A remove in the same command as
+  `ln`, `mv`, `cp`, `rsync`, `install` or `ditto` is refused.
+- **`LEDGER-WRITE`** refuses a redirect, `tee`, a mutator or `dd of=` that names the ledger or the pending directory.
+  This includes names hidden by quotes split inside a word, by a backslash, by `$'…'`, or by a glob or brace that
+  expands to them, in any letter case. An unquoted glob on a line with one command (plus literal `cd`s, resolved
+  in order) is expanded against the filesystem, so `rm -rf ./.c*` outside a scratch root passes; in a scratch root
+  (also through a link) the ledger names count as present even before they exist. Every other glob that could
+  match a ledger name is refused: a quoted pattern (`find -name '.cross-agent-w*'`, also `sed 's/.*/X/'`), `**`,
+  a variable, `cd -`, or a second command on the line. Any redirect operator counts (`<>` too). A heredoc body is data and is not read. Fail closed:
+  a segment the parser cannot read that mentions `cross-agent`, too many brace alternatives, or a brace left over
+  next to `cross-agent`. A word made only of `*` is not refused (dotglob is a stated gap). Also stated gaps: writes from an
+  interpreter, a path held in a variable, and the Write/Edit tools.
+- **Tests.** `test-post-bash-worktree-ledger.sh` (real git: failed add, literal, variable, `cd` chain, the races)
+  and the ledger section of `test-pre-bash-cross-agent-blast.sh`. The owner removes what nobody can:
+  `scripts/devops/sweep-orphan-worktrees.sh` (`docs/runbooks/human-only.md` §14).
 
 ## From `verification-integrity.md`
 

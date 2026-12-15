@@ -168,8 +168,9 @@ fi
 ledger_case() {
   local expect="$1" agent="$2" path="$3" label="$4" got line
   path="${path#/private}"
-  line="$(printf '%s\t%s' "$agent" "$path")"
-  if grep -qxF "$line" "$LEDGER" 2>/dev/null; then got="recorded"; else got="absent"; fi
+  # v2 lines are <agent>\t<session>\t<path>; old ones <agent>\t<path>. Either counts.
+  if [ -f "$LEDGER" ] && awk -F'\t' -v a="$agent" -v p="$path" \
+    '$1 == a && $NF == p { f = 1 } END { exit !f }' "$LEDGER"; then got="recorded"; else got="absent"; fi
   if [ "$got" = "$expect" ]; then
     printf '  ok    %-8s %s\n' "$got" "$label"
     PASS=$((PASS + 1))
@@ -178,6 +179,12 @@ ledger_case() {
     FAIL=$((FAIL + 1))
   fi
 }
+
+# seed_line <agent> <session> <path> — a v2 ledger line written as the post hook
+# (post:bash:worktree-ledger) would after a successful add. Recording itself is
+# proved end to end, with real git, in scripts/devops/tests/test-post-bash-worktree-ledger.sh.
+seed_line() { printf '%s\t%s\t%s\n' "$1" "$2" "${3#/private}" >>"$LEDGER"; }
+MY_SESSION_ID=11111111-1111-1111-1111-111111111111
 
 # bash_case <expect:block|allow> <cwd> <command> <label>
 bash_case() {
@@ -424,20 +431,24 @@ bash_case block "$MINE" "git worktree remove --force $OTHER_SCRATCH/checkout"   
 # THE DEFECT THE PATH-BASED WIDENING HAD (CR-M-1, demonstrated with rc 0 on a
 # security reviewer checkout). The sibling runs in the SAME session and the SAME
 # scratchpad; only its agent_id differs, and that is now what decides.
-scratch_case allow agent-A "$MY_SCRATCH" "git worktree add --detach $MY_SCRATCH/sr-pr1024 deadbeef" 'agent A records its own checkout (fixture for the two cases below)'
+seed_line agent-A "$MY_SESSION_ID" "$MY_SCRATCH/sr-pr1024"  # agent A's own checkout (fixture for the cases below)
+scratch_case allow agent-A "$MY_SCRATCH" "git worktree remove --force $MY_SCRATCH/sr-pr1024" 'agent A removes the checkout recorded against it'
+seed_line agent-A "$MY_SESSION_ID" "$MY_SCRATCH/sr-pr1024"
 scratch_case block agent-B "$MY_SCRATCH" "git worktree remove --force $MY_SCRATCH/sr-pr1024" "a SIBLING agent of the same session cannot remove it"
 scratch_case block agent-A "$MY_SCRATCH" "git worktree remove --force $MY_SCRATCH/sr-pr1024-notes" 'a record of X does not cover X-notes (prefix boundary)'
 scratch_case block ""        "$MY_SCRATCH" "git worktree remove --force $MY_SCRATCH/sr-pr1024" 'without an agent_id nothing is attributable, so nothing is permitted'
-# A non-literal `add` cannot be resolved, so it records nothing — and the later
-# removal of that same tree by its real owner is refused. That is the cost of the
-# canonical "$SCRATCH/checkout" form, and the remedy is one `echo`.
-scratch_case allow agent-C "$MY_SCRATCH" 'git worktree add --detach "$SCRATCH/co-C" deadbeef' 'a non-literal add stays silent (and records nothing)'
+# The PRE hook records nothing at all any more (backlog 227): recording moved to
+# post:bash:worktree-ledger, which sees what git really created — a non-literal add
+# included (backlog 234). With no post hook in this run nothing is recorded.
+scratch_case allow agent-C "$MY_SCRATCH" 'git worktree add --detach "$SCRATCH/co-C" deadbeef' 'a non-literal add stays silent'
 scratch_case block agent-C "$MY_SCRATCH" "git worktree remove --force $MY_SCRATCH/co-C" 'what was never recorded cannot be removed, even by its maker'
 
-# ── what may be RECORDED: the add branch decides ownership, so it is pinned ──
-# A PreToolUse hook records BEFORE git runs, and the first draft recorded any
-# literal-looking argument anywhere under the scratchpad. Each case below went
-# red against that draft; together they are the recording rule.
+# ── what may be RECORDED ─────────────────────────────────────────────────────
+# History: a PreToolUse hook recorded BEFORE git ran, and the first draft recorded
+# any literal-looking argument anywhere under the scratchpad (L-1..L-3 below).
+# Ledger v2 (backlog 227) records only in the post hook, from git's own list; the
+# recording rule is pinned there. What stays here: the pre hook writes NO line, and
+# without a line each shape is refused.
 #
 # L-1: the path of a live sibling checkout. `add` fails in git, but the line was
 # written anyway, and the next `remove` was permitted — PR #544 between siblings
@@ -450,10 +461,11 @@ scratch_case block agent-A "$SMOKE_SCRATCH" "git worktree remove --force $SMOKE_
 # against cwd and recorded as a path. The trait that rejects it is absoluteness,
 # not a list of options that take a value.
 scratch_case allow agent-A "$SMOKE_SCRATCH" "git worktree add -b mybranch $SMOKE_SCRATCH/co-B deadbeef" 'an add with -b records the PATH argument (and stays silent)'
-ledger_case recorded agent-A "$SMOKE_SCRATCH/co-B" 'L-2: the PATH argument is what got recorded'
+ledger_case absent agent-A "$SMOKE_SCRATCH/co-B" 'L-2: the pre hook itself recorded nothing (the post hook records the path)'
 ledger_case absent agent-A "$SMOKE_SCRATCH/mybranch" 'L-2: the BRANCH NAME did not — the two halves asserted separately'
 scratch_case block agent-A "$SMOKE_SCRATCH" "git worktree remove --force $SMOKE_SCRATCH/mybranch" 'L-2: a branch name is not a path, so nothing was recorded for it'
-scratch_case allow agent-A "$SMOKE_SCRATCH" "git worktree remove --force $SMOKE_SCRATCH/co-B" 'the real target of that same add IS recorded (the trait keeps the legitimate half)'
+seed_line agent-A smoke-sess "$SMOKE_SCRATCH/co-B"
+scratch_case allow agent-A "$SMOKE_SCRATCH" "git worktree remove --force $SMOKE_SCRATCH/co-B" 'once the path is recorded, its creator removes it'
 
 # L-3: the scratch ROOT. is_owned matches prefixes, so one root line makes every
 # sibling checkout "mine" — CR-M-1 re-opened by the fix for CR-M-1.
@@ -479,9 +491,11 @@ bash_case allow "$MINE" "git worktree remove $MINE"                         'rem
 # directory is SHARED by all sibling agents of the session, so it also permitted
 # removing a sibling checkout. Ownership is now recorded against agent_id when
 # this hook watches the agent create the tree, and the pair below is the whole
-# mechanism — the `add` writes the record, the `remove` reads it.
-scratch_case allow agent-A "$MY_SCRATCH" "git worktree add --detach $MY_SCRATCH/co-A deadbeef" 'creating my checkout at a literal path is recorded, not blocked'
-ledger_case recorded agent-A "$MY_SCRATCH/co-A" 'the add WROTE a ledger line (not merely "was not blocked")'
+# mechanism — the `add` writes the record, the `remove` reads it. Since ledger v2
+# the post hook writes it (after git succeeded); the line is seeded here.
+scratch_case allow agent-A "$MY_SCRATCH" "git worktree add --detach $MY_SCRATCH/co-A deadbeef" 'creating my checkout at a literal path is not blocked'
+ledger_case absent agent-A "$MY_SCRATCH/co-A" 'the PRE hook wrote no line (it cannot know git will succeed)'
+seed_line agent-A "$MY_SESSION_ID" "$MY_SCRATCH/co-A"
 scratch_case allow agent-A "$MY_SCRATCH" "git worktree remove --force $MY_SCRATCH/co-A" 'removing the checkout recorded against MY agent_id'
 # /tmp is a symlink to /private/tmp on macOS, so the harness reports the cwd
 # under one spelling and an agent types the other. Same directory, and the record

@@ -82,19 +82,27 @@
 #                    inside my own worktree, and was recorded as MINE. "Could
 #                    not check" became "checked, clean". A third outcome now
 #                    exists (WORKTREE-OPAQUE) and it refuses. "Own" means my
-#                    worktree (from my cwd) or a scratch path RECORDED against my
-#                    agent_id when this hook watched me create it. The session
-#                    scratchpad is shared between siblings, so a scratch path by
-#                    itself proves nothing — see WORKTREE-UNRECORDED.
+#                    worktree (from my cwd) or a scratch path RECORDED for me by
+#                    post:bash:worktree-ledger after git really created it (ledger
+#                    v2: my agent_id, or — for the main thread — my session_id). The
+#                    session scratchpad is shared between siblings, so a scratch path
+#                    by itself proves nothing — see WORKTREE-UNRECORDED.
 #   WORKTREE-UNRECORDED
-#                    the target is in the shared session scratchpad and no
-#                    ledger line ties it to THIS agent_id. Same silence rule as
+#                    the target is in a scratch root of mine and no ledger line
+#                    grants it to me (agent_id, or session for the main thread).
+#                    This hook records nothing; it only snapshots the worktree list
+#                    for the post hook. Same silence rule as
 #                    OPAQUE: not a claim that it is foreign, a statement that
 #                    ownership was never recorded.
 #   FOREIGN-WORKTREE searches the raw text for a `.claude/worktrees/<seg>`
 #   SHARED-CHECKOUT  marker. Not finding one is not a safety claim — it is the
 #                    same silence as for `ls`. Deliberately NOT extended to
 #                    non-literals: see gap 1.
+#   LEDGER-WRITE     a redirect, tee, mutator or `dd of=` naming the ownership
+#                    ledger or the pending snapshots, also through split quotes,
+#                    a backslash, or a glob/brace expanding to them (backlog 423).
+#                    Interpreter writes, a variable-held path and the Write/Edit
+#                    tools are stated gaps (lib/worktree_ledger.py).
 #
 # CAUGHT (each verified by a case in tests/cross-agent-hooks-smoke.sh):
 #   pkill / killall in command position, incl. behind a wrapper (`sudo pkill`)
@@ -167,11 +175,12 @@
 #   - `pgrep -f '<pattern>' | xargs kill -9` — the owner's documented sweep
 #     (light-track.md "Zombie-профилактика"). It is deliberate and targeted by
 #     the human, not a blind broadcast from inside a task.
-#   - Removing YOUR OWN worktree, or a scratch checkout you CREATED AT A LITERAL
-#     PATH (which is what records it as yours) — by an EXPLICIT path. A path the
-#     hook cannot expand is a path it cannot attribute, so "it was mine" has to
-#     be shown, not asserted. Cost: one `echo` before the command, for the add as
-#     well as the remove. Before 2026-10-17 no scratch checkout could be removed
+#   - Removing YOUR OWN worktree, or a scratch checkout git created for you (literal
+#     or variable path: the post hook records it either way) — by an EXPLICIT path.
+#     A remove target the hook cannot expand is one it cannot attribute, so "it was
+#     mine" has to be shown, not asserted. Cost: one `echo` before the remove. The
+#     session main thread may also remove its own session's subagent checkouts.
+#     Before 2026-10-17 no scratch checkout could be removed
 #     at all; the first fix for that permitted ANY path in the scratchpad, which
 #     is shared between siblings — see the ownership comment in lib/cross_agent_blast_analyzer.py.
 #   - READING another worktree (cat/grep/ls/git log). Only mutation is gated;
@@ -205,6 +214,10 @@ CWD=$(read_field 'cwd')
 CWD_RC=$?
 AGENT_ID=$(read_field 'agent_id')
 AGENT_ID_RC=$?
+# Ownership keys of the worktree ledger (lib/worktree_ledger.py). Optional: an empty
+# value only means nothing is snapshotted or granted by session, never a wider grant.
+SESSION_ID=$(read_field 'session_id')
+TOOL_USE_ID=$(read_field 'tool_use_id')
 CWD=${CWD//\\//} # Windows payloads use backslashes
 
 # A command that could not be read is not "no command" (#1297 SR-L-4): python3 did not
@@ -244,10 +257,12 @@ fi
 # pkill, SR-M-2 of #1294), and a `$`, backtick or backslash goes to the analyzer: the first
 # two can build any word, a backslash-newline joins one (`p\<newline>kill`, SR-M-1).
 # LC_ALL=C: under a UTF-8 locale macOS tr and grep fail on an invalid byte (#1297 SR-L-6).
+# A glob or brace character goes to the analyzer too: `.c*-w*` names the ledger without
+# the word `cross-agent-` (LEDGER-WRITE, backlog 423).
 echo "$CWD" | grep -qiE '\.t3/worktrees/' ||
   printf '%s' "$CMD" | LC_ALL=C tr -d "'\"\\\\" |
-  LC_ALL=C grep -qiE 'pkill|killall|taskkill|kill[[:space:]]|worktree|\.t3/|\.claude/worktrees/|CheekyCheeseIT_CRM' ||
-  printf '%s' "$CMD" | LC_ALL=C grep -q '[$`\]' || exit 0
+  LC_ALL=C grep -qiE 'pkill|killall|taskkill|kill[[:space:]]|worktree|cross-agent-|\.t3/|\.claude/worktrees/|CheekyCheeseIT_CRM' ||
+  printf '%s' "$CMD" | LC_ALL=C grep -q '[$`\*?{[]' || exit 0
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -257,6 +272,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # refusal of EVERY command. scripts/devops/check-hook-inline-python-size.py keeps
 # every inline -c body of the hooks under that limit.
 REASONS=$(printf '%s' "$CMD" | CWD="$CWD" MSYS2_ENV_CONV_EXCL=CWD AGENT_ID="$AGENT_ID" \
+  SESSION_ID="$SESSION_ID" TOOL_USE_ID="$TOOL_USE_ID" \
   PYTHONDONTWRITEBYTECODE=1 CMDSCAN_LIB="$SELF_DIR/lib" \
   python3 -I -B "$SELF_DIR/lib/cross_agent_blast_analyzer.py" 2>/dev/null)
 RC=$?
@@ -305,9 +321,9 @@ msg = f'''🚫 CROSS-AGENT BLAST: команда выходит за преде�
     развернуть не могу, а значит и не могу сказать, чей он:
         echo \\\"\$w\\\"                       # что там на самом деле
         git worktree remove --force /развёрнутый/путь
-    Чужой стух? Не трогай: сообщи оркестратору,
-    он видит всех агентов, а ты — нет. Массовую уборку делает владелец
-    (см. docs/architecture/2026-08-17-agent-collision-mechanics.md §AC14).
+    Чужой стух? Не трогай: сообщи главному потоку сессии — он может удалить
+    чекауты своих субагентов, а ты чужие — нет. Остальное убирает владелец:
+    scripts/devops/sweep-orphan-worktrees.sh (docs/runbooks/human-only.md).
   • чужое дерево — не мутируй его вообще. Нужна проверка красноты? Сделай
     СВОЙ чекаут нужного коммита (путь из ТВОЕГО идентификатора):
         git worktree add --detach \\\"\$SCRATCH/checkout\\\" <sha>
