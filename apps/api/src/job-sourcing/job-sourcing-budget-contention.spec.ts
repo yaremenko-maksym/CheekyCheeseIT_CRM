@@ -184,11 +184,11 @@ describe.each(BRIDGE_FLAG_VALUES)(
       // purpose (task-vacancy-matching honest-cause requirement) — an empty
       // opening or closing chunk must fail here.
       expect(contentionError.message).toContain(
-        'Источник DOU_RSS: не удалось начислить бюджет за 3 попыток',
+        'Source DOU_RSS: could not charge the budget after 3 attempts',
       )
-      expect(contentionError.message).toContain('конкуренция за строку')
-      expect(contentionError.message).toContain('не исчерпание лимита')
-      expect(contentionError.message).toContain('провайдеру не выполнялся); попробуйте ещё раз.')
+      expect(contentionError.message).toContain('row contention')
+      expect(contentionError.message).toContain('not budget exhaustion')
+      expect(contentionError.message).toContain('no provider request was made); try again.')
 
       // AC5 — still conservative: every CAS attempt was actually tried (bounded
       // retry, not an infinite loop) and the provider was NEVER reached, so no
@@ -245,10 +245,10 @@ describe.each(BRIDGE_FLAG_VALUES)(
       // No exact ISO timestamp asserted — same "no hardcoded calendar date" rule
       // as the fixtures above, `resetsAt` is computed at test run time.
       expect(exhaustedError.message).toContain(
-        'Источник DOU_RSS: бюджет запросов исчерпан (лимит 10, остаток 0).',
+        'Source DOU_RSS: request budget exhausted (limit 10, remaining 0).',
       )
-      expect(exhaustedError.message).toContain('Обновится ')
-      expect(exhaustedError.message).toContain('Сбор не выполнялся.')
+      expect(exhaustedError.message).toContain('Resets ')
+      expect(exhaustedError.message).toContain('Collection did not run.')
 
       expect(updateMock).toHaveBeenCalledTimes(3)
       expect(provider.collect).not.toHaveBeenCalled()
@@ -327,7 +327,7 @@ describe.each(BRIDGE_FLAG_VALUES)(
       // logger.error (stack-trace incident path).
       expect(errorSpy).not.toHaveBeenCalled()
       expect(warnSpy).toHaveBeenCalledTimes(1)
-      expect(warnSpy.mock.calls[0]?.[0]).toContain('конкуренция за строку')
+      expect(warnSpy.mock.calls[0]?.[0]).toContain('row contention')
 
       expect(provider.collect).not.toHaveBeenCalled()
     })

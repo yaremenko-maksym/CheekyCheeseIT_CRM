@@ -67,7 +67,7 @@ export class SourceRateLimitedError extends JobSourceDeliberateStopError {
     /** The raw `Retry-After` header, or `null` (see `SourceBlockedError.retryAfter`). */
     readonly retryAfter: string | null = null,
   ) {
-    super(`Источник ${host} ответил HTTP 429 — лимит; повтор по каденции`)
+    super(`Source ${host} answered HTTP 429 (rate limit); retrying on cadence`)
     this.name = 'SourceRateLimitedError'
   }
 }
