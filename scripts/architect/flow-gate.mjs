@@ -31,6 +31,8 @@
 // header name held in a constant defined elsewhere and left unchanged (`{ [H]: token }`) is not
 // seen. A patchless rename is exempt only when its source is product code and the fetch proves
 // the head blob equals the base blob of the source (`sha` == `previous_sha`); else it fails closed.
+// A rename or copy into product code from a source that is not product code fails closed even
+// with a patch: lines carried over unchanged are context, and only `+`/`-` lines are read.
 //
 // A verdict is pinned to the commit it was given on: a positive verdict on an older commit reads
 // STALE, not `done`, unless everything that landed since is an INERT path (`isInertDoc` — an
@@ -251,11 +253,21 @@ export function addsCredentialToRequest(entry) {
  * content check read it when it landed) AND the head blob `sha` equals the source's base blob
  * `previous_sha` (the workflow fetches both). A source the check never reads (a script, a test, a
  * `.txt`/`.md`), a changed blob (a binary-modified rename also reports `changes: 0`) or a missing
- * sha fails closed.
+ * sha fails closed. SR-M-7: a rename or copy INTO product code from a source that is not product
+ * code (or has no source name) fails closed WITH a patch too: the patch diffs against that source,
+ * so the lines carried over unchanged are context, and the content check reads only `+`/`-` lines.
  */
 export function unreadPatch(entry) {
   if (!entry || entry.bare || !touchesProductCode(entry)) return null
-  if (typeof entry.patch === 'string') return null
+  const fromUnreadSource =
+    (entry.status === 'renamed' || entry.status === 'copied') &&
+    isProductCode(entry.filename) &&
+    !(typeof entry.previous_filename === 'string' && isProductCode(entry.previous_filename))
+  // Patchless, it falls through to the same-blob rule below, which a non-product source never meets.
+  if (typeof entry.patch === 'string') {
+    if (!fromUnreadSource) return null
+    return `${entry.filename} was ${entry.status} from a source that is not product code; content check could not read the carried-over lines`
+  }
   const sameBlob =
     typeof entry.sha === 'string' &&
     /^[0-9a-f]{40,64}$/.test(entry.sha) &&

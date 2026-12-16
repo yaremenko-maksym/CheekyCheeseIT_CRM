@@ -116,8 +116,11 @@ closed. When GitHub omits the patch of a product-code file
 (binary, oversized), the gate **fails closed**: `Security-Review` is required and the row says the
 content check could not run. The one exemption is a rename that cannot carry unread content: the
 rename source is itself product code, and the head blob sha of the new path equals the base blob
-sha of the source (the workflow fetches both). A rename from a script, a test file, a `.txt` or a
-`.md`, a rename whose blob changed, or one whose sha could not be fetched fails closed. Wherever a zone carries no matching file name,
+sha of the source (the workflow fetches both). A patchless rename whose blob changed, or whose sha
+could not be fetched, fails closed. A rename or copy into product code from a source that is not
+product code (a script, a test file, a `.txt`, a `.md`, or no source name) fails closed with or
+without a patch: the patch diffs against that source, so lines carried over unchanged are context
+the content check never reads. Wherever a zone carries no matching file name,
 Master applies the zone by behaviour and dispatches `security-reviewer` itself. A
 `Security-Review | n/a` line is a hint, never proof the diff is outside the zones.
 

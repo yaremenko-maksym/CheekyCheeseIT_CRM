@@ -2145,6 +2145,66 @@ test('SR-M-5: a patchless rename is exempt only from product code with the same 
   assert.equal(status(ev(good({ files: [same, API_SPEC] })), 'Security-Review'), 'not-required')
 })
 
+// The only +/- lines are a harmless import edit; the credential line rides along as context.
+const contextOnlyCredentialPatch = [
+  '@@ -1,5 +1,5 @@',
+  "-import { fetch } from './fetch.mjs'",
+  "+import { fetch } from '../common/fetch'",
+  ' export async function fetchX(url) {',
+  "   return fetch(url, { headers: { Authorization: 'Bearer ' + process.env.X_KEY } })",
+  ' }',
+].join('\n')
+
+test('SR-M-7: a rename or copy WITH edits from a source the check never reads fails closed', () => {
+  assert.equal(
+    addsCredentialToRequest({ filename: PROVIDER, patch: contextOnlyCredentialPatch }),
+    false,
+    'precondition: the +/- lines alone are harmless',
+  )
+  for (const status_ of ['renamed', 'copied']) {
+    for (const previous_filename of [
+      'scripts/x.mjs',
+      'apps/api/src/foo/x.spec.ts',
+      'apps/api/src/foo/x.txt',
+      'docs/x.md',
+      undefined, // a missing source counts as not product code
+    ]) {
+      const entry = {
+        filename: PROVIDER,
+        previous_filename,
+        status: status_,
+        changes: 155,
+        patch: contextOnlyCredentialPatch,
+      }
+      const label = `${status_} from ${previous_filename}`
+      assert.match(unreadPatch(entry), /not product code/, label)
+      assert.equal(
+        status(ev(good({ files: [entry, API_SPEC] })), 'Security-Review'),
+        'missing',
+        label,
+      )
+    }
+  }
+})
+
+test('SR-M-7 negative: a product → product rename with edits keeps the content check', () => {
+  const entry = {
+    filename: PROVIDER,
+    previous_filename: 'apps/api/src/foo/old.provider.ts',
+    status: 'renamed',
+    changes: 2,
+    patch: contextOnlyCredentialPatch,
+  }
+  assert.equal(unreadPatch(entry), null)
+  assert.equal(status(ev(good({ files: [entry, API_SPEC] })), 'Security-Review'), 'not-required')
+  const withCredential = { ...entry, patch: credentialPatch }
+  assert.equal(unreadPatch(withCredential), null)
+  assert.equal(
+    status(ev(good({ files: [withCredential, API_SPEC] })), 'Security-Review'),
+    'missing',
+  )
+})
+
 test('SR-M-1 negative: a bare path, a pure rename with changes 0, non-product files and docs-only PRs without patches do not over-trigger', () => {
   assert.equal(unreadPatch(normalizeFiles([PROVIDER]).entries[0]), null) // a bare test path
   const pureRename = {
