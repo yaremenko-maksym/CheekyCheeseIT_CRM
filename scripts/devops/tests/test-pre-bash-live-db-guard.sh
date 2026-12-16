@@ -1088,4 +1088,49 @@ for c in "pnpm --filter @crm/api \$'dev'" "\$'vite' --port 3000" "\$'pnpm' --fil
   assert_red "ANSI-C quoting without a backslash: $c" --contains '"decision": "block"' -- h "$c"
 done
 
+# ── fix round 3 (F1): one command-name rule for every hook ──────────────────────
+# `=sh` (zsh), `SH` / `/BIN/SH` (a case-insensitive file system) and a glob or brace
+# command word (`/bin/ba?h`, `{ba,}sh`, `pn[p]m`, `v?te`) name a shell or a launcher,
+# through stdin and through `-c`; `sh$X` reads the same here as in pre-bash-safety.
+while IFS= read -r c <&3; do
+  c=${c//<NL>/$'\n'}
+  assert_red "F1 command name: ${c//$'\n'/<NL>}" --contains '"decision": "block"' -- h "$c"
+done 3<<'ROWS'
+=sh <<EOF<NL>pnpm dev<NL>EOF
+SH <<EOF<NL>pnpm dev<NL>EOF
+/BIN/SH <<'EOF'<NL>pnpm dev<NL>EOF
+=bash -s <<<"pnpm dev"
+cat x | =sh <<EOF<NL>pnpm dev<NL>EOF
+docker exec -i c =sh <<EOF<NL>pnpm dev<NL>EOF
+docker exec -i c /bin/ba?h <<EOF<NL>pnpm dev<NL>EOF
+busybox SH <<EOF<NL>pnpm dev<NL>EOF
+/bin/ba?h <<EOF<NL>pnpm dev<NL>EOF
+/bin/ba[s]h <<EOF<NL>pnpm dev<NL>EOF
+{ba,}sh <<EOF<NL>pnpm dev<NL>EOF
+sh$X <<EOF<NL>pnpm dev<NL>EOF
+s${X}h <<EOF<NL>pnpm dev<NL>EOF
+=sh -c 'pnpm dev'
+SH -c 'pnpm dev'
+/bin/ba?h -c 'pnpm dev'
+sh$X -c 'pnpm dev'
+PNPM dev
+/BIN/PNPM dev
+pn[p]m dev
+{pn,}pm dev
+v?te
+{vi,}te
+VITE
+NPX VITE
+ROWS
+while IFS= read -r c <&3; do
+  assert_green "F1 not a launch: $c" -- h "$c"
+done 3<<'ROWS'
+ls src/*.ts
+[ -f x ] && echo ok
+unknowntool src/*.ts
+echo {a,b}
+echo vite
+SH -c 'echo hi'
+ROWS
+
 guard_test_summary "test-pre-bash-live-db-guard.sh"

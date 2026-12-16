@@ -771,8 +771,81 @@ GIT_EXEC_KEY = re.compile(
 GIT_EXT_URL = re.compile(r"(^|[\s=.'\"])ext::", re.I)
 
 
-# The same keys set for one run through the environment (GIT_ALIAS_ENV has the alias form).
-GIT_EXEC_ENV = re.compile(r"GIT_CONFIG_(KEY_\w*=\W{0,3}|PARAMETERS=.*?)(%s)\b" % GIT_EXEC_KEY.pattern, re.I)
+# The same keys set for one run through the environment (GIT_ALIAS_ENV has the alias form):
+# a GIT_EXEC_KEY right after `GIT_CONFIG_KEY_<n>=` (up to three non-word characters between),
+# or anywhere after `GIT_CONFIG_PARAMETERS=` on the same line. A raw match of the command text.
+#
+# Fix round 3 (F3, #1659 SR-L-1): one regex over the line was quadratic (`.*?` before
+# alternatives holding `.+`: 4.5 s on 100 KB). Now linear, with the same matches: each
+# top-level alternative of GIT_EXEC_KEY is tried on its own, and one holding `.+` / `.*` only
+# at the FIRST place on a line where its head (`diff.`, `credential.`, `(merge|diff)tool.`)
+# occurs among the allowed starts. That loses nothing: `.` stops at a newline, so a match
+# from a later start on the same line is also a match from the first, its `.+` absorbing
+# the text between. Alternatives without one are bounded and tried at every start.
+GIT_ENV_KEY_RE = re.compile(r"GIT_CONFIG_KEY_\w*=", re.I)
+GIT_ENV_PARAMS_RE = re.compile(r"GIT_CONFIG_PARAMETERS=", re.I)
+
+
+def _exec_key_alternatives():
+    body = GIT_EXEC_KEY.pattern
+    assert body.startswith("(") and body.endswith(")"), "GIT_EXEC_KEY must be one group"
+    alts, depth, cur = [], 0, ""
+    for ch in body[1:-1]:
+        if ch == "|" and depth == 0:
+            alts.append(cur)
+            cur = ""
+            continue
+        depth += {"(": 1, ")": -1}.get(ch, 0)
+        assert depth >= 0, "GIT_EXEC_KEY is not one group"
+        cur += ch
+    alts.append(cur)
+    out = []
+    for alt in alts:
+        head = re.match(r"(?:\([a-z|]+\)|[a-z])+", alt)
+        # Every head is followed by a dot; the first-start rule depends on it.
+        assert head and alt[head.end():].startswith(("\\.", "(\\.")), alt
+        out.append((re.compile(head.group(0) + r"\.", re.I),
+                    re.compile(r"(?:%s)\b" % alt, re.I),
+                    ".+" in alt or ".*" in alt))
+    return out
+
+
+GIT_EXEC_KEY_ALTS = _exec_key_alternatives()
+
+
+def git_exec_env(text):
+    # Allowed starts: (position, None) = exactly there; (position, line end) = anywhere up to it.
+    starts = []
+    for m in GIT_ENV_KEY_RE.finditer(text):
+        k = m.end()
+        starts.append((k, None))
+        while k < m.end() + 3 and k < len(text) and re.match(r"\W", text[k]):
+            k += 1
+            starts.append((k, None))
+    covered = -1
+    for m in GIT_ENV_PARAMS_RE.finditer(text):
+        if m.start() < covered:
+            continue  # a later PARAMETERS= on the same line adds no start
+        covered = text.find("\n", m.end())
+        covered = len(text) if covered < 0 else covered
+        starts.append((m.end(), covered))
+    starts.sort()
+    tried = {}  # unbounded alternative -> end of the line it was already tried on
+    for head, alt, unbounded in GIT_EXEC_KEY_ALTS:
+        for pos, until in starts:
+            if unbounded:
+                if pos < tried.get(alt, -1):
+                    continue
+                h = head.search(text, pos, until) if until is not None else head.match(text, pos)
+                if h is None:
+                    continue
+                end = text.find("\n", h.start())
+                tried[alt] = len(text) if end < 0 else end
+                if alt.match(text, h.start()):
+                    return True
+            elif (alt.search(text, pos, until) if until is not None else alt.match(text, pos)):
+                return True
+    return False
 
 
 def git_exec_config_write(args):
@@ -907,8 +980,28 @@ for seg in scan.segments:
 # normalized first (`.git//config`, `.git/x/../config`). Other writers (cp, mv, sed -i, an
 # editor, a script) are an accepted limit: a list of every program that writes a file cannot
 # be complete.
-GIT_CONFIG_FILE = re.compile(r"(^|/)(\.git/.+|\.gitconfig|gitconfig|\.config/git/config)$")
+#
+# Fix round 3 (F2, #1659 CR-M-1): the match ignores case (`.GIT/config` is `.git/config` on
+# macOS), and a path that starts with the git directory spelled at run time counts as `.git`:
+# `$GIT_DIR` / `$GIT_COMMON_DIR` (any `${…}` form), and any leading variable or substitution
+# when the line asks `git rev-parse` for the git directory (`$(git rev-parse --git-dir)/config`,
+# `d=$(git rev-parse --git-common-dir); … > "$d/hooks/x"`). The second form fails closed: an
+# unrelated `$tmp/config` on such a line refuses too.
+GIT_CONFIG_FILE = re.compile(r"(^|/)(\.git/.+|\.gitconfig|gitconfig|\.config/git/config)$", re.I)
+GIT_DIR_VAR = re.compile(r"^\$(\{)?(GIT_DIR|GIT_COMMON_DIR)\b(?(1)[^}]*\})")
+DYNAMIC_HEAD = re.compile(r"^\$(\{[^}]*\}|\w+)")
+GIT_DIR_QUERY = ("--git-dir", "--git-common-dir", "--absolute-git-dir", "--git-path")
 REDIRECT_OUT = (">", ">>", "1>", "&>", ">|", "&>>", "1>>")
+ASKS_GIT_DIR = any(s.name == "git" and "rev-parse" in s.argv and any(a in GIT_DIR_QUERY for a in s.argv)
+                   for s in scan.segments)
+
+
+def git_config_target(path):
+    # The path with a run-time git directory spelled `.git`; then the GIT_CONFIG_FILE match.
+    head = GIT_DIR_VAR.match(path) or (ASKS_GIT_DIR and DYNAMIC_HEAD.match(path))
+    if head:
+        path = ".git/" + (path[head.end():].lstrip("/") or "x")
+    return GIT_CONFIG_FILE.search(os.path.normpath(path)) is not None
 
 
 def written_paths(seg):
@@ -925,7 +1018,7 @@ def written_paths(seg):
     return [p for p in out if p]
 
 
-if not blocked and GIT_EXEC_ENV.search(cmd):
+if not blocked and git_exec_env(cmd):
     blocked.append("a git config key that runs a command is set through the environment; git "
                    "runs it under a command this hook reads as harmless")
 for seg in scan.segments:
@@ -940,7 +1033,7 @@ for seg in scan.segments:
             blocked.append("a git config key that runs a command is written; git runs it later "
                            "under a command this hook reads as harmless")
             break
-        hit = [p for p in written_paths(cand) if GIT_CONFIG_FILE.search(os.path.normpath(p))]
+        hit = [p for p in written_paths(cand) if git_config_target(p)]
         if hit:
             blocked.append("`%s` is a git config or hook file; a write to it can store a command "
                            "git runs later" % hit[0])

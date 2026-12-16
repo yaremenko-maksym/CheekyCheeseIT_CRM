@@ -124,7 +124,15 @@
 #     dangerous-looking heredoc anywhere in a command that also runs a shell, even
 #     on another line (`cat > b <<'X' … X` then `bash x.sh < b`): cmdscan cannot
 #     tell which body that shell reads, and the written file is usually what runs;
-#     any redirect or tee write under `.git/` (`> .git/description`).
+#     any redirect or tee write under `.git/` (`> .git/description`), in any case
+#     (`.GIT/x`), or under a git directory named at run time (`"$GIT_DIR"/x`, or a
+#     `$var/x` / `$(…)/x` write on a line that runs `git rev-parse --git-dir`);
+#     a dangerous-looking heredoc on a line where any argument or operand looks like a shell name
+#     (`gh pr create --title fish <<EOF`, `tee notes/sh <<EOF`, a glob operand
+#     such as `ls * <<EOF`), because cmdscan cannot tell whether the program hands
+#     its stdin to that word; and a command word holding a glob or a brace list
+#     (`/bin/ba?h`, `{ba,}sh`, `pn[p]m`, but not `[`), which is refused like any
+#     other command word named at run time (fix round 3, F1/F2/F4).
 #
 # Deliberate, stated gaps (same line the sibling pre-bash-cross-agent-blast.sh
 # draws, and for the same reason — closing them means either evaluating the

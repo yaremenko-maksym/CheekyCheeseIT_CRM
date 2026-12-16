@@ -1223,6 +1223,77 @@ node --max-old-space-size=4096 scripts/x.js "$a"
 python3 -u scripts/x.py "$a"
 ROWS
 
+# ── fix round 3 (F1): command names are normalized the same way in every hook ─────
+# `=sh` (zsh), `SH` / `/BIN/RM` (a case-insensitive file system), a glob or brace command
+# word (`/bin/ba?h`, `{r,}m`) refuse; `[`, globs in operands and brace operands do not.
+# A shell-name operand or a glob operand makes the heredoc code (accepted false refusal).
+refused "F1, a command name spelled another way" 3<<'ROWS'
+=sh <<EOF<NL>rm -rf /etc<NL>EOF
+SH <<EOF<NL>rm -rf /etc<NL>EOF
+/BIN/SH <<'EOF'<NL>rm -rf /etc<NL>EOF
+=bash -s <<<"rm -rf /etc"
+cat x | =sh <<EOF<NL>rm -rf /etc<NL>EOF
+docker exec -i c =sh <<EOF<NL>rm -rf /etc<NL>EOF
+docker exec -i c /bin/ba?h <<EOF<NL>rm -rf /etc<NL>EOF
+busybox SH <<EOF<NL>rm -rf /etc<NL>EOF
+/bin/ba?h <<EOF<NL>rm -rf /etc<NL>EOF
+/bin/ba[s]h <<EOF<NL>rm -rf /etc<NL>EOF
+{ba,}sh <<EOF<NL>rm -rf /etc<NL>EOF
+s${X}h <<EOF<NL>rm -rf /etc<NL>EOF
+/bin/ba?h -c 'echo hi'
+RM -rf /etc
+/BIN/RM -rf /etc
+=rm -rf /etc
+/bin/r[m] -rf /etc
+{r,}m -rf /etc
+gh pr create --title fish <<EOF<NL>rm -rf /etc<NL>EOF
+ls * <<EOF<NL>rm -rf /etc<NL>EOF
+ROWS
+allowed "F1, globs and case in operands" 3<<'ROWS'
+ls src/*.ts
+[ -f x ] && echo ok
+unknowntool src/*.ts
+echo {a,b}
+ECHO hi
+cat <<EOF > f<NL>rm -rf /etc<NL>EOF
+git rev-parse --git-dir
+echo $(git rev-parse --git-dir)
+cat "$GIT_DIR/config"
+echo x > "$HOME/notes.txt"
+echo x > notes/config
+gh pr create --title fish --body ok
+ROWS
+# ── fix round 3 (F2): a git directory in another case or named at run time ────────
+refused "F2, .git in any case or spelled at run time" 3<<'ROWS'
+echo x >> "$GIT_DIR/config"
+echo x >> ${GIT_DIR}/hooks/pre-commit
+echo x >> $(git rev-parse --git-dir)/config
+echo x >> `git rev-parse --git-common-dir`/config
+echo x | tee -a "$(git rev-parse --git-path hooks)/pre-commit"
+echo x >> .GIT/config
+echo x >> "$GIT_DIR"/config
+echo x >> ${GIT_DIR:-.git}/config
+echo x >$GIT_COMMON_DIR/hooks/x
+d=$(git rev-parse --git-dir); echo x > "$d/config"
+echo x > "$(git rev-parse --absolute-git-dir)/config"
+echo x > .Git/hooks/pre-commit
+ROWS
+# ── fix round 3 (F3): the GIT_CONFIG_* environment scan is linear ──────────────────
+# 100 KB after GIT_CONFIG_PARAMETERS= took over 4 s with the old single regex. Timed against
+# a control of the same size, so a slow runner does not fail it.
+ms() { python3 -c 'import time; print(int(time.time() * 1000))'; }
+f3_text="$(printf 'diff.%.0s' $(seq 20000))"
+t0=$(ms)
+assert_green "F3: 100 KB after GIT_CONFIG_PARAMETERS= with no command key" \
+  -- h "GIT_CONFIG_PARAMETERS=x git log $f3_text"
+t1=$(ms)
+assert_green "F3: 100 KB control" -- h "echo $f3_text"
+t2=$(ms)
+assert_green "F3: the scan adds under 0.5 s on 100 KB ($((t1 - t0)) ms, control $((t2 - t1)) ms)" \
+  -- test $(((t1 - t0) - (t2 - t1))) -lt 500
+assert_red "F3: a command key after 100 KB still refuses" --contains "[pre:bash:safety] BLOCK" \
+  -- h "GIT_CONFIG_PARAMETERS=x git log $f3_text diff.x.textconv"
+
 # ── no analyzer: refused, not waved through ─────────────────────────────────
 assert_green "broken analyzer + harmless command: exit 2 (exit 1 does not block)" \
   --contains "Refused" \

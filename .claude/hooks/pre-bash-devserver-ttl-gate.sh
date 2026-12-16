@@ -105,8 +105,11 @@ INPUT=$(cat)
 # the first two can build any word, and a backslash-newline joins one (`d\<newline>ev`,
 # SR-M-1 of #1294) while the JSON escape leaves the n of `\n` behind (`dnev`).
 # LC_ALL=C: under a UTF-8 locale macOS tr and grep fail on an invalid byte (#1297 SR-L-6).
-printf '%s' "$INPUT" | LC_ALL=C tr -d "'\"\\\\" | LC_ALL=C grep -qE 'vite|nest|dev|dist/main|start|preview' \
-  || printf '%s' "$INPUT" | LC_ALL=C grep -q '[$`\]' || exit 0
+# Fix round 3 (F1): case-insensitive (`VITE` runs vite on macOS), and a glob or brace
+# (`v?te`, `pn[p]m`, `{vi,}te`) goes to the analyzer, which reads it as every name it may
+# expand to. A JSON key is quoted, so the payload's own braces and arrays do not match.
+printf '%s' "$INPUT" | LC_ALL=C tr -d "'\"\\\\" | LC_ALL=C grep -qiE 'vite|nest|dev|dist/main|start|preview' \
+  || printf '%s' "$INPUT" | LC_ALL=C grep -qE '[$`\*?]|\[[^]"]+\]|\{[^{}"]*(,|\.\.)[^{}"]*\}' || exit 0
 
 printf '%s' "$INPUT" | PYTHONDONTWRITEBYTECODE=1 CMDSCAN_LIB="$SELF_DIR/lib" python3 -I -B -c '
 import importlib.util, json, os, re, sys

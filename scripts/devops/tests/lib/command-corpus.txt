@@ -1273,3 +1273,18 @@ allow	safety	echo x >> notes/config
 allow	safety	git log --grep config
 narrowed	safety	git commit -F - <<'EOF'<NL>rm -rf /etc<NL>EOF
 narrowed	safety	gh pr create --title x --body-file - <<'EOF'<NL>rm -rf /etc<NL>EOF
+# fix round 3 (F1/F2): command names normalized alike (`=sh`, `SH`, globs, braces); `.git`
+# in any case or named at run time.
+block	safety	RM -rf /etc
+block	safety	/bin/r[m] -rf /etc
+block	safety	SH <<EOF<NL>rm -rf /etc<NL>EOF
+block	safety	{ba,}sh <<EOF<NL>rm -rf /etc<NL>EOF
+block	safety	echo x >> .GIT/config
+block	safety	echo x >> "$GIT_DIR/config"
+block	safety	echo x >> $(git rev-parse --git-dir)/config
+block	db,ttl	SH <<EOF<NL>pnpm dev<NL>EOF
+block	db,ttl	=bash -s <<<"pnpm dev"
+block	db,ttl	sh$X <<EOF<NL>pnpm dev<NL>EOF
+block	db,ttl	PNPM dev
+block	db,ttl	pn[p]m dev
+block	db,ttl	v?te

@@ -57,7 +57,8 @@ So the trust boundary moved. A segment is now CONFIDENT only if all of this
 holds:
 
   - the line tokenised cleanly (no ValueError);
-  - the command word is not produced by a substitution or a variable;
+  - the command word is not produced by a substitution, a variable or a glob
+    (`/bin/ba?h`, `{ba,}sh`; `[` is the test builtin, not a glob);
   - the command word looks like a command name (not `{`, `!`, `then`, `5`, …);
   - every wrapper that was unwrapped has an EXACT model here (`script`,
     `parallel`, `watch`, `flock`, `su` are marked inexact on purpose — their
@@ -198,6 +199,7 @@ CONTRACT
 Python 3.9+ (macOS system python3 and ubuntu-latest runners both satisfy it).
 """
 
+import fnmatch
 import os
 import re
 import shlex
@@ -444,6 +446,11 @@ def _strip_redirects(words):
     return argv, strings
 
 
+def _names_shell(word, shells):
+    """Does `word` name one of `shells`, in any spelling the shell runs (fix round 3, F1)."""
+    return _command_name(word) in shells or (is_glob_word(word) and bool(glob_names(word, shells)))
+
+
 def stdin_program(seg):
     """(reads, here_strings): does `seg` run code it reads on stdin, and the here-strings it is fed.
 
@@ -464,19 +471,23 @@ def stdin_program(seg):
             and name in (w, w.rsplit("/", 1)[-1])]
     if word:
         name = ""
-    if ((not name and seg.wrappers) or name in STDIN_SHELL_STARTERS
-            or re.match(r"[$`]", name)):
+    # Fix round 3 (F1): the name is read through _command_name (`=sh`, `SH`, `/BIN/SH`,
+    # `bash.exe`), and a command word named at run time anywhere in the word (`sh$X`,
+    # `s${X}h`, `/bin/ba?h`, `{ba,}sh`: seg.dynamic) reads stdin as the safety hook judges it.
+    cname = _command_name(name)
+    if ((not name and seg.wrappers) or cname in STDIN_SHELL_STARTERS
+            or seg.dynamic or re.search(r"[$`]", name)):
         return True, _strip_redirects(list(seg.payload or ()) + argv)[1]
-    if name in ("busybox", "toybox") and argv and argv[0] in STDIN_SHELLS:
-        name, argv = argv[0], argv[1:]  # `busybox sh`: the applet is the shell
-    if name not in STDIN_SHELLS and name not in ("source", "."):
+    if cname in ("busybox", "toybox") and argv and _names_shell(argv[0], STDIN_SHELLS):
+        cname, argv = "sh", argv[1:]  # `busybox sh`: the applet is the shell
+    elif not _names_shell(name, STDIN_SHELLS) and cname not in ("source", "."):
         # A shell named as an operand runs elsewhere and reads the body: `docker exec -i c sh`,
         # `kubectl exec -i p -- bash`. `rc` / `es` are left out: as operands they are words.
-        if any(w.rsplit("/", 1)[-1] in STDIN_SHELLS - {"rc", "es"} for w in argv):
+        if any(_names_shell(w, STDIN_SHELLS - {"rc", "es"}) for w in argv):
             return True, _strip_redirects(argv)[1]
         return False, []
     argv, strings = _strip_redirects(argv)
-    if name not in ("source", "."):
+    if cname not in ("source", "."):
         program, _, flags = shell_program(argv)[:3]
         if program is None and any(f in ("--version", "--help") for f in flags):
             return False, []
@@ -650,14 +661,43 @@ def _plausible_command_word(name):
 
 
 def _command_name(word):
-    """Basename of a command word. Git Bash on Windows runs git.exe and pnpm.cmd
-    as git and pnpm, so a predicate must see one name for both.
+    """The program a command word names, in one spelling for every consumer.
 
-    Only readings() uses this. To _unwrap and _build_segment a spelled name stays
-    unknown, so the segment is uncertain and every position is judged. Reading it as
-    the real command there would also grant that command's trust: `export.exe` as a
-    pin, `bash.exe` as an unwrap, `ls.exe` as inert."""
-    return re.sub(r"\.(exe|cmd|bat)$", "", os.path.basename(word), flags=re.I)
+    Basename; a leading `=` dropped (zsh expands `=sh` to the path of sh); lowercase
+    (`SH`, `/BIN/SH` run sh on the case-insensitive macOS and Windows file systems);
+    `.exe` / `.cmd` / `.bat` dropped (Git Bash runs git.exe and pnpm.cmd as git and
+    pnpm). Fix round 3 (#1659 SR-M-1 / SR-L-2): the stdin reader and readings() both
+    read a name through here, so `-c` and a heredoc agree on "is this a shell".
+
+    Only readings() and stdin_program() use this, and both only ADD readings. To _unwrap
+    and _build_segment a spelled name stays unknown, so the segment is uncertain and
+    every position is judged. Reading it as the real command there would also grant
+    that command's trust: `export.exe` as a pin, `bash.exe` as an unwrap, `ls.exe` and
+    `ECHO` as inert."""
+    return re.sub(r"\.(exe|cmd|bat)$", "", os.path.basename(word).lstrip("="), flags=re.I).lower()
+
+
+# A command word the shell expands at run time by globbing (`/bin/ba?h`, `/bin/ba[s]h`) or
+# brace expansion (`{ba,z}sh`). The lone `[` is the test command, not a pattern.
+GLOB_WORD_RE = re.compile(r"[*?[]|\{[^{}]*(?:,|\.\.)[^{}]*\}")
+
+
+# `a[k]=v` / `a[k]+=v` is an array assignment in bash and zsh, never a glob.
+ARRAY_ASSIGN_RE = re.compile(r"[A-Za-z_]\w*\[[^]]*\]\+?=")
+
+
+def is_glob_word(word):
+    return (word != "[" and not ARRAY_ASSIGN_RE.match(word)
+            and GLOB_WORD_RE.search(word) is not None)
+
+
+def glob_names(word, names):
+    """The names of `names` a glob or brace command word may expand to (fix round 3, F1).
+
+    Fails closed: matched case-insensitively on the basename, and a brace group reads
+    as `*` (`{ba,}sh` matches every name ending in `sh`)."""
+    pattern = re.sub(r"\{[^{}]*\}", "*", _command_name(word))
+    return [n for n in names if fnmatch.fnmatchcase(n, pattern)]
 
 
 class Segment:
@@ -2124,7 +2164,8 @@ def _build_segment(raw, tokens, heredocs, running_env, depth, degraded):
     word = toks[0]
     name = os.path.basename(word)
     argv = toks[1:]
-    dynamic = SUBST_MARKER in word or "$" in word
+    # A glob or brace in the command word is expanded at run time too (fix round 3, F1).
+    dynamic = SUBST_MARKER in word or "$" in word or is_glob_word(word)
 
     # `export FOO=bar` really does override the inherited environment for every
     # LATER segment — that is what makes it different from a `VAR=v cmd` prefix,
@@ -2176,7 +2217,7 @@ def _build_segment(raw, tokens, heredocs, running_env, depth, degraded):
     if degraded:
         why = "the line did not parse (unbalanced quotes)"
     elif dynamic:
-        why = "the command word is computed (a substitution or a variable)"
+        why = "the command word is computed (a substitution, a variable or a glob)"
     elif inexact:
         why = "wrapper `%s` has no unambiguous argument grammar" % inexact
     elif not _plausible_command_word(name):
@@ -2272,6 +2313,13 @@ def readings(seg, code=False, spelled=True):
     for tok in ([seg.name] if seg.name else []) + list(seg.argv):
         toks.extend(_expand_token(tok, code))
     out = []
+    # Fix round 3 (F1): a glob or brace command word (`/bin/r[m]`, `pn[p]m`, `v?te`) is read
+    # as every name this module knows that it may expand to, in the spelled pass only.
+    if spelled and seg.name and is_glob_word(seg.name):
+        rest = [t for tok in seg.argv for t in _expand_token(tok, code)]
+        out += [Segment(n, rest[:READING_ARGV_WINDOW], seg.payload, seg.wrappers, False,
+                        seg.raw, seg.depth, seg.env, True, None)
+                for n in sorted(glob_names(seg.name, _glob_universe()))]
     for i, word in enumerate(toks):
         base = _command_name(word) if spelled else os.path.basename(word)
         if not _plausible_command_word(base):
@@ -2769,3 +2817,16 @@ def launches(scan_result):
                 out.append((cand, label))
                 break
     return out
+
+
+_GLOB_UNIVERSE = []
+
+
+def _glob_universe():
+    """Every command name some consumer judges by name: what a glob command word is read as."""
+    if not _GLOB_UNIVERSE:
+        _GLOB_UNIVERSE.append(frozenset(
+            UNDERSTOOD | STDIN_SHELLS | STDIN_SHELL_STARTERS | CODE_CAPABLE | PKG_RUNNERS
+            | set(WRAPPER_SPEC) | {"vite", "nest", "node", "eval", "exec", "source", "rm",
+                                   "rmdir", "git", "dropdb", "psql", "watch"}))
+    return _GLOB_UNIVERSE[0]
