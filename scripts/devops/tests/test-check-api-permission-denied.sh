@@ -980,9 +980,10 @@ for g_need in MATCH/contract NOMATCH/contract MATCH/full NOMATCH/full; do
 done
 
 # Publication refuses ERE-only syntax that JavaScript reads differently: a POSIX class and the
-# word anchors \< \>. Proven on a copy whose contract line is mutated, never by an env override.
+# word anchors \< \>, and \d (ERE: a literal d; JavaScript: a digit). Proven on a copy whose
+# contract line is mutated, never by an env override.
 g_n=0
-for g_bad in '[[:digit:]]' '\<' '\>'; do
+for g_bad in '[[:digit:]]' '\<' '\>' '\d'; do
   g_n=$((g_n + 1))
   g_copy="$WS/refuse-$g_n.sh"
   G_BAD="$g_bad" awk 'index($0, "PERMISSION_DENIED_CONTRACT_RE=") == 1 { i = index($0, "db_privilege_denied"); $0 = substr($0, 1, i + 18) ENVIRON["G_BAD"] substr($0, i + 19) } { print }' "$GUARD" >"$g_copy"

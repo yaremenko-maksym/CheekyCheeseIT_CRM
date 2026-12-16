@@ -4,6 +4,7 @@ import { Pool } from 'pg'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Env } from '../config/env'
 import { APP_PG_OPTIONS, DatabaseService } from './database.service'
+import { AGENT_MARKER_ENVS } from './dev-live-db-preflight'
 
 const URL = 'postgres://nobody:nopass@127.0.0.1:1/none'
 
@@ -18,9 +19,8 @@ describe('DatabaseService pool error listener', () => {
 
   beforeEach(async () => {
     // Outside an agent session (as in CI), so the dev live-DB preflight stays out of this
-    // describe even though the run itself may carry CLAUDECODE=1; it has its own below.
-    vi.stubEnv('CLAUDECODE', '')
-    vi.stubEnv('AGENT_ID', '')
+    // describe even though the run itself carries agent markers; it has its own below.
+    for (const marker of AGENT_MARKER_ENVS) vi.stubEnv(marker, '')
     configGet.mockClear()
     errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
     service = new DatabaseService(config)
@@ -125,10 +125,21 @@ describe('DatabaseService dev live-DB preflight', () => {
     expect(service.db).toBeDefined()
   })
 
-  it('does not query at all in production', async () => {
+  it('does not query at all when the shell started it with NODE_ENV=production', async () => {
+    // NODE_ENV is snapshotted at import, so the module is loaded afresh under the stubbed shell.
     vi.stubEnv('NODE_ENV', 'production')
+    vi.resetModules()
+    const { DatabaseService: FreshService } = await import('./database.service')
+    service = new FreshService(config) // afterEach closes its pool
     await service.onModuleInit()
     expect(querySpy).not.toHaveBeenCalled()
     expect(exitSpy).not.toHaveBeenCalled()
+  })
+
+  it('still refuses when NODE_ENV=production reached process.env only after import (apps/api/.env)', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    currentDatabaseIs('crm_db')
+    await expect(service.onModuleInit()).rejects.toThrow('process.exit(1)')
+    expect(querySpy).toHaveBeenCalledWith('SELECT current_database() AS name')
   })
 })

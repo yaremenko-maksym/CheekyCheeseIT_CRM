@@ -100,13 +100,13 @@ PERMISSION_DENIED_RE="${PERMISSION_DENIED_CONTRACT_RE}"'|permission denied|must 
 # in tests/test-check-api-permission-denied.sh (they exist to make an accidental change loud).
 #
 # SHARED SUBSET (backlog 242). The API side reads these as a JavaScript RegExp, where a POSIX
-# class (`[[:alpha:]]`) and the word anchors `\<` `\>` parse but mean something else, so a test
-# would stay green while the two sides disagree. Refuse to run with them at all; the golden
+# class (`[[:alpha:]]`), the word anchors `\<` `\>` and the shorthand `\d` (a literal `d` in POSIX
+# ERE, a digit in JavaScript) parse but mean something else, so a test would stay green while the two sides disagree. Refuse to run with them at all; the golden
 # samples in tests/fixtures/permission-denied-golden.txt pin the rest on both sides.
 for _re in "$PERMISSION_DENIED_CONTRACT_RE" "$PERMISSION_DENIED_RE"; do
   case "$_re" in
-    *'[[:'* | *'\<'* | *'\>'*)
-      echo "check-api-permission-denied: refusing to publish a pattern with a POSIX class or \\< \\>: not in the shared ERE/JavaScript subset (backlog 242)" >&2
+    *'[[:'* | *'\<'* | *'\>'* | *'\d'*)
+      echo "check-api-permission-denied: refusing to publish a pattern with a POSIX class, \\< \\> or \\d: not in the shared ERE/JavaScript subset (backlog 242)" >&2
       exit 2
       ;;
   esac

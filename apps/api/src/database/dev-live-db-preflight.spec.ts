@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DEV_LIVE_DB_OVERRIDE_ENV, runDevLiveDbPreflight } from './dev-live-db-preflight'
+import {
+  AGENT_MARKER_ENVS,
+  DEV_LIVE_DB_OVERRIDE_ENV,
+  runDevLiveDbPreflight,
+} from './dev-live-db-preflight'
 
 /**
  * Backlog 240: an agent-started dev API must refuse to serve a non-disposable database, because
@@ -23,9 +27,11 @@ async function run(
   env: NodeJS.ProcessEnv,
   dbName: string | Error,
   shellOverride: string | undefined = undefined,
+  // Unless a test says otherwise, the shell set the same NODE_ENV the env shows.
+  shellNodeEnv: string | undefined = env['NODE_ENV'],
 ) {
   const h = harness(dbName)
-  await runDevLiveDbPreflight({ env, shellOverride, ...h })
+  await runDevLiveDbPreflight({ env, shellNodeEnv, shellOverride, ...h })
   return h
 }
 
@@ -51,9 +57,30 @@ describe('runDevLiveDbPreflight', () => {
     expect(h.exit).toHaveBeenCalledWith(1)
   })
 
-  it('treats AGENT_ID as an agent marker too', async () => {
-    const h = await run({ NODE_ENV: 'development', AGENT_ID: 'a-123' }, 'crm_db')
+  // #1673 SR-M-1: every harness's marker counts, not only Claude Code's.
+  it.each(AGENT_MARKER_ENVS)('treats %s set non-empty as an agent marker', async (marker) => {
+    const h = await run({ NODE_ENV: 'development', [marker]: 'x' }, 'crm_db')
+    expect(h.queryDbName).toHaveBeenCalledTimes(1)
     expect(h.exit).toHaveBeenCalledWith(1)
+  })
+
+  it.each(AGENT_MARKER_ENVS)('does not treat %s set empty as an agent marker', async (marker) => {
+    const h = await run({ NODE_ENV: 'development', [marker]: '' }, 'crm_db')
+    expect(h.queryDbName).not.toHaveBeenCalled()
+    expect(h.exit).not.toHaveBeenCalled()
+  })
+
+  it('pins the agent marker list verbatim (scripts/devops/sweep-orphan-worktrees.sh holds the same list)', () => {
+    expect(AGENT_MARKER_ENVS).toEqual([
+      'CLAUDECODE',
+      'CLAUDE_CODE_SESSION_ID',
+      'CLAUDE_CODE_CHILD_SESSION',
+      'AGENT_ID',
+      'OPENCODE',
+      'GEMINI_CLI',
+      'CODEX_THREAD_ID',
+      'CODEX_SANDBOX',
+    ])
   })
 
   it('continues on the live database when the shell override names it exactly', async () => {
@@ -84,19 +111,34 @@ describe('runDevLiveDbPreflight', () => {
 
   it.each([
     ['no marker at all', { NODE_ENV: 'development' }],
-    ['CLAUDECODE set to something other than 1', { NODE_ENV: 'development', CLAUDECODE: '0' }],
-    ['an empty AGENT_ID', { NODE_ENV: 'development', AGENT_ID: '' }],
+    ['an unrelated variable only', { NODE_ENV: 'development', CLAUDE_CONFIG_DIR: '/x' }],
   ])('does not query or exit outside an agent session (%s)', async (_label, env) => {
     const h = await run(env, 'crm_db')
     expect(h.queryDbName).not.toHaveBeenCalled()
     expect(h.exit).not.toHaveBeenCalled()
   })
 
-  it('never queries in production, even under an agent', async () => {
+  it('never queries when the shell set NODE_ENV=production, even under an agent', async () => {
     const h = await run({ NODE_ENV: 'production', CLAUDECODE: '1', AGENT_ID: 'x' }, 'crm_db')
     expect(h.queryDbName).not.toHaveBeenCalled()
     expect(h.exit).not.toHaveBeenCalled()
   })
+
+  // #1673 SR-L-1: NODE_ENV=production that only apps/api/.env supplied is not production.
+  it.each([
+    ['unset', undefined],
+    ['development', 'development'],
+  ])(
+    'still refuses under an agent when NODE_ENV=production came only from .env (shell: %s)',
+    async (_label, shellNodeEnv) => {
+      // Direct call: run()'s default would turn an explicit `undefined` into env.NODE_ENV.
+      const h = harness('crm_db')
+      const env = { NODE_ENV: 'production', CLAUDECODE: '1' } as NodeJS.ProcessEnv
+      await runDevLiveDbPreflight({ env, shellNodeEnv, shellOverride: undefined, ...h })
+      expect(h.queryDbName).toHaveBeenCalledTimes(1)
+      expect(h.exit).toHaveBeenCalledWith(1)
+    },
+  )
 })
 
 /**
@@ -155,5 +197,20 @@ describe('SHELL_DEV_LIVE_DB_OVERRIDE', () => {
     const mod = await import('./dev-live-db-preflight')
     vi.stubEnv(DEV_LIVE_DB_OVERRIDE_ENV, 'from_dotenv')
     expect(mod.SHELL_DEV_LIVE_DB_OVERRIDE).toBe('from_shell')
+  })
+})
+
+describe('SHELL_NODE_ENV', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it('is captured at import, so NODE_ENV=production written into process.env later (apps/api/.env) is not seen', async () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    vi.resetModules()
+    const mod = await import('./dev-live-db-preflight')
+    vi.stubEnv('NODE_ENV', 'production')
+    expect(mod.SHELL_NODE_ENV).toBe('development')
   })
 })

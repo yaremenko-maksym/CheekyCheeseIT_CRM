@@ -9,11 +9,27 @@ import { DISPOSABLE_NAME_PREFIX, LIVE_DB_NAME, looksDisposable } from './disposa
  * by ConfigModule) reaches the live database unseen. Asking the app's own connection for
  * `current_database()` resolves every one of those doors the same way the pool will.
  *
- * Scope (A1, stage planner 2026-12-15): only when NODE_ENV is not `production` AND an agent marker
- * is present. Markers: `CLAUDECODE=1` (set by the Claude Code Bash tool, observed in an agent
- * session 2026-12-15) or a non-empty `AGENT_ID` (unset in that session; kept for harnesses that
- * set it). The owner's own terminal carries neither, so it is unaffected; production never queries.
+ * Scope (A1, stage planner 2026-12-15): only when the SHELL's NODE_ENV is not `production` AND an
+ * agent marker is present (any name in AGENT_MARKER_ENVS set non-empty). The owner's own terminal
+ * carries none, so it is unaffected; production never queries.
  */
+
+/**
+ * Env vars any one of which, set non-empty, marks a process started by an agent harness (Claude
+ * Code, its delegated children, OpenCode, Gemini CLI, Codex). Fix round 4 (#1673 SR-M-1): the
+ * identical list, in the identical order, is pinned in scripts/devops/sweep-orphan-worktrees.sh;
+ * change both together.
+ */
+export const AGENT_MARKER_ENVS = [
+  'CLAUDECODE',
+  'CLAUDE_CODE_SESSION_ID',
+  'CLAUDE_CODE_CHILD_SESSION',
+  'AGENT_ID',
+  'OPENCODE',
+  'GEMINI_CLI',
+  'CODEX_THREAD_ID',
+  'CODEX_SANDBOX',
+] as const
 
 /** Escape hatch: `CRM_ALLOW_LIVE_DB_DEV=<exact db name>`, typed inline for THIS run. */
 export const DEV_LIVE_DB_OVERRIDE_ENV = 'CRM_ALLOW_LIVE_DB_DEV'
@@ -26,9 +42,17 @@ export const DEV_LIVE_DB_OVERRIDE_ENV = 'CRM_ALLOW_LIVE_DB_DEV'
  */
 export const SHELL_DEV_LIVE_DB_OVERRIDE: string | undefined = process.env[DEV_LIVE_DB_OVERRIDE_ENV]
 
+/**
+ * NODE_ENV as the SHELL set it, captured at import for the same reason (#1673 SR-L-1): a
+ * `NODE_ENV=production` line in apps/api/.env must not switch the preflight off for an agent.
+ */
+export const SHELL_NODE_ENV: string | undefined = process.env['NODE_ENV']
+
 export interface DevLiveDbPreflightInput {
-  /** NODE_ENV and the agent markers are read from here. */
+  /** The agent markers are read from here (a dotenv-added marker only makes the check stricter). */
   env: NodeJS.ProcessEnv
+  /** NODE_ENV from the pre-dotenv snapshot, never from `env`. */
+  shellNodeEnv: string | undefined
   /** The override value from the pre-dotenv snapshot, never from `env`. */
   shellOverride: string | undefined
   /** `SELECT current_database()` on the app's own connection. */
@@ -38,12 +62,12 @@ export interface DevLiveDbPreflightInput {
 }
 
 function runsUnderAgent(env: NodeJS.ProcessEnv): boolean {
-  return env['CLAUDECODE'] === '1' || Boolean(env['AGENT_ID'])
+  return AGENT_MARKER_ENVS.some((name) => Boolean(env[name]))
 }
 
 export async function runDevLiveDbPreflight(input: DevLiveDbPreflightInput): Promise<void> {
-  const { env, shellOverride, queryDbName, logger, exit } = input
-  if (env['NODE_ENV'] === 'production' || !runsUnderAgent(env)) return
+  const { env, shellNodeEnv, shellOverride, queryDbName, logger, exit } = input
+  if (shellNodeEnv === 'production' || !runsUnderAgent(env)) return
 
   let dbName: string
   try {
