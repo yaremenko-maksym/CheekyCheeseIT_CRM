@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { rejectionReasonSchema } from './approvals'
 import { roleSchema } from './users'
 import { pendingSeniorShareSchema } from './pending-share'
 
@@ -604,13 +605,11 @@ export const updateProjectSchema = z
  * large blob that then renders on the admin's screen. Mirrors the sibling
  * precedent `contracts.rejectionReason` (`varchar(500)` /
  * `z.string().max(500)` in finance.ts) rather than inventing a new bound.
+ * The field is `rejectionReasonSchema` from `approvals.ts` — one definition
+ * for both reject paths.
  */
 export const rejectProjectSchema = z.object({
-  reason: z
-    .string()
-    .trim()
-    .min(1, 'zod.REJECTION_REASON_REQUIRED')
-    .max(500, 'zod.REJECTION_REASON_TOO_LONG'),
+  reason: rejectionReasonSchema,
 })
 export type RejectProjectDto = z.infer<typeof rejectProjectSchema>
 

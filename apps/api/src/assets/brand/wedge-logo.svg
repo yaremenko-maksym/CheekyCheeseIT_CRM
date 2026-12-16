@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   CheekyCheeseIT "Wedge Terminal" brand mark — flat (filled) variant.
-  This matches `apps/web/app/components/brand-mark.tsx` `variant="flat"`,
-  the icon shown in the in-app sidebar header (see `nav-sidebar.tsx:170`).
+  This matches `apps/web/app/components/brand-mark.tsx` `variant="flat"`.
 
-  Used by `apps/api/src/invoices/invoice-pdf.service.ts` `drawBrandMark`,
-  which re-encodes this geometry into pdf-lib draw calls (pdf-lib does not
+  Used by `apps/api/src/common/pdf/pdf-generation.service.ts` `drawBrandMark`
+  (called from `apps/api/src/invoices/invoice-pdf.service.ts`), which
+  re-encodes this geometry into pdf-lib draw calls (pdf-lib does not
   render SVG directly). Keep this file in sync with the flat variant in
   brand-mark.tsx so PDF and in-app icons stay visually identical.
 

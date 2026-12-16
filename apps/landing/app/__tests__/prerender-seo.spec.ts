@@ -21,12 +21,29 @@ import {
   buildRoutes,
   buildSitemapXml,
   computeAlternateHrefs,
+  DEFAULT_LOCALE,
   extractJsonLd,
   LOCALES,
+  SITE_ORIGIN,
   vacancyHreflangExcludes,
 } from '../../scripts/prerender.mjs'
+import { DEFAULT_LOCALE as APP_DEFAULT_LOCALE, LOCALES as APP_LOCALES } from '../i18n/locale'
+import { SITE_ORIGIN as APP_SITE_ORIGIN } from '../lib/seo'
 
 const NON_DEFAULT_LOCALES = LOCALES.filter((l) => l !== 'en')
+
+// The build script is plain Node ESM and cannot import the app's `.ts`
+// modules, so it carries its own copies. This test is what keeps them equal.
+describe('prerender.mjs constants equal the app modules they copy', () => {
+  it('SITE_ORIGIN equals app/lib/seo.ts', () => {
+    expect(SITE_ORIGIN).toBe(APP_SITE_ORIGIN)
+  })
+
+  it('LOCALES and DEFAULT_LOCALE equal app/i18n/locale.ts', () => {
+    expect(LOCALES).toEqual([...APP_LOCALES])
+    expect(DEFAULT_LOCALE).toBe(APP_DEFAULT_LOCALE)
+  })
+})
 
 describe('buildRobotsTxt', () => {
   it('allows everything for the wildcard agent and every named AI crawler, and links the sitemap', () => {

@@ -142,7 +142,11 @@ export function ProjectShareInfo({
       {hasOverride ? (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Badge variant="secondary" className="text-[10px]" data-testid={badgeTestId}>
+            <Badge
+              variant="secondary"
+              className="min-w-0 max-w-full text-[10px] [overflow-wrap:anywhere] hyphens-auto"
+              data-testid={badgeTestId}
+            >
               <Trans>Override</Trans>
             </Badge>
           </TooltipTrigger>
@@ -252,14 +256,17 @@ export function ProjectDropShareInfo({
   const fallback = project.dropSharePercentDefault ?? 5
   const effective = project.effectiveDropSharePercent ?? (hasOverride ? overrideRaw : fallback)
   return (
-    <span className="inline-flex items-center gap-2" data-testid="project-drop-share">
+    <span
+      className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-2"
+      data-testid="project-drop-share"
+    >
       <span className="font-medium tabular-nums">{effective}%</span>
       {hasOverride ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <Badge
               variant="secondary"
-              className="text-[10px]"
+              className="min-w-0 max-w-full text-[10px] [overflow-wrap:anywhere] hyphens-auto"
               data-testid="project-drop-share-override-badge"
             >
               <Trans>Override</Trans>

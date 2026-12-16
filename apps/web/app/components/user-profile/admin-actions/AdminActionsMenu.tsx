@@ -121,7 +121,7 @@ export function AdminActionsMenu({
       // comment for why the check is deliberately NOT further gated on
       // that) — "Изменить" is a false claim when there is nothing yet to
       // change. `ChangePersonalEmailDialog` itself branches its own title/
-      // description on the SAME condition — keep both in sync.
+      // description on the SAME `user.personalEmail` check as this label.
       label: user.personalEmail ? t`Змінити особистий email` : t`Додати особистий email`,
     })
   }

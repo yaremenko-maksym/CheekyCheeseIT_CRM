@@ -12,8 +12,10 @@ pnpm --filter @crm/landing build            # vite build only (client-only SPA o
 pnpm --filter @crm/landing build:prerender  # build + static prerender (see below)
 pnpm --filter @crm/landing start            # vite preview of dist/
 pnpm --filter @crm/landing test             # vitest
-pnpm --filter @crm/landing typecheck | lint
+pnpm --filter @crm/landing lint
 ```
+
+Run typecheck via turbo, not `pnpm --filter @crm/landing typecheck`: `@crm/shared` types come from its `dist`, so a bare filter fails on a clean tree until shared is built. Use `pnpm typecheck` or `pnpm turbo run typecheck --filter @crm/landing`.
 
 ## SEO / SSG prerender pipeline (`scripts/prerender.mjs`)
 
