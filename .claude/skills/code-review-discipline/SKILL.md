@@ -148,8 +148,9 @@ ps -o pid,etime,command -U "$(id -u)" | grep -F "$CHECKOUT" | grep -v grep
 ```
 
 **A load generator** (busy-loops, a stress run) carries its own end: wrap it in `timeout <sec>`
-(macOS: `gtimeout`, or a `sleep <sec>; kill` watchdog) and put `trap 'kill 0' EXIT` in the same
-script, so its children die with it. Step 5 is the proof. Backlog 149: 16 busy-loops outlived a
+(macOS: `gtimeout`, or a `sleep <sec>; kill` watchdog) and put `trap 'kill $(jobs -p) 2>/dev/null' EXIT` in the same
+script, so its own children die with it (never `kill 0`: it signals the whole process group,
+which can include the agent's shell). Step 5 is the proof. Backlog 149: 16 busy-loops outlived a
 reviewer by 22 h and held the load average at 150–320. The zombie reaper's scratchpad rule (c) is no
 backstop yet: it only logs `WOULD-REAP` until the owner sets `REAPER_SCRATCH_ENFORCE=1`, and it never
 touches shells.
