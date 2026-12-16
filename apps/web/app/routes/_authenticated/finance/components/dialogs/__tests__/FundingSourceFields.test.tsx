@@ -104,6 +104,24 @@ describe('FundingSourceFields — ADMIN payer: personal accounts only', () => {
 })
 
 describe('FundingSourceFields — payer list (manager finance parity)', () => {
+  it('ADMIN: reads the users-all cache CreateTransactionDialog shares (one request)', () => {
+    getMock.mockImplementationOnce(() => new Promise(() => {}))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    qc.setQueryData(['users-all'], ADMINS.data)
+    render(
+      <QueryClientProvider client={qc}>
+        <FundingSourceFields
+          account=""
+          onSelectAccount={() => {}}
+          hideCurrency
+          testIdPrefix="fsf"
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByTestId('fsf-account-admin-admin-b')).toBeInTheDocument()
+  })
+
   it('ADMIN: partners come from /users filtered to ADMIN, and nothing else', async () => {
     getMock.mockResolvedValueOnce({
       data: [

@@ -360,6 +360,12 @@ describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () 
     currentUser = ADMIN
   })
 
+  it('a closed dialog (no row) asks /users for nothing', async () => {
+    render(dialog(null), { wrapper: I18nTestProvider })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(getMock.mock.calls.some(([url]) => String(url).startsWith('/users'))).toBe(false)
+  })
+
   async function submitWithReceipt() {
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
       target: { value: 'https://etherscan.io/tx/0xabc123' },

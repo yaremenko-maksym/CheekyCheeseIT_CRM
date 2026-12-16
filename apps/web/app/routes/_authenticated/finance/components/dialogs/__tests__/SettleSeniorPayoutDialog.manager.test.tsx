@@ -307,6 +307,12 @@ describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he s
     currentUser = ADMIN
   })
 
+  it('a closed dialog (no row) asks /users for nothing', async () => {
+    renderDialog(null)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(getMock.mock.calls.some(([url]) => String(url).startsWith('/users'))).toBe(false)
+  })
+
   async function expectBlocked() {
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     expect(screen.getByTestId('settle-senior-error-account')).toHaveTextContent(

@@ -42,7 +42,11 @@ function useAdminPayers(enabled: boolean) {
     queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
     enabled,
   })
-  const admins = useMemo(() => (query.data ?? []).filter((u) => u.role === 'ADMIN'), [query.data])
+  const admins = useMemo(
+    // Stryker disable next-line ArrayDeclaration: equivalent — a filler element has no `role`, so the ADMIN filter drops it and the list is [] either way
+    () => (query.data ?? []).filter((u) => u.role === 'ADMIN'),
+    [query.data],
+  )
   return { admins, query }
 }
 
@@ -52,14 +56,14 @@ function useAdminPayers(enabled: boolean) {
  * other viewer. A hand pick always wins. Only the default moves: an ADMIN's payer list stays the
  * `/users` ADMIN list (`useSelfPayer` stays MANAGER-only). An ADMIN's default applies only once
  * his own card is in that list: a failed, loading or foreign list must not submit a payer the UI
- * never showed. `enabled` gates the `/users` read the same way the field does (dialog open).
+ * never showed. It only reads the list `FundingSourceFields` loads (same query key) and never
+ * fetches itself, so a closed dialog asks for nothing.
  */
-export function useDefaultPayerId(enabled: boolean): string {
+export function useDefaultPayerId(): string {
   const { user } = useAuth()
-  const isAdmin = user?.role === 'ADMIN'
-  const { admins } = useAdminPayers(enabled && isAdmin)
+  const { admins } = useAdminPayers(false)
   if (user?.role === 'MANAGER') return user.id
-  return isAdmin && admins.some((u) => u.id === user.id) ? user.id : ''
+  return user?.role === 'ADMIN' && admins.some((u) => u.id === user.id) ? user.id : ''
 }
 
 /**
