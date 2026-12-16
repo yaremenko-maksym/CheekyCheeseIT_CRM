@@ -24,7 +24,8 @@ import {
   waitFor,
   type RenderResult,
 } from '@testing-library/react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
 import { kyivToday } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -35,9 +36,27 @@ beforeAll(async () => {
 
 // `ConfirmPayoutDialog` calls `useLingui()` now — wrap every render (same
 // pattern as `PayoutDetailDialog.test.tsx`).
+// Manager finance parity: the recipient list is a real `useQuery` on `/finance/cash-parties`.
 function render(ui: ReactElement): RenderResult {
-  return rtlRender(ui, { wrapper: I18nTestProvider })
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={qc}>
+      <I18nTestProvider>{children}</I18nTestProvider>
+    </QueryClientProvider>
+  )
+  return rtlRender(ui, { wrapper })
 }
+
+const ADMIN_USER = { id: 'admin-a', displayName: 'Адмін А', role: 'ADMIN' }
+const MANAGER_USER = { id: 'manager-id', displayName: 'Менеджер', role: 'MANAGER' }
+let currentUser: { id: string; displayName: string; role: string } = ADMIN_USER
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: currentUser }) }))
+
+const CASH_PARTIES = [
+  { id: 'admin-a', displayName: 'Адмін А' },
+  { id: 'admin-b', displayName: 'Адмін Б' },
+]
+const getCashPartiesMock = vi.fn(() => Promise.resolve(CASH_PARTIES))
 
 // ─── mocks ───────────────────────────────────────────────────────────────────
 
@@ -79,6 +98,7 @@ vi.mock('@/routes/_authenticated/finance/api', () => ({
   financeApi: {
     confirmPayout: (...args: unknown[]) => confirmPayoutMock(...args),
     manualConfirmPayout: (...args: unknown[]) => manualConfirmPayoutMock(...args),
+    getCashParties: () => getCashPartiesMock(),
   },
 }))
 
@@ -162,6 +182,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   capturedMutationFn = undefined
   capturedOnSuccess = undefined
+  currentUser = ADMIN_USER
 })
 
 // ─── tests ─────────────────────────────────────────────────────────────────
@@ -187,7 +208,7 @@ describe('ConfirmPayoutDialog', () => {
     // LogicalOperator mutants on the label's optional-marker branch).
     expect(screen.queryByText('(необов’язково)')).not.toBeInTheDocument()
     // Placeholder text on the (empty) recipient select.
-    expect(screen.getByText('— оберіть адміна —')).toBeInTheDocument()
+    expect(screen.getByText('— оберіть отримувача —')).toBeInTheDocument()
   })
 
   it('uses txDate as the minimum, clamps a future payout date, and submits a custom date', async () => {
@@ -410,5 +431,158 @@ describe('ConfirmPayoutDialog', () => {
       )
       expect(screen.getByTitle('—')).toHaveTextContent('—')
     })
+  })
+})
+
+describe('ConfirmPayoutDialog — recipients from /finance/cash-parties (manager finance parity)', () => {
+  it('ADMIN: lists the cash parties from the query and keeps the company account', async () => {
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    const select = screen.getByTestId('confirm-payout-admin-select')
+    await waitFor(() => expect(select).not.toBeDisabled())
+    expect(getCashPartiesMock).toHaveBeenCalledTimes(1)
+    fireEvent.click(select)
+    expect(await screen.findByTestId('confirm-payout-admin-option-admin-a')).toHaveTextContent(
+      'Адмін А',
+    )
+    expect(screen.getByTestId('confirm-payout-admin-option-admin-b')).toHaveTextContent('Адмін Б')
+    expect(screen.getByTestId('confirm-payout-method-company_account')).toBeInTheDocument()
+  })
+
+  it('disables the recipient select while the query loads', () => {
+    getCashPartiesMock.mockReturnValueOnce(new Promise(() => {}))
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    expect(screen.getByTestId('confirm-payout-admin-select')).toBeDisabled()
+  })
+
+  it('MANAGER: himself first, then the ADMINs; no company account method', async () => {
+    currentUser = MANAGER_USER
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    const select = screen.getByTestId('confirm-payout-admin-select')
+    await waitFor(() => expect(select).not.toBeDisabled())
+    // QA nit (fix round 3): the placeholder names a recipient, not an ADMIN — his list holds "Я".
+    expect(select).toHaveTextContent('— оберіть отримувача —')
+    fireEvent.click(select)
+    const self = await screen.findByTestId('confirm-payout-admin-option-manager-id')
+    expect(self).toHaveTextContent('Я (Менеджер)')
+    const options = screen.getAllByRole('option').map((o) => o.getAttribute('data-testid'))
+    expect(options).toEqual([
+      'confirm-payout-admin-option-manager-id',
+      'confirm-payout-admin-option-admin-a',
+      'confirm-payout-admin-option-admin-b',
+    ])
+    expect(screen.queryByTestId('confirm-payout-method-company_account')).not.toBeInTheDocument()
+  })
+
+  it('MANAGER: confirming with an ADMIN recipient sends that recipientAdminId', async () => {
+    currentUser = MANAGER_USER
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    const select = screen.getByTestId('confirm-payout-admin-select')
+    await waitFor(() => expect(select).not.toBeDisabled())
+    fireEvent.click(select)
+    fireEvent.click(await screen.findByTestId('confirm-payout-admin-option-admin-b'))
+    fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
+    await runMutation()
+    const [, payload] = confirmPayoutMock.mock.calls[0]!
+    expect(payload).toMatchObject({ method: 'CASH', recipientAdminId: 'admin-b' })
+  })
+})
+
+describe('ConfirmPayoutDialog — recipient list failure and empty states (CR-L-2)', () => {
+  const ERROR_TEXT = 'Не вдалося завантажити список отримувачів.'
+  const EMPTY_TEXT = 'Немає доступних отримувачів.'
+
+  it('ADMIN: a failed query shows the inline error with a retry that refetches', async () => {
+    getCashPartiesMock.mockRejectedValueOnce(new Error('boom'))
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    const error = await screen.findByTestId('confirm-payout-recipients-error')
+    expect(error).toHaveTextContent(ERROR_TEXT)
+    expect(screen.queryByText(EMPTY_TEXT)).not.toBeInTheDocument()
+    expect(screen.getByTestId('confirm-payout-submit')).toBeDisabled()
+    expect(getCashPartiesMock).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+
+    await waitFor(() => expect(getCashPartiesMock).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(screen.queryByTestId('confirm-payout-recipients-error')).not.toBeInTheDocument(),
+    )
+    fireEvent.click(screen.getByTestId('confirm-payout-admin-select'))
+    expect(await screen.findByTestId('confirm-payout-admin-option-admin-b')).toBeInTheDocument()
+  })
+
+  it('MANAGER: a failed query shows the inline error too, and he can still pick himself', async () => {
+    currentUser = MANAGER_USER
+    getCashPartiesMock.mockRejectedValueOnce(new Error('boom'))
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    expect(await screen.findByTestId('confirm-payout-recipients-error')).toHaveTextContent(
+      ERROR_TEXT,
+    )
+    fireEvent.click(screen.getByTestId('confirm-payout-admin-select'))
+    expect(await screen.findByTestId('confirm-payout-admin-option-manager-id')).toBeInTheDocument()
+  })
+
+  it('ADMIN: an empty list shows the empty state and the submit stays disabled', async () => {
+    getCashPartiesMock.mockResolvedValueOnce([])
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    expect(await screen.findByTestId('confirm-payout-recipients-empty')).toHaveTextContent(
+      EMPTY_TEXT,
+    )
+    expect(screen.queryByTestId('confirm-payout-recipients-error')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
+    expect(screen.getByTestId('confirm-payout-submit')).toBeDisabled()
+  })
+
+  it('ADMIN: the empty state is not shown on the company-account method', async () => {
+    getCashPartiesMock.mockResolvedValueOnce([])
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    await screen.findByTestId('confirm-payout-recipients-empty')
+    fireEvent.click(screen.getByTestId('confirm-payout-method-company_account'))
+    expect(screen.queryByTestId('confirm-payout-recipients-empty')).not.toBeInTheDocument()
+  })
+
+  it('a successful list shows neither the error nor the empty state', async () => {
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    const select = screen.getByTestId('confirm-payout-admin-select')
+    await waitFor(() => expect(select).not.toBeDisabled())
+    expect(screen.queryByTestId('confirm-payout-recipients-error')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('confirm-payout-recipients-empty')).not.toBeInTheDocument()
+  })
+
+  it('ADMIN: a failed query offers no recipient options', async () => {
+    getCashPartiesMock.mockRejectedValueOnce(new Error('boom'))
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    await screen.findByTestId('confirm-payout-recipients-error')
+    fireEvent.click(screen.getByTestId('confirm-payout-admin-select'))
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+  })
+
+  it('a closed dialog (tx null) does not fetch the recipients, for either role', () => {
+    render(<ConfirmPayoutDialog tx={null} onClose={vi.fn()} />)
+    currentUser = MANAGER_USER
+    render(<ConfirmPayoutDialog tx={null} onClose={vi.fn()} />)
+    expect(getCashPartiesMock).not.toHaveBeenCalled()
+  })
+
+  it('the method grid has three columns for an ADMIN and two for a MANAGER', async () => {
+    const admin = render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    expect(screen.getByTestId('confirm-payout-method-grid')).toHaveClass(
+      'grid',
+      'gap-2',
+      'grid-cols-3',
+    )
+    admin.unmount()
+    currentUser = MANAGER_USER
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    const grid = screen.getByTestId('confirm-payout-method-grid')
+    expect(grid).toHaveClass('grid', 'gap-2', 'grid-cols-2')
+    expect(grid).not.toHaveClass('grid-cols-3')
+    await waitFor(() => expect(getCashPartiesMock).toHaveBeenCalled())
+  })
+
+  it('no empty state while the list is still loading', () => {
+    getCashPartiesMock.mockReturnValueOnce(new Promise(() => {}))
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    expect(screen.queryByTestId('confirm-payout-recipients-empty')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('confirm-payout-recipients-error')).not.toBeInTheDocument()
   })
 })

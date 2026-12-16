@@ -23,6 +23,7 @@ export type SubmittedTransaction = {
   [
     K in
       | 'currency'
+      | 'senderId'
       | 'receiverId'
       | 'receiverLabel'
       | 'projectId'
@@ -38,7 +39,13 @@ export type SubmittedTransaction = {
 }
 
 /** Postgres stores a uuid in lower case, the request may carry it in upper case. */
-const UUID_COLUMNS = new Set(['receiverId', 'projectId', 'managerId', 'receiptDocumentId'])
+const UUID_COLUMNS = new Set([
+  'senderId',
+  'receiverId',
+  'projectId',
+  'managerId',
+  'receiptDocumentId',
+])
 
 function isSameSubmission(row: TransactionRow, submitted: SubmittedTransaction): boolean {
   const { amount, txDate, ...columns } = submitted
@@ -52,7 +59,10 @@ function isSameSubmission(row: TransactionRow, submitted: SubmittedTransaction):
 }
 
 /** 409 in the envelope of the salary path (`salary-creation-intent.ts`). */
-function replayConflict(reason: 'DELETED' | 'INTENT_MISMATCH', existingTransactionId: string) {
+export function replayConflict(
+  reason: 'DELETED' | 'INTENT_MISMATCH',
+  existingTransactionId: string,
+) {
   const envelope = apiError('FINANCE_CREATE_IDEMPOTENCY_CONFLICT', HttpStatus.CONFLICT, { reason })
   return new HttpException(
     { ...(envelope.getResponse() as Record<string, unknown>), reason, existingTransactionId },

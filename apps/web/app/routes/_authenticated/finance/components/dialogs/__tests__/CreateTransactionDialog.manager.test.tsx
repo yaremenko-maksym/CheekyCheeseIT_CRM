@@ -1,6 +1,7 @@
 /**
  * Manager-role plan PR 7b (item 5): a MANAGER reaches the two create forms the API now allows
- * him from this dialog — ADMIN_INCOME (receiver pinned to himself server-side; own non-USDT
+ * him from this dialog — ADMIN_INCOME (receiver himself or an active ADMIN since manager finance
+ * parity D-INCOME, on a USDT project too since the D2 override of 2026-12-15; own non-USDT
  * projects, and any of his USDT projects since G5) and SALARY (his scoped `/users`). Everything else stays hidden: EXPENSE (no
  * project-scope field yet), ADMIN_TRANSFER (no ADMIN directory for him), DIVIDEND, and the
  * company-account balance he cannot read.
@@ -96,10 +97,47 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     expect(screen.queryByTestId('receipt-input-mode-file')).not.toBeInTheDocument()
   })
 
-  it('ADMIN_INCOME shows no receiver picker (the server pins the receiver to him)', () => {
+  // Manager finance parity (D-INCOME): himself (default) or an active ADMIN, never the company.
+  it('ADMIN_INCOME receiver lists himself then the active ADMINs, no company account', async () => {
+    withData({ 'finance-cash-parties': [{ id: 'adm-1', displayName: 'Максим' }] })
     renderDialog()
-    expect(screen.queryByTestId('admin-income-receiver-trigger')).not.toBeInTheDocument()
     expect(screen.getByTestId('create-transaction-project-trigger')).toBeInTheDocument()
+    const trigger = screen.getByTestId('admin-income-receiver-trigger')
+    expect(trigger).toHaveTextContent('Я (Менеджер)')
+    fireEvent.click(trigger)
+    await screen.findByRole('option', { name: 'Максим' })
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Я (Менеджер)',
+      'Максим',
+    ])
+    expect(screen.queryByRole('option', { name: 'Рахунок компанії' })).not.toBeInTheDocument()
+  })
+
+  // D2 override (owner decision 2026-12-15): the USDT project income receiver may be an ADMIN too.
+  it('ADMIN_INCOME on his USDT project shows the same receiver picker (himself, then ADMINs)', async () => {
+    withData({
+      projects: [
+        {
+          id: 'p-usdt',
+          name: 'Own USDT',
+          seniorId: 'manager-1',
+          paymentType: 'USDT',
+          status: 'ACTIVE',
+        },
+      ],
+      'finance-cash-parties': [{ id: 'adm-1', displayName: 'Максим' }],
+    })
+    renderDialog()
+    fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
+    fireEvent.click(await screen.findByRole('option', { name: 'Own USDT' }))
+    const trigger = screen.getByTestId('admin-income-receiver-trigger')
+    expect(trigger).toHaveTextContent('Я (Менеджер)')
+    fireEvent.click(trigger)
+    await screen.findByRole('option', { name: 'Максим' })
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Я (Менеджер)',
+      'Максим',
+    ])
   })
 
   // His `GET /projects` is already his (`manager_id = me`, server-side). The two income endpoints

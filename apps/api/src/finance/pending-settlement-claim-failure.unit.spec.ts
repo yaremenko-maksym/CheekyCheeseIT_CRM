@@ -79,3 +79,46 @@ describe('throwSettleClaimFailure (SO7 SO-2)', () => {
     expect(h.select).not.toHaveBeenCalled()
   })
 })
+
+// D-CLAIM (task-manager-finance-parity): a MANAGER's payer revoked between the pre-check and the
+// flip is checked first and answers the 403, whatever the receipt read would say.
+describe('throwSettleClaimFailure: the MANAGER payer (D-CLAIM)', () => {
+  const NOT_ALLOWED = { status: 403, code: 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED' }
+  const party = { managerId: 'manager-1', payerId: 'admin-1' }
+
+  function partyTx(allowed: boolean, rows: unknown[]) {
+    const partyWhere = vi.fn((_w: SQL) => ({ limit: async () => [{ allowed }] }))
+    const where = vi.fn((_w: SQL) => Promise.resolve(rows))
+    const select = vi.fn((cols: Record<string, unknown>) =>
+      'allowed' in cols ? { from: () => ({ where: partyWhere }) } : { from: () => ({ where }) },
+    )
+    return { tx: { select } as never, select, partyWhere, where }
+  }
+
+  it('a payer no longer allowed is the 403, before the receipt read', async () => {
+    const h = partyTx(false, [{ ...live, receiptExternalUrl: 'https://other/r' }])
+    expect(await codeOf(throwSettleClaimFailure(h.tx, SOURCE, prev, party))).toEqual(NOT_ALLOWED)
+    expect(h.where).not.toHaveBeenCalled()
+    const allowedSql = new PgDialect().sqlToQuery(h.select.mock.calls[0]![0]['allowed'] as SQL)
+    expect(allowedSql.params).toEqual([party.payerId, party.managerId])
+    expect(new PgDialect().sqlToQuery(h.partyWhere.mock.calls[0]![0]).params).toEqual([
+      party.payerId,
+    ])
+  })
+
+  it('a payer no longer allowed is the 403 also without a kept receipt', async () => {
+    const h = partyTx(false, [live])
+    expect(await codeOf(throwSettleClaimFailure(h.tx, SOURCE, undefined, party))).toEqual(
+      NOT_ALLOWED,
+    )
+  })
+
+  it('a payer still allowed leaves the receipt answers as they were', async () => {
+    const moved = partyTx(true, [{ ...live, receiptExternalUrl: 'https://other/r' }])
+    expect(await codeOf(throwSettleClaimFailure(moved.tx, SOURCE, prev, party))).toEqual(
+      RECEIPT_CHANGED,
+    )
+    const same = partyTx(true, [live])
+    expect(await codeOf(throwSettleClaimFailure(same.tx, SOURCE, prev, party))).toEqual(NOT_PENDING)
+  })
+})

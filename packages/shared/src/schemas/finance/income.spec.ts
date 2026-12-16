@@ -209,6 +209,35 @@ describe('mandatory-receipt effective currency per schema', () => {
     expect(createExpenseSchema.safeParse(base).success).toBe(true)
   })
 
+  it('createExpense: payerAdminId (D-EXP-SCHEMA) is accepted with ADMIN_PERSONAL or no funding, refused with COMPANY_ACCOUNT', () => {
+    const base = {
+      idempotencyKey: UUID,
+      amount: 10,
+      currency: 'UAH',
+      category: 'rent',
+      receiptExternalUrl: PLAIN_LINK,
+      payerAdminId: UUID,
+    }
+    const personal = createExpenseSchema.safeParse({ ...base, fundingSource: 'ADMIN_PERSONAL' })
+    expect(personal.success).toBe(true)
+    expect(personal.data?.payerAdminId).toBe(UUID)
+    expect(createExpenseSchema.safeParse(base).success).toBe(true)
+    expect(createExpenseSchema.safeParse({ ...base, payerAdminId: 'not-a-uuid' }).success).toBe(
+      false,
+    )
+    // Other COMPANY_ACCOUNT issues (USDT-only, explorer link) also fire; pick the payerAdminId one.
+    const company = createExpenseSchema.safeParse({ ...base, fundingSource: 'COMPANY_ACCOUNT' })
+    expect(company.success).toBe(false)
+    const payerIssue = company.error?.issues.find(
+      (i) => i.path.length === 1 && i.path[0] === 'payerAdminId',
+    )
+    expect(payerIssue).toMatchObject({
+      code: 'custom',
+      path: ['payerAdminId'],
+      message: 'COMPANY_ACCOUNT funding takes no payerAdminId',
+    })
+  })
+
   it('paySalary: COMPANY_ACCOUNT forces an explorer link even when the stated currency is not USDT', () => {
     const base = { currency: 'UAH', receiptExternalUrl: PLAIN_LINK }
     const company = paySalarySchema.safeParse({ ...base, fundingSource: 'COMPANY_ACCOUNT' })

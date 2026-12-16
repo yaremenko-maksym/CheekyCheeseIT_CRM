@@ -4,7 +4,10 @@
  * A MANAGER reaches the forms the API now allows him, and nothing else:
  *   - the create dialog offers ADMIN_INCOME, SALARY and EXPENSE (owner 2026-12-12, #1629) only;
  *   - "Розрахуватися" on a SALARY reminder and on a company IOU of his snapshot opens the dialog
- *     with himself as the only payer (ADMIN_PERSONAL) — no company account, no ADMIN directory.
+ *     with himself as the default payer (ADMIN_PERSONAL) — never the company account;
+ *   - manager finance parity (D2 / D4 / D-WEB): he may pick an active ADMIN from
+ *     `/finance/cash-parties` as the payer, and his expense scope is PROJECT or MANAGER_SETTLEMENT
+ *     locked to himself.
  *
  * Mock-based: who may write which row is proved over real HTTP by the
  * `apps/api/src/finance/manager-cash-*.rbac.integration.spec.ts` specs. His rows arrive masked
@@ -57,6 +60,19 @@ const IOU = {
   id: 'tx-manager-iou-1',
   type: 'SENIOR_PENDING_PAYOUT',
   status: 'PENDING_PAYMENT',
+}
+
+// Manager finance parity (D-API): `GET /finance/cash-parties` — the active ADMINs he may name as
+// the paying party (`cashPartiesResponseSchema`: id + displayName only).
+const ADMINS = [
+  { id: 'a0000000-0000-4000-8000-0000000000a1', displayName: 'Owner Admin' },
+  { id: 'a0000000-0000-4000-8000-0000000000a2', displayName: 'Second Admin' },
+]
+
+async function mockCashParties(page: Page): Promise<void> {
+  await page.route(`${API_GLOB}/finance/cash-parties`, (r) =>
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ADMINS) }),
+  )
 }
 
 async function openFinanceWith(page: Page, rows: unknown[]): Promise<void> {
@@ -176,5 +192,86 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
     await expect.poll(() => payload, { timeout: 10_000 }).toBeDefined()
     expect(payload).not.toHaveProperty('receiptDocumentId')
     expect(payload).not.toHaveProperty('receiptExternalUrl')
+  })
+
+  // Manager finance parity (D2 / D-WEB): his payer picker is himself first, then the active ADMINs
+  // from `/finance/cash-parties`; picking an ADMIN sends that ADMIN as the paying party.
+  test('manager pays a salary with an ADMIN as the payer', async ({ page }) => {
+    const uk = await loadMessages('uk')
+    await openFinanceWith(page, [SALARY])
+    await mockCashParties(page)
+    let payload: Record<string, unknown> | undefined
+    await page.route(`${API_GLOB}/transactions/${SALARY.id}/pay`, async (r) => {
+      payload = r.request().postDataJSON() as Record<string, unknown>
+      await r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ...SALARY, status: 'VALIDATED' }),
+      })
+    })
+    await page.getByTestId(`tx-row-pay-salary-${SALARY.id}`).click()
+
+    const dialog = page.getByTestId('pay-salary-dialog')
+    const payers = dialog.locator('[data-testid^="pay-salary-account-admin-"]')
+    await expect(payers).toHaveCount(3)
+    await expect(payers.nth(0)).toHaveAttribute(
+      'data-testid',
+      `pay-salary-account-admin-${MANAGER.id}`,
+    )
+    await expect(payers.nth(0)).toContainText(MANAGER.displayName)
+    await expect(payers.nth(0)).toContainText(assertInCatalog(uk, 'З вашого особистого рахунку'))
+    for (const [i, admin] of ADMINS.entries()) {
+      await expect(payers.nth(i + 1)).toHaveAttribute(
+        'data-testid',
+        `pay-salary-account-admin-${admin.id}`,
+      )
+      await expect(payers.nth(i + 1)).toContainText(admin.displayName)
+      await expect(payers.nth(i + 1)).toContainText(
+        assertInCatalog(uk, 'З особистого рахунку партнера'),
+      )
+    }
+    await expect(dialog.getByTestId('pay-salary-account-company')).toHaveCount(0)
+
+    await dialog.getByTestId(`pay-salary-account-admin-${ADMINS[0]!.id}`).click()
+    await dialog
+      .getByTestId('receipt-input-url-field')
+      .fill('https://etherscan.io/tx/0xabc123def456')
+    await dialog.getByRole('button', { name: assertInCatalog(uk, 'Позначити як оплачено') }).click()
+    await expect.poll(() => payload, { timeout: 10_000 }).toBeDefined()
+    expect(payload).toMatchObject({
+      fundingSource: 'ADMIN_PERSONAL',
+      payerAdminId: ADMINS[0]!.id,
+    })
+  })
+
+  // Manager finance parity (D4 / D-WEB): a MANAGER's expense is PROJECT or MANAGER_SETTLEMENT
+  // locked to himself — no GENERAL, no manager picker; the payer list holds himself + ADMINs only.
+  test('manager expense: MANAGER_SETTLEMENT is locked to himself', async ({ page }) => {
+    const uk = await loadMessages('uk')
+    await openFinanceWith(page, [])
+    await mockCashParties(page)
+    await page.getByTestId('finance-create-transaction-button').click()
+    await page.getByTestId('create-transaction-type-expense').click()
+
+    const scope = page.getByTestId('create-transaction-expense-scope-trigger')
+    await expect(scope).toContainText(assertInCatalog(uk, 'Мій проєкт'))
+    await scope.click()
+    const scopeOptions = page.getByRole('option')
+    await expect(scopeOptions).toHaveCount(2)
+    await expect(scopeOptions.nth(0)).toHaveText(assertInCatalog(uk, 'Мій проєкт'))
+    await expect(scopeOptions.nth(1)).toHaveText(assertInCatalog(uk, 'Без проєкту'))
+    await scopeOptions.nth(1).click()
+
+    await expect(scope).toContainText(assertInCatalog(uk, 'Без проєкту'))
+    await expect(page.getByTestId('create-transaction-expense-kind-trigger')).toBeVisible()
+    await expect(page.getByTestId('manager-payout-receiver-trigger')).toHaveCount(0)
+
+    await page.getByTestId('create-transaction-expense-payer-trigger').click()
+    const payerOptions = page.getByRole('option')
+    await expect(payerOptions).toHaveCount(1 + ADMINS.length)
+    await expect(payerOptions.nth(0)).toContainText(MANAGER.displayName)
+    for (const [i, admin] of ADMINS.entries()) {
+      await expect(payerOptions.nth(i + 1)).toHaveText(admin.displayName)
+    }
   })
 })

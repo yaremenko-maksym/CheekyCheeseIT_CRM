@@ -186,14 +186,42 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
   })
 
   it('ADMIN_INCOME (non-admin legacy branch, legacy funding) sends NO receiverId key at all', async () => {
-    await submit({ type: 'ADMIN_INCOME', isAdmin: false, fundingSource: 'legacy' })
+    await submit({ type: 'ADMIN_INCOME', isAdmin: false, fundingSource: 'legacy', receiverId: '' })
     const payload = createAdminIncome.mock.calls[0]![0] as Record<string, unknown>
     expect('receiverId' in payload).toBe(false)
   })
 
   it('ADMIN_INCOME (non-admin legacy branch, company funding) sends the COMPANY_ACCOUNT sentinel', async () => {
-    await submit({ type: 'ADMIN_INCOME', isAdmin: false, fundingSource: 'COMPANY_ACCOUNT' })
+    await submit({
+      type: 'ADMIN_INCOME',
+      isAdmin: false,
+      fundingSource: 'COMPANY_ACCOUNT',
+      receiverId: '',
+    })
     expect(createAdminIncome.mock.calls[0]![0]).toMatchObject({ receiverId: 'COMPANY_ACCOUNT' })
+  })
+
+  // Manager finance parity (D-INCOME): a MANAGER sends a receiver only when it is not himself.
+  it('ADMIN_INCOME (MANAGER, ADMIN receiver chosen) sends that receiverId', async () => {
+    await submit({ type: 'ADMIN_INCOME', isAdmin: false, receiverId: 'adm-1', userId: 'mgr-1' })
+    expect(createAdminIncome.mock.calls[0]![0]).toMatchObject({ receiverId: 'adm-1' })
+  })
+
+  it('ADMIN_INCOME (MANAGER, himself chosen) sends NO receiverId key', async () => {
+    await submit({ type: 'ADMIN_INCOME', isAdmin: false, receiverId: 'mgr-1', userId: 'mgr-1' })
+    const payload = createAdminIncome.mock.calls[0]![0] as Record<string, unknown>
+    expect('receiverId' in payload).toBe(false)
+  })
+
+  // Manager finance parity (D-EXP): `payerAdminId` rides only when set.
+  it('EXPENSE with a payerAdminId sends it; without one sends no key', async () => {
+    await submit({ type: 'EXPENSE', payerAdminId: 'adm-1' })
+    expect(createExpense.mock.calls[0]![0]).toMatchObject({ payerAdminId: 'adm-1' })
+    createExpense.mockClear()
+    await submit({ type: 'EXPENSE' })
+    expect('payerAdminId' in (createExpense.mock.calls[0]![0] as Record<string, unknown>)).toBe(
+      false,
+    )
   })
 
   it('SENIOR_INCOME -> createSeniorIncome with its own idempotency key', async () => {

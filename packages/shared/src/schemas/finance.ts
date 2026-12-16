@@ -258,3 +258,5 @@ export type {
   PartnerAccountsListDto,
   ManagerFinanceSummaryDto,
 } from './finance/partner-accounts'
+export { cashPartySchema, cashPartiesResponseSchema } from './finance/cash-parties'
+export type { CashParty, CashPartiesResponse } from './finance/cash-parties'

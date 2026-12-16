@@ -55,6 +55,21 @@ describe('managerReadScope', () => {
       /"transactions"\."type" = \$\d+ and "transactions"\."sender_id" = \$\d+ and "transactions"\."period_month" > \$\d+/,
     )
   })
+
+  it.each([false, true])(
+    'D-READ: a post-cutoff SALARY whose PAY audit entry names him as the paying manager (formerPartner %s)',
+    (formerPartner) => {
+      const { sql, params } = compileWhere(managerReadScope(MGR, formerPartner))
+      const match = sql.match(
+        /"transactions"\."type" = \$(\d+) and "transactions"\."period_month" > \$(\d+) and exists \(select 1 from "transaction_audit_log" pm where pm\.target_id = "transactions"\."id" and pm\.action = 'PAY' and pm\.metadata->>'payingManagerId' = \$(\d+)\)/,
+      )
+      expect(match).not.toBeNull()
+      const [, type, period, manager] = match!.map(Number)
+      expect(params[type! - 1]).toBe('SALARY')
+      expect(params[period! - 1]).toBe('2026-11')
+      expect(params[manager! - 1]).toBe(MGR)
+    },
+  )
 })
 
 describe('juniorOnHisProject (G4)', () => {

@@ -59,23 +59,54 @@ const NO_RECEIPT = {
   receiptAttachActorId: null,
 }
 
+/**
+ * `party`: the answers of the D-ASSERT party reads (`select({ allowed })`), in call order; the last
+ * one repeats. `flipMisses`: the source flip matches zero rows (the claim-failure explainer runs).
+ */
 function build(
   payer: SessionUser,
   flipped: Record<string, unknown> = {},
   facts: Record<string, unknown> | null = NO_RECEIPT,
+  opts: { party?: boolean[]; flipMisses?: boolean; txInsertFails?: boolean } = {},
 ) {
   const updates: Array<{ table: unknown; set: Record<string, unknown>; where: unknown }> = []
   const inserts: Array<Record<string, unknown>> = []
-  // The PAY entries written inside the settle transaction (a kept receipt's).
+  // The PAY entries written inside the settle transaction (every MANAGER settle's, SO2-2).
   const txInserts: Array<Record<string, unknown>> = []
   const factsChain = {
     from: () => factsChain,
     leftJoin: () => factsChain,
-    where: () => ({ limit: async () => (facts ? [facts] : []) }),
+    // `.limit()` for the facts read; awaited bare for the claim explainer's source re-read.
+    where: () => {
+      const rows = facts ? [facts] : []
+      return Object.assign(Promise.resolve(rows), { limit: async () => rows })
+    },
   }
-  const select = vi.fn(() => factsChain)
+  const partyAnswers = [...(opts.party ?? [true])]
+  const partyReads: Array<{ allowed: unknown }> = []
+  const partyChain = {
+    from: () => partyChain,
+    where: () => ({
+      limit: async () => [
+        { allowed: partyAnswers.length > 1 ? partyAnswers.shift() : partyAnswers[0] },
+      ],
+    }),
+  }
+  const select = vi.fn((cols?: Record<string, unknown>) => {
+    if (cols && 'allowed' in cols) {
+      partyReads.push(cols as { allowed: unknown })
+      return partyChain
+    }
+    return factsChain
+  })
   const dbtx = {
-    insert: () => ({ values: async (v: Record<string, unknown>) => void txInserts.push(v) }),
+    select,
+    insert: () => ({
+      values: async (v: Record<string, unknown>) => {
+        if (opts.txInsertFails) throw new Error('audit insert failed')
+        txInserts.push(v)
+      },
+    }),
     update: (table: unknown) => ({
       set: (set: Record<string, unknown>) => ({
         where: (where: unknown) => {
@@ -83,7 +114,9 @@ function build(
           const rows =
             table === pendingObligations
               ? [{ id: OB_ID, amount: '560' }]
-              : [{ id: SRC_ID, type: set['type'], amount: '560', currency: 'USDT', ...flipped }]
+              : opts.flipMisses
+                ? []
+                : [{ id: SRC_ID, type: set['type'], amount: '560', currency: 'USDT', ...flipped }]
           return {
             returning: async () => rows,
             then: (res: (v: unknown) => unknown) => Promise.resolve([]).then(res),
@@ -159,6 +192,8 @@ function build(
     inserts,
     txInserts,
     select,
+    partyReads,
+    usersFindFirst: db.db.query.users.findFirst,
   }
 }
 
@@ -296,13 +331,31 @@ describe('settle date without txDate (PR 7b, CR-M-1)', () => {
 })
 
 describe('settle PAY entry (fix round 6, SO-4)', () => {
+  // SO2-2 (fix round 2): his paid-row visibility reads this entry, so it commits with the flip.
+  it('a MANAGER settle writes its PAY entry inside the settle transaction, never post-commit', async () => {
+    const h = build(MANAGER, { receiptDocumentId: 'doc-1', receiptExternalUrl: null })
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    expect(h.txInserts.filter((v) => v['action'] === 'PAY')).toHaveLength(1)
+    expect(h.txInserts[0]).toMatchObject({ action: 'PAY', targetId: SRC_ID, actorId: MANAGER.id })
+    expect(h.inserts.filter((v) => v['action'] === 'PAY')).toHaveLength(0)
+  })
+
+  it('a failed PAY entry fails the MANAGER settle, so the transaction rolls the flip back', async () => {
+    const h = build(MANAGER, {}, NO_RECEIPT, { txInsertFails: true })
+    await expect(
+      h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER)),
+    ).rejects.toThrow('audit insert failed')
+    // The error leaves the transaction callback (Drizzle rolls back) and nothing retries it later.
+    expect(h.inserts).toHaveLength(0)
+  })
+
   it.each([
     ['a file', { receiptDocumentId: 'doc-1', receiptExternalUrl: null }],
     ['a link', { receiptDocumentId: null, receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' }],
   ])('records the receipt the flip wrote (%s)', async (_label, receipt) => {
     const h = build(MANAGER, receipt)
     await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
-    const pay = h.inserts.find((v) => v['action'] === 'PAY')
+    const pay = h.txInserts.find((v) => v['action'] === 'PAY')
     expect(pay?.['metadata']).toMatchObject({
       newDocId: receipt.receiptDocumentId,
       newExtUrl: receipt.receiptExternalUrl,
@@ -375,7 +428,9 @@ describe('settle of an IOU carrying a receipt he did not bind (fix round 7, SO-2
     await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
     expect(h.flipWhere().sql).toContain('"transactions"."receipt_external_url" is null')
     expect(h.flipSet()).toMatchObject({ receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
-    expect(h.txInserts).toHaveLength(0)
+    // SO2-2: the PAY entry commits with the flip, never post-commit.
+    expect(h.txInserts).toHaveLength(1)
+    expect(h.inserts.filter((v) => v['action'] === 'PAY')).toHaveLength(0)
   })
 
   it('a MANAGER flip without a receipt decision carries no receipt guard', async () => {
@@ -396,5 +451,140 @@ describe('settle of an IOU carrying a receipt he did not bind (fix round 7, SO-2
     expect(h.select).not.toHaveBeenCalled()
     expect(h.flipWhere().sql).not.toContain('receipt_external_url')
     expect(h.flipSet()).toMatchObject({ receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
+  })
+})
+
+// D-SETTLE / D-PAYER / D-CLAIM / D-AUDIT (task-manager-finance-parity): a MANAGER may name himself
+// or an active ADMIN as the payer; the predicate itself is `manager-cash-write.policy.unit.spec.ts`.
+describe('settle payer: himself or an active ADMIN (D-SETTLE)', () => {
+  const NOT_ALLOWED = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED' }, status: 403 }
+  const render = (q: unknown) => new PgDialect().sqlToQuery(q as never)
+
+  it('a MANAGER paying through an active ADMIN writes the ADMIN as sender and journals himself', async () => {
+    const h = build(ADMIN)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(ADMIN))
+    expect(h.partyReads).toHaveLength(1)
+    expect(render(h.partyReads[0]!.allowed).params).toEqual([ADMIN.id, MANAGER.id])
+    expect(h.flipSet()).toMatchObject({ senderId: ADMIN.id })
+    const pay = h.txInserts.find((v) => v['action'] === 'PAY')
+    expect(pay).toMatchObject({ actorId: MANAGER.id })
+    expect(pay?.['metadata']).toMatchObject({ payingManagerId: MANAGER.id })
+  })
+
+  it('his flip re-asserts the payer is still allowed (D-CLAIM)', async () => {
+    const h = build(ADMIN)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(ADMIN))
+    const where = h.flipWhere()
+    expect(where.sql).toContain('cp.admin_until is null')
+    expect(where.sql).toContain('cp.archived_at is null')
+    expect(where.params).toEqual(expect.arrayContaining([ADMIN.id, MANAGER.id]))
+  })
+
+  it('under impersonation the journal keeps the operator and names the manager', async () => {
+    const h = build(ADMIN)
+    const impersonated: SessionUser = { ...MANAGER, impersonatorId: 'operator-1' }
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, impersonated, personal(ADMIN))
+    const pay = h.txInserts.find((v) => v['action'] === 'PAY')
+    expect(pay).toMatchObject({ actorId: 'operator-1' })
+    expect(pay?.['metadata']).toMatchObject({ payingManagerId: MANAGER.id })
+  })
+
+  it('a MANAGER paying himself still works, as sender and in the journal', async () => {
+    const h = build(MANAGER)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    expect(render(h.partyReads[0]!.allowed).params).toEqual([MANAGER.id, MANAGER.id])
+    expect(h.flipSet()).toMatchObject({ senderId: MANAGER.id })
+    const pay = h.txInserts.find((v) => v['action'] === 'PAY')
+    expect(pay?.['metadata']).toMatchObject({ payingManagerId: MANAGER.id })
+  })
+
+  it.each([
+    ['an archived ADMIN', { ...ADMIN, id: 'admin-archived' }],
+    ['a former partner', { ...base, id: 'former-1', role: 'SENIOR' as const }],
+    ['another non-ADMIN user', SENIOR],
+    [
+      'an unknown id',
+      { ...base, id: '7f1c0d1e-1111-4222-8333-944455556666', role: 'ADMIN' as const },
+    ],
+  ])('a MANAGER naming %s as payer is the 403 NOT_ALLOWED, before any write', async (_l, who) => {
+    const h = build(who, {}, NO_RECEIPT, { party: [false] })
+    await expect(
+      h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(who)),
+    ).rejects.toMatchObject(NOT_ALLOWED)
+    expect(render(h.partyReads[0]!.allowed).params).toEqual([who.id, MANAGER.id])
+    expect(h.usersFindFirst).not.toHaveBeenCalled()
+    expect(h.flips()).toHaveLength(0)
+    expect(h.inserts).toHaveLength(0)
+  })
+
+  it('a MANAGER that names no payer is checked as himself', async () => {
+    const h = build(MANAGER)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, {
+      fundingSource: 'ADMIN_PERSONAL',
+      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+    })
+    expect(render(h.partyReads[0]!.allowed).params).toEqual([MANAGER.id, MANAGER.id])
+    expect(h.flipSet()).toMatchObject({ senderId: MANAGER.id })
+  })
+
+  it('a MANAGER whose allowed payer row is gone is the payer 400', async () => {
+    const h = build(ADMIN)
+    h.usersFindFirst.mockResolvedValueOnce(undefined as never)
+    await expect(
+      h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(ADMIN)),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN' },
+      status: 400,
+    })
+    expect(h.flips()).toHaveLength(0)
+  })
+
+  it('a payer revoked between the check and the flip is the 403 NOT_ALLOWED (claim explainer)', async () => {
+    const h = build(ADMIN, {}, NO_RECEIPT, { party: [true, false], flipMisses: true })
+    await expect(
+      h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(ADMIN)),
+    ).rejects.toMatchObject(NOT_ALLOWED)
+    expect(h.partyReads).toHaveLength(2)
+    expect(render(h.partyReads[1]!.allowed).params).toEqual([ADMIN.id, MANAGER.id])
+  })
+
+  it('a flip lost for another reason keeps its own answer when the payer is still allowed', async () => {
+    const h = build(ADMIN, {}, NO_RECEIPT, { flipMisses: true })
+    await expect(
+      h.svc.settleByCompanySourceTransaction(SRC_ID, MANAGER, personal(ADMIN)),
+    ).rejects.toMatchObject({ status: 400 })
+    expect(h.partyReads).toHaveLength(2)
+  })
+
+  it('an ADMIN actor is unchanged: no party read, no party predicate, no payingManagerId', async () => {
+    const h = build(ADMIN)
+    await h.svc.settleByCompanySourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
+    expect(h.partyReads).toHaveLength(0)
+    expect(h.flipWhere().sql).not.toContain('cp.')
+    // An ADMIN's PAY entry stays post-commit (SO2-2 moves only a MANAGER's into the transaction).
+    expect(h.txInserts).toHaveLength(0)
+    const pay = h.inserts.find((v) => v['action'] === 'PAY')
+    expect(pay).toBeDefined()
+    expect(pay?.['metadata']).not.toHaveProperty('payingManagerId')
+  })
+
+  it('an ADMIN actor naming a non-ADMIN payer is still the payer 400', async () => {
+    const h = build(SENIOR)
+    await expect(
+      h.svc.settleByCompanySourceTransaction(SRC_ID, ADMIN, personal(SENIOR)),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN' },
+      status: 400,
+    })
+    expect(h.partyReads).toHaveLength(0)
+    expect(h.flips()).toHaveLength(0)
+  })
+
+  it('the obligation-id route reaches the same party check', async () => {
+    const h = build(SENIOR, {}, NO_RECEIPT, { party: [false] })
+    await expect(h.svc.settleByCompany(OB_ID, MANAGER, personal(SENIOR))).rejects.toMatchObject(
+      NOT_ALLOWED,
+    )
+    expect(h.obligationsFindFirst).not.toHaveBeenCalled()
   })
 })

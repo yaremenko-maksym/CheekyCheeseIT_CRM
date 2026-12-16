@@ -31,6 +31,8 @@ import { PendingSettlementService } from './pending-settlement.service'
 import { SalaryCronService } from './salary-cron.service'
 import { SalaryService } from './salary.service'
 import { SummaryService } from './summary.service'
+import { CashPartiesController } from './cash-parties.controller'
+import { CashPartiesService } from './cash-parties.service'
 import { PartnerAccountsController } from './partner-accounts.controller'
 import { PartnerAccountsService } from './partner-accounts.service'
 import {
@@ -75,6 +77,7 @@ import { TransactionManagerAttributionService } from './transaction-manager-attr
     // T-L8: read-only summaries (db + NBU rates only; never depends on TransactionsService).
     SummaryService,
     PartnerAccountsService,
+    CashPartiesService,
     // Post-write lifecycle collaborator: notifications, creation audit, auto-invoice
     // (NotificationsService + InvoicesService + db; never depends on TransactionsService).
     TransactionLifecycleService,
@@ -117,6 +120,7 @@ import { TransactionManagerAttributionService } from './transaction-manager-attr
     PayoutRequestsController,
     FinanceSummaryController,
     PartnerAccountsController,
+    CashPartiesController,
     ProjectFinanceSettingsController,
     // Phase 4-A: /api/balances/{tov,admin,senior} + /api/pending-obligations
     BalanceController,

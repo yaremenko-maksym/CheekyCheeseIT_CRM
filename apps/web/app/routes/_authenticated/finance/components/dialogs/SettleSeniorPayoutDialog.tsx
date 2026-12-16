@@ -127,11 +127,15 @@ export function SettleSeniorPayoutDialog({
   // partner id OR '' (no valid selection — forced for a cascade-originated
   // drop obligation, see the HIGH-1 note above; the accountant must actively
   // pick an admin partner, never guessed).
-  // Manager-role plan PR 7b: a MANAGER is pinned to himself as the payer, so the cascade
-  // reset to '' below never leaves him without one.
+  // Manager-role plan PR 7b: a MANAGER's payer defaults to himself (also after the cascade
+  // reset to '' below); manager finance parity (D-WEB) lets him pick an active ADMIN instead.
   const selfPayer = useSelfPayer()
   const [pickedAccount, setAccount] = useState<string>(COMPANY_ACCOUNT_VALUE)
-  const account = selfPayer?.id ?? pickedAccount
+  // The company account (and '') is never a MANAGER's pick, so it falls back to himself.
+  const account =
+    selfPayer && (pickedAccount === COMPANY_ACCOUNT_VALUE || pickedAccount === '')
+      ? selfPayer.id
+      : pickedAccount
   // task-drop-payout-currency: the DROP payout's currency (SENIOR unaffected
   // — its `<AmountCurrencyInput>` block never renders, see below). Defaults
   // to the obligation's own currency (see the reset effect keyed on tx.id).

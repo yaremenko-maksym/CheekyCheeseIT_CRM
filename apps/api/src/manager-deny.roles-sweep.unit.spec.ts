@@ -395,21 +395,23 @@ const ROLES_GRANTED: Record<string, string> = {
   'EmployeeContractsController.updateCustomValues': CONTRACT_WRITES,
   'EmployeeContractsController.getVariables':
     'his read scope — employee-contracts.manager-gates.spec.ts + contracts.manager-scope.rbac.integration.spec.ts',
-  // Manager-role plan PR 7b part 1 (AC 4, 6, 7, 8): his own snapshot and himself as the cash party.
+  // Manager-role plan PR 7b part 1 (AC 4, 6, 7, 8): his own snapshot; task-manager-finance-parity: himself
+  // or an active ADMIN as the cash party (the handover stays himself only; USDT income lost its
+  // self-pin in fix round 1, owner decision 2026-12-15).
   'TransactionsController.createExpense':
-    'PROJECT scope on his live project only — manager-cash-write.policy.unit.spec.ts + manager-cash-expense.rbac.integration.spec.ts',
+    'PROJECT scope on his live project or his own MANAGER_SETTLEMENT, paid by himself or an active ADMIN — transaction-entry.manager-cash.unit.spec.ts + manager-cash-expense.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
   'TransactionsController.createAdminIncome':
-    'his own project of his snapshot, himself as the receiver — manager-cash-income.rbac.integration.spec.ts',
+    'his own project of his snapshot, himself or an active ADMIN as the receiver — manager-cash-income.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
   'FinanceSummaryController.declareUsdtProjectIncome':
-    'a USDT project of his snapshot, himself as the receiver — manager-cash-income.rbac.integration.spec.ts',
+    'a USDT project of his snapshot, himself or an active ADMIN as the receiver — manager-cash-income.rbac.integration.spec.ts + admin-income-manager-receiver.rbac.integration.spec.ts',
   'TransactionsController.createSalary':
     'a junior salary of his post-cutoff snapshot — manager-cash-salary.rbac.integration.spec.ts',
   'TransactionsController.paySalary':
-    'a salary row of his post-cutoff snapshot, paid by himself — manager-cash-salary.rbac.integration.spec.ts',
+    'a salary row of his post-cutoff snapshot, paid by himself or an active ADMIN — manager-cash-salary.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
   'TransactionsController.confirmPayout':
-    'a payout of his post-cutoff snapshot, landed with himself — manager-cash-payout.rbac.integration.spec.ts',
+    'a payout of his post-cutoff snapshot, landed with himself or an active ADMIN — manager-cash-payout.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
   'PendingSettlementController.settleCompanyBySourceTransaction':
-    'an IOU of his post-cutoff snapshot, paid by himself — manager-cash-write.policy.unit.spec.ts + manager-cash-settle.rbac.integration.spec.ts',
+    'an IOU of his post-cutoff snapshot, paid by himself or an active ADMIN — pending-settlement.manager.unit.spec.ts + manager-cash-settle.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
   'TransactionsController.createAdminTransfer':
     'a PENDING handover from himself to an ADMIN — transaction-entry.handover.unit.spec.ts + manager-cash-transfer.rbac.integration.spec.ts',
   // PR 7b review round 1 (QA-MED-1): the duplicate-salary warning of his own salary form.
@@ -420,6 +422,9 @@ const ROLES_GRANTED: Record<string, string> = {
     'his own partner account only — summary.manager.spec.ts + partner-accounts.rbac.integration.spec.ts',
   'PartnerAccountsController.getOne':
     'his own id only, a foreign id is 403 — partner-accounts.service.spec.ts + partner-accounts.rbac.integration.spec.ts',
+  // task-manager-finance-parity (D-API): the party picker list, active ADMINs' id + name only.
+  'CashPartiesController.list':
+    'active non-former ADMINs, id + displayName only; other roles 403 in the service — cash-parties.controller.unit.spec.ts',
   // Issue #1615 group 4: a live DROP team he manages, to a senior exclusively his.
   'TeamsController.rotateSenior':
     'his live DROP team, an exclusively-his senior — teams.drop.spec.ts + teams.manager-rotate-senior.rbac.integration.spec.ts',

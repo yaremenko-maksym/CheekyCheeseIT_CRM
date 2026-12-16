@@ -31,6 +31,8 @@ import {
   lockCompanyAccount,
 } from './company-account-balance'
 import {
+  allowedCashPartySql,
+  assertCashPartyAllowed,
   managerClaimPredicates,
   managerReceiptWriteGuard,
   sameReceiptState,
@@ -81,7 +83,7 @@ type ManagerReceiptRef = { receiptDocumentId: string | null; receiptExternalUrl:
 export function settlePayAuditValues(
   plan: Pick<
     SettleObligationPlan,
-    'actor' | 'obligation' | 'debitsCompanyAccount' | 'managerReceipt'
+    'actor' | 'obligation' | 'debitsCompanyAccount' | 'managerReceipt' | 'managerScopeId'
   >,
   row: Pick<
     Transaction,
@@ -101,6 +103,9 @@ export function settlePayAuditValues(
       fundingSource: plan.debitsCompanyAccount ? COMPANY_ACCOUNT_FUNDING_SOURCE : null,
       newDocId: wrote ? (row.receiptDocumentId ?? null) : null,
       newExtUrl: wrote ? (row.receiptExternalUrl ?? null) : null,
+      // D-AUDIT: `managerScopeId` is set only for a MANAGER actor and equals `actor.id` (the
+      // manager, also under impersonation; `actorId` above stays the real operator).
+      ...(plan.managerScopeId ? { payingManagerId: plan.managerScopeId } : {}),
     },
   }
 }
@@ -109,13 +114,19 @@ export function settlePayAuditValues(
  * The flip matched zero rows (fix round 8, SO7 SO-2; mirrors salary pay's `throwPayClaimFailure`):
  * a MANAGER's source row still live and PENDING_PAYMENT whose receipt moved from the `prev` his
  * decision read is the 409 `FINANCE_MANAGER_RECEIPT_CHANGED` (fix round 9, CPY-M-2); every other
- * cause is the 400.
+ * cause is the 400. D-CLAIM: a MANAGER's payer that is no longer allowed (archived / demoted
+ * between the pre-check and the flip) is checked first and is the 403
+ * `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED`.
  */
 export async function throwSettleClaimFailure(
   dbtx: Pick<DrizzleTx, 'select'>,
   sourceTransactionId: string,
   managerPrev: ManagerReceiptRef | undefined,
+  managerParty?: { managerId: string; payerId: string } | undefined,
 ): Promise<never> {
+  if (managerParty) {
+    await assertCashPartyAllowed(dbtx, managerParty.managerId, managerParty.payerId)
+  }
   if (managerPrev) {
     const [fresh] = await dbtx
       .select({
@@ -162,6 +173,10 @@ export async function settleObligationInTx(
     txDateToWrite,
     managerScopeId,
   } = plan
+  // D-CLAIM: a MANAGER settle is always ADMIN_PERSONAL (assertManagerSettleRequest), so its
+  // senderId is the payer it named; a company-funded settle has none.
+  const managerParty =
+    managerScopeId && senderId ? { managerId: managerScopeId, payerId: senderId } : undefined
   // SECURITY (TOCTOU, MED — PR #262): the PENDING→PAID transition is the
   // money gate and MUST be atomic + idempotent, else two concurrent / repeated
   // settle calls (e.g. a double-clicked ADMIN button) both pass the
@@ -431,6 +446,10 @@ export async function settleObligationInTx(
               plan.managerReceipt.prev,
             )
           : undefined,
+        // D-CLAIM: his ADMIN_PERSONAL payer (the senderId written above) is still allowed.
+        managerParty
+          ? allowedCashPartySql(managerParty.managerId, managerParty.payerId)
+          : undefined,
       ),
     )
     .returning()
@@ -439,9 +458,16 @@ export async function settleObligationInTx(
     // have been PENDING_PAYMENT. Zero rows here means a corrupted invariant
     // (source flipped / deleted out of band) — abort so we never leave the
     // obligation PAID with no closing row (rolls back the claim too).
-    return throwSettleClaimFailure(dbtx, obligation.sourceTransactionId, plan.managerReceipt?.prev)
+    return throwSettleClaimFailure(
+      dbtx,
+      obligation.sourceTransactionId,
+      plan.managerReceipt?.prev,
+      managerParty,
+    )
   }
-  if (plan.managerReceipt?.keep) {
+  // A MANAGER's PAY entry commits with the flip: his paid-row visibility (D-RECEIPT) reads it, so a
+  // lost entry would hide the row from him (SO2-2). An ADMIN's stays post-commit best-effort.
+  if (plan.managerScopeId) {
     await dbtx.insert(transactionAuditLog).values(settlePayAuditValues(plan, paidRow))
   }
   // Point closingTransactionId at the SAME row we just flipped (self-

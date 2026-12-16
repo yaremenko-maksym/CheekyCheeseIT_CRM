@@ -33,6 +33,9 @@ import { withPeriodMonth } from './period-month.util'
  *        response (existing row), NOT a 500, still exactly ONE income + set.
  *   AC4b out-of-band row with the key (early-SELECT hit) → service returns it and
  *        books NO obligations (early-return skips bookCompanyObligations).
+ *   AC5  fix round 1 (D-INCOME): the same key naming another party (receiver or
+ *        funding) → 409 INTENT_MISMATCH, still ONE income; another amount with the
+ *        same party keeps the BIZ-19 silent replay.
  *
  * Run against a scratch DB (NEVER the live crm_db):
  *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa \
@@ -414,6 +417,34 @@ describe.skipIf(!hasDatabaseUrl())(
       // Early-return skipped bookCompanyObligations entirely.
       expect(await obligationsFor(SENIOR.id)).toBe(0)
       expect(await obligationsFor(DROP.id)).toBe(0)
+    }, 30_000)
+
+    // ── AC5: the replay compares the party (fix round 1, D-INCOME) ─────────────
+    it('AC5: same key, another party → 409 INTENT_MISMATCH and ONE income; another amount replays', async () => {
+      const key = randomUUID()
+      const body = {
+        projectId: USDT_DROP_PROJECT,
+        amount: 1000,
+        receiverId: COMPANY_ACCOUNT_RECEIVER,
+        idempotencyKey: key,
+        receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+      }
+      const first = await svc.declareUsdtProjectIncome(body, ADMIN_MAKSYM)
+
+      for (const receiverId of [KOSTYA_ID, MAKSYM_ID]) {
+        // KOSTYA: another receiver. MAKSYM personally: the same person, another funding.
+        await expect(
+          svc.declareUsdtProjectIncome({ ...body, receiverId }, ADMIN_MAKSYM),
+        ).rejects.toMatchObject({
+          status: 409,
+          response: { reason: 'INTENT_MISMATCH', existingTransactionId: first.id },
+        })
+      }
+      const again = await svc.declareUsdtProjectIncome({ ...body, amount: 2000 }, ADMIN_MAKSYM)
+
+      expect(again.id).toBe(first.id)
+      expect(await countTxType('ADMIN_INCOME', USDT_DROP_PROJECT)).toBe(1)
+      expect(await obligationsFor(SENIOR.id)).toBe(1)
     }, 30_000)
   },
 )

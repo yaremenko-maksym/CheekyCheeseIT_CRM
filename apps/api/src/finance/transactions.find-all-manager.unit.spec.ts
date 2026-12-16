@@ -216,6 +216,35 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
     )
   })
 
+  // PR #1640 fix round 3: a route uuid may arrive upper case; the session and stored ids are lower.
+  it('a MANAGER partyUserId filter on himself in upper case is still himself (whole scope, his rows)', async () => {
+    const rows = [
+      { ...tx('t-a', 'SALARY', 'p-1'), receiverId: 'mgr-1' },
+      { ...tx('t-b', 'SALARY', 'p-1'), receiverId: 'jun-b' },
+    ]
+    const { svc, findMany } = setup(rows)
+    const out = await svc.findAll(manager, { partyUserId: 'MGR-1' })
+    expect(out.map((t) => t.id)).toEqual(['t-a'])
+    expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
+      compileWhere(and(isNull(transactions.deletedAt), managerReadScope('mgr-1', false))),
+    )
+  })
+
+  it('a MANAGER partyUserId filter on another user in upper case binds the lower-case id', async () => {
+    const { svc, findMany } = setup([{ ...tx('t-a', 'SALARY', 'p-1'), receiverId: 'jun-a' }])
+    const out = await svc.findAll(manager, { partyUserId: 'JUN-A' })
+    expect(out.map((t) => t.id)).toEqual(['t-a'])
+    expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
+      compileWhere(
+        and(
+          isNull(transactions.deletedAt),
+          managerSnapshotScope('mgr-1'),
+          or(eq(transactions.senderId, 'jun-a'), eq(transactions.receiverId, 'jun-a')),
+        ),
+      ),
+    )
+  })
+
   // Owner decision A2 (2026-12-06): another user's rows are those of his snapshot only, never his
   // own party cash, and the party clause sits in SQL beside the scope (no widening in Node).
   it('a MANAGER partyUserId filter on another user: that user`s rows inside his snapshot scope, stripped', async () => {

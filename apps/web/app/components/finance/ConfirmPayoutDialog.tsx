@@ -30,15 +30,9 @@ import { ExternalLink, Coins, Banknote, Gem } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { PayoutMethod, TransactionDto } from '@crm/shared'
-import {
-  formatDate,
-  kyivToday,
-  latestSettleBusinessDay,
-  MAKSYM_ID,
-  KOSTYA_ID,
-  transactionBusinessDay,
-} from '@crm/shared'
+import { formatDate, kyivToday, latestSettleBusinessDay, transactionBusinessDay } from '@crm/shared'
 import { Button } from '@/components/ui/button'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { DatePickerField } from '@/components/ui/date-picker'
 import {
   Dialog,
@@ -59,19 +53,15 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '@/routes/_authenticated/finance/api'
 import { fmtAmount } from '@/routes/_authenticated/finance/constants'
 import { displayCounterpartyLabel } from '@/routes/_authenticated/finance/components/counterparty-label'
-
-// Hard-coded list of admin partners. Backend re-validates the recipient is an
-// active ADMIN, so we don't need a /users fetch here (DROP/SENIOR can't reach
-// /users at all, and this dialog is ADMIN-only anyway). IDs come
-// from `@crm/shared` to keep them in sync with seed + backend constants.
-const ADMIN_OPTIONS = [
-  { id: MAKSYM_ID, name: 'Maksym Yaremenko' },
-  { id: KOSTYA_ID, name: 'Kostya' },
-]
+import {
+  useCashParties,
+  useManagerPartyOptions,
+} from '@/routes/_authenticated/finance/hooks/useCashParties'
 
 // UI method set. CRYPTO/CASH map onto the legacy `confirmPayout` flow
 // (PayoutMethod). COMPANY_ACCOUNT is the new branch that routes to
@@ -97,6 +87,16 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   const [method, setMethod] = useState<UiMethod>('CRYPTO')
   const [txHash, setTxHash] = useState<string>('')
   const [payoutDate, setPayoutDate] = useState(kyivToday)
+  // Manager finance parity (A1): recipients come from `/finance/cash-parties` (active ADMINs) for
+  // every role; a MANAGER sees himself first. The backend re-validates the recipient.
+  const { user } = useAuth()
+  const isManager = user?.role === 'MANAGER'
+  // One flag for both hooks: they share the query key, so a separate `!!tx` per call would leave
+  // the manager-options flag unobservable (the dialog's own query already fetches the key).
+  const isOpen = !!tx
+  const cashParties = useCashParties(isOpen)
+  const managerParties = useManagerPartyOptions(isOpen)
+  const recipientOptions = isManager ? managerParties : (cashParties.data ?? [])
 
   const isCompanyAccount = method === 'COMPANY_ACCOUNT'
   // Backlog 338: the PAYOUT row's business day (`txDate` day, or the KYIV day
@@ -297,7 +297,10 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
             <Label className="text-xs">
               <Trans>Метод оплати</Trans>
             </Label>
-            <div className="grid grid-cols-3 gap-2">
+            <div
+              className={cn('grid gap-2', isManager ? 'grid-cols-2' : 'grid-cols-3')}
+              data-testid="confirm-payout-method-grid"
+            >
               <MethodOption
                 value="CRYPTO"
                 active={method === 'CRYPTO'}
@@ -312,13 +315,16 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                 icon={<Banknote className="h-4 w-4" />}
                 label={<Trans>Готівка</Trans>}
               />
-              <MethodOption
-                value="COMPANY_ACCOUNT"
-                active={isCompanyAccount}
-                onSelect={() => setMethod('COMPANY_ACCOUNT')}
-                icon={<Coins className="h-4 w-4" />}
-                label={<Trans>Рахунок компанії</Trans>}
-              />
+              {/* The company account stays ADMIN-only (a MANAGER never credits it). */}
+              {!isManager && (
+                <MethodOption
+                  value="COMPANY_ACCOUNT"
+                  active={isCompanyAccount}
+                  onSelect={() => setMethod('COMPANY_ACCOUNT')}
+                  icon={<Coins className="h-4 w-4" />}
+                  label={<Trans>Рахунок компанії</Trans>}
+                />
+              )}
             </div>
             {isCompanyAccount && (
               <p
@@ -338,27 +344,50 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               <Label className="text-xs" htmlFor="confirm-payout-admin-select">
                 <Trans>Кому надійшла оплата</Trans>
               </Label>
-              <Select value={recipientAdminId} onValueChange={(v) => setRecipientAdminId(v)}>
+              <Select
+                value={recipientAdminId}
+                onValueChange={(v) => setRecipientAdminId(v)}
+                disabled={cashParties.isLoading}
+              >
                 <SelectTrigger
                   id="confirm-payout-admin-select"
                   data-testid="confirm-payout-admin-select"
                   className="h-9 text-sm"
                 >
-                  <SelectValue placeholder={t`— оберіть адміна —`} />
+                  <SelectValue placeholder={t`— оберіть отримувача —`} />
                 </SelectTrigger>
                 <SelectContent>
-                  {ADMIN_OPTIONS.map((admin) => (
+                  {recipientOptions.map((admin) => (
                     <SelectItem
                       key={admin.id}
                       value={admin.id}
                       data-testid={`confirm-payout-admin-option-${admin.id}`}
                       className="text-sm"
                     >
-                      {admin.name}
+                      {admin.displayName}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {/* CR-L-2: a failed or empty recipient list says why the submit is blocked. A
+                  MANAGER's list always holds himself, so only an ADMIN can see the empty state. */}
+              {cashParties.isError ? (
+                <CashPartiesLoadError
+                  testId="confirm-payout-recipients-error"
+                  message={<Trans>Не вдалося завантажити список отримувачів.</Trans>}
+                  onRetry={() => void cashParties.refetch()}
+                />
+              ) : (
+                cashParties.isSuccess &&
+                recipientOptions.length === 0 && (
+                  <p
+                    className="text-[11px] text-muted-foreground"
+                    data-testid="confirm-payout-recipients-empty"
+                  >
+                    <Trans>Немає доступних отримувачів.</Trans>
+                  </p>
+                )
+              )}
             </div>
           )}
 

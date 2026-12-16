@@ -12,8 +12,9 @@ import {
 
 /**
  * Manager-role plan PR 7b (AC 4, 6, 8) over the real app and a real DB: the MANAGER confirms a
- * PAYOUT of his own post-cutoff snapshot as landed with himself (`POST /transactions/:id/confirm-payout`).
- * Any other recipient, another manager's or a legacy payout, and an old date are refused.
+ * PAYOUT of his own post-cutoff snapshot as landed with himself or an active ADMIN
+ * (`POST /transactions/:id/confirm-payout`). Another manager's or a legacy payout and an old date
+ * are refused; the other recipients are covered by manager-finance-parity.rbac.integration.spec.ts.
  *
  * Run (NEVER against crm_db):
  *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa_pm7b \
@@ -130,13 +131,15 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER payout confirmation over H
     ])
   })
 
-  it('AC 8: an ADMIN as the recipient is refused', async () => {
+  // Manager finance parity (D-PAYOUT): an active ADMIN may be the recipient.
+  it('parity: an active ADMIN as the recipient is confirmed', async () => {
     const id = await seedPayout(POST_CUTOFF, app.manager.id)
-    await expectRefused(
-      id,
-      { recipientAdminId: app.admin.id },
-      'FINANCE_MANAGER_CASH_PARTY_NOT_SELF',
-    )
+    const res = await confirm(app.manager, id, { recipientAdminId: app.admin.id })
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    expect(await statusOf(id)).toBe('PAID')
+    expect(await confirmations(id)).toEqual([
+      { receiver_id: app.admin.id, manager_id: app.manager.id },
+    ])
   })
 
   it("AC 4: another manager's payout is refused by the service", async () => {

@@ -62,6 +62,7 @@ import {
 import { InvoicesService } from '../invoices/invoices.service'
 import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
 import {
+  assertManagerCashPartyAllowed,
   assertManagerIouScope,
   assertManagerSettleRequest,
   managerPayKeepsReceipt,
@@ -223,11 +224,14 @@ export class PendingSettlementService {
     actor: SessionUser,
     funding?: SettleFunding,
   ): Promise<SettleObligationResponseDto> {
-    // PR 7b: a MANAGER settles an IOU of his own snapshot, from his own pocket only.
+    // PR 7b: a MANAGER settles an IOU of his own snapshot, ADMIN_PERSONAL only, paid by himself or
+    // an active ADMIN (D-SETTLE).
     if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
       throw apiError('FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
     assertManagerSettleRequest(actor, funding)
+    // D-SETTLE: a MANAGER's payer is himself or an active ADMIN; the flip re-asserts it (D-CLAIM).
+    await assertManagerCashPartyAllowed(this.db.db, actor, funding?.payerAdminId ?? actor.id)
 
     const obligation = await this.loadObligation(obligationId)
     await assertManagerIouScope(this.db.db, actor, obligation.sourceTransactionId)
@@ -335,17 +339,19 @@ export class PendingSettlementService {
     let senderId: string | null = null
     let senderLabel: string = COMPANY_ACCOUNT_LABEL
     if (funding && funding.fundingSource === 'ADMIN_PERSONAL') {
-      // ADMIN_PERSONAL: paid from an admin partner's personal account. The payer
-      // defaults to the calling (ADMIN) user only when they are an
-      // ADMIN; an explicit payerAdminId must resolve to an ADMIN. The company
-      // account is NOT touched. Mirrors paySalary.
+      // ADMIN_PERSONAL: paid from a personal account. The payer defaults to the
+      // caller. An ADMIN caller's payer must resolve to an ADMIN; a MANAGER's is
+      // himself or an active ADMIN (checked above). The company account is NOT
+      // touched. Mirrors paySalary.
       const payerAdminId = funding.payerAdminId ?? actor.id
       const payer = await this.db.db.query.users.findFirst({
         where: eq(users.id, payerAdminId),
       })
-      // PR 7b: a MANAGER's payerAdminId is his own id (assertManagerSettleRequest above), so a
-      // non-ADMIN payer is him.
-      if (!payer || (payer.role !== 'ADMIN' && actor.role !== 'MANAGER')) {
+      // D-PAYER: a MANAGER's payer passed `assertManagerCashPartyAllowed` at the top of `settleByCompany`
+      // (himself or an active ADMIN), so only the row must exist (`!payer` below); an ADMIN
+      // actor's payer must be an ADMIN.
+      const payerAllowed = actor.role === 'MANAGER' || payer?.role === 'ADMIN'
+      if (!payer || !payerAllowed) {
         throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
       }
       senderId = payer.id
@@ -372,8 +378,8 @@ export class PendingSettlementService {
     // Verified NOT reachable today the same way as `paySalary`: a senior/drop
     // creditor can never become an ADMIN either — `UsersService.changeRole`
     // and `.adminUpdateUser` both refuse `role === 'ADMIN'` unconditionally
-    // ("ADMIN pool is fixed"), and an `ADMIN_PERSONAL` payer here is
-    // always a user verified above to hold the ADMIN role. Kept as defense-in-depth for the same
+    // ("ADMIN pool is fixed"), and an `ADMIN_PERSONAL` payer here is an ADMIN
+    // or, for a MANAGER caller, the MANAGER himself. Kept as defense-in-depth for the same
     // reason as `paySalary`'s guard — do not rely on that invariant forever.
     const settleSelfPayErr = selfPayError(senderId, obligation.creditorUserId)
     if (settleSelfPayErr) throw zodErrorBadRequest(settleSelfPayErr)
@@ -707,9 +713,9 @@ export class PendingSettlementService {
     // committed (same convention as the invoice trigger above and
     // TransactionsService.paySalary — a logging hiccup must not turn a
     // successful settlement into a 500).
-    // A kept receipt's PAY entry already committed with the flip (`settleObligationInTx`).
+    // A MANAGER's PAY entry already committed with the flip (`settleObligationInTx`, SO2-2).
     const flippedRow = created[0]
-    if (flippedRow && !managerReceipt?.keep) {
+    if (flippedRow && actor.role !== 'MANAGER') {
       try {
         await this.db.db.insert(transactionAuditLog).values(settlePayAuditValues(plan, flippedRow))
       } catch (auditErr) {

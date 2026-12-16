@@ -1,6 +1,7 @@
 import { api } from '@/lib/axios'
 import {
   cascadeEditPreviewResponseSchema,
+  cashPartiesResponseSchema,
   incomeComplianceOverviewSchema,
   managerFinanceSummarySchema,
   partnerAccountsListSchema,
@@ -85,6 +86,11 @@ export const financeApi = {
     api
       .get<unknown>('/finance/salary-parts', { params: { receiverId, month } })
       .then((r) => salaryPartsResponseSchema.parse(r.data)),
+
+  // Manager finance parity (D-API): active non-former ADMINs a cash row may name as payer /
+  // recipient (ADMIN, MANAGER). Parsed through the shared schema.
+  getCashParties: () =>
+    api.get<unknown>('/finance/cash-parties').then((r) => cashPartiesResponseSchema.parse(r.data)),
 
   // Manager-role plan PR 9: an ADMIN pays a MANAGER from own funds (ADMIN-only server-side).
   createManagerPayout: (data: CreateManagerPayoutDto) =>

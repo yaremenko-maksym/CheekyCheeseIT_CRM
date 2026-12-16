@@ -1,8 +1,8 @@
 /**
- * Manager-role plan PR 7b (item 5): a MANAGER pays a salary of his own snapshot from his own
- * pocket only. The API refuses the company account and any other payer for him, so the dialog
- * offers exactly one payer — himself — and never asks for the ADMIN directory or the company
- * balance he cannot read.
+ * Manager-role plan PR 7b (item 5): a MANAGER pays a salary of his own snapshot, never from the
+ * company account, and never asks for the ADMIN directory (`/users`) or the company balance he
+ * cannot read. Manager finance parity (D-WEB): he pays as himself by default or names an active
+ * ADMIN from `/finance/cash-parties` as the payer.
  */
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -34,9 +34,16 @@ vi.mock('@/lib/axios', () => ({
 }))
 
 const paySalaryMock = vi.fn().mockResolvedValue({})
+const getCashPartiesMock = vi.fn().mockResolvedValue([
+  { id: 'maksym-id', displayName: 'Максим' },
+  { id: 'kostya-id', displayName: 'Костя' },
+])
 const getAccountMock = vi.fn().mockResolvedValue({ balance: 5000 })
 vi.mock('../../../api', () => ({
-  financeApi: { paySalary: (...args: unknown[]) => paySalaryMock(...args) },
+  financeApi: {
+    paySalary: (...args: unknown[]) => paySalaryMock(...args),
+    getCashParties: () => getCashPartiesMock(),
+  },
   companyAccountApi: { getAccount: () => getAccountMock() },
 }))
 
@@ -88,18 +95,21 @@ beforeEach(async () => {
   getMock.mockClear()
 })
 
-describe('PaySalaryDialog — MANAGER pays from his own pocket (PR 7b)', () => {
-  it('offers only himself as the payer: no company account, no ADMIN partners', async () => {
+describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b + parity)', () => {
+  it('offers himself first, then the cash-party ADMINs; no company account', async () => {
     renderDialog()
     expect(await screen.findByTestId('pay-salary-account-admin-manager-id')).toHaveTextContent(
-      'Менеджер',
+      'Я (Менеджер)',
     )
     expect(screen.getByTestId('pay-salary-account-admin-manager-id')).toHaveTextContent(
       'З вашого особистого рахунку',
     )
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toHaveTextContent(
+      'Максим',
+    )
     expect(screen.queryByTestId('pay-salary-account-company')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('pay-salary-account-admin-maksym-id')).not.toBeInTheDocument()
     expect(screen.queryByTestId('pay-salary-company-balance-hint')).not.toBeInTheDocument()
+    expect(getMock.mock.calls.some(([url]) => String(url).startsWith('/users'))).toBe(false)
   })
 
   // Owner D-RECEIPT: he may upload a receipt file for the salary row he pays, so paid in USD he
@@ -191,6 +201,55 @@ describe('PaySalaryDialog — MANAGER pays from his own pocket (PR 7b)', () => {
     expect(id).toBe(TX.id)
     expect(payload.fundingSource).toBe('ADMIN_PERSONAL')
     expect(payload.payerAdminId).toBe('manager-id')
+  })
+
+  it('submits ADMIN_PERSONAL with the ADMIN he picked as payerAdminId', async () => {
+    renderDialog()
+    fireEvent.click(await screen.findByTestId('pay-salary-account-admin-kostya-id'))
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(payload.payerAdminId).toBe('kostya-id')
+  })
+
+  // Fix round 1 (CR-H-1): an empty pick is never a payer id; it falls back to himself, as the
+  // company account does. Unreachable with schema-valid cash parties (uuid ids), pinned here.
+  it('an empty-id pick still pays as himself', async () => {
+    getCashPartiesMock.mockResolvedValueOnce([{ id: '', displayName: 'Без id' }])
+    renderDialog()
+    const blank = await screen.findByTestId('pay-salary-account-admin-')
+    expect(blank).toHaveTextContent('Без id')
+    fireEvent.click(blank)
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(payload.payerAdminId).toBe('manager-id')
+  })
+})
+
+// MQA-2 (fix round 3): a failed cash-party list never passes silently for "only me".
+describe('PaySalaryDialog — MANAGER sees a failed payer list and can retry (MQA-2)', () => {
+  it('shows the load error, retries, and clears it once the list loads', async () => {
+    getCashPartiesMock.mockClear()
+    getCashPartiesMock.mockRejectedValueOnce(new Error('network'))
+    renderDialog()
+    const alert = await screen.findByTestId('pay-salary-payers-error')
+    expect(alert).toHaveTextContent('Не вдалося завантажити список платників.')
+    // "Я" stays selectable while the list fails.
+    expect(screen.getByTestId('pay-salary-account-admin-manager-id')).toBeInTheDocument()
+    expect(getCashPartiesMock).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await waitFor(() => expect(getCashPartiesMock).toHaveBeenCalledTimes(2))
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toBeInTheDocument()
+    expect(screen.queryByTestId('pay-salary-payers-error')).not.toBeInTheDocument()
   })
 })
 

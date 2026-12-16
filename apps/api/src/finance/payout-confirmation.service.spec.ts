@@ -420,11 +420,20 @@ describe('confirmPayout — guards', () => {
   it('400 FINANCE_RECIPIENT_ADMIN_NOT_FOUND when the recipient is missing', async () => {
     const h = confirmHarness({ user: undefined })
     await expect(
-      h.svc.confirmPayout('payout-1', 'ghost', ADMIN, { txHash: HASH }, readBack),
+      h.svc.confirmPayout(
+        'payout-1',
+        '7f1c0d1e-1111-4222-8333-944455556666',
+        ADMIN,
+        { txHash: HASH },
+        readBack,
+      ),
     ).rejects.toMatchObject({
       status: 400,
       response: { code: 'FINANCE_RECIPIENT_ADMIN_NOT_FOUND' },
     })
+    // Fix round 1 (item 5): the MANAGER-only party pre-check reads nothing for an ADMIN.
+    expect(h.select).not.toHaveBeenCalled()
+    expect(h.transaction).not.toHaveBeenCalled()
   })
 
   it('400 FINANCE_RECIPIENT_MUST_BE_ADMIN for a non-ADMIN recipient', async () => {

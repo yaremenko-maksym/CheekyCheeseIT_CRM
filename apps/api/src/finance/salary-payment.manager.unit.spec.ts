@@ -1,7 +1,7 @@
 /**
  * Manager-role plan PR 7b (AC 6, 8) at the SalaryPaymentService seam: a MANAGER pays a SALARY
- * of his own post-cutoff snapshot from his own pocket, and his PENDING→PAID claim also matches
- * his snapshot so a racing re-snapshot loses him the row. The real-DB proof is
+ * of his own post-cutoff snapshot from his own pocket or an active ADMIN's (D-PAYER), and his
+ * PENDING→PAID claim also matches his snapshot so a racing re-snapshot loses him the row. The real-DB proof is
  * `manager-cash-salary.rbac.integration.spec.ts`; this file is what the mutation gate sees.
  */
 import { PgDialect } from 'drizzle-orm/pg-core'
@@ -33,6 +33,8 @@ function make(
     flip?: boolean
     auditFails?: boolean
     writeError?: Error
+    // D-ASSERT: each allowed-party read answers the next value (the last one repeats); default allowed.
+    partyAllowed?: boolean[]
   } = {},
 ) {
   const updateWheres: unknown[] = []
@@ -71,6 +73,19 @@ function make(
     leftJoin: () => chain(true),
     where: () => rows(joined ? reads.facts : reads.fresh),
   })
+  // D-ASSERT: `assertCashPartyAllowed` selects `{ allowed }` from the party's row.
+  const partyReads: Array<{ cols: unknown; where: unknown }> = []
+  const answers = [...(reads.partyAllowed ?? [true])]
+  const partyChain = (cols: unknown): Record<string, unknown> => ({
+    from: () => partyChain(cols),
+    where: (where: unknown) => ({
+      limit: async () => {
+        partyReads.push({ cols, where })
+        const allowed = answers.length > 1 ? answers.shift() : answers[0]
+        return [{ allowed }]
+      },
+    }),
+  })
   const conn = {
     query: {
       transactions: { findFirst: vi.fn(async () => (over === null ? undefined : tx)) },
@@ -101,7 +116,10 @@ function make(
         auditInTx.push(inTx)
       },
     }),
-    select: (cols: unknown) => (selected.push(cols), chain()),
+    select: (cols: unknown) =>
+      cols && typeof cols === 'object' && 'allowed' in cols
+        ? partyChain(cols)
+        : (selected.push(cols), chain()),
     transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => {
       inTx = true
       try {
@@ -125,6 +143,7 @@ function make(
     audit,
     auditInTx,
     selected,
+    partyReads,
     transaction: conn.transaction,
     findTx: conn.query.transactions.findFirst,
   }
@@ -540,15 +559,25 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
     expect(h.updateWheres).toHaveLength(0)
   })
 
-  it('a pay that writes its own receipt opens no transaction and journals after the flip', async () => {
+  // D-AUDIT: a MANAGER pay that writes its own receipt journals inside the flip's transaction too.
+  it('a MANAGER pay that writes its own receipt journals inside the flip', async () => {
     const h = make({}, M)
     await h.svc.paySalary('salary-1', personal, MANAGER)
-    expect(h.transaction).not.toHaveBeenCalled()
-    expect(h.auditInTx).toEqual([false])
+    expect(h.transaction).toHaveBeenCalledTimes(1)
+    expect(h.auditInTx).toEqual([true])
     expect(h.sets[0]).toMatchObject({
       receiptDocumentId: null,
       receiptExternalUrl: 'https://x.io/r',
     })
+  })
+
+  it('an ADMIN pay opens no transaction and journals after the flip, with no payingManagerId', async () => {
+    const h = make({}, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
+    await h.svc.paySalary('salary-1', personal, ADMIN)
+    expect(h.transaction).not.toHaveBeenCalled()
+    expect(h.auditInTx).toEqual([false])
+    expect(h.audit[0]?.metadata).not.toHaveProperty('payingManagerId')
+    expect(h.partyReads).toHaveLength(0)
   })
 
   it('an ADMIN pays over any receipt: no facts read, no receipt compare', async () => {
@@ -572,5 +601,136 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
     const h = make({}, M)
     await h.svc.paySalary('salary-1', personal, MANAGER)
     expect(h.audit[0]?.metadata).toMatchObject({ newDocId: null, newExtUrl: 'https://x.io/r' })
+  })
+})
+
+// D-PAYER / D-CLAIM / D-AUDIT: a MANAGER may name himself or an active ADMIN as the payer.
+describe('paySalary — MANAGER names an allowed payer (D-PAYER)', () => {
+  const NOT_ALLOWED = {
+    response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED' },
+    status: 403,
+  }
+  const A = { id: ADMIN.id, role: 'ADMIN', displayName: 'A' }
+  const viaAdmin = { ...personal, payerAdminId: ADMIN.id }
+
+  it('pays from an active ADMIN: sender is the ADMIN, the PAY entry commits in the flip', async () => {
+    const h = make({}, A)
+    await expect(h.svc.paySalary('salary-1', viaAdmin, MANAGER)).resolves.toEqual({
+      id: 'salary-1',
+    })
+    expect(h.sets[0]).toMatchObject({ status: 'PAID', senderId: ADMIN.id, senderLabel: 'A' })
+    expect(h.transaction).toHaveBeenCalledTimes(1)
+    expect(h.auditInTx).toEqual([true])
+    expect(h.audit[0]).toMatchObject({ action: 'PAY', actorId: MANAGER.id })
+    expect(h.audit[0]?.metadata).toMatchObject({
+      payingManagerId: MANAGER.id,
+      newDocId: null,
+      newExtUrl: 'https://x.io/r',
+    })
+  })
+
+  it('checks the party with the allowed-party predicate, actor = him, party = the payer', async () => {
+    const h = make({}, A)
+    await h.svc.paySalary('salary-1', viaAdmin, MANAGER)
+    expect(h.partyReads).toHaveLength(1)
+    const read = new PgDialect().sqlToQuery((h.partyReads[0]?.cols as { allowed: never }).allowed)
+    expect(read.sql).toContain(
+      "cp.role = 'ADMIN' and cp.archived_at is null and cp.admin_until is null",
+    )
+    expect(read.params).toEqual([ADMIN.id, MANAGER.id])
+  })
+
+  it('re-asserts the party in the claim (D-CLAIM)', async () => {
+    const h = make({}, A)
+    await h.svc.paySalary('salary-1', viaAdmin, MANAGER)
+    const claim = claimParams(h.updateWheres[0])
+    expect(claim.sql).toContain('exists (select 1 from "users" cp where cp.id = ')
+    expect(claim.params).toEqual(expect.arrayContaining([ADMIN.id, MANAGER.id]))
+  })
+
+  it('keeps his own id as the payer under impersonation; the actor is the impersonator', async () => {
+    const h = make({}, A)
+    await h.svc.paySalary('salary-1', viaAdmin, { ...MANAGER, impersonatorId: 'imp-1' })
+    expect(h.audit[0]).toMatchObject({ actorId: 'imp-1' })
+    expect(h.audit[0]?.metadata).toMatchObject({ payingManagerId: MANAGER.id })
+  })
+
+  it('still pays from his own pocket (self payer)', async () => {
+    const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
+    await h.svc.paySalary('salary-1', { ...personal, payerAdminId: MANAGER.id }, MANAGER)
+    expect(h.sets[0]).toMatchObject({ senderId: MANAGER.id })
+    expect(
+      new PgDialect().sqlToQuery((h.partyReads[0]?.cols as { allowed: never }).allowed).params,
+    ).toEqual([MANAGER.id, MANAGER.id])
+    expect(h.audit[0]?.metadata).toMatchObject({ payingManagerId: MANAGER.id })
+  })
+
+  // The predicate refuses each of these (`allowedCashPartySql`); the real-DB proof is the RBAC spec.
+  it.each([
+    ['an archived ADMIN', { ...A, archivedAt: new Date() }],
+    ['a former partner (admin_until set)', { ...A, adminUntil: new Date() }],
+    ['a SENIOR', { id: 'senior-1', role: 'SENIOR', displayName: 'S' }],
+    ['an unknown id', undefined],
+  ])('refuses %s as the payer with the 403, no write', async (_l, payer) => {
+    const h = make({}, payer as never, undefined, { partyAllowed: [false] })
+    await expect(
+      h.svc.paySalary('salary-1', { ...personal, payerAdminId: 'other-1' }, MANAGER),
+    ).rejects.toMatchObject(NOT_ALLOWED)
+    expect(h.updateWheres).toHaveLength(0)
+    expect(h.audit).toHaveLength(0)
+  })
+
+  it('a claim lost to the payer leaving the allowed set answers the 403, journals nothing', async () => {
+    const h = make({}, A, undefined, {
+      flip: false,
+      partyAllowed: [true, false],
+      fresh: {
+        status: 'PENDING',
+        deletedAt: null,
+        receiptDocumentId: null,
+        receiptExternalUrl: null,
+      },
+    })
+    await expect(h.svc.paySalary('salary-1', viaAdmin, MANAGER)).rejects.toMatchObject(NOT_ALLOWED)
+    expect(h.partyReads).toHaveLength(2)
+    // CR-H-1 (fix round 1): the explainer re-reads exactly { actorId: him, partyId: the payer }.
+    const reread = h.partyReads[1]!
+    expect(claimParams((reread.cols as { allowed: never }).allowed).params).toEqual([
+      ADMIN.id,
+      MANAGER.id,
+    ])
+    expect(claimParams(reread.where).params).toEqual([ADMIN.id])
+    expect(h.audit).toHaveLength(0)
+  })
+
+  it('a claim lost while the payer is still allowed keeps the other explanations', async () => {
+    const h = make({}, A, undefined, {
+      flip: false,
+      fresh: { status: 'PAID', deletedAt: null, receiptDocumentId: null, receiptExternalUrl: null },
+    })
+    await expect(h.svc.paySalary('salary-1', viaAdmin, MANAGER)).rejects.toMatchObject({
+      response: { code: 'FINANCE_TRANSACTION_NOT_PENDING' },
+    })
+  })
+
+  it('an allowed party whose payer row is gone still answers the 400, no write', async () => {
+    const h = make({}, undefined as never)
+    await expect(h.svc.paySalary('salary-1', viaAdmin, MANAGER)).rejects.toMatchObject({
+      response: { code: 'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN' },
+      status: 400,
+    })
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
+  it('an ADMIN actor still gets the 400 for a SENIOR payer, and reads no party', async () => {
+    const h = make({}, { id: 'senior-1', role: 'SENIOR', displayName: 'S' })
+    await expect(
+      h.svc.paySalary('salary-1', { ...personal, payerAdminId: 'senior-1' }, ADMIN),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN' },
+      status: 400,
+    })
+    expect(h.partyReads).toHaveLength(0)
+    expect(h.updateWheres).toHaveLength(0)
   })
 })

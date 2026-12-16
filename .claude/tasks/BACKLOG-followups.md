@@ -9411,7 +9411,9 @@ checks through `findTransactionCreateReplay`. Routing it through the same helper
 both routes) also closes item 531.
 **Verify:** a second USDT income with the same key and other data answers 409 `INTENT_MISMATCH`; another
 ADMIN's key answers 403; a key first used on one income route and then on the other is refused, not replayed as
-the other route's row.
+the other route's row. The shared helper's two further checks apply to the USDT route too: a soft-deleted row
+answers 409 `DELETED`, never a silent replay; a MANAGER's key on a row of a project he no longer manages answers
+the scope 403 (project scope re-checked on replay). Added by PR #1640 fix round 2 (security review note).
 
 Source: PR #1633 review follow-ups.
 
@@ -9494,3 +9496,59 @@ rethrow the receipt refusal as a raw 500.
 409 `FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND` and changes nothing.
 
 Source: PR #1637 review follow-ups.
+
+## 538. Payout confirmation and expense read the allowed party without a lock (2026-12-15)
+
+**Open (low, Coder). Accepted under the stop rule (SR-L-1 / CR-L-3, PR #1640).** The MANAGER payout
+confirmation and the expense with a named payer check the allowed party (the actor, or an active ADMIN who is
+not a former partner) with a plain read on the write transaction. An ADMIN archived or given `admin_until`
+after that read and before the insert commits is still named on the row. Money is not at risk: the row records
+the partner who was active when the money moved. Salary pay and settle re-assert the party in their claim
+`UPDATE`, and income reads the receiver `FOR SHARE`, so only these two insert paths keep the window.
+**Verify:** the party's `users` row is read `FOR SHARE` (users before projects, the income path's lock order)
+on both paths, and an ADMIN archived concurrently with the write blocks until the write commits or is refused.
+
+Source: PR #1640 review (security 6346948017 SR-L-1, code 6347079023 CR-L-3), entry MFP-CONC-1.
+
+## 539. Decompose three finance files over 800 lines (2026-12-15)
+
+**Open (low, Coder).** `salary-payment.service.ts`, `transactions.service.ts` (API) and
+`CreateTransactionDialog.tsx` (web) are each over 800 lines and grew in PR #1640. Split each along a seam
+(`decomposing-large-code`), with behaviour unchanged and the mutation gate green on the moved lines.
+**Verify:** each file is under 800 lines; unit, integration and E2E suites pass unchanged.
+
+Source: PR #1640 code review 6347079023 CR-L-1.
+
+## 540. A MANAGER sees an ADMIN-paid expense with an empty sender (2026-12-16)
+
+**Open (low, product call).** When a MANAGER records an expense and names an ADMIN as the payer
+(`payerAdminId`), his own read of that row shows the sender as empty: the MANAGER read mapper strips the
+counterparty. The manager finance parity design note said such a row "shows as the company". Decide which one
+is right; revisit together with the Company Account removal task, which changes what "the company" means.
+**Verify:** a MANAGER's read of an expense he recorded with an ADMIN payer shows the agreed sender label, and
+the ADMIN's read is unchanged.
+
+Source: PR #1640 manual QA MQA-1.
+
+## 541. MANAGER settle defaults the date to the source row's day and answers 400 (2026-12-16)
+
+**Open (low, Coder).** The settle dialog (and the confirm-payout dialog) defaults the payment date to the
+source row's business day (`latestSettleBusinessDay`). For a MANAGER the backend bounds the cash write date
+(`resolveCashWriteTxDate`), so an old source row gives a default that the server refuses with 400
+`FINANCE_TX_DATE_TOO_OLD`. Default a MANAGER's date to the latest day the server accepts, or show the bound in
+the date picker.
+**Verify:** a MANAGER settling an obligation whose source row is older than the allowed window submits the
+default date successfully; an ADMIN's default is unchanged.
+
+Source: PR #1640 manual QA MQA-3.
+
+## 542. ADMIN pay and settle dialogs list a former partner as payer (2026-12-16)
+
+**Open (low, Coder).** The ADMIN payer list in `FundingSourceFields` (PaySalaryDialog, SettleSeniorPayoutDialog)
+comes from `/users` filtered by role ADMIN, so a former partner (archived or past `admin_until`) is offered.
+Check whether the backend accepts such a payer on salary pay and settle; if it does, refuse him there, and in
+either case source the list from `/finance/cash-parties` (active ADMINs only), as the MANAGER picker does.
+**Verify:** the ADMIN payer list holds only active ADMINs; a request naming a former partner as payer is
+refused by the server.
+
+Source: PR #1640 manual QA MQA-4.

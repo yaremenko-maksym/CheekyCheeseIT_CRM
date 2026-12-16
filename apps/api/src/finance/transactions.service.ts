@@ -57,7 +57,7 @@ import {
   managerReadScope,
   managerSnapshotScope,
 } from './manager-money-scope.util'
-import { receiptAttachActorSql } from './manager-cash-write.policy'
+import { managerPaidRowSql, receiptAttachActorSql } from './manager-cash-write.policy'
 import { mapTx, mapTxForManagerRead, type TxWithRelations } from './transaction-mapper.util'
 import { loadTransactionForViewer } from './transaction-read.util'
 import {
@@ -333,10 +333,12 @@ export class TransactionsService {
     const isManager = currentUser.role === 'MANAGER'
     // Owner decision A2 (2026-12-06): another user's rows for a MANAGER are that user's rows inside
     // his snapshot scope (`managerSnapshotScope`), both in SQL so no later filter can widen them.
+    // A route uuid may be upper case; the session id and stored ids are lower case.
+    const partyUserId = filters?.partyUserId?.toLowerCase()
+    // An absent filter stays undefined (undefined !== id yields undefined).
     const otherParty =
-      isManager && filters?.partyUserId && filters.partyUserId !== currentUser.id
-        ? filters.partyUserId
-        : undefined
+      // Stryker disable next-line LogicalOperator: equivalent — `otherParty` is read only under `isManager` (formerPartner, the findMany where), so widening the gate to `||` is unobservable; it stays as defence in depth.
+      isManager && partyUserId !== currentUser.id ? partyUserId : undefined
     // Former partner history (design 2026-12-12 §5.1): resolved once, server-side; read only.
     const formerPartner =
       isManager && !otherParty && (await isFormerPartner(this.db.db, currentUser.id))
@@ -407,6 +409,8 @@ export class TransactionsService {
               receiptAttachActorId: receiptAttachActorSql.as('receipt_attach_actor_id'),
               // G4 (design 2026-12-12 §5.3): his junior's salary names its payee.
               juniorOnHisProject: juniorOnHisProject(currentUser.id).as('junior_on_his_project'),
+              // D-RECEIPT: his PAY entry on the row (`isManagerOwnReceipt`).
+              paidByHim: managerPaidRowSql(currentUser.id).as('paid_by_him'),
             },
           }
         : {}),
@@ -468,10 +472,8 @@ export class TransactionsService {
         (tx) => tx.senderId === filters.seniorId || tx.receiverId === filters.seniorId,
       )
     }
-    if (filters?.partyUserId) {
-      result = result.filter(
-        (tx) => tx.senderId === filters.partyUserId || tx.receiverId === filters.partyUserId,
-      )
+    if (partyUserId) {
+      result = result.filter((tx) => tx.senderId === partyUserId || tx.receiverId === partyUserId)
     }
     if (filters?.month) result = result.filter((tx) => tx.salaryMonth === filters.month)
 

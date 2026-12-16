@@ -6,9 +6,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { projects, transactions } from '../database/schema'
 
 import {
+  allowedCashPartySql,
   assertAdminOnlyCash,
+  assertCashPartyAllowed,
   assertCashWriterRole,
   assertManagerCashParty,
+  assertManagerCashPartyAllowed,
   assertManagerCashScope,
   assertManagerIouScope,
   assertManagerOwnReplay,
@@ -19,8 +22,11 @@ import {
   assertManagerRowInScope,
   assertManagerRowReadable,
   assertManagerSettleRequest,
+  isManagerOwnReceipt,
   loadManagerRowFacts,
+  type ManagerRowFacts,
   managerClaimPredicates,
+  managerPaidRowSql,
   managerReceiptWriteGuard,
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
@@ -97,6 +103,10 @@ describe('assertManagerCashParty', () => {
 
   it('lets a MANAGER name himself', () => {
     expect(() => assertManagerCashParty(MANAGER, MANAGER.id)).not.toThrow()
+  })
+
+  it('lets a MANAGER name himself in upper case (SO2-1: Zod `.uuid()` admits it)', () => {
+    expect(() => assertManagerCashParty(MANAGER, MANAGER.id.toUpperCase())).not.toThrow()
   })
 
   it.each([
@@ -422,13 +432,11 @@ describe('assertManagerSettleRequest', () => {
     ).toEqual(adminOnly)
   })
 
-  it('refuses a MANAGER naming another payer', () => {
+  // D-SETTLE: the payer is the caller's check (`assertManagerCashPartyAllowed`), not this one.
+  it('no longer checks the payer: a MANAGER naming an ADMIN payer passes here', () => {
     expect(
       codeOf(() => assertManagerSettleRequest(MANAGER, { ...own, payerAdminId: 'admin-1' }, now)),
-    ).toEqual({
-      status: 403,
-      code: 'FINANCE_MANAGER_CASH_PARTY_NOT_SELF',
-    })
+    ).toBeNull()
   })
 
   it('refuses a MANAGER date older than the window', () => {
@@ -622,5 +630,139 @@ describe('assertManagerBatchProjectsLive, SR-H-1: every project of the batch', (
     expect(await asyncCodeOf(assertManagerBatchProjectsLive(h.conn, MANAGER, payout))).toEqual(
       OUT_OF_SCOPE,
     )
+  })
+})
+
+// D-SQL / D-ASSERT: the one allowed-cash-party predicate and its asserts.
+describe('allowedCashPartySql (D-SQL)', () => {
+  const PREDICATE =
+    'exists (select 1 from "users" cp where cp.id = $1 and (cp.id = $2 or (cp.role = \'ADMIN\' and cp.archived_at is null and cp.admin_until is null)))'
+
+  it('is the aliased exists over himself or an active ADMIN, both ids bound', () => {
+    const q = new PgDialect().sqlToQuery(allowedCashPartySql(MANAGER.id, 'admin-1'))
+    expect(q.sql).toBe(PREDICATE)
+    expect(q.params).toEqual(['admin-1', MANAGER.id])
+  })
+
+  it('embeds a SQL party as given (a column of the outer query)', () => {
+    const q = new PgDialect().sqlToQuery(
+      allowedCashPartySql(MANAGER.id, sql`${transactions.senderId}`),
+    )
+    expect(q.sql).toContain('where cp.id = "transactions"."sender_id" and (cp.id = $1 or')
+    expect(q.params).toEqual([MANAGER.id])
+  })
+})
+
+/** A `select` double for the party read: records the fields and the WHERE, answers `rows`. */
+const partyRead = (rows: unknown[]) => {
+  const h = selectReturning(rows)
+  const fields = () => h.select.mock.calls[0]![0] as { allowed: never }
+  return { ...h, fields }
+}
+const NOT_ALLOWED = { status: 403, code: 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED' }
+
+describe('assertCashPartyAllowed (D-ASSERT)', () => {
+  it('passes an allowed party and selects the predicate on the given connection', async () => {
+    const h = partyRead([{ allowed: true }])
+    expect(await asyncCodeOf(assertCashPartyAllowed(h.conn, MANAGER.id, 'admin-1'))).toBeNull()
+    expect(h.select).toHaveBeenCalledTimes(1)
+    const allowed = new PgDialect().sqlToQuery(h.fields().allowed)
+    expect(allowed.sql).toContain('exists (select 1 from "users" cp where cp.id = $1')
+    expect(allowed.params).toEqual(['admin-1', MANAGER.id])
+    const where = new PgDialect().sqlToQuery(h.wheres[0] as never)
+    expect(where.params).toEqual(['admin-1'])
+  })
+
+  it('refuses a party the predicate rejects, or an unknown party, with 403 NOT_ALLOWED', async () => {
+    expect(
+      await asyncCodeOf(
+        assertCashPartyAllowed(partyRead([{ allowed: false }]).conn, MANAGER.id, 'x'),
+      ),
+    ).toEqual(NOT_ALLOWED)
+    expect(await asyncCodeOf(assertCashPartyAllowed(partyRead([]).conn, MANAGER.id, 'x'))).toEqual(
+      NOT_ALLOWED,
+    )
+  })
+
+  it('is role-agnostic: an ADMIN actor is checked too', async () => {
+    const h = partyRead([{ allowed: false }])
+    expect(await asyncCodeOf(assertCashPartyAllowed(h.conn, ADMIN.id, 'x'))).toEqual(NOT_ALLOWED)
+  })
+})
+
+describe('assertManagerCashPartyAllowed (D-ASSERT)', () => {
+  it.each([ADMIN, { id: 'senior-1', role: 'SENIOR' }])(
+    'returns at once for $role, without a read',
+    async (who) => {
+      const h = partyRead([{ allowed: false }])
+      expect(await asyncCodeOf(assertManagerCashPartyAllowed(h.conn, who, 'x'))).toBeNull()
+      expect(h.select).not.toHaveBeenCalled()
+    },
+  )
+
+  it('checks a MANAGER with his own id as the actor', async () => {
+    const ok = partyRead([{ allowed: true }])
+    expect(await asyncCodeOf(assertManagerCashPartyAllowed(ok.conn, MANAGER, 'admin-1'))).toBeNull()
+    expect(new PgDialect().sqlToQuery(ok.fields().allowed).params).toEqual(['admin-1', MANAGER.id])
+    const refused = partyRead([{ allowed: false }])
+    expect(await asyncCodeOf(assertManagerCashPartyAllowed(refused.conn, MANAGER, 'x'))).toEqual(
+      NOT_ALLOWED,
+    )
+  })
+})
+
+// D-RECEIPT: a PAID pay-writes row he paid with an ADMIN as the payer is his through his PAY entry.
+describe('isManagerOwnReceipt (D-RECEIPT)', () => {
+  const paidSalary = (over: Partial<ManagerRowFacts> = {}): ManagerRowFacts => ({
+    type: 'SALARY',
+    status: 'PAID',
+    managerId: null,
+    periodMonth: '2026-12',
+    projectId: null,
+    projectArchivedAt: null,
+    receiverId: 'junior-1',
+    receiverArchivedAt: null,
+    createdBy: ADMIN.id,
+    senderId: ADMIN.id,
+    deletedAt: null,
+    currency: 'USD',
+    receiptDocumentId: null,
+    receiptExternalUrl: 'https://example.com/r',
+    receiptUploadedBy: undefined,
+    receiptAttachActorId: MANAGER.id,
+    paidByHim: true,
+    ...over,
+  })
+
+  it('an ADMIN-sender PAID salary he paid whose latest receipt write is his is his receipt', () => {
+    expect(isManagerOwnReceipt(paidSalary(), MANAGER.id)).toBe(true)
+  })
+
+  it('the same row without his PAY entry is not his, even with his journaled write (SO-1)', () => {
+    expect(isManagerOwnReceipt(paidSalary({ paidByHim: false }), MANAGER.id)).toBe(false)
+    expect(isManagerOwnReceipt(paidSalary({ paidByHim: undefined }), MANAGER.id)).toBe(false)
+  })
+
+  it('the same row with no journaled receipt write is not his', () => {
+    expect(isManagerOwnReceipt(paidSalary({ receiptAttachActorId: null }), MANAGER.id)).toBe(false)
+  })
+
+  it("the same row whose latest receipt write is someone else's is not his", () => {
+    expect(isManagerOwnReceipt(paidSalary({ receiptAttachActorId: ADMIN.id }), MANAGER.id)).toBe(
+      false,
+    )
+    expect(isManagerOwnReceipt(paidSalary({ receiptAttachActorId: '' }), MANAGER.id)).toBe(false)
+  })
+})
+
+describe('managerPaidRowSql (D-RECEIPT, fix round 1 CR-H-1)', () => {
+  it('matches only a PAY entry of this row naming him as the paying manager', () => {
+    const q = new PgDialect().sqlToQuery(managerPaidRowSql(MANAGER.id))
+    expect(q.sql).toContain(
+      'from "transaction_audit_log" pb where pb.target_id = "transactions"."id"',
+    )
+    expect(q.sql).toContain("pb.action = 'PAY'")
+    expect(q.sql).toContain("pb.metadata->>'payingManagerId' = $1")
+    expect(q.params).toEqual([MANAGER.id])
   })
 })

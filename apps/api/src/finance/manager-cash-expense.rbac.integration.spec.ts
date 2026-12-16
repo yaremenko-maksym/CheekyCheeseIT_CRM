@@ -203,10 +203,100 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER expense write path over HT
     await expectRefused(app.manager, expense({}), 'FINANCE_MANAGER_CASH_ADMIN_ONLY')
   })
 
-  it('AC 7: a MANAGER_SETTLEMENT expense is ADMIN only, even for himself', async () => {
+  // Manager finance parity (D4 / D-EXP): his own MANAGER_SETTLEMENT is written, paid by him or by
+  // the named active ADMIN; another manager's stays ADMIN only.
+  it('parity: his own MANAGER_SETTLEMENT is written, sender = him or the named payer', async () => {
+    for (const [extra, sender] of [
+      [{}, app.manager.id],
+      [{ payerAdminId: app.admin.id }, app.admin.id],
+    ] as const) {
+      const body = expense({
+        expenseScope: 'MANAGER_SETTLEMENT',
+        managerId: app.manager.id,
+        ...extra,
+      })
+      const res = await post(app.manager, body)
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(await rowsByNote(body.notes)).toEqual([
+        {
+          sender_id: sender,
+          manager_id: app.manager.id,
+          expense_scope: 'MANAGER_SETTLEMENT',
+          project_id: null,
+        },
+      ])
+    }
+  })
+
+  // Fix round 3 (SR3 LOW-1 / LOW-2): Zod `.uuid()` admits upper case; the stored id is lower case.
+  it('fix round 3: upper-case own ids — MANAGER settlement is 201, ADMIN payer retry replays', async () => {
+    const settlement = expense({
+      expenseScope: 'MANAGER_SETTLEMENT',
+      managerId: app.manager.id.toUpperCase(),
+    })
+    const res = await post(app.manager, settlement)
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    expect(await rowsByNote(settlement.notes)).toEqual([
+      expect.objectContaining({ sender_id: app.manager.id, manager_id: app.manager.id }),
+    ])
+
+    const own = expense({ payerAdminId: app.admin.id })
+    const first = await post(app.admin, own)
+    expect(first.status, JSON.stringify(first.body)).toBe(201)
+    const retry = await post(app.admin, { ...own, payerAdminId: app.admin.id.toUpperCase() })
+    expect(retry.status, JSON.stringify(retry.body)).toBe(201)
+    expect(retry.body).toEqual(first.body)
+    expect(await rowsByNote(own.notes)).toHaveLength(1)
+  })
+
+  // SR-M-1 / CR-M-1: the payer is part of the intent; the same key naming another payer is refused.
+  it('fix round 1: the same key with another payerAdminId is 409 INTENT_MISMATCH, one row', async () => {
+    const body = expense({ expenseScope: 'MANAGER_SETTLEMENT', managerId: app.manager.id })
+    const first = await post(app.manager, body)
+    expect(first.status, JSON.stringify(first.body)).toBe(201)
+    const again = await post(app.manager, { ...body, payerAdminId: app.admin.id })
+    expect(again.status).toBe(409)
+    expect(again.body).toMatchObject({
+      code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
+      reason: 'INTENT_MISMATCH',
+      existingTransactionId: (first.body as { id: string }).id,
+    })
+    expect(await rowsByNote(body.notes)).toEqual([
+      expect.objectContaining({ sender_id: app.manager.id }),
+    ])
+  })
+
+  // SP-5 (owner decision 2026-12-15): naming the payer is MANAGER-only.
+  it('fix round 1: an ADMIN naming another payer is 403 PAYER_MUST_BE_SELF, no row', async () => {
+    await expectRefused(
+      app.admin,
+      expense({ payerAdminId: app.manager.id }),
+      'FINANCE_EXPENSE_PAYER_MUST_BE_SELF',
+    )
+  })
+
+  it('fix round 1: an ADMIN naming himself and a MANAGER naming the ADMIN are written', async () => {
+    const own = expense({ payerAdminId: app.admin.id })
+    expect((await post(app.admin, own)).status).toBe(201)
+    expect((await rowsByNote(own.notes))[0]).toMatchObject({ sender_id: app.admin.id })
+
+    const named = expense({
+      expenseScope: 'PROJECT',
+      projectId: PROJECT_MINE,
+      payerAdminId: app.admin.id,
+    })
+    const res = await post(app.manager, named)
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    expect((await rowsByNote(named.notes))[0]).toMatchObject({
+      sender_id: app.admin.id,
+      manager_id: app.manager.id,
+    })
+  })
+
+  it("AC 7: another manager's MANAGER_SETTLEMENT is ADMIN only", async () => {
     await expectRefused(
       app.manager,
-      expense({ expenseScope: 'MANAGER_SETTLEMENT', managerId: app.manager.id }),
+      expense({ expenseScope: 'MANAGER_SETTLEMENT', managerId: app.otherManager.id }),
       'FINANCE_MANAGER_CASH_ADMIN_ONLY',
     )
   })

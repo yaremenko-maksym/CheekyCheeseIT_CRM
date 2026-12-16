@@ -30,6 +30,7 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { Textarea } from '@/components/ui/textarea'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { companyAccountApi } from '../../api'
+import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
 import { emptyReceiptState, type ReceiptState } from '../ReceiptInput'
 import {
   newCreateKey,
@@ -94,8 +95,8 @@ export function CreateTransactionDialog({
   // dialog (mirrors SENIOR_INCOME from the senior path). Other roles never
   // reach this dialog (FinancePage guards them out).
   const isDrop = user?.role === 'DROP'
-  // Manager-role plan PR 7b: a MANAGER creates ADMIN_INCOME (receiver pinned to himself
-  // server-side; own non-USDT projects, and any of his USDT projects since G5) and SALARY (his scoped users). Owner 2026-12-12: also an
+  // Manager-role plan PR 7b: a MANAGER creates ADMIN_INCOME (receiver himself or an allowed
+  // ADMIN since manager finance parity D-INCOME / the D2 override; own non-USDT projects, and any of his USDT projects since G5) and SALARY (his scoped users). Owner 2026-12-12: also an
   // EXPENSE, which the API takes only as a PROJECT expense of his own live project.
   const isManager = user?.role === 'MANAGER'
   // DIVIDEND (synthetic option) is ADMIN-only — dividends are withdrawn by an
@@ -122,6 +123,11 @@ export function CreateTransactionDialog({
   const [currency, setCurrency] = useState<Currency>('USD')
   const [category, setCategory] = useState('')
   const expense = useExpenseScopeState(isManager ? 'PROJECT' : 'GENERAL')
+  // Manager finance parity (D-WEB): himself first, then the active ADMINs; [] for other roles.
+  const managerParties = useManagerPartyOptions(open && isManager)
+  // Same query key (one request): its error state drives the pickers' load-error alert (MQA-2).
+  const cashParties = useCashParties(open && isManager)
+  const retryManagerParties = () => void cashParties.refetch()
 
   // task-salary-company-account / task-salary-pay-flow: funding source per-type.
   // EXPENSE / ADMIN_INCOME keep the company-account funding selector. SALARY no
@@ -435,6 +441,9 @@ export function CreateTransactionDialog({
     isAdminIncomeCompanyFunded,
     expenseScope: expense.expenseScope,
     expenseCategory: expense.expenseCategory,
+    // D-EXP: only a non-self payer is sent; himself (or no choice) leaves the request unchanged.
+    // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
+    payerAdminId: expense.payerId !== user?.id ? expense.payerId : '',
     onClose,
     resetForm,
   })
@@ -606,6 +615,9 @@ export function CreateTransactionDialog({
               fieldErrors={fieldErrors}
               managers={managerUsers}
               isManager={isManager}
+              managerParties={managerParties}
+              managerPartiesLoadFailed={isManager && cashParties.isError}
+              onRetryManagerParties={retryManagerParties}
             />
           )}
 
@@ -624,7 +636,10 @@ export function CreateTransactionDialog({
             expenseScope={expense.expenseScope}
           />
 
-          {type === 'ADMIN_INCOME' && isAdmin && (
+          {/* D-INCOME + D2 override (owner decision 2026-12-15): a MANAGER picks himself or an ADMIN
+              on every project, USDT included. No role guard: only ADMIN and MANAGER have ADMIN_INCOME
+              in `availableTypes`. */}
+          {type === 'ADMIN_INCOME' && (
             <AdminIncomeReceiverField
               receiverId={receiverId}
               setReceiverId={setReceiverId}
@@ -635,6 +650,11 @@ export function CreateTransactionDialog({
               isSelectedProjectUsdt={isSelectedProjectUsdt}
               companyBalance={companyBalance}
               fmtUsdt={fmtUsdt}
+              {...(isManager && {
+                managerParties,
+                managerPartiesLoadFailed: cashParties.isError,
+                onRetryManagerParties: retryManagerParties,
+              })}
             />
           )}
 

@@ -38,7 +38,15 @@ const KEY = 'a1a2a3a4-0000-4000-8000-000000000001'
 const PROJECT_ID = 'b1b2b3b4-0000-4000-8000-000000000001'
 
 interface MockOverrides {
-  existing?: { id: string; type: string; idempotencyKey: string } | undefined
+  existing?:
+    | {
+        id: string
+        type: string
+        idempotencyKey: string
+        receiverId?: string
+        fundingSource?: string | null
+      }
+    | undefined
 }
 
 function makeService(overrides: MockOverrides = {}) {
@@ -70,7 +78,14 @@ function makeService(overrides: MockOverrides = {}) {
 describe('declareUsdtProjectIncome idempotency branch (unit, PR #367 MED-1)', () => {
   it('AC6: replay (existing row for the key) → returns it via findOne, NO db.transaction, NO project load', async () => {
     const { svc, transactionSpy, projectsFindFirst, txFindFirst } = makeService({
-      existing: { id: 'existing-admin-income', type: 'ADMIN_INCOME', idempotencyKey: KEY },
+      // Fix round 1: the stored party matches the submitted one (company pool → the caller).
+      existing: {
+        id: 'existing-admin-income',
+        type: 'ADMIN_INCOME',
+        idempotencyKey: KEY,
+        receiverId: ADMIN.id,
+        fundingSource: 'COMPANY_ACCOUNT',
+      },
     })
 
     const res = await svc.declareUsdtProjectIncome(
@@ -172,5 +187,40 @@ describe('declareUsdtProjectIncome idempotency branch (unit, PR #367 MED-1)', ()
     // Never reached the project load — the receipt gate refused first.
     expect(projectsFindFirst).not.toHaveBeenCalled()
     expect(transactionSpy).not.toHaveBeenCalled()
+  })
+
+  // Fix round 1 (D-INCOME): the same key naming another party is refused, not replayed.
+  it.each<[string, { receiverId: string; fundingSource: string | null }]>([
+    ['another receiver', { receiverId: 'other-admin', fundingSource: 'COMPANY_ACCOUNT' }],
+    ['another funding (personal vs company pool)', { receiverId: ADMIN.id, fundingSource: null }],
+  ])('replay with %s → 409 INTENT_MISMATCH, NO db.transaction', async (_label, party) => {
+    const { svc, transactionSpy, projectsFindFirst } = makeService({
+      existing: {
+        id: 'existing-admin-income',
+        type: 'ADMIN_INCOME',
+        idempotencyKey: KEY,
+        ...party,
+      },
+    })
+
+    await expect(
+      svc.declareUsdtProjectIncome(
+        {
+          projectId: PROJECT_ID,
+          amount: 1000,
+          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          idempotencyKey: KEY,
+        },
+        ADMIN,
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: expect.objectContaining({
+        reason: 'INTENT_MISMATCH',
+        existingTransactionId: 'existing-admin-income',
+      }),
+    })
+    expect(transactionSpy).not.toHaveBeenCalled()
+    expect(projectsFindFirst).not.toHaveBeenCalled()
   })
 })

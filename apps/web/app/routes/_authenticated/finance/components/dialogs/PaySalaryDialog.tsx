@@ -53,10 +53,15 @@ export function PaySalaryDialog({
   const locale = useLocale()
   const qc = useQueryClient()
   // account = COMPANY_ACCOUNT_VALUE (company account, default) OR an ADMIN partner id.
-  // Manager-role plan PR 7b: a MANAGER is pinned to himself as the payer.
+  // Manager-role plan PR 7b: a MANAGER's payer defaults to himself; manager finance parity
+  // (D-WEB) lets him pick an active ADMIN instead. The company account is never his option.
   const selfPayer = useSelfPayer()
   const [pickedAccount, setAccount] = useState<string>(COMPANY_ACCOUNT_VALUE)
-  const account = selfPayer?.id ?? pickedAccount
+  // The company account (and '') is never a MANAGER's pick, so it falls back to himself.
+  const account =
+    selfPayer && (pickedAccount === COMPANY_ACCOUNT_VALUE || pickedAccount === '')
+      ? selfPayer.id
+      : pickedAccount
   const [currency, setCurrency] = useState<Currency>('USDT')
   // task-salary-pay-amount: the amount ACTUALLY paid, in `currency`. Prefilled
   // from the rate-derived expectation and editable — see the sync effect below.

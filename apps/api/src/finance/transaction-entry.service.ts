@@ -36,6 +36,7 @@ import {
 } from './salary-creation-intent'
 import {
   assertAdminOnlyCash,
+  assertCashPartyAllowed,
   assertCashWriterRole,
   assertManagerCashParty,
   assertManagerCashScope,
@@ -81,17 +82,37 @@ export class TransactionEntryService {
       expenseScope?: ExpenseScope | undefined
       projectId?: string | undefined
       managerId?: string | undefined
+      // D-EXP: whose personal account paid; absent = the caller. Never with COMPANY_ACCOUNT.
+      payerAdminId?: string | undefined
     },
     currentUser: SessionUser,
   ) {
-    // ADMIN, or (PR 7b) a MANAGER on a PROJECT expense of his own snapshot. senderId =
-    // currentUser.id records who booked (and, for a MANAGER, paid) the expense.
+    // Zod `.uuid()` admits upper case; a session id and every stored id are the lower-case uuid.
+    // Normalised once here so the self checks, the attribution, the cash policy and the replay
+    // intent all compare one value (SR3 LOW-1 / LOW-2).
+    data = {
+      ...data,
+      managerId: data.managerId?.toLowerCase(),
+      payerAdminId: data.payerAdminId?.toLowerCase(),
+    }
+    // ADMIN, or (PR 7b / D-EXP) a MANAGER on a PROJECT expense of his own snapshot or a
+    // MANAGER_SETTLEMENT expense naming himself. senderId = payerAdminId ?? currentUser.id
+    // (payerAdminId: MANAGER only, SP-5).
     assertCashWriterRole(currentUser)
-    // PR 7b: GENERAL (also an absent scope), MANAGER_SETTLEMENT and company funding are ADMIN only.
+    // GENERAL (also an absent scope), another manager's settlement and company funding are ADMIN only.
     assertAdminOnlyCash(
       currentUser,
-      data.fundingSource === 'COMPANY_ACCOUNT' || data.expenseScope !== 'PROJECT',
+      data.fundingSource === 'COMPANY_ACCOUNT' ||
+        !(
+          data.expenseScope === 'PROJECT' ||
+          (data.expenseScope === 'MANAGER_SETTLEMENT' && data.managerId === currentUser.id)
+        ),
     )
+    // SP-5 (owner decision 2026-12-15): naming the payer is MANAGER-only; an ADMIN always pays
+    // from himself (BIZ-06). Before the replay lookup, so a replay never masks the refusal.
+    if (currentUser.role === 'ADMIN' && (data.payerAdminId ?? currentUser.id) !== currentUser.id) {
+      throw apiError('FINANCE_EXPENSE_PAYER_MUST_BE_SELF', HttpStatus.FORBIDDEN)
+    }
 
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
     // receipt re-check on the service, not only in Zod at the controller
@@ -114,7 +135,7 @@ export class TransactionEntryService {
     // debits it. Absent fundingSource = legacy expense (unchanged: caller is
     // sender, currency as supplied, no balance impact, funding_source NULL).
     let currency = data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH'
-    let senderId: string | null = currentUser.id
+    let senderId: string | null = data.payerAdminId ?? currentUser.id
     let senderLabel: string | null = null
     let fundingSource: 'COMPANY_ACCOUNT' | null = null
     const isCompanyFunded = data.fundingSource === 'COMPANY_ACCOUNT'
@@ -155,6 +176,8 @@ export class TransactionEntryService {
       findTransactionCreateReplay(db, 'EXPENSE', data.idempotencyKey, currentUser, {
         amount: data.amount,
         currency,
+        // SR-M-1: the payer is part of the intent; `null` (company-funded) matches a stored null.
+        senderId,
         receiverLabel: data.category,
         fundingSource,
         expenseCategory: data.expenseCategory ?? 'OTHER',
@@ -191,10 +214,18 @@ export class TransactionEntryService {
             throw apiError('FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', HttpStatus.BAD_REQUEST)
           }
         }
+        // D-EXP: a named payer is the caller or an allowed ADMIN (an ADMIN can name only himself).
+        // A plain read on the write transaction, after the company-account lock.
+        if (data.payerAdminId !== undefined) {
+          await assertCashPartyAllowed(dbtx, currentUser.id, data.payerAdminId)
+        }
         // PR 7b, SR-M-2: a MANAGER gets the scope 403 for an unknown or archived project before
         // the attribution could answer 404, then writes only the snapshot this insert stamps.
+        // A settlement (D-EXP, himself only) names no project.
         const isManager = currentUser.role === 'MANAGER'
-        if (isManager) await assertManagerProjectLive(dbtx, data.projectId ?? null)
+        if (isManager && data.expenseScope === 'PROJECT') {
+          await assertManagerProjectLive(dbtx, data.projectId ?? null)
+        }
         const attribution = await resolveExpenseAttribution(dbtx, scopeInput)
         assertManagerCashScope(currentUser, [
           { managerId: attribution.managerId, periodMonth: values.periodMonth },

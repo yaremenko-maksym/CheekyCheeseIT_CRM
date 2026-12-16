@@ -39,6 +39,8 @@ type CreateTransactionMutationArgs = {
   isAdminIncomeCompanyFunded: boolean
   expenseScope: ExpenseScope
   expenseCategory: ExpenseCategory
+  /** MANAGER EXPENSE: the ADMIN who paid ('' = himself, field omitted). Manager finance parity D-EXP. */
+  payerAdminId?: string
   onClose: () => void
   resetForm: () => void
 }
@@ -72,6 +74,7 @@ export function useCreateTransactionMutation({
   isAdminIncomeCompanyFunded,
   expenseScope,
   expenseCategory,
+  payerAdminId = '',
   onClose,
   resetForm,
 }: CreateTransactionMutationArgs) {
@@ -101,14 +104,16 @@ export function useCreateTransactionMutation({
       if (type === 'ADMIN_INCOME' && isSelectedProjectUsdt) {
         // task-drop-share-override-and-receiver (Surface B, ADR D3). USDT project-income
         // declaration. An ADMIN sends the explicit receiver from the Select (an ADMIN's
-        // uuid or the 'COMPANY_ACCOUNT' sentinel, as-is); a MANAGER has no picker and the
-        // API pins him as the receiver (G5), so he sends his own id. Receipt is MANDATORY
-        // (explorer-only — `createUsdtIncomeSchema` currency is a `z.literal('USDT')`).
+        // uuid or the 'COMPANY_ACCOUNT' sentinel, as-is). A MANAGER picks himself or an allowed
+        // ADMIN (D2 override, owner decision 2026-12-15); his untouched picker ('') means himself.
+        // An ADMIN's `receiverId` is never empty here (validate() requires it), so no role branch.
+        // Receipt is MANDATORY (explorer-only — `createUsdtIncomeSchema` currency is a
+        // `z.literal('USDT')`).
         return financeApi.declareUsdtProjectIncome({
           projectId,
           amount: amt,
           currency: 'USDT',
-          receiverId: isAdmin ? receiverId : userId,
+          receiverId: receiverId || userId,
           receiptDocumentId,
           receiptExternalUrl,
           // MED-1 (security-review PR #367): stable per-open idempotency key so a
@@ -132,11 +137,11 @@ export function useCreateTransactionMutation({
           // task-admin-income-unified (§2): `receiverId` REPLACES the old
           // `fundingSource` toggle. ADMIN always sends an explicit value
           // (validate() enforces it — an admin uuid or the COMPANY_ACCOUNT
-          // sentinel). The non-admin branch is unreachable from the dialog (only
-          // ADMIN is offered ADMIN_INCOME); it keeps the hook's legacy contract:
-          // 'legacy' sends nothing (server credits the project owner) and
-          // 'COMPANY_ACCOUNT' sends the same sentinel.
-          ...(isAdmin
+          // sentinel). Manager finance parity (D-INCOME): a MANAGER sends a receiver
+          // only when he picked an ADMIN; himself (the default) falls through to the
+          // legacy contract: 'legacy' sends nothing (server credits the caller) and
+          // 'COMPANY_ACCOUNT' (unreachable for him: no funding toggle) the sentinel.
+          ...(isAdmin || (receiverId && receiverId !== userId)
             ? { receiverId }
             : fundingSource === 'COMPANY_ACCOUNT'
               ? { receiverId: COMPANY_ACCOUNT_RECEIVER }
@@ -189,6 +194,7 @@ export function useCreateTransactionMutation({
           ...(fundingSource === 'COMPANY_ACCOUNT' && { fundingSource: 'COMPANY_ACCOUNT' }),
           // The settlement manager reuses the dialog's `receiverId` slot.
           ...expenseScopeFields(expenseScope, projectId, receiverId, expenseCategory),
+          ...(payerAdminId ? { payerAdminId } : {}),
         })
       }
       if (type === 'SALARY') {

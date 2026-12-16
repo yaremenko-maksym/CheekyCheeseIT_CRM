@@ -10,6 +10,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
+import type { ManagerPartyOption } from '../../../hooks/useCashParties'
 import type { UserOption } from './shared'
 
 // task-admin-income-unified (§2, owner decision 2026-08-12). ADMIN gets a flat
@@ -20,6 +22,9 @@ import type { UserOption } from './shared'
 // structurally cannot appear here.
 // Owner 2026-12-10: plus the selected project's own manager (`projectManager`, an
 // active MANAGER resolved by the dialog) — the server accepts no other manager.
+// Manager finance parity (D-INCOME): a MANAGER (every project, USDT included since the D2
+// override of 2026-12-15) passes `managerParties` — himself (the default) and the active
+// ADMINs, never the company account.
 export function AdminIncomeReceiverField({
   receiverId,
   setReceiverId,
@@ -30,6 +35,9 @@ export function AdminIncomeReceiverField({
   isSelectedProjectUsdt,
   companyBalance,
   fmtUsdt,
+  managerParties,
+  managerPartiesLoadFailed,
+  onRetryManagerParties,
 }: {
   receiverId: string
   setReceiverId: (v: string) => void
@@ -40,15 +48,20 @@ export function AdminIncomeReceiverField({
   isSelectedProjectUsdt: boolean
   companyBalance: number
   fmtUsdt: (n: number) => string
+  managerParties?: ManagerPartyOption[]
+  /** MANAGER only: `/finance/cash-parties` failed — the receiver list holds only himself. */
+  managerPartiesLoadFailed?: boolean
+  onRetryManagerParties?: () => void
 }) {
   const { t } = useLingui()
+  const selfId = managerParties?.find((p) => p.isSelf)?.id
   return (
     <div className="space-y-1.5">
       <Label className="text-xs text-muted-foreground">
         <Trans>Рахунок отримувача</Trans>
       </Label>
       <Select
-        value={receiverId}
+        value={managerParties ? receiverId || (selfId ?? '') : receiverId}
         onValueChange={(v) => {
           setReceiverId(v)
           clearFieldError('receiver')
@@ -65,12 +78,18 @@ export function AdminIncomeReceiverField({
           <SelectValue placeholder={t`Виберіть отримувача`} />
         </SelectTrigger>
         <SelectContent>
-          {adminUsers.map((u) => (
-            <SelectItem key={u.id} value={u.id} className="text-sm">
-              {u.displayName}
+          {managerParties?.map((p) => (
+            <SelectItem key={p.id} value={p.id} className="text-sm">
+              {p.displayName}
             </SelectItem>
           ))}
-          {projectManager && (
+          {!managerParties &&
+            adminUsers.map((u) => (
+              <SelectItem key={u.id} value={u.id} className="text-sm">
+                {u.displayName}
+              </SelectItem>
+            ))}
+          {!managerParties && projectManager && (
             <SelectItem
               value={projectManager.id}
               className="text-sm"
@@ -82,12 +101,23 @@ export function AdminIncomeReceiverField({
               </span>
             </SelectItem>
           )}
-          <SelectSeparator />
-          <SelectItem value={COMPANY_ACCOUNT_RECEIVER} className="text-sm">
-            <Trans>Рахунок компанії</Trans>
-          </SelectItem>
+          {!managerParties && (
+            <>
+              <SelectSeparator />
+              <SelectItem value={COMPANY_ACCOUNT_RECEIVER} className="text-sm">
+                <Trans>Рахунок компанії</Trans>
+              </SelectItem>
+            </>
+          )}
         </SelectContent>
       </Select>
+      {managerPartiesLoadFailed && onRetryManagerParties && (
+        <CashPartiesLoadError
+          testId="create-transaction-admin-income-parties-error"
+          message={<Trans>Не вдалося завантажити список отримувачів.</Trans>}
+          onRetry={onRetryManagerParties}
+        />
+      )}
       {/* USDT-route-specific: createAdminIncome never books an
                   obligation (AC3) — showing this on a FOP/GIG project would be
                   a false promise. */}

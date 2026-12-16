@@ -23,9 +23,11 @@ import {
 } from './company-account-balance'
 import { isStorableExchangeRate } from './exchange-rate.util'
 import {
+  allowedCashPartySql,
   assertAdminOnlyCash,
+  assertCashPartyAllowed,
   assertCashWriterRole,
-  assertManagerCashParty,
+  assertManagerCashPartyAllowed,
   assertManagerSalaryPayable,
   assertManagerRowInScope,
   managerClaimPredicates,
@@ -71,7 +73,8 @@ export class SalaryPaymentService {
       // task-salary-pay-flow: the funding source + currency are chosen HERE (at
       // pay time), not at creation. The PENDING salary is a neutral reminder.
       fundingSource: 'COMPANY_ACCOUNT' | 'ADMIN_PERSONAL'
-      // For ADMIN_PERSONAL — whose personal account pays; must be an ADMIN.
+      // For ADMIN_PERSONAL — whose personal account pays: an ADMIN for an ADMIN actor; for a MANAGER,
+      // himself or an active ADMIN (D-PAYER).
       payerAdminId?: string | undefined
       currency: 'USDT' | 'USD' | 'EUR' | 'UAH'
       // task-salary-pay-amount: the amount ACTUALLY paid, in `currency`. When
@@ -90,7 +93,7 @@ export class SalaryPaymentService {
     currentUser: SessionUser,
   ) {
     // Manager-role plan PR 7b: ADMIN, or the MANAGER of this row's post-cutoff snapshot paying
-    // from his own pocket (never the company account, never on another's behalf).
+    // from his own pocket or an active ADMIN's (never the company account; D-PAYER).
     assertCashWriterRole(currentUser)
 
     // G4 (design 2026-12-12 §5.3): a MANAGER's row carries `juniorOnHisProject` (his salary row)
@@ -200,17 +203,18 @@ export class SalaryPaymentService {
       senderLabel = COMPANY_ACCOUNT_LABEL
     } else {
       // ADMIN_PERSONAL: paid from an admin partner's personal account. The payer
-      // defaults to the calling (ADMIN) user; an explicit payerAdminId must
+      // defaults to the calling user; an ADMIN's explicit payerAdminId must
       // resolve to an ADMIN. Currency is the chosen one (any). No company balance
       // impact → no lock / balance gate.
       const payerAdminId = data.payerAdminId ?? currentUser.id
-      // PR 7b, AC 8: a MANAGER pays only from his own pocket, so he is the one non-ADMIN payer.
-      assertManagerCashParty(currentUser, payerAdminId)
+      // D-PAYER: a MANAGER pays from his own pocket or names an active ADMIN (`allowedCashPartySql`).
+      // No transaction is open yet; the claim below re-asserts the party (D-CLAIM).
+      await assertManagerCashPartyAllowed(this.db.db, currentUser, payerAdminId)
       const payer = await this.db.db.query.users.findFirst({
         where: eq(users.id, payerAdminId),
       })
-      // A MANAGER's payerAdminId is his own id (asserted above), so a non-ADMIN payer is him.
-      if (!payer || (payer.role !== 'ADMIN' && currentUser.role !== 'MANAGER')) {
+      // A MANAGER's payer was proved self-or-active-ADMIN above; an ADMIN actor's must be an ADMIN.
+      if (!payer || (!isManager && payer.role !== 'ADMIN')) {
         throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
       }
       senderId = payer.id
@@ -380,6 +384,13 @@ export class SalaryPaymentService {
         : managerClaimPredicates(isManager ? currentUser.id : undefined)),
       ...(receiptGuard ? [receiptGuard] : []),
     )
+    // D-CLAIM: a payer archived or demoted between the assert and the flip loses him the claim.
+    // A MANAGER's senderId is never null: COMPANY_ACCOUNT funding (the only null sender) is refused
+    // for him by `assertAdminOnlyCash` above.
+    const managerParty = isManager ? senderId : undefined
+    if (managerParty) {
+      paymentSnapshotPredicates.push(allowedCashPartySql(currentUser.id, managerParty))
+    }
 
     // task-soft-delete-and-money-audit (AC5): the "оплата" entry. It records the receipt this pay
     // wrote, so a kept receipt is never journaled as the payer's (`receiptAttachActorSql`).
@@ -401,6 +412,8 @@ export class SalaryPaymentService {
         fundingSource: paidSet.fundingSource,
         newDocId: writtenReceipt?.receiptDocumentId ?? null,
         newExtUrl: writtenReceipt?.receiptExternalUrl ?? null,
+        // D-AUDIT: the paying manager, also under impersonation (D-READ keys on it).
+        ...(isManager ? { payingManagerId: currentUser.id } : {}),
       },
     }
 
@@ -497,23 +510,26 @@ export class SalaryPaymentService {
           .returning({ id: transactions.id })
         // Owner decision 2026-12-08: a kept receipt's PAY entry commits with the flip; a lost
         // best-effort entry would let the kept link read as the payer's (`isManagerOwnReceipt`).
-        if (keepReceipt && rows.length === 1) await this.insertPayAudit(conn, payAudit, false)
+        // D-AUDIT: every MANAGER pay does the same (a kept receipt is a MANAGER-only case), since
+        // his read scope of the row hangs on that entry's `payingManagerId`.
+        if (isManager && rows.length === 1) await this.insertPayAudit(conn, payAudit, false)
         return rows
       }
       // Only this branch can carry a file receipt: the company account is USDT, link-only.
-      const flipped = await (keepReceipt ? this.db.db.transaction(flip) : flip(this.db.db)).catch(
+      const flipped = await (isManager ? this.db.db.transaction(flip) : flip(this.db.db)).catch(
         rethrowReceiptAlreadyBound,
       )
       if (flipped.length !== 1) {
         // A concurrent paySalary already flipped this row, a concurrent archive
         // of the receiver made the guard reject it, or an edit moved the
-        // snapshot this payment was derived from. This path runs in no
-        // transaction, so the base connection is correct here.
+        // snapshot this payment was derived from. Any transaction has ended,
+        // so the base connection is correct here.
         await this.throwPayClaimFailure(
           this.db.db,
           id,
           tx.receiverId,
           currentUser.role === 'MANAGER' ? tx : undefined,
+          managerParty ? { actorId: currentUser.id, partyId: managerParty } : undefined,
         )
       }
     }
@@ -524,8 +540,8 @@ export class SalaryPaymentService {
     // the company-account status re-check both throw on a lost race).
     await this.lifecycle.safeAutoCreateInvoice('SALARY', id)
 
-    // The PAY entry, best-effort after the commit (`insertPayAudit`); a kept receipt's is in the flip.
-    if (!keepReceipt) await this.insertPayAudit(this.db.db, payAudit, true)
+    // The PAY entry, best-effort after the commit (`insertPayAudit`); a MANAGER's is in the flip.
+    if (!isManager) await this.insertPayAudit(this.db.db, payAudit, true)
 
     return { id }
   }
@@ -569,6 +585,9 @@ export class SalaryPaymentService {
    * A MANAGER's claim also re-asserts the receipt (SO-6): a row still PENDING whose receipt moved
    * from `managerReceipt` answers the 409 `FINANCE_MANAGER_RECEIPT_CHANGED` (fix round 9, CPY-M-2).
    *
+   * D-CLAIM: a MANAGER's claim also re-asserts his payer; a payer no longer allowed is named first,
+   * as the 403 `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED`.
+   *
    * Returns `never`: every branch throws.
    */
   private async throwPayClaimFailure(
@@ -576,7 +595,10 @@ export class SalaryPaymentService {
     id: string,
     receiverId: string | null,
     managerReceipt?: Parameters<typeof sameReceiptState>[0],
+    managerParty?: { actorId: string; partyId: string },
   ): Promise<never> {
+    if (managerParty) await assertCashPartyAllowed(db, managerParty.actorId, managerParty.partyId)
+
     // Unchanged behaviour: a racing archive is named first, by the assertion's
     // own error, rather than being folded into either code below.
     await this.salaryService.assertSalaryReceiverNotArchived(db, receiverId)

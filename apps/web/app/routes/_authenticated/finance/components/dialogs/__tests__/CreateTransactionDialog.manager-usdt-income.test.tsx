@@ -1,9 +1,10 @@
 /**
  * Former-partner history G5 (spec §5.4): a MANAGER declares income on his own USDT / drop project.
- * `declareUsdtProjectIncome` already takes a MANAGER (receiver pinned to himself, project scoped by
- * `projects.manager_id`) and books the drop IOU; the dialog used to hide every USDT project from
- * him. It now offers them, posts his own id as the receiver, and previews only the cuts the server
- * books (no senior cut on a project he runs himself).
+ * `declareUsdtProjectIncome` already takes a MANAGER (project scoped by `projects.manager_id`) and
+ * books the drop IOU; the dialog used to hide every USDT project from him. It now offers them and
+ * previews only the cuts the server books (no senior cut on a project he runs himself).
+ * D2 override (owner decision 2026-12-15): the receiver is himself (default) or an allowed ADMIN,
+ * picked in the same receiver field as his non-USDT income.
  */
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -78,6 +79,8 @@ const PROJECTS = [
   },
 ]
 
+const CASH_PARTIES = [{ id: 'adm-1', displayName: 'Admin One' }]
+
 beforeEach(async () => {
   await loadCatalog('uk')
   vi.mocked(useQuery)
@@ -88,7 +91,9 @@ beforeEach(async () => {
           ? USERS
           : opts.queryKey[0] === 'projects'
             ? PROJECTS
-            : undefined,
+            : opts.queryKey[0] === 'finance-cash-parties'
+              ? CASH_PARTIES
+              : undefined,
       isLoading: false,
       isFetching: false,
       isError: false,
@@ -117,7 +122,7 @@ describe('CreateTransactionDialog — MANAGER income on his USDT project (G5)', 
   it('declares it through /finance/usdt-income with himself as the receiver', async () => {
     renderDialog()
     await selectProject('GamingDrop')
-    expect(screen.queryByTestId('admin-income-receiver-trigger')).not.toBeInTheDocument()
+    expect(screen.getByTestId('admin-income-receiver-trigger')).toHaveTextContent('Я (Kostya)')
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '1000' } })
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://etherscan.io/tx/0xabc' },
@@ -134,6 +139,24 @@ describe('CreateTransactionDialog — MANAGER income on his USDT project (G5)', 
       receiverId: 'mgr-1',
       receiptExternalUrl: 'https://etherscan.io/tx/0xabc',
     })
+    expect(api.post).not.toHaveBeenCalledWith('/transactions/admin-income', expect.anything())
+  })
+
+  it('declares it with the ADMIN he picked as the receiver', async () => {
+    renderDialog()
+    await selectProject('GamingDrop')
+    fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
+    fireEvent.click(await screen.findByRole('option', { name: 'Admin One' }))
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '1000' } })
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc' },
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/finance/usdt-income', expect.anything()),
+    )
+    const body = vi.mocked(api.post).mock.calls.find(([url]) => url === '/finance/usdt-income')![1]
+    expect(body).toMatchObject({ projectId: 'proj-drop', currency: 'USDT', receiverId: 'adm-1' })
     expect(api.post).not.toHaveBeenCalledWith('/transactions/admin-income', expect.anything())
   })
 

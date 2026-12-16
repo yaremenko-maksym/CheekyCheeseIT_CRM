@@ -5,7 +5,7 @@
  * localized 403. Confirm payout stays ADMIN: the masked row carries no `payoutRequestId`.
  */
 import { describe, expect, it, vi, beforeAll } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -196,10 +196,72 @@ describe('TransactionRow — MANAGER settles a company IOU (PR 7b)', () => {
   })
 })
 
-describe('TransactionRow — confirm payout stays ADMIN-only for a MANAGER (PR 7b)', () => {
-  it('MANAGER does not see confirm payout on a PENDING_PAYMENT PAYOUT row', () => {
-    renderRow(makeTx({ type: 'PAYOUT', status: 'PENDING_PAYMENT' }), 'MANAGER')
-    expect(screen.queryByTestId(`confirm-payout-button-${TX_ID}`)).not.toBeInTheDocument()
+// Owner decision 2026-12-15: a MANAGER confirms a payout too. His masked row (no snapshot, no
+// period, no payout request) cannot tell the write scope, so the API decides it (403).
+describe('TransactionRow — MANAGER confirms a PENDING_PAYMENT payout (owner 2026-12-15)', () => {
+  const ID = `confirm-payout-button-${TX_ID}`
+  const payout = (o: Partial<TransactionDto> = {}) =>
+    makeTx({ type: 'PAYOUT', status: 'PENDING_PAYMENT', ...o })
+
+  it('MANAGER sees confirm payout on his masked PENDING_PAYMENT PAYOUT row', () => {
+    renderRow(payout(), 'MANAGER')
+    expect(screen.getByTestId(ID)).toBeInTheDocument()
+  })
+
+  it('the click hands the row to the confirm handler', () => {
+    const onConfirmPayout = vi.fn()
+    const tx = payout()
+    render(
+      <table>
+        <tbody>
+          <TransactionRow
+            tx={tx}
+            role="MANAGER"
+            rates={undefined}
+            currentUserId={VIEWER_ID}
+            onConfirmPayout={onConfirmPayout}
+          />
+        </tbody>
+      </table>,
+      { wrapper: I18nTestProvider },
+    )
+    fireEvent.click(screen.getByTestId(ID))
+    expect(onConfirmPayout).toHaveBeenCalledWith(tx)
+  })
+
+  it('no button when the handler is not wired', () => {
+    render(
+      <table>
+        <tbody>
+          <TransactionRow
+            tx={payout()}
+            role="MANAGER"
+            rates={undefined}
+            currentUserId={VIEWER_ID}
+          />
+        </tbody>
+      </table>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
+  })
+
+  it.each(['SENIOR', 'JUNIOR', 'HR', 'DROP', 'ACCOUNTANT'])(
+    '%s does not see confirm payout on the same row',
+    (role) => {
+      renderRow(payout(), role)
+      expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
+    },
+  )
+
+  it.each([
+    ['a PAID PAYOUT', { status: 'PAID' }],
+    ['a PENDING_PAYMENT row of another type', { type: 'SENIOR_PENDING_PAYOUT' }],
+    ['a deleted PAYOUT', DELETED],
+    ['an ADMIN-period PAYOUT', { adminPeriod: true }],
+  ] as const)('MANAGER does not see confirm payout on %s', (_label, over) => {
+    renderRow(payout(over as Partial<TransactionDto>), 'MANAGER')
+    expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
   })
 })
 

@@ -102,9 +102,51 @@ export function managerClaimPredicates(managerScopeId: string | undefined): SQL[
 /** A MANAGER's cash party (payer, recipient, receiver, sender) is always himself, never another
  * user and never the company pool. */
 export function assertManagerCashParty(user: CashActor, partyId: string | null | undefined): void {
-  if (user.role === 'MANAGER' && partyId !== user.id) {
+  // Zod `.uuid()` admits upper case; a session id is the stored lower-case uuid (SO2-1).
+  if (user.role === 'MANAGER' && partyId?.toLowerCase() !== user.id) {
     throw apiError('FINANCE_MANAGER_CASH_PARTY_NOT_SELF', HttpStatus.FORBIDDEN)
   }
+}
+
+/**
+ * D-SQL: the one "allowed cash party" predicate. The party is the actor himself, or an active
+ * partner: an ADMIN not archived and not demoted (`admin_until IS NULL`). Raw alias `cp`, like
+ * `projectNotArchived`, so it composes inside a claim UPDATE or a relational read; both ids are
+ * bound parameters (a `SQL` party, e.g. a column, is embedded as given).
+ */
+export function allowedCashPartySql(actorId: string, partyId: string | SQL): SQL<boolean> {
+  return sql<boolean>`exists (select 1 from ${users} cp where cp.id = ${partyId} and (cp.id = ${actorId} or (cp.role = 'ADMIN' and cp.archived_at is null and cp.admin_until is null)))`
+}
+
+/**
+ * D-ASSERT: role-agnostic. The party must be allowed for this actor (`allowedCashPartySql`), else
+ * 403 `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED`; an unknown party is refused the same way. Pass the
+ * write transaction when one exists. Plain read, no row lock.
+ */
+export async function assertCashPartyAllowed(
+  conn: Pick<DrizzleTx, 'select'>,
+  actorId: string,
+  partyId: string,
+): Promise<void> {
+  // The party's own row carries the predicate's answer; no row (unknown party) refuses too.
+  const rows = await conn
+    .select({ allowed: allowedCashPartySql(actorId, partyId) })
+    .from(users)
+    .where(eq(users.id, partyId))
+    .limit(1)
+  if (rows[0]?.allowed !== true) {
+    throw apiError('FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED', HttpStatus.FORBIDDEN)
+  }
+}
+
+/** D-ASSERT: `assertCashPartyAllowed` for a MANAGER actor; every other role returns at once. */
+export async function assertManagerCashPartyAllowed(
+  conn: Pick<DrizzleTx, 'select'>,
+  user: CashActor,
+  partyId: string,
+): Promise<void> {
+  if (user.role !== 'MANAGER') return
+  await assertCashPartyAllowed(conn, user.id, partyId)
 }
 
 /** A write the plan reserves for ADMIN (company-account funding, a general or settlement expense). */
@@ -286,7 +328,11 @@ export async function assertManagerIouScope(
   if (row?.projectId) await assertManagerProjectLive(conn, row.projectId)
 }
 
-/** A MANAGER settles from his own pocket only (ADMIN_PERSONAL, payer = himself), inside the date window. */
+/**
+ * A MANAGER settles from a personal pocket only (ADMIN_PERSONAL), inside the date window. D-SETTLE:
+ * the payer is not checked here; the caller checks it with `assertManagerCashPartyAllowed` (himself
+ * or an active ADMIN) and re-asserts it in its claim UPDATE (`allowedCashPartySql`).
+ */
 export function assertManagerSettleRequest(
   user: CashActor,
   funding:
@@ -302,7 +348,6 @@ export function assertManagerSettleRequest(
   if (funding?.fundingSource !== 'ADMIN_PERSONAL') {
     throw apiError('FINANCE_MANAGER_CASH_ADMIN_ONLY', HttpStatus.FORBIDDEN)
   }
-  assertManagerCashParty(user, funding.payerAdminId ?? user.id)
   resolveCashWriteTxDate(user, funding.txDate, now)
 }
 
@@ -330,6 +375,8 @@ export type ManagerRowFacts = {
   receiptExternalUrl: string | null
   receiptUploadedBy: string | null | undefined
   receiptAttachActorId: string | null | undefined
+  /** D-RECEIPT: the row carries his PAY entry (`managerPaidRowSql`, written in-tx); unread fails closed. */
+  paidByHim?: boolean | null
   /** G4: the receiver is a junior on his live project (`juniorOnHisProject`); unread fails closed. */
   juniorOnHisProject?: boolean | null
 }
@@ -397,8 +444,10 @@ const SETTLE_REVERTED_TYPES: ReadonlySet<string> = new Set([
  * uploaded, or a link his own write set. A link's writer is read off the row: the payer of a paid
  * row whose pay writes the receipt (`PAY_WRITES_RECEIPT`), otherwise its author, or its payer once
  * PAID; and the latest journaled receipt write (ATTACH / REPLACE / PAY) that recorded the current
- * receipt, if any, is his (`receiptAttachActorSql`). The row rule alone decides a paid pay-writes
- * row. A reverted IOU (`SETTLE_REVERTED_TYPES`) is his only through his own matching entry: there
+ * receipt, if any, is his (`receiptAttachActorSql`). A paid pay-writes row is his when he is its
+ * payer, or when he paid it with an ADMIN as the payer (his in-tx PAY entry, `paidByHim`) and that
+ * journaled write is his (D-RECEIPT); his older ATTACH alone never vouches for a settle's receipt
+ * (fix round 5, SO-1). A reverted IOU (`SETTLE_REVERTED_TYPES`) is his only through his own matching entry: there
  * the author fallback never applies, since its receipt came from a settle (fix round 6, SO-5). So a
  * lost best-effort PAY entry never shows him an ADMIN's or the company's receipt. A row with no
  * receipt has none.
@@ -411,7 +460,8 @@ export function isManagerOwnReceipt(row: ManagerRowFacts, managerId: string): bo
     (row.receiptAttachActorId === managerId || !SETTLE_REVERTED_TYPES.has(row.type))
   const linkWriterIsHim =
     PAY_WRITES_RECEIPT.has(row.type) && row.status === 'PAID'
-      ? row.senderId === managerId
+      ? row.senderId === managerId ||
+        (row.paidByHim === true && row.receiptAttachActorId === managerId)
       : authorVouches || (row.status === 'PAID' && row.senderId === managerId)
   return (
     linkWriterIsHim && (row.receiptAttachActorId === null || row.receiptAttachActorId === managerId)
@@ -526,6 +576,15 @@ export const receiptAttachActorSql = sql<
 >`(select case when (tal.metadata->>'newDocId') is not distinct from ${transactions.receiptDocumentId}::text and (tal.metadata->>'newExtUrl') is not distinct from ${transactions.receiptExternalUrl} then coalesce(tal.actor_id::text, '') else '' end from ${transactionAuditLog} tal where tal.target_id = ${transactions.id} and tal.action in ('ATTACH', 'REPLACE', 'PAY') order by tal.created_at desc limit 1)`
 
 /**
+ * D-RECEIPT: the row has a PAY entry naming him as the paying manager (`metadata.payingManagerId`).
+ * A MANAGER salary pay writes it in the pay transaction, so a lost best-effort entry never vouches.
+ * Raw alias, like `receiptAttachActorSql`.
+ */
+export function managerPaidRowSql(managerId: string): SQL<boolean> {
+  return sql<boolean>`exists (select 1 from ${transactionAuditLog} pb where pb.target_id = ${transactions.id} and pb.action = 'PAY' and pb.metadata->>'payingManagerId' = ${managerId})`
+}
+
+/**
  * The `ManagerRowFacts` of one row inside his read scope (`managerMoneyScope`) whose project is not
  * archived, or `undefined`. The one read of the RECEIPT upload gate and the MANAGER attach path, so
  * the two see one row; both write, so an archived project's row stays out (#1615 g3).
@@ -554,6 +613,7 @@ export async function loadManagerRowFacts(
       receiptExternalUrl: transactions.receiptExternalUrl,
       receiptUploadedBy: documents.uploadedBy,
       receiptAttachActorId: receiptAttachActorSql,
+      paidByHim: managerPaidRowSql(managerId),
       juniorOnHisProject: juniorOnHisProject(managerId),
     })
     .from(transactions)

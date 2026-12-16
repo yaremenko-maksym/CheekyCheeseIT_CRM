@@ -13,6 +13,11 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Хто оплатив"
+msgstr "Who paid"
+
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "Відновлення можливе — пара «{pairWord}+команда» повернеться, але проєкти відновлювати окремо."
 msgstr "Restoring is possible — the {pairWord} and their team will come back, but projects must be restored separately."
@@ -3031,6 +3036,11 @@ msgstr "Only senior income can be edited"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_EXPENSE_PAYER_MUST_BE_SELF"
+msgstr "A partner (ADMIN) records only expenses paid from their own account."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_HANDOVER_NOT_PENDING"
 msgstr "This handover is not waiting for your confirmation."
 
@@ -3068,6 +3078,11 @@ msgstr "Only an admin can record this kind of entry."
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
 msgstr "This entry is outside your scope: the project is archived, unknown or not yours, the period is before December 2026, or this action is not available to a manager for this entry. As a manager you can record only on your own active projects, from December 2026."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED"
+msgstr "The payer or recipient must be you or an active partner (ADMIN)."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -5024,6 +5039,7 @@ msgid "ПриватБанк"
 msgstr "PrivatBank"
 
 #: apps/web/app/lib/nav-model.ts
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Мій проєкт"
 msgstr "My project"
 
@@ -5136,6 +5152,7 @@ msgstr "Single-key shortcuts"
 msgid "Підключення увімкнено"
 msgstr "Connection enabled"
 
+#: apps/web/app/components/finance/CashPartiesLoadError.tsx
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
@@ -6331,6 +6348,7 @@ msgstr "No access to this queue"
 msgid "Покинути"
 msgstr "Leave"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/partner-format.ts
 msgid "Без проєкту"
 msgstr "No project"
@@ -7373,6 +7391,10 @@ msgstr "Save the entry"
 msgid "Командне меню"
 msgstr "Command menu"
 
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+msgid "— оберіть отримувача —"
+msgstr "— choose the recipient —"
+
 #: apps/web/app/components/pending/PendingItemRow.tsx
 msgid "Частка не прийшла із сервера. Не підтверджуйте наосліп — запитайте адміна"
 msgstr "Your share didn’t arrive from the server. Don’t confirm blindly — ask an admin"
@@ -8348,6 +8370,10 @@ msgstr "Default share is now {percent}%"
 msgid "Повна зайнятість"
 msgstr "Full-time"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
+msgid "Витрата за проєктом або без проєкту"
+msgstr "Expense from a project or without one"
+
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Не вдалося скопіювати. Виділіть адресу вручну."
 msgstr "Could not copy. Select the address manually."
@@ -9092,6 +9118,10 @@ msgstr "Details saved"
 msgid "Активного сеньйора в команді немає."
 msgstr "There is no active senior on the team."
 
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+msgid "Немає доступних отримувачів."
+msgstr "No recipients available."
+
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Підтверджений розрахунок"
 msgstr "Confirmed settlement"
@@ -9212,6 +9242,10 @@ msgstr "Restore all"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Адресу не налаштовано"
 msgstr "Address not configured"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+msgid "Витрата без проєкту ділиться з CheekyCheeseIT за вашою часткою."
+msgstr "An expense without a project is split with CheekyCheeseIT in proportion to your share."
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 msgid "Команду не знайдено"
@@ -9940,6 +9974,11 @@ msgstr "Dead link"
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Попередній перегляд"
 msgstr "Preview"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
+msgid "Не вдалося завантажити список платників."
+msgstr "Could not load the list of payers."
 
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Мітка гаманця (необов’язково)"
@@ -11589,6 +11628,10 @@ msgstr "Share in project “{projectName}”"
 msgid "Застарілий фід"
 msgstr "Stale feed"
 
+#: apps/web/app/routes/_authenticated/finance/hooks/useCashParties.ts
+msgid "Я ({name})"
+msgstr "Me ({name})"
+
 #. placeholder {0}: item.viewerSharePercent
 #. placeholder {1}: item.seniorName
 #: apps/web/app/components/pending/PendingItemRow.tsx
@@ -11715,6 +11758,11 @@ msgstr "characters missing in the PDF"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "підставити"
 msgstr "use this value"
+
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
+msgid "Не вдалося завантажити список отримувачів."
+msgstr "Could not load the recipient list."
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "За періодами"
@@ -13907,10 +13955,6 @@ msgstr "Availability saved"
 msgid "Сповіщень немає"
 msgstr "No notifications"
 
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-msgid "— оберіть адміна —"
-msgstr "— select an admin —"
-
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
 msgid "Пізні записи за {month} і раніше ({count, plural, one {# запис} few {# записи} many {# записів} other {# запису}})"
 msgstr "Late entries for {month} and earlier ({count, plural, one {# entry} other {# entries}})"
@@ -14107,10 +14151,6 @@ msgstr "Choose a team and give a reason."
 #: apps/web/app/routes/_authenticated/routing/components/HRDashboard.tsx
 msgid "Найнято за місяць"
 msgstr "Hired this month"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
-msgid "Витрата за вашим проєктом"
-msgstr "Expense on your project"
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/job-queue/JobQueueActions.tsx

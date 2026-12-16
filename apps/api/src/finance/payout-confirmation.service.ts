@@ -13,7 +13,7 @@ import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import {
   assertCashWriterRole,
   assertManagerBatchProjectsLive,
-  assertManagerCashParty,
+  assertManagerCashPartyAllowed,
   assertManagerRowInScope,
   managerClaimPredicates,
 } from './manager-cash-write.policy'
@@ -187,9 +187,11 @@ export class PayoutConfirmationService {
   //      - `notes` records who confirmed + when, for the audit trail.
   //
   // Validation:
-  //   - RBAC: ADMIN only. Anyone else → 403.
+  //   - RBAC: ADMIN, or the MANAGER of the payout's snapshot. Anyone else → 403.
   //   - PAYOUT row must exist, type = PAYOUT, status = PENDING_PAYMENT.
-  //   - `recipientAdminId` must exist, role = ADMIN, NOT archived.
+  //   - `recipientAdminId` must exist. ADMIN actor: role = ADMIN, NOT archived.
+  //     MANAGER actor (D-PAYOUT): himself or an allowed ADMIN, checked before the existence
+  //     lookup (an unknown id is the 403, never the 400) and again in the write tx.
   //
   // Idempotency:
   //   - A second click on an already-PAID PAYOUT throws 400 («Already
@@ -211,10 +213,10 @@ export class PayoutConfirmationService {
     } = {},
     readBack: (id: string) => Promise<T>,
   ): Promise<{ payout: T; confirmed: T | null }> {
-    // Manager-role plan PR 7b: ADMIN, or the MANAGER of this payout's post-cutoff snapshot
-    // confirming that the money landed with himself.
+    // Manager-role plan PR 7b: ADMIN, or the MANAGER of this payout's post-cutoff snapshot.
+    // D-PAYOUT: a MANAGER's recipient (himself or an allowed ADMIN) is checked before the
+    // recipient lookup and re-asserted in the write tx.
     assertCashWriterRole(currentUser)
-    assertManagerCashParty(currentUser, recipientAdminId)
 
     // Drop role - phase 4 refactor (task-drop-phase4-refactor-remove-tov.md
     // AC4). PAYOUT_CONFIRMED rows now carry an explicit payment method:
@@ -266,17 +268,24 @@ export class PayoutConfirmationService {
       throw apiError('FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', HttpStatus.BAD_REQUEST)
     }
 
+    // D-PAYOUT (fix round 1): a MANAGER's party is checked before the existence lookup, so an
+    // unknown id answers 403 NOT_ALLOWED like any other refused party, never the 400 NOT_FOUND.
+    // ADMIN: no read. Re-asserted on the write transaction below.
+    await assertManagerCashPartyAllowed(this.db.db, currentUser, recipientAdminId)
     const recipient = await this.db.db.query.users.findFirst({
       where: eq(users.id, recipientAdminId),
     })
     if (!recipient) throw apiError('FINANCE_RECIPIENT_ADMIN_NOT_FOUND', HttpStatus.BAD_REQUEST)
-    // PR 7b: the one non-ADMIN recipient is a MANAGER naming himself — a MANAGER's
-    // recipientAdminId is his own id (assertManagerCashParty above), so this row is him.
-    if (recipient.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
-      throw apiError('FINANCE_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
-    }
-    if (recipient.archivedAt) {
-      throw apiError('FINANCE_RECIPIENT_ADMIN_ARCHIVED', HttpStatus.BAD_REQUEST)
+    // D-PAYER: an ADMIN actor keeps the ADMIN-recipient rules. A MANAGER's recipient is
+    // proved (himself or an active, non-demoted ADMIN) by the allowed-party assert above and
+    // again in the write transaction below, so an archived / former / non-ADMIN party answers 403.
+    if (currentUser.role !== 'MANAGER') {
+      if (recipient.role !== 'ADMIN') {
+        throw apiError('FINANCE_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
+      }
+      if (recipient.archivedAt) {
+        throw apiError('FINANCE_RECIPIENT_ADMIN_ARCHIVED', HttpStatus.BAD_REQUEST)
+      }
     }
     // task-sender-receiver-invariant (backlog A-2): defense-in-depth. Not
     // reachable today — `payoutTx.senderId` is the SENIOR/DROP who requested
@@ -299,6 +308,9 @@ export class PayoutConfirmationService {
     const confirmationNote = `Manual payout confirmation by ${effectiveActorId} at ${now.toISOString()} (method=${method})`
 
     await this.db.db.transaction(async (dbtx) => {
+      // D-PAYOUT: on the write transaction, before the claim, so nothing is written for a
+      // party that is not allowed. ADMIN: no read.
+      await assertManagerCashPartyAllowed(dbtx, currentUser, recipientAdminId)
       // BIZ-02 (HIGH): atomic claim — flip PAYOUT→PAID ONLY when the row is
       // still PENDING_PAYMENT (conditional UPDATE with WHERE status predicate).
       // The UPDATE takes a row-level lock and re-evaluates the predicate

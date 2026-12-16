@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { type MockUser } from './mock-data'
 import { API_RE, jsonOk } from './route-helpers'
+import { MAKSYM_ID, KOSTYA_ID } from './api-helpers/common'
 
 export async function mockFinanceRoutes(page: Page, user: MockUser) {
   // Finance — real API paths (no /finance/ prefix for transactions/payout-requests)
@@ -234,6 +235,14 @@ export async function mockFinanceRoutes(page: Page, user: MockUser) {
     }),
   )
   await page.route(new RegExp(`${API_RE}/finance/my-salary(\\?.*)?$`), (r) => jsonOk(r, []))
+  // Manager finance parity: ConfirmPayoutDialog (every role) and the MANAGER party pickers read
+  // the active ADMINs from `/finance/cash-parties` (id + displayName). Default: the two seed partners.
+  await page.route(new RegExp(`${API_RE}/finance/cash-parties$`), (r) =>
+    jsonOk(r, [
+      { id: MAKSYM_ID, displayName: 'Maksym Yaremenko' },
+      { id: KOSTYA_ID, displayName: 'Kostya' },
+    ]),
+  )
   await page.route(new RegExp(`${API_RE}/finance/expenses/hints(\\?.*)?$`), (r) =>
     jsonOk(r, { projects: [], users: [] }),
   )

@@ -11,9 +11,9 @@ import {
 
 /**
  * Manager-role plan PR 7b (AC 4, 6, 8) over the real app and a real DB: the MANAGER settles a senior
- * IOU of his own post-cutoff snapshot from his own pocket
- * (`POST /pending-settlements/by-source-transaction/:id/settle-company`). Another payer, the company
- * account, another manager's or a legacy IOU, and an old date are refused by the service.
+ * IOU of his own post-cutoff snapshot from his own pocket or an active ADMIN's
+ * (`POST /pending-settlements/by-source-transaction/:id/settle-company`). The company account,
+ * another manager's or a legacy IOU, and an old date are refused by the service.
  *
  * Run (NEVER against crm_db):
  *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa_pm7b \
@@ -151,13 +151,22 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
     }
   })
 
-  it('AC 8: an ADMIN as the payer is refused', async () => {
+  // Manager finance parity (D2 / D-AUDIT): an active ADMIN may be the payer; the PAY entry names
+  // him as the paying manager.
+  it('parity: an active ADMIN as the payer settles it, his PAY entry names him', async () => {
     const id = await seedIou(POST_CUTOFF, app.manager.id)
-    await expectSettleRefused(
-      id,
-      { payerAdminId: app.admin.id },
-      'FINANCE_MANAGER_CASH_PARTY_NOT_SELF',
+    const res = await settle(app.manager, id, { payerAdminId: app.admin.id })
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    expect(await stateOf(id)).toEqual({ status: 'PAID', sender_id: app.admin.id, ob: 'PAID' })
+    const entries = await q<{ actor_id: string; metadata: Record<string, unknown> }>(
+      `SELECT actor_id, metadata FROM transaction_audit_log WHERE target_id = $1 AND action = 'PAY'`,
+      [id],
     )
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({
+      actor_id: app.manager.id,
+      metadata: { payingManagerId: app.manager.id },
+    })
   })
 
   it('AC 8: company-account funding is ADMIN only', async () => {
