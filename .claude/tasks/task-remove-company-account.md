@@ -1306,7 +1306,7 @@ D3 `apps/api/src/finance/sole-admin.ts`:
    `export async function resolveSoleAdmin(tx: DrizzleTx): Promise<{ id: string; walletUsdtErc20: string | null }>`
    — selects users matching `activeAdminWhere()` ordered by id with `.for('share')` (row lock FOR SHARE, see
    "Concurrency design"); length !== 1 → throw
-   `ConflictException` with the project's error-envelope helper and code `FINANCE_SOLE_ADMIN_REQUIRED`.
+   `apiError(code, HttpStatus.CONFLICT)` (an `HttpException` with status 409) and code `FINANCE_SOLE_ADMIN_REQUIRED`.
    Never falls back. A payout path whose admin has a null wallet throws `FINANCE_ADMIN_WALLET_NOT_SET`
    (revised 2026-12-16: the only existing wallet-not-set code is `FINANCE_COMPANY_WALLET_NOT_CONFIGURED`,
    which names the company; leaf L-A adds the new code, HTTP 409, no params).
@@ -1387,14 +1387,16 @@ D11 Test convention for `resolveSoleAdmin`: integration files run serially (`fil
   not only the former `COMPANY_ACCOUNT` method (C2).
 - Settle by an ADMIN actor defaults the payer to the sole ADMIN A (`resolveSoleAdmin`); a MANAGER actor keeps
   the #1640 snapshot path (C3).
+- Catalogs: the planner runs `pnpm i18n:extract` (and fills the `en` strings from `fallback-en.ts`) at each
+  integration point; leaves never edit `.po` files.
 - Leaf L-R (pure rename of D6 names, no behaviour change) runs in wave 1 next to L0, so wave-2 leaves start on
   the new names.
 
 ## S2 leaf ledger
 | Leaf | Scope | Routing | Commit |
 | ---- | ----- | ------- | ------ |
-| L0 | foundation: D1 codes, D2, D3, D4, D11 | T3 -> claude-opus-5-5 high [coder] | pending |
-| L-R | D6 renames | T3 -> claude-opus-5-5 high [coder] | pending |
+| L0 | foundation: D1 codes, D2, D3, D4, D11 | T3 -> claude-opus-5-5 high [coder] | leaf 9b5aed835 → stage b652645dd (+ catalogs 9eef8643d) |
+| L-R | D6 renames | T3 -> claude-opus-5-5 high [coder] | leaf 503931e69 → stage 3c442162c |
 | L-A | payout to ADMIN wallet, gates 2 + H3 | T3 -> claude-opus-5-5 high [coder] | pending |
 | L-B | obligations booked to ADMIN, settle | T3 -> claude-opus-5-5 high [coder] | pending |
 | L-C | funding writes + shared narrowing | T3 -> claude-opus-5-5 high [coder] | pending |
