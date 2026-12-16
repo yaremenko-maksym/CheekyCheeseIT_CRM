@@ -546,6 +546,8 @@ count.
 - A verdict is a line of its own. Markdown decoration is tolerated. The first marker of a kind in a
   body is that body's verdict; a verdict quoted in the middle of a sentence does not count.
 - For each kind, the **latest** counting verdict decides.
+- A step whose latest verdict is negative reads `REJECTED`; one with no verdict of its kind reads
+  `MISSING`. Both fail the step; the remedy differs (address the findings vs run the reviewer).
 - **A verdict is pinned to the commit it was given on.** A positive verdict on a commit that is not
   the head reads `STALE`, which fails the step and reads differently from `MISSING`: the remedy is a
   fresh pass on the new code, not a first pass. A **review** carries its commit in `commit_id`,

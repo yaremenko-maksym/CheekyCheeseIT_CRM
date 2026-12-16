@@ -346,8 +346,12 @@ export const isInertDoc = (p) =>
     p === 'README.md')
 // `__test-helpers__/` is a tracked test-support directory (15 files under apps/api on 2026-10-21);
 // `__mocks__/` is deliberately absent — no such directory exists in the repo.
+// `test/setup.*` is a vitest setup file: the `setupFiles` of apps/web/vitest.config.ts and
+// apps/landing/vitest.config.ts (both `./app/test/setup.ts`). shortcut: matched by path, not read
+// from the configs; widen the pattern if a config adds a setup file under another name.
 export const isTestFile = (p) =>
   /\.(spec|test)\.[cm]?[jt]sx?$/.test(p) ||
+  /(^|\/)test\/setup\.[cm]?[jt]sx?$/.test(p) ||
   p.includes('/__tests__/') ||
   p.includes('/__test-helpers__/') ||
   p.startsWith('apps/e2e/')
@@ -839,6 +843,7 @@ const verdictStep = (key, kind, sources, agent, required, whenText) => ({
     if (v.state === 'neg')
       return {
         ok: false,
+        rejected: true,
         why: `the latest \`${MARKERS[kind].prefix}:\` verdict (by @${v.item.author}, ${v.item.at}) is negative`,
         fix: `Address it and get a new \`${MARKERS[kind].prefix}: ${MARKERS[kind].pos[0]}\``,
       }
@@ -1014,6 +1019,12 @@ export function evaluate(pr) {
   const steps = []
   for (const s of STEPS) {
     if (!s.required(ctx)) {
+      // Backlog 311: a skipped Task is what makes Spec-Review not required, so the one skip waives
+      // both axes. Show it as a skip with that reason rather than as `n/a`.
+      if (s.key === 'Spec-Review' && steps.find((t) => t.key === 'Task')?.status === 'skipped') {
+        steps.push({ key: s.key, status: 'skipped', detail: 'no Task declared (Skip-Task)' })
+        continue
+      }
       steps.push({ key: s.key, status: 'not-required', detail: `required when ${s.whenText}` })
       continue
     }
@@ -1038,13 +1049,15 @@ export function evaluate(pr) {
       key: s.key,
       // `stale` fails exactly as `missing` does; it is a separate status because the remedy is a
       // different action — "get a fresh pass on the new code" rather than "run a reviewer" — and
-      // the author should not have to read the detail text to tell which one they need.
-      status: r.stale ? 'stale' : 'missing',
+      // the author should not have to read the detail text to tell which one they need. Likewise
+      // `rejected` (backlog 324): someone looked and said no — address the findings, do not
+      // dispatch a fresh reviewer as if nobody had.
+      status: r.stale ? 'stale' : r.rejected ? 'rejected' : 'missing',
       detail: `${s.key} — ${r.why}${because}${shortNote}. ${r.fix}, or add "Skip-${s.key}: <why>" to the PR body.`,
     })
   }
   const failures = steps
-    .filter((s) => s.status === 'missing' || s.status === 'stale')
+    .filter((s) => s.status === 'missing' || s.status === 'stale' || s.status === 'rejected')
     .map((s) => s.detail)
   const skips = steps
     .filter((s) => s.status === 'skipped')
@@ -1143,6 +1156,7 @@ const ICON = {
   'not-required': 'n/a',
   missing: 'MISSING',
   stale: 'STALE',
+  rejected: 'REJECTED',
 }
 
 export function render(result, pr) {
@@ -1172,7 +1186,7 @@ export function render(result, pr) {
         '',
         '### About STALE',
         '',
-        `A **STALE** step was reviewed and then the code changed, so the verdict describes a commit that is not the head (\`${short(pr.headSha)}\`). It needs **a fresh pass on the new code** — unlike **MISSING**, which is a step nobody has looked at yet.`,
+        `A **STALE** step was reviewed and then the code changed, so the verdict describes a commit that is not the head (\`${short(pr.headSha)}\`). It needs **a fresh pass on the new code** — unlike **MISSING**, which has no verdict of its kind at all (run the reviewer), and **REJECTED**, whose latest verdict is negative (address its findings).`,
         '',
         'Two kinds of follow-up commit do NOT make a verdict stale: one touching only **inert** paths — a dated `docs/architecture/<date>-*.md` record, `docs/business/**`, or the root `README.md` — and a merge from the base branch that leaves every file this PR owns untouched. Keeping a branch current therefore costs no review round; resolving a conflict in a file the PR changed does.',
         '',
