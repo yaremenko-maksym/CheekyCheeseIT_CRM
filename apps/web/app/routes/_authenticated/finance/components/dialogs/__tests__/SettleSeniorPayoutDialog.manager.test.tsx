@@ -18,12 +18,12 @@ vi.mock('@/context/auth', () => ({
 }))
 
 const FAKE_RATES = { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '20261201' }
+const KOSTYA = { id: 'kostya-id', displayName: 'Костя', role: 'ADMIN' }
+const defaultUsers = () => Promise.resolve({ data: [ADMIN, KOSTYA] })
+// Per-test override of the `/users` answer (error, pending, a list without the viewer).
+let usersResponse: () => Promise<unknown> = defaultUsers
 const getMock = vi.fn().mockImplementation((url: string) => {
-  if (url.startsWith('/users')) {
-    return Promise.resolve({
-      data: [ADMIN, { id: 'kostya-id', displayName: 'Костя', role: 'ADMIN' }],
-    })
-  }
+  if (url.startsWith('/users')) return usersResponse()
   if (url.startsWith('/finance/exchange-rate')) return Promise.resolve({ data: FAKE_RATES })
   return Promise.resolve({ data: [] })
 })
@@ -75,6 +75,7 @@ function renderDialog(tx: unknown) {
 beforeEach(async () => {
   await loadCatalog('uk')
   currentUser = MANAGER
+  usersResponse = defaultUsers
   settleMock.mockClear()
   getMock.mockClear()
 })
@@ -294,5 +295,89 @@ describe('SettleSeniorPayoutDialog — ADMIN defaults to himself as payer', () =
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
     const [, payload] = settleMock.mock.calls[0] as [string, Record<string, unknown>]
     expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: 'kostya-id' })
+  })
+})
+
+// S1 fix round 2: the ADMIN default is only the card he can see. A failed, pending or foreign
+// `/users` list leaves no payer picked, so nothing is sent for a payer the UI never showed.
+describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he sees', () => {
+  const ADMIN_IOU = { ...SENIOR_IOU, receiverName: 'Senior Person', payKeepsReceipt: true }
+
+  beforeEach(() => {
+    currentUser = ADMIN
+  })
+
+  async function expectBlocked() {
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(screen.getByTestId('settle-senior-error-account')).toHaveTextContent(
+      'Оберіть рахунок, з якого оплачено',
+    )
+    await new Promise((r) => setTimeout(r, 0))
+    expect(settleMock).not.toHaveBeenCalled()
+  }
+
+  it('his own card says it is his own account; a partner card says partner', async () => {
+    renderDialog(ADMIN_IOU)
+    expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toHaveTextContent(
+      'З вашого особистого рахунку',
+    )
+    expect(screen.getByTestId('settle-senior-account-admin-kostya-id')).toHaveTextContent(
+      'З особистого рахунку партнера',
+    )
+  })
+
+  it('a failed /users list: load error, no card, submit sends nothing; a retry restores the default', async () => {
+    usersResponse = () => Promise.reject(new Error('network'))
+    renderDialog(ADMIN_IOU)
+    expect(await screen.findByTestId('settle-senior-payers-error')).toHaveTextContent(
+      'Не вдалося завантажити список платників.',
+    )
+    expect(screen.queryByTestId('settle-senior-account-admin-maksym-id')).not.toBeInTheDocument()
+    await expectBlocked()
+
+    usersResponse = defaultUsers
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toHaveClass(
+      'border-primary',
+    )
+    expect(screen.queryByTestId('settle-senior-payers-error')).not.toBeInTheDocument()
+  })
+
+  it('a /users list still loading: submit sends nothing', async () => {
+    usersResponse = () => new Promise(() => {})
+    renderDialog(ADMIN_IOU)
+    await screen.findByTestId('settle-senior-submit')
+    await expectBlocked()
+  })
+
+  it('a /users list without him: nothing preselected, submit sends nothing', async () => {
+    usersResponse = () => Promise.resolve({ data: [KOSTYA] })
+    renderDialog(ADMIN_IOU)
+    expect(await screen.findByTestId('settle-senior-account-admin-kostya-id')).not.toHaveClass(
+      'border-primary',
+    )
+    await expectBlocked()
+  })
+
+  it('after a hand pick, opening another row brings his default back', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const at = (tx: unknown) => (
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>
+          <SettleSeniorPayoutDialog tx={tx as never} onClose={() => {}} />
+        </QueryClientProvider>
+      </I18nTestProvider>
+    )
+    const view = render(at(ADMIN_IOU))
+    fireEvent.click(await screen.findByTestId('settle-senior-account-admin-kostya-id'))
+    view.rerender(at({ ...ADMIN_IOU, id: 'senior-iou-2' }))
+    expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toHaveClass(
+      'border-primary',
+    )
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
+    const [id, payload] = settleMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(id).toBe('senior-iou-2')
+    expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: 'maksym-id' })
   })
 })

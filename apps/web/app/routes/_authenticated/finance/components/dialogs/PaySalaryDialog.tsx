@@ -57,7 +57,7 @@ export function PaySalaryDialog({
   // payer defaults to himself too (single ADMIN, owner decision 2026-12-16); any other viewer
   // starts with '' and must pick. A hand pick always wins.
   const selfPayer = useSelfPayer()
-  const defaultPayerId = useDefaultPayerId()
+  const defaultPayerId = useDefaultPayerId(!!tx)
   const [pickedAccount, setAccount] = useState<string>('')
   const account = pickedAccount || defaultPayerId
   const [accountError, setAccountError] = useState<string | null>(null)

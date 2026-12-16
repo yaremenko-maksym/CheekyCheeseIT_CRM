@@ -33,14 +33,33 @@ export function useSelfPayer(): SelfPayer | undefined {
 }
 
 /**
+ * The ADMIN payer cards of every viewer except a MANAGER: `/users` filtered to ADMIN. Same query
+ * key as CreateTransactionDialog, so all readers share one request.
+ */
+function useAdminPayers(enabled: boolean) {
+  const query = useQuery<UserOption[]>({
+    queryKey: ['users-all'],
+    queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
+    enabled,
+  })
+  const admins = useMemo(() => (query.data ?? []).filter((u) => u.role === 'ADMIN'), [query.data])
+  return { admins, query }
+}
+
+/**
  * The payer id a pay-time dialog starts with: the viewer himself for a MANAGER (PR 7b) and for an
  * ADMIN (there is exactly one ADMIN, owner decision 2026-12-16), '' (nothing picked) for every
  * other viewer. A hand pick always wins. Only the default moves: an ADMIN's payer list stays the
- * `/users` ADMIN list (`useSelfPayer` stays MANAGER-only).
+ * `/users` ADMIN list (`useSelfPayer` stays MANAGER-only). An ADMIN's default applies only once
+ * his own card is in that list: a failed, loading or foreign list must not submit a payer the UI
+ * never showed. `enabled` gates the `/users` read the same way the field does (dialog open).
  */
-export function useDefaultPayerId(): string {
+export function useDefaultPayerId(enabled: boolean): string {
   const { user } = useAuth()
-  return user?.role === 'MANAGER' || user?.role === 'ADMIN' ? user.id : ''
+  const isAdmin = user?.role === 'ADMIN'
+  const { admins } = useAdminPayers(enabled && isAdmin)
+  if (user?.role === 'MANAGER') return user.id
+  return isAdmin && admins.some((u) => u.id === user.id) ? user.id : ''
 }
 
 /**
@@ -95,14 +114,10 @@ export function FundingSourceFields({
    */
   selfPayer?: SelfPayer | undefined
 }) {
-  // Admin partners (Maksym / Kostya) for the ADMIN_PERSONAL options. Same source
-  // as CreateTransactionDialog / PaySalaryDialog — /users filtered by role === ADMIN.
-  const { data: allUsers = [] } = useQuery<UserOption[]>({
-    queryKey: ['users-all'],
-    queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
-    enabled: enabled && !selfPayer,
-  })
-  const adminUsers = useMemo(() => allUsers.filter((u) => u.role === 'ADMIN'), [allUsers])
+  const { user } = useAuth()
+  // Admin partners for the ADMIN_PERSONAL options. Same source as CreateTransactionDialog —
+  // /users filtered by role === ADMIN.
+  const { admins: adminUsers, query: adminQuery } = useAdminPayers(enabled && !selfPayer)
   // One gate for both hooks: they observe one query key, so whichever is enabled fetches for
   // both, and a separate gate on each could not be told apart by any test.
   const partiesEnabled = enabled && !!selfPayer
@@ -111,7 +126,9 @@ export function FundingSourceFields({
   const cashParties = useCashParties(partiesEnabled)
   const payers = selfPayer
     ? managerParties
-    : adminUsers.map((u) => ({ id: u.id, displayName: u.displayName, isSelf: false }))
+    : adminUsers.map((u) => ({ id: u.id, displayName: u.displayName, isSelf: u.id === user?.id }))
+  // A failed payer list (cash parties for a MANAGER, /users for everyone else) gets one alert.
+  const payersQuery = selfPayer ? cashParties : adminQuery
 
   return (
     <>
@@ -150,12 +167,13 @@ export function FundingSourceFields({
           ))}
         </div>
 
-        {/* MQA-2: a failed ADMIN list must not pass for "only me" — say so and offer a retry. */}
-        {selfPayer && cashParties.isError && (
+        {/* MQA-2: a failed payer list must not pass for "only me" (or, for an ADMIN, for an
+            empty list) — say so and offer a retry. */}
+        {payersQuery.isError && (
           <CashPartiesLoadError
             testId={`${testIdPrefix}-payers-error`}
             message={<Trans>Не вдалося завантажити список платників.</Trans>}
-            onRetry={() => void cashParties.refetch()}
+            onRetry={() => void payersQuery.refetch()}
           />
         )}
       </div>

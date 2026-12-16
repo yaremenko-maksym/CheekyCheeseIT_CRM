@@ -97,7 +97,7 @@ export function SettleSeniorPayoutDialog({
   // him pick an active ADMIN instead. An ADMIN's payer defaults to himself the same way (single
   // ADMIN, owner decision 2026-12-16); any other viewer starts with '' and must pick.
   const selfPayer = useSelfPayer()
-  const defaultPayerId = useDefaultPayerId()
+  const defaultPayerId = useDefaultPayerId(!!tx)
   // Stryker disable next-line StringLiteral: this literal is unobservable — the per-row reset effect below (keyed on tx?.id) synchronously overwrites it to '' on EVERY mount before any render is visible to a consumer/test (the dialog never renders without a tx); same reasoning as the currency useState default below
   const [pickedAccount, setAccount] = useState<string>('')
   const account = pickedAccount || defaultPayerId
