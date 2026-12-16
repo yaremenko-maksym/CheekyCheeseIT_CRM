@@ -247,9 +247,11 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
     jsonOk(r, { projects: [], users: [] }),
   )
 
-  // Phase 8 — Company USDT account (the wallet config the payout flow still
-  // reads; S1 removed CompanyAccountCard and the DIVIDEND mock with it).
-  // Without this mock a GET /api/company-account hits the real backend →
+  // Phase 8 — Company USDT account. Since S1 no web screen calls
+  // /company-account (CompanyAccountCard, the wallet page and the DIVIDEND mock
+  // are gone); the payout flow gets the company wallet from the payout request
+  // DTO's `contractAddress` until S2. Kept as a safety net for any stray request:
+  // without this mock a GET /api/company-account hits the real backend →
   // 401 → axios interceptor → /login redirect, OR the pending network request
   // prevents `networkidle` / `waitForLoadState('domcontentloaded')` from settling →
   // downstream navigation tests (navigation.spec.ts:281) time out. Default: a

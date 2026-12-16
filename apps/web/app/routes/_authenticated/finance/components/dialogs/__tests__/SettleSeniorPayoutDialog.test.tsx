@@ -4,7 +4,9 @@
  * Pins that paying a senior IOU now mirrors the SALARY pay flow (shared
  * FundingSourceFields):
  * 1. The account selector shows every ADMIN partner's personal account — the
- *    company account is gone, and nothing is preselected for an ADMIN.
+ *    company account is gone, and nothing is preselected for a viewer with no
+ *    default payer (this suite mocks no viewer; the ADMIN self-default is pinned
+ *    in SettleSeniorPayoutDialog.manager.test.tsx).
  * 2. Submitting without a payer makes no call and shows an inline error.
  * 3. Submitting with a partner calls settleSeniorPayoutFromTransaction with
  *    { fundingSource: 'ADMIN_PERSONAL', payerAdminId: <partner>, txDate, receipt* }
@@ -167,7 +169,7 @@ async function fillReceiptViaUrlTab(url = 'https://drive.google.com/file/uahdrop
   fireEvent.change(screen.getByTestId('receipt-input-url-field'), { target: { value: url } })
 }
 
-// The company account is gone: an ADMIN picks a personal payer before every submit.
+// The company account is gone and this suite's viewer has no default payer: pick one before every submit.
 async function pickPayer(id = 'maksym-id') {
   fireEvent.click(await screen.findByTestId(`settle-senior-account-admin-${id}`))
 }
@@ -185,7 +187,7 @@ async function lastPayload(): Promise<[string, Record<string, unknown>]> {
   return settleMock.mock.calls[0] as [string, Record<string, unknown>]
 }
 
-const ACCOUNT_ERROR = 'Оберіть особистий рахунок адміна для цього розрахунку'
+const ACCOUNT_ERROR = 'Оберіть рахунок, з якого оплачено'
 
 describe('SettleSeniorPayoutDialog — account + currency selectors (salary-style)', () => {
   beforeEach(() => {
@@ -389,10 +391,11 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
   })
 })
 
-// Company account removed: every settle names a personal payer. An ADMIN has
-// no default, so a submit without a pick is refused client-side for every
-// obligation shape — a SENIOR, a plain DROP and a cascade DROP alike.
-describe('SettleSeniorPayoutDialog — an ADMIN must pick a personal payer', () => {
+// Company account removed: every settle names a personal payer. A viewer with
+// no default payer (neither ADMIN nor MANAGER) gets a submit without a pick
+// refused client-side for every obligation shape — a SENIOR, a plain DROP and a
+// cascade DROP alike.
+describe('SettleSeniorPayoutDialog — a viewer with no default must pick a personal payer', () => {
   beforeEach(() => {
     settleMock.mockClear()
   })

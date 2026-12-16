@@ -40,22 +40,13 @@ vi.mock('sonner', () => ({
 }))
 
 // Stub TanStack Query hooks — return realistic empty/default values.
-// useQuery is called multiple times (projects, users, company-account, exchange-rate);
-// we return a discriminated mock so the company-account query yields a balance.
+// useQuery is called multiple times (projects, users, exchange-rate);
+// we return a discriminated mock per query key.
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
   return {
     ...actual,
     useQuery: vi.fn().mockImplementation(({ queryKey }: { queryKey: unknown[] }) => {
-      // company-account query — return a stub balance so the hint renders.
-      if (Array.isArray(queryKey) && queryKey[0] === 'company-account') {
-        return {
-          data: { balance: 1234.56, walletAddress: '0xABC', confirmationThreshold: 12 },
-          isLoading: false,
-          isFetching: false,
-          error: null,
-        }
-      }
       // users-all — return one admin so the user pools have an option.
       if (Array.isArray(queryKey) && queryKey[0] === 'users-all') {
         return {

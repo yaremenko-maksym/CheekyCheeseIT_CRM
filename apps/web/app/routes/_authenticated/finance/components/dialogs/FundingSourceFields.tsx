@@ -33,6 +33,17 @@ export function useSelfPayer(): SelfPayer | undefined {
 }
 
 /**
+ * The payer id a pay-time dialog starts with: the viewer himself for a MANAGER (PR 7b) and for an
+ * ADMIN (there is exactly one ADMIN, owner decision 2026-12-16), '' (nothing picked) for every
+ * other viewer. A hand pick always wins. Only the default moves: an ADMIN's payer list stays the
+ * `/users` ADMIN list (`useSelfPayer` stays MANAGER-only).
+ */
+export function useDefaultPayerId(): string {
+  const { user } = useAuth()
+  return user?.role === 'MANAGER' || user?.role === 'ADMIN' ? user.id : ''
+}
+
+/**
  * Shared funding-source picker for pay-time money dialogs (PaySalaryDialog,
  * SettleSeniorPayoutDialog). Mirrors the SALARY pay flow exactly — DRY single
  * source for "З якого рахунку оплачено" (an admin's personal account) + the

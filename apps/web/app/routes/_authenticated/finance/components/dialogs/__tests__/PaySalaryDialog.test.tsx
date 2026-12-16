@@ -138,7 +138,10 @@ beforeEach(async () => {
 
 type SalaryTx = Parameters<typeof PaySalaryDialog>[0]['tx']
 
-/** An ADMIN has no default payer: every submitting case picks one explicitly. */
+/**
+ * This suite mocks no viewer (`user` is null), so there is no default payer and every submitting
+ * case picks one explicitly. The ADMIN self-default is pinned in PaySalaryDialog.manager.test.tsx.
+ */
 async function pickPayer(id = 'kostya-id') {
   fireEvent.click(await screen.findByTestId(`pay-salary-account-admin-${id}`))
 }
@@ -178,7 +181,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(screen.queryByTestId('pay-salary-company-balance-hint')).not.toBeInTheDocument()
   })
 
-  it('ADMIN: no payer is preselected', async () => {
+  it('a viewer with no default payer: nothing is preselected', async () => {
     renderDialog()
     expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).not.toHaveClass(
       'border-primary',
@@ -188,7 +191,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     )
   })
 
-  it('ADMIN without a pick: no API call, and the account error says to pick an account', async () => {
+  it('no default and no pick: no API call, and the account error says to pick an account', async () => {
     renderDialog()
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
       target: { value: 'https://etherscan.io/tx/0xnopick' },

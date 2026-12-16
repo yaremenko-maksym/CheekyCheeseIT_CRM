@@ -9817,6 +9817,7 @@ msgid "Дропа не призначено"
 msgstr "No drop assigned"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Оберіть рахунок, з якого оплачено"
 msgstr "Choose the account it was paid from"
 
@@ -12409,10 +12410,6 @@ msgstr "Delete the resume?"
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Щільність"
 msgstr "Density"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
-msgid "Оберіть особистий рахунок адміна для цього розрахунку"
-msgstr "Choose an admin's personal account for this settlement"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Транскрипт"

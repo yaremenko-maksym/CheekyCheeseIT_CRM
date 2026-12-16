@@ -23,7 +23,12 @@ import { financeApi } from '../../api'
 import { settlementSplit } from '../../cascade-preview'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, fmtYyyymmdd, convertAmount, type ExchangeRates } from '../../constants'
-import { FundingSourceFields, useSelfPayer, type Currency } from './FundingSourceFields'
+import {
+  FundingSourceFields,
+  useDefaultPayerId,
+  useSelfPayer,
+  type Currency,
+} from './FundingSourceFields'
 import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
 import { KeptReceiptNote } from '../KeptReceiptNote'
 
@@ -41,8 +46,9 @@ import { KeptReceiptNote } from '../KeptReceiptNote'
  * task-senior-settle-owner: pay a senior IOU (SENIOR_PENDING_PAYOUT row) using
  * the SAME funding selection as a SALARY. ADMIN opens this from the
  * row «Выплатить» button and picks which admin's personal account funds the payout:
- * always ADMIN_PERSONAL, payerAdminId = that admin. There is no default for an ADMIN —
- * submit is blocked until a payer is picked (a MANAGER defaults to himself).
+ * always ADMIN_PERSONAL, payerAdminId = that admin. An ADMIN and a MANAGER default to
+ * themselves (single ADMIN, owner decision 2026-12-16); any other viewer must pick a payer
+ * before submit.
  *
  * task-remove-settle-currency (2026-07): a SENIOR settle still has no currency
  * choice — every senior obligation is denominated in USDT (see
@@ -86,14 +92,15 @@ export function SettleSeniorPayoutDialog({
   const { t } = useLingui()
   const locale = useLocale()
   const qc = useQueryClient()
-  // account = the paying admin's id, or '' until one is picked (the accountant must actively
-  // pick a payer, never guessed). Manager-role plan PR 7b: a MANAGER's payer defaults to
+  // account = the paying admin's id. Manager-role plan PR 7b: a MANAGER's payer defaults to
   // himself (also after the per-row reset to '' below); manager finance parity (D-WEB) lets
-  // him pick an active ADMIN instead.
+  // him pick an active ADMIN instead. An ADMIN's payer defaults to himself the same way (single
+  // ADMIN, owner decision 2026-12-16); any other viewer starts with '' and must pick.
   const selfPayer = useSelfPayer()
+  const defaultPayerId = useDefaultPayerId()
   // Stryker disable next-line StringLiteral: this literal is unobservable — the per-row reset effect below (keyed on tx?.id) synchronously overwrites it to '' on EVERY mount before any render is visible to a consumer/test (the dialog never renders without a tx); same reasoning as the currency useState default below
   const [pickedAccount, setAccount] = useState<string>('')
-  const account = selfPayer && !pickedAccount ? selfPayer.id : pickedAccount
+  const account = pickedAccount || defaultPayerId
   // task-drop-payout-currency: the DROP payout's currency (SENIOR unaffected
   // — its `<AmountCurrencyInput>` block never renders, see below). Defaults
   // to the obligation's own currency (see the reset effect keyed on tx.id).
@@ -359,10 +366,10 @@ export function SettleSeniorPayoutDialog({
   // task-remove-settle-currency / task-drop-payout-currency: `currency`
   // is the obligation's own (USDT) for a SENIOR settle (matches the backend default), and
   // whatever the owner picked for a DROP settle.
-  // Additionally blocks submit while no payer is picked ('' — the default for an ADMIN).
+  // Additionally blocks submit while no payer is picked ('' — a viewer with no default payer).
   function handleSubmit() {
     if (!account) {
-      setAccountError(t`Оберіть особистий рахунок адміна для цього розрахунку`)
+      setAccountError(t`Оберіть рахунок, з якого оплачено`)
       return
     }
     const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null

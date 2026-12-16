@@ -33,7 +33,12 @@ import { parseStrictAmount } from '@/lib/utils'
 import { financeApi } from '../../api'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { convertAmount, fmtAmount, type ExchangeRates } from '../../constants'
-import { FundingSourceFields, useSelfPayer, type Currency } from './FundingSourceFields'
+import {
+  FundingSourceFields,
+  useDefaultPayerId,
+  useSelfPayer,
+  type Currency,
+} from './FundingSourceFields'
 import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
 import { KeptReceiptNote } from '../KeptReceiptNote'
 
@@ -47,12 +52,14 @@ export function PaySalaryDialog({
   const { t } = useLingui()
   const locale = useLocale()
   const qc = useQueryClient()
-  // account = the paying admin's id, or '' until one is picked (an ADMIN must pick explicitly —
-  // no money default is guessed). Manager-role plan PR 7b: a MANAGER's payer defaults to
-  // himself; manager finance parity (D-WEB) lets him pick an active ADMIN instead.
+  // account = the paying admin's id. Manager-role plan PR 7b: a MANAGER's payer defaults to
+  // himself; manager finance parity (D-WEB) lets him pick an active ADMIN instead. An ADMIN's
+  // payer defaults to himself too (single ADMIN, owner decision 2026-12-16); any other viewer
+  // starts with '' and must pick. A hand pick always wins.
   const selfPayer = useSelfPayer()
+  const defaultPayerId = useDefaultPayerId()
   const [pickedAccount, setAccount] = useState<string>('')
-  const account = selfPayer && !pickedAccount ? selfPayer.id : pickedAccount
+  const account = pickedAccount || defaultPayerId
   const [accountError, setAccountError] = useState<string | null>(null)
   const [currency, setCurrency] = useState<Currency>('USDT')
   // task-salary-pay-amount: the amount ACTUALLY paid, in `currency`. Prefilled
@@ -235,7 +242,7 @@ export function PaySalaryDialog({
     setReceiptError(receiptErr ? (translateZodMessage(receiptErr) ?? receiptErr) : null)
     // Stryker disable next-line StringLiteral,ConditionalExpression: the amount field is prefilled by the rate-derived expectation the instant `tx`/rates resolve, so no case in PaySalaryDialog.test.tsx / PaySalaryDialog.paid-amount.test.tsx reaches submit with a genuinely empty field to observe this text.
     if (!hasAmountInput) setAmountSubmitError(t`Вкажіть суму виплати`)
-    // No payer picked (an ADMIN has no default): never send a request without one.
+    // No payer picked (a viewer with no default payer): never send a request without one.
     if (!account) setAccountError(t`Оберіть рахунок, з якого оплачено`)
     if (!account || receiptErr || !hasAmountInput || liveAmountError) return
     mutation.mutate()

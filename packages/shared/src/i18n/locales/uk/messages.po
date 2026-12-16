@@ -9817,6 +9817,7 @@ msgid "Дропа не призначено"
 msgstr "Дропа не призначено"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Оберіть рахунок, з якого оплачено"
 msgstr "Оберіть рахунок, з якого оплачено"
 
@@ -12409,10 +12410,6 @@ msgstr "Видалити резюме?"
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Щільність"
 msgstr "Щільність"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
-msgid "Оберіть особистий рахунок адміна для цього розрахунку"
-msgstr "Оберіть особистий рахунок адміна для цього розрахунку"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Транскрипт"

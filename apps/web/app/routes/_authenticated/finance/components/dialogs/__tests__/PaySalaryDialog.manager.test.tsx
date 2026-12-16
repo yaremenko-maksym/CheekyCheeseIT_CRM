@@ -12,7 +12,7 @@ import { kyivToday } from '@crm/shared'
 
 const MANAGER = { id: 'manager-id', displayName: 'Менеджер', role: 'MANAGER' }
 const ADMIN = { id: 'maksym-id', displayName: 'Максим', role: 'ADMIN' }
-let currentUser: typeof MANAGER = MANAGER
+let currentUser: { id: string; displayName: string; role: string } = MANAGER
 
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: currentUser }),
@@ -283,5 +283,71 @@ describe('PaySalaryDialog — ADMIN keeps the full payer list (PR 7b control)', 
     )
     expect(screen.getByTestId('pay-salary-account-admin-maksym-id')).toBeInTheDocument()
     expect(screen.queryByTestId('pay-salary-account-company')).not.toBeInTheDocument()
+  })
+})
+
+// SPEC-L-3 + QA-L-1 (S1 fix round): there is exactly one ADMIN (owner decision 2026-12-16), so an
+// ADMIN viewer's payer defaults to himself, the same way a MANAGER's does. A hand pick still wins.
+describe('PaySalaryDialog — ADMIN defaults to himself as payer', () => {
+  beforeEach(() => {
+    currentUser = ADMIN
+  })
+
+  async function fillReceipt() {
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+  }
+
+  it('preselects his own card and no other', async () => {
+    renderDialog()
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toHaveClass(
+      'border-primary',
+    )
+    expect(screen.getByTestId('pay-salary-account-admin-kostya-id')).not.toHaveClass(
+      'border-primary',
+    )
+  })
+
+  it('submits without a click: ADMIN_PERSONAL with himself as payerAdminId', async () => {
+    renderDialog()
+    await fillReceipt()
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+    const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: 'maksym-id' })
+  })
+
+  it('a hand-picked partner still wins over the default', async () => {
+    renderDialog()
+    fireEvent.click(await screen.findByTestId('pay-salary-account-admin-kostya-id'))
+    expect(screen.getByTestId('pay-salary-account-admin-maksym-id')).not.toHaveClass(
+      'border-primary',
+    )
+    await fillReceipt()
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: 'kostya-id' })
+  })
+})
+
+describe('PaySalaryDialog — any other role gets no default payer', () => {
+  it('an ACCOUNTANT viewer: nothing preselected, submit asks for a payer and sends nothing', async () => {
+    currentUser = { id: 'acc-id', displayName: 'Бухгалтер', role: 'ACCOUNTANT' }
+    renderDialog()
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).not.toHaveClass(
+      'border-primary',
+    )
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.getByTestId('pay-salary-account-error')).toHaveTextContent(
+      'Оберіть рахунок, з якого оплачено',
+    )
+    await new Promise((r) => setTimeout(r, 0))
+    expect(paySalaryMock).not.toHaveBeenCalled()
   })
 })

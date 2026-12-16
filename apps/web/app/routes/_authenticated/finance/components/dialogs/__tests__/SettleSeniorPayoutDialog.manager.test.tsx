@@ -10,15 +10,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const MANAGER = { id: 'manager-id', displayName: 'Менеджер', role: 'MANAGER' }
+const ADMIN = { id: 'maksym-id', displayName: 'Максим', role: 'ADMIN' }
+let currentUser = MANAGER
 
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: MANAGER }),
+  useAuth: () => ({ user: currentUser }),
 }))
 
 const FAKE_RATES = { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '20261201' }
 const getMock = vi.fn().mockImplementation((url: string) => {
   if (url.startsWith('/users')) {
-    return Promise.resolve({ data: [{ id: 'maksym-id', displayName: 'Максим', role: 'ADMIN' }] })
+    return Promise.resolve({
+      data: [ADMIN, { id: 'kostya-id', displayName: 'Костя', role: 'ADMIN' }],
+    })
   }
   if (url.startsWith('/finance/exchange-rate')) return Promise.resolve({ data: FAKE_RATES })
   return Promise.resolve({ data: [] })
@@ -70,6 +74,7 @@ function renderDialog(tx: unknown) {
 
 beforeEach(async () => {
   await loadCatalog('uk')
+  currentUser = MANAGER
   settleMock.mockClear()
   getMock.mockClear()
 })
@@ -247,5 +252,47 @@ describe('SettleSeniorPayoutDialog — a server error stays with its row (fix ro
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(toast.success).toHaveBeenCalledTimes(1)
     expect(vi.mocked(toast.success).mock.calls[0]?.[0]).not.toContain(':')
+  })
+})
+
+// SPEC-L-3 + QA-L-1 (S1 fix round): there is exactly one ADMIN (owner decision 2026-12-16), so an
+// ADMIN viewer's payer defaults to himself, the same way a MANAGER's does. A hand pick still wins.
+describe('SettleSeniorPayoutDialog — ADMIN defaults to himself as payer', () => {
+  const ADMIN_IOU = { ...SENIOR_IOU, receiverName: 'Senior Person', payKeepsReceipt: true }
+
+  beforeEach(() => {
+    currentUser = ADMIN
+  })
+
+  it('preselects his own card and no other', async () => {
+    renderDialog(ADMIN_IOU)
+    expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toHaveClass(
+      'border-primary',
+    )
+    expect(screen.getByTestId('settle-senior-account-admin-kostya-id')).not.toHaveClass(
+      'border-primary',
+    )
+  })
+
+  it('submits without a click: ADMIN_PERSONAL with himself as payerAdminId', async () => {
+    renderDialog(ADMIN_IOU)
+    await screen.findByTestId('settle-senior-account-admin-maksym-id')
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId('settle-senior-error-account')).not.toBeInTheDocument()
+    const [, payload] = settleMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: 'maksym-id' })
+  })
+
+  it('a hand-picked partner still wins over the default', async () => {
+    renderDialog(ADMIN_IOU)
+    fireEvent.click(await screen.findByTestId('settle-senior-account-admin-kostya-id'))
+    expect(screen.getByTestId('settle-senior-account-admin-maksym-id')).not.toHaveClass(
+      'border-primary',
+    )
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
+    const [, payload] = settleMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: 'kostya-id' })
   })
 })
