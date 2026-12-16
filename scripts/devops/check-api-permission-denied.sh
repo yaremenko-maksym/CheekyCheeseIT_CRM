@@ -98,6 +98,19 @@ PERMISSION_DENIED_RE="${PERMISSION_DENIED_CONTRACT_RE}"'|permission denied|must 
 # pattern changes what they see, so: change the two flags' output deliberately and in the same
 # commit, update deploy-stack-on-vps.sh's copy, tell the API side, and update the pinned literals
 # in tests/test-check-api-permission-denied.sh (they exist to make an accidental change loud).
+#
+# SHARED SUBSET (backlog 242). The API side reads these as a JavaScript RegExp, where a POSIX
+# class (`[[:alpha:]]`) and the word anchors `\<` `\>` parse but mean something else, so a test
+# would stay green while the two sides disagree. Refuse to run with them at all; the golden
+# samples in tests/fixtures/permission-denied-golden.txt pin the rest on both sides.
+for _re in "$PERMISSION_DENIED_CONTRACT_RE" "$PERMISSION_DENIED_RE"; do
+  case "$_re" in
+    *'[[:'* | *'\<'* | *'\>'*)
+      echo "check-api-permission-denied: refusing to publish a pattern with a POSIX class or \\< \\>: not in the shared ERE/JavaScript subset (backlog 242)" >&2
+      exit 2
+      ;;
+  esac
+done
 if [ "${1:-}" = "--print-pattern" ]; then
   printf '%s\n' "$PERMISSION_DENIED_RE"
   exit 0
