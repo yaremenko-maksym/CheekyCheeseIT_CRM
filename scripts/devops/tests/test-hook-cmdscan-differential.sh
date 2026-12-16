@@ -15,15 +15,16 @@
 #   consumers  every .claude/hooks/*.sh that hands the shared library to its analyzer
 #              (a non-comment line naming CMDSCAN_LIB). The list below is explicit; a hook
 #              that the grep finds and the list does not name fails the run.
-#   base       DIFFERENTIAL_BASE if set; else in CI (GITHUB_ACTIONS=true) the first parent of
-#              HEAD (a PR merge commit, or a squash pushed to main); else `git merge-base HEAD
-#              origin/main`; else the first parent of a merge commit HEAD; else the run fails.
+#   base       DIFFERENTIAL_BASE if set; else `git merge-base HEAD origin/main` (its first
+#              parent when that is HEAD itself: a squash pushed to main); else the first
+#              parent of a merge commit HEAD (a CI pull_request checkout); else the run fails.
 #              An unresolved base never passes.
 #   head       the WORKING TREE, so an uncommitted loosening is caught before it is committed.
-#   verdict    refused = exit 2 AND a {"decision": ...} body. Exit 2 without it, or INTERNAL
-#              ERROR on stderr, is "not read": on the head side that fails the run (a dead
-#              analyzer refuses everything and would make this check green while measuring
-#              nothing).
+#   verdict    refused = exit 2 AND a {"decision": ...} body. Exit 2 without it, INTERNAL
+#              ERROR on stderr, or a timeout is "not read": on the head side that fails the
+#              run (a dead analyzer refuses everything and would make this check green while
+#              measuring nothing); on the base side it is counted, printed, and compared as
+#              REFUSED (a hook that cannot read refuses), never as "not refused".
 #   cwd        a fabricated agent-worktree cwd for every consumer, plus the repository root
 #              (outside any worktree) for the two launcher hooks, whose enforcement depends
 #              on the cwd. Both trees are materialised under this run's own mktemp directory.
@@ -89,13 +90,17 @@ assert_green "the consumer list equals the hooks that pass CMDSCAN_LIB" -- consu
 rgit() { (cd "$REPO_ROOT" && MSYS2_ARG_CONV_EXCL='*' git "$@"); }
 BASE="${DIFFERENTIAL_BASE:-}"
 BASE_HOW="DIFFERENTIAL_BASE"
-# CI checks out one commit (fetch-depth 2): a PR merge commit or a squash pushed to main. Its
-# first parent is main before the change; merge-base there would be HEAD itself (a vacuous pass).
-if [ -z "$BASE" ] && [ "${GITHUB_ACTIONS:-}" = "true" ] && rgit rev-parse -q --verify 'HEAD^1' >/dev/null; then
-  BASE="$(rgit rev-parse 'HEAD^1')" && BASE_HOW="CI: first parent of HEAD"
-fi
+# Fix round 3 (F8): merge-base first, in CI too. The first parent of HEAD is the base only
+# when HEAD is one commit on top of main; on a branch of several commits it compared the
+# last commit alone. CI checks out one commit at fetch-depth 2: a push to main has HEAD on
+# origin/main (merge-base == HEAD, a vacuous base), so the first parent (main before the
+# squash) is used; a pull_request checkout has no origin/main and HEAD is the PR merge
+# commit, whose first parent is main (the HEAD^2 branch below).
 if [ -z "$BASE" ] && rgit rev-parse -q --verify origin/main >/dev/null; then
   BASE="$(rgit merge-base HEAD origin/main)" && BASE_HOW="merge-base HEAD origin/main" || BASE=""
+  if [ -n "$BASE" ] && [ "$BASE" = "$(rgit rev-parse HEAD)" ]; then
+    BASE="$(rgit rev-parse -q --verify 'HEAD^1')" && BASE_HOW="HEAD is on origin/main: its first parent" || BASE=""
+  fi
 fi
 if [ -z "$BASE" ] && rgit rev-parse -q --verify 'HEAD^2' >/dev/null; then
   BASE="$(rgit rev-parse 'HEAD^1')" && BASE_HOW="first parent of the merge commit HEAD"
@@ -194,15 +199,22 @@ pairs = [(h, c, r) for h in changed for c in (["worktree", "outside"] if h in ga
          for r in rows]
 with cf.ThreadPoolExecutor(max_workers=int(jobs)) as ex:
     base = dict(zip(pairs, ex.map(lambda p: verdict("base", *p), pairs)))
-    todo = [p for p in pairs if reverse or base[p] == "refused"]
+    # A base pair that was not read (crash, timeout, no decision body) is compared as refused:
+    # a hook that cannot read refuses, so "the base did not refuse it" would be a guess.
+    todo = [p for p in pairs if reverse or base[p] != "allowed"]
     head = dict(zip(todo, ex.map(lambda p: verdict("head", *p), todo)))
 
+base_unread = [p for p in pairs if base[p] == "unread"]
+for p in base_unread[:20]:
+    print("   BASE NOT READ (compared as refused) [%s %s] %s" % (hook_id(p[0]), p[1], p[2][:150]))
+if len(base_unread) > 20:
+    print("   BASE NOT READ: %d more" % (len(base_unread) - 20))
 loose, unexpected, used = [], [], set()
 for p in todo:
     h, c, r = p
     if head[p] == "unread":
         problems.append("head did not read [%s %s] %s" % (hook_id(h), c, r))
-    if base[p] == "refused" and head[p] == "allowed":
+    if base[p] != "allowed" and head[p] == "allowed":
         key = next((k for k in ((hook_id(h), r), (hook_id(h), "*")) if k in allowed), None)
         loose.append(p)
         if key:
@@ -211,17 +223,22 @@ for p in todo:
             unexpected.append(p)
 for h in changed:
     n = sum(1 for p in pairs if p[0] == h and base[p] == "refused")
-    print("   %-32s base refused %d of %d pairs" % (hook_id(h), n, sum(1 for p in pairs if p[0] == h)))
+    u = sum(1 for p in base_unread if p[0] == h)
+    print("   %-32s base refused %d of %d pairs, not read %d" % (hook_id(h), n,
+                                                               sum(1 for p in pairs if p[0] == h), u))
     if n == 0 and h not in advisory:
         problems.append("%s: base refused nothing - the replay measured nothing" % hook_id(h))
-newly = [p for p in todo if reverse and base[p] != "refused" and head[p] == "refused"]
+newly = [p for p in todo if reverse and base[p] == "allowed" and head[p] == "refused"]
+for p in newly:
+    print("   NEWLY REFUSED [%s %s] %s" % (hook_id(p[0]), p[1], p[2][:150]))
 for k in sorted(set(allowed) - used):
     print("   NOTE stale intended entry (prune once the base contains the change): %s %s" % k)
 for p in unexpected:
     print("   UNEXPECTED blocked->allowed [%s %s] %s" % (hook_id(p[0]), p[1], p[2]))
-print("   pairs compared: %d (base %d, head %d); blocked->allowed: %d (intended %d, unexpected %d); "
-      "allowed->blocked: %s" % (len(pairs), len(base), len(head), len(loose), len(loose) - len(unexpected),
-                                len(unexpected), len(newly) if reverse else "not measured (DIFFERENTIAL_REVERSE=1)"))
+print("   pairs compared: %d (base %d, head %d, base not read %d); blocked->allowed: %d (intended %d, "
+      "unexpected %d); allowed->blocked: %s" % (
+          len(pairs), len(base), len(head), len(base_unread), len(loose), len(loose) - len(unexpected),
+          len(unexpected), len(newly) if reverse else "not measured (DIFFERENTIAL_REVERSE=1)"))
 for m in problems:
     print("   PROBLEM " + m)
 if not pairs:
