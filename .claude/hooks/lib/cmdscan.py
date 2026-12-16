@@ -446,9 +446,10 @@ def _strip_redirects(words):
     return argv, strings
 
 
-def _names_shell(word, shells):
+def _names_shell(word, shells, command=True):
     """Does `word` name one of `shells`, in any spelling the shell runs (fix round 3, F1)."""
-    return _command_name(word) in shells or (is_glob_word(word) and bool(glob_names(word, shells)))
+    return _command_name(word) in shells or (
+        is_glob_word(word, command) and bool(glob_names(word, shells)))
 
 
 def stdin_program(seg):
@@ -483,7 +484,7 @@ def stdin_program(seg):
     elif not _names_shell(name, STDIN_SHELLS) and cname not in ("source", "."):
         # A shell named as an operand runs elsewhere and reads the body: `docker exec -i c sh`,
         # `kubectl exec -i p -- bash`. `rc` / `es` are left out: as operands they are words.
-        if any(_names_shell(w, STDIN_SHELLS - {"rc", "es"}) for w in argv):
+        if any(_names_shell(w, STDIN_SHELLS - {"rc", "es"}, command=False) for w in argv):
             return True, _strip_redirects(argv)[1]
         return False, []
     argv, strings = _strip_redirects(argv)
@@ -669,34 +670,58 @@ def _command_name(word):
     pnpm). Fix round 3 (#1659 SR-M-1 / SR-L-2): the stdin reader and readings() both
     read a name through here, so `-c` and a heredoc agree on "is this a shell".
 
-    Only readings() and stdin_program() use this, and both only ADD readings. To _unwrap
-    and _build_segment a spelled name stays unknown, so the segment is uncertain and
-    every position is judged. Reading it as the real command there would also grant
-    that command's trust: `export.exe` as a pin, `bash.exe` as an unwrap, `ls.exe` and
-    `ECHO` as inert."""
+    Every consumer that only ADDS readings uses this: readings(), stdin_program(), the
+    shell-name tests of _names_shell / glob_names, and the code hand-over of
+    _build_segment (`SH -c "$X"` has its program scanned, fix round 5). Where a name
+    GRANTS trust (_unwrap, the segment's own name and its UNDERSTOOD verdict, `export`)
+    a spelled name stays unknown, so the segment is uncertain and every position is
+    judged: reading it as the real command there would grant that command's trust
+    (`export.exe` as a pin, `bash.exe` as an unwrap, `ls.exe` and `ECHO` as inert)."""
     return re.sub(r"\.(exe|cmd|bat)$", "", os.path.basename(word).lstrip("="), flags=re.I).lower()
 
 
 # A command word the shell expands at run time by globbing (`/bin/ba?h`, `/bin/ba[s]h`) or
 # brace expansion (`{ba,z}sh`). The lone `[` is the test command, not a pattern.
-GLOB_WORD_RE = re.compile(r"[*?[]|\{[^{}]*(?:,|\.\.)[^{}]*\}")
+# Fix round 5 (#1659 SR-M-2): zsh's own glob syntax too, the Bash tool's shell being zsh:
+# grouping and alternation `(r)` / `(a|b)` (and bash extglob `@(x)`; a `|` outside a group
+# is a pipe, so the `(` is what marks it, and a program string such as `watch "a | b"` is
+# not a glob), a numeric range
+# `<1-9>`, and with extendedglob `^x`, `x#` and `~` past the first character. Fails closed:
+# a word with any of them is a glob. A bare `<` / `>` is a redirection glued to the word
+# (`cat>out`), not a glob, so only the `<N-M>` shape counts. `#` repeats the character
+# before it, so a word that starts with `#` (a comment in one reading, `|# note`) is no glob.
+GLOB_WORD_RE = re.compile(r"[*?[(^]|(?<=.)[#~]|<\d*-\d*>|\{[^{}]*(?:,|\.\.)[^{}]*\}")
+# An OPERAND that may name a shell (`docker exec -i c /bin/ba?h`) keeps the round-3 set: a
+# `^x` grep pattern, a `fix(hooks): x` title or `HEAD~2` is an ordinary operand, and reading
+# each as a glob would make every heredoc beside one code. The command word is the gate.
+OPERAND_GLOB_RE = re.compile(r"[*?[]|\{[^{}]*(?:,|\.\.)[^{}]*\}")
 
 
-# `a[k]=v` / `a[k]+=v` is an array assignment in bash and zsh, never a glob.
-ARRAY_ASSIGN_RE = re.compile(r"[A-Za-z_]\w*\[[^]]*\]\+?=")
+# `a[k]=v` / `a[k]+=v` is an array assignment in bash and zsh, never a glob; so is
+# `arr+=(…)` (its literal is kept as `()`, fix round 5).
+ARRAY_ASSIGN_RE = re.compile(r"[A-Za-z_]\w*(\[[^]]*\])?\+?=")
 
 
-def is_glob_word(word):
+def is_glob_word(word, command=True):
     return (word != "[" and not ARRAY_ASSIGN_RE.match(word)
-            and GLOB_WORD_RE.search(word) is not None)
+            and (GLOB_WORD_RE if command else OPERAND_GLOB_RE).search(word) is not None)
 
 
 def glob_names(word, names):
     """The names of `names` a glob or brace command word may expand to (fix round 3, F1).
 
     Fails closed: matched case-insensitively on the basename, and a brace group reads
-    as `*` (`{ba,}sh` matches every name ending in `sh`)."""
-    pattern = re.sub(r"\{[^{}]*\}", "*", _command_name(word))
+    as `*` (`{ba,}sh` matches every name ending in `sh`). Fix round 5: so does each zsh
+    construct fnmatch does not know: a group `(a|b)`, a range `<1-9>`, `x#`, a stray `(`, `)`
+    or `|`; `~` drops the rest (an exclusion only narrows); `^` (negation) matches anything."""
+    pattern = _command_name(word)
+    if "^" in pattern:
+        return list(names)
+    pattern = pattern[:1] + pattern[1:].split("~", 1)[0]
+    pattern = re.sub(r"\{[^{}]*\}|\([^()]*\)|<\d*-\d*>", "*", pattern)
+    while re.search(r"\([^()]*\)", pattern):  # nested groups, innermost first
+        pattern = re.sub(r"\([^()]*\)", "*", pattern)
+    pattern = re.sub(r".?##?|[()|]", "*", pattern)
     return [n for n in names if fnmatch.fnmatchcase(n, pattern)]
 
 
@@ -1408,6 +1433,35 @@ def _array_literal_end(text, i):
     return None
 
 
+def _glob_group_end(text, i):
+    """Index of the `)` closing the glob group opened at `text[i]`, or None.
+
+    None when the group holds an unquoted space or a command separator (it is not one
+    glob word then) or never closes. `|` is zsh alternation inside a group."""
+    depth, quote, j = 0, None, i
+    while j < len(text):
+        c = text[j]
+        if quote:
+            if c == "\\" and quote == '"':
+                j += 1
+            elif c == quote:
+                quote = None
+        elif c in "'\"":
+            quote = c
+        elif c == "\\":
+            j += 1
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return j
+        elif c.isspace() or c in ";&<>`":
+            return None
+        j += 1
+    return None
+
+
 def _split_segments(text):
     segs = []
     cur = []
@@ -1418,6 +1472,7 @@ def _split_segments(text):
     piped = [False]  # the segment being read follows a `|` / `|&`
     code = []
     pending = []
+    extra = []  # the text inside a glob group glued to a word, scanned as commands too
     quote = None
     i = 0
     n = len(text)
@@ -1501,6 +1556,23 @@ def _split_segments(text):
                 i = end + 1
                 continue
 
+        # Fix round 5 (#1659 SR-M-2): a `(` glued to a word is zsh glob grouping (`/bin/(r)m`,
+        # `/bin/ba(s|z)h`) or a bash extglob (`@(r)m`), never a subshell: the group stays in
+        # the word, so the word reads as a glob (GLOB_WORD_RE) and keeps its heredoc. Additive:
+        # the group's text is still scanned as commands (extra), as it was before. `name()`
+        # stays a function definition. A group with a space or an operator inside keeps the
+        # old split, with the `(` left on the word so that word still reads as a glob.
+        if ch == "(" and cur and not text[i - 1].isspace() and text[i - 1] not in ";&|(){}<>=$":
+            end = _glob_group_end(text, i)
+            if end is not None and end > i + 1:
+                cur.append(text[i:end + 1])
+                code.append(text[i:end + 1])
+                extra.append(text[i + 1:end])
+                i = end + 1
+                continue
+            if end is None:
+                cur.append("(")
+
         # subshell parens: always a boundary (they are shell metacharacters,
         # and $( ) was already lifted out in stage 1)
         if ch in "()":
@@ -1545,6 +1617,8 @@ def _split_segments(text):
         i += 1
 
     flush()
+    for inner in extra:
+        segs.extend(_split_segments(inner)[0])
     return segs, "".join(code)
 
 
@@ -2185,23 +2259,29 @@ def _build_segment(raw, tokens, heredocs, running_env, depth, degraded):
     if name == "eval" and argv:
         nested.append(" ".join(argv))
 
+    # Fix round 5 (#1659 SR-M-1): the commands whose code is handed over below are named
+    # through _command_name, so `SH -c "$X"`, `=bash -c …`, `/BIN/SH -c …` and `GIT -c
+    # core.pager=…` have their program scanned like the lowercase name. This only ADDS
+    # nested programs; `name` itself (trust, confidence) stays the verbatim basename.
+    cname = _command_name(word)
+
     # `sh -c "<script>"` — the script is code, not an argument. Parse it.
-    if name in INTERPRETERS:
+    if cname in INTERPRETERS:
         nested.extend(_interpreter_code_payloads(argv))
 
-    if name == "find":
+    if cname == "find":
         nested.extend(_find_exec_commands(argv))
 
     # The other two commands that stay UNDERSTOOD only because what they execute
     # is handed over here rather than trusted away (see GIT_CODE_FLAGS above).
-    if name == "git":
+    if cname == "git":
         nested.extend(_git_exec_commands(argv))
 
-    if name == "psql":
+    if cname == "psql":
         nested.extend(_psql_exec_commands(payload))
 
-    if name in EXEC_FLAG_SPEC:
-        nested.extend(_flag_value_commands(argv, EXEC_FLAG_SPEC[name]))
+    if cname in EXEC_FLAG_SPEC:
+        nested.extend(_flag_value_commands(argv, EXEC_FLAG_SPEC[cname]))
 
     # Only what THIS line introduces: `own` is the inline `VAR=v` prefix plus
     # `env VAR=v`, and `exports` is this segment s own `export VAR=v`. The

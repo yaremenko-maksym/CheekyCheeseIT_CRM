@@ -991,8 +991,7 @@ GIT_CONFIG_FILE = re.compile(r"(^|/)(\.git/.+|\.gitconfig|gitconfig|\.config/git
 GIT_DIR_VAR = re.compile(r"^\$(\{)?(GIT_DIR|GIT_COMMON_DIR)\b(?(1)[^}]*\})")
 DYNAMIC_HEAD = re.compile(r"^\$(\{[^}]*\}|\w+)")
 GIT_DIR_QUERY = ("--git-dir", "--git-common-dir", "--absolute-git-dir", "--git-path")
-REDIRECT_OUT = (">", ">>", "1>", "&>", ">|", "&>>", "1>>")
-ASKS_GIT_DIR = any(s.name == "git" and "rev-parse" in s.argv and any(a in GIT_DIR_QUERY for a in s.argv)
+ASKS_GIT_DIR = any(cmdscan._command_name(s.name) == "git" and "rev-parse" in s.argv and any(a in GIT_DIR_QUERY for a in s.argv)
                    for s in scan.segments)
 
 
@@ -1007,9 +1006,11 @@ def git_config_target(path):
 def written_paths(seg):
     # Files a segment writes through a redirection, or as a tee operand.
     out = []
-    argv = list(seg.argv)
+    # Fix round 5 (SR-L-2): `exec 3>>.git/config` opens the file for a later `>&3`; exec is
+    # unwrapped, so its redirect is only in the payload. A numbered fd (`3>>`) is a write too.
+    argv = list(seg.payload if "exec" in seg.wrappers else seg.argv)
     for i, tok in enumerate(argv):
-        if tok in REDIRECT_OUT and i + 1 < len(argv):
+        if re.fullmatch(r"\d*(&?>>?|>\|)", tok) and i + 1 < len(argv):
             out.append(argv[i + 1])
         elif re.match(r"^\d*(&?>>?|>\|)", tok):
             out.append(re.sub(r"^\d*(&?>>?|>\|)", "", tok))

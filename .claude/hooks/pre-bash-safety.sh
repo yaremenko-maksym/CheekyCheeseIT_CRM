@@ -132,7 +132,19 @@
 #     such as `ls * <<EOF`), because cmdscan cannot tell whether the program hands
 #     its stdin to that word; and a command word holding a glob or a brace list
 #     (`/bin/ba?h`, `{ba,}sh`, `pn[p]m`, but not `[`), which is refused like any
-#     other command word named at run time (fix round 3, F1/F2/F4).
+#     other command word named at run time (fix round 3, F1/F2/F4); since fix round 5
+#     that includes zsh glob syntax in the command word: a group glued to it
+#     (`/bin/(r)m`, `/bin/ba(s|z)h`, `@(r)m`), a range `<1-9>`, `^x`, `x#`, `a~b`
+#     (a glob OPERAND keeps the round-3 set, so `grep '^x' <<EOF` is unaffected).
+#     A shell named in another spelling (`SH`, `/BIN/SH`, `=bash`, `env BASH`) has
+#     its `-c` program read like the lowercase name, so `BASH -c "$X"` refuses too.
+#
+# Stated residuals of fix round 5: a shell behind a wrapper this hook does not know,
+# spelled or not (`busybox sh -c "$X"`, `ENV bash -c "$X"`, `unknowntool bash -c "$X"`),
+# runs its run-time program unjudged, as the dynamic-word note in the library says;
+# a zsh glob qualifier on an operand runs code (`ls *(e:'cmd':)`) and is not read;
+# a `case` pattern after `;;` reads as a glob command word (refused here, and since
+# round 3 also by the two launcher hooks).
 #
 # Deliberate, stated gaps (same line the sibling pre-bash-cross-agent-blast.sh
 # draws, and for the same reason — closing them means either evaluating the

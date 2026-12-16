@@ -1133,4 +1133,41 @@ echo vite
 SH -c 'echo hi'
 ROWS
 
+# ── fix round 5 (#1659 SR-M-1/SR-M-2): spelled shells and zsh glob command words ──────
+# A spelled shell with a literal `-c` program reads like `sh -c` (parity with the lowercase
+# name); a zsh group, `^x` or `x#` in the command word reads as every name it may expand
+# to. A glob-looking OPERAND (`^x`, `fix(hooks):`, `HEAD~2`) does not make a heredoc code.
+while IFS= read -r c <&3; do
+  c=${c//<NL>/$'\n'}
+  assert_red "round 5 command name: ${c//$'\n'/<NL>}" --contains '"decision": "block"' -- h "$c"
+done 3<<'ROWS'
+SH -c 'pnpm dev'
+BASH -c 'pnpm dev'
+/BIN/SH -c 'pnpm dev'
+=bash -c 'pnpm dev'
+env BASH -c 'pnpm dev'
+/bin/ba(s)h <<'EOF'<NL>pnpm dev<NL>EOF
+/bin/ba(s|z)h <<'EOF'<NL>pnpm dev<NL>EOF
+/bin/ba(s)h -c 'pnpm dev'
+./node_modules/.bin/(v)ite
+./node_modules/.bin/v(i)te
+./node_modules/.bin/(v|x)ite
+./node_modules/.bin/^x
+./node_modules/.bin/vi#te
+/usr/local/bin/pn(p)m dev
+./node_modules/.bin/vite~x
+/bin/ba~x <<'EOF'<NL>pnpm dev<NL>EOF
+ROWS
+while IFS= read -r c <&3; do
+  c=${c//<NL>/$'\n'}
+  assert_green "round 5 not a launch: ${c//$'\n'/<NL>}" -- h "$c"
+done 3<<'ROWS'
+grep -c '^x' <<EOF<NL>pnpm dev<NL>EOF
+gh pr create --title "fix(hooks): x" --body-file - <<'EOF'<NL>run pnpm dev<NL>EOF
+git log HEAD~2 <<EOF<NL>pnpm dev<NL>EOF
+cat>out.txt <<EOF<NL>pnpm dev<NL>EOF
+ls src/(a|b).ts
+BASH -c 'echo hi'
+ROWS
+
 guard_test_summary "test-pre-bash-live-db-guard.sh"

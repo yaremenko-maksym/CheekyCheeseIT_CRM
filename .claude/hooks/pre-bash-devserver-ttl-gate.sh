@@ -108,8 +108,11 @@ INPUT=$(cat)
 # Fix round 3 (F1): case-insensitive (`VITE` runs vite on macOS), and a glob or brace
 # (`v?te`, `pn[p]m`, `{vi,}te`) goes to the analyzer, which reads it as every name it may
 # expand to. A JSON key is quoted, so the payload's own braces and arrays do not match.
+# Fix round 5 (#1659 SR-M-2): so does zsh glob syntax that can hide a launcher's letters:
+# a group `(v)ite`, a negation `^x`, a repeat `vi#te`. (`<1-9>` matches digits only, and
+# `~` / `|` work only beside a `*` or inside a group, both already sent on.)
 printf '%s' "$INPUT" | LC_ALL=C tr -d "'\"\\\\" | LC_ALL=C grep -qiE 'vite|nest|dev|dist/main|start|preview' \
-  || printf '%s' "$INPUT" | LC_ALL=C grep -qE '[$`\*?]|\[[^]"]+\]|\{[^{}"]*(,|\.\.)[^{}"]*\}' || exit 0
+  || printf '%s' "$INPUT" | LC_ALL=C grep -qE '[$`\*?(^]|[^[:space:]]#|\[[^]"]+\]|\{[^{}"]*(,|\.\.)[^{}"]*\}' || exit 0
 
 printf '%s' "$INPUT" | PYTHONDONTWRITEBYTECODE=1 CMDSCAN_LIB="$SELF_DIR/lib" python3 -I -B -c '
 import importlib.util, json, os, re, sys
