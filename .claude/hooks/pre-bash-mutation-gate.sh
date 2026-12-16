@@ -5,7 +5,7 @@
 # so a survived mutant is caught here instead of red on the PR — same relationship
 # to `scripts/devops/mutation-gate.mjs --changed` that pre-bash-prettier-gate.sh
 # has to `check-no-skip-hooks.yml`'s check-formatting job (task-mutation-gate-
-# mechanical, AC1: "по образцу существующего prettier-гейта, повтори приём").
+# mechanical, AC1: "modelled on the existing prettier gate, repeat the technique").
 #
 # WHY THIS EXISTS: the mutation gate landed 2026-08-11 (task-mutation-gate) but
 # only ran in CI, i.e. by memory — an author had to remember it existed. Two PRs
@@ -32,7 +32,7 @@
 #     whole rule set forbids (--no-verify) or to burn a session fighting the
 #     runner instead of CI, which will check the real thing regardless.
 #   - Every SKIP prints a banner line and states what was NOT verified — task-
-#     mutation-gate-mechanical AC5 ("гейт должен уметь не запускаться заметно").
+#     mutation-gate-mechanical AC5 ("the gate must be able to not run, visibly").
 #     A silent `exit 0` here would be indistinguishable from "checked, clean",
 #     which is the same failure this whole task treats: a check that cannot be
 #     told apart from a check that never ran.

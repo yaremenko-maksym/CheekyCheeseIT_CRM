@@ -93,23 +93,23 @@ key = subagent.lower()
 
 if key in WRITERS and not isolation and not cwd_override:
     reasons.append(
-        "NO-ISOLATION|субагент `%s` пишет в репозиторий, но диспатчится без "
-        "isolation=\"worktree\" и без cwd — он унаследует рабочий каталог "
-        "ОРКЕСТРАТОРА и будет коммитить/переключать ветки в общем чекауте "
+        "NO-ISOLATION|subagent `%s` writes to the repository but is dispatched without "
+        "isolation=\"worktree\" and without cwd — it will inherit the working directory "
+        "of the ORCHESTRATOR and will commit/switch branches in the shared checkout "
         "(PR #497)." % subagent
     )
 
 # Shared measurement directory handed down in the prompt (backlog 27 / PR #493).
 # Narrow on purpose: requires an ABSOLUTE path whose last segment looks like a
-# per-PR scratch dir. "PR для review: #493" has no path and is not matched.
+# per-PR scratch dir. "PR for review: #493" has no path and is not matched.
 shared = re.findall(r"(/(?:tmp|Users|private)/(?:\S*?/)?(?:rev|review|pr)[-_]?\d+)\b", prompt.replace(chr(92), "/"), re.I)
 if shared:
     reasons.append(
-        "SHARED-WORKDIR|в промпте задан общий рабочий каталог по абсолютному "
-        "пути (%s). Два ревьюера, получив один и тот же путь, мутируют дерево "
-        "друг друга — на PR #493 чужая правка попала в замеры как свойство "
-        "кода. Путь рабочего каталога должен выводиться из идентификатора "
-        "САМОГО агента, а не из номера PR." % shared[0]
+        "SHARED-WORKDIR|the prompt sets a shared working directory by absolute "
+        "path (%s). Two reviewers given the same path mutate the tree of "
+        "each other — on PR #493 a foreign edit got into the measurements as a property "
+        "of the code. The working directory path must be derived from the identifier "
+        "of the agent ITSELF, not from the PR number." % shared[0]
     )
 
 for r in reasons:
@@ -128,33 +128,33 @@ for r in raw:
     lines.append(f'  [{code}] {text}')
 body = '\n'.join(lines)
 
-msg = f'''🚫 DISPATCH ISOLATION: ошибка ДИСПЕТЧЕРА, а не агента.
+msg = f'''🚫 DISPATCH ISOLATION: the DISPATCHER's error, not the agent's.
 
 {body}
 
-Почему это не лечится инструкцией внутри промпта: рабочий каталог агента
-сбрасывается на каталог его сессии между вызовами Bash (харнесс сообщает это
-прямо: «Agent threads always have their cwd reset between bash calls»).
-Значит \`cd\` в начале работы НЕ удержится — со второго вызова агент снова
-окажется в общем дереве. Единственная точка, где это решается, — сам диспатч.
+Why an instruction inside the prompt does not fix this: the working directory of an agent
+is reset to the directory of its session between Bash calls (the harness states this
+outright: \"Agent threads always have their cwd reset between bash calls\").
+So a \`cd\` at the start of work will NOT hold — from the second call the agent is
+back in the shared tree. The only point where this is solved is the dispatch itself.
 
-Как надо:
-  • пишущий агент (coder / autotest / devops / ui-ux-designer / manual-qa /
+How to do it:
+  • writing agent (coder / autotest / devops / ui-ux-designer / manual-qa /
     legal / pm / architect):
         Agent(isolation=\\\"worktree\\\", subagent_type=\\\"coder\\\", ...)
-  • нужен конкретный существующий каталог вместо нового worktree:
-        Agent(cwd=\\\"/abs/path\\\", ...)   # взаимоисключимо с isolation
-  • read-only агент (code-reviewer / security-reviewer / copy-reviewer /
-    Explore / Plan) — изоляция НЕ нужна и НЕ навязывается: он читает diff через
-    gh/GitHub MCP. Если по ходу ревью понадобится ЗАПУСТИТЬ или откатить код —
-    ревьюер сам делает СВОЙ чекаут в своём scratchpad
-    (.claude/skills/code-review-discipline/SKILL.md §6), а не работает в чужом
-    или общем дереве.
-  • рабочий каталог НИКОГДА не задаётся в промпте общим абсолютным путём
-    вида /tmp/rev<PR> — он выводится из идентификатора самого агента.
+  • you need a specific existing directory instead of a new worktree:
+        Agent(cwd=\\\"/abs/path\\\", ...)   # mutually exclusive with isolation
+  • read-only agent (code-reviewer / security-reviewer / copy-reviewer /
+    Explore / Plan) — isolation is NOT needed and NOT forced: it reads the diff via
+    gh/GitHub MCP. If during review you need to RUN or roll back code —
+    the reviewer makes ITS OWN checkout in its own scratchpad
+    (.claude/skills/code-review-discipline/SKILL.md §6), and does not work in a foreign
+    or shared tree.
+  • the working directory is NEVER set in the prompt as a shared absolute path
+    like /tmp/rev<PR> — it is derived from the identifier of the agent itself.
 
-Правило: .claude/rules/common/agent-isolation.md
-Сниппеты диспатча: .claude/agents/pm-snippets.md'''
+Rule: .claude/rules/common/agent-isolation.md
+Dispatch snippets: .claude/agents/pm-snippets.md'''
 print(json.dumps({'decision': 'block', 'reason': msg}))
 " "$REASONS" 2>/dev/null
 
