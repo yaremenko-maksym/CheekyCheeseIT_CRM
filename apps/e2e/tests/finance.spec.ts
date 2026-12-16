@@ -778,8 +778,9 @@ test.describe('Finance — выплата зарплаты (ADMIN)', () => {
     ).toBeVisible()
   })
 
-  // task-receipts-frontend: PaySalaryDialog defaults to «Рахунок компанії»
-  // (COMPANY_ACCOUNT, currency locked USDT) → ReceiptInput renders explorer-only
+  // task-receipts-frontend: PaySalaryDialog has no default payer for an ADMIN
+  // (S1 removed the company account), so the admin account is picked explicitly.
+  // Currency defaults to USDT → ReceiptInput renders explorer-only
   // (no file tab, see ReceiptInput.tsx explorerOnly). The old free-text "TX Hash"
   // input is gone — proof of payment is now the mandatory receipt field, and for
   // USDT it must be a blockchain-explorer link (not a raw hash string).
@@ -789,6 +790,7 @@ test.describe('Finance — выплата зарплаты (ADMIN)', () => {
     await asAdmin.goto('/finance')
     await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Розрахуватися') }).click()
     await expect(asAdmin.getByRole('dialog')).toBeVisible()
+    await asAdmin.getByTestId(`pay-salary-account-admin-${USERS.admin.id}`).click()
 
     const receiptUrlInput = asAdmin.getByTestId('receipt-input-url-field')
     await expect(receiptUrlInput).toBeVisible()

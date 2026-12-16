@@ -92,7 +92,7 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
     await expect(page.getByTestId('create-transaction-type-salary')).toBeVisible()
     // Owner 2026-12-12 (#1629): a MANAGER books an EXPENSE on his own project.
     await expect(page.getByTestId('create-transaction-type-expense')).toBeVisible()
-    for (const hidden of ['admin_transfer', 'manager_payout', 'dividend', 'senior_income']) {
+    for (const hidden of ['admin_transfer', 'manager_payout', 'senior_income']) {
       await expect(page.getByTestId(`create-transaction-type-${hidden}`)).toHaveCount(0)
     }
   })
@@ -116,7 +116,6 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
     await expect(dialog.getByTestId(`pay-salary-account-admin-${MANAGER.id}`)).toContainText(
       assertInCatalog(uk, 'З вашого особистого рахунку'),
     )
-    await expect(dialog.getByTestId('pay-salary-account-company')).toHaveCount(0)
 
     await dialog
       .getByTestId('receipt-input-url-field')
@@ -139,7 +138,6 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
     await page.getByTestId(`tx-row-settle-senior-payout-${IOU.id}`).click()
 
     await expect(page.getByTestId(`settle-senior-account-admin-${MANAGER.id}`)).toBeVisible()
-    await expect(page.getByTestId('settle-senior-account-company')).toHaveCount(0)
 
     await page.getByTestId('receipt-input-url-field').fill('https://etherscan.io/tx/0xabc123def456')
     await page.getByTestId('settle-senior-submit').click()
@@ -230,7 +228,6 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
         assertInCatalog(uk, 'З особистого рахунку партнера'),
       )
     }
-    await expect(dialog.getByTestId('pay-salary-account-company')).toHaveCount(0)
 
     await dialog.getByTestId(`pay-salary-account-admin-${ADMINS[0]!.id}`).click()
     await dialog

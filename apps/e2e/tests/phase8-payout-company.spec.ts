@@ -5,10 +5,10 @@
  *  AC2 — SENIOR sees payout dialog with company wallet address (copyable) + txHash input
  *  AC3 — Manual-confirm section (payout-detail-manual-section) visible ADMIN only,
  *         hidden for SENIOR / DROP / JUNIOR / HR
- *  AC4 — DIVIDEND option in CreateTransactionDialog visible ADMIN-only,
- *         not present for SENIOR
- *  AC5 — Company balance KPI (stats-company-account-balance) visible on /stats
- *         for ADMIN
+ *  AC5 — Partner accounts section visible on /stats for ADMIN, hidden for JUNIOR
+ *
+ * S1 (task-remove-company-account): the DIVIDEND type, the COMPANY_ACCOUNT confirm method
+ * and the company balance card were removed from the web UI, and their tests with them.
  *
  * All tests use Playwright route mocks — no real backend required.
  * Route pattern: glob **\/api for string routes, \\\/api for RegExp routes.
@@ -117,15 +117,6 @@ async function mockPayoutDetailRoutes(page: Page, payout = makePayoutRequest()) 
   })
 }
 
-/** Minimal finance page mocks for roles that only open CreateTransactionDialog. */
-async function mockFinanceListRoutes(page: Page) {
-  await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) => {
-    if (r.request().method() === 'POST') return jsonOk(r, {}, 201)
-    return jsonOk(r, [])
-  })
-  await page.route(new RegExp(`${API_RE}/payout-requests(\\?.*)?$`), (r) => jsonOk(r, []))
-}
-
 // ---------------------------------------------------------------------------
 // AC2 — SENIOR sees company wallet address (copyable) + txHash input
 // ---------------------------------------------------------------------------
@@ -193,7 +184,7 @@ test.describe('AC2 — PayoutDetailDialog: company wallet address for SENIOR', (
 // AC3 — Manual payout confirmation RBAC
 // ---------------------------------------------------------------------------
 //
-// Manual confirmation (CASH / ADMIN_USDT / COMPANY_ACCOUNT) is reached by ADMIN
+// Manual confirmation (CRYPTO / CASH) is reached by ADMIN
 // through the «confirm payout» button on the PAYOUT row (ConfirmPayoutDialog,
 // click-through covered below). The inline «Оплатити» pill that opens PayoutDetailDialog
 // is SENIOR-only on /finance, so the dialog's own manual section is no longer reachable
@@ -263,78 +254,21 @@ test.describe('AC3 — Manual payout confirmation: ADMIN only', () => {
 })
 
 // ---------------------------------------------------------------------------
-// AC4 — DIVIDEND option in CreateTransactionDialog: ADMIN-only
-// ---------------------------------------------------------------------------
-
-test.describe('AC4 — DIVIDEND transaction type: ADMIN-only', () => {
-  /** Extra routes needed for ADMIN's CreateTransactionDialog (users list + company balance). */
-  async function mockAdminDividendRoutes(page: Page) {
-    // company-account with non-zero balance to pass the dividend balance guard
-    await page.route(new RegExp(`${API_RE}/company-account$`), (r) => {
-      if (r.request().method() !== 'GET') return r.fallback()
-      return jsonOk(r, {
-        walletAddress: COMPANY_WALLET,
-        confirmationThreshold: 12,
-        balance: 10000,
-        updatedAt: null,
-      })
-    })
-    // Admin users list for the dividend receiver dropdown
-    await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), (r) =>
-      jsonOk(r, [
-        {
-          id: USERS.admin.id,
-          displayName: USERS.admin.displayName,
-          role: 'ADMIN',
-          email: USERS.admin.email,
-        },
-      ]),
-    )
-    await mockFinanceListRoutes(page)
-  }
-
-  test('ADMIN sees DIVIDEND option in CreateTransactionDialog', async ({ asAdmin }) => {
-    await mockAdminDividendRoutes(asAdmin)
-
-    await asAdmin.goto('/finance')
-    await asAdmin.getByTestId('finance-create-transaction-button').click()
-
-    const dialog = asAdmin.getByTestId('create-transaction-dialog')
-    await expect(dialog).toBeVisible()
-    await expect(dialog.getByTestId('create-transaction-type-dividend')).toBeVisible()
-  })
-
-  test('SENIOR does NOT see DIVIDEND option in CreateTransactionDialog', async ({ asSenior }) => {
-    await mockFinanceListRoutes(asSenior)
-
-    await asSenior.goto('/finance')
-    await asSenior.getByTestId('finance-create-transaction-button').click()
-
-    const dialog = asSenior.getByTestId('create-transaction-dialog')
-    await expect(dialog).toBeVisible()
-    await expect(dialog.getByTestId('create-transaction-type-dividend')).not.toBeVisible()
-  })
-})
-
-// ---------------------------------------------------------------------------
-// AC (deferred #3) — ConfirmPayoutDialog: click-through for COMPANY_ACCOUNT method
+// AC (deferred #3) — ConfirmPayoutDialog: CRYPTO / CASH click-through
 // ---------------------------------------------------------------------------
 //
 // Test-IDs in ConfirmPayoutDialog:
 //   confirm-payout-dialog          — dialog root
 //   confirm-payout-method-crypto   — CRYPTO radio button
 //   confirm-payout-method-cash     — CASH radio button
-//   confirm-payout-method-company_account — COMPANY_ACCOUNT radio button
-//   confirm-payout-company-account-hint   — hint visible only when COMPANY_ACCOUNT
-//   confirm-payout-admin-select    — recipient selector (hidden for COMPANY_ACCOUNT)
+//   confirm-payout-admin-select    — recipient selector (always shown)
 //   confirm-payout-submit          — submit button
 //
 // TransactionRow renders confirm-payout-button-${tx.id} when:
 //   isAdmin && tx.type === 'PAYOUT' && tx.status === 'PENDING_PAYMENT'
 //
 // API routing (ConfirmPayoutDialog.tsx):
-//   COMPANY_ACCOUNT → POST /api/payout-requests/:payoutRequestId/manual-confirm
-//   CRYPTO / CASH   → POST /api/transactions/:txId/confirm-payout
+//   CRYPTO / CASH → POST /api/transactions/:txId/confirm-payout
 
 const CONFIRM_TX_ID = 'confirm-tx-payout-1'
 const CONFIRM_PR_ID = 'confirm-pr-1'
@@ -384,66 +318,8 @@ async function mockConfirmPayoutPageRoutes(page: Page, tx = makeConfirmPayoutTx(
   })
 }
 
-test.describe('Deferred #3 — ConfirmPayoutDialog: COMPANY_ACCOUNT click-through', () => {
-  test('ADMIN: COMPANY_ACCOUNT method — admin-select hidden, hint visible, submits to manual-confirm', async ({
-    asAdmin,
-  }) => {
-    // Intercept the manual-confirm call to verify correct endpoint + payload
-    let manualConfirmCalled = false
-    let capturedPayoutRequestId: string | null = null
-
-    await asAdmin.route(new RegExp(`${API_RE}/payout-requests/([^/?]+)/manual-confirm$`), (r) => {
-      if (r.request().method() !== 'POST') return r.fallback()
-      // `?? null` keeps the declared `string | null` honest — `noUncheckedIndexedAccess`
-      // types the indexed read as possibly-undefined. A missing segment is not
-      // silently tolerated: line ~438 asserts this equals CONFIRM_PR_ID, so null
-      // fails the test loudly. (task-lint-teeth)
-      capturedPayoutRequestId = r.request().url().split('/').slice(-2, -1)[0] ?? null
-      manualConfirmCalled = true
-      return jsonOk(r, {
-        id: capturedPayoutRequestId,
-        status: 'PAID',
-        method: 'COMPANY_ACCOUNT',
-        txHash: null,
-      })
-    })
-
-    await mockConfirmPayoutPageRoutes(asAdmin)
-    await asAdmin.goto('/finance')
-    await expect(asAdmin.getByTestId('finance-page')).toBeVisible()
-
-    // Click «Подтвердить оплату» on the PAYOUT row
-    await asAdmin.getByTestId(`confirm-payout-button-${CONFIRM_TX_ID}`).click()
-
-    const dialog = asAdmin.getByTestId('confirm-payout-dialog')
-    await expect(dialog).toBeVisible()
-
-    // Select COMPANY_ACCOUNT method
-    await dialog.getByTestId('confirm-payout-method-company_account').click()
-
-    // Hint must be visible
-    await expect(dialog.getByTestId('confirm-payout-company-account-hint')).toBeVisible()
-
-    // Admin recipient selector must be HIDDEN (no individual admin credited)
-    await expect(dialog.getByTestId('confirm-payout-admin-select')).not.toBeVisible()
-
-    // Submit is enabled (payoutRequestId is set, no other required fields)
-    await expect(dialog.getByTestId('confirm-payout-submit')).not.toBeDisabled()
-
-    // Click submit
-    await dialog.getByTestId('confirm-payout-submit').click()
-
-    // Dialog closes on success
-    await expect(dialog).not.toBeVisible()
-
-    // Verify the correct endpoint was called with the correct payoutRequestId
-    expect(manualConfirmCalled).toBe(true)
-    expect(capturedPayoutRequestId).toBe(CONFIRM_PR_ID)
-  })
-
-  test('ADMIN: default CRYPTO method — admin-select IS visible, no company-account hint', async ({
-    asAdmin,
-  }) => {
+test.describe('Deferred #3 — ConfirmPayoutDialog: CRYPTO / CASH click-through', () => {
+  test('ADMIN: default CRYPTO method — admin-select IS visible', async ({ asAdmin }) => {
     await mockConfirmPayoutPageRoutes(asAdmin)
     await asAdmin.goto('/finance')
     await expect(asAdmin.getByTestId('finance-page')).toBeVisible()
@@ -455,13 +331,9 @@ test.describe('Deferred #3 — ConfirmPayoutDialog: COMPANY_ACCOUNT click-throug
 
     // Default method is CRYPTO — admin-select must be shown
     await expect(dialog.getByTestId('confirm-payout-admin-select')).toBeVisible()
-    // No company account hint in CRYPTO mode
-    await expect(dialog.getByTestId('confirm-payout-company-account-hint')).not.toBeVisible()
   })
 
-  test('ADMIN: CASH method — admin-select IS visible (admin required), no company-account hint', async ({
-    asAdmin,
-  }) => {
+  test('ADMIN: CASH method — admin-select IS visible (admin required)', async ({ asAdmin }) => {
     await mockConfirmPayoutPageRoutes(asAdmin)
     await asAdmin.goto('/finance')
     await expect(asAdmin.getByTestId('finance-page')).toBeVisible()
@@ -475,8 +347,6 @@ test.describe('Deferred #3 — ConfirmPayoutDialog: COMPANY_ACCOUNT click-throug
 
     // CASH: admin selector visible (someone received cash)
     await expect(dialog.getByTestId('confirm-payout-admin-select')).toBeVisible()
-    // No company account hint in CASH mode
-    await expect(dialog.getByTestId('confirm-payout-company-account-hint')).not.toBeVisible()
   })
 
   test('ADMIN: CRYPTO method submit — routes to /transactions/:id/confirm-payout (NOT manual-confirm)', async ({
@@ -527,22 +397,11 @@ test.describe('Deferred #3 — ConfirmPayoutDialog: COMPANY_ACCOUNT click-throug
 })
 
 // ---------------------------------------------------------------------------
-// AC5 — Company balance KPI on /stats
+// AC5 — Partner accounts section on /stats
 // ---------------------------------------------------------------------------
 
-test.describe('AC5 — Company balance KPI on /stats', () => {
-  /** Override company-account with a recognisable balance for assertion. */
-  async function mockStatsRoutes(page: Page, balance = 12345.67) {
-    // LIFO — wins over the fixture's default zero-balance company-account mock
-    await page.route(new RegExp(`${API_RE}/company-account$`), (r) => {
-      if (r.request().method() !== 'GET') return r.fallback()
-      return jsonOk(r, {
-        walletAddress: COMPANY_WALLET,
-        confirmationThreshold: 12,
-        balance,
-        updatedAt: null,
-      })
-    })
+test.describe('AC5 — Partner accounts section on /stats', () => {
+  async function mockStatsRoutes(page: Page) {
     // Stats page renders transaction / payout-requests sections
     await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) => jsonOk(r, []))
     await page.route(new RegExp(`${API_RE}/payout-requests(\\?.*)?$`), (r) => jsonOk(r, []))
@@ -565,7 +424,7 @@ test.describe('AC5 — Company balance KPI on /stats', () => {
     )
     // Full FinanceSummaryDto shape (the fixture default summary predates
     // `adminBalances`). Owner decision 2026-10-12: ADMIN sees
-    // the partner (admin) balances next to the company balance.
+    // the partner (admin) balances.
     await page.route(new RegExp(`${API_RE}/finance/summary(\\?.*)?$`), (r) =>
       jsonOk(r, {
         totalIncome: 10000,
@@ -588,36 +447,22 @@ test.describe('AC5 — Company balance KPI on /stats', () => {
     )
   }
 
-  test('ADMIN sees company balance KPI on /stats', async ({ asAdmin }) => {
+  test('ADMIN sees the partner accounts section on /stats', async ({ asAdmin }) => {
     await mockStatsRoutes(asAdmin)
 
     await asAdmin.goto('/stats')
 
-    await expect(asAdmin.getByTestId('stats-company-account-balance')).toBeVisible()
-    // Balance 12345.67 — any locale format (non-breaking space / comma / dot separators)
-    await expect(asAdmin.getByTestId('stats-company-account-balance')).toContainText(/12[\s,.]?345/)
-  })
-
-  // Manager-role plan PR 9b: the old company + partner-balances card became the company account
-  // card plus the partner accounts section (`docs/design/partner-accounts.md`).
-  test('ADMIN sees the company account card and the partner accounts section on /stats', async ({
-    asAdmin,
-  }) => {
-    await mockStatsRoutes(asAdmin)
-
-    await asAdmin.goto('/stats')
-
-    await expect(asAdmin.getByTestId('stats-company-account-balance')).toContainText(/12[\s,.]?345/)
     await expect(asAdmin.getByTestId('stats-partner-accounts')).toBeVisible()
     await expect(asAdmin.getByTestId('partner-accounts-empty')).toBeVisible()
   })
 
-  test('JUNIOR does NOT see the company account or the partner accounts', async ({ asJunior }) => {
+  test('JUNIOR does NOT see the partner accounts', async ({ asJunior }) => {
     await mockStatsRoutes(asJunior)
 
     await asJunior.goto('/stats')
 
-    await expect(asJunior.getByTestId('stats-company-account-balance')).toHaveCount(0)
+    // Non-ADMIN/MANAGER roles are redirected away from /stats.
+    await expect(asJunior).not.toHaveURL(/\/stats/)
     await expect(asJunior.getByTestId('stats-partner-accounts')).toHaveCount(0)
   })
 })

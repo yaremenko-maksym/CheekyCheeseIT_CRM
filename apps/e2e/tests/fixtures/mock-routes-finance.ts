@@ -3,7 +3,7 @@ import { type MockUser } from './mock-data'
 import { API_RE, jsonOk } from './route-helpers'
 import { MAKSYM_ID, KOSTYA_ID } from './api-helpers/common'
 
-export async function mockFinanceRoutes(page: Page, user: MockUser) {
+export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   // Finance — real API paths (no /finance/ prefix for transactions/payout-requests)
   await page.route(new RegExp(`${API_RE}/transactions/senior-income/([^/?]+)$`), (r) =>
     jsonOk(r, { id: r.request().url().split('/').at(-1), status: 'PENDING' }),
@@ -35,7 +35,7 @@ export async function mockFinanceRoutes(page: Page, user: MockUser) {
     return jsonOk(r, {
       id: payoutId,
       status: 'PAID',
-      method: body.method ?? 'COMPANY_ACCOUNT',
+      method: body.method ?? 'ADMIN_USDT',
       note: body.note ?? null,
       txHash: body.txHash ?? null,
     })
@@ -247,18 +247,14 @@ export async function mockFinanceRoutes(page: Page, user: MockUser) {
     jsonOk(r, { projects: [], users: [] }),
   )
 
-  // Phase 8 — Company USDT account. CompanyAccountCard mounts on /finance
-  // for ADMIN and fires GET /api/company-account unconditionally
-  // (no `enabled` guard). Without this mock the request hits the real backend →
+  // Phase 8 — Company USDT account (the wallet config the payout flow still
+  // reads; S1 removed CompanyAccountCard and the DIVIDEND mock with it).
+  // Without this mock a GET /api/company-account hits the real backend →
   // 401 → axios interceptor → /login redirect, OR the pending network request
   // prevents `networkidle` / `waitForLoadState('domcontentloaded')` from settling →
   // downstream navigation tests (navigation.spec.ts:281) time out. Default: a
   // wallet-not-set, zero-balance stub. Tests that need non-zero balance register
   // their own handler AFTER mockAuthAs (LIFO).
-  await page.route(new RegExp(`${API_RE}/company-account/dividends$`), (r) => {
-    if (r.request().method() !== 'POST') return r.fallback()
-    return jsonOk(r, { id: 'dividend-new', amount: 0, receiverId: user.id })
-  })
   await page.route(new RegExp(`${API_RE}/company-account/wallet$`), (r) => {
     if (r.request().method() !== 'PATCH') return r.fallback()
     return jsonOk(r, {

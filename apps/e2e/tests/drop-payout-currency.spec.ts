@@ -116,17 +116,17 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     await expect(amountField).toBeVisible()
     const amountInput = amountField.getByTestId('amount-currency-amount-input')
 
-    // AC1: amount input disabled; default «Счёт компании» → currency locked too.
+    // AC1: amount input disabled. S1 removed the company account, so the
+    // currency is never locked and no payer is preselected.
     await expect(amountInput).toBeDisabled()
     await expect(amountInput).toHaveValue(dropShare.toFixed(2))
     const currencySelect = amountField.getByRole('combobox')
-    await expect(currencySelect).toBeDisabled()
+    await expect(currencySelect).toBeEnabled()
 
-    // Switch funding to an ADMIN partner — unlocks the currency selector.
+    // Pick the ADMIN partner payer (required before submit).
     // (No cascade-origin guard here: this obligation was booked by
     // declareUsdtProjectIncome, dropCascadeOrigin=false.)
     await dialog.getByTestId(`settle-senior-account-admin-${KOSTYA_ID}`).click()
-    await expect(currencySelect).toBeEnabled()
     // AC2 (default, no conversion yet): still the obligation's own currency.
     await expect(amountInput).toHaveValue(dropShare.toFixed(2))
 
@@ -237,8 +237,8 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     const [year, , day] = defaultTxDate.split('-')
     await expect(datePicker).toHaveText(new RegExp(`^${day}\\s+.+\\s+${year}(\\s+р\\.)?$`))
 
-    // ADMIN_PERSONAL funding — sidesteps the company-account balance gate
-    // (unrelated to this test, which only exercises the date default).
+    // ADMIN_PERSONAL funding — the payer must be picked explicitly (S1 removed
+    // the company account; this test only exercises the date default).
     // Currency stays USDT (the obligation's own — switching funding source
     // alone does not touch it), so the receipt stays explorer-only.
     await dialog.getByTestId(`settle-senior-account-admin-${KOSTYA_ID}`).click()

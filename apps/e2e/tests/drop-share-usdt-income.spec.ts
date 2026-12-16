@@ -13,8 +13,8 @@
  *
  *   1. ADMIN opens the finance «Новая транзакция» dialog (ADMIN_INCOME is
  *      the default/only admin-income type), selects a USDT-payment
- *      drop-project, picks a receiver (another ADMIN partner, or «Счёт
- *      компании»), submits.
+ *      drop-project, picks an ADMIN receiver (another ADMIN partner, or the
+ *      declaring ADMIN himself), submits.
  *   2. The backend atomically books the gross ADMIN_INCOME row + TWO
  *      obligations: SENIOR_PENDING_PAYOUT (company owes the project's
  *      senior) and DROP_PENDING_PAYOUT (company owes the bound drop) —
@@ -35,8 +35,9 @@
  * contract three ways per leg: (a) the settled row keeps the SOURCE id,
  * (b) the project's transaction COUNT does not grow, (c) the «Выплатить»
  * button is gone from the (now PAID) row — a repeat settle is impossible
- * through the UI. The «Счёт компании» test below additionally proves the
- * company-account balance debits by exactly the settled amounts.
+ * through the UI. The self-receiver test below settles both legs from the
+ * declaring ADMIN's ADMIN_PERSONAL account and proves he is the payer of
+ * record (the company account was removed in S1).
  *
  * Per the purpose statement (feedback_mocked_e2e_guards lesson): RBAC 403 +
  * money invariants are already covered by backend integration tests
@@ -60,7 +61,6 @@ import {
   findUserByEmailViaApi,
   listTransactionsByProjectViaAPI,
   settleObligationBySourceTransactionViaAPI,
-  getCompanyAccountBalanceViaAPI,
   getDropSelfSummaryViaAPI,
 } from './fixtures'
 
@@ -200,8 +200,8 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       await expect(dropRow).toContainText(assertInCatalog(uk, 'Очікуваний розрахунок із дропом'))
 
       // ── Settle the SENIOR obligation via the existing UI action ─────────
-      // Fund from Kostya's ADMIN_PERSONAL account (avoids the company-account
-      // balance gate — the scratch company account starts at $0).
+      // Fund from Kostya's ADMIN_PERSONAL account — the only funding source
+      // since S1 removed the company account; no payer is preselected.
       const settleSeniorBtn = page.getByTestId(`tx-row-settle-senior-payout-${seniorPending!.id}`)
       await expect(settleSeniorBtn).toBeVisible()
       await settleSeniorBtn.click()
@@ -325,16 +325,19 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
     }
   })
 
-  test('ADMIN declares USDT income via UI (receiver = «Счёт компании») → gross credits the shared pool; settling BOTH obligations from the company account debits it in place', async ({
+  test('ADMIN declares USDT income via UI naming HIMSELF as receiver → gross is his personal credit; settling BOTH obligations from his ADMIN_PERSONAL account stamps him as payer, in place', async ({
     page,
   }) => {
+    // S1 (company account removed): the «Рахунок компанії» receiver and the
+    // company-funded settle are gone. This branch now covers the declaring
+    // ADMIN (Maksym) as both the receiver and the payer — the self-credit
+    // path the Kostya test above does not reach.
     const uk = await loadMessages('uk')
     const { dropId, dropEmail, projectId, projectName, seniorId } =
       await provisionUsdtDropProject(page)
 
     try {
       await loginViaApi(page, SEED_ADMIN_EMAIL)
-      const balanceBefore = await getCompanyAccountBalanceViaAPI(page)
 
       await page.goto('/finance')
       await page.getByTestId('finance-create-transaction-button').click()
@@ -347,9 +350,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       await page.getByRole('option', { name: projectName, exact: true }).click()
 
       await dialog.getByTestId('admin-income-receiver-trigger').click()
-      await page
-        .getByRole('option', { name: assertInCatalog(uk, 'Рахунок компанії'), exact: true })
-        .click()
+      await page.getByRole('option', { name: 'Maksym Yaremenko', exact: true }).click()
 
       await dialog.getByPlaceholder('0.00').fill('1000')
 
@@ -362,16 +363,14 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       )
       await dialog.getByTestId('create-transaction-submit').click()
       const res = await declareRes
-      const incomeTx = (await res.json()) as { id: string; receiverId: string }
-      // COMPANY_ACCOUNT sentinel → the row is credited to the CALLER (ADMIN)
-      // personally in the DTO (receiverId=caller), but `fundingSource=
-      // COMPANY_ACCOUNT` excludes it from the personal balance — proven below
-      // by the shared pool actually moving by the gross amount.
+      expect(res.status()).toBeLessThan(300)
+      const incomeTx = (await res.json()) as { id: string; receiverId: string; status: string }
+      // The gross is booked to the named ADMIN: receiverId = Maksym and no
+      // company funding, which is exactly the HOLDING credit predicate
+      // (`creditsHolding`, apps/api/src/finance/holding.ts).
       expect(incomeTx.receiverId).toBe(MAKSYM_ID)
+      expect(incomeTx.status).toBe('PAID')
       await expect(dialog).not.toBeVisible()
-
-      const balanceAfter = await getCompanyAccountBalanceViaAPI(page)
-      expect(balanceAfter).toBeCloseTo(balanceBefore + 1000, 2)
 
       // Obligations still booked identically (receiver choice doesn't affect
       // the obligation math — only where the gross lands).
@@ -384,39 +383,49 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       expect(dropPending!.receiverId).toBe(dropId)
       const txCountBeforeSettle = txs.length
 
-      // ── task-settle-in-place: settle BOTH obligations from the shared
-      // COMPANY_ACCOUNT (the dialog's default funding choice — no account
-      // click needed) and prove the debit is exact. The +$1000 gross just
-      // credited above comfortably covers the $200 senior + $100 drop legs.
+      // ── task-settle-in-place: settle BOTH obligations from Maksym's
+      // ADMIN_PERSONAL account. No payer is preselected any more (S1), so the
+      // admin account is clicked explicitly; the request body is the proof of
+      // the funding choice (the list DTO does not expose fundingSource).
+      const isSettleCall = (r: { url(): string; method(): string }): boolean =>
+        r.url().includes('/settle-company') && r.method() === 'POST'
+
       await page.goto('/finance')
       const settleSeniorBtn = page.getByTestId(`tx-row-settle-senior-payout-${seniorPending!.id}`)
       await expect(settleSeniorBtn).toBeVisible()
       await settleSeniorBtn.click()
       const settleSeniorDialog = page.getByTestId('settle-senior-dialog')
       await expect(settleSeniorDialog).toBeVisible()
-      // Default account is already «Счёт компании» — just supply the
-      // mandatory receipt and submit.
+      await settleSeniorDialog.getByTestId(`settle-senior-account-admin-${MAKSYM_ID}`).click()
       await settleSeniorDialog
         .getByTestId('receipt-input-url-field')
-        .fill('https://etherscan.io/tx/0xcompanysettlesr1')
+        .fill('https://etherscan.io/tx/0xadminsettlesr1')
+      const seniorSettleReq = page.waitForRequest(isSettleCall)
       await settleSeniorDialog.getByTestId('settle-senior-submit').click()
+      expect((await seniorSettleReq).postDataJSON()).toMatchObject({
+        fundingSource: 'ADMIN_PERSONAL',
+        payerAdminId: MAKSYM_ID,
+      })
       await expect(settleSeniorDialog).not.toBeVisible()
       await expect(page.getByText(/Розрахунок із сеньйором проведено/)).toBeVisible({
         timeout: 10_000,
       })
-
-      const balanceAfterSeniorSettle = await getCompanyAccountBalanceViaAPI(page)
-      expect(balanceAfterSeniorSettle).toBeCloseTo(balanceAfter - 200, 2)
 
       const settleDropBtn = page.getByTestId(`tx-row-settle-senior-payout-${dropPending!.id}`)
       await expect(settleDropBtn).toBeVisible()
       await settleDropBtn.click()
       const settleDropDialog = page.getByTestId('settle-senior-dialog')
       await expect(settleDropDialog).toBeVisible()
+      await settleDropDialog.getByTestId(`settle-senior-account-admin-${MAKSYM_ID}`).click()
       await settleDropDialog
         .getByTestId('receipt-input-url-field')
-        .fill('https://etherscan.io/tx/0xcompanysettledrop1')
+        .fill('https://etherscan.io/tx/0xadminsettledrop1')
+      const dropSettleReq = page.waitForRequest(isSettleCall)
       await settleDropDialog.getByTestId('settle-senior-submit').click()
+      expect((await dropSettleReq).postDataJSON()).toMatchObject({
+        fundingSource: 'ADMIN_PERSONAL',
+        payerAdminId: MAKSYM_ID,
+      })
       await expect(settleDropDialog).not.toBeVisible()
       await expect(
         page.getByText(assertInCatalog(uk, 'Розрахунок із дропом проведено')),
@@ -424,12 +433,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
         timeout: 10_000,
       })
 
-      // Company account debited by BOTH legs, in total by exactly $300 —
-      // fundingSource=COMPANY_ACCOUNT is stamped on both flipped rows.
-      const balanceAfterBothSettles = await getCompanyAccountBalanceViaAPI(page)
-      expect(balanceAfterBothSettles).toBeCloseTo(balanceAfter - 300, 2)
-
-      // In-place proof: still exactly the same 3 rows for this project (no
+      // In-place proof: still exactly the same rows for this project (no
       // second transaction per leg), both flipped rows keep their SOURCE id.
       const txsAfterSettles = await listTransactionsByProjectViaAPI(page, projectId)
       expect(
@@ -442,6 +446,11 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       expect(seniorIncome!.status).toBe('PAID')
       expect(payoutDrop!.type).toBe('PAYOUT_DROP')
       expect(payoutDrop!.status).toBe('PAID')
+      // ADMIN_PERSONAL settle writes the payer as sender
+      // (pending-settlement.service.ts), and HOLDING debits every PAID row an
+      // admin sent (`debitsHolding`): both legs land on Maksym's personal ledger.
+      expect(seniorIncome!.senderId).toBe(MAKSYM_ID)
+      expect(payoutDrop!.senderId).toBe(MAKSYM_ID)
 
       // The drop's own aggregate balance moved by exactly the settled amount.
       await loginViaApi(page, dropEmail)

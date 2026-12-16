@@ -224,8 +224,6 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
 
       const dialog = page.getByTestId('confirm-payout-dialog')
       await expect(dialog).toBeVisible()
-      // He never credits the company account.
-      await expect(page.getByTestId('confirm-payout-method-company_account')).toHaveCount(0)
       await page.getByTestId('confirm-payout-admin-select').click()
       await page.getByRole('option', { name: managerName }).click()
       await page.getByTestId('confirm-payout-method-cash').click()
