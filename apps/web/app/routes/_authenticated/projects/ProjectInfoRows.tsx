@@ -252,7 +252,10 @@ export function ProjectDropShareInfo({
   const fallback = project.dropSharePercentDefault ?? 5
   const effective = project.effectiveDropSharePercent ?? (hasOverride ? overrideRaw : fallback)
   return (
-    <span className="inline-flex items-center gap-2" data-testid="project-drop-share">
+    <span
+      className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-2"
+      data-testid="project-drop-share"
+    >
       <span className="font-medium tabular-nums">{effective}%</span>
       {hasOverride ? (
         <Tooltip>
