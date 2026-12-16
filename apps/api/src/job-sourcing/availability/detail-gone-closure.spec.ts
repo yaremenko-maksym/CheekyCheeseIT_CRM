@@ -190,7 +190,8 @@ describe('createDetailGoneClosurePort (flag on)', () => {
     const base = baseFake()
     const s = scripted()
     const { deps, transaction } = depsFor('GREENHOUSE_ATS', s.tx)
-    await createDetailGoneClosurePort(base, deps).recordGone(row)
+    // backlog 348 (vi): a real closure reports GONE so `runDetailTail` counts it.
+    await expect(createDetailGoneClosurePort(base, deps).recordGone(row)).resolves.toBe('GONE')
     expect(transaction).toHaveBeenCalledTimes(1)
     expect(base.recordGone).not.toHaveBeenCalled()
     expect(base.fail).not.toHaveBeenCalled()

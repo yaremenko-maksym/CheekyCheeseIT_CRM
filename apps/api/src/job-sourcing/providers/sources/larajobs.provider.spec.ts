@@ -462,6 +462,12 @@ describe('larajobsVisiblePosting on a synthetic page: each boundary', () => {
     expect(read(`${exact} `)).toBeNull()
   })
 
+  it('reads nothing (null) when the normalised posting is over the JSON-LD script budget', () => {
+    // 600 KiB of description fits the 1 MiB page budget but not the 512 KiB JSON-LD script budget.
+    const description = `<p>${'x'.repeat(600 * 1024)}</p>`
+    expect(read(page({ description }))).toBeNull()
+  })
+
   it('reads the hero only from <main>: a site header <h1> before it is not the title', () => {
     const p = read(page({ beforeMain: '<header><h1>LaraJobs</h1></header>' }))
     expect(p?.title).toBe('PHP Developer')
@@ -591,7 +597,17 @@ describe('larajobsVisiblePosting on a synthetic page: each boundary', () => {
     const aside =
       FACTS +
       '<div class="detail-stack"><span class="filter-label">Focus areas</span><div class="detail-tags"><a class="tag" href="/b">Backend</a></div></div>'
-    expect(read(page({ aside }))?.skills).toEqual([])
+    const p = read(page({ aside }))
+    expect(p?.skills).toEqual([])
+    // Another tag list is not a Skills block in a drifted shape (#1636): no issue.
+    expect(p?.issues).toEqual([])
+  })
+
+  it('a Skills label with an empty tags block reads no skills and raises no drift issue', () => {
+    const aside = `${FACTS}<span class="filter-label">Skills</span><div class="detail-tags"> </div>`
+    const p = read(page({ aside }))
+    expect(p?.skills).toEqual([])
+    expect(p?.issues).toEqual([])
   })
 
   it('reads no skills when the Skills label has no tags block after it', () => {

@@ -2,7 +2,7 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 import { LEDGER_CATALOG_SNAPSHOT } from '../runtime/ledger-catalog.snapshot'
-import { JobRunLedger } from './job-run-ledger'
+import { JobRunLedger, NoOpenCycleError } from './job-run-ledger'
 
 /**
  * r5 Task 2.5 T5 — `closeCycle`, `countDue` and the `onlyIds` / `onlyTypes` scope, over a database
@@ -372,5 +372,19 @@ describe('countDue', () => {
     const { ledger, last } = ledgerOver([{ n: 0 }])
     await ledger.countDue({ onlyTypes: ['A', `A${'B'.repeat(63)}`, 'A_1'] })
     expect(last().params).toContain(`{A,A${'B'.repeat(63)},A_1}`)
+  })
+})
+
+describe('a claim naming a cycle that is not OPEN (backlog 341 (a))', () => {
+  it('claimDue refuses with NoOpenCycleError, a RangeError keeping the old message', async () => {
+    const { ledger } = ledgerOver([])
+    const err = await ledger
+      .claimDue({ cycleId: ID, owner: 'w', limit: 0 })
+      .catch((e: unknown) => e)
+    // `runCollectionWindow` matches the class; older callers match RangeError and the text.
+    expect(err).toBeInstanceOf(NoOpenCycleError)
+    expect(err).toBeInstanceOf(RangeError)
+    expect((err as Error).name).toBe('NoOpenCycleError')
+    expect((err as Error).message).toBe('no open cycle with that id')
   })
 })

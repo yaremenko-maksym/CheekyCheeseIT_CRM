@@ -106,3 +106,28 @@ describe('JobRunWorker.startDue: only the tick is capped', () => {
     expect(runClaimed).toHaveBeenCalledWith(run, undefined, false)
   })
 })
+
+describe('JobRunWorker.runClaimed: uncapped unless the caller marks the run routine', () => {
+  const run = {
+    runId: 'run-1',
+    sourceId: 'src-1',
+    sourceType: 'ARBEITNOW_API',
+  } as never as ClaimedRun
+  const report = { runId: 'run-1', outcome: 'SUCCEEDED' } as never as RunReport
+
+  it('a run claimed without the routine flag (the manual path) executes uncapped', async () => {
+    const ledger = { options: { leaseMs: 6_000, runMaxAgeMs: 60_000 } }
+    const worker = new JobRunWorker({ ledger } as never, {
+      owner: 'spec',
+      poolSize: 3,
+      heartbeatMs: 1_000,
+      runDeadlineMs: 5_000,
+      deadlineGraceMs: 500,
+    })
+    const execute = vi
+      .spyOn(worker as never as { execute: () => Promise<RunReport> }, 'execute')
+      .mockResolvedValue(report)
+    await expect(worker.runClaimed(run)).resolves.toBe(report)
+    expect(execute).toHaveBeenCalledWith(run, undefined, false)
+  })
+})

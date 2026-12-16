@@ -238,6 +238,7 @@ export function larajobsVisiblePosting(
   const posting = extractJobPostings(script, { now }).postings[0]
   if (posting === undefined) return null
   const drift = markerDrift(hero, aside, heroTags.length, skills.length, skillsAt)
+  // Stryker disable next-line ConditionalExpression: the `false` variant is equivalent (with no drift the spread builds an equal posting, no caller compares identity); the `true` variant (drift dropped) is caught by the #1636 marker-drift specs
   return drift.length === 0 ? posting : { ...posting, issues: [...posting.issues, ...drift] }
 }
 

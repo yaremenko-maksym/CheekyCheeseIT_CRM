@@ -202,6 +202,7 @@ export class JobSourceHealthService {
       }
       // Only near-cap PAYLOAD_GROWTH alerts (`alertStateOf`); growth over the median is recorded only.
       // A run older than one cadence (after a long 304 streak) is not near-cap evidence any more.
+      // Stryker disable next-line ConditionalExpression: the `false` variant is equivalent (entry(null) is a Map miss, undefined); the `true` variant is the EqualityOperator mutant, killed by the streak spec's cadence case
       const entry = source.manifestId === null ? undefined : catalog.entry(source.manifestId)
       const nearCap = isAlertingNearCap(snapshot, cadenceMsOf(entry))
       const verdict = classifyHealth(facts)
