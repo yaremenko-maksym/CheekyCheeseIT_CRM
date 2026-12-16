@@ -36,7 +36,6 @@ vi.mock('../../../api', () => ({
     createSalary: (...a: unknown[]) => createSalary(...a),
     getSalaryParts: vi.fn().mockResolvedValue({ parts: [] }),
   },
-  companyAccountApi: { getAccount: vi.fn().mockResolvedValue({ balance: 100 }) },
 }))
 
 import { CreateTransactionDialog } from '../CreateTransactionDialog'

@@ -173,8 +173,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
           </DialogTitle>
           <DialogDescription className="sr-only">
             <Trans>
-              Підтвердження ручної виплати партнеру або зарахування на рахунок компанії із
-              зазначенням методу та хешу транзакції.
+              Підтвердження ручної виплати партнеру із зазначенням методу та хешу транзакції.
             </Trans>
           </DialogDescription>
         </CrmDialogHeader>

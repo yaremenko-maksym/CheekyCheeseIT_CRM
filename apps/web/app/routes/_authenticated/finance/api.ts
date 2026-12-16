@@ -29,12 +29,6 @@ import type {
   ConfirmPayoutDto,
   SettleObligationResponseDto,
   SettleSeniorPayoutDto,
-  CompanyAccountDto,
-  CompanyDepositDto,
-  CreateCompanyDepositDto,
-  CreateDividendDto,
-  UpdateWalletDto,
-  UpdateRequisitesDto,
   AttachReceiptDto,
 } from '@crm/shared'
 
@@ -197,8 +191,7 @@ export const financeApi = {
   // `settleObligationByCompany` (obligation-id) wrappers were removed with the
   // settlement cards.
   // task-senior-settle-owner: the body now carries the pay-time funding choice
-  // (mirrors paySalary) — COMPANY_ACCOUNT (default, USDT) or ADMIN_PERSONAL with
-  // the paying admin + currency. The backend resolves the linked pending
+  // (mirrors paySalary) — ADMIN_PERSONAL with the paying admin + currency. The backend resolves the linked pending
   // obligation and runs the idempotent, ADMIN-only settle cascade.
   settleSeniorPayoutFromTransaction: (sourceTransactionId: string, data: SettleSeniorPayoutDto) =>
     api
@@ -207,28 +200,6 @@ export const financeApi = {
         data,
       )
       .then((r) => r.data),
-}
-
-// task-company-account-frontend — Company USDT account (Phase 8). Wraps the
-// #249 backend: account/balance, deposit submit + status polling, dividends,
-// wallet config. RBAC is enforced server-side (403 for unauthorized callers).
-export const companyAccountApi = {
-  getAccount: () => api.get<CompanyAccountDto>('/company-account').then((r) => r.data),
-
-  submitDeposit: (data: CreateCompanyDepositDto) =>
-    api.post<CompanyDepositDto>('/company-account/deposits', data).then((r) => r.data),
-
-  createDividend: (data: CreateDividendDto) =>
-    api
-      .post<{ id: string; amount: number; receiverId: string }>('/company-account/dividends', data)
-      .then((r) => r.data),
-
-  updateWallet: (data: UpdateWalletDto) =>
-    api.patch<CompanyAccountDto>('/company-account/wallet', data).then((r) => r.data),
-
-  // ADMIN-only — company requisites markdown auto-appended to NEW contracts.
-  updateRequisites: (data: UpdateRequisitesDto) =>
-    api.patch<CompanyAccountDto>('/company-account/requisites', data).then((r) => r.data),
 }
 
 // Manager-role plan PR 9 — partner accounts. `list` is ADMIN-only (company-wide); a MANAGER
