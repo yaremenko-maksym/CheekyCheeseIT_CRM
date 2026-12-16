@@ -306,9 +306,9 @@ FROM company_account;
 SELECT type, status, currency, count(*), sum(amount)
 FROM transactions WHERE type::text IN ('COMPANY_DEPOSIT','DIVIDEND_TO_ADMIN','DIVIDEND_TAX')
 GROUP BY 1,2,3 ORDER BY 1,2,3;
--- Q-C funding_source = COMPANY_ACCOUNT by type / status / soft-deleted
-SELECT type, status, (deleted_at IS NOT NULL) AS trashed, count(*), sum(amount)
-FROM transactions WHERE funding_source = 'COMPANY_ACCOUNT' GROUP BY 1,2,3 ORDER BY 1,2,3;
+-- Q-C funding_source = COMPANY_ACCOUNT by type / status / currency / soft-deleted
+SELECT type, status, currency, (deleted_at IS NOT NULL) AS trashed, count(*), sum(amount)
+FROM transactions WHERE funding_source = 'COMPANY_ACCOUNT' GROUP BY 1,2,3,4 ORDER BY 1,2,3,4;
 -- Q-D company label rows not covered by Q-B/Q-C
 SELECT type, count(*) FROM transactions
 WHERE (sender_label = 'COMPANY' OR receiver_label = 'COMPANY')
@@ -326,13 +326,42 @@ WHERE lower(pr.contract_address) = lower(ca.wallet_address) GROUP BY 1;
 SELECT count(*) FILTER (WHERE archived_at IS NULL) AS active_admins,
        count(*) FILTER (WHERE archived_at IS NULL AND wallet_usdt_erc20 IS NOT NULL) AS with_usdt
 FROM users WHERE role = 'ADMIN';
--- Q-I derived company balance (the money question): run
---   computeCompanyAccountBalanceFromLedger via a read-only node one-off, or the SQL
---   equivalent the stage-3 planner derives from company-account-balance.ts. Report the number per currency.
+-- Q-I derived company balance B (the money question): ONE USDT figure. Every term of
+--   computeCompanyAccountBalanceFromLedger is guarded currency='USDT' (the reverted-settle term:
+--   settled_currency='USDT'), there is no conversion, and the function throws on an off-currency
+--   company row. Run it via a read-only node one-off, or the SQL equivalent the S3a planner derives
+--   from company-account-balance.ts (it must equal the function on a seeded crm_qa copy). Also report
+--   B split at the legacy cutoff: period_month <= '2026-11' vs >= '2026-12' (needed for Q7).
+-- Q-J company rows the migration cannot map (each must be 0, else P2/P6/P7 refuse → Q4)
+SELECT 'off_currency' AS kind, count(*) FROM transactions
+WHERE funding_source = 'COMPANY_ACCOUNT' AND currency <> 'USDT'
+UNION ALL
+SELECT 'reverted_settled', count(*) FROM transactions
+WHERE funding_source = 'COMPANY_ACCOUNT' AND type::text IN ('SENIOR_PENDING_PAYOUT','DROP_PENDING_PAYOUT')
+  AND status::text = 'PENDING_PAYMENT' AND settled_amount IS NOT NULL AND settled_amount <> 0
+UNION ALL
+SELECT 'would_self_transfer', count(*) FROM transactions t
+WHERE t.funding_source = 'COMPANY_ACCOUNT'
+  AND EXISTS (SELECT 1 FROM users u WHERE u.role = 'ADMIN' AND u.archived_at IS NULL
+              AND (u.id = t.receiver_id AND t.sender_id IS NULL OR u.id = t.sender_id AND t.type::text = 'ADMIN_INCOME'))
+UNION ALL
+SELECT 'payout_not_paid_or_trashed', count(*) FROM transactions
+WHERE funding_source = 'COMPANY_ACCOUNT' AND type::text = 'PAYOUT' AND (status <> 'PAID' OR deleted_at IS NOT NULL)
+UNION ALL
+SELECT 'payout_already_confirmed', count(*) FROM transactions p
+WHERE p.funding_source = 'COMPANY_ACCOUNT' AND p.type::text = 'PAYOUT' AND p.payout_request_id IS NOT NULL
+  AND EXISTS (SELECT 1 FROM transactions c WHERE c.type::text = 'PAYOUT_CONFIRMED'
+              AND c.payout_request_id = p.payout_request_id);
+-- Q-K size of the S3b table rewrite (sets the lock window, F10)
+SELECT count(*) AS tx_rows, pg_size_pretty(pg_total_relation_size('transactions')) AS tx_size,
+       (SELECT count(*) FROM pending_obligations) AS po_rows FROM transactions;
+-- Q-L retained IOU close has already run on this database (S3a precondition P0)
+SELECT obj_description('_retained_iou_close_backup_20261206'::regclass, 'pg_class') IS NOT NULL AS retained_close_ran;
 ```
 
-Q-B and Q-D compare `type::text` so they still parse after S3b. These exact queries also become the
-**fail-loud preconditions** of the stage-3 migration (§3.3). **Q-I is measured only after S2 is live**
+Q-B, Q-D and Q-J compare `type::text` so they still parse after S3b. These exact queries also become the
+**fail-loud preconditions** of the stage-3 migration (§3.3). Q-J, Q-K and Q-L were added after the
+plan review (§6). **Q-I is measured only after S2 is live**
 (S2 stops every company write); a number taken earlier goes stale on the next company-funded payout
 and trips P4.
 
@@ -351,7 +380,7 @@ refuses otherwise.
 
 | Option | What happens to company rows | Pros | Cons |
 | ------ | ---------------------------- | ---- | ---- |
-| **A. Re-attribute to `A` + before-image archive** | company party → `A`; `COMPANY_ACCOUNT` → `ADMIN_PERSONAL` (outflow) / `NULL` (inflow); IOU debtor `COMPANY` → `ADMIN` + `debtor_user_id = A`; before-images copied to `_company_account_removed_<yyyymmdd>` tables first | one model, code has zero company arms, enum values can go (OD-3), totals preserved (company balance becomes `A`'s holding) | `A`'s holding moves by the company balance `B` (Q1); one-off data rewrite in a critical zone |
+| **A. Re-attribute to `A` + before-image archive** | company party → `A`; `COMPANY_ACCOUNT` → `ADMIN_PERSONAL` (outflow) / `NULL` (inflow); IOU debtor `COMPANY` → `ADMIN` + `debtor_user_id = A`; balancing rows where re-attribution alone does not reach HOLDING (§3.3 R2b, Q7); before-images copied to `_company_account_removed_<yyyymmdd>` tables first | one model, code has zero company arms, enum values can go (OD-3), totals preserved (company balance becomes `A`'s holding) | `A`'s holding moves by the company balance `B` (Q1); the former partner's legacy figure may move (Q7); one-off data rewrite in a critical zone |
 | B. Keep as historical enum values / labels | rows untouched, code renders "legacy company" | no data rewrite | contradicts OD-1/OD-3 (enum values stay, read code keeps company arms forever) |
 | C. Move company rows to an archive table and delete them from `transactions` | ledger loses rows | simple reads | breaks holdings / payout cascades that reference the rows (FK `pending_obligations.source_transaction_id ON DELETE RESTRICT`), deletes money history |
 
