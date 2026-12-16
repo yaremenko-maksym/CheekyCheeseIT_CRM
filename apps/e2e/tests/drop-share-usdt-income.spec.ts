@@ -201,7 +201,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
 
       // ── Settle the SENIOR obligation via the existing UI action ─────────
       // Fund from Kostya's ADMIN_PERSONAL account — the only funding source
-      // since S1 removed the company account; no payer is preselected.
+      // since S1 removed the company account; picked over the self default.
       const settleSeniorBtn = page.getByTestId(`tx-row-settle-senior-payout-${seniorPending!.id}`)
       await expect(settleSeniorBtn).toBeVisible()
       await settleSeniorBtn.click()
@@ -384,8 +384,8 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       const txCountBeforeSettle = txs.length
 
       // ── task-settle-in-place: settle BOTH obligations from Maksym's
-      // ADMIN_PERSONAL account. No payer is preselected any more (S1), so the
-      // admin account is clicked explicitly; the request body is the proof of
+      // ADMIN_PERSONAL account. The ADMIN's payer defaults to himself (S1); the
+      // admin account is still clicked explicitly; the request body is the proof of
       // the funding choice (the list DTO does not expose fundingSource).
       const isSettleCall = (r: { url(): string; method(): string }): boolean =>
         r.url().includes('/settle-company') && r.method() === 'POST'

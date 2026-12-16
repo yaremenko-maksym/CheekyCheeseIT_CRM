@@ -455,7 +455,7 @@ test.describe('Transaction receipts — pay/settle без чека → блок'
 
     const dialog = page.getByTestId('pay-salary-dialog')
     await expect(dialog).toBeVisible()
-    // S1: an ADMIN has no preselected payer — pick the paying admin so only the receipt is missing.
+    // S1: an ADMIN defaults to himself as payer; the explicit pick keeps only the receipt missing.
     const adminId = await userIdByEmail(page, SEED_ADMIN_EMAIL)
     await dialog.getByTestId(`pay-salary-account-admin-${adminId}`).click()
     await dialog.getByRole('button', { name: assertInCatalog(uk, 'Позначити як оплачено') }).click()
@@ -521,8 +521,8 @@ test.describe('Transaction receipts — pay/settle без чека → блок'
 
       const dialog = page.getByTestId('settle-senior-dialog')
       await expect(dialog).toBeVisible()
-      // S1: no payer is preselected for an ADMIN — pick the paying admin, then
-      // try to submit without a receipt.
+      // S1: an ADMIN defaults to himself as payer; pick the paying admin
+      // explicitly anyway, then try to submit without a receipt.
       const adminId = await userIdByEmail(page, SEED_ADMIN_EMAIL)
       await dialog.getByTestId(`settle-senior-account-admin-${adminId}`).click()
       await dialog

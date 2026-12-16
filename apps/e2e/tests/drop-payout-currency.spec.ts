@@ -117,13 +117,13 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     const amountInput = amountField.getByTestId('amount-currency-amount-input')
 
     // AC1: amount input disabled. S1 removed the company account, so the
-    // currency is never locked and no payer is preselected.
+    // currency is never locked (an ADMIN's payer defaults to himself).
     await expect(amountInput).toBeDisabled()
     await expect(amountInput).toHaveValue(dropShare.toFixed(2))
     const currencySelect = amountField.getByRole('combobox')
     await expect(currencySelect).toBeEnabled()
 
-    // Pick the ADMIN partner payer (required before submit).
+    // Pick the ADMIN partner payer (a hand pick wins over the self default).
     // (No cascade-origin guard here: this obligation was booked by
     // declareUsdtProjectIncome, dropCascadeOrigin=false.)
     await dialog.getByTestId(`settle-senior-account-admin-${KOSTYA_ID}`).click()
