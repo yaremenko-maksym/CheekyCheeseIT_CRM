@@ -10,7 +10,7 @@ Any situation with potential criminal liability:
 
 - Investigation by law enforcement bodies (НП, СБУ, ДБР)
 - Suspicion of criminal charges (ст. 212 ПКУ — evasion of tax payment, ст. 209 — money laundering, ст. 222 — fraud)
-- Requests from security structures for a specific case
+- Requests from law-enforcement and security agencies for a specific case
 - Criminal risks of crypto operations (falling under ст. 209-1 — introduction of funds of unlawful origin)
 
 **Response template:**

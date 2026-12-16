@@ -35,7 +35,7 @@ Every significant claim in a Legal agent's answer must have a source. This is a 
 [Regulation (EU) 2022/2554 (DORA)](https://eur-lex.europa.eu/eli/reg/2022/2554/oj)
 ```
 
-- gdpr-info.eu — community-maintained but accurate w.r.t. the official one
+- gdpr-info.eu — community-maintained, but an exact match of the official text
 - eur-lex.europa.eu — official EU portal
 
 ### 3. Internal knowledge base
