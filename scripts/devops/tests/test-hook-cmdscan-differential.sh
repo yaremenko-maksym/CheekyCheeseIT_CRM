@@ -96,6 +96,11 @@ BASE_HOW="DIFFERENTIAL_BASE"
 # origin/main (merge-base == HEAD, a vacuous base), so the first parent (main before the
 # squash) is used; a pull_request checkout has no origin/main and HEAD is the PR merge
 # commit, whose first parent is main (the HEAD^2 branch below).
+# Fix round 6 (CR-L-1): a checkout with no origin/main ref (CI fetch-depth 2, a fresh clone) fetches
+# it once. If the fetch fails, the chain below still ends in the loud FAIL.
+if [ -z "$BASE" ] && ! rgit rev-parse -q --verify origin/main >/dev/null; then
+  rgit fetch -q origin main || echo "note: git fetch origin main failed; base falls back" >&2
+fi
 if [ -z "$BASE" ] && rgit rev-parse -q --verify origin/main >/dev/null; then
   BASE="$(rgit merge-base HEAD origin/main)" && BASE_HOW="merge-base HEAD origin/main" || BASE=""
   if [ -n "$BASE" ] && [ "$BASE" = "$(rgit rev-parse HEAD)" ]; then
