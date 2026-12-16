@@ -790,6 +790,11 @@ for c in "$S --days 0 --yes" "./$S" "bash $S --yes" "env -i bash $S --days 0 --y
          "zsh -x $S --yes" "nohup bash $S --yes" "true; sudo $S --yes" "C:/repo/scripts/devops/sweep-orphan-worktrees"; do
   assert_red "OWNER-SWEEP: $c" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$c"
 done
+# The script fed to a shell on stdin is code this hook does not read: refused as nested.
+for c in "cat $S | bash" "cat $S | sh -s -- --days 0 --yes" "bash < $S"; do
+  assert_red "the sweep fed to a shell on stdin is refused: $c" --contains '"decision": "block"' \
+    -- run_hook "$MINE" "$c"
+done
 for c in "shellcheck $S" "cat $S" "git add $S" "bash scripts/devops/tests/test-sweep-orphan-worktrees.sh" \
          "grep -n AGENT_MARKERS $S" "echo run $S from a terminal"; do
   assert_green "OWNER-SWEEP stays silent when the script is only read or named: $c" \
@@ -947,6 +952,32 @@ assert_contract "400: the walker reports the link that leads out of the tree, no
   --contains "out-link" --not-contains "in-link" -- h2_walk "$H2_LT/tree" 1000
 assert_contract "400: past its bound the walker answers None (cannot tell), not an empty list" \
   --contains "None" -- h2_walk "$H2_LT/tree" 1
+# CR-L-1 / SPEC-L-2 of #1660: the refusal itself, executed. The analyzer runs with os.name
+# set to "nt" and an identity `cygpath` on PATH (native_path calls it on Windows); a POSIX
+# symlink stands in for the junction, which _is_reparse counts as a link. The tree is my
+# own `.claude/worktrees/agent-*` checkout, so only the junction walk can refuse it.
+H2_JT="$H2_SCR/jt"
+H2_JTREE="$H2_JT/repo/.claude/worktrees/agent-jt"
+H2_JBIN="$H2_JT/bin"
+mkdir -p "$H2_JTREE/sub" "$H2_JT/outside" "$H2_JBIN"
+# shellcheck disable=SC2016 # the $1 belongs to the fake cygpath, not to this shell
+printf '#!/bin/sh\n[ "$1" = -w ] && shift\nprintf "%%s\\n" "$1"\n' >"$H2_JBIN/cygpath"
+chmod +x "$H2_JBIN/cygpath"
+h2_win() {
+  printf '%s' "$2" | env -u CLAUDE_PROJECT_DIR PATH="$H2_JBIN:$PATH" CWD="$1" AGENT_ID=agent-jt \
+    CMDSCAN_LIB="$REPO_ROOT/.claude/hooks/lib" CROSS_AGENT_WORKTREE_OWNERS="$OWNERS_LEDGER" \
+    python3 -I -B -c 'import os, runpy, sys; os.name = "nt"; runpy.run_path(sys.argv[1], run_name="__main__")' \
+    "$REPO_ROOT/.claude/hooks/lib/cross_agent_blast_analyzer.py"
+}
+assert_green "400: control, simulated Windows: my own tree with no link out of it is not refused" \
+  --not-contains 'WORKTREE-JUNCTION' -- h2_win "$H2_JTREE" "git worktree remove --force $H2_JTREE"
+ln -s "$H2_JT/outside" "$H2_JTREE/sub/out-link"
+assert_contract "400: simulated Windows: my own tree holding a junction out of it -> WORKTREE-JUNCTION" \
+  --contains 'WORKTREE-JUNCTION' --contains 'out-link' -- h2_win "$H2_JTREE" "git worktree remove --force $H2_JTREE"
+assert_green "400: control, the same tree on POSIX (os.name kept) is not walked" \
+  --not-contains 'WORKTREE-JUNCTION' -- bash -c "printf '%s' 'git worktree remove --force $H2_JTREE' | \
+    env -u CLAUDE_PROJECT_DIR CWD='$H2_JTREE' AGENT_ID=agent-jt CMDSCAN_LIB='$REPO_ROOT/.claude/hooks/lib' \
+    python3 -I -B '$REPO_ROOT/.claude/hooks/lib/cross_agent_blast_analyzer.py'"
 
 # 422: the native-Windows scratchpad is {tmpdir}/claude/<cwd-slug>/<session_id>/ — Git Bash
 # spells it /tmp/claude/..., the harness C:\Users\..\AppData\Local\Temp\claude\..., which
