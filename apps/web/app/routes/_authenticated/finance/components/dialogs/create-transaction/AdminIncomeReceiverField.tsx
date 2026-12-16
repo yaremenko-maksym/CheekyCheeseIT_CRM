@@ -1,12 +1,10 @@
 import { Trans, useLingui } from '@lingui/react/macro'
-import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { cn } from '@/lib/utils'
 import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
   SelectItem,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
@@ -16,7 +14,7 @@ import type { UserOption } from './shared'
 
 // task-admin-income-unified (§2, owner decision 2026-08-12). ADMIN gets a flat
 // "Рахунок отримувача" Select — any ACTIVE admin (`/users` excludes archived by
-// default, AC9) + «Рахунок компанії», no group headers, no default
+// default, AC9), no group headers, no default
 // pre-selection — covering BOTH routes (createAdminIncome AND
 // declareUsdtProjectIncome). `adminUsers` is role-filtered (=== 'ADMIN'): a drop
 // structurally cannot appear here.
@@ -24,7 +22,7 @@ import type { UserOption } from './shared'
 // active MANAGER resolved by the dialog) — the server accepts no other manager.
 // Manager finance parity (D-INCOME): a MANAGER (every project, USDT included since the D2
 // override of 2026-12-15) passes `managerParties` — himself (the default) and the active
-// ADMINs, never the company account.
+// ADMINs.
 export function AdminIncomeReceiverField({
   receiverId,
   setReceiverId,
@@ -33,8 +31,6 @@ export function AdminIncomeReceiverField({
   adminUsers,
   projectManager,
   isSelectedProjectUsdt,
-  companyBalance,
-  fmtUsdt,
   managerParties,
   managerPartiesLoadFailed,
   onRetryManagerParties,
@@ -46,8 +42,6 @@ export function AdminIncomeReceiverField({
   adminUsers: UserOption[]
   projectManager: UserOption | undefined
   isSelectedProjectUsdt: boolean
-  companyBalance: number
-  fmtUsdt: (n: number) => string
   managerParties?: ManagerPartyOption[]
   /** MANAGER only: `/finance/cash-parties` failed — the receiver list holds only himself. */
   managerPartiesLoadFailed?: boolean
@@ -101,14 +95,6 @@ export function AdminIncomeReceiverField({
               </span>
             </SelectItem>
           )}
-          {!managerParties && (
-            <>
-              <SelectSeparator />
-              <SelectItem value={COMPANY_ACCOUNT_RECEIVER} className="text-sm">
-                <Trans>Рахунок компанії</Trans>
-              </SelectItem>
-            </>
-          )}
         </SelectContent>
       </Select>
       {managerPartiesLoadFailed && onRetryManagerParties && (
@@ -128,21 +114,6 @@ export function AdminIncomeReceiverField({
             виплатити сеньйору та дропу їхні частки.
           </Trans>
         </p>
-      )}
-      {/* Company account balance hint — same hint the EXPENSE
-                  toggle shows, now keyed off `receiverId` for this Select. */}
-      {receiverId === COMPANY_ACCOUNT_RECEIVER && (
-        <div className="flex items-center justify-between rounded-md border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-xs text-blue-400">
-          <span>
-            <Trans>Баланс рахунку компанії</Trans>
-          </span>
-          <span
-            className="font-bold tabular-nums"
-            data-testid="create-transaction-company-balance-hint"
-          >
-            {fmtUsdt(companyBalance)} USDT
-          </span>
-        </div>
       )}
       {fieldErrors.receiver && (
         <p className="text-[11px] text-destructive" data-testid="admin-income-error-receiver">

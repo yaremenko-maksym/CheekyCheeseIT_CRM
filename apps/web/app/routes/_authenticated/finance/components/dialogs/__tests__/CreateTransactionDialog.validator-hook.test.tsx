@@ -1,7 +1,7 @@
 /**
  * `useCreateTransactionValidator` (extracted verbatim from `CreateTransactionDialog`):
  * the form-level validation that runs before any create request is fired — amount,
- * project, receipt, receiver and the dividend balance cap. Expected messages are the
+ * project, receipt and receiver. Expected messages are the
  * `uk` source-catalog literals.
  */
 import { renderHook } from '@testing-library/react'
@@ -32,8 +32,6 @@ function validate(over: Partial<Args> = {}): Record<string, string> {
     effectiveCurrency: 'EUR',
     isAdmin: true,
     receiverId: 'rcv-1',
-    dividendReceiverId: 'adm-2',
-    companyBalance: 500,
     expenseScope: 'GENERAL',
     category: 'Банк',
     ...over,
@@ -190,47 +188,5 @@ describe('receiver', () => {
   it('MANAGER_PAYOUT needs a manager', () => {
     expect(validate({ type: 'MANAGER_PAYOUT', receiverId: '' }).receiver).toBe('Виберіть менеджера')
     expect(validate({ type: 'MANAGER_PAYOUT', receiverId: 'mgr-1' }).receiver).toBeUndefined()
-  })
-
-  it('other types never inspect the dividend receiver', () => {
-    expect(validate({ type: 'EXPENSE', dividendReceiverId: '' }).receiver).toBeUndefined()
-  })
-})
-
-describe('DIVIDEND', () => {
-  const dividend = { type: 'DIVIDEND', effectiveCurrency: 'USDT', receipt: urlReceipt() } as const
-
-  function urlReceipt(): ReceiptState {
-    return { ...FILE_RECEIPT, mode: 'url', documentId: null, externalUrl: EXPLORER_URL }
-  }
-
-  it('needs a partner receiver', () => {
-    expect(validate({ ...dividend, dividendReceiverId: '' }).receiver).toBe(
-      'Виберіть отримувача-партнера',
-    )
-    expect(validate({ ...dividend }).receiver).toBeUndefined()
-  })
-
-  it('cannot exceed the company-account balance', () => {
-    expect(validate({ ...dividend, amount: '500.01' }).amount).toBe(
-      'Сума перевищує баланс рахунку компанії',
-    )
-  })
-
-  it('may take exactly the whole balance', () => {
-    expect(validate({ ...dividend, amount: '500' }).amount).toBeUndefined()
-  })
-
-  it('a zero / negative / non-numeric amount reports the generic amount error, not the balance one', () => {
-    expect(validate({ ...dividend, amount: '0' }).amount).toBe('Вкажіть коректну суму')
-    expect(validate({ ...dividend, amount: '-1' }).amount).toBe('Вкажіть коректну суму')
-    expect(validate({ ...dividend, amount: 'abc' }).amount).toBe('Вкажіть коректну суму')
-    expect(validate({ ...dividend, amount: '0', companyBalance: -1 }).amount).toBe(
-      'Вкажіть коректну суму',
-    )
-  })
-
-  it('other types are not capped by the company balance', () => {
-    expect(validate({ type: 'SENIOR_INCOME', amount: '9999' }).amount).toBeUndefined()
   })
 })

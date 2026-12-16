@@ -259,7 +259,7 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
   'testid:payout-detail-manual-tx-hash': 'WALLET_HASH',
 
   // ---- routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx ----
-  'testid:create-transaction-dividend-amount': 'MONEY', // already compliant pre-existing inputMode="decimal"
+  // (its dividend amount field left with the company account; no classified field remains)
 
   // ---- routes/_authenticated/interviews/components/CreateInterviewDialog.tsx ----
   'app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx#2': 'URL', // "Ссылка на вакансию"

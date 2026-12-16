@@ -1,11 +1,12 @@
 /**
  * Owner 2026-12-12: "Make sure the manager can also register expenses that are shared with the
  * admin." The API takes a MANAGER expense as a PROJECT expense of one of his live projects, or
- * (manager finance parity, D-EXP) a MANAGER_SETTLEMENT locked to himself; never company funding.
+ * (manager finance parity, D-EXP) a MANAGER_SETTLEMENT locked to himself; always ADMIN_PERSONAL funding.
  * The payer is himself or an active ADMIN (`payerAdminId`, sent only for an ADMIN payer).
  */
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kyivToday } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 vi.mock('@/context/auth', () => ({
@@ -116,7 +117,7 @@ describe('CreateTransactionDialog — MANAGER EXPENSE (owner 2026-12-12)', () =>
     expect(screen.getByTestId('create-transaction-expense-scope-hint')).toHaveTextContent(
       'CheekyCheeseIT',
     )
-    // Company funding is ADMIN-only on the API.
+    // The company account is gone: no funding-source choice for anyone.
     expect(
       screen.queryByTestId('create-transaction-funding-source-section'),
     ).not.toBeInTheDocument()
@@ -153,7 +154,7 @@ describe('CreateTransactionDialog — MANAGER EXPENSE (owner 2026-12-12)', () =>
     expect(api.post).not.toHaveBeenCalled()
   })
 
-  it('posts expenseScope PROJECT + his projectId and no other scope field', async () => {
+  it('posts the full body: PROJECT scope, his projectId, ADMIN_PERSONAL funding', async () => {
     openExpense()
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
     fireEvent.click(await screen.findByRole('option', { name: 'Managed Project' }))
@@ -163,13 +164,21 @@ describe('CreateTransactionDialog — MANAGER EXPENSE (owner 2026-12-12)', () =>
       expect(api.post).toHaveBeenCalledWith('/transactions/expense', expect.anything()),
     )
     const call = vi.mocked(api.post).mock.calls.find(([url]) => url === '/transactions/expense')
-    const body = call![1] as Record<string, unknown>
-    expect(body).toMatchObject({ expenseScope: 'PROJECT', projectId: 'proj-managed' })
-    expect(body).not.toHaveProperty('managerId')
-    expect(body).not.toHaveProperty('expenseCategory')
-    expect(body).not.toHaveProperty('fundingSource')
-    // Paid by himself (the default): the request carries no payer.
-    expect(body).not.toHaveProperty('payerAdminId')
+    // The full body: no managerId / expenseCategory / payerAdminId (paid by himself, the
+    // default), and the company account is gone, so the funding is always ADMIN_PERSONAL.
+    expect(call![1]).toEqual({
+      idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      amount: 40,
+      currency: 'USD',
+      category: 'Комісія банку',
+      notes: null,
+      receiptDocumentId: null,
+      receiptExternalUrl: 'https://example.com/receipt.png',
+      txDate: kyivToday(),
+      fundingSource: 'ADMIN_PERSONAL',
+      expenseScope: 'PROJECT',
+      projectId: 'proj-managed',
+    })
   })
 
   async function postedExpenseBody() {

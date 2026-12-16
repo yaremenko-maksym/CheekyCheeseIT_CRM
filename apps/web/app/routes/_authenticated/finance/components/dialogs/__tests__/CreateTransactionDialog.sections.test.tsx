@@ -41,7 +41,6 @@ vi.mock('../../ReceiptInput', () => ({
 }))
 
 import { AdminIncomeReceiverField } from '../create-transaction/AdminIncomeReceiverField'
-import { DividendFields } from '../create-transaction/DividendFields'
 import { ExpenseCategoryField } from '../create-transaction/ExpenseCategoryField'
 import { ProjectSelectSection } from '../create-transaction/ProjectSelectSection'
 import { ReceiptField } from '../create-transaction/ReceiptField'
@@ -52,7 +51,6 @@ const ADMINS: UserOption[] = [
   { id: 'adm-1', displayName: 'Alice Admin', role: 'ADMIN' },
   { id: 'adm-2', displayName: 'Bob Admin', role: 'ADMIN' },
 ]
-const fmt = (n: number) => `fmt(${n})`
 
 function ui(node: React.ReactNode) {
   return render(<I18nTestProvider>{node}</I18nTestProvider>)
@@ -77,8 +75,6 @@ describe('AdminIncomeReceiverField', () => {
       adminUsers: ADMINS,
       projectManager: undefined,
       isSelectedProjectUsdt: false,
-      companyBalance: 1234.5,
-      fmtUsdt: fmt,
       ...over,
     }
     ui(<AdminIncomeReceiverField {...props} />)
@@ -112,91 +108,13 @@ describe('AdminIncomeReceiverField', () => {
     expect(screen.queryByTestId('admin-income-error-receiver')).not.toBeInTheDocument()
   })
 
-  it('shows the company balance only when the company account is the receiver', () => {
-    renderField({ receiverId: 'COMPANY_ACCOUNT' })
-    expect(screen.getByTestId('create-transaction-company-balance-hint')).toHaveTextContent(
-      'fmt(1234.5) USDT',
-    )
-  })
-})
-
-describe('DividendFields', () => {
-  function renderField(over: Partial<Parameters<typeof DividendFields>[0]> = {}) {
-    const props = {
-      companyBalance: 800,
-      fmtUsdt: fmt,
-      dividendReceiverId: 'adm-1',
-      setReceiverId: vi.fn(),
-      clearFieldError: vi.fn(),
-      fieldErrors: {} as Record<string, string>,
-      adminUsers: ADMINS,
-      amount: '',
-      setAmount: vi.fn(),
-      ...over,
-    }
-    ui(<DividendFields {...props} />)
-    return props
-  }
-
-  it('shows the company balance', () => {
+  // The company account is gone: the Select lists the admins only, with no balance hint.
+  it('offers only the admins, never a company account', async () => {
     renderField()
-    expect(screen.getByTestId('create-transaction-dividend-balance')).toHaveTextContent(
-      'fmt(800) USDT',
-    )
-  })
-
-  it('lists every admin partner and picking one stores it + clears the receiver error', async () => {
-    const props = renderField()
-    fireEvent.click(screen.getByTestId('create-transaction-dividend-receiver-trigger'))
-    expect(await screen.findByRole('option', { name: 'Alice Admin' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('option', { name: 'Bob Admin' }))
-    expect(props.setReceiverId).toHaveBeenCalledWith('adm-2')
-    expect(props.clearFieldError).toHaveBeenCalledWith('receiver')
-  })
-
-  it('receiver error: red border + message; otherwise neither', () => {
-    renderField({ fieldErrors: { receiver: 'Виберіть отримувача-партнера' } })
-    expect(screen.getByTestId('create-transaction-dividend-receiver-trigger')).toHaveClass(
-      'h-9',
-      'text-sm',
-      'border-destructive',
-    )
-    expect(screen.getByTestId('create-transaction-error-receiver')).toHaveTextContent(
-      'Виберіть отримувача-партнера',
-    )
-  })
-
-  it('no receiver error: plain border, no message', () => {
-    renderField()
-    expect(screen.getByTestId('create-transaction-dividend-receiver-trigger')).not.toHaveClass(
-      'border-destructive',
-    )
-    expect(screen.queryByTestId('create-transaction-error-receiver')).not.toBeInTheDocument()
-  })
-
-  it('typing an amount stores it and clears the amount error', () => {
-    const props = renderField()
-    fireEvent.change(screen.getByTestId('create-transaction-dividend-amount'), {
-      target: { value: '12.5' },
-    })
-    expect(props.setAmount).toHaveBeenCalledWith('12.5')
-    expect(props.clearFieldError).toHaveBeenCalledWith('amount')
-  })
-
-  it('amount error: red border + message; otherwise plain', () => {
-    renderField({ fieldErrors: { amount: 'Сума перевищує баланс рахунку компанії' } })
-    const input = screen.getByTestId('create-transaction-dividend-amount')
-    expect(input).toHaveClass('h-9', 'pl-7', 'text-sm', 'tabular-nums', 'border-destructive')
-    expect(screen.getByTestId('create-transaction-error-amount')).toHaveTextContent(
-      'Сума перевищує баланс рахунку компанії',
-    )
-  })
-
-  it('no amount error: the input has the base classes only', () => {
-    renderField()
-    const input = screen.getByTestId('create-transaction-dividend-amount')
-    expect(input).toHaveClass('h-9', 'pl-7', 'text-sm', 'tabular-nums')
-    expect(input).not.toHaveClass('border-destructive')
+    fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
+    const names = (await screen.findAllByRole('option')).map((o) => o.textContent)
+    expect(names).toEqual(['Alice Admin', 'Bob Admin'])
+    expect(screen.queryByTestId('create-transaction-company-balance-hint')).not.toBeInTheDocument()
   })
 })
 

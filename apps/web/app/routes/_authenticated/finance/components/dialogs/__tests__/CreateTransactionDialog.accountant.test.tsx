@@ -1,7 +1,7 @@
 /**
  * CreateTransactionDialog — the per-role type set, type-card copy, validate()
  * error copy, expense category chips and footer copy. An ADMIN sees the admin
- * set (ADMIN_INCOME / EXPENSE / SALARY / MANAGER_PAYOUT, plus DIVIDEND), while a
+ * set (ADMIN_INCOME / EXPENSE / SALARY / MANAGER_PAYOUT), while a
  * role that should not reach the admin set (SENIOR) renders only its own type.
  *
  * Strategy mirrors UserDialog.create-wizard.test.tsx: mock auth/axios/router and
@@ -51,7 +51,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 import { useQuery } from '@tanstack/react-query'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 
-// The full set an ADMIN can create (DIVIDEND is pinned separately below).
+// The full set an ADMIN can create.
 const ADMIN_SET_TESTIDS = [
   'create-transaction-type-admin_income',
   'create-transaction-type-expense',
@@ -90,7 +90,6 @@ describe('CreateTransactionDialog — admin type set', () => {
       'create-transaction-type-expense',
       'create-transaction-type-salary',
       'create-transaction-type-manager_payout',
-      'create-transaction-type-dividend',
     ])
     expect(screen.queryByTestId('create-transaction-type-admin_transfer')).not.toBeInTheDocument()
     expect(screen.queryByText('Переказ')).not.toBeInTheDocument()
@@ -106,32 +105,21 @@ describe('CreateTransactionDialog — admin type set', () => {
   })
 })
 
-// task-payout-company-ui WS3 — DIVIDEND option is ADMIN-only. Dividends are
-// withdrawn by an ADMIN partner.
-describe('CreateTransactionDialog — DIVIDEND option (ADMIN-only, WS3)', () => {
-  beforeEach(() => {
-    currentRole = 'ADMIN'
-  })
-
-  it('ADMIN sees the DIVIDEND type option', () => {
-    currentRole = 'ADMIN'
-    renderDialog()
-    expect(screen.getByTestId('create-transaction-type-dividend')).toBeInTheDocument()
-  })
-
-  it('SENIOR does NOT see the DIVIDEND type option', () => {
-    currentRole = 'SENIOR'
+// The company account is gone, and with it the synthetic DIVIDEND type: no
+// role is offered a dividend card any more.
+describe('CreateTransactionDialog — no DIVIDEND option', () => {
+  it.each(['ADMIN', 'SENIOR'])('%s does NOT see a DIVIDEND type option', (role) => {
+    currentRole = role
     renderDialog()
     expect(screen.queryByTestId('create-transaction-type-dividend')).not.toBeInTheDocument()
+    expect(screen.queryByText('Дивіденд')).not.toBeInTheDocument()
   })
 })
 
 // i18n-3d-pr3 (AC1) — pins the exact uk text of every type-card label +
-// description, including DIVIDEND's own (module-local, not in
-// `TYPE_LABEL_MESSAGES`) pair. Without this, the mutation gate finds every
-// `msg`` string in `TYPE_DESCRIPTION_MESSAGES`/`DIVIDEND_LABEL_MESSAGE`/
-// `DIVIDEND_DESCRIPTION_MESSAGE` survives (no test reads the card's actual
-// text, only its testid).
+// description. Without this, the mutation gate finds every `msg`` string in
+// `TYPE_DESCRIPTION_MESSAGES` survives (no test reads the card's actual text,
+// only its testid).
 describe('CreateTransactionDialog — type-card copy (i18n-3d-pr3 AC1)', () => {
   beforeEach(() => {
     currentRole = 'ADMIN'
@@ -143,11 +131,6 @@ describe('CreateTransactionDialog — type-card copy (i18n-3d-pr3 AC1)', () => {
       ['create-transaction-type-admin_income', 'Дохід з проєкту', 'Дохід із власного проєкту'],
       ['create-transaction-type-expense', 'Витрата', 'Витрата компанії або спільна з менеджером'],
       ['create-transaction-type-salary', 'Зарплата', 'Зарплата співробітнику'],
-      [
-        'create-transaction-type-dividend',
-        'Дивіденд',
-        'Виведення дивідендів із балансу рахунку компанії',
-      ],
     ]
     for (const [testId, label, description] of cases) {
       const card = screen.getByTestId(testId)
@@ -203,16 +186,6 @@ describe('CreateTransactionDialog — validate() error copy (i18n-3d-pr3)', () =
     expect(screen.getByTestId('admin-income-error-receiver')).toHaveTextContent(
       'Виберіть отримувача',
     )
-  })
-
-  it('DIVIDEND with no receiver → "Виберіть отримувача-партнера"', () => {
-    renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-dividend'))
-    fireEvent.change(screen.getByTestId('create-transaction-dividend-amount'), {
-      target: { value: '' },
-    })
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    expect(screen.getByTestId('create-transaction-error-amount')).toBeInTheDocument()
   })
 
   it('SALARY with no receiver → "Виберіть співробітника"', () => {
@@ -362,23 +335,29 @@ describe('CreateTransactionDialog — per-role lookup queries', () => {
     expect(enabledFor('projects')).toBe(false)
   })
 
-  it('ADMIN fetches users and the company account while open', () => {
+  it('ADMIN fetches users while open', () => {
     renderAs('ADMIN')
     expect(enabledFor('users-all')).toBe(true)
-    expect(enabledFor('company-account')).toBe(true)
   })
 
-  it('SENIOR fetches neither users nor the company account', () => {
+  it('SENIOR does not fetch users', () => {
     renderAs('SENIOR')
     expect(enabledFor('users-all')).toBe(false)
-    expect(enabledFor('company-account')).toBe(false)
   })
 
   it('a closed dialog fetches nothing, even for ADMIN', () => {
     renderAs('ADMIN', false)
     expect(enabledFor('projects')).toBe(false)
     expect(enabledFor('users-all')).toBe(false)
-    expect(enabledFor('company-account')).toBe(false)
+  })
+
+  // The company account is gone: no role ever asks for its balance.
+  it.each(['ADMIN', 'MANAGER', 'SENIOR'])('%s never queries the company account', (role) => {
+    renderAs(role)
+    const keys = vi
+      .mocked(useQuery)
+      .mock.calls.map(([opts]) => (opts as { queryKey: unknown[] }).queryKey[0])
+    expect(keys).not.toContain('company-account')
   })
 })
 

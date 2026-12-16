@@ -1,6 +1,6 @@
 /**
  * task-receipts-frontend — CreateTransactionDialog mandatory-receipt AC for
- * ADMIN_INCOME / EXPENSE / DIVIDEND (the types besides
+ * ADMIN_INCOME / EXPENSE (the types besides
  * SENIOR_INCOME/DROP_INCOME/USDT_INCOME, which already had their own coverage
  * before this task — USDT_INCOME's new mandatory-receipt case is pinned in
  * `CreateTransactionDialog.usdt-income.test.tsx`).
@@ -8,13 +8,9 @@
  * Pins:
  * 1. ADMIN_INCOME (legacy funding, free currency): blocks submit without a
  *    receipt; submits with a plain url receipt (non-explorer, currency=USD).
- * 2. ADMIN_INCOME + COMPANY_ACCOUNT funding: currency forced USDT →
- *    explorer-only (no tab-toggle); a non-explorer url is rejected client-side
- *    (client validation mirrors the shared `receiptMandatoryError`); an
- *    explorer url submits successfully with the receipt fields.
- * 3. EXPENSE: blocks without a receipt; submits with one.
- * 4. DIVIDEND: ALWAYS explorer-only (no currency selector, implicit USDT) —
- *    blocks without a receipt; submits with an explorer url.
+ * 2. EXPENSE: blocks without a receipt; submits with one.
+ * The company account (its «Рахунок компанії» receiver and the DIVIDEND type,
+ * both explorer-only) left the CRM, so their cases are gone.
  *
  * Strategy mirrors `CreateTransactionDialog.usdt-income.test.tsx` — real
  * `@tanstack/react-query` hooks (QueryClientProvider), API boundary mocked.
@@ -54,7 +50,6 @@ vi.mock('sonner', () => ({
 
 const createAdminIncomeMock = vi.fn().mockResolvedValue({})
 const createExpenseMock = vi.fn().mockResolvedValue({})
-const createDividendMock = vi.fn().mockResolvedValue({})
 vi.mock('../../../api', () => ({
   financeApi: {
     createAdminIncome: (...args: unknown[]) => createAdminIncomeMock(...args),
@@ -63,10 +58,6 @@ vi.mock('../../../api', () => ({
     createDropIncome: vi.fn().mockResolvedValue({}),
     createSalary: vi.fn().mockResolvedValue({}),
     declareUsdtProjectIncome: vi.fn().mockResolvedValue({}),
-  },
-  companyAccountApi: {
-    getAccount: vi.fn().mockResolvedValue({ balance: 9999 }),
-    createDividend: (...args: unknown[]) => createDividendMock(...args),
   },
 }))
 
@@ -136,61 +127,6 @@ describe('CreateTransactionDialog — ADMIN_INCOME mandatory receipt (legacy fun
   })
 })
 
-// task-admin-income-unified (§2): the old `create-transaction-funding-company`
-// button is gone for ADMIN (moved into the flat receiver Select — picking
-// «Счёт компании» there is the new equivalent). Still explorer-only/USDT-locked.
-describe('CreateTransactionDialog — ADMIN_INCOME + «Счёт компании» (explorer-only)', () => {
-  beforeEach(() => {
-    createAdminIncomeMock.mockClear()
-  })
-
-  it('locking currency to USDT via «Счёт компании» hides the tab-toggle (explorer-only)', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
-    fireEvent.click(await screen.findByRole('option', { name: 'Рахунок компанії' }))
-    expect(screen.queryByTestId('receipt-input-mode-file')).not.toBeInTheDocument()
-    expect(screen.getByTestId('receipt-input-explorer-hint')).toBeInTheDocument()
-  })
-
-  it('rejects a non-explorer url client-side when «Счёт компании» is selected', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
-    fireEvent.click(await screen.findByText('Admin Project'))
-    fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
-    fireEvent.click(await screen.findByRole('option', { name: 'Рахунок компанії' }))
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
-    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://example.com/not-an-explorer.png' },
-    })
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    expect(screen.getByTestId('create-transaction-error-receipt')).toBeInTheDocument()
-    expect(createAdminIncomeMock).not.toHaveBeenCalled()
-  })
-
-  it('submits when an explorer url is provided', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
-    fireEvent.click(await screen.findByText('Admin Project'))
-    fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
-    fireEvent.click(await screen.findByRole('option', { name: 'Рахунок компанії' }))
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
-    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://tronscan.org/#/transaction/0xabc' },
-    })
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() => expect(createAdminIncomeMock).toHaveBeenCalledTimes(1))
-    const [payload] = createAdminIncomeMock.mock.calls[0] as [Record<string, unknown>]
-    expect(payload).toMatchObject({
-      currency: 'USDT',
-      receiptExternalUrl: 'https://tronscan.org/#/transaction/0xabc',
-      receiverId: 'COMPANY_ACCOUNT',
-    })
-  })
-})
-
 describe('CreateTransactionDialog — EXPENSE mandatory receipt', () => {
   beforeEach(() => {
     createExpenseMock.mockClear()
@@ -218,50 +154,5 @@ describe('CreateTransactionDialog — EXPENSE mandatory receipt', () => {
     })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
-  })
-})
-
-describe('CreateTransactionDialog — DIVIDEND mandatory + ALWAYS explorer-only', () => {
-  beforeEach(() => {
-    createDividendMock.mockClear()
-  })
-
-  it('never renders the tab-toggle (implicit USDT, no currency selector)', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-dividend')
-    clickTypeCard('create-transaction-type-dividend')
-    expect(screen.queryByTestId('receipt-input-mode-file')).not.toBeInTheDocument()
-    expect(screen.getByTestId('receipt-input-explorer-hint')).toBeInTheDocument()
-  })
-
-  it('blocks submit without a receipt', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-dividend')
-    clickTypeCard('create-transaction-type-dividend')
-    fireEvent.change(screen.getByTestId('create-transaction-dividend-amount'), {
-      target: { value: '200' },
-    })
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    expect(screen.getByTestId('create-transaction-error-receipt')).toBeInTheDocument()
-    expect(createDividendMock).not.toHaveBeenCalled()
-  })
-
-  it('submits with an explorer url receipt', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-dividend')
-    clickTypeCard('create-transaction-type-dividend')
-    fireEvent.change(screen.getByTestId('create-transaction-dividend-amount'), {
-      target: { value: '200' },
-    })
-    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xdividend' },
-    })
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() => expect(createDividendMock).toHaveBeenCalledTimes(1))
-    const [payload] = createDividendMock.mock.calls[0] as [Record<string, unknown>]
-    expect(payload).toMatchObject({
-      receiptExternalUrl: 'https://etherscan.io/tx/0xdividend',
-      txDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-    })
   })
 })

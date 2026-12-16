@@ -2,12 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import {
-  SALARY_ELIGIBLE_ROLES,
-  COMPANY_ACCOUNT_RECEIVER,
-  formatNumber,
-  kyivToday,
-} from '@crm/shared'
+import { SALARY_ELIGIBLE_ROLES, formatNumber, kyivToday } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { useReloadGuard } from '@/hooks/use-reload-guard'
 import { useLocale } from '@/lib/i18n'
@@ -29,7 +24,6 @@ import { Label } from '@/components/ui/label'
 import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { Textarea } from '@/components/ui/textarea'
 import { DatePickerField } from '@/components/ui/date-picker'
-import { companyAccountApi } from '../../api'
 import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
 import { emptyReceiptState, type ReceiptState } from '../ReceiptInput'
 import {
@@ -43,13 +37,11 @@ import {
   type Currency,
   type DialogTxType,
   type ExchangeRate,
-  type FundingSourceUI,
   type ProjectOption,
   type SalaryPrefill,
   type UserOption,
 } from './create-transaction/shared'
 import { AdminIncomeReceiverField } from './create-transaction/AdminIncomeReceiverField'
-import { DividendFields } from './create-transaction/DividendFields'
 import {
   ManagerPayoutBalanceWarning,
   ManagerPayoutReceiverField,
@@ -59,7 +51,6 @@ import { ExpenseScopeFields, useExpenseScopeState } from './create-transaction/E
 import { ObligationPreviewBanner } from './create-transaction/ObligationPreviewBanner'
 import { ReceiptField } from './create-transaction/ReceiptField'
 import { ProjectSelectSection } from './create-transaction/ProjectSelectSection'
-import { renderFundingSourceToggle } from './create-transaction/renderFundingSourceToggle'
 import { ExistingSalaryParts } from './create-transaction/ExistingSalaryParts'
 import { SalaryFields } from './create-transaction/SalaryFields'
 import { TypeSelector } from './create-transaction/TypeSelector'
@@ -99,15 +90,13 @@ export function CreateTransactionDialog({
   // ADMIN since manager finance parity D-INCOME / the D2 override; own non-USDT projects, and any of his USDT projects since G5) and SALARY (his scoped users). Owner 2026-12-12: also an
   // EXPENSE, which the API takes only as a PROJECT expense of his own live project.
   const isManager = user?.role === 'MANAGER'
-  // DIVIDEND (synthetic option) is ADMIN-only — dividends are withdrawn by an
-  // ADMIN partner.
   // task-admin-income-unified: the former separate `USDT_INCOME` type is gone
   // (see the DialogTxType comment) — ADMIN_INCOME is now the only admin-income
   // entry for ADMIN and MANAGER; the USDT route inside it is decided by
   // `isSelectedProjectUsdt`'s project pool below. Since G5 declareUsdtProjectIncome
   // also takes a MANAGER on his own USDT project (server-side check), not only an ADMIN.
   const availableTypes: DialogTxType[] = isAdmin
-    ? ['ADMIN_INCOME', 'EXPENSE', 'SALARY', 'MANAGER_PAYOUT', 'DIVIDEND']
+    ? ['ADMIN_INCOME', 'EXPENSE', 'SALARY', 'MANAGER_PAYOUT']
     : isSenior
       ? ['SENIOR_INCOME']
       : isDrop
@@ -129,20 +118,6 @@ export function CreateTransactionDialog({
   const cashParties = useCashParties(open && isManager)
   const retryManagerParties = () => void cashParties.refetch()
 
-  // task-salary-company-account / task-salary-pay-flow: funding source per-type.
-  // EXPENSE / ADMIN_INCOME keep the company-account funding selector. SALARY no
-  // longer picks a funding source HERE — it is created as a neutral PENDING
-  // reminder; the funding source + currency are chosen later, at pay time
-  // (PaySalaryDialog). So SALARY (like every other non-company type) defaults to
-  // 'legacy' = "do not send fundingSource in payload".
-  const defaultFundingSource = (txType: DialogTxType): FundingSourceUI => {
-    // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: both branches return the identical literal 'legacy' — the condition is provably unobservable by construction, same reasoning already applied at every OTHER call site of this function in this file (see the neighbouring suppressions on `setFundingSource(defaultFundingSource(...))` calls).
-    if (txType === 'EXPENSE' || txType === 'ADMIN_INCOME') return 'legacy'
-    return 'legacy'
-  }
-  const [fundingSource, setFundingSource] = useState<FundingSourceUI>(
-    defaultFundingSource(availableTypes[0] ?? 'SENIOR_INCOME'),
-  )
   const [salaryMonth, setSalaryMonth] = useState(() => defaultSalaryMonthFor(isManager))
   const [receipt, setReceipt] = useState<ReceiptState>(emptyReceiptState())
   const [notes, setNotes] = useState('')
@@ -150,20 +125,15 @@ export function CreateTransactionDialog({
     EXPENSE: newCreateKey(),
     ADMIN_INCOME: newCreateKey(),
   })
-  // MED-2 (BIZ-19): one UUID per dialog open — generated at mount, refreshed on
-  // each resetForm (= dialog close + reopen). Stable within a single open session
-  // so a double-click / retry with the same key is idempotent server-side.
-  const [dividendIdempotencyKey, setDividendIdempotencyKey] = useState(() => crypto.randomUUID())
-  // MED-1 (security-review PR #367): same per-open-UUID contract for the admin
+  // MED-1 (security-review PR #367): one UUID per dialog open for the admin
   // USDT-income declaration (Surface C). Generated at mount, refreshed on reset —
   // a double-submit with the SAME key returns the existing ADMIN_INCOME (no
-  // duplicated income / obligations). Separate from the dividend key so each
-  // intent owns its own idempotency namespace.
+  // duplicated income / obligations). Each intent owns its own idempotency namespace.
   const [usdtIncomeIdempotencyKey, setUsdtIncomeIdempotencyKey] = useState(() =>
     crypto.randomUUID(),
   )
   // task-senior-drop-income-idempotency (backlog 73/A-3): same per-open-UUID
-  // contract as usdtIncomeIdempotencyKey/dividendIdempotencyKey above, one key
+  // contract as usdtIncomeIdempotencyKey above, one key
   // per intent. SENIOR_INCOME and DROP_INCOME are mutually exclusive within a
   // single dialog session (a caller is either SENIOR or DROP — `availableTypes`
   // above never offers both), so only one of these two is ever actually sent,
@@ -237,16 +207,6 @@ export function CreateTransactionDialog({
     queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
     enabled: open && (isAdmin || isManager),
   })
-
-  // Company account balance — needed for DIVIDEND (ADMIN-only) to display
-  // available USDT and gate the amount, AND for the funding-source selector
-  // (ADMIN) to show a live balance hint when COMPANY_ACCOUNT chosen.
-  const { data: companyAccount } = useQuery({
-    queryKey: ['company-account'],
-    queryFn: companyAccountApi.getAccount,
-    enabled: open && isAdmin,
-  })
-  const companyBalance = companyAccount?.balance ?? 0
 
   const adminUsers = allUsers.filter((u) => u.role === 'ADMIN')
   const adminUserIds = new Set(adminUsers.map((u) => u.id))
@@ -329,34 +289,15 @@ export function CreateTransactionDialog({
     : // Stryker disable next-line BooleanLiteral: with no `seniorId` (none set, or an ADMIN senior masked to null for a MANAGER viewer) `computeObligationPreviews` adds no SENIOR row whatever this flag says — it requires `project.seniorId` first. Unobservable by construction, not by absence of a test.
       false
 
-  // task-admin-income-unified (§2). ADMIN_INCOME's "is this routed to the
-  // shared pool" signal: ADMIN picks a receiver (`receiverId ===
-  // COMPANY_ACCOUNT_RECEIVER`, the flat Select below, same field the USDT route
-  // uses). Every downstream USDT-lock / receipt / invalidation check reads it.
-  const isAdminIncomeCompanyFunded =
-    // Stryker disable next-line ConditionalExpression: the type-switch handler resets `receiverId` to '' on EVERY type change, so `receiverId === COMPANY_ACCOUNT_RECEIVER` can only be true while still on ADMIN_INCOME. This guard is defence-in-depth against that reset invariant, not independently observable today.
-    type === 'ADMIN_INCOME' && receiverId === COMPANY_ACCOUNT_RECEIVER
-
   // Derived: is the currency selector locked to USDT? True when the selected
-  // project is itself USDT-payment (routes through declareUsdtProjectIncome,
-  // §1), OR the income/expense is routed into the shared company pool
-  // (EXPENSE's `fundingSource` toggle, or ADMIN_INCOME's `isAdminIncomeCompanyFunded`
-  // above). SALARY no longer carries a funding source here — chosen at pay time.
-  const isUsdtLocked =
-    isSelectedProjectUsdt ||
-    isAdminIncomeCompanyFunded ||
-    // Stryker disable next-line ConditionalExpression: empirically verified equivalent (full dialog suite, still green with the `type === 'EXPENSE'` half forced `true`) — for EXPENSE itself this half was already true, no change; for every OTHER type, `fundingSource` has already been reset to 'legacy' by the type-switch handler's own unconditional `setFundingSource(defaultFundingSource(t))` (defaultFundingSource ignores its argument, see the neighbouring suppression, and always returns 'legacy') before this line can ever see a stale 'COMPANY_ACCOUNT'.
-    (type === 'EXPENSE' && fundingSource === 'COMPANY_ACCOUNT')
+  // project is itself USDT-payment (routes through declareUsdtProjectIncome, §1).
+  const isUsdtLocked = isSelectedProjectUsdt
 
   // task-receipts-frontend. Single discriminant for the receipt explorer-only
   // mode across all receipt-carrying types in this dialog (design-spec §3.1 /
-  // §4.3): DIVIDEND is implicitly USDT (no currency selector at all — a
-  // dividend is a USDT withdrawal), everything else follows `isUsdtLocked`
-  // (which already covers the USDT-project route + COMPANY_ACCOUNT funding
-  // lock) OR the freely-chosen `currency` state (SENIOR_INCOME/DROP_INCOME/
-  // MANAGER_PAYOUT — USDT is a valid manual choice there too).
-  const effectiveCurrency: Currency =
-    type === 'DIVIDEND' ? 'USDT' : isUsdtLocked ? 'USDT' : currency
+  // §4.3): follows `isUsdtLocked` (the USDT-project route) OR the freely-chosen
+  // `currency` state (USDT is a valid manual choice there too).
+  const effectiveCurrency: Currency = isUsdtLocked ? 'USDT' : currency
   const isExplorerOnly = effectiveCurrency === 'USDT'
 
   // task-receipts-frontend: mandatory-receipt types (design-spec §3.1) — was
@@ -369,8 +310,7 @@ export function CreateTransactionDialog({
     type === 'SENIOR_INCOME' ||
     type === 'DROP_INCOME' ||
     type === 'EXPENSE' ||
-    type === 'MANAGER_PAYOUT' ||
-    type === 'DIVIDEND'
+    type === 'MANAGER_PAYOUT'
 
   // Fetch NBU rates when non-USD/USDT currency selected, keyed by date
   const needsRate = needsConversion(currency)
@@ -393,11 +333,6 @@ export function CreateTransactionDialog({
       ? u.role === 'JUNIOR'
       : (SALARY_ELIGIBLE_ROLES as ReadonlyArray<string>).includes(u.role),
   )
-  // DIVIDEND receiver pool — any ADMIN partner; defaults to the calling admin.
-  // Reuses the shared `receiverId` state; backend defaults to the caller when
-  // adminId is omitted, but we always send an explicit one for auditability.
-  const dividendReceiverId = receiverId || user?.id || ''
-
   const validate = useCreateTransactionValidator({
     amount,
     receipt,
@@ -407,8 +342,6 @@ export function CreateTransactionDialog({
     effectiveCurrency,
     isAdmin,
     receiverId,
-    dividendReceiverId,
-    companyBalance,
     expenseScope: expense.expenseScope,
     category,
   })
@@ -430,15 +363,11 @@ export function CreateTransactionDialog({
     isAdmin,
     // Stryker disable next-line OptionalChaining,StringLiteral: user is always defined once this dialog renders — see the identical note above.
     userId: user?.id ?? '',
-    fundingSource,
     seniorIncomeIdempotencyKey,
     dropIncomeIdempotencyKey,
     category,
     salaryMonth,
     salaryIdempotencyKey,
-    dividendIdempotencyKey,
-    dividendReceiverId,
-    isAdminIncomeCompanyFunded,
     expenseScope: expense.expenseScope,
     expenseCategory: expense.expenseCategory,
     // D-EXP: only a non-self payer is sent; himself (or no choice) leaves the request unchanged.
@@ -467,8 +396,6 @@ export function CreateTransactionDialog({
     setReceipt(emptyReceiptState())
     setNotes('')
     setFieldErrors({})
-    // Reset funding source to per-type default.
-    setFundingSource(defaultFundingSource(type))
     setTxDate(kyivToday())
     if (mutation.isError) mutation.reset()
     // A create that got no answer may have written its row: the kept key makes the same data
@@ -478,10 +405,7 @@ export function CreateTransactionDialog({
         createKeys.current[keyType] = newCreateKey()
       }
     }
-    // MED-2 (BIZ-19): generate a fresh idempotency key on each dialog close so
-    // the next open session starts with a new key (new dialog = new dividend intent).
-    setDividendIdempotencyKey(crypto.randomUUID())
-    // MED-1 (PR #367): likewise refresh the USDT-income key (new open = new intent).
+    // MED-1 (PR #367): refresh the USDT-income key (new open = new intent).
     setUsdtIncomeIdempotencyKey(crypto.randomUUID())
     // backlog 73/A-3: likewise refresh the SENIOR/DROP income keys (new open =
     // new intent).
@@ -490,23 +414,13 @@ export function CreateTransactionDialog({
     setSalaryIdempotencyKey(crypto.randomUUID())
   }
 
-  const fundingToggleProps = {
-    fundingSource,
-    setFundingSource,
-    setCurrency,
-    companyBalance,
-    fmtUsdt,
-  }
-
   function handleProjectChange(v: string) {
     setProjectId(v)
     clearFieldError('project')
     // task-admin-income-unified. Switching PROJECTS inside
     // ADMIN_INCOME can flip the route (createAdminIncome ⇄
-    // declareUsdtProjectIncome) — the two routes have disjoint
-    // receiver/funding semantics (an admin-id/company sentinel
-    // vs a legacy/company-account funding toggle), so a stale
-    // selection from the OTHER route must never carry over.
+    // declareUsdtProjectIncome), so a stale receiver or currency
+    // from the OTHER route must never carry over.
     if (type === 'ADMIN_INCOME') {
       setReceiverId('')
       clearFieldError('receiver')
@@ -518,8 +432,6 @@ export function CreateTransactionDialog({
         // that DECIDES the route, not a separate type-card click.
         trackFeatureClick('usdt-income-declare')
       } else {
-        // Stryker disable next-line StringLiteral: `defaultFundingSource` ignores its argument in EVERY branch (`if (t === 'EXPENSE' || t === 'ADMIN_INCOME') return 'legacy'; return 'legacy'`) — both paths return the same literal, so which string is passed in is unobservable by construction.
-        setFundingSource(defaultFundingSource('ADMIN_INCOME'))
         setCurrency('USD')
       }
     }
@@ -531,9 +443,7 @@ export function CreateTransactionDialog({
     setReceiverId('')
     expense.resetExpenseScope()
     setFieldErrors({})
-    // Reset fundingSource to per-type default and restore the
-    // default currency (any USDT-lock is re-derived from funding).
-    setFundingSource(defaultFundingSource(txType))
+    // Restore the default currency (any USDT-lock is re-derived from the project).
     setCurrency('USD')
     // The banner belongs to the type that failed. A request in flight keeps the submit disabled.
     if (mutation.isError) mutation.reset()
@@ -648,8 +558,6 @@ export function CreateTransactionDialog({
               adminUsers={adminUsers}
               projectManager={projectManager}
               isSelectedProjectUsdt={isSelectedProjectUsdt}
-              companyBalance={companyBalance}
-              fmtUsdt={fmtUsdt}
               {...(isManager && {
                 managerParties,
                 managerPartiesLoadFailed: cashParties.isError,
@@ -678,21 +586,6 @@ export function CreateTransactionDialog({
             <ExistingSalaryParts receiverId={receiverId} salaryMonth={salaryMonth} />
           )}
 
-          {/* Funding source selector — EXPENSE only (task-admin-income-unified
-              §2: ADMIN_INCOME uses the flat receiver Select above).
-              task-salary-pay-flow: SALARY has no funding selector here — chosen
-              at pay time (PaySalaryDialog). */}
-          {/* Company funding is ADMIN-only on the API (PR 7b). */}
-          {type === 'EXPENSE' &&
-            !isManager &&
-            renderFundingSourceToggle({
-              ...fundingToggleProps,
-              sectionLabel: t`Джерело коштів`,
-              personalLabel: t`Звичайна витрата`,
-              personalDescription: t`Стандартна витрата, не зачіпає рахунок компанії`,
-              companyDescription: t`Списується з рахунку компанії (USDT)`,
-            })}
-
           {type === 'MANAGER_PAYOUT' && (
             <ManagerPayoutReceiverField
               receiverId={receiverId}
@@ -714,45 +607,29 @@ export function CreateTransactionDialog({
             />
           )}
 
-          {type === 'DIVIDEND' && (
-            <DividendFields
-              companyBalance={companyBalance}
-              fmtUsdt={fmtUsdt}
-              dividendReceiverId={dividendReceiverId}
-              setReceiverId={setReceiverId}
-              clearFieldError={clearFieldError}
-              fieldErrors={fieldErrors}
-              adminUsers={adminUsers}
-              amount={amount}
-              setAmount={setAmount}
-            />
-          )}
-
-          {/* Amount + Currency (all non-dividend types) */}
-          {type !== 'DIVIDEND' && (
-            <AmountCurrencyInput
-              amount={amount}
-              currency={isUsdtLocked ? 'USDT' : currency}
-              onAmountChange={(v) => {
-                setAmount(v)
-                clearFieldError('amount')
-              }}
-              onCurrencyChange={(v) => {
-                // Guard: when USDT is locked, ignore any currency change attempt.
-                if (!isUsdtLocked) setCurrency(v)
-              }}
-              disableCurrency={isUsdtLocked}
-              error={fieldErrors.amount}
-              errorTestId="create-transaction-error-amount"
-            />
-          )}
+          {/* Amount + Currency */}
+          <AmountCurrencyInput
+            amount={amount}
+            currency={isUsdtLocked ? 'USDT' : currency}
+            onAmountChange={(v) => {
+              setAmount(v)
+              clearFieldError('amount')
+            }}
+            onCurrencyChange={(v) => {
+              // Guard: when USDT is locked, ignore any currency change attempt.
+              if (!isUsdtLocked) setCurrency(v)
+            }}
+            disableCurrency={isUsdtLocked}
+            error={fieldErrors.amount}
+            errorTestId="create-transaction-error-amount"
+          />
 
           {/* §7: a warning, never a block — the submit stays enabled. */}
           {type === 'MANAGER_PAYOUT' && (
             <ManagerPayoutBalanceWarning receiver={managerUsers.find((u) => u.id === receiverId)} />
           )}
 
-          {/* Business date — every manually-created transaction, including dividends. */}
+          {/* Business date — every manually-created transaction. */}
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">
               <Trans>Дата транзакції</Trans>
