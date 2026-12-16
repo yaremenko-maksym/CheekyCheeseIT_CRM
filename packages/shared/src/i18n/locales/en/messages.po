@@ -2808,6 +2808,11 @@ msgstr "An admin doesn't get a salary — admin income comes through shares"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_ADMIN_WALLET_NOT_SET"
+msgstr "The admin has not set a USDT (ERC-20) wallet, so payouts are unavailable until it is set"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_CASCADE_PREVIEW_STALE"
 msgstr "The data changed after the preview — refresh it and save again"
 
