@@ -236,7 +236,7 @@ KNOWN_NOT_WIRED = {
     # "report-first, apply-only-after-go-ahead" shape as the 2026-07-27 drop-share-
     # pending-parity precedent above. This file creates REAL financial obligations
     # (DROP_PENDING_PAYOUT rows + their paired pending_obligations) for historical
-    # ADMIN_INCOME rows that never went through bookCompanyObligations. Its own
+    # ADMIN_INCOME rows that never went through bookAdminObligations. Its own
     # sibling, `2026-08-12_admin_income_drop_backfill_report.sql`, IS wired (fully
     # read-only — makes zero writes) precisely so the OWNER can read its candidate +
     # ambiguous list in a deploy log FIRST; this file is only meant to run once the
@@ -1296,6 +1296,7 @@ PINNED_SINGLE_TX_FILES = {
     "2026-12-09_users_admin_until.sql",
     "2026-12-09_transactions_party_indexes.sql",
     "2026-12-07_finance_create_idempotency.sql",
+    "2026-12-16_payout_wallet_switch_guard.sql",
 }
 
 
