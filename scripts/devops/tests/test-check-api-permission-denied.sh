@@ -939,6 +939,65 @@ assert_red "logger convention changed (none found beyond the framework list) -> 
 assert_red "missing manifest file -> FAILS LOUDLY" --contains "manifest not found" -- \
   env REPO_ROOT="$WS/does-not-exist" bash "$DERIVE"
 
+# ═══ 6. golden samples across the ERE→JS boundary (backlog 242) ════════════════
+# The published patterns are ERE here and a JavaScript RegExp in apps/api (alert-patterns.ts).
+# fixtures/permission-denied-golden.txt pins INPUTS and VERDICTS, and both sides assert every line:
+# this side through `grep -Ei` (as the alert runs them), alert-patterns.spec.ts through RegExp 'i'.
+# A construct the two dialects read differently then fails one of the two, instead of neither.
+GOLDEN="$SELF_DIR/fixtures/permission-denied-golden.txt"
+golden_seen=""
+while IFS=$'\t' read -r g_verdict g_tier g_text; do
+  case "$g_verdict" in '' | '#'*) continue ;; esac
+  case "$g_tier" in
+    contract) g_re="$CONTRACT_RE" ;;
+    full) g_re="$RE" ;;
+    *) g_re="" ;;
+  esac
+  if [ -z "$g_re" ] || [ -z "$g_text" ] || { [ "$g_verdict" != MATCH ] && [ "$g_verdict" != NOMATCH ]; }; then
+    GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
+    printf 'FAIL  golden: malformed line: %s|%s|%s\n' "$g_verdict" "$g_tier" "$g_text"
+    continue
+  fi
+  printf '%s\n' "$g_text" | grep -Eqi -e "$g_re"
+  g_rc=$?
+  case "$g_rc" in
+    0) g_got=MATCH ;;
+    1) g_got=NOMATCH ;;
+    *) g_got="grep-error-$g_rc" ;;
+  esac
+  if [ "$g_got" = "$g_verdict" ]; then
+    GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
+    printf 'PASS  golden %s on %s: %s\n' "$g_verdict" "$g_tier" "$g_text"
+  else
+    GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
+    printf 'FAIL  golden %s on %s (got %s): %s\n' "$g_verdict" "$g_tier" "$g_got" "$g_text"
+  fi
+  golden_seen="$golden_seen $g_verdict/$g_tier"
+done <"$GOLDEN"
+for g_need in MATCH/contract NOMATCH/contract MATCH/full NOMATCH/full; do
+  assert_green "golden: the fixture has at least one $g_need line (a missing file cannot pass vacuously)" -- \
+    bash -c 'case " $1 " in *" $2 "*) exit 0 ;; *) exit 1 ;; esac' _ "$golden_seen" "$g_need"
+done
+
+# Publication refuses ERE-only syntax that JavaScript reads differently: a POSIX class and the
+# word anchors \< \>, and \d (ERE: a literal d; JavaScript: a digit). Proven on a copy whose
+# contract line is mutated, never by an env override.
+g_n=0
+for g_bad in '[[:digit:]]' '\<' '\>' '\d'; do
+  g_n=$((g_n + 1))
+  g_copy="$WS/refuse-$g_n.sh"
+  G_BAD="$g_bad" awk 'index($0, "PERMISSION_DENIED_CONTRACT_RE=") == 1 { i = index($0, "db_privilege_denied"); $0 = substr($0, 1, i + 18) ENVIRON["G_BAD"] substr($0, i + 19) } { print }' "$GUARD" >"$g_copy"
+  assert_green "golden: the mutated copy really carries $g_bad in its contract pattern" -- \
+    grep -qF -e "db_privilege_denied$g_bad" "$g_copy"
+  for g_flag in --print-pattern --print-contract-pattern; do
+    assert_red "publication: $g_flag refuses a pattern containing $g_bad, naming why, printing no pattern" \
+      --contains "not in the shared ERE/JavaScript subset" --not-contains "db_privilege_denied.*" -- \
+      bash "$g_copy" "$g_flag"
+    assert_green "publication: $g_flag with $g_bad prints nothing on stdout" -- \
+      bash -c '[ -z "$(bash "$1" "$2" 2>/dev/null)" ]' _ "$g_copy" "$g_flag"
+  done
+done
+
 # ═══ 5. THE SEAM: the driver between the producer (ssh) and the checker ═════════
 # Fix round 1 (SR-H-1). Everything above feeds the checker output that THIS FILE built.
 # That is how the first design shipped permanently blind: appleboy/ssh-action prints a

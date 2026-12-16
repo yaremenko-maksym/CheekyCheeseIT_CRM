@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 /**
@@ -70,4 +70,41 @@ export function alertContractPattern(): RegExp {
 /** Everything that pages: the contract, plus the English text of a privilege error. */
 export function alertPattern(): RegExp {
   return new RegExp(readAlertPattern('--print-pattern'), 'i')
+}
+
+export interface GoldenSample {
+  verdict: 'MATCH' | 'NOMATCH'
+  tier: 'contract' | 'full'
+  text: string
+}
+
+/**
+ * The golden sample lines (backlog 242), shared with the alert's shell test, which asserts the
+ * same verdicts through `grep -Ei`. Found next to the script, so it resolves from Stryker's sandbox
+ * too. Call it INSIDE a test, never at collection time — the same reason the pattern readers are
+ * functions (see the header).
+ */
+export function readGoldenSamples(): GoldenSample[] {
+  const file = join(dirname(findAlertScript()), 'tests', 'fixtures', 'permission-denied-golden.txt')
+  return parseGoldenSamples(readFileSync(file, 'utf8'))
+}
+
+/**
+ * The golden file's grammar: `#` comment lines and empty lines are skipped; every other line is
+ * `VERDICT<TAB>TIER<TAB>text`. A malformed line throws: a sample silently skipped would be a
+ * verdict nobody checks. `$` also rejects a CRLF line (`.` does not match `\r`).
+ */
+export function parseGoldenSamples(content: string): GoldenSample[] {
+  return content
+    .split('\n')
+    .filter((line) => line !== '' && !line.startsWith('#'))
+    .map((line) => {
+      const match = /^(MATCH|NOMATCH)\t(contract|full)\t(.+)$/.exec(line)
+      if (!match) throw new Error(`alert-patterns: malformed golden line: ${JSON.stringify(line)}`)
+      return {
+        verdict: match[1] as GoldenSample['verdict'],
+        tier: match[2] as GoldenSample['tier'],
+        text: match[3] as string,
+      }
+    })
 }

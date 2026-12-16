@@ -3,6 +3,11 @@ import { ConfigService } from '@nestjs/config'
 import { drizzle, NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import type { Env } from '../config/env'
+import {
+  runDevLiveDbPreflight,
+  SHELL_DEV_LIVE_DB_OVERRIDE,
+  SHELL_NODE_ENV,
+} from './dev-live-db-preflight'
 import * as schema from './schema'
 
 export const APP_PG_OPTIONS = '-c jit=off'
@@ -28,6 +33,17 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     this.pool.on('error', (err: Error & { code?: string }) => {
       const sqlstate = err.code ? ` sqlstate=${err.code}` : ''
       this.logger.error(`Postgres pool idle-client error${sqlstate}: ${err.message}`, err.stack)
+    })
+    // Before `db` exists, so nothing can use an unverified pool (backlog 240).
+    await runDevLiveDbPreflight({
+      env: process.env,
+      shellNodeEnv: SHELL_NODE_ENV,
+      shellOverride: SHELL_DEV_LIVE_DB_OVERRIDE,
+      queryDbName: async () =>
+        (await this.pool.query<{ name: string }>('SELECT current_database() AS name')).rows[0]
+          ?.name ?? '',
+      logger: this.logger,
+      exit: (code) => process.exit(code),
     })
     this.db = drizzle(this.pool, { schema })
   }

@@ -17,7 +17,7 @@ scripts/devops/provision-worktree.sh --db crm_<task>
 It does, in this worktree only:
 
 - refuses a `--db` name that does not look disposable (`crm_` + lowercase letters, digits, `_`; never
-  `crm_db`), before any side effect. The rule mirrors `apps/api/src/database/seed-db-guard.ts`;
+  `crm_db`), before any side effect. The rule mirrors `apps/api/src/database/disposable-db-name.ts`;
 - creates `apps/api/.env` from `apps/api/.env.example` **only if it is absent** (an existing file or
   symlink is never overwritten), with `DATABASE_URL` pointing at `crm_<task>` and the throttle values
   CI's E2E job sets (`THROTTLE_RELAXED=true`, `THROTTLER_LIMIT=2000`);
@@ -90,5 +90,5 @@ in sync with the schema.
 
 - `scripts/devops/provision-worktree.sh` and its test `scripts/devops/tests/test-provision-worktree.sh`
 - `scripts/devops/start-scratch-stack.sh` (scratch dev stack launcher)
-- `apps/api/src/database/seed-db-guard.ts` (the disposable-name rule)
+- `apps/api/src/database/disposable-db-name.ts` (the disposable-name rule)
 - `.claude/rules/common/live-db-access.md`

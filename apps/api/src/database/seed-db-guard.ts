@@ -80,8 +80,10 @@
 
 import { loadEnvQuietly } from './load-env-quietly'
 
-export const LIVE_DB_NAME = 'crm_db'
-export const DISPOSABLE_NAME_PREFIX = 'crm_'
+// The disposable-name rule lives in a dependency-free module so runtime code (the dev live-DB
+// preflight in DatabaseService) can share it without pulling in this file's dotenv import.
+import { DISPOSABLE_NAME_PREFIX, LIVE_DB_NAME, looksDisposable } from './disposable-db-name'
+export { DISPOSABLE_NAME_PREFIX, LIVE_DB_NAME, looksDisposable }
 
 /** Escape hatch env var — see {@link assertSeedTargetIsDisposable}. */
 export const SEED_LIVE_DB_CONFIRM_ENV = 'SEED_CONFIRM_LIVE_DB_NAME'
@@ -119,20 +121,6 @@ export function extractDbName(databaseUrl: string): string {
     decoded = raw
   }
   return decoded.trim()
-}
-
-/**
- * Case-sensitive on purpose: Postgres identifiers are case-sensitive unless
- * double-quoted, so `CRM_DB` is a genuinely different database object from
- * `crm_db` — folding case here would only produce false refusals on an
- * unrelated database that happens to share letters.
- */
-export function looksDisposable(dbName: string): boolean {
-  // No separate `dbName.length > 0` check: it would be dead code.
-  // DISPOSABLE_NAME_PREFIX is non-empty, so an empty dbName already fails
-  // `.startsWith(DISPOSABLE_NAME_PREFIX)` on its own — there is no string
-  // for which the length check changes the result.
-  return dbName.startsWith(DISPOSABLE_NAME_PREFIX) && dbName !== LIVE_DB_NAME
 }
 
 /**

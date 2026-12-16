@@ -65,11 +65,11 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-# Disposable-name rule. Source of truth: apps/api/src/database/seed-db-guard.ts (LIVE_DB_NAME =
+# Disposable-name rule. Source of truth: apps/api/src/database/disposable-db-name.ts (LIVE_DB_NAME =
 # 'crm_db', DISPOSABLE_NAME_PREFIX = 'crm_'). It cannot be called here — it is TypeScript and
 # node_modules may not exist yet — so it is mirrored, in the stricter form start-scratch-stack.sh
 # uses (crm_ + lowercase [a-z0-9_]): also keeps the name safe inside the sed replacement below.
-# The test greps seed-db-guard.ts for both constants, so a change there goes red here.
+# The test greps disposable-db-name.ts for both constants, so a change there goes red here.
 check_db_name() {
   [ "$1" != "crm_db" ] || die "refused: crm_db is the live database (live-db-access.md). Pass a scratch name such as crm_<task>."
   printf '%s' "$1" | grep -Eq '^crm_[a-z0-9_]+$' ||
