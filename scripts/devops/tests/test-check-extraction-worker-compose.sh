@@ -598,6 +598,26 @@ F="$(mutate "$PROD" gains-profile '/^  # ── nginx (reverse-proxy/i\
 ')"
 assert_red "a model service behind a profile in the main file is refused" --contains "gained service llm" -- guard_with --prod "$F"
 
+# Backlog 362: two --deploy inputs with one basename. The violation sits in the FIRST one; the old
+# copy-by-basename let the clean second copy overwrite it, so the guard passed without seeing it.
+F="$(mutate "$PROD" collide-first '/^  # ── nginx (reverse-proxy/i\
+  extraction-worker:\
+    image: busybox\
+')"
+mkdir -p "$TMP/collide-second" && cp "$PROD" "$TMP/collide-second/$(basename "$PROD")"
+assert_red "two deploy files with one basename are both read (the first is not overwritten)" \
+  --contains "gained service extraction-worker" \
+  -- node "$GUARD" --extraction "$EXTRACTION" --deploy "$F" --deploy "$TMP/collide-second/$(basename "$PROD")" \
+  --deploy "$GHCR" --names "$SCRIPT" --names "$WORKFLOW"
+
+# Backlog 362: a compose refusal prints docker's own stderr, which names the failing key.
+F="$(mutate "$EXTRACTION" bogus-key '$a\
+guard_bogus_top_level_key: 1
+')"
+assert_red "a compose refusal prints docker's stderr, naming the bad key" \
+  --contains "could not resolve the compose files" --contains "guard_bogus_top_level_key" \
+  -- guard_with --extraction "$F"
+
 # compose drops a declared network no service uses, so api joins it too.
 F="$(mutate "$PROD" external-net -e '/^networks:$/a\
   crossing:\

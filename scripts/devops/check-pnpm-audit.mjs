@@ -207,6 +207,18 @@
  * the clock ONLY for this guard's own test, so the cases that run the real
  * exceptions file do not go red on the expiry date themselves.
  *
+ * VERIFIED EVIDENCE AND GONE IDS (backlog 288, 2026-12-16)
+ * ---------------------------------------------------------
+ * A group once kept ten dead xmldom ids alive for weeks: its reason said a bump
+ * would break a spec, the bump had happened, and the "no longer reported"
+ * WARNING named them while nothing acted on it. So every group also carries
+ * `"verified": "YYYY-MM-DD"` (the day its reachability claim was last re-run;
+ * not in the future) and `"check"` (the command that re-runs it, typically
+ * `pnpm why <pkg> -r`; recorded, never executed here). A missing or malformed
+ * pair invalidates the group, like a missing `expires`. A `verified` older than
+ * VERIFIED_MAX_AGE_DAYS FAILs in every mode, and so does an exception GHSA id
+ * that the audit no longer reports FOR THAT GROUP'S MODULE (formerly a warning).
+ *
  * Tests: scripts/devops/tests/test-check-pnpm-audit.sh (positive AND negative
  * cases, including a deliberately-vulnerable unlisted package and a
  * deliberately-reasonless exception entry — task AC7: "внесена заведомо
@@ -224,6 +236,11 @@ const DEFAULT_EXCEPTIONS_PATH = path.join(SELF_DIR, 'pnpm-audit-exceptions.json'
 const SEVERITY_RANK = { info: 0, low: 1, moderate: 2, high: 3, critical: 4 }
 const DEFAULT_AUDIT_LEVEL = 'moderate'
 const MIN_REASON_LENGTH = 20
+// Backlog 288: a reachability claim is re-run at least once a quarter. 90 days is one
+// dependency-bump cycle here; past it the claim is "true when written", which is not enough
+// for a licence to ignore an advisory. `expires` caps the whole group; this caps the evidence.
+const VERIFIED_MAX_AGE_DAYS = 90
+const DAY_MS = 86_400_000
 
 // Retry budget for the network call — see the module header's "WIDER RETRY
 // BUDGET" section for why these numbers, not the ones this guard shipped
@@ -470,6 +487,8 @@ function loadExceptions() {
   const badTierGroups = []
   const badDateGroups = [] // `expires` missing or not a real YYYY-MM-DD date
   const expiredGroups = [] // valid group whose `expires` is before today (UTC)
+  const badVerifyGroups = [] // `verified` / `check` missing, malformed or in the future (288)
+  const staleVerifyGroups = [] // valid group whose `verified` is older than VERIFIED_MAX_AGE_DAYS
   const today = todayUtc()
 
   for (const group of parsed.exceptions ?? []) {
@@ -478,15 +497,34 @@ function loadExceptions() {
     const tierOk = ALLOWED_TIERS.has(group.tier)
     // Fix round 1 SR-M-1: a missing `expires` is invalid, exactly like a malformed one.
     const dateOk = isIsoDate(group.expires)
-    const valid = meaningfulLength(reason) >= MIN_REASON_LENGTH && tierOk && dateOk
+    // Backlog 288: the date the reachability claim was last verified, and the command that
+    // verified it. A future date is refused: it would never go stale. `check` is recorded,
+    // never executed here.
+    const verifyOk =
+      isIsoDate(group.verified) &&
+      group.verified <= today &&
+      typeof group.check === 'string' &&
+      group.check.trim().length > 0
+    const valid = meaningfulLength(reason) >= MIN_REASON_LENGTH && tierOk && dateOk && verifyOk
     if (!tierOk) {
       badTierGroups.push({ module: group.module ?? '(unknown module)', tier: group.tier })
     } else if (!dateOk) {
       badDateGroups.push({ name: groupName(group), expires: group.expires })
+    } else if (!verifyOk) {
+      badVerifyGroups.push({ name: groupName(group), verified: group.verified, check: group.check })
     } else if (!valid) {
       invalidGroups.push({ module: group.module ?? '(unknown module)', reason })
     } else if (today > group.expires) {
       expiredGroups.push({ name: groupName(group), expires: group.expires })
+    } else if (
+      (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${group.verified}T00:00:00Z`)) / DAY_MS >
+      VERIFIED_MAX_AGE_DAYS
+    ) {
+      staleVerifyGroups.push({
+        name: groupName(group),
+        verified: group.verified,
+        check: group.check,
+      })
     }
     for (const ghsa of group.ghsa_ids ?? []) {
       byGhsa.set(ghsa, { reason, valid, module: group.module, tier: group.tier })
@@ -500,6 +538,8 @@ function loadExceptions() {
     badTierGroups,
     badDateGroups,
     expiredGroups,
+    badVerifyGroups,
+    staleVerifyGroups,
     groups: parsed.exceptions ?? [],
   }
 }
@@ -572,8 +612,17 @@ function findTierViolations(exceptionGroups) {
 
 function main() {
   const audit = loadAuditJson()
-  const { auditLevel, byGhsa, invalidGroups, badTierGroups, badDateGroups, expiredGroups, groups } =
-    loadExceptions()
+  const {
+    auditLevel,
+    byGhsa,
+    invalidGroups,
+    badTierGroups,
+    badDateGroups,
+    expiredGroups,
+    badVerifyGroups,
+    staleVerifyGroups,
+    groups,
+  } = loadExceptions()
   const { prMode, inputsChanged, detail: modeDetail } = resolvePrMode()
   // Backlog 176: unaccepted advisories only warn when the PR changed no audit input.
   const advisoriesAreWarnings = prMode && !inputsChanged
@@ -618,7 +667,8 @@ function main() {
 
   for (const adv of advisories) {
     const ghsa = adv.github_advisory_id
-    if (ghsa) seenGhsa.add(ghsa)
+    // Backlog 288: an exception is live only while ITS module still reports the id.
+    if (ghsa) seenGhsa.add(`${adv.module_name}\0${ghsa}`)
     const exc = ghsa ? byGhsa.get(ghsa) : undefined
 
     if (exc && exc.valid) {
@@ -649,7 +699,9 @@ function main() {
     }
   }
 
-  const staleExceptions = [...byGhsa.keys()].filter((ghsa) => !seenGhsa.has(ghsa))
+  const staleExceptions = [...byGhsa.entries()]
+    .filter(([ghsa, exc]) => !seenGhsa.has(`${exc.module}\0${ghsa}`))
+    .map(([ghsa]) => ghsa)
 
   console.log('== check-pnpm-audit.mjs ==')
   console.log(`   audit_level (gate threshold): ${auditLevel}`)
@@ -672,16 +724,6 @@ function main() {
     console.log(`-- accepted exceptions --`)
     for (const { adv } of accepted) {
       console.log(`   ${adv.severity.padEnd(8)} ${adv.module_name} (${adv.github_advisory_id})`)
-    }
-    console.log('')
-  }
-
-  if (staleExceptions.length > 0) {
-    console.log('WARNING: these exception GHSA ids are no longer reported by pnpm audit —')
-    console.log('the underlying package was likely bumped past them. Consider pruning')
-    console.log('scripts/devops/pnpm-audit-exceptions.json:')
-    for (const ghsa of staleExceptions) {
-      console.log(`   ${ghsa} (module: ${byGhsa.get(ghsa)?.module ?? '?'})`)
     }
     console.log('')
   }
@@ -757,6 +799,44 @@ function main() {
     failed = true
     for (const g of expiredGroups)
       console.log(`FAIL: exception group ${g.name} expired on ${g.expires}: re-triage`)
+    console.log('')
+  }
+
+  if (badVerifyGroups.length > 0) {
+    failed = true
+    console.log(
+      'FAIL: exception group(s) without a valid `verified` (a real YYYY-MM-DD date, not in',
+    )
+    console.log(
+      'the future) and a non-empty `check` (the command that verified the claim). Such a group is not an exception — its advisories are UNACCEPTED:',
+    )
+    for (const g of badVerifyGroups)
+      console.log(
+        `   group: ${g.name}  verified: ${JSON.stringify(g.verified ?? null)}  check: ${JSON.stringify(g.check ?? null)}`,
+      )
+    console.log('')
+  }
+
+  if (staleVerifyGroups.length > 0) {
+    // Backlog 288: like `expires`, the evidence's age is the exceptions file's own validity.
+    failed = true
+    for (const g of staleVerifyGroups)
+      console.log(
+        `FAIL: exception group ${g.name} was last verified on ${g.verified} (over ${VERIFIED_MAX_AGE_DAYS} days ago): re-run \`${g.check}\`, then update \`verified\``,
+      )
+    console.log('')
+  }
+
+  if (staleExceptions.length > 0) {
+    // Backlog 288: a gone id used to be a WARNING nobody acted on; the justification
+    // kept a dead exception alive. It fails in every mode, like `expires`.
+    failed = true
+    console.log('FAIL: these exception GHSA ids are no longer reported by pnpm audit for their')
+    console.log('module — the package was likely bumped past them. Prune the group(s) from')
+    console.log('scripts/devops/pnpm-audit-exceptions.json:')
+    for (const ghsa of staleExceptions) {
+      console.log(`   ${ghsa} (module: ${byGhsa.get(ghsa)?.module ?? '?'})`)
+    }
     console.log('')
   }
 

@@ -101,10 +101,34 @@ def heredoc_var(text, name):
 
 
 def skip_subst(text, i):
-    """Index just past the `)` that closes a `$(` whose contents start at text[i]."""
+    """(index just past the `)` that closes a `$(` whose contents start at text[i], closed).
+    Heredoc bodies inside are skipped line by line (CR4-L-3): an apostrophe in `it's` is
+    text there, not a quote, and pairing it with a later one lost the lines between."""
     depth = 1
+    arith = text.startswith("(", i)  # `$((a << 2))`: a shift, not a heredoc
+    heredocs = []
     while i < len(text) and depth:
         c = text[i]
+        if c == "\n" and heredocs:
+            i += 1
+            for tag, strip in heredocs:
+                while i < len(text):
+                    j = text.find("\n", i)
+                    j = len(text) if j == -1 else j
+                    line, i = text[i:j], j + 1
+                    if (line.lstrip("\t") if strip else line) == tag:
+                        break
+                else:  # never closed: the rest is unread
+                    return len(text), False
+            heredocs = []
+            continue
+        if not arith and text.startswith("<<", i) and not text.startswith("<<<", i):
+            m = HEREDOC.match(text, i)
+            value, end, _, _ = bash_word(text, m.end())
+            if value:
+                heredocs.append((value, m.group(1) == "-"))
+            i = max(end, m.end())
+            continue
         if c == "'":
             j = text.find("'", i + 1)
             i = len(text) if j == -1 else j + 1
@@ -120,30 +144,34 @@ def skip_subst(text, i):
             continue
         depth += {"(": 1, ")": -1}.get(c, 0)
         i += 1
-    return i
+    return min(i, len(text)), depth == 0
 
 
 def bash_word(text, i):
-    """(value, end, expands) of the shell word starting at text[i], as bash builds it:
+    """(value, end, expands, closed) of the shell word starting at text[i], as bash builds it:
     quoted segments run together (`'a'"b"'c'` is one word, and a hook that splices a
     quote into a single-quoted body as `'\\''` has a body longer than its first
     segment). value is None when a quote never closes, or when the word holds a
     command substitution (`"$(cat f)"`, a backtick) or an ANSI-C string (`$'...'`): its
     length is not the length of its text. expands is True when the word holds a
-    parameter expansion outside single quotes, whose value is unknown here."""
+    parameter expansion outside single quotes, whose value is unknown here. closed is
+    False when a quote or `$(` never closes, which a word ending at the end of the file
+    cannot tell apart by its end alone (CR4-L-4)."""
     out = []
     dynamic = expands = False
     while i < len(text):
         c = text[i]
         if text.startswith("$(", i):
-            j = skip_subst(text, i + 2)
+            j, closed = skip_subst(text, i + 2)
+            if not closed:
+                return None, len(text), expands, False
             dynamic = True
             out.append(text[i:j])
             i = j
         elif c == "`":
             j = text.find("`", i + 1)
             if j == -1:
-                return None, len(text), expands
+                return None, len(text), expands, False
             dynamic = True
             out.append(text[i:j + 1])
             i = j + 1
@@ -153,7 +181,7 @@ def bash_word(text, i):
             while j < len(text) and text[j] != "'":
                 j += 2 if text[j] == "\\" else 1
             if j >= len(text):
-                return None, len(text), expands
+                return None, len(text), expands, False
             out.append(text[i:j + 1])
             i = j + 1
         elif EXPANSION.match(text, i):
@@ -163,7 +191,7 @@ def bash_word(text, i):
         elif c == "'":
             j = text.find("'", i + 1)
             if j == -1:
-                return None, len(text), expands
+                return None, len(text), expands, False
             out.append(text[i + 1:j])
             i = j + 1
         elif c == '"':
@@ -180,7 +208,7 @@ def bash_word(text, i):
                     out.append(text[i])
                     i += 1
             if i >= len(text):
-                return None, len(text), expands
+                return None, len(text), expands, False
             i += 1
         elif c == "\\":
             out.append("" if text[i + 1:i + 2] == "\n" else text[i + 1:i + 2])
@@ -190,7 +218,7 @@ def bash_word(text, i):
         else:
             out.append(c)
             i += 1
-    return (None if dynamic else "".join(out)), i, expands
+    return (None if dynamic else "".join(out)), i, expands, True
 
 
 def next_word(text, i):
@@ -211,7 +239,7 @@ def next_word(text, i):
             continue
         if text[i] == "(":
             return None
-        value, end, expands = bash_word(text, i)
+        value, end, expands, _ = bash_word(text, i)
         if end == i:
             return None
         return value, text[i:end], end, expands
@@ -323,7 +351,7 @@ def interpreters(text):
         line_start = text.rfind("\n", 0, start) + 1
         if text[line_start:start].lstrip().startswith("#"):
             continue
-        value, end, expands = bash_word(text, start)
+        value, end, expands, _ = bash_word(text, start)
         raw = text[start:end]
         if raw.startswith("#"):
             continue
@@ -378,22 +406,22 @@ def commands(text):
             i += 3
         elif HEREDOC.match(text, i):
             m = HEREDOC.match(text, i)
-            value, end, _ = bash_word(text, m.end())
+            value, end, _, _ = bash_word(text, m.end())
             if value:
                 heredocs.append((value, m.group(1) == "-", i))
             i = max(end, m.end())
         elif c in "<>":
             i += 1
         else:
-            value, end, _ = bash_word(text, i)
+            value, end, _, closed = bash_word(text, i)
             if end == i:
                 i += 1
                 continue
-            if end >= n and "\n" in text[i:end].rstrip("\n"):
-                # A quote or `$(` that never closed swallowed the rest of the file
-                # (CR3-L-3: an apostrophe in a heredoc inside `$(...)`): unread, so
-                # UNMEASURED. shortcut: a mis-pairing that resyncs before the end is
-                # not detected; make skip_subst heredoc-aware if a hook hits one.
+            if not closed:
+                # A quote or `$(` that never closed swallowed the rest of the file:
+                # unread, so UNMEASURED. A word closed exactly at the end of a file with
+                # no final newline is read (CR4-L-4). skip_subst skips heredoc bodies, so
+                # an apostrophe in one no longer mis-pairs with a later quote (CR4-L-3).
                 yield seg + [(i, UNREADABLE, None)]
                 return
             seg.append((i, text[i:end], value))
