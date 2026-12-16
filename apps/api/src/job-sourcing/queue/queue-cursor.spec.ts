@@ -116,6 +116,11 @@ describe('signCursor / parseCursor', () => {
     expect(codeOf(() => parseCursor(`${body}.${signature}=`, 'L', SECRET))).toEqual(MALFORMED)
   })
 
+  it('refuses junk before a genuine signature as malformed (400), not as a MAC mismatch', () => {
+    const [body, signature] = signCursor(LIST, SECRET).split('.') as [string, string]
+    expect(codeOf(() => parseCursor(`${body}.!${signature}`, 'L', SECRET))).toEqual(MALFORMED)
+  })
+
   it.each([
     ['no separator', 'abc'],
     ['an extra part', 'a.b.c'],

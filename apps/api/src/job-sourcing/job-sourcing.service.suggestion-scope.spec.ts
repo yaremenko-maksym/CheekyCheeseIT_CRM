@@ -13,7 +13,7 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 
-import { JobSourcingService } from './job-sourcing.service'
+import { JobSourcingService, SUGGESTIONS_PAGE_SIZE } from './job-sourcing.service'
 import { JobSourceRegistry } from './registry/job-source-registry'
 
 vi.mock('./dirty-producers')
@@ -99,6 +99,32 @@ describe('loadSuggestionRows — scoped by the query itself (backlog #40)', () =
     internals['loadSuggestionRows'] = load
     await service.listSuggestions(SENIOR_ID, ADMIN)
     expect(load).toHaveBeenCalledWith(SENIOR_ID, [IN_SCOPE])
+  })
+
+  it('an unranked queue loads only one page of full rows in pass 2, freshest first', async () => {
+    const ids = Array.from(
+      { length: SUGGESTIONS_PAGE_SIZE + 5 },
+      (_, i) => `d1000000-0000-4000-aa00-${String(100 + i).padStart(12, '0')}`,
+    )
+    const candidates = ids.map((id) => ({
+      id,
+      companyName: 'Acme',
+      title: 'Dev',
+      url: `https://x/${id}`,
+      sourceType: 'DOU_RSS',
+    }))
+    const h = recordingDb([candidates])
+    const service = newService(h.db)
+    const internals = service as unknown as Record<string, unknown>
+    internals['assertCanAccessSenior'] = vi.fn(async () => SENIOR_ID)
+    vi.spyOn(service, 'buildExclusionSet').mockResolvedValue([])
+    vi.spyOn(service, 'getSeniorStack').mockResolvedValue([])
+    const load = vi.fn(async () => [])
+    internals['loadSuggestionRows'] = load
+    const result = await service.listSuggestions(SENIOR_ID, ADMIN)
+    expect(load).toHaveBeenCalledWith(SENIOR_ID, ids.slice(0, SUGGESTIONS_PAGE_SIZE))
+    // `total` still counts every visible row, not only the loaded page.
+    expect(result.total).toBe(ids.length)
   })
 })
 

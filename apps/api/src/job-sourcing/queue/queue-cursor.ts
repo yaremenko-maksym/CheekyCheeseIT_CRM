@@ -72,6 +72,7 @@ export const refreshRequired = () => apiError('JOB_QUEUE_REFRESH_REQUIRED', Http
 /** The canonical text of an HMAC-SHA256 in base64url (no padding): exactly 43 characters. */
 const MAC_TEXT = /^[A-Za-z0-9_-]{43}$/
 
+// Stryker disable next-line StringLiteral: the logger context is a log label; no result depends on it.
 const logger = new Logger('JobQueueCursor')
 
 /** The verified payload of a cursor of kind `kind`; not a cursor: 400; a MAC that fails: 409. */
@@ -81,6 +82,7 @@ export function parseCursor<K extends QueueCursor['t']>(
   secret: string,
 ): Extract<QueueCursor, { t: K }> {
   const [body, signature, ...rest] = token.split('.') as [string, string?, ...string[]]
+  // Stryker disable next-line ConditionalExpression: equivalent: MAC_TEXT.test(undefined) tests "undefined", which is never 43 characters; the check narrows the type.
   if (signature === undefined || rest.length > 0 || !MAC_TEXT.test(signature)) throw malformed()
   let decoded: unknown
   try {
@@ -93,6 +95,7 @@ export function parseCursor<K extends QueueCursor['t']>(
   // Compared as text: base64 decoding is lenient, so two spellings can decode to one MAC.
   const given = Buffer.from(signature)
   const expected = Buffer.from(mac(body, secret).toString('base64url'))
+  // Stryker disable next-line ConditionalExpression: equivalent: MAC_TEXT pins `given` to 43 bytes and `expected` is always 43; the check guards timingSafeEqual's RangeError.
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
     logger.warn({ event: 'job_queue_cursor_mac_mismatch' })
     throw refreshRequired()
