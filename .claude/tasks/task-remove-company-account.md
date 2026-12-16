@@ -83,40 +83,56 @@ Symbol fan-out (files in `apps/` + `packages/`, catalogs excluded): `fundingSour
 ### 1.2 Manual SQL re-applied on every deploy (OD-3 hazard)
 
 `deploy-stack-on-vps.sh` runs each wired file with `psql -v ON_ERROR_STOP=1` on **every** deploy (no
-applied-migrations registry, no `-1`). After the DROP, these wired files would error or re-create
-dropped objects and **must be edited / unwired in the same PR as the DROP**:
+applied-migrations registry). About half of the calls also pass `--single-transaction` (the recent
+data-fix files do); the rest rely on the file's own transaction control. After the DROP, these wired
+files would error or re-create dropped objects and **must be edited / unwired in the same PR as the
+DROP**. "Wired" = referenced by a `deploy-stack-on-vps.sh` step **and** the `deploy.yml` copy list
+(counts re-measured @ `4c3341a13`: `git grep -c <file>` per script):
 
-| File (`apps/api/drizzle/manual/`)                    | Wired (sh/yml refs) | Breaks after DROP because                                            |
-| ---------------------------------------------------- | ------------------- | -------------------------------------------------------------------- |
-| `2026-06-29_company_account_requisites_markdown.sql` | 2 / 5               | `ALTER TABLE company_account` → relation does not exist              |
-| `2026-07-04_audit_hardening_constraints.sql`         | 2 / 4               | `CREATE UNIQUE INDEX IF NOT EXISTS … WHERE type = 'DIVIDEND_TO_ADMIN'` → invalid enum literal |
-| `2026-07-27_consumed_tx_hashes.sql`                  | 3 / 5               | backfill reads `type = 'COMPANY_DEPOSIT'`, `funding_source = 'COMPANY_ACCOUNT'` |
-| `2026-08-12_admin_income_drop_backfill_apply.sql`    | 1 / 1               | inserts `debtor_type 'COMPANY'`, asserts on it                       |
-| `2026-10-03_company_account_label_code.sql`          | 2 / 4               | writes `'COMPANY'` labels (harmless after rewrite, but obsolete)     |
-| `2026-10-18_db_grants.sql`                           | 2 / 8               | `GRANT … ON public.company_account` → relation does not exist        |
-| `2026-10-18_db_privileges_check.sql`                 | 4 / 4               | expects `('company_account','A',false)` → fail-loud check fails      |
-| `2026-12-06_retained_iou_close.sql`                  | 6 / 8               | filters `debtor_type = 'COMPANY'` (invalid literal after enum swap)  |
-| `2026-12-07_finance_create_idempotency.sql`          | 2 / 4               | index `WHERE type = 'COMPANY_DEPOSIT'` → invalid enum literal        |
+| File (`apps/api/drizzle/manual/`)                    | Refs sh / yml | Breaks after DROP because                                                       |
+| ---------------------------------------------------- | ------------- | ------------------------------------------------------------------------------- |
+| `2026-06-29_company_account_requisites_markdown.sql` | 2 / 5         | `ALTER TABLE company_account` → relation does not exist                         |
+| `2026-07-04_audit_hardening_constraints.sql`         | 2 / 4         | `CREATE UNIQUE INDEX IF NOT EXISTS … WHERE type = 'DIVIDEND_TO_ADMIN'` → invalid enum literal |
+| `2026-07-27_consumed_tx_hashes.sql`                  | 3 / 5         | backfill reads `type = 'COMPANY_DEPOSIT'`, `funding_source = 'COMPANY_ACCOUNT'` |
+| `2026-10-03_company_account_label_code.sql`          | 2 / 4         | writes `'COMPANY'` labels (harmless after rewrite, but obsolete)                |
+| `2026-10-18_db_grants.sql` (GENERATED)               | 2 / 8         | `GRANT … ON public.company_account` → relation does not exist                   |
+| `2026-10-18_db_privileges_check.sql` (GENERATED)     | 4 / 4         | expects `company_account` in class A → fail-loud check fails                    |
+| `2026-12-06_retained_iou_close.sql`                  | 3 / 4         | compares `debtor_type = 'COMPANY'` without `::text`; the comparison is planned even on its "already applied" path |
+| `2026-12-07_finance_create_idempotency.sql`          | 2 / 4         | index `WHERE type = 'COMPANY_DEPOSIT'` → invalid enum literal                   |
 
-**After S3a, before S3b (checked):** none of these files re-inserts a company row or raises on
-re-attributed data. `2026-08-12_…`: its target set is "USDT `ADMIN_INCOME` on a drop project, no
-linked `DROP_PENDING_PAYOUT`/`PAYOUT_DROP`" (link by `source_income_transaction_id`, not by label),
-bounded by a fixed cutoff → 0 targets, its verify passes as 0 = 0 = 0. `2026-12-06_…`: locks and
-selects `debtor_type = 'COMPANY'` rows (0 after S3a), then returns on `prior_run`. `2026-07-27_…`:
-its `COMPANY_DEPOSIT` / `COMPANY_ACCOUNT` backfill selects 0 rows, `ON CONFLICT DO NOTHING`. All three
-break **only** at S3b (an enum literal that no longer exists is rejected when the statement is
-planned, even with zero rows), so their edits belong to S3b, not S3a.
+The two GENERATED files are never edited by hand: their source is
+`apps/api/src/database/privileges/privilege-classes.ts`, regenerated with
+`pnpm --filter @crm/api db:privileges:generate` (both files' headers say so).
 
-Not wired (history only, edit not required): `2026-07-15_settle_phantom_cleanup*.sql`,
+**Not wired (history only, no edit required):** `2026-08-12_admin_income_drop_backfill_apply.sql`
+(deliberately unwired: listed in `KNOWN_NOT_WIRED` in `check-prod-ddl-wiring.py`; its single hit in
+each deploy script is a comment explaining that), `2026-07-15_settle_phantom_cleanup*.sql`,
 `2026-07-27_drop_share_pending_parity_backfill.sql` (its only `deploy.yml` hit is a comment),
-`manual-private/2026-12-06_retained_iou_listing.sql`.
+`manual-private/2026-12-06_retained_iou_listing.sql`. Other wired files that match the §1.0 regex
+(`2026-07-27_drop_cascade_origin_marker.sql`, `2026-08-12_drop_obligation_company_name_snapshot.sql`,
+`2026-08-19_senior_drop_income_idempotency_index.sql`) mention company terms only in comments;
+`2026-08-07_job_sourcing.sql` has an unrelated `job_exclusion_kind` value `'COMPANY'`. None needs an edit.
 
-**Deploy order (checked, `deploy-stack-on-vps.sh`):** the script runs under `set -euo pipefail`, and
-every wired SQL step runs **before** `up -d --remove-orphans` swaps the images. A refused file aborts
-the deploy with the old image still serving. Between a successful DDL step and the swap, the
-**previous** image serves the migrated data for a short time (hence contract C1 in §5).
+**After S3a, before S3b (checked):** none of the wired files re-inserts a company row or raises on
+re-attributed data. `2026-07-27_consumed_tx_hashes.sql`: its `COMPANY_DEPOSIT` / `COMPANY_ACCOUNT`
+backfill selects 0 rows, `ON CONFLICT DO NOTHING`. `2026-12-06_retained_iou_close.sql`: returns on its
+run marker (see S3a precondition P0 for why the marker must already be set). Both break **only** at
+S3b (an enum literal that no longer exists is rejected when the statement is planned, even with zero
+rows), so their edits belong to S3b, not S3a.
+
+**Deploy order (checked, `deploy-stack-on-vps.sh`).** The script runs under `set -euo pipefail`. Most
+SQL steps run **before** `up -d --remove-orphans` (Step 3) swaps the images, but **not all**: the
+multipart-salary activate file, the `drop_cascade_origin` marker SECOND PASS (Step 3.5), the one-time
+retained IOU close, the one-time cash-manager snapshot backfill and the second privileges check run
+**after** the swap (the comment above the database-privilege-grants block lists them). A refused
+pre-swap file aborts the deploy with the old image still serving; a refused post-swap file fails the
+deploy with the **new** image already serving. Between a successful pre-swap step and the swap, the
+**previous** image serves the migrated data for a short time (hence contract C1 in §5). The block
+comment above the grants step also fixes an invariant the new files must keep: **every file that
+creates a table, view or sequence is applied before `2026-10-18_db_grants.sql`.**
+Exact placement of the new files: S3a §3.3 "Wiring", S3b §3.4 "Wiring".
 Wiring mirrors that change together (DevOps zone): `.github/workflows/deploy.yml` (copy-compose
-`source:` list, hard-required rollback list), `scripts/devops/deploy-stack-on-vps.sh` (Step 2h etc.),
+`source:` list, hard-required rollback list), `scripts/devops/deploy-stack-on-vps.sh`,
 `docs/runbooks/deployment.md` §9, `scripts/devops/check-prod-ddl-wiring.py` (mirror invariant).
 
 ### 1.3 Shared (`packages/shared/src/schemas/`)
@@ -318,7 +334,9 @@ FROM users WHERE role = 'ADMIN';
 Q-B and Q-D compare `type::text` so they still parse after S3b. These exact queries also become the
 **fail-loud preconditions** of the stage-3 migration (§3.3). **Q-I is measured only after S2 is live**
 (S2 stops every company write); a number taken earlier goes stale on the next company-funded payout
-and trips P4.## 3. Migration design
+and trips P4.
+
+## 3. Migration design
 
 ### 3.1 Principle
 
