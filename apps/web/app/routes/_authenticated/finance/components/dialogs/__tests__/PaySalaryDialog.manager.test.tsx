@@ -431,6 +431,31 @@ describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () 
     expect(paySalaryMock).not.toHaveBeenCalled()
   })
 
+  it('a submit with his card picked leaves no payer-required error behind when a refetched list drops him', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <PaySalaryDialog tx={TX} onClose={() => {}} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toHaveClass(
+      'border-primary',
+    )
+    // Blocked by the missing receipt, not by the payer: no payer error is due.
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+
+    // A background refetch (e.g. on reconnect) returns a list without his ADMIN card.
+    usersResponse = () => Promise.resolve({ data: [KOSTYA] })
+    await qc.invalidateQueries({ queryKey: ['users-all'] })
+    await waitFor(() =>
+      expect(screen.queryByTestId('pay-salary-account-admin-maksym-id')).not.toBeInTheDocument(),
+    )
+    expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+    expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
   it('a /users list without him: nothing preselected, submit sends nothing', async () => {
     usersResponse = () => Promise.resolve({ data: [KOSTYA] })
     renderDialog()
