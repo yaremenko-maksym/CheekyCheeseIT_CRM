@@ -74,6 +74,31 @@ assert_red "refuses service= in the query string" --contains "sets service=" \
 assert_red "refuses PGSERVICE in the environment" --contains "PGSERVICE" \
   -- run DATABASE_URL="$QA" PGSERVICE=live bash "$SCRIPT" --dry-run
 
+# S2-F1: the db name the guard checks must be the one node-pg (pg-connection-string) connects to.
+assert_red "refuses a #fragment that hides the live name (pg reads crm_db)" --contains "fragment" \
+  -- run DATABASE_URL="postgresql://u:p@localhost:5432/crm_db#/crm_x" bash "$SCRIPT" --dry-run
+assert_red "refuses a %-encoded key in the query string" --contains "%-encoded" \
+  -- run DATABASE_URL="$QA?%64bname=crm_db" bash "$SCRIPT" --dry-run
+assert_red "refuses options= after another query key" --contains "query string sets dbname" \
+  -- run DATABASE_URL="$QA?sslmode=require&options=x" bash "$SCRIPT" --dry-run
+assert_red "refuses database= after another query key" --contains "query string sets dbname" \
+  -- run DATABASE_URL="$QA?sslmode=require&database=crm_db" bash "$SCRIPT" --dry-run
+assert_red "refuses a path the consumer reads differently (pg: crm_db/crm_x)" --contains "connection parser reads" \
+  -- run DATABASE_URL="postgresql://u:p@localhost:5432/crm_db/crm_x" bash "$SCRIPT" --dry-run
+mkdir "$TMP/nonode"
+printf '%s\n' '#!/bin/bash' 'exit 1' >"$TMP/nonode/node"
+chmod +x "$TMP/nonode/node"
+assert_red "fails closed when node cannot run the connection parser" --contains "connection parser" \
+  -- env PATH="$TMP/nonode:$TMP/bin:$PATH" DATABASE_URL="$QA" bash "$SCRIPT" --dry-run
+assert_red "a parser error never echoes the URL (password)" --not-contains "password" \
+  -- env PATH="$TMP/nonode:$TMP/bin:$PATH" DATABASE_URL="$QA" bash "$SCRIPT" --dry-run
+
+# S2 LOW: port pairs are compared as numbers and must be web:api.
+assert_red "refuses the live pair written with leading zeros" --contains "live pair" \
+  -- run DATABASE_URL="$QA" SCRATCH_PORT_PAIRS="03000:03001" bash "$SCRIPT" --dry-run
+assert_red "refuses a pair entry without a colon" --contains "bad SCRATCH_PORT_PAIRS entry" \
+  -- run DATABASE_URL="$QA" SCRATCH_PORT_PAIRS="3010" bash "$SCRIPT" --dry-run
+
 # ── real start path (stubs) ──────────────────────────────────────────────────
 ROOT2="$TMP/root"
 LOCKS="$TMP/locks"
@@ -81,6 +106,9 @@ LOCK1="$LOCKS/crm-scratch-port-3010-3011.lock"
 mkdir -p "$ROOT2/scripts/devops" "$LOCKS"
 S2="$ROOT2/scripts/devops/start-scratch-stack.sh"
 cp "$SCRIPT" "$S2"
+# the copy resolves pg-connection-string through <root>/apps/api, as the real script does
+mkdir -p "$ROOT2/apps/api"
+ln -s "$GUARD_DIR/../../apps/api/node_modules" "$ROOT2/apps/api/node_modules"
 printf '%s\n' '#!/bin/bash' '[ "${1:-}" = "--" ] && shift' 'exec "$@"' >"$ROOT2/scripts/devops/dev-ttl.sh"
 # pnpm stub — STUB_PNPM=live: note whether the pair lock is held, then stay alive; die: exit at once
 printf '%s\n' '#!/bin/bash' \

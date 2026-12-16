@@ -66,6 +66,10 @@ case "$TRIES" in '' | *[!0-9]*) die "--tries needs a positive integer, got '$TRI
 # ── scratch database ───────────────────────────────────────────────────────────
 [ -n "${DATABASE_URL:-}" ] || die "refused: DATABASE_URL is not set. Set it inline to a scratch db, e.g.
   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa $0"
+# A #fragment hides from the shell parse below what node-pg connects to (`crm_db#/crm_x` reads
+# as crm_x here, crm_db there); a %-encoded query key evades the literal key patterns further down.
+case "$DATABASE_URL" in *'#'*) die "refused: DATABASE_URL contains a #fragment; name the scratch db in the path only." ;; esac
+case "$DATABASE_URL" in *\?*%*) die "refused: DATABASE_URL query string has a %-encoded character; use plain keys and values." ;; esac
 DB_NAME="${DATABASE_URL%%\?*}"
 DB_NAME="${DB_NAME##*/}"
 [ -n "$DB_NAME" ] && [ "$DB_NAME" != "$DATABASE_URL" ] || die "refused: cannot read a database name from DATABASE_URL"
@@ -84,6 +88,20 @@ esac
 # PGSERVICE / PGSERVICEFILE select a pg_service.conf entry the script cannot inspect.
 [ -z "${PGSERVICE:-}" ] && [ -z "${PGSERVICEFILE:-}" ] ||
   die "refused: PGSERVICE/PGSERVICEFILE is set and may pick another database; unset it and name the scratch db in DATABASE_URL."
+# The checks above read the URL with shell patterns; the API reads it with pg-connection-string
+# (node-pg). Ask that parser, resolved through apps/api's pg, and require the same name. Fail
+# closed when node or the parser cannot run. The URL goes in by env and is never printed.
+PG_DB="$(DATABASE_URL="$DATABASE_URL" CRM_ROOT="$ROOT" node -e '
+try {
+  const { createRequire } = require("module")
+  const pg = createRequire(process.env.CRM_ROOT + "/apps/api/package.json").resolve("pg")
+  const db = createRequire(pg)("pg-connection-string").parse(process.env.DATABASE_URL).database
+  if (typeof db !== "string" || db === "") process.exit(3)
+  process.stdout.write(db)
+} catch { process.exit(2) }')" ||
+  die "refused: the connection parser (node + pg-connection-string from apps/api) could not read DATABASE_URL; run pnpm install, or fix the URL."
+[ "$PG_DB" = "$DB_NAME" ] ||
+  die "refused: the connection parser reads a different database than '$DB_NAME'; name the scratch db plainly in the path."
 
 # ── free port pair ─────────────────────────────────────────────────────────────
 command -v lsof >/dev/null || die "refused: lsof is not on PATH, so free ports cannot be verified"
@@ -117,7 +135,10 @@ API_PORT=""
 for pair in $PAIRS; do
   w="${pair%%:*}"
   a="${pair##*:}"
-  case "$w$a" in '' | *[!0-9]*) die "bad SCRATCH_PORT_PAIRS entry '$pair' (want web:api)" 64 ;; esac
+  # exactly one colon, both sides non-empty digits
+  [ -n "$w" ] && [ -n "$a" ] && [ "$w:$a" = "$pair" ] || die "bad SCRATCH_PORT_PAIRS entry '$pair' (want web:api)" 64
+  case "$w$a" in *[!0-9]*) die "bad SCRATCH_PORT_PAIRS entry '$pair' (want web:api)" 64 ;; esac
+  w=$((10#$w)) a=$((10#$a)) # compare as numbers: 03000 is the live 3000
   case " $w $a " in *" 3000 "* | *" 3001 "*) die "refused: 3000/3001 are the owner's live pair" 64 ;; esac
   port_free "$w" && port_free "$a" || continue
   if [ "$DRY_RUN" = 1 ] || take_lock "$w" "$a"; then
