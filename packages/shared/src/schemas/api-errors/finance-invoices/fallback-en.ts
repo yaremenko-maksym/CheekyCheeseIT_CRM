@@ -156,6 +156,10 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_NBU_RATE_UNAVAILABLE: 'The NBU exchange rate is unavailable — try again later',
   FINANCE_PAYOUT_REQUEST_NOT_FOUND: 'Payout request not found',
   FINANCE_PAYOUT_REQUEST_ALREADY_PAID: 'The payout request is already paid',
+  FINANCE_SOLE_ADMIN_REQUIRED: 'Exactly one active admin is required for this operation',
+  FINANCE_PAYOUT_WALLET_NOT_CURRENT:
+    "The payout request was issued to a wallet that is no longer the admin's current wallet; confirm it manually",
+  FINANCE_PAYOUT_TX_BEFORE_REQUEST: 'The transfer was made before the payout request was created',
   FINANCE_RECIPIENT_ADMIN_NOT_FOUND: 'Recipient admin not found',
   FINANCE_RECIPIENT_MUST_BE_ADMIN: 'The recipient must be an admin',
   FINANCE_RECIPIENT_ADMIN_ARCHIVED: 'The recipient admin is archived — choose another one',

@@ -23,7 +23,7 @@ import { sql, type SQL } from 'drizzle-orm'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import type { DrizzleTx } from '../../database/types'
 import { NotificationsService } from '../../notifications/notifications.service'
-import { activeAdminIds } from './active-admins'
+import { activeAdminIds } from '../../common/active-admins'
 import { alertStateOf, emailBudgetLeft, isAlertEntry, type StateRef } from './health-alert-policy'
 
 export interface AlertTransition {

@@ -443,6 +443,19 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_PAYOUT_REQUEST_ALREADY_PAID',
       message: 'Заявку на виплату вже оплачено',
     },
+    FINANCE_SOLE_ADMIN_REQUIRED: /* i18n */ {
+      id: 'api-error.FINANCE_SOLE_ADMIN_REQUIRED',
+      message: 'Для цієї операції потрібен рівно один активний адміністратор',
+    },
+    FINANCE_PAYOUT_WALLET_NOT_CURRENT: /* i18n */ {
+      id: 'api-error.FINANCE_PAYOUT_WALLET_NOT_CURRENT',
+      message:
+        'Заявку видано на гаманець, який більше не є поточним гаманцем адміністратора; підтвердьте її вручну',
+    },
+    FINANCE_PAYOUT_TX_BEFORE_REQUEST: /* i18n */ {
+      id: 'api-error.FINANCE_PAYOUT_TX_BEFORE_REQUEST',
+      message: 'Переказ здійснено раніше, ніж створено заявку на виплату',
+    },
     FINANCE_RECIPIENT_ADMIN_NOT_FOUND: /* i18n */ {
       id: 'api-error.FINANCE_RECIPIENT_ADMIN_NOT_FOUND',
       message: 'Адміністратора-отримувача не знайдено',
