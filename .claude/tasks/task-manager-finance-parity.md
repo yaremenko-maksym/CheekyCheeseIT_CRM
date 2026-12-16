@@ -385,3 +385,19 @@ All LOW; every item is fixed in this round.
   component, two messages.
 - Item 4: each consumer calls `useCashParties` beside `useManagerPartyOptions` (same query key, one
   request), as ConfirmPayoutDialog does; `useManagerPartyOptions` keeps its return type.
+
+### Fix round 3 status
+
+| Item | Commit | Test |
+| ---- | ------ | ---- |
+| 1 | 0c43885fb, 2288909ce | unit `SR3 LOW-1: a MANAGER naming himself in upper case books his settlement through the real attribution`; integration `fix round 3: upper-case own ids — MANAGER settlement is 201, ADMIN payer retry replays` |
+| 2 | 0c43885fb, 2288909ce | unit `SR3 LOW-2: an ADMIN retry with his own id in upper case as payer replays, not 409`; the same integration case. The replay already compared lower-cased uuid columns (`isSameSubmission`), so this is a regression test; the root fix of item 1 also normalises the id before the self check |
+| 3 | 0c43885fb, 23edde720 | unit `a MANAGER partyUserId filter on himself in upper case is still himself (whole scope, his rows)`, `a MANAGER partyUserId filter on another user in upper case binds the lower-case id`. The `isManager` gate stays (defence in depth); its one equivalent mutant (`&&` to `\|\|`) is suppressed with a written reason |
+| 4 | 43dcb7a1e | FundingSourceFields `MANAGER: a failed list shows the payers error, a retry refetches and clears it` + `ADMIN: no payers error — the cash parties are never queried`; PaySalaryDialog.manager and SettleSeniorPayoutDialog.manager `shows the load error, retries, and clears it once the list loads`; CreateTransactionDialog.manager-expense `EXPENSE payer: shows the load error, retries, and clears it once the list loads` + `ADMIN_INCOME receiver: shows the recipients load error, retries, and clears it` |
+| 5 | 43dcb7a1e | ConfirmPayoutDialog `MANAGER: himself first, then the ADMINs; no company account method` (asserts «— оберіть отримувача —») |
+| 6 | d68dfe3b8 | backlog §540 (MQA-1), §541 (MQA-3), §542 (MQA-4) |
+
+Scope note: `AdminIncomeReceiverField` (the MANAGER ADMIN_INCOME receiver picker, also fed by
+`useManagerPartyOptions`) got the same error + retry; it was not in the item list but is the same
+defect. Mutation (scoped to the two api files): transaction-entry.service.ts 49 killed / 0 survived;
+transactions.service.ts 18 killed / 0 survived / 1 ignored (the equivalent mutant above).
