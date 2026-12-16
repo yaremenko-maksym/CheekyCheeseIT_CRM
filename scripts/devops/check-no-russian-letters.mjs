@@ -42,9 +42,6 @@
  * saw only 140 of the 258 Cyrillic lines there (54%), so reusing it would have
  * reported OK while letting nearly half the Russian back in.
  *
- * AGENT_EXCEPTIONS below is a ratchet for the hooks not yet converted; it fails
- * when an excepted file becomes clean, so it cannot outlive its reason.
- *
  * EXCLUDED apps/api/src paths (unmigrated / data-by-design, handled separately)
  * -----------------------------------------------------------------------------
  * contracts/, contact/, resumes/, job-sourcing/, assets/, test/,
@@ -105,60 +102,6 @@ const CATALOGS = ['uk', 'en'].map((l) =>
 const EXCLUDED_DIRS = new Set(['contracts', 'contact', 'resumes', 'job-sourcing', 'assets', 'test'])
 
 const AGENT_ROOT = join(ROOT, '.claude', 'hooks')
-
-/**
- * Hooks not yet converted to English: file -> the EXACT number of Cyrillic lines
- * it is still allowed to have. A RATCHET, not a carve-out.
- *
- * Why the list exists: the conversion that widened this guard covered the three
- * `pre:bash:*` launcher/safety hooks and `lib/cmdscan.py` (85 refusal-text lines).
- * The other eight files hold 172 more, and converting all eleven in one PR would
- * have buried a security-surface text change under three times its own volume.
- * Without the list the guard could not be turned on at all, which is the state
- * that let Russian in here in the first place — nothing scanned these files.
- *
- * WHY A COUNT AND NOT A NAME (CR-M-1). The first version was a Set, which
- * constrained the LIST but not the CONTENTS: three Russian lines added to an
- * already-excepted hook and the guard printed OK — most of the risk the list
- * exists to bound. A number means a file on this list may only ever shrink.
- *
- * It ratchets in THREE directions, and the count is checked for EQUALITY so none
- * of them can be silent:
- *   - grew   -> red. The exemption is a ceiling, not a licence.
- *   - shrank -> red, asking for the number to be lowered. Bookkeeping, yes, but
- *               an un-lowered ceiling is an exemption nobody is using and nobody
- *               notices, which is how the old Set rotted.
- *   - gone   -> red (see `agentStrict`): a deleted or renamed file leaves its
- *               entry standing, and a recreated file of the same name would
- *               INHERIT the exemption.
- * A NEW hook is not on the list at all, so it is covered from its first line.
- *
- * Closing condition: this map is empty and this comment goes with it.
- */
-const AGENT_EXCEPTIONS = new Map([
-  ['pre-agent-dispatch-isolation.sh', 29],
-  ['pre-bash-coder-push-gate.sh', 12],
-  // 62 until 2026-11-11, when the analyzer moved to lib/ with 36 of its lines (a move,
-  // not a new exemption: the sum is unchanged).
-  ['pre-bash-cross-agent-blast.sh', 25],
-  ['lib/cross_agent_blast_analyzer.py', 36],
-  ['pre-bash-mutation-gate.sh', 2],
-  ['pre-bash-prettier-gate.sh', 18],
-  ['pre-bash-unbounded-wait.sh', 32],
-  ['pre-edit-write-zone-of-write.sh', 9],
-  ['tests/cross-agent-hooks-smoke.sh', 3],
-])
-
-/**
- * Whether to report an AGENT_EXCEPTIONS entry whose file is absent.
- *
- * On by default, off under `--root`, because `--root` points at FABRICATED trees
- * (that is how this guard is tested) where absence is normal and reporting it
- * would make every test case red. `--agent-strict` forces it on so the check
- * itself can be tested — without that, "gone -> red" would be another promise
- * with no test behind it.
- */
-const agentStrict = rootIdx === -1 || args.includes('--agent-strict')
 
 /** @param {string} relPath path relative to apps/api/src, '/'-separated */
 function isExcluded(relPath) {
@@ -242,42 +185,16 @@ for (const po of CATALOGS) {
 
 // ── .claude/hooks: no Cyrillic at all, comments included ─────────────────────
 const agentViolations = []
-const staleExceptions = []
 let agentFiles = 0
 if (existsSync(AGENT_ROOT)) {
-  const seen = new Set()
   for (const file of walkAll(AGENT_ROOT)) {
-    const rel = relative(AGENT_ROOT, file).split(sep).join('/')
     const lines = readFileSync(file, 'utf8').split('\n')
-    const hits = []
     lines.forEach((text, i) => {
-      if (ANY_CYRILLIC.test(text)) hits.push(`${relative(ROOT, file)}:${i + 1}: ${snippet(text)}`)
+      if (ANY_CYRILLIC.test(text))
+        agentViolations.push(`${relative(ROOT, file)}:${i + 1}: ${snippet(text)}`)
     })
-    if (AGENT_EXCEPTIONS.has(rel)) {
-      seen.add(rel)
-      const allowed = AGENT_EXCEPTIONS.get(rel)
-      if (hits.length > allowed)
-        staleExceptions.push(
-          `${rel}: ${hits.length} Cyrillic lines, but only ${allowed} are allowed — an` +
-            ` excepted file may only SHRINK. Convert the new lines, do not raise the number.`,
-        )
-      else if (hits.length < allowed)
-        staleExceptions.push(
-          `${rel}: ${hits.length} Cyrillic lines, ceiling still ${allowed} — lower the` +
-            ` number in AGENT_EXCEPTIONS (0 means delete the entry).`,
-        )
-      continue
-    }
     agentFiles += 1
-    agentViolations.push(...hits)
   }
-  if (agentStrict)
-    for (const rel of AGENT_EXCEPTIONS.keys())
-      if (!seen.has(rel))
-        staleExceptions.push(
-          `${rel}: no such file — delete the entry. A recreated file of this name would` +
-            ` otherwise inherit the exemption.`,
-        )
 } else {
   console.error(`WARN: ${AGENT_ROOT} not found - .claude/hooks not scanned`)
 }
@@ -291,12 +208,7 @@ if (agentViolations.length > 0) {
       '\n(This scan covers .claude/hooks only — the rest of .claude/** is policy, not yet gated.)',
   )
 }
-if (staleExceptions.length > 0) {
-  console.error(`AGENT_EXCEPTIONS is stale in ${staleExceptions.length} place(s):`)
-  for (const v of staleExceptions) console.error(`  ${v}`)
-  console.error('\nEach line says what to change. An exemption may only ever shrink.')
-}
-const agentFailed = agentViolations.length > 0 || staleExceptions.length > 0
+const agentFailed = agentViolations.length > 0
 
 if (violations.length > 0) {
   console.error(`Russian-only letters (ы э ъ ё) found in ${violations.length} place(s):`)
@@ -312,6 +224,6 @@ if (violations.length > 0) {
 } else {
   console.log(
     `OK, 0 Russian-letter literals (${tsFiles} api .ts files, ${catalogs} catalogs,` +
-      ` ${agentFiles} .claude/hooks files scanned; ${AGENT_EXCEPTIONS.size} hooks still excepted)`,
+      ` ${agentFiles} .claude/hooks files scanned; 0 hooks excepted)`,
   )
 }
