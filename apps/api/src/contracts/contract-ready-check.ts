@@ -20,7 +20,6 @@ export async function assertReadyToOffer(
   tx: DrizzleTx,
   contract: EmployeeContract,
   user: User,
-  requisitesMarkdown: string | null | undefined,
 ): Promise<void> {
   const customValues = (contract.customValues as Record<string, string> | null) ?? {}
   const { unfilledKeys, gapSource } = renderContractSnapshot(
@@ -28,7 +27,6 @@ export async function assertReadyToOffer(
     user,
     new Date(),
     customValues,
-    requisitesMarkdown,
   )
   if (unfilledKeys.length > 0) {
     // CR2-M-1: the ADMIN or MANAGER sees field labels, never internal keys; labels and keys only, never values.

@@ -21,12 +21,12 @@ import { PdfGenerationService } from '../common/pdf/pdf-generation.service'
  *
  * Stands up the REAL ContractTemplatesController behind the REAL
  * JwtAuthGuard + RolesGuard chain (green-wash lesson: mocked guards give false
- * confidence). The DatabaseService is mocked (the only DB touch in this route is
- * `companyAccount.findFirst()` to fetch requisites — we feed a known value).
+ * confidence). The DatabaseService is mocked (the route makes no DB call since OD-7; the
+ * `companyAccount.findFirst()` spy stays only to prove it is never read).
  * ContractPdfService + PdfGenerationService are REAL so a real PDF is produced.
  *
  * Asserts:
- *   - ADMIN → 200 + valid `%PDF` bytes (visible tokens + appended requisites).
+ *   - ADMIN → 200 + valid `%PDF` bytes (visible tokens, no requisites section).
  *   - every non-ADMIN role → 403.
  *   - invalid body (empty markdown) → 400 (Zod).
  *
@@ -71,7 +71,7 @@ const DROP: SessionUser = {
   role: 'DROP',
 }
 
-// Mocked DatabaseService — only `db.query.companyAccount.findFirst()` is used.
+// Mocked DatabaseService — a spy that the preview must never call (OD-7).
 const dbMock = {
   db: {
     query: {
@@ -150,7 +150,7 @@ describe('POST /contracts/templates/preview-pdf — ADMIN-only PDF preview (real
     expect(buf.subarray(0, 5).toString('latin1')).toBe('%PDF-')
   })
 
-  it('reads the company requisites once for the preview (appended section)', async () => {
+  it('never reads company requisites for the preview (OD-7)', async () => {
     ;(dbMock.db.query.companyAccount.findFirst as ReturnType<typeof vi.fn>).mockClear()
     await app.inject({
       method: 'POST',
@@ -158,7 +158,7 @@ describe('POST /contracts/templates/preview-pdf — ADMIN-only PDF preview (real
       cookies: { jwt: tokenFor(ADMIN) },
       payload: { bodyMarkdown: BODY_WITH_TOKENS, role: 'SENIOR' },
     })
-    expect(dbMock.db.query.companyAccount.findFirst).toHaveBeenCalledTimes(1)
+    expect(dbMock.db.query.companyAccount.findFirst).not.toHaveBeenCalled()
   })
 
   for (const persona of [SENIOR, JUNIOR, HR, DROP]) {

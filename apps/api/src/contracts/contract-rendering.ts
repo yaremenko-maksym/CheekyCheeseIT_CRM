@@ -228,8 +228,8 @@ export function renderContractTemplate(
 }
 
 /**
- * The exact text `sign` writes into the snapshot — rendered body plus the company
- * requisites section — and whether it is complete enough to sign.
+ * The exact text `sign` writes into the snapshot — the rendered body (no company requisites
+ * section since OD-7) — and whether it is complete enough to sign.
  *
  * Resolution is `renderContractTemplate`'s, the same the ADMIN preview / PDF uses: standard
  * variables, then SAVED custom values; a template `defaultValue` is never applied here (the fill
@@ -239,18 +239,17 @@ export function renderContractTemplate(
  *   - `unfilledKeys` — body tokens with no standard variable whose saved custom value is
  *     missing, blank or still a `[ВПИШИ` stub (sorted, unique).
  *   - `gapSource` — where a leftover `{{word}}` token or `[ВПИШИ` stub sits: a profile value
- *     the body uses, the body text, or the company requisites; `null` when there is none.
+ *     the body uses, or the body text; `null` when there is none.
  *   - `complete` — no `unfilledKeys` and no `gapSource`.
  */
 /** Where a leftover `{{key}}` or `[ВПИШИ` stub sits in the snapshot (never its value). */
-export type ContractGapSource = 'body' | 'requisites' | 'profile'
+export type ContractGapSource = 'body' | 'profile'
 
 export function renderContractSnapshot(
   bodyMarkdown: string,
   user: ContractRenderUserContext,
   signedAt: Date,
   customValues: Record<string, string>,
-  requisitesMarkdown: string | null | undefined,
 ): {
   snapshot: string
   variables: Record<InterpolatableVariableKey, string>
@@ -258,8 +257,12 @@ export function renderContractSnapshot(
   gapSource: ContractGapSource | null
   complete: boolean
 } {
-  const { body, variables } = renderContractTemplate(bodyMarkdown, user, signedAt, customValues)
-  const snapshot = appendCompanyRequisitesSection(body, requisitesMarkdown)
+  const { body: snapshot, variables } = renderContractTemplate(
+    bodyMarkdown,
+    user,
+    signedAt,
+    customValues,
+  )
   const tokenKeys = new Set(Array.from(bodyMarkdown.matchAll(TOKEN_REGEX), (m) => m[1]!))
   const unfilledKeys = [...tokenKeys]
     .filter(
@@ -273,55 +276,16 @@ export function renderContractSnapshot(
   const hasGap = (text: string) =>
     new RegExp(TOKEN_REGEX.source).test(text) || text.includes(UNFILLED_PLACEHOLDER_MARKER)
   // SO3-L / CR-L-2: where the gap sits — a profile value the body uses, the body itself
-  // (template text or a substituted custom value), else the appended company requisites.
+  // (template text or a substituted custom value).
   const gapSource: ContractGapSource | null = [...tokenKeys].some(
     (key) =>
       Object.prototype.hasOwnProperty.call(variables, key) &&
       hasGap(variables[key as InterpolatableVariableKey]),
   )
     ? 'profile'
-    : hasGap(body)
+    : hasGap(snapshot)
       ? 'body'
-      : hasGap(snapshot)
-        ? 'requisites'
-        : null
+      : null
   const complete = unfilledKeys.length === 0 && gapSource === null
   return { snapshot, variables, unfilledKeys, gapSource, complete }
-}
-
-/** Heading prepended to the auto-appended company requisites section. */
-export const COMPANY_REQUISITES_HEADING = '## Реквизиты компании'
-
-/**
- * Append the company requisites as a «Реквизиты компании» section at the END of
- * a contract body.
- *
- * Owner decision: requisites are an auto-section at the end of every NEW
- * contract — templates are NOT edited. This keeps the requisites out of the
- * authored template (so an admin can change them centrally) while baking the
- * value current at sign time into the immutable snapshot.
- *
- * Behavior:
- *   - `requisitesMarkdown` null / empty / whitespace-only → return `body`
- *     unchanged (NO heading-only section).
- *   - otherwise → `body` + blank line + `## Реквизиты компании` + blank line +
- *     the requisites markdown (verbatim — already authored markdown, NOT token-
- *     interpolated, matching the «tokens stay visible» preview semantics).
- *
- * Pure + idempotent at the call sites that use it once (sign + preview). It does
- * NOT itself guard against double-append; callers append exactly once.
- *
- * @param body              Rendered (or raw) contract body.
- * @param requisitesMarkdown Company requisites markdown, or null.
- * @returns                 Body with the requisites section appended, or the
- *                          original body when there are no requisites.
- */
-export function appendCompanyRequisitesSection(
-  body: string,
-  requisitesMarkdown: string | null | undefined,
-): string {
-  if (!requisitesMarkdown || requisitesMarkdown.trim() === '') {
-    return body
-  }
-  return `${body}\n\n${COMPANY_REQUISITES_HEADING}\n\n${requisitesMarkdown}`
 }

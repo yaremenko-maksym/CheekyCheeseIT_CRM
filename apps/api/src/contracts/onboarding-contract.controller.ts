@@ -68,14 +68,12 @@ export class OnboardingContractController {
     if (!userRow) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
 
     // CR-L-4 (owner 2026-11-30): the preview is exactly the text `sign` will snapshot —
-    // saved custom values and the company requisites included, never a literal `{{key}}`.
-    const companyRow = await this.db.db.query.companyAccount.findFirst()
+    // saved custom values included, never a literal `{{key}}`.
     const { snapshot } = renderContractSnapshot(
       contract.bodyMarkdown,
       userRow,
       new Date(),
       (contract.customValues as Record<string, string> | null) ?? {},
-      companyRow?.requisitesMarkdown,
     )
 
     const { pdfBuffer } = await this.contractPdf.generateContractPdf({
