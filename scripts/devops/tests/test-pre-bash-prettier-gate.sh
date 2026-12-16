@@ -228,12 +228,10 @@ assert_green "prettier --check passes -> push allowed" \
 
 DIRTY="$(make_repo dirty feat/x apps/web/x.ts)"
 install_prettier_shim "$DIRTY" 1
-# Note on what is asserted here: the reason text is Russian, and json.dumps
-# escapes non-ASCII, so the body carries `из...` rather than the words
-# themselves. Anchoring on Cyrillic substrings would fail against a hook that is
-# working perfectly. The ASCII anchors below (`--write`, the branch name on the
-# stderr line) are the parts that survive the encoding and are the parts an
-# agent actually needs: which command fixes it, and on which branch.
+# Note on what is asserted here: the reason text is prose inside a JSON body
+# (json.dumps escapes non-ASCII such as the emoji), so the assertions anchor on
+# ASCII. The anchors below (`--write`, the branch name on the stderr line) are
+# the parts an agent actually needs: which command fixes it, and on which branch.
 assert_red "prettier --check fails -> BLOCK naming the branch and the exact fix command" \
   --contains '"decision": "block"' \
   --contains "PRE-PUSH BLOCK" \

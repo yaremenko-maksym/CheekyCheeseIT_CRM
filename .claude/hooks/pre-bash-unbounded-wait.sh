@@ -46,7 +46,7 @@
 # `grep -rn "until" .` and `echo "while x; do sleep 1; done"` are therefore a
 # grep and an echo — the loop text is an argument, not a loop. This is the same
 # budget as pre:bash:cross-agent-blast and .claude/rules/common/agent-isolation.md
-# "Цена ложного срабатывания": a false positive costs trust in the whole hook
+# "Gate tests and false positives": a false positive costs trust in the whole hook
 # layer, a miss costs one incident.
 #
 # PREDICATES
@@ -685,10 +685,10 @@ def analyse(s, outer_bounded, depth, reasons):
         if m:
             reasons.append((
                 "UNREACHABLE-TASK-FILE",
-                "цикл ждёт файл `%s`. Харнесс такие файлы НЕ создаёт — он пишет "
-                "только `<id>.output`, а о завершении задачи сообщает сам, "
-                "уведомлением. Условие недостижимо в принципе: 2026-09-25 два "
-                "таких цикла прожили 11,5 часа. Цикл: `%s`" % (m.group(0).lstrip("/"), snippet(whole)),
+                "the loop waits for the file `%s`. The harness does NOT create such files — it writes "
+                "only `<id>.output`, and reports the task completion itself, "
+                "with a notification. The condition can never be met: on 2026-09-25 two "
+                "such loops lived for 11.5 hours. Loop: `%s`" % (m.group(0).lstrip("/"), snippet(whole)),
             ))
             continue
         if L["kind"] == "for" or outer_bounded:
@@ -707,11 +707,11 @@ def analyse(s, outer_bounded, depth, reasons):
             continue
         reasons.append((
             "UNBOUNDED-LOOP",
-            "цикл `%s` без предела: нет ни `timeout N` вокруг, ни дедлайна "
-            "(`$SECONDS` / `date +%%s` в условии), ни счётчика итераций. Если "
-            "ожидаемое не наступит — а 2026-09-24 ожидаемая строка Stryker "
-            "не появилась вообще — цикл живёт, пока его не убьёт человек. "
-            "Цикл: `%s`" % (L["kind"], snippet(whole)),
+            "the `%s` loop has no limit: no `timeout N` around it, no deadline "
+            "(`$SECONDS` / `date +%%s` in the condition), no iteration counter. If "
+            "the expected thing never happens — and on 2026-09-24 the expected Stryker line "
+            "never appeared at all — the loop lives until a human kills it. "
+            "Loop: `%s`" % (L["kind"], snippet(whole)),
         ))
 
     for c in cmds:
@@ -735,11 +735,11 @@ def analyse(s, outer_bounded, depth, reasons):
             continue
         reasons.append((
             "STDIN-CAT",
-            "`%s` без файла читает stdin. Обычно харнесс подставляет "
-            "`< /dev/null`, но если в команде есть heredoc (`<<EOF`) или свой "
-            "`<`-редирект — не подставляет, stdin остаётся его трубой, которую "
-            "никто не закроет, и `cat` ждёт вечно. 2026-09-21 такой `cat` в "
-            "составной команде провисел 25 часов." % snippet(s[c.start:c.end], 60),
+            "`%s` with no file reads stdin. Usually the harness supplies "
+            "`< /dev/null`, but if the command has a heredoc (`<<EOF`) or its own "
+            "`<` redirect, it does not: stdin stays the harness pipe, which "
+            "nobody will close, and `cat` waits forever. On 2026-09-21 such a `cat` in "
+            "a compound command hung for 25 hours." % snippet(s[c.start:c.end], 60),
         ))
 
 
@@ -760,31 +760,31 @@ for code, text in reasons:
     seen.add(key)
     lines.append("  [%s] %s" % (code, text))
 
-msg = """🚫 UNBOUNDED WAIT: команда может ждать вечно.
+msg = """🚫 UNBOUNDED WAIT: the command can wait forever.
 
 %s
 
-Самодельное ожидание переживает агента, который его запустил: задача остаётся
-«Running» в панели фоновых задач часами и сутками, и замечает её владелец, а не
-ты. Три случая подряд (2026-09-21, 09-24, 09-25) — все именно так.
+A hand-made wait outlives the agent that started it: the task stays
+"Running" in the background-task panel for hours and days, and the owner notices it, not
+you. Three cases in a row (2026-09-21, 09-24, 09-25) — all exactly like that.
 
-Как ждать правильно:
-  • долгая команда — запусти её инструментом Bash с run_in_background: true и
-    жди уведомления харнесса о завершении. Харнесс сам сообщит, когда процесс
-    закончился, с кодом выхода; вывод лежит в `<id>.output`. Опрашивать ничего
-    не нужно, и файлов `.status` / `.exit` не бывает.
-  • если цикл действительно нужен — дай ему дедлайн. Переносимо (bash и zsh,
-    `timeout` на macOS владельца НЕТ):
+How to wait correctly:
+  • a long command — start it with the Bash tool with run_in_background: true and
+    wait for the harness notification that it finished. The harness itself reports when the process
+    ended, with the exit code; the output is in `<id>.output`. There is nothing
+    to poll, and `.status` / `.exit` files do not exist.
+  • if you really need a loop, give it a deadline. Portable (bash and zsh,
+    the owner's macOS has NO `timeout`):
         SECONDS=0
         until [ -f X ] || [ "$SECONDS" -ge 600 ]; do sleep 10; done
-    или счётчик:
+    or a counter:
         for i in $(seq 1 60); do [ -f X ] && break; sleep 10; done
-    Условие выхода должно ловить и завершение процесса, а не только строку
-    успеха: строка может так и не появиться.
-  • `cat` — передай файл, heredoc или pipe. Если stdin действительно подаёт
-    то, чего хук не видит, напиши это явно: `cat /dev/stdin`.
+    The exit condition must also catch the process ending, not only the success
+    line: the line may never appear.
+  • `cat` — pass a file, a heredoc or a pipe. If stdin really is fed by
+    something the hook cannot see, write it explicitly: `cat /dev/stdin`.
 
-Правило: .claude/rules/common/light-track.md (Zombie-профилактика)""" % "\n".join(lines)
+Rule: .claude/rules/common/light-track.md (Zombie prevention)""" % "\n".join(lines)
 
 print(json.dumps({"decision": "block", "reason": msg}, ensure_ascii=False))
 sys.exit(2)
