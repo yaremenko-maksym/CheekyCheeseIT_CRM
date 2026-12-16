@@ -106,6 +106,8 @@ describe('SourceHealthAlertService.alertOnTransition', () => {
           reason: null,
           failures: null,
           since: null,
+          // The send moment, the pass clock handed in as `at` (#1638: the email budget day).
+          sentAt: '2026-03-02T10:00:00.000Z',
         },
         dedupeKey: `SOURCE_HEALTH_ALERT:${EVENT_ID}`,
         skipEmail: false,
@@ -128,6 +130,7 @@ describe('SourceHealthAlertService.alertOnTransition', () => {
       reason: null,
       failures: 5,
       since: '2026-03-01T22:15:00.000Z',
+      sentAt: '2026-03-02T10:00:00.000Z',
     })
   })
 
@@ -336,24 +339,28 @@ describe('the statements (pinned)', () => {
     }
   })
 
-  it("alerts today: this source's other events of the Kyiv day that carry an alert notification", () => {
+  it("alerts today: this source's other events whose alert notification was SENT that Kyiv day", () => {
     const q = dialect.sqlToQuery(alertsTodaySql(t))
     const k = 'Europe/Kyiv'
     expect(q.params).toEqual([
       ...[t.sourceId, t.eventId],
       ...[t.at, k, k],
-      ...[t.at, k, k],
       ALERT_DEDUPE_PREFIX,
+      ...[t.at, k, k],
+      ...[t.at, k, k],
     ])
     expect(ALERT_DEDUPE_PREFIX).toBe('SOURCE_HEALTH_ALERT:')
     for (const fragment of [
       'SELECT count(*)::int AS alerts FROM job_source_health_events e',
       'WHERE e.source_id = $1 AND e.id <> $2',
-      "AND e.at >= (date_trunc('day', $3::timestamptz AT TIME ZONE $4) AT TIME ZONE $5)",
-      "AND e.at < (date_trunc('day', $6::timestamptz AT TIME ZONE $7) AT TIME ZONE $8) + interval '1 day'",
       'AND EXISTS (SELECT 1 FROM notifications n',
       "WHERE n.type = 'SOURCE_HEALTH_ALERT'",
-      'AND n.dedupe_key = $9::text || e.id::text)',
+      'AND n.dedupe_key = $6::text || e.id::text',
+      // The send moment decides the day; a row without `sentAt` falls back to its event's time.
+      // The scan stops at the end of that day: an alert is never sent before its event.
+      "AND e.at < (date_trunc('day', $3::timestamptz AT TIME ZONE $4) AT TIME ZONE $5) + interval '1 day'",
+      "AND coalesce((n.data->>'sentAt')::timestamptz, e.at) >= (date_trunc('day', $7::timestamptz AT TIME ZONE $8) AT TIME ZONE $9)",
+      "AND coalesce((n.data->>'sentAt')::timestamptz, e.at) < (date_trunc('day', $10::timestamptz AT TIME ZONE $11) AT TIME ZONE $12) + interval '1 day')",
     ]) {
       expect(q.sql, fragment).toContain(fragment)
     }

@@ -45,10 +45,10 @@ export class JobSourceBudgetExhaustedError extends JobSourceDeliberateStopError 
     readonly limit: number,
     readonly resetsAt: Date | null,
   ) {
-    const resets = resetsAt ? ` Обновится ${resetsAt.toISOString()}.` : ''
+    const resets = resetsAt ? ` Resets ${resetsAt.toISOString()}.` : ''
     super(
-      `Источник ${sourceType}: бюджет запросов исчерпан (лимит ${limit}, остаток 0).` +
-        `${resets} Сбор не выполнялся.`,
+      `Source ${sourceType}: request budget exhausted (limit ${limit}, remaining 0).` +
+        `${resets} Collection did not run.`,
     )
     this.name = 'JobSourceBudgetExhaustedError'
   }
@@ -85,9 +85,9 @@ export class JobSourceBudgetContentionError extends JobSourceDeliberateStopError
     readonly attempts: number,
   ) {
     super(
-      `Источник ${sourceType}: не удалось начислить бюджет за ${attempts} попыток — ` +
-        'конкуренция за строку, а не исчерпание лимита. Сбор отменён (запрос к ' +
-        'провайдеру не выполнялся); попробуйте ещё раз.',
+      `Source ${sourceType}: could not charge the budget after ${attempts} attempts — ` +
+        'row contention, not budget exhaustion. Collection cancelled (no provider ' +
+        'request was made); try again.',
     )
     this.name = 'JobSourceBudgetContentionError'
   }

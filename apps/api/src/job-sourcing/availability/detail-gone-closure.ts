@@ -92,9 +92,10 @@ export function createDetailGoneClosurePort(
   return {
     ...base,
     async recordGone(row: ClaimedDetail) {
+      // Licensed outside-file edit (backlog 348 (vi), leaf R2): each refusal returns its `fail`
+      // outcome so `runDetailTail` stops counting a refused GONE as gone.
       if (!hasDetailGoneContract(deps.source.type)) {
-        await base.fail(row, DETAIL_GONE_UNCONTRACTED, true)
-        return
+        return base.fail(row, DETAIL_GONE_UNCONTRACTED, true)
       }
       const refusal = await deps.db.transaction(async (tx) => {
         // Hold the record so a concurrent observation writer cannot re-list it between read and write.
@@ -124,7 +125,7 @@ export function createDetailGoneClosurePort(
       // A retryable attempt, not a poison: a later run may close it on consistent evidence; a dead
       // board or a persistent list/detail disagreement exhausts DIRTY_MAX_ATTEMPTS_DEFAULT and the
       // row ends FAILED, nothing closed.
-      if (refusal !== null) await base.fail(row, refusal, false)
+      return refusal === null ? 'GONE' : base.fail(row, refusal, false)
     },
   }
 }

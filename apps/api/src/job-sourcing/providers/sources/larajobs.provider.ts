@@ -2,6 +2,7 @@ import { decodeXmlEntities } from '../../rss'
 import {
   extractJobPostings,
   type IdentitySelection,
+  type JsonLdFieldIssue,
   type JsonLdJobPosting,
   selectByIdentity,
 } from '../../structuring/json-ld'
@@ -234,7 +235,52 @@ export function larajobsVisiblePosting(
   }
   // `<` escaped so no field can close the script element it is read from.
   const script = `<script type="application/ld+json">${JSON.stringify(node).replace(/</g, '\\u003c')}</script>`
-  return extractJobPostings(script, { now }).postings[0] ?? null
+  const posting = extractJobPostings(script, { now }).postings[0]
+  if (posting === undefined) return null
+  const drift = markerDrift(hero, aside, heroTags.length, skills.length, skillsAt)
+  // Stryker disable next-line ConditionalExpression: the `false` variant is equivalent (with no drift the spread builds an equal posting, no caller compares identity); the `true` variant (drift dropped) is caught by the #1636 marker-drift specs
+  return drift.length === 0 ? posting : { ...posting, issues: [...posting.issues, ...drift] }
+}
+
+/** The facts the fallback maps, by their visible label, and the field each one fills. */
+const MAPPED_FACTS: readonly (readonly [string, string])[] = [
+  ['Location', 'jobLocation'],
+  ['Originally posted', 'datePosted'],
+  ['Listing expires', 'validThrough'],
+]
+
+/**
+ * #1636: the exact-literal markers (`<span class="tag">`, `<a class="tag"`, `</dt><dd>` adjacency)
+ * read nothing on a markup variation. A field whose container is there but whose marker did not
+ * match is reported as `FIELD_INVALID`, the reader's own "present but unreadable", not dropped.
+ */
+function markerDrift(
+  hero: string,
+  aside: string,
+  heroTagCount: number,
+  skillCount: number,
+  skillsAt: number,
+): JsonLdFieldIssue[] {
+  const issues: JsonLdFieldIssue[] = []
+  const heroTags = between(hero, '<div class="detail-tags">', '</div>')
+  if (heroTagCount === 0 && heroTags !== null && heroTags.trim() !== '') {
+    issues.push({ field: 'employmentType', code: 'FIELD_INVALID' })
+  }
+  const skillTags =
+    skillsAt === -1 ? null : between(aside, '<div class="detail-tags">', '</div>', skillsAt)
+  if (skillCount === 0 && skillTags !== null && skillTags.trim() !== '') {
+    issues.push({ field: 'skills', code: 'FIELD_INVALID' })
+  }
+  // A `<dl>` with attributes is not found as `<dl>`, so its labels are looked for in the whole aside.
+  const dl = between(aside, '<dl>', '</dl>')
+  for (const [label, field] of MAPPED_FACTS) {
+    // The label is on the page (any `<dt>` attributes or spacing), yet not in the shape `factsOf` reads.
+    const shown = new RegExp(`<dt[^>]{0,200}>\\s*${label}\\s*</dt>`).test(dl ?? aside)
+    if (shown && (dl === null || !dl.includes(`<dt>${label}</dt><dd>`))) {
+      issues.push({ field, code: 'FIELD_INVALID' })
+    }
+  }
+  return issues
 }
 
 /** The JSON-LD posting whose `url` is this job's; on a page without one, the visible posting. */

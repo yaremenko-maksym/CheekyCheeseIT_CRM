@@ -7,7 +7,13 @@ import type {
   ReportingJobSourceProvider,
   ValidatedSourceConfig,
 } from '../providers/reporting-provider'
-import { type ClaimedDetail, type DetailTailPort, runDetailTail } from './detail-tail'
+import { createDetailGoneClosurePort } from '../availability/detail-gone-closure'
+import {
+  type ClaimedDetail,
+  type DetailTailPort,
+  type DetailTailPortDeps,
+  runDetailTail,
+} from './detail-tail'
 
 /**
  * SFS U10 part 3 — the detail tail's orchestration (#4/#7), tested over a fake port and provider:
@@ -48,6 +54,7 @@ function port(rows: readonly ClaimedDetail[], over: Partial<DetailTailPort> = {}
     }),
     recordGone: vi.fn(async (r) => {
       calls.gone.push(r)
+      return 'GONE' as const
     }),
     fail: vi.fn(async (r, code, poison) => {
       calls.fail.push([r, code, poison])
@@ -218,5 +225,41 @@ describe('runDetailTail', () => {
     const report = await runDetailTail(provider, config, ctx, p, 5)
     expect(calls.write).toHaveLength(1)
     expect(report).toMatchObject({ fetched: 1, mismatched: 0 })
+  })
+
+  it('backlog 348 (vi): a GONE the S8g closure port refuses (uncontracted type) counts failed, not gone', async () => {
+    const { p: base, calls } = port([claimed('42')], {
+      fail: vi.fn(async (r: ClaimedDetail, code: string, poison: boolean) => {
+        calls.fail.push([r, code, poison])
+        return 'FAILED' as const
+      }),
+    })
+    // REMOTIVE_API has no detail-GONE contract: the closure fails the row (poison) before any DB use.
+    const deps = {
+      source: { type: 'REMOTIVE_API', namespace: 'ns' },
+    } as unknown as DetailTailPortDeps
+    const closure = createDetailGoneClosurePort(base, deps)
+    const report = await runDetailTail(
+      providerWith(async () => ({ kind: 'GONE' })),
+      config,
+      ctx,
+      closure,
+      5,
+    )
+    expect(calls.gone).toHaveLength(0)
+    expect(calls.fail).toEqual([[expect.anything(), 'DETAIL_GONE_UNCONTRACTED', true]])
+    expect(report).toMatchObject({ gone: 0, failed: 1, retried: 0 })
+  })
+
+  it('backlog 348 (vi): a refused GONE that stays retryable counts retried', async () => {
+    const { p } = port([claimed('42')], { recordGone: vi.fn(async () => 'RETRY' as const) })
+    const report = await runDetailTail(
+      providerWith(async () => ({ kind: 'GONE' })),
+      config,
+      ctx,
+      p,
+      5,
+    )
+    expect(report).toMatchObject({ gone: 0, failed: 0, retried: 1 })
   })
 })

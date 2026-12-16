@@ -153,7 +153,8 @@ function baseFake(): DetailTailPort & { [K in keyof DetailTailPort]: ReturnType<
   return {
     claim: vi.fn(async () => []),
     writeFound: vi.fn(async () => 'DONE' as const),
-    recordGone: vi.fn(async () => undefined),
+    // backlog 348 (vi), leaf R2: recordGone now returns its outcome
+    recordGone: vi.fn(async () => 'GONE' as const),
     fail: vi.fn(async () => 'FAILED' as const),
     release: vi.fn(async () => undefined),
   }
@@ -189,7 +190,8 @@ describe('createDetailGoneClosurePort (flag on)', () => {
     const base = baseFake()
     const s = scripted()
     const { deps, transaction } = depsFor('GREENHOUSE_ATS', s.tx)
-    await createDetailGoneClosurePort(base, deps).recordGone(row)
+    // backlog 348 (vi): a real closure reports GONE so `runDetailTail` counts it.
+    await expect(createDetailGoneClosurePort(base, deps).recordGone(row)).resolves.toBe('GONE')
     expect(transaction).toHaveBeenCalledTimes(1)
     expect(base.recordGone).not.toHaveBeenCalled()
     expect(base.fail).not.toHaveBeenCalled()
@@ -258,7 +260,7 @@ describe('createDetailGoneClosurePort (flag on)', () => {
     const base = baseFake()
     const s = scripted({ probeRows: [] })
     const { deps } = depsFor('GREENHOUSE_ATS', s.tx)
-    await expect(createDetailGoneClosurePort(base, deps).recordGone(row)).resolves.toBeUndefined()
+    await expect(createDetailGoneClosurePort(base, deps).recordGone(row)).resolves.toBe('FAILED')
     expect(s.seen.some((q) => q.sql.includes('UPDATE job_source_records'))).toBe(false)
     expect(s.seen.some((q) => q.sql.includes('UPDATE job_dirty_work'))).toBe(false)
     expect(s.enqueues()).toEqual([])

@@ -1,6 +1,6 @@
 import type { JobSourceType } from '@crm/shared'
 import type { Logger } from '@nestjs/common'
-import type { JobRunLedger } from '../ownership/job-run-ledger'
+import { type JobRunLedger, NoOpenCycleError } from '../ownership/job-run-ledger'
 import type { ClaimRefusal } from '../ownership/ledger-policy'
 import type { JobRunWorker, RunReport } from './job-run-worker'
 
@@ -56,6 +56,11 @@ export interface CollectionWindowInput {
    * `DETAIL_ONLY` (no list request). Mutually exclusive with `sweep`.
    */
   readonly detailPass?: boolean
+  /**
+   * Backlog 343 (i): the tick's window. Its runs read only the fetch profile's `routinePages`;
+   * every other window (sweep, detail pass, daily HTML) reads every page.
+   */
+  readonly routine?: boolean
 }
 
 /** Refusals that end when another run ends or a host gap opens: the sweep tries those again. */
@@ -137,14 +142,20 @@ export async function runCollectionWindow(
           ...sweep(),
           ...detailPass(),
           ...(input.detailPass === true ? { scope: 'DETAIL_ONLY' as const } : {}),
+          ...(input.routine === true ? { routine: true as const } : {}),
         })
         .catch((error: unknown) => {
-          // Another replica closed the shared cycle: nothing more can be claimed under it.
-          cycleGone = error instanceof RangeError && /no open cycle/.test(error.message)
-          throw error
+          // Backlog 341 (a) / 404: the cycle is closed (another replica's window, or this trigger
+          // key's earlier run: `openCycle` hands back a CLOSED row's id). Nothing more can be
+          // claimed under it. An expected end, not a failure: it was logged as
+          // `claim failed (RangeError)` before.
+          if (!(error instanceof NoOpenCycleError)) throw error
+          cycleGone = true
+          return undefined
         }),
     )
     if (cycleGone) {
+      deps.logger.log('collection window: the cycle is no longer open; nothing more to claim')
       ended = 'DRAINED'
       break
     }
