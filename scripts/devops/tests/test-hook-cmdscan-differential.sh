@@ -53,6 +53,10 @@ CORPUS="$SELF_DIR/lib/command-corpus.txt"
 INTENDED="$SELF_DIR/lib/differential-intended.txt"
 HOOKS_DIR="$REPO_ROOT/.claude/hooks"
 CONSUMERS="pre-bash-safety.sh pre-bash-live-db-guard.sh pre-bash-devserver-ttl-gate.sh pre-bash-swallowed-failure.sh pre-bash-cross-agent-blast.sh"
+# cmdscan users the corpus differential does not judge, one reason each:
+#   post-bash-worktree-ledger.sh  runs after the command (ledger), never refuses one
+#   pre-bash-prettier-gate.sh     judges file formatting at push, not the command shape
+EXEMPT="post-bash-worktree-ledger.sh pre-bash-prettier-gate.sh"
 # Launcher hooks: enforce only inside an agent worktree, so they are also run outside one.
 CWD_GATED="pre-bash-live-db-guard.sh pre-bash-devserver-ttl-gate.sh"
 # Never refuses by design (hook-gates.md), so zero base refusals is its correct count.
@@ -77,14 +81,17 @@ consumer_check() {
   found="$(cd "$HOOKS_DIR" && grep -l -E '^[^#]*CMDSCAN_LIB' -- *.sh | sort)"
   [ -n "$found" ] || { echo "no hook names CMDSCAN_LIB - the discovery grep read nothing"; return 1; }
   for f in $found; do
-    case " $CONSUMERS " in *" $f "*) ;; *) echo "unlisted cmdscan consumer: $f"; bad=1 ;; esac
+    case " $CONSUMERS $EXEMPT " in *" $f "*) ;; *) echo "unlisted cmdscan consumer: $f"; bad=1 ;; esac
+  done
+  for f in $EXEMPT; do
+    printf '%s\n' "$found" | grep -qx -- "$f" || { echo "exempt but not a consumer: $f"; bad=1; }
   done
   for f in $CONSUMERS; do
     printf '%s\n' "$found" | grep -qx -- "$f" || { echo "listed but not a consumer: $f"; bad=1; }
   done
   return "$bad"
 }
-assert_green "the consumer list equals the hooks that pass CMDSCAN_LIB" -- consumer_check
+assert_green "the consumer list plus EXEMPT equals the hooks that pass CMDSCAN_LIB" -- consumer_check
 
 # ── 2. the base ───────────────────────────────────────────────────────────────
 rgit() { (cd "$REPO_ROOT" && MSYS2_ARG_CONV_EXCL='*' git "$@"); }
