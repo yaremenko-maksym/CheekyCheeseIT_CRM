@@ -108,6 +108,16 @@ describe('DatabaseService dev live-DB preflight', () => {
     expect(service.db).toBeUndefined()
   })
 
+  it('treats an empty result as an empty name and refuses it, not as a read failure', async () => {
+    querySpy.mockResolvedValue({ rows: [] } as never)
+    await expect(service.onModuleInit()).rejects.toThrow('process.exit(1)')
+    expect(errorSpy).toHaveBeenCalledTimes(1)
+    const message = String(errorSpy.mock.calls[0]?.[0])
+    expect(message).toContain("will not serve database ''.")
+    expect(message).toContain('CRM_ALLOW_LIVE_DB_DEV=<exact db name>')
+    expect(service.db).toBeUndefined()
+  })
+
   it('continues on a disposable name', async () => {
     currentDatabaseIs('crm_qa')
     await service.onModuleInit()

@@ -99,6 +99,50 @@ describe('runDevLiveDbPreflight', () => {
   })
 })
 
+/**
+ * The refusal text IS the operator's way out, so it is pinned verbatim: the override's exact env
+ * name and value to type, why .env does not count, and what usually causes the refusal.
+ */
+describe('runDevLiveDbPreflight messages', () => {
+  const refusal = (shown: string, typed: string) =>
+    `[dev-live-db-preflight] REFUSED: an agent-started dev API will not serve database ` +
+    `'${shown}'. It does not look disposable (expected a 'crm_'-prefixed scratch/QA name, not ` +
+    `exactly 'crm_db'). An inherited DATABASE_URL or PGDATABASE usually causes this: set ` +
+    `DATABASE_URL inline to a scratch database. To serve this database on purpose, type ` +
+    `CRM_ALLOW_LIVE_DB_DEV=${typed} inline for this run (a value in apps/api/.env is ignored).`
+
+  it('names the database and the exact override to type for it', async () => {
+    const h = await run(AGENT_ENV, 'crm_db')
+    expect(h.logger.error.mock.calls).toEqual([[refusal('crm_db', 'crm_db')]])
+    expect(h.logger.warn).not.toHaveBeenCalled()
+  })
+
+  it('shows a placeholder instead of an empty override value when the name is empty', async () => {
+    const h = await run(AGENT_ENV, '')
+    expect(h.logger.error.mock.calls).toEqual([[refusal('', '<exact db name>')]])
+    expect(h.exit).toHaveBeenCalledWith(1)
+  })
+
+  it('warns, naming the override and the database, when the override confirms it', async () => {
+    const h = await run(AGENT_ENV, 'crm_db', 'crm_db')
+    expect(h.logger.warn.mock.calls).toEqual([
+      ["[dev-live-db-preflight] CRM_ALLOW_LIVE_DB_DEV confirms serving 'crm_db' — proceeding."],
+    ])
+    expect(h.logger.error).not.toHaveBeenCalled()
+  })
+
+  it('says why it failed closed and how to fix it when the name cannot be read', async () => {
+    const h = await run(AGENT_ENV, new Error('connect ECONNREFUSED 127.0.0.1:5432'))
+    expect(h.logger.error.mock.calls).toEqual([
+      [
+        `[dev-live-db-preflight] REFUSED: could not read current_database() before serving ` +
+          `(connect ECONNREFUSED 127.0.0.1:5432). Start the database or point DATABASE_URL at ` +
+          `a 'crm_'-prefixed scratch database, inline.`,
+      ],
+    ])
+  })
+})
+
 describe('SHELL_DEV_LIVE_DB_OVERRIDE', () => {
   afterEach(() => {
     vi.unstubAllEnvs()

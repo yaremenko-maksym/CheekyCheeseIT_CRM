@@ -81,11 +81,21 @@ export interface GoldenSample {
 /**
  * The golden sample lines (backlog 242), shared with the alert's shell test, which asserts the
  * same verdicts through `grep -Ei`. Found next to the script, so it resolves from Stryker's sandbox
- * too. A malformed line throws: a sample silently skipped would be a verdict nobody checks.
+ * too. Call it INSIDE a test, never at collection time — the same reason the pattern readers are
+ * functions (see the header).
  */
 export function readGoldenSamples(): GoldenSample[] {
   const file = join(dirname(findAlertScript()), 'tests', 'fixtures', 'permission-denied-golden.txt')
-  return readFileSync(file, 'utf8')
+  return parseGoldenSamples(readFileSync(file, 'utf8'))
+}
+
+/**
+ * The golden file's grammar: `#` comment lines and empty lines are skipped; every other line is
+ * `VERDICT<TAB>TIER<TAB>text`. A malformed line throws: a sample silently skipped would be a
+ * verdict nobody checks. `$` also rejects a CRLF line (`.` does not match `\r`).
+ */
+export function parseGoldenSamples(content: string): GoldenSample[] {
+  return content
     .split('\n')
     .filter((line) => line !== '' && !line.startsWith('#'))
     .map((line) => {
