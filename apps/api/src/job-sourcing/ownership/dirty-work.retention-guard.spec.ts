@@ -21,7 +21,11 @@ import { UNCLAIMED_AVAILABILITY_PURGE_SQL } from '../retention'
  * the repository. There is no database-level backstop: the app role holds DELETE on the table
  * (privileges are deliberately not changed by this slice).
  */
-const REPO = resolve(__dirname, '../../../../..')
+// Strip the Stryker sandbox segment: inside apps/api/.stryker-tmp/sandbox-*/ five levels up is apps/api.
+const REPO = resolve(
+  __dirname.replace(/[/\\]\.stryker-tmp[/\\]sandbox-[^/\\]+/, ''),
+  '../../../../..',
+)
 
 /** Quotes, schema qualifiers, `ONLY` and whitespace removed; lowercased. */
 export function normaliseSql(text: string): string {
