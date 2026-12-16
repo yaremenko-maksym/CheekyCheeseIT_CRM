@@ -42,8 +42,8 @@
 #   - Fast-exits for every command that is not one of the three shapes below,
 #     so the cost on the hot path is a handful of greps.
 #
-# FALSE-POSITIVE BUDGET (deliberate — see the rule file's "цена ложного
-# срабатывания"): every predicate below is decided on the FIRST TOKEN of a
+# FALSE-POSITIVE BUDGET (deliberate — see hook-gates.md "False
+# positives"): every predicate below is decided on the FIRST TOKEN of a
 # command segment, never on a substring of the whole line. `grep -rn "pkill" x`
 # and `echo "rm -rf /other"` are therefore allowed. This is the opposite of
 # pre-bash-safety.sh, which greps the raw line and consequently blocks a plain
@@ -196,7 +196,7 @@
 # What stays possible on purpose:
 #   - `kill <PID>` / `kill -TERM <PID>` — the prescribed replacement.
 #   - `pgrep -f '<pattern>' | xargs kill -9` — the owner's documented sweep
-#     (light-track.md "Zombie-профилактика"). It is deliberate and targeted by
+#     (light-track.md "Zombie prevention"). It is deliberate and targeted by
 #     the human, not a blind broadcast from inside a task.
 #   - Removing YOUR OWN worktree, or a scratch checkout git created for you (literal
 #     or variable path: the post hook records it either way) — by an EXPLICIT path.
@@ -329,35 +329,35 @@ for r in raw:
     lines.append(f'  [{code}] {text}')
 body = '\n'.join(lines)
 
-msg = f'''🚫 CROSS-AGENT BLAST: команда выходит за пределы твоего рабочего пространства и может задеть другого агента.
+msg = f'''🚫 CROSS-AGENT BLAST: the command reaches outside your workspace and may hit another agent.
 
 {body}
 
-Ты НЕ ВИДИШЬ других агентов — ни их процессов, ни того, жив ли их worktree.
-Поэтому «этот процесс/каталог выглядит брошенным» не является наблюдением,
-на котором можно действовать. Три инцидента 2026-08-17 (#547, #544, #551)
-именно так и выглядели изнутри.
+You do NOT SEE other agents — neither their processes nor whether their worktree is alive.
+So \"this process/directory looks abandoned\" is not an observation
+you can act on. Three incidents on 2026-08-17 (#547, #544, #551)
+looked exactly like that from the inside.
 
-Как сделать то же самое безопасно:
-  • процессы  — найди СВОИ PID и убей их поимённо:
-        lsof -ti tcp:<твой порт>            # порт, который поднимал ТЫ
-        kill <PID>        (или kill -TERM <PID>)
-    \`pkill -f\` / \`killall\` не различают твои процессы и чужие.
-  • worktree  — удаляй только СВОЙ и ТОЛЬКО явным путём. Путь в переменной я
-    развернуть не могу, а значит и не могу сказать, чей он:
-        echo \\\"\$w\\\"                       # что там на самом деле
-        git worktree remove --force /развёрнутый/путь
-    Чужой стух? Не трогай: сообщи главному потоку сессии — он может удалить
-    чекауты своих субагентов, а ты чужие — нет. Остальное убирает владелец:
+How to do the same thing safely:
+  • processes — find YOUR OWN PIDs and kill them one by one:
+        lsof -ti tcp:<your port>            # a port that YOU opened
+        kill <PID>        (or kill -TERM <PID>)
+    \`pkill -f\` / \`killall\` cannot tell your processes from others'.
+  • worktree  — remove only YOUR OWN and ONLY by an explicit path. I cannot
+    expand a path held in a variable, so I cannot say whose it is:
+        echo \\\"\$w\\\"                       # what is really in there
+        git worktree remove --force /expanded/path
+    A foreign one is stale? Do not touch it: tell the session main thread — it can
+    remove its subagents' checkouts, you cannot remove others'. The owner removes the rest:
     scripts/devops/sweep-orphan-worktrees.sh (docs/runbooks/human-only.md).
-  • чужое дерево — не мутируй его вообще. Нужна проверка красноты? Сделай
-    СВОЙ чекаут нужного коммита (путь из ТВОЕГО идентификатора):
+  • foreign tree — do not mutate it at all. Need a redness check? Make
+    YOUR OWN checkout of the commit you need (path from YOUR identifier):
         git worktree add --detach \\\"\$SCRATCH/checkout\\\" <sha>
-    и мутируй там. См. .claude/skills/code-review-discipline/SKILL.md §6.
-  • общий чекаут — все правки только внутри своего worktree, относительными
-    путями. Абсолютный путь в общий чекаут = MAIN-контаминация.
+    and mutate there. See .claude/skills/code-review-discipline/SKILL.md §6.
+  • shared checkout — make every edit only inside your own worktree, with relative
+    paths. An absolute path into the shared checkout = MAIN contamination.
 
-Правило: .claude/rules/common/agent-isolation.md'''
+Rule: .claude/rules/common/agent-isolation.md'''
 print(json.dumps({'decision': 'block', 'reason': msg}))
 " "$REASONS" 2>/dev/null
 
