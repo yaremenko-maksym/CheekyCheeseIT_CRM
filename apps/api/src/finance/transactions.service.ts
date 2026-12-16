@@ -335,8 +335,10 @@ export class TransactionsService {
     // his snapshot scope (`managerSnapshotScope`), both in SQL so no later filter can widen them.
     // A route uuid may be upper case; the session id and stored ids are lower case.
     const partyUserId = filters?.partyUserId?.toLowerCase()
+    // An absent filter stays undefined (undefined !== id yields undefined).
     const otherParty =
-      isManager && partyUserId && partyUserId !== currentUser.id ? partyUserId : undefined
+      // Stryker disable next-line LogicalOperator: equivalent — `otherParty` is read only under `isManager` (formerPartner, the findMany where), so widening the gate to `||` is unobservable; it stays as defence in depth.
+      isManager && partyUserId !== currentUser.id ? partyUserId : undefined
     // Former partner history (design 2026-12-12 §5.1): resolved once, server-side; read only.
     const formerPartner =
       isManager && !otherParty && (await isFormerPartner(this.db.db, currentUser.id))
