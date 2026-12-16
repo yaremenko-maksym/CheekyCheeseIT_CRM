@@ -272,6 +272,7 @@ function SeniorRows({
               const heading = teamName ?? i18n._(NO_TEAM.id)
               return (
                 // a uuid never equals the sentinel, so the no-team group keeps its own key
+                // Stryker disable next-line StringLiteral: any non-uuid sentinel (even '') keeps the no-team key unique, so the rendered output is identical
                 <div key={teamId ?? 'no-team'} role="group" aria-label={heading}>
                   <p
                     aria-hidden

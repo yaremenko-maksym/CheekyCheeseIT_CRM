@@ -309,7 +309,11 @@ describe('JobQueueFilters', () => {
         { id: SENIOR_A, name: 'Анна Коваль', teamId: TEAM_A, teamName: 'Альфа' },
         { id: SENIOR_B, name: 'Богдан Шевченко', teamId: TEAM_B, teamName: 'Альфа' },
       ]
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
       await open({ items: studio, isError: false, onRetry: vi.fn() })
+      // each team group is keyed by its own id, so React never sees two siblings with one key
+      expect(error.mock.calls.flat().join(' ')).not.toMatch(/same key/)
+      error.mockRestore()
       const [first, second] = screen.getAllByRole('group', { name: 'Альфа' })
       expect(within(first!).getAllByRole('checkbox')).toHaveLength(1)
       expect(within(first!).getByRole('checkbox', { name: 'Анна Коваль' })).toBeInTheDocument()
