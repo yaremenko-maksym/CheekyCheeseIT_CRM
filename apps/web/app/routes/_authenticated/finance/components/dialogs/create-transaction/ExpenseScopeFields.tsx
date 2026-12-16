@@ -55,7 +55,7 @@ export function ExpenseScopeFields({
   payerId = '',
   setPayerId,
   managerParties = [],
-  managerPartiesLoadFailed = false,
+  managerPartiesLoadFailed,
   onRetryManagerParties,
 }: {
   expenseScope: ExpenseScope

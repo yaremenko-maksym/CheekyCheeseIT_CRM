@@ -401,3 +401,27 @@ Scope note: `AdminIncomeReceiverField` (the MANAGER ADMIN_INCOME receiver picker
 `useManagerPartyOptions`) got the same error + retry; it was not in the item list but is the same
 defect. Mutation (scoped to the two api files): transaction-entry.service.ts 49 killed / 0 survived;
 transactions.service.ts 18 killed / 0 survived / 1 ignored (the equivalent mutant above).
+
+## Fix round 4 (PR #1640 `Mutation Gate (@crm/web)` run 49688683583 on 30627b894, 2026-12-16)
+
+Six surviving mutants in changed web code (budget 0). No behaviour change.
+
+1. `AdminIncomeReceiverField` — default `managerPartiesLoadFailed = false` (mutant `true` survived):
+   the default is removed. The prop is read only as a truthiness guard (`managerPartiesLoadFailed && onRetryManagerParties`),
+   so `undefined` behaves exactly like `false`.
+2. `ExpenseScopeFields` — the same default, removed for the same reason; its single caller always passes the prop.
+3. `FundingSourceFields` — `useManagerPartyOptions(enabled && !!selfPayer)` and `useCashParties(enabled && !!selfPayer)`
+   (mutants `false`, `enabled && !selfPayer`, `false`) were equivalent: both hooks observe `CASH_PARTIES_QUERY_KEY`,
+   so disabling one left the other fetching and the disabled one read the shared cache. The condition is hoisted into
+   one `partiesEnabled` passed to both, so a mutant of it disables or enables both and the existing tests see it.
+
+### AC
+
+1. The scoped mutation gate on the three files reports 0 survived.
+2. Web unit tests, typecheck, lint and prettier pass.
+
+### Assumptions
+
+- A1: `AdminIncomeReceiverField`'s caller omits `managerPartiesLoadFailed` for non-managers (conditional spread),
+  so "every caller passes it" is not literally true; removing the default is still behaviour-neutral because the
+  only read is a truthiness `&&`.

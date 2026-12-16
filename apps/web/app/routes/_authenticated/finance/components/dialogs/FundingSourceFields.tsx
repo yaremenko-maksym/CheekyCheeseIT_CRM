@@ -121,9 +121,12 @@ export function FundingSourceFields({
     enabled: enabled && !selfPayer,
   })
   const adminUsers = useMemo(() => allUsers.filter((u) => u.role === 'ADMIN'), [allUsers])
-  const managerParties = useManagerPartyOptions(enabled && !!selfPayer)
+  // One gate for both hooks: they observe one query key, so whichever is enabled fetches for
+  // both, and a separate gate on each could not be told apart by any test.
+  const partiesEnabled = enabled && !!selfPayer
+  const managerParties = useManagerPartyOptions(partiesEnabled)
   // Same query key as `useManagerPartyOptions` (one request): its state drives the load error.
-  const cashParties = useCashParties(enabled && !!selfPayer)
+  const cashParties = useCashParties(partiesEnabled)
   const payers = selfPayer
     ? managerParties
     : adminUsers.map((u) => ({ id: u.id, displayName: u.displayName, isSelf: false }))

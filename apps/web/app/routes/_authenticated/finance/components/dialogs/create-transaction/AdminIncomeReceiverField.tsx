@@ -36,7 +36,7 @@ export function AdminIncomeReceiverField({
   companyBalance,
   fmtUsdt,
   managerParties,
-  managerPartiesLoadFailed = false,
+  managerPartiesLoadFailed,
   onRetryManagerParties,
 }: {
   receiverId: string
