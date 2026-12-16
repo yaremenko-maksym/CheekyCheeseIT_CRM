@@ -333,10 +333,10 @@ export class TransactionsService {
     const isManager = currentUser.role === 'MANAGER'
     // Owner decision A2 (2026-12-06): another user's rows for a MANAGER are that user's rows inside
     // his snapshot scope (`managerSnapshotScope`), both in SQL so no later filter can widen them.
+    // A route uuid may be upper case; the session id and stored ids are lower case.
+    const partyUserId = filters?.partyUserId?.toLowerCase()
     const otherParty =
-      isManager && filters?.partyUserId && filters.partyUserId !== currentUser.id
-        ? filters.partyUserId
-        : undefined
+      isManager && partyUserId && partyUserId !== currentUser.id ? partyUserId : undefined
     // Former partner history (design 2026-12-12 §5.1): resolved once, server-side; read only.
     const formerPartner =
       isManager && !otherParty && (await isFormerPartner(this.db.db, currentUser.id))
@@ -470,10 +470,8 @@ export class TransactionsService {
         (tx) => tx.senderId === filters.seniorId || tx.receiverId === filters.seniorId,
       )
     }
-    if (filters?.partyUserId) {
-      result = result.filter(
-        (tx) => tx.senderId === filters.partyUserId || tx.receiverId === filters.partyUserId,
-      )
+    if (partyUserId) {
+      result = result.filter((tx) => tx.senderId === partyUserId || tx.receiverId === partyUserId)
     }
     if (filters?.month) result = result.filter((tx) => tx.salaryMonth === filters.month)
 

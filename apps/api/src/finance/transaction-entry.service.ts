@@ -87,6 +87,14 @@ export class TransactionEntryService {
     },
     currentUser: SessionUser,
   ) {
+    // Zod `.uuid()` admits upper case; a session id and every stored id are the lower-case uuid.
+    // Normalised once here so the self checks, the attribution, the cash policy and the replay
+    // intent all compare one value (SR3 LOW-1 / LOW-2).
+    data = {
+      ...data,
+      managerId: data.managerId?.toLowerCase(),
+      payerAdminId: data.payerAdminId?.toLowerCase(),
+    }
     // ADMIN, or (PR 7b / D-EXP) a MANAGER on a PROJECT expense of his own snapshot or a
     // MANAGER_SETTLEMENT expense naming himself. senderId = payerAdminId ?? currentUser.id
     // (payerAdminId: MANAGER only, SP-5).
@@ -97,17 +105,12 @@ export class TransactionEntryService {
       data.fundingSource === 'COMPANY_ACCOUNT' ||
         !(
           data.expenseScope === 'PROJECT' ||
-          (data.expenseScope === 'MANAGER_SETTLEMENT' &&
-            data.managerId?.toLowerCase() === currentUser.id)
+          (data.expenseScope === 'MANAGER_SETTLEMENT' && data.managerId === currentUser.id)
         ),
     )
     // SP-5 (owner decision 2026-12-15): naming the payer is MANAGER-only; an ADMIN always pays
     // from himself (BIZ-06). Before the replay lookup, so a replay never masks the refusal.
-    // Zod `.uuid()` admits upper case; a session id is the stored lower-case uuid (SO2-1).
-    if (
-      currentUser.role === 'ADMIN' &&
-      (data.payerAdminId ?? currentUser.id).toLowerCase() !== currentUser.id
-    ) {
+    if (currentUser.role === 'ADMIN' && (data.payerAdminId ?? currentUser.id) !== currentUser.id) {
       throw apiError('FINANCE_EXPENSE_PAYER_MUST_BE_SELF', HttpStatus.FORBIDDEN)
     }
 
