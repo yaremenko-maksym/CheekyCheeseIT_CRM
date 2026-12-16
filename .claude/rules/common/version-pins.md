@@ -80,6 +80,21 @@ comments** — link here.
   entity content can enter. **Recheck 2027-04-20**, or immediately on any advisory. ADR:
   `docs/architecture/2026-10-20-xml-parser-dependency-review.md`.
 
+### Standing advisory overrides
+
+Root `pnpm.overrides` holds more entries than this file names. List them all with
+`node -p "Object.keys(require('./package.json').pnpm.overrides).join('\n')"`. Recorded here (ranges live
+in `package.json`):
+
+- **`follow-redirects`:** GHSA-q3jh-wrc6-jgq8, GHSA-8r9p-f939-6h3c (high), ids at adoption (PR #1066);
+  the floor was raised later by PR #1195, whose body names no id. Production-reachable through `axios` in `apps/web`.
+  Drop it when `npm view axios@<locked version> dependencies.follow-redirects` shows a floor at or above
+  the override's floor.
+- **`vite`:** GHSA-698v-4r3x-3vcv (moderate), id at adoption (PR #1066); floor raised later. Drop it when
+  the `vite` specifiers of `apps/web` and `apps/landing` reach the override's floor. Bumping those two
+  specifiers is the preferred end state; the override stays because PR #1066 unblocked the advisory gate
+  for every open PR without changing what two apps resolve (detail: rationale file).
+
 ### Infra
 
 - **PostgreSQL:** 16-alpine (Docker Compose).

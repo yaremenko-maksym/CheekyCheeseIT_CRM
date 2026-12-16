@@ -39,6 +39,14 @@ and does **not** describe:
 `finance.service.ts:412` does not. If a finding has no stable symbol at all, that is a sign the finding
 is phrased about a place, not about behaviour: rephrase it.
 
+**An absolute claim carries its falsification.** In a long-lived decision record, a claim stated as an
+absolute ("no option can", "nothing in X does Y") carries the command that tried and failed to falsify
+it; otherwise write the narrower claim that is true. A rejection cites the measured figure where one
+was obtainable, not an adjective.
+
+**A complete list is generated.** A list in a long-lived record that claims completeness (fields,
+versions, behaviours) is generated from its source, or carries the command that re-derives it.
+
 ## Where it applies
 
 | Carrier                              | Lifespan            | Rule applies |

@@ -113,6 +113,17 @@ Narrative blocks removed verbatim from the always-on rule to cut per-request byt
   extra readers are named deliberately: an earlier edition of this line said "and nothing else",
   which was false and is the kind of claim that rots unnoticed.
 
+- **Ownership follows file location, not subject** (decided 2026-12-15, backlog 268, owner
+  accepted). `scripts/devops/check-no-russian-letters.mjs` is DevOps-owned by location; PR #1073
+  extended it to scan `.claude/hooks/**`, which is Architect territory by subject, on an explicit
+  Master instruction. Both readings were defensible. The location reading buys a boundary anyone and
+  any hook can check from a path, where "subject" is a judgement two agents can make differently; and
+  settling such a case ad hoc inside an unrelated PR is how the two zone descriptions drift. The cost of the location reading, an Architect
+  who maintains the hooks' language ratchet but not the file it lives in, is paid by one named section
+  grant, the same device as the corpus grant above. It differs from the corpus case: the corpus is test
+  data for tests the Architect already owned, so listing it described a boundary already true; this is
+  a DevOps-owned guard, so only its hooks scan is granted and the rest stays DevOps.
+
 ---
 
 > **The AutoTest boundary runs between the test and the product code, not between directories.** The

@@ -117,6 +117,19 @@ and its falsehood looked identical.
 **Shelf life: recheck 2027-04-20**, or immediately on any advisory, on any change to the Node pin, or
 on a release that touches DOCTYPE handling. The ADR's own recheck procedure is the authority on how.
 
+## Standing advisory overrides: `follow-redirects` and `vite` (recorded 2026-12-15, backlog 264)
+
+PR #1066 added both bounded overrides to close a gating advisory pair; until this entry they existed
+only in `package.json`, which left the canonical file quietly incomplete. The drop conditions are
+written as commands because the first wording offered ("when the tree no longer resolves below the
+patched version") is true by definition and gives a reader nothing to check.
+
+`vite` is a **direct** dependency of `apps/web` and `apps/landing`, so bumping those two specifiers
+would close the advisory with no root override at all. PR #1066 declined that deliberately: it was
+unblocking the advisory gate for every open PR, and a specifier bump changes what two apps resolve.
+The override is still the less honest shape, because a root override hides from whoever reads an app
+manifest, so the specifier bump is the recorded end state.
+
 ## Sources
 
 - CLAUDE.md "Key version constraints" + "Key technical notes".
