@@ -228,6 +228,27 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER expense write path over HT
     }
   })
 
+  // Fix round 3 (SR3 LOW-1 / LOW-2): Zod `.uuid()` admits upper case; the stored id is lower case.
+  it('fix round 3: upper-case own ids — MANAGER settlement is 201, ADMIN payer retry replays', async () => {
+    const settlement = expense({
+      expenseScope: 'MANAGER_SETTLEMENT',
+      managerId: app.manager.id.toUpperCase(),
+    })
+    const res = await post(app.manager, settlement)
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    expect(await rowsByNote(settlement.notes)).toEqual([
+      expect.objectContaining({ sender_id: app.manager.id, manager_id: app.manager.id }),
+    ])
+
+    const own = expense({ payerAdminId: app.admin.id })
+    const first = await post(app.admin, own)
+    expect(first.status, JSON.stringify(first.body)).toBe(201)
+    const retry = await post(app.admin, { ...own, payerAdminId: app.admin.id.toUpperCase() })
+    expect(retry.status, JSON.stringify(retry.body)).toBe(201)
+    expect(retry.body).toEqual(first.body)
+    expect(await rowsByNote(own.notes)).toHaveLength(1)
+  })
+
   // SR-M-1 / CR-M-1: the payer is part of the intent; the same key naming another payer is refused.
   it('fix round 1: the same key with another payerAdminId is 409 INTENT_MISMATCH, one row', async () => {
     const body = expense({ expenseScope: 'MANAGER_SETTLEMENT', managerId: app.manager.id })
