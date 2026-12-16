@@ -105,8 +105,6 @@ vi.mock('@/components/stats/FinanceChart', () => ({
 
 vi.mock('./finance/api', () => ({
   financeApi: { getSummary: vi.fn(), getIncomeCompliance: vi.fn() },
-  // Phase 8 v2: the company-account balance KPI lives on /stats now.
-  companyAccountApi: { getAccount: vi.fn() },
 }))
 
 // Manager-role plan PR 9: the partner-account views have their own suites
@@ -238,16 +236,6 @@ function setup(role: SessionUser['role'], summaryOverrides: Partial<FinanceSumma
     if (key === 'finance-summary')
       return { data: { ...makeSummary(), ...summaryOverrides }, isLoading: false }
     if (key === 'income-compliance') return { data: makeCompliance(), isLoading: false }
-    if (key === 'company-account')
-      return {
-        data: {
-          walletAddress: '0x1234567890abcdef1234567890abcdef12345678',
-          confirmationThreshold: 12,
-          balance: 4200,
-          updatedAt: '2026-06-20T00:00:00.000Z',
-        },
-        isLoading: false,
-      }
     return { data: undefined, isLoading: false }
   })
   return render(<StatsPage />)
@@ -366,14 +354,11 @@ describe('StatsPage — economic data', () => {
     }
   })
 
-  // Phase 8 v2: company USDT account balance moved from the Финансы page card to
-  // this KPI strip — ADMIN must see it.
-  it.each<SessionUser['role']>(['ADMIN'])('%s sees the company-account balance KPI', (role) => {
-    setup(role)
-    const kpi = screen.getByTestId('stats-company-account-balance')
-    expect(kpi).toBeInTheDocument()
-    expect(kpi).toHaveTextContent('4,200.00 USDT')
-    expect(screen.getByText('Рахунок компанії · USDT')).toBeInTheDocument()
+  // The company account was removed: ADMIN no longer gets a company USDT balance card.
+  it('ADMIN does not see a company-account balance card', () => {
+    setup('ADMIN')
+    expect(screen.queryByTestId('stats-company-account-balance')).not.toBeInTheDocument()
+    expect(screen.queryByText('Рахунок компанії · USDT')).not.toBeInTheDocument()
   })
 
   // task-i18n-stage3d-pr4 (mutation gate). The primary-KPI `hint` tooltips
@@ -947,13 +932,12 @@ describe('StatsPage — income-compliance «Контроль приходов»'
 })
 
 // PR 9b: the admin-balances settlement card is gone; the partner accounts section replaces it.
-describe('StatsPage — company account without the old partner balances', () => {
+describe('StatsPage — no old partner balances card', () => {
   it.each<{ adminBalances: { userId: string; displayName: string; balance: number }[] }>([
     { adminBalances: [] },
     { adminBalances: [{ userId: 'admin-1', displayName: 'Admin One', balance: 4000 }] },
-  ])('ADMIN sees the company balance and no partner-balances card', (summary) => {
+  ])('ADMIN sees no partner-balances card', (summary) => {
     setup('ADMIN', summary)
-    expect(screen.getByTestId('stats-company-account-balance')).toBeInTheDocument()
     expect(screen.queryByTestId('stats-partner-balances')).not.toBeInTheDocument()
     expect(screen.queryByText('Баланси партнерів')).not.toBeInTheDocument()
     expect(screen.queryByText('Для вирівнювання')).not.toBeInTheDocument()
@@ -1037,8 +1021,7 @@ describe('StatsPage — Rules of Hooks (backlog #132 regression)', () => {
       render(<StatsPage />)
 
       expect(screen.queryByTestId('stats-page-admin')).not.toBeInTheDocument()
-      // Neither the company account nor any partner account leaks to another role.
-      expect(screen.queryByTestId('stats-company-account-balance')).not.toBeInTheDocument()
+      // No partner account leaks to another role.
       expect(screen.queryByTestId('stats-partner-accounts')).not.toBeInTheDocument()
       expect(screen.queryByTestId('stats-page-manager')).not.toBeInTheDocument()
     },
@@ -1174,13 +1157,12 @@ describe('receiverStatus (pure) — coverage boundary, mutation-gate', () => {
   })
 })
 
-// Manager-role plan PR 9 (AC 1, AC 3): ADMIN gets the company account plus every partner account;
+// Manager-role plan PR 9 (AC 1, AC 3): ADMIN gets every partner account;
 // a MANAGER gets only the manager's own account view and never fires the company-wide summary query.
 describe('StatsPage — partner accounts role split', () => {
-  it('ADMIN sees the company-account card and the full-width partner-accounts section', () => {
+  it('ADMIN sees the full-width partner-accounts section', () => {
     setup('ADMIN')
     const finance = screen.getByTestId('stats-finance-section')
-    expect(within(finance).getByTestId('stats-company-account-balance')).toBeInTheDocument()
     expect(within(finance).getByTestId('stats-partner-accounts')).toBeInTheDocument()
     expect(screen.queryByTestId('stats-page-manager')).not.toBeInTheDocument()
   })

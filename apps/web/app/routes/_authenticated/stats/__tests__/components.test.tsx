@@ -26,11 +26,9 @@ vi.mock('@tanstack/react-query', () => ({
 }))
 vi.mock('../../finance/api', () => ({
   financeApi: { getSummary: vi.fn(), getIncomeCompliance: vi.fn() },
-  companyAccountApi: { getAccount: vi.fn() },
 }))
 
 import { StatCard } from '../components/StatCard'
-import { CompanyAccountCard, fmtUsdt, shortAddress } from '../components/CompanyAccountCard'
 import {
   ComplianceKpi,
   ComplianceReceiverRow,
@@ -42,31 +40,6 @@ import { computeExtraStats } from '../utils/computeExtraStats'
 
 beforeEach(() => {
   useQueryMock.mockReset()
-})
-
-// ── fmtUsdt / shortAddress ────────────────────────────────────────────────────
-
-describe('fmtUsdt', () => {
-  it('always renders exactly two fraction digits with en-US grouping', () => {
-    expect(fmtUsdt(4200)).toBe('4,200.00')
-    expect(fmtUsdt(1.5)).toBe('1.50')
-    expect(fmtUsdt(0.126)).toBe('0.13')
-  })
-})
-
-describe('shortAddress', () => {
-  it('truncates addresses longer than 12 chars to first 6 + … + last 4', () => {
-    expect(shortAddress('0x1234567890abcdef')).toBe('0x1234…cdef')
-  })
-  it('keeps a 13-char address truncated (boundary: > 12)', () => {
-    expect(shortAddress('0123456789abc')).toBe('012345…9abc')
-  })
-  it('returns an address of exactly 12 chars unchanged (boundary)', () => {
-    expect(shortAddress('0123456789ab')).toBe('0123456789ab')
-  })
-  it('returns a short address unchanged', () => {
-    expect(shortAddress('abc')).toBe('abc')
-  })
 })
 
 // ── receiverInitials ──────────────────────────────────────────────────────────
@@ -303,57 +276,6 @@ describe('StatCard', () => {
     const down = render(<StatCard {...base} trend={{ value: -1, label: 'x' }} />)
     expect(down.container.querySelector('svg.lucide-trending-down')).not.toBeNull()
     expect(down.container.querySelector('svg.lucide-trending-up')).toBeNull()
-  })
-})
-
-// ── CompanyAccountCard ────────────────────────────────────────────────────────
-
-type Account = { balance: number; walletAddress: string | null } | undefined
-
-function mockAccount(account: Account, isLoading = false) {
-  useQueryMock.mockReturnValue({ data: account, isLoading })
-}
-
-describe('CompanyAccountCard', () => {
-  it('queries the company-account key', () => {
-    mockAccount({ balance: 1, walletAddress: null })
-    render(<CompanyAccountCard />)
-    expect(useQueryMock).toHaveBeenCalledWith(
-      expect.objectContaining({ queryKey: ['company-account'], queryFn: expect.any(Function) }),
-    )
-  })
-
-  it('renders the balance and the shortened wallet address', () => {
-    mockAccount({ balance: 4200, walletAddress: '0x1234567890abcdef1234567890abcdef12345678' })
-    render(<CompanyAccountCard />)
-    const section = screen.getByTestId('stats-company-account-balance')
-    expect(section).toHaveTextContent('4,200.00 USDT')
-    expect(section).toHaveTextContent('0x1234…5678')
-    expect(screen.queryByText('Гаманець не налаштовано')).not.toBeInTheDocument()
-  })
-
-  it('shows the not-configured note and an em dash when there is no account / wallet', () => {
-    mockAccount(undefined)
-    render(<CompanyAccountCard />)
-    const section = screen.getByTestId('stats-company-account-balance')
-    expect(section).toHaveTextContent('—')
-    expect(screen.getByText('Гаманець не налаштовано')).toBeInTheDocument()
-  })
-
-  it('not-configured note when the account exists but the wallet is null', () => {
-    mockAccount({ balance: 0, walletAddress: null })
-    render(<CompanyAccountCard />)
-    expect(screen.getByTestId('stats-company-account-balance')).toHaveTextContent('0.00 USDT')
-    expect(screen.getByText('Гаманець не налаштовано')).toBeInTheDocument()
-  })
-
-  it('renders a skeleton (no balance, no note) while loading', () => {
-    mockAccount(undefined, true)
-    render(<CompanyAccountCard />)
-    const section = screen.getByTestId('stats-company-account-balance')
-    expect(section).not.toHaveTextContent('USDT —')
-    expect(screen.queryByText('Гаманець не налаштовано')).not.toBeInTheDocument()
-    expect(section.querySelectorAll('.animate-pulse')).toHaveLength(2)
   })
 })
 

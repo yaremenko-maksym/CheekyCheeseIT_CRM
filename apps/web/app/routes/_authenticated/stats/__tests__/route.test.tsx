@@ -12,7 +12,6 @@ vi.mock('@tanstack/react-query', () => ({ useQuery: vi.fn() }))
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: null }) }))
 vi.mock('../../finance/api', () => ({
   financeApi: { getSummary: vi.fn(), getIncomeCompliance: vi.fn() },
-  companyAccountApi: { getAccount: vi.fn() },
 }))
 
 import { Route, StatsPage } from '../../stats'

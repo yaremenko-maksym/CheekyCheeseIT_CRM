@@ -247,9 +247,6 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
     'PERSON_NAME_NO_AUTOFILL',
   'app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx#3': 'HANDLE',
 
-  // ---- routes/_authenticated/admin/ChangeWalletAddressDialog.tsx ----
-  'app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx#2': 'WALLET_HASH', // "Новый адрес" — #1 (current, readOnly) is auto-exempt
-
   // ---- routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx ----
   'app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx#id:edit-telegram':
     'URL', // validated as an https://t.me/... link, not a handle

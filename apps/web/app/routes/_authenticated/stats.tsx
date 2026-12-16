@@ -25,7 +25,6 @@ import { cn } from '@/lib/utils'
 import { financeApi } from './finance/api'
 import { StatCard } from './stats/components/StatCard'
 import { FINANCE_CHART_HEIGHT } from '@/components/stats/finance-chart-height'
-import { CompanyAccountCard } from './stats/components/CompanyAccountCard'
 import { ManagerStatsView } from './stats/components/partner-accounts/ManagerStatsView'
 import { PartnerAccountsSection } from './stats/components/partner-accounts/PartnerAccountsSection'
 import { IncomeComplianceSection } from './stats/components/IncomeComplianceSection'
@@ -212,27 +211,21 @@ export function StatsPage() {
                   </div>
                 )}
 
-                {/* Chart + the company USDT account card. Chart is always lg:col-span-2. */}
-                <div className="grid items-stretch gap-4 lg:grid-cols-3">
-                  {/* min-w-0: the 300px bar area scrolls inside the chart instead of widening the
-                      one-column track past a 320-375px screen. */}
-                  <div className="lg:col-span-2 h-full min-w-0">
-                    <Suspense
-                      // The loaded chart's height, so the partner accounts below do not jump when
-                      // the lazy chunk lands.
-                      fallback={
-                        <Skeleton
-                          className={cn(FINANCE_CHART_HEIGHT, 'w-full rounded-xl')}
-                          data-testid="finance-chart-fallback"
-                        />
-                      }
-                    >
-                      <FinanceChart summary={summary} className="h-full" />
-                    </Suspense>
-                  </div>
-                  <div className="h-full">
-                    <CompanyAccountCard />
-                  </div>
+                {/* Chart — full row width on every breakpoint. min-w-0: the 300px bar area scrolls
+                    inside the chart instead of widening the page past a 320-375px screen. */}
+                <div className="min-w-0">
+                  <Suspense
+                    // The loaded chart's height, so the partner accounts below do not jump when
+                    // the lazy chunk lands.
+                    fallback={
+                      <Skeleton
+                        className={cn(FINANCE_CHART_HEIGHT, 'w-full rounded-xl')}
+                        data-testid="finance-chart-fallback"
+                      />
+                    }
+                  >
+                    <FinanceChart summary={summary} className="h-full" />
+                  </Suspense>
                 </div>
               </>
             ) : null}
