@@ -158,14 +158,27 @@ assert_red "pkill hidden behind the \`do\` of a loop body -> BLOCK" \
 # the capture merges stderr, and the defect itself writes `killall`'s usage
 # text there — so a naive `--contains killall` against the raw capture passes
 # while the message says nothing. Verified both ways on 2026-09-02.
-run_hook_reason() {
-  run_hook "$1" "$2" 2>/dev/null | python3 -c '
+# The reason is printed as UTF-8 whatever the console code page is (backlog 424): on a
+# cp1252 Windows console print() raised on a non-cp1252 character, the except swallowed
+# it, and the reason came out empty, so a `--not-contains` passed on nothing.
+decode_reason() {
+  python3 -c '
 import json, sys
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 try:
     print(json.load(sys.stdin).get("reason", ""))
 except Exception:
     pass'
 }
+run_hook_reason() {
+  run_hook "$1" "$2" 2>/dev/null | decode_reason
+}
+
+# U+2192 and U+1F6AB are not in cp1252.
+decode_canned_cp1252() { printf '%s' "$1" | PYTHONIOENCODING=cp1252 decode_reason; }
+assert_contract "the decoded reason survives a cp1252 console (backlog 424)" \
+  --contains 'refused: pkill -f' \
+  -- decode_canned_cp1252 '{"reason": "refused: pkill -f \u2192 \ud83d\udeab"}'
 
 assert_contract "the refusal NAMES the commands it forbids (no backtick substitution)" \
   --contains 'pkill -f' \

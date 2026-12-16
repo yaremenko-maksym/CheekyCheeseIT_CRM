@@ -98,12 +98,21 @@ ARITH_SHIFT="$(printf '%s\n' '#!/bin/bash' '(( a << 2 ))' "timeout 5 \"\$PY\" -c
 SUBST_APOS="$(printf '%s\n' '#!/bin/bash' 'X=$(cat <<EOF' "it's" 'EOF' ')' "timeout 5 \"\$PY\" -c 'print(1)'")"
 ANSI_ESC="$(printf '%s\n' '#!/bin/bash' "echo \$'a\\'b'" "python3 -c 'print(1)'" "timeout 5 \"\$PY\" -c 'print(1)'")"
 # Round 5. A keyword before the wrapper (CR4-M-1); $1 = the keyword(s). Each case ends
-# in a command line: make_case drops the final newline, and a quote that closes at EOF
-# without one is UNMEASURED for an unrelated reason (CR4-L-4), so it would not test this.
+# in a command line: make_case drops the final newline, and a quote that closed at EOF
+# without one was UNMEASURED for an unrelated reason (CR4-L-4, fixed in round 6).
 kw_case() { printf '#!/bin/bash\n%s sudo -E "$PY" -c %s\n%s\n%s\necho done\n' "$1" "'" "$(py_lines 4100)" "'"; }
 # An unknown leading command stays fail closed (CR4-L-2).
 BIG_STRACE="$(printf '#!/bin/bash\nstrace -f "$PY" -c %s\n%s\n%s\necho done\n' "'" "$(py_lines 4100)" "'")"
 BIG_FIREJAIL="$(printf '#!/bin/bash\nfirejail -q "$PY" -c %s\n%s\n%s\necho done\n' "'" "$(py_lines 4100)" "'")"
+# Round 6 (backlog 424). An apostrophe in a heredoc inside $(...) that pairs with a later
+# quote and resyncs before the end used to hide the lines between (CR4-L-3).
+SUBST_RESYNC="$(printf '%s\n' '#!/bin/bash' 'X=$(cat <<EOF' "it's" 'EOF' ')' "timeout 5 \"\$PY\" -c 'print(1)'" "# don't" 'case "$x" in a) echo;; esac' "python3 -c 'print(2)'")"
+# A body whose quote closes at the very end of a file with no final newline is read (CR4-L-4).
+FINAL_QUOTE="$(printf "#!/bin/bash\npython3 -c '\nimport sys\nprint(1)\n'")"
+# A keyword, then a wrapper, then a non-python-named variable interpreter (CR5-L-1).
+kw_var_case() { printf '#!/bin/bash\n%s "$%s" -c %s\n%s\n%s\necho done\n' "$1" "$2" "'" "$(py_lines 4100)" "'"; }
+# git's own -c after an option argument behind a keyword is not an interpreter (CR5-L-1).
+IF_GIT_C="$(printf '%s\n' '#!/bin/bash' 'if git -C "$PYDIR" -c user.name=x commit -m y; then echo ok; fi' "python3 -c 'print(1)'")"
 # A heredoc-filled variable spliced into program text (CR3-L-4).
 BODY_SPLICED="$(printf "#!/bin/bash\nread -r -d '' SRC <<'PY'\nimport sys\nPY\npython3 -c \"import sys; \$SRC\"\n")"
 
@@ -278,6 +287,21 @@ for kw in then '{' if 'if !' while do else '!'; do
   assert_red "catch-all: '$kw sudo -E \"\$PY\" -c <oversized>' is unmeasured (CR4-M-1)" \
     --contains "UNMEASURED" -- run_guard "$(make_case "kw-$n" "$(kw_case "$kw")")"
 done
+assert_red "a heredoc apostrophe in \$(...) that resyncs on a later quote does not hide the line between (CR4-L-3)" \
+  --contains "line 6" --contains "UNMEASURED" --contains "bodies measured: 2" \
+  -- run_guard "$(make_case subst-resync "$SUBST_RESYNC")"
+assert_green "a body whose quote closes at EOF with no final newline is measured, not UNMEASURED (CR4-L-4)" \
+  --contains "Violations found:              0" --contains "bodies measured: 1" --not-contains "UNMEASURED" \
+  -- run_guard "$(make_case final-quote "$FINAL_QUOTE")"
+n=0
+for kv in 'if sudo -E|RUNTIME' 'then timeout 5|INTERP' 'while nice -n 5|RUNTIME'; do
+  n=$((n + 1))
+  assert_red "catch-all: '${kv%%|*} \"\$${kv#*|}\" -c <oversized>' is unmeasured (CR5-L-1)" \
+    --contains "UNMEASURED" -- run_guard "$(make_case "kwvar-$n" "$(kw_var_case "${kv%%|*}" "${kv#*|}")")"
+done
+assert_green "if git -C \"\$PYDIR\" -c user.name=x is git's option, not an interpreter (CR5-L-1)" \
+  --contains "Violations found:              0" --not-contains "UNMEASURED" \
+  -- run_guard "$(make_case if-git-c "$IF_GIT_C")"
 assert_red "catch-all: strace -f \"\$PY\" -c '<oversized>' is unmeasured (CR4-L-2)" \
   --contains "UNMEASURED" -- run_guard "$(make_case big-strace "$BIG_STRACE")"
 assert_red "catch-all: firejail -q \"\$PY\" -c '<oversized>' is unmeasured (CR4-L-2)" \

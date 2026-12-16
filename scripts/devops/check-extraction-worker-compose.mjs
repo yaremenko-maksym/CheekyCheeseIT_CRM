@@ -103,8 +103,10 @@ function composeConfig(files, extraEnv, extraArgs = [], { configArgs = [], post 
   const dir = mkdtempSync(join(tmpdir(), 'guard-compose-'))
   try {
     const cmd = ['compose']
-    for (const f of files) {
-      const dest = join(dir, basename(f))
+    // Backlog 362: the index prefix keeps two inputs with one basename (a/x.yml, b/x.yml) apart;
+    // a bare basename let the second copy overwrite the first, so the first was never checked.
+    for (const [i, f] of files.entries()) {
+      const dest = join(dir, `${i}-${basename(f)}`)
       copyFileSync(resolve(f), dest)
       cmd.push('-f', dest)
     }
@@ -150,7 +152,10 @@ try {
   // The production project name (the /opt/crm directory), so network names resolve as on the host.
   deploy = composeConfig(args.deploy, {}, ['--project-name', 'crm', '--profile', '*'])
 } catch (err) {
+  // Backlog 362: docker's own stderr names the failing key; the first line of err.message does not.
+  const stderr = String(err.stderr ?? '').trim()
   console.error(`ERROR: could not resolve the compose files: ${String(err.message).split('\n')[0]}`)
+  if (stderr) console.error(stderr)
   process.exit(2)
 }
 

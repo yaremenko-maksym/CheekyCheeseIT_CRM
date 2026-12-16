@@ -13,6 +13,10 @@ set -u
 # The guard reads these from the environment; a stray value from the caller
 # would change the mode under test. Cases that need one set it per command.
 unset PNPM_AUDIT_PR_BASE PNPM_AUDIT_TODAY GITHUB_STEP_SUMMARY
+# Backlog 288: every group carries `verified`, which goes stale after 90 days, so the
+# clock is pinned for the whole file (fixtures say 2026-12-16). Cases about dates set
+# their own PNPM_AUDIT_TODAY per command, which overrides this one.
+export PNPM_AUDIT_TODAY=2026-12-16
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
 
@@ -20,6 +24,20 @@ GUARD="$GUARD_DIR/check-pnpm-audit.mjs"
 
 WS="$(guard_test_workspace)"
 trap 'rm -rf "$WS"' EXIT
+
+# An audit report that lists every id of the REAL exceptions file under its module, so
+# the cases run against the real file are not failed by the gone-id check (288).
+REAL_EXCEPTIONS="$GUARD_DIR/pnpm-audit-exceptions.json"
+REAL_AUDIT="$WS/real-audit.json"
+node -e '
+const fs = require("fs")
+const exc = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).exceptions
+const advisories = {}
+let n = 0
+for (const g of exc) for (const id of g.ghsa_ids)
+  advisories[++n] = { module_name: g.module, severity: "moderate", github_advisory_id: id, title: "fixture", url: "", vulnerable_versions: "*", patched_versions: "<0" }
+fs.writeFileSync(process.argv[2], JSON.stringify({ advisories }))
+' "$REAL_EXCEPTIONS" "$REAL_AUDIT"
 
 # $1 = advisory id, $2 = module, $3 = severity, $4 = ghsa id
 one_advisory_json() {
@@ -57,7 +75,7 @@ cat >"$VALID_EXCEPTIONS" <<'JSON'
     {
       "module": "evil-pkg",
       "tier": "test-only",
-      "expires": "2099-12-31",
+      "expires": "2099-12-31", "verified": "2026-12-16", "check": "pnpm why fixture -r",
       "reason": "fixture: reachable only through the mutation-testing devDependency chain, never a runtime path, verified with pnpm why evil-pkg -r",
       "ghsa_ids": ["GHSA-aaaa-bbbb-cccc"]
     }
@@ -80,7 +98,7 @@ cat >"$NO_REASON_EXCEPTIONS" <<'JSON'
     {
       "module": "evil-pkg",
       "tier": "test-only",
-      "expires": "2099-12-31",
+      "expires": "2099-12-31", "verified": "2026-12-16", "check": "pnpm why fixture -r",
       "reason": "",
       "ghsa_ids": ["GHSA-aaaa-bbbb-cccc"]
     }
@@ -103,7 +121,7 @@ cat >"$SHORT_REASON_EXCEPTIONS" <<'JSON'
     {
       "module": "evil-pkg",
       "tier": "test-only",
-      "expires": "2099-12-31",
+      "expires": "2099-12-31", "verified": "2026-12-16", "check": "pnpm why fixture -r",
       "reason": "n/a",
       "ghsa_ids": ["GHSA-aaaa-bbbb-cccc"]
     }
@@ -125,14 +143,15 @@ assert_green "LOW severity, unaccepted, below the moderate threshold — informa
   --not-contains "FAIL:" \
   -- node "$GUARD" "$LOW_AUDIT" "$EMPTY_EXCEPTIONS"
 
-# ── Case: exception lists a GHSA that pnpm audit no longer reports -> warning, still GREEN ──
+# ── Case: exception lists a GHSA that pnpm audit no longer reports -> RED (backlog 288) ──
+# It used to be a WARNING; the xmldom group then kept ten dead ids alive for weeks.
 STALE_AUDIT="$WS/stale-audit.json"
 printf '{"advisories": {}}' >"$STALE_AUDIT"
 
-assert_green "stale exception (package already fixed) warns but does not fail" \
-  --contains "WARNING" \
-  --contains "no longer reported" \
-  --contains "OK: no unaccepted advisory" \
+assert_red "stale exception (package already fixed) fails, naming the gone id" \
+  --contains "no longer reported by pnpm audit for their" \
+  --contains "GHSA-aaaa-bbbb-cccc (module: evil-pkg)" \
+  --not-contains "OK:" \
   -- node "$GUARD" "$STALE_AUDIT" "$VALID_EXCEPTIONS"
 
 # ── Case: no advisories at all, empty exceptions -> GREEN, clean run ──────────
@@ -195,7 +214,7 @@ assert_green "registry down for 2 attempts, recovers on the 3rd (within retry bu
   --contains "attempt 1/5" \
   --contains "attempt 2/5" \
   --contains "OK: no unaccepted advisory" \
-  -- env PNPM_AUDIT_TODAY=2026-12-15 "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $RECOVERS_STATE --fail-count 2" \
+  -- env PNPM_AUDIT_TODAY=2026-12-16 "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $RECOVERS_STATE --fail-count 2 --advisories-file $REAL_AUDIT" \
      "PNPM_AUDIT_RETRY_DELAY_MS=10" \
      node "$GUARD"
 
@@ -211,7 +230,7 @@ assert_green "registry down for 4 attempts, recovers on the 5th (last attempt of
   --contains "attempt 3/5" \
   --contains "attempt 4/5" \
   --contains "OK: no unaccepted advisory" \
-  -- env PNPM_AUDIT_TODAY=2026-12-15 "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $RecoversLateState --fail-count 4" \
+  -- env PNPM_AUDIT_TODAY=2026-12-16 "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $RecoversLateState --fail-count 4 --advisories-file $REAL_AUDIT" \
      "PNPM_AUDIT_RETRY_DELAY_MS=10" \
      node "$GUARD"
 
@@ -221,7 +240,7 @@ HEALTHY_STATE="$WS/healthy-state"
 assert_green "healthy registry on the first attempt is not retried at all" \
   --not-contains "attempt 1/5" \
   --contains "OK: no unaccepted advisory" \
-  -- env PNPM_AUDIT_TODAY=2026-12-15 "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $HEALTHY_STATE --fail-count 0" \
+  -- env PNPM_AUDIT_TODAY=2026-12-16 "PNPM_AUDIT_CMD=node $FAKE_AUDIT --state-file $HEALTHY_STATE --fail-count 0 --advisories-file $REAL_AUDIT" \
      "PNPM_AUDIT_RETRY_DELAY_MS=10" \
      node "$GUARD"
 
@@ -259,10 +278,9 @@ assert_red "default (un-overridden) backoff grows 15000 -> 30000 -> 60000 -> 120
 # (every group has a real reason) — run against an empty audit so this case
 # only exercises the exceptions-file validation, not the live `pnpm audit`
 # network/lockfile dependency the harness explicitly avoids elsewhere.
-REAL_EXCEPTIONS="$GUARD_DIR/pnpm-audit-exceptions.json"
 assert_green "the real pnpm-audit-exceptions.json shipped in this repo is well-formed" \
   --not-contains "no (or too short a) reason" \
-  -- env PNPM_AUDIT_TODAY=2026-12-15 node "$GUARD" "$CLEAN_AUDIT" "$REAL_EXCEPTIONS"
+  -- env PNPM_AUDIT_TODAY=2026-12-16 node "$GUARD" "$REAL_AUDIT" "$REAL_EXCEPTIONS"
 
 # ── Tier enforcement: build/dev-only group vs the lockfile's `dev:` flag (backlog 344 i) ──
 # The guard's 4th argument is a lockfile path; fixtures are throwaway lockfiles.
@@ -270,7 +288,7 @@ TIER_AUDIT="$WS/tier-audit.json"
 printf '{"advisories": {%s}}' "$(one_advisory_json 1 listed-mod high GHSA-tier-aaaa-bbbb)" >"$TIER_AUDIT"
 TIER_EXCEPTIONS="$WS/tier-exceptions.json"
 cat >"$TIER_EXCEPTIONS" <<'JSON'
-{"audit_level": "moderate", "exceptions": [{"module": "listed-mod", "tier": "build/dev-only", "expires": "2099-12-31",
+{"audit_level": "moderate", "exceptions": [{"module": "listed-mod", "tier": "build/dev-only", "expires": "2099-12-31", "verified": "2026-12-16", "check": "pnpm why fixture -r",
  "reason": "Fixture reason that is comfortably longer than the minimum meaningful length.",
  "ghsa_ids": ["GHSA-tier-aaaa-bbbb"]}]}
 JSON
@@ -306,12 +324,12 @@ assert_green "build/dev-only module with every version dev: true passes" \
 
 assert_green "the real repo lockfile satisfies the shipped build/dev-only tiers" \
   --contains "OK:" \
-  -- env PNPM_AUDIT_TODAY=2026-12-15 node "$GUARD" "$CLEAN_AUDIT" "$REAL_EXCEPTIONS"
+  -- env PNPM_AUDIT_TODAY=2026-12-16 node "$GUARD" "$REAL_AUDIT" "$REAL_EXCEPTIONS"
 
 # ── Tier cross-check: fail-closed paths (CR-H-1 / M-2 / M-3 / M-4) ──
 mk_exceptions() { # $1 = file, $2 = tier, $3 = module
   cat >"$1" <<JSON
-{"audit_level": "moderate", "exceptions": [{"module": "$3", "tier": "$2", "expires": "2099-12-31",
+{"audit_level": "moderate", "exceptions": [{"module": "$3", "tier": "$2", "expires": "2099-12-31", "verified": "2026-12-16", "check": "pnpm why fixture -r",
  "reason": "Fixture reason that is comfortably longer than the minimum meaningful length.",
  "ghsa_ids": ["GHSA-tier-aaaa-bbbb"]}]}
 JSON
@@ -385,7 +403,7 @@ assert_red "wrong-case tier 'Build/dev-only' fails closed, naming the group" \
 
 NO_TIER_EXC="$WS/no-tier-exc.json"
 cat >"$NO_TIER_EXC" <<'JSON'
-{"audit_level": "moderate", "exceptions": [{"module": "listed-mod", "expires": "2099-12-31",
+{"audit_level": "moderate", "exceptions": [{"module": "listed-mod", "expires": "2099-12-31", "verified": "2026-12-16", "check": "pnpm why fixture -r",
  "reason": "Fixture reason that is comfortably longer than the minimum meaningful length.",
  "ghsa_ids": ["GHSA-tier-aaaa-bbbb"]}]}
 JSON
@@ -412,7 +430,7 @@ assert_red "module mismatch fails even below the severity threshold" \
 # $1 = file, $2 = the group's extra JSON members (e.g. `"expires": "2026-01-01",`)
 mk_dated_exceptions() {
   cat >"$1" <<JSON
-{"audit_level": "moderate", "exceptions": [{"module": "evil-pkg", "tier": "test-only", $2
+{"audit_level": "moderate", "exceptions": [{"module": "evil-pkg", "tier": "test-only", $2 "verified": "2026-01-01", "check": "pnpm why evil-pkg -r",
  "reason": "Fixture reason that is comfortably longer than the minimum meaningful length.",
  "ghsa_ids": ["GHSA-aaaa-bbbb-cccc"]}]}
 JSON
@@ -450,6 +468,48 @@ assert_red "a group without expires invalidates the group (its advisory is gated
 assert_red "PR mode, no input changed: a group without expires still fails" \
   --contains "missing or malformed \`expires\`" \
   -- env PNPM_AUDIT_PR_BASE=HEAD node "$GUARD" "$CLEAN_AUDIT" "$NO_DATE_EXC"
+
+# ── Backlog 288: verified evidence (`verified` + `check`) and gone ids ──
+# $1 = file, $2 = the group's verify members (e.g. `"verified": "2026-12-01", "check": "x",`)
+mk_verify_exceptions() {
+  cat >"$1" <<JSON
+{"audit_level": "moderate", "exceptions": [{"module": "evil-pkg", "tier": "test-only", "expires": "2099-12-31", $2
+ "reason": "Fixture reason that is comfortably longer than the minimum meaningful length.",
+ "ghsa_ids": ["GHSA-aaaa-bbbb-cccc"]}]}
+JSON
+}
+V_FRESH="$WS/v-fresh.json"
+mk_verify_exceptions "$V_FRESH" '"verified": "2026-09-17", "check": "pnpm why evil-pkg -r",'
+assert_green "verified exactly 90 days ago is still fresh" \
+  --contains "OK: no unaccepted advisory" --not-contains "last verified" \
+  -- env PNPM_AUDIT_TODAY=2026-12-16 node "$GUARD" "$UNACCEPTED_AUDIT" "$V_FRESH"
+assert_red "verified 91 days ago fails, naming the group, the date and the check to re-run" \
+  --contains "FAIL: exception group evil-pkg [GHSA-aaaa-bbbb-cccc] was last verified on 2026-09-17 (over 90 days ago): re-run \`pnpm why evil-pkg -r\`" \
+  --contains "GATED (unaccepted, >= moderate): 0" \
+  -- env PNPM_AUDIT_TODAY=2026-12-17 node "$GUARD" "$UNACCEPTED_AUDIT" "$V_FRESH"
+
+for spec in 'no-verified|"check": "pnpm why evil-pkg -r",' \
+  'bad-verified|"verified": "2026-02-30", "check": "pnpm why evil-pkg -r",' \
+  'future-verified|"verified": "2026-12-17", "check": "pnpm why evil-pkg -r",' \
+  'no-check|"verified": "2026-12-16",' \
+  'blank-check|"verified": "2026-12-16", "check": "   ",'; do
+  name="${spec%%|*}"
+  V_BAD="$WS/v-$name.json"
+  mk_verify_exceptions "$V_BAD" "${spec#*|}"
+  assert_red "$name invalidates the group (its advisory is gated)" \
+    --contains "without a valid \`verified\`" \
+    --contains "group: evil-pkg [GHSA-aaaa-bbbb-cccc]" \
+    --contains "GATED (unaccepted, >= moderate): 1" \
+    -- env PNPM_AUDIT_TODAY=2026-12-16 node "$GUARD" "$UNACCEPTED_AUDIT" "$V_BAD"
+done
+
+# A gone id is judged per module: the id reported for ANOTHER module does not keep it alive.
+OTHER_MOD_AUDIT="$WS/other-mod-audit.json"
+printf '{"advisories": {%s}}' "$(one_advisory_json 1 other-pkg low GHSA-aaaa-bbbb-cccc)" >"$OTHER_MOD_AUDIT"
+assert_red "an exception id reported only for a different module counts as gone for its own" \
+  --contains "GHSA-aaaa-bbbb-cccc (module: evil-pkg)" \
+  --contains "no longer reported by pnpm audit for their" \
+  -- node "$GUARD" "$OTHER_MOD_AUDIT" "$VALID_EXCEPTIONS"
 
 # ── PR mode (backlog 176): red only for what the PR changes ──
 # The guard diffs PNPM_AUDIT_PR_BASE..HEAD in its own repo root (<script>/../..),
@@ -555,6 +615,17 @@ assert_red "PR mode, exceptions file changed: an expired group fails" \
   --contains "audit inputs changed: scripts/devops/pnpm-audit-exceptions.json" \
   --contains "expired on 2026-01-01: re-triage" \
   -- run_pr_guard "$PR_EXC" "$UNACCEPTED_AUDIT" "$EXPIRED_EXC" PNPM_AUDIT_PR_BASE=HEAD^1 PNPM_AUDIT_TODAY=2026-06-01
+
+# Backlog 288: a gone id and stale evidence are the exceptions file's own validity, like
+# `expires`, so they fail in every mode, including a PR that changed no audit input.
+assert_red "PR mode, NO audit input changed: an exception id the audit no longer reports still fails" \
+  --contains "mode: pull request (no audit input differs from HEAD^1)" \
+  --contains "GHSA-aaaa-bbbb-cccc (module: evil-pkg)" \
+  -- run_pr_guard "$PR_SAME" "$STALE_AUDIT" "$VALID_EXCEPTIONS" PNPM_AUDIT_PR_BASE=HEAD^1
+assert_red "PR mode, NO audit input changed: stale verified evidence still fails" \
+  --contains "mode: pull request (no audit input differs from HEAD^1)" \
+  --contains "was last verified on 2026-09-17" \
+  -- run_pr_guard "$PR_SAME" "$UNACCEPTED_AUDIT" "$V_FRESH" PNPM_AUDIT_PR_BASE=HEAD^1 PNPM_AUDIT_TODAY=2027-01-01
 
 assert_red "empty PNPM_AUDIT_PR_BASE (push / dispatch / nightly) is the full gate" \
   --contains "mode: full gate (PNPM_AUDIT_PR_BASE unset)" \

@@ -26,6 +26,11 @@
  *     Never succeeds — simulates a registry that is genuinely, persistently
  *     down (proves the guard gives up after its retry budget instead of
  *     hanging or retrying forever).
+ *
+ *   --advisories-file <path>  (optional, with --fail-count)
+ *     On success, print that file's audit JSON instead of an empty report, so
+ *     a case run against the real exceptions file can report the ids it lists
+ *     (backlog 288: an exception id the audit no longer reports fails).
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 
@@ -55,5 +60,10 @@ if (alwaysFail || invocation <= failCount) {
   process.exit(1)
 }
 
-process.stdout.write(JSON.stringify({ advisories: {}, metadata: { vulnerabilities: {} } }))
+const advisoriesFile = argValue('--advisories-file')
+process.stdout.write(
+  advisoriesFile
+    ? readFileSync(advisoriesFile, 'utf8')
+    : JSON.stringify({ advisories: {}, metadata: { vulnerabilities: {} } }),
+)
 process.exit(0)

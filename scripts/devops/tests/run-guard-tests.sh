@@ -61,6 +61,13 @@ if [ -z "$FILTER" ]; then
 "
   fi
   echo
+  # Backlog #152: every tracked test-*.sh / test_*.sh is run by something.
+  if ! bash "$GUARD_DIR/check-test-scripts-wired.sh"; then
+    FAILED_FILES=$((FAILED_FILES + 1))
+    FAILED_NAMES="${FAILED_NAMES}  check-test-scripts-wired.sh (meta-guard)
+"
+  fi
+  echo
 fi
 
 # ── collect matching test files in sorted order ────────────────────────────────
