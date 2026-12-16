@@ -794,4 +794,54 @@ describe('backlog 381: first-load status and retry focus', () => {
     expect(elsewhere).toHaveFocus()
     elsewhere.remove()
   })
+
+  /* eslint-disable testing-library/no-node-access -- only activeElement shows focus left on <body> */
+  it('a first load nobody retried never moves focus', () => {
+    const view = renderList({ items: undefined, status: 'pending' })
+    view.rerender({ items: [A, B], status: 'success' })
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('focus that dropped to <body> during the retry still lands on the list', async () => {
+    const view = renderList({ items: undefined, status: 'error' })
+    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    view.rerender({ items: undefined, status: 'pending' })
+    act(() => (document.activeElement as HTMLElement).blur())
+    expect(document.activeElement).toBe(document.body)
+    view.rerender({ items: [A, B], status: 'success' })
+    expect(screen.getByTestId('job-queue-list')).toHaveFocus()
+  })
+
+  it('the retry restores focus once: a later result does not pull focus back to the list', async () => {
+    const view = renderList({ items: undefined, status: 'error' })
+    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    view.rerender({ items: undefined, status: 'pending' })
+    view.rerender({ items: [A, B], status: 'success' })
+    const list = screen.getByTestId('job-queue-list')
+    expect(list).toHaveFocus()
+    act(() => list.blur())
+    view.rerender({ items: [A], status: 'success', total: 1 })
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('a retry that comes back empty has no list or retry to focus, and does not crash', async () => {
+    const view = renderList({ items: undefined, status: 'error' })
+    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    view.rerender({ items: undefined, status: 'pending' })
+    view.rerender({ items: [], status: 'success', total: 0 })
+    expect(screen.getByTestId('job-queue-empty')).toBeInTheDocument()
+  })
+
+  it('neither the list nor its focus anchor is a Tab stop', async () => {
+    renderList()
+    const list = screen.getByTestId('job-queue-list')
+    // the anchor the retry focuses is the root that also holds the status region
+    const anchor = screen.getByTestId('job-queue-status').parentElement!
+    for (let i = 0; i < 10; i++) {
+      await userEvent.tab()
+      expect(document.activeElement).not.toBe(list)
+      expect(document.activeElement).not.toBe(anchor)
+    }
+  })
+  /* eslint-enable testing-library/no-node-access */
 })

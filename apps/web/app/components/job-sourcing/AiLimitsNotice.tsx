@@ -15,7 +15,8 @@ interface AiLimitsNoticeProps {
  */
 export function AiLimitsNotice({ notice, testId }: AiLimitsNoticeProps) {
   return (
-    <div role="status" className="empty:sr-only">
+    // the region's own testid: the queue page has a second, always-mounted status region (backlog 381)
+    <div role="status" data-testid={`${testId}-region`} className="empty:sr-only">
       {notice === 'AI_LIMITS_EXHAUSTED' && (
         <p
           data-testid={testId}

@@ -1321,3 +1321,11 @@ describe('jobQueueManualDuplicateConflictSchema (409 of POST /job-queue/manual)'
     expect(parse({ ...envelope, teamId: U1 })).toBe(false)
   })
 })
+
+describe('the excluded flag on a row (backlog 414)', () => {
+  it('accepts `true` and an absent flag; refuses `false`, which the API never sends', () => {
+    expect(jobQueueListItemSchema.parse({ ...listItem, excluded: true }).excluded).toBe(true)
+    expect(jobQueueListItemSchema.parse(listItem).excluded).toBeUndefined()
+    expect(jobQueueListItemSchema.safeParse({ ...listItem, excluded: false }).success).toBe(false)
+  })
+})

@@ -5,9 +5,10 @@ import { TECHNOLOGIES } from '@crm/shared'
  * misspell names like TypeScript. Display only: matching and React keys stay on the raw token.
  * The curated tech dictionary is the source of the canonical casing; the extras are names it lacks.
  */
-const CANONICAL = new Map<string, string>(
-  [...TECHNOLOGIES, 'Node.js', '.NET'].map((name) => [name.toLowerCase(), name]),
-)
+// A loop, not `new Map(list.map(...))`: a broken entry mapper then fails the specs that call
+// displayKeyword instead of crashing the module load, where the runner reports zero tests run.
+const CANONICAL = new Map<string, string>()
+for (const name of [...TECHNOLOGIES, 'Node.js', '.NET']) CANONICAL.set(name.toLowerCase(), name)
 CANONICAL.set('nodejs', 'Node.js')
 
 /** The canonical casing of a known keyword; an unknown token comes back exactly as stored. */

@@ -1028,6 +1028,7 @@ export function SeniorAction({
         keepRef={keep}
         onKeep={() => {
           // backlog 401: a blocked card draws no submit to return to; the row is the stable place
+          // Stryker disable next-line OptionalChaining: SeniorAction is always drawn inside its senior's <li>, so the row is always known here (the restore effect relies on it with `own!`)
           if (blocked) row.current?.focus()
           else focusAfter.current = { taken: false }
           setConfirming(false)

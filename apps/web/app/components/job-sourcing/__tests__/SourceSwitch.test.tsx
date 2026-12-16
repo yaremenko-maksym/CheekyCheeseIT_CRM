@@ -1827,9 +1827,10 @@ describe('Backlog 418 / 412 / 420 / 477 — the card names each limit and the ef
     listed = [source({ meter: METER({ used: 1000 }) })]
     renderPanel()
     const c = await card()
-    expect(within(c).getByTestId('job-source-quota-reset')).toHaveTextContent(
-      'Вичерпано, збір зупинено.',
-    )
+    const reset = within(c).getByTestId('job-source-quota-reset')
+    // exact text: with no reset instant there is no trailing separator
+    expect(reset.textContent).toBe('Вичерпано, збір зупинено.')
+    expect(reset).toHaveClass('font-medium', 'text-destructive')
   })
 
   it('412: a meter with resetsAt shows the formatted reset time; one with null shows none', async () => {
@@ -1837,9 +1838,11 @@ describe('Backlog 418 / 412 / 420 / 477 — the card names each limit and the ef
     listed = [source({ meter: METER({ resetsAt }) })]
     const { unmount } = renderPanel()
     const c = await card()
-    expect(within(c).getByTestId('job-source-quota-reset')).toHaveTextContent(
-      `Оновиться ${formatResetAt(resetsAt, 'uk')}.`,
-    )
+    const reset = within(c).getByTestId('job-source-quota-reset')
+    // exact text: a meter that is not spent leads with no separator
+    expect(reset.textContent).toBe(`Оновиться ${formatResetAt(resetsAt, 'uk')}.`)
+    expect(reset).toHaveClass('text-muted-foreground')
+    expect(reset).not.toHaveClass('text-destructive')
     unmount()
 
     listed = [source({ meter: METER({ resetsAt: null }) })]
@@ -1886,6 +1889,78 @@ describe('Backlog 418 / 412 / 420 / 477 — the card names each limit and the ef
     const chip = within(await card()).getByTestId('job-source-state-chip')
     expect(chip).toHaveAttribute('data-state', 'stopped')
     expect(chip).not.toHaveTextContent('Працює')
+    // outlined (no fill) in destructive text, with a softer line than the blocked chip
+    expect(chip).toHaveClass('self-start', 'border-destructive/50', 'text-destructive')
+    expect(chip).not.toHaveClass('bg-primary')
+  })
+
+  it.each([
+    ['an account meter by day', { meter: METER({ window: 'DAY' }) }, 'Ліміт акаунта на добу'],
+    ['a lifetime account meter', { meter: METER({ window: 'LIFETIME' }) }, 'Ліміт акаунта'],
+    [
+      'a daily source cap',
+      { budget: { ...source().budget, window: 'DAY' as const } },
+      'Ліміт джерела на добу',
+    ],
+    [
+      'a source cap with no window',
+      { budget: { ...source().budget, window: null } },
+      'Ліміт джерела',
+    ],
+  ] satisfies [string, Partial<JobSourceDto>, string][])(
+    '418: the bar of %s is named by its owner and window',
+    async (_, over, label) => {
+      listed = [source(over)]
+      renderPanel()
+      const bar = within(await card()).getByTestId('job-source-quota-limit')
+      expect(bar.textContent?.startsWith(`${label}: `)).toBe(true)
+    },
+  )
+
+  it('418: an ACTIVE cap spent to exactly 80 % beside a meter shows its row', async () => {
+    listed = [
+      source({
+        meter: METER(),
+        budget: { ...source().budget, limit: 100, used: 80, remaining: 20 },
+      }),
+    ]
+    renderPanel()
+    expect(within(await card()).getByTestId('job-source-budget-row')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['an ACTIVE cap with a zero limit', { state: 'ACTIVE' as const, limit: 0, used: 0 }],
+    ['an UNLIMITED budget that still carries a limit', { state: 'UNLIMITED' as const, used: 90 }],
+  ])('418: %s beside a meter is never "nearly spent"', async (_, over) => {
+    listed = [
+      source({
+        meter: METER(),
+        budget: { ...source().budget, limit: 100, remaining: null, ...over },
+      }),
+    ]
+    renderPanel()
+    const c = await card()
+    expect(within(c).getByTestId('job-source-quota-limit')).toBeInTheDocument()
+    expect(within(c).queryByTestId('job-source-budget-row')).not.toBeInTheDocument()
+  })
+
+  it('an EXHAUSTED source cap with no window beside a meter reads the window-less spent line', async () => {
+    listed = [
+      source({
+        meter: METER(),
+        budget: {
+          state: 'EXHAUSTED',
+          limit: 100,
+          window: null,
+          used: 100,
+          remaining: 0,
+          resetsAt: null,
+        },
+      }),
+    ]
+    renderPanel()
+    const remaining = within(await card()).getByTestId('job-source-budget-remaining')
+    expect(remaining.textContent?.startsWith('Ліміт джерела вичерпано')).toBe(true)
   })
 
   it('477: an ACCESS_POLICY pause reads paused and names the refusal', async () => {
