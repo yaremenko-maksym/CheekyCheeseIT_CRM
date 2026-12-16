@@ -26,6 +26,8 @@ describe('charsetOf', () => {
     ['text/xml; Charset = utf-8 ; q=1', 'utf-8'],
     ['text/xml', null],
     ['text/xml; charset=', null],
+    ['text/xml; charset=" windows-1251 "', 'windows-1251'],
+    ['text/xml; charset="  "', null],
     [null, null],
   ])('%s -> %s', (header, expected) => {
     expect(charsetOf(header)).toBe(expected)

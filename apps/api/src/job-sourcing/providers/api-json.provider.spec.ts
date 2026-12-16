@@ -22,6 +22,7 @@ import {
   assertCacheSlot,
   CACHE_SLOT_RE,
   CacheSlotError,
+  type EntryQuarantine,
 } from './api-json.provider'
 import { SourcePayloadTooLargeError } from '../http/source-errors'
 import {
@@ -4155,5 +4156,137 @@ describe('U2: a JSON page`s envelope fingerprint reaches the context', () => {
     await collectJsonPages(makeSpec({ limits: { maxPages: 2 } }), config(), h.ctx)
     expect(h.calls.filter((c) => c.startsWith('fetch')).length).toBe(2)
     expect(seen).toEqual([])
+  })
+})
+
+/**
+ * Backlog 298 through the JSON loop (PR #1679 mutation gate): per-entry quarantine and the identity
+ * collision it turns into a per-entry outcome, at positions the feed specs do not reach.
+ */
+describe('entry quarantine in the shared page loop', () => {
+  const SAME = 'https://jobs.example.com/j/same'
+  const keepAll = { maxRatio: 1, causeOf: () => null }
+  const urlKeyedQuarantined = (entryQuarantine: EntryQuarantine<Envelope, Item> = keepAll) =>
+    makeSpec({
+      mapItem: (item, cfg) => ({
+        namespace: cfg.namespace,
+        nativeId: null,
+        url: item.url,
+        title: item.title,
+        companyName: item.company,
+      }),
+      nativeIdOf: (item) => item.id,
+      entryQuarantine,
+    })
+  /** Which postings landed, by id (the fake title carries it). */
+  const ids = (batch: { observations: SourceObservation[] }) =>
+    batch.observations.map((o) => o.originalFields.title.value.replace('Senior Engineer ', ''))
+
+  it('samples a quarantined entry under its cause', async () => {
+    const h = harness({ pages: [onePage([job('1'), job('2')])] })
+    const batch = await collectJsonPages(
+      urlKeyedQuarantined({
+        maxRatio: 1,
+        causeOf: (item) => (item.id === '2' ? 'MOJIBAKE' : null),
+      }),
+      config(),
+      h.ctx,
+    )
+
+    expect(ids(batch)).toEqual(['1'])
+    expect(batch.invalidSamples.map((s) => s.reason)).toEqual(['QUARANTINED: MOJIBAKE'])
+  })
+
+  it('a throwing causeOf is one invalid entry, sampled with the error', async () => {
+    const h = harness({ pages: [onePage([job('1'), job('2')])] })
+    const batch = await collectJsonPages(
+      urlKeyedQuarantined({
+        maxRatio: 1,
+        causeOf: (item) => {
+          if (item.id === '2') throw new Error('cannot judge')
+          return null
+        },
+      }),
+      config(),
+      h.ctx,
+    )
+
+    expect(ids(batch)).toEqual(['1'])
+    expect(batch.counts).toMatchObject({ raw: 2, normalized: 1, invalid: 1 })
+    expect(batch.invalidSamples.map((s) => s.reason)).toEqual(['QUARANTINE_THREW: cannot judge'])
+  })
+
+  it('a later entry on a poisoned key is quarantined even when its id matches the first', async () => {
+    const h = harness({
+      pages: [
+        onePage([
+          job('a', { url: SAME }),
+          job('b', { url: SAME }),
+          job('a', { url: SAME }),
+          job('c'),
+        ]),
+      ],
+    })
+    const batch = await collectJsonPages(urlKeyedQuarantined(), config(), h.ctx)
+
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(ids(batch)).toEqual(['c'])
+    expect(batch.counts).toMatchObject({ raw: 4, normalized: 1, quarantined: 3 })
+    expect(batch.invalidSamples.map((s) => s.reason)).toEqual([
+      'QUARANTINED: IDENTITY_COLLISION',
+      'QUARANTINED: IDENTITY_COLLISION',
+    ])
+  })
+
+  it('removes exactly the earlier colliding entry, wherever it sits on the page', async () => {
+    const h = harness({
+      pages: [onePage([job('x'), job('a', { url: SAME }), job('b', { url: SAME }), job('y')])],
+    })
+    const batch = await collectJsonPages(urlKeyedQuarantined(), config(), h.ctx)
+
+    expect(ids(batch)).toEqual(['x', 'y'])
+    expect(batch.counts).toMatchObject({ raw: 4, normalized: 2, quarantined: 2 })
+  })
+
+  it('an earlier entry already landed on a previous page stays; only the later one is quarantined', async () => {
+    const h = harness({
+      pages: [
+        { body: { jobs: [job('a', { url: SAME })], next: '2' } },
+        onePage([job('b', { url: SAME }), job('z')]),
+      ],
+    })
+    const batch = await collectJsonPages(urlKeyedQuarantined(), config(), h.ctx)
+
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(ids(batch)).toEqual(['a', 'z'])
+    expect(batch.counts).toMatchObject({ raw: 3, normalized: 2, quarantined: 1 })
+  })
+})
+
+describe('cache validators and slots (PR #1679 mutation gate)', () => {
+  it('replays a cached etag longer than the Last-Modified bound but within its own', async () => {
+    const etag = `W/"${'e'.repeat(200)}"`
+    const h = harness({
+      pages: [{ status: 304 }],
+      cacheSeed: { p1: { etag, bodyText: JSON.stringify({ jobs: [], next: null }) } },
+    })
+    await collectJsonPages(makeSpec(), config(), h.ctx)
+
+    expect(h.sent[0]?.headers?.['if-none-match']).toBe(etag)
+  })
+
+  it('a refused slot is a named CacheSlotError that states the rule and only the slot length', () => {
+    let thrown: unknown = null
+    try {
+      assertCacheSlot('Bad?')
+    } catch (error) {
+      thrown = error
+    }
+
+    expect(thrown).toBeInstanceOf(CacheSlotError)
+    expect((thrown as Error).name).toBe('CacheSlotError')
+    expect((thrown as Error).message).toBe(
+      `adapter invariant: a cache slot must match ${String(CACHE_SLOT_RE)} (got 4 characters)`,
+    )
   })
 })

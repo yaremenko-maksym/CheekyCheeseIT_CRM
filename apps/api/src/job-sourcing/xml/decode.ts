@@ -224,6 +224,7 @@ function decodeWith(choice: EncodingChoice, bytes: Uint8Array): string {
  * Backlog 295: the external declaration a fetched feed's bytes arrive with.
  */
 export function charsetOf(contentType: string | null): string | null {
+  // Stryker disable next-line ConditionalExpression: without the guard `exec(null)` reads "null", which has no charset, so the answer is null either way.
   if (contentType === null) return null
   const match = /;\s*charset\s*=\s*(?:"([^"]*)"|([^;\s]+))/i.exec(contentType)
   const label = (match?.[1] ?? match?.[2] ?? '').trim()
@@ -249,6 +250,7 @@ function decodeFromCharset(bytes: Uint8Array, charset: string): DecodedXml | nul
   if (sniffUtf16WithoutBom(bytes) !== null && !isUtf16) return null
   let text: string
   try {
+    // Stryker disable next-line StringLiteral: decodeWith reads only `label` and `bomLength`; the result's `source` is set below.
     text = decodeWith({ label: charset, source: 'content-type', bomLength: 0 }, bytes)
   } catch {
     return null

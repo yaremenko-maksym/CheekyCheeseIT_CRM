@@ -555,6 +555,11 @@ describe('the transport takes the parser`s byte cap, not its 2 MiB default', () 
     const paged = xmlPagedSpec(personioSpec(), xmlPort)
     expect(paged.requestMaxBytes).toBe(DEFAULT_XML_SOURCE_LIMITS.maxBytes)
   })
+
+  it('a paged spec built without a seam decodes a body itself', () => {
+    const decoded = xmlPagedSpec(personioSpec(), xmlPort).decodeEnvelope(PERSONIO)
+    expect(decoded.ok && decoded.value.root.localName).toBe('workzag-jobs')
+  })
 })
 
 /** Backlog 295 + 298 through the XML binding (`collectXmlPages`), with a bytes-serving context. */

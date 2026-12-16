@@ -44,6 +44,7 @@ export const storedValidatorsSchema = z
       .nullable(),
     lastModified: z
       .string()
+      // Stryker disable next-line StringLiteral: isSendableValidator tests `field === 'etag'`, so any other field string gets the same Last-Modified bound.
       .refine((v) => isSendableValidator(v, 'lastModified'))
       .nullable(),
   })

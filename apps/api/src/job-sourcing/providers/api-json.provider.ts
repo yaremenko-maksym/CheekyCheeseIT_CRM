@@ -513,6 +513,7 @@ function buildPageRequest<TConfig extends SourceConfigFields, TEnvelope, TItem>(
     const value = spec.pageRequest(config, at)
     // Checked here, BEFORE the meter is reserved, rather than where the key is built: a throw
     // there would leave a reservation with nothing to resolve it.
+    // Stryker disable next-line ConditionalExpression: assertCacheSlot(undefined) passes, since RegExp#test reads it as "undefined", a valid slot.
     if (value.cacheKey !== undefined) assertCacheSlot(value.cacheKey)
     return { ok: true, value }
   } catch (error) {
@@ -570,6 +571,7 @@ function decodePage<TConfig extends SourceConfigFields, TEnvelope, TItem>(
 function conditionalHeaders(cached: CachedResponse): Record<string, string> {
   const headers: Record<string, string> = {}
   if (isSendableValidator(cached.etag, 'etag')) headers['if-none-match'] = cached.etag
+  // Stryker disable next-line StringLiteral: isSendableValidator tests `field === 'etag'`, so any other field string gets the same Last-Modified bound.
   if (isSendableValidator(cached.lastModified, 'lastModified')) {
     headers['if-modified-since'] = cached.lastModified
   }
@@ -1143,6 +1145,7 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
         // dropped at storage rather than stored and filtered on every later read.
         const etag = isSendableValidator(response.etag, 'etag') ? response.etag : null
         const rawLastModified = response.headers['last-modified']
+        // Stryker disable next-line StringLiteral: isSendableValidator tests `field === 'etag'`, so any other field string gets the same Last-Modified bound.
         const lastModified = isSendableValidator(rawLastModified, 'lastModified')
           ? rawLastModified
           : undefined
@@ -1892,7 +1895,8 @@ async function observePage<TConfig extends SourceConfigFields, TEnvelope, TItem>
       // id is unknown records `''` against its identity key, and the NEXT item on that same key —
       // with a good id — compares `'' !== 'that id'` and is reported as a collapse. A success
       // becomes FAILED. `records a null native id without inventing a collision` kills it (CR-M-2).
-      if (quarantine !== undefined && poisonedKeys.has(identityKey)) {
+      // No `quarantine !== undefined` here: a key is only poisoned inside the quarantine branch below.
+      if (poisonedKeys.has(identityKey)) {
         quarantineEntry(IDENTITY_COLLISION_CAUSE, item)
         continue
       }
@@ -1958,6 +1962,7 @@ async function observePage<TConfig extends SourceConfigFields, TEnvelope, TItem>
     }
   }
 
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: with raw 0 no entry was quarantined, and 0 / 0 is NaN, which is never over the ratio.
   if (quarantine !== undefined && counts.raw > 0) {
     let entryQuarantined = 0
     for (const n of entryCauses.values()) entryQuarantined += n

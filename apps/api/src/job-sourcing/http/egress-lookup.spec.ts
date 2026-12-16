@@ -1,4 +1,5 @@
 import dns, { type LookupAddress } from 'node:dns'
+import { getEventListeners } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { assertEgressAllowed, guardedLookup, isForbiddenAddress } from './egress-lookup'
@@ -82,12 +83,23 @@ describe('guardedLookup', () => {
       { address: '10.0.0.5', family: 4 },
     ])
     expect((await run({ all: true })).err?.code).toBe('EGRESS_FORBIDDEN_ADDRESS')
-    expect((await run({})).err?.code).toBe('EGRESS_FORBIDDEN_ADDRESS')
+    const single = await run({})
+    expect(single.err?.code).toBe('EGRESS_FORBIDDEN_ADDRESS')
+    // The code leads the persisted message, and no address is handed to the socket.
+    expect(single.err?.message).toBe(
+      'EGRESS_FORBIDDEN_ADDRESS: feed.example.com resolves to a forbidden address',
+    )
+    expect(single.address).toBe('')
   })
 
   it('refuses an empty resolution', async () => {
     stubResolution([])
-    expect((await run({ all: true })).err?.code).toBe('EGRESS_FORBIDDEN_ADDRESS')
+    const result = await run({ all: true })
+    expect(result.err?.code).toBe('EGRESS_FORBIDDEN_ADDRESS')
+    expect(result.err?.message).toBe(
+      'EGRESS_FORBIDDEN_ADDRESS: feed.example.com resolves to no address',
+    )
+    expect(result.address).toBe('')
   })
 
   it('allows a public address in the shape the caller asked for, from one resolution', async () => {
@@ -109,7 +121,9 @@ describe('guardedLookup', () => {
       _opts: unknown,
       cb: (err: NodeJS.ErrnoException) => void,
     ) => cb(failure)) as unknown as typeof dns.lookup)
-    expect((await run({ all: true })).err).toBe(failure)
+    const result = await run({ all: true })
+    expect(result.err).toBe(failure)
+    expect(result.address).toBe('')
   })
 })
 
@@ -142,5 +156,19 @@ describe('assertEgressAllowed', () => {
     const reason = new Error('timeout')
     controller.abort(reason)
     await expect(pending).rejects.toBe(reason)
+  })
+
+  it('leaves no abort listener on the caller`s signal once the lookup settles', async () => {
+    const controller = new AbortController()
+    stubResolution([{ address: '93.184.216.34', family: 4 }])
+    await expect(
+      assertEgressAllowed('feed.example.com', controller.signal),
+    ).resolves.toBeUndefined()
+    vi.restoreAllMocks()
+    stubResolution([{ address: '10.0.0.5', family: 4 }])
+    await expect(assertEgressAllowed('feed.example.com', controller.signal)).rejects.toMatchObject({
+      code: 'EGRESS_FORBIDDEN_ADDRESS',
+    })
+    expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0)
   })
 })

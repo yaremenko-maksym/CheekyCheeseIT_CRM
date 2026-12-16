@@ -71,8 +71,11 @@ export const guardedLookup: LookupFunction = (hostname, options, callback) => {
 export function assertEgressAllowed(hostname: string, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason)
+    // Stryker disable next-line OptionalChaining: onAbort is only ever registered ON `signal`, so it never runs without one.
     const onAbort = (): void => reject(signal?.reason)
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: a signal aborts at most once and the listener is removed on settle, so `once` changes nothing.
     signal?.addEventListener('abort', onAbort, { once: true })
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: guardedLookup always resolves with all: true; only the unread success shape depends on it.
     guardedLookup(hostname, { all: true }, (err) => {
       signal?.removeEventListener('abort', onAbort)
       if (err) reject(err)
