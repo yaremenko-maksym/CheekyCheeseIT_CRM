@@ -66,6 +66,8 @@ export interface BackdatedActionRow {
   age: string
   /** `reason`; `null` is a legitimate value the redaction tests need. */
   reason?: string | null
+  /** Defaults to 'DISMISSED'; 'SUPPRESSED' is for the keep-suppressed purge spec (backlog 353). */
+  kind?: 'DISMISSED' | 'SUPPRESSED'
 }
 
 /**
@@ -91,9 +93,16 @@ export async function insertBackdatedJobQueueActionAsTableOwner(
       `INSERT INTO public.job_queue_actions
          (kind, opportunity_id, actor_id, scope_kind, before_version, after_version,
           idempotency_key, reason, created_at)
-       VALUES ('DISMISSED', $1, $2, 'STUDIO', 0, 1, $3, $4, now() - $5::interval)
+       VALUES ($6, $1, $2, 'STUDIO', 0, 1, $3, $4, now() - $5::interval)
        RETURNING id`,
-      [row.opportunityId, row.actorId, row.idempotencyKey, row.reason ?? null, row.age],
+      [
+        row.opportunityId,
+        row.actorId,
+        row.idempotencyKey,
+        row.reason ?? null,
+        row.age,
+        row.kind ?? 'DISMISSED',
+      ],
     )
     await client.query(
       `ALTER TABLE public.job_queue_actions ENABLE ALWAYS TRIGGER ${CREATED_AT_GUARD}`,
