@@ -226,6 +226,36 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
   })
 
+  it('ADMIN with a picked payer: submit shows no account error and calls the mutation', async () => {
+    // Never resolves: onSuccess (which resets every error) must not mask the submit-time state.
+    paySalaryMock.mockReturnValueOnce(new Promise(() => {}))
+    renderDialog()
+    await pickPayer('kostya-id')
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xpicked' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+  })
+
+  it('cancel clears the picked payer: reopening on another row and submitting asks for an account', async () => {
+    const view = renderDialog()
+    await pickPayer('kostya-id')
+    fireEvent.click(screen.getByTestId('pay-salary-cancel'))
+    view.rerenderDialog(null)
+    view.rerenderDialog({ ...(TX as object), id: 'salary-tx-2' } as never)
+    // A valid receipt, so only a missing payer can stop the request.
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xreopened' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.getByTestId('pay-salary-account-error')).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
   it('submitting with a partner → paySalary with the full ADMIN_PERSONAL body', async () => {
     renderDialog()
     await pickPayer('kostya-id')

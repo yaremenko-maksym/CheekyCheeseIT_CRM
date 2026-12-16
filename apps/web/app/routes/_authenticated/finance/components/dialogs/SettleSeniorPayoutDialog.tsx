@@ -91,6 +91,7 @@ export function SettleSeniorPayoutDialog({
   // himself (also after the per-row reset to '' below); manager finance parity (D-WEB) lets
   // him pick an active ADMIN instead.
   const selfPayer = useSelfPayer()
+  // Stryker disable next-line StringLiteral: this literal is unobservable — the per-row reset effect below (keyed on tx?.id) synchronously overwrites it to '' on EVERY mount before any render is visible to a consumer/test (the dialog never renders without a tx); same reasoning as the currency useState default below
   const [pickedAccount, setAccount] = useState<string>('')
   const account = selfPayer && !pickedAccount ? selfPayer.id : pickedAccount
   // task-drop-payout-currency: the DROP payout's currency (SENIOR unaffected
@@ -245,6 +246,7 @@ export function SettleSeniorPayoutDialog({
   }, [tx, settlement, currency, rates])
 
   function resetState() {
+    // Stryker disable next-line StringLiteral: unobservable for the SAME reason as the `setCurrency('USDT')` suppression right below — resetState only ever runs right before onClose (tx→null, nothing renders) or right before a NEW tx mounts/rerenders in, and in EITHER case the per-row reset effect (keyed on tx?.id) overwrites this value before any consumer can read it
     setAccount('')
     // Stryker disable next-line StringLiteral: unobservable for the SAME reason as the useState default above — resetState only ever runs right before onClose (tx→null, nothing renders) or right before a NEW tx mounts/rerenders in, and in EITHER case the mount-sync effect (keyed on tx?.id) overwrites this value before any consumer can read it
     setCurrency('USDT')

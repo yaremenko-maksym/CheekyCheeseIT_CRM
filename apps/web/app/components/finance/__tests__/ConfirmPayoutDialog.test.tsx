@@ -344,6 +344,49 @@ describe('ConfirmPayoutDialog', () => {
     ).toBeInTheDocument()
   })
 
+  it('CASH with an untouched (empty) tx hash enables submit and sends method CASH', async () => {
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    await pickRecipient('admin-a')
+    // CRYPTO with no hash: disabled; CASH alone must lift the hash requirement.
+    expect(screen.getByTestId('confirm-payout-submit')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
+    const submit = screen.getByTestId('confirm-payout-submit')
+    expect(submit).not.toBeDisabled()
+    // The click runs the real mutationFn through the mocked `mutate()`; flush it.
+    await act(async () => {
+      fireEvent.click(submit)
+    })
+    expect(confirmPayoutMock).toHaveBeenCalledTimes(1)
+    expect(confirmPayoutMock.mock.calls[0]).toEqual([
+      'tx-1',
+      { recipientAdminId: 'admin-a', method: 'CASH', txDate: kyivToday() },
+    ])
+  })
+
+  describe('short-hash hint (CRYPTO)', () => {
+    const HINT = 'Хеш транзакції має містити щонайменше 10 символів'
+
+    it('is absent while the hash field is empty', () => {
+      render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+      expect(screen.getByTestId('confirm-payout-tx-hash')).toHaveValue('')
+      expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+    })
+
+    it('is shown for a 1–9 character hash', () => {
+      render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+      fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), { target: { value: 'abc' } })
+      expect(screen.getByText(HINT)).toBeInTheDocument()
+    })
+
+    it('is absent for a hash of 10 or more characters', () => {
+      render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+      fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), {
+        target: { value: '0x12345678' },
+      })
+      expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+    })
+  })
+
   it('onSuccess invalidates exactly transactions and finance-summary and shows "confirmed"', () => {
     render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
     capturedOnSuccess?.()

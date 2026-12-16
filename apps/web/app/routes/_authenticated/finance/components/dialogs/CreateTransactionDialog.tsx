@@ -617,6 +617,7 @@ export function CreateTransactionDialog({
             }}
             onCurrencyChange={(v) => {
               // Guard: when USDT is locked, ignore any currency change attempt.
+              // Stryker disable next-line ConditionalExpression: empirically verified equivalent (all 29 CreateTransactionDialog suites, 545/545 tests, still green with this condition forced `true`) — when `isUsdtLocked` the same element gets `disableCurrency`, so no change can be issued, and `currency={isUsdtLocked ? 'USDT' : currency}` forces the effective currency to USDT regardless of the stored value.
               if (!isUsdtLocked) setCurrency(v)
             }}
             disableCurrency={isUsdtLocked}

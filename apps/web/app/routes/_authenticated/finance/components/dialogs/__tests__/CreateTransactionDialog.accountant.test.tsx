@@ -172,6 +172,16 @@ describe('CreateTransactionDialog — validate() error copy (i18n-3d-pr3)', () =
     )
   })
 
+  it('typing an amount clears the amount error', () => {
+    renderDialog()
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('create-transaction-error-amount')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '100' },
+    })
+    expect(screen.queryByTestId('create-transaction-error-amount')).not.toBeInTheDocument()
+  })
+
   it('ADMIN_INCOME with no project → "Виберіть проєкт" on the project field', () => {
     renderDialog()
     fireEvent.click(screen.getByTestId('create-transaction-submit'))

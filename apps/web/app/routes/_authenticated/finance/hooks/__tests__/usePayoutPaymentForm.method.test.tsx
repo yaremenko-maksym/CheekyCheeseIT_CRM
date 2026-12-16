@@ -114,6 +114,18 @@ describe('usePayoutPaymentForm — manual confirm method', () => {
     ])
   })
 
+  it('an inactive form starts on ADMIN_USDT (the initial state, before any activation reset)', () => {
+    // The activation effect overwrites the method only when `active` is true, so
+    // starting inactive observes the useState initial value itself.
+    const { result } = renderHook(() => usePayoutPaymentForm('payout-1', false), { wrapper })
+    expect(result.current.manualMethod).toBe('ADMIN_USDT')
+    act(() => result.current.manualMutation.mutate())
+    expect(manualConfirmPayoutMock.mock.calls[0]).toEqual([
+      'payout-1',
+      { method: 'ADMIN_USDT', txDate: kyivToday() },
+    ])
+  })
+
   it('re-activation resets the method to ADMIN_USDT', () => {
     const { result, rerender } = renderForm()
     act(() => result.current.setManualMethod('CASH'))
