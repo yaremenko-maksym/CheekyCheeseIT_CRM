@@ -5,7 +5,7 @@ See [`../README.md`](../README.md) for rules and examples.
 
 ---
 
-2026-05-20 [P0] [task-fix-pr22-ui-round5] #commit-hygiene #worktree Do not commit debug screenshots into `apps/e2e/` — put them in `/tmp/autotest-<runid>/`. Other people's commits later sweep them up via `git add .`.
+2026-05-20 [P0] [task-fix-pr22-ui-round5] #commit-hygiene #worktree Do not commit debug screenshots into `apps/e2e/` — put them in `<scratchpad>/<agent-dir>/screenshots/` (`agent-isolation.md` rule 3). Other people's commits later sweep them up via `git add .`.
 2026-05-19 [P0] [task-fix-e2e-team-selectors] #atomicity #ci When changing UI texts — update selectors in spec.ts IN THE SAME commit as the UI. A mismatch → flaky E2E on main.
 2026-05-18 [P1] [task-fix-flaky-tests] #test-stability userEvent.setup({delay: null}) stabilizes tests — otherwise race conditions with act() warnings in RTL.
 2026-05-23 [P2] [dev-flow-rca] #dispatch PM may skip AutoTest dispatch if Coder already added comprehensive E2E (see pm.md "AutoTest dispatch decision"). This is normal — it means coverage exists for **this PR**.

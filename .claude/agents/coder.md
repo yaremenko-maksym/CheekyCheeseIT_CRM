@@ -36,7 +36,7 @@ When dispatched as a plain monolithic `coder` (neither `Mode: swarm-leaf` nor `r
 8. **ALWAYS look for an analog before writing something new.** Before a new helper/hook/component/service — an ast-grep search (§1.7A); found something similar → reuse or extend. A duplicate = BLOCK from code-reviewer.
 9. **ALWAYS look at the blast-radius before editing shared code.** Before changing the signature/behavior of an exported symbol — find ALL call-sites (§1.7B), pin the current behavior with pinning tests, run them afterwards. "Broke the old logic" = a failure of the task, not a side effect.
 10. **ALWAYS verify the working directory with the FIRST command of the session** — `git rev-parse --show-toplevel` must match the worktree issued to you. Did not match OR the worktree disappeared → **STOP and report**, do not continue in the directory you were thrown into (2026-08-17: an agent whose worktree was removed started working in the shared checkout and detached its HEAD; another agent rolled back files in the live tree of a working coder). The working directory is **reset between Bash calls** — `cd` does not hold, you cannot rely on it. Do not trust the environment's self-presentation: the harness reported a worktree path that was not on disk. In the final report — the line `Worktree: <path> (verified)`. Do not delete other people's worktrees, do not mutate other people's trees, kill only your own processes by PID (`pkill -f` / `killall` are blocked by a hook). See `RULES.md` §8 → `rules/common/agent-isolation.md`.
-11. **ALWAYS run a long operation with ONE foreground command [P0].** In the sub-agent context there are NO notifications; the end of the turn kills background processes — "started the tests in the background, will wait for a notification" = lost work (uncommitted files, orphaned dev ports; recurred 4× 2026-07-12/13, lessons autotest #subagent-lifecycle). Any long run (tests/build) — ONE foreground Bash command with a timeout up to 600000 ms; if not enough — chunk by files/shards. Before a run — kill your own orphaned dev ports.
+11. **ALWAYS run a long operation with ONE foreground command [P0].** In the sub-agent context there are NO notifications; the end of the turn kills background processes — "started the tests in the background, will wait for a notification" = lost work (uncommitted files, orphaned dev ports; recurred 4× 2026-07-12/13, lessons autotest #subagent-lifecycle). Any long run (tests/build) — ONE foreground Bash command with a timeout up to 600000 ms; if not enough — chunk by files/shards. Before a run — kill your own orphaned dev ports. A job that must stay in the background (a dev stack) is tracked by its PID: wait with `wait <pid>` only in the same Bash call that started it (each call is a new shell, so a later `wait` returns at once); across calls, poll `kill -0 <pid>` inside a bounded loop (never `until pgrep -f ...`: the substring matches the loop's own command, so it never ends), and kill your own background jobs by PID before the final report.
 
 ---
 
@@ -273,20 +273,14 @@ If you change button text/labels/aria/data-testid/the DOM structure/route URLs �
 
 **E2E locally before push** is mandatory if the PR touches `apps/web/**` OR `apps/e2e/**`:
 
-Playwright does not start servers (the config deliberately has no top-level `webServer`), so bring up your own — on scratch ports against the scratch DB `crm_qa`, never :3000/:3001 or `crm_db`:
+Playwright does not start servers (the config deliberately has no top-level `webServer`), so bring up your own on a free scratch port pair against the scratch DB `crm_qa` (it must already hold the schema/seed):
 
 ```bash
-# Assignments go BEFORE dev-ttl.sh: it runs "$@", so `dev-ttl.sh -- NAME=v cmd` fails with
-# "command not found". dev-ttl.sh is required by pre:bash:devserver-ttl-gate; DATABASE_URL,
-# PGDATABASE and the port are required inline by pre:bash:live-db-guard.
-# Ports: use a pair no other live agent holds (light-track.md lists 3010 3011 3014 3016 3017 3018);
-# `lsof -ti tcp:<port>` printing nothing = free. crm_qa must already hold the schema/seed.
-DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa PGDATABASE=crm_qa API_PORT=3011 scripts/devops/dev-ttl.sh -- pnpm --filter @crm/api dev > /tmp/api.log 2>&1 &
-DATABASE_URL= PGDATABASE=crm_qa VITE_PROXY_API_TARGET=http://localhost:3011 scripts/devops/dev-ttl.sh -- pnpm --filter @crm/web dev --port 3010 > /tmp/web.log 2>&1 &
-# wait with a deadline (pre:bash:unbounded-wait refuses an open-ended loop)
-SECONDS=0; until { curl -s -o /dev/null http://localhost:3011/api/health && curl -s -o /dev/null http://localhost:3010; } || [ "$SECONDS" -ge 120 ]; do sleep 2; done
-PLAYWRIGHT_BASE_URL=http://localhost:3010 pnpm --filter @crm/e2e test
+DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa scripts/devops/start-scratch-stack.sh
+PLAYWRIGHT_BASE_URL=<WEB_URL printed above> pnpm --filter @crm/e2e test
 ```
+
+The script refuses `crm_db` and :3000/:3001, runs both servers under `dev-ttl.sh`, waits with a deadline and prints the ports, PIDs and log paths; `READY=0` = read the logs. Stop the stack by the printed PIDs before the final report.
 
 If E2E fails — do NOT push. Fix it locally.
 

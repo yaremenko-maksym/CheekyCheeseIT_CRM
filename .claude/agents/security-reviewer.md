@@ -327,8 +327,9 @@ Master parses the first line → if `Verdict: BLOCK` → removes `awaiting-pm-re
 1. **Save the body to a file FIRST** (before the MCP call):
 
 ```bash
-mkdir -p /tmp/reviewer-output
-REVIEW_FILE="/tmp/reviewer-output/pr-${PR_NUMBER}-security-$(date -u +%Y%m%dT%H%M%S).md"
+AGENT_DIR="<scratchpad>/security-reviewer-<epoch>"   # agent-isolation.md rule 3: expand once, reuse the literal
+mkdir -p "$AGENT_DIR"
+REVIEW_FILE="$AGENT_DIR/pr-${PR_NUMBER}-body.md"
 cat > "$REVIEW_FILE" <<INNEREOF
 # PR #<N> Security Review — <timestamp>
 # Verdict: APPROVE | Verdict: BLOCK
@@ -353,7 +354,7 @@ gh api repos/<owner>/<repo>/pulls/<N>/reviews \
 
 4. **Attempt #3 (manual):** Both failed → return the path to the file to Master.
 
-**IMPORTANT:** `/tmp/reviewer-output/` — survives a session crash, does NOT survive a machine reboot. The `-security-` postfix in the file name distinguishes it from the code-reviewer body.
+**IMPORTANT:** the file survives a session crash, not necessarily a machine reboot. Name its path in your report. The `security-reviewer-` agent directory keeps it apart from the code-reviewer body.
 
 ### Step 7: Completion
 

@@ -46,6 +46,17 @@ creep onto the security surface.
    `Skip-Review: light-track: one-line config typo, no logic`. Hooks and `settings*.json` are
    critical paths, so `Security-Review` is required for them as well.
 
+### Fresh worktree without `node_modules` (pre-commit needs `lint-staged` / `prettier`)
+
+- **Cheap route** — only when the worktree's lockfile is identical to the main checkout's: put the main
+  checkout's `node_modules/.bin` on `PATH` for the commit
+  (`PATH=/abs/main/node_modules/.bin:$PATH git commit ...`); the real hook runs against your staged
+  files, no install.
+- **Install route** — when the lockfile differs or you need tests / typecheck / build in the worktree:
+  `pnpm install --frozen-lockfile` in the worktree.
+
+`git commit --no-verify` is never a route.
+
 ## Parallel dispatch (concurrency ceiling)
 
 When dispatching agents in parallel (Master session):
@@ -53,7 +64,7 @@ When dispatching agents in parallel (Master session):
 - **Ceiling ≈ 3-4 simultaneous starts.** 5+ agents launched in ONE message (a startup burst of the
   first API calls) → some get `API Error: 529 Overloaded` and die on start (0 tool_uses). Dispatch in
   waves of 2-3, stagger them; 529-killed ones just restart (they did no work).
-- Heavy Coders + a live UT stack → CPU starvation → pre-push timeout flakes. Before push, sweep zombie dev ports of finished agents: `for p in 3010 3011 3014 3016 3017 3018; do lsof -ti tcp:$p; done` → kill (keep live :3000/:3001).
+- Heavy Coders + a live UT stack → CPU starvation → pre-push timeout flakes. Before push, sweep zombie dev ports of finished agents: the ports are the pairs of `scripts/devops/start-scratch-stack.sh` (`SCRATCH_PORT_PAIRS`, default 3010:3011 through 3018:3019; never the live :3000/:3001). `lsof -ti tcp:<port>` gives the PID; kill it only after the identity check of `agent-isolation.md` rule 5, and report a PID that is not provably a finished agent's instead of killing it.
 - **`DATABASE_URL= git push`** (empty) for feature branches — integration specs graceful-skip, do not
   hit the live `crm_db` and do not catch a CPU timeout (see `git-policy.md`).
 

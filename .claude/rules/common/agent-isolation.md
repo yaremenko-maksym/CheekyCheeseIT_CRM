@@ -54,6 +54,20 @@ construction.
 The path is derived from the **agent's own** identifier: its worktree (`git rev-parse
 --show-toplevel`) or its session-scratchpad, which the harness issues to each agent personally.
 
+Files follow the same rule. This is the one home of the scratch-file location; prompts and skills
+point here. Every scratch file of yours goes under your **agent directory** `<scratchpad>/<agent-dir>/`:
+
+- `<scratchpad>` — the session scratchpad path the harness gives you; without one, `${TMPDIR:-/tmp}`.
+- `<agent-dir>` — the basename of `git rev-parse --show-toplevel` if you were dispatched with your own
+  worktree; otherwise `<role>-<epoch>`, with `<epoch>` from `date +%s` taken **once** at your start.
+  Expand both once and reuse the literal path.
+- The write-then-post body (PR review, PR description, legal Mode B) is
+  `<agent-dir>/pr-<N>-body.md`: one file per PR, so a session that posts on several PRs keeps each
+  body. Name the path in your report so Master can recover it.
+
+A flat filename in the shared scratchpad (`pr-body.md`) or a role-wide directory
+(`/tmp/<role>-output/`) is shared with every sibling of that role.
+
 ### 4. A foreign tree is not mutated. Ever
 
 A redness check requires mutation — so it is done in **your own** checkout:
@@ -68,8 +82,12 @@ Use a **literal** path and a name of your own (`co-pr1024`, not `checkout` — s
 ### 5. Processes — only your own, by PID
 
 `pkill -f` / `killall` hit by pattern and extinguish any agent's processes. Your own processes are
-killed by PID: `lsof -ti tcp:<your port>` → `kill <PID>`. A deliberate mass sweep is the owner's
-prerogative, not the task's.
+killed by PID: `lsof -ti tcp:<your port>` → `kill <PID>`. Before `kill <PID>`, confirm the PID is
+yours: `ps -o etime=,command= -p <PID>` must match your own command and start time, and
+`lsof -a -p <PID> -d cwd` must show your own worktree as its working directory (`ps` does not print
+the cwd; a long `etime` alone does not make it a zombie). If it does not match or you are unsure, report to
+the orchestrator instead of killing. A deliberate mass sweep is the owner's prerogative, not the
+task's.
 
 ### 6. A foreign worktree is not removed
 
@@ -100,7 +118,30 @@ git rev-parse --show-toplevel     # must match the issued worktree
 ```
 
 No match → rule 7 (stop + report). The environment's self-representation cannot be trusted: trust
-only a fact obtained by a command.
+only a fact obtained by a command. The match of `--show-toplevel` with the issued path is the only
+signal: signals inherited from the parent — the `CLAUDE.md` path, the scratchpad path, the memory dir
+— belong to the parent and are not checked, and a `locked` worktree is the normal state of your own
+directory.
+
+### 9. Screenshots — your agent directory, or the path the tool reports
+
+A screenshot file you write yourself goes to `<scratchpad>/<agent-dir>/screenshots/` (rule 3). For a
+set you will cite (QA evidence, responsive sets, measurements) the reliable route is your own Node
+script on the monorepo's `@playwright/test`, run from Bash in your own worktree: measured to work for
+a subagent (backlog 148, #646).
+
+With the Playwright MCP `browser_take_screenshot`, the tool decides where the file lands: on #646 a
+relative name landed in the root of another agent's worktree. Start the filename with your
+`<agent-dir>` so the file is attributable, and cite only the path the tool reports back.
+**Known limit, not re-verified:** on #646 the MCP accepted only paths under the parent session's
+allowed roots and refused an absolute path into the agent's own worktree (backlog 148 part 1). The repo pins no `--output-dir` for that server, so its output
+directory is the tool's default and this rule cannot move it.
+
+### 10. One agent per shared Playwright MCP browser
+
+At most one agent drives the shared Playwright MCP browser at a time; the orchestrator serialises
+visual agents. Parallel visual agents use their own `npx playwright` with their own `storageState` /
+`--user-data-dir` inside their own worktree.
 
 ## How we know it is violated (a mandatory answer for every rule)
 
@@ -112,6 +153,8 @@ A rule without observability is not a rule. For each one above:
 - 5 — same hook, `BROADCAST-KILL`.
 - 6 — same hook, `WORKTREE-REMOVE` / `WORKTREE-PRUNE` / `WORKTREE-OPAQUE` (path not literal, ownership unverifiable) / `WORKTREE-UNRECORDED` (in the shared scratchpad, no record ties it to you).
 - 7, 8 — no mechanic: the report line below. No line = the reconciliation was not done; Master returns the agent.
+- 9 — no hook: a screenshot taken by agent A does not appear in agent B's directory.
+- 10 — no hook: the orchestrator serialises visual agents, or parallel ones run their own `npx playwright` and each keeps its own dev-login user through the session.
 
 **The report line (mandatory for write-agents and for reviewers that made a checkout):**
 

@@ -61,12 +61,10 @@ git status   # we see untracked / unstaged
 
 **Applied fix:**
 
-1. Save the body to a file **BEFORE** the MCP call.
-   ```
-   /tmp/reviewer-output/pr-<N>-<TS>.md   — for code-reviewer
-   /tmp/security-reviewer-output/pr-<N>-<TS>.md   — for security-reviewer
-   /tmp/legal-output/pr-<N>-<TS>.md   — for legal Mode B
-   ```
+1. Save the body to a file **BEFORE** the MCP call: `<scratchpad>/<agent-dir>/pr-<N>-body.md`, one
+   directory per agent and one file per PR (location and how to derive `<agent-dir>`:
+   `agent-isolation.md` rule 3). A flat `pr-body.md` in the shared scratchpad once published one PR's
+   description onto another PR.
 2. **Attempt #1:** MCP (`mcp__github__create_pull_request_review`).
 3. **Attempt #2 (fallback):** `gh api repos/.../pulls/N/reviews -X POST -F body=@<file>` via Bash.
 4. **Attempt #3 (recovery):** Master pulls the body from the file, posts it itself.

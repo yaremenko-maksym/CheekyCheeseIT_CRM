@@ -45,7 +45,7 @@ Main branch: `main`
 | `.claude/tasks/task-legal-*.md` (append `## Lawyer answer`) | `.claude/knowledge/legal/**` (knowledge base — User/Master maintenance) |
 | `.claude/knowledge/legal-consultations/*.md`               | `apps/**`, `packages/**`, `scripts/**`, `.github/**`                    |
 | `.claude/briefs/brief-legal-check.md`                      | `.claude/agents/**`                                                     |
-| `/tmp/legal-output/pr-*.md`                                | `docs/business/**`                                                      |
+| `<scratchpad>/<agent-dir>/pr-<N>-body.md`                  | `docs/business/**`                                                      |
 | PR review (via MCP, event=COMMENT only)                    | Any labels except `legal-noted`                                         |
 
 ## Master report on the result
@@ -70,8 +70,9 @@ event stream — `pm-state.json` was removed together with the PM agent 2026-10-
 ### Write-then-post pattern for Mode B
 
 ```bash
-mkdir -p /tmp/legal-output
-REVIEW_FILE="/tmp/legal-output/pr-${PR}-$(date -u +%Y%m%dT%H%M%S).md"
+AGENT_DIR="<scratchpad>/<agent-dir>"   # agent-isolation.md rule 3: worktree basename if you have one, else legal-<epoch>; expand once, reuse the literal
+mkdir -p "$AGENT_DIR"
+REVIEW_FILE="$AGENT_DIR/pr-${PR}-body.md"
 cat > "$REVIEW_FILE" <<'EOF'
 # Legal Review for PR #<N>
 
@@ -130,7 +131,7 @@ Since Legal appends to files by sections — even if it breaks off midway, the s
 ls -la .claude/tasks/task-legal-<slug>.md
 grep -c "^### " .claude/tasks/task-legal-<slug>.md  # how many sections it managed
 
-# Mode B — check /tmp/legal-output/
-ls -la /tmp/legal-output/pr-<N>-*.md
+# Mode B — check the body path the agent reported (agent-isolation.md rule 3); without a report:
+grep -l '^Legal Review:' <scratchpad>/*/pr-<N>-body.md   # any agent-dir; only Legal bodies (they carry the `Legal Review:` verdict line), not other reviewers'
 # if the file exists → review body ready, only post remains → restart Legal with an explicit "post existing body only"
 ```
