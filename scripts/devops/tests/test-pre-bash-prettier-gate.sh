@@ -40,6 +40,7 @@ if ! bash -n "$HOOK" 2>/dev/null; then
 fi
 
 unset CLAUDE_PROJECT_DIR # the hook skips other repos only when it is set; cases set it explicitly
+LOCK_PRETTIER=3.9.10
 
 # ── fixtures ───────────────────────────────────────────────────────────────────
 # $1 = dir name, $2 = branch, $3 = file to add on the branch.
@@ -55,7 +56,12 @@ make_repo() {
     git config user.name "guard test"
     git config commit.gpgsign false
     echo "seed $1" >README.md # unique root commit per fixture repo
-    git add README.md
+    # The lockfile pins the prettier the gate must mirror (backlog 251). The
+    # specifier line deliberately differs from the resolved version: the gate
+    # must read the resolved one. Committed on main, so it is never in the diff.
+    printf 'lockfileVersion: 5.4\n\nimporters:\n\n  .:\n    specifiers:\n      prettier: ^%s\n    devDependencies:\n      prettier: %s\n' \
+      "$LOCK_PRETTIER" "$LOCK_PRETTIER" >pnpm-lock.yaml
+    git add README.md pnpm-lock.yaml
     git commit -q -m init
     if [ "$branch" != "main" ]; then
       git checkout -q -b "$branch"
@@ -69,12 +75,18 @@ make_repo() {
 }
 
 # A prettier that always reports $1 as its exit code, placed exactly where the
-# hook looks first (this worktree's own node_modules/.bin).
+# hook looks first (this worktree's own node_modules/.bin). `--version` prints
+# $3 (default: the lockfile's version); $3 = BROKEN makes the binary unrunnable
+# the way the main checkout's stale shim was (MODULE_NOT_FOUND, 2026-12-06).
 install_prettier_shim() {
-  local root="$1" code="$2"
+  local root="$1" code="$2" version="${3:-$LOCK_PRETTIER}"
   mkdir -p "$root/node_modules/.bin"
   {
     printf '#!/usr/bin/env bash\n'
+    if [ "$version" = "BROKEN" ]; then
+      printf 'echo "Error: Cannot find module prettier.cjs" >&2; exit 1\n'
+    fi
+    printf 'if [ "${1:-}" = "--version" ]; then echo %s; exit 0; fi\n' "$version"
     printf 'echo "[shim prettier] $*" >&2\n'
     printf 'exit %s\n' "$code"
   } >"$root/node_modules/.bin/prettier"
@@ -196,11 +208,14 @@ git clone -q "$STALE_SRC" "$STALE_CLONE" >/dev/null 2>&1
 STALE_PROJECT="$WS/stale-project"
 git clone -q --depth 1 --single-branch --branch feat/s "file://$STALE_SRC" "$STALE_PROJECT" >/dev/null 2>&1
 STALE_ROOT=$(cd "$STALE_SRC" && git rev-list --max-parents=0 HEAD)
-PINNED_HOOK="$WS/pinned-hook.sh"
+mkdir -p "$WS/pinned"
+ln -s "$(dirname "$HOOK")/lib" "$WS/pinned/lib" # the hook loads lib/cmdscan.py beside itself
+PINNED_HOOK="$WS/pinned/pre-bash-prettier-gate.sh"
 sed "s/^REPO_ROOT_COMMIT=[0-9a-f]*/REPO_ROOT_COMMIT=$STALE_ROOT/" "$HOOK" >"$PINNED_HOOK"
 install_prettier_shim "$STALE_CLONE" 1
 assert_red "a stale full clone (older than the shallow project's cut-off) is still gated" \
   --contains '"decision": "block"' \
+  --contains "--write" \
   -- env CLAUDE_PROJECT_DIR="$STALE_PROJECT" bash -c "$(declare -f run_hook); HOOK='$PINNED_HOOK'; run_hook '$STALE_CLONE'"
 
 # ── the formatted / unformatted decision ──────────────────────────────────────
@@ -241,5 +256,215 @@ assert_red "prettier unreachable -> BLOCK (fail loud), never a quiet pass" \
   --contains '"decision": "block"' \
   --contains "PRE-PUSH BLOCK" \
   -- run_hook_bare_path "$NO_FORMATTER"
+
+# ── no diff base => refuse, never a quiet pass (backlog 244, #1506) ──────────
+# Every shim below answers 0 ("formatted"): the only thing that can refuse is
+# the base logic, so a hook that skips on a missing base goes green and fails.
+
+NO_MAIN="$WS/no-main"
+mkdir -p "$NO_MAIN"
+(
+  cd "$NO_MAIN" || exit 1
+  git init -q -b feat/x
+  git config user.email test@example.invalid
+  git config user.name "guard test"
+  git config commit.gpgsign false
+  mkdir -p apps/web && echo "export const x = 1" >apps/web/x.ts
+  git add apps/web/x.ts && git commit -q -m only
+) >/dev/null 2>&1
+install_prettier_shim "$NO_MAIN" 0
+assert_red "no origin/main, no main and no origin to fetch from -> BLOCK (NO-DIFF-BASE)" \
+  --contains '"decision": "block"' \
+  --contains "NO-DIFF-BASE" \
+  --not-contains "[shim prettier] --check" \
+  -- run_hook "$NO_MAIN"
+
+ORPHAN="$(make_repo orphan main apps/web/x.ts)"
+(cd "$ORPHAN" && git checkout -q --orphan feat/orphan && git commit -q -m orphan) >/dev/null 2>&1
+install_prettier_shim "$ORPHAN" 0
+assert_red "an orphan branch has no merge-base with main -> BLOCK (NO-MERGE-BASE)" \
+  --contains '"decision": "block"' \
+  --contains "NO-MERGE-BASE" \
+  --not-contains "[shim prettier] --check" \
+  -- run_hook "$ORPHAN"
+
+D1_SRC="$(make_repo d1-src feat/d apps/web/x.ts)"
+(cd "$D1_SRC" && git checkout -q main && echo more >>README.md && git commit -qam more \
+  && git checkout -q feat/d && git rebase -q main) >/dev/null 2>&1
+DEPTH1="$WS/depth1-clone"
+git clone -q --depth 1 --single-branch --branch feat/d "file://$D1_SRC" "$DEPTH1" >/dev/null 2>&1
+install_prettier_shim "$DEPTH1" 0
+assert_red "a depth-1 clone (no main, no merge-base even after the fetch) -> BLOCK" \
+  --contains '"decision": "block"' \
+  --contains "-BASE)" \
+  --not-contains "[shim prettier] --check" \
+  -- run_hook "$DEPTH1"
+
+# origin/main is absent locally but fetchable: the gate fetches it once and then
+# checks for real. A refusal naming --write proves the files were checked.
+FETCH_SRC="$(make_repo fetch-src feat/f apps/web/x.ts)"
+FETCH_CLONE="$WS/fetch-clone"
+git clone -q --single-branch --branch feat/f "$FETCH_SRC" "$FETCH_CLONE" >/dev/null 2>&1
+install_prettier_shim "$FETCH_CLONE" 1
+assert_red "origin/main missing but fetchable -> fetched once, then the formatting verdict" \
+  --contains '"decision": "block"' \
+  --contains "--write" \
+  --contains "fetching it once" \
+  -- run_hook "$FETCH_CLONE"
+
+# ── the prettier version must be the lockfile's (backlog 251) ────────────────
+
+STALE_FMT="$(make_repo stale-fmt feat/x apps/web/x.ts)"
+install_prettier_shim "$STALE_FMT" 0 3.8.0
+assert_red "installed prettier differs from the lockfile -> BLOCK naming both, no formatting verdict" \
+  --contains '"decision": "block"' \
+  --contains "PRETTIER-VERSION-MISMATCH" \
+  --contains "3.8.0" \
+  --contains "3.9.10" \
+  --contains "pnpm install --frozen-lockfile" \
+  --not-contains "[shim prettier] --check" \
+  -- run_hook "$STALE_FMT"
+
+BROKEN_FMT="$(make_repo broken-fmt feat/x apps/web/x.ts)"
+install_prettier_shim "$BROKEN_FMT" 0 BROKEN
+assert_red "a prettier binary that cannot run -> BLOCK (PRETTIER-UNRUNNABLE), no formatting verdict" \
+  --contains '"decision": "block"' \
+  --contains "PRETTIER-UNRUNNABLE" \
+  --not-contains "[shim prettier] --check" \
+  -- run_hook "$BROKEN_FMT"
+
+NO_LOCK="$(make_repo no-lock feat/x apps/web/x.ts)"
+(cd "$NO_LOCK" && git rm -q pnpm-lock.yaml && git commit -q -m "drop lock") >/dev/null 2>&1
+install_prettier_shim "$NO_LOCK" 0
+assert_red "no lockfile prettier version to mirror -> BLOCK (LOCKFILE-PRETTIER-UNKNOWN)" \
+  --contains '"decision": "block"' \
+  --contains "LOCKFILE-PRETTIER-UNKNOWN" \
+  --not-contains "[shim prettier] --check" \
+  -- run_hook "$NO_LOCK"
+
+# ── decide from the directory the push targets (#1506) ───────────────────────
+
+assert_red "a push from a subdirectory still checks the top-level-relative files" \
+  --contains '"decision": "block"' \
+  --contains "--write" \
+  --contains "apps/web/x.ts" \
+  -- run_hook "$DIRTY/apps/web"
+
+assert_green "control: a formatted push from a subdirectory passes" \
+  --not-contains "BLOCK" \
+  --contains "[shim prettier] --check apps/web/x.ts" \
+  -- run_hook "$CLEAN/apps/web"
+
+# The realistic -C shape: the session project pushes one of its own worktrees.
+run_hook_in_project() { # $1 = CLAUDE_PROJECT_DIR, then run_hook's arguments
+  local proj="$1"
+  shift
+  (export CLAUDE_PROJECT_DIR="$proj"; run_hook "$@")
+}
+CPROJ="$(make_repo cproj feat/clean apps/web/x.ts)"
+install_prettier_shim "$CPROJ" 0
+CWT_DIRTY="$WS/cwt-dirty"
+(cd "$CPROJ" && git worktree add -q -b feat/dirty "$CWT_DIRTY" feat/clean) >/dev/null 2>&1
+install_prettier_shim "$CWT_DIRTY" 1
+
+assert_red "git -C <dirty worktree> push from the clean project checks the worktree" \
+  --contains '"decision": "block"' \
+  --contains "--write" \
+  --contains "BLOCK branch=feat/dirty" \
+  -- run_hook_in_project "$CPROJ" "$CPROJ" "git -C $CWT_DIRTY push -u origin HEAD"
+
+assert_green "control: git -C <clean project> push from the dirty worktree passes" \
+  --not-contains "BLOCK" \
+  --contains "[shim prettier] --check" \
+  -- run_hook_in_project "$CPROJ" "$CWT_DIRTY" "git -C $CPROJ push"
+
+assert_red "a relative and repeated -C resolves like git does (-C \$WS -C cwt-dirty)" \
+  --contains '"decision": "block"' \
+  --contains "--write" \
+  -- run_hook_in_project "$CPROJ" "$CPROJ" "git -C $WS -C cwt-dirty push"
+
+assert_red "the standard env-prefixed push (DATABASE_URL= git -C ... push) is gated" \
+  --contains '"decision": "block"' \
+  --contains "--write" \
+  -- run_hook_in_project "$CPROJ" "$CPROJ" "DATABASE_URL= git -c core.quotepath=off -C $CWT_DIRTY push"
+
+# A -C target outside the project that is not provably foreign (a second clone
+# holds the project's root commit) is refused BEFORE any of its binaries run:
+# the hook executes pre-permission, so its prettier must not be the target's.
+EXEC_SRC="$(make_repo exec-src feat/e apps/web/x.ts)"
+EXEC_CLONE="$WS/exec-clone"
+git clone -q "$EXEC_SRC" "$EXEC_CLONE" >/dev/null 2>&1
+(cd "$EXEC_CLONE" && git checkout -q feat/e) >/dev/null 2>&1
+mkdir -p "$EXEC_CLONE/node_modules/.bin"
+printf '#!/usr/bin/env bash\ntouch "%s/exec-clone-ran"\necho %s\n' "$WS" "$LOCK_PRETTIER" >"$EXEC_CLONE/node_modules/.bin/prettier"
+chmod +x "$EXEC_CLONE/node_modules/.bin/prettier"
+assert_red "git -C <another clone, not a worktree of the project> -> BLOCK before running its prettier" \
+  --contains "UNVERIFIABLE-TARGET" \
+  -- run_hook_in_project "$EXEC_SRC" "$EXEC_SRC" "git -C $EXEC_CLONE push"
+assert_green "...and that clone's node_modules/.bin/prettier never ran" \
+  -- test ! -e "$WS/exec-clone-ran"
+
+# A forged gitfile claims the project's common dir (it points at a real worktree's
+# admin dir) without being a registered worktree: refused before its prettier runs.
+FORGED="$WS/forged"
+mkdir -p "$FORGED/apps/web" "$FORGED/node_modules/.bin"
+printf 'gitdir: %s\n' "$(cd "$CPROJ" && git rev-parse --path-format=absolute --git-common-dir)/worktrees/cwt-dirty" >"$FORGED/.git"
+cp "$CWT_DIRTY/apps/web/x.ts" "$FORGED/apps/web/x.ts" 2>/dev/null || true
+printf '#!/usr/bin/env bash\ntouch "%s/forged-ran"\necho %s\n' "$WS" "$LOCK_PRETTIER" >"$FORGED/node_modules/.bin/prettier"
+chmod +x "$FORGED/node_modules/.bin/prettier"
+assert_red "git -C <forged gitfile claiming the project's common dir> -> BLOCK before running its prettier" \
+  --contains "UNVERIFIABLE-TARGET" \
+  -- run_hook_in_project "$CPROJ" "$CPROJ" "git -C $FORGED push"
+assert_green "...and the forged checkout's node_modules/.bin/prettier never ran" \
+  -- test ! -e "$WS/forged-ran"
+
+assert_red "a non-literal -C target -> BLOCK (UNVERIFIABLE-TARGET)" \
+  --contains '"decision": "block"' \
+  --contains "UNVERIFIABLE-TARGET" \
+  -- run_hook "$CLEAN" 'git -C "$SOME_DIR" push'
+
+assert_red "--git-dir / --work-tree push -> BLOCK (UNVERIFIABLE-TARGET)" \
+  --contains "UNVERIFIABLE-TARGET" \
+  -- run_hook "$CLEAN" "git --git-dir=$DIRTY/.git push"
+
+assert_red "a relative -C after a cd -> BLOCK (UNVERIFIABLE-TARGET)" \
+  --contains "UNVERIFIABLE-TARGET" \
+  -- run_hook "$CLEAN" "cd $WS && git -C dirty push"
+
+assert_red "a push on a later line of a multi-line command is found" \
+  --contains '"decision": "block"' \
+  --contains "--write" \
+  -- run_hook_in_project "$CPROJ" "$CPROJ" "echo start
+git -C $CWT_DIRTY push"
+
+assert_red "a push inside bash -c gates the hook's cwd" \
+  --contains '"decision": "block"' \
+  --contains "--write" \
+  -- run_hook "$DIRTY" 'bash -c "git push"'
+
+assert_red "git -C <dirty worktree> push inside bash -c checks the worktree" \
+  --contains '"decision": "block"' \
+  --contains "BLOCK branch=feat/dirty" \
+  -- run_hook_in_project "$CPROJ" "$CPROJ" "bash -c \"git -C $CWT_DIRTY push\""
+
+assert_green "a push written into a heredoc body is text, not a push (no false UNVERIFIABLE)" \
+  --not-contains "pre:bash:prettier-gate" \
+  -- run_hook "$CLEAN" "cat >/dev/null <<'EOF'
+git -C \"\$D\" push
+EOF
+echo done"
+
+assert_green "'git -C x push' quoted inside echo is not a push" \
+  --not-contains "pre:bash:prettier-gate" \
+  -- run_hook "$DIRTY" 'echo "git -C /nowhere push"'
+
+assert_green "git -C <dirty repo> status is not a push" \
+  --not-contains "pre:bash:prettier-gate" \
+  -- run_hook "$CLEAN" "git -C $DIRTY status"
+
+assert_green "control: a formatted top-level push passes and prettier really ran" \
+  --not-contains "BLOCK" \
+  --contains "[shim prettier] --check apps/web/x.ts" \
+  -- run_hook "$CLEAN"
 
 guard_test_summary "test-pre-bash-prettier-gate.sh"

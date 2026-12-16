@@ -45,7 +45,9 @@ vision: ✓ /team, /team/$teamId    # ONLY for UI tasks — affected routes
 `git push` is blocked when the last commit on the branch has no `ac_verified:` line
 (`pre:bash:coder-push-gate`; exceptions `main` / `master`, `architect/*`, `legal/*`), and when the
 files changed vs `origin/main` fail `prettier --check` (`pre:bash:prettier-gate`; it prints the fix
-command `prettier --write <files>`). Do not bypass — finish the AC. A branch that honestly has
+command `prettier --write <files>`). The prettier gate also refuses when it cannot check at all: no
+diff base, an installed prettier that differs from `pnpm-lock.yaml`, or a push target it cannot
+resolve (a worktree without its own `node_modules` gets `PRETTIER-UNRUNNABLE`: install first). Do not bypass — finish the AC. A branch that honestly has
 nothing to verify (screenshots, notes) has two answers, both an assertion rather than a bypass:
 `wip:` in the commit subject, or `ac_verified: n/a (<why>)`. Gate internals and tests:
 `.claude/rules/common/hook-gates.md`.
