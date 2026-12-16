@@ -356,6 +356,21 @@ describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he s
     await expectBlocked()
   })
 
+  it('a payer-required error from a failed list goes once a retry loads it and his card is picked', async () => {
+    usersResponse = () => Promise.reject(new Error('network'))
+    renderDialog(ADMIN_IOU)
+    await screen.findByTestId('settle-senior-payers-error')
+    await expectBlocked()
+
+    usersResponse = defaultUsers
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toHaveClass(
+      'border-primary',
+    )
+    expect(screen.queryByTestId('settle-senior-error-account')).not.toBeInTheDocument()
+    expect(settleMock).not.toHaveBeenCalled()
+  })
+
   it('a /users list without him: nothing preselected, submit sends nothing', async () => {
     usersResponse = () => Promise.resolve({ data: [KOSTYA] })
     renderDialog(ADMIN_IOU)

@@ -416,6 +416,21 @@ describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () 
     await expectBlocked()
   })
 
+  it('a payer-required error from a pending list goes once the list loads and his card is picked', async () => {
+    let resolveUsers: (v: unknown) => void = () => {}
+    usersResponse = () => new Promise((r) => (resolveUsers = r))
+    renderDialog()
+    await submitWithReceipt()
+    await expectBlocked()
+
+    resolveUsers({ data: [ADMIN, KOSTYA] })
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toHaveClass(
+      'border-primary',
+    )
+    expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+    expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
   it('a /users list without him: nothing preselected, submit sends nothing', async () => {
     usersResponse = () => Promise.resolve({ data: [KOSTYA] })
     renderDialog()

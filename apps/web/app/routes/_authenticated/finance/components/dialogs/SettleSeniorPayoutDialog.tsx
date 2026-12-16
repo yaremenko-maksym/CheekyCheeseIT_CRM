@@ -499,7 +499,7 @@ export function SettleSeniorPayoutDialog({
             hideCurrency
             selfPayer={selfPayer}
           />
-          {accountError && (
+          {accountError && !account && (
             <p className="text-xs text-destructive" data-testid="settle-senior-error-account">
               {accountError}
             </p>

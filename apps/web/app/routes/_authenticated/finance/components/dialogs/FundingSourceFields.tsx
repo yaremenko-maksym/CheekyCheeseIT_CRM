@@ -61,6 +61,7 @@ function useAdminPayers(enabled: boolean) {
  */
 export function useDefaultPayerId(): string {
   const { user } = useAuth()
+  // Observer disabled: never fetches, so '' unless a mounted picker keeps ['users-all'] loaded.
   const { admins } = useAdminPayers(false)
   if (user?.role === 'MANAGER') return user.id
   return user?.role === 'ADMIN' && admins.some((u) => u.id === user.id) ? user.id : ''

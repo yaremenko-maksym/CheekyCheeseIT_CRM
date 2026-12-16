@@ -358,7 +358,7 @@ export function PaySalaryDialog({
             hideCurrency
             selfPayer={selfPayer}
           />
-          {accountError && (
+          {accountError && !account && (
             <p className="text-[11px] text-destructive" data-testid="pay-salary-account-error">
               {accountError}
             </p>
