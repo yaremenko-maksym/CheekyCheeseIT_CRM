@@ -1307,8 +1307,9 @@ D3 `apps/api/src/finance/sole-admin.ts`:
    — selects users matching `activeAdminWhere()` ordered by id with `.for('share')` (row lock FOR SHARE, see
    "Concurrency design"); length !== 1 → throw
    `ConflictException` with the project's error-envelope helper and code `FINANCE_SOLE_ADMIN_REQUIRED`.
-   Never falls back. A payout path whose admin has a null wallet throws the EXISTING wallet-not-set error
-   (the code the payout path already uses for a missing wallet; find it, do not invent one).
+   Never falls back. A payout path whose admin has a null wallet throws `FINANCE_ADMIN_WALLET_NOT_SET`
+   (revised 2026-12-16: the only existing wallet-not-set code is `FINANCE_COMPANY_WALLET_NOT_CONFIGURED`,
+   which names the company; leaf L-A adds the new code, HTTP 409, no params).
 D4 Config: env `PAYOUT_CONFIRMATION_THRESHOLD`, integer 1..200, default 12, parsed in `apps/api/src/config/env.ts`
    the way neighbouring numeric envs are; read only by the on-chain payout path.
 D5 Index `uq_transactions_payout_confirmed_per_request` on `transactions (payout_request_id)
@@ -1336,10 +1337,12 @@ D7 New company IOUs (bookAdminObligations): `debtor_type = 'ADMIN'`, `debtor_use
 D8 Zod narrowing (shared): `salaryFundingSourceSchema` = `['ADMIN_PERSONAL']`; `manualPayoutMethodSchema`
    loses `COMPANY_ACCOUNT`; settle funding schemas accept only `ADMIN_PERSONAL`. Readers of historical rows
    keep `COMPANY_ACCOUNT` / `'COMPANY'` literals where they render or count history (C1).
-   `packages/shared/src/schemas/finance/enums.ts` has ONE owner, leaf L-C: it narrows BOTH
-   `salaryFundingSourceSchema` and `manualPayoutMethodSchema` and deletes the stale "absent SALARY source
-   defaults to COMPANY_ACCOUNT" comment. Other leaves delete their own COMPANY_ACCOUNT branches and never
-   edit enums.ts. `COMPANY_ACCOUNT_LABEL` and the transaction-type enum members stay (C1, history).
+   `packages/shared/src/schemas/finance/enums.ts` is split by block (revised 2026-12-16, so each narrowing
+   lands with the code that stops using the removed value and typecheck stays green per leaf): leaf L-A owns
+   the `manualPayoutMethodSchema` block, leaf L-C owns the `salaryFundingSourceSchema` block (and deletes the
+   stale "absent SALARY source defaults to COMPANY_ACCOUNT" comment). L-C also owns the settle-body section of
+   `packages/shared/src/schemas/finance/payout.ts`. `COMPANY_ACCOUNT_LABEL`, `COMPANY_ACCOUNT_RECEIVER` and the
+   transaction-type enum members stay (C1, history).
 D9 Payout money flow = plan §5 S2 "Payouts after S2" items 1–5 and "In-flight payouts" gate 2 and
    "Transfer must postdate the request", verbatim.
 D10 Seed: the second ADMIN in `apps/api/src/database/seed/users.data.ts` becomes MANAGER; the sole ADMIN has a
@@ -1376,3 +1379,28 @@ D11 Test convention for `resolveSoleAdmin`: integration files run serially (`fil
 - Payout claims: unchanged conditional claims (`PENDING → PAID` on the request, `PENDING_PAYMENT → PAID` on the
   PAYOUT row) plus the DB backstop `uq_transactions_payout_confirmed_per_request`; a `23505` on it maps to the
   path's claim error (plan §5 S2 item 4).
+
+## S2 revisions after the design note (2026-12-16)
+- Payout credit label vocabulary: on-chain pay writes `PAYOUT_METHOD:CRYPTO` (existing value); manual confirm
+  writes `PAYOUT_METHOD:CASH` or `PAYOUT_METHOD:ADMIN_USDT`. Nothing in web parses the label.
+- The tx-hash reuse guard (`consumed_tx_hashes`) runs for every manual method that carries a real tx hash,
+  not only the former `COMPANY_ACCOUNT` method (C2).
+- Settle by an ADMIN actor defaults the payer to the sole ADMIN A (`resolveSoleAdmin`); a MANAGER actor keeps
+  the #1640 snapshot path (C3).
+- Leaf L-R (pure rename of D6 names, no behaviour change) runs in wave 1 next to L0, so wave-2 leaves start on
+  the new names.
+
+## S2 leaf ledger
+| Leaf | Scope | Routing | Commit |
+| ---- | ----- | ------- | ------ |
+| L0 | foundation: D1 codes, D2, D3, D4, D11 | T3 -> claude-opus-5-5 high [coder] | pending |
+| L-R | D6 renames | T3 -> claude-opus-5-5 high [coder] | pending |
+| L-A | payout to ADMIN wallet, gates 2 + H3 | T3 -> claude-opus-5-5 high [coder] | pending |
+| L-B | obligations booked to ADMIN, settle | T3 -> claude-opus-5-5 high [coder] | pending |
+| L-C | funding writes + shared narrowing | T3 -> claude-opus-5-5 high [coder] | pending |
+| L-E | contracts: drop company requisites | T2 -> claude-opus-5-5 medium [coder] | pending |
+| L-G1 | guard SQL + Drizzle index | T3 -> claude-opus-5-5 high [coder] | pending |
+| L-G2 | deploy wiring of the guard (DevOps) | T2 -> claude-opus-5-5 high [devops] | pending |
+| L-D | removal sweep (controller, service, shared schema, dead codes) | wave 3 | pending |
+| L-F | seed + E2E | wave 4 | pending |
+| L-H | web copy + catalogs | wave 4 | pending |
