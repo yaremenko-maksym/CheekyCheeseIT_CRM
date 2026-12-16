@@ -207,7 +207,7 @@ export function TransactionsTable({
   /**
    * task-senior-settle-in-tx-row. ADMIN clicks «Выплатить» on a
    * SENIOR_PENDING_PAYOUT row (PENDING_PAYMENT) — settles the senior IOU from
-   * the company account. Passed straight to TransactionRow.
+   * an admin's personal funds. Passed straight to TransactionRow.
    */
   onSettleSeniorPayout: (tx: TransactionDto) => void
   /**

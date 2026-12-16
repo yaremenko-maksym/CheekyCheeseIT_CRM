@@ -50,9 +50,8 @@ function toTransactionDto(t: AdminActiveTransaction): TransactionDto {
     receiverName: t.receiverName,
     projectId: t.projectId,
     projectName: t.projectName,
-    // Carried through from the summary projection so ConfirmPayoutDialog's
-    // COMPANY_ACCOUNT branch (which confirms off the payout REQUEST id, not the
-    // tx id) works identically to the Финансы page when opened on the dashboard.
+    // Carried through from the summary projection so the row shape matches the
+    // Финансы page (the payout REQUEST id, not the tx id).
     payoutRequestId: t.payoutRequestId,
     payoutRequest: null,
     seniorSharePercent: null,

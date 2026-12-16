@@ -201,7 +201,7 @@ describe('AdminTemplatesRoot — ADMIN tab bar', () => {
   })
 
   // MUT-1: the `?? 'contracts'` fallback itself — a pathname matching NONE
-  // of the four tab values must still highlight "Контракти" as active, not
+  // of the tab values must still highlight "Контракти" as active, not
   // leave every tab un-highlighted (the `'contracts'` → `''` mutant: no tab
   // has `value === ''`, so NO button would carry the active class).
   it('falls back to "Контракти" as the active tab when the pathname matches none of the tab values', () => {

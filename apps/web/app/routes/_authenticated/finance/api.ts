@@ -159,9 +159,8 @@ export const financeApi = {
     api.patch<PayoutRequestDto>(`/payout-requests/${id}/pay`, data).then((r) => r.data),
 
   // Phase 8 v2 — manual payout confirmation (ADMIN). Escape hatch for
-  // payouts settled OFF the on-chain happy path. The chosen `method`
-  // (CASH | ADMIN_USDT | COMPANY_ACCOUNT) decides whether the company balance
-  // moves — only COMPANY_ACCOUNT credits it. RBAC enforced server-side (403 for
+  // payouts settled OFF the on-chain happy path. The web offers `method`
+  // CASH | ADMIN_USDT only (the company account is removed). RBAC enforced server-side (403 for
   // SENIOR/DROP/JUNIOR/HR). NOTE: this is the NEW endpoint — distinct from
   // `confirmPayout` (drop-phase-3 admin-partner flow on /transactions/:id).
   manualConfirmPayout: (id: string, data: ManualConfirmPayoutDto) =>
