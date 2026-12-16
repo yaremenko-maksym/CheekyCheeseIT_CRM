@@ -62,7 +62,8 @@
 #   * launcher position means the command word of a segment, AND
 #   * a package runner's arguments are read only when the subcommand is outside
 #     the vetted read-only set (PKG_QUERY_SPEC), AND
-#   * a heredoc body with a quoted delimiter is never read as code — but only
+#   * a heredoc body with a quoted delimiter is never read as code unless a
+#     shell reads it as its program (`sh <<'EOF'`, backlog 266) — and only
 #     while the segmenter agrees it IS that body; where the two readings of the
 #     line disagree, the text is inspected rather than exempted.
 #
@@ -104,8 +105,14 @@ INPUT=$(cat)
 # the first two can build any word, and a backslash-newline joins one (`d\<newline>ev`,
 # SR-M-1 of #1294) while the JSON escape leaves the n of `\n` behind (`dnev`).
 # LC_ALL=C: under a UTF-8 locale macOS tr and grep fail on an invalid byte (#1297 SR-L-6).
-printf '%s' "$INPUT" | LC_ALL=C tr -d "'\"\\\\" | LC_ALL=C grep -qE 'vite|nest|dev|dist/main|start|preview' \
-  || printf '%s' "$INPUT" | LC_ALL=C grep -q '[$`\]' || exit 0
+# Fix round 3 (F1): case-insensitive (`VITE` runs vite on macOS), and a glob or brace
+# (`v?te`, `pn[p]m`, `{vi,}te`) goes to the analyzer, which reads it as every name it may
+# expand to. A JSON key is quoted, so the payload's own braces and arrays do not match.
+# Fix round 5 (#1659 SR-M-2): so does zsh glob syntax that can hide a launcher's letters:
+# a group `(v)ite`, a negation `^x`, a repeat `vi#te`. (`<1-9>` matches digits only, and
+# `~` / `|` work only beside a `*` or inside a group, both already sent on.)
+printf '%s' "$INPUT" | LC_ALL=C tr -d "'\"\\\\" | LC_ALL=C grep -qiE 'vite|nest|dev|dist/main|start|preview' \
+  || printf '%s' "$INPUT" | LC_ALL=C grep -qE '[$`\*?(^]|[^[:space:]]#|\[[^]"]+\]|\{[^{}"]*(,|\.\.)[^{}"]*\}' || exit 0
 
 printf '%s' "$INPUT" | PYTHONDONTWRITEBYTECODE=1 CMDSCAN_LIB="$SELF_DIR/lib" python3 -I -B -c '
 import importlib.util, json, os, re, sys
@@ -173,7 +180,7 @@ NOT A LAUNCH (the hook lets these through):
   • a read-only subcommand of pnpm and npm ONLY — `pnpm why vite`, `npm ls`,
     `pnpm outdated`; the list and the criterion are PKG_QUERY_SPEC in lib/cmdscan.py;
   • a heredoc body with a QUOTED delimiter (`<<'EOF'`, `<<\\EOF`) — a markdown
-    note, a PR body, python string literals.
+    note, a PR body, python string literals — unless a shell runs it (`sh <<'EOF'`).
 If one of these was refused, that is a bug in the hook, not a reason to add the wrapper.
 
 REFUSED BY DESIGN, though not a launch either (not a bug; the wrapper will not help):

@@ -103,3 +103,48 @@ hook_with_broken_bash() {
   printf '%s\n' '#!/bin/bash' 'set -u' 'if [ 1 = 1 ]; then' >"$ws/brokenbash/hook.sh"
   printf '%s' "$ws/brokenbash/hook.sh"
 }
+
+# Fix round 6 (#1659 SR-M-1 / CR-M-1): a glob that STARTS the command word after a wrapper
+# (`command (r)m`) was split as a subshell and passed all three hooks. This table runs every
+# wrapper cmdscan knows (read from WRAPPER_SPEC, so a new wrapper joins by itself) against
+# every glob spelling a test passes. Oracle: where the LITERAL verb after the wrapper is
+# refused, each glob spelling of it must be refused too; a cell whose literal form is allowed
+# (`dev-ttl.sh vite` in the TTL gate) has nothing to keep. The caller pins how many cells are
+# kept, so a wrapper whose literal form stops refusing cannot shrink the table unseen.
+#   glob_wrapper_table <fn> <block marker> <literal verb> <argument tail> <kept> <spelling>...
+glob_wrapper_table() {
+  local fn="$1" marker="$2" literal="$3" tail="$4" want="$5"
+  shift 5
+  local wrappers w p g out nw cells=0 kept=0
+  wrappers="$(CMDSCAN="$REPO_ROOT/.claude/hooks/lib/cmdscan.py" python3 -I -B -c '
+import importlib.util, os
+spec = importlib.util.spec_from_file_location("cmdscan", os.environ["CMDSCAN"])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+print("\n".join(sorted(m.WRAPPER_SPEC)))')"
+  nw="$(printf '%s\n' "$wrappers" | grep -c . || true)"
+  while IFS= read -r w; do
+    case "$w" in
+      chroot) p="chroot /" ;;
+      flock) p="flock /tmp/l" ;;
+      runuser | su) p="$w root" ;;
+      script) p="script /dev/null" ;;
+      timeout) p="timeout 5" ;;
+      *) p="$w" ;;
+    esac
+    out="$("$fn" "$p $literal$tail" 2>&1)"
+    for g in "$@"; do
+      cells=$((cells + 1))
+      case "$out" in
+        *"$marker"*)
+          kept=$((kept + 1))
+          assert_red "glob table: $p $g$tail" --contains "$marker" -- "$fn" "$p $g$tail"
+          ;;
+      esac
+    done
+  done <<<"$wrappers"
+  assert_green "glob table: $nw wrappers read from cmdscan" -- test "$nw" -gt 0
+  assert_green "glob table: $cells cells == $nw wrappers x $# spellings" \
+    -- test "$cells" -eq $((nw * $#))
+  assert_green "glob table: $kept cells refused literally (pinned $want)" -- test "$kept" -eq "$want"
+}

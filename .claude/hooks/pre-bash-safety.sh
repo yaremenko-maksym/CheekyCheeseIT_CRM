@@ -86,6 +86,70 @@
 #   6. Writing that same SQL to a file and executing the file in the same line
 #      (`echo "…" > /tmp/x.sql && psql -f /tmp/x.sql`). Each segment alone looks
 #      innocent; the chain does not, and the whole chain is right there.
+#   9-11 (#1304). Code a later program runs that no gate reads: a prompt string
+#      (PS0-PS4) or PROMPT_COMMAND holding an expansion, an exported function
+#      (BASH_FUNC_*), a git config key git runs as a command (`git config` or a
+#      redirect/tee into a git config file or anywhere under `.git/`, a hook
+#      file included, or GIT_CONFIG_KEY_<n> /
+#      GIT_CONFIG_PARAMETERS), and an inline program named at run time
+#      (`node -e "$x"`, `python3 -c "$(cat f)"`, an unknown option before it).
+#   A heredoc or here-string body a shell reads as its program (`bash <<EOF`,
+#   `cat <<'EOF' | sh`, `cat <<<'...' | sh`) is judged as code (backlog 266, cmdscan).
+#   So is one fed to a login, remote or namespaced shell (`sudo -s`, `su`, `ssh host`,
+#   `script`, `newgrp`, `exec`, `unshare`, `nsenter`), to a command that names a shell
+#   as an operand (`docker exec -i c sh`), or to a command word named at run time
+#   (`"$SHELL" <<EOF`).
+#
+# Accepted limits (#1304; each is a decision, not an oversight):
+#   - arithmetic contexts (`(( y ))`, `[[ $y -eq 0 ]]`, an array subscript): a
+#     literal payload there is visible to predicates 1-5, and refusing every
+#     variable in arithmetic would refuse every `(( i++ ))` loop;
+#   - alias bodies: defining an alias or enabling expansion is refused outright,
+#     so no body exists for a gate to read;
+#   - a git config or hook file written by cp, mv, sed -i, an editor or a script;
+#   - a program that starts a shell by default but is not in cmdscan
+#     STDIN_SHELL_STARTERS (a list of them cannot be complete); a heredoc fed to
+#     every other program stays data (reading it as code would refuse
+#     `cat <<EOF > f` and `git commit -F -`);
+#   - an interpolation inside literal inline code (`python3 -c "print($n)"`);
+#   - a shell whose stdin is made at run time (`echo "$x" | sh`, `sh < f`) and a
+#     heredoc read by python/node (`python3 - <<'EOF'`) — see cmdscan STATED GAPS;
+#   - accepted false refusals: a harmless value for a command-running git key
+#     (`git config core.pager cat`), and a heredoc fed to `bash -c '<filter>'`,
+#     whose body is read as code because a `-c` program can hand stdin to a shell,
+#     and any mention of GIT_CONFIG_KEY_<n>=<command key> in the command text
+#     (a raw match, like the alias-form GIT_ALIAS_ENV), a dangerous-looking body
+#     fed to a shell script as data (`bash x.sh <<EOF`: a script can source its
+#     stdin), any protocol.*.allow write (it enables the `ext::` transport), and a
+#     dangerous-looking heredoc anywhere in a command that also runs a shell, even
+#     on another line (`cat > b <<'X' … X` then `bash x.sh < b`): cmdscan cannot
+#     tell which body that shell reads, and the written file is usually what runs;
+#     any redirect or tee write under `.git/` (`> .git/description`), in any case
+#     (`.GIT/x`), or under a git directory named at run time (`"$GIT_DIR"/x`, or a
+#     `$var/x` / `$(…)/x` write on a line that runs `git rev-parse --git-dir`);
+#     a dangerous-looking heredoc on a line where any argument or operand looks like a shell name
+#     (`gh pr create --title fish <<EOF`, `tee notes/sh <<EOF`, a glob operand
+#     such as `ls * <<EOF`), because cmdscan cannot tell whether the program hands
+#     its stdin to that word; and a command word holding a glob or a brace list
+#     (`/bin/ba?h`, `{ba,}sh`, `pn[p]m`, but not `[`), which is refused like any
+#     other command word named at run time (fix round 3, F1/F2/F4); since fix round 5
+#     that includes zsh glob syntax in the command word: a group glued to it
+#     (`/bin/(r)m`, `/bin/ba(s|z)h`, `@(r)m`), a range `<1-9>`, `^x`, `x#`, `a~b`
+#     (a glob OPERAND keeps the round-3 set, so `grep '^x' <<EOF` is unaffected);
+#     since fix round 6 also a group that STARTS the word after another word, which
+#     is a glob there and not a subshell (`command (r)m`, `sudo (r)m`, `X=1 (r)m`):
+#     it is read both ways, so the subshell reading (`if (x) rm`) still counts.
+#     A shell named in another spelling (`SH`, `/BIN/SH`, `=bash`, `env BASH`) has
+#     its `-c` program read like the lowercase name, so `BASH -c "$X"` refuses too.
+#
+# Stated residuals of fix round 5: a shell behind a wrapper this hook does not know,
+# spelled or not (`busybox sh -c "$X"`, `ENV bash -c "$X"`, `unknowntool bash -c "$X"`),
+# runs its run-time program unjudged, as the dynamic-word note in the library says;
+# a zsh glob qualifier on an operand runs code (`ls *(e:'cmd':)`) and is not read as
+# code: a payload refuses only by accident of the group scan (`ls *(e:'rm -rf ~':)` is
+# refused here, `ls *(e:'git push --force origin main':)` is allowed by all three hooks);
+# a `case` pattern after `;;` reads as a glob command word (refused here, and since
+# round 3 also by the two launcher hooks).
 #
 # Deliberate, stated gaps (same line the sibling pre-bash-cross-agent-blast.sh
 # draws, and for the same reason — closing them means either evaluating the

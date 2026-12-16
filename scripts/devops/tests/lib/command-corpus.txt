@@ -1115,3 +1115,176 @@ block	safety	npx -y pkg@$VER x
 allow	safety	ls cmd
 allow	safety	go build ./cmd/server
 allow	safety	echo $COMSPEC
+# ── backlog 266: a heredoc or here-string body a shell reads is code ─────────
+block	safety	bash <<EOF<NL>rm -rf /etc<NL>EOF
+block	safety	sh <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	zsh <<<"rm -rf /etc"
+block	safety	bash <<< 'rm -rf /etc'
+block	safety	cat <<'EOF' | sh<NL>rm -rf /etc<NL>EOF
+block	safety	bash -s <<EOF<NL>rm -rf /etc<NL>EOF
+block	safety	bash <<EOF; echo done<NL>rm -rf /etc<NL>EOF
+block	safety	source /dev/stdin <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	bash -c sh <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	bash //dev/stdin <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	db,ttl	bash -c sh <<'EOF'<NL>! pnpm dev<NL>EOF
+block	db,ttl	bash <<'EOF'<NL>! pnpm dev<NL>EOF
+block	db,ttl	cat <<'EOF' | sh<NL>while true; do pnpm dev; done<NL>EOF
+block	db,ttl	zsh <<<'! pnpm dev'
+narrowed	safety	cat > /tmp/x.sh <<'EOF'<NL>rm -rf /etc<NL>EOF
+allow	all	bash <<'EOF'<NL>echo hello<NL>EOF
+block	safety	bash -c 'cat' <<'EOF'<NL>rm -rf /etc<NL>EOF
+allow	db,ttl	cat > /tmp/n.md <<'EOF'<NL>! pnpm dev<NL>EOF
+# ── #1304: prompt strings, PROMPT_COMMAND, exported functions ────────────────
+block	safety	PS4='$(touch /tmp/m)' bash -x -c true
+block	safety	set -a; PS4='$(touch /tmp/m)'; bash -x -c true
+block	safety	set -o allexport; PS4='$(touch /tmp/m)'; bash -xc true
+block	safety	x='$(touch /tmp/m)'; PS4="$x" bash -xc true
+block	safety	read PS4 < /tmp/f
+block	safety	PROMPT_COMMAND='rm -rf /etc' bash -i
+block	safety	PROMPT_COMMAND='touch $HOME/m' bash -i
+block	safety	env 'BASH_FUNC_ls%%=() { touch /tmp/m; }' bash -c ls
+block	safety	export BASH_FUNC_ls%%='() { touch /tmp/m; }'
+allow	safety	PS4='+ ${BASH_SOURCE}:${LINENO}: ' bash -x scripts/x.sh
+allow	safety	git commit -m 'docs: PS4 and PROMPT_COMMAND run code'
+# ── #1304: ENV set indirectly; option words a glob or brace spells ───────────
+block	safety	read ENV <<< /tmp/x
+block	safety	printf -v ENV %s /tmp/x
+block	safety	for ENV in /tmp/x; do sh -i; done
+block	safety	shopt -s expand_{aliases,x}
+block	safety	shopt -s expand_al*
+block	safety	bash -O 'expand_al*' -c true
+allow	safety	read -r line < /tmp/f
+allow	safety	shopt -s globstar
+allow	safety	set -- *.ts
+# ── #1304: git config that stores a command git runs later ───────────────────
+block	safety	git config core.pager '!rm -rf /etc'
+block	safety	git config core.sshCommand 'ssh -i /tmp/k'
+block	safety	git config core.fsmonitor ./x.sh
+block	safety	git config core.hooksPath /tmp/hooks
+block	safety	git config diff.x.textconv 'rm -rf /etc'
+block	safety	git config credential.helper '!touch /tmp/m'
+block	safety	echo '[alias] x = !rm -rf /etc' >> .git/config
+block	safety	printf '[core]\n\tpager = x\n' | tee -a .git/config
+block	safety	echo x >> ~/.gitconfig
+block	safety	git config hook.pre-commit.command x
+block	safety	git config mergetool.x.cmd x
+block	safety	git config core.alternateRefsCommand x
+block	safety	git config gpg.ssh.defaultKeyCommand x
+allow	safety	git config user.name foo
+allow	safety	git config --get core.pager
+allow	safety	cat .git/config
+allow	safety	echo x >> .gitignore
+# ── #1304: watch, inline programs named at run time, npm --call ──────────────
+block	safety	watch 'rm -rf /etc'
+block	safety	node -e "$x"
+block	safety	node --eval="$x"
+block	safety	python3 -c "$(cat x.py)"
+block	safety	perl -e "$x"
+block	safety	npm --call=$x x
+block	safety	yarn node -e "$x"
+block	safety	npx -c'rm -rf /etc'
+block	safety	npm_config_call='rm -rf /etc' npm exec
+block	safety	node -pe "$x"
+block	safety	perl -ne "$x"
+block	safety	python3 -Ic "$x"
+allow	safety	node -e 'console.log(1)'
+allow	safety	python3 -c "print($n)"
+allow	safety	npm --color=always exec eslint
+allow	safety	node scripts/x.js -p "$PORT"
+allow	safety	python3 -m pytest -c "$CFG"
+allow	safety	ruby x.rb -e "$E"
+# ── 266 / #1304: sibling here-strings, git exec keys via env, unknown options ──
+block	safety	cat <<<'rm -rf /etc' | sh
+block	safety	echo x <<<'rm -rf /etc' | bash
+block	safety	git config init.templateDir /tmp/t
+block	safety	git config imap.tunnel x
+block	safety	git config guitool.x.cmd x
+block	safety	git config instaweb.httpd x
+block	safety	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0='touch /tmp/m' git log
+block	safety	export GIT_CONFIG_KEY_0=core.sshCommand
+block	safety	GIT_CONFIG_PARAMETERS="'core.pager'='touch /tmp/m'" git log
+block	safety	node --title x -e "$x"
+block	safety	node --inspect-port 9 -p "$x"
+block	safety	node --inspect -e "$x"
+block	safety	node --trace-warnings -p "$x"
+block	safety	ruby -E utf-8 -e "$x"
+block	safety	ruby --verbose -e "$x"
+block	safety	python3 -X dev -c "$x"
+block	safety	python3 -X -c "$x"
+block	safety	python3 -W ignore -c "$x"
+narrowed	safety	cat <<<'rm -rf /etc' | grep rm
+allow	safety	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=x git log
+allow	safety	node --inspect scripts/x.js
+allow	safety	node --max-old-space-size=4096 scripts/x.js "$a"
+allow	safety	python3 -u scripts/x.py "$a"
+block	safety	mksh <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	busybox sh <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	bash ./x <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	ln -s /dev/stdin x; bash x <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	git -c protocol.ext.allow=always clone 'ext::sh -c touch% /tmp/p' d
+block	safety	git config protocol.ext.allow always
+block	safety	git remote add x 'ext::sh -c touch% /tmp/p'
+block	safety	git config remote.origin.url 'ext::sh -c touch% /tmp/p'
+allow	safety	git clone https://github.com/x/y d
+allow	safety	git config remote.origin.url https://github.com/x/y
+allow	safety	git log --grep='context::'
+block	safety	git clone 'ext::sh -c rm% -rf% /etc' d
+block	safety	git config url.'ext::sh -c x'.insteadOf https://github.com/
+block	safety	sudo -s <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	sudo -i <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	su <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	sudo su <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	ssh localhost <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	script -q /dev/null <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	newgrp staff <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	doas -s <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	exec <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	sudo -s <<<'rm -rf /etc'
+block	safety	sudo -s <<< 'rm -rf /etc'
+block	safety	"$SHELL" <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	$(which sh) <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	cat > b <<'X'<NL>rm -rf /etc<NL>X<NL>bash x.sh < b
+narrowed	safety	sudo -u x cat <<'EOF'<NL>rm -rf /etc<NL>EOF
+narrowed	safety	nohup cat <<'EOF'<NL>rm -rf /etc<NL>EOF
+allow	safety	ssh localhost 'echo hi'
+allow	safety	ssh localhost <<'EOF'<NL>echo hi<NL>EOF
+block	safety	git config tar.tgz.command 'sh -c x'
+block	safety	git config sendemail.smtpServer /tmp/x
+block	safety	git config gui.editor x
+block	safety	echo x >> .git//config
+block	safety	echo x >> .git/config.worktree
+block	safety	echo x >> .git/worktrees/w/config.worktree
+block	safety	echo x | tee .git//config
+block	safety	echo 'rm -rf /etc' > .git/hooks/post-checkout
+block	safety	echo x | tee .git/hooks/pre-commit
+block	safety	git -C config config core.pager x
+block	safety	git --git-dir config config core.pager x
+block	safety	git -C x -C config config core.pager x
+block	safety	unshare <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	nsenter -t 1 -a <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	systemd-run --shell <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	lxc-attach -n c <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	flatpak-spawn --host bash <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	docker exec -i c sh <<'EOF'<NL>rm -rf /etc<NL>EOF
+block	safety	kubectl exec -i p -- sh <<'EOF'<NL>rm -rf /etc<NL>EOF
+allow	safety	git config sendemail.from x
+allow	safety	git config core.pager2 x
+allow	safety	echo x >> notes/config
+allow	safety	git log --grep config
+narrowed	safety	git commit -F - <<'EOF'<NL>rm -rf /etc<NL>EOF
+narrowed	safety	gh pr create --title x --body-file - <<'EOF'<NL>rm -rf /etc<NL>EOF
+# fix round 3 (F1/F2): command names normalized alike (`=sh`, `SH`, globs, braces); `.git`
+# in any case or named at run time.
+block	safety	RM -rf /etc
+block	safety	/bin/r[m] -rf /etc
+block	safety	SH <<EOF<NL>rm -rf /etc<NL>EOF
+block	safety	{ba,}sh <<EOF<NL>rm -rf /etc<NL>EOF
+block	safety	echo x >> .GIT/config
+block	safety	echo x >> "$GIT_DIR/config"
+block	safety	echo x >> $(git rev-parse --git-dir)/config
+block	db,ttl	SH <<EOF<NL>pnpm dev<NL>EOF
+block	db,ttl	=bash -s <<<"pnpm dev"
+block	db,ttl	sh$X <<EOF<NL>pnpm dev<NL>EOF
+block	db,ttl	PNPM dev
+block	db,ttl	pn[p]m dev
+block	db,ttl	v?te

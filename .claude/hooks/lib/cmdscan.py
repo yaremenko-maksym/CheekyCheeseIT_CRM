@@ -57,7 +57,8 @@ So the trust boundary moved. A segment is now CONFIDENT only if all of this
 holds:
 
   - the line tokenised cleanly (no ValueError);
-  - the command word is not produced by a substitution or a variable;
+  - the command word is not produced by a substitution, a variable or a glob
+    (`/bin/ba?h`, `{ba,}sh`; `[` is the test builtin, not a glob);
   - the command word looks like a command name (not `{`, `!`, `then`, `5`, …);
   - every wrapper that was unwrapped has an EXACT model here (`script`,
     `parallel`, `watch`, `flock`, `su` are marked inexact on purpose — their
@@ -133,16 +134,18 @@ STATED GAPS (accepted, same line pre-bash-cross-agent-blast.sh draws):
   - a launcher inside a script file this scanner cannot read: `./boot.sh`;
   - indirection through a variable: `C="pnpm dev"; $C` (the value is not
     tracked across segments).
-  - A HEREDOC BODY CONSUMED BY AN INTERPRETER: `sh <<'EOF' … EOF`,
-    `cat <<'EOF' | sh`, `bash <<EOF`. A body becomes the segment's `payload`,
-    while CODE_CAPABLE re-reads a segment's ARGUMENTS, so the body never reaches
-    the code path and no consuming command is ever consulted. Measured with a
-    marker on PATH: bash executes it and both launcher gates allow it, on an
-    unquoted delimiter as well as a quoted one. Unlike the three gaps above this
-    one is NOT accepted — it has its own high-priority backlog entry and task,
-    and its root cause is `payload` versus `arguments`, not any of the parser
-    disagreements discussed below. Until it is closed, neither launcher gate is
-    sound against this shape.
+  - a shell whose stdin is made at run time: `echo "$x" | sh`, `sh < f`,
+    `bash <(curl …)` — the program is not in the text.
+  - a heredoc read by a CODE_CAPABLE interpreter (`python3 - <<'EOF'`): the
+    body is data here, because reading python string literals as commands was
+    the round-4 false positive below.
+A heredoc body or a here-string that a SHELL reads as its program (`sh <<'EOF'`,
+`bash -s <<EOF`, `zsh <<<"…"`, `cat <<'EOF' | sh`, `cat <<<"…" | sh`,
+`source /dev/stdin <<EOF`)
+is no longer a gap (backlog 266): scan() reads it as nested code — see
+stdin_program(). A body fed to `bash -c '<program>'` or to `bash script.sh` is read
+as code too (it fails closed: `bash -c sh <<EOF` hands stdin to a shell, a script can
+source its stdin), and so is one fed to any shell of STDIN_SHELLS or `busybox sh`.
 `eval "<code>"` is NOT in that list — its argument is parsed as code, because
 trying to fool the first version of this scanner showed `eval 'pnpm dev'` and
 `eval 'rm -rf /etc'` slipping through while the old substring rule had caught
@@ -196,6 +199,7 @@ CONTRACT
 Python 3.9+ (macOS system python3 and ubuntu-latest runners both satisfy it).
 """
 
+import fnmatch
 import os
 import re
 import shlex
@@ -402,6 +406,94 @@ def shell_program(tokens):
         i += 1
     return script, False, flags, values
 
+
+# Backlog 266 / 241: a redirection word, as the tokenizer leaves it (`<<EOF`, `<<<body`, `>`,
+# `2>&1`). The same reading as the cross-agent-blast analyzer's REDIRECT_TOKEN, which scanned a
+# shell-fed body first; this is the shared copy every consumer of scan() now gets.
+STDIN_REDIRECT_RE = re.compile(r"^\d*(?:<<<|<<-?|<>|<&|>&|&>>?|>>?|>\||<)")
+# Shells whose stdin may be their program. Wider than INTERPRETERS (whose `-c` parse every
+# consumer relies on): only stdin_program() reads it, and a name here only fails closed.
+STDIN_SHELLS = INTERPRETERS | {"mksh", "oksh", "ksh93", "pdksh", "yash", "posh", "fish",
+                               "csh", "tcsh", "rc", "es", "rbash", "osh", "ysh", "elvish",
+                               "xonsh", "nu"}
+# Programs that start a login, remote or namespaced shell, which then reads stdin as its
+# program when no command is given (`su <<EOF`, `ssh host <<EOF`, `unshare <<EOF`). Fails
+# closed with one. Shortcut: a list cannot name every such program; a shell named as an
+# operand (`docker exec -i c sh <<EOF`) is caught by stdin_program instead.
+STDIN_SHELL_STARTERS = {"su", "runuser", "login", "sg", "newgrp", "ssh", "script", "sudo",
+                        "doas", "pkexec", "machinectl", "unshare", "nsenter", "chroot",
+                        "systemd-run", "systemd-nspawn", "flatpak-spawn", "lxc-attach",
+                        "toolbox", "distrobox", "distrobox-enter"}
+
+
+def _strip_redirects(words):
+    """(words without redirections, the here-strings among them)."""
+    argv, strings, i = [], [], 0
+    while i < len(words):
+        a = words[i]
+        m = STDIN_REDIRECT_RE.match(a)
+        if not m:
+            argv.append(a)
+        elif m.group(0).endswith("<<<"):
+            if a[m.end():]:
+                strings.append(a[m.end():])
+            elif i + 1 < len(words):
+                i += 1
+                strings.append(words[i])
+        elif m.end() == len(a):
+            i += 1  # the word after `> ` / `< ` / `<< `: a target or a delimiter
+        i += 1
+    return argv, strings
+
+
+def _names_shell(word, shells, command=True):
+    """Does `word` name one of `shells`, in any spelling the shell runs (fix round 3, F1)."""
+    return _command_name(word) in shells or (
+        is_glob_word(word, command) and bool(glob_names(word, shells)))
+
+
+def stdin_program(seg):
+    """(reads, here_strings): does `seg` run code it reads on stdin, and the here-strings it is fed.
+
+    A shell (`bash`, `sh -s x`, `busybox sh`) and `source` / `.` may run what arrives on
+    stdin: a heredoc body or a here-string fed to one is CODE. That holds with a `-c`
+    program (`bash -c sh <<EOF`) and with a script operand too: a script can source its
+    stdin, and a path can be a link to /dev/stdin, neither visible here. Reading the body
+    as code fails closed; the cost is a dangerous-looking body fed to a script as data.
+    So does a segment with no command word left after its wrappers (`sudo -s`, `su`, `doas
+    -s`: the wrapper starts a login shell), a login or remote shell starter
+    (STDIN_SHELL_STARTERS), and a command word named at run time (`"$SHELL" <<EOF`).
+    scan() feeds every body of a command to such a segment, not only its own: a body on
+    another line may be the file the shell reads (accepted false refusal, safety header).
+    """
+    name, argv = seg.name, list(seg.argv)
+    # `sudo -s <<EOF` / `sudo -s <<<'…'`: the name came from a redirect word (as its basename)
+    word = [w for w in seg.payload or () if name and STDIN_REDIRECT_RE.match(w)
+            and name in (w, w.rsplit("/", 1)[-1])]
+    if word:
+        name = ""
+    # Fix round 3 (F1): the name is read through _command_name (`=sh`, `SH`, `/BIN/SH`,
+    # `bash.exe`), and a command word named at run time anywhere in the word (`sh$X`,
+    # `s${X}h`, `/bin/ba?h`, `{ba,}sh`: seg.dynamic) reads stdin as the safety hook judges it.
+    cname = _command_name(name)
+    if ((not name and seg.wrappers) or cname in STDIN_SHELL_STARTERS
+            or seg.dynamic or re.search(r"[$`]", name)):
+        return True, _strip_redirects(list(seg.payload or ()) + argv)[1]
+    if cname in ("busybox", "toybox") and argv and _names_shell(argv[0], STDIN_SHELLS):
+        cname, argv = "sh", argv[1:]  # `busybox sh`: the applet is the shell
+    elif not _names_shell(name, STDIN_SHELLS) and cname not in ("source", "."):
+        # A shell named as an operand runs elsewhere and reads the body: `docker exec -i c sh`,
+        # `kubectl exec -i p -- bash`. `rc` / `es` are left out: as operands they are words.
+        if any(_names_shell(w, STDIN_SHELLS - {"rc", "es"}, command=False) for w in argv):
+            return True, _strip_redirects(argv)[1]
+        return False, []
+    argv, strings = _strip_redirects(argv)
+    if cname not in ("source", "."):
+        program, _, flags = shell_program(argv)[:3]
+        if program is None and any(f in ("--version", "--help") for f in flags):
+            return False, []
+    return True, strings
+
 # Commands this module claims to understand well enough to judge by NAME ALONE.
 # Membership means one of exactly two things and nothing else:
 #
@@ -570,14 +662,67 @@ def _plausible_command_word(name):
 
 
 def _command_name(word):
-    """Basename of a command word. Git Bash on Windows runs git.exe and pnpm.cmd
-    as git and pnpm, so a predicate must see one name for both.
+    """The program a command word names, in one spelling for every consumer.
 
-    Only readings() uses this. To _unwrap and _build_segment a spelled name stays
-    unknown, so the segment is uncertain and every position is judged. Reading it as
-    the real command there would also grant that command's trust: `export.exe` as a
-    pin, `bash.exe` as an unwrap, `ls.exe` as inert."""
-    return re.sub(r"\.(exe|cmd|bat)$", "", os.path.basename(word), flags=re.I)
+    Basename; a leading `=` dropped (zsh expands `=sh` to the path of sh); lowercase
+    (`SH`, `/BIN/SH` run sh on the case-insensitive macOS and Windows file systems);
+    `.exe` / `.cmd` / `.bat` dropped (Git Bash runs git.exe and pnpm.cmd as git and
+    pnpm). Fix round 3 (#1659 SR-M-1 / SR-L-2): the stdin reader and readings() both
+    read a name through here, so `-c` and a heredoc agree on "is this a shell".
+
+    Every consumer that only ADDS readings uses this: readings(), stdin_program(), the
+    shell-name tests of _names_shell / glob_names, and the code hand-over of
+    _build_segment (`SH -c "$X"` has its program scanned, fix round 5). Where a name
+    GRANTS trust (_unwrap, the segment's own name and its UNDERSTOOD verdict, `export`)
+    a spelled name stays unknown, so the segment is uncertain and every position is
+    judged: reading it as the real command there would grant that command's trust
+    (`export.exe` as a pin, `bash.exe` as an unwrap, `ls.exe` and `ECHO` as inert)."""
+    return re.sub(r"\.(exe|cmd|bat)$", "", os.path.basename(word).lstrip("="), flags=re.I).lower()
+
+
+# A command word the shell expands at run time by globbing (`/bin/ba?h`, `/bin/ba[s]h`) or
+# brace expansion (`{ba,z}sh`). The lone `[` is the test command, not a pattern.
+# Fix round 5 (#1659 SR-M-2): zsh's own glob syntax too, the Bash tool's shell being zsh:
+# grouping and alternation `(r)` / `(a|b)` (and bash extglob `@(x)`; a `|` outside a group
+# is a pipe, so the `(` is what marks it, and a program string such as `watch "a | b"` is
+# not a glob), a numeric range
+# `<1-9>`, and with extendedglob `^x`, `x#` and `~` past the first character. Fails closed:
+# a word with any of them is a glob. A bare `<` / `>` is a redirection glued to the word
+# (`cat>out`), not a glob, so only the `<N-M>` shape counts. `#` repeats the character
+# before it, so a word that starts with `#` (a comment in one reading, `|# note`) is no glob.
+GLOB_WORD_RE = re.compile(r"[*?[(^]|(?<=.)[#~]|<\d*-\d*>|\{[^{}]*(?:,|\.\.)[^{}]*\}")
+# An OPERAND that may name a shell (`docker exec -i c /bin/ba?h`) keeps the round-3 set: a
+# `^x` grep pattern, a `fix(hooks): x` title or `HEAD~2` is an ordinary operand, and reading
+# each as a glob would make every heredoc beside one code. The command word is the gate.
+OPERAND_GLOB_RE = re.compile(r"[*?[]|\{[^{}]*(?:,|\.\.)[^{}]*\}")
+
+
+# `a[k]=v` / `a[k]+=v` is an array assignment in bash and zsh, never a glob; so is
+# `arr+=(…)` (its literal is kept as `()`, fix round 5).
+ARRAY_ASSIGN_RE = re.compile(r"[A-Za-z_]\w*(\[[^]]*\])?\+?=")
+
+
+def is_glob_word(word, command=True):
+    return (word != "[" and not ARRAY_ASSIGN_RE.match(word)
+            and (GLOB_WORD_RE if command else OPERAND_GLOB_RE).search(word) is not None)
+
+
+def glob_names(word, names):
+    """The names of `names` a glob or brace command word may expand to (fix round 3, F1).
+
+    Fails closed: matched case-insensitively on the basename, and a brace group reads
+    as `*` (`{ba,}sh` matches every name ending in `sh`). Fix round 5: so does each zsh
+    construct fnmatch does not know: a group `(a|b)`, a range `<1-9>`, `x#`, a stray `(`, `)`
+    or `|`; `~` drops the rest (an exclusion only narrows); `^` (negation) matches anything."""
+    pattern = _command_name(word)
+    if "^" in pattern:
+        return list(names)
+    pattern = pattern[:1] + pattern[1:].split("~", 1)[0]
+    pattern = re.sub(r"\{[^{}]*\}|\([^()]*\)|<\d*-\d*>", "*", pattern)
+    while re.search(r"\([^()]*\)", pattern):  # nested groups, innermost first
+        pattern = re.sub(r"\([^()]*\)", "*", pattern)
+    pattern = re.sub(r".?##?|[()|]", "*", pattern)
+    return [n for n in names if fnmatch.fnmatchcase(n, pattern)]
 
 
 class Segment:
@@ -1021,31 +1166,15 @@ def _extract_substitutions(text, protected=()):
 # segment that opened it, so `psql <<EOF ... EOF` still exposes the SQL as that
 # segment's payload, which is the surface a payload predicate can then judge.
 #
-# ── OPEN HOLE, STATED HERE BECAUSE THIS COMMENT USED TO DENY IT (SR-M-1) ──────
+# ── A SHELL THAT READS THE BODY (SR-M-1, closed by backlog 266) ──────────────
 # The sentence that stood here said "the consuming command is what decides, not
-# the text". THAT IS FALSE FOR AN INTERPRETER, and the falsehood is why the hole
-# went unlooked-at for so long: the file said the case was handled.
-#
-# What is actually true: a heredoc body becomes the segment's `payload`, while
-# the mechanism that re-reads code in another language (CODE_CAPABLE via
-# `readings(..., code=True)`) re-reads a segment's ARGUMENTS. A body is not an
-# argument, so it never reaches that path at all — no consuming command is
-# consulted, because nothing routes the body to one. The interpreter decides
-# what to run and the gate does not see it:
-#
-#     sh <<'EOF'                 -> ALLOW on both launcher gates, bash EXECUTES
-#     <launch>                      (measured with a marker on PATH; same for
-#     EOF                            bash, zsh, and `cat <<'EOF' | sh`)
-#
-# Seventeen shapes in that family, all ALLOW on the launcher gates AND on the
-# live-db guard. It is PRE-EXISTING and equally open before this change, and the
-# quoted-delimiter exemption is not what carries it — an unquoted `<<EOF` leaks
-# identically. So it is not a parser-disagreement defect and must not be filed
-# under one; its root cause is `payload` versus `arguments`.
-#
-# Tracked as its own high-priority backlog entry and task. Until it is closed,
-# NEITHER launcher gate is sound against an interpreter-consumed heredoc, and
-# nothing in this file should be read as claiming otherwise.
+# the text", while nothing consulted the consumer: a body became the segment's
+# `payload`, and only ARGUMENTS reached nested scanning, so `sh <<'EOF'` with a
+# launch in it ran (measured with a marker on PATH) and every gate allowed it.
+# Now the consumer IS consulted: scan() hands each body and here-string of a
+# line on which a shell reads its program from stdin (stdin_program) to a nested
+# scan, quoted delimiter or not. The quoted-delimiter exemption above still holds
+# for a body no shell reads (`cat > f <<'EOF'`): that body stays data.
 #
 # Grouping is a separator too (review HIGH-2): `( … )` starts a subshell and a
 # standalone `{` / `}` starts a group, so `(pnpm dev)` and `{ rm -rf /etc ; }`
@@ -1304,8 +1433,39 @@ def _array_literal_end(text, i):
     return None
 
 
-def _split_segments(text):
+def _glob_group_end(text, i):
+    """Index of the `)` closing the glob group opened at `text[i]`, or None.
+
+    None when the group holds an unquoted space or a command separator (it is not one
+    glob word then) or never closes. `|` is zsh alternation inside a group."""
+    depth, quote, j = 0, None, i
+    while j < len(text):
+        c = text[j]
+        if quote:
+            if c == "\\" and quote == '"':
+                j += 1
+            elif c == quote:
+                quote = None
+        elif c in "'\"":
+            quote = c
+        elif c == "\\":
+            j += 1
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return j
+        elif c.isspace() or c in ";&<>`":
+            return None
+        j += 1
+    return None
+
+
+def _split_segments(text, glob_words=False):
     segs = []
+    # fix round 6: a space-preceded glob group seen (`command (r)m`); see the branch below
+    spaced_group = False
     cur = []
     cur_heredocs = []
     # heredoc openers in the current segment: bodies are handed to the LAST segment of
@@ -1314,6 +1474,7 @@ def _split_segments(text):
     piped = [False]  # the segment being read follows a `|` / `|&`
     code = []
     pending = []
+    extra = []  # the text inside a glob group glued to a word, scanned as commands too
     quote = None
     i = 0
     n = len(text)
@@ -1397,6 +1558,37 @@ def _split_segments(text):
                 i = end + 1
                 continue
 
+        # Fix round 5 (#1659 SR-M-2): a `(` glued to a word is zsh glob grouping (`/bin/(r)m`,
+        # `/bin/ba(s|z)h`) or a bash extglob (`@(r)m`), never a subshell: the group stays in
+        # the word, so the word reads as a glob (GLOB_WORD_RE) and keeps its heredoc. Additive:
+        # the group's text is still scanned as commands (extra), as it was before. `name()`
+        # stays a function definition. A group with a space or an operator inside keeps the
+        # old split, with the `(` left on the word so that word still reads as a glob.
+        # Fix round 6 (#1659 SR-M-1 / CR-M-1): `(` is a subshell only at command position.
+        # After a word that is not a reserved word (`command (r)m`, `sudo (r)m`, `env (v)ite`,
+        # `X=1 (r)m`) zsh reads it as a glob that starts the next word, and after a wrapper
+        # that word is the command. Such a group is read BOTH ways: the subshell split below
+        # (unchanged), and a second pass (glob_words) that keeps the group in the word, so the
+        # word the wrapper unwraps to reaches the same glob check as `/bin/(r)m`. The second
+        # pass only adds segments, never removes one (`if (x) rm`, `for i (a) rm` keep theirs).
+        # Command position = only reserved words so far in the segment (`if (`, `! (`); a
+        # reserved word used as an operand (`exec -a then (r)m`, `flock do (r)m`) is not.
+        glued = ch == "(" and cur and not text[i - 1].isspace() and text[i - 1] not in ";&|(){}<>=$"
+        if ch == "(" and cur and (glued or (
+                text[i - 1].isspace()
+                and not all(w in SHELL_KEYWORDS for w in "".join(cur).split()))):
+            end = _glob_group_end(text, i)
+            if end is not None and end > i + 1:
+                if glued or glob_words:
+                    cur.append(text[i:end + 1])
+                    code.append(text[i:end + 1])
+                    extra.append(text[i + 1:end])
+                    i = end + 1
+                    continue
+                spaced_group = True
+            if end is None and glued:
+                cur.append("(")
+
         # subshell parens: always a boundary (they are shell metacharacters,
         # and $( ) was already lifted out in stage 1)
         if ch in "()":
@@ -1441,6 +1633,10 @@ def _split_segments(text):
         i += 1
 
     flush()
+    for inner in extra:
+        segs.extend(_split_segments(inner, glob_words)[0])
+    if spaced_group:
+        segs.extend([sg for sg in _split_segments(text, True)[0] if sg not in segs])
     return segs, "".join(code)
 
 
@@ -1466,7 +1662,9 @@ def _consume_flags(tokens, spec, code_out):
     while tokens and tokens[0].startswith("-") and tokens[0] not in ("-", "--"):
         flag = tokens.pop(0)
         key = flag.split("=", 1)[0]
-        if key in spec["code_flags"]:
+        if key not in spec["code_flags"] and flag[1:2] != "-" and flag[:2] in spec["code_flags"]:
+            code_out.append(flag[2:])  # CR-M-19: a glued short flag, `npx -c'rm -rf /etc'`
+        elif key in spec["code_flags"]:
             if "=" in flag:
                 code_out.append(flag.split("=", 1)[1])
             elif tokens:
@@ -1911,6 +2109,7 @@ ENV_PROGRAM_SUFFIXES = (
 ENV_PROGRAM_EXACT = {
     "VISUAL", "BROWSER", "GIT_SSH", "GIT_EXTERNAL_DIFF", "GIT_PROXY_COMMAND",
     "LESSOPEN", "LESSCLOSE", "FCEDIT", "DIFFPROG", "MANPAGER",
+    "NPM_CONFIG_CALL",  # CR-M-21: `npm exec` runs it as `--call` (npm reads it case-blind)
     # POSIX make / autotools: the variable name IS the tool name. A closed,
     # documented list — the whole reason this convention can be enumerated at
     # all, unlike the wrapper list that started this PR.
@@ -2057,7 +2256,8 @@ def _build_segment(raw, tokens, heredocs, running_env, depth, degraded):
     word = toks[0]
     name = os.path.basename(word)
     argv = toks[1:]
-    dynamic = SUBST_MARKER in word or "$" in word
+    # A glob or brace in the command word is expanded at run time too (fix round 3, F1).
+    dynamic = SUBST_MARKER in word or "$" in word or is_glob_word(word)
 
     # `export FOO=bar` really does override the inherited environment for every
     # LATER segment — that is what makes it different from a `VAR=v cmd` prefix,
@@ -2077,23 +2277,29 @@ def _build_segment(raw, tokens, heredocs, running_env, depth, degraded):
     if name == "eval" and argv:
         nested.append(" ".join(argv))
 
+    # Fix round 5 (#1659 SR-M-1): the commands whose code is handed over below are named
+    # through _command_name, so `SH -c "$X"`, `=bash -c …`, `/BIN/SH -c …` and `GIT -c
+    # core.pager=…` have their program scanned like the lowercase name. This only ADDS
+    # nested programs; `name` itself (trust, confidence) stays the verbatim basename.
+    cname = _command_name(word)
+
     # `sh -c "<script>"` — the script is code, not an argument. Parse it.
-    if name in INTERPRETERS:
+    if cname in INTERPRETERS:
         nested.extend(_interpreter_code_payloads(argv))
 
-    if name == "find":
+    if cname == "find":
         nested.extend(_find_exec_commands(argv))
 
     # The other two commands that stay UNDERSTOOD only because what they execute
     # is handed over here rather than trusted away (see GIT_CODE_FLAGS above).
-    if name == "git":
+    if cname == "git":
         nested.extend(_git_exec_commands(argv))
 
-    if name == "psql":
+    if cname == "psql":
         nested.extend(_psql_exec_commands(payload))
 
-    if name in EXEC_FLAG_SPEC:
-        nested.extend(_flag_value_commands(argv, EXEC_FLAG_SPEC[name]))
+    if cname in EXEC_FLAG_SPEC:
+        nested.extend(_flag_value_commands(argv, EXEC_FLAG_SPEC[cname]))
 
     # Only what THIS line introduces: `own` is the inline `VAR=v` prefix plus
     # `env VAR=v`, and `exports` is this segment s own `export VAR=v`. The
@@ -2109,7 +2315,7 @@ def _build_segment(raw, tokens, heredocs, running_env, depth, degraded):
     if degraded:
         why = "the line did not parse (unbalanced quotes)"
     elif dynamic:
-        why = "the command word is computed (a substitution or a variable)"
+        why = "the command word is computed (a substitution, a variable or a glob)"
     elif inexact:
         why = "wrapper `%s` has no unambiguous argument grammar" % inexact
     elif not _plausible_command_word(name):
@@ -2205,6 +2411,13 @@ def readings(seg, code=False, spelled=True):
     for tok in ([seg.name] if seg.name else []) + list(seg.argv):
         toks.extend(_expand_token(tok, code))
     out = []
+    # Fix round 3 (F1): a glob or brace command word (`/bin/r[m]`, `pn[p]m`, `v?te`) is read
+    # as every name this module knows that it may expand to, in the spelled pass only.
+    if spelled and seg.name and is_glob_word(seg.name):
+        rest = [t for tok in seg.argv for t in _expand_token(tok, code)]
+        out += [Segment(n, rest[:READING_ARGV_WINDOW], seg.payload, seg.wrappers, False,
+                        seg.raw, seg.depth, seg.env, True, None)
+                for n in sorted(glob_names(seg.name, _glob_universe()))]
     for i, word in enumerate(toks):
         base = _command_name(word) if spelled else os.path.basename(word)
         if not _plausible_command_word(base):
@@ -2304,6 +2517,7 @@ def scan(command_line, depth=0, env=None):
         assigns.update(sub.assigns)
         return sub.code_view, sub.degraded, sub.truncated
 
+    level = []  # this line's own segments, without the nested ones
     for raw, heredocs, opened, piped in raw_segments:
         tokens, deg = _tokenize(raw)
         degraded = degraded or deg
@@ -2313,6 +2527,7 @@ def scan(command_line, depth=0, env=None):
         seg.opened = opened
         seg.piped = piped
         segments.append(seg)
+        level.append(seg)
         assigns.update(seg.env)
         # exports outlive their segment; an inline prefix does not.
         running_env.update(exports)
@@ -2326,6 +2541,29 @@ def scan(command_line, depth=0, env=None):
                 truncated = truncated or trunc2
         elif nested:
             truncated = True
+
+    # Backlog 266 / 241: a shell that reads its program on stdin runs the heredoc bodies and
+    # here-strings it is fed, so they are scanned as code, with the reader's environment.
+    # Every body of the line counts, because _split_segments hands each body to the LAST
+    # segment of its line whoever opened it (`bash <<EOF; echo x` gives the body to echo,
+    # `cat <<EOF | sh` to sh). A body no shell reads stays data (`cat > f <<'EOF'`).
+    fed = {}  # body -> the environment of the first shell that reads it
+    for seg in level:
+        if stdin_program(seg)[0]:
+            # Every here-string and heredoc on the line: a pipe can carry one to the
+            # shell from another segment (`cat <<<'…' | sh`).
+            for body in [x for g in level for x in _strip_redirects(
+                    list(g.payload or ()) + list(g.argv)
+            )[1] + list(g.heredocs)]:
+                fed.setdefault(body, seg.env)
+    if fed and depth < MAX_DEPTH:
+        for body, body_env in fed.items():
+            view, deg2, trunc2 = recurse(body, body_env)
+            code_view += "\n" + view
+            degraded = degraded or deg2
+            truncated = truncated or trunc2
+    elif fed:
+        truncated = True
 
     if depth < MAX_DEPTH:
         for inner in inners:
@@ -2677,3 +2915,16 @@ def launches(scan_result):
                 out.append((cand, label))
                 break
     return out
+
+
+_GLOB_UNIVERSE = []
+
+
+def _glob_universe():
+    """Every command name some consumer judges by name: what a glob command word is read as."""
+    if not _GLOB_UNIVERSE:
+        _GLOB_UNIVERSE.append(frozenset(
+            UNDERSTOOD | STDIN_SHELLS | STDIN_SHELL_STARTERS | CODE_CAPABLE | PKG_RUNNERS
+            | set(WRAPPER_SPEC) | {"vite", "nest", "node", "eval", "exec", "source", "rm",
+                                   "rmdir", "git", "dropdb", "psql", "watch"}))
+    return _GLOB_UNIVERSE[0]
