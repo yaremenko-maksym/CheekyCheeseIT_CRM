@@ -3218,6 +3218,16 @@ msgstr "Частину транзакцій уже включено до вип�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_PAYOUT_TX_BEFORE_REQUEST"
+msgstr "Переказ здійснено раніше, ніж створено заявку на виплату"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_PAYOUT_WALLET_NOT_CURRENT"
+msgstr "Заявку видано на гаманець, який більше не є поточним гаманцем адміністратора; підтвердьте її вручну"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PENDING_ACCRUALS_LIST_FORBIDDEN"
 msgstr "Зобов’язання, що очікують виплати, бачать лише адміністратор і сеньйор"
 
@@ -3395,6 +3405,11 @@ msgstr "Сума часток сеньйора і дропа перевищує 
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SIMULATION_TX_NOT_CONFIRMED"
 msgstr "Симуляція: транзакцію не підтверджено"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_SOLE_ADMIN_REQUIRED"
+msgstr "Для цієї операції потрібен рівно один активний адміністратор"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

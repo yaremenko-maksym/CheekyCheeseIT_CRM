@@ -3218,6 +3218,16 @@ msgstr "Some transactions are already in a payout or unavailable — refresh the
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_PAYOUT_TX_BEFORE_REQUEST"
+msgstr "The transfer was made before the payout request was created"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_PAYOUT_WALLET_NOT_CURRENT"
+msgstr "The payout request was issued to a wallet that is no longer the admin's current wallet; confirm it manually"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PENDING_ACCRUALS_LIST_FORBIDDEN"
 msgstr "Only an admin or a senior can see pending obligations"
 
@@ -3395,6 +3405,11 @@ msgstr "The senior's and drop's shares add up to more than 100%"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SIMULATION_TX_NOT_CONFIRMED"
 msgstr "Simulation: the transaction isn't confirmed"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_SOLE_ADMIN_REQUIRED"
+msgstr "Exactly one active admin is required for this operation"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
