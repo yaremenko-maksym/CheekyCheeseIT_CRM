@@ -115,6 +115,22 @@ describe('ctx.fetchBytes (backlog 295)', () => {
     expect(calls).toBe(0)
   })
 
+  it('a routine run that saved its pageCap pages is refused PAGE_CAP before any I/O (backlog 343 i)', async () => {
+    let calls = 0
+    const w = world(
+      {
+        bytesTransport: async () => {
+          calls += 1
+          return { bytes: CP1251, contentType: null }
+        },
+      },
+      { pageCap: 1 },
+    )
+    await w.ctx.checkpoints.savePage({} as never)
+    await expect(w.ctx.fetchBytes!(REQ)).rejects.toMatchObject({ code: 'PAGE_CAP' })
+    expect(calls).toBe(0)
+  })
+
   it('a text-transport test double still serves fetchBytes, as its UTF-8 bytes', async () => {
     const w = world({ transport: async () => 'Привіт' })
     const fetched = await w.ctx.fetchBytes!(REQ)
