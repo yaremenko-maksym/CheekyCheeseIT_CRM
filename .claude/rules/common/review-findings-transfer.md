@@ -93,7 +93,7 @@ CR-L-2  not done — Accepted (stop rule), backlog <ref>
 
 "Did not do it, because…" is a valid answer. The absence of a line is not.
 
-A deferred requirement names a backlog item or task file that explicitly owns it — never a plan section; the reviewer checks that the target exists.
+A deferred requirement names a backlog item or task file that explicitly owns it — never a plan section; the reviewer checks that the target exists **and** that the target's own description contains the deferred item. A target without the item is a drop, not a deferral.
 
 ## How we know it is violated
 

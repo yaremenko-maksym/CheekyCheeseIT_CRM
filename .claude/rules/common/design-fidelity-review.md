@@ -32,7 +32,7 @@ EVERY device, not "roughly similar on desktop". Without this gate, design cannot
 - **Executor — `ui-ux-designer` (Mode B, fidelity-diff).** Loads the design reference + opens localhost
   in Playwright, runs the test widths, and on each compares **expected (mockup) ↔ actual (localhost)**:
   layout, spacing rhythm, typography, tokens, hierarchy, clipping/overflow, breakpoint behaviour,
-  touch targets (≥44px on mobile). Posts a per-breakpoint diff table to the PR
+  touch targets (44 px under `(pointer: coarse)`, per `docs/design/foundation.md`; never below the 24×24 WCAG 2.2 AA floor). Posts a per-breakpoint diff table to the PR
   `[Width | Component | Expected | Actual | Severity]` + state screenshots.
 - **Verdict (second line of the Designer's PR comment, after `Design Review:`):** `Fidelity: PASS | ISSUES | BLOCK`.
   - `PASS` — matches on all classes (minor nuances within tolerance).
