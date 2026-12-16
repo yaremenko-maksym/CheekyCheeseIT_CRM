@@ -87,7 +87,8 @@ When writing a spec — determine exactly which component renders. Do NOT copy t
 
 ```ts
 const runId = process.env.GITHUB_RUN_ID || Date.now()
-const debugDir = `/tmp/autotest-${runId}`
+// <scratchpad>/<agent-dir>: expand once (echo "$SCRATCH") and paste the literal path (agent-isolation.md rule 3)
+const debugDir = `<scratchpad>/<agent-dir>/screenshots/${runId}`
 await page.screenshot({ path: `${debugDir}/team-form.png` })
 ```
 

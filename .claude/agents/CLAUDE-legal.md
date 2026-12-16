@@ -132,6 +132,6 @@ ls -la .claude/tasks/task-legal-<slug>.md
 grep -c "^### " .claude/tasks/task-legal-<slug>.md  # how many sections it managed
 
 # Mode B — check the body path the agent reported (agent-isolation.md rule 3); without a report:
-ls -la <scratchpad>/*/pr-<N>-body.md   # any agent-dir: worktree basename or legal-<epoch>
+grep -l '^Legal Review:' <scratchpad>/*/pr-<N>-body.md   # any agent-dir; only Legal bodies (they carry the `Legal Review:` verdict line), not other reviewers'
 # if the file exists → review body ready, only post remains → restart Legal with an explicit "post existing body only"
 ```
