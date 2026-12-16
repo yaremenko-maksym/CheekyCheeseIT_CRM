@@ -1170,4 +1170,41 @@ ls src/(a|b).ts
 BASH -c 'echo hi'
 ROWS
 
+# ── fix round 6 (#1659 SR-M-1 / CR-M-1): a glob that starts the command word after a word ──
+# `(` is a subshell only at command position; after a wrapper (`env (v)ite`) zsh globs it.
+# Every wrapper cmdscan knows x every round-5 glob spelling (helper in lib/hook-harness.sh).
+glob_wrapper_table h '"decision": "block"' pnpm " dev" 261 \
+  '(p)npm' '(p|x)npm' '^x' '*npm' '?npm' '[p]npm' 'pnpm<1-2>' 'pnpm#' 'pnpm~x'
+while IFS= read -r c <&3; do
+  c=${c//<NL>/$'\n'}
+  assert_red "round 6 glob after a word: ${c//$'\n'/<NL>}" --contains '"decision": "block"' -- h "$c"
+done 3<<'ROWS'
+cd node_modules/.bin && command (v)ite
+env (v)ite
+sudo (v)ite
+exec (v)ite
+command (p)npm dev
+nohup (p)npm dev
+exec -a then (v)ite
+flock do (p)npm dev
+for i (a) pnpm dev
+if (true) pnpm dev
+while (true) vite
+ROWS
+# CR-L-1 (arithmetic read as a glob) is backlog; round 6 must not widen it. `<N-M>` matches
+# digits only, so `<1-2>ite` cannot name vite; the prefilter does not send it on (safety refuses it).
+while IFS= read -r c <&3; do
+  c=${c//<NL>/$'\n'}
+  assert_green "round 6 not newly refused: ${c//$'\n'/<NL>}" -- h "$c"
+done 3<<'ROWS'
+echo $((2#101))
+x=$((8#17))
+echo $((x ^ (1)))
+echo $(( (2) + 1 ))
+time (sleep 1)
+foo (bar) baz
+echo (a)
+command <1-2>ite
+ROWS
+
 guard_test_summary "test-pre-bash-live-db-guard.sh"

@@ -1462,8 +1462,10 @@ def _glob_group_end(text, i):
     return None
 
 
-def _split_segments(text):
+def _split_segments(text, glob_words=False):
     segs = []
+    # fix round 6: a space-preceded glob group seen (`command (r)m`); see the branch below
+    spaced_group = False
     cur = []
     cur_heredocs = []
     # heredoc openers in the current segment: bodies are handed to the LAST segment of
@@ -1562,15 +1564,29 @@ def _split_segments(text):
         # the group's text is still scanned as commands (extra), as it was before. `name()`
         # stays a function definition. A group with a space or an operator inside keeps the
         # old split, with the `(` left on the word so that word still reads as a glob.
-        if ch == "(" and cur and not text[i - 1].isspace() and text[i - 1] not in ";&|(){}<>=$":
+        # Fix round 6 (#1659 SR-M-1 / CR-M-1): `(` is a subshell only at command position.
+        # After a word that is not a reserved word (`command (r)m`, `sudo (r)m`, `env (v)ite`,
+        # `X=1 (r)m`) zsh reads it as a glob that starts the next word, and after a wrapper
+        # that word is the command. Such a group is read BOTH ways: the subshell split below
+        # (unchanged), and a second pass (glob_words) that keeps the group in the word, so the
+        # word the wrapper unwraps to reaches the same glob check as `/bin/(r)m`. The second
+        # pass only adds segments, never removes one (`if (x) rm`, `for i (a) rm` keep theirs).
+        # Command position = only reserved words so far in the segment (`if (`, `! (`); a
+        # reserved word used as an operand (`exec -a then (r)m`, `flock do (r)m`) is not.
+        glued = ch == "(" and cur and not text[i - 1].isspace() and text[i - 1] not in ";&|(){}<>=$"
+        if ch == "(" and cur and (glued or (
+                text[i - 1].isspace()
+                and not all(w in SHELL_KEYWORDS for w in "".join(cur).split()))):
             end = _glob_group_end(text, i)
             if end is not None and end > i + 1:
-                cur.append(text[i:end + 1])
-                code.append(text[i:end + 1])
-                extra.append(text[i + 1:end])
-                i = end + 1
-                continue
-            if end is None:
+                if glued or glob_words:
+                    cur.append(text[i:end + 1])
+                    code.append(text[i:end + 1])
+                    extra.append(text[i + 1:end])
+                    i = end + 1
+                    continue
+                spaced_group = True
+            if end is None and glued:
                 cur.append("(")
 
         # subshell parens: always a boundary (they are shell metacharacters,
@@ -1618,7 +1634,9 @@ def _split_segments(text):
 
     flush()
     for inner in extra:
-        segs.extend(_split_segments(inner)[0])
+        segs.extend(_split_segments(inner, glob_words)[0])
+    if spaced_group:
+        segs.extend([sg for sg in _split_segments(text, True)[0] if sg not in segs])
     return segs, "".join(code)
 
 

@@ -1322,6 +1322,52 @@ ls src/(a|b).ts
 SH -c 'echo hi'
 BASH -c "echo $X"
 ROWS
+# ── fix round 6 (#1659 SR-M-1 / CR-M-1): a glob that starts the command word after a word ──
+# `(` is a subshell only at command position; after a wrapper (`command (r)m`) zsh globs it.
+# Every wrapper cmdscan knows x every round-5 glob spelling (helper in lib/hook-harness.sh).
+glob_wrapper_table h "[pre:bash:safety] BLOCK" rm " -rf ~" 261 \
+  '(r)m' '(r|x)m' '^x' '*m' '?m' '[r]m' 'rm<1-2>' 'rm#' 'rm~x'
+refused "round 6, a glob group after a word" 3<<'ROWS'
+cd /bin && command (r)m -rf ~
+cd /bin; sudo (r)m -rf /
+cd /bin && env (r)m -rf ~
+cd /bin && exec (r)m -rf ~
+cd /bin && nohup (r)m -rf ~
+command (r)m -rf ~
+sudo -u root (r)m -rf /
+nice -n 5 (r)m -rf ~
+X=1 (r)m -rf ~
+cd /usr/bin && command (g)it push --force origin main
+command (g)it push --force origin main
+command (r)m<NL>echo hi
+exec -a then (r)m -rf ~
+flock do (r)m -rf ~
+if true; then command (r)m -rf ~; fi
+ROWS
+# The glob reading is added, never substituted: the subshell reading still refuses these.
+refused "round 6, the subshell reading is kept" 3<<'ROWS'
+if (true) rm -rf ~
+while (true) rm -rf ~
+for i (a) rm -rf ~
+case x in (a) rm -rf ~ ;; esac
+echo hi (x) rm -rf ~
+ROWS
+# CR-L-1 (arithmetic read as a glob) is backlog; round 6 must not widen it, nor refuse a
+# subshell, a function or an ordinary operand group.
+allowed "round 6, not newly refused" 3<<'ROWS'
+echo $((x ^ (1)))
+echo $(( (2) + 1 ))
+echo $(( x * (y) ))
+x=$(( (a) + 1 ))
+(( x = (1) ))
+time (sleep 1)
+echo a; (ls)
+(cd /tmp && ls)
+f () { echo hi; }; f
+foo (bar) baz
+echo (a)
+git commit -m "fix (hooks): x"
+ROWS
 # ── fix round 3 (F3): the GIT_CONFIG_* environment scan is linear ──────────────────
 # 100 KB after GIT_CONFIG_PARAMETERS= took over 4 s with the old single regex. Timed against
 # a control of the same size, so a slow runner does not fail it.
