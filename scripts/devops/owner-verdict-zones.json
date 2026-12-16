@@ -94,6 +94,11 @@
     { "zone": "credentials", "glob": "apps/api/src/inference/inference-model-resolver.service.ts" },
     { "zone": "credentials", "glob": "apps/api/src/inference/inference.module.ts" },
     { "zone": "credentials", "glob": "apps/api/src/extraction-worker/server.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/vacancies/turnstile.service.ts" },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/integrations/meeting-recorder/media/recording-media-auth.service.ts"
+    },
     { "zone": "credentials", "glob": "apps/api/src/main.ts" },
     { "zone": "credentials", "glob": "packages/inference/src/adapters/**" },
     { "zone": "credentials", "glob": "packages/inference/src/client.ts" },

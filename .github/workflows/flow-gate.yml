@@ -160,9 +160,10 @@ jobs:
           mkdir -p "$D"
           # Rename sources are kept (`previous_filename`): the script classifies both names.
           # `patch` feeds the credential-header content check (`addsCredentialToRequest`, backlog 325);
-          # `changes` lets a pure rename (no patch, `changes == 0`) pass instead of failing closed.
+          # `sha` (the head blob) plus `previous_sha` (below) let a patchless rename of unchanged
+          # product code pass; anything else without a patch fails closed (`unreadPatch`, SR-M-5).
           gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" \
-            --jq '.[] | {filename, previous_filename, status, patch, changes}' | jq -s . >"$D/files.json"
+            --jq '.[] | {filename, previous_filename, status, patch, sha}' | jq -s . >"$D/files.json"
           # `commit_id` is the commit the review was submitted against — the whole basis of the
           # freshness check. A PR comment has no equivalent field, so it keeps only `created_at`.
           # Reviews through GraphQL (SR-M-4): any edited review is negative for the strict kinds
@@ -179,6 +180,28 @@ jobs:
             | jq -s . >"$D/commits.json"
           gh api "repos/$REPO/pulls/$PR_NUMBER" \
             --jq '{body: (.body // ""), headSha: .head.sha, baseRef: .base.ref, counts: {changedFiles: .changed_files, commits: .commits}}' >"$D/pr.json"
+          # Base blob sha of each patchless rename source, read at the merge base (what the diff is
+          # against). A lookup that fails leaves `previous_sha` null, and the gate fails closed.
+          # shortcut: at most 100 lookups; a PR with more patchless renames fails closed on the rest.
+          : >"$D/prev.ndjson"
+          head_sha=$(jq -r '.headSha' "$D/pr.json")
+          base_ref=$(jq -r '.baseRef' "$D/pr.json")
+          if jq -e 'any(.[]; .status == "renamed" and (.patch | type) != "string")' "$D/files.json" >/dev/null \
+            && merge_base=$(gh api "repos/$REPO/compare/${base_ref}...${head_sha}" --jq '.merge_base_commit.sha'); then
+            # A name with a `.`, `..` or empty segment could steer the URL to another endpoint: skipped.
+            jq -r '[.[] | select(.status == "renamed" and (.patch | type) != "string") | .previous_filename
+              | select(type == "string" and (split("/") | all(. != "" and . != "." and . != "..")))][:100][]' \
+              "$D/files.json" | while IFS= read -r p; do
+              enc=$(jq -rn --arg p "$p" '$p | split("/") | map(@uri) | join("/")')
+              if s=$(gh api "repos/$REPO/contents/$enc?ref=$merge_base" --jq '.sha'); then
+                jq -nc --arg p "$p" --arg s "$s" '{($p): $s}'
+              fi
+            done >>"$D/prev.ndjson"
+          fi
+          jq --slurpfile prev "$D/prev.ndjson" \
+            '(($prev | add) // {}) as $m | map(. + {previous_sha: (if .previous_filename then $m[.previous_filename] else null end)})' \
+            "$D/files.json" >"$D/files.next.json"
+          mv "$D/files.next.json" "$D/files.json"
           jq -n \
             --slurpfile files "$D/files.json" --slurpfile reviews "$D/reviews.json" \
             --slurpfile comments "$D/comments.json" --slurpfile commits "$D/commits.json" \
@@ -190,7 +213,9 @@ jobs:
             "commits=$(jq '.commits | length' "$f")/$(jq '.counts.commits' "$f")" \
             "reviews=$(jq '.reviews | length' "$f") comments=$(jq '.comments | length' "$f")" \
             "body-chars=$(jq '.body | length' "$f") head=$(jq -r '.headSha' "$f")" \
-            "base=$(jq -r '.baseRef' "$f")"
+            "base=$(jq -r '.baseRef' "$f")" \
+            "patchless-renames=$(jq '[.files[] | select(.status == "renamed" and (.patch | type) != "string")] | length' "$f")" \
+            "base-blobs=$(jq '[.files[] | select(.previous_sha)] | length' "$f")"
 
       # Second pass of the fetch. The gate names the commits whose drift to the head decides
       # whether a verdict still stands (`--compare-plan`, unit-tested, and it hex-validates every

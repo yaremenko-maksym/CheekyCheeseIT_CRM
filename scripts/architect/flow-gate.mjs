@@ -29,7 +29,8 @@
 // removed redaction step, requires it; so does a product-code file whose patch the API did not
 // return (`unreadPatch` — fail closed). Known limits of this heuristic: a line that only USES a
 // header name held in a constant defined elsewhere and left unchanged (`{ [H]: token }`) is not
-// seen, and a pure rename without patch fails closed unless the fetch supplies `changes`.
+// seen. A patchless rename is exempt only when its source is product code and the fetch proves
+// the head blob equals the base blob of the source (`sha` == `previous_sha`); else it fails closed.
 //
 // A verdict is pinned to the commit it was given on: a positive verdict on an older commit reads
 // STALE, not `done`, unless everything that landed since is an INERT path (`isInertDoc` — an
@@ -158,6 +159,8 @@ export const CRITICAL_PATH_GLOBS = Object.freeze([
   'apps/api/src/inference/inference-model-resolver.service.ts',
   'apps/api/src/inference/inference.module.ts',
   'apps/api/src/extraction-worker/server.ts',
+  'apps/api/src/vacancies/turnstile.service.ts', // `secret` body key to Cloudflare siteverify
+  'apps/api/src/integrations/meeting-recorder/media/recording-media-auth.service.ts', // inbound bearer
   'apps/api/src/main.ts', // CORS allowed headers, cookie registration
   'packages/inference/src/adapters/**',
   'packages/inference/src/client.ts',
@@ -195,8 +198,15 @@ export const isCopy = matcher(COPY_GLOBS)
 // header name on its own (`const H = 'Authorization'`), so a constant that holds the name is seen
 // where it is defined. Known limit: a line that only USES a constant defined elsewhere and left
 // unchanged (`headers: { [H]: token }`) is not seen; the path globs are the backstop for that.
-const CREDENTIAL_NAME =
-  '(?:proxy-)?authorization|x-[a-z0-9-]{0,40}(?:key|token)|ocp-apim-subscription-key|api[-_]?key|cookie'
+// Body / JSON keys (SR-M-6): `secret`, `client_secret`, `token`, `password` (snake-case prefixes
+// match through `_`; camel-case only for the prefixes listed). Known limits: a bare `key:`, other
+// camel-case keys (`sessionToken`, `signingSecret`) and the `Basic ` scheme are not seen. False
+// positives (`token: string`, `fn(a, token)`, comment prose) only make the gate fail closed.
+const CREDENTIAL_NAME = [
+  '(?:proxy-)?authorization|x-[a-z0-9-]{0,40}(?:key|token|secret)|ocp-apim-subscription-key',
+  'api[-_]?key|cookie|private-token|client[-_]?secret|secret|password',
+  '(?:access|refresh|api|auth|bearer|id)[-_]?token|token',
+].join('|')
 const CREDENTIAL_LINE_RE = new RegExp(
   [
     // a bare header / body key being set, shorthand `{ apiKey }` / `{ Authorization, … }` included
@@ -206,6 +216,8 @@ const CREDENTIAL_LINE_RE = new RegExp(
     '[?&](?:api_?key|app_key|access_token|auth_token|key|token|secret)=',
     `searchParams\\.(?:set|append)\\(\\s*['"][a-z_-]{0,40}(?:key|token|secret)['"]`,
     '\\b(?:withSecrets|requireApiKey)\\(',
+    // the auth scheme on its own: `'Bearer ' + key`, `Bearer ${key}`
+    '\\bbearer\\s',
   ].join('|'),
   'i',
 )
@@ -234,15 +246,25 @@ export function addsCredentialToRequest(entry) {
 /**
  * Fail closed (SR-M-1): a product-code entry from the API with no `patch` (binary, a diff GitHub
  * truncated, a missing field) means the content check did not look. Returns the reason, or null.
- * A bare-path test entry (`normalizeFiles` marks it `bare`) carries no patch by construction and a
- * pure rename (`status: 'renamed'`, a `previous_filename`, `changes === 0`) has nothing to read.
+ * A bare-path test entry (`normalizeFiles` marks it `bare`) carries no patch by construction. A
+ * rename is exempt only when nothing new can arrive (SR-M-5): the source is product code (so the
+ * content check read it when it landed) AND the head blob `sha` equals the source's base blob
+ * `previous_sha` (the workflow fetches both). A source the check never reads (a script, a test, a
+ * `.txt`/`.md`), a changed blob (a binary-modified rename also reports `changes: 0`) or a missing
+ * sha fails closed.
  */
 export function unreadPatch(entry) {
   if (!entry || entry.bare || !touchesProductCode(entry)) return null
   if (typeof entry.patch === 'string') return null
-  // Only a true pure rename is exempt: any other patchless entry with `changes: 0` fails closed.
+  const sameBlob =
+    typeof entry.sha === 'string' &&
+    /^[0-9a-f]{40,64}$/.test(entry.sha) &&
+    entry.sha === entry.previous_sha
   const pureRename =
-    entry.status === 'renamed' && typeof entry.previous_filename === 'string' && entry.changes === 0
+    entry.status === 'renamed' &&
+    typeof entry.previous_filename === 'string' &&
+    isProductCode(entry.previous_filename) &&
+    sameBlob
   if (pureRename) return null
   return `patch missing for ${entry.filename}; content check could not run`
 }

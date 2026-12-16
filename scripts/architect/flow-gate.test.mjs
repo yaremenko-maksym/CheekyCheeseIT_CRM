@@ -2104,6 +2104,47 @@ test('SR-M-1: a product-code file without a patch fails closed and the gate says
   assert.ok(r.steps.find((s) => s.key === 'Security-Review').detail.includes(msg))
 })
 
+const BLOB_A = 'a'.repeat(40)
+const BLOB_B = 'b'.repeat(40)
+
+test('SR-M-5: a patchless rename is exempt only from product code with the same blob', () => {
+  const into = { filename: PROVIDER, status: 'renamed', changes: 0, sha: BLOB_A }
+  // unread sources: a script, a test file, a text file, a markdown file
+  for (const previous_filename of [
+    'scripts/x.txt',
+    'scripts/devops/x.mjs',
+    'apps/api/src/foo/x.spec.ts',
+    'apps/api/src/foo/x.txt',
+    'docs/x.md',
+  ]) {
+    const entry = { ...into, previous_filename, previous_sha: BLOB_A }
+    assert.match(
+      unreadPatch(entry),
+      /patch missing for .*content check could not run/,
+      previous_filename,
+    )
+    const r = ev(good({ files: [entry, API_SPEC] }))
+    assert.equal(status(r, 'Security-Review'), 'missing', previous_filename)
+  }
+  const fromProduct = { ...into, previous_filename: 'apps/api/src/foo/old.provider.ts' }
+  // product → product, blob changed (a binary-modified rename reports changes 0 too)
+  assert.match(unreadPatch({ ...fromProduct, previous_sha: BLOB_B }), /patch missing/)
+  // identity unproven: either sha missing, null or malformed
+  for (const shas of [
+    {},
+    { previous_sha: null },
+    { sha: undefined, previous_sha: BLOB_A },
+    { sha: 'x', previous_sha: 'x' },
+    { sha: '', previous_sha: '' },
+  ]) {
+    assert.match(unreadPatch({ ...fromProduct, ...shas }), /patch missing/, JSON.stringify(shas))
+  }
+  // product → product, same blob: nothing new to read
+  const same = { ...fromProduct, previous_sha: BLOB_A }
+  assert.equal(unreadPatch(same), null)
+  assert.equal(status(ev(good({ files: [same, API_SPEC] })), 'Security-Review'), 'not-required')
+})
+
 test('SR-M-1 negative: a bare path, a pure rename with changes 0, non-product files and docs-only PRs without patches do not over-trigger', () => {
   assert.equal(unreadPatch(normalizeFiles([PROVIDER]).entries[0]), null) // a bare test path
   const pureRename = {
@@ -2111,6 +2152,8 @@ test('SR-M-1 negative: a bare path, a pure rename with changes 0, non-product fi
     previous_filename: 'apps/api/src/job-sourcing/providers/sources/old.provider.ts',
     status: 'renamed',
     changes: 0,
+    sha: BLOB_A,
+    previous_sha: BLOB_A,
   }
   assert.equal(unreadPatch(pureRename), null)
   // changes 0 alone is not a rename: a patchless modified or added entry still fails closed.
@@ -2215,6 +2258,57 @@ test('SR-M-3 / CR-M-2: every credential form the reviews measured as a miss now 
   ]) {
     const entry = { filename: PROVIDER, patch: `@@ -1 +1 @@\n${line}` }
     assert.equal(addsCredentialToRequest(entry), true, line)
+  }
+})
+
+test('SR-M-6 / CR-L-1: body secret keys, the bearer scheme and secret headers count, added or removed', () => {
+  for (const line of [
+    '  body: new URLSearchParams({ secret: this.secretKey, response: token }),', // turnstile
+    '  body: JSON.stringify({ client_secret: s }),',
+    '  body: JSON.stringify({ clientSecret }),',
+    '  body: JSON.stringify({ token: t }),',
+    '  body: JSON.stringify({ access_token: t }),',
+    '  body: JSON.stringify({ refresh_token: r }),',
+    '  const cfg = { apiToken: t }',
+    '  api_token: t,',
+    '  bearerToken: t,',
+    '  password: p,',
+    "  headers: { authorization: 'Bearer ' + key },",
+    "  const auth = 'Bearer ' + key",
+    '  const auth = `Bearer ${key}`',
+    "  'X-API-SECRET': s,",
+    "  'X-Webhook-Secret': s,",
+    "  'PRIVATE-TOKEN': t,",
+    "  headers.set('Private-Token', t)",
+  ]) {
+    for (const sign of ['+', '-']) {
+      const entry = { filename: PROVIDER, patch: `@@ -1 +1 @@\n${sign}${line}` }
+      assert.equal(addsCredentialToRequest(entry), true, sign + line)
+    }
+  }
+})
+
+test('SR-M-6 negative: ordinary words near the new keys do not count', () => {
+  for (const line of [
+    '+  const tokens = tokenize(text)', // `token` inside other identifiers
+    '+  const tokenCount = 3',
+    '+  const passwordless = true',
+    '+  const secretary = name',
+    '+  const bearerless = true',
+    "+  'X-Request-Id': id,",
+    '+  const nextPageToken = res.next', // pagination cursor, not set as a key
+  ]) {
+    const entry = { filename: PROVIDER, patch: `@@ -1 +1 @@\n${line}` }
+    assert.equal(addsCredentialToRequest(entry), false, line)
+  }
+})
+
+test('SR-M-6: the turnstile verifier and the recording-media bearer check are critical by path', () => {
+  for (const p of [
+    'apps/api/src/vacancies/turnstile.service.ts',
+    'apps/api/src/integrations/meeting-recorder/media/recording-media-auth.service.ts',
+  ]) {
+    assert.equal(isCritical(p), true, p)
   }
 })
 
