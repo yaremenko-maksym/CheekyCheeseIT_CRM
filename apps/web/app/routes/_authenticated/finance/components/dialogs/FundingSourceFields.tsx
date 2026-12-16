@@ -15,8 +15,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { companyAccountApi } from '../../api'
-import { useManagerPartyOptions } from '../../hooks/useCashParties'
+import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
 
 export type Currency = 'USDT' | 'USD' | 'EUR' | 'UAH'
 type UserOption = { id: string; displayName: string; role: string }
@@ -121,6 +122,8 @@ export function FundingSourceFields({
   })
   const adminUsers = useMemo(() => allUsers.filter((u) => u.role === 'ADMIN'), [allUsers])
   const managerParties = useManagerPartyOptions(enabled && !!selfPayer)
+  // Same query key as `useManagerPartyOptions` (one request): its state drives the load error.
+  const cashParties = useCashParties(enabled && !!selfPayer)
   const payers = selfPayer
     ? managerParties
     : adminUsers.map((u) => ({ id: u.id, displayName: u.displayName, isSelf: false }))
@@ -223,6 +226,15 @@ export function FundingSourceFields({
             </button>
           ))}
         </div>
+
+        {/* MQA-2: a failed ADMIN list must not pass for "only me" — say so and offer a retry. */}
+        {selfPayer && cashParties.isError && (
+          <CashPartiesLoadError
+            testId={`${testIdPrefix}-payers-error`}
+            message={<Trans>Не вдалося завантажити список платників.</Trans>}
+            onRetry={() => void cashParties.refetch()}
+          />
+        )}
 
         {/* Company balance hint */}
         {isCompany && (

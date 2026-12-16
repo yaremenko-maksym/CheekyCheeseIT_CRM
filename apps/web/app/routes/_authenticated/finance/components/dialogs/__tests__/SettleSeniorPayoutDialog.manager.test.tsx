@@ -36,10 +36,11 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const settleMock = vi.fn().mockResolvedValue({})
 const getAccountMock = vi.fn().mockResolvedValue({ balance: 5000 })
+const getCashPartiesMock = vi.fn().mockResolvedValue([{ id: 'maksym-id', displayName: 'Максим' }])
 vi.mock('../../../api', () => ({
   financeApi: {
     settleSeniorPayoutFromTransaction: (...args: unknown[]) => settleMock(...args),
-    getCashParties: () => Promise.resolve([{ id: 'maksym-id', displayName: 'Максим' }]),
+    getCashParties: () => getCashPartiesMock(),
   },
   companyAccountApi: { getAccount: () => getAccountMock() },
 }))
@@ -119,6 +120,23 @@ describe('SettleSeniorPayoutDialog — MANAGER settles from his own pocket (PR 7
     renderDialog(DROP_IOU)
     await screen.findByTestId('settle-senior-account-admin-manager-id')
     expect(screen.queryByTestId('settle-senior-company-disabled-reason')).not.toBeInTheDocument()
+  })
+})
+
+// MQA-2 (fix round 3): a failed cash-party list never passes silently for "only me".
+describe('SettleSeniorPayoutDialog — MANAGER sees a failed payer list and can retry (MQA-2)', () => {
+  it('shows the load error, retries, and clears it once the list loads', async () => {
+    getCashPartiesMock.mockClear()
+    getCashPartiesMock.mockRejectedValueOnce(new Error('network'))
+    renderDialog(SENIOR_IOU)
+    const alert = await screen.findByTestId('settle-senior-payers-error')
+    expect(alert).toHaveTextContent('Не вдалося завантажити список платників.')
+    expect(screen.getByTestId('settle-senior-account-admin-manager-id')).toBeInTheDocument()
+    expect(getCashPartiesMock).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await waitFor(() => expect(getCashPartiesMock).toHaveBeenCalledTimes(2))
+    expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toBeInTheDocument()
+    expect(screen.queryByTestId('settle-senior-payers-error')).not.toBeInTheDocument()
   })
 })
 

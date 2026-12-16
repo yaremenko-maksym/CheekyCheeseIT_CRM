@@ -5152,7 +5152,7 @@ msgstr "Односимвольні скорочення"
 msgid "Підключення увімкнено"
 msgstr "Підключення увімкнено"
 
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+#: apps/web/app/components/finance/CashPartiesLoadError.tsx
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
@@ -7390,6 +7390,10 @@ msgstr "Зберегти запис"
 #: apps/web/app/components/ui/command.tsx
 msgid "Командне меню"
 msgstr "Командне меню"
+
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+msgid "— оберіть отримувача —"
+msgstr "— оберіть отримувача —"
 
 #: apps/web/app/components/pending/PendingItemRow.tsx
 msgid "Частка не прийшла із сервера. Не підтверджуйте наосліп — запитайте адміна"
@@ -9971,6 +9975,11 @@ msgstr "Мертве посилання"
 msgid "Попередній перегляд"
 msgstr "Попередній перегляд"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
+msgid "Не вдалося завантажити список платників."
+msgstr "Не вдалося завантажити список платників."
+
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Мітка гаманця (необов’язково)"
 msgstr "Мітка гаманця (необов’язково)"
@@ -11751,6 +11760,7 @@ msgid "підставити"
 msgstr "підставити"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
 msgid "Не вдалося завантажити список отримувачів."
 msgstr "Не вдалося завантажити список отримувачів."
 
@@ -13944,10 +13954,6 @@ msgstr "Доступність збережено"
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Сповіщень немає"
 msgstr "Сповіщень немає"
-
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-msgid "— оберіть адміна —"
-msgstr "— оберіть адміна —"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
 msgid "Пізні записи за {month} і раніше ({count, plural, one {# запис} few {# записи} many {# записів} other {# запису}})"

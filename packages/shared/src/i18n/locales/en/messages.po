@@ -5152,7 +5152,7 @@ msgstr "Single-key shortcuts"
 msgid "Підключення увімкнено"
 msgstr "Connection enabled"
 
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+#: apps/web/app/components/finance/CashPartiesLoadError.tsx
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
@@ -7390,6 +7390,10 @@ msgstr "Save the entry"
 #: apps/web/app/components/ui/command.tsx
 msgid "Командне меню"
 msgstr "Command menu"
+
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+msgid "— оберіть отримувача —"
+msgstr "— choose the recipient —"
 
 #: apps/web/app/components/pending/PendingItemRow.tsx
 msgid "Частка не прийшла із сервера. Не підтверджуйте наосліп — запитайте адміна"
@@ -9971,6 +9975,11 @@ msgstr "Dead link"
 msgid "Попередній перегляд"
 msgstr "Preview"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
+msgid "Не вдалося завантажити список платників."
+msgstr "Could not load the list of payers."
+
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Мітка гаманця (необов’язково)"
 msgstr "Wallet label (optional)"
@@ -11751,6 +11760,7 @@ msgid "підставити"
 msgstr "use this value"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
 msgid "Не вдалося завантажити список отримувачів."
 msgstr "Could not load the recipient list."
 
@@ -13944,10 +13954,6 @@ msgstr "Availability saved"
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Сповіщень немає"
 msgstr "No notifications"
-
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-msgid "— оберіть адміна —"
-msgstr "— select an admin —"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
 msgid "Пізні записи за {month} і раніше ({count, plural, one {# запис} few {# записи} many {# записів} other {# запису}})"

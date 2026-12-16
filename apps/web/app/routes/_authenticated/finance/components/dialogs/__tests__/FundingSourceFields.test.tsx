@@ -5,7 +5,7 @@
  * ADMIN still sees: the live company balance, the selected / unselected / disabled styling, and
  * the "selected" dot, which is shown only for a selectable, selected company account.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -154,5 +154,39 @@ describe('FundingSourceFields — payer list (manager finance parity)', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(getCashPartiesMock).not.toHaveBeenCalled()
     expect(screen.queryByTestId('fsf-account-admin-admin-a')).not.toBeInTheDocument()
+  })
+})
+
+// MQA-2 (fix round 3): a failed cash-party list shows an alert with a retry (MANAGER only).
+describe('FundingSourceFields — cash-parties load error', () => {
+  it('MANAGER: a failed list shows the payers error, a retry refetches and clears it', async () => {
+    currentUser = MANAGER
+    getCashPartiesMock.mockRejectedValueOnce(new Error('network'))
+    renderFields({ account: MANAGER.id, selfPayer: { id: MANAGER.id, displayName: 'Менеджер' } })
+    const alert = await screen.findByTestId('fsf-payers-error')
+    expect(alert).toHaveTextContent('Не вдалося завантажити список платників.')
+    expect(screen.getByTestId('fsf-account-admin-manager-id')).toBeInTheDocument()
+    expect(getCashPartiesMock).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await waitFor(() => expect(getCashPartiesMock).toHaveBeenCalledTimes(2))
+    expect(await screen.findByTestId('fsf-account-admin-admin-a')).toBeInTheDocument()
+    expect(screen.queryByTestId('fsf-payers-error')).not.toBeInTheDocument()
+  })
+
+  it('ADMIN: no payers error — the cash parties are never queried', async () => {
+    getCashPartiesMock.mockRejectedValue(new Error('network'))
+    try {
+      renderFields({ account: COMPANY_ACCOUNT_VALUE })
+      await waitFor(() => expect(getMock).toHaveBeenCalled())
+      expect(getCashPartiesMock).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('fsf-payers-error')).not.toBeInTheDocument()
+    } finally {
+      getCashPartiesMock.mockReset()
+      getCashPartiesMock.mockResolvedValue([
+        { id: 'admin-a', displayName: 'Адмін А' },
+        { id: 'manager-id', displayName: 'Менеджер' },
+        { id: 'admin-b', displayName: 'Адмін Б' },
+      ])
+    }
   })
 })

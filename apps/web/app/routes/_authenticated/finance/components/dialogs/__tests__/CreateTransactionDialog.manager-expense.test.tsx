@@ -292,3 +292,58 @@ describe('CreateTransactionDialog — MANAGER cash-parties query gate', () => {
     expect(enabled.every((e) => e === true)).toBe(true)
   })
 })
+
+// MQA-2 (fix round 3): a failed `/finance/cash-parties` never passes silently for "only me".
+// `useQuery` is mocked in this file, so the retry is pinned as the query's `refetch`.
+describe('CreateTransactionDialog — MANAGER sees a failed party list and can retry (MQA-2)', () => {
+  let failed = true
+  const refetch = vi.fn(() => {
+    failed = false
+    return Promise.resolve()
+  })
+
+  beforeEach(() => {
+    failed = true
+    refetch.mockClear()
+    const base = vi.mocked(useQuery).getMockImplementation()!
+    vi.mocked(useQuery).mockImplementation(((opts: { queryKey: unknown[] }) =>
+      opts.queryKey[0] === 'finance-cash-parties'
+        ? {
+            data: failed ? undefined : [{ id: 'adm-1', displayName: 'Максим' }],
+            isLoading: false,
+            isFetching: false,
+            isError: failed,
+            isSuccess: !failed,
+            error: failed ? new Error('network') : null,
+            refetch,
+          }
+        : base(opts as never)) as never)
+  })
+
+  it('EXPENSE payer: shows the load error, retries, and clears it once the list loads', () => {
+    const view = render(<CreateTransactionDialog open onClose={() => {}} />, {
+      wrapper: I18nTestProvider,
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    const alert = screen.getByTestId('create-transaction-expense-payers-error')
+    expect(alert).toHaveTextContent('Не вдалося завантажити список платників.')
+    fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+    view.rerender(<CreateTransactionDialog open onClose={() => {}} />)
+    expect(screen.queryByTestId('create-transaction-expense-payers-error')).not.toBeInTheDocument()
+  })
+
+  it('ADMIN_INCOME receiver: shows the recipients load error, retries, and clears it', () => {
+    const view = render(<CreateTransactionDialog open onClose={() => {}} />, {
+      wrapper: I18nTestProvider,
+    })
+    const alert = screen.getByTestId('create-transaction-admin-income-parties-error')
+    expect(alert).toHaveTextContent('Не вдалося завантажити список отримувачів.')
+    fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+    view.rerender(<CreateTransactionDialog open onClose={() => {}} />)
+    expect(
+      screen.queryByTestId('create-transaction-admin-income-parties-error'),
+    ).not.toBeInTheDocument()
+  })
+})

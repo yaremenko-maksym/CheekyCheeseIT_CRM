@@ -31,8 +31,8 @@ import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { PayoutMethod, TransactionDto } from '@crm/shared'
 import { formatDate, kyivToday, latestSettleBusinessDay, transactionBusinessDay } from '@crm/shared'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { DatePickerField } from '@/components/ui/date-picker'
 import {
   Dialog,
@@ -354,7 +354,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                   data-testid="confirm-payout-admin-select"
                   className="h-9 text-sm"
                 >
-                  <SelectValue placeholder={t`— оберіть адміна —`} />
+                  <SelectValue placeholder={t`— оберіть отримувача —`} />
                 </SelectTrigger>
                 <SelectContent>
                   {recipientOptions.map((admin) => (
@@ -372,19 +372,11 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               {/* CR-L-2: a failed or empty recipient list says why the submit is blocked. A
                   MANAGER's list always holds himself, so only an ADMIN can see the empty state. */}
               {cashParties.isError ? (
-                <Alert variant="destructive" data-testid="confirm-payout-recipients-error">
-                  <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-                    <Trans>Не вдалося завантажити список отримувачів.</Trans>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void cashParties.refetch()}
-                    >
-                      <Trans>Спробувати ще раз</Trans>
-                    </Button>
-                  </AlertDescription>
-                </Alert>
+                <CashPartiesLoadError
+                  testId="confirm-payout-recipients-error"
+                  message={<Trans>Не вдалося завантажити список отримувачів.</Trans>}
+                  onRetry={() => void cashParties.refetch()}
+                />
               ) : (
                 cashParties.isSuccess &&
                 recipientOptions.length === 0 && (

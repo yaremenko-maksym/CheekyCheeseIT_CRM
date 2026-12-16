@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import type { ManagerPartyOption } from '../../../hooks/useCashParties'
 import { ManagerPayoutReceiverField } from './ManagerPayoutFields'
 import type { UserOption } from './shared'
@@ -54,6 +55,8 @@ export function ExpenseScopeFields({
   payerId = '',
   setPayerId,
   managerParties = [],
+  managerPartiesLoadFailed = false,
+  onRetryManagerParties,
 }: {
   expenseScope: ExpenseScope
   setExpenseScope: (v: ExpenseScope) => void
@@ -72,6 +75,9 @@ export function ExpenseScopeFields({
   setPayerId: (v: string) => void
   /** MANAGER only (`useManagerPartyOptions`): himself first, then the active ADMINs. */
   managerParties?: ManagerPartyOption[]
+  /** MANAGER only: `/finance/cash-parties` failed — the payer list holds only himself. */
+  managerPartiesLoadFailed?: boolean
+  onRetryManagerParties?: () => void
 }) {
   const { t } = useLingui()
   const selfId = managerParties.find((p) => p.isSelf)?.id ?? ''
@@ -164,6 +170,13 @@ export function ExpenseScopeFields({
               ))}
             </SelectContent>
           </Select>
+          {managerPartiesLoadFailed && onRetryManagerParties && (
+            <CashPartiesLoadError
+              testId="create-transaction-expense-payers-error"
+              message={<Trans>Не вдалося завантажити список платників.</Trans>}
+              onRetry={onRetryManagerParties}
+            />
+          )}
         </div>
       )}
 

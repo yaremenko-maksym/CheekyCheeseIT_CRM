@@ -30,7 +30,7 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { Textarea } from '@/components/ui/textarea'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { companyAccountApi } from '../../api'
-import { useManagerPartyOptions } from '../../hooks/useCashParties'
+import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
 import { emptyReceiptState, type ReceiptState } from '../ReceiptInput'
 import {
   newCreateKey,
@@ -125,6 +125,9 @@ export function CreateTransactionDialog({
   const expense = useExpenseScopeState(isManager ? 'PROJECT' : 'GENERAL')
   // Manager finance parity (D-WEB): himself first, then the active ADMINs; [] for other roles.
   const managerParties = useManagerPartyOptions(open && isManager)
+  // Same query key (one request): its error state drives the pickers' load-error alert (MQA-2).
+  const cashParties = useCashParties(open && isManager)
+  const retryManagerParties = () => void cashParties.refetch()
 
   // task-salary-company-account / task-salary-pay-flow: funding source per-type.
   // EXPENSE / ADMIN_INCOME keep the company-account funding selector. SALARY no
@@ -613,6 +616,8 @@ export function CreateTransactionDialog({
               managers={managerUsers}
               isManager={isManager}
               managerParties={managerParties}
+              managerPartiesLoadFailed={isManager && cashParties.isError}
+              onRetryManagerParties={retryManagerParties}
             />
           )}
 
@@ -645,7 +650,11 @@ export function CreateTransactionDialog({
               isSelectedProjectUsdt={isSelectedProjectUsdt}
               companyBalance={companyBalance}
               fmtUsdt={fmtUsdt}
-              {...(isManager && { managerParties })}
+              {...(isManager && {
+                managerParties,
+                managerPartiesLoadFailed: cashParties.isError,
+                onRetryManagerParties: retryManagerParties,
+              })}
             />
           )}
 

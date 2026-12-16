@@ -235,6 +235,24 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
   })
 })
 
+// MQA-2 (fix round 3): a failed cash-party list never passes silently for "only me".
+describe('PaySalaryDialog — MANAGER sees a failed payer list and can retry (MQA-2)', () => {
+  it('shows the load error, retries, and clears it once the list loads', async () => {
+    getCashPartiesMock.mockClear()
+    getCashPartiesMock.mockRejectedValueOnce(new Error('network'))
+    renderDialog()
+    const alert = await screen.findByTestId('pay-salary-payers-error')
+    expect(alert).toHaveTextContent('Не вдалося завантажити список платників.')
+    // "Я" stays selectable while the list fails.
+    expect(screen.getByTestId('pay-salary-account-admin-manager-id')).toBeInTheDocument()
+    expect(getCashPartiesMock).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await waitFor(() => expect(getCashPartiesMock).toHaveBeenCalledTimes(2))
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toBeInTheDocument()
+    expect(screen.queryByTestId('pay-salary-payers-error')).not.toBeInTheDocument()
+  })
+})
+
 describe('PaySalaryDialog — ADMIN keeps the full payer list (PR 7b control)', () => {
   it('an ADMIN still sees the company account and every partner', async () => {
     currentUser = ADMIN

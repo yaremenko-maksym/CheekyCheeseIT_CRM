@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import type { ManagerPartyOption } from '../../../hooks/useCashParties'
 import type { UserOption } from './shared'
 
@@ -35,6 +36,8 @@ export function AdminIncomeReceiverField({
   companyBalance,
   fmtUsdt,
   managerParties,
+  managerPartiesLoadFailed = false,
+  onRetryManagerParties,
 }: {
   receiverId: string
   setReceiverId: (v: string) => void
@@ -46,6 +49,9 @@ export function AdminIncomeReceiverField({
   companyBalance: number
   fmtUsdt: (n: number) => string
   managerParties?: ManagerPartyOption[]
+  /** MANAGER only: `/finance/cash-parties` failed — the receiver list holds only himself. */
+  managerPartiesLoadFailed?: boolean
+  onRetryManagerParties?: () => void
 }) {
   const { t } = useLingui()
   const selfId = managerParties?.find((p) => p.isSelf)?.id
@@ -105,6 +111,13 @@ export function AdminIncomeReceiverField({
           )}
         </SelectContent>
       </Select>
+      {managerPartiesLoadFailed && onRetryManagerParties && (
+        <CashPartiesLoadError
+          testId="create-transaction-admin-income-parties-error"
+          message={<Trans>Не вдалося завантажити список отримувачів.</Trans>}
+          onRetry={onRetryManagerParties}
+        />
+      )}
       {/* USDT-route-specific: createAdminIncome never books an
                   obligation (AC3) — showing this on a FOP/GIG project would be
                   a false promise. */}
