@@ -425,3 +425,10 @@ Six surviving mutants in changed web code (budget 0). No behaviour change.
 - A1: `AdminIncomeReceiverField`'s caller omits `managerPartiesLoadFailed` for non-managers (conditional spread),
   so "every caller passes it" is not literally true; removing the default is still behaviour-neutral because the
   only read is a truthiness `&&`.
+
+### Verification
+
+- Mutation gate, scoped to the three files (`MUTATION_ONLY_FILES`, `--changed`): 85 mutants — killed 85, survived 0,
+  no-coverage 0, ignored 0 (AdminIncomeReceiverField 26, ExpenseScopeFields 44, FundingSourceFields 15). The hoisted
+  `enabled && !!selfPayer` expression yields 5 mutants, all killed.
+- Web unit tests (Node 22.23.4): 602 files, 10273 passed. Typecheck, eslint and prettier clean.
