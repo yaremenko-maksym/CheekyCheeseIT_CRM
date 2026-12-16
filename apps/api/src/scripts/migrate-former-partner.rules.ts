@@ -165,7 +165,7 @@ const minor = (amount: number): number => Math.round(amount * MONEY_SCALE)
 
 /**
  * Spec §6.5: where per-income IOUs exist, their parts (a retained part and an open remainder,
- * settled or not) must sum to `roundShareAmount(gross, cut%)`, as `bookCompanyObligations` books
+ * settled or not) must sum to `roundShareAmount(gross, cut%)`, as `bookAdminObligations` books
  * them, and carry the same percent. Returns the first kind that disagrees, or null.
  */
 export function iouDisagreement(

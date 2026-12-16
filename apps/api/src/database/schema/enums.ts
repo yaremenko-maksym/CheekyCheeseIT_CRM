@@ -109,7 +109,7 @@ export const transactionTypeEnum = pgEnum('transaction_type', [
   // of SENIOR_PENDING_PAYOUT: a visible IOU row (status=PENDING_PAYMENT,
   // receiverId=drop, senderLabel='COMPANY') paired with a pending_obligations
   // row (creditor=drop, debtorType='COMPANY'), settled by ADMIN via
-  // settleByCompany → PAYOUT_DROP. Must stay LAST for a clean additive
+  // settleByAdmin → PAYOUT_DROP. Must stay LAST for a clean additive
   // ALTER TYPE ... ADD VALUE.
   'DROP_PENDING_PAYOUT',
   // Manager-role plan PR 7a (design §4.5): an ordinary transfer that pays a manager, not a dividend.

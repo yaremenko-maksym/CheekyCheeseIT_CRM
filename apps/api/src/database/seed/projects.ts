@@ -299,7 +299,7 @@ export async function seedProjects({ db }: SeedCtx): Promise<SeedProjectIds> {
   // (Nazar) + a bound DROP (Viktor / DROP1). task-drop-share-override-and-receiver
   // (C10): gives dev/E2E a fixture to exercise the admin-USDT declaration flow
   // (POST /api/finance/usdt-income → SENIOR_PENDING_PAYOUT + DROP_PENDING_PAYOUT
-  // obligations → settleByCompany). GamingTec is intentionally NOT seeded (it is a
+  // obligations → settleByAdmin). GamingTec is intentionally NOT seeded (it is a
   // prod-only project handled by the manual migration).
   await db.insert(schema.projects).values({
     name: 'USDT DropVault',

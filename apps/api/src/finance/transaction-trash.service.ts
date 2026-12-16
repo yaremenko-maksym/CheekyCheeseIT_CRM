@@ -77,7 +77,7 @@ export class TransactionTrashService {
       // obligation (open OR already closed) still references as its source
       // used to fail loudly at the DB (23503). Soft-delete never touches that
       // FK, so without this explicit check the protection would silently
-      // disappear — `settleByCompany` could later try to settle an obligation
+      // disappear — `settleByAdmin` could later try to settle an obligation
       // whose source row no longer "exists" from every reader's point of view.
       //
       // security-review PR #456 (MED-1): re-run INSIDE the transaction,

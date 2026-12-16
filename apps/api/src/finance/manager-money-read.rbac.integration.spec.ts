@@ -435,7 +435,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
     const settle = await app.call(
       app.admin,
       'POST',
-      `/api/pending-settlements/by-source-transaction/${P_IOU}/settle-company`,
+      `/api/pending-settlements/by-source-transaction/${P_IOU}/settle-admin`,
       {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: app.admin.id,
@@ -607,7 +607,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
             app.call(
               former,
               'POST',
-              `/api/pending-settlements/by-source-transaction/${T_FP_IOU}/settle-company`,
+              `/api/pending-settlements/by-source-transaction/${T_FP_IOU}/settle-admin`,
               {
                 fundingSource: 'ADMIN_PERSONAL',
                 currency: 'USD',

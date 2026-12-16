@@ -67,7 +67,7 @@ export class InvoiceCreationService {
    * the 74% they're paying back to the company).
    *
    * task-aggregate-invoice-per-payout: this trigger is kept for legacy /
-   * settle-by-company callers (`PendingSettlementService.settleByCompany`)
+   * settle-by-company callers (`PendingSettlementService.settleByAdmin`)
    * that still create one invoice per SENIOR_INCOME row. The main payout
    * flow now uses `autoCreateForPayout` (one invoice per PAYOUT, aggregating
    * all linked income rows).

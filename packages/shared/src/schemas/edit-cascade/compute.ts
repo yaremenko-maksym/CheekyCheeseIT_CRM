@@ -23,7 +23,7 @@ import type {
 /**
  * The SAME float-safe equality `adminUpdateTransaction`'s BIZ-18 guard uses
  * (`apps/api/src/finance/transactions.service.ts:2970-2971`) and
- * `settleByCompany`'s post-claim TOCTOU re-check
+ * `settleByAdmin`'s post-claim TOCTOU re-check
  * (`apps/api/src/finance/pending-settlement.service.ts:870`) — DB
  * `numeric(15,6)` round-trips through a string, so two values that print
  * identically at 6 decimals ARE the same money value even when the raw
@@ -40,7 +40,7 @@ export function amountsDiffer(a: number, b: number): boolean {
  * Are «сколько уже выплачено» and «сколько должно быть» the same unit?
  *
  * HIGH-2 / HIGH-2-residual, stated once. `settledAmount` is accumulated in the
- * currency the payment was actually made in (`settleByCompany` stamps
+ * currency the payment was actually made in (`settleByAdmin` stamps
  * `settled_currency`), while the figure it is compared against is always in the
  * ROW's own currency. A drop obligation closed in UAH puts ~2000 into the
  * accumulator and would call almost any USDT edit an overpayment.
@@ -182,7 +182,7 @@ function resolveDerivative(
   // HIGH-2 (security-review round 1) + HIGH-2-residual (round 2): `newAmount`
   // is always a share of `newSourceAmount`, expressed in the SOURCE's OWN
   // currency (`sourceCurrency`), but on a DROP-branch row `settledAmount`
-  // can be denominated in the PAYMENT currency — `settleByCompany` converts
+  // can be denominated in the PAYMENT currency — `settleByAdmin` converts
   // and stamps `settled_currency` (pending-settlement.service.ts).
   // Subtracting one from the other when they are not the same unit is not
   // an approximation, it is a wrong number — a drop obligation closed in

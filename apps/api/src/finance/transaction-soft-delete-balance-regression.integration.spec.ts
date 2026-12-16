@@ -350,7 +350,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const before = await balanceSvc.getSeniorBalance(SENIOR_1.id, 'USDT')
 
       const db = drizzle(_pool!, { schema })
-      // seniorSharePercent NULL ⇒ amount used AS-IS (settleByCompany-style NET row).
+      // seniorSharePercent NULL ⇒ amount used AS-IS (settleByAdmin-style NET row).
       await db.insert(transactions).values(
         withPeriodMonth({
           id: ALL_EXTRA_TX_IDS[5]!,

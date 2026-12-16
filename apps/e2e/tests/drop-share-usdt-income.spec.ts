@@ -388,7 +388,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       // admin account is still clicked explicitly; the request body is the proof of
       // the funding choice (the list DTO does not expose fundingSource).
       const isSettleCall = (r: { url(): string; method(): string }): boolean =>
-        r.url().includes('/settle-company') && r.method() === 'POST'
+        r.url().includes('/settle-admin') && r.method() === 'POST'
 
       await page.goto('/finance')
       const settleSeniorBtn = page.getByTestId(`tx-row-settle-senior-payout-${seniorPending!.id}`)

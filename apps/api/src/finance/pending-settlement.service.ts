@@ -9,7 +9,7 @@
  *   debtorType='COMPANY': both crypto + cash channels create a
  *   SENIOR_PENDING_PAYOUT (debtor=COMPANY) immediately after the
  *   drop→company payment is recorded. The senior balance only moves once
- *   ADMIN closes the obligation via `settleByCompany`, which
+ *   ADMIN closes the obligation via `settleByAdmin`, which
  *   (task-settle-in-place, ADR 2026-07-14):
  *     - flips the source IOU row (SENIOR_PENDING_PAYOUT) → SENIOR_INCOME
  *       (status=PAID, the legal invoice type) IN PLACE — no second row,
@@ -29,7 +29,7 @@
  * Read endpoints:
  *   - `listSeniorObligations` — SENIOR sees own; ADMIN see all
  *     active COMPANY-debt + legacy DROP-debt obligations.
- *   - `listCompanyObligations` — ADMIN-only view of pending
+ *   - `listAdminObligations` — ADMIN-only view of pending
  *     COMPANY debts to seniors. Used by the new finance page card.
  *
  * The DTO denormalises debtor/senior/project names so the UI cards render
@@ -105,7 +105,7 @@ import {
  * task-remove-settle-currency (2026-07): `currency` is OPTIONAL — a SENIOR
  * settle still never sends one (every senior obligation is denominated in
  * USDT; see transactions.service.ts createIous). When omitted,
- * `settleByCompany` defaults it to `obligation.currency` (always USDT in
+ * `settleByAdmin` defaults it to `obligation.currency` (always USDT in
  * practice). It stays on the type (not removed) so a defensive/legacy caller
  * that still passes an explicit currency keeps working — the BIZ-03 guard
  * below still validates it when present.
@@ -113,7 +113,7 @@ import {
  * task-drop-payout-currency (2026-08): a DROP settle DOES now send `currency`
  * explicitly — the owner-facing dialog lets the recipient's payout be paid in
  * any of the four currencies. See the amount-conversion block in
- * `settleByCompany` for how the actual paid figure is derived (never trusted
+ * `settleByAdmin` for how the actual paid figure is derived (never trusted
  * from the client — there is nothing to trust, the dialog's amount field is
  * fully disabled).
  *
@@ -180,7 +180,7 @@ export class PendingSettlementService {
    * obligations to close. Returns every PENDING obligation with
    * debtorType='COMPANY'.
    */
-  async listCompanyObligations(actor: SessionUser): Promise<PendingSettlementItemDto[]> {
+  async listAdminObligations(actor: SessionUser): Promise<PendingSettlementItemDto[]> {
     if (actor.role !== 'ADMIN') {
       throw apiError('FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
@@ -219,7 +219,7 @@ export class PendingSettlementService {
    *   - Trigger `autoCreateForSeniorPayout(<flipped SENIOR_INCOME id>)` outside
    *     the transaction so a failing PDF/S3 step doesn't roll back the closure.
    */
-  async settleByCompany(
+  async settleByAdmin(
     obligationId: string,
     actor: SessionUser,
     funding?: SettleFunding,
@@ -347,7 +347,7 @@ export class PendingSettlementService {
       const payer = await this.db.db.query.users.findFirst({
         where: eq(users.id, payerAdminId),
       })
-      // D-PAYER: a MANAGER's payer passed `assertManagerCashPartyAllowed` at the top of `settleByCompany`
+      // D-PAYER: a MANAGER's payer passed `assertManagerCashPartyAllowed` at the top of `settleByAdmin`
       // (himself or an active ADMIN), so only the row must exist (`!payer` below); an ADMIN
       // actor's payer must be an ADMIN.
       const payerAllowed = actor.role === 'MANAGER' || payer?.role === 'ADMIN'
@@ -369,9 +369,9 @@ export class PendingSettlementService {
     // (ck_transactions_sender_ne_receiver) would reject the UPDATE below with
     // an opaque constraint-violation error. This method updates the SAME
     // pre-existing row `paySalary` does (sender resolved here, receiver fixed
-    // at IOU-creation time by `bookCompanyObligations`) and, same as there,
+    // at IOU-creation time by `bookAdminObligations`) and, same as there,
     // never re-checks the CREDITOR's current role. `obligation.creditorUserId`
-    // is the settling row's `receiverId` — `bookCompanyObligations` stamps
+    // is the settling row's `receiverId` — `bookAdminObligations` stamps
     // both to the SAME id in the SAME insert (senior.id / drop.id), so no
     // extra read is needed.
     //
@@ -401,7 +401,7 @@ export class PendingSettlementService {
 
     // ── task-drop-payout-currency: the FACT of the payment vs the OBLIGATION ──
     //
-    // A DROP obligation is always booked in USDT (see `bookCompanyObligations`
+    // A DROP obligation is always booked in USDT (see `bookAdminObligations`
     // in transactions.service.ts). The owner-facing dialog lets the payout be
     // settled in any of the four currencies, but its amount field is fully
     // DISABLED — there is no client-typed figure to trust or distrust, only a
@@ -534,7 +534,7 @@ export class PendingSettlementService {
     // `funding` carrying a MANDATORY receipt. Re-validate on the service against
     // the RESOLVED currency (COMPANY_ACCOUNT → USDT → explorer-only), and verify
     // the doc binding for an ADMIN_PERSONAL file receipt. The legacy obligation-id
-    // `:id/settle-company` route passes NO funding and keeps its pre-feature
+    // `:id/settle-admin` route passes NO funding and keeps its pre-feature
     // behaviour (no receipt — backward compat; that route has no UI to attach one).
     // Fix round 7 (SO-2; owner decision 2026-12-08): a MANAGER settle of an IOU carrying a receipt
     // he did not bind keeps it (no receipt needed); one he sends there is the 409
@@ -661,7 +661,7 @@ export class PendingSettlementService {
       // below carries the actionable instruction; this log line keeps the
       // full diagnostic for whoever investigates the refusal.
       this.logger.warn(
-        `settleByCompany funding source mismatch: source=«${describe(sourceFundingSource)}»` +
+        `settleByAdmin funding source mismatch: source=«${describe(sourceFundingSource)}»` +
           `${priorPayer}, settle=«${describe(settleFundingSource)}»`,
       )
       throw apiError('FINANCE_SETTLEMENT_FUNDING_SOURCE_MUST_MATCH', HttpStatus.BAD_REQUEST)
@@ -720,7 +720,7 @@ export class PendingSettlementService {
         await this.db.db.insert(transactionAuditLog).values(settlePayAuditValues(plan, flippedRow))
       } catch (auditErr) {
         this.logger.error(
-          `settleByCompany: failed to persist audit record for transaction=${flippedRow.id}: ${(auditErr as Error).message}`,
+          `settleByAdmin: failed to persist audit record for transaction=${flippedRow.id}: ${(auditErr as Error).message}`,
           (auditErr as Error).stack,
         )
       }
@@ -748,17 +748,17 @@ export class PendingSettlementService {
    * transaction id, but the settle money-gate lives on the linked
    * `pending_obligations` row (joined via `sourceTransactionId`). We resolve the
    * single PENDING obligation for that source transaction and delegate to the
-   * existing, audited `settleByCompany` (which performs the atomic + idempotent
+   * existing, audited `settleByAdmin` (which performs the atomic + idempotent
    * PENDING→PAID flip, company-account debit gate, and SENIOR_INCOME + invoice
    * cascade). RBAC, money gate and double-settle protection are all inherited
-   * verbatim from settleByCompany — this method adds NO new money path.
+   * verbatim from settleByAdmin — this method adds NO new money path.
    *
    * RBAC is checked HERE first (ADMIN, or a MANAGER in scope — PR 7b) so a non-privileged
    * caller gets 403 BEFORE we reveal whether any obligation exists (no
-   * enumeration oracle). settleByCompany re-checks the same gate (defense in
+   * enumeration oracle). settleByAdmin re-checks the same gate (defense in
    * depth).
    */
-  async settleByCompanySourceTransaction(
+  async settleByAdminSourceTransaction(
     sourceTransactionId: string,
     actor: SessionUser,
     funding?: SettleFunding,
@@ -774,7 +774,7 @@ export class PendingSettlementService {
 
     // Find the single still-open obligation backing this SENIOR_PENDING_PAYOUT
     // row. Scoping to status=PENDING avoids re-resolving an already-closed
-    // obligation (settleByCompany would 400 on it anyway, but this gives a
+    // obligation (settleByAdmin would 400 on it anyway, but this gives a
     // precise 404 for «nothing left to pay» and never reuses a stale row).
     const obligation = await this.db.db.query.pendingObligations.findFirst({
       where: and(
@@ -786,7 +786,7 @@ export class PendingSettlementService {
       throw apiError('FINANCE_OPEN_OBLIGATION_NOT_FOUND_FOR_TRANSACTION', HttpStatus.NOT_FOUND)
     }
 
-    return this.settleByCompany(obligation.id, actor, funding)
+    return this.settleByAdmin(obligation.id, actor, funding)
   }
 
   // ── Internals ─────────────────────────────────────────────────────────────

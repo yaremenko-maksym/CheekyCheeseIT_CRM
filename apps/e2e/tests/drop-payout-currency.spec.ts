@@ -171,7 +171,7 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
       .fill('https://drive.google.com/file/dropcurrencyspec')
 
     const settleRes = page.waitForResponse(
-      (r) => r.url().includes('/settle-company') && r.request().method() === 'POST',
+      (r) => r.url().includes('/settle-admin') && r.request().method() === 'POST',
     )
     await dialog.getByTestId('settle-senior-submit').click()
     const res = await settleRes
@@ -194,7 +194,7 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
       }>
     }
     const recorded = body.created.find((c) => c.id === dropPendingId)
-    expect(recorded, 'the flipped PAYOUT_DROP row must be returned by settle-company').toBeTruthy()
+    expect(recorded, 'the flipped PAYOUT_DROP row must be returned by settle-admin').toBeTruthy()
     expect(recorded!.currency).toBe('UAH')
     expect(parseFloat(recorded!.amount)).toBeCloseTo(shownUah, 2)
     // AC4: obligation snapshot stamped.
@@ -247,7 +247,7 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
       .fill('https://etherscan.io/tx/0xdropcurrencydate')
 
     const settleRes = page.waitForResponse(
-      (r) => r.url().includes('/settle-company') && r.request().method() === 'POST',
+      (r) => r.url().includes('/settle-admin') && r.request().method() === 'POST',
     )
     await dialog.getByTestId('settle-senior-submit').click()
     const res = await settleRes

@@ -570,7 +570,7 @@ describe.skipIf(!hasDatabaseUrl())(
             txDate: resolveTransactionDate(null),
           }),
           // Settled obligation — same lifecycle as a DROP_PENDING_PAYOUT that
-          // settleByCompany flipped IN PLACE to PAYOUT_DROP/PAID (never a second
+          // settleByAdmin flipped IN PLACE to PAYOUT_DROP/PAID (never a second
           // row). Feeds `balance`, NOT `pendingObligationAmount` (§AC2).
           withPeriodMonth({
             id: OBLIGATION_PAID_A_ID,

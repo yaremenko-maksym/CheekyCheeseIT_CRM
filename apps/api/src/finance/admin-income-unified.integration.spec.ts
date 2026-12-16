@@ -24,7 +24,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  *
  * THE INCIDENT THIS PINS: a prod ADMIN_INCOME row on a USDT-payment project
  * (GamingTec, 4708.69 USDT) had NO drop share — `createAdminIncome` never
- * calls `bookCompanyObligations`, and a human had used it on a USDT project
+ * calls `bookAdminObligations`, and a human had used it on a USDT project
  * instead of `declareUsdtProjectIncome`. The fix removes the choice (one
  * unified web form routes by `project.paymentType`); this spec proves the
  * SERVER-side half holds regardless of what any client sends:

@@ -11,7 +11,7 @@
  *     (not other types / other statuses).
  *
  * settle-drop-btn: also pins the mirror for DROP_PENDING_PAYOUT rows (same
- * shape, same generic settle-company endpoint — see the second describe block
+ * shape, same generic settle-admin endpoint — see the second describe block
  * below). The RBAC condition is asserted to be IDENTICAL to the senior branch.
  *
  * The row is a <m.tr> rendered inside <AnimatePresence>; we mock
@@ -195,7 +195,7 @@ describe('TransactionRow — settle senior payout button', () => {
 
 // settle-drop-btn: mirror of the SENIOR_PENDING_PAYOUT suite above for
 // DROP_PENDING_PAYOUT rows (the company's IOU to a drop from their own
-// USDT-project income — same row shape, same generic settle-company endpoint,
+// USDT-project income — same row shape, same generic settle-admin endpoint,
 // see TransactionRow.tsx canSettleSeniorPayout). The RBAC condition MUST stay
 // identical to the senior branch — no additional restriction for the mirror.
 const DROP_ID = '33333333-3333-4333-8333-333333333333'

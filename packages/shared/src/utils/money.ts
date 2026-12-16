@@ -2,7 +2,7 @@
  * Decimal-safe share-of-income rounding — SINGLE SOURCE OF TRUTH.
  *
  * task-admin-income-unified. The API books a senior/drop obligation with
- * `roundShareAmount` (`bookCompanyObligations` / `computeDropDistribution` in
+ * `roundShareAmount` (`bookAdminObligations` / `computeDropDistribution` in
  * `apps/api/src/finance/transactions.service.ts`) the moment a USDT-project
  * income is created. The web client now has to PREDICT that exact amount
  * BEFORE submit, so the pre-submit banner in `CreateTransactionDialog` can

@@ -143,7 +143,7 @@ export function FromTo({ tx: rawTx }: { tx: TransactionDto }) {
     // (SENIOR_PENDING_PAYOUT shares the DROP_PENDING_PAYOUT body — byte-identical arms.)
     case 'SENIOR_PENDING_PAYOUT':
     // Manual QA #367 fix: mirror of SENIOR_PENDING_PAYOUT above — the company
-    // owes a drop their USDT-project share (booked by bookCompanyObligations,
+    // owes a drop their USDT-project share (booked by bookAdminObligations,
     // same row shape: senderLabel='COMPANY', receiverId = the drop). Without
     // this case the row fell through to `default` and rendered a bare "—"
     // (no participant at all), unlike the senior row right above it.
@@ -177,7 +177,7 @@ export function FromTo({ tx: rawTx }: { tx: TransactionDto }) {
 
     // fix/payout-drop-from-to: the auto-created drop share credited after
     // payPayoutRequest on a drop-project settles (see
-    // PendingSettlementService.settleByCompany). Sender mirrors the funding
+    // PendingSettlementService.settleByAdmin). Sender mirrors the funding
     // source: COMPANY_ACCOUNT/legacy rows carry senderId=null +
     // senderLabel='COMPANY' (non-clickable alias), ADMIN_PERSONAL rows carry
     // a real senderId/senderName (the admin who personally funded it) —

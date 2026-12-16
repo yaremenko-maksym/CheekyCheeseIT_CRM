@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { AdminIncomeService } from './admin-income.service'
-import { bookCompanyObligations } from './company-obligations.util'
+import { bookAdminObligations } from './admin-obligations.util'
 import { resolveDropShare } from './drop-share-resolver'
 
 const managerShareMock = vi.hoisted(() => vi.fn())
@@ -24,7 +24,7 @@ vi.mock('./receipt.util', async (orig) => ({
   ...(await orig<typeof import('./receipt.util')>()),
   assertReceiptDocumentBindable: vi.fn(),
 }))
-vi.mock('./company-obligations.util', () => ({ bookCompanyObligations: vi.fn() }))
+vi.mock('./admin-obligations.util', () => ({ bookAdminObligations: vi.fn() }))
 vi.mock('./senior-share-snapshot.util', () => ({
   resolveSeniorShareSnapshot: vi.fn(async () => ({ value: 30, source: 'USER_DEFAULT' })),
 }))
@@ -400,7 +400,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () =
       dropSharePercent: 5,
       dropSharePercentSource: 'PROJECT',
     })
-    expect(vi.mocked(bookCompanyObligations)).toHaveBeenLastCalledWith(
+    expect(vi.mocked(bookAdminObligations)).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.objectContaining({
         senior: null,
@@ -418,7 +418,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () =
     })
     await h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: MANAGER.id }, MANAGER)
     expect(h.inserted[0]).toMatchObject({ receiverId: MANAGER.id, seniorSharePercent: 30 })
-    expect(vi.mocked(bookCompanyObligations)).toHaveBeenLastCalledWith(
+    expect(vi.mocked(bookAdminObligations)).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.objectContaining({ senior: expect.objectContaining({ id: SENIOR_ROW.id }) }),
     )

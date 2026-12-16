@@ -157,7 +157,7 @@ export class TransactionLifecycleService {
    * `payPayoutRequest` now fires one PAYOUT-trigger after the cascade
    * instead of N SENIOR_INCOME-triggers (one per linked income). The
    * SENIOR_INCOME branch is kept for legacy callers
-   * (`PendingSettlementService.settleByCompany`).
+   * (`PendingSettlementService.settleByAdmin`).
    */
   async safeAutoCreateInvoice(
     kind: 'SENIOR_INCOME' | 'SALARY' | 'PAYOUT',
@@ -223,7 +223,7 @@ export class TransactionLifecycleService {
    * primary insert has already committed by the time this runs.
    *
    * Deliberately NOT wired into every INTERNAL cascade insert (obligation
-   * placeholders booked by `bookCompanyObligations`, the monthly salary cron,
+   * placeholders booked by `bookAdminObligations`, the monthly salary cron,
    * drop-payout cascade rows) — those are system-derived side-effects of an
    * already-audited primary action, not a second independent "creation" a
    * human decided to make.

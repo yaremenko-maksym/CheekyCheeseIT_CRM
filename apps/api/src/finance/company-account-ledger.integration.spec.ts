@@ -438,7 +438,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // `pg_advisory_xact_lock`, killed and confirmed via `pg_stat_activity`).
       // The row is therefore visible, briefly, WITHOUT lock protection: insert
       // → one gate call → delete, no artificial delay, minimising the window.
-      // A concurrent createExpense/paySalary/settleByCompany/createDividend in
+      // A concurrent createExpense/paySalary/settleByAdmin/createDividend in
       // another agent's process during that narrow window would also
       // (correctly, if confusingly) reject — the SAME residual risk every
       // C-3 test in company-account-balance-off-currency.integration.spec.ts
@@ -837,7 +837,7 @@ describe.skipIf(!hasDatabaseUrl())(
           },
           async () => {
             // The GATE (shared helper, same one createExpense/paySalary/
-            // settleByCompany/createDividend call directly) still throws —
+            // settleByAdmin/createDividend call directly) still throws —
             // unchanged by round 3.
             await expect(gateBalance()).rejects.toThrow()
 

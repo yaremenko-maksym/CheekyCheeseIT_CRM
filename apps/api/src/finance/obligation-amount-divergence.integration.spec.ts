@@ -35,9 +35,9 @@ import { withPeriodMonth } from './period-month.util'
  *
  * L3, the live defect this closes: `pending_obligations.amount` is a SEPARATE
  * stored copy of the exact same number as the source IOU's `transactions.amount`
- * — bookCompanyObligations inserts both with the identical share at booking
+ * — bookAdminObligations inserts both with the identical share at booking
  * time. Nothing kept them in sync afterwards. The settle-time money gate reads
- * FROM `obligation.amount` (PendingSettlementService.settleByCompany) while the
+ * FROM `obligation.amount` (PendingSettlementService.settleByAdmin) while the
  * company-account ledger debits BY `transactions.amount` once the row flips to
  * PAID (computeCompanyAccountBalanceFromLedger, SENIOR_INCOME/PAYOUT_DROP
  * terms) — so a `adminUpdateTransaction` that touched only the transactions
@@ -424,7 +424,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(obligationAfter.amount).toBe(String(tooMuch.toFixed(6)))
 
       await expect(
-        settleSvc.settleByCompany(obligationAfter.id, ADMIN_MAKSYM, {
+        settleSvc.settleByAdmin(obligationAfter.id, ADMIN_MAKSYM, {
           fundingSource: 'COMPANY_ACCOUNT',
           receiptExternalUrl: 'https://etherscan.io/tx/0xobligationdivergencespec',
         }),
@@ -455,7 +455,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(obligation.amount).toBe('555.000000')
 
       const beforeSettle = await gateBalance()
-      const res = await settleSvc.settleByCompany(obligation.id, ADMIN_MAKSYM, {
+      const res = await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
         fundingSource: 'COMPANY_ACCOUNT',
         receiptExternalUrl: 'https://etherscan.io/tx/0xobligationdivergencespec',
       })
@@ -479,7 +479,7 @@ describe.skipIf(!hasDatabaseUrl())(
     it('AC3: a settled (PAID) obligation is left alone — amountChanged sync is scoped to status=PENDING', async () => {
       await declare(1000)
       const { obligation } = await seniorObligationAndSource()
-      await settleSvc.settleByCompany(obligation.id, ADMIN_MAKSYM, {
+      await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
         fundingSource: 'COMPANY_ACCOUNT',
         receiptExternalUrl: 'https://etherscan.io/tx/0xobligationdivergencespec',
       })
@@ -504,7 +504,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     // ── MED-4 (security-review round on PR #598): the DROP branch, real DB ────
     // Everything above exercised only the SENIOR path. The DROP branch is
-    // strictly more dangerous (see MED-1 below): `settleByCompany` OVERWRITES
+    // strictly more dangerous (see MED-1 below): `settleByAdmin` OVERWRITES
     // the flipped row's `amount` with a value derived from the pre-transaction
     // snapshot, instead of leaving it untouched the way the senior flip does.
     it('MED-4: edit-then-settle on a DROP obligation — both copies sync, ledger debits the EDITED amount (same currency, no conversion)', async () => {
@@ -521,7 +521,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(afterEdit.amount).toBe('321.000000')
 
       const beforeSettle = await gateBalance()
-      const res = await settleSvc.settleByCompany(obligation.id, ADMIN_MAKSYM, {
+      const res = await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
         fundingSource: 'COMPANY_ACCOUNT',
         receiptExternalUrl: 'https://etherscan.io/tx/0xobligationdivergencedropspec',
       })
@@ -541,7 +541,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     // ── MED-1 (security-review round on PR #598, TOCTOU race — real DB) ───────
     //
-    // `settleByCompany` reads the obligation via `loadObligation` OUTSIDE its
+    // `settleByAdmin` reads the obligation via `loadObligation` OUTSIDE its
     // own DB transaction, then re-checks only `status` (not `amount`) in the
     // conditional claim inside it. Before this task, `pending_obligations
     // .amount` had no write path once booked, so that snapshot could never go
@@ -574,7 +574,7 @@ describe.skipIf(!hasDatabaseUrl())(
         loadObligation: (id: string) => Promise<typeof obligation>
       }
       const originalLoadObligation = svcAsPrivate.loadObligation
-      // settleByCompany's OWN pre-transaction read returns a STALE snapshot —
+      // settleByAdmin's OWN pre-transaction read returns a STALE snapshot —
       // as if it had run BEFORE the edit above, even though (for the test's
       // determinism) it is invoked after. This isolates exactly the one read
       // the fix guards, without needing real concurrency.
@@ -583,7 +583,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const baseBalance = await gateBalance()
       try {
         await expect(
-          settleSvc.settleByCompany(obligation.id, ADMIN_MAKSYM, {
+          settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
             fundingSource: 'COMPANY_ACCOUNT',
             receiptExternalUrl: 'https://etherscan.io/tx/0xobligationdivergencedropspec',
           }),

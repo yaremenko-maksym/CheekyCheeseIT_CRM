@@ -19,7 +19,7 @@
  *   merely RECORDS one already earned. A salary accrues against a period of
  *   employment a dismissed person will not work → refuse. Writes that record
  *   something already earned must not grow the barrier even when they insert new
- *   rows naming a person — `bookCompanyObligations` inserts
+ *   rows naming a person — `bookAdminObligations` inserts
  *   SENIOR_PENDING_PAYOUT / DROP_PENDING_PAYOUT with the senior's / drop's own
  *   `receiverId`, and that is their share of income already received; refusing
  *   would strand money that is owed.

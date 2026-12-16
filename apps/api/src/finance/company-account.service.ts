@@ -91,7 +91,7 @@ export class CompanyAccountService {
 
   /**
    * Derived USDT balance for the read-only display endpoint. Both this and
-   * every money-moving gate (createExpense/paySalary/settleByCompany/
+   * every money-moving gate (createExpense/paySalary/settleByAdmin/
    * createDividend, in TransactionsService / PendingSettlementService / THIS
    * service's own createDividend below) read the SAME 8-term ledger formula
    * (company-account-balance.ts) — display and gate can never disagree on
@@ -654,7 +654,7 @@ export class CompanyAccountService {
    * account DEBIT (the ledger formula subtracts every PAID DIVIDEND_TO_ADMIN),
    * yet this path previously inserted UNCONDITIONALLY — overdrawing the shared
    * account into a negative balance. Mirrors the createExpense / paySalary /
-   * settleByCompany debit pattern: wrap gate-read + debit-write in ONE DB
+   * settleByAdmin debit pattern: wrap gate-read + debit-write in ONE DB
    * transaction and acquire the SHARED company-account advisory lock FIRST, so
    * two concurrent dividends serialize — the second blocks, re-reads the
    * already-reduced balance and is correctly refused. The lock entry also folds
@@ -726,7 +726,7 @@ export class CompanyAccountService {
     // AN ADMIN PARTNER HAS NO OBLIGATION ROW — READ THIS BEFORE ADDING A FIFTH
     // PATH (security-review MED-2 on PR #564 corrected an earlier version of
     // this comment, which claimed the opposite). For a SENIOR or a DROP, what
-    // the company owes is a durable row: `bookCompanyObligations` is the only
+    // the company owes is a durable row: `bookAdminObligations` is the only
     // writer of `pending_obligations`, and it stamps `creditorUserId` as
     // `senior.id` or `drop.id` — never an admin, explicitly (`senior.role !==
     // 'ADMIN'` guards the senior branch). An ADMIN partner's share is not a
@@ -734,7 +734,7 @@ export class CompanyAccountService {
     // `ADMIN_INCOME` / `ADMIN_TRANSFER` / `PAYOUT_CONFIRMED` (and legacy
     // `PAYOUT_ADMIN`, which no live path mints any more) minus what they sent
     // out. There is therefore no admin-side analogue of
-    // `manualConfirmPayout` / `settleByCompany` to fall back on.
+    // `manualConfirmPayout` / `settleByAdmin` to fall back on.
     //
     // The consequence, stated plainly because it is easy to miss: with this
     // guard plus the four in `TransactionsService` (`createAdminIncome`,

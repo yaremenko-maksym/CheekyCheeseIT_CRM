@@ -441,7 +441,7 @@ describe('PayoutDetailDialog — «Транзакции в выплате» list
   })
 })
 
-// task-split-payouts-and-obligations (backlog 174). `settleByCompany` flips a
+// task-split-payouts-and-obligations (backlog 174). `settleByAdmin` flips a
 // cascade-booked SENIOR_PENDING_PAYOUT IN PLACE to SENIOR_INCOME (status=PAID)
 // and RESETS its own `payoutRequestId` to null (task-settle-in-place ADR) —
 // `findPayoutRequest` re-attaches it to this payout's `transactions` array via
@@ -456,7 +456,7 @@ function makeObligationTx(overrides: Partial<TransactionDto> = {}): TransactionD
     id: 'obligation-1',
     type: 'SENIOR_INCOME',
     status: 'PAID',
-    // The defining trait: settleByCompany reset this to null — it is NOT
+    // The defining trait: settleByAdmin reset this to null — it is NOT
     // this payout's own bundled income, however it got attached here.
     payoutRequestId: null,
     receiverId: 'senior-owed-1',

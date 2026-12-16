@@ -49,13 +49,11 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
 
   // task-drop-company-debt-and-invoices. Senior IOUs are owed by the
   // company — DROP no longer has any debts. Replaced
-  // `/pending-settlements/drop` with `/pending-settlements/company`.
+  // `/pending-settlements/drop` with `/pending-settlements/admin`.
   await page.route(new RegExp(`${API_RE}/pending-settlements/senior(\\?.*)?$`), (r) =>
     jsonOk(r, []),
   )
-  await page.route(new RegExp(`${API_RE}/pending-settlements/company(\\?.*)?$`), (r) =>
-    jsonOk(r, []),
-  )
+  await page.route(new RegExp(`${API_RE}/pending-settlements/admin(\\?.*)?$`), (r) => jsonOk(r, []))
 
   await page.route(new RegExp(`${API_RE}/balances/admin/([^/?]+)(\\?.*)?$`), (r) =>
     jsonOk(r, { balance: 0, currency: 'USD', breakdown: {} }),

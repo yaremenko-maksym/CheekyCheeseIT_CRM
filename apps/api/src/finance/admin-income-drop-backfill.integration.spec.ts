@@ -14,7 +14,7 @@ import { resolveTransactionDate } from './transaction-date.util'
  * projects.
  *
  * Context: `createAdminIncome` (POST /transactions/admin-income) never called
- * `bookCompanyObligations` — only its sibling `declareUsdtProjectIncome`
+ * `bookAdminObligations` — only its sibling `declareUsdtProjectIncome`
  * (POST /finance/usdt-income) does. Every ADMIN_INCOME row created through
  * the OTHER form on a USDT-payment project with a bound drop is missing its
  * DROP_PENDING_PAYOUT + pending_obligations pair. See the task file
@@ -387,7 +387,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const row = created[0]!
       expect(row.type).toBe('DROP_PENDING_PAYOUT')
       // tx_date is NOT NULL (backlog 338): the IOU carries the source income's tx_date,
-      // as bookCompanyObligations does for a live admin income.
+      // as bookAdminObligations does for a live admin income.
       expect(row.tx_date.toISOString()).toBe(new Date(SAFE_BEFORE_CUTOFF_ISO).toISOString())
       expect(row.status).toBe('PENDING_PAYMENT')
       expect(parseFloat(row.amount)).toBeCloseTo(50, 6) // 1000 * 5%

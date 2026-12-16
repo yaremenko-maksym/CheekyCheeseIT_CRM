@@ -3,13 +3,13 @@
  * Unit tests for `PendingSettlementService`.
  *
  * Coverage:
- *   - listSeniorObligations / listCompanyObligations RBAC (DROP cannot list
+ *   - listSeniorObligations / listAdminObligations RBAC (DROP cannot list
  *     company obligations).
- *   - settleByCompany: closes COMPANY-debt obligation by FLIPPING the source IOU
+ *   - settleByAdmin: closes COMPANY-debt obligation by FLIPPING the source IOU
  *     row IN PLACE (SENIOR_PENDING_PAYOUT → SENIOR_INCOME, status → PAID) +
  *     triggers invoice auto-create. NO second transaction is inserted (the
  *     phantom bug fixed by ADR 2026-07-14).
- *   - settleByCompany RBAC: ADMIN only; DROP → 403, SENIOR → 403.
+ *   - settleByAdmin RBAC: ADMIN only; DROP → 403, SENIOR → 403.
  *   - settleByDrop / listDropObligations removed — no tests for them.
  *   - Edge: already-settled obligation → 400; non-existent obligation → 404.
  */
@@ -183,16 +183,16 @@ interface MockState {
    */
   flips: Array<{ txId: string; set: Record<string, unknown>; where: unknown }>
   invoiceCalls: string[]
-  /** Company-account ledger balance the settleByCompany gate re-reads. */
+  /** Company-account ledger balance the settleByAdmin gate re-reads. */
   companyBalance?: number
   /** Counts ledger select() calls so the mock attributes balance to term 1. */
   ledgerSelectCount?: number
   /**
    * task-fix-obligation-amount-divergence follow-up (MED-1, TOCTOU race).
    * When set, the OUTSIDE-of-transaction `loadObligation` read (the first
-   * `pendingObligations.findFirst` call `settleByCompany` makes) returns
+   * `pendingObligations.findFirst` call `settleByAdmin` makes) returns
    * THIS amount instead of the real one in `state.obligations` — simulating
-   * an `adminUpdateTransaction` edit that committed AFTER settleByCompany's
+   * an `adminUpdateTransaction` edit that committed AFTER settleByAdmin's
    * initial read but BEFORE its conditional claim (which reads
    * `state.obligations` directly — i.e. the value actually committed at
    * claim time). Every other read/write in this mock stays on the REAL
@@ -279,7 +279,7 @@ function makeService(initial: Partial<MockState> = {}) {
   }
 
   // task-settled-amount-snapshot (MED-3, security-review PR #599 round 1):
-  // settleByCompany writes `settledAmount` as a DB-native SQL fragment —
+  // settleByAdmin writes `settledAmount` as a DB-native SQL fragment —
   // `coalesce(transactions.settledAmount, 0) + delta` — via drizzle's `sql`
   // tagged template, NOT a JS-computed literal. That template's runtime
   // shape is `{ queryChunks: [...] }`, where raw SQL text appears as
@@ -305,7 +305,7 @@ function makeService(initial: Partial<MockState> = {}) {
   }
 
   const mkDbtx = () => ({
-    // task-drop-payout-company-account: settleByCompany on a COMPANY debt now
+    // task-drop-payout-company-account: settleByAdmin on a COMPANY debt now
     // (1) acquires the company-account advisory lock (pg_advisory_xact_lock via
     // dbtx.execute) and (2) re-reads the ledger balance via select().from().where().
     // The mock returns a large balance so the gate passes; `companyBalance` in
@@ -398,7 +398,7 @@ function makeService(initial: Partial<MockState> = {}) {
             // time — `existing.amount`, read from `state.obligations`
             // BEFORE this patch is applied (the conditional claim's own
             // `.set()` never touches `amount`, only `status`/`updatedAt`).
-            // This is what settleByCompany's `.returning({..., amount})`
+            // This is what settleByAdmin's `.returning({..., amount})`
             // observes in real Drizzle — the authoritative value, which may
             // differ from `obligation.amount` (the pre-transaction snapshot)
             // when `staleLoadAmount` simulates a race.
@@ -486,7 +486,7 @@ function makeService(initial: Partial<MockState> = {}) {
             )
           }
           // 1) Direct obligation-id lookup — this IS `loadObligation`, the
-          //    OUTSIDE-of-transaction read `settleByCompany` uses to compute
+          //    OUTSIDE-of-transaction read `settleByAdmin` uses to compute
           //    the derived DROP amounts and (pre-fix) the balance gate.
           //    `staleLoadAmount` (MED-1 TOCTOU test) overrides ONLY the
           //    `amount` this specific read returns — `state.obligations`
@@ -513,7 +513,7 @@ function makeService(initial: Partial<MockState> = {}) {
           if (values.includes('TOV')) {
             rows = rows.filter((r) => r.debtorType === 'TOV')
           } else if (values.includes('COMPANY') && !values.includes('DROP')) {
-            // listCompanyObligations passes only debtorType='COMPANY'
+            // listAdminObligations passes only debtorType='COMPANY'
             rows = rows.filter((r) => r.debtorType === 'COMPANY')
           } else if (values.includes('COMPANY') && values.includes('DROP')) {
             // listSeniorObligations passes inArray(['COMPANY','DROP'])
@@ -609,12 +609,12 @@ function makeService(initial: Partial<MockState> = {}) {
   }
 }
 
-// ── settleByCompany ─────────────────────────────────────────────────────────
+// ── settleByAdmin ─────────────────────────────────────────────────────────
 
-describe('PendingSettlementService.settleByCompany', () => {
+describe('PendingSettlementService.settleByAdmin', () => {
   it('closes COMPANY obligation by flipping the source IOU to SENIOR_INCOME in place (no second tx)', async () => {
     const { svc, getInsertsFor, getUpdatesFor, getFlips, settledTx, state } = makeService()
-    const result = await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+    const result = await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
 
     // task-settle-in-place: NO second transaction is inserted — the money write
     // is an in-place flip of the source IOU row.
@@ -680,7 +680,7 @@ describe('PendingSettlementService.settleByCompany', () => {
 
   // task-settle-payout-link-lost (backlog 74/B-1, mutation gate). settle
   // never WRITES pending_obligations.payoutRequestId (it is stamped once at
-  // booking time by bookCompanyObligations, transactions.service.ts) — but
+  // booking time by bookAdminObligations, transactions.service.ts) — but
   // toObligationDto MUST pass whatever it already holds through unchanged.
   // Uses `??`, not `&&`: a TRUTHY payoutRequestId must survive the mapping,
   // not collapse to null (kills the `??`→`&&` LogicalOperator mutant on
@@ -690,7 +690,7 @@ describe('PendingSettlementService.settleByCompany', () => {
     const { svc } = makeService({
       obligations: new Map([[OBLIGATION_COMPANY, makeObligation({ payoutRequestId: REQUEST_ID })]]),
     })
-    const result = await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+    const result = await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
     expect(result.obligation.payoutRequestId).toBe(REQUEST_ID)
   })
 
@@ -714,7 +714,7 @@ describe('PendingSettlementService.settleByCompany', () => {
       // read-back (gone).
       return reads <= 3 ? baseFindFirst(args) : undefined
     }
-    const result = await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+    const result = await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
     expect(reads).toBe(4)
     expect(result.obligation.id).toBe(OBLIGATION_COMPANY)
     expect(result.obligation.status).toBe('PAID')
@@ -722,7 +722,7 @@ describe('PendingSettlementService.settleByCompany', () => {
 
   it('triggers invoice auto-create on the flipped SENIOR_INCOME row (self id)', async () => {
     const { svc, state } = makeService()
-    await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+    await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
     expect(state.invoiceCalls).toHaveLength(1)
     // The invoice fires on the flipped row — which reuses the source IOU id.
     expect(state.invoiceCalls[0]).toBe(SOURCE_TX_ID)
@@ -730,7 +730,7 @@ describe('PendingSettlementService.settleByCompany', () => {
 
   it('ADMIN may settle', async () => {
     const { svc, getFlips, getInsertsFor } = makeService()
-    await svc.settleByCompany(OBLIGATION_COMPANY, adminUser)
+    await svc.settleByAdmin(OBLIGATION_COMPANY, adminUser)
     expect(getFlips()).toHaveLength(1)
     expect(getInsertsFor(transactions)).toHaveLength(0)
   })
@@ -747,11 +747,11 @@ describe('PendingSettlementService.settleByCompany', () => {
     const { svc, getInsertsFor, getUpdatesFor, getFlips, state } = makeService()
 
     // First settle succeeds: one flip, one PAID obligation flip.
-    await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+    await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
 
     // Second settle of the SAME obligation must be rejected (already closed) and
     // must NOT flip a second time or debit the company again.
-    await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+    await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
       response: { code: 'FINANCE_OBLIGATION_ALREADY_CLOSED', statusCode: 400 },
     })
 
@@ -803,7 +803,7 @@ describe('PendingSettlementService.settleByCompany', () => {
       return baseFindFirst(args)
     }
 
-    await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+    await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
       response: { code: 'FINANCE_OBLIGATION_ALREADY_CLOSED', statusCode: 400 },
     })
     // Transaction aborted: no flip and no insert → no double payout.
@@ -826,12 +826,12 @@ describe('PendingSettlementService.settleByCompany', () => {
       // The obligation is genuinely PENDING (the claim WILL win) …
       sourceTxs: new Map([
         // … but its source IOU row is already 'PAID' — as if some out-of-band
-        // process flipped it without going through settleByCompany.
+        // process flipped it without going through settleByAdmin.
         [SOURCE_TX_ID, makeSourceTx({ status: 'PAID', type: 'SENIOR_INCOME' })],
       ]),
     })
 
-    await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+    await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
       response: { code: 'FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING', statusCode: 400 },
     })
     // The flip's own status-guarded UPDATE matched zero rows → no flip recorded,
@@ -861,7 +861,7 @@ describe('PendingSettlementService.settleByCompany', () => {
       // in the transactions table — resolveSource's `if (!source)` branch.
       sourceTxs: new Map(),
     })
-    await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+    await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
       response: { statusCode: 400 },
     })
     // The flip can never find a row to match — no flip, no insert.
@@ -873,7 +873,7 @@ describe('PendingSettlementService.settleByCompany', () => {
     // task-drop-payout-company-account: the company-account debit gate refuses to
     // drive the balance negative. Obligation is 560; balance only 100.
     const { svc, getFlips } = makeService({ companyBalance: 100 })
-    await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+    await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', statusCode: 400 },
     })
     // Nothing flipped when the gate fails.
@@ -888,7 +888,7 @@ describe('PendingSettlementService.settleByCompany', () => {
   // had no write path at all once booked, so that snapshot could never go
   // stale. `adminUpdateTransaction` gave it one — an edit committing in the
   // window between the read and the claim now needs its own guard: the claim
-  // itself observes the CURRENT committed row, and `settleByCompany` refuses
+  // itself observes the CURRENT committed row, and `settleByAdmin` refuses
   // outright if it disagrees with the pre-transaction snapshot (rather than
   // gate/write against the stale one).
   describe('MED-1: TOCTOU — obligation.amount edited between the read and the claim', () => {
@@ -904,7 +904,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         companyBalance: 200,
         staleLoadAmount: '100',
       })
-      await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toThrow(
+      await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toThrow(
         /changed after loading/,
       )
       // Nothing money-mutating ran: no flip, and the ledger gate's own
@@ -918,7 +918,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         companyBalance: 1_000_000,
         staleLoadAmount: '999',
       })
-      await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toThrow(
+      await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toThrow(
         /changed after loading/,
       )
       expect(getFlips()).toHaveLength(0)
@@ -926,7 +926,7 @@ describe('PendingSettlementService.settleByCompany', () => {
 
     it('an UNCHANGED amount (staleLoadAmount identical to the real one) settles normally — no false positive', async () => {
       const { svc, getFlips } = makeService({ staleLoadAmount: '560' })
-      await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).resolves.toBeDefined()
+      await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).resolves.toBeDefined()
       expect(getFlips()).toHaveLength(1)
     })
 
@@ -937,7 +937,7 @@ describe('PendingSettlementService.settleByCompany', () => {
     // invisible to them by construction; this asserts the ARGUMENT itself).
     it('the conditional claim selects BOTH id and amount in its own .returning(...) — not just id', async () => {
       const { svc, getObligationReturningArg } = makeService()
-      await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+      await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
       const arg = getObligationReturningArg() as Record<string, unknown>
       expect(Object.keys(arg).sort()).toEqual(['amount', 'id'])
     })
@@ -945,7 +945,7 @@ describe('PendingSettlementService.settleByCompany', () => {
     it('ADMIN_PERSONAL funding (no balance gate at all) still catches the SAME race — the check runs unconditionally, not only inside the gate branch', async () => {
       const { svc, getFlips } = makeService({ staleLoadAmount: '1' })
       await expect(
-        svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, {
+        svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, {
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: ADMIN_PAYER_ID,
           receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
@@ -957,21 +957,21 @@ describe('PendingSettlementService.settleByCompany', () => {
 
   it('DROP forbidden → 403', async () => {
     const { svc } = makeService()
-    await expect(svc.settleByCompany(OBLIGATION_COMPANY, dropUser)).rejects.toMatchObject({
+    await expect(svc.settleByAdmin(OBLIGATION_COMPANY, dropUser)).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', statusCode: 403 },
     })
   })
 
   it('SENIOR forbidden → 403', async () => {
     const { svc } = makeService()
-    await expect(svc.settleByCompany(OBLIGATION_COMPANY, seniorUser)).rejects.toMatchObject({
+    await expect(svc.settleByAdmin(OBLIGATION_COMPANY, seniorUser)).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', statusCode: 403 },
     })
   })
 
   it('JUNIOR forbidden → 403', async () => {
     const { svc } = makeService()
-    await expect(svc.settleByCompany(OBLIGATION_COMPANY, juniorUser)).rejects.toMatchObject({
+    await expect(svc.settleByAdmin(OBLIGATION_COMPANY, juniorUser)).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', statusCode: 403 },
     })
   })
@@ -982,7 +982,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         [OBLIGATION_COMPANY, makeObligation({ debtorType: 'DROP', debtorUserId: DROP_ID })],
       ]),
     })
-    await svc.settleByCompany(OBLIGATION_COMPANY, adminUser)
+    await svc.settleByAdmin(OBLIGATION_COMPANY, adminUser)
     // Legacy DROP-debt source is a SENIOR_PENDING_PAYOUT → flips to SENIOR_INCOME
     // in place, still no second row.
     expect(getFlips()).toHaveLength(1)
@@ -995,7 +995,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         [OBLIGATION_COMPANY, makeObligation({ debtorType: 'TOV', debtorUserId: null })],
       ]),
     })
-    await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+    await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
       response: { code: 'FINANCE_OBLIGATION_NOT_COMPANY_TYPE', statusCode: 400 },
     })
   })
@@ -1004,27 +1004,27 @@ describe('PendingSettlementService.settleByCompany', () => {
     const { svc } = makeService({
       obligations: new Map([[OBLIGATION_COMPANY, makeObligation({ status: 'PAID' })]]),
     })
-    await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+    await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
       response: { code: 'FINANCE_OBLIGATION_ALREADY_CLOSED', statusCode: 400 },
     })
   })
 
   it('obligation not found → 404', async () => {
     const { svc } = makeService({ obligations: new Map() })
-    await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+    await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
       response: { code: 'FINANCE_OBLIGATION_NOT_FOUND', statusCode: 404 },
     })
   })
 
   // ── task-settled-amount-snapshot (AC2/AC4/AC5/AC7) ──────────────────────
-  // Infrastructure-only: settleByCompany writes settled_amount (monotonic
+  // Infrastructure-only: settleByAdmin writes settled_amount (monotonic
   // accumulator) / settled_currency / settled_share_percent at the SAME flip
   // that already nulls seniorSharePercent/dropSharePercent. No reader exists
   // yet — these tests pin the WRITE contract directly against the flipped row.
   describe('settled-amount snapshot (task-settled-amount-snapshot)', () => {
     it('AC4/AC5: first-time settle stamps settled_amount = obligation amount, settled_currency = the settle currency, settled_share_percent = the snapshot that was just nulled', async () => {
       const { svc, getFlips } = makeService()
-      await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+      await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
       const flip = getFlips()[0]!
       // Obligation amount is '560', settled from a NULL prior (first-ever
       // settle of this row) — the accumulator starts at 0 + 560.
@@ -1042,7 +1042,7 @@ describe('PendingSettlementService.settleByCompany', () => {
       const { svc, state } = makeService()
 
       // Step 1: settle the full 560 obligation.
-      await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+      await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
       const afterFirst = state.sourceTxs.get(SOURCE_TX_ID)!
       expect(afterFirst['settledAmount']).toBe('560.000000')
 
@@ -1076,7 +1076,7 @@ describe('PendingSettlementService.settleByCompany', () => {
       state.ledgerSelectCount = 0
 
       // Step 3: the top-up. Only the DIFFERENCE is owed — 680 − 560 = 120.
-      await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+      await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
       const afterSecond = state.sourceTxs.get(SOURCE_TX_ID)!
 
       // The accumulator must be the SUM of both settles (560 + 120 = 680),
@@ -1100,7 +1100,7 @@ describe('PendingSettlementService.settleByCompany', () => {
       const { svc, state } = makeService()
 
       // Step 1: settle in USDT (COMPANY_ACCOUNT default).
-      await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+      await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
       const afterFirst = state.sourceTxs.get(SOURCE_TX_ID)!
       expect(afterFirst['settledCurrency']).toBe('USDT')
 
@@ -1125,7 +1125,7 @@ describe('PendingSettlementService.settleByCompany', () => {
       // MED-1 guard must refuse it. Pin the actual message content (not just
       // the exception class) — kills the StringLiteral→'' mutant.
       await expect(
-        svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, {
+        svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, {
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: ADMIN_PAYER_ID,
           currency: 'USD',
@@ -1195,7 +1195,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         const { svc, state, getFlips } = makeService()
         reopen(state, '680', '560.000000')
 
-        await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+        await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
 
         // 680 − 560 = 120 was owed; 560 + 120 = 680 is the total ever paid.
         // Stated as the DELTA actually applied, so a settle that pays the full
@@ -1208,7 +1208,7 @@ describe('PendingSettlementService.settleByCompany', () => {
       it('leaves `amount` untouched — the cascade already wrote the new full share there', async () => {
         const { svc, state, getFlips } = makeService()
         reopen(state, '680', '560.000000')
-        await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+        await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
         expect(getFlips().at(-1)!['amount']).toBeUndefined()
         expect(state.sourceTxs.get(SOURCE_TX_ID)!['amount']).toBe('680')
       })
@@ -1219,13 +1219,13 @@ describe('PendingSettlementService.settleByCompany', () => {
         // top-up.
         const { svc, state } = makeService({ companyBalance: 200 })
         reopen(state, '680', '560.000000')
-        await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).resolves.toBeDefined()
+        await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).resolves.toBeDefined()
       })
 
       it('still refuses when the balance cannot cover even the DIFFERENCE', async () => {
         const { svc, state } = makeService({ companyBalance: 50 })
         reopen(state, '680', '560.000000')
-        await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toThrow(
+        await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toThrow(
           /Insufficient funds/,
         )
       })
@@ -1243,7 +1243,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         const { svc, state, getFlips } = makeService()
         reopen(state, '560', '560.000000')
 
-        await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).resolves.toBeDefined()
+        await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).resolves.toBeDefined()
 
         expect(state.obligations.get(OBLIGATION_COMPANY)?.status).toBe('PAID')
         expect(state.sourceTxs.get(SOURCE_TX_ID)!['status']).toBe('PAID')
@@ -1261,7 +1261,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         // Only reachable if the cascade's `max(newAmount, settledAmount)` floor
         // (AC5) were bypassed; kept as a fail-loud tripwire, not as a path.
         reopen(state, '400', '560.000000')
-        await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toThrow(
+        await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toThrow(
           /More has been paid on this obligation than was owed/,
         )
       })
@@ -1273,13 +1273,13 @@ describe('PendingSettlementService.settleByCompany', () => {
         const { svc, state } = makeService()
         state.obligations.set(OBLIGATION_COMPANY, makeObligation({ amount: '0' }))
         state.sourceTxs.set(SOURCE_TX_ID, makeSourceTx({ amount: '0' }))
-        await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).resolves.toBeDefined()
+        await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).resolves.toBeDefined()
       })
 
       it('guards the flip on the accumulator not having moved since it was read', async () => {
         const { svc, state, getFlipRecords } = makeService()
         reopen(state, '680', '560.000000')
-        await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+        await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
 
         const compiled = new PgDialect().sqlToQuery(getFlipRecords().at(-1)!.where as SQL)
         expect(compiled.sql).toMatch(/settled_amount"?\s+is\s+not\s+distinct\s+from/i)
@@ -1294,7 +1294,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         reopen(state, '680', '600.000000')
         state.staleSettledAmount = '560.000000'
 
-        await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+        await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
           response: { code: 'FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING', statusCode: 400 },
         })
         // Rolled back whole: the accumulator is untouched by the loser.
@@ -1306,7 +1306,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         // "Never settled" and "settled zero" are different states; NULL-safe
         // equality is what makes the guard work for both.
         const { svc, getFlipRecords } = makeService()
-        await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+        await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
         const compiled = new PgDialect().sqlToQuery(getFlipRecords().at(-1)!.where as SQL)
         expect(compiled.params).toContain(null)
       })
@@ -1364,7 +1364,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         reopenFundedBy(state, 'COMPANY_ACCOUNT')
 
         await expect(
-          svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, {
+          svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_ID,
             currency: 'USDT',
@@ -1381,7 +1381,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         const { svc, state, getFlips } = makeService()
         reopenFundedBy(state, null)
 
-        await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toThrow(
+        await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toThrow(
           /from the same source/,
         )
         expect(getFlips()).toHaveLength(0)
@@ -1392,7 +1392,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         reopenFundedBy(state, 'COMPANY_ACCOUNT')
         const warnSpy = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
         await expect(
-          svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, {
+          svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_ID,
             currency: 'USDT',
@@ -1410,7 +1410,7 @@ describe('PendingSettlementService.settleByCompany', () => {
       it('ALLOWS a top-up from the same source — the guard is about change, not about topping up', async () => {
         const { svc, state } = makeService()
         reopenFundedBy(state, 'COMPANY_ACCOUNT')
-        await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).resolves.toBeDefined()
+        await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).resolves.toBeDefined()
         expect(state.sourceTxs.get(SOURCE_TX_ID)!['settledAmount']).toBe('680.000000')
       })
 
@@ -1432,7 +1432,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         reopenFundedBy(state, null, { senderId: ADMIN_PAYER_ID, senderLabel: 'Admin' })
 
         await expect(
-          svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, {
+          svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_2_ID,
             currency: 'USDT',
@@ -1451,7 +1451,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         reopenFundedBy(state, null, { senderId: ADMIN_PAYER_ID, senderLabel: 'Admin' })
 
         await expect(
-          svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, {
+          svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_ID,
             currency: 'USDT',
@@ -1473,7 +1473,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         reopenFundedBy(state, null, { senderId: ADMIN_PAYER_ID, senderLabel: 'Admin' })
 
         await expect(
-          svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, {
+          svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_ID,
             currency: 'USDT',
@@ -1491,7 +1491,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         reopenFundedBy(state, null, { senderId: ADMIN_PAYER_ID, senderLabel: 'Admin' })
         let caught: unknown
         try {
-          await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, {
+          await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_2_ID,
             currency: 'USDT',
@@ -1512,7 +1512,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         reopenFundedBy(state, null, { senderId: ADMIN_PAYER_ID, senderLabel: null as never })
         let caught: unknown
         try {
-          await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, {
+          await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_2_ID,
             currency: 'USDT',
@@ -1531,7 +1531,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         reopenFundedBy(state, 'COMPANY_ACCOUNT')
         let caught: unknown
         try {
-          await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, {
+          await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_ID,
             currency: 'USDT',
@@ -1553,7 +1553,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         // comparison to the pair must not start refusing the ordinary case.
         const { svc, state } = makeService()
         reopenFundedBy(state, 'COMPANY_ACCOUNT')
-        await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).resolves.toBeDefined()
+        await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).resolves.toBeDefined()
       })
 
       it('does NOT constrain a FIRST settle — there is no earlier source to match', async () => {
@@ -1562,7 +1562,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         // reopen helper above: this test does not call it.)
         const { svc, getFlips } = makeService()
         await expect(
-          svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, {
+          svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: ADMIN_PAYER_ID,
             currency: 'USDT',
@@ -1645,7 +1645,7 @@ describe('PendingSettlementService.settleByCompany', () => {
 
       it('closes the remainder: the accumulator reaches the obligation, not twice it', async () => {
         const { svc, state } = makeService(partlyPaidFromCompany())
-        await expect(svc.settleByCompany(DROP_OBLIGATION_ID, settlerAdmin)).resolves.toBeDefined()
+        await expect(svc.settleByAdmin(DROP_OBLIGATION_ID, settlerAdmin)).resolves.toBeDefined()
         const row = state.sourceTxs.get(DROP_SOURCE_TX_ID)! as unknown as Record<string, unknown>
         // 40 already paid + 60 owed = 100. Paying the obligation's full figure
         // a second time would leave 140 here, and the drop 40 richer than the
@@ -1662,7 +1662,7 @@ describe('PendingSettlementService.settleByCompany', () => {
 
       it('and re-stamps the payment fact onto the closure as a whole', async () => {
         const { svc, state } = makeService(partlyPaidFromCompany())
-        await svc.settleByCompany(DROP_OBLIGATION_ID, settlerAdmin)
+        await svc.settleByAdmin(DROP_OBLIGATION_ID, settlerAdmin)
         const row = state.sourceTxs.get(DROP_SOURCE_TX_ID)! as unknown as Record<string, unknown>
         expect(row['originalAmount']).toBe('100')
         expect(row['originalCurrency']).toBe('USDT')
@@ -1679,7 +1679,7 @@ describe('PendingSettlementService.settleByCompany', () => {
         // Letting it through drops the row out of the ledger terms that
         // recorded the first payment.
         const { svc, state, getFlips } = makeService(makeDropFixture('40.000000'))
-        await expect(svc.settleByCompany(DROP_OBLIGATION_ID, settlerAdmin)).rejects.toMatchObject({
+        await expect(svc.settleByAdmin(DROP_OBLIGATION_ID, settlerAdmin)).rejects.toMatchObject({
           response: { code: 'FINANCE_SETTLEMENT_FUNDING_SOURCE_MUST_MATCH', statusCode: 400 },
         })
         expect(getFlips()).toHaveLength(0)
@@ -1689,7 +1689,7 @@ describe('PendingSettlementService.settleByCompany', () => {
 
       it('the FIRST settle of a drop obligation is unchanged by any of this', async () => {
         const { svc, getFlips } = makeService(makeDropFixture(null))
-        await expect(svc.settleByCompany(DROP_OBLIGATION_ID, settlerAdmin)).resolves.toBeDefined()
+        await expect(svc.settleByAdmin(DROP_OBLIGATION_ID, settlerAdmin)).resolves.toBeDefined()
         expect(getFlips()).toHaveLength(1)
         expect(getFlips()[0]!['type']).toBe('PAYOUT_DROP')
         expect(getFlips()[0]!['originalAmount']).toBe('100')
@@ -1700,7 +1700,7 @@ describe('PendingSettlementService.settleByCompany', () => {
       const { svc, getFlips } = makeService({
         obligations: new Map([[OBLIGATION_COMPANY, makeObligation({ amount: 'not-a-number' })]]),
       })
-      await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+      await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
         response: { code: 'FINANCE_SETTLED_AMOUNT_NOT_NUMBER', statusCode: 400 },
       })
       // Refused before the transaction — no flip, no partial write.
@@ -1716,7 +1716,7 @@ describe('PendingSettlementService.settleByCompany', () => {
       // (the OVERPAID tripwire) fires BEFORE `settledAmountError` is ever
       // called — the OLD assertion (a bare `BadRequestException` class check)
       // could not distinguish the two; this pins the ACTUAL code that fires.
-      await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+      await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
         response: { code: 'FINANCE_OBLIGATION_OVERPAID', statusCode: 400 },
       })
       expect(getFlips()).toHaveLength(0)
@@ -1724,17 +1724,17 @@ describe('PendingSettlementService.settleByCompany', () => {
   })
 })
 
-// ── settleByCompanySourceTransaction (task-senior-settle-in-tx-row) ──────────
+// ── settleByAdminSourceTransaction (task-senior-settle-in-tx-row) ──────────
 // The finance-page transactions list pays the senior directly from the
 // SENIOR_PENDING_PAYOUT row, which knows the SOURCE transaction id (not the
 // obligation id). This wrapper resolves the PENDING obligation by
-// sourceTransactionId and delegates to the audited settleByCompany. It must
-// inherit settleByCompany's money invariants verbatim (single payout, RBAC,
+// sourceTransactionId and delegates to the audited settleByAdmin. It must
+// inherit settleByAdmin's money invariants verbatim (single payout, RBAC,
 // idempotency) and add NO new money path.
-describe('PendingSettlementService.settleByCompanySourceTransaction', () => {
+describe('PendingSettlementService.settleByAdminSourceTransaction', () => {
   it('resolves the obligation by source tx id and flips it in place (one SENIOR_INCOME, no second tx)', async () => {
     const { svc, getInsertsFor, getUpdatesFor, getFlips, settledTx, state } = makeService()
-    const result = await svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin)
+    const result = await svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin)
 
     expect(getInsertsFor(transactions)).toHaveLength(0)
     const flips = getFlips()
@@ -1755,14 +1755,14 @@ describe('PendingSettlementService.settleByCompanySourceTransaction', () => {
 
   it('triggers invoice auto-create on the resulting SENIOR_INCOME row (self id)', async () => {
     const { svc, state } = makeService()
-    await svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin)
+    await svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin)
     expect(state.invoiceCalls).toHaveLength(1)
     expect(state.invoiceCalls[0]).toBe(SOURCE_TX_ID)
   })
 
   it('ADMIN may settle by source tx', async () => {
     const { svc, getFlips } = makeService()
-    await svc.settleByCompanySourceTransaction(SOURCE_TX_ID, adminUser)
+    await svc.settleByAdminSourceTransaction(SOURCE_TX_ID, adminUser)
     expect(getFlips()).toHaveLength(1)
   })
 
@@ -1771,9 +1771,9 @@ describe('PendingSettlementService.settleByCompanySourceTransaction', () => {
   // for that source tx (the first flipped it to PAID) → 404, no second payout.
   it('repeated settle of one source tx pays the senior exactly once', async () => {
     const { svc, getInsertsFor, getFlips } = makeService()
-    await svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin)
+    await svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin)
     await expect(
-      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin),
+      svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_OPEN_OBLIGATION_NOT_FOUND_FOR_TRANSACTION', statusCode: 404 },
     })
@@ -1786,7 +1786,7 @@ describe('PendingSettlementService.settleByCompanySourceTransaction', () => {
   it('rejects when company balance is insufficient (no money booked)', async () => {
     const { svc, getFlips } = makeService({ companyBalance: 100 })
     await expect(
-      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin),
+      svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', statusCode: 400 },
     })
@@ -1796,7 +1796,7 @@ describe('PendingSettlementService.settleByCompanySourceTransaction', () => {
   it('SENIOR forbidden → 403 (and no enumeration: gate before lookup)', async () => {
     const { svc, getFlips } = makeService()
     await expect(
-      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, seniorUser),
+      svc.settleByAdminSourceTransaction(SOURCE_TX_ID, seniorUser),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', statusCode: 403 },
     })
@@ -1805,9 +1805,7 @@ describe('PendingSettlementService.settleByCompanySourceTransaction', () => {
 
   it('DROP forbidden → 403', async () => {
     const { svc } = makeService()
-    await expect(
-      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, dropUser),
-    ).rejects.toMatchObject({
+    await expect(svc.settleByAdminSourceTransaction(SOURCE_TX_ID, dropUser)).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', statusCode: 403 },
     })
   })
@@ -1815,7 +1813,7 @@ describe('PendingSettlementService.settleByCompanySourceTransaction', () => {
   it('JUNIOR forbidden → 403', async () => {
     const { svc } = makeService()
     await expect(
-      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, juniorUser),
+      svc.settleByAdminSourceTransaction(SOURCE_TX_ID, juniorUser),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', statusCode: 403 },
     })
@@ -1830,7 +1828,7 @@ describe('PendingSettlementService.settleByCompanySourceTransaction', () => {
       const { svc } = makeService()
       const caller = { ...juniorUser, role } as unknown as SessionUser
       await expect(
-        svc.settleByCompanySourceTransaction('ffffffff-ffff-4fff-8fff-ffffffffffff', caller),
+        svc.settleByAdminSourceTransaction('ffffffff-ffff-4fff-8fff-ffffffffffff', caller),
       ).rejects.toMatchObject({
         response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', statusCode: 403 },
       })
@@ -1843,7 +1841,7 @@ describe('PendingSettlementService.settleByCompanySourceTransaction', () => {
       obligations: new Map([[OBLIGATION_COMPANY, makeObligation({ status: 'PAID' })]]),
     })
     await expect(
-      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin),
+      svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_OPEN_OBLIGATION_NOT_FOUND_FOR_TRANSACTION', statusCode: 404 },
     })
@@ -1853,7 +1851,7 @@ describe('PendingSettlementService.settleByCompanySourceTransaction', () => {
   it('unknown source tx id → 404', async () => {
     const { svc } = makeService()
     await expect(
-      svc.settleByCompanySourceTransaction('ffffffff-ffff-4fff-8fff-ffffffffffff', settlerAdmin),
+      svc.settleByAdminSourceTransaction('ffffffff-ffff-4fff-8fff-ffffffffffff', settlerAdmin),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_OPEN_OBLIGATION_NOT_FOUND_FOR_TRANSACTION', statusCode: 404 },
     })
@@ -1888,7 +1886,7 @@ describe('settle senior IOU — funding selection (COMPANY_ACCOUNT | ADMIN_PERSO
   // ── COMPANY_ACCOUNT (explicit) ──────────────────────────────────────────────
   it('COMPANY_ACCOUNT (source tx) → flips IOU to SENIOR_INCOME debiting company (fundingSource=COMPANY_ACCOUNT, USDT, no sender)', async () => {
     const { svc, getInsertsFor, settledTx } = makeService()
-    await svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin, COMPANY_FUNDING)
+    await svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin, COMPANY_FUNDING)
 
     expect(getInsertsFor(transactions)).toHaveLength(0)
     const row = settledTx()!
@@ -1903,7 +1901,7 @@ describe('settle senior IOU — funding selection (COMPANY_ACCOUNT | ADMIN_PERSO
   it('COMPANY_ACCOUNT rejects when company balance is insufficient (no money booked)', async () => {
     const { svc, getFlips } = makeService({ companyBalance: 100 })
     await expect(
-      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin, COMPANY_FUNDING),
+      svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin, COMPANY_FUNDING),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', statusCode: 400 },
     })
@@ -1913,7 +1911,7 @@ describe('settle senior IOU — funding selection (COMPANY_ACCOUNT | ADMIN_PERSO
   // ── ADMIN_PERSONAL ──────────────────────────────────────────────────────────
   it('ADMIN_PERSONAL (source tx) → flips IOU to SENIOR_INCOME senderId=payer, no company marker, chosen currency', async () => {
     const { svc, getInsertsFor, settledTx } = makeService()
-    await svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin, ADMIN_FUNDING)
+    await svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin, ADMIN_FUNDING)
 
     expect(getInsertsFor(transactions)).toHaveLength(0)
     const row = settledTx()!
@@ -1931,7 +1929,7 @@ describe('settle senior IOU — funding selection (COMPANY_ACCOUNT | ADMIN_PERSO
   it('ADMIN_PERSONAL does NOT gate the company balance (settles even with empty company account)', async () => {
     // Company balance is 0, but an ADMIN_PERSONAL payout never touches it → success.
     const { svc, settledTx } = makeService({ companyBalance: 0 })
-    await svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin, ADMIN_FUNDING)
+    await svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin, ADMIN_FUNDING)
     const row = settledTx()!
     expect(row['fundingSource']).toBeNull()
     expect(row['senderId']).toBe(ADMIN_PAYER_2_ID)
@@ -1940,7 +1938,7 @@ describe('settle senior IOU — funding selection (COMPANY_ACCOUNT | ADMIN_PERSO
   it('ADMIN_PERSONAL with a non-ADMIN payerAdminId → 400 (and no money booked)', async () => {
     const { svc, getFlips } = makeService()
     await expect(
-      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin, {
+      svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: SENIOR_ID, // a SENIOR, not an ADMIN
         currency: 'USD',
@@ -1954,7 +1952,7 @@ describe('settle senior IOU — funding selection (COMPANY_ACCOUNT | ADMIN_PERSO
   it('ADMIN_PERSONAL defaults payerAdminId to the calling ADMIN when omitted', async () => {
     const { svc, settledTx } = makeService()
     // BIZ-03 fix: currency must match obligation.currency (USDT). EUR would throw.
-    await svc.settleByCompanySourceTransaction(SOURCE_TX_ID, adminUser, {
+    await svc.settleByAdminSourceTransaction(SOURCE_TX_ID, adminUser, {
       fundingSource: 'ADMIN_PERSONAL',
       currency: 'USDT',
       receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
@@ -1972,7 +1970,7 @@ describe('settle senior IOU — funding selection (COMPANY_ACCOUNT | ADMIN_PERSO
   // which all pass an explicit currency through the still-supported safety net).
   it('ADMIN_PERSONAL with NO currency in the payload → defaults to obligation.currency (USDT)', async () => {
     const { svc, settledTx } = makeService()
-    await svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin, {
+    await svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin, {
       fundingSource: 'ADMIN_PERSONAL',
       payerAdminId: ADMIN_PAYER_2_ID,
       receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
@@ -1985,7 +1983,7 @@ describe('settle senior IOU — funding selection (COMPANY_ACCOUNT | ADMIN_PERSO
 
   it('COMPANY_ACCOUNT with NO currency in the payload → still USDT (forced regardless of default)', async () => {
     const { svc, settledTx } = makeService()
-    await svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin, {
+    await svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin, {
       fundingSource: 'COMPANY_ACCOUNT',
       receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
     })
@@ -1997,9 +1995,9 @@ describe('settle senior IOU — funding selection (COMPANY_ACCOUNT | ADMIN_PERSO
   // ── idempotency under funding selection ─────────────────────────────────────
   it('repeated ADMIN_PERSONAL settle of one source tx pays the senior exactly once', async () => {
     const { svc, getInsertsFor, getFlips } = makeService()
-    await svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin, ADMIN_FUNDING)
+    await svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin, ADMIN_FUNDING)
     await expect(
-      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin, ADMIN_FUNDING),
+      svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin, ADMIN_FUNDING),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_OPEN_OBLIGATION_NOT_FOUND_FOR_TRANSACTION', statusCode: 404 },
     })
@@ -2012,7 +2010,7 @@ describe('settle senior IOU — funding selection (COMPANY_ACCOUNT | ADMIN_PERSO
   it('SENIOR forbidden even with ADMIN_PERSONAL funding → 403', async () => {
     const { svc, getFlips } = makeService()
     await expect(
-      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, seniorUser, ADMIN_FUNDING),
+      svc.settleByAdminSourceTransaction(SOURCE_TX_ID, seniorUser, ADMIN_FUNDING),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', statusCode: 403 },
     })
@@ -2022,7 +2020,7 @@ describe('settle senior IOU — funding selection (COMPANY_ACCOUNT | ADMIN_PERSO
   it('DROP forbidden even with COMPANY_ACCOUNT funding → 403', async () => {
     const { svc } = makeService()
     await expect(
-      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, dropUser, COMPANY_FUNDING),
+      svc.settleByAdminSourceTransaction(SOURCE_TX_ID, dropUser, COMPANY_FUNDING),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', statusCode: 403 },
     })
@@ -2047,16 +2045,16 @@ describe('settle senior IOU — funding selection (COMPANY_ACCOUNT | ADMIN_PERSO
       ]),
     })
     await expect(
-      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin, ADMIN_FUNDING),
+      svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin, ADMIN_FUNDING),
     ).rejects.toThrow(BadRequestException)
     expect(getFlips()).toHaveLength(0)
     expect(getInsertsFor(transactions)).toHaveLength(0)
   })
 
   // ── obligation-id entry point honours the same funding selection ────────────
-  it('settleByCompany (obligation id) with ADMIN_PERSONAL → senderId=payer, no company marker', async () => {
+  it('settleByAdmin (obligation id) with ADMIN_PERSONAL → senderId=payer, no company marker', async () => {
     const { svc, settledTx } = makeService()
-    await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, ADMIN_FUNDING)
+    await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, ADMIN_FUNDING)
     const row = settledTx()!
     expect(row['senderId']).toBe(ADMIN_PAYER_2_ID)
     expect(row['fundingSource']).toBeNull()
@@ -2064,9 +2062,9 @@ describe('settle senior IOU — funding selection (COMPANY_ACCOUNT | ADMIN_PERSO
     expect(row['currency']).toBe('USDT')
   })
 
-  it('settleByCompany (obligation id) with no funding arg keeps legacy COMPANY_ACCOUNT behaviour', async () => {
+  it('settleByAdmin (obligation id) with no funding arg keeps legacy COMPANY_ACCOUNT behaviour', async () => {
     const { svc, settledTx } = makeService()
-    await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+    await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
     const row = settledTx()!
     expect(row['fundingSource']).toBe('COMPANY_ACCOUNT')
     expect(row['senderId']).toBeNull()
@@ -2113,10 +2111,10 @@ describe('PendingSettlementService.listSeniorObligations', () => {
   })
 })
 
-describe('PendingSettlementService.listCompanyObligations', () => {
+describe('PendingSettlementService.listAdminObligations', () => {
   it('ADMIN sees pending COMPANY debts', async () => {
     const { svc } = makeService()
-    const result = await svc.listCompanyObligations(adminUser)
+    const result = await svc.listAdminObligations(adminUser)
     expect(result).toHaveLength(1)
     expect(result[0]?.debtorType).toBe('COMPANY')
   })
@@ -2124,28 +2122,28 @@ describe('PendingSettlementService.listCompanyObligations', () => {
   it('a role without a branch is forbidden → 403', async () => {
     const { svc } = makeService()
     const unknownRole = { ...adminUser, role: 'X' as SessionUser['role'] }
-    await expect(svc.listCompanyObligations(unknownRole)).rejects.toMatchObject({
+    await expect(svc.listAdminObligations(unknownRole)).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN', statusCode: 403 },
     })
   })
 
   it('DROP forbidden → 403', async () => {
     const { svc } = makeService()
-    await expect(svc.listCompanyObligations(dropUser)).rejects.toMatchObject({
+    await expect(svc.listAdminObligations(dropUser)).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN', statusCode: 403 },
     })
   })
 
   it('SENIOR forbidden → 403', async () => {
     const { svc } = makeService()
-    await expect(svc.listCompanyObligations(seniorUser)).rejects.toMatchObject({
+    await expect(svc.listAdminObligations(seniorUser)).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN', statusCode: 403 },
     })
   })
 
   it('JUNIOR forbidden → 403', async () => {
     const { svc } = makeService()
-    await expect(svc.listCompanyObligations(juniorUser)).rejects.toMatchObject({
+    await expect(svc.listAdminObligations(juniorUser)).rejects.toMatchObject({
       response: { code: 'FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN', statusCode: 403 },
     })
   })
@@ -2163,7 +2161,7 @@ describe('PendingSettlementService.listCompanyObligations', () => {
 // The bound that is actually wanted needs the source row, so it belongs here,
 // not in a Zod schema: `selected <= max(kyivToday(), sourceDate)`.
 // ─────────────────────────────────────────────────────────────────────────────
-describe('settleByCompany — business-date upper bound (SR-809-M-2 / CR-809-H-1)', () => {
+describe('settleByAdmin — business-date upper bound (SR-809-M-2 / CR-809-H-1)', () => {
   const kyivDayOffset = (days: number) =>
     new Date(Date.parse(`${kyivToday()}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 
@@ -2183,14 +2181,14 @@ describe('settleByCompany — business-date upper bound (SR-809-M-2 / CR-809-H-1
     const future = kyivDayOffset(10)
     const { svc } = withSourceDate(new Date(`${future}T00:00:00Z`))
     await expect(
-      svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, settleFunding(future)),
+      svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, settleFunding(future)),
     ).resolves.toBeDefined()
   })
 
   it('rejects a date later than BOTH today and the source date', async () => {
     const { svc } = withSourceDate(new Date('2026-05-30T00:00:00Z'))
     await expect(
-      svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, settleFunding(kyivDayOffset(1))),
+      svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, settleFunding(kyivDayOffset(1))),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_TX_DATE_IN_FUTURE', statusCode: 400 },
     })
@@ -2200,7 +2198,7 @@ describe('settleByCompany — business-date upper bound (SR-809-M-2 / CR-809-H-1
     const future = kyivDayOffset(10)
     const { svc } = withSourceDate(new Date(`${future}T00:00:00Z`))
     await expect(
-      svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, settleFunding(kyivDayOffset(11))),
+      svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, settleFunding(kyivDayOffset(11))),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_TX_DATE_IN_FUTURE', statusCode: 400 },
     })
@@ -2218,19 +2216,19 @@ describe('settleByCompany — business-date upper bound (SR-809-M-2 / CR-809-H-1
         ]),
       }).svc
     await expect(
-      source().settleByCompany(OBLIGATION_COMPANY, settlerAdmin, settleFunding('2026-10-20')),
+      source().settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, settleFunding('2026-10-20')),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', statusCode: 400 },
     })
     await expect(
-      source().settleByCompany(OBLIGATION_COMPANY, settlerAdmin, settleFunding('2026-10-21')),
+      source().settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, settleFunding('2026-10-21')),
     ).resolves.toBeDefined()
   })
 
   it('today is still accepted when the source row is in the past', async () => {
     const { svc } = withSourceDate(new Date('2026-05-30T00:00:00Z'))
     await expect(
-      svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, settleFunding(kyivToday())),
+      svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin, settleFunding(kyivToday())),
     ).resolves.toBeDefined()
   })
 })
@@ -2245,45 +2243,45 @@ describe('PendingSettlementService — retained-share IOU is never paid', () => 
   const retainedRow = () =>
     new Map([[SOURCE_TX_ID, makeSourceTx({ status: 'PAID', fundingSource: 'RETAINED' })]])
 
-  it('settleByCompany refuses a row booked as retained, and writes nothing', async () => {
+  it('settleByAdmin refuses a row booked as retained, and writes nothing', async () => {
     const { svc, state } = makeService({ sourceTxs: retainedRow() })
-    await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+    await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
       response: { code: CODE, statusCode: 400 },
     })
     expect(state.flips).toHaveLength(0)
     expect(state.updates).toHaveLength(0)
   })
 
-  it('settleByCompany refuses an old open IOU whose recipient is the payout payer', async () => {
+  it('settleByAdmin refuses an old open IOU whose recipient is the payout payer', async () => {
     const { svc, state } = makeService({ payoutPayer: SENIOR_ID })
-    await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+    await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
       response: { code: CODE, statusCode: 400 },
     })
     expect(state.flips).toHaveLength(0)
     expect(state.obligations.get(OBLIGATION_COMPANY)?.status).toBe('PENDING')
   })
 
-  it('settleByCompany still pays an IOU whose payout was paid by someone else', async () => {
+  it('settleByAdmin still pays an IOU whose payout was paid by someone else', async () => {
     const { svc } = makeService({ payoutPayer: '99999999-9999-4999-8999-999999999999' })
-    const result = await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+    const result = await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
     expect(result.obligation.status).toBe('PAID')
   })
 
-  it('settleByCompanySourceTransaction refuses a retained row with the code, not a 404', async () => {
+  it('settleByAdminSourceTransaction refuses a retained row with the code, not a 404', async () => {
     const { svc, state } = makeService({
       sourceTxs: retainedRow(),
       obligations: new Map([[OBLIGATION_COMPANY, makeObligation({ status: 'CANCELLED' })]]),
     })
     await expect(
-      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin),
+      svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin),
     ).rejects.toMatchObject({ response: { code: CODE, statusCode: 400 } })
     expect(state.flips).toHaveLength(0)
   })
 
-  it('settleByCompanySourceTransaction refuses an old open IOU of the payout payer', async () => {
+  it('settleByAdminSourceTransaction refuses an old open IOU of the payout payer', async () => {
     const { svc, state } = makeService({ payoutPayer: SENIOR_ID })
     await expect(
-      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin),
+      svc.settleByAdminSourceTransaction(SOURCE_TX_ID, settlerAdmin),
     ).rejects.toMatchObject({ response: { code: CODE, statusCode: 400 } })
     expect(state.flips).toHaveLength(0)
   })
@@ -2303,8 +2301,8 @@ describe('PendingSettlementService — retained-share IOU is never paid', () => 
       const forbidden = {
         response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', statusCode: 403 },
       }
-      await expect(svc.settleByCompany(OBLIGATION_COMPANY, user)).rejects.toMatchObject(forbidden)
-      await expect(svc.settleByCompanySourceTransaction(SOURCE_TX_ID, user)).rejects.toMatchObject(
+      await expect(svc.settleByAdmin(OBLIGATION_COMPANY, user)).rejects.toMatchObject(forbidden)
+      await expect(svc.settleByAdminSourceTransaction(SOURCE_TX_ID, user)).rejects.toMatchObject(
         forbidden,
       )
       expect(state.flips).toHaveLength(0)

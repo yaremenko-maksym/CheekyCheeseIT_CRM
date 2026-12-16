@@ -44,7 +44,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  * the SENIOR/DROP bundles their VALIDATED incomes into a payout request
  * (createPayoutRequest sums ALL bundled rows' amounts; for a drop-project the
  * pay cascade then books a senior IOU + a drop IOU off that sum via
- * bookCompanyObligations). A double-click that created TWO identical PENDING
+ * bookAdminObligations). A double-click that created TWO identical PENDING
  * rows would let an ADMIN validate both (they look identical — nothing
  * flags a duplicate) and the SENIOR/DROP bundle both into one payout,
  * DOUBLING incomeAmount/payableAmount and therefore the booked obligation.
@@ -518,7 +518,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // create two DROP_INCOME rows would let an ADMIN validate both and the
     // DROP bundle both into one payout request, doubling the amount
     // createPayoutRequest sums and therefore the senior/drop obligations
-    // bookCompanyObligations books off it. With the fix there is only ever ONE
+    // bookAdminObligations books off it. With the fix there is only ever ONE
     // row to validate/bundle, so the obligations booked at the end of the
     // cascade reflect the SINGLE original income — proven here by driving the
     // real cascade (not asserting createDropIncome in isolation).

@@ -37,7 +37,7 @@ import { withPeriodMonth } from './period-month.util'
  *
  * Proven against the REAL services + REAL DB (crm_qa), NOT mocked (urban
  * feedback_mocked_e2e_guards): declareUsdtProjectIncome atomically books
- * SENIOR_PENDING_PAYOUT + DROP_PENDING_PAYOUT obligations; settleByCompany
+ * SENIOR_PENDING_PAYOUT + DROP_PENDING_PAYOUT obligations; settleByAdmin
  * branches DROP_PENDING_PAYOUT → PAYOUT_DROP (credits the drop, no invoice);
  * the ledger and totalIncome (C4) stay consistent.
  *
@@ -253,7 +253,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
     )
   }
 
-  // task-receipts-backend (review round 1): settleByCompany now requires a
+  // task-receipts-backend (review round 1): settleByAdmin now requires a
   // mandatory receipt whenever a `funding` object is supplied — every funding
   // shape this spec exercises (COMPANY_ACCOUNT, or ADMIN_PERSONAL with
   // currency USDT) resolves to an EFFECTIVE currency of USDT → explorer-only.
@@ -264,9 +264,9 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   function settle(
     obligationId: string,
     user: SessionUser,
-    funding: NonNullable<Parameters<PendingSettlementService['settleByCompany']>[2]>,
+    funding: NonNullable<Parameters<PendingSettlementService['settleByAdmin']>[2]>,
   ) {
-    return settleSvc.settleByCompany(obligationId, user, {
+    return settleSvc.settleByAdmin(obligationId, user, {
       receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeobligationsspec',
       ...funding,
     })
@@ -917,9 +917,9 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   // Real-DB proof (not just the mocked unit test) that the flip's OWN status
   // guard (`UPDATE transactions … WHERE id=sourceTx AND status='PENDING_PAYMENT'`)
   // is a genuine transactional backstop: we corrupt the source IOU's status OUT
-  // OF BAND (bypassing settleByCompany entirely, as if some other process
+  // OF BAND (bypassing settleByAdmin entirely, as if some other process
   // mutated it) while the obligation stays PENDING — so the obligation-level
-  // TOCTOU claim WOULD win. settleByCompany must still refuse, and — because
+  // TOCTOU claim WOULD win. settleByAdmin must still refuse, and — because
   // this is Postgres, not a mock — the whole `db.transaction` must ROLL BACK,
   // undoing the obligation claim too. We assert the obligation is STILL PENDING
   // afterward (not left half-closed with no closing row).
@@ -933,7 +933,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
       where: eq(pendingObligations.id, seniorObl!.id),
     }))!.sourceTransactionId
 
-    // Corrupt the invariant directly (NOT via settleByCompany): the source IOU is
+    // Corrupt the invariant directly (NOT via settleByAdmin): the source IOU is
     // no longer PENDING_PAYMENT, but the obligation is untouched (still PENDING).
     await dbSvc.db
       .update(transactions)

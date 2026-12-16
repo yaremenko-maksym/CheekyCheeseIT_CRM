@@ -58,7 +58,7 @@ export const transactionTypeSchema = z.enum([
   // admin, not on the drop). Mirror of SENIOR_PENDING_PAYOUT: a visible IOU row
   // (status=PENDING_PAYMENT) paired with a pending_obligations row
   // (creditor=DROP, debtor=COMPANY), settled by ACCOUNTANT/ADMIN via
-  // settleByCompany. Kept LAST for a clean additive `ALTER TYPE ... ADD VALUE`.
+  // settleByAdmin. Kept LAST for a clean additive `ALTER TYPE ... ADD VALUE`.
   'DROP_PENDING_PAYOUT',
   // Manager-role plan PR 7a (design §4.5): an ordinary transfer that pays a manager, not a dividend.
   'MANAGER_PAYOUT',

@@ -17,9 +17,9 @@
  *
  * Getting that backwards is the expensive mistake here, not missing a door.
  * "Refuse everything to an archived receiver" would also catch
- * `TransactionsService.bookCompanyObligations` (the company recording what it
+ * `TransactionsService.bookAdminObligations` (the company recording what it
  * owes a senior/drop for income already booked) and the payout-confirmation
- * paths (`manualConfirmPayout` / `payPayoutRequest` / `settleByCompany`) —
+ * paths (`manualConfirmPayout` / `payPayoutRequest` / `settleByAdmin`) —
  * all of which are the second case and are deliberately left alone.
  *
  * ## Why these five columns and not "the whole row"

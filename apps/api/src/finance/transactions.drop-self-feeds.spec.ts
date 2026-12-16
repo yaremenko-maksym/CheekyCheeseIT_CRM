@@ -223,9 +223,9 @@ describe('getDropSelfIncomes — companyName resolution', () => {
 // task-drop-sees-own-obligations: the feed's second model — a company-booked
 // IOU (DROP_PENDING_PAYOUT, later settled IN PLACE to PAYOUT_DROP). Same
 // factory shape as `income()` but `senderLabel` is always the literal
-// 'COMPANY' marker `bookCompanyObligations` stamps — never a real company name.
+// 'COMPANY' marker `bookAdminObligations` stamps — never a real company name.
 // `companyNameSnapshot` defaults to matching `project.companyName` — the
-// NORMAL post-migration shape every row `bookCompanyObligations` books now
+// NORMAL post-migration shape every row `bookAdminObligations` books now
 // carries (security-review PR #523 round 1, MED-4). Tests that need the
 // LEGACY pre-migration shape (no snapshot yet) pass `companyNameSnapshot: null`
 // explicitly.

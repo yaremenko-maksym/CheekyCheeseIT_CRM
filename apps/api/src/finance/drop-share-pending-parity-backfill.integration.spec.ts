@@ -48,11 +48,11 @@ import {
  *   AC6-b  A backup row is written before conversion (recoverable rollback).
  *   AC6-c  The converted row is paired with a NEW pending_obligations row
  *          (creditor=drop, debtorType=COMPANY, status=PENDING) — without it
- *          settleByCompany could never find/close the obligation.
+ *          settleByAdmin could never find/close the obligation.
  *   AC6-d  Idempotent: running the script a SECOND time changes nothing
  *          (0 further conversions, 0 further obligations, no error).
  *   AC6-e  Round-trip equivalence: convert → settle via the REAL
- *          settleByCompany (receipt + funding source) → the drop's aggregate
+ *          settleByAdmin (receipt + funding source) → the drop's aggregate
  *          balance (getDropSelfSummary) returns to EXACTLY what it was before
  *          the backfill ran — the row is "неотличима от свежесозданной IOU".
  *   AC6-f  (security-review PR #443, MED-3) A self-loop row (sender_id =
@@ -69,7 +69,7 @@ import {
  *          capture could be converted without ever being backed up).
  *   AC7    (security-review PR #443, MED-B round 2) A converted row's
  *          `drop_cascade_origin` marker is set to `true` — the permanent,
- *          FK-independent discriminator `settleByCompany`'s HIGH-1 guard now
+ *          FK-independent discriminator `settleByAdmin`'s HIGH-1 guard now
  *          reads (instead of the FK-dependent `payout_request_id`, which the
  *          `payout_requests.id` FK's `ON DELETE SET NULL` could silently
  *          null on an unrelated future cleanup — see
@@ -266,7 +266,7 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
   }
 
   /** Seed a LEGACY-closed row: a PAYOUT_DROP/PAID row with NO payout_request_id
-   * (the pre-refactor settle-company route reset it to null on close) and NO
+   * (the pre-refactor settle-admin route reset it to null on close) and NO
    * receipt — same "no chek" shape as a Path-B row, but MUST be left alone. */
   async function seedLegacyClosedRow(amount: string): Promise<{ txId: string }> {
     const [tx] = await dbSvc.db
@@ -534,7 +534,7 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
 
   // A payout the project senior paid: the drop's share is owed for real, so
   // its converted IOU settles. When the drop paid, see AC6-e2.
-  it('AC6-e: round-trip equivalence — convert then settle via settleByCompany restores the EXACT pre-backfill drop balance', async () => {
+  it('AC6-e: round-trip equivalence — convert then settle via settleByAdmin restores the EXACT pre-backfill drop balance', async () => {
     const before = await dropBalance()
     const { txId: pathBId } = await seedPathBRow('120', SENIOR)
 
@@ -550,7 +550,7 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
     expect(afterBackfill).toBeCloseTo(baseline - 120, 6)
     expect(afterBackfill).toBeCloseTo(before, 6)
 
-    // Close it the ORDINARY way — the SAME settleByCompany real admin/accountant
+    // Close it the ORDINARY way — the SAME settleByAdmin real admin/accountant
     // path uses, with a mandatory receipt + funding source.
     const obligation = await dbSvc.db.query.pendingObligations.findFirst({
       where: and(
@@ -559,7 +559,7 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
       ),
     })
     expect(obligation).toBeTruthy()
-    const settled = await settleSvc.settleByCompany(obligation!.id, ADMIN, {
+    const settled = await settleSvc.settleByAdmin(obligation!.id, ADMIN, {
       fundingSource: 'ADMIN_PERSONAL',
       payerAdminId: ADMIN.id,
       receiptExternalUrl: 'https://etherscan.io/tx/0xdsppbackfillroundtrip01',
@@ -588,7 +588,7 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
     })
     expect(obligation).toBeTruthy()
     await expect(
-      settleSvc.settleByCompany(obligation!.id, ADMIN, {
+      settleSvc.settleByAdmin(obligation!.id, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         receiptExternalUrl: 'https://etherscan.io/tx/0xdsppbackfillretained01',

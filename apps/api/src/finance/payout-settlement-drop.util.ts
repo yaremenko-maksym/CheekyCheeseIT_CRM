@@ -10,7 +10,7 @@ import {
   batchManagerSnapshot,
   type CashManagerSnapshot,
 } from './cash-manager-snapshot.util'
-import { bookCompanyObligations } from './company-obligations.util'
+import { bookAdminObligations } from './admin-obligations.util'
 import { computeDropDistribution } from './drop-distribution.util'
 import { kyivPeriodMonth, latestIncomePeriodMonth } from './period-month.util'
 import { resolveDropShare } from './drop-share-resolver'
@@ -56,7 +56,7 @@ export const PAID_INCOME_TX_COLUMNS = {
   dropSharePercent: transactions.dropSharePercent,
   // task-drop-share-pending-parity: the matching source discriminator
   // (PROJECT / USER_DEFAULT) so the DROP_PENDING_PAYOUT snapshot booked
-  // below carries the SAME {value, source} pair bookCompanyObligations
+  // below carries the SAME {value, source} pair bookAdminObligations
   // expects (mirrors declareUsdtProjectIncome's dropSnapshot shape).
   dropSharePercentSource: transactions.dropSharePercentSource,
   // manager-role plan PR 4 (AC 2): drop IOUs take the batch's latest income period.
@@ -70,7 +70,7 @@ export const PAID_INCOME_TX_COLUMNS = {
  * belong to a drop-project. Senior-projects (project.dropId === null)
  * keep the legacy 50/50 split untouched — this is the regression-safe
  * path (nothing is written). Drop-projects book the senior + drop
- * pending IOUs via `bookCompanyObligations`.
+ * pending IOUs via `bookAdminObligations`.
  *
  * `db` is the BASE connection (needed by `resolveSeniorShareSnapshot`, which
  * reads committed team memberships); `dbtx` is the caller's open transaction.
@@ -128,7 +128,7 @@ export async function applyDropProjectPayout(
     // AC 2: the batch's latest income period, never the payment date. This branch needs
     // paidIncomeTxs[0] (primaryProject comes from it), so the batch is never empty here. The
     // fallback is the Kyiv month of the IOU's own txDate: the payment date, or "now" when none
-    // is given (as bookCompanyObligations stamps it).
+    // is given (as bookAdminObligations stamps it).
     const periodMonth =
       latestIncomePeriodMonth(paidIncomeTxs) ?? kyivPeriodMonth(paymentTxDate ?? new Date())
     const booking = {
@@ -164,7 +164,7 @@ export async function applyDropProjectPayout(
       // A cut exists when the snapshot is positive or carries a source: a 0% override still
       // books its $0 IOU, as the legacy path and declareUsdtProjectIncome do. The senior cut
       // comes from the row snapshot only (a manager-owned project's incomes carry 0 / null);
-      // the ADMIN check mirrors bookCompanyObligations.
+      // the ADMIN check mirrors bookAdminObligations.
       const bookings = groups.map((group) => {
         guardShareTotal(group, primaryProject, dropUser.id, senior.id)
         return {
@@ -198,7 +198,7 @@ export async function applyDropProjectPayout(
       const totalIouMinor = bookings.reduce((sum, b) => sum + payerIouMinor(b), 0)
       let keptLeftMinor = payerKeptBudgetMinor(totalIouMinor, keptMinor)
       for (const groupBooking of bookings) {
-        const { retainedAmount } = await bookCompanyObligations(dbtx, {
+        const { retainedAmount } = await bookAdminObligations(dbtx, {
           ...groupBooking,
           // null = dust: every group's payer IOU is retained whole
           payerKeptAmount: keptLeftMinor == null ? null : keptLeftMinor / MONEY_SCALE,
@@ -231,7 +231,7 @@ export async function applyDropProjectPayout(
     // guarantees a single project/override applies to the whole batch.
     //
     // task-drop-share-pending-parity: kept as a {value, source} pair (not a
-    // bare number) — this is the EXACT shape bookCompanyObligations' `drop`
+    // bare number) — this is the EXACT shape bookAdminObligations' `drop`
     // param expects (identical to declareUsdtProjectIncome's dropSnapshot),
     // so the booked DROP_PENDING_PAYOUT carries the same source badge a
     // fresh admin-USDT IOU would.
@@ -250,10 +250,10 @@ export async function applyDropProjectPayout(
     // computeDropDistribution is PURE (no DB) — safe inside the txn. Kept
     // here ONLY for its "senior% + drop% > 100" guard (unchanged
     // regression); the actual share AMOUNTS below now come from
-    // bookCompanyObligations (roundShareAmount on the SAME snapshot), so
+    // bookAdminObligations (roundShareAmount on the SAME snapshot), so
     // both stay pinned to identical numbers — see roundShareAmount's own
     // docstring ("shared by computeDropDistribution ... and
-    // bookCompanyObligations ... so both price shares identically").
+    // bookAdminObligations ... so both price shares identically").
     computeDropDistribution(
       income,
       // Stryker disable next-line ObjectLiteral: equivalent — computeDropDistribution never reads its second parameter (named `_project`), so its contents are unobservable.
@@ -266,11 +266,11 @@ export async function applyDropProjectPayout(
     // direct PAID PAYOUT_DROP insert (that bypassed the owner's
     // "pending until confirmed with a receipt + sender account" rule —
     // see the task doc). It now goes through the SAME
-    // bookCompanyObligations() call as the senior share (and as
+    // bookAdminObligations() call as the senior share (and as
     // declareUsdtProjectIncome's admin-USDT path): a DROP_PENDING_PAYOUT
     // (PENDING_PAYMENT) + a paired pending_obligations row (creditor=drop,
     // debtorType=COMPANY). An ADMIN later closes it via the
-    // EXISTING settleByCompany (mandatory receipt + funding-source choice),
+    // EXISTING settleByAdmin (mandatory receipt + funding-source choice),
     // which flips this SAME row to PAYOUT_DROP/PAID in place — byte-shape
     // identical to a freshly-booked admin-USDT drop IOU (task doc §2/§3).
     //
@@ -280,7 +280,7 @@ export async function applyDropProjectPayout(
     //
     // PR 5b / owner decision 2026-12-03 (spec §4.7): a legacy batch keeps main's sizing, except
     // that a manager-owned project books no senior IOU (senior% always 0).
-    await bookCompanyObligations(dbtx, {
+    await bookAdminObligations(dbtx, {
       ...booking,
       incomeAmount: income,
       // This path sizes the IOUs from the live share, which can differ from what was kept.
@@ -297,7 +297,7 @@ export async function applyDropProjectPayout(
 }
 
 /**
- * The payer's own IOU in one booking, in minor units, sized exactly as `bookCompanyObligations`
+ * The payer's own IOU in one booking, in minor units, sized exactly as `bookAdminObligations`
  * sizes it (`roundShareAmount` of the booking's income on the cut's snapshot).
  */
 function payerIouMinor(b: {

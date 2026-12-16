@@ -222,7 +222,7 @@ export type TotalEarnedDto = z.infer<typeof totalEarnedSchema>
 // task-drop-company-debt-and-invoices (post-refactor): the senior share
 // from drop-projects is now owed by **the COMPANY**, not the DROP user.
 // New cash + crypto flows insert SENIOR_PENDING_PAYOUT with
-// `debtorType='COMPANY'`; closure happens via `settleByCompany` (ADMIN /
+// `debtorType='COMPANY'`; closure happens via `settleByAdmin` (ADMIN /
 // ACCOUNTANT only). Historical 'DROP'-debt rows are left untouched so the
 // audit trail stays intact.
 export const pendingObligationDebtorTypeSchema = z.enum(['DROP', 'TOV', 'ADMIN', 'COMPANY'])
@@ -321,9 +321,9 @@ export type InitiateCryptoPaymentDto = z.infer<typeof initiateCryptoPaymentSchem
 //   debtorType='COMPANY': both crypto + cash channels create the senior IOU
 //   against the company (after sending the admin share via crypto, or after
 //   ADMIN/ACCOUNTANT logged the cash handoff). Closed by ACCOUNTANT/ADMIN
-//   via /api/pending-settlements/:id/settle-company — never by DROP.
+//   via /api/pending-settlements/:id/settle-admin — never by DROP.
 //
-// Settle-company also auto-creates an INVOICE on the resulting SENIOR_INCOME
+// Settle-admin also auto-creates an INVOICE on the resulting SENIOR_INCOME
 // row, mirroring the Phase 2 `payPayoutRequest` trigger.
 //
 // Legacy values:
@@ -353,7 +353,7 @@ export const pendingSettlementListResponseSchema = z.array(pendingSettlementItem
 export type PendingSettlementListResponseDto = z.infer<typeof pendingSettlementListResponseSchema>
 
 // task-receipts-backend (review round 1, MED-1): `settleObligationParamSchema`
-// backed the now-REMOVED legacy `POST /pending-settlements/:id/settle-company`
+// backed the now-REMOVED legacy `POST /pending-settlements/:id/settle-admin`
 // route (obligation-id, no funding/receipt) — a privileged bypass of the
 // mandatory-receipt invariant with zero apps/web callers. See the removal note
 // in pending-settlement.controller.ts.
@@ -364,7 +364,7 @@ export type PendingSettlementListResponseDto = z.infer<typeof pendingSettlementL
 // SENIOR_PENDING_PAYOUT row — the row knows the transaction id, not the
 // obligation id. The backend resolves the PENDING obligation linked via
 // `pending_obligations.sourceTransactionId` and delegates to the SAME
-// (idempotent, ADMIN/ACCOUNTANT-only) settleByCompany cascade. Same permissive
+// (idempotent, ADMIN/ACCOUNTANT-only) settleByAdmin cascade. Same permissive
 // UUID-like shape as the obligation-id param (seeded users carry version-nibble
 // 0 in their UUIDs).
 export const settleBySourceTransactionParamSchema = z.object({

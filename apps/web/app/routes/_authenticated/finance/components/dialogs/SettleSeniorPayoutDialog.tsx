@@ -63,7 +63,7 @@ import { KeptReceiptNote } from '../KeptReceiptNote'
  * amount field stays fully DISABLED (it only shows the server-computed
  * conversion — there is nothing to type), but the currency `<Select>` is
  * active for that branch. See the amount-conversion block in
- * `pending-settlement.service.ts`'s `settleByCompany` for how the actual
+ * `pending-settlement.service.ts`'s `settleByAdmin` for how the actual
  * figure is derived — never client-supplied, there is nothing to trust or
  * distrust with the field disabled.
  *
@@ -75,7 +75,7 @@ import { KeptReceiptNote } from '../KeptReceiptNote'
  * (SENIOR_PENDING_PAYOUT / DROP_PENDING_PAYOUT) transaction id.
  *
  * settle-drop-btn: this dialog is REUSED as-is for DROP_PENDING_PAYOUT rows —
- * the backend settle-company cascade is generic (ADR D5, branches on the source
+ * the backend settle-admin cascade is generic (ADR D5, branches on the source
  * transaction's type), so only the recipient-facing copy (title / description /
  * success toast) AND the currency picker (drop-only, see above) adapt to
  * «дропу» below. Everything else (funding picker, mutation, invalidations)
@@ -326,7 +326,7 @@ export function SettleSeniorPayoutDialog({
       // confirmation of what was actually paid (the preview above can never
       // fully guarantee it matched, e.g. a graceful rate fallback resolved
       // between preview and submit). A SENIOR settle's amount is never
-      // server-computed (the row is untouched — see settleByCompany) and was
+      // server-computed (the row is untouched — see settleByAdmin) and was
       // already visible in the static "Сумма" card the whole time, so its
       // toast stays the plain, pre-existing message.
       const paid = isDropPayout ? data.created?.[0] : undefined
@@ -526,7 +526,7 @@ export function SettleSeniorPayoutDialog({
               // the SERVER's own lower-bound check in
               // `pending-settlement.service.ts` reads `obligation.createdAt`
               // (the paired `pending_obligations` row) — two separate
-              // INSERTs `bookCompanyObligations` issues moments apart, so
+              // INSERTs `bookAdminObligations` issues moments apart, so
               // in principle their timestamps could straddle a UTC
               // midnight and disagree by one calendar day. Left
               // unreconciled: the failure mode is an explicit, loud 400
@@ -535,7 +535,7 @@ export function SettleSeniorPayoutDialog({
               // looked valid client-side turns out one day too early
               // server-side — never a silent wrong write. Reconciling
               // them would mean either making the two inserts share one
-              // timestamp (a `bookCompanyObligations` change out of
+              // timestamp (a `bookAdminObligations` change out of
               // proportion here) or having the frontend fetch the
               // obligation row just for this bound (a shape change to a
               // dialog that today only holds the transaction). Not worth

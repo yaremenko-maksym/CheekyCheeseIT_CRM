@@ -26,8 +26,8 @@ vi.mock('./receipt.util', async (orig) => ({
   ...(await orig<typeof import('./receipt.util')>()),
   assertReceiptDocumentBindable: vi.fn(async () => undefined),
 }))
-vi.mock('./company-obligations.util', () => ({
-  bookCompanyObligations: vi.fn(async () => undefined),
+vi.mock('./admin-obligations.util', () => ({
+  bookAdminObligations: vi.fn(async () => undefined),
 }))
 
 const MANAGER_ID = 'f0000000-0000-4000-8000-000000000001'

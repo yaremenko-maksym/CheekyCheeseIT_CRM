@@ -174,7 +174,7 @@ export async function assertNotRetainedShareIou(
     payout && payerKeepsShare(payout.seniorId, creditorId)
       ? await db.query.transactions.findFirst({
           // SO-2: the remainder is tied to its retained sibling by an equal `created_at`. Invariant
-          // this relies on: `bookCompanyObligations` inserts the retained row and its remainder in
+          // this relies on: `bookAdminObligations` inserts the retained row and its remainder in
           // the same DB transaction, and `created_at` defaults to now() = that transaction's start
           // time; an open IOU booked in any other transaction never matches. Compared in SQL: a JS
           // Date would drop the microseconds.

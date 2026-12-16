@@ -642,8 +642,8 @@ describe('BalanceService.getSeniorBalance — SENIOR_INCOME (#10)', () => {
     expect(result.breakdown.paid_income).toBe(200)
   })
 
-  it('SENIOR_INCOME with null seniorSharePercent (settleByCompany NET row) → used as-is, not multiplied', async () => {
-    // settleByCompany writes the NET senior share directly with seniorSharePercent=null.
+  it('SENIOR_INCOME with null seniorSharePercent (settleByAdmin NET row) → used as-is, not multiplied', async () => {
+    // settleByAdmin writes the NET senior share directly with seniorSharePercent=null.
     // If we applied 26% we would under-count (bug BIZ-04 defense).
     const svc = makeService({
       transactions: [

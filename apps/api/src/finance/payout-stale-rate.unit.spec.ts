@@ -15,7 +15,7 @@
  *   ordinary create-payout POST.
  *
  * The gate mirrors the one neighbouring path that already got this right —
- * `pending-settlement.service.ts` `settleByCompany`:
+ * `pending-settlement.service.ts` `settleByAdmin`:
  *   - refuse ONLY a genuine feed outage: `stale && rateDate === undefined`.
  *     A weekend/holiday rate is `stale: true` WITH a real `rateDate` (an actual
  *     NBU publication from the nearest prior business day) — exact and final,

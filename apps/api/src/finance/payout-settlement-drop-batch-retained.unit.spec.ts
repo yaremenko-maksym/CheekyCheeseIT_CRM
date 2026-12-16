@@ -1,7 +1,7 @@
 /**
  * SO-1 round 3 (PR #1594): the one-cent dust tolerance of the retained payer IOU is applied once
  * per payout batch, never per snapshot group, so what is left open is exactly total IOU − kept
- * and never depends on the group order. Runs the REAL bookCompanyObligations / splitPayerIou on a
+ * and never depends on the group order. Runs the REAL bookAdminObligations / splitPayerIou on a
  * stub transaction and sums what was booked.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'

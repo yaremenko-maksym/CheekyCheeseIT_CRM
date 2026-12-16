@@ -32,7 +32,7 @@ import { withPeriodMonth } from './period-month.util'
  *        uq_transactions_admin_income_idempotency_key (23505) → idempotent
  *        response (existing row), NOT a 500, still exactly ONE income + set.
  *   AC4b out-of-band row with the key (early-SELECT hit) → service returns it and
- *        books NO obligations (early-return skips bookCompanyObligations).
+ *        books NO obligations (early-return skips bookAdminObligations).
  *   AC5  fix round 1 (D-INCOME): the same key naming another party (receiver or
  *        funding) → 409 INTENT_MISMATCH, still ONE income; another amount with the
  *        same party keeps the BIZ-19 silent replay.
@@ -414,7 +414,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       expect(res.id).toBe(preexisting!.id)
       expect(await countTxType('ADMIN_INCOME', USDT_DROP_PROJECT)).toBe(1)
-      // Early-return skipped bookCompanyObligations entirely.
+      // Early-return skipped bookAdminObligations entirely.
       expect(await obligationsFor(SENIOR.id)).toBe(0)
       expect(await obligationsFor(DROP.id)).toBe(0)
     }, 30_000)

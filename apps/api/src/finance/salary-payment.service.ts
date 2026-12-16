@@ -220,7 +220,7 @@ export class SalaryPaymentService {
       senderId = payer.id
       senderLabel = payer.displayName
       // Currency audit (LOW): SALARY has no fixed-currency obligation — unlike
-      // settleByCompany (which guards against currency mismatch with a
+      // settleByAdmin (which guards against currency mismatch with a
       // pending_obligation), SALARY rows carry no locked currency at creation
       // (the PENDING row is denomination-neutral). Any currency is valid here.
       currency = data.currency

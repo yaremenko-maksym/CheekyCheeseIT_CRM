@@ -378,7 +378,7 @@ describe.skipIf(!hasDatabaseUrl())('Manager finance parity — allowed cash part
       app.call(
         app.manager,
         'POST',
-        `/api/pending-settlements/by-source-transaction/${id}/settle-company`,
+        `/api/pending-settlements/by-source-transaction/${id}/settle-admin`,
         {
           fundingSource: 'ADMIN_PERSONAL',
           currency: 'USD',

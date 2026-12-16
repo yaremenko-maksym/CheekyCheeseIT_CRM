@@ -29,7 +29,7 @@ export function isUsdPegPair(a: BalanceCurrency, b: BalanceCurrency): boolean {
 
 /**
  * BIZ-03 (HIGH) — canonical whitelist of currencies a SENIOR IOU may be
- * settled in. Every IOU is booked in USDT (see `bookCompanyObligations` /
+ * settled in. Every IOU is booked in USDT (see `bookAdminObligations` /
  * `createIous` in transactions.service.ts); the downstream balance readers
  * (getSeniorBalance / getTotalEarned / getSummary) convert the RESOLVED
  * currency LABEL via `convertToBase`, which is only value-preserving for
@@ -41,7 +41,7 @@ export function isUsdPegPair(a: BalanceCurrency, b: BalanceCurrency): boolean {
  * task-drop-payout-currency (2026-08): a DROP settle is EXEMPT from this
  * whitelist (both call sites below skip it when `isDropObligation`). That is
  * safe, not a relaxation of the underlying rule: the exemption only applies
- * together with the amount-conversion block in `settleByCompany`, which
+ * together with the amount-conversion block in `settleByAdmin`, which
  * writes the row's `amount` as the ACTUAL converted figure (via the same
  * `convertToBase` downstream readers use) rather than a relabeled one — the
  * exact precondition BIZ-03's own root-cause note says would make UAH/EUR

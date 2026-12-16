@@ -306,9 +306,9 @@ export const pendingObligations = pgTable(
     status: pendingObligationStatusEnum('status').notNull().default('PENDING'),
     // task-settle-payout-link-lost (backlog 74/B-1). Durable "which payout
     // request caused this obligation" link — stamped ONCE at booking time
-    // (bookCompanyObligations, transactions.service.ts) from the SAME
+    // (bookAdminObligations, transactions.service.ts) from the SAME
     // payoutRequestId the source IOU transaction receives. Deliberately a
-    // SEPARATE column from (and never touched by) settleByCompany's reset of
+    // SEPARATE column from (and never touched by) settleByAdmin's reset of
     // `transactions.payoutRequestId` on the flipped row (pending-settlement
     // .service.ts — that reset is intentional, see the CRITICAL comment
     // there: keeping it would bleed a settled row into

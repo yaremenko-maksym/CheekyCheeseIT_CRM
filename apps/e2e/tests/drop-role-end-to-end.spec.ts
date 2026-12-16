@@ -162,7 +162,7 @@ test.describe('DROP role — end-to-end journey', () => {
       // task-receipts-backend (#10): settleSeniorPayoutSchema now requires a
       // mandatory, currency-aware receipt — USDT ⇒ explorer link only.
       const settleRes = await page.request.post(
-        `${REAL_API}/pending-settlements/by-source-transaction/${sourceTxId}/settle-company`,
+        `${REAL_API}/pending-settlements/by-source-transaction/${sourceTxId}/settle-admin`,
         {
           data: {
             fundingSource: 'ADMIN_PERSONAL',
@@ -177,7 +177,7 @@ test.describe('DROP role — end-to-end journey', () => {
       // The drop's retained IOU is a record only: the same settle call is refused.
       const dropSourceTxId = dropPending!.id
       const settleDropRes = await page.request.post(
-        `${REAL_API}/pending-settlements/by-source-transaction/${dropSourceTxId}/settle-company`,
+        `${REAL_API}/pending-settlements/by-source-transaction/${dropSourceTxId}/settle-admin`,
         {
           data: {
             fundingSource: 'ADMIN_PERSONAL',
@@ -208,7 +208,7 @@ test.describe('DROP role — end-to-end journey', () => {
 
       // Obligation is gone from /company list — match by sourceTransactionId (precise)
       // since seniorA may have other pending obligations from parallel test runs.
-      const companyListRes = await page.request.get(`${REAL_API}/pending-settlements/company`)
+      const companyListRes = await page.request.get(`${REAL_API}/pending-settlements/admin`)
       const companyList = (await companyListRes.json()) as Array<{
         seniorId: string
         sourceTransactionId: string

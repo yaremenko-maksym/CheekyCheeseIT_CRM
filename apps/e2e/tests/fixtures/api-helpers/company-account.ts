@@ -26,7 +26,7 @@ export async function ensureCompanyWalletViaAPI(page: Page): Promise<void> {
 
 /**
  * Settle a company obligation (SENIOR_PENDING_PAYOUT or DROP_PENDING_PAYOUT)
- * via POST /pending-settlements/by-source-transaction/:id/settle-company —
+ * via POST /pending-settlements/by-source-transaction/:id/settle-admin —
  * the SAME generic endpoint the finance-page «Выплатить» button calls
  * (`SettleSeniorPayoutDialog` → `financeApi.settleSeniorPayoutFromTransaction`).
  * Routes server-side by the source-transaction's `type` (ADR D5).
@@ -55,7 +55,7 @@ export async function settleObligationBySourceTransactionViaAPI(
   },
 ): Promise<{ status: number; body: unknown }> {
   const res = await page.request.post(
-    `${REAL_API_BASE}/api/pending-settlements/by-source-transaction/${sourceTransactionId}/settle-company`,
+    `${REAL_API_BASE}/api/pending-settlements/by-source-transaction/${sourceTransactionId}/settle-admin`,
     {
       data: {
         fundingSource: opts.fundingSource,

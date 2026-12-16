@@ -119,7 +119,7 @@ export const transactionBusinessDateFields = {
  *   payoutRequestSchema.{incomeAmount,payableAmount},
  *   projectFinanceSettingsSchema.juniorSalaryOverride (read mirror of the
  *   now-floored write side), pendingObligationSchema.amount (booked as
- *   `share% × income` by bookCompanyObligations — see `settledAmountError`'s
+ *   `share% × income` by bookAdminObligations — see `settledAmountError`'s
  *   comment in exchange-rate.util.ts for the sibling rule that governs a
  *   computed figure), cryptoRecipientSchema.amount (Phase 4-B split math),
  *   balanceSchema.balance, totalEarnedSchema.totalEarned,

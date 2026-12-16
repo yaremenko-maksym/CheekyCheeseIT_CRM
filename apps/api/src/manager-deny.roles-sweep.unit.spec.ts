@@ -410,7 +410,7 @@ const ROLES_GRANTED: Record<string, string> = {
     'a salary row of his post-cutoff snapshot, paid by himself or an active ADMIN — manager-cash-salary.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
   'TransactionsController.confirmPayout':
     'a payout of his post-cutoff snapshot, landed with himself or an active ADMIN — manager-cash-payout.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
-  'PendingSettlementController.settleCompanyBySourceTransaction':
+  'PendingSettlementController.settleAdminBySourceTransaction':
     'an IOU of his post-cutoff snapshot, paid by himself or an active ADMIN — pending-settlement.manager.unit.spec.ts + manager-cash-settle.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
   'TransactionsController.createAdminTransfer':
     'a PENDING handover from himself to an ADMIN — transaction-entry.handover.unit.spec.ts + manager-cash-transfer.rbac.integration.spec.ts',

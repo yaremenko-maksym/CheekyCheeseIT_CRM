@@ -18,7 +18,7 @@ import {
   assertManagerProjectInScope,
   assertManagerProjectLive,
 } from './manager-cash-write.policy'
-import { bookCompanyObligations } from './company-obligations.util'
+import { bookAdminObligations } from './admin-obligations.util'
 import { resolveDropShare } from './drop-share-resolver'
 import { consumeTxHash, settlementConsumesTransfer } from './onchain-tx'
 import { OnChainClaimService } from './onchain-claim.service'
@@ -274,7 +274,7 @@ export class AdminIncomeService {
     // `declareUsdtProjectIncome` instead), but nothing stops a direct API
     // call from trying, and a USDT-payment project books obligations to its
     // senior/drop ONLY through `declareUsdtProjectIncome`
-    // (`bookCompanyObligations` runs inside THAT transaction; this path never
+    // (`bookAdminObligations` runs inside THAT transaction; this path never
     // calls it) — that gap is exactly what happened in prod (GamingTec,
     // 4708.69 USDT, no drop share). Gated on `project.paymentType`, not on
     // `data.currency`/`receiverId` — a FOP/GIG project routed into the
@@ -755,7 +755,7 @@ export class AdminIncomeService {
           }
         }
 
-        await bookCompanyObligations(dbtx, {
+        await bookAdminObligations(dbtx, {
           incomeAmount: data.amount,
           projectId: data.projectId,
           companyName: project.companyName,

@@ -235,7 +235,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // branch must be inert against every row today's write paths can create.
       //
       //  1. A freshly booked IOU: PENDING_PAYMENT, funding_source NULL (the
-      //     column is absent from `bookCompanyObligations`' insert), no
+      //     column is absent from `bookAdminObligations`' insert), no
       //     accumulator. Not company money yet.
       //  2. A row after the settle flip: PAID, COMPANY_ACCOUNT, USDT on both
       //     the currency and the accumulator label.
@@ -352,7 +352,7 @@ describe.skipIf(!hasDatabaseUrl())(
         },
         async () => {
           // The GATE-style reader still throws (unchanged — createExpense/
-          // paySalary/settleByCompany/createDividend all call this one directly).
+          // paySalary/settleByAdmin/createDividend all call this one directly).
           await expect(computeCompanyAccountBalanceFromLedger(db)).rejects.toThrow()
 
           // The DISPLAY-style reader does not — it degrades instead. `balance`

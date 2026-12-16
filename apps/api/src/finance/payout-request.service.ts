@@ -238,7 +238,7 @@ export class PayoutRequestService {
       // match `payableAmount` EXACTLY (no percentage band), so a made-up rate
       // makes the payout either unpayable or payable at the wrong amount.
       //
-      // The two conditions mirror `settleByCompany`
+      // The two conditions mirror `settleByAdmin`
       // (pending-settlement.service.ts) deliberately, rather than inventing a
       // stricter rule here:
       //

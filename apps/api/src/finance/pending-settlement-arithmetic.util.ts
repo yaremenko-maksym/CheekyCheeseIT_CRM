@@ -1,5 +1,5 @@
 /**
- * Pure money arithmetic and resolution for `PendingSettlementService.settleByCompany`
+ * Pure money arithmetic and resolution for `PendingSettlementService.settleByAdmin`
  * (giant-file decomposition, leaf L2).
  *
  * Extracted VERBATIM from the service: same formulas, same rounding, same
@@ -57,7 +57,7 @@ export function resolveCompanyDebit(args: {
   // money leaves the shared company account (COMPANY_ACCOUNT) or an admin
   // partner's personal account (ADMIN_PERSONAL). Mirrors paySalary exactly.
   //
-  // Default (no funding arg → legacy obligation-id `settle-company` route and
+  // Default (no funding arg → legacy obligation-id `settle-admin` route and
   // pre-existing callers): COMPANY_ACCOUNT for a COMPANY debt, or "no company
   // marker" for a legacy DROP debt (the money came from the drop, not the
   // company). This preserves the previous behaviour byte-for-byte.
@@ -71,7 +71,7 @@ export function resolveCompanyDebit(args: {
   const debitsCompanyAccount = useCompanyAccount && isCompanyDebt
 
   // SECURITY (HIGH-1, security-review PR #443): a cascade-originated drop
-  // obligation (applyPayoutPaidCascade → bookCompanyObligations, `drop`
+  // obligation (applyPayoutPaidCascade → bookAdminObligations, `drop`
   // param) must NEVER settle from COMPANY_ACCOUNT — in BOTH branches that
   // can drive `debitsCompanyAccount` true (an explicit
   // funding.fundingSource='COMPANY_ACCOUNT', AND the legacy no-funding
@@ -96,7 +96,7 @@ export function resolveCompanyDebit(args: {
   //
   // SECURITY (MED-B, security-review PR #443 round 2, fail-safe hardening):
   // the discriminator is `dropCascadeOrigin` — a POSITIVE marker stamped
-  // ONCE at INSERT time (see bookCompanyObligations, transactions.service.ts,
+  // ONCE at INSERT time (see bookAdminObligations, transactions.service.ts,
   // and the column comment in schema.ts) — NOT `payoutRequestId IS NOT
   // NULL`. That FK is `ON DELETE SET NULL`: a future cleanup of an
   // unrelated `payout_requests` row would silently null it, and a
@@ -207,7 +207,7 @@ export function assertDropCurrencyInvariants(
   priorSettledAmount: number,
 ): void {
   // SECURITY (MED-1, security-review PR #521 round 1): every write path
-  // that books a DROP obligation (`bookCompanyObligations` in
+  // that books a DROP obligation (`bookAdminObligations` in
   // transactions.service.ts) hardcodes USDT — normal data can never
   // reach here with a different currency. But the BIZ-03 whitelist
   // exemption a few lines up is justified SPECIFICALLY by "the amount is

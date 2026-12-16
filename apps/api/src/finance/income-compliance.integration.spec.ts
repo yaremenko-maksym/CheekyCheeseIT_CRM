@@ -150,7 +150,7 @@ const DROP_ACCRUED: SessionUser = {
   legalFullName: null,
 }
 // DROP_SETTLED — reproduces the reported prod symptom byte-for-byte: the
-// obligation was booked AND paid, so `settleByCompany` flipped the SAME row in
+// obligation was booked AND paid, so `settleByAdmin` flipped the SAME row in
 // place to PAYOUT_DROP/PAID (never a DROP_INCOME row — impossible on a USDT
 // project). Must count as `submitted`, 1/1, NOT the red «Нет приходов».
 const DROP_SETTLED: SessionUser = {
@@ -553,7 +553,7 @@ describe.skipIf(!hasDatabaseUrl())(
         },
         {
           // Reproduces the reported prod symptom: a USDT project whose DROP
-          // share was booked AND paid — `settleByCompany` flips the SAME row in
+          // share was booked AND paid — `settleByAdmin` flips the SAME row in
           // place to PAYOUT_DROP/PAID, never a DROP_INCOME (impossible here).
           id: PROJ_DROP_SETTLED,
           name: 'GamingTec',
@@ -694,7 +694,7 @@ describe.skipIf(!hasDatabaseUrl())(
           createdBy: ADMIN.id,
         }),
         withPeriodMonth({
-          // DROP_SETTLED: the reported prod symptom — `settleByCompany` flips a
+          // DROP_SETTLED: the reported prod symptom — `settleByAdmin` flips a
           // DROP_PENDING_PAYOUT row IN PLACE to PAYOUT_DROP/PAID (never a second
           // row, never a DROP_INCOME row). Must count as submitted, 1/1.
           id: TX_DROP_SETTLED,
@@ -902,7 +902,7 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     // The reported prod symptom, reproduced byte-for-byte: a settled DROP
-    // obligation (`settleByCompany` flipped DROP_PENDING_PAYOUT → PAYOUT_DROP in
+    // obligation (`settleByAdmin` flipped DROP_PENDING_PAYOUT → PAYOUT_DROP in
     // place) must count as submitted, 1/1 — the false «Нет приходов» accusation
     // this task exists to fix.
     it('DROP_SETTLED: settled PAYOUT_DROP (PAID) counts as submitted — the reported false-lag regression', async () => {

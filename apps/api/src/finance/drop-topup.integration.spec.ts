@@ -270,7 +270,7 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
     receiptExternalUrl: string,
     txDate: string = FIRST_TX_DATE,
   ) {
-    return settleSvc.settleByCompany(obligationId, ADMIN, {
+    return settleSvc.settleByAdmin(obligationId, ADMIN, {
       fundingSource: 'COMPANY_ACCOUNT',
       currency: 'USDT',
       receiptExternalUrl,
@@ -539,7 +539,7 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
     const before = await balance()
 
     await expect(
-      settleSvc.settleByCompany(reopened.obligation.id, ADMIN, {
+      settleSvc.settleByAdmin(reopened.obligation.id, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         currency: 'UAH',
@@ -567,7 +567,7 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
     // would silently delete an existing feature (task-drop-payout-currency).
     await declare(1000)
     const first = await derivativeFor(DROP.id)
-    await settleSvc.settleByCompany(first.obligation.id, ADMIN, {
+    await settleSvc.settleByAdmin(first.obligation.id, ADMIN, {
       fundingSource: 'ADMIN_PERSONAL',
       payerAdminId: ADMIN.id,
       currency: 'UAH',
@@ -635,7 +635,7 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
     const before = await balance()
 
     await expect(
-      settleSvc.settleByCompany(reopened.obligation.id, ADMIN, {
+      settleSvc.settleByAdmin(reopened.obligation.id, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         currency: 'USDT',

@@ -12,7 +12,7 @@ import {
 /**
  * Manager-role plan PR 7b (AC 4, 6, 8) over the real app and a real DB: the MANAGER settles a senior
  * IOU of his own post-cutoff snapshot from his own pocket or an active ADMIN's
- * (`POST /pending-settlements/by-source-transaction/:id/settle-company`). The company account,
+ * (`POST /pending-settlements/by-source-transaction/:id/settle-admin`). The company account,
  * another manager's or a legacy IOU, and an old date are refused by the service.
  *
  * Run (NEVER against crm_db):
@@ -113,7 +113,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
     app.call(
       who,
       'POST',
-      `/api/pending-settlements/by-source-transaction/${sourceId}/settle-company`,
+      `/api/pending-settlements/by-source-transaction/${sourceId}/settle-admin`,
       {
         fundingSource: 'ADMIN_PERSONAL',
         currency: 'USD',

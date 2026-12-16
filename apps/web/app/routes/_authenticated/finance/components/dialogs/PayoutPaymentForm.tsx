@@ -248,7 +248,7 @@ export function PayoutPaymentForm({
           {/* task-split-payouts-and-obligations (backlog 174) — obligations
               the COMPANY owes this payout's recipient, the OPPOSITE money
               direction from the incomes above. `findPayoutRequest` recovers
-              these via `pending_obligations.payoutRequestId` (settleByCompany
+              these via `pending_obligations.payoutRequestId` (settleByAdmin
               resets the transaction's OWN payoutRequestId to null on settle
               — task-settle-in-place ADR), so `isPayoutObligationTransaction`
               (payoutRequestId !== payout.id) is what marks a row as

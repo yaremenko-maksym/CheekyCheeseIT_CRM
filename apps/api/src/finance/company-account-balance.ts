@@ -40,10 +40,10 @@
  * drop-payout loop: when a DROP settles to the company the FULL payable is
  * credited (+PAYOUT COMPANY_ACCOUNT), but the senior's share of that payable is
  * owed by the company. ADMIN later closes that obligation via
- * settleByCompany, which pays the senior a SENIOR_INCOME funded from the company
+ * settleByAdmin, which pays the senior a SENIOR_INCOME funded from the company
  * account — so it MUST debit the company balance, else the senior share would be
  * double-counted (held by the company AND received by the senior). The marker is
- * stamped ONLY on company-funded SENIOR_INCOME (settleByCompany on a COMPANY
+ * stamped ONLY on company-funded SENIOR_INCOME (settleByAdmin on a COMPANY
  * debt); legacy DROP-debt settlements + ordinary senior income leave it NULL and
  * are correctly ignored here.
  *
@@ -52,7 +52,7 @@
  *   - `computeCompanyAccountBalanceFromLedger` — throws on a detected
  *     off-currency company row (`CompanyAccountOffCurrencyError`, see C-3
  *     below). Used by the four money-moving GATES (`createExpense`,
- *     `paySalary`, `settleByCompany`, `createDividend`) — refusing to move
+ *     `paySalary`, `settleByAdmin`, `createDividend`) — refusing to move
  *     money against an unreliable balance is correct.
  *   - `computeCompanyAccountBalanceForDisplay` — never throws on that SAME
  *     condition; degrades to a best-effort `balance` + `{ reliable: false,
@@ -96,7 +96,7 @@ const COMPANY_ACCOUNT = 'COMPANY_ACCOUNT'
 
 /**
  * Public alias of the funding-source marker so other services (e.g.
- * PendingSettlementService.settleByCompany) stamp the SAME value the ledger
+ * PendingSettlementService.settleByAdmin) stamp the SAME value the ledger
  * formula reads — one constant, no drift between the writer and the reader.
  */
 export const COMPANY_ACCOUNT_FUNDING_SOURCE = COMPANY_ACCOUNT
@@ -243,7 +243,7 @@ const COMPANY_TERM_TYPES_PENDING_SETTLED = ['SENIOR_PENDING_PAYOUT', 'DROP_PENDI
  *
  * SEC-1 (review round 4) — STAY A 5xx, if this is ever turned into an
  * `HttpException`. Today, thrown as a plain `Error` from a GATE
- * (createExpense/paySalary/settleByCompany/createDividend), NestJS's default
+ * (createExpense/paySalary/settleByAdmin/createDividend), NestJS's default
  * handling reports it as 500 — and `TelemetryExceptionFilter.recordIfEligible`
  * (telemetry-exception.filter.ts) computes `status = exception instanceof
  * HttpException ? exception.getStatus() : 500` and does `if (status < 500)
@@ -318,7 +318,7 @@ async function assertNoOffCurrencyCompanyRows(db: Db): Promise<void> {
         //
         // The set is provably EMPTY under the current code — nothing anywhere
         // writes `fundingSource='COMPANY_ACCOUNT'` onto a `*_PENDING_PAYOUT`
-        // row (the only writer is `settleByCompany`'s flip, which sets
+        // row (the only writer is `settleByAdmin`'s flip, which sets
         // `status='PAID'` and a PAID-form `type` in the same `.set()`).
         // Verified by provenance (which write paths exist), not by querying
         // data — see AC9 of the task file.
@@ -424,7 +424,7 @@ async function sumLedgerTerms(db: Db): Promise<number> {
       ),
     ),
     // task-drop-payout-company-account: company-funded senior IOU settlement
-    // (settleByCompany on a COMPANY debt) debits the company account.
+    // (settleByAdmin on a COMPANY debt) debits the company account.
     sumAmount(
       db,
       and(
@@ -435,7 +435,7 @@ async function sumLedgerTerms(db: Db): Promise<number> {
       ),
     ),
     // task-drop-share-override-and-receiver (C7): company-funded DROP IOU
-    // settlement (settleByCompany on a DROP_PENDING_PAYOUT with COMPANY_ACCOUNT
+    // settlement (settleByAdmin on a DROP_PENDING_PAYOUT with COMPANY_ACCOUNT
     // funding) debits the company account, exactly like the senior term above.
     // Existing drop-payout-cascade PAYOUT_DROP rows carry fundingSource=null →
     // NOT matched here (they never touched the pool). ADMIN_PERSONAL drop
@@ -527,7 +527,7 @@ async function sumLedgerTerms(db: Db): Promise<number> {
 /**
  * Compute the derived company-account USDT balance from the ledger. Used by
  * the four money-moving GATES (`createExpense`, `paySalary`,
- * `settleByCompany`, `createDividend`) — see `computeCompanyAccountBalanceForDisplay`
+ * `settleByAdmin`, `createDividend`) — see `computeCompanyAccountBalanceForDisplay`
  * below for the read-only diagnostic-screen variant. One shared formula
  * (`sumLedgerTerms`) → the two can never disagree on the NUMBER, only on
  * what happens when the off-currency guard trips.
@@ -574,7 +574,7 @@ export interface CompanyAccountBalanceReading {
  *
  * `computeCompanyAccountBalanceFromLedger` is shared by SIX non-spec callers:
  * that one display endpoint AND four money-moving gates (`createExpense`,
- * `paySalary`, `settleByCompany`, `createDividend`). Before this split, ONE
+ * `paySalary`, `settleByAdmin`, `createDividend`). Before this split, ONE
  * off-currency row tripped the SAME throw on all six — including the exact
  * screen an operator would open to diagnose the incident, taking down the
  * only tool that could show them anything. The policy split (owner-approved,

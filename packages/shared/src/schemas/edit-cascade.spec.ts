@@ -100,7 +100,7 @@ function makePaidDerivative(
     amount: 260,
     currency: 'USDT',
     updatedAt: '2026-08-01T00:00:00.000Z',
-    sharePercent: null, // nulled by settleByCompany's flip
+    sharePercent: null, // nulled by settleByAdmin's flip
     settledAmount: 260,
     settledCurrency: 'USDT',
     settledSharePercent: 26,
@@ -1021,7 +1021,7 @@ describe('resolveEditCascade — AC7 property test', () => {
             : null,
         // Anything that has been through a settle carries a funding marker;
         // an untouched IOU does not. Independent of the accumulator's size,
-        // matching what `settleByCompany` actually writes.
+        // matching what `settleByAdmin` actually writes.
         fundingSource: hasSettledHistory ? 'COMPANY_ACCOUNT' : null,
         // task-drop-topup (task 3b, backlog 87): the payment-fact triplet is
         // VARIED here on purpose, including shapes no writer produces (a rate

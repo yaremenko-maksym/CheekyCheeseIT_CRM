@@ -73,7 +73,7 @@ export type CreateAdminIncomeDto = z.infer<typeof createAdminIncomeSchema>
 // task-drop-share-override-and-receiver (D3). Admin-only declaration of USDT
 // project income on a USDT-paymentType project. The gross amount lands on the
 // chosen receiver; the company then atomically books obligations to the
-// project's senior / drop (see bookCompanyObligations). The income row itself is
+// project's senior / drop (see bookAdminObligations). The income row itself is
 // an ADMIN_INCOME transaction (adopt-before-extend — identical money semantics
 // to createAdminIncome, zero churn on ledger/summary/exhaustive maps).
 //

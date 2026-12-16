@@ -48,13 +48,13 @@ import { SENIOR_PAID_LIFT_CUTOFF } from './retained-share.util'
  *       pending_obligation (creditor=senior, COMPANY) for income * seniorShare%.
  *     - ZERO PAYOUT_ADMIN (the legacy 50/50 split is gone).
  *
- *   settleByCompany (ADMIN) then closes each obligation in place:
+ *   settleByAdmin (ADMIN) then closes each obligation in place:
  *     - senior: SENIOR_PENDING_PAYOUT → SENIOR_INCOME (PAID), company −= s%.
  *     - drop:   DROP_PENDING_PAYOUT → PAYOUT_DROP (PAID), credits the drop.
  *       Settled here with ADMIN_PERSONAL funding — the drop's slice never
  *       landed on the company pool (only `payable` = I*(1-d%) did; the drop
  *       self-keeps its cut before the on-chain transfer). security-review
- *       PR #443 (HIGH-1): settleByCompany now REJECTS a COMPANY_ACCOUNT-funded
+ *       PR #443 (HIGH-1): settleByAdmin now REJECTS a COMPANY_ACCOUNT-funded
  *       settle on a cascade-originated drop obligation with a 400 — see
  *       pending-settlement.service.ts's HIGH-1 guard and the dedicated test
  *       below. ADMIN_PERSONAL is the only funding choice that matches reality
@@ -67,8 +67,8 @@ import { SENIOR_PAID_LIFT_CUTOFF } from './retained-share.util'
  *   INV1  drop payout PAID → company += payable (once); DROP_PENDING_PAYOUT
  *         (PENDING_PAYMENT) = I*d% — NOT yet a PAYOUT_DROP;
  *         SENIOR_PENDING_PAYOUT + obligation = I*s%; 0 PAYOUT_ADMIN.
- *   INV2  settleByCompany(senior) → SENIOR_INCOME += I*s%; company −= I*s%.
- *         settleByCompany(drop, ADMIN_PERSONAL) → PAYOUT_DROP += I*d%; company
+ *   INV2  settleByAdmin(senior) → SENIOR_INCOME += I*s%; company −= I*s%.
+ *         settleByAdmin(drop, ADMIN_PERSONAL) → PAYOUT_DROP += I*d%; company
  *         balance UNCHANGED by the drop settle. Net company = I*(1−d%−s%).
  *   INV3  senior payout (senior-project) unchanged → 0 DROP_PENDING_PAYOUT /
  *         PAYOUT_DROP / pending, company += payable once.
@@ -79,7 +79,7 @@ import { SENIOR_PAID_LIFT_CUTOFF } from './retained-share.util'
  *         rejected (400) — the money never touched the company pool; company
  *         balance is unchanged by the rejected attempt.
  *   RBAC  DROP cannot bundle another's DROP_INCOME (createPayoutRequest → 400);
- *         settleByCompany only ADMIN (DROP/SENIOR → 403).
+ *         settleByAdmin only ADMIN (DROP/SENIOR → 403).
  *
  * Etherscan is a controllable fake (per-hash scripted verification); NBU is a
  * fixed identity stub (USDT-only). The DB, the cascade, the obligation, the
@@ -612,8 +612,8 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await displayBalance()).toBeCloseTo(await gateBalance(), 6)
     })
 
-    // ── INV2: settleByCompany closes obligation → senior income, company −= s%
-    it('INV2 settleByCompany → senior SENIOR_INCOME += I*s%; company −= I*s%; net company = I*(1-d%-s%)', async () => {
+    // ── INV2: settleByAdmin closes obligation → senior income, company −= s%
+    it('INV2 settleByAdmin → senior SENIOR_INCOME += I*s%; company −= I*s%; net company = I*(1-d%-s%)', async () => {
       const I = 1000
       const beforeAll = await displayBalance()
       const incomeId = await seedValidatedDropIncome(DROP_PROJECT_A, DROP_A, String(I))
@@ -638,7 +638,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const obRow = await dbSvc.db.query.pendingObligations.findFirst({
         where: eq(pendingObligations.sourceTransactionId, obligation!.sourceTransactionId),
       })
-      const settled = await settleSvc.settleByCompany(obRow!.id, ADMIN_MAKSYM)
+      const settled = await settleSvc.settleByAdmin(obRow!.id, ADMIN_MAKSYM)
       expect(settled.obligation.status).toBe('PAID')
 
       // Senior received a SENIOR_INCOME (PAID) of exactly seniorShare.
@@ -658,14 +658,14 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     // ── task-settle-payout-link-lost (backlog 74/B-1, AC4). Before the fix,
-    // settleByCompany's reset of transactions.payoutRequestId (task-settle-
+    // settleByAdmin's reset of transactions.payoutRequestId (task-settle-
     // in-place ADR) makes the flipped SENIOR_INCOME row invisible to
     // findPayoutRequest's live `transactions` relation — the payout's detail
     // read looks like it produced ZERO obligations, even though the money is
     // correct (proven by INV2 above). This test reads obligations through the
     // SAME path the detail screen uses (`TransactionsService.findPayoutRequest`)
     // and proves the settled obligation is still there.
-    it('AC4 findPayoutRequest still lists the settled senior obligation after settleByCompany resets its payoutRequestId', async () => {
+    it('AC4 findPayoutRequest still lists the settled senior obligation after settleByAdmin resets its payoutRequestId', async () => {
       const I = 1000
       const incomeId = await seedValidatedDropIncome(DROP_PROJECT_A, DROP_A, String(I))
       const pr = await svc.createPayoutRequest([incomeId], DROP_A)
@@ -689,13 +689,13 @@ describe.skipIf(!hasDatabaseUrl())(
       )
       expect(pendingObligationTx).toBeTruthy()
 
-      // Close the senior obligation — settleByCompany flips the SAME row
+      // Close the senior obligation — settleByAdmin flips the SAME row
       // in place (task-settle-in-place) and resets ITS payoutRequestId.
       const [obligation] = await pendingObligationsFor(SENIOR.id)
       const obRow = await dbSvc.db.query.pendingObligations.findFirst({
         where: eq(pendingObligations.sourceTransactionId, obligation!.sourceTransactionId),
       })
-      const settled = await settleSvc.settleByCompany(obRow!.id, ADMIN_MAKSYM)
+      const settled = await settleSvc.settleByAdmin(obRow!.id, ADMIN_MAKSYM)
       const flippedId = settled.created.find((c) => c.type === 'SENIOR_INCOME')!.id
 
       // The flip reuses the SAME row id (task-settle-in-place) — its OWN
@@ -758,7 +758,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const seniorObRow = await dbSvc.db.query.pendingObligations.findFirst({
         where: eq(pendingObligations.sourceTransactionId, seniorObligation!.sourceTransactionId),
       })
-      const seniorSettled = await settleSvc.settleByCompany(seniorObRow!.id, ADMIN_MAKSYM)
+      const seniorSettled = await settleSvc.settleByAdmin(seniorObRow!.id, ADMIN_MAKSYM)
       const seniorFlippedId = seniorSettled.created.find((c) => c.type === 'SENIOR_INCOME')!.id
 
       const [dropObligation] = await pendingObligationsFor(DROP_A.id)
@@ -784,7 +784,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // MED-1 above proves the narrowing for the RECOVERED (post-settle) path.
     // This is the earlier, un-narrowed half: BEFORE settle,
     // `payPayoutRequest` books the SENIOR_PENDING_PAYOUT cascade row with
-    // `transactions.payoutRequestId` already set (bookCompanyObligations) —
+    // `transactions.payoutRequestId` already set (bookAdminObligations) —
     // it sits in `req.transactions`, the LIVE Drizzle relation, from the very
     // first read, and findPayoutRequest mapped that relation straight through
     // with NO ownership filter at all (only the merged, RECOVERED obligation
@@ -858,7 +858,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // ── INV2b (task-drop-share-pending-parity, AC1-3): drop settle → PAYOUT_DROP,
     // drop's OWN balance moves only after settle; company balance untouched by
     // an ADMIN_PERSONAL-funded drop settle (the money never sat in the pool).
-    it('INV2b settleByCompany(drop, ADMIN_PERSONAL) → PAYOUT_DROP += I*d%; drop balance 0 before / +I*d% after; company balance unchanged', async () => {
+    it('INV2b settleByAdmin(drop, ADMIN_PERSONAL) → PAYOUT_DROP += I*d%; drop balance 0 before / +I*d% after; company balance unchanged', async () => {
       const I = 1000
       const incomeId = await seedSeniorIncomeOnDropProject(String(I))
       const pr = await svc.createPayoutRequest([incomeId], SENIOR)
@@ -888,7 +888,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // ADMIN_PERSONAL — see the file-header note: the drop's slice never
       // touched the company pool, so this is the funding choice that matches
       // reality and keeps the shared balance untouched.
-      const settled = await settleSvc.settleByCompany(dropObRow!.id, ADMIN_MAKSYM, {
+      const settled = await settleSvc.settleByAdmin(dropObRow!.id, ADMIN_MAKSYM, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN_MAKSYM.id,
         receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccountinv2b001',
@@ -938,7 +938,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // `zodErrorBadRequest` (task-i18n-stage4-lessons-701, lesson 2 —
       // assert `code` + `statusCode`, never the translated text).
       await expect(
-        settleSvc.settleByCompany(dropObRow!.id, ADMIN_MAKSYM, {
+        settleSvc.settleByAdmin(dropObRow!.id, ADMIN_MAKSYM, {
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: ADMIN_MAKSYM.id,
         }),
@@ -990,7 +990,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(afterPayout).toBeCloseTo(before + payable, 6)
       const dropBefore = (await svc.getDropSelfSummary(DROP_A)).balance
 
-      const settled = await settleSvc.settleByCompanySourceTransaction(
+      const settled = await settleSvc.settleByAdminSourceTransaction(
         row.sourceTransactionId,
         ADMIN_MAKSYM,
         {
@@ -1015,7 +1015,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // No double booking: the closed obligation cannot be settled again.
       await expect(
-        settleSvc.settleByCompany(row.id, ADMIN_MAKSYM, {
+        settleSvc.settleByAdmin(row.id, ADMIN_MAKSYM, {
           fundingSource: 'COMPANY_ACCOUNT',
           receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccounthigh1002',
         }),
@@ -1030,7 +1030,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const dropShare = (I * DROP_SHARE) / 100
       const { row } = await seniorPaidDropObligation(I, '2')
       const afterPayout = await displayBalance()
-      const settled = await settleSvc.settleByCompany(row.id, ADMIN_MAKSYM)
+      const settled = await settleSvc.settleByAdmin(row.id, ADMIN_MAKSYM)
       expect(settled.obligation.status).toBe('PAID')
       expect(await displayBalance()).toBeCloseTo(afterPayout - dropShare, 6)
     })
@@ -1040,13 +1040,13 @@ describe.skipIf(!hasDatabaseUrl())(
       const afterPayout = await displayBalance()
       for (const actor of [SENIOR, DROP_A]) {
         await expect(
-          settleSvc.settleByCompany(row.id, actor, {
+          settleSvc.settleByAdmin(row.id, actor, {
             fundingSource: 'COMPANY_ACCOUNT',
             receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccounthigh1003',
           }),
         ).rejects.toMatchObject({ status: 403 })
         await expect(
-          settleSvc.settleByCompanySourceTransaction(row.sourceTransactionId, actor),
+          settleSvc.settleByAdminSourceTransaction(row.sourceTransactionId, actor),
         ).rejects.toMatchObject({ status: 403 })
       }
       expect(await displayBalance()).toBeCloseTo(afterPayout, 6)
@@ -1078,14 +1078,14 @@ describe.skipIf(!hasDatabaseUrl())(
         }),
       }
       await expect(
-        settleSvc.settleByCompany(row.id, ADMIN_MAKSYM, {
+        settleSvc.settleByAdmin(row.id, ADMIN_MAKSYM, {
           fundingSource: 'COMPANY_ACCOUNT',
           receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccountsrm1001',
         }),
       ).rejects.toMatchObject(refusal)
-      await expect(settleSvc.settleByCompany(row.id, ADMIN_MAKSYM)).rejects.toMatchObject(refusal)
+      await expect(settleSvc.settleByAdmin(row.id, ADMIN_MAKSYM)).rejects.toMatchObject(refusal)
       await expect(
-        settleSvc.settleByCompanySourceTransaction(row.sourceTransactionId, ADMIN_MAKSYM, {
+        settleSvc.settleByAdminSourceTransaction(row.sourceTransactionId, ADMIN_MAKSYM, {
           fundingSource: 'COMPANY_ACCOUNT',
           receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccountsrm1002',
         }),
@@ -1129,7 +1129,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // Simulate the exact scenario MED-B was written for: some unrelated,
       // future cleanup of `payout_requests` fires the FK's `ON DELETE SET
       // NULL` and nulls this row's payout_request_id — WITHOUT going through
-      // settleByCompany (which is the only code path allowed to legitimately
+      // settleByAdmin (which is the only code path allowed to legitimately
       // flip this obligation).
       // A real `payout_requests` delete nulls BOTH FK copies (transaction and
       // obligation). With the payer then unknown, the HIGH-1 lift (which needs
@@ -1155,7 +1155,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(sourceAfterFkLoss!.dropCascadeOrigin).toBe(true)
 
       await expect(
-        settleSvc.settleByCompany(dropObRow!.id, ADMIN_MAKSYM, {
+        settleSvc.settleByAdmin(dropObRow!.id, ADMIN_MAKSYM, {
           fundingSource: 'COMPANY_ACCOUNT',
           receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccountmed1r3001',
         }),
@@ -1197,7 +1197,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(sourceTx!.dropCascadeOrigin).toBeNull()
 
       await expect(
-        settleSvc.settleByCompany(obligationId, ADMIN_MAKSYM, {
+        settleSvc.settleByAdmin(obligationId, ADMIN_MAKSYM, {
           fundingSource: 'COMPANY_ACCOUNT',
           receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccountmed2r4001',
         }),
@@ -1241,7 +1241,7 @@ describe.skipIf(!hasDatabaseUrl())(
         .set({ dropCascadeOrigin: false })
         .where(eq(transactions.id, row!.sourceTransactionId))
       const beforeSecondSettle = await displayBalance()
-      const settled = await settleSvc.settleByCompany(obligationId, ADMIN_MAKSYM, {
+      const settled = await settleSvc.settleByAdmin(obligationId, ADMIN_MAKSYM, {
         fundingSource: 'COMPANY_ACCOUNT',
         receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccountmed2r4002',
       })
@@ -1288,8 +1288,8 @@ describe.skipIf(!hasDatabaseUrl())(
       })
     })
 
-    // ── RBAC: settleByCompany only ADMIN
-    it('RBAC settleByCompany rejects DROP and SENIOR (403)', async () => {
+    // ── RBAC: settleByAdmin only ADMIN
+    it('RBAC settleByAdmin rejects DROP and SENIOR (403)', async () => {
       const I = 1000
       const incomeId = await seedValidatedDropIncome(DROP_PROJECT_A, DROP_A, String(I))
       const pr = await svc.createPayoutRequest([incomeId], DROP_A)
@@ -1309,8 +1309,8 @@ describe.skipIf(!hasDatabaseUrl())(
         where: eq(pendingObligations.sourceTransactionId, obligation!.sourceTransactionId),
       })
 
-      await expect(settleSvc.settleByCompany(obRow!.id, DROP_A)).rejects.toThrow()
-      await expect(settleSvc.settleByCompany(obRow!.id, SENIOR)).rejects.toThrow()
+      await expect(settleSvc.settleByAdmin(obRow!.id, DROP_A)).rejects.toThrow()
+      await expect(settleSvc.settleByAdmin(obRow!.id, SENIOR)).rejects.toThrow()
       // Still PENDING after the rejected attempts.
       const stillPending = await dbSvc.db.query.pendingObligations.findFirst({
         where: eq(pendingObligations.id, obRow!.id),

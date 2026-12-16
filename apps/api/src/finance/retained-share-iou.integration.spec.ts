@@ -305,7 +305,7 @@ describe.skipIf(!hasDatabaseUrl())(
     const settleHttp = (iouId: string, body: object) =>
       app.inject({
         method: 'POST',
-        url: `/api/pending-settlements/by-source-transaction/${iouId}/settle-company`,
+        url: `/api/pending-settlements/by-source-transaction/${iouId}/settle-admin`,
         payload: body,
         cookies: {
           jwt: jwt.sign(
@@ -329,15 +329,15 @@ describe.skipIf(!hasDatabaseUrl())(
         response: expect.objectContaining({ code: CODE }),
       })
       await expect(
-        settleSvc.settleByCompanySourceTransaction(iouId, ADMIN_MAKSYM, ADMIN_PERSONAL('ap')),
+        settleSvc.settleByAdminSourceTransaction(iouId, ADMIN_MAKSYM, ADMIN_PERSONAL('ap')),
       ).rejects.toEqual(refusal)
       await expect(
-        settleSvc.settleByCompanySourceTransaction(iouId, ADMIN_MAKSYM, COMPANY_ACCOUNT('ca')),
+        settleSvc.settleByAdminSourceTransaction(iouId, ADMIN_MAKSYM, COMPANY_ACCOUNT('ca')),
       ).rejects.toEqual(refusal)
       await expect(
-        settleSvc.settleByCompany(obligationId, ADMIN_MAKSYM, ADMIN_PERSONAL('ob')),
+        settleSvc.settleByAdmin(obligationId, ADMIN_MAKSYM, ADMIN_PERSONAL('ob')),
       ).rejects.toEqual(refusal)
-      await expect(settleSvc.settleByCompany(obligationId, ADMIN_MAKSYM)).rejects.toEqual(refusal)
+      await expect(settleSvc.settleByAdmin(obligationId, ADMIN_MAKSYM)).rejects.toEqual(refusal)
 
       const http = await settleHttp(iouId, ADMIN_PERSONAL('http'))
       expect(http.statusCode).toBe(400)
@@ -455,7 +455,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(self.balance).toBe(0)
       // The retained IOU moves no money: the company holds the payable, nothing else.
       expect(await balance()).toBeCloseTo(before + payable, 6)
-      const open = await settleSvc.listCompanyObligations(ADMIN_MAKSYM)
+      const open = await settleSvc.listAdminObligations(ADMIN_MAKSYM)
       expect(open.map((o) => o.sourceTransactionId)).not.toContain(drop.tx.id)
       expect(open.map((o) => o.sourceTransactionId)).toContain(senior.tx.id)
     })
@@ -552,7 +552,7 @@ describe.skipIf(!hasDatabaseUrl())(
     it('a non-retained senior IOU (DROP paid) still settles exactly as before', async () => {
       const { payoutId } = await payOwnIncome(DROP, 1000)
       const senior = await iou(payoutId, 'SENIOR_PENDING_PAYOUT')
-      const settled = await settleSvc.settleByCompany(
+      const settled = await settleSvc.settleByAdmin(
         senior.obligation.id,
         ADMIN_MAKSYM,
         ADMIN_PERSONAL('snr'),
@@ -606,7 +606,7 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(open!.obligation.status).toBe('PENDING')
         expect(parseFloat(open!.obligation.amount)).toBeCloseTo(140, 6)
 
-        const listed = (await settleSvc.listCompanyObligations(ADMIN_MAKSYM)).map(
+        const listed = (await settleSvc.listAdminObligations(ADMIN_MAKSYM)).map(
           (o) => o.sourceTransactionId,
         )
         expect(listed).toContain(open!.tx.id)
@@ -634,7 +634,7 @@ describe.skipIf(!hasDatabaseUrl())(
           expect(parseFloat(retained!.tx.amount)).toBeCloseTo(50, 6)
           expect(parseFloat(open!.tx.amount)).toBeCloseTo(100, 6)
           await expect(
-            settleSvc.settleByCompany(open!.obligation.id, ADMIN_MAKSYM, COMPANY_ACCOUNT('rmd1')),
+            settleSvc.settleByAdmin(open!.obligation.id, ADMIN_MAKSYM, COMPANY_ACCOUNT('rmd1')),
           ).rejects.toMatchObject({
             response: expect.objectContaining({
               code: 'FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT',

@@ -397,7 +397,7 @@ export async function confirmPayoutRawViaAPI(
  * `createPayoutRequest` inserts (and later flips to PAID in
  * `applyPayoutPaidCascade`) used to be inserted WITHOUT `projectId` — unlike
  * PAYOUT_ADMIN / SENIOR_PENDING_PAYOUT / DROP_PENDING_PAYOUT, which the same
- * cascade DOES stamp (see `bookCompanyObligations` in
+ * cascade DOES stamp (see `bookAdminObligations` in
  * transactions.service.ts) — so this helper's `?projectId=` filter (same one
  * `listTransactionsByProjectViaAPI` uses) never returned it, at any status,
  * before or after payment. `createPayoutRequest` now stamps `projectId` on

@@ -16,14 +16,14 @@
  *       places more company money in a departed partner's hands)
  *
  *   ALLOWED — settlement of what the company already owes
- *     • bookCompanyObligations (reached through declareUsdtProjectIncome):
+ *     • bookAdminObligations (reached through declareUsdtProjectIncome):
  *       records what the company owes a senior/drop for income it just booked.
  *       The senior earned it on work already delivered, so an ARCHIVED senior
  *       and an ARCHIVED drop must still get their IOUs. A guard phrased
  *       "refuse anything whose beneficiary is archived" would silently delete
  *       those debts — this is the single most expensive way to get this task
  *       wrong, so it is asserted first-class.
- *     • PendingSettlementService.settleByCompany — pays that IOU out.
+ *     • PendingSettlementService.settleByAdmin — pays that IOU out.
  *     • createPayoutRequest + manualConfirmPayout — a departed senior's
  *       already-earned payout still completes.
  *
@@ -413,7 +413,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
 
   // ── AC4 — the settlement half must keep working ──────────────────────────
   describe('settlement paths are NOT affected by archival', () => {
-    it('bookCompanyObligations still books IOUs for an ARCHIVED senior and drop', async () => {
+    it('bookAdminObligations still books IOUs for an ARCHIVED senior and drop', async () => {
       // The company just booked income on work these two already delivered.
       // Their debt exists regardless of whether they still work here — this is
       // exactly the case a "refuse anything to an archived beneficiary" guard
@@ -431,14 +431,14 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
       expect(Number(dropIous[0]!.amount)).toBeCloseTo(1000 * (DROP_SHARE / 100), 2)
     })
 
-    it('settleByCompany still pays an ARCHIVED senior what the company owes', async () => {
+    it('settleByAdmin still pays an ARCHIVED senior what the company owes', async () => {
       await declareIncome(1000)
       const [iou] = await obligationsOf(SENIOR_ID)
       expect(iou).toBeDefined()
 
       await archive(SENIOR_ID)
 
-      await settleSvc.settleByCompany(iou!.id, ADMIN_A, {
+      await settleSvc.settleByAdmin(iou!.id, ADMIN_A, {
         fundingSource: 'COMPANY_ACCOUNT',
         receiptExternalUrl: `${EXPLORER_RECEIPT}settle`,
       })

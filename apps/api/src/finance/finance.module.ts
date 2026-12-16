@@ -125,7 +125,7 @@ import { TransactionManagerAttributionService } from './transaction-manager-attr
     // Phase 4-A: /api/balances/{tov,admin,senior} + /api/pending-obligations
     BalanceController,
     PendingObligationsController,
-    // Phase 4-C: /api/pending-settlements/{senior,company,:id/settle-company}
+    // Phase 4-C: /api/pending-settlements/{senior,company,:id/settle-admin}
     PendingSettlementController,
     // task-company-account-backend: /api/company-account/*
     CompanyAccountController,

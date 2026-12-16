@@ -7,11 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
 import type { DrizzleTx } from '../database/types'
-import { bookCompanyObligations } from './company-obligations.util'
+import { bookAdminObligations } from './admin-obligations.util'
 import { latestIncomePeriodMonth } from './period-month.util'
 import { applyDropProjectPayout, type PaidIncomeTx } from './payout-settlement-drop.util'
 
-vi.mock('./company-obligations.util', () => ({ bookCompanyObligations: vi.fn() }))
+vi.mock('./admin-obligations.util', () => ({ bookAdminObligations: vi.fn() }))
 vi.mock('./senior-share-snapshot.util', () => ({
   resolveSeniorShareSnapshot: vi.fn(async () => ({ value: 26, source: 'USER_DEFAULT' })),
 }))
@@ -73,7 +73,7 @@ async function run(
     'req-1',
     paymentTxDate,
   )
-  return vi.mocked(bookCompanyObligations).mock.calls[0]?.[1].periodMonth
+  return vi.mocked(bookAdminObligations).mock.calls[0]?.[1].periodMonth
 }
 
 beforeEach(() => {
@@ -116,7 +116,7 @@ describe('applyDropProjectPayout — manager snapshot', () => {
       'req-1',
       undefined,
     )
-    return vi.mocked(bookCompanyObligations).mock.calls[0]?.[1].manager
+    return vi.mocked(bookAdminObligations).mock.calls[0]?.[1].manager
   }
   const mine = { managerId: 'mgr-1', managerSharePercent: 20, managerSharePercentSource: 'PROJECT' }
 
@@ -136,14 +136,14 @@ describe('applyDropProjectPayout — manager snapshot', () => {
 describe('applyDropProjectPayout — retained share (owner decision 2026-12-05)', () => {
   it("books with the payout request's payer, so an IOU to the payer is booked retained", async () => {
     await run(undefined)
-    expect(vi.mocked(bookCompanyObligations).mock.calls[0]?.[1].payerId).toBe('drop-1')
+    expect(vi.mocked(bookAdminObligations).mock.calls[0]?.[1].payerId).toBe('drop-1')
   })
 
   it('legacy sizing passes what the payer kept: income minus payable, in minor units (SR-H-1)', async () => {
     await run(undefined)
-    expect(vi.mocked(bookCompanyObligations).mock.calls[0]?.[1].payerKeptAmount).toBe(100)
-    vi.mocked(bookCompanyObligations).mockClear()
+    expect(vi.mocked(bookAdminObligations).mock.calls[0]?.[1].payerKeptAmount).toBe(100)
+    vi.mocked(bookAdminObligations).mockClear()
     await run(undefined, '899.999999')
-    expect(vi.mocked(bookCompanyObligations).mock.calls[0]?.[1].payerKeptAmount).toBe(100.000001)
+    expect(vi.mocked(bookAdminObligations).mock.calls[0]?.[1].payerKeptAmount).toBe(100.000001)
   })
 })

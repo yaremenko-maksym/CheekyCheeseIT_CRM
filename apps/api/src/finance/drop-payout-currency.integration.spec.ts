@@ -25,7 +25,7 @@ import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-drop-payout-currency — REAL-DB integration proving the AC3 invariant
- * («Главный тест задачи»): the amount `settleByCompany` WRITES for a DROP
+ * («Главный тест задачи»): the amount `settleByAdmin` WRITES for a DROP
  * obligation settled in a non-obligation currency matches, to the penny, an
  * independently-computed prediction using the exact same conversion function
  * (`convertToBase`) a caller (the frontend dialog) would use to DISPLAY the
@@ -322,7 +322,7 @@ describe.skipIf(!hasDatabaseUrl())(
         FIXED_RATES,
       )
 
-      const result = await settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+      const result = await settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         currency: 'UAH',
@@ -358,7 +358,7 @@ describe.skipIf(!hasDatabaseUrl())(
         FIXED_RATES,
       )
 
-      await settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+      await settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         currency: 'EUR',
@@ -378,7 +378,7 @@ describe.skipIf(!hasDatabaseUrl())(
     it('AC2/AC4: COMPANY_ACCOUNT (forced USDT, same as obligation) — amount unchanged, original snapshot still stamped', async () => {
       const before = await gateBalance()
 
-      await settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+      await settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
         fundingSource: 'COMPANY_ACCOUNT',
         currency: 'USDT',
         ...EXPLORER_RECEIPT,
@@ -400,7 +400,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     // ── AC7: obligation closes in FULL regardless of currency — no residual ──
     it('AC7: obligation closes fully in a cross-currency settle — no residual PENDING debt left, idempotent', async () => {
-      await settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+      await settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         currency: 'UAH',
@@ -419,7 +419,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // obligation left to close (proves the conditional UPDATE never compares
       // amounts — only status — so a currency change can't leave it dangling).
       await expect(
-        settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+        settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: ADMIN.id,
           currency: 'USD',
@@ -441,7 +441,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // which stays USDT/USD only for a SENIOR obligation) ──
     it('BIZ-03 exemption: a DROP settle in UAH does not throw', async () => {
       await expect(
-        settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+        settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: ADMIN.id,
           currency: 'UAH',
@@ -461,7 +461,7 @@ describe.skipIf(!hasDatabaseUrl())(
         .where(eq(pendingObligations.id, OBLIGATION_ID))
 
       await expect(
-        settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+        settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: ADMIN.id,
           ...FILE_RECEIPT,
@@ -498,7 +498,7 @@ describe.skipIf(!hasDatabaseUrl())(
       )
 
       await expect(
-        staleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+        staleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: ADMIN.id,
           currency: 'UAH',
@@ -530,7 +530,7 @@ describe.skipIf(!hasDatabaseUrl())(
         .set({ amount: '0' })
         .where(eq(pendingObligations.id, OBLIGATION_ID))
 
-      await settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+      await settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         currency: 'USDT',
@@ -592,7 +592,7 @@ describe.skipIf(!hasDatabaseUrl())(
         dateAwareNbu as NbuCurrencyService,
       )
 
-      await dateSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+      await dateSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         currency: 'UAH',

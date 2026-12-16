@@ -136,7 +136,7 @@ function settledDerivativeRow(overrides: Record<string, unknown> = {}) {
     settledCurrency: 'USDT',
     settledSharePercent: 26,
     fundingSource: COMPANY_ACCOUNT,
-    // A SENIOR settle never stamps the triplet — `settleByCompany` builds that
+    // A SENIOR settle never stamps the triplet — `settleByAdmin` builds that
     // object only under `isDropObligation` (addendum 3b, 1.5). NULL here is the
     // real shape, not a convenience.
     originalAmount: null,
@@ -156,7 +156,7 @@ function settledDerivativeRow(overrides: Record<string, unknown> = {}) {
  * revertible for the first time.
  *
  * Unlike `settledDerivativeRow` this one CARRIES the payment-fact triplet:
- * `settleByCompany` stamps it on EVERY drop settle (not only currency-changing
+ * `settleByAdmin` stamps it on EVERY drop settle (not only currency-changing
  * ones), which is exactly why a revert has to decide what to do with it.
  */
 function settledDropDerivativeRow(overrides: Record<string, unknown> = {}) {
@@ -772,7 +772,7 @@ describe('AC4: blocking conditions', () => {
    *     plus "AC15(b) did not leave with (a)" in the task 3b block at the end
    *     of this file;
    *   - AC9 (unknown accumulator) — its own describe at the end of this file;
-   *   - the funding-source / payer guard — `settleByCompany`'s own specs;
+   *   - the funding-source / payer guard — `settleByAdmin`'s own specs;
    *   - the `max(newAmount, settledAmount)` floor — the SR-M-6 describe above.
    */
 
@@ -1353,7 +1353,7 @@ describe('CR-M-2: "is this a cascade amount edit" is asked in one place', () => 
  * SR-H-1 (security-review round 4, HIGH). `isCascadeEdit`, `amountChanged` and
  * `requestedFloored` are all derived from the row read OUTSIDE the DB transaction,
  * and on the NON-cascade path no lock is taken at all (unlike
- * `settleByCompany`, which takes every one). The final write only asserted
+ * `settleByAdmin`, which takes every one). The final write only asserted
  * `deleted_at IS NULL`, so a settle landing in that window was overwritten
  * blind:
  *
@@ -2203,10 +2203,10 @@ describe('AC6: revert of a settled derivative', () => {
   })
 
   /**
-   * Risk 17 — the invariant term 9 stands on. `settleByCompany` on the SENIOR
+   * Risk 17 — the invariant term 9 stands on. `settleByAdmin` on the SENIOR
    * branch takes the accumulator from `pending_obligations.amount` while term
    * 7 debits `transactions.amount`, and NOTHING inside settle compares the
-   * two: the equality is held by `bookCompanyObligations` and by task 0
+   * two: the equality is held by `bookAdminObligations` and by task 0
    * (#598). A row edited BEFORE #598 can violate it — and reverting such a
    * row silently returns a different figure to the balance than the one that
    * left it. Error in the "+" direction, caught by no gate.
@@ -2995,7 +2995,7 @@ describe('task 3b: a paid DROP derivative is revertible', () => {
   })
 
   it('SR-L-2: the reverted row stops describing itself as a payment', async () => {
-    // `settleByCompany` stamps `notes` with «Выплата drop IOU …». After a
+    // `settleByAdmin` stamps `notes` with «Выплата drop IOU …». After a
     // revert the row is an IOU awaiting the remainder again, so that sentence
     // is simply false — and `notes` is what an operator reads in the list.
     // Display-only (nothing branches on it — checked), so the fix is the text.

@@ -42,7 +42,7 @@ vi.mock('./receipt.util', async (orig) => ({
   ...(await orig<typeof import('./receipt.util')>()),
   assertReceiptDocumentBindable: assertBindableMock,
 }))
-vi.mock('./company-obligations.util', () => ({ bookCompanyObligations: bookObligationsMock }))
+vi.mock('./admin-obligations.util', () => ({ bookAdminObligations: bookObligationsMock }))
 vi.mock('./senior-share-snapshot.util', () => ({ resolveSeniorShareSnapshot: seniorSnapshotMock }))
 vi.mock('./drop-share-resolver', () => ({ resolveDropShare: dropShareMock }))
 

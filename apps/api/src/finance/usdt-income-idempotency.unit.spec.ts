@@ -7,7 +7,7 @@
  * control-flow contract with a mocked `db` — no Postgres needed:
  *
  *   - Replay (early-SELECT hit) returns the existing row via findOne and does
- *     NOT open a db.transaction (⇒ no insert, no bookCompanyObligations).
+ *     NOT open a db.transaction (⇒ no insert, no bookAdminObligations).
  *   - The RBAC gate runs BEFORE the idempotency lookup (defense-in-depth): a
  *     non-admin never reaches the replay SELECT, so a leaked row is impossible.
  *   - A cache miss (no existing row) does NOT short-circuit — the method
@@ -102,7 +102,7 @@ describe('declareUsdtProjectIncome idempotency branch (unit, PR #367 MED-1)', ()
     expect(res).toEqual({ id: 'existing-admin-income', type: 'ADMIN_INCOME' })
     // The early-SELECT ran exactly once...
     expect(txFindFirst).toHaveBeenCalledTimes(1)
-    // ...and short-circuited: no transaction (⇒ no insert / bookCompanyObligations),
+    // ...and short-circuited: no transaction (⇒ no insert / bookAdminObligations),
     // no project load, no share resolution.
     expect(transactionSpy).not.toHaveBeenCalled()
     expect(projectsFindFirst).not.toHaveBeenCalled()

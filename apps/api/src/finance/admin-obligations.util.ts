@@ -15,7 +15,7 @@ import { incomeManagerSnapshot, type CashManagerSnapshot } from './cash-manager-
  * than their own balance (admin-declared USDT income, or the senior slice of a
  * drop payout). Each obligation is a visible PENDING_PAYMENT IOU row PLUS a
  * pending_obligations row (creditor=<senior|drop>, debtorType='COMPANY',
- * sourceTransactionId=IOU), later closed via settleByCompany.
+ * sourceTransactionId=IOU), later closed via settleByAdmin.
  *
  * Shared by BOTH the drop-payout cascade (task-drop-share-pending-parity:
  * since PR #443, BOTH the senior AND the drop IOU are booked here — the
@@ -32,7 +32,7 @@ import { incomeManagerSnapshot, type CashManagerSnapshot } from './cash-manager-
  * `db.transaction` (dbtx) so income + obligations commit atomically
  * (anti-BIZ-02: never an income row without its obligations).
  */
-export async function bookCompanyObligations(
+export async function bookAdminObligations(
   dbtx: DrizzleTx,
   params: {
     incomeAmount: number
@@ -90,9 +90,7 @@ export async function bookCompanyObligations(
   // SO-4 (PR #1594): a split payer IOU books two rows; with a source income both would carry it and
   // clash on `uq_transactions_source_income_drop_link`. No caller passes both: fail before any write.
   if (params.payerId != null && params.incomeTransactionId != null) {
-    throw new Error(
-      'bookCompanyObligations: payerId and incomeTransactionId are mutually exclusive',
-    )
+    throw new Error('bookAdminObligations: payerId and incomeTransactionId are mutually exclusive')
   }
   const { incomeAmount, projectId, companyName, createdBy, payoutRequestId, senior, drop } = params
   const incomeTransactionId = params.incomeTransactionId ?? null
@@ -131,7 +129,7 @@ export async function bookCompanyObligations(
         currency: 'USDT',
         status: retained ? 'CANCELLED' : 'PENDING',
         // task-settle-payout-link-lost (backlog 74/B-1): same payoutRequestId
-        // the source IOU row gets — this column SURVIVES settleByCompany's
+        // the source IOU row gets — this column SURVIVES settleByAdmin's
         // reset of `transactions.payoutRequestId` on the flip (see the column
         // comment in schema.ts), so a payout's detail read can still resolve
         // this obligation after it is settled.

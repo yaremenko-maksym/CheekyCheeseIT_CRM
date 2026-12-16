@@ -454,7 +454,7 @@ export default [
     // (company-account-balance.ts) is display-ONLY: it degrades gracefully
     // on the known off-currency condition instead of throwing, which is
     // EXACTLY WRONG for a money-moving gate (createExpense/paySalary/
-    // settleByCompany/createDividend — see that function's docstring). The
+    // settleByAdmin/createDividend — see that function's docstring). The
     // one legitimate caller is `CompanyAccountService.computeBalance()`
     // (company-account.service.ts). `transactions.service.ts` and
     // `pending-settlement.service.ts` — home to three of the four gates —
@@ -489,7 +489,7 @@ export default [
                 'wave 2 round 4) — it degrades instead of throwing on a corrupted balance, ' +
                 'which is exactly wrong for a money-moving gate. Only ' +
                 'CompanyAccountService.computeBalance() may import it. A gate ' +
-                '(createExpense/paySalary/settleByCompany/createDividend) must import ' +
+                '(createExpense/paySalary/settleByAdmin/createDividend) must import ' +
                 'computeCompanyAccountBalanceFromLedger instead, which still throws.',
             },
           ],

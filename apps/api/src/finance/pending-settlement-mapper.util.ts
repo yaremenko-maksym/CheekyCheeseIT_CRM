@@ -55,7 +55,7 @@ export function toTransactionDto(row: Transaction): TransactionDto {
     amount: row.amount,
     currency: row.currency,
     // Surfaces the obligation snapshot a DROP settle stamps (see the
-    // amount-conversion block in settleByCompany). `null` for every other
+    // amount-conversion block in settleByAdmin). `null` for every other
     // row — mirrors mapTx in transactions.service.ts.
     originalAmount: row.originalAmount ?? null,
     originalCurrency: row.originalCurrency ?? null,

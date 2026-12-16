@@ -344,7 +344,7 @@ export class TransactionEntryService {
     //
     //   Writes that record something ALREADY earned must NOT grow this barrier,
     //   even when they insert brand-new rows addressed to a person by name. The
-    //   live counter-example is `bookCompanyObligations` (~:4370, the shared
+    //   live counter-example is `bookAdminObligations` (~:4370, the shared
     //   engine under payPayoutRequest / manualConfirmPayout): it inserts NEW
     //   SENIOR_PENDING_PAYOUT / DROP_PENDING_PAYOUT rows whose `receiverId` IS
     //   the senior or the drop — and that is their share of income the company
@@ -373,7 +373,7 @@ export class TransactionEntryService {
     // precedent — it is not one, it never reads receiver archival. Round 3: the
     // replacement said "new accrual to a NAMED person → refuse", which reads
     // like an executable test and, applied literally, catches exactly the
-    // `bookCompanyObligations` rows above. The paths that do refuse are
+    // `bookAdminObligations` rows above. The paths that do refuse are
     // createAdminIncome / declareUsdtProjectIncome / confirmPayout, and their
     // reason is adjacent rather than identical: a booking needs an ACTIVE ADMIN
     // as its party. So decide with the entitlement question above — do not

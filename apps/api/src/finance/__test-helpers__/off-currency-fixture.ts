@@ -8,7 +8,7 @@
  * table GLOBALLY — there is no per-spec scoping possible for it — and
  * `crm_qa` is a scratch DB shared by multiple concurrently-running agents. A
  * naive insert-then-delete would let ANY other process's company-account
- * gate call (`createExpense` / `paySalary` / `settleByCompany` /
+ * gate call (`createExpense` / `paySalary` / `settleByAdmin` /
  * `createDividend`) observe the row for the whole window it exists and fail
  * with `CompanyAccountOffCurrencyError` — a new, avoidable source of the
  * exact "shared scratch DB contamination" flakiness this project already

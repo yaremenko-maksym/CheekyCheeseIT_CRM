@@ -10,12 +10,12 @@ import { MONEY_SCALE, roundShareAmount } from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
 import type { DrizzleTx } from '../database/types'
-import { bookCompanyObligations } from './company-obligations.util'
+import { bookAdminObligations } from './admin-obligations.util'
 import { applyDropProjectPayout, type PaidIncomeTx } from './payout-settlement-drop.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 
-vi.mock('./company-obligations.util', () => ({
-  bookCompanyObligations: vi.fn(async () => ({
+vi.mock('./admin-obligations.util', () => ({
+  bookAdminObligations: vi.fn(async () => ({
     seniorAmount: null,
     dropAmount: null,
     retainedAmount: 0,
@@ -72,7 +72,7 @@ async function pay(
   incomes: PaidIncomeTx[],
   incomeAmount: string,
   tx: DrizzleTx = dbtx(),
-): Promise<Array<Parameters<typeof bookCompanyObligations>[1]>> {
+): Promise<Array<Parameters<typeof bookAdminObligations>[1]>> {
   await applyDropProjectPayout(
     tx,
     {} as DatabaseService['db'],
@@ -82,7 +82,7 @@ async function pay(
     'req-1',
     undefined,
   )
-  return vi.mocked(bookCompanyObligations).mock.calls.map((c) => c[1])
+  return vi.mocked(bookAdminObligations).mock.calls.map((c) => c[1])
 }
 
 const scaled = (n: number) => Math.round(n * MONEY_SCALE)
@@ -113,7 +113,7 @@ describe('applyDropProjectPayout — cuts sized from the income snapshots (AC 4)
   })
 
   it('SO-3: a multi-group batch spends one kept budget across its groups, never more than was kept', async () => {
-    vi.mocked(bookCompanyObligations)
+    vi.mocked(bookAdminObligations)
       .mockResolvedValueOnce({ seniorAmount: 78, dropAmount: 30, retainedAmount: 30 })
       .mockResolvedValueOnce({ seniorAmount: 210, dropAmount: 70, retainedAmount: 70.000001 })
       .mockResolvedValueOnce({ seniorAmount: 0, dropAmount: 0, retainedAmount: 0 })
@@ -137,7 +137,7 @@ describe('applyDropProjectPayout — cuts sized from the income snapshots (AC 4)
       'req-1',
       undefined,
     )
-    const calls = vi.mocked(bookCompanyObligations).mock.calls.map((c) => c[1])
+    const calls = vi.mocked(bookAdminObligations).mock.calls.map((c) => c[1])
     // 99.99 for the first group; 69.99 left after it retained 30; 0 (never negative) after the
     // second retained more than was left. Every split is exact (the tolerance was applied once).
     expect(calls.map((c) => [c.payerId, c.payerKeptAmount, c.payerKeptExact])).toEqual([
@@ -162,9 +162,9 @@ describe('applyDropProjectPayout — cuts sized from the income snapshots (AC 4)
       'req-1',
       undefined,
     )
-    const calls = vi.mocked(bookCompanyObligations).mock.calls.map((c) => c[1])
+    const calls = vi.mocked(bookAdminObligations).mock.calls.map((c) => c[1])
     expect(calls.map((c) => c.payerKeptAmount)).toEqual([null, null])
-    vi.mocked(bookCompanyObligations).mockClear()
+    vi.mocked(bookAdminObligations).mockClear()
     // Exactly one cent short is not dust: the budget is spent.
     await applyDropProjectPayout(
       dbtx(),
@@ -175,7 +175,7 @@ describe('applyDropProjectPayout — cuts sized from the income snapshots (AC 4)
       'req-1',
       undefined,
     )
-    expect(vi.mocked(bookCompanyObligations).mock.calls[0]?.[1].payerKeptAmount).toBe(169.99)
+    expect(vi.mocked(bookAdminObligations).mock.calls[0]?.[1].payerKeptAmount).toBe(169.99)
   })
 
   it('AC 2: the company keeps gross × (1 − senior% − drop%) = gross − the IOUs, money-exact', async () => {
@@ -267,12 +267,12 @@ describe('applyDropProjectPayout — cuts sized from the income snapshots (AC 4)
         '100',
       ),
     ).rejects.toMatchObject({ response: { code: 'FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES' } })
-    expect(bookCompanyObligations).not.toHaveBeenCalled()
+    expect(bookAdminObligations).not.toHaveBeenCalled()
   })
 
   it('keeps the senior% + drop% > 100 guard per group', async () => {
     await expect(pay([income({ seniorSharePercent: 95 })], '50')).rejects.toThrow()
-    expect(bookCompanyObligations).not.toHaveBeenCalled()
+    expect(bookAdminObligations).not.toHaveBeenCalled()
   })
 })
 

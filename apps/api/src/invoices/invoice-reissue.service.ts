@@ -289,7 +289,7 @@ export class InvoiceReissueService {
    * `autoCreate*` for it, so this does so immediately, with the NEW amount.
    * If the row was instead reverted to PENDING/PENDING_PAYMENT as part of
    * a cascade, this is a no-op — the natural re-confirmation flow
-   * (`settleByCompany` et al.) reaches PAID again on its own, and the
+   * (`settleByAdmin` et al.) reaches PAID again on its own, and the
    * now-null `invoiceDocumentId` lets its EXISTING trigger regenerate.
    *
    * security-review round 2 (PR #600, MED-7): this method is `public` and,

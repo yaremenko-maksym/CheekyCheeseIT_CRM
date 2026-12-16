@@ -16,7 +16,7 @@
  * therefore proved nothing about monotonicity; it only proved the MOCK can
  * add two numbers.
  *
- * This spec is the fix: it calls `PendingSettlementService.settleByCompany`
+ * This spec is the fix: it calls `PendingSettlementService.settleByAdmin`
  * TWICE against a REAL Postgres — through the REAL DB-native UPDATE — and
  * reads `settled_amount` back with a FRESH `SELECT` afterwards. The database
  * itself is the assertion, not our interpretation of a fragment's shape.
@@ -136,7 +136,7 @@ class TestDatabaseModule {}
 class Sas599Module {}
 
 describe.skipIf(!hasDatabaseUrl())(
-  'settleByCompany — settled_amount DB-native increment, REAL Postgres (task-settled-amount-snapshot, MED-A)',
+  'settleByAdmin — settled_amount DB-native increment, REAL Postgres (task-settled-amount-snapshot, MED-A)',
   () => {
     let settleSvc: PendingSettlementService
     let dbSvc: DatabaseService
@@ -201,7 +201,7 @@ describe.skipIf(!hasDatabaseUrl())(
         },
       ])
 
-      // A funded company account — settleByCompany's balance gate reads it
+      // A funded company account — settleByAdmin's balance gate reads it
       // (COMPANY_ACCOUNT funding, the default for a COMPANY debt).
       const existingAccount = await db.query.companyAccount.findFirst()
       if (existingAccount) {
@@ -222,8 +222,8 @@ describe.skipIf(!hasDatabaseUrl())(
       )
 
       // The source IOU (SENIOR_PENDING_PAYOUT) — inserted directly, same
-      // shape `bookCompanyObligations` would produce, so this spec stays
-      // scoped to settleByCompany's own write behaviour rather than pulling
+      // shape `bookAdminObligations` would produce, so this spec stays
+      // scoped to settleByAdmin's own write behaviour rather than pulling
       // in the whole income-declaration flow.
       await db.insert(transactions).values(
         withPeriodMonth({
@@ -263,7 +263,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // would leave this NULL on real Postgres (NULL + anything = NULL);
       // this assertion alone already distinguishes the real fragment from
       // that specific broken variant.
-      await settleSvc.settleByCompany(OBLIGATION_ID, ADMIN_ACTOR)
+      await settleSvc.settleByAdmin(OBLIGATION_ID, ADMIN_ACTOR)
       const afterFirst = await readSourceTx()
       expect(afterFirst.settledAmount).toBe('560.000000')
       expect(afterFirst.settledCurrency).toBe('USDT')
@@ -300,7 +300,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // overwrite (`${d}`), which would leave this at '120.000000'; and from
       // paying the full obligation twice, which would leave it at
       // '1240.000000'.
-      await settleSvc.settleByCompany(OBLIGATION_ID, ADMIN_ACTOR)
+      await settleSvc.settleByAdmin(OBLIGATION_ID, ADMIN_ACTOR)
       const afterSecond = await readSourceTx()
       expect(afterSecond.settledAmount).toBe('680.000000')
       expect(afterSecond.settledCurrency).toBe('USDT')

@@ -165,11 +165,11 @@ export function resolveSalaryPrefillCurrency(source: {
 }
 
 // task-admin-income-unified (AC5/AC6). Pre-submit preview of the obligation(s)
-// `TransactionsService.bookCompanyObligations` will ACTUALLY create the moment
+// `TransactionsService.bookAdminObligations` will ACTUALLY create the moment
 // this USDT-project income is submitted — computed with the exact SAME
 // rounding (`roundShareAmount`, imported from `@crm/shared`, not re-derived)
 // and the exact same "no IOU for an ADMIN senior" exclusion the server
-// applies (`senior && senior.role !== 'ADMIN'` in `bookCompanyObligations`),
+// applies (`senior && senior.role !== 'ADMIN'` in `bookAdminObligations`),
 // so the banner can never promise a number — or a beneficiary — the backend
 // does not produce.
 export type ObligationPreview = {
@@ -225,7 +225,7 @@ export function computeObligationPreviews(
   const rawAmount = isNaN(amount) || amount <= 0 ? 0 : amount
   const safeAmount = rawAmount * (isNaN(usdRate) || usdRate <= 0 ? 1 : usdRate)
   const previews: ObligationPreview[] = []
-  // Mirrors `senior && senior.role !== 'ADMIN'` in bookCompanyObligations —
+  // Mirrors `senior && senior.role !== 'ADMIN'` in bookAdminObligations —
   // an admin-owned USDT project (the ADMIN is their own senior) never books a
   // senior IOU; only a THIRD-PARTY senior (reachable via the merged "any USDT
   // project" pool, not just the caller's own) does.

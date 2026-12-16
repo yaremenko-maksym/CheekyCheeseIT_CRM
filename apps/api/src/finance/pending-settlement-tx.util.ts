@@ -2,7 +2,7 @@
  * Pending-settlement money transaction body (giant-decomposition L4).
  *
  * `settleObligationInTx` is the IN-TRANSACTION sequence of
- * `PendingSettlementService.settleByCompany`, moved here verbatim:
+ * `PendingSettlementService.settleByAdmin`, moved here verbatim:
  *
  *   claim (PENDING→PAID, zero-row abort) → amount-changed re-check →
  *   advisory lock + balance gate (company debit only) → in-place flip

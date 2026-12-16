@@ -50,7 +50,7 @@ const EXCEPT = {
   'TransactionsController.paySalary': 'PR 7b grant — manager-cash-salary.rbac.integration.spec.ts',
   'TransactionsController.confirmPayout':
     'PR 7b grant — manager-cash-payout.rbac.integration.spec.ts',
-  'PendingSettlementController.settleCompanyBySourceTransaction':
+  'PendingSettlementController.settleAdminBySourceTransaction':
     'PR 7b grant — manager-cash-settle.rbac.integration.spec.ts',
   'TransactionsController.createAdminTransfer':
     'PR 7b grant — manager-cash-transfer.rbac.integration.spec.ts',

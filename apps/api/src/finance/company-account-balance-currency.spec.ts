@@ -390,7 +390,7 @@ describe('C-3: assertNoOffCurrencyCompanyRows (last query, mocked db)', () => {
  * have been invisible to every other test in this file.
  *
  * `computeCompanyAccountBalanceFromLedger` stands in for the four money
- * gates (createExpense/paySalary/settleByCompany/createDividend — all call
+ * gates (createExpense/paySalary/settleByAdmin/createDividend — all call
  * it directly, unchanged by this PR); `computeCompanyAccountBalanceForDisplay`
  * is the display-safe wrapper the diagnostic screen should call. See its
  * docstring in company-account-balance.ts for the caller-wiring note (out of

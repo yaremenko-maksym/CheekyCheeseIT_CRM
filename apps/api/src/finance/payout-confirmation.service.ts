@@ -302,7 +302,7 @@ export class PayoutConfirmationService {
     // the impersonated target — same rule `adminDeleteTransaction` and
     // `validateTransaction` already apply to their own `*By` columns. This was
     // the second of the two raw-`currentUser.id` sites the review found
-    // (pending-settlement.service.ts's `settleByCompany` was the first).
+    // (pending-settlement.service.ts's `settleByAdmin` was the first).
     const effectiveActorId = currentUser.impersonatorId ?? currentUser.id
 
     const confirmationNote = `Manual payout confirmation by ${effectiveActorId} at ${now.toISOString()} (method=${method})`

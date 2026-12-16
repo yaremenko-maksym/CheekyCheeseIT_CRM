@@ -1,6 +1,6 @@
 /**
  * Direct unit tests for the pure L2 arithmetic extracted from
- * `PendingSettlementService.settleByCompany`. Expected values are hand-counted
+ * `PendingSettlementService.settleByAdmin`. Expected values are hand-counted
  * literals, never recomputed with the formula under test.
  */
 import { describe, expect, it } from 'vitest'

@@ -14,7 +14,7 @@ import { getTableName } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_RECEIVER, MONEY_SCALE, roundShareAmount } from '@crm/shared'
 import { AdminIncomeService } from './admin-income.service'
-import { bookCompanyObligations } from './company-obligations.util'
+import { bookAdminObligations } from './admin-obligations.util'
 import { PayoutRequestService } from './payout-request.service'
 import { applyDropProjectPayout, type PaidIncomeTx } from './payout-settlement-drop.util'
 import { SeniorDropIncomeService } from './senior-drop-income.service'
@@ -31,8 +31,8 @@ vi.mock('./receipt.util', async (orig) => ({
   ...(await orig<typeof import('./receipt.util')>()),
   assertReceiptDocumentBindable: vi.fn(async () => undefined),
 }))
-vi.mock('./company-obligations.util', () => ({
-  bookCompanyObligations: vi.fn(async () => ({
+vi.mock('./admin-obligations.util', () => ({
+  bookAdminObligations: vi.fn(async () => ({
     seniorAmount: null,
     dropAmount: null,
     retainedAmount: 0,
@@ -168,7 +168,7 @@ async function usdtIncome(p: Record<string, unknown>, users: unknown[], amount =
   return inserted[0]!
 }
 
-const booked = () => vi.mocked(bookCompanyObligations).mock.calls[0]![1]
+const booked = () => vi.mocked(bookAdminObligations).mock.calls[0]![1]
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -355,7 +355,7 @@ describe('AC 2: the company keeps gross × (1 − senior% − drop%), money-exac
 
   /** Pays the stamped row through the real drop-project payout and returns the company's take. */
   async function companyTakeAtPayout(row: Record<string, unknown>, seniorRow: unknown) {
-    vi.mocked(bookCompanyObligations).mockClear()
+    vi.mocked(bookAdminObligations).mockClear()
     const users = [DROP_ROW, seniorRow]
     const dbtx = {
       query: {
@@ -439,7 +439,7 @@ describe('AC 2: the company keeps gross × (1 − senior% − drop%), money-exac
   it('createAdminIncome on a non-drop project: both cuts 0, no IOU, the company keeps gross', async () => {
     const row = await adminIncome(project({ dropId: null }), GROSS)
     expect(row).toMatchObject({ seniorSharePercent: 0, dropSharePercent: 0 })
-    expect(bookCompanyObligations).not.toHaveBeenCalled()
+    expect(bookAdminObligations).not.toHaveBeenCalled()
     // The writer records the whole declared gross as the company's income.
     expect(Number(row['amount'])).toBe(1000.01)
   })
