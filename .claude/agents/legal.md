@@ -82,7 +82,7 @@ Actions:
 4. Read the relevant `.claude/knowledge/legal/<topic>/*.md`
 5. **Write-then-post pattern (resilience against an MCP hang):**
    ```bash
-   AGENT_DIR="<scratchpad>/legal-<epoch>"   # agent-isolation.md rule 3: expand once, reuse the literal
+   AGENT_DIR="<scratchpad>/<agent-dir>"   # agent-isolation.md rule 3: worktree basename if you have one, else legal-<epoch>; expand once, reuse the literal
    mkdir -p "$AGENT_DIR"
    REVIEW_FILE="$AGENT_DIR/pr-${PR_NUMBER}-body.md"
    # Save the review body to a file BEFORE the MCP call

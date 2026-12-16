@@ -70,7 +70,7 @@ event stream — `pm-state.json` was removed together with the PM agent 2026-10-
 ### Write-then-post pattern for Mode B
 
 ```bash
-AGENT_DIR="<scratchpad>/legal-<epoch>"   # agent-isolation.md rule 3: expand once, reuse the literal
+AGENT_DIR="<scratchpad>/<agent-dir>"   # agent-isolation.md rule 3: worktree basename if you have one, else legal-<epoch>; expand once, reuse the literal
 mkdir -p "$AGENT_DIR"
 REVIEW_FILE="$AGENT_DIR/pr-${PR}-body.md"
 cat > "$REVIEW_FILE" <<'EOF'
@@ -132,6 +132,6 @@ ls -la .claude/tasks/task-legal-<slug>.md
 grep -c "^### " .claude/tasks/task-legal-<slug>.md  # how many sections it managed
 
 # Mode B — check the body path the agent reported (agent-isolation.md rule 3); without a report:
-ls -la <scratchpad>/legal-*/pr-<N>-body.md
+ls -la <scratchpad>/*/pr-<N>-body.md   # any agent-dir: worktree basename or legal-<epoch>
 # if the file exists → review body ready, only post remains → restart Legal with an explicit "post existing body only"
 ```
