@@ -11,7 +11,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getTableName } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
-import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { AdminIncomeService } from './admin-income.service'
 import { SeniorDropIncomeService } from './senior-drop-income.service'
 
@@ -72,7 +71,16 @@ function project(overrides: Record<string, unknown> = {}) {
 /** The executor the last `db.transaction` callback was handed. */
 let lastTx: unknown
 
-function makeDb(projectRow: Record<string, unknown>, user: Record<string, unknown> | undefined) {
+/** `locked`: what the transaction's `select … for('share')` reads return, in call order. */
+function makeDb(
+  projectRow: Record<string, unknown>,
+  user: Record<string, unknown> | undefined,
+  locked: unknown[] = [],
+) {
+  const lockedQueue = [...locked]
+  const select = () => ({
+    from: () => ({ where: () => ({ for: async () => [lockedQueue.shift()] }) }),
+  })
   const inserted: Array<Record<string, unknown>> = []
   const insert = (table: unknown) => ({
     values: (row: Record<string, unknown>) => {
@@ -86,7 +94,7 @@ function makeDb(projectRow: Record<string, unknown>, user: Record<string, unknow
       insert,
       transaction: async (cb: (tx: unknown) => Promise<unknown>) => {
         // A distinct executor per transaction, so the spec can tell which one the resolver got.
-        lastTx = { insert }
+        lastTx = { insert, select }
         return cb(lastTx)
       },
       query: {
@@ -166,9 +174,12 @@ const WRITERS = [
     name: 'declareUsdtProjectIncome',
     type: 'ADMIN_INCOME',
     run: async (p: Record<string, unknown>) => {
+      // S2 (company-account removal): the receiver is always a person; the caller names himself.
+      const receiver = { id: ADMIN.id, role: 'ADMIN', archivedAt: null, adminUntil: null }
       const { db, inserted } = makeDb(
         { ...p, paymentType: 'USDT', seniorId: null, dropId: null },
-        undefined,
+        receiver,
+        [receiver, { managerId: p['managerId'] ?? null, status: p['status'] }],
       )
       const onChainClaim = {
         recordUnclaimedCredit: vi.fn(async () => undefined),
@@ -179,7 +190,7 @@ const WRITERS = [
         {
           projectId: PROJECT_ID,
           amount: 100,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          receiverId: ADMIN.id,
           idempotencyKey: KEY,
           receiptExternalUrl: EXPLORER,
         },

@@ -1,12 +1,7 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { SalaryMonthGapReportDto, SessionUser } from '@crm/shared'
-import {
-  COMPANY_ACCOUNT_LABEL,
-  receiptMandatoryError,
-  selfPayError,
-  transactionAmountError,
-} from '@crm/shared'
+import { receiptMandatoryError, selfPayError, transactionAmountError } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
@@ -17,14 +12,9 @@ import {
   transactions,
   users,
 } from '../database/schema'
-import {
-  computeCompanyAccountBalanceFromLedger,
-  lockCompanyAccount,
-} from './company-account-balance'
 import { isStorableExchangeRate } from './exchange-rate.util'
 import {
   allowedCashPartySql,
-  assertAdminOnlyCash,
   assertCashPartyAllowed,
   assertCashWriterRole,
   assertManagerCashPartyAllowed,
@@ -72,7 +62,8 @@ export class SalaryPaymentService {
     data: {
       // task-salary-pay-flow: the funding source + currency are chosen HERE (at
       // pay time), not at creation. The PENDING salary is a neutral reminder.
-      fundingSource: 'COMPANY_ACCOUNT' | 'ADMIN_PERSONAL'
+      // Company-account removal S2: the only source is ADMIN_PERSONAL; absent means the same.
+      fundingSource?: 'ADMIN_PERSONAL' | undefined
       // For ADMIN_PERSONAL — whose personal account pays: an ADMIN for an ADMIN actor; for a MANAGER,
       // himself or an active ADMIN (D-PAYER).
       payerAdminId?: string | undefined
@@ -85,7 +76,7 @@ export class SalaryPaymentService {
       txDate?: string | null | undefined
       txHash?: string | null | undefined
       // task-receipts-backend (#7): pay-time proof MANDATORY, currency-aware
-      // (COMPANY_ACCOUNT → USDT → explorer-only). Zod enforces at the boundary.
+      // (USDT → explorer-only). Zod enforces at the boundary.
       receiptDocumentId?: string | null | undefined
       receiptExternalUrl?: string | null | undefined
       notes?: string | null | undefined
@@ -153,9 +144,6 @@ export class SalaryPaymentService {
     // connection is the right executor.
     await this.salaryService.assertSalaryReceiverNotArchived(this.db.db, tx.receiverId)
 
-    const isCompanyFunded = data.fundingSource === 'COMPANY_ACCOUNT'
-    assertAdminOnlyCash(currentUser, isCompanyFunded)
-
     // Owner decision 2026-12-08 (fix round 7, SO-1): a MANAGER's pay of a row carrying a receipt he
     // did not bind keeps it, and it meets the mandatory-receipt rule; a receipt he sends there is the
     // 409 `FINANCE_MANAGER_RECEIPT_CHANGED` (fix round 10), before any write. The claim below
@@ -163,11 +151,9 @@ export class SalaryPaymentService {
     const keepReceipt =
       currentUser.role === 'MANAGER' &&
       (await managerPayKeepsReceipt(this.db.db, currentUser.id, id, data, tx)).keep
-    // task-receipts-backend (#7): defense-in-depth mandatory-receipt re-check.
-    // Effective currency = USDT for a company-account payout (USDT-only account)
-    // → explorer-only; else the chosen currency → file/url. Validate the doc
-    // binding for a non-USDT file receipt.
-    const receiptCurrency = isCompanyFunded ? 'USDT' : data.currency
+    // task-receipts-backend (#7): defense-in-depth mandatory-receipt re-check,
+    // keyed on the chosen currency (USDT → explorer-only; else file/url). Validate
+    // the doc binding for a non-USDT file receipt.
     const receiptErr = keepReceipt
       ? null
       : receiptMandatoryError(
@@ -175,7 +161,7 @@ export class SalaryPaymentService {
             receiptDocumentId: data.receiptDocumentId,
             receiptExternalUrl: data.receiptExternalUrl,
           },
-          receiptCurrency,
+          data.currency,
         )
     if (receiptErr) throw zodErrorBadRequest(receiptErr)
     if (data.receiptDocumentId) {
@@ -189,42 +175,28 @@ export class SalaryPaymentService {
           receiptExternalUrl: data.receiptExternalUrl ?? null,
         }
 
-    // Resolve sender + currency from the pay-time funding choice. The AMOUNT is
-    // never converted — only the currency LABEL changes.
-    let senderId: string | null
-    let senderLabel: string
-    let currency: 'USDT' | 'USD' | 'EUR' | 'UAH'
-
-    if (isCompanyFunded) {
-      // COMPANY_ACCOUNT: money leaves the shared company USDT account. Force USDT
-      // (USDT-only account), no personal sender, labelled with the COMPANY_ACCOUNT_LABEL code.
-      currency = 'USDT'
-      senderId = null
-      senderLabel = COMPANY_ACCOUNT_LABEL
-    } else {
-      // ADMIN_PERSONAL: paid from an admin partner's personal account. The payer
-      // defaults to the calling user; an ADMIN's explicit payerAdminId must
-      // resolve to an ADMIN. Currency is the chosen one (any). No company balance
-      // impact → no lock / balance gate.
-      const payerAdminId = data.payerAdminId ?? currentUser.id
-      // D-PAYER: a MANAGER pays from his own pocket or names an active ADMIN (`allowedCashPartySql`).
-      // No transaction is open yet; the claim below re-asserts the party (D-CLAIM).
-      await assertManagerCashPartyAllowed(this.db.db, currentUser, payerAdminId)
-      const payer = await this.db.db.query.users.findFirst({
-        where: eq(users.id, payerAdminId),
-      })
-      // A MANAGER's payer was proved self-or-active-ADMIN above; an ADMIN actor's must be an ADMIN.
-      if (!payer || (!isManager && payer.role !== 'ADMIN')) {
-        throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
-      }
-      senderId = payer.id
-      senderLabel = payer.displayName
-      // Currency audit (LOW): SALARY has no fixed-currency obligation — unlike
-      // settleByAdmin (which guards against currency mismatch with a
-      // pending_obligation), SALARY rows carry no locked currency at creation
-      // (the PENDING row is denomination-neutral). Any currency is valid here.
-      currency = data.currency
+    // Resolve the sender from the payer (company-account removal S2: ADMIN_PERSONAL is the only
+    // funding source, an absent one included). The payer defaults to the calling user; an ADMIN
+    // actor's payer must be an ADMIN. The AMOUNT is never converted — only the currency LABEL
+    // changes. No company balance impact → no lock / balance gate.
+    const payerAdminId = data.payerAdminId ?? currentUser.id
+    // D-PAYER: a MANAGER pays from his own pocket or names an active ADMIN (`allowedCashPartySql`).
+    // No transaction is open yet; the claim below re-asserts the party (D-CLAIM).
+    await assertManagerCashPartyAllowed(this.db.db, currentUser, payerAdminId)
+    const payer = await this.db.db.query.users.findFirst({
+      where: eq(users.id, payerAdminId),
+    })
+    // A MANAGER's payer was proved self-or-active-ADMIN above; an ADMIN actor's must be an ADMIN.
+    if (!payer || (!isManager && payer.role !== 'ADMIN')) {
+      throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
     }
+    const senderId = payer.id
+    const senderLabel = payer.displayName
+    // Currency audit (LOW): SALARY has no fixed-currency obligation — unlike
+    // settleByAdmin (which guards against currency mismatch with a
+    // pending_obligation), SALARY rows carry no locked currency at creation
+    // (the PENDING row is denomination-neutral). Any currency is valid here.
+    const currency = data.currency
 
     // security-review round 2 (MED-1): friendly 400 BEFORE the DB CHECK
     // (ck_transactions_sender_ne_receiver) would reject the UPDATE below with
@@ -266,10 +238,8 @@ export class SalaryPaymentService {
     // Defense-in-depth: Zod already applies `transactionAmountError` at the
     // controller boundary. Re-checked here through the SAME function (one rule,
     // no drift) because this service method is also reachable from server-side
-    // callers that never pass through Zod — and because a non-finite amount
-    // would otherwise reach the balance gate below as NaN, where EVERY
-    // comparison is false, so the gate would wave a company-account debit
-    // through instead of refusing it.
+    // callers that never pass through Zod — a non-finite amount must never be
+    // written to the row.
     //
     // security-review PR #485 (MED-1): this is also what stops an amount too
     // small for `numeric(18,6)` (`1e-7`) from being stored as `0.000000` — an
@@ -334,7 +304,7 @@ export class SalaryPaymentService {
     // behaviour; the UI supplies the operator-selected calendar day.
     const paidSet = {
       status: 'PAID' as const,
-      fundingSource: isCompanyFunded ? ('COMPANY_ACCOUNT' as const) : ('ADMIN_PERSONAL' as const),
+      fundingSource: 'ADMIN_PERSONAL' as const,
       currency,
       // The FACT of the payment — written ONLY when the caller actually stated
       // one. An omitted `paidAmount` leaves `amount` completely untouched
@@ -385,8 +355,6 @@ export class SalaryPaymentService {
       ...(receiptGuard ? [receiptGuard] : []),
     )
     // D-CLAIM: a payer archived or demoted between the assert and the flip loses him the claim.
-    // A MANAGER's senderId is never null: COMPANY_ACCOUNT funding (the only null sender) is refused
-    // for him by `assertAdminOnlyCash` above.
     const managerParty = isManager ? senderId : undefined
     if (managerParty) {
       paymentSnapshotPredicates.push(allowedCashPartySql(currentUser.id, managerParty))
@@ -417,127 +385,57 @@ export class SalaryPaymentService {
       },
     }
 
-    if (isCompanyFunded) {
-      // For a company-funded salary the money leaves the shared USDT account
-      // exactly NOW (at PAID). The PENDING row is not yet counted by the balance
-      // formula (only PAID company SALARY debits), so `balance >= amount` is the
-      // exact "can the account cover this payout" check.
-      //
-      // MED-1 (TOCTOU): the gate-read and the PENDING→PAID flip (which performs
-      // the debit) MUST be serialized. Two concurrent paySalary calls would
-      // otherwise both read the same balance, both pass, and both flip → the
-      // account goes negative. Wrap gate+flip in one transaction holding the
-      // company-account advisory lock; the second concurrent debit blocks,
-      // re-reads the reduced balance and correctly fails. The status re-check
-      // inside the lock guards against a double-flip of the SAME row.
-      //
-      // task-salary-pay-amount: the gate MUST measure the amount that is
-      // actually about to be debited (`paidAmount`, which is what gets written
-      // to `amount` and therefore what the ledger formula subtracts) — NOT the
-      // row's pre-payment amount. Gating on the old figure while writing a
-      // larger one would let a payout exceed the balance and drive the company
-      // account negative; the company account is USDT-only (currency is forced
-      // to USDT above), so the two are directly comparable with no conversion.
-      const amount = paidAmount
-      await this.db.db.transaction(async (dbtx) => {
-        await lockCompanyAccount(dbtx)
-        // security-review PR #456 (MED-1): re-check deleted_at IS NULL too —
-        // not just status — so a delete racing this pay cannot leave a PAID
-        // row that is also deleted (or vice versa).
-        const [fresh] = await dbtx
-          .select({ status: transactions.status })
-          .from(transactions)
-          .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
-        if (!fresh || fresh.status !== 'PENDING') {
-          throw apiError('FINANCE_TRANSACTION_NOT_PENDING', HttpStatus.BAD_REQUEST)
-        }
-        const companyBalance = await computeCompanyAccountBalanceFromLedger(dbtx ?? this.db.db)
-        if (companyBalance < amount) {
-          throw apiError('FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', HttpStatus.BAD_REQUEST)
-        }
-        const updated = await dbtx
-          .update(transactions)
-          .set(paidSet)
-          .where(
-            and(
-              eq(transactions.id, id),
-              // Mixed-source race: ADMIN_PERSONAL does not take the company
-              // advisory lock. It can flip this same row after the in-lock
-              // SELECT above but before this UPDATE. Re-assert PENDING in the
-              // write itself so exactly one funding source can win.
-              eq(transactions.status, 'PENDING'),
-              isNull(transactions.deletedAt),
-              ...paymentSnapshotPredicates,
-              // MED-3: archival re-asserted in the write, not only pre-read.
-              this.salaryService.salaryReceiverNotArchivedFilter(),
-            ),
-          )
-          .returning({ id: transactions.id })
-        if (updated.length === 0) {
-          // Zero rows has three possible causes (a racing delete/pay, a racing
-          // archive, or a snapshot predicate that no longer matches). Name the
-          // real one instead of guessing. Read through `dbtx` — the transaction
-          // still owns a connection here, and going via `this.db.db` would check
-          // out a second one (round 3, LOW).
-          await this.throwPayClaimFailure(dbtx, id, tx.receiverId)
-        }
-      })
-    } else {
-      // Audit 2026-06-28 (#11): make the ADMIN_PERSONAL PENDING→PAID flip ATOMIC.
-      // The pre-read status check above (line ~3495) is a TOCTOU window — two
-      // concurrent paySalary calls both read PENDING and both flip + both fire
-      // safeAutoCreateInvoice → a DUPLICATE invoice for one salary. Add the
-      // status guard to the UPDATE itself (the COMPANY_ACCOUNT path already
-      // serialises via the lock + status re-check) and only fire the invoice when
-      // THIS call actually performed the flip (exactly one row updated).
-      //
-      // security-review PR #456 (MED-1): also re-check deleted_at IS NULL —
-      // a delete racing this pay must not leave a PAID+deleted row.
-      const flip = async (conn: DatabaseService['db'] | DrizzleTx) => {
-        const rows = await conn
-          .update(transactions)
-          .set(paidSet)
-          .where(
-            and(
-              eq(transactions.id, id),
-              eq(transactions.status, 'PENDING'),
-              isNull(transactions.deletedAt),
-              ...paymentSnapshotPredicates,
-              // MED-3: same in-write archival re-assertion as the company path.
-              this.salaryService.salaryReceiverNotArchivedFilter(),
-            ),
-          )
-          .returning({ id: transactions.id })
-        // Owner decision 2026-12-08: a kept receipt's PAY entry commits with the flip; a lost
-        // best-effort entry would let the kept link read as the payer's (`isManagerOwnReceipt`).
-        // D-AUDIT: every MANAGER pay does the same (a kept receipt is a MANAGER-only case), since
-        // his read scope of the row hangs on that entry's `payingManagerId`.
-        if (isManager && rows.length === 1) await this.insertPayAudit(conn, payAudit, false)
-        return rows
-      }
-      // Only this branch can carry a file receipt: the company account is USDT, link-only.
-      const flipped = await (isManager ? this.db.db.transaction(flip) : flip(this.db.db)).catch(
-        rethrowReceiptAlreadyBound,
-      )
-      if (flipped.length !== 1) {
-        // A concurrent paySalary already flipped this row, a concurrent archive
-        // of the receiver made the guard reject it, or an edit moved the
-        // snapshot this payment was derived from. Any transaction has ended,
-        // so the base connection is correct here.
-        await this.throwPayClaimFailure(
-          this.db.db,
-          id,
-          tx.receiverId,
-          currentUser.role === 'MANAGER' ? tx : undefined,
-          managerParty ? { actorId: currentUser.id, partyId: managerParty } : undefined,
+    // Audit 2026-06-28 (#11): make the PENDING→PAID flip ATOMIC.
+    // The pre-read status check above (line ~3495) is a TOCTOU window — two
+    // concurrent paySalary calls both read PENDING and both flip + both fire
+    // safeAutoCreateInvoice → a DUPLICATE invoice for one salary. Add the
+    // status guard to the UPDATE itself and only fire the invoice when THIS call
+    // actually performed the flip (exactly one row updated).
+    //
+    // security-review PR #456 (MED-1): also re-check deleted_at IS NULL —
+    // a delete racing this pay must not leave a PAID+deleted row.
+    const flip = async (conn: DatabaseService['db'] | DrizzleTx) => {
+      const rows = await conn
+        .update(transactions)
+        .set(paidSet)
+        .where(
+          and(
+            eq(transactions.id, id),
+            eq(transactions.status, 'PENDING'),
+            isNull(transactions.deletedAt),
+            ...paymentSnapshotPredicates,
+            // MED-3: the in-write archival re-assertion (`salaryReceiverNotArchivedFilter`).
+            this.salaryService.salaryReceiverNotArchivedFilter(),
+          ),
         )
-      }
+        .returning({ id: transactions.id })
+      // Owner decision 2026-12-08: a kept receipt's PAY entry commits with the flip; a lost
+      // best-effort entry would let the kept link read as the payer's (`isManagerOwnReceipt`).
+      // D-AUDIT: every MANAGER pay does the same (a kept receipt is a MANAGER-only case), since
+      // his read scope of the row hangs on that entry's `payingManagerId`.
+      if (isManager && rows.length === 1) await this.insertPayAudit(conn, payAudit, false)
+      return rows
+    }
+    const flipped = await (isManager ? this.db.db.transaction(flip) : flip(this.db.db)).catch(
+      rethrowReceiptAlreadyBound,
+    )
+    if (flipped.length !== 1) {
+      // A concurrent paySalary already flipped this row, a concurrent archive
+      // of the receiver made the guard reject it, or an edit moved the
+      // snapshot this payment was derived from. Any transaction has ended,
+      // so the base connection is correct here.
+      await this.throwPayClaimFailure(
+        this.db.db,
+        id,
+        tx.receiverId,
+        currentUser.role === 'MANAGER' ? tx : undefined,
+        managerParty ? { actorId: currentUser.id, partyId: managerParty } : undefined,
+      )
     }
 
     // Trigger 2: invoice auto-create for SALARY → PAID transitions. Run AFTER the
-    // debit transaction commits (best-effort; must not hold the lock). Reached
-    // only when THIS call performed the flip (the ADMIN_PERSONAL guard above and
-    // the company-account status re-check both throw on a lost race).
+    // flip commits (best-effort). Reached only when THIS call performed the flip
+    // (the guard above throws on a lost race).
     await this.lifecycle.safeAutoCreateInvoice('SALARY', id)
 
     // The PAY entry, best-effort after the commit (`insertPayAudit`); a MANAGER's is in the flip.
@@ -548,7 +446,7 @@ export class SalaryPaymentService {
 
   /**
    * The PAY journal entry. Best-effort after the commit, like the invoice trigger: run outside the
-   * advisory-locked block, so a logging hiccup never turns a successful payment into a 500. Inside
+   * flip, so a logging hiccup never turns a successful payment into a 500. Inside
    * the flip's transaction (`bestEffort` false) it fails the pay.
    */
   private async insertPayAudit(

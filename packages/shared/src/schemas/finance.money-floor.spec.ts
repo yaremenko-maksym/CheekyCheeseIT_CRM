@@ -302,21 +302,22 @@ describe('createExpenseSchema.amount — floor', () => {
     ).toBe(true)
   })
 
-  // task-i18n-stage4-task4 (mutation-gate closure): `refineCompanyAccountUsdt`
-  // (shared by this schema / paySalarySchema / settleSeniorPayoutSchema) had
-  // no test anywhere asserting its exact message — only `createAdminIncomeSchema`'s
-  // SIBLING function (`refineAdminIncomeCompanyAccountUsdt`) was pinned.
-  it('COMPANY_ACCOUNT funding + a non-USDT currency: exact code on the currency path', () => {
+  // Company-account removal S2: `refineCompanyAccountUsdt` is gone; COMPANY_ACCOUNT
+  // funding is now rejected by the enum itself (a 400), on the fundingSource path.
+  it('COMPANY_ACCOUNT funding is rejected on the fundingSource path (company-account removal S2)', () => {
     const result = createExpenseSchema.safeParse({
       idempotencyKey: 'a0000000-0000-4000-8000-000000000099',
       ...base,
       amount: 10,
       fundingSource: 'COMPANY_ACCOUNT',
-      currency: 'UAH',
+      currency: 'USDT',
     })
     expect(result.success).toBe(false)
-    const issue = (result.error?.issues ?? []).find((i) => i.path.join('.') === 'currency')
-    expect(issue?.message).toBe('zod.COMPANY_ACCOUNT_USDT_ONLY')
+    const issue = (result.error?.issues ?? []).find((i) => i.path.join('.') === 'fundingSource')
+    expect(issue).toBeDefined()
+    expect(
+      (result.error?.issues ?? []).some((i) => i.message === 'zod.COMPANY_ACCOUNT_USDT_ONLY'),
+    ).toBe(false)
   })
 })
 

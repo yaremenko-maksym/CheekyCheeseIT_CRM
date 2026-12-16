@@ -169,17 +169,23 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
     })
   })
 
-  it('AC 8: company-account funding is ADMIN only', async () => {
-    const id = await seedIou(POST_CUTOFF, app.manager.id)
-    await expectSettleRefused(
-      id,
-      {
+  // Company-account removal S2: COMPANY_ACCOUNT is no settle funding any more. The schema
+  // refuses it (400) for every role, before any role check; the IOU stays open (AC 1).
+  it('AC 8 (S2): company-account funding is rejected by the schema for every role (400)', async () => {
+    for (const who of [app.admin, app.manager]) {
+      const id = await seedIou(POST_CUTOFF, app.manager.id)
+      const res = await settle(who, id, {
         fundingSource: 'COMPANY_ACCOUNT',
         currency: 'USDT',
         receiptExternalUrl: 'https://etherscan.io/tx/0xpm7b',
-      },
-      'FINANCE_MANAGER_CASH_ADMIN_ONLY',
-    )
+      })
+      expect(res.status).toBe(400)
+      // The Zod filter lists field paths only to an ADMIN; other roles get the bare 400.
+      expect((res.body as { errors?: { path: string }[] }).errors?.map((e) => e.path)).toEqual(
+        who === app.admin ? ['fundingSource'] : undefined,
+      )
+      expect(await stateOf(id)).toMatchObject({ status: 'PENDING_PAYMENT', ob: 'PENDING' })
+    }
   })
 
   it("AC 4: another manager's IOU is refused by the service", async () => {

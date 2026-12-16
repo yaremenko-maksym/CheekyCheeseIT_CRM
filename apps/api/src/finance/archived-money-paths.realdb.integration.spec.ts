@@ -47,7 +47,6 @@ import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { CompanyAccountService } from './company-account.service'
@@ -217,7 +216,8 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
       {
         projectId: PROJECT_ID,
         amount,
-        receiverId: COMPANY_ACCOUNT_RECEIVER,
+        // S2 (company-account removal): the company pool is gone; the declaring admin receives.
+        receiverId: ADMIN_A.id,
         receiptExternalUrl: `${EXPLORER_RECEIPT}${randomUUID().replace(/-/g, '')}`,
         idempotencyKey: randomUUID(),
       },
@@ -438,8 +438,9 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
 
       await archive(SENIOR_ID)
 
+      // S2: settle accepts only ADMIN_PERSONAL; the archival question does not depend on funding.
       await settleSvc.settleByAdmin(iou!.id, ADMIN_A, {
-        fundingSource: 'COMPANY_ACCOUNT',
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: `${EXPLORER_RECEIPT}settle`,
       })
 

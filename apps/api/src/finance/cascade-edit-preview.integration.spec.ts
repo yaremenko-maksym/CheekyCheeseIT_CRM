@@ -7,7 +7,7 @@ import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { MAKSYM_ID, COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
+import { MAKSYM_ID } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { PendingSettlementService } from './pending-settlement.service'
@@ -168,12 +168,14 @@ describe.skipIf(!hasDatabaseUrl())(
     let settleSvc: PendingSettlementService
     let dbSvc: DatabaseService
 
+    // S2: settle accepts only ADMIN_PERSONAL; the cascade plan does not depend on funding.
     function declare(amount: number) {
       return svc.declareUsdtProjectIncome(
         {
           projectId: PROJECT_ID,
           amount,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          // S2 (company-account removal): the company pool is gone; the declaring admin receives.
+          receiverId: MAKSYM_ID,
           idempotencyKey: randomUUID(),
           receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
         },
@@ -373,7 +375,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const income = await declare(1000)
       const obligation = await seniorObligation()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
 
@@ -393,7 +395,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const income = await declare(1000)
       const obligation = await seniorObligation()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
 
@@ -414,7 +416,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const income = await declare(1000)
       const obligation = await seniorObligation()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
 
@@ -455,7 +457,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const income = await declare(1000)
       const obligation = await seniorObligation()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
 
@@ -504,7 +506,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const income = await declare(1000)
       const obligation = await seniorObligation()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
       await dbSvc.db
@@ -532,7 +534,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const income = await declare(1000)
       const obligation = await seniorObligation()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
       await dbSvc.db
@@ -617,7 +619,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const income = await declare(1000)
       const obligation = await seniorObligation()
       const { created } = await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
       const flippedId = created[0]!.id
@@ -680,7 +682,7 @@ describe.skipIf(!hasDatabaseUrl())(
             amount: '100',
             currency: 'USDT',
             senderId: SENIOR.id,
-            fundingSource: 'COMPANY_ACCOUNT',
+            fundingSource: 'ADMIN_PERSONAL',
             createdBy: MAKSYM_ID,
             txDate: resolveTransactionDate(null),
           }),
@@ -759,7 +761,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const income = await declare(1000)
       const obligation = await seniorObligation()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
 

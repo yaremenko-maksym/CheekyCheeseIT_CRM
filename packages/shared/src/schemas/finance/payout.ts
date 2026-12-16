@@ -7,7 +7,6 @@ import {
   extractOnChainTxHash,
   mandatoryReceiptRefine,
   receiptFields,
-  refineCompanyAccountUsdt,
   transactionBusinessDateFields,
   transactionBusinessDateSchema,
 } from './validation'
@@ -372,19 +371,13 @@ export const settleBySourceTransactionParamSchema = z.object({
 })
 export type SettleBySourceTransactionParamDto = z.infer<typeof settleBySourceTransactionParamSchema>
 
-// task-senior-settle-owner: paying a senior IOU now mirrors the SALARY pay flow —
-// the ADMIN/ACCOUNTANT chooses, AT PAY TIME, which account funds the payout and
-// (for an admin-personal payout) which admin partner actually paid. This is the
-// SAME contract as paySalarySchema (DRY — same funding enum + same
-// COMPANY_ACCOUNT→USDT refine), only the route shape differs.
-//   - COMPANY_ACCOUNT → currency MUST be USDT (USDT-only account; refined here
-//     and forced server-side); the money debits the shared company account
-//     (advisory lock + balance gate). payerAdminId is irrelevant (sender =
-//     company), so the closing SENIOR_INCOME carries fundingSource=COMPANY_ACCOUNT.
-//   - ADMIN_PERSONAL → `payerAdminId` selects whose personal account paid
-//     (validated server-side: must be an ADMIN); currency may be any of the enum.
-//     The company account is NOT touched; the closing SENIOR_INCOME carries
-//     senderId=payer + fundingSource=ADMIN_PERSONAL.
+// task-senior-settle-owner: paying a senior IOU mirrors the SALARY pay flow — the payer is an admin
+// partner's personal account, the SAME contract as paySalarySchema (same funding enum), only the
+// route shape differs. Company-account removal S2: `fundingSource` stays required but accepts only
+// ADMIN_PERSONAL (the company account no longer pays anything). `payerAdminId` selects whose
+// personal account paid (validated server-side); currency may be any of the enum. The closing
+// SENIOR_INCOME carries senderId=payer + fundingSource=ADMIN_PERSONAL. A MANAGER settles on his own
+// snapshot from himself or an active ADMIN (#1640 parity, unchanged).
 //
 // task-remove-settle-currency (2026-07): the UI no longer lets the caller pick a
 // currency — every senior/drop obligation is denominated in USDT (see
@@ -394,47 +387,38 @@ export type SettleBySourceTransactionParamDto = z.infer<typeof settleBySourceTra
 // USDT in practice). It stays in the schema (not removed) so legacy/defensive
 // callers (e2e fixtures, the BIZ-03 unit specs) that still send an explicit
 // currency keep working byte-for-byte — see pending-settlement.service.ts.
-const settleSeniorPayoutFieldsSchema = z
-  .object({
-    // Reuse salaryFundingSourceSchema — the SAME COMPANY_ACCOUNT | ADMIN_PERSONAL
-    // enum used by salary/expense/admin-income (DRY, single source of truth).
-    fundingSource: salaryFundingSourceSchema,
-    // For ADMIN_PERSONAL — whose personal account funds this payout. Must be an
-    // ADMIN (validated server-side). Ignored for COMPANY_ACCOUNT.
-    payerAdminId: z.string().uuid().optional(),
-    // Optional (task-remove-settle-currency) — see comment above.
-    currency: z.enum(['USDT', 'USD', 'EUR', 'UAH']).optional(),
-    // task-drop-payout-currency (owner addendum, 2026-08): the DATE the
-    // operator is recording this settlement as of — for a DROP settle, this
-    // is BOTH the day whose NBU rate is used to compute the paid amount AND
-    // the value written to the flipped row's `txDate` (see the extended
-    // comment in pending-settlement.service.ts). Defaults client-side to the
-    // obligation's own creation date, but the field itself is optional here
-    // (not required by the schema) so every EXISTING caller that never sends
-    // one (the legacy route, e2e fixtures, unit specs, and every SENIOR
-    // settle — the picker is DROP-only in the UI) keeps working byte-for-
-    // byte: the service falls back to "now", the pre-existing behaviour.
-    // Strict calendar validation comes from the shared financial-date schema.
-    // This NBU-priced flow additionally forbids future dates below. The LOWER
-    // bound (not before the obligation existed) needs row context and stays in
-    // the service.
-    txDate: transactionBusinessDateSchema.optional().nullable(),
-    // task-receipts-backend (#10): closing a senior/drop IOU now requires proof.
-    // Effective currency = USDT for COMPANY_ACCOUNT (USDT-only) or when `currency`
-    // is omitted (task-remove-settle-currency default) → explorer-only; else the
-    // explicitly chosen currency → file/url.
-    ...receiptFields,
-  })
-  // Reuse the shared COMPANY_ACCOUNT→USDT guard (same rule as pay-salary /
-  // create-salary / expense / admin-income): a company-account payout is USDT-only.
-  .superRefine(refineCompanyAccountUsdt)
+const settleSeniorPayoutFieldsSchema = z.object({
+  // Reuse salaryFundingSourceSchema — the SAME enum paySalarySchema uses (DRY).
+  fundingSource: salaryFundingSourceSchema,
+  // Whose personal account funds this payout (validated server-side).
+  payerAdminId: z.string().uuid().optional(),
+  // Optional (task-remove-settle-currency) — see comment above.
+  currency: z.enum(['USDT', 'USD', 'EUR', 'UAH']).optional(),
+  // task-drop-payout-currency (owner addendum, 2026-08): the DATE the
+  // operator is recording this settlement as of — for a DROP settle, this
+  // is BOTH the day whose NBU rate is used to compute the paid amount AND
+  // the value written to the flipped row's `txDate` (see the extended
+  // comment in pending-settlement.service.ts). Defaults client-side to the
+  // obligation's own creation date, but the field itself is optional here
+  // (not required by the schema) so every EXISTING caller that never sends
+  // one (the legacy route, e2e fixtures, unit specs, and every SENIOR
+  // settle — the picker is DROP-only in the UI) keeps working byte-for-
+  // byte: the service falls back to "now", the pre-existing behaviour.
+  // Strict calendar validation comes from the shared financial-date schema.
+  // This NBU-priced flow additionally forbids future dates below. The LOWER
+  // bound (not before the obligation existed) needs row context and stays in
+  // the service.
+  txDate: transactionBusinessDateSchema.optional().nullable(),
+  // task-receipts-backend (#10): closing a senior/drop IOU requires proof.
+  // Effective currency = USDT when `currency` is omitted (task-remove-settle-currency
+  // default) → explorer-only; else the explicitly chosen currency → file/url.
+  ...receiptFields,
+})
 export const settleSeniorPayoutSchema = settleSeniorPayoutFieldsSchema.superRefine(
-  mandatoryReceiptRefine((d) =>
-    d.fundingSource === 'COMPANY_ACCOUNT' ? 'USDT' : (d.currency ?? 'USDT'),
-  ),
+  mandatoryReceiptRefine((d) => d.currency ?? 'USDT'),
 )
 /**
- * A MANAGER's company-settle body (owner decision 2026-12-08): the receipt may be omitted, since
+ * A MANAGER's settle-by-admin body (owner decision 2026-12-08): the receipt may be omitted, since
  * his settle keeps a receipt on the obligation he did not bind. The service decides
  * (`managerPayKeepsReceipt`) and applies the mandatory-receipt rule to every other settle.
  */

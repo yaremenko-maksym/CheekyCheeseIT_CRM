@@ -42,7 +42,6 @@ const MANAGER: SessionUser = { ...ADMIN, id: 'manager-1', role: 'MANAGER' }
 const MANAGER_ROW = { id: MANAGER.id, role: 'MANAGER', archivedAt: null, seniorSharePercent: 0 }
 const HASH = '0x' + 'cd'.repeat(32)
 const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
-const ADMIN_ONLY = { response: { code: 'FINANCE_MANAGER_CASH_ADMIN_ONLY' }, status: 403 }
 const NOT_ALLOWED = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED' }, status: 403 }
 const ACTIVE_ADMIN_ROW = { id: ADMIN.id, role: 'ADMIN', archivedAt: null, adminUntil: null }
 const INTENT_MISMATCH = {
@@ -157,12 +156,13 @@ describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
     })
   })
 
-  it('refuses the company pool (ADMIN only) before any receiver read', async () => {
+  // Company-account removal S2: the pool sentinel is no receiver any more (the schema takes a uuid
+  // only). One that slipped past is a party he may not name: refused, nothing written (AC 1).
+  it('refuses a stale company-pool receiver as a party he may not name, writes nothing', async () => {
     const pool = make()
     await expect(
       pool.svc.createAdminIncome({ ...income, receiverId: COMPANY_ACCOUNT_RECEIVER }, MANAGER),
-    ).rejects.toMatchObject(ADMIN_ONLY)
-    expect(pool.usersFindFirst).not.toHaveBeenCalled()
+    ).rejects.toMatchObject(NOT_ALLOWED)
     expect(pool.inserted).toHaveLength(0)
   })
 
@@ -281,12 +281,11 @@ describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () =
     })
   })
 
-  it('refuses the company pool before any read', async () => {
+  it('refuses a stale company-pool receiver as a party he may not name, writes nothing', async () => {
     const pool = make({ paymentType: 'USDT' })
     await expect(
       pool.svc.declareUsdtProjectIncome({ ...usdt, receiverId: COMPANY_ACCOUNT_RECEIVER }, MANAGER),
-    ).rejects.toMatchObject(ADMIN_ONLY)
-    expect(pool.usersFindFirst).not.toHaveBeenCalled()
+    ).rejects.toMatchObject(NOT_ALLOWED)
     expect(pool.inserted).toHaveLength(0)
   })
 

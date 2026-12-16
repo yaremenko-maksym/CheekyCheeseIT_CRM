@@ -217,15 +217,22 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       ])
     })
 
-    it('AC 8: the company pool as the receiver is ADMIN only', async () => {
-      await expectRefused(
-        adminIncome(app.manager, {
+    // Company-account removal S2: the pool sentinel is no receiver any more. The schema takes a
+    // uuid only (400) for every role, before any role check, and nothing is written (AC 1).
+    it('AC 8 (S2): the company pool as the receiver is rejected by the schema for every role (400)', async () => {
+      for (const who of [app.admin, app.manager]) {
+        const { res, notes } = await adminIncome(who, {
           receiverId: COMPANY_ACCOUNT_RECEIVER,
           currency: 'USDT',
           receiptExternalUrl: explorer(),
-        }),
-        'FINANCE_MANAGER_CASH_ADMIN_ONLY',
-      )
+        })
+        expect(res.status).toBe(400)
+        // The Zod filter lists field paths only to an ADMIN; other roles get the bare 400.
+        expect((res.body as { errors?: { path: string }[] }).errors?.map((e) => e.path)).toEqual(
+          who === app.admin ? ['receiverId'] : undefined,
+        )
+        expect(await incomeByNote(notes)).toEqual([])
+      }
     })
 
     it('AC 6: a date older than the window is refused even with a reason (not exempt)', async () => {
@@ -350,11 +357,16 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       expect(rows).toHaveLength(1)
     })
 
-    it('AC 8: the company pool as the receiver is ADMIN only', async () => {
-      await expectRefused(
-        usdtIncome(app.manager, { receiverId: COMPANY_ACCOUNT_RECEIVER }),
-        'FINANCE_MANAGER_CASH_ADMIN_ONLY',
-      )
+    it('AC 8 (S2): the company pool as the receiver is rejected by the schema for every role (400)', async () => {
+      for (const who of [app.admin, app.manager]) {
+        const { res, notes } = await usdtIncome(who, { receiverId: COMPANY_ACCOUNT_RECEIVER })
+        expect(res.status).toBe(400)
+        // The Zod filter lists field paths only to an ADMIN; other roles get the bare 400.
+        expect((res.body as { errors?: { path: string }[] }).errors?.map((e) => e.path)).toEqual(
+          who === app.admin ? ['receiverId'] : undefined,
+        )
+        expect(await incomeByNote(notes)).toEqual([])
+      }
     })
 
     it('AC 6: a date older than the window is refused', async () => {

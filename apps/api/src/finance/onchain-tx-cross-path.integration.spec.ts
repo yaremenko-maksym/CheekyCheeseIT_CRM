@@ -8,11 +8,11 @@ import { join } from 'path'
 import { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-// task-admin-income-unified: `createAdminIncome`'s old `fundingSource:
-// 'COMPANY_ACCOUNT'` toggle is replaced by `receiverId` (same sentinel
-// `declareUsdtProjectIncome` already used) — every company-funded call below
-// is updated to match, preserving the exact same routing this spec pins.
-import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
+// S2 (company-account removal): the app no longer writes company-funded admin
+// income, so the historical rows the read / receipt-edit / release paths still
+// serve are seeded directly (`seedHistoricalCompanyIncome`).
+import { extractOnChainTxHash } from '@crm/shared'
+import { consumeTxHash } from './onchain-tx'
 
 import { DatabaseService } from '../database/database.service'
 import { CompanyAccountService } from './company-account.service'
@@ -214,6 +214,45 @@ describe.skipIf(!hasDatabaseUrl())(
         .returning()
       const pr = await svc.createPayoutRequest([income!.id], owner)
       return { requestId: pr.id, payable: parseFloat(pr.payableAmount) }
+    }
+
+    /**
+     * S2: a historical company-funded ADMIN_INCOME (PAID, USDT) and its hash claim,
+     * written the way the removed company path wrote them.
+     */
+    async function seedHistoricalCompanyIncome(
+      receiptExternalUrl: string,
+      amount: number,
+    ): Promise<{ id: string }> {
+      return dbSvc.db.transaction(async (dbtx) => {
+        const [row] = await dbtx
+          .insert(transactions)
+          .values(
+            withPeriodMonth({
+              type: 'ADMIN_INCOME',
+              status: 'PAID',
+              amount: String(amount),
+              currency: 'USDT',
+              projectId: ADMIN_PROJECT_ID,
+              // The removed company path stored the declaring admin as the receiver.
+              receiverId: ADMIN.id,
+              fundingSource: 'COMPANY_ACCOUNT',
+              idempotencyKey: randomUUID(),
+              receiptExternalUrl,
+              txHash: extractOnChainTxHash(receiptExternalUrl) ?? null,
+              createdBy: ADMIN.id,
+              txDate: resolveTransactionDate(null),
+            }),
+          )
+          .returning()
+        await consumeTxHash(dbtx, {
+          txHash: receiptExternalUrl,
+          purpose: 'ADMIN_INCOME',
+          referenceId: row!.id,
+          consumedByUserId: ADMIN.id,
+        })
+        return { id: row!.id }
+      })
     }
 
     /** Script a fully-valid on-chain transfer of `usdt` into the company wallet. */
@@ -506,31 +545,19 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     // ── HIGH-3 (security-review round 2): the SECOND ADMIN_INCOME writer ──────
-    // `createAdminIncome` credits the pool with the same ledger predicate as
-    // `declareUsdtProjectIncome` (ADMIN_INCOME + PAID + USDT + COMPANY_ACCOUNT)
-    // but did not claim its hash — so an honestly registered client inflow left
-    // the transfer spendable, and any SENIOR/DROP could re-credit it as a deposit.
-    describe('HIGH-3: createAdminIncome claims its hash when it credits the pool', () => {
+    // `createAdminIncome` used to credit the pool and claim its hash. S2: every
+    // declaration is personal now, so it claims nothing; a historical company-funded
+    // income's claim must still block a second credit of the same transfer.
+    describe('HIGH-3: admin income and the hash registry after company-account removal', () => {
       const RECEIPT_HASH = '0x' + 'c1'.repeat(32)
 
-      it('THE EXPLOIT: admin registers a client inflow, then the same hash is submitted as a deposit → rejected', async () => {
-        const before = await balance()
-
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 5000,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
-          },
-          ADMIN,
+      it('THE EXPLOIT: a historical company income claim still blocks the same hash as a deposit', async () => {
+        const income = await seedHistoricalCompanyIncome(
+          `https://etherscan.io/tx/${RECEIPT_HASH}`,
+          5000,
         )
         const afterIncome = await balance()
-        expect(afterIncome).toBeCloseTo(before + 5000, 6)
 
-        // The transfer is now spoken for…
         const registry = await dbSvc.db
           .select({ purpose: consumedTxHashes.purpose, referenceId: consumedTxHashes.referenceId })
           .from(consumedTxHashes)
@@ -539,7 +566,6 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(registry[0]!.purpose).toBe('ADMIN_INCOME')
         expect(registry[0]!.referenceId).toBe(income.id)
 
-        // …so the second credit is refused (this used to go through).
         scriptValid(RECEIPT_HASH, 5000)
         await expect(
           companySvc.submitDeposit(
@@ -550,14 +576,15 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(await balance()).toBeCloseTo(afterIncome, 6) // NOT doubled
       })
 
-      it('the hash is recorded on the income row itself (attribution)', async () => {
+      it('a declaration to a named admin records its hash on the row but claims nothing', async () => {
+        const before = await balance()
         const income = await svc.createAdminIncome(
           {
             idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
             amount: 100,
             currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
+            receiverId: ADMIN.id,
             receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
           },
           ADMIN,
@@ -565,7 +592,13 @@ describe.skipIf(!hasDatabaseUrl())(
         const row = await dbSvc.db.query.transactions.findFirst({
           where: eq(transactions.id, income.id),
         })
-        expect(row?.txHash).toBe(RECEIPT_HASH)
+        expect(row).toMatchObject({ txHash: RECEIPT_HASH, fundingSource: null })
+        expect(await balance()).toBeCloseTo(before, 6) // pool untouched
+        const registry = await dbSvc.db
+          .select({ id: consumedTxHashes.id })
+          .from(consumedTxHashes)
+          .where(eq(consumedTxHashes.txHash, RECEIPT_HASH))
+        expect(registry.length).toBe(0)
       })
 
       it('a PERSONAL admin income does NOT claim (it never credits the pool)', async () => {
@@ -597,7 +630,7 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(paid.status).toBe('PAID')
       })
 
-      it('a hash already spent by a deposit cannot then be registered as admin income', async () => {
+      it('a hash spent by a deposit does not block a personal declaration; the deposit claim stays', async () => {
         scriptValid(RECEIPT_HASH, 400)
         const dep = await companySvc.submitDeposit(
           { idempotencyKey: randomUUID(), txHashOrLink: RECEIPT_HASH },
@@ -606,22 +639,23 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(dep.status).toBe('PAID')
         const afterDeposit = await balance()
 
-        await expect(
-          svc.createAdminIncome(
-            {
-              idempotencyKey: randomUUID(),
-              projectId: ADMIN_PROJECT_ID,
-              amount: 400,
-              currency: 'USDT',
-              receiverId: COMPANY_ACCOUNT_RECEIVER,
-              receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
-            },
-            ADMIN,
-          ),
-        ).rejects.toMatchObject({
-          response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
-        })
-        expect(await balance()).toBeCloseTo(afterDeposit, 6)
+        await svc.createAdminIncome(
+          {
+            idempotencyKey: randomUUID(),
+            projectId: ADMIN_PROJECT_ID,
+            amount: 400,
+            currency: 'USDT',
+            receiverId: ADMIN.id,
+            receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
+          },
+          ADMIN,
+        )
+        expect(await balance()).toBeCloseTo(afterDeposit, 6) // no second credit
+        const registry = await dbSvc.db
+          .select({ referenceId: consumedTxHashes.referenceId })
+          .from(consumedTxHashes)
+          .where(eq(consumedTxHashes.txHash, RECEIPT_HASH))
+        expect(registry).toEqual([{ referenceId: dep.id }])
       })
     })
 
@@ -635,16 +669,9 @@ describe.skipIf(!hasDatabaseUrl())(
         const INCOME_HASH = '0x' + 'e1'.repeat(32)
         const DEPOSIT_HASH = '0x' + 'e2'.repeat(32)
 
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 700,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${INCOME_HASH}`,
-          },
-          ADMIN,
+        const income = await seedHistoricalCompanyIncome(
+          `https://etherscan.io/tx/${INCOME_HASH}`,
+          700,
         )
         // A separate, legitimate deposit consumes the OTHER transfer.
         scriptValid(DEPOSIT_HASH, 700)
@@ -679,16 +706,9 @@ describe.skipIf(!hasDatabaseUrl())(
         const INCOME_HASH = '0x' + 'e5'.repeat(32)
         const DEPOSIT_HASH = '0x' + 'e6'.repeat(32)
 
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 800,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${INCOME_HASH}`,
-          },
-          ADMIN,
+        const income = await seedHistoricalCompanyIncome(
+          `https://etherscan.io/tx/${INCOME_HASH}`,
+          800,
         )
         scriptValid(DEPOSIT_HASH, 800)
         await companySvc.submitDeposit(
@@ -719,16 +739,9 @@ describe.skipIf(!hasDatabaseUrl())(
         const WRONG_HASH = '0x' + 'e7'.repeat(32)
         const RIGHT_HASH = '0x' + 'e8'.repeat(32)
 
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 250,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${WRONG_HASH}`,
-          },
-          ADMIN,
+        const income = await seedHistoricalCompanyIncome(
+          `https://etherscan.io/tx/${WRONG_HASH}`,
+          250,
         )
 
         await svc.adminUpdateTransaction(
@@ -751,17 +764,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // ── MED-G (round 4): the guard compares the claim OWNER, not the value ────
       it('re-attaching the row OWN receipt is allowed (no false rejection)', async () => {
         const HASH = '0x' + 'e9'.repeat(32)
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 310,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
-          },
-          ADMIN,
-        )
+        const income = await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 310)
 
         // The row already owns this claim — a value-only comparison would have
         // rejected the user on their own data.
@@ -789,17 +792,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       it('a receipt that DROPS the hash keeps the claim and records the divergence', async () => {
         const HASH = '0x' + 'ea'.repeat(32)
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 150,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
-          },
-          ADMIN,
-        )
+        const income = await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 150)
 
         await svc.attachOrReplaceReceipt(
           income.id,
@@ -890,16 +883,9 @@ describe.skipIf(!hasDatabaseUrl())(
         const WRONG_HASH = '0x' + 'e3'.repeat(32)
         const RIGHT_HASH = '0x' + 'e4'.repeat(32)
 
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 400,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${WRONG_HASH}`,
-          },
-          ADMIN,
+        const income = await seedHistoricalCompanyIncome(
+          `https://etherscan.io/tx/${WRONG_HASH}`,
+          400,
         )
 
         await svc.attachOrReplaceReceipt(
@@ -985,17 +971,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       it('is journaled: who, which hash, which claim, why', async () => {
         const HASH = '0x' + 'f2'.repeat(32)
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 90,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
-          },
-          ADMIN,
-        )
+        const income = await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 90)
 
         await svc.releaseOnChainHash(HASH, 'wrong receipt pasted by support', ADMIN)
 
@@ -1041,17 +1017,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // ── MED-J (round 5): tombstone, not deletion ─────────────────────────────
       it('leaves a TOMBSTONE carrying who released it, when and why', async () => {
         const HASH = '0x' + 'f5'.repeat(32)
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 60,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
-          },
-          ADMIN,
-        )
+        const income = await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 60)
 
         await svc.releaseOnChainHash(HASH, 'duplicate receipt', ADMIN)
 
@@ -1070,17 +1036,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       it('records the RE-CLAIM of a released transfer (the other half of the pair)', async () => {
         const HASH = '0x' + 'f6'.repeat(32)
-        await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 70,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
-          },
-          ADMIN,
-        )
+        await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 70)
         await svc.releaseOnChainHash(HASH, 'mistake', ADMIN)
 
         // Spent again — legitimate (that is what a release is FOR)…
@@ -1113,17 +1069,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // ── MED-K (round 5): look before you release ─────────────────────────────
       it('inspection shows the owner and whether the referent still credits', async () => {
         const HASH = '0x' + 'f7'.repeat(32)
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 45,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
-          },
-          ADMIN,
-        )
+        const income = await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 45)
 
         const before = await svc.inspectOnChainHash(HASH, ADMIN)
         expect(before).toMatchObject({
@@ -1454,17 +1400,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // live money rows — the least verifiable statement in the script.
       it('back-fills a company-funded ADMIN_INCOME from its explorer receipt', async () => {
         const HASH = '0x' + 'c5'.repeat(32)
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 900,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
-          },
-          ADMIN,
-        )
+        const income = await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 900)
 
         // Pre-migration world: the app's own claim is removed, the backfill must
         // restore it from the receipt link alone.
@@ -1507,18 +1443,7 @@ describe.skipIf(!hasDatabaseUrl())(
       })
 
       it('does NOT back-fill an admin income whose receipt carries no hash', async () => {
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 130,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            // An address link passes receipt validation but carries no tx hash.
-            receiptExternalUrl: 'https://etherscan.io/address/0xabc',
-          },
-          ADMIN,
-        )
+        const income = await seedHistoricalCompanyIncome('https://etherscan.io/address/0xabc', 130)
         // MED-H: assert on what the backfill actually WROTE, captured before the
         // helper's collateral cleanup. Previously the cleanup removed any claim
         // this row produced BEFORE the assertion ran, so the test passed even on
@@ -1531,16 +1456,7 @@ describe.skipIf(!hasDatabaseUrl())(
           .from(consumedTxHashes)
           .where(eq(consumedTxHashes.referenceId, income.id))
         expect(rows.length).toBe(0)
-
-        // …and the credit-without-claim is RECORDED (MED-1), not silent.
-        const audit = await dbSvc.db.query.transactionAuditLog.findFirst({
-          where: and(
-            eq(transactionAuditLog.targetId, income.id),
-            eq(transactionAuditLog.action, 'CREDIT_WITHOUT_ONCHAIN_CLAIM'),
-          ),
-        })
-        expect(audit).toBeDefined()
-        expect(audit?.metadata).toMatchObject({ path: 'createAdminIncome' })
+        // S2: the CREDIT_WITHOUT_ONCHAIN_CLAIM audit came from the removed company write path.
       })
     })
 

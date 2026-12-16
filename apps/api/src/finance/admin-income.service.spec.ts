@@ -6,7 +6,8 @@ import { randomUUID } from 'node:crypto'
  * read-back stays on TransactionsService (covered by admin-income-unified and
  * usdt-income-idempotency specs, which spy on the facade's `findOne`). This file
  * pins what is observable only at the collaborator seam: RBAC gates, the exact
- * inserted row, the on-chain claim arguments and the audit-journal calls, the
+ * inserted row, that no income claims a hash or books the company account
+ * (company-account removal S2: every admin income credits a named receiver), the
  * `where` predicates of the lookups, and the returned id.
  */
 import { ForbiddenException } from '@nestjs/common'
@@ -265,7 +266,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
   })
 
   describe('receipt rules', () => {
-    it('company-pool income is USDT: a file receipt is refused even though the supplied currency is UAH', async () => {
+    it('a USDT income is explorer-only: a file receipt is refused before any write', async () => {
       const h = make()
       await expect(
         h.svc.createAdminIncome(
@@ -273,9 +274,8 @@ describe('AdminIncomeService.createAdminIncome', () => {
             idempotencyKey: randomUUID(),
             projectId: PROJECT_ID,
             amount: 10,
-            currency: 'UAH',
+            currency: 'USDT',
             receiptDocumentId: 'doc-1',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
           },
           ADMIN,
         ),
@@ -474,77 +474,48 @@ describe('AdminIncomeService.createAdminIncome', () => {
     })
   })
 
-  describe('company-funded claim', () => {
+  // Company-account removal S2 (AC 1): no admin income credits the pool, so none claims the
+  // hash or journals it — whatever the claim registry would answer.
+  describe('no company pool, no hash claim', () => {
     const data = {
       idempotencyKey: randomUUID(),
       projectId: PROJECT_ID,
       amount: 100,
-      currency: 'UAH',
+      currency: 'USDT',
       receiptExternalUrl: EXPLORER_URL,
-      receiverId: COMPANY_ACCOUNT_RECEIVER,
     }
 
-    it('forces USDT, marks the pool, and claims the hash with the exact arguments', async () => {
-      const h = make()
-      await h.svc.createAdminIncome(data, ADMIN)
-      expect(h.inserted[0]).toMatchObject({
-        currency: 'USDT',
-        fundingSource: 'COMPANY_ACCOUNT',
-        receiverId: ADMIN.id,
-      })
-      expect(consumeTxHashMock).toHaveBeenCalledWith(h.dbtx, {
-        txHash: EXPLORER_URL,
-        purpose: 'ADMIN_INCOME',
-        referenceId: 'new-tx-id',
-        consumedByUserId: ADMIN.id,
-      })
-      expect(h.onChainClaim.recordUnclaimedCredit).not.toHaveBeenCalled()
-      expect(h.onChainClaim.recordReclaimAfterRelease).not.toHaveBeenCalled()
-    })
+    it.each([
+      { claimed: false, reclaimedAfterRelease: false },
+      { claimed: true, reclaimedAfterRelease: true },
+    ])(
+      'a USDT income keeps its currency, credits the caller, and never claims (%o)',
+      async (claim) => {
+        consumeTxHashMock.mockResolvedValue(claim)
+        const h = make()
+        await h.svc.createAdminIncome(data, { ...ADMIN, impersonatorId: 'real-admin' })
+        expect(h.inserted).toHaveLength(1)
+        expect(h.inserted[0]).toMatchObject({
+          currency: 'USDT',
+          fundingSource: null,
+          receiverId: ADMIN.id,
+          txHash: HASH,
+        })
+        expect(h.inserted[0]?.fundingSource).not.toBe('COMPANY_ACCOUNT')
+        expect(h.inserted[0]?.senderLabel).not.toBe('COMPANY')
+        expect(consumeTxHashMock).not.toHaveBeenCalled()
+        expect(h.onChainClaim.recordUnclaimedCredit).not.toHaveBeenCalled()
+        expect(h.onChainClaim.recordReclaimAfterRelease).not.toHaveBeenCalled()
+      },
+    )
 
-    it('an unclaimable receipt is journaled with the acting user', async () => {
-      consumeTxHashMock.mockResolvedValue({ claimed: false, reclaimedAfterRelease: false })
+    it('a non-USDT income is not forced to USDT', async () => {
       const h = make()
-      await h.svc.createAdminIncome(data, ADMIN)
-      expect(h.onChainClaim.recordUnclaimedCredit).toHaveBeenCalledWith(h.dbtx, {
-        path: 'createAdminIncome',
-        transactionId: 'new-tx-id',
-        actorId: ADMIN.id,
-      })
-      expect(h.onChainClaim.recordReclaimAfterRelease).not.toHaveBeenCalled()
-    })
-
-    it('the journal actor is the impersonator when one is present', async () => {
-      consumeTxHashMock.mockResolvedValue({ claimed: false, reclaimedAfterRelease: false })
-      const h = make()
-      await h.svc.createAdminIncome(data, { ...ADMIN, impersonatorId: 'real-admin' })
-      expect(h.onChainClaim.recordUnclaimedCredit).toHaveBeenCalledWith(
-        h.dbtx,
-        expect.objectContaining({ actorId: 'real-admin' }),
+      await h.svc.createAdminIncome(
+        { ...data, currency: 'UAH', receiptExternalUrl: 'https://x.io/r' },
+        ADMIN,
       )
-    })
-
-    it('a hash re-spent after release journals the second half of the pair', async () => {
-      consumeTxHashMock.mockResolvedValue({ claimed: true, reclaimedAfterRelease: true })
-      const h = make()
-      await h.svc.createAdminIncome(data, { ...ADMIN, impersonatorId: 'real-admin' })
-      expect(h.onChainClaim.recordReclaimAfterRelease).toHaveBeenCalledWith(h.dbtx, {
-        path: 'createAdminIncome',
-        txHash: EXPLORER_URL,
-        referenceId: 'new-tx-id',
-        actorId: 'real-admin',
-      })
-      expect(h.onChainClaim.recordUnclaimedCredit).not.toHaveBeenCalled()
-    })
-
-    it('reclaim journal falls back to the caller when there is no impersonator', async () => {
-      consumeTxHashMock.mockResolvedValue({ claimed: true, reclaimedAfterRelease: true })
-      const h = make()
-      await h.svc.createAdminIncome(data, ADMIN)
-      expect(h.onChainClaim.recordReclaimAfterRelease).toHaveBeenCalledWith(
-        h.dbtx,
-        expect.objectContaining({ actorId: ADMIN.id }),
-      )
+      expect(h.inserted[0]).toMatchObject({ currency: 'UAH', fundingSource: null })
     })
   })
 
@@ -589,16 +560,27 @@ describe('AdminIncomeService.createAdminIncome', () => {
 })
 
 describe('AdminIncomeService.declareUsdtProjectIncome', () => {
+  // Company-account removal S2: an ADMIN always names a receiver (here himself, an active ADMIN).
   const base = {
     projectId: PROJECT_ID,
     amount: 250,
-    receiverId: COMPANY_ACCOUNT_RECEIVER,
+    receiverId: ADMIN.id,
     idempotencyKey: KEY,
     receiptExternalUrl: EXPLORER_URL,
   }
+  const RECEIVER = { id: ADMIN.id, role: 'ADMIN', archivedAt: null }
   const usdtProject = project({ paymentType: 'USDT' })
-  // The party a company-pool declaration by ADMIN stores: himself as the nominal receiver.
-  const companyParty = { receiverId: ADMIN.id, fundingSource: 'COMPANY_ACCOUNT' }
+  // The party an ADMIN self-credited declaration stores.
+  const ownParty = { receiverId: ADMIN.id, fundingSource: null }
+  // A historical company-pool row under the same key (C1: such rows still exist).
+  const historicalPoolParty = { receiverId: ADMIN.id, fundingSource: 'COMPANY_ACCOUNT' }
+  /** `make` with the named receiver answered first (lookup, then the lock), then `users`. */
+  const mk = (o: Parameters<typeof make>[0] = {}) =>
+    make({
+      ...o,
+      users: [RECEIVER, ...(o.users ?? [])],
+      lockedUser: 'lockedUser' in o ? o.lockedUser : RECEIVER,
+    })
   const intentMismatch = (existingTransactionId: string) => ({
     status: 409,
     response: {
@@ -609,7 +591,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
   })
 
   it('non-ADMIN → 403 before the replay lookup', async () => {
-    const h = make()
+    const h = mk()
     await expect(h.svc.declareUsdtProjectIncome(base, JUNIOR)).rejects.toBeInstanceOf(
       ForbiddenException,
     )
@@ -617,7 +599,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
   })
 
   it('replay: looks the key up as ADMIN_INCOME and returns the existing id with no write', async () => {
-    const h = make({ replay: { id: 'existing-id', ...companyParty } })
+    const h = mk({ replay: { id: 'existing-id', ...ownParty } })
     const out = await h.svc.declareUsdtProjectIncome(base, ADMIN)
     expect(out).toEqual({ id: 'existing-id' })
     const [args] = h.txFindFirst.mock.calls[0] as unknown as [{ where: unknown }]
@@ -627,20 +609,24 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
   })
 
   // Fix round 1 (D-INCOME): the replay compares the party (receiver + funding); every other field
-  // keeps the BIZ-19 silent replay.
+  // keeps the BIZ-19 silent replay. Company-account removal S2: the submitted party is always a
+  // named receiver with NULL funding, so a historical pool row under the key is another intent.
   describe('replay compares the party', () => {
     const personal = (receiverId: string) => ({ receiverId, fundingSource: null })
 
     it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
-      ['a personal row, replayed to the company pool', personal(ADMIN.id), {}],
-      ['a company-pool row, replayed to his own account', companyParty, { receiverId: ADMIN.id }],
+      [
+        'a historical company-pool row, replayed to his own account',
+        historicalPoolParty,
+        { receiverId: ADMIN.id },
+      ],
       [
         'a personal row, replayed to another ADMIN',
         personal('other-admin'),
         { receiverId: ADMIN.id },
       ],
     ])('%s → 409 INTENT_MISMATCH, nothing loaded or written', async (_label, stored, extra) => {
-      const h = make({ replay: { id: 'existing-id', ...stored } })
+      const h = mk({ replay: { id: 'existing-id', ...stored } })
       await expect(
         h.svc.declareUsdtProjectIncome({ ...base, ...extra }, ADMIN),
       ).rejects.toMatchObject(intentMismatch('existing-id'))
@@ -649,14 +635,14 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     })
 
     it('the same party with another amount still replays silently (BIZ-19)', async () => {
-      const h = make({ replay: { id: 'existing-id', ...companyParty, amount: '999' } })
+      const h = mk({ replay: { id: 'existing-id', ...ownParty, amount: '999' } })
       await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({
         id: 'existing-id',
       })
     })
 
     it('an upper-case receiver id matches the stored lower-case one', async () => {
-      const h = make({ replay: { id: 'existing-id', ...personal('other-admin') } })
+      const h = mk({ replay: { id: 'existing-id', ...personal('other-admin') } })
       await expect(
         h.svc.declareUsdtProjectIncome({ ...base, receiverId: 'OTHER-ADMIN' }, ADMIN),
       ).resolves.toEqual({ id: 'existing-id' })
@@ -664,7 +650,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
   })
 
   it('a file receipt is refused for USDT income before the project is loaded', async () => {
-    const h = make({ projectRow: usdtProject })
+    const h = mk({ projectRow: usdtProject })
     await expect(
       h.svc.declareUsdtProjectIncome(
         { ...base, receiptExternalUrl: undefined, receiptDocumentId: 'doc-1' },
@@ -675,14 +661,14 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
   })
 
   it('a non-USDT project → FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH', async () => {
-    const h = make({ projectRow: project({ paymentType: 'FOP' }) })
+    const h = mk({ projectRow: project({ paymentType: 'FOP' }) })
     await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toMatchObject({
       response: { code: 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH' },
     })
   })
 
-  it('company pool: inserts the exact row, claims the hash, books obligations, returns the id', async () => {
-    const h = make({ projectRow: usdtProject })
+  it('named receiver: inserts the exact row, books obligations, claims nothing, returns the id', async () => {
+    const h = mk({ projectRow: usdtProject })
     const out = await h.svc.declareUsdtProjectIncome(
       { ...base, notes: 'n', receiptExternalUrl: EXPLORER_URL },
       ADMIN,
@@ -697,7 +683,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
       senderLabel: 'Test Co',
       receiverId: ADMIN.id,
       projectId: PROJECT_ID,
-      fundingSource: 'COMPANY_ACCOUNT',
+      fundingSource: null,
       idempotencyKey: KEY,
       receiptDocumentId: null,
       receiptExternalUrl: EXPLORER_URL,
@@ -705,12 +691,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
       notes: 'n',
       createdBy: ADMIN.id,
     })
-    expect(consumeTxHashMock).toHaveBeenCalledWith(h.dbtx, {
-      txHash: EXPLORER_URL,
-      purpose: 'ADMIN_INCOME',
-      referenceId: 'new-tx-id',
-      consumedByUserId: ADMIN.id,
-    })
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
     expect(bookObligationsMock).toHaveBeenCalledWith(
       h.dbtx,
       expect.objectContaining({
@@ -749,42 +730,21 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     ).rejects.toMatchObject({ response: { code: 'FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN' } })
   })
 
-  it('unclaimable hash and re-spend after release are journaled with the declaring path', async () => {
-    consumeTxHashMock.mockResolvedValue({ claimed: false, reclaimedAfterRelease: true })
-    const h = make({ projectRow: usdtProject })
+  // AC 1 (company-account removal S2): no declaration credits the pool, so none claims or
+  // journals the hash — whatever the claim registry would answer.
+  it.each([
+    { claimed: false, reclaimedAfterRelease: true },
+    { claimed: true, reclaimedAfterRelease: false },
+  ])('never claims or journals the hash, never books the company account (%o)', async (claim) => {
+    consumeTxHashMock.mockResolvedValue(claim)
+    const h = mk({ projectRow: usdtProject })
     await h.svc.declareUsdtProjectIncome(base, { ...ADMIN, impersonatorId: 'real-admin' })
-    expect(h.onChainClaim.recordUnclaimedCredit).toHaveBeenCalledWith(h.dbtx, {
-      path: 'declareUsdtProjectIncome',
-      transactionId: 'new-tx-id',
-      actorId: 'real-admin',
-    })
-    expect(h.onChainClaim.recordReclaimAfterRelease).toHaveBeenCalledWith(h.dbtx, {
-      path: 'declareUsdtProjectIncome',
-      txHash: EXPLORER_URL,
-      referenceId: 'new-tx-id',
-      actorId: 'real-admin',
-    })
-  })
-
-  it('a claimed, first-time hash is not journaled; the actor falls back to the caller', async () => {
-    const h = make({ projectRow: usdtProject })
-    await h.svc.declareUsdtProjectIncome(base, ADMIN)
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
     expect(h.onChainClaim.recordUnclaimedCredit).not.toHaveBeenCalled()
     expect(h.onChainClaim.recordReclaimAfterRelease).not.toHaveBeenCalled()
-  })
-
-  it('journal actor falls back to the caller when unclaimed without impersonation', async () => {
-    consumeTxHashMock.mockResolvedValue({ claimed: false, reclaimedAfterRelease: true })
-    const h = make({ projectRow: usdtProject })
-    await h.svc.declareUsdtProjectIncome(base, ADMIN)
-    expect(h.onChainClaim.recordUnclaimedCredit).toHaveBeenCalledWith(
-      h.dbtx,
-      expect.objectContaining({ actorId: ADMIN.id }),
-    )
-    expect(h.onChainClaim.recordReclaimAfterRelease).toHaveBeenCalledWith(
-      h.dbtx,
-      expect.objectContaining({ actorId: ADMIN.id }),
-    )
+    expect(h.inserted).toHaveLength(1)
+    expect(h.inserted[0]?.fundingSource).toBeNull()
+    expect(h.inserted[0]?.senderLabel).not.toBe('COMPANY')
   })
 
   describe('obligation parties', () => {
@@ -805,7 +765,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     const senior = { id: 'sen-1', role: 'SENIOR', seniorSharePercent: 40 }
     const dropUser = { id: 'drop-1', role: 'DROP', dropSharePercent: 7 }
     const withParties = () =>
-      make({
+      mk({
         projectRow: project({
           paymentType: 'USDT',
           seniorId: 'sen-1',
@@ -819,8 +779,9 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     it('loads senior and drop by the project ids and books both with their share snapshots', async () => {
       const h = withParties()
       await h.svc.declareUsdtProjectIncome(base, ADMIN)
-      const seniorArgs = h.usersFindFirst.mock.calls[0] as unknown as [{ where: unknown }]
-      const dropArgs = h.usersFindFirst.mock.calls[1] as unknown as [{ where: unknown }]
+      // calls[0] is the named-receiver lookup (company-account removal S2).
+      const seniorArgs = h.usersFindFirst.mock.calls[1] as unknown as [{ where: unknown }]
+      const dropArgs = h.usersFindFirst.mock.calls[2] as unknown as [{ where: unknown }]
       expect(paramsOf(seniorArgs[0].where)).toEqual(['sen-1'])
       expect(paramsOf(dropArgs[0].where)).toEqual(['drop-1'])
       expect(seniorSnapshotMock).toHaveBeenCalledWith(
@@ -919,10 +880,10 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
 
   describe('concurrent race on the idempotency key', () => {
     it('unique violation + committed winner → returns the winner id', async () => {
-      const h = make({
+      const h = mk({
         projectRow: usdtProject,
         transactionError: uniqueViolation,
-        committedAfterRace: { id: 'winner-id', ...companyParty },
+        committedAfterRace: { id: 'winner-id', ...ownParty },
       })
       const out = await h.svc.declareUsdtProjectIncome(base, ADMIN)
       expect(out).toEqual({ id: 'winner-id' })
@@ -931,10 +892,10 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     })
 
     it('unique violation + a winner naming another party → 409 INTENT_MISMATCH', async () => {
-      const h = make({
+      const h = mk({
         projectRow: usdtProject,
         transactionError: uniqueViolation,
-        committedAfterRace: { id: 'winner-id', receiverId: ADMIN.id, fundingSource: null },
+        committedAfterRace: { id: 'winner-id', ...historicalPoolParty },
       })
       await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toMatchObject(
         intentMismatch('winner-id'),
@@ -942,7 +903,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     })
 
     it('unique violation without a winner → FINANCE_TX_HASH_ALREADY_CONSUMED (400)', async () => {
-      const h = make({ projectRow: usdtProject, transactionError: uniqueViolation })
+      const h = mk({ projectRow: usdtProject, transactionError: uniqueViolation })
       await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toMatchObject({
         status: 400,
         response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
@@ -951,7 +912,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
 
     it('any other failure is rethrown unchanged', async () => {
       const boom = new Error('boom')
-      const h = make({ projectRow: usdtProject, transactionError: boom })
+      const h = mk({ projectRow: usdtProject, transactionError: boom })
       await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toBe(boom)
     })
   })
@@ -1135,36 +1096,44 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
     })
   })
 
-  it('createAdminIncome to the company account takes no receiver lock', async () => {
+  // Company-account removal S2 (AC 1): the retired sentinel is no pool any more. Both controllers
+  // parse the schema first (uuid only), so over HTTP it is a 400 before the service runs. Here the
+  // mocked user lookup finds no row for it, so the service treats it as an unknown receiver and
+  // writes nothing (real Postgres would refuse the non-uuid id at the query instead, 22P02).
+  it('createAdminIncome: a stale COMPANY_ACCOUNT receiver (no user row) is refused and writes nothing', async () => {
     const h = make({ projectRow: project({ managerId: PM }) })
-    await h.svc.createAdminIncome(
-      {
-        projectId: PROJECT_ID,
-        amount: 10,
-        currency: 'USDT',
-        receiptExternalUrl: EXPLORER_URL,
-        receiverId: COMPANY_ACCOUNT_RECEIVER,
-      },
-      ADMIN,
-    )
-    expect(h.inserted[0]).toMatchObject({ fundingSource: 'COMPANY_ACCOUNT' })
-    expect(h.lockFor).not.toHaveBeenCalled()
+    await expect(
+      h.svc.createAdminIncome(
+        {
+          projectId: PROJECT_ID,
+          amount: 10,
+          currency: 'USDT',
+          receiptExternalUrl: EXPLORER_URL,
+          receiverId: COMPANY_ACCOUNT_RECEIVER,
+        },
+        ADMIN,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN' } })
+    expect(h.inserted).toHaveLength(0)
+    expect(h.transaction).not.toHaveBeenCalled()
   })
 
-  it('declareUsdtProjectIncome to the company account takes no receiver lock', async () => {
+  it('declareUsdtProjectIncome: a stale COMPANY_ACCOUNT receiver (no user row) is refused and writes nothing', async () => {
     const h = make({ projectRow: project({ managerId: PM, paymentType: 'USDT' }) })
-    await h.svc.declareUsdtProjectIncome(
-      {
-        projectId: PROJECT_ID,
-        amount: 250,
-        receiverId: COMPANY_ACCOUNT_RECEIVER,
-        idempotencyKey: KEY,
-        receiptExternalUrl: EXPLORER_URL,
-      },
-      ADMIN,
-    )
-    expect(h.inserted[0]).toMatchObject({ fundingSource: 'COMPANY_ACCOUNT' })
-    expect(h.lockFor).not.toHaveBeenCalled()
+    await expect(
+      h.svc.declareUsdtProjectIncome(
+        {
+          projectId: PROJECT_ID,
+          amount: 250,
+          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          idempotencyKey: KEY,
+          receiptExternalUrl: EXPLORER_URL,
+        },
+        ADMIN,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN' } })
+    expect(h.inserted).toHaveLength(0)
+    expect(h.transaction).not.toHaveBeenCalled()
   })
 
   it('createAdminIncome without a receiver (legacy default) takes no receiver lock', async () => {

@@ -164,20 +164,12 @@ export type ExpenseScope = z.infer<typeof expenseScopeSchema>
  */
 export const COMPANY_ACCOUNT_LABEL = 'COMPANY'
 
-// task-company-account-backend / task-salary-company-account. Where a money
-// movement is funded from:
-//   - COMPANY_ACCOUNT — paid out of (SALARY/EXPENSE) or into (ADMIN_INCOME) the
-//     shared company USDT account. Currency is forced to USDT server-side
-//     regardless of input; the company balance gate applies for outflows.
-//   - ADMIN_PERSONAL  — paid from an admin partner's personal account (Maksym or
-//     Kostya). `payerAdminId` chooses whose account; currency may be USDT/UAH.
-//     (SALARY-only — EXPENSE/ADMIN_INCOME use the enum solely for COMPANY_ACCOUNT.)
-// Optional to keep the contract backward-compatible with callers that do not
-// yet send a funding source. NOTE (task-salary-company-account): for SALARY the
-// service now defaults an ABSENT fundingSource to COMPANY_ACCOUNT (was
-// ADMIN_PERSONAL). For EXPENSE/ADMIN_INCOME absent → legacy behaviour (no
-// company routing). See company-account-spec.md.
-export const salaryFundingSourceSchema = z.enum(['COMPANY_ACCOUNT', 'ADMIN_PERSONAL'])
+// Where a SALARY payment (and a senior / drop settle) is funded from. Company-account removal S2:
+// the only value is ADMIN_PERSONAL, an admin partner's personal account (`payerAdminId` chooses
+// whose; currency may be any of the enum). The company account is no longer a funding source;
+// historical rows keep `funding_source = 'COMPANY_ACCOUNT'` in the DB and stay readable (C1). An
+// expense may send ADMIN_PERSONAL; it changes nothing there (the row stores NULL).
+export const salaryFundingSourceSchema = z.enum(['ADMIN_PERSONAL'])
 export type SalaryFundingSource = z.infer<typeof salaryFundingSourceSchema>
 
 // ---------------------------------------------------------------------------

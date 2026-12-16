@@ -6,7 +6,7 @@ import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { MAKSYM_ID, KOSTYA_ID, COMPANY_ACCOUNT_RECEIVER, roundShareAmount } from '@crm/shared'
+import { MAKSYM_ID, KOSTYA_ID, roundShareAmount } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { TransactionsService } from './transactions.service'
@@ -355,7 +355,8 @@ describe.skipIf(!hasDatabaseUrl())(
         {
           projectId: ADMIN_OWN_USDT_PROJECT,
           amount: incomeAmount,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          // S2 (company-account removal): the company pool is gone; the declaring admin receives.
+          receiverId: MAKSYM_ID,
         },
         ADMIN_MAKSYM,
       )
@@ -375,14 +376,15 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     // ── AC2 continued: third-party USDT project — BOTH IOUs ────────────────────
-    it('AC2/AC11: third-party USDT project (reachable only via the unified pool) — both IOUs match roundShareAmount exactly', async () => {
+    it('AC2/AC11: third-party USDT project (declared to a named admin) — both IOUs match roundShareAmount exactly', async () => {
       const incomeAmount = 1000
 
       await declare(
         {
           projectId: THIRD_PARTY_USDT_PROJECT,
           amount: incomeAmount,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          // S2 (company-account removal): the company pool is gone; the declaring admin receives.
+          receiverId: MAKSYM_ID,
         },
         ADMIN_MAKSYM,
       )

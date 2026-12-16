@@ -1,11 +1,11 @@
 /**
  * SalaryPaymentService — unit-level (doubles for db, salary collaborator,
- * lifecycle, receipt and company-balance helpers).
+ * lifecycle and receipt helpers).
  *
  * `paySalary` returns the paid row id; the viewer-scoped read-back stays on
  * TransactionsService. This file pins what is observable at the collaborator
  * seam: the ADMIN gates, the pre-write refusals, the exact row written by the
- * PENDING to PAID flip (both funding paths), the company-account balance gate,
+ * PENDING to PAID flip (ADMIN_PERSONAL only — company-account removal S2),
  * the post-commit invoice / audit side effects, the monthly accrual claim and
  * its per-receiver failure isolation, and the backfill that re-runs it.
  */
@@ -13,22 +13,15 @@ import { ForbiddenException, Logger } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { COMPANY_ACCOUNT_LABEL } from '@crm/shared'
 import { SalaryPaymentService } from './salary-payment.service'
 
 const assertBindableMock = vi.hoisted(() => vi.fn())
-const lockMock = vi.hoisted(() => vi.fn())
-const balanceMock = vi.hoisted(() => vi.fn())
 const txDateMock = vi.hoisted(() => vi.fn())
 const attributionMock = vi.hoisted(() => vi.fn())
 
 vi.mock('./receipt.util', async (orig) => ({
   ...(await orig<typeof import('./receipt.util')>()),
   assertReceiptDocumentBindable: assertBindableMock,
-}))
-vi.mock('./company-account-balance', () => ({
-  lockCompanyAccount: lockMock,
-  computeCompanyAccountBalanceFromLedger: balanceMock,
 }))
 vi.mock('./junior-salary-attribution.util', () => ({
   resolveJuniorSalaryAttribution: attributionMock,
@@ -273,9 +266,6 @@ let errorSpy: ReturnType<typeof vi.spyOn>
 
 beforeEach(() => {
   assertBindableMock.mockReset()
-  lockMock.mockReset()
-  balanceMock.mockReset()
-  balanceMock.mockResolvedValue(1000)
   txDateMock.mockReset()
   txDateMock.mockReturnValue(TX_DATE)
   attributionMock.mockReset()
@@ -295,12 +285,6 @@ const personal = {
   fundingSource: 'ADMIN_PERSONAL' as const,
   currency: 'EUR' as const,
   receiptExternalUrl: 'https://x.io/r',
-}
-const company = {
-  fundingSource: 'COMPANY_ACCOUNT' as const,
-  currency: 'UAH' as const,
-  receiptExternalUrl: EXPLORER_URL,
-  txHash: HASH,
 }
 
 describe('SalaryPaymentService.paySalary — gates and refusals', () => {
@@ -431,15 +415,15 @@ describe('SalaryPaymentService.paySalary — gates and refusals', () => {
     expect(h.setCalls).toHaveLength(0)
   })
 
-  it('re-checks the mandatory receipt for the effective currency (company-funded is USDT: explorer only)', async () => {
+  it('re-checks the mandatory receipt for the supplied currency (USDT: explorer only)', async () => {
     const h = make()
     await expect(
       h.svc.paySalary(
         SALARY_ID,
-        { fundingSource: 'COMPANY_ACCOUNT', currency: 'UAH', receiptExternalUrl: 'https://x.io/r' },
+        { fundingSource: 'ADMIN_PERSONAL', currency: 'USDT', receiptExternalUrl: 'https://x.io/r' },
         ADMIN,
       ),
-    ).rejects.toBeDefined()
+    ).rejects.toMatchObject({ status: 400 })
     expect(h.setCalls).toHaveLength(0)
 
     const h2 = make()
@@ -746,103 +730,71 @@ describe('SalaryPaymentService.paySalary — ADMIN_PERSONAL flip', () => {
   })
 })
 
-describe('SalaryPaymentService.paySalary — COMPANY_ACCOUNT flip', () => {
-  it('forces USDT with the company label, no personal sender, under the account lock', async () => {
+describe('SalaryPaymentService.paySalary — no company funding (company-account removal S2)', () => {
+  it('an absent fundingSource books ADMIN_PERSONAL with the caller as payer', async () => {
     const h = make()
-    const res = await h.svc.paySalary(SALARY_ID, company, ADMIN)
-
+    const res = await h.svc.paySalary(
+      SALARY_ID,
+      { currency: 'EUR', receiptExternalUrl: 'https://x.io/r' },
+      ADMIN,
+    )
     expect(res).toEqual({ id: SALARY_ID })
-    expect(h.transaction).toHaveBeenCalledTimes(1)
-    expect(lockMock).toHaveBeenCalledWith(h.dbtx)
-    expect(balanceMock).toHaveBeenCalledWith(h.dbtx)
+    expect(h.transaction).not.toHaveBeenCalled()
+    const lookup = h.usersFindFirst.mock.calls[0]![0] as { where: unknown }
+    expect(paramsOf(lookup.where)).toEqual([ADMIN.id])
     expect(h.setCalls[0]).toMatchObject({
       status: 'PAID',
-      fundingSource: 'COMPANY_ACCOUNT',
-      currency: 'USDT',
-      senderId: null,
-      senderLabel: COMPANY_ACCOUNT_LABEL,
-      originalCurrency: 'USD',
+      fundingSource: 'ADMIN_PERSONAL',
+      currency: 'EUR',
+      senderId: ADMIN.id,
+      senderLabel: 'Admin Caller',
+    })
+    expect(h.auditRows[0]).toMatchObject({
+      metadata: { currency: 'EUR', fundingSource: 'ADMIN_PERSONAL' },
+    })
+  })
+
+  // AC 1: even a stale COMPANY_ACCOUNT that slipped past Zod is paid personally — the currency
+  // is not forced to USDT, and neither the company sender label nor the company funding lands.
+  it('AC 1: never writes fundingSource=COMPANY_ACCOUNT or the COMPANY sender label', async () => {
+    const h = make()
+    await h.svc.paySalary(
+      SALARY_ID,
+      {
+        fundingSource: 'COMPANY_ACCOUNT' as never,
+        currency: 'UAH',
+        receiptExternalUrl: 'https://x.io/r',
+        txHash: HASH,
+      },
+      ADMIN,
+    )
+    expect(h.transaction).not.toHaveBeenCalled()
+    expect(h.setCalls).toHaveLength(1)
+    const set = h.setCalls[0]!
+    expect(set).toMatchObject({
+      fundingSource: 'ADMIN_PERSONAL',
+      currency: 'UAH',
+      senderId: ADMIN.id,
+      senderLabel: 'Admin Caller',
       txHash: HASH,
     })
-    expect(h.lifecycle.safeAutoCreateInvoice).toHaveBeenCalledWith('SALARY', SALARY_ID)
-    expect(h.auditRows[0]).toMatchObject({
-      metadata: { currency: 'USDT', fundingSource: 'COMPANY_ACCOUNT' },
-    })
+    expect(set.fundingSource).not.toBe('COMPANY_ACCOUNT')
+    expect(set.senderLabel).not.toBe('COMPANY')
+    expect(h.auditRows[0]).toMatchObject({ metadata: { fundingSource: 'ADMIN_PERSONAL' } })
   })
 
-  it('re-asserts PENDING and not-deleted inside the lock before reading the balance', async () => {
-    const h = make({ freshStatus: 'PAID' })
-    await expect(h.svc.paySalary(SALARY_ID, company, ADMIN)).rejects.toMatchObject({
-      response: { code: 'FINANCE_TRANSACTION_NOT_PENDING' },
-    })
-    expect(balanceMock).not.toHaveBeenCalled()
-    expect(h.setCalls).toHaveLength(0)
-    expect(paramsOf(h.freshSelectWheres[0])).toContain(SALARY_ID)
-
-    const h2 = make({ freshStatus: null })
-    await expect(h2.svc.paySalary(SALARY_ID, company, ADMIN)).rejects.toMatchObject({
-      response: { code: 'FINANCE_TRANSACTION_NOT_PENDING' },
-    })
-  })
-
-  it('re-reads only the status of the row, by id, inside the lock', async () => {
+  it('a USDT payment with an explorer link books USDT from the personal payer', async () => {
     const h = make()
-    await h.svc.paySalary(SALARY_ID, company, ADMIN)
-    expect(Object.keys(h.selectArgs[0] as object)).toEqual(['status'])
-    expect(h.freshSelectWheres).toHaveLength(1)
-  })
-
-  it('selects only the id of the flipped row under the lock', async () => {
-    const h = make()
-    await h.svc.paySalary(SALARY_ID, company, ADMIN)
-    expect(Object.keys(h.returningArgs[0] as object)).toEqual(['id'])
-  })
-
-  it('gates on the amount actually being paid, not on the obligation', async () => {
-    balanceMock.mockResolvedValue(150)
-    const ok = make()
-    await ok.svc.paySalary(SALARY_ID, { ...company, paidAmount: 150 }, ADMIN)
-    expect(ok.setCalls).toHaveLength(1)
-
-    const tooBig = make()
-    await expect(
-      tooBig.svc.paySalary(SALARY_ID, { ...company, paidAmount: 150.5 }, ADMIN),
-    ).rejects.toMatchObject({
-      response: { code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS' },
-      status: 400,
-    })
-    expect(tooBig.setCalls).toHaveLength(0)
-    expect(tooBig.lifecycle.safeAutoCreateInvoice).not.toHaveBeenCalled()
-  })
-
-  it('falls back to the obligation amount for the gate when no paidAmount is given', async () => {
-    balanceMock.mockResolvedValue(99.9)
-    const h = make()
-    await expect(h.svc.paySalary(SALARY_ID, company, ADMIN)).rejects.toMatchObject({
-      response: { code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS' },
-    })
-  })
-
-  it('consults the archive assertion first when the guarded write matches zero rows', async () => {
-    // The archival assertion is CALLED first (that is this test's subject); the
-    // stub lets it pass, so the row is re-read and — still PENDING — the refusal
-    // names the moved snapshot rather than a status change (CR-M-1).
-    const h = make({ flipRows: [] })
-    await expect(h.svc.paySalary(SALARY_ID, company, ADMIN)).rejects.toMatchObject({
-      response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
-    })
-    expect(h.salary.assertSalaryReceiverNotArchived).toHaveBeenCalledTimes(2)
-    expect(h.salary.assertSalaryReceiverNotArchived).toHaveBeenLastCalledWith(h.dbtx, 'emp-1')
-    expect(h.salary.salaryReceiverNotArchivedFilter).toHaveBeenCalledTimes(1)
-    expect(paramsOf(h.updateWheres[0])).toEqual(expect.arrayContaining([SALARY_ID, 'PENDING']))
-  })
-
-  it('binds the read amount, currency and copied notes into the company-funded flip (SR-795-M-4)', async () => {
-    const h = make()
-    await h.svc.paySalary(SALARY_ID, company, ADMIN)
-    expect(paramsOf(h.updateWheres[0])).toEqual(
-      expect.arrayContaining([SALARY_ID, 'PENDING', '100.000000', 'USD', 'row-notes']),
+    await h.svc.paySalary(
+      SALARY_ID,
+      { fundingSource: 'ADMIN_PERSONAL', currency: 'USDT', receiptExternalUrl: EXPLORER_URL },
+      ADMIN,
     )
+    expect(h.setCalls[0]).toMatchObject({
+      fundingSource: 'ADMIN_PERSONAL',
+      currency: 'USDT',
+      senderId: ADMIN.id,
+    })
   })
 })
 

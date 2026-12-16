@@ -12,7 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getTableName } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
-import { COMPANY_ACCOUNT_RECEIVER, MONEY_SCALE, roundShareAmount } from '@crm/shared'
+import { MONEY_SCALE, roundShareAmount } from '@crm/shared'
 import { AdminIncomeService } from './admin-income.service'
 import { bookAdminObligations } from './admin-obligations.util'
 import { PayoutRequestService } from './payout-request.service'
@@ -76,8 +76,11 @@ function project(overrides: Record<string, unknown> = {}) {
   }
 }
 
-/** `users` answers each read with the next row of `users`, in call order. */
-function makeDb(projectRow: Record<string, unknown>, users: unknown[]) {
+/**
+ * `users` answers each read with the next row of `users`, in call order. `locked` answers the
+ * transaction's `select … for('share')` reads (the named-receiver re-check), in call order.
+ */
+function makeDb(projectRow: Record<string, unknown>, users: unknown[], locked: unknown[] = []) {
   const inserted: Array<Record<string, unknown>> = []
   const insert = (table: unknown) => ({
     values: (row: Record<string, unknown>) => {
@@ -87,10 +90,14 @@ function makeDb(projectRow: Record<string, unknown>, users: unknown[]) {
     },
   })
   const queue = [...users]
+  const lockedQueue = [...locked]
+  const select = () => ({
+    from: () => ({ where: () => ({ for: async () => [lockedQueue.shift()] }) }),
+  })
   const db = {
     db: {
       insert,
-      transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb({ insert }),
+      transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb({ insert, select }),
       query: {
         transactions: { findFirst: vi.fn(async () => undefined) },
         projects: { findFirst: vi.fn(async () => projectRow) },
@@ -145,8 +152,16 @@ async function adminIncome(p: Record<string, unknown>, amount = 100) {
   return inserted[0]!
 }
 
+// S2 (company-account removal): the receiver is always a person; the caller names himself.
+const ADMIN_RECEIVER_ROW = { id: ADMIN.id, role: 'ADMIN', archivedAt: null, adminUntil: null }
+
 async function usdtIncome(p: Record<string, unknown>, users: unknown[], amount = 1000.01) {
-  const { db, inserted } = makeDb({ ...p, paymentType: 'USDT' }, users)
+  const row = { ...p, paymentType: 'USDT' }
+  const { db, inserted } = makeDb(
+    row,
+    [ADMIN_RECEIVER_ROW, ...users],
+    [ADMIN_RECEIVER_ROW, { managerId: row['managerId'] ?? null, status: row['status'] }],
+  )
   const onChainClaim = {
     recordUnclaimedCredit: vi.fn(async () => undefined),
     recordReclaimAfterRelease: vi.fn(async () => undefined),
@@ -159,7 +174,7 @@ async function usdtIncome(p: Record<string, unknown>, users: unknown[], amount =
     {
       projectId: PROJECT_ID,
       amount,
-      receiverId: COMPANY_ACCOUNT_RECEIVER,
+      receiverId: ADMIN.id,
       idempotencyKey: KEY,
       receiptExternalUrl: EXPLORER,
     },

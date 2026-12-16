@@ -359,27 +359,23 @@ describe('a deposit whose hash got consumed after the first lookup', () => {
   })
 })
 
-describe('expense from the company pool: the second lookup, under the account lock', () => {
+// S2 (company-account removal): no company lock or second lookup is left. A historical
+// company-funded row under the key is another intent, so a stale company body is refused.
+describe('expense against a historical company-funded row under the same key', () => {
   const sent = { ...SENT, category: 'Hosting', receiptExternalUrl: LINK }
-  const body = { ...sent, fundingSource: 'COMPANY_ACCOUNT' }
+  const body = { ...sent, currency: 'USDT', fundingSource: 'COMPANY_ACCOUNT' }
   const stored = {
     ...ROUTES[0]!.stored,
     currency: 'USDT',
     receiptExternalUrl: LINK,
     fundingSource: 'COMPANY_ACCOUNT',
-    // A company-funded expense has no personal sender; `null` is compared and matches.
     senderId: null,
   }
 
-  it('replays a debit that committed while it waited, before the balance gate', async () => {
-    const h = make([undefined, stored], undefined, true)
-    expect(await ROUTES[0]!.create(h, body)).toEqual({ id: 'tx-1' })
-    expect(h.write).not.toHaveBeenCalled()
-  })
-
-  it('refuses other data there too', async () => {
-    const h = make([undefined, { ...stored, amount: '11.000000' }], undefined, true)
+  it('a stale company body does not replay it and writes nothing', async () => {
+    const h = make([stored])
     await expectMismatch(() => ROUTES[0]!.create(h, body))
+    expect(h.write).not.toHaveBeenCalled()
   })
 })
 

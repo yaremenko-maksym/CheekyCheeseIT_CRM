@@ -287,8 +287,8 @@ describe('createAdminTransferSchema — mandatory, default USDT → explorer-onl
   })
 })
 
-describe('paySalarySchema — effective currency (COMPANY_ACCOUNT → USDT)', () => {
-  it('COMPANY_ACCOUNT rejects a file receipt (USDT → explorer-only)', () => {
+describe('paySalarySchema — receipt currency is d.currency; COMPANY_ACCOUNT rejected (S2)', () => {
+  it('COMPANY_ACCOUNT with a file receipt is rejected', () => {
     expect(
       paySalarySchema.safeParse({
         fundingSource: 'COMPANY_ACCOUNT',
@@ -298,10 +298,27 @@ describe('paySalarySchema — effective currency (COMPANY_ACCOUNT → USDT)', ()
     ).toBe(false)
   })
 
-  it('COMPANY_ACCOUNT accepts an explorer url', () => {
+  it('COMPANY_ACCOUNT is rejected even with a valid explorer url (company-account removal S2)', () => {
+    const r = paySalarySchema.safeParse({
+      fundingSource: 'COMPANY_ACCOUNT',
+      currency: 'USDT',
+      receiptExternalUrl: EXPLORER_URL,
+    })
+    expect(r.success).toBe(false)
+    expect(r.error?.issues.map((i) => i.path.join('.'))).toEqual(['fundingSource'])
+  })
+
+  it('ADMIN_PERSONAL USDT demands an explorer url', () => {
     expect(
       paySalarySchema.safeParse({
-        fundingSource: 'COMPANY_ACCOUNT',
+        fundingSource: 'ADMIN_PERSONAL',
+        currency: 'USDT',
+        receiptDocumentId: UUID,
+      }).success,
+    ).toBe(false)
+    expect(
+      paySalarySchema.safeParse({
+        fundingSource: 'ADMIN_PERSONAL',
         currency: 'USDT',
         receiptExternalUrl: EXPLORER_URL,
       }).success,
@@ -325,8 +342,8 @@ describe('paySalarySchema — effective currency (COMPANY_ACCOUNT → USDT)', ()
   })
 })
 
-describe('settleSeniorPayoutSchema — effective currency (COMPANY_ACCOUNT → USDT)', () => {
-  it('COMPANY_ACCOUNT rejects a file receipt', () => {
+describe('settleSeniorPayoutSchema — receipt currency is d.currency ?? USDT; COMPANY_ACCOUNT rejected (S2)', () => {
+  it('COMPANY_ACCOUNT with a file receipt is rejected', () => {
     expect(
       settleSeniorPayoutSchema.safeParse({
         fundingSource: 'COMPANY_ACCOUNT',
@@ -336,11 +353,26 @@ describe('settleSeniorPayoutSchema — effective currency (COMPANY_ACCOUNT → U
     ).toBe(false)
   })
 
-  it('COMPANY_ACCOUNT accepts an explorer url', () => {
+  it('COMPANY_ACCOUNT is rejected even with a valid explorer url (company-account removal S2)', () => {
+    const r = settleSeniorPayoutSchema.safeParse({
+      fundingSource: 'COMPANY_ACCOUNT',
+      currency: 'USDT',
+      receiptExternalUrl: EXPLORER_URL,
+    })
+    expect(r.success).toBe(false)
+    expect(r.error?.issues.map((i) => i.path.join('.'))).toEqual(['fundingSource'])
+  })
+
+  it('ADMIN_PERSONAL with an omitted currency counts as USDT — a file receipt is rejected, an explorer url accepted', () => {
     expect(
       settleSeniorPayoutSchema.safeParse({
-        fundingSource: 'COMPANY_ACCOUNT',
-        currency: 'USDT',
+        fundingSource: 'ADMIN_PERSONAL',
+        receiptDocumentId: UUID,
+      }).success,
+    ).toBe(false)
+    expect(
+      settleSeniorPayoutSchema.safeParse({
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: EXPLORER_URL,
       }).success,
     ).toBe(true)
@@ -555,7 +587,10 @@ describe('MANAGER pay/settle schemas: receipt optional at the boundary', () => {
       managerSettleSeniorPayoutSchema,
       { fundingSource: 'COMPANY_ACCOUNT', currency: 'UAH' },
     ],
-  ] as const)('%s: the MANAGER schema keeps the company-account USDT guard', (_l, schema, body) => {
-    expect(schema.safeParse(body).success).toBe(false)
-  })
+  ] as const)(
+    '%s: the MANAGER schema rejects COMPANY_ACCOUNT funding (company-account removal S2)',
+    (_l, schema, body) => {
+      expect(schema.safeParse(body).success).toBe(false)
+    },
+  )
 })

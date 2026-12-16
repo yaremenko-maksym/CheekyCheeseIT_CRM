@@ -183,7 +183,7 @@ describe('mandatory-receipt effective currency per schema', () => {
     ).toBe(true)
   })
 
-  it('createExpense: COMPANY_ACCOUNT forces an explorer link even when the stated currency is not USDT', () => {
+  it('createExpense: COMPANY_ACCOUNT funding is rejected on the fundingSource path (company-account removal S2)', () => {
     const base = {
       idempotencyKey: UUID,
       amount: 10,
@@ -195,10 +195,8 @@ describe('mandatory-receipt effective currency per schema', () => {
       ...base,
       fundingSource: 'COMPANY_ACCOUNT',
     })
-    expect(messages(company)).toEqual([
-      'zod.COMPANY_ACCOUNT_USDT_ONLY',
-      'zod.RECEIPT_USDT_LINK_REQUIRED',
-    ])
+    expect(company.success).toBe(false)
+    expect(company.error?.issues.map((i) => i.path.join('.'))).toEqual(['fundingSource'])
     // Not a company-funded expense -> the stated currency decides -> a plain link is fine.
     expect(
       createExpenseSchema.safeParse({
@@ -207,9 +205,20 @@ describe('mandatory-receipt effective currency per schema', () => {
       }).success,
     ).toBe(true)
     expect(createExpenseSchema.safeParse(base).success).toBe(true)
+    // The stated currency is the receipt key: a USDT expense needs an explorer link.
+    expect(messages(createExpenseSchema.safeParse({ ...base, currency: 'USDT' }))).toEqual([
+      'zod.RECEIPT_USDT_LINK_REQUIRED',
+    ])
+    expect(
+      createExpenseSchema.safeParse({
+        ...base,
+        currency: 'USDT',
+        receiptExternalUrl: EXPLORER_LINK,
+      }).success,
+    ).toBe(true)
   })
 
-  it('createExpense: payerAdminId (D-EXP-SCHEMA) is accepted with ADMIN_PERSONAL or no funding, refused with COMPANY_ACCOUNT', () => {
+  it('createExpense: payerAdminId (D-EXP-SCHEMA) is accepted with ADMIN_PERSONAL or no funding; COMPANY_ACCOUNT is rejected outright (S2)', () => {
     const base = {
       idempotencyKey: UUID,
       amount: 10,
@@ -225,26 +234,17 @@ describe('mandatory-receipt effective currency per schema', () => {
     expect(createExpenseSchema.safeParse({ ...base, payerAdminId: 'not-a-uuid' }).success).toBe(
       false,
     )
-    // Other COMPANY_ACCOUNT issues (USDT-only, explorer link) also fire; pick the payerAdminId one.
+    // Company-account removal S2: the enum refuses COMPANY_ACCOUNT before any payer rule runs.
     const company = createExpenseSchema.safeParse({ ...base, fundingSource: 'COMPANY_ACCOUNT' })
     expect(company.success).toBe(false)
-    const payerIssue = company.error?.issues.find(
-      (i) => i.path.length === 1 && i.path[0] === 'payerAdminId',
-    )
-    expect(payerIssue).toMatchObject({
-      code: 'custom',
-      path: ['payerAdminId'],
-      message: 'COMPANY_ACCOUNT funding takes no payerAdminId',
-    })
+    expect(company.error?.issues.map((i) => i.path.join('.'))).toEqual(['fundingSource'])
   })
 
-  it('paySalary: COMPANY_ACCOUNT forces an explorer link even when the stated currency is not USDT', () => {
+  it('paySalary: COMPANY_ACCOUNT funding is rejected on the fundingSource path (company-account removal S2)', () => {
     const base = { currency: 'UAH', receiptExternalUrl: PLAIN_LINK }
     const company = paySalarySchema.safeParse({ ...base, fundingSource: 'COMPANY_ACCOUNT' })
-    expect(messages(company)).toEqual([
-      'zod.COMPANY_ACCOUNT_USDT_ONLY',
-      'zod.RECEIPT_USDT_LINK_REQUIRED',
-    ])
+    expect(company.success).toBe(false)
+    expect(company.error?.issues.map((i) => i.path.join('.'))).toEqual(['fundingSource'])
     expect(
       paySalarySchema.safeParse({ ...base, fundingSource: 'ADMIN_PERSONAL', payerAdminId: UUID })
         .success,

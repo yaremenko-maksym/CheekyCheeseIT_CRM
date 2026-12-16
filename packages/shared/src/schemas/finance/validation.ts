@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { moneyFloorAndPrecisionError } from '../money'
-import { COMPANY_ACCOUNT_RECEIVER } from './enums'
 
 function isRealCalendarDate(value: string): boolean {
   const parsed = new Date(`${value}T00:00:00.000Z`)
@@ -335,10 +334,9 @@ export function receiptMandatoryError(
 /**
  * superRefine factory that makes the receipt MANDATORY + currency-aware on
  * create/pay schemas. `getCurrency` derives the EFFECTIVE currency from the
- * parsed data (e.g. `data.currency`, the `USDT` literal, or
- * `COMPANY_ACCOUNT → 'USDT'` for salary/settle). Delegates the rule set to the
- * shared `receiptMandatoryError` so the client, the controller and the service
- * never drift. IMPORTANT: the receipt fields stay optional in the object shape
+ * parsed data (e.g. `data.currency`, or the `USDT` literal). Delegates the
+ * rule set to the shared `receiptMandatoryError` so the client, the controller
+ * and the service never drift. IMPORTANT: the receipt fields stay optional in the object shape
  * (so the inferred DTO type keeps them optional and frontend call-sites that
  * have not yet added the receipt still TYPE-check); the requirement is enforced
  * at PARSE time (400), not at the type level.
@@ -413,54 +411,6 @@ export function selfPayError(
     return message
   }
   return null
-}
-
-// Shared superRefine guard: when fundingSource = COMPANY_ACCOUNT an explicit
-// non-USDT currency is a client bug (company account is USDT-only). The service
-// also forces USDT, but surfacing the contradiction early gives a clear error.
-// Extracted so SALARY / EXPENSE / ADMIN_INCOME schemas stay byte-for-byte
-// consistent (DRY — single rule, no drift).
-export function refineCompanyAccountUsdt(
-  data: {
-    fundingSource?: 'COMPANY_ACCOUNT' | 'ADMIN_PERSONAL' | undefined
-    currency?: string | undefined
-  },
-  ctx: z.RefinementCtx,
-): void {
-  if (
-    data.fundingSource === 'COMPANY_ACCOUNT' &&
-    data.currency !== undefined &&
-    data.currency !== 'USDT'
-  ) {
-    ctx.addIssue({
-      code: 'custom',
-      message: 'zod.COMPANY_ACCOUNT_USDT_ONLY',
-      path: ['currency'],
-    })
-  }
-}
-
-// Shared refine: when receiverId = COMPANY_ACCOUNT_RECEIVER an explicit
-// non-USDT currency is a client bug (the company account is USDT-only). The
-// service also forces USDT server-side; surfacing the contradiction early
-// gives a clear error. task-admin-income-unified: keyed on `receiverId`, the
-// SAME field `createUsdtIncomeSchema` uses (no second "which account" field).
-export function refineAdminIncomeCompanyAccountUsdt(
-  data: { receiverId?: string | undefined; currency?: string | undefined },
-  ctx: z.RefinementCtx,
-): void {
-  if (
-    data.receiverId === COMPANY_ACCOUNT_RECEIVER &&
-    // Stryker disable next-line ConditionalExpression: empirically verified (direct console instrumentation of this function, both createAdminIncomeSchema call sites) — Zod v4 never INVOKES this superRefine at all when `currency` itself fails its own `z.enum([...])` validation (confirmed for both an omitted key and an explicit invalid value); it only calls this function once `currency` has already parsed to a real enum member. So whenever this line executes, `data.currency !== undefined` is unconditionally true — not by this guard, but by the field having already been validated upstream. The `string | undefined` parameter type is defensive for the shared-helper shape, not evidence this branch is reachable-as-false here.
-    data.currency !== undefined &&
-    data.currency !== 'USDT'
-  ) {
-    ctx.addIssue({
-      code: 'custom',
-      message: 'zod.COMPANY_ACCOUNT_USDT_ONLY',
-      path: ['currency'],
-    })
-  }
 }
 
 /**
