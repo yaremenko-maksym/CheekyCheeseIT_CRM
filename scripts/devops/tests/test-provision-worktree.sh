@@ -146,9 +146,9 @@ assert_red "a failing pnpm install fails the script" \
 
 # ── help, and drift against the source of the disposable-name rule ───────────
 assert_green "--help prints usage" --contains "Usage" -- bash "$SCRIPT" --help
-assert_green "seed-db-guard.ts still defines the live name the script mirrors" \
-  -- grep -q "LIVE_DB_NAME = 'crm_db'" "$REPO_ROOT/apps/api/src/database/seed-db-guard.ts"
-assert_green "seed-db-guard.ts still defines the prefix the script mirrors" \
-  -- grep -q "DISPOSABLE_NAME_PREFIX = 'crm_'" "$REPO_ROOT/apps/api/src/database/seed-db-guard.ts"
+assert_green "disposable-db-name.ts still defines the live name the script mirrors" \
+  -- grep -q "LIVE_DB_NAME = 'crm_db'" "$REPO_ROOT/apps/api/src/database/disposable-db-name.ts"
+assert_green "disposable-db-name.ts still defines the prefix the script mirrors" \
+  -- grep -q "DISPOSABLE_NAME_PREFIX = 'crm_'" "$REPO_ROOT/apps/api/src/database/disposable-db-name.ts"
 
 guard_test_summary "test-provision-worktree.sh"
