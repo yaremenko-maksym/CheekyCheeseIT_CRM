@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { JobSourceType } from '@crm/shared'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   openCrmAppSession,
   type CrmAppSession,
@@ -39,6 +39,12 @@ import {
   startFixtureServer,
 } from './__test-helpers__/runtime-harness'
 import { LEDGER_CATALOG_SNAPSHOT } from './ledger-catalog.snapshot'
+
+// Fixture hostnames do not resolve in DNS; skip the egress pre-check only while fetch is routed
+// to the local fixture server (see fixture-egress.ts).
+vi.mock('../http/egress-lookup', async (importOriginal) =>
+  (await import('./__test-helpers__/fixture-egress')).fixtureEgressLookup(importOriginal),
+)
 
 /**
  * r5 Task 2.5 T7 — the METERED production context against a REAL Postgres AS

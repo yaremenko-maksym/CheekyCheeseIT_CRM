@@ -1547,6 +1547,17 @@ describe('every redaction bound is asserted AT and PAST its limit', () => {
     it('still redacts a token separated by several spaces', () => {
       expect(redactSecrets('Bearer    abcd1234', [])).toBe(`Bearer ${REDACTED}`)
     })
+
+    // The scheme match is case-insensitive: upstream error prose lower-cases scheme words.
+    it.each(['bearer abcdef123456', 'token: abcdef123456', 'TOKEN=abcdef123456'])(
+      'redacts a lower/upper-case scheme in free text: %s',
+      (credential) => {
+        const out = redactSecrets(`upstream said ${credential} was rejected`, [])
+
+        expect(out).not.toContain('abcdef123456')
+        expect(out).toContain(REDACTED)
+      },
+    )
   })
 
   describe('userinfo, at any length', () => {
@@ -2366,21 +2377,22 @@ describe('the request-report brand carries the value `true`', () => {
 })
 
 /**
- * Backlog 332 (sub-item d): the structural auth-scheme pass keys on the CANONICAL scheme spelling
- * and on a credential-shaped separator, so English prose survives and the `Bearer: x`,
- * `Token=x` and `X-…-Token: x` shapes no longer slip through unregistered.
+ * Backlog 332 (sub-item d): the structural auth-scheme pass keys on a credential-shaped
+ * separator, so the `Bearer: x`, `Token=x` and `X-…-Token: x` shapes no longer slip through
+ * unregistered. The scheme names match in ANY casing (PR #1679 review): lower-case prose such as
+ * "a token from the board" is redacted on purpose — redaction wins over prose fidelity.
  */
 describe('the auth-scheme pass: prose survives, separator shapes are caught (332d)', () => {
-  it.each([
-    'a token from the board',
-    'the bearer bonds were sold',
-    'basic support only',
-    'Basically fine',
-    'Tokenization failed',
-    'an apikey rotation is due',
-  ])('leaves prose alone: %j', (text) => {
+  it.each(['Basically fine', 'Tokenization failed'])('leaves prose alone: %j', (text) => {
     expect(redactText(text, [])).toBe(text)
   })
+
+  it.each(['a token from the board', 'the bearer bonds were sold'])(
+    'over-redacts lower-case scheme prose rather than miss a credential: %j',
+    (text) => {
+      expect(redactText(text, [])).toContain(REDACTED)
+    },
+  )
 
   it.each([
     ['Bearer: abcd1234', `Bearer: ${REDACTED}`],

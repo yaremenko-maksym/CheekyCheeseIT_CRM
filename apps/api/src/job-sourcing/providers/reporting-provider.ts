@@ -387,11 +387,15 @@ export const DROPPED_TOO_LONG = `${REDACTED} (field dropped: too long to redact)
  * still recognised as one token and removed whole. Registered secrets now run first — see
  * `redactSecrets` — so this is the normal case, not an edge one.
  *
- * CANONICAL SPELLING, AND A SEPARATOR (backlog 332, sub-item d). The pattern is case-SENSITIVE on
- * the scheme names, so English prose ("a token from the board", "basic support") is no longer
- * rewritten; a lower-case scheme followed by an unregistered credential is the accepted cost
- * OUTSIDE an `Authorization:` header (inside one, `AUTHORIZATION_HEADER_RE` catches any casing),
- * and a registered secret is still removed by value whatever precedes it. The separator is either
+ * ANY CASING, AND A SEPARATOR (backlog 332, sub-item d; PR #1679 review). The scheme names match
+ * case-INSENSITIVELY: `bearer <secret>` / `token=<secret>` in lower-case free text is a credential,
+ * so English prose ("a token from the board", "basic support") is rewritten too — redaction wins
+ * over prose fidelity. A value that is EXACTLY a marker an earlier pass left (`token=[REDACTED]` or
+ * `Token: Bearer [REDACTED]`, then punctuation, whitespace or the end) is skipped as a whole — the
+ * lookahead sits before the optional scheme word, so the scheme word itself is never taken for the
+ * token instead (a bounded, fixed-length check) — so a URL's redacted query value does not
+ * swallow the `.` / `]` after it; a marker glued to a token tail (`[REDACTED]Omh1…`) still goes
+ * whole. The separator is either
  * whitespace or a `:` / `=` with optional spaces around it, so the `Bearer: x` and `Token=x`
  * shapes are caught; it is MANDATORY, so `Basically` and `Tokenization` are never candidates. A
  * whitespace-only separator is written back as one space (`Bearer    x` reads `Bearer [REDACTED]`),
@@ -414,7 +418,7 @@ export const DROPPED_TOO_LONG = `${REDACTED} (field dropped: too long to redact)
  * downside — it bought nothing and opened a bypass.
  */
 const AUTH_SCHEME_RE =
-  /\b(Basic|Bearer|Token|ApiKey)(\s*[:=]\s*|\s+)((?:Basic|Bearer|Token|ApiKey)\s+)?([A-Za-z0-9+/=._~[\]-]{4,})/g
+  /\b(Basic|Bearer|Token|ApiKey)(\s*[:=]\s*|\s+)(?!(?:(?:Basic|Bearer|Token|ApiKey)\s+)?\[REDACTED\](?:[^A-Za-z0-9+/=_~-]|$))((?:Basic|Bearer|Token|ApiKey)\s+)?([A-Za-z0-9+/=._~[\]-]{4,})/gi
 
 /*
  * SCHEME-WORD SKIP, shared by all three structural regexes. A value may itself start with a scheme

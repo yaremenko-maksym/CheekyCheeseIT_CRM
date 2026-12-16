@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   openCrmAppSession,
   type CrmAppSession,
@@ -17,6 +17,12 @@ import {
   runRow,
   startFixtureServer,
 } from './__test-helpers__/runtime-harness'
+
+// Fixture hostnames do not resolve in DNS; skip the egress pre-check only while fetch is routed
+// to the local fixture server (see fixture-egress.ts).
+vi.mock('../http/egress-lookup', async (importOriginal) =>
+  (await import('./__test-helpers__/fixture-egress')).fixtureEgressLookup(importOriginal),
+)
 
 /**
  * SP-M-1 (fix round 2 of PR #1433): the whole chain that makes a Djinni posting PERSIST, asserted

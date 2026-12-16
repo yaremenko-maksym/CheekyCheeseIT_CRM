@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   type CrmAppSession,
   openCrmAppSession,
@@ -16,6 +16,12 @@ import {
   routeFetchTo,
   startFixtureServer,
 } from './__test-helpers__/runtime-harness'
+
+// Fixture hostnames do not resolve in DNS; skip the egress pre-check only while fetch is routed
+// to the local fixture server (see fixture-egress.ts).
+vi.mock('../http/egress-lookup', async (importOriginal) =>
+  (await import('./__test-helpers__/fixture-egress')).fixtureEgressLookup(importOriginal),
+)
 
 /**
  * Source fetch strategy U6b, end to end: a REAL Postgres AS `crm_app`, the real `boundedFetchText`
