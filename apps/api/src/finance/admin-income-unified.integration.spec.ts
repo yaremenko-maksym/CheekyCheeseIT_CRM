@@ -4,7 +4,8 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import type { SessionUser } from '@crm/shared'
 import { MAKSYM_ID, KOSTYA_ID, roundShareAmount } from '@crm/shared'
 
@@ -309,6 +310,16 @@ describe.skipIf(!hasDatabaseUrl())(
 
     beforeEach(async () => {
       await clearLedger()
+    })
+
+    // S2 (L-B, D11): IOU booking and settle resolve the sole active ADMIN; archive the others per test.
+    let restoreSoleAdmin: (() => Promise<void>) | undefined
+    beforeEach(async () => {
+      restoreSoleAdmin = await isolateSoleAdmin(drizzle(_pool as Pool), MAKSYM_ID)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = undefined
     })
 
     afterAll(async () => {

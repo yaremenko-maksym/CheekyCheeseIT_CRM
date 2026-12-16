@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
@@ -287,6 +288,16 @@ describe.skipIf(!hasDatabaseUrl())(
       vi.useRealTimers()
     })
 
+    // S2 (L-B, D11): IOU booking and settle resolve the sole active ADMIN; archive the others per test.
+    let restoreSoleAdmin: (() => Promise<void>) | undefined
+    beforeEach(async () => {
+      restoreSoleAdmin = await isolateSoleAdmin(drizzle(_pool as Pool), ADMIN.id)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = undefined
+    })
+
     afterAll(async () => {
       try {
         await dbSvc.db
@@ -375,7 +386,7 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     // ── AC2/AC4: default (same-currency) — no conversion, snapshot still stamped ──
-    it('AC2/AC4: COMPANY_ACCOUNT (forced USDT, same as obligation) — amount unchanged, original snapshot still stamped', async () => {
+    it('AC2/AC4: a legacy COMPANY_ACCOUNT body (USDT, same as obligation) — amount unchanged, original snapshot still stamped', async () => {
       const before = await gateBalance()
 
       await settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
@@ -394,8 +405,10 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(row!.originalCurrency).toBe('USDT')
       expect(parseFloat(row!.exchangeRate!)).toBeCloseTo(1, 6)
 
-      // The ledger SSOT debited the company by exactly the (unconverted) share.
-      expect(await gateBalance()).toBeCloseTo(before - parseFloat(DROP_SHARE), 6)
+      // S2: every settle is ADMIN_PERSONAL paid by the sole ADMIN; the company ledger does not move.
+      expect(row!.fundingSource).toBe('ADMIN_PERSONAL')
+      expect(row!.senderId).toBe(ADMIN.id)
+      expect(await gateBalance()).toBeCloseTo(before, 6)
     })
 
     // ── AC7: obligation closes in FULL regardless of currency — no residual ──

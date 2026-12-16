@@ -11,6 +11,11 @@ import type { DatabaseService } from '../database/database.service'
 import type { DrizzleTx } from '../database/types'
 import { applyDropProjectPayout, type PaidIncomeTx } from './payout-settlement-drop.util'
 
+// S2 (L-B, licensed breakage): bookAdminObligations now books to the sole ADMIN via resolveSoleAdmin.
+vi.mock('./sole-admin', () => ({
+  resolveSoleAdmin: vi.fn(async () => ({ id: 'sole-admin-1', walletUsdtErc20: null })),
+}))
+
 vi.mock('./senior-share-snapshot.util', () => ({
   resolveSeniorShareSnapshot: vi.fn(async () => ({ value: 26, source: 'TEAM' })),
 }))

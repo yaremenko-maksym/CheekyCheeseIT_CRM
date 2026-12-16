@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
+import { drizzle } from 'drizzle-orm/node-postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import {
   bootManagerDenyApp,
   deniedReason,
@@ -67,8 +69,12 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
     await q(`DELETE FROM users WHERE id = $1`, [SENIOR_ID])
   }
 
+  // S2 (L-B, D11): an ADMIN settle with no payer resolves the sole active ADMIN.
+  let restoreSoleAdmin: (() => Promise<void>) | undefined
+
   beforeAll(async () => {
     app = await bootManagerDenyApp(NS)
+    restoreSoleAdmin = await isolateSoleAdmin(drizzle(app.pool), app.admin.id)
     await cleanup()
     await q(
       `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'PM7b senior', 'SENIOR')`,
@@ -82,6 +88,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
   }, 300_000)
 
   afterAll(async () => {
+    await restoreSoleAdmin?.()
     if (app) await cleanup()
     await app?.close()
   })

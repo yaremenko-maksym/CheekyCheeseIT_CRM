@@ -4,7 +4,8 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import type { SessionUser } from '@crm/shared'
 import { MAKSYM_ID } from '@crm/shared'
 
@@ -389,6 +390,16 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
     )
   })
 
+  // S2 (L-B, D11): IOU booking and settle resolve the sole active ADMIN; archive the others per test.
+  let restoreSoleAdmin: (() => Promise<void>) | undefined
+  beforeEach(async () => {
+    restoreSoleAdmin = await isolateSoleAdmin(drizzle(_pool as Pool), MAKSYM_ID)
+  })
+  afterEach(async () => {
+    await restoreSoleAdmin?.()
+    restoreSoleAdmin = undefined
+  })
+
   afterAll(async () => {
     if (dbSvc) {
       await clearLedger()
@@ -400,25 +411,26 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
 
   // ── risk 1 — the drop must not be paid the whole obligation twice ────────
 
-  it('risk 1: the top-up debits the REMAINDER — 30, not the obligation`s full 130', async () => {
+  it('risk 1: the top-up pays the REMAINDER — the accumulator reaches 130, not 230', async () => {
     // The expensive failure this task can produce. Lifting the two refusals
     // without switching the conversion input pays 130 on a debt of which 100 is
-    // already paid: 230 leaves the account for a 130 obligation, and the drop is
+    // already paid: 230 is paid for a 130 obligation, and the drop is
     // 100 USDT richer than anyone owed them.
     const source = await paidDropOf100()
     const afterFirstPayment = await balance()
 
     await editWithPreview(source.id, 1300)
     const reopened = await derivativeFor(DROP.id)
-    const beforeTopUp = await balance()
 
     await settleDropFromCompany(reopened.obligation.id, SECOND_RECEIPT)
 
-    expect(beforeTopUp - (await balance())).toBeCloseTo(30, 6)
-    // …and the whole obligation, first payment included, cost exactly 130.
-    expect(afterFirstPayment + 100 - (await balance())).toBeCloseTo(130, 6)
+    // S2: every settle is ADMIN_PERSONAL paid by the sole ADMIN, so the company
+    // ledger does not move on either payment.
+    expect(await balance()).toBeCloseTo(afterFirstPayment, 6)
 
     const closed = await derivativeFor(DROP.id)
+    expect(closed.row.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(closed.row.senderId).toBe(ADMIN.id)
     expect(closed.row.settledAmount).toBe('130.000000')
     expect(closed.row.amount).toBe('130.000000')
     // The unit label travels with each figure — a number without one is how
@@ -486,7 +498,9 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
     expect(row.settledAmount).toBe('100.000000')
     expect(row.settledCurrency).toBe('USDT')
     expect(row.settledSharePercent).toBe(DROP_SHARE)
-    expect(row.fundingSource).toBe('COMPANY_ACCOUNT')
+    // S2: the legacy COMPANY_ACCOUNT body is settled as ADMIN_PERSONAL by the sole ADMIN.
+    expect(row.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(row.senderId).toBe(ADMIN.id)
     expect(row.receiptExternalUrl).toBe(FIRST_RECEIPT)
     expect(row.txDate?.toISOString()).toBe(`${FIRST_TX_DATE}T00:00:00.000Z`)
     expect(row.currency).toBe('USDT')
@@ -586,21 +600,18 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
 
   // ── risk 9 / 10 / 12 — the invariant, the ledger, and the chain ──────────
 
-  it('risk 10: the ledger hands the debit back and takes exactly the remainder', async () => {
+  it('risk 10: the company ledger stays put across the revert and the top-up', async () => {
     const source = await paidDropOf100()
     const b1 = await balance()
 
     await editWithPreview(source.id, 1300)
-    const b2 = await balance()
-    // Term 9 returns the debit the revert took out of terms 7/8 — the balance
-    // is exactly where it was before the edit, because no money moved.
-    expect(b2).toBeCloseTo(b1, 6)
+    // The revert moves no money, so the balance is where it was before the edit.
+    expect(await balance()).toBeCloseTo(b1, 6)
 
     const reopened = await derivativeFor(DROP.id)
     await settleDropFromCompany(reopened.obligation.id, SECOND_RECEIPT)
-    const b3 = await balance()
-    // …and the top-up takes only what physically left: the remainder.
-    expect(b1 - b3).toBeCloseTo(30, 6)
+    // S2: the top-up is ADMIN_PERSONAL — the company account pays nothing.
+    expect(await balance()).toBeCloseTo(b1, 6)
   })
 
   it('risk 9 / 12: a chain of edits and top-ups keeps the accumulator monotonic and equal to the amount', async () => {
@@ -622,14 +633,20 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
     // Strictly growing: an accumulator that ever went down would mean money was
     // un-paid, which is not a thing.
     for (let i = 1; i < seen.length; i++) expect(seen[i]!).toBeGreaterThan(seen[i - 1]!)
-    // The company paid the final obligation once, not three times.
-    expect(await balance()).toBeCloseTo(100000 - 170, 6)
+    // S2: the sole ADMIN paid every closure personally; the company deposit is untouched.
+    expect(await balance()).toBeCloseTo(100000, 6)
   })
 
   // ── risk 11 — the top-up comes from the same pot and the same person ─────
 
-  it('risk 11: a personal-account top-up on a company-paid drop row is refused', async () => {
+  it('risk 11: a personal-account top-up on a legacy company-paid drop row is refused', async () => {
     const source = await paidDropOf100()
+    // S2: a company-paid row exists only as history now; produce one by hand.
+    const { row: paidRow } = await derivativeFor(DROP.id)
+    await dbSvc.db
+      .update(transactions)
+      .set({ fundingSource: 'COMPANY_ACCOUNT', senderId: null, senderLabel: 'COMPANY' })
+      .where(eq(transactions.id, paidRow.id))
     await editWithPreview(source.id, 1300)
     const reopened = await derivativeFor(DROP.id)
     const before = await balance()
@@ -655,7 +672,8 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
     expect((await derivativeFor(DROP.id)).obligation.status).toBe('PENDING')
   })
 
-  it('risk 11 (control): the same top-up FROM the company account goes through', async () => {
+  // S2: the first payment was ADMIN_PERSONAL, so a top-up (legacy body included) matches it.
+  it('risk 11 (control): the same top-up on a personal-paid drop row goes through', async () => {
     const source = await paidDropOf100()
     await editWithPreview(source.id, 1300)
     const reopened = await derivativeFor(DROP.id)

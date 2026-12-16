@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { MAKSYM_ID, KOSTYA_ID, COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 
@@ -30,6 +30,7 @@ import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 
 /**
  * task-drop-share-override-and-receiver — REAL-DB integration for the admin-USDT
@@ -514,6 +515,16 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
     )
   })
 
+  // S2 (L-B, design note D11): booking and a default-payer settle resolve the sole active ADMIN.
+  let restoreSoleAdmin: (() => Promise<void>) | undefined
+  beforeEach(async () => {
+    restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, MAKSYM_ID)
+  })
+  afterEach(async () => {
+    await restoreSoleAdmin?.()
+    restoreSoleAdmin = undefined
+  })
+
   afterAll(async () => {
     // Clean up ALL rows this spec created so we do not pollute the shared DB for
     // company-wide integration specs (income-compliance / admin-summary) that run
@@ -679,8 +690,9 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   })
 
   it('AC10: receiver=ADMIN X → ADMIN_INCOME(funding=null, receiverId=X)', async () => {
+    // S2 (D11): the receiver must be an active ADMIN; the fixture keeps only MAKSYM active.
     const income = await declare(
-      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: KOSTYA_ID },
+      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
       ADMIN_MAKSYM,
     )
     expect(income.type).toBe('ADMIN_INCOME')
@@ -701,8 +713,9 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
     expect(dropObls).toHaveLength(1)
     expect(seniorObls[0]!.sourceType).toBe('SENIOR_PENDING_PAYOUT')
     expect(dropObls[0]!.sourceType).toBe('DROP_PENDING_PAYOUT')
-    expect(seniorObls[0]!.debtorType).toBe('COMPANY')
-    expect(dropObls[0]!.debtorType).toBe('COMPANY')
+    // S2 (D7): new IOUs are the sole ADMIN's debts.
+    expect(seniorObls[0]!.debtorType).toBe('ADMIN')
+    expect(dropObls[0]!.debtorType).toBe('ADMIN')
     expect(parseFloat(seniorObls[0]!.amount)).toBeCloseTo((1000 * SENIOR_SHARE) / 100, 6)
     expect(parseFloat(dropObls[0]!.amount)).toBeCloseTo((1000 * DROP_SHARE) / 100, 6)
   })
@@ -1067,7 +1080,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   })
 
   // ── AC14: company-account ledger consistency ───────────────────────────────
-  it('AC14: ledger — declare(pool) then settle drop from the pool subtracts the drop slice', async () => {
+  it('AC14 (S2): ledger — declare(pool) then a COMPANY_ACCOUNT-body drop settle leaves the pool untouched', async () => {
     const base = await gateBalance()
     await declare(
       { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
@@ -1076,22 +1089,28 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
     // +1000 gross into the pool (ADMIN_INCOME COMPANY_ACCOUNT).
     expect(await gateBalance()).toBeCloseTo(base + 1000, 6)
     const [dropObl] = await obligationsFor(DROP.id)
-    await settle(dropObl!.id, ADMIN_MAKSYM, { fundingSource: 'COMPANY_ACCOUNT' })
-    // − drop slice (50) from the pool via the new PAYOUT_DROP(COMPANY_ACCOUNT) term.
-    expect(await gateBalance()).toBeCloseTo(base + 1000 - (1000 * DROP_SHARE) / 100, 6)
+    const settled = await settle(dropObl!.id, ADMIN_MAKSYM, { fundingSource: 'COMPANY_ACCOUNT' })
+    // S2: the sole ADMIN pays from their own pocket; the pool is not debited.
+    expect(await gateBalance()).toBeCloseTo(base + 1000, 6)
+    expect(settled.created).toHaveLength(1)
+    const flipped = await dbSvc.db.query.transactions.findFirst({
+      where: eq(transactions.id, settled.created[0]!.id),
+    })
+    expect(flipped).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', senderId: MAKSYM_ID })
   })
 
   // ── AC15: C4 — totalIncome counts the gross once ───────────────────────────
   it('AC15: receiver=ADMIN X → declare + settle senior ADMIN_PERSONAL → totalIncome not doubled', async () => {
+    // S2 (D11): the receiver must be an active ADMIN; the fixture keeps only MAKSYM active.
     await declare(
-      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: KOSTYA_ID },
+      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
       ADMIN_MAKSYM,
     )
     const before = (await svc.getSummary(ADMIN_MAKSYM)).totalIncome
     const [seniorObl] = await obligationsFor(SENIOR.id)
     await settle(seniorObl!.id, ADMIN_MAKSYM, {
       fundingSource: 'ADMIN_PERSONAL',
-      payerAdminId: KOSTYA_ID,
+      payerAdminId: MAKSYM_ID,
       currency: 'USDT',
     })
     const after = (await svc.getSummary(ADMIN_MAKSYM)).totalIncome
@@ -1223,7 +1242,8 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
           // Receiver is an ADMIN, not the company pool → fundingSource stays
           // null, the company balance is untouched, so the transfer (which went
           // to that admin's OWN wallet) must remain spendable by its real payer.
-          receiverId: ADMIN_KOSTYA.id,
+          // S2 (D11): the receiver must be an active ADMIN (only MAKSYM is).
+          receiverId: ADMIN_MAKSYM.id,
           receiptExternalUrl: `https://etherscan.io/tx/${PERSONAL_HASH}`,
         },
         ADMIN_MAKSYM,
@@ -1250,7 +1270,8 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
         {
           projectId: USDT_DROP_PROJECT,
           amount: 500,
-          receiverId: ADMIN_KOSTYA.id,
+          // S2 (D11): the receiver must be an active ADMIN (only MAKSYM is).
+          receiverId: ADMIN_MAKSYM.id,
           receiptExternalUrl: `https://etherscan.io/tx/${SHARED_HASH}`,
         },
         ADMIN_MAKSYM,

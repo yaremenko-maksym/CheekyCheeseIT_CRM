@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { requireCompiled } from '../test/__test-helpers__/compiled-api'
@@ -134,6 +136,16 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       )
     }
   }, 300_000)
+
+  // S2 (L-B, D11): IOU booking and settle resolve the sole active ADMIN; archive the others per test.
+  let restoreSoleAdmin: (() => Promise<void>) | undefined
+  beforeEach(async () => {
+    restoreSoleAdmin = await isolateSoleAdmin(drizzle(app.pool), app.admin.id)
+  })
+  afterEach(async () => {
+    await restoreSoleAdmin?.()
+    restoreSoleAdmin = undefined
+  })
 
   afterAll(async () => {
     if (app) await cleanup()

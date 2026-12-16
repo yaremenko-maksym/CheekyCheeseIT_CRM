@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { kyivToday, type SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
@@ -21,6 +21,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { kyivPeriodMonth } from './period-month.util'
 import { withPeriodMonth } from './period-month.util'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 
 /**
  * task-senior-settle-owner — REAL-DB integration proving the owner / funding
@@ -333,6 +334,16 @@ describe.skipIf(!hasDatabaseUrl())(
       await seedPendingIou()
     })
 
+    // S2 (L-B, design note D11): booking and a default-payer settle resolve the sole active ADMIN.
+    let restoreSoleAdmin: (() => Promise<void>) | undefined
+    beforeEach(async () => {
+      restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, ADMIN.id)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = undefined
+    })
+
     afterAll(async () => {
       try {
         await dbSvc.db
@@ -357,7 +368,9 @@ describe.skipIf(!hasDatabaseUrl())(
       })
     }
 
-    it('COMPANY_ACCOUNT → company debited by senior share; SENIOR_INCOME(COMPANY_ACCOUNT, USDT, no sender)', async () => {
+    // S2 (company-account removal): a COMPANY_ACCOUNT body no longer debits the company; the sole
+    // active ADMIN pays from his own pot.
+    it('S2: a COMPANY_ACCOUNT body → company NOT debited; SENIOR_INCOME(ADMIN_PERSONAL, USDT, sender = sole ADMIN)', async () => {
       const before = await gateBalance()
 
       const result = await settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
@@ -370,13 +383,13 @@ describe.skipIf(!hasDatabaseUrl())(
       const row = await seniorIncomeRow()
       expect(row).toBeTruthy()
       expect(row!.status).toBe('PAID')
-      expect(row!.fundingSource).toBe('COMPANY_ACCOUNT')
+      expect(row!.fundingSource).toBe('ADMIN_PERSONAL')
       expect(row!.currency).toBe('USDT')
-      expect(row!.senderId).toBeNull()
+      expect(row!.senderId).toBe(ADMIN.id)
       expect(parseFloat(row!.amount)).toBeCloseTo(parseFloat(SENIOR_SHARE), 6)
 
-      // The ledger SSOT debited the company by exactly the senior share.
-      expect(await gateBalance()).toBeCloseTo(before - parseFloat(SENIOR_SHARE), 6)
+      // The company ledger is untouched.
+      expect(await gateBalance()).toBeCloseTo(before, 6)
     })
 
     it('manager-role PR 4: a November IOU settled in place later keeps period_month 2026-11', async () => {
@@ -416,8 +429,8 @@ describe.skipIf(!hasDatabaseUrl())(
       const row = await seniorIncomeRow()
       expect(row).toBeTruthy()
       expect(row!.status).toBe('PAID')
-      // No company-account debit marker.
-      expect(row!.fundingSource).toBeNull()
+      // No company-account debit marker (S2: every settle stores ADMIN_PERSONAL).
+      expect(row!.fundingSource).toBe('ADMIN_PERSONAL')
       // Sender = the paying admin partner; currency follows the choice.
       expect(row!.senderId).toBe(ADMIN.id)
       expect(row!.currency).toBe('USD')
@@ -449,7 +462,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const row = await seniorIncomeRow()
       expect(row).toBeTruthy()
       expect(row!.status).toBe('PAID')
-      expect(row!.fundingSource).toBeNull()
+      expect(row!.fundingSource).toBe('ADMIN_PERSONAL')
       expect(row!.senderId).toBe(ADMIN.id)
       // task-remove-settle-currency default — no currency was sent, so it falls
       // back to obligation.currency (USDT), NOT the old ADMIN_PERSONAL "any
@@ -494,7 +507,7 @@ describe.skipIf(!hasDatabaseUrl())(
       })
       expect(row).toBeTruthy()
       expect(row!.status).toBe('PAID')
-      expect(row!.fundingSource).toBeNull()
+      expect(row!.fundingSource).toBe('ADMIN_PERSONAL')
       expect(row!.senderId).toBe(ADMIN.id)
       // Same default as the senior path — no currency was sent, so it falls
       // back to obligation.currency (USDT).

@@ -45,7 +45,8 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
@@ -413,6 +414,16 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
 
   // ── AC4 — the settlement half must keep working ──────────────────────────
   describe('settlement paths are NOT affected by archival', () => {
+    // S2 (L-B, D11): IOU booking and settle resolve the sole active ADMIN; archive the others per test.
+    let restoreSoleAdmin: (() => Promise<void>) | undefined
+    beforeEach(async () => {
+      restoreSoleAdmin = await isolateSoleAdmin(drizzle(_pool as Pool), ADMIN_A_ID)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = undefined
+    })
+
     it('bookAdminObligations still books IOUs for an ARCHIVED senior and drop', async () => {
       // The company just booked income on work these two already delivered.
       // Their debt exists regardless of whether they still work here — this is

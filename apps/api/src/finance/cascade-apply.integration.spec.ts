@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { MAKSYM_ID, roundShareAmount } from '@crm/shared'
 
@@ -28,6 +28,7 @@ import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 
 /**
  * task-cascade-apply (task 3 of the paid-transaction-edit-cascade
@@ -238,6 +239,17 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
 
   const balance = () => computeCompanyAccountBalanceFromLedger(dbSvc.db)
 
+  /**
+   * S2 (company-account removal): no settle writes the company marker any more, so a row paid from
+   * the company before S2 is produced by hand — the shape historical rows keep until S3a.
+   */
+  async function markLegacyCompanyPaid(id: string) {
+    await dbSvc.db
+      .update(transactions)
+      .set({ fundingSource: 'COMPANY_ACCOUNT', senderId: null, senderLabel: 'COMPANY' })
+      .where(eq(transactions.id, id))
+  }
+
   /** Preview + apply, the way the UI will: the token always comes from the preview. */
   async function editWithPreview(sourceId: string, newAmount: number) {
     const preview = await svc.getEditCascadePreview(sourceId, newAmount, ADMIN)
@@ -388,6 +400,16 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     )
   })
 
+  // S2 (L-B, design note D11): booking and a default-payer settle resolve the sole active ADMIN.
+  let restoreSoleAdmin: (() => Promise<void>) | undefined
+  beforeEach(async () => {
+    restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, MAKSYM_ID)
+  })
+  afterEach(async () => {
+    await restoreSoleAdmin?.()
+    restoreSoleAdmin = undefined
+  })
+
   afterAll(async () => {
     if (dbSvc) {
       await clearLedger()
@@ -463,7 +485,9 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     const { obligation } = await derivativeFor(SENIOR.id)
     await settleSvc.settleByAdmin(obligation.id, ADMIN)
     const settled = (await derivativeFor(SENIOR.id)).row
-    expect(settled.fundingSource).toBe('COMPANY_ACCOUNT')
+    // S2: the default payer is the sole ADMIN, from his own pot.
+    expect(settled.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(settled.senderId).toBe(ADMIN.id)
 
     const source = await sourceIncome(PROJECT_SENIOR)
     await editWithPreview(source.id, 2500)
@@ -471,7 +495,8 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     const reverted = (await derivativeFor(SENIOR.id)).row
     // Both are what term 9 is computed FROM — erasing either makes the
     // compensation silently disappear.
-    expect(reverted.fundingSource).toBe('COMPANY_ACCOUNT')
+    expect(reverted.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(reverted.senderId).toBe(ADMIN.id)
     expect(parseFloat(reverted.settledAmount!)).toBeCloseTo(roundShareAmount(1000, SENIOR_SHARE), 6)
     expect(reverted.settledCurrency).toBe('USDT')
     // And the proof that a payment happened is untouched.
@@ -531,8 +556,10 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
 
     expect(settled2).toBeGreaterThan(settled1) // strictly monotonic
     expect(parseFloat(afterSecondSettle.amount)).toBeCloseTo(settled2, 6)
-    // "К доплате" as shown is what actually left the account.
-    expect(balanceBeforeTopUp2 - (await balance())).toBeCloseTo(owed2, 6)
+    // "К доплате" as shown is exactly what the top-up added to the accumulator (S2: the sole ADMIN
+    // pays it personally, so the company ledger does not move).
+    expect(settled2 - settled1).toBeCloseTo(owed2, 6)
+    expect(await balance()).toBeCloseTo(balanceBeforeTopUp2, 6)
 
     // Round 3 — again, from a row that has now been settled twice.
     const preview3 = await editWithPreview(source.id, 4500)
@@ -546,7 +573,8 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     expect(settled3).toBeGreaterThan(settled2)
     expect(parseFloat(afterThirdSettle.amount)).toBeCloseTo(settled3, 6)
     expect(settled3).toBeCloseTo(roundShareAmount(4500, SENIOR_SHARE), 6)
-    expect(balanceBeforeTopUp3 - (await balance())).toBeCloseTo(owed3, 6)
+    expect(settled3 - settled2).toBeCloseTo(owed3, 6)
+    expect(await balance()).toBeCloseTo(balanceBeforeTopUp3, 6)
   })
 
   it('risk 6 (the "pay it all again" bug): a top-up debits only the remainder', async () => {
@@ -556,13 +584,19 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     await editWithPreview(source.id, 2000)
 
     const before = await balance()
+    const settledBefore = parseFloat((await derivativeFor(SENIOR.id)).row.settledAmount!)
     await settleSvc.settleByAdmin((await derivativeFor(SENIOR.id)).obligation.id, ADMIN)
-    const debited = before - (await balance())
+    const after = (await derivativeFor(SENIOR.id)).row
+    const debited = parseFloat(after.settledAmount!) - settledBefore
 
     // 26% of 2000 = 520, of which 260 was already paid → 260 remains. Paying
     // the full 520 again would double the senior's money and drive the
     // accumulator to 780.
     expect(debited).toBeCloseTo(260, 6)
+    expect(parseFloat(after.settledAmount!)).toBeCloseTo(520, 6)
+    // S2: the sole ADMIN paid it personally; the company ledger is untouched.
+    expect(after.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(await balance()).toBeCloseTo(before, 6)
   })
 
   // ── risk 7 — the preview↔settle race ────────────────────────────────────
@@ -772,6 +806,8 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     // path produces it — which is exactly why the check is a check and not an
     // assumption.
     const settledRow = (await derivativeFor(SENIOR.id)).row
+    // S2: the guard reads the company marker, so the drifted row is a legacy company-paid one.
+    await markLegacyCompanyPaid(settledRow.id)
     await dbSvc.db
       .update(transactions)
       .set({ amount: '999.000000' })
@@ -845,7 +881,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     expect(settled.status).toBe('PAID')
     expect(settled.originalAmount).toBeNull() // the C2 guard cannot see it
     expect(settled.payoutRequestId).toBeNull() // guard 2 cannot see it
-    expect(settled.fundingSource).toBe('COMPANY_ACCOUNT') // …and term 7 debits it
+    expect(settled.fundingSource).toBe('ADMIN_PERSONAL') // S2: the sole ADMIN's own pot
 
     const before = await balance()
     // CR-M-1: the preview now refuses it too, and hands out no token for a row
@@ -977,11 +1013,19 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     await declare(PROJECT_SENIOR, 1000)
     const first = await derivativeFor(SENIOR.id)
     await settleSvc.settleByAdmin(first.obligation.id, ADMIN)
+    // S2: a company-paid row exists only as history now; produce one by hand.
+    await markLegacyCompanyPaid(first.row.id)
     const source = await sourceIncome(PROJECT_SENIOR)
     await editWithPreview(source.id, 2000) // revert; term 9 now holds the 260
 
     const reopened = await derivativeFor(SENIOR.id)
     const before = await balance()
+    const refused = {
+      response: expect.objectContaining({
+        code: 'FINANCE_SETTLEMENT_FUNDING_SOURCE_MUST_MATCH',
+        statusCode: 400,
+      }),
+    }
     await expect(
       settleSvc.settleByAdmin(reopened.obligation.id, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
@@ -989,12 +1033,12 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
         currency: 'USDT',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadetopup',
       }),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({
-        code: 'FINANCE_SETTLEMENT_FUNDING_SOURCE_MUST_MATCH',
-        statusCode: 400,
-      }),
-    })
+    ).rejects.toMatchObject(refused)
+    // S2: the default payer (and a COMPANY_ACCOUNT body) is personal too — no route back to the
+    // company pot, so the legacy remainder fails closed.
+    await expect(settleSvc.settleByAdmin(reopened.obligation.id, ADMIN)).rejects.toMatchObject(
+      refused,
+    )
 
     // Nothing moved. Without the guard the row would have dropped out of term
     // 7 (funding_source no longer COMPANY_ACCOUNT) AND out of term 9 (status
@@ -1003,7 +1047,8 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     expect((await derivativeFor(SENIOR.id)).obligation.status).toBe('PENDING')
   })
 
-  it('risk 19 (control): the same top-up FROM the company account is allowed and debits exactly the remainder', async () => {
+  // S2: the company account no longer pays; the control is the sole ADMIN finishing his own row.
+  it('risk 19 (control, S2): the default top-up by the sole ADMIN is allowed and adds exactly the remainder', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const first = await derivativeFor(SENIOR.id)
     await settleSvc.settleByAdmin(first.obligation.id, ADMIN)
@@ -1013,13 +1058,18 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
 
     const before = await balance()
     const reopened = await derivativeFor(SENIOR.id)
+    const settledBefore = parseFloat(reopened.row.settledAmount!)
     await settleSvc.settleByAdmin(reopened.obligation.id, ADMIN)
 
-    expect(before - (await balance())).toBeCloseTo(owed, 6)
-    expect((await derivativeFor(SENIOR.id)).row.fundingSource).toBe('COMPANY_ACCOUNT')
+    const after = (await derivativeFor(SENIOR.id)).row
+    expect(parseFloat(after.settledAmount!) - settledBefore).toBeCloseTo(owed, 6)
+    expect(after.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(after.senderId).toBe(ADMIN.id)
+    expect(await balance()).toBeCloseTo(before, 6)
   })
 
-  it('risk 19b: the mirror order is refused too — a company top-up on an admin-paid row', async () => {
+  // S2: a COMPANY_ACCOUNT body on an admin-paid row now resolves to the same sole ADMIN.
+  it('risk 19b (S2): a company-account top-up on an admin-paid row settles as the same sole ADMIN', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const first = await derivativeFor(SENIOR.id)
     await settleSvc.settleByAdmin(first.obligation.id, ADMIN, {
@@ -1032,12 +1082,22 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     await editWithPreview(source.id, 2000)
 
     const reopened = await derivativeFor(SENIOR.id)
-    await expect(settleSvc.settleByAdmin(reopened.obligation.id, ADMIN)).rejects.toMatchObject({
-      response: expect.objectContaining({
-        code: 'FINANCE_SETTLEMENT_FUNDING_SOURCE_MUST_MATCH',
-        statusCode: 400,
-      }),
+    const before = await balance()
+    await settleSvc.settleByAdmin(reopened.obligation.id, ADMIN, {
+      fundingSource: 'COMPANY_ACCOUNT',
+      currency: 'USDT',
+      receiptExternalUrl: 'https://etherscan.io/tx/0xcompanybodytopup',
     })
+
+    const after = await derivativeFor(SENIOR.id)
+    expect(after.obligation.status).toBe('PAID')
+    expect(after.row.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(after.row.senderId).toBe(ADMIN.id)
+    expect(parseFloat(after.row.settledAmount!)).toBeCloseTo(
+      roundShareAmount(2000, SENIOR_SHARE),
+      6,
+    )
+    expect(await balance()).toBeCloseTo(before, 6)
   })
 
   it('risk 23 (SR-M-5): a top-up by a DIFFERENT admin partner is refused, same pot or not', async () => {
@@ -1056,7 +1116,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     })
     const paid = (await derivativeFor(SENIOR.id)).row
     expect(paid.senderId).toBe(ADMIN.id)
-    expect(paid.fundingSource).toBeNull() // the pot check is blind here
+    expect(paid.fundingSource).toBe('ADMIN_PERSONAL') // same pot: the pot check is blind here
 
     const source = await sourceIncome(PROJECT_SENIOR)
     await editWithPreview(source.id, 2000)
@@ -1234,8 +1294,10 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     expect(after.row.status).toBe('PAID')
     expect(after.row.amount).toBe('260.000000')
     expect(after.row.settledAmount).toBe('260.000000')
-    // The settle's debit stands, whole and un-edited.
-    expect(beforeBalance - (await balance())).toBeCloseTo(260, 6)
+    // The settle stands, whole and un-edited (S2: the sole ADMIN paid it; the company ledger is
+    // untouched).
+    expect(after.row.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(await balance()).toBeCloseTo(beforeBalance, 6)
   })
 
   it('risk 26 (SR-H-1, the second loss): the stale read cannot smuggle an edit past AC13', async () => {

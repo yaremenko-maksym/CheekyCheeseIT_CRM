@@ -12,7 +12,6 @@ import {
   finalizeDropPayout,
   isFundingSourceMismatch,
   remainingOwed,
-  resolveCompanyDebit,
   resolveSettleCurrency,
 } from './pending-settlement-arithmetic.util'
 
@@ -47,182 +46,61 @@ describe('remainingOwed', () => {
   })
 })
 
-describe('resolveCompanyDebit', () => {
-  const base = {
-    isDropObligation: false,
-    sourceDropCascadeOrigin: null,
-    sourceSeniorPaid: false,
-  }
-
-  it('no funding: COMPANY debt defaults to company account, DROP debt does not', () => {
-    expect(resolveCompanyDebit({ ...base, debtorType: 'COMPANY', funding: undefined })).toEqual({
-      useCompanyAccount: true,
-      debitsCompanyAccount: true,
-    })
-    expect(resolveCompanyDebit({ ...base, debtorType: 'DROP', funding: undefined })).toEqual({
-      useCompanyAccount: false,
-      debitsCompanyAccount: false,
-    })
-  })
-
-  it('explicit funding overrides the default; debit needs a COMPANY debt too', () => {
-    expect(
-      resolveCompanyDebit({
-        ...base,
-        debtorType: 'COMPANY',
-        funding: { fundingSource: 'ADMIN_PERSONAL' },
-      }),
-    ).toEqual({ useCompanyAccount: false, debitsCompanyAccount: false })
-    expect(
-      resolveCompanyDebit({
-        ...base,
-        debtorType: 'DROP',
-        funding: { fundingSource: 'COMPANY_ACCOUNT' },
-      }),
-    ).toEqual({ useCompanyAccount: true, debitsCompanyAccount: false })
-    expect(
-      resolveCompanyDebit({
-        ...base,
-        debtorType: 'COMPANY',
-        funding: { fundingSource: 'COMPANY_ACCOUNT' },
-      }),
-    ).toEqual({ useCompanyAccount: true, debitsCompanyAccount: true })
-  })
-
-  it.each([null, true])(
-    'HIGH-1: drop obligation with cascade origin %s refuses a company debit (both branches)',
-    (origin) => {
-      const fund = { fundingSource: 'COMPANY_ACCOUNT' as const }
-      for (const funding of [fund, undefined]) {
-        expect(
-          body(() =>
-            resolveCompanyDebit({
-              debtorType: 'COMPANY',
-              funding,
-              isDropObligation: true,
-              sourceDropCascadeOrigin: origin,
-              sourceSeniorPaid: false,
-            }),
-          ).code,
-        ).toBe('FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT')
-      }
-    },
-  )
-
-  it('HIGH-1: only an explicit false origin, a non-drop, or a non-company-debit passes', () => {
-    expect(
-      resolveCompanyDebit({
-        debtorType: 'COMPANY',
-        funding: undefined,
-        isDropObligation: true,
-        sourceDropCascadeOrigin: false,
-        sourceSeniorPaid: false,
-      }).debitsCompanyAccount,
-    ).toBe(true)
-    expect(
-      resolveCompanyDebit({
-        debtorType: 'COMPANY',
-        funding: undefined,
-        isDropObligation: false,
-        sourceDropCascadeOrigin: true,
-        sourceSeniorPaid: false,
-      }).debitsCompanyAccount,
-    ).toBe(true)
-    expect(
-      resolveCompanyDebit({
-        debtorType: 'COMPANY',
-        funding: { fundingSource: 'ADMIN_PERSONAL' },
-        isDropObligation: true,
-        sourceDropCascadeOrigin: true,
-        sourceSeniorPaid: false,
-      }).debitsCompanyAccount,
-    ).toBe(false)
-    expect(
-      resolveCompanyDebit({
-        debtorType: 'DROP',
-        funding: undefined,
-        isDropObligation: true,
-        sourceDropCascadeOrigin: true,
-        sourceSeniorPaid: false,
-      }).debitsCompanyAccount,
-    ).toBe(false)
-  })
-
-  it.each([null, true])(
-    'owner decision 2026-12-05: a senior-paid drop IOU (origin %s) debits the company account (both branches)',
-    (origin) => {
-      for (const funding of [{ fundingSource: 'COMPANY_ACCOUNT' as const }, undefined]) {
-        expect(
-          resolveCompanyDebit({
-            debtorType: 'COMPANY',
-            funding,
-            isDropObligation: true,
-            sourceDropCascadeOrigin: origin,
-            sourceSeniorPaid: true,
-          }),
-        ).toEqual({ useCompanyAccount: true, debitsCompanyAccount: true })
-      }
-    },
-  )
-})
-
 describe('resolveSettleCurrency', () => {
-  it('no funding, no company debit: keeps the obligation currency', () => {
+  it('no funding: keeps the obligation currency', () => {
     expect(
       resolveSettleCurrency({
         obligationCurrency: 'USD',
         funding: undefined,
         isDropObligation: false,
-        debitsCompanyAccount: false,
       }),
     ).toBe('USD')
   })
 
-  it('a company-account debit forces USDT', () => {
+  it('S2: a legacy COMPANY_ACCOUNT funding marker no longer forces USDT', () => {
+    // A legacy body still carries fundingSource; it is ignored (passed as a variable, as the
+    // controller does, so the extra wire field is accepted).
+    const legacyNoCurrency = { fundingSource: 'COMPANY_ACCOUNT', currency: undefined }
+    const legacyUsd = { fundingSource: 'COMPANY_ACCOUNT', currency: 'USD' as const }
     expect(
       resolveSettleCurrency({
         obligationCurrency: 'USD',
-        funding: { fundingSource: 'COMPANY_ACCOUNT' },
+        funding: legacyNoCurrency,
         isDropObligation: false,
-        debitsCompanyAccount: true,
       }),
-    ).toBe('USDT')
+    ).toBe('USD')
     expect(
       resolveSettleCurrency({
-        obligationCurrency: 'USD',
-        funding: undefined,
+        obligationCurrency: 'USDT',
+        funding: legacyUsd,
         isDropObligation: false,
-        debitsCompanyAccount: true,
+      }),
+    ).toBe('USD')
+  })
+
+  it('funding without currency keeps the obligation currency', () => {
+    expect(
+      resolveSettleCurrency({
+        obligationCurrency: 'USDT',
+        funding: {},
+        isDropObligation: false,
       }),
     ).toBe('USDT')
   })
 
-  it('ADMIN_PERSONAL without currency keeps the obligation currency', () => {
+  it('explicit currency: whitelisted for SENIOR, BIZ-03 rejects UAH', () => {
     expect(
       resolveSettleCurrency({
         obligationCurrency: 'USDT',
-        funding: { fundingSource: 'ADMIN_PERSONAL' },
+        funding: { currency: 'USD' },
         isDropObligation: false,
-        debitsCompanyAccount: false,
-      }),
-    ).toBe('USDT')
-  })
-
-  it('ADMIN_PERSONAL explicit currency: whitelisted for SENIOR, BIZ-03 rejects UAH', () => {
-    expect(
-      resolveSettleCurrency({
-        obligationCurrency: 'USDT',
-        funding: { fundingSource: 'ADMIN_PERSONAL', currency: 'USD' },
-        isDropObligation: false,
-        debitsCompanyAccount: false,
       }),
     ).toBe('USD')
     const err = body(() =>
       resolveSettleCurrency({
         obligationCurrency: 'USDT',
-        funding: { fundingSource: 'ADMIN_PERSONAL', currency: 'UAH' },
+        funding: { currency: 'UAH' },
         isDropObligation: false,
-        debitsCompanyAccount: false,
       }),
     )
     expect(err.code).toBe('FINANCE_USDT_OBLIGATION_CLOSE_CURRENCY_UNSUPPORTED')
@@ -233,9 +111,8 @@ describe('resolveSettleCurrency', () => {
     expect(
       resolveSettleCurrency({
         obligationCurrency: 'USDT',
-        funding: { fundingSource: 'ADMIN_PERSONAL', currency: 'UAH' },
+        funding: { currency: 'UAH' },
         isDropObligation: true,
-        debitsCompanyAccount: false,
       }),
     ).toBe('UAH')
   })

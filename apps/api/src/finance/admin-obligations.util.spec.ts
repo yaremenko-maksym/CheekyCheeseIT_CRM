@@ -1,8 +1,18 @@
 import { MONEY_SCALE, roundShareAmount } from '@crm/shared'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bookAdminObligations } from './admin-obligations.util'
+import { resolveSoleAdmin } from './sole-admin'
 import type { DrizzleTx } from '../database/types'
 import { convertToUsdtMinor } from './usdt-conversion.util'
+
+// Design note D11: unit specs stub the resolver; the real-DB 0 / 1 / 2 admin cases live in
+// admin-obligations.integration.spec.ts.
+vi.mock('./sole-admin', () => ({ resolveSoleAdmin: vi.fn() }))
+const resolveSoleAdminMock = vi.mocked(resolveSoleAdmin)
+beforeEach(() => {
+  resolveSoleAdminMock.mockReset()
+  resolveSoleAdminMock.mockResolvedValue({ id: 'admin-A', walletUsdtErc20: null })
+})
 
 function stubTx() {
   const inserted: Array<Record<string, unknown>> = []
@@ -86,8 +96,8 @@ describe('bookAdminObligations', () => {
     })
     expect(inserted[1]).toMatchObject({
       creditorUserId: 's',
-      debtorType: 'COMPANY',
-      debtorUserId: null,
+      debtorType: 'ADMIN',
+      debtorUserId: 'admin-A',
       sourceTransactionId: 'row1',
       amount: '33.333',
       currency: 'USDT',
@@ -107,13 +117,90 @@ describe('bookAdminObligations', () => {
     })
     expect(inserted[3]).toMatchObject({
       creditorUserId: 'd',
-      debtorType: 'COMPANY',
-      debtorUserId: null,
+      debtorType: 'ADMIN',
+      debtorUserId: 'admin-A',
       sourceTransactionId: 'row3',
       amount: '10',
       currency: 'USDT',
       status: 'PENDING',
       payoutRequestId: 'pr1',
+    })
+  })
+
+  // Company-account removal S2 (design note D7): the IOUs are the sole ADMIN's debts, and the
+  // visible pending row carries no sender, no 'COMPANY' label and no funding marker (S3a R1 shape).
+  describe('sole-admin debtor (S2, D7)', () => {
+    const senior = {
+      id: 's',
+      role: 'SENIOR',
+      shareSnapshot: { value: 30, source: 'TEAM' as const },
+    }
+    const drop = { id: 'd', shareSnapshot: { value: 10, source: 'PROJECT' as const } }
+
+    it('resolves the sole admin once, inside the caller transaction, before any write', async () => {
+      const { tx, inserted } = stubTx()
+      resolveSoleAdminMock.mockImplementation(async () => {
+        expect(inserted).toHaveLength(0)
+        return { id: 'admin-A', walletUsdtErc20: null }
+      })
+      await bookAdminObligations(tx, { ...base, senior, drop })
+      expect(resolveSoleAdminMock).toHaveBeenCalledTimes(1)
+      expect(resolveSoleAdminMock).toHaveBeenCalledWith(tx)
+    })
+
+    it('writes the pending rows with sender, label and funding all NULL', async () => {
+      const { tx, inserted } = stubTx()
+      await bookAdminObligations(tx, { ...base, payoutRequestId: 'pr1', senior, drop })
+      const rows = inserted.filter((row) => typeof row.type === 'string')
+      expect(rows).toHaveLength(2)
+      for (const row of rows) {
+        expect(row).toMatchObject({ status: 'PENDING_PAYMENT', fundingSource: null })
+        expect(row.senderId ?? null).toBeNull()
+        expect(row).toHaveProperty('senderLabel', null)
+      }
+    })
+
+    it('books the retained part as ADMIN debt too (obligation CANCELLED)', async () => {
+      const { tx, inserted } = stubTx()
+      await bookAdminObligations(tx, { ...base, payerId: 'd', drop })
+      expect(inserted[1]).toMatchObject({
+        creditorUserId: 'd',
+        debtorType: 'ADMIN',
+        debtorUserId: 'admin-A',
+        status: 'CANCELLED',
+      })
+    })
+
+    it('refuses before any write when the resolver refuses (0 or 2+ admins)', async () => {
+      const { tx, inserted } = stubTx()
+      const refusal = new Error('FINANCE_SOLE_ADMIN_REQUIRED')
+      resolveSoleAdminMock.mockRejectedValue(refusal)
+      await expect(bookAdminObligations(tx, { ...base, senior, drop })).rejects.toBe(refusal)
+      expect(inserted).toHaveLength(0)
+    })
+
+    it('does not resolve the admin when nothing is booked (ADMIN senior, no drop)', async () => {
+      const { tx, inserted } = stubTx()
+      resolveSoleAdminMock.mockRejectedValue(new Error('must not be called'))
+      const r = await bookAdminObligations(tx, {
+        ...base,
+        senior: { id: 'a', role: 'ADMIN', shareSnapshot: { value: 50, source: 'USER_DEFAULT' } },
+      })
+      expect(r).toEqual({ seniorAmount: null, dropAmount: null, retainedAmount: 0 })
+      expect(inserted).toHaveLength(0)
+      expect(resolveSoleAdminMock).not.toHaveBeenCalled()
+    })
+
+    it('resolves the admin for a senior-only booking', async () => {
+      const { tx } = stubTx()
+      await bookAdminObligations(tx, { ...base, senior })
+      expect(resolveSoleAdminMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('resolves the admin for a drop-only booking', async () => {
+      const { tx } = stubTx()
+      await bookAdminObligations(tx, { ...base, drop })
+      expect(resolveSoleAdminMock).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -275,7 +362,8 @@ describe('bookAdminObligations — retained share (owner decision 2026-12-05)', 
       }),
       expect.objectContaining({
         creditorUserId: 's',
-        debtorType: 'COMPANY',
+        debtorType: 'ADMIN',
+        debtorUserId: 'admin-A',
         status: 'PENDING',
         amount: '6',
         payoutRequestId: 'pr1',

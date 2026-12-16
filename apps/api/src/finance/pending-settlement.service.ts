@@ -3,11 +3,11 @@
  *
  * task-drop-company-debt-and-invoices (post Phase 4 refactor):
  *
- * Senior share from drop-projects is owed by **the COMPANY**, not by the
- * DROP user. The new flows:
+ * Senior share from drop-projects is owed by **the sole ADMIN** (company-account
+ * removal S2; historically **the COMPANY**), not by the DROP user. The flows:
  *
- *   debtorType='COMPANY': both crypto + cash channels create a
- *   SENIOR_PENDING_PAYOUT (debtor=COMPANY) immediately after the
+ *   debtorType='ADMIN' (historical 'COMPANY'): both crypto + cash channels create a
+ *   SENIOR_PENDING_PAYOUT immediately after the
  *   drop→company payment is recorded. The senior balance only moves once
  *   ADMIN closes the obligation via `settleByAdmin`, which
  *   (task-settle-in-place, ADR 2026-07-14):
@@ -28,9 +28,9 @@
  *
  * Read endpoints:
  *   - `listSeniorObligations` — SENIOR sees own; ADMIN see all
- *     active COMPANY-debt + legacy DROP-debt obligations.
+ *     active ADMIN-debt, historical COMPANY-debt + legacy DROP-debt obligations.
  *   - `listAdminObligations` — ADMIN-only view of pending
- *     COMPANY debts to seniors. Used by the new finance page card.
+ *     ADMIN / historical COMPANY debts to seniors. Used by the new finance page card.
  *
  * The DTO denormalises debtor/senior/project names so the UI cards render
  * without follow-up requests.
@@ -38,7 +38,6 @@
 import { forwardRef, HttpStatus, Inject, Injectable, Logger } from '@nestjs/common'
 import { and, eq, inArray } from 'drizzle-orm'
 import {
-  COMPANY_ACCOUNT_LABEL,
   kyivToday,
   latestSettleBusinessDay,
   MAX_TRANSACTION_AMOUNT,
@@ -60,7 +59,6 @@ import {
   type Transaction,
 } from '../database/schema'
 import { InvoicesService } from '../invoices/invoices.service'
-import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
 import {
   assertManagerCashPartyAllowed,
   assertManagerIouScope,
@@ -68,7 +66,8 @@ import {
   managerPayKeepsReceipt,
 } from './manager-cash-write.policy'
 import { settleObligationInTx, settlePayAuditValues } from './pending-settlement-tx.util'
-import { assertNotRetainedShareIou, isSeniorPaidIou } from './retained-share.util'
+import { assertNotRetainedShareIou } from './retained-share.util'
+import { resolveSoleAdmin } from './sole-admin'
 import { assertReceiptDocumentBindable, rethrowReceiptAlreadyBound } from './receipt.util'
 import { NbuCurrencyService } from './nbu-currency.service'
 import type { BalanceCurrency } from './balance.service'
@@ -89,18 +88,16 @@ import {
   finalizeDropPayout,
   isFundingSourceMismatch,
   remainingOwed,
-  resolveCompanyDebit,
   resolveSettleCurrency,
 } from './pending-settlement-arithmetic.util'
 
 /**
- * task-senior-settle-owner: the pay-time funding selection for a senior IOU
- * settlement. Identical contract to paySalary — the ADMIN picks the
- * source (shared company account vs an admin partner's personal account) and,
- * for ADMIN_PERSONAL, which admin paid.
- *   - COMPANY_ACCOUNT → currency forced USDT, debits the shared account.
- *   - ADMIN_PERSONAL  → payerAdminId (validated ADMIN) is the sender; the
- *     company account is untouched.
+ * task-senior-settle-owner: the pay-time funding selection for an IOU settlement.
+ * Company-account removal S2: every settle is paid from an admin's personal money
+ * (`ADMIN_PERSONAL`). `fundingSource` is accepted for wire compatibility only and
+ * never read by the money logic; an omitted one means `ADMIN_PERSONAL`.
+ * `payerAdminId` (validated) is the sender; omitted, the payer is the sole active
+ * ADMIN for an ADMIN actor and the MANAGER himself for a MANAGER actor.
  *
  * task-remove-settle-currency (2026-07): `currency` is OPTIONAL — a SENIOR
  * settle still never sends one (every senior obligation is denominated in
@@ -126,15 +123,20 @@ import {
  * specs) omits it and gets byte-for-byte the pre-existing behaviour ("now").
  */
 export type SettleFunding = {
-  fundingSource: 'COMPANY_ACCOUNT' | 'ADMIN_PERSONAL'
+  fundingSource?: string | undefined
   payerAdminId?: string | undefined
   currency?: 'USDT' | 'USD' | 'EUR' | 'UAH' | undefined
   txDate?: string | null | undefined
   // task-receipts-backend (#10): mandatory settle proof — currency-aware
-  // (COMPANY_ACCOUNT → USDT → explorer-only; ADMIN_PERSONAL USD → file/url).
+  // (USDT → explorer-only; USD → file/url).
   receiptDocumentId?: string | null | undefined
   receiptExternalUrl?: string | null | undefined
 }
+
+// The only funding marker a settle writes (company-account removal S2).
+const ADMIN_PERSONAL = 'ADMIN_PERSONAL'
+// Debtors settle-by-admin closes: 'ADMIN' (S2 IOUs), 'COMPANY' (historical, until S3a), legacy 'DROP'.
+const SETTLEABLE_DEBTORS: ReadonlySet<string> = new Set(['ADMIN', 'COMPANY', 'DROP'])
 
 @Injectable()
 export class PendingSettlementService {
@@ -153,8 +155,8 @@ export class PendingSettlementService {
   // ── Read endpoints ────────────────────────────────────────────────────────
 
   /**
-   * SENIOR self-view: returns own PENDING obligations (COMPANY-debt + legacy
-   * DROP-debt for backwards compatibility). ADMIN: returns every
+   * SENIOR self-view: returns own PENDING obligations (ADMIN-debt, historical
+   * COMPANY-debt + legacy DROP-debt for backwards compatibility). ADMIN: returns every
    * PENDING obligation across all seniors. TOV-debtor history rows are
    * intentionally excluded.
    */
@@ -169,16 +171,20 @@ export class PendingSettlementService {
       conjuncts.push(eq(pendingObligations.creditorUserId, actor.id))
     }
     const rows = await this.db.db.query.pendingObligations.findMany({
-      where: and(...conjuncts, inArray(pendingObligations.debtorType, ['COMPANY', 'DROP'])),
+      where: and(
+        ...conjuncts,
+        inArray(pendingObligations.debtorType, ['ADMIN', 'COMPANY', 'DROP']),
+      ),
       orderBy: (table, { desc }) => [desc(table.createdAt)],
     })
     return denormalise(this.db.db, rows)
   }
 
   /**
-   * Company-debt view. ADMIN-only — DROP no longer has any
-   * obligations to close. Returns every PENDING obligation with
-   * debtorType='COMPANY'.
+   * Admin-debt view. ADMIN-only — DROP no longer has any
+   * obligations to close. Returns every PENDING obligation owed by the
+   * sole ADMIN (debtorType='ADMIN') or historically by the company
+   * (debtorType='COMPANY', until S3a migrates those rows).
    */
   async listAdminObligations(actor: SessionUser): Promise<PendingSettlementItemDto[]> {
     if (actor.role !== 'ADMIN') {
@@ -187,7 +193,7 @@ export class PendingSettlementService {
     const rows = await this.db.db.query.pendingObligations.findMany({
       where: and(
         eq(pendingObligations.status, 'PENDING'),
-        eq(pendingObligations.debtorType, 'COMPANY'),
+        inArray(pendingObligations.debtorType, ['ADMIN', 'COMPANY']),
       ),
       orderBy: (table, { desc }) => [desc(table.createdAt)],
     })
@@ -197,8 +203,10 @@ export class PendingSettlementService {
   // ── Settle endpoints ──────────────────────────────────────────────────────
 
   /**
-   * Close a COMPANY-debt obligation. RBAC: ADMIN only. DROP is
-   * explicitly forbidden — they no longer hold or close senior debts.
+   * Close an ADMIN-debt (or historical COMPANY-debt) obligation. RBAC: ADMIN, or a
+   * MANAGER in scope. DROP is explicitly forbidden — they no longer hold or close
+   * senior debts. Company-account removal S2: always paid from an admin's personal
+   * money (`ADMIN_PERSONAL`); the company account is never touched.
    *
    * task-settle-in-place (ADR 2026-07-14): the settlement transitions the source
    * IOU row (`*_PENDING_PAYOUT`) PENDING_PAYMENT → PAID **in place** — it does NOT
@@ -209,8 +217,6 @@ export class PendingSettlementService {
    * Atomic cascade:
    *   - Conditional UPDATE `pending_obligations` PENDING → PAID (TOCTOU money
    *     gate; the loser of a double-settle rolls back with no money write).
-   *   - For a company-funded settle: advisory-lock the company account + refuse
-   *     to drive the balance negative.
    *   - UPDATE the SOURCE IOU row in place → final type + status=PAID + funding
    *     fields (fundingSource marker, sender, currency, receipt); reset
    *     payoutRequestId; SENIOR_INCOME is the legally signable invoice type per
@@ -229,15 +235,21 @@ export class PendingSettlementService {
     if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
       throw apiError('FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
-    assertManagerSettleRequest(actor, funding)
+    // S2: an omitted fundingSource means ADMIN_PERSONAL; an explicit other value from a MANAGER
+    // is still refused (C3 parity).
+    assertManagerSettleRequest(
+      actor,
+      funding && { ...funding, fundingSource: funding.fundingSource ?? ADMIN_PERSONAL },
+    )
     // D-SETTLE: a MANAGER's payer is himself or an active ADMIN; the flip re-asserts it (D-CLAIM).
     await assertManagerCashPartyAllowed(this.db.db, actor, funding?.payerAdminId ?? actor.id)
 
     const obligation = await this.loadObligation(obligationId)
     await assertManagerIouScope(this.db.db, actor, obligation.sourceTransactionId)
-    if (obligation.debtorType !== 'COMPANY' && obligation.debtorType !== 'DROP') {
-      // Keep legacy 'DROP'-debt closeable through this endpoint so admins
-      // can clean up pre-refactor rows the same way.
+    if (!SETTLEABLE_DEBTORS.has(obligation.debtorType)) {
+      // 'ADMIN' = new IOUs (S2), 'COMPANY' = historical ones until S3a; keep legacy
+      // 'DROP'-debt closeable through this endpoint so admins can clean up
+      // pre-refactor rows the same way.
       throw apiError('FINANCE_OBLIGATION_NOT_COMPANY_TYPE', HttpStatus.BAD_REQUEST)
     }
     // Owner decision 2026-12-05: a share the payer kept is never paid with money, from any funding
@@ -251,18 +263,16 @@ export class PendingSettlementService {
       throw apiError('FINANCE_OBLIGATION_ALREADY_CLOSED', HttpStatus.BAD_REQUEST)
     }
 
-    // We only need the source IOU's TYPE (the drop-vs-senior discriminator),
-    // its `dropCascadeOrigin` marker (cascade-vs-declaration discriminator —
-    // see the guard below, since PR #443 HIGH-1/MED-B), and — task-settled-
-    // amount-snapshot — its CURRENT share-percent snapshot and settled-
-    // currency label. All five are read HERE, before the transaction.
+    // We only need the source IOU's TYPE (the drop-vs-senior discriminator)
+    // and — task-settled-amount-snapshot — its CURRENT share-percent snapshot
+    // and settled-currency label. All are read HERE, before the transaction.
     //
     // security-review round 1 (MED-3, PR #599): a PRIOR version of this
     // comment claimed the conditional claim on `pending_obligations` (below)
     // protects THIS pre-transaction read. That is imprecise — the claim is a
     // conditional UPDATE on the `pending_obligations` row, it never locks
     // `transactions`. The ACTUAL invariant that makes a pre-transaction read
-    // of `sourceType`/`sourceDropCascadeOrigin`/the share-percent columns
+    // of `sourceType`/the share-percent columns
     // safe is: the partial unique index
     // `uq_pending_obligations_source_pending` (schema.ts) permits AT MOST
     // ONE `PENDING` `pending_obligations` row per `sourceTransactionId` at a
@@ -277,7 +287,6 @@ export class PendingSettlementService {
     // IOU — no re-stamp.
     const {
       sourceType,
-      sourceDropCascadeOrigin,
       sourceSeniorSharePercent,
       sourceDropSharePercent,
       sourceSettledCurrency,
@@ -302,7 +311,7 @@ export class PendingSettlementService {
     //     settlement is an internal payout). Booked either by
     //     declareUsdtProjectIncome (payoutRequestId=null) or, since PR #443
     //     (task-drop-share-pending-parity), by the drop-payout cascade itself
-    //     (payoutRequestId set — see the HIGH-1 funding-source guard above).
+    //     (payoutRequestId set).
     //   - anything else (SENIOR_PENDING_PAYOUT / legacy) → existing SENIOR_INCOME
     //     branch + autoCreateForSeniorPayout. UNCHANGED.
     // pending_obligations does not store the creditor role, so the source
@@ -327,41 +336,33 @@ export class PendingSettlementService {
     // `owedNow === obligation.amount` and `cumulativePaid === paidAmount`, so
     // every formula below reduces to the one that was there before.
 
-    const { debitsCompanyAccount } = resolveCompanyDebit({
-      debtorType: obligation.debtorType,
-      funding,
-      isDropObligation,
-      sourceDropCascadeOrigin,
-      // Owner decision 2026-12-05: lifts the HIGH-1 guard for a senior-paid payout.
-      sourceSeniorPaid: await isSeniorPaidIou(this.db.db, obligation.sourceTransactionId),
-    })
+    // The PR #443 HIGH-1 cascade-origin guard stood here; it protected only the company balance.
 
-    let senderId: string | null = null
-    let senderLabel: string = COMPANY_ACCOUNT_LABEL
-    if (funding && funding.fundingSource === 'ADMIN_PERSONAL') {
-      // ADMIN_PERSONAL: paid from a personal account. The payer defaults to the
-      // caller. An ADMIN caller's payer must resolve to an ADMIN; a MANAGER's is
-      // himself or an active ADMIN (checked above). The company account is NOT
-      // touched. Mirrors paySalary.
-      const payerAdminId = funding.payerAdminId ?? actor.id
-      const payer = await this.db.db.query.users.findFirst({
-        where: eq(users.id, payerAdminId),
-      })
-      // D-PAYER: a MANAGER's payer passed `assertManagerCashPartyAllowed` at the top of `settleByAdmin`
-      // (himself or an active ADMIN), so only the row must exist (`!payer` below); an ADMIN
-      // actor's payer must be an ADMIN.
-      const payerAllowed = actor.role === 'MANAGER' || payer?.role === 'ADMIN'
-      if (!payer || !payerAllowed) {
-        throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
-      }
-      senderId = payer.id
-      senderLabel = payer.displayName
+    // Company-account removal S2: every settle is paid from a personal account
+    // (ADMIN_PERSONAL), never the company account. Payer: the explicit
+    // `payerAdminId`, else the MANAGER himself, else the sole active ADMIN (409
+    // FINANCE_SOLE_ADMIN_REQUIRED when there is not exactly one). Mirrors paySalary.
+    const soleAdminPayerId =
+      funding?.payerAdminId === undefined && actor.role !== 'MANAGER'
+        ? (await this.db.db.transaction((tx) => resolveSoleAdmin(tx))).id
+        : undefined
+    const payerAdminId = funding?.payerAdminId ?? soleAdminPayerId ?? actor.id
+    const payer = await this.db.db.query.users.findFirst({
+      where: eq(users.id, payerAdminId),
+    })
+    // D-PAYER: a MANAGER's payer passed `assertManagerCashPartyAllowed` at the top of `settleByAdmin`
+    // (himself or an active ADMIN), so only the row must exist (`!payer` below); an ADMIN
+    // actor's payer must be an ADMIN.
+    const payerAllowed = actor.role === 'MANAGER' || payer?.role === 'ADMIN'
+    if (!payer || !payerAllowed) {
+      throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
     }
+    const senderId: string = payer.id
+    const senderLabel: string = payer.displayName
     const currency = resolveSettleCurrency({
       obligationCurrency: obligation.currency,
       funding,
       isDropObligation,
-      debitsCompanyAccount,
     })
 
     // security-review round 2 (MED-1 finding, same shape as `paySalary` —
@@ -394,8 +395,7 @@ export class PendingSettlementService {
     // relies entirely on the invariant "every pending_obligations row is
     // USDT" — this re-asserts the SAME whitelist against the FULLY-RESOLVED
     // currency so a corrupted/legacy obligation currency can never silently
-    // bypass BIZ-03. Covers BOTH funding sources (COMPANY_ACCOUNT is forced to
-    // USDT just above — trivially passes). Skipped for a DROP obligation —
+    // bypass BIZ-03. Skipped for a DROP obligation —
     // see the extended comment on `assertSettleCurrencyAllowed`.
     if (!isDropObligation) assertSettleCurrencyAllowed(currency)
 
@@ -532,8 +532,8 @@ export class PendingSettlementService {
 
     // task-receipts-backend (#10): a settle from the user-facing dialog supplies
     // `funding` carrying a MANDATORY receipt. Re-validate on the service against
-    // the RESOLVED currency (COMPANY_ACCOUNT → USDT → explorer-only), and verify
-    // the doc binding for an ADMIN_PERSONAL file receipt. The legacy obligation-id
+    // the RESOLVED currency (USDT → explorer-only), and verify the doc binding
+    // for a file receipt. The legacy obligation-id
     // `:id/settle-admin` route passes NO funding and keeps its pre-feature
     // behaviour (no receipt — backward compat; that route has no UI to attach one).
     // Fix round 7 (SO-2; owner decision 2026-12-08): a MANAGER settle of an IOU carrying a receipt
@@ -603,8 +603,8 @@ export class PendingSettlementService {
     // carries ZERO CHECK constraints (verified against a scratch DB by the
     // reviewer), and Postgres' own `'NaN'::numeric >= 0` evaluates `true` —
     // a corrupted/legacy row's amount could otherwise reach the money-gate
-    // above (`parseFloat(obligation.amount)`, the `debitsCompanyAccount`
-    // balance check) AND this accumulator write completely unchecked on the
+    // above (`parseFloat(obligation.amount)`) AND this accumulator write
+    // completely unchecked on the
     // SENIOR path. Same class of defect as MED-A in PR #521 (settle a DROP
     // obligation's server-computed figure without re-validating it) — reuse
     // the SAME validator, not a second one.
@@ -638,20 +638,24 @@ export class PendingSettlementService {
       })
     }
 
-    const settleFundingSource = debitsCompanyAccount ? COMPANY_ACCOUNT_FUNDING_SOURCE : null
+    const settleFundingSource = ADMIN_PERSONAL
     if (
       isFundingSourceMismatch({
         priorSettledAmount,
         settleFundingSource,
-        sourceFundingSource,
+        // A NULL marker is a pre-S2 personal settle, i.e. ADMIN_PERSONAL; a stored
+        // COMPANY_ACCOUNT partial stays a mismatch (fails closed).
+        sourceFundingSource: sourceFundingSource ?? ADMIN_PERSONAL,
         senderId,
         sourceSenderId,
       })
     ) {
-      const describe = (value: string | null) => value ?? 'особистий рахунок адміністратора'
+      // NULL (pre-S2 personal) and ADMIN_PERSONAL name the same pot.
+      const describe = (value: string | null) =>
+        value === null || value === ADMIN_PERSONAL ? 'особистий рахунок адміністратора' : value
       // The person, when there was one. `senderLabel` is written by the same
       // flip that writes `senderId` (the payer's display name for an
-      // `ADMIN_PERSONAL` settle, 'COMPANY' otherwise), so no extra read is
+      // `ADMIN_PERSONAL` settle; a legacy row may carry another label), so no extra read is
       // needed to name them.
       const priorPayer = sourceSenderId ? ` (плательщик — ${sourceSenderLabel ?? 'админ'})` : ''
       // task-i18n-stage4-task2 (Step 1 pattern, "разбор — в лог"): the
@@ -667,18 +671,17 @@ export class PendingSettlementService {
       throw apiError('FINANCE_SETTLEMENT_FUNDING_SOURCE_MUST_MATCH', HttpStatus.BAD_REQUEST)
     }
 
-    // ONE transaction; the in-tx sequence (claim → amount re-check → lock+gate →
-    // flip → closing link) lives in settleObligationInTx. Post-commit steps below.
+    // ONE transaction; the in-tx sequence (sole-admin re-check → claim → amount
+    // re-check → flip → closing link) lives in settleObligationInTx. Post-commit steps below.
     const plan = {
       obligation,
       actor,
       funding,
       isDropObligation,
-      debitsCompanyAccount,
       currency,
+      soleAdminPayerId,
       senderId,
       senderLabel,
-      priorSettledAmount,
       settledAmountThisSettle,
       sourceSettledAmount,
       sourceSeniorSharePercent,
@@ -708,7 +711,7 @@ export class PendingSettlementService {
     }
 
     // task-soft-delete-and-money-audit (AC5): "оплата" — settling a senior/
-    // drop IOU from the company account is a payment action just like
+    // drop IOU is a payment action just like
     // paySalary. Best-effort, run AFTER the settle transaction has already
     // committed (same convention as the invoice trigger above and
     // TransactionsService.paySalary — a logging hiccup must not turn a
@@ -749,7 +752,7 @@ export class PendingSettlementService {
    * `pending_obligations` row (joined via `sourceTransactionId`). We resolve the
    * single PENDING obligation for that source transaction and delegate to the
    * existing, audited `settleByAdmin` (which performs the atomic + idempotent
-   * PENDING→PAID flip, company-account debit gate, and SENIOR_INCOME + invoice
+   * PENDING→PAID flip and SENIOR_INCOME + invoice
    * cascade). RBAC, money gate and double-settle protection are all inherited
    * verbatim from settleByAdmin — this method adds NO new money path.
    *

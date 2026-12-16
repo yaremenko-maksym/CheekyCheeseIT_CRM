@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { MAKSYM_ID, COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 
@@ -28,6 +28,7 @@ import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 
 /**
  * task-fix-obligation-amount-divergence (backlog 181, L3 in
@@ -362,6 +363,16 @@ describe.skipIf(!hasDatabaseUrl())(
       )
     })
 
+    // S2 (L-B, design note D11): booking and a default-payer settle resolve the sole active ADMIN.
+    let restoreSoleAdmin: (() => Promise<void>) | undefined
+    beforeEach(async () => {
+      restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, MAKSYM_ID)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = undefined
+    })
+
     afterAll(async () => {
       if (dbSvc) {
         await clearLedger()
@@ -399,51 +410,10 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(obligationAfter.status).toBe('PENDING')
     })
 
-    // ── AC5, direction 2a — the money gate now reads the SAME (edited) amount
-    // the ledger would debit: an edit that pushes the amount above the CURRENT
-    // balance must be rejected at settle time, not silently accepted against a
-    // stale, smaller `pending_obligations.amount`.
-    it('direction 2 (insufficiency): settle rejects when the EDITED amount exceeds the balance — proves the gate reads the synced copy, not the stale one', async () => {
-      const base = await gateBalance()
-      await declare(1000) // +1000 gross into the pool; IOU/obligation booked at 260.
-      const afterDeclare = await gateBalance()
-      expect(afterDeclare).toBeCloseTo(base + 1000, 6)
-
-      const { source: before } = await seniorObligationAndSource()
-      expect(parseFloat(before.amount)).toBeCloseTo(260, 6) // 1000 × 26%, well under afterDeclare.
-
-      // Edit the OPEN obligation's IOU to something the pool cannot cover.
-      // Pre-fix, `pending_obligations.amount` would stay at 260 — comfortably
-      // under the balance — and the gate would (wrongly) let the settle
-      // through, only for the ledger to later debit the EDITED amount off the
-      // flipped row and drive the balance negative.
-      const tooMuch = afterDeclare + 5000
-      await svc.adminUpdateTransaction(before.id, { amount: tooMuch }, ADMIN_MAKSYM)
-
-      const { obligation: obligationAfter } = await seniorObligationAndSource()
-      expect(obligationAfter.amount).toBe(String(tooMuch.toFixed(6)))
-
-      await expect(
-        settleSvc.settleByAdmin(obligationAfter.id, ADMIN_MAKSYM, {
-          fundingSource: 'COMPANY_ACCOUNT',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xobligationdivergencespec',
-        }),
-      ).rejects.toMatchObject({
-        response: expect.objectContaining({
-          code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS',
-          statusCode: 400,
-        }),
-      })
-
-      // No partial debit — the rejected settle changed nothing on the ledger.
-      expect(await gateBalance()).toBeCloseTo(afterDeclare, 6)
-      const { obligation: stillOpen } = await seniorObligationAndSource()
-      expect(stillOpen.status).toBe('PENDING')
-    })
-
-    // ── AC5, direction 2b — a settle that DOES clear the gate debits the
-    // ledger by the EXACT edited amount, not the original pre-edit share.
-    it('direction 2 (consistency): a settle that passes the gate debits the ledger by the EDITED amount, not the original share', async () => {
+    // ── AC5, direction 2 (S2) — the settle pays the EXACT edited amount, not
+    // the original pre-edit share, from the sole ADMIN's own pocket. The
+    // company-account money gate is gone, so the pool is never debited.
+    it('direction 2 (consistency, S2): the settle pays the EDITED amount ADMIN_PERSONAL as the sole ADMIN; the company ledger is untouched', async () => {
       const base = await gateBalance()
       await declare(1000) // IOU/obligation booked at 260.
       const { source: before } = await seniorObligationAndSource()
@@ -462,17 +432,20 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(res.created).toHaveLength(1)
       expect(res.created[0]!.type).toBe('SENIOR_INCOME')
 
-      // The ledger term for SENIOR_INCOME(COMPANY_ACCOUNT) reads `transactions.amount`
-      // on the flipped row — which the settle flip leaves untouched, so it is
-      // whatever adminUpdateTransaction last wrote (555), never the original 260.
+      // The flipped row keeps whatever adminUpdateTransaction last wrote (555),
+      // never the original 260; the company ledger does not move.
       const afterSettle = await gateBalance()
-      expect(afterSettle).toBeCloseTo(beforeSettle - 555, 6)
-      expect(afterSettle).toBeCloseTo(base + 1000 - 555, 6)
+      expect(afterSettle).toBeCloseTo(beforeSettle, 6)
+      expect(afterSettle).toBeCloseTo(base + 1000, 6)
 
       const flipped = await dbSvc.db.query.transactions.findFirst({
         where: eq(transactions.id, obligation.sourceTransactionId),
       })
-      expect(flipped!.amount).toBe('555.000000')
+      expect(flipped).toMatchObject({
+        amount: '555.000000',
+        fundingSource: 'ADMIN_PERSONAL',
+        senderId: MAKSYM_ID,
+      })
     })
 
     // ── AC3 — a CLOSED obligation is untouched by this fix (out of scope). ──────
@@ -507,7 +480,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // strictly more dangerous (see MED-1 below): `settleByAdmin` OVERWRITES
     // the flipped row's `amount` with a value derived from the pre-transaction
     // snapshot, instead of leaving it untouched the way the senior flip does.
-    it('MED-4: edit-then-settle on a DROP obligation — both copies sync, ledger debits the EDITED amount (same currency, no conversion)', async () => {
+    it('MED-4 (S2): edit-then-settle on a DROP obligation — both copies sync, the settle pays the EDITED amount ADMIN_PERSONAL; company ledger untouched', async () => {
       const base = await gateBalance()
       await declare(1000) // drop IOU/obligation booked at 5% = 50.
       const { source: before } = await dropObligationAndSource()
@@ -526,17 +499,21 @@ describe.skipIf(!hasDatabaseUrl())(
         receiptExternalUrl: 'https://etherscan.io/tx/0xobligationdivergencedropspec',
       })
       expect(res.created[0]!.type).toBe('PAYOUT_DROP')
-      // Direction 2 (AC5): the ledger's PAYOUT_DROP(COMPANY_ACCOUNT) term debits
-      // EXACTLY the edited amount — not the original 50.
+      // Direction 2 (AC5, S2): the flipped row carries EXACTLY the edited amount —
+      // not the original 50 — paid by the sole ADMIN; the company ledger does not move.
       const afterSettle = await gateBalance()
-      expect(afterSettle).toBeCloseTo(beforeSettle - 321, 6)
-      expect(afterSettle).toBeCloseTo(base + 1000 - 321, 6)
+      expect(afterSettle).toBeCloseTo(beforeSettle, 6)
+      expect(afterSettle).toBeCloseTo(base + 1000, 6)
 
       const flipped = await dbSvc.db.query.transactions.findFirst({
         where: eq(transactions.id, obligation.sourceTransactionId),
       })
-      expect(flipped!.type).toBe('PAYOUT_DROP')
-      expect(flipped!.amount).toBe('321.000000')
+      expect(flipped).toMatchObject({
+        type: 'PAYOUT_DROP',
+        amount: '321.000000',
+        fundingSource: 'ADMIN_PERSONAL',
+        senderId: MAKSYM_ID,
+      })
     })
 
     // ── MED-1 (security-review round on PR #598, TOCTOU race — real DB) ───────

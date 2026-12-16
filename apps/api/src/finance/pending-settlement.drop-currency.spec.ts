@@ -17,15 +17,15 @@
  *   AC5 — exchangeRate computed server-side; the client has no channel to
  *         supply one (SettleFunding carries no such field — TypeScript
  *         itself refuses an extra property, so there is nothing to smuggle).
- *         COMPANY_ACCOUNT ignores any currency the caller might still send
- *         (defense-in-depth, mirrors the schema-level refine).
+ *         S2: a COMPANY_ACCOUNT body no longer forces USDT; every settle is
+ *         paid personally (ADMIN_PERSONAL) and the conversion rules apply.
  *   AC6 — an unrepresentable ratio is recorded as NULL, never a wrong number.
  *   AC7 — the obligation closes in full regardless of currency (no residual;
  *         the conditional UPDATE never compares amounts, only status).
  *   BIZ-03 exemption — a DROP settle in UAH/EUR does NOT throw (contrast with
  *         the SENIOR-scoped guard in finance-bugs.unit.spec.ts AC2-a/b).
  */
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
@@ -35,11 +35,18 @@ import type { InvoicesService } from '../invoices/invoices.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import { convertToBase, type BalanceCurrency } from './balance.service'
 import { isStorableExchangeRate, settledAmountError } from './exchange-rate.util'
+import { resolveSoleAdmin } from './sole-admin'
 
 const DROP_ID = '33333333-3333-4333-8333-333333333333'
 const OBLIGATION_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const SOURCE_TX_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 const ADMIN_PAYER_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+
+// S2: with no explicit payer the sole active ADMIN pays (pre-read + in-tx re-check).
+vi.mock('./sole-admin', () => ({ resolveSoleAdmin: vi.fn() }))
+beforeEach(() => {
+  vi.mocked(resolveSoleAdmin).mockResolvedValue({ id: ADMIN_PAYER_ID, walletUsdtErc20: null })
+})
 
 const settlerAdmin: SessionUser = {
   id: 'settler-1',
@@ -143,13 +150,6 @@ interface MockState {
    * `state.obligation.amount`.
    */
   staleLoadAmount?: string
-  /**
-   * task-drop-topup (task 3b, AC7): the company-account balance the ledger
-   * sum returns. Default keeps every pre-existing fixture's behaviour (a
-   * balance no settle can exhaust); a test that wants to observe WHICH figure
-   * the money gate demands sets it just above/below the expected one.
-   */
-  companyBalance?: string
 }
 
 function makeService(initial: Partial<MockState> = {}) {
@@ -182,7 +182,6 @@ function makeService(initial: Partial<MockState> = {}) {
   }
 
   let obligationStatus: 'PENDING' | 'PAID' | 'CANCELLED' = state.obligation.status
-  let ledgerSelectCount = 0
 
   // task-settled-amount-snapshot (MED-3, security-review PR #599 round 1):
   // settleByAdmin writes `settledAmount` as a DB-native SQL fragment —
@@ -221,19 +220,9 @@ function makeService(initial: Partial<MockState> = {}) {
   }
 
   const mkDbtx = () => ({
+    // S2: no company lock / ledger read any more — no `select` here, so a
+    // regression that reads the company balance throws.
     execute: vi.fn(async () => undefined),
-    // computeCompanyAccountBalanceFromLedger sums N ledger terms (one select
-    // per term). Attribute the whole balance to the FIRST term and 0 to every
-    // other so the derived balance equals exactly 1_000_000 (gate passes) —
-    // mirrors pending-settlement.spec.ts's makeService.
-    select: () => ({
-      from: () => ({
-        where: async () => {
-          const count = ledgerSelectCount++
-          return [{ total: count === 0 ? (state.companyBalance ?? '1000000') : '0' }]
-        },
-      }),
-    }),
     update: (table: unknown) => ({
       set: (patch: Record<string, unknown>) => ({
         where: (predicate: unknown) => {
@@ -367,13 +356,15 @@ describe('settleByAdmin — DROP obligation, currency conversion (task-drop-payo
   // not crash resolving the date-of-record when `funding` itself is
   // `undefined` — `funding?.txDate` must short-circuit safely rather than
   // dereferencing a property of `undefined`.
-  it('no funding arg at all (legacy call) — resolves the date-of-record safely, defaults to COMPANY_ACCOUNT/USDT', async () => {
+  it('no funding arg at all (legacy call) — resolves the date-of-record safely, paid personally by the sole ADMIN in the obligation currency (S2)', async () => {
     const { svc, settledTx, obligationStatus } = makeService()
     await svc.settleByAdmin(OBLIGATION_ID, settlerAdmin)
     expect(obligationStatus()).toBe('PAID')
     const row = settledTx()
     expect(row['currency']).toBe('USDT')
     expect(row['amount']).toBe('1000.000000')
+    expect(row['fundingSource']).toBe('ADMIN_PERSONAL')
+    expect(row['senderId']).toBe(ADMIN_PAYER_ID)
   })
 
   it('AC2/AC4: default currency (omitted) — no NBU call, amount unchanged, exchangeRate=1, original snapshot stamped', async () => {
@@ -523,20 +514,18 @@ describe('settleByAdmin — DROP obligation, currency conversion (task-drop-payo
     ).resolves.toBeDefined()
   })
 
-  it('AC5 (defense-in-depth): COMPANY_ACCOUNT forces USDT even if a caller bypasses the schema and sends a mismatched currency', async () => {
+  it('S2: a COMPANY_ACCOUNT body no longer forces USDT — paid personally, the requested currency is converted like any other', async () => {
     const { svc, settledTx } = makeService()
-    // The shared Zod schema (refineCompanyAccountUsdt) would reject this at
-    // the HTTP boundary — this proves the SERVICE itself does not trust an
-    // out-of-band caller either: `currency` is force-overwritten to USDT in
-    // the COMPANY_ACCOUNT branch regardless of what `funding.currency` says.
     await svc.settleByAdmin(OBLIGATION_ID, settlerAdmin, {
       fundingSource: 'COMPANY_ACCOUNT',
       currency: 'UAH' as never,
       ...RECEIPT_EXPLORER,
     })
     const row = settledTx()
-    expect(row['currency']).toBe('USDT')
-    expect(row['amount']).toBe('1000.000000')
+    expect(row['currency']).toBe('UAH')
+    expect(row['originalAmount']).toBe('1000')
+    expect(row['fundingSource']).toBe('ADMIN_PERSONAL')
+    expect(row['senderId']).toBe(ADMIN_PAYER_ID)
   })
 
   it('AC6: an unrepresentable ratio (rate below numeric(18,8) resolution) is recorded as NULL, not a wrong number', async () => {
@@ -727,7 +716,7 @@ describe('settleByAdmin — stale NBU rate (MED-2, security-review PR #521 round
     expect(getRates).not.toHaveBeenCalled()
   })
 
-  it('a stale rate does NOT block COMPANY_ACCOUNT (forced USDT — no conversion, NBU never called)', async () => {
+  it('a stale rate does NOT block a COMPANY_ACCOUNT body with no currency (obligation currency — no conversion, NBU never called)', async () => {
     const { svc, getRates } = makeService({ rates: { ...DEFAULT_RATES, stale: true } })
     await expect(
       svc.settleByAdmin(OBLIGATION_ID, settlerAdmin, {
@@ -1292,11 +1281,11 @@ function toppedUpService(overrides: Partial<MockState> = {}) {
       settledAmount: '100.000000',
       settledCurrency: 'USDT',
       settledSharePercent: 26,
-      // The first payment came from the company account, with no personal
-      // payer — the pair the AC14 guard (#607) requires the top-up to match.
-      fundingSource: 'COMPANY_ACCOUNT',
-      senderId: null,
-      senderLabel: 'COMPANY',
+      // S2: the first payment was made personally by the sole ADMIN — the pair
+      // the AC14 guard (#607) requires the top-up (defaulting to that ADMIN) to match.
+      fundingSource: 'ADMIN_PERSONAL',
+      senderId: ADMIN_PAYER_ID,
+      senderLabel: 'Admin Payer',
     }),
     ...overrides,
   })
@@ -1429,9 +1418,9 @@ describe('settleByAdmin — DROP top-up of a partly paid obligation (task 3b)', 
         amount: '100.000000',
         settledAmount: '100.000000',
         settledCurrency: 'USDT',
-        fundingSource: 'COMPANY_ACCOUNT',
-        senderId: null,
-        senderLabel: 'COMPANY',
+        fundingSource: 'ADMIN_PERSONAL',
+        senderId: ADMIN_PAYER_ID,
+        senderLabel: 'Admin Payer',
       }),
     })
     await svc.settleByAdmin(OBLIGATION_ID, settlerAdmin)
@@ -1461,19 +1450,11 @@ describe('settleByAdmin — DROP top-up of a partly paid obligation (task 3b)', 
     ).rejects.toThrow(/became zero/)
   })
 
-  it('AC7: the money gate demands the REMAINDER, not the obligation`s full figure', async () => {
-    // 30 is owed and the account holds exactly 30. Gating on the full 130 would
-    // refuse a top-up the company can demonstrably afford.
-    const { svc, obligationStatus } = toppedUpService({ companyBalance: '30' })
+  it('S2 (was AC7): a top-up has no company-account gate — it settles personally', async () => {
+    const { svc, obligationStatus, settledTx } = toppedUpService()
     await svc.settleByAdmin(OBLIGATION_ID, settlerAdmin)
     expect(obligationStatus()).toBe('PAID')
-  })
-
-  it('AC7: and it is still a real gate — one cent short and the settle refuses', async () => {
-    const { svc } = toppedUpService({ companyBalance: '29.99' })
-    await expect(svc.settleByAdmin(OBLIGATION_ID, settlerAdmin)).rejects.toThrow(
-      /Insufficient funds/,
-    )
+    expect(settledTx()['fundingSource']).toBe('ADMIN_PERSONAL')
   })
 
   it('AC8: a top-up in a currency other than the obligation`s is refused, in the place the rate is stamped', async () => {

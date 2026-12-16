@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
   bootManagerDenyApp,
@@ -92,6 +94,16 @@ describe.skipIf(!hasDatabaseUrl())('ADMIN income with the project manager as rec
       )
     }
   }, 300_000)
+
+  // S2 (L-B, D11): IOU booking and settle resolve the sole active ADMIN; archive the others per test.
+  let restoreSoleAdmin: (() => Promise<void>) | undefined
+  beforeEach(async () => {
+    restoreSoleAdmin = await isolateSoleAdmin(drizzle(app.pool), app.admin.id)
+  })
+  afterEach(async () => {
+    await restoreSoleAdmin?.()
+    restoreSoleAdmin = undefined
+  })
 
   afterAll(async () => {
     if (app) await cleanup()

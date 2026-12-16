@@ -36,6 +36,7 @@ import { withPeriodMonth } from './period-month.util'
 import { RETAINED_SHARE_FUNDING_SOURCE } from './retained-share.util'
 import { resolveTransactionDate } from './transaction-date.util'
 import { TransactionsService } from './transactions.service'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 
 /**
  * Owner decision 2026-12-05 (PR #1592 follow-up) — REAL-DB + real-HTTP integration.
@@ -422,6 +423,16 @@ describe.skipIf(!hasDatabaseUrl())(
       verifyScript.clear()
     })
 
+    // S2 (L-B, design note D11): booking and a default-payer settle resolve the sole active ADMIN.
+    let restoreSoleAdmin: (() => Promise<void>) | undefined
+    beforeEach(async () => {
+      restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, MAKSYM_ID)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = undefined
+    })
+
     afterAll(async () => {
       try {
         await clearLedger()
@@ -505,7 +516,7 @@ describe.skipIf(!hasDatabaseUrl())(
       )
     })
 
-    it('HIGH-1 lift over HTTP: a senior-paid drop IOU settles from the company account; the company pays exactly the drop share', async () => {
+    it('S2 over HTTP: a COMPANY_ACCOUNT body on a senior-paid drop IOU settles ADMIN_PERSONAL as the sole ADMIN; the company account is not debited', async () => {
       const gross = 1000
       const dropShare = (gross * DROP_SHARE) / 100
       const { payoutId } = await payOwnIncome(SENIOR, gross)
@@ -513,23 +524,24 @@ describe.skipIf(!hasDatabaseUrl())(
       const before = await balance()
       const res = await settleHttp(drop.tx.id, COMPANY_ACCOUNT('dropca'))
       expect(res.statusCode).toBe(201)
-      expect(await balance()).toBeCloseTo(before - dropShare, 6)
+      expect(await balance()).toBeCloseTo(before, 6)
       const settled = await dbSvc.db.query.transactions.findFirst({
         where: eq(transactions.id, drop.tx.id),
       })
       expect(settled).toMatchObject({
         type: 'PAYOUT_DROP',
         status: 'PAID',
-        fundingSource: 'COMPANY_ACCOUNT',
+        fundingSource: 'ADMIN_PERSONAL',
+        senderId: ADMIN_MAKSYM.id,
       })
       expect((await svc.getDropSelfSummary(DROP)).balance).toBeCloseTo(dropShare, 6)
       // No double booking: the flipped row is no longer an open IOU, so a repeat is refused.
       const again = await settleHttp(drop.tx.id, COMPANY_ACCOUNT('dropca2'))
       expect(again.statusCode).toBe(404)
-      expect(await balance()).toBeCloseTo(before - dropShare, 6)
+      expect(await balance()).toBeCloseTo(before, 6)
     })
 
-    it('a DROP-paid batch owed to another user (the project drop changed before the payment): the drop IOU is still refused from the company account', async () => {
+    it('S2: a DROP-paid batch owed to another user (the project drop changed before the payment): a COMPANY_ACCOUNT body settles the drop IOU ADMIN_PERSONAL; company unchanged', async () => {
       const setProjectDrop = (dropId: string) =>
         dbSvc.db.update(projects).set({ dropId }).where(eq(projects.id, DROP_PROJECT))
       try {
@@ -541,8 +553,15 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(owed.obligation.status).toBe('PENDING')
         const before = await balance()
         const res = await settleHttp(owed.tx.id, COMPANY_ACCOUNT('reassigned'))
-        expect(res.statusCode).toBe(400)
-        expect(res.json()).toMatchObject({ code: 'FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT' })
+        expect(res.statusCode).toBe(201)
+        const settled = await dbSvc.db.query.transactions.findFirst({
+          where: eq(transactions.id, owed.tx.id),
+        })
+        expect(settled).toMatchObject({
+          status: 'PAID',
+          fundingSource: 'ADMIN_PERSONAL',
+          senderId: ADMIN_MAKSYM.id,
+        })
         expect(await balance()).toBeCloseTo(before, 6)
       } finally {
         await setProjectDrop(DROP.id)
@@ -622,9 +641,9 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(parseFloat(settled!.amount)).toBeCloseTo(140, 6)
       })
 
-      // HIGH-1 lift (owner decision 2026-12-05) covers senior-paid payouts only: the open remainder
-      // of a DROP-paid payout keeps the cascade-origin refusal from the company account.
-      it('legacy batch, drop share raised 5 -> 15 before the payment: the open drop remainder is still refused from the company account', async () => {
+      // S2: the cascade-origin refusal went with the company account; the open remainder of a
+      // DROP-paid payout settles like any other IOU, from the sole ADMIN's own pocket.
+      it('legacy batch, drop share raised 5 -> 15 before the payment: the open drop remainder settles ADMIN_PERSONAL; company unchanged', async () => {
         const setDropShare = (percent: number) =>
           dbSvc.db.update(users).set({ dropSharePercent: percent }).where(eq(users.id, DROP.id))
         try {
@@ -633,16 +652,15 @@ describe.skipIf(!hasDatabaseUrl())(
           expect(extra).toBeUndefined()
           expect(parseFloat(retained!.tx.amount)).toBeCloseTo(50, 6)
           expect(parseFloat(open!.tx.amount)).toBeCloseTo(100, 6)
-          await expect(
-            settleSvc.settleByAdmin(open!.obligation.id, ADMIN_MAKSYM, COMPANY_ACCOUNT('rmd1')),
-          ).rejects.toMatchObject({
-            response: expect.objectContaining({
-              code: 'FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT',
-              statusCode: 400,
-            }),
-          })
-          const res = await settleHttp(open!.tx.id, ADMIN_PERSONAL('rmd2'))
+          const before = await balance()
+          const res = await settleHttp(open!.tx.id, COMPANY_ACCOUNT('rmd2'))
           expect(res.statusCode).toBe(201)
+          const settled = await dbSvc.db.query.transactions.findFirst({
+            where: eq(transactions.id, open!.tx.id),
+          })
+          expect(settled).toMatchObject({ status: 'PAID', fundingSource: 'ADMIN_PERSONAL' })
+          expect(parseFloat(settled!.amount)).toBeCloseTo(100, 6)
+          expect(await balance()).toBeCloseTo(before, 6)
         } finally {
           await setDropShare(DROP_SHARE)
         }

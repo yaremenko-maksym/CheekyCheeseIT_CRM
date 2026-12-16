@@ -384,7 +384,7 @@ describe('settle of an IOU carrying a receipt he did not bind (fix round 7, SO-2
     expect(h.txInserts[0]).toMatchObject({ action: 'PAY', targetId: SRC_ID, actorId: MANAGER.id })
     expect(h.txInserts[0]?.['metadata']).toMatchObject({
       obligationId: OB_ID,
-      fundingSource: null,
+      fundingSource: 'ADMIN_PERSONAL',
       newDocId: null,
       newExtUrl: null,
     })
@@ -525,6 +525,25 @@ describe('settle payer: himself or an active ADMIN (D-SETTLE)', () => {
     })
     expect(render(h.partyReads[0]!.allowed).params).toEqual([MANAGER.id, MANAGER.id])
     expect(h.flipSet()).toMatchObject({ senderId: MANAGER.id })
+  })
+
+  it('S2: a MANAGER funding body without fundingSource settles as ADMIN_PERSONAL', async () => {
+    const h = build(MANAGER)
+    await h.svc.settleByAdminSourceTransaction(SRC_ID, MANAGER, {
+      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+    })
+    expect(h.flipSet()).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', senderId: MANAGER.id })
+  })
+
+  it('S2: a MANAGER sending COMPANY_ACCOUNT is still refused 403 with no flip', async () => {
+    const h = build(MANAGER)
+    await expect(
+      h.svc.settleByAdminSourceTransaction(SRC_ID, MANAGER, {
+        fundingSource: 'COMPANY_ACCOUNT',
+        receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      }),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_MANAGER_CASH_ADMIN_ONLY' }, status: 403 })
+    expect(h.flips()).toHaveLength(0)
   })
 
   it('a MANAGER whose allowed payer row is gone is the payer 400', async () => {
