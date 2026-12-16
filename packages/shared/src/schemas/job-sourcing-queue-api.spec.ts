@@ -770,16 +770,17 @@ describe('jobQueueSeniorOptionsResponseSchema — GET /job-queue/seniors', () =>
   const option = {
     id: U1,
     name: 'Olena K.',
+    teamId: U2,
     teamName: 'Team Alpha',
     technicalRoles: ['BACKEND_ENGINEER', 'DEVOPS_ENGINEER'],
   }
 
-  it('carries the id, the display name, the team name and the technical roles, and nothing else', () => {
+  it('carries the id, the display name, the team id and name and the technical roles, and nothing else', () => {
     expect(jobQueueSeniorOptionsResponseSchema.parse({ items: [option] })).toEqual({
       items: [option],
     })
     expect(jobQueueSeniorOptionsResponseSchema.parse({ items: [] })).toEqual({ items: [] })
-    for (const field of ['email', 'teamId', 'role', 'profile']) {
+    for (const field of ['email', 'role', 'profile']) {
       const leaky = { items: [{ ...option, [field]: 'x' }] }
       expect(jobQueueSeniorOptionsResponseSchema.safeParse(leaky).success, field).toBe(false)
     }
@@ -788,15 +789,19 @@ describe('jobQueueSeniorOptionsResponseSchema — GET /job-queue/seniors', () =>
     )
   })
 
-  it('refuses a non-uuid id; bounds the name and the team name at 255; a team may be null', () => {
+  it('refuses a non-uuid id or team id; bounds the name and the team name at 255; a team may be null', () => {
     const parse = (o: object) => jobQueueSeniorOptionsResponseSchema.safeParse({ items: [o] })
     expect(parse({ ...option, id: 'senior-1' }).success).toBe(false)
     expect(parse({ ...option, name: 'x'.repeat(255) }).success).toBe(true)
     expect(parse({ ...option, name: 'x'.repeat(256) }).success).toBe(false)
     expect(parse({ ...option, teamName: 'x'.repeat(255) }).success).toBe(true)
     expect(parse({ ...option, teamName: 'x'.repeat(256) }).success).toBe(false)
-    // a senior with no live membership (STUDIO only) has no team, never a placeholder string
+    // a senior with no team has null, never a placeholder string
     expect(parse({ ...option, teamName: null }).success).toBe(true)
+    expect(parse({ ...option, teamId: null }).success).toBe(true)
+    expect(parse({ ...option, teamId: 'team-1' }).success).toBe(false)
+    const { teamId: _omitted, ...withoutTeamId } = option
+    expect(parse(withoutTeamId).success).toBe(false)
     expect(parse({ id: U1, name: 'Olena K.', technicalRoles: [] }).success).toBe(false)
   })
 
@@ -1130,12 +1135,12 @@ const FOREIGN_IDENTITY =
 
 /**
  * Fields that match FOREIGN_IDENTITY by name but only ever name the VIEWER's own team. The senior
- * picker's `teamName`: a TEAM scope (every HR) reads only its own team's name (the SQL pins the
- * membership to the scope team; the RBAC integration spec asserts it), and only STUDIO, which is
- * ADMIN-only and sees every team anyway, names any other.
+ * picker's `teamId` and `teamName`: one membership row gives both, a TEAM scope (every HR) reads
+ * only its own team (the SQL pins the membership to the scope team; the RBAC integration spec
+ * asserts it), and only STUDIO, which is ADMIN-only and sees every team anyway, names any other.
  */
 const OWN_TEAM_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  jobQueueSeniorOptionsResponseSchema: ['teamName'],
+  jobQueueSeniorOptionsResponseSchema: ['teamId', 'teamName'],
   // Task 7.3b: a card senior's `team` (§5.6 headings) is filled in the STUDIO scope only, which is
   // ADMIN-only; a TEAM scope (every HR) omits the key (the card-fields integration spec asserts it).
   jobQueueCardResponseSchema: ['teamId', 'teamName'],
@@ -1168,14 +1173,16 @@ describe('AC4: no response shape carries foreign identity', () => {
     },
   )
 
-  it('the own-team exemption is exactly the picker team name and the ADMIN-only card team, and nothing else', () => {
+  it('the own-team exemption is exactly the picker team and the ADMIN-only card team, and nothing else', () => {
     expect(OWN_TEAM_FIELDS).toEqual({
-      jobQueueSeniorOptionsResponseSchema: ['teamName'],
+      jobQueueSeniorOptionsResponseSchema: ['teamId', 'teamName'],
       jobQueueCardResponseSchema: ['teamId', 'teamName'],
       jobQueueCardSeniorSchema: ['teamId', 'teamName'],
       jobQueueSeniorsContinuationSchema: ['teamId', 'teamName'],
     })
-    expect(keysOf(jobQueueSeniorOptionsResponseSchema)).toContain('teamName')
+    expect(keysOf(jobQueueSeniorOptionsResponseSchema)).toEqual(
+      expect.arrayContaining(['teamId', 'teamName']),
+    )
   })
 
   /**

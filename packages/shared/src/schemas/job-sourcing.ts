@@ -2131,10 +2131,11 @@ export const jobQueueForeignSubmissionSchema = z
 export const JOB_QUEUE_SENIOR_OPTIONS_MAX = 200
 
 /**
- * GET `/job-queue/seniors`: the seniors of the viewer's resolved scope, and only who they are,
- * which team the picker groups them under (`teams.name`, varchar 255; null for a senior with no live
- * membership, which only the STUDIO scope can list) and the senior's own technical roles, which
- * preset the filters of the external feed links (external vacancy intake PR 4).
+ * GET `/job-queue/seniors`: per senior, the user id, the display name (at most 255 characters), one
+ * team as an id (`teamId`, a uuid or null) and a display name (`teamName`, at most 255 characters or
+ * null), and the senior's own technical roles, which preset the filters of the external feed links
+ * (external vacancy intake PR 4). Two teams may share a name; only `teamId` tells them apart. The
+ * schema ties neither null to the other nor to a scope. At most `JOB_QUEUE_SENIOR_OPTIONS_MAX` items.
  */
 export const jobQueueSeniorOptionsResponseSchema = z
   .object({
@@ -2144,6 +2145,7 @@ export const jobQueueSeniorOptionsResponseSchema = z
           .object({
             id: z.string().uuid(),
             name: z.string().max(255),
+            teamId: z.string().uuid().nullable(),
             teamName: z.string().max(255).nullable(),
             technicalRoles: z.array(technicalRoleSchema).max(TECHNICAL_ROLES.length),
           })

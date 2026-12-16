@@ -138,7 +138,15 @@ function harness() {
     sources: vi.fn(async () => PAGE),
     seniors: vi.fn(async () => PAGE),
     seniorOptions: vi.fn(async (): Promise<unknown> => ({
-      items: [{ id: OPP, name: 'A Senior', teamName: 'Alpha', technicalRoles: ['QA_ENGINEER'] }],
+      items: [
+        {
+          id: OPP,
+          name: 'A Senior',
+          teamId: TEAM,
+          teamName: 'Alpha',
+          technicalRoles: ['QA_ENGINEER'],
+        },
+      ],
     })),
   }
   const actions = {
@@ -324,7 +332,15 @@ describe('JobQueueController — reads', () => {
   it('seniorOptions: passes the caller and the team, and answers the items', async () => {
     const h = harness()
     expect(await h.controller.seniorOptions({ teamId: TEAM }, HR)).toEqual({
-      items: [{ id: OPP, name: 'A Senior', teamName: 'Alpha', technicalRoles: ['QA_ENGINEER'] }],
+      items: [
+        {
+          id: OPP,
+          name: 'A Senior',
+          teamId: TEAM,
+          teamName: 'Alpha',
+          technicalRoles: ['QA_ENGINEER'],
+        },
+      ],
     })
     expect(h.queue.seniorOptions).toHaveBeenCalledWith(HR, { teamId: TEAM })
   })
@@ -345,6 +361,7 @@ describe('JobQueueController — reads', () => {
         {
           id: OPP,
           name: 'A Senior',
+          teamId: TEAM,
           teamName: 'Alpha',
           technicalRoles: [],
           email: 'x@example.com',

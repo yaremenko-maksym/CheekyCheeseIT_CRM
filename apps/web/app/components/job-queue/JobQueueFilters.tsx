@@ -36,7 +36,7 @@ export type JobQueueFilterValue = Partial<
 /** The multi-select groups; the salary currency and minimum are scalars inside the salary group. */
 type Group = 'source' | 'eligibility' | 'availability' | 'seniorIds' | 'salary'
 
-type SeniorOption = { id: string; name: string; teamName: string | null }
+type SeniorOption = { id: string; name: string; teamId: string | null; teamName: string | null }
 /** The picker's load state: `items` is absent until the first answer, and survives a failed refetch. */
 type SeniorPicker = {
   items: ReadonlyArray<SeniorOption> | undefined
@@ -216,11 +216,14 @@ function FilterGroup({
   )
 }
 
-/** The options by team, in the server's order (team, team-less last, then name): the group order. */
-function byTeam(items: ReadonlyArray<SeniorOption>): Array<[string | null, SeniorOption[]]> {
+/**
+ * The options by team id, not name (two teams may share a name), in the server's order (team,
+ * team-less last, then name): the group order. Every group is non-empty.
+ */
+function byTeam(items: ReadonlyArray<SeniorOption>): SeniorOption[][] {
   const teams = new Map<string | null, SeniorOption[]>()
-  for (const item of items) teams.set(item.teamName, [...(teams.get(item.teamName) ?? []), item])
-  return [...teams]
+  for (const item of items) teams.set(item.teamId, [...(teams.get(item.teamId) ?? []), item])
+  return [...teams.values()]
 }
 
 /** Rows win over the error: a failed refetch keeps the list the recruiter is already using. */
@@ -264,10 +267,12 @@ function SeniorRows({
         {/* One team is a flat list; several (ADMIN, or an HR of several teams) get a heading each. */}
         {teams.length === 1
           ? picker.items.map(check)
-          : teams.map(([team, rows]) => {
-              const heading = team ?? i18n._(NO_TEAM.id)
+          : teams.map((rows) => {
+              const { teamId, teamName } = rows[0]!
+              const heading = teamName ?? i18n._(NO_TEAM.id)
               return (
-                <div key={heading} role="group" aria-label={heading}>
+                // a uuid never equals the sentinel, so the no-team group keeps its own key
+                <div key={teamId ?? 'no-team'} role="group" aria-label={heading}>
                   <p
                     aria-hidden
                     className="truncate px-2 pt-2 text-xs font-medium text-muted-foreground"
