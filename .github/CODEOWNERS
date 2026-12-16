@@ -52,8 +52,6 @@ apps/web/app/lib/persister.ts @yaremenko-maksym
 
 # Web finance: transactions, payouts, company account / wallet, requisites, invoices.
 apps/web/app/routes/_authenticated/finance/ @yaremenko-maksym
-apps/web/app/routes/_authenticated/admin/wallet.index.tsx @yaremenko-maksym
-apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx @yaremenko-maksym
 apps/web/app/routes/invoice.v.$transactionId.tsx @yaremenko-maksym
 apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx @yaremenko-maksym
 apps/web/app/components/archive/ArchivePendingTransactionsList.tsx @yaremenko-maksym
