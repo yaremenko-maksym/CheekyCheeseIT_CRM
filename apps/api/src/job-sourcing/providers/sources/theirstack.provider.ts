@@ -246,7 +246,7 @@ function makeSpec(
  * check, instead of a boolean someone sets. The owner's authenticated smoke makes ONE search that
  * returns FEWER jobs than it asked for and writes down what it saw:
  *
- * - `observedAt`: when (ISO, UTC, milliseconds);
+ * - `observedAt`: when (ISO 8601 with any UTC offset, e.g. `Z` or `+02:00`);
  * - `requestedLimit`: the `limit` sent;
  * - `jobsReturned`: `data.length` of the response;
  * - `creditBalanceBefore` / `creditBalanceAfter`: TheirStack's own credit balance either side of
