@@ -549,9 +549,9 @@ for name, args in toks:
         name == "taskkill" and any(re.match(r"^[/-]+(im|fi)(:|$)", a, re.I) for a in args)
     ):
         reasons.append(
-            "BROADCAST-KILL|`%s` бьёт по шаблону/имени и гасит процессы ЛЮБОГО "
-            "агента, не только твои. Именно так PR #547 дважды убил dev-API "
-            "параллельно работавшего кодера." % name
+            "BROADCAST-KILL|`%s` matches by pattern/name and kills the processes of ANY "
+            "agent, not only yours. This is exactly how PR #547 twice killed the dev API "
+            "of a coder working in parallel." % name
         )
         break
 
@@ -650,17 +650,17 @@ for name, args in toks:
             break
     if sub and NONLITERAL.search(sub):
         reasons.append(
-            "WORKTREE-OPAQUE|`git worktree %s` — подкоманда задана НЕ литералом, "
-            "поэтому я не знаю, читающая она (`list`) или разрушающая "
-            "(`remove`/`prune`). Напиши подкоманду явно." % sub
+            "WORKTREE-OPAQUE|`git worktree %s` — the subcommand is NOT a literal, "
+            "so I do not know whether it reads (`list`) or destroys "
+            "(`remove`/`prune`). Write the subcommand explicitly." % sub
         )
         break
     if sub == "prune":
         reasons.append(
-            "WORKTREE-PRUNE|`git worktree prune` снимает регистрацию ВСЕХ "
-            "worktree, чьи каталоги git считает исчезнувшими — включая чужие "
-            "живые. Ты не видишь других агентов и не можешь судить, брошен ли "
-            "их worktree (PR #544)."
+            "WORKTREE-PRUNE|`git worktree prune` unregisters ALL "
+            "worktrees whose directories git considers gone — including foreign "
+            "live ones. You do not see other agents and cannot judge whether their "
+            "worktree is abandoned (PR #544)."
         )
         break
     if sub == "add":
@@ -713,13 +713,13 @@ for name, args in toks:
             # same command was refused.
             if NONLITERAL.search(t):
                 reasons.append(
-                    "WORKTREE-OPAQUE|`git worktree remove %s` — путь задан НЕ "
-                    "литералом (переменная / подстановка / glob). Развернуть его "
-                    "я не могу: для этого пришлось бы его выполнить. Значит я не "
-                    "знаю, ЧЕЙ это каталог, и промолчать не имею права — молчание "
-                    "здесь неотличимо от «проверил, всё чисто». Разверни путь сам "
-                    "и передай явным литералом (`echo %s`): свой я пропущу, чужой "
-                    "назову. Убираешь пачкой — по одному." % (t, t)
+                    "WORKTREE-OPAQUE|`git worktree remove %s` — the path is NOT a "
+                    "literal (variable / substitution / glob). I cannot expand "
+                    "it: that would mean executing it. So I do not "
+                    "know WHOSE directory it is, and I may not stay silent — silence "
+                    "here looks the same as \"checked, all clean\". Expand the path yourself "
+                    "and pass it as an explicit literal (`echo %s`): I will let yours through and "
+                    "name a foreign one. Removing a batch? One at a time." % (t, t)
                 )
                 continue
             t_abs = resolve(t, gdir)
@@ -744,22 +744,22 @@ for name, args in toks:
                 continue  # recorded against THIS agent_id, or (main thread) my session
             if in_scratch:
                 reasons.append(
-                    "WORKTREE-UNRECORDED|`git worktree remove %s` — этот путь в "
-                    "ОБЩЕМ scratchpad сессии (там лежат чекауты всех агентов "
-                    "сессии, а не только твои), и записи о том, что его создал "
-                    "ТЫ, у меня нет. Поэтому я не знаю, чей он. Запись делается "
-                    "после успешного `git worktree add` в этой сессии (путь "
-                    "литералом или через переменную — неважно). Чужой стух — "
-                    "сообщи главному потоку сессии: он может удалить чекауты "
-                    "своих субагентов; остальное убирает владелец скриптом "
+                    "WORKTREE-UNRECORDED|`git worktree remove %s` — this path is in "
+                    "the SHARED session scratchpad (it holds the checkouts of every agent "
+                    "of the session, not only yours), and I have no record that "
+                    "YOU created it. So I do not know whose it is. A record is made "
+                    "after a successful `git worktree add` in this session (a literal "
+                    "path or one from a variable — either way). A foreign one is stale? "
+                    "Tell the session main thread: it can remove the checkouts "
+                    "of its subagents; the owner removes the rest with the script "
                     "scripts/devops/sweep-orphan-worktrees.sh." % t
                 )
                 continue
             reasons.append(
-                "WORKTREE-REMOVE|`git worktree remove %s` — это НЕ твой worktree "
-                "(твой: %s). На PR #544 ровно эта команда снесла worktree "
-                "ревьюера, ждавшего следующего раунда, и выбросила его в общий "
-                "чекаут." % (t, own_wt or own_scratch or "<не в worktree>")
+                "WORKTREE-REMOVE|`git worktree remove %s` — this is NOT your worktree "
+                "(yours: %s). On PR #544 exactly this command wiped the worktree "
+                "of a reviewer waiting for the next round and threw the reviewer into the shared "
+                "checkout." % (t, own_wt or own_scratch or "<not in a worktree>")
             )
         continue
 
@@ -1001,10 +1001,10 @@ if mutating or redirect_targets:
     foreign = sorted(s for s in referenced if s != own_seg)
     if foreign:
         reasons.append(
-            "FOREIGN-WORKTREE|команда мутирует дерево другого агента "
-            "(.claude/worktrees/%s; твой — %s). На PR #551 ревьюер именно так "
-            "откатывал файл в ЖИВОМ worktree работающего кодера ради проверки "
-            "красноты." % (", ".join(foreign), own_seg or "<не в worktree>")
+            "FOREIGN-WORKTREE|the command mutates another agent's tree "
+            "(.claude/worktrees/%s; yours — %s). On PR #551 a reviewer did exactly this: "
+            "rolled back a file in the LIVE worktree of a working coder for a redness "
+            "check." % (", ".join(foreign), own_seg or "<not in a worktree>")
         )
     elif repo_root:
         # mutation aimed at the shared checkout itself (not via .claude/worktrees/)
@@ -1022,9 +1022,9 @@ if mutating or redirect_targets:
                 hits.append(c)
         if hits:
             reasons.append(
-                "SHARED-CHECKOUT|команда мутирует ОБЩИЙ чекаут по абсолютному "
-                "пути (%s), а не твой worktree (%s). Это рецидивирующая "
-                "MAIN-контаминация (zone-of-write.md FM-2)."
+                "SHARED-CHECKOUT|the command mutates the SHARED checkout by absolute "
+                "path (%s), not your worktree (%s). This is the recurring "
+                "MAIN contamination (zone-of-write.md FM-2)."
                 % (", ".join(sorted(set(hits))[:3]), own_wt)
             )
     if in_t3 and not foreign:

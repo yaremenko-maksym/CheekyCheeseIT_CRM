@@ -152,24 +152,24 @@ fi
 # Block.
 python3 -I -B -c "
 import json
-reason = '''🚫 PRE-PUSH BLOCK: последний commit на ветке '$BRANCH' не содержит 'ac_verified:' строки.
+reason = '''🚫 PRE-PUSH BLOCK: the last commit on branch '$BRANCH' has no 'ac_verified:' line.
 
-Перед push добавь в commit message:
-    ac_verified: 1,2,3        # номера AC из task-файла
-    vision: ✓ /crm/<route>    # только для UI задач
+Before you push, add to the commit message:
+    ac_verified: 1,2,3        # AC numbers from the task file
+    vision: ✓ /crm/<route>    # only for UI tasks
 
-Если AC выполнены не все — укажи сделанные + комментарий:
-    ac_verified: 1,2 (3 — blocked, см. .blocked.md)
+If not all AC are done — list the done ones + a comment:
+    ac_verified: 1,2 (3 — blocked, see .blocked.md)
 
-Если это intermediate milestone push в больших задачах — используй wip-префикс:
+If this is an intermediate milestone push in a large task — use the wip prefix:
     git commit -m \"wip(<scope>): <milestone>\"
 
-Если у ветки вообще нет AC (скриншоты, заметки, черновик) — скажи это явно:
-    ac_verified: n/a (<почему>)
+If the branch has no AC at all (screenshots, notes, draft) — say so explicitly:
+    ac_verified: n/a (<why>)
 
-Гейт закрывает ВСЕ ветки, кроме main/master, architect/*, legal/*
-(см. шапку .claude/hooks/pre-bash-coder-push-gate.sh — там же цена каждого
-исключения). См. .claude/agents/coder.md §2.9 (Verification) и §7 (Task chunking).'''
+The gate closes ALL branches except main/master, architect/*, legal/*
+(see the header of .claude/hooks/pre-bash-coder-push-gate.sh — the cost of each
+exemption is there too). See .claude/agents/coder.md §2.9 (Verification) and §7 (Task chunking).'''
 print(json.dumps({'decision': 'block', 'reason': reason}))
 " 2>/dev/null
 

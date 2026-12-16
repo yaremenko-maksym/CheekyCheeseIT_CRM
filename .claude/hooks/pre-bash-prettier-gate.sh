@@ -289,15 +289,15 @@ run_prettier() {
 
 # FAIL LOUD when no formatter is reachable — do not let unformatted code through.
 if [ -z "$PRETTIER" ] && ! command -v pnpm >/dev/null 2>&1; then
-  block "🚫 PRE-PUSH BLOCK: prettier недоступен — невозможно проверить форматирование.
+  block "🚫 PRE-PUSH BLOCK: prettier is unavailable — cannot check formatting.
 
-Похоже, в этом worktree нет node_modules (свежий isolation=worktree без pnpm install).
+It looks like this worktree has no node_modules (a fresh isolation=worktree without pnpm install).
 
-Исправь:
-    pnpm install            # из корня worktree — поднимет prettier + husky
+Fix:
+    pnpm install            # from the worktree root — brings up prettier + husky
 
-Затем повтори push. Гейт не пропускает код без проверки формата (см.
-.claude/rules/common/git-policy.md, prettier-pre-push-гейт)."
+Then repeat the push. The gate does not let code through without a format check (see
+.claude/rules/common/git-policy.md, prettier pre-push gate)."
 fi
 
 # ── The formatter must be the one CI runs (backlog 251) ──────────────────────
@@ -343,12 +343,12 @@ RC=$?
 
 # rc 127 = prettier resolved to a missing binary at exec time -> treat as fail-loud.
 if [ "$RC" -eq 127 ]; then
-  block "🚫 PRE-PUSH BLOCK: prettier не запустился (binary not found).
+  block "🚫 PRE-PUSH BLOCK: prettier did not start (binary not found).
 
-Исправь:
-    pnpm install            # из корня worktree
+Fix:
+    pnpm install            # from the worktree root
 
-Затем повтори push (см. .claude/rules/common/git-policy.md)."
+Then repeat the push (see .claude/rules/common/git-policy.md)."
 fi
 
 # Build the exact fix command using the resolved prettier (or pnpm exec fallback).
@@ -359,20 +359,20 @@ else
   FIX_CMD="pnpm exec prettier --write $FILE_LIST"
 fi
 
-block "🚫 PRE-PUSH BLOCK: изменённые файлы не отформатированы prettier'ом.
+block "🚫 PRE-PUSH BLOCK: the changed files are not formatted with prettier.
 
-Это тот же самый гейт, что CI check-formatting (check-no-skip-hooks.yml) —
-ловим ДО push, чтобы PR не краснел. Причина: pre-commit hook (lint-staged ->
-prettier) молча пропущен (свежий worktree без husky/node_modules).
+This is the same gate as CI check-formatting (check-no-skip-hooks.yml) —
+we catch it BEFORE the push so the PR does not go red. Cause: the pre-commit hook (lint-staged ->
+prettier) was silently skipped (a fresh worktree without husky/node_modules).
 
-Исправь форматирование:
+Fix the formatting:
     cd $TOP && $FIX_CMD
 
-Затем закоммить изменения и повтори push:
+Then commit the changes and repeat the push:
     git add $FILE_LIST
-    git commit --amend --no-edit     # или новый commit, сохранив ac_verified:
+    git commit --amend --no-edit     # or a new commit that keeps ac_verified:
 
-См. .claude/rules/common/git-policy.md (prettier-pre-push-гейт)."
+See .claude/rules/common/git-policy.md (prettier pre-push gate)."
 }
 
 CWD_COMMON=$(common_dir .)

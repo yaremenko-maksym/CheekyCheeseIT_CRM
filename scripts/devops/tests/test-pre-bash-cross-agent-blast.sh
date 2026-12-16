@@ -60,10 +60,11 @@ assert_red "pkill -f kills every agent's processes, not mine -> BLOCK (PR #547)"
 
 # The reason text crosses a pipe from the analyzer to the message block. On Windows
 # that pipe used the locale code page, so the JSON carried mojibake escapes
-# (\u00e1\u00fc...) instead of the Cyrillic ones below. Red on Windows before the fix.
+# (\u00e1\u00fc...) instead of the analyzer's own non-ASCII character, the em dash
+# (U+2014) asserted below. Red on Windows before the fix.
 assert_red "the analyzer reason reaches the refusal as UTF-8, not in the locale code page" \
-  --contains '\u0431\u044c\u0451\u0442 \u043f\u043e \u0448\u0430\u0431\u043b\u043e\u043d\u0443' \
-  -- run_hook "$MINE" 'pkill -f "apps/api/dist/main"'
+  --contains '\u2014 this is NOT your worktree' \
+  -- run_hook "$MINE" "git worktree remove --force $OTHER"
 
 assert_red "removing another agent's worktree -> BLOCK (PR #544)" \
   --contains '"decision": "block"' \
@@ -152,7 +153,7 @@ assert_red "pkill hidden behind the \`do\` of a loop body -> BLOCK" \
 # naming the two forbidden commands was EXECUTED by the shell on every refusal
 # (`pkill -f` and `killall`, both saved only by requiring an argument) and
 # replaced with their empty stdout. Rendered, that line read
-# "  /  не различают твои процессы и чужие." for as long as the hook existed.
+# "  /  cannot tell your processes from others'." for as long as the hook existed.
 #
 # This must assert on the DECODED reason, not on the harness's raw capture:
 # the capture merges stderr, and the defect itself writes `killall`'s usage
@@ -198,6 +199,10 @@ assert_green "kill <PID> — the prescribed replacement — passes" \
 assert_green "grep for the word pkill is an argument, not a command" \
   --not-contains '"decision": "block"' \
   -- run_hook "$MINE" 'grep -rn "pkill" .claude/hooks/'
+
+assert_green "pkill inside non-ASCII prose is data, not a command" \
+  --not-contains '"decision": "block"' \
+  -- run_hook "$MINE" 'echo "не запускай pkill -f node"'
 
 assert_green "removing MY OWN worktree passes" \
   --not-contains '"decision": "block"' \

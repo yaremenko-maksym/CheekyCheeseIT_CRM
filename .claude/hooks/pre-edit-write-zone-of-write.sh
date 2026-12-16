@@ -297,18 +297,18 @@ fi
 python3 -I -B -c "
 import json, sys
 file_path = sys.argv[1]
-reason = f'''🚫 PRODUCTION-EDIT BLOCK: попытка править {file_path} из main-repo сессии (не Coder worktree).
+reason = f'''🚫 PRODUCTION-EDIT BLOCK: attempt to edit {file_path} from a main-repo session (not a Coder worktree).
 
-PM/Architect/Legal/Reviewer не редактируют apps/** или packages/** напрямую — это работа Coder через task-файл.
+PM/Architect/Legal/Reviewer do not edit apps/** or packages/** directly — that is Coder work via a task file.
 
-Если ты НЕ Coder (например, user-сессия):
-  1. Эскейп-хатч: touch \$REPO/.claude/.allow-direct-edits  (gitignored)
-  2. Или работа через worktree: git worktree add /tmp/work main
-  3. Или сними этот hook в .claude/settings.json временно
+If you are NOT Coder (for example, a user session):
+  1. Escape hatch: touch \$REPO/.claude/.allow-direct-edits  (gitignored)
+  2. Or work through a worktree: git worktree add /tmp/work main
+  3. Or remove this hook in .claude/settings.json temporarily
 
-Если ты PM/Architect:
-  — Создай task-файл по шаблону .claude/tasks/templates/task.md.tpl
-  — Запусти Coder через skill pm-dispatching'''
+If you are PM/Architect:
+  — Create a task file from the template .claude/tasks/templates/task.md.tpl
+  — Start Coder through the skill pm-dispatching'''
 print(json.dumps({'decision': 'block', 'reason': reason}))
 " "$FILE_PATH" 2>/dev/null
 

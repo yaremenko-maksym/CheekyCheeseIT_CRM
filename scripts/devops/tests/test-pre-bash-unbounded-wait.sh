@@ -7,7 +7,7 @@
 # requires `"decision": "block"` on stdout. bash exits 2 on a syntax error too,
 # and a hook that died on parsing once "passed" every blocking case of the
 # cross-agent smoke while doing nothing (.claude/rules/common/agent-isolation.md,
-# "Проверка гейтов"). The `bash -n` pre-check below makes the same point from
+# "Gate tests and false positives"). The `bash -n` pre-check below makes the same point from
 # the other side: a broken hook fails this file loudly, before any case runs.
 #
 # Nothing here executes any of the commands under test: each one is handed to
@@ -149,7 +149,7 @@ assert_red "\`cat -\` is still stdin -> BLOCK" \
 assert_contract "refusal names the alternative (run_in_background + deadline)" \
   --contains 'run_in_background' \
   --contains 'SECONDS' \
-  --contains 'уведомления харнесса' \
+  --contains 'harness notification' \
   -- run_hook_reason 'until [ -f /tmp/x ]; do sleep 1; done'
 
 assert_contract "task-file refusal says what the harness actually writes" \

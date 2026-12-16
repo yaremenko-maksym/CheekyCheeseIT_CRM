@@ -479,7 +479,7 @@ bash_case allow "$MINE" 'kill -TERM 12345'                                  'kil
 bash_case allow "$MINE" 'lsof -ti tcp:3011 | xargs kill -9'                 'kill own dev port by PID'
 bash_case allow "$MINE" "pgrep -f 'worktrees[/]agent-' | xargs kill -9"     "owner's documented zombie sweep (light-track.md)"
 bash_case allow "$MINE" 'grep -rn "pkill" .claude/hooks/'                   'grep for the word pkill — argument, not command'
-bash_case allow "$MINE" 'echo "не запускай pkill -f node"'                  'echo mentioning pkill'
+bash_case allow "$MINE" 'echo "do not run pkill -f node"'                  'echo mentioning pkill'
 bash_case allow "$MINE" "git worktree remove $MINE"                         'removing MY OWN worktree is allowed'
 
 # ── a reviewer cleaning up after itself (2026-10-17/18) ──────────────────────
@@ -568,7 +568,7 @@ echo "== pre:agent:dispatch-isolation — MUST BLOCK =="
 agent_case block '{"subagent_type":"coder","prompt":"fix it"}'                          'coder without isolation (PR #497, backlog 36)'
 agent_case block '{"subagent_type":"devops","prompt":"ci"}'                             'devops without isolation'
 agent_case block '{"subagent_type":"architect","prompt":"adr"}'                         'architect without isolation'
-agent_case block '{"subagent_type":"code-reviewer","prompt":"работай в /tmp/rev493"}'   'shared measurement dir in prompt (PR #493, backlog 27)'
+agent_case block '{"subagent_type":"code-reviewer","prompt":"work in /tmp/rev493"}'   'shared measurement dir in prompt (PR #493, backlog 27)'
 
 echo "== pre:agent:dispatch-isolation — MUST STAY SILENT =="
 agent_case allow '{"subagent_type":"coder","isolation":"worktree","prompt":"fix"}'      'coder WITH isolation=worktree'
@@ -578,7 +578,7 @@ agent_case allow '{"subagent_type":"security-reviewer","prompt":"PR #493"}'     
 agent_case allow '{"subagent_type":"copy-reviewer","prompt":"PR #493"}'                 'copy-reviewer, no worktree forced (AC6)'
 agent_case allow '{"subagent_type":"Explore","prompt":"find X"}'                        'Explore fan-out, no worktree forced (AC6)'
 agent_case allow '{"subagent_type":"some-plugin-agent","prompt":"x"}'                   'unknown subagent type — default allow'
-agent_case allow '{"subagent_type":"code-reviewer","prompt":"PR для review: #493, repo: yaremenko-maksym/CheekyCheeseIT_CRM"}' 'PR number in prose is not a shared path'
+agent_case allow '{"subagent_type":"code-reviewer","prompt":"PR for review: #493, repo: yaremenko-maksym/CheekyCheeseIT_CRM"}' 'PR number in prose is not a shared path'
 
 echo
 echo "passed: $PASS   failed: $FAIL"
