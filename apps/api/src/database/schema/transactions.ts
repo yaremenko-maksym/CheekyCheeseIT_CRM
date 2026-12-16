@@ -677,6 +677,14 @@ export const transactions = pgTable(
       .where(
         sql`${t.type} IN ('DROP_PENDING_PAYOUT', 'PAYOUT_DROP') AND ${t.sourceIncomeTransactionId} IS NOT NULL`,
       ),
+    // Company-account removal S2 (round 3 H8): at most one PAYOUT_CONFIRMED credit per
+    // payout request, so two racing pay / manual-confirm paths collide here (23505) instead
+    // of double-crediting. Prod gets it ONLY from
+    // apps/api/drizzle/manual/2026-12-16_payout_wallet_switch_guard.sql, which first refuses
+    // on a pre-existing duplicate pair and then marks the index with its run-marker comment.
+    uniqueIndex('uq_transactions_payout_confirmed_per_request')
+      .on(t.payoutRequestId)
+      .where(sql`${t.type} = 'PAYOUT_CONFIRMED' AND ${t.payoutRequestId} IS NOT NULL`),
     // task-sender-receiver-invariant (backlog A-2). Nothing anywhere used to
     // forbid a row that pays a user to themselves — no DB CHECK, no Zod
     // `.refine`, no service-layer check. The system was intact only because
