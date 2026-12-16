@@ -3354,19 +3354,22 @@ All three were measured and placed below the bar during the round-5 review, and 
 not rediscovered as new. The guard is **advisory** by the decision in entry 247, which is why none of
 them blocks.
 
-- **Degraded mode recognises fewer launch spellings than the analyzer.** When the shared library is
-  unavailable the guard falls back to a pattern, and that pattern misses a package-script launch with a
-  directory-selecting flag, the long form of the script-running subcommand, and one alternative package
-  runner. The analyzer recognises all three.
-- **A comment that contains an operator and a launch is refused.** The fail-closed comment-free reading
-  splits such a line, so a line whose launch exists only inside a comment is treated as a launch. This is
-  a false positive by construction and the cheap price of failing closed.
+- **Degraded mode recognises fewer launch spellings than the analyzer. Closed** (leaf H3b, PR #1671):
+  the degraded pattern names the runners pnpm/npm/yarn/turbo/bun, the value-taking directory and filter
+  flags, and `run` / `run-script`, each pinned by a case. The header lists what degraded mode still does not
+  name (a script word that is not a flag, a launch word built at run time, `pnpm exec`/`dlx` of anything but
+  vite).
+- **A comment that contains an operator and a launch is refused. Still open.** The fail-closed comment-free
+  reading splits such a line, so a line whose launch exists only inside a comment is treated as a launch.
+  This is a false positive by construction and the cheap price of failing closed. A comment-aware split was
+  rejected: `echo ${x:- #}; <cmd>` and `cat <(true)# ; <cmd>` run `<cmd>` in bash and zsh, so cutting at
+  `#` would hide a real launch.
 - **The owner-session case is the one launch-shaped assertion still pinned only as allowed**, rather than
   also asserting it is recognised as a launch. It sits outside the gated context by design.
 
-**Check on closing:** degraded mode recognises the same spellings as the analyzer, or the header states
-which it does not; and the comment-free reading distinguishes a launch after a comment from one inside
-it.
+**Check on closing (comment case):** the guard allows `echo hi # note && pnpm dev` (no launch outside the
+comment), and still refuses `echo ${x:- #}; pnpm dev` and `cat <(true)# ; pnpm dev`. The last two must stay
+refused; a fix that allows them is a loosening, not a closing.
 
 ## 250. Residuals the pre-merge differential surfaced on the live-db guard (2026-10-20)
 

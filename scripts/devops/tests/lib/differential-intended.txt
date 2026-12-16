@@ -1,0 +1,14 @@
+# differential-intended.txt — blocked-to-allowed pairs that a change makes ON PURPOSE, read by
+# test-hook-cmdscan-differential.sh (backlog 248).
+#
+# FORMAT (tab-separated, one pair per line):
+#   <hook id>	<corpus line>	<reason>
+#
+#   hook id      pre:bash:<name> of the consumer (pre-bash-safety.sh -> pre:bash:safety)
+#   corpus line  the command exactly as written in command-corpus.txt (with <NL> undecoded),
+#                or `*` when the whole hook is deliberately loosened or removed
+#   reason       why permitting it is right; an empty reason is a format error
+#
+# A listed pair stops being a loosening once the base contains the change; the run then prints
+# it as a stale NOTE. Prune it in the next change that touches the hooks. Stale is not a failure,
+# because the entry has to exist in the PR that makes the change and is stale right after merge.

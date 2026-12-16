@@ -139,6 +139,48 @@
 #     hook's header for why; unchanged here).
 #   - READING about a launcher: grep/rg/ls/git show/echo naming `vite`,
 #     `pnpm dev`, `dist/main` in any position.
+#
+# ---------------------------------------------------------------------------
+# OPERAND FLAGS (backlog 250, measured 2026-12-15). The operands of the shell options
+# -o, -O, --init-file and --rcfile, with the TTL wrapper after them
+# (`bash <flag> <operand> scripts/devops/dev-ttl.sh -- ...`):
+#   - an operand with a space in it is read as code after ALL FOUR flags, for the
+#     database-client payload, the filesystem-destructive payload and a launch
+#     (`'pnpm dev'`, `'node dist/main.js'`): one verdict, refused;
+#   - a ONE-WORD launcher name differs: `--rcfile vite` is refused, `--init-file vite`,
+#     `-o vite` and `-O vite` are allowed.
+# Why they differ, and why it stays: cmdscan's _is_code_flag treats any dash-led token
+# containing `c` as a code flag (so `--rcfile` is one), and reads the next word as a command;
+# the other three operands are read as code only when they hold a space. To bash none of the
+# four is code: --rcfile and --init-file name a FILE (synonyms), -o/-O name an option. So the
+# --rcfile refusal is a false positive bought by the broad rule, which is kept on purpose
+# (narrowing it is the SR-H-24 trap, see cmdscan). Equalising downward would loosen a gate;
+# upward would refuse four harmless forms for no protection. Both sides are corpus rows.
+#
+# DEGRADED MODE COVERAGE (backlog 249). The LEGACY fallback below names the spellings the
+# analyzer recognises for package scripts: the runners pnpm/npm/yarn/turbo/bun, the
+# value-taking flags --filter/-F/-C/--dir/--prefix/--cwd/--workspace/-w with their value, and
+# `run` / `run-script`. Each is pinned by a "249 BROKEN analyzer" case in the test. Still NOT
+# named by degraded mode (every one of them is refused there anyway, unlabelled, because a
+# command nobody read is refused): a script named after a non-flag word (`yarn workspace
+# @crm/api dev`, `turbo run build dev`), a launch whose word is built at run time, and
+# `pnpm exec`/`dlx` of anything but vite.
+#
+# JUDGED SAMPLE of newly refused package-script launches (backlog 250, read one by one
+# 2026-12-15 against the package.json scripts; all twelve are refused without a pin):
+#   pnpm dev                        UNSAFE  turbo dev boots api + web on the live ports
+#   pnpm --filter @crm/api start    UNSAFE  node dist/main, inherited DATABASE_URL
+#   pnpm -r start                   UNSAFE  the api start among them
+#   pnpm dev:start                  UNSAFE  docker compose up, then pnpm dev
+#   turbo run dev --filter @crm/api UNSAFE  nest start --watch
+#   pnpm --filter @crm/web start    low     vite preview, no database; port only
+#   pnpm --filter @crm/landing dev  low     vite, no database; port only
+#   pnpm dev:stop                   SAFE    docker compose stop, not a launch
+#   yarn why dev / turbo ls dev     SAFE    refused by design (see the refusal text)
+#   npm run start:prod              SAFE    no such script, npm exits
+#   pnpm --filter @crm/e2e start    SAFE    no such script
+# Verdict: the refusals that matter are real; the safe ones cost one pin or a rewrite and
+# fail closed, which the advisory status accepts.
 
 set -u
 
@@ -184,7 +226,10 @@ esac
 # silently disappear — but it never impersonates a decision on the merits.
 echo "[pre:bash:live-db-guard] INTERNAL ERROR: the analyzer did not run (rc=$RC) — this is NOT a verdict of the hook." >&2
 
-LEGACY='(^|[/[:space:]])nest(\.js)?[[:space:]]+start|(^|[/[:space:]])vite([[:space:]]|$)|(^|[[:space:]])(pnpm|npm|yarn|turbo)([[:space:]]+(-[^[:space:]]+|--filter[[:space:]]+[^[:space:]]+|run))*[[:space:]]+(dev|start|preview)(:[[:alnum:]_.-]+)?([[:space:]]|$)|node[[:space:]][^;|&]*dist/main'
+# Backlog 249: the runner list, the value-taking directory/filter flags and `run-script` match
+# what the analyzer recognises (cmdscan PKG_RUNNERS / PKG_VALUE_FLAGS / pkg_value_flags);
+# what degraded mode still misses is listed in the header (DEGRADED MODE COVERAGE).
+LEGACY='(^|[/[:space:]])nest(\.js)?[[:space:]]+start|(^|[/[:space:]])vite([[:space:]]|$)|(^|[[:space:]])(pnpm|npm|yarn|turbo|bun)([[:space:]]+(-[^[:space:]]+|(--filter|-F|-C|--dir|--prefix|--cwd|--workspace|-w)[[:space:]]+[^[:space:]]+|run(-script)?))*[[:space:]]+(dev|start|preview)(:[[:alnum:]_.-]+)?([[:space:]]|$)|node[[:space:]][^;|&]*dist/main'
 # The raw stdin is JSON, so the command's last token is followed by `"` — the
 # legacy pattern's `([[:space:]]|$)` boundary would silently never match and the
 # fallback would let everything through. Turning JSON punctuation into spaces
