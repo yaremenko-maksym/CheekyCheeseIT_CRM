@@ -266,6 +266,21 @@ const REPRESENTATIVE = sql`
    LIMIT 1`
 
 /**
+ * Backlog 350 (licensed edit from the queue leaf: the grant branch and the sweep share it): the
+ * representative revision carries an `EXPIRY` date with status `OK` that is not after now, the same
+ * dates and rule `classifyFreshness` rejects on. Correlates with an outer `o` (`job_opportunities`)
+ * and binds no parameter. shortcut: a value that is not a `toISOString` instant is ignored, never
+ * cast; widen the pattern if another writer appears.
+ */
+export const REPRESENTATIVE_EXPIRY_PASSED = sql`EXISTS (
+  SELECT 1 FROM (${REPRESENTATIVE}) rep,
+         jsonb_array_elements(CASE WHEN jsonb_typeof(rep.normalized->'dates') = 'array'
+                                   THEN rep.normalized->'dates' ELSE '[]'::jsonb END) d
+   WHERE d->>'semantics' = 'EXPIRY' AND d->>'status' = 'OK'
+     AND CASE WHEN d->>'value' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?Z$'
+              THEN (d->>'value')::timestamptz <= clock_timestamp() ELSE false END)`
+
+/**
  * U10 (ADR 6a): the backing ON_DEMAND records whose current revision has no description and whose
  * current-version DETAIL_FETCH row has NOT settled — the enqueue targets, and the reason the
  * opportunity is `detailPending`. A row at the current version is settled once it is DONE, DEFERRED

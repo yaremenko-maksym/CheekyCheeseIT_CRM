@@ -258,13 +258,12 @@ describe('the listing', () => {
     expect(pushArgumentsOf('<script>self.__next_f.push([)</script>')).toEqual([])
   })
 
-  it('parses 4 MiB of repeated push openers in linear time (NU-M-1)', () => {
+  // Deterministic half (NU-M-1): the timing half (100 ms budget, backlog 278) lives in
+  // `dice.provider.timing.spec.ts`.
+  it('parses 4 MiB of repeated push openers and finds no search job lists (NU-M-1)', () => {
     const opener = '<script>self.__next_f.push(['
     const adversarial = opener.repeat(Math.ceil((4 * 1024 * 1024) / opener.length))
-    const started = performance.now()
     expect(parseDiceListing(adversarial)).toEqual({ ok: false, message: '0 search job lists' })
-    // The lazy regex took 45 s on this input; a linear scan takes a few ms.
-    expect(performance.now() - started).toBeLessThan(100)
   })
 
   it('a list without totalPages is not the search list', () => {

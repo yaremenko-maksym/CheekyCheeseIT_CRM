@@ -184,6 +184,22 @@ describe('visibleOpportunityPredicate', () => {
     )
   })
 
+  it('TEAM grant branch (backlog 350): an OPEN verdict whose posting EXPIRY has passed shows nothing, with no new param', () => {
+    const q = render(visibleOpportunityPredicate(teamA, id))
+    const text = flat(q.sql)
+    expect(text).toContain(
+      'gop.evaluated_inputs_version IN ($6, $7) AND NOT EXISTS (SELECT 1 FROM job_opportunities o WHERE o.id = gop.id AND EXISTS ( SELECT 1 FROM (',
+    )
+    expect(text).toContain("WHERE d->>'semantics' = 'EXPIRY' AND d->>'status' = 'OK'")
+    expect(text).toContain("(d->>'value')::timestamptz <= clock_timestamp() ELSE false END)")
+    // the clause sits in the grant branch only, before its live-team check
+    const expiry = text.indexOf("'EXPIRY'")
+    expect(expiry).toBeGreaterThan(text.indexOf('job_opportunity_team_triage g'))
+    expect(expiry).toBeLessThan(text.indexOf('teams gt WHERE gt.id = $8::uuid'))
+    expect(text.split("'EXPIRY'").length).toBe(2)
+    expect(q.params).toHaveLength(14)
+  })
+
   it('TEAM params: the live versions as JSON, the match rule version, then the team id', () => {
     const q = render(visibleOpportunityPredicate(teamA, id))
     expect(q.params).toEqual([

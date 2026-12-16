@@ -8,6 +8,7 @@ import {
   type SeniorVersions,
   loadRoster,
   opportunityInputsVersion,
+  REPRESENTATIVE_EXPIRY_PASSED,
 } from './recompute-inputs'
 
 /**
@@ -294,6 +295,10 @@ export async function reconcileOnce(
                  ((o.evaluated_revision IS DISTINCT FROM o.revision
                    OR o.evaluated_inputs_version IS DISTINCT FROM ${inputs})
                   AND o.availability IN ('OPEN', 'UNKNOWN')) AS unevaluated,
+                 -- Backlog 350: an OPEN verdict whose posting expiry has since passed is unevaluated.
+                 (o.evaluation_verdict = 'OPEN' AND o.evaluated_revision = o.revision
+                  AND o.availability IN ('OPEN', 'UNKNOWN')
+                  AND ${REPRESENTATIVE_EXPIRY_PASSED}) AS expiry_passed,
                  ((o.role_classifier_version IS DISTINCT FROM ${ROLE_CLASSIFIER_VERSION}
                    OR (o.evaluation_verdict = 'EXCLUDED'
                        AND o.role_status IS DISTINCT FROM 'PENDING'
@@ -325,14 +330,16 @@ export async function reconcileOnce(
       let verdict: { reason: string | null; gaveUp: boolean } | null = null
       try {
         const matches = parseMatches(row['matches'])
-        const unevaluated = row['unevaluated'] === true
+        // Backlog 350: its own lineage, so a DONE evaluation at these inputs cannot swallow it.
+        const expiryPassed = row['expiry_passed'] === true
+        const unevaluated = row['unevaluated'] === true || expiryPassed
         const roleStale = row['role_stale'] === true
         if (unevaluated || roleStale || isStale(matches, live)) {
           const dirty = parseDirty(row['dirty'])
           const base = reconcileReason(
             live,
             matches,
-            unevaluated ? inputs : null,
+            unevaluated ? (expiryPassed ? `${inputs}|EXPIRY_PASSED` : inputs) : null,
             roleStale ? String(row['role_key']) : null,
           )
           verdict = { reason: enqueueReason(dirty, base, now()), gaveUp: hasGivenUp(dirty, base) }

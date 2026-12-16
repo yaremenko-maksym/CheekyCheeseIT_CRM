@@ -266,6 +266,29 @@ describe('JobQueueService.list', () => {
     expect(h.execute).not.toHaveBeenCalled()
   })
 
+  // Backlog 352b: a secret rotation leaves well-formed cursors whose MAC fails; the client must
+  // refresh (409), not treat its own cursor as malformed (400).
+  it('a well-formed cursor signed under another secret is a 409 before any query', async () => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    const h = harness(teamScope)
+    const q = query()
+    const rotated = signCursor(
+      { t: 'L', g: GEN, k: 7, s: listSignature(q), e: FAR } as QueueCursor,
+      'a-previous-session-secret-value',
+    )
+    expect(await refusal(h.svc.list(user, { ...q, cursor: rotated }))).toEqual(REFRESH)
+    expect(h.execute).not.toHaveBeenCalled()
+  })
+
+  // Backlog 352a: the studio keyword-exclusion inputs version is part of the policy signature, so a
+  // keyword change between page 1 and page 2 makes the page-2 cursor stale.
+  it('a cursor from before a studio keyword change is a 409 on page 2', async () => {
+    const h = harness({ ...(teamScope as TeamScope), inputsVersion: 'inputs-after-keyword-change' })
+    const q = query()
+    expect(await refusal(h.svc.list(user, { ...q, cursor: listCursor(q) }))).toEqual(REFRESH)
+    expect(h.execute).not.toHaveBeenCalled()
+  })
+
   it('a first page serves the current generation: items, counts, a next cursor at limit+1', async () => {
     const h = harness(
       teamScope,
