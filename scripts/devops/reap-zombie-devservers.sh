@@ -52,6 +52,14 @@ log() {
   echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >>"$LOG"
 }
 
+# Cap log size: keep the newest 500 lines once over 1000. Every logging
+# exit path (WOULD-REAP-only, DRY_RUN, normal reaping) calls this.
+cap_log() {
+  if [ -f "$LOG" ] && [ "$(wc -l <"$LOG")" -gt 1000 ]; then
+    tail -n 500 "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"
+  fi
+}
+
 # ps etime formats: SS / MM:SS / HH:MM:SS / DD-HH:MM:SS
 etime_to_seconds() {
   local e="$1" days=0 h=0 m=0 s=0
@@ -173,6 +181,7 @@ if [ "${#SC_VICTIMS[@]}" -gt 0 ]; then
 fi
 
 if [ "${#VICTIMS[@]}" -eq 0 ]; then
+  cap_log
   exit 0 # quiet no-op — keep the log signal-only
 fi
 
@@ -181,6 +190,7 @@ for r in "${REASONS[@]}"; do log "REAP $r"; done
 if [ "$DRY_RUN" = "1" ]; then
   printf '%s\n' "${REASONS[@]}"
   log "DRY_RUN — no kills"
+  cap_log
   exit 0
 fi
 
@@ -197,7 +207,4 @@ if [ "${#ALIVE[@]}" -gt 0 ]; then
 fi
 log "reaped ${#VICTIMS[@]} process(es)"
 
-# Cap log size.
-if [ -f "$LOG" ] && [ "$(wc -l <"$LOG")" -gt 1000 ]; then
-  tail -n 500 "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"
-fi
+cap_log

@@ -136,4 +136,14 @@ assert_green "default rule (c) is a dry run: prints WOULD-REAP" \
 assert_green "default rule (c) dry run kills nothing" -- kill -0 "$P_STALE"
 assert_green "default rule (c) dry run is logged" --contains "WOULD-REAP (rule c dry-run" -- cat "$TMP/reaper.log"
 
+# SEC LOW 2: the WOULD-REAP early-exit path (rule c dry-run, no VICTIMS)
+# must apply the same 1000-line log cap as the normal path, keeping newest.
+log_at_most_1000_lines() { [ "$(wc -l <"$TMP/reaper.log" | tr -d ' ')" -le 1000 ]; }
+seq 1 1005 | sed 's/^/filler line /' >"$TMP/reaper.log"
+assert_green "early-exit WOULD-REAP path runs on an over-cap log" \
+  --contains "WOULD-REAP pid=$P_STALE finished scratchpad" -- reaper_env bash "$REAPER"
+assert_green "early-exit path caps log at 1000 lines" -- log_at_most_1000_lines
+assert_green "early-exit cap keeps the newest WOULD-REAP line" \
+  --contains "WOULD-REAP (rule c dry-run" -- cat "$TMP/reaper.log"
+
 guard_test_summary "test-reap-zombie-devservers.sh"
