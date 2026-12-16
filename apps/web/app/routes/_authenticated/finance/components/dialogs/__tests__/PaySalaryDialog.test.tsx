@@ -3,7 +3,8 @@
  *
  * Pins:
  * 1. The account selector shows every ADMIN partner (personal accounts only — no company
- *    account) and none is preselected for an ADMIN.
+ *    account) and none is preselected for a viewer with no default payer (this suite
+ *    mocks no viewer; the ADMIN self-default lives in PaySalaryDialog.manager.test.tsx).
  * 2. Submitting without a picked payer sends nothing and shows an inline error.
  * 3. Submitting with a partner calls paySalary with the full body
  *    { fundingSource: 'ADMIN_PERSONAL', payerAdminId: <partner>, currency, … }, in any

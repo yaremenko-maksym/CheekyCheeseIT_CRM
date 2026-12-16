@@ -778,8 +778,8 @@ test.describe('Finance — выплата зарплаты (ADMIN)', () => {
     ).toBeVisible()
   })
 
-  // task-receipts-frontend: PaySalaryDialog has no default payer for an ADMIN
-  // (S1 removed the company account), so the admin account is picked explicitly.
+  // task-receipts-frontend: PaySalaryDialog defaults an ADMIN to himself as payer
+  // (S1 removed the company account); the admin account is still picked explicitly.
   // Currency defaults to USDT → ReceiptInput renders explorer-only
   // (no file tab, see ReceiptInput.tsx explorerOnly). The old free-text "TX Hash"
   // input is gone — proof of payment is now the mandatory receipt field, and for
