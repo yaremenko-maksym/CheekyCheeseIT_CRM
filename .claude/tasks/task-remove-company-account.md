@@ -339,11 +339,13 @@ WHERE funding_source = 'COMPANY_ACCOUNT' AND currency <> 'USDT'
 UNION ALL
 SELECT 'reverted_settled', count(*) FROM transactions
 WHERE funding_source = 'COMPANY_ACCOUNT' AND type::text IN ('SENIOR_PENDING_PAYOUT','DROP_PENDING_PAYOUT')
-  AND status::text = 'PENDING_PAYMENT' AND settled_amount IS NOT NULL AND settled_amount <> 0
+  AND status::text = 'PENDING_PAYMENT' AND settled_currency = 'USDT'
+  AND settled_amount IS NOT NULL AND settled_amount <> 0
 UNION ALL
 SELECT 'would_self_transfer', count(*) FROM transactions t
 WHERE t.funding_source = 'COMPANY_ACCOUNT'
-  AND t.type::text NOT IN ('ADMIN_INCOME', 'PAYOUT') AND t.sender_id IS NULL  -- outflows: sender becomes A
+  AND t.type::text IN ('SALARY','EXPENSE','SENIOR_INCOME','PAYOUT_DROP','MANAGER_PAYOUT')  -- R2a: sender becomes A
+  AND t.sender_id IS NULL
   AND t.receiver_id IN (SELECT u.id FROM users u WHERE u.role = 'ADMIN' AND u.archived_at IS NULL)
 UNION ALL
 SELECT 'type_outside_b_terms', count(*) FROM transactions
@@ -354,6 +356,10 @@ UNION ALL
 SELECT 'paid_label_row_not_company_funded', count(*) FROM transactions
 WHERE (sender_label = 'COMPANY' OR receiver_label = 'COMPANY') AND status::text = 'PAID'
   AND funding_source IS DISTINCT FROM 'COMPANY_ACCOUNT'
+  AND type::text NOT IN ('SENIOR_PENDING_PAYOUT','DROP_PENDING_PAYOUT')  -- IOU rows keep sender NULL (R1), e.g. RETAINED closes
+UNION ALL
+SELECT 'payout_sender_is_admin_or_manager', count(*) FROM transactions t JOIN users u ON u.id = t.sender_id
+WHERE t.funding_source = 'COMPANY_ACCOUNT' AND t.type::text = 'PAYOUT' AND u.role IN ('ADMIN', 'MANAGER')
 UNION ALL
 SELECT 'payout_not_paid_or_trashed', count(*) FROM transactions
 WHERE funding_source = 'COMPANY_ACCOUNT' AND type::text = 'PAYOUT' AND (status <> 'PAID' OR deleted_at IS NOT NULL)
@@ -463,8 +469,12 @@ the S3b enum swap; S3b also unwires and deletes it (§3.4).
   cannot be edited or trashed today (`transaction-trash.service.ts`, `edit-cascade.service.ts`,
   `admin-edit.service.ts` all refuse `PAYOUT` / `PAYOUT_ADMIN` / `PAYOUT_CONFIRMED`). This proves it
   for the data.
-- P10 Q-J `paid_label_row_not_company_funded = 0`. R1 / R3 would set a party `A` on such a row, and
-  a `PAID` row would then move `A`'s holding by an amount `B` never counted. Any row → refuse → Q4.
+- P10 Q-J `paid_label_row_not_company_funded = 0` (IOU types excluded, see R1). R3 would set a party
+  `A` on such a row, and a `PAID` row would then move `A`'s holding by an amount `B` never counted. Any
+  row → refuse → Q4.
+- P11 Q-J `payout_sender_is_admin_or_manager = 0`. The R2d companion row debits the PAYOUT's sender
+  (the live-path shape), which for an `ADMIN` / `MANAGER` sender would move a holding the invariant
+  pins. Any row → refuse → Q4.
 
 **Status, soft delete, currency (F2).** Every company row is rewritten, whatever its status and
 whether it is trashed. A trashed row that is later restored, or a `PENDING` row that is later
@@ -476,8 +486,18 @@ what `HOLDING` reads.
 **Writes** (each keyed on the old value):
 
 - R1 `pending_obligations`: `debtor_type 'COMPANY'` → `'ADMIN'`, `debtor_user_id = A`, all statuses
-  (the S3b enum swap needs this anyway). `HOLDING` does not read this table. Visible IOU rows with
-  `sender_label = 'COMPANY'` (none `PAID`, P10) → `sender_id = A`, `sender_label = NULL`.
+  (the S3b enum swap needs this anyway). `HOLDING` does not read this table. The visible IOU rows
+  (`SENIOR_PENDING_PAYOUT` / `DROP_PENDING_PAYOUT`, written by `bookCompanyObligations` with
+  `sender_id = NULL`, `sender_label = 'COMPANY'`, `company-obligations.util.ts`) → `sender_label =
+  NULL`, a company `funding_source` → `'ADMIN_PERSONAL'`, and **`sender_id` stays NULL** whatever the
+  status. Reason: `HOLDING` debits any row a user sends, and many of these rows are `PAID` (the
+  retained IOU close set its rows `PAID` with `funding_source = 'RETAINED'`; a company-settled IOU
+  carries the funding of its close). The money of a closed IOU is in its close row (R2a), so a sender
+  here would debit `A` twice. A both-NULL sender side is legal (`ck_transactions_sender_ne_receiver`
+  comment in `schema/transactions.ts`). The debtor stays readable through the obligation
+  (`debtor_user_id = A`). S3a keeps such a row's sender side masked as "internal" for SENIOR, DROP and
+  JUNIOR viewers by replacing the `'COMPANY'` label arm of `isInternalCompanySide` with "an IOU type
+  with a NULL sender" (S3a AC 5).
 - R2a company-funded outflows (`SALARY`, `EXPENSE`, `SENIOR_INCOME`, `PAYOUT_DROP`, `MANAGER_PAYOUT`
   with `funding_source = 'COMPANY_ACCOUNT'`; stamped today with `sender_id = NULL`, label
   `'COMPANY'`): `sender_id = A`, `sender_label = NULL`, `funding_source = 'ADMIN_PERSONAL'`.
@@ -488,16 +508,24 @@ what `HOLDING` reads.
   `funding_source = NULL`, `receiver_label = NULL`. `holding.ts` excluded these rows, so nobody's
   holding counted them. Now they credit `A` by each amount that `B` added. The fixture must include a
   row booked by the other admin.
-- R2c `PAYOUT` credited to the company (`funding_source = 'COMPANY_ACCOUNT'`):
-  `funding_source = NULL`, company label → `NULL`. **`PAYOUT` is not a `HOLDING` credit for anyone**
+- R2c `PAYOUT` credited to the company (`funding_source = 'COMPANY_ACCOUNT'`, written by
+  `applyPayoutPaidCascade` in `payout-settlement.service.ts` with the company marker):
+  `funding_source = NULL`, a company label → `NULL`, every other column unchanged. That is the shape
+  the same cascade writes today for the manual `ADMIN_USDT` / `CASH` methods (marker NULL). The S3a
+  planner lists the exact columns the cascade writes and records them in the stage file. **`PAYOUT` is
+  not a `HOLDING` credit for anyone**
   (`creditsHolding` in `holding.ts`). R2a + R2b + R2c alone therefore move `A` by `B − ΣPAYOUT`, not by
   `B` (F1). The difference is closed by R2d.
 - R2d balancing rows, shape per Q7. Recommended option (a): for each company `PAYOUT`, insert one
   `PAYOUT_CONFIRMED` in the live-path shape (`payout-confirmation.service.ts`): status `PAID`,
   `receiver_id = recipient_id = A`, `sender_id` = the PAYOUT's sender, and `amount`, `currency`,
   `project_id`, `payout_request_id`, `period_month`, manager snapshot and `tx_date` copied from the
-  PAYOUT, plus a fixed migration note. Afterwards every company payout looks exactly like a payout
-  confirmed to `A` on the live path, and the readers already handle that pair: `profit-layer.ts`
+  PAYOUT, plus a fixed migration note. Intended result: a company payout reads like a payout
+  confirmed to `A` through `confirmPayout`, a pair the readers already handle. Company payouts come
+  from the request path (`applyPayoutPaidCascade`), not from `confirmPayout`, so the S3a planner
+  checks that a request-path `PAYOUT` with a companion row is read like a `confirmPayout` pair by the
+  transaction list, the cash-manager backfill and `migrate-former-partner.runner.ts`. Known so far:
+  `profit-layer.ts`
   classes both `PAYOUT` and `PAYOUT_CONFIRMED` as `CASH` (no revenue change), and `getTotalEarned`
   does not read `PAYOUT_CONFIRMED`. Visibility follows `transaction-visibility.util.ts`: it is hidden
   from SENIOR / DROP like every `PAYOUT_CONFIRMED`. The S3a planner verifies four things on `crm_qa`:
@@ -525,6 +553,7 @@ no rate enters. After the writes, still inside the transaction, it asserts:
 - `A` legacy = before + `B_legacy` and `A` in hand = before + `B_inhand` (under Q7 (b): the legacy
   part unchanged and in hand = before + `B`);
 - every other `ADMIN` / `MANAGER` user's legacy and in-hand holding unchanged;
+- zero visible IOU rows with a non-NULL `sender_id` that had a `'COMPANY'` label before;
 - the number of rewritten rows equals the before-image counts, and the number of inserted rows equals
   the number of company `PAYOUT` rows.
 
@@ -536,11 +565,13 @@ Any failure → `RAISE`, the transaction rolls back, and no marker is set. Then 
 rises by `B_legacy / 2`; under (b) it does not move. That is why Q7 is an owner question. A SENIOR's
 or DROP's holding also gets the companion row's debit, exactly as for every live confirmed payout. No
 product surface reads a SENIOR or DROP holding; the S3a planner asserts this with `codegraph_callers`
-on `holdingBalance`. These readers branch on `COMPANY_ACCOUNT` today, and S3a removes their arms in
-the same PR: `holding.ts`, `balance.service.ts` (the admin-income bucket excludes company rows),
-`summary.service.ts`, `admin-summary.service.ts`, `income-compliance.util.ts`,
-`finance-predicates.util.ts` and `pending-settlement-*.ts`. A TS-level test (S3a AC 3) pins each one's
-output before and after on a seeded `crm_qa`.
+on `holdingBalance`. These readers branch on `COMPANY_ACCOUNT` in code today, and S3a removes their
+arms in the same PR: `holding.ts`, `balance.service.ts` (the admin-income bucket excludes company
+rows), `finance-predicates.util.ts` and `pending-settlement-*.ts`. In `summary.service.ts`,
+`admin-summary.service.ts` and `income-compliance.util.ts` the only hit is a comment (checked): the
+admin balance in `summary.service.ts` is `HOLDING` (moves for `A` as above), and income compliance
+treats `ADMIN_INCOME` as project-level, not receiver-scoped, so the R2b receiver change does not move
+it. A TS-level test (S3a AC 3) pins each reader's output before and after on a seeded `crm_qa`.
 
 **Visibility after re-attribution (checked, `isInternalCompanySide` in `finance-predicates.util.ts`).**
 Non-privileged viewers see a side masked as "internal" when it is the company label, a
@@ -653,7 +684,8 @@ Blocked on answers: S2 (Q2, Q3), S3a (Q1, Q7, Q4 if it fires), S3b (Q5). Q6 bloc
    Today a payout request's recipient is the company USDT wallet and Etherscan checks that the
    transfer reached it. With no company wallet there is no recipient.
 ➡️ I recommend: the ADMIN's personal USDT wallet (already mandatory for ADMIN), still verified
-   on-chain, booked like today's "sent to admin USDT" manual method — keeps verification, no new field.
+   on-chain, and booked so it raises the ADMIN's cash (today's "sent to admin USDT" manual method
+   raises nobody's cash; S2 fixes that) — keeps verification, no new field.
 🔒 Irreversible for money in flight (changes where real transfers go). Without an answer I do not move (blocks S2).
 
 ❓ 3 — What happens to the company requisites in contracts?
@@ -668,7 +700,7 @@ Blocked on answers: S2 (Q2, Q3), S3a (Q1, Q7, Q4 if it fires), S3b (Q5). Q6 bloc
    The migration refuses on: deposits or dividends (prod had 0 on 2026-10-03; a dividend is
    "company → admin", meaningless with no company); company-paid IOU settlements that were later
    reopened; company rows not in USDT or of an unexpected type; paid rows that name the company but
-   were not paid from its wallet. Each would change the admin's cash by an amount the company
+   were not paid from its wallet; company payouts sent by an admin or manager. Each would change the admin's cash by an amount the company
    balance never had.
 ➡️ I recommend: keep the refusal; if it fires, I bring you the rows (aggregates) for a per-row call.
 🔒 Irreversible (deletes or rewrites money history). Without an answer I do not move (blocks S3a).
@@ -767,6 +799,15 @@ count is not exactly 1, it throws `409 FINANCE_SOLE_ADMIN_REQUIRED` (new code in
 wallet throws the existing wallet-not-set error. It never falls back to "the first admin". The seed
 has two ADMINs (`apps/api/src/database/seed/users.data.ts`), so the seed and the E2E fixtures that
 rely on two ADMINs are in S2 scope: one becomes MANAGER, as on prod after #1640.
+**Payouts after S2 must reach `A`'s holding (follows from Q1).** Today a payout that lands on the
+company wallet raises `B`; one booked with the manual `ADMIN_USDT` / `CASH` method gets a NULL marker,
+and `applyPayoutPaidCascade` inserts no `PAYOUT_CONFIRMED` and no `PAYOUT_ADMIN`, so it raises nobody's
+`HOLDING` (`creditsHolding` has no `PAYOUT` arm). If S2 books payouts to `A`'s wallet in that shape
+(Q2), that money disappears from every balance. S2 therefore books the payout's arrival as a holding
+credit to `A`, in the same shape as the S3a R2d balancing row (a `PAYOUT_CONFIRMED` with
+`receiver_id = A` inside the same cascade transaction), so history (S3a) and new payouts read the same.
+The S2 planner confirms the cascade's current inserts first; if it already credits a holding, this
+paragraph is void.
 Precondition at deploy (owner / granted session): Q-B `COMPANY_DEPOSIT` with status `PENDING` = 0.
 After S2 is live: measure Q-I (§2.2) and give the owner the figure for Q1.
 AC: (1) no endpoint writes company data; (2) RBAC integration specs (real DB, 403) for the changed
@@ -775,7 +816,8 @@ settle and payout routes; (3) money tests: settle, payout, salary, expense, admi
 created before S2 (stored company wallet) verifies against that stored wallet, and one created after
 S2 verifies against `A`'s wallet — a test for each side of the switch; (6) `resolveSoleAdmin`: one
 test each for 0, 1 and 2 active ADMINs (0 and 2 → `409 FINANCE_SOLE_ADMIN_REQUIRED`, no row written)
-and one for a missing USDT wallet on payout. Verify: `pnpm --filter
+and one for a missing USDT wallet on payout; (7) a payout settled after S2 (on-chain and each manual
+method) raises `A`'s `HOLDING` by its amount, and no other holding. Verify: `pnpm --filter
 @crm/api typecheck test` + integration on `crm_qa`, `pnpm --filter @crm/shared test`, E2E payout specs,
 mutation gate on changed money files.
 
@@ -790,7 +832,7 @@ arm of `isInternalCompanySide`, `computeCompanyAccountBalance*`, and every runti
 refusal aborts the deploy before the new image starts, and the new image never runs on unmigrated
 data. On success, the S2 image serves the migrated rows for the seconds before the swap, which C1
 covers.
-AC: (1) each of P0–P10 has a red test on `crm_qa` (seeded violation → `RAISE`, nothing written,
+AC: (1) each of P0–P11 has a red test on `crm_qa` (seeded violation → `RAISE`, nothing written,
 no marker); (2) the four run states of §3.3 each have a test: a second run on migrated data skips
 (0 rows updated, P4 not evaluated); a seeded company row after the marker raises; a DB with no company
 rows skips and sets the marker; (3) money invariant test on a seeded `crm_qa`: the fixture has rows in
@@ -802,7 +844,8 @@ moves by exactly half of `B_legacy` under (a), 0 under (b). Profit (`profit-laye
 the deploy show zero company rows (owner / granted session); (5) masking test: for one re-attributed
 row of each rewritten type and one balancing row, `mapTx` output for SENIOR, DROP, JUNIOR and MANAGER
 viewers is identical before and after the migration, and for a balancing row identical to that of a
-live `PAYOUT_CONFIRMED`; (6) no runtime code path compares a
+live `PAYOUT_CONFIRMED`; for a MANAGER viewer (ADMIN parity) it equals the output for a live
+`ADMIN_PERSONAL` row of the same type; (6) no runtime code path compares a
 column to `COMPANY_DEPOSIT`, `DIVIDEND_TO_ADMIN`, `DIVIDEND_TAX` or debtor `COMPANY`, and none reads
 the `company_account` table (grep in `apps/api/src` = 0 outside specs), so S3b is schema-only.
 Verify: run the deploy's SQL sequence twice on a `crm_qa` copy seeded with company rows; integration
@@ -896,3 +939,11 @@ Also corrected while fact-checking (not raised by the reviewers):
 - Q-D now reports status, funding and trash state, and P10 refuses on a `PAID` company-labelled row
   that the company did not fund: re-attributing it would move `A` by an amount `B` never counted.
 - P8 guards `ck_transactions_sender_ne_receiver` for outflows whose receiver is already `A`.
+- Company IOU rows (`bookCompanyObligations`) carry `sender_id = NULL` with the `'COMPANY'` label,
+  and the retained IOU close set many of them `PAID` (`funding_source = 'RETAINED'`). Giving them a
+  sender would debit `A` twice. R1 now keeps their sender NULL; P10 excludes IOU types.
+- The request-path payout cascade (`applyPayoutPaidCascade`) books the manual `ADMIN_USDT` / `CASH`
+  methods with no holding credit. Q2's "book like the `ADMIN_USDT` method" would make post-S2 payouts
+  vanish from every balance; S2 now credits `A` (S2 AC 7).
+- P11: the companion row debits the PAYOUT's sender, so a company PAYOUT sent by an `ADMIN` /
+  `MANAGER` would break the invariant; Q-J counts it at measurement time.
