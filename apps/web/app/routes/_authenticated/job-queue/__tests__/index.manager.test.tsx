@@ -6,7 +6,7 @@
  * API answers his `GET /teams` with exactly those. The ADMIN-only surfaces (source budgets, the source admin section) stay hidden, and the bookmarklet
  * install nudge stays an HR first-visit prompt.
  */
-import { render, screen } from '@testing-library/react'
+import { configure, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { JobQueueListResponseDto } from '@crm/shared'
@@ -40,6 +40,10 @@ vi.mock('@/hooks/use-role-guard', () => ({
 import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
 import { Route } from '../index'
+
+// The first render lazily loads the route and its components; under machine load that took longer
+// than the default 1 000 ms `findBy` budget (1 in 3 local runs red). A wait, not an assertion.
+configure({ asyncUtilTimeout: 5000 })
 
 const MANAGER_ID = '77777777-7777-4777-8777-777777777777'
 const SENIOR_ID = '55555555-5555-4555-8555-555555555555'
