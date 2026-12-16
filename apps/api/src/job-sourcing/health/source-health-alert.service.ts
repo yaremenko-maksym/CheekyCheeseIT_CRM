@@ -80,9 +80,12 @@ export function stateBeforeSql(t: AlertTransition): SQL {
  */
 export function alertsTodaySql(t: AlertTransition): SQL {
   const midnight = sql`(date_trunc('day', ${t.at}::timestamptz AT TIME ZONE ${KYIV}) AT TIME ZONE ${KYIV})`
+  // Bounds the scan: an alert is sent at or after its event, so an event after today cannot carry
+  // one sent today. No start bound: an older event alerted today counts (#1638).
   return sql`
     SELECT count(*)::int AS alerts FROM job_source_health_events e
      WHERE e.source_id = ${t.sourceId} AND e.id <> ${t.eventId}
+       AND e.at < ${midnight} + interval '1 day'
        AND EXISTS (SELECT 1 FROM notifications n
                     WHERE n.type = 'SOURCE_HEALTH_ALERT'
                       AND n.dedupe_key = ${ALERT_DEDUPE_PREFIX}::text || e.id::text

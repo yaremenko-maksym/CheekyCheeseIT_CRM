@@ -344,6 +344,7 @@ describe('the statements (pinned)', () => {
     const k = 'Europe/Kyiv'
     expect(q.params).toEqual([
       ...[t.sourceId, t.eventId],
+      ...[t.at, k, k],
       ALERT_DEDUPE_PREFIX,
       ...[t.at, k, k],
       ...[t.at, k, k],
@@ -354,10 +355,12 @@ describe('the statements (pinned)', () => {
       'WHERE e.source_id = $1 AND e.id <> $2',
       'AND EXISTS (SELECT 1 FROM notifications n',
       "WHERE n.type = 'SOURCE_HEALTH_ALERT'",
-      'AND n.dedupe_key = $3::text || e.id::text',
+      'AND n.dedupe_key = $6::text || e.id::text',
       // The send moment decides the day; a row without `sentAt` falls back to its event's time.
-      "AND coalesce((n.data->>'sentAt')::timestamptz, e.at) >= (date_trunc('day', $4::timestamptz AT TIME ZONE $5) AT TIME ZONE $6)",
-      "AND coalesce((n.data->>'sentAt')::timestamptz, e.at) < (date_trunc('day', $7::timestamptz AT TIME ZONE $8) AT TIME ZONE $9) + interval '1 day')",
+      // The scan stops at the end of that day: an alert is never sent before its event.
+      "AND e.at < (date_trunc('day', $3::timestamptz AT TIME ZONE $4) AT TIME ZONE $5) + interval '1 day'",
+      "AND coalesce((n.data->>'sentAt')::timestamptz, e.at) >= (date_trunc('day', $7::timestamptz AT TIME ZONE $8) AT TIME ZONE $9)",
+      "AND coalesce((n.data->>'sentAt')::timestamptz, e.at) < (date_trunc('day', $10::timestamptz AT TIME ZONE $11) AT TIME ZONE $12) + interval '1 day')",
     ]) {
       expect(q.sql, fragment).toContain(fragment)
     }

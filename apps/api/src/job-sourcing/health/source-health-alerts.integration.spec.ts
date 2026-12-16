@@ -475,6 +475,19 @@ describe.skipIf(!hasDatabaseUrl())('U5a ADMIN alerts on health transitions', () 
       }),
     )
     expect(Number(counted.rows[0]!['alerts'])).toBe(2)
+    // Day N-1 counts none of them: its own event carries an alert sent on day N, and the day N
+    // events are after the end of day N-1 (the scan stops there).
+    const dayBefore = await session.databaseService.db.execute(
+      alertsTodaySql({
+        eventId: randomUUID(),
+        at: new Date('2026-03-13T20:00:00Z'),
+        sourceId,
+        sourceName: name,
+        to: { state: 'FAILING', reason: null },
+        since: null,
+      }),
+    )
+    expect(Number(dayBefore.rows[0]!['alerts'])).toBe(0)
   })
 })
 
