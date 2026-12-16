@@ -16,6 +16,7 @@ import { holdingRowRates, rateDayKey } from './row-day-rates'
 import { kyivPeriodMonth, latestIncomePeriodMonth } from './period-month.util'
 import { mixesSharesAcrossCurrencies } from './income-share-snapshot.util'
 import { assertBatchOnOneSideOfCutoff, batchManagerSnapshot } from './cash-manager-snapshot.util'
+import { resolveSoleAdmin } from './sole-admin'
 
 /** Manager-role plan PR 5b: does any income of the batch belong to a project with a drop? */
 async function touchesDropProject(
@@ -33,7 +34,7 @@ async function touchesDropProject(
 
 /**
  * Payout-request creation: bundles a SENIOR's / DROP's own VALIDATED incomes
- * into one payout to the company wallet (NBU-converted to USDT, atomic
+ * into one payout to the sole admin's USDT wallet (NBU-converted to USDT, atomic
  * row lock, placeholder PAYOUT row). Depends on the database, the NBU rate
  * feed and the payout read path; never on TransactionsService.
  */
@@ -207,14 +208,16 @@ export class PayoutRequestService {
         throw apiError('FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES', HttpStatus.BAD_REQUEST)
       }
 
-      // ── Phase 8 v2 — recipient = the COMPANY USDT wallet.
-      // The single company_account row holds the wallet. If it is not
-      // configured the senior has nowhere to send funds → reject the batch.
-      const account = await dbtx.query.companyAccount.findFirst()
-      if (!account?.walletAddress) {
-        throw apiError('FINANCE_COMPANY_WALLET_NOT_CONFIGURED', HttpStatus.BAD_REQUEST)
+      // ── Company-account removal S2 (OD-6) — recipient = the sole admin's
+      // personal USDT (ERC-20) wallet, read under the resolver's FOR SHARE lock
+      // so the admin cannot change it before this request commits. No wallet →
+      // the payer has nowhere to send funds → reject the batch, write nothing.
+      // Stored lowercased so the pay path compares it case-insensitively.
+      const admin = await resolveSoleAdmin(dbtx)
+      if (!admin.walletUsdtErc20) {
+        throw apiError('FINANCE_ADMIN_WALLET_NOT_SET', HttpStatus.BAD_REQUEST)
       }
-      const contractAddress = account.walletAddress
+      const contractAddress = admin.walletUsdtErc20.toLowerCase()
 
       // ── Phase 8 v2 — cross-currency → USDT conversion (replaces the old
       // mixed-currency guard). Company-share of EACH income is converted to
@@ -306,7 +309,7 @@ export class PayoutRequestService {
       const payableAmount = (payableUsdtMinor / SCALE).toFixed(6)
 
       // Step 3: insert payout_request. All writes are inside the transaction.
-      // contractAddress = company wallet (recipient); amounts are USDT.
+      // contractAddress = the sole admin's wallet (recipient); amounts are USDT.
       const [req] = await dbtx
         .insert(payoutRequests)
         .values({

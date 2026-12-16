@@ -456,6 +456,11 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_PAYOUT_TX_BEFORE_REQUEST',
       message: 'Переказ здійснено раніше, ніж створено заявку на виплату',
     },
+    FINANCE_ADMIN_WALLET_NOT_SET: /* i18n */ {
+      id: 'api-error.FINANCE_ADMIN_WALLET_NOT_SET',
+      message:
+        'Адміністратор не вказав гаманець USDT (ERC-20), тому виплати недоступні, доки його не вказано',
+    },
     FINANCE_RECIPIENT_ADMIN_NOT_FOUND: /* i18n */ {
       id: 'api-error.FINANCE_RECIPIENT_ADMIN_NOT_FOUND',
       message: 'Адміністратора-отримувача не знайдено',

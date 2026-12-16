@@ -70,10 +70,17 @@ describe('manualConfirmPayoutSchema', () => {
     expect(parse({ method: 'CASH', txHash: null }).success).toBe(true)
     expect(parse({ method: 'CASH', txHash: undefined }).success).toBe(true)
     expect(parse({ method: 'CASH', txHash: '' }).success).toBe(true)
-    expect(parse({ method: 'COMPANY_ACCOUNT', txHash: HASH }).success).toBe(true)
+    expect(parse({ method: 'ADMIN_USDT', txHash: HASH }).success).toBe(true)
     const bad = parse({ method: 'CASH', txHash: 'not-a-hash' })
     expect(bad.success).toBe(false)
     expect(bad.error?.issues[0]?.message).toBe('zod.TX_HASH_FORMAT_OR_EMPTY')
+  })
+
+  // company-account removal S2 (OD-6): no manual method credits a company wallet any more.
+  it('accepts only CASH and ADMIN_USDT as the method', () => {
+    expect(parse({ method: 'CASH' }).success).toBe(true)
+    expect(parse({ method: 'ADMIN_USDT' }).success).toBe(true)
+    expect(parse({ method: 'COMPANY_ACCOUNT' }).success).toBe(false)
   })
 
   it('caps note at 1000 characters', () => {

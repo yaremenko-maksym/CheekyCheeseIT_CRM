@@ -35,6 +35,13 @@ import type { SessionUser } from '@crm/shared'
 import { compileWhere, collectParamValues } from './__test-helpers__/drizzle-where-introspection'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import type { PayoutRequestReadService } from './payout-request-read.service'
+import { PayoutSettlementService } from './payout-settlement.service'
+import { resolveSoleAdmin } from './sole-admin'
+
+// S2 (company-account removal): the sole ADMIN `A` is the payout recipient. The
+// resolver is stubbed per world; every call is logged as `resolveSoleAdmin`.
+vi.mock('./sole-admin', () => ({ resolveSoleAdmin: vi.fn() }))
+const soleAdminMock = vi.mocked(resolveSoleAdmin)
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -91,6 +98,28 @@ function requestRow(overrides: Row = {}): Row {
   }
 }
 
+/** The PAYOUT row as the cascade reads it back after stamping it PAID (credit source). */
+function payoutRow(overrides: Row = {}): Row {
+  return {
+    id: PAYOUT_ROW_ID,
+    amount: '740.070000',
+    currency: 'USDT',
+    projectId: 'proj-1',
+    payoutRequestId: REQUEST_ID,
+    periodMonth: '2026-06',
+    managerId: 'mgr-1',
+    managerSharePercent: 10,
+    managerSharePercentSource: 'PROJECT',
+    txHash: HASH,
+    txDate: new Date('2026-06-14T00:00:00.000Z'),
+    ...overrides,
+  }
+}
+
+/** Column list of that read-back (both the RETURNING and the fallback SELECT use it). */
+const PAYOUT_CREDIT_KEYS =
+  'id,amount,currency,projectId,payoutRequestId,periodMonth,managerId,managerSharePercent,managerSharePercentSource,txHash,txDate'
+
 // ── Event-recording db double ───────────────────────────────────────────────
 
 interface Ev {
@@ -105,7 +134,8 @@ interface World {
   req: Row | undefined
   /** `payoutRequests.findFirst` filtered by tx_hash (pre-check / in-tx reuse guard). */
   reusedPaid: Row | undefined
-  companyAccount: Row | undefined
+  /** what `resolveSoleAdmin` returns (or throws, when an Error). */
+  soleAdmin: { id: string; walletUsdtErc20: string | null } | Error
   consumed: Row | undefined
   claimRows: Row[]
   payoutSource: Row[]
@@ -125,7 +155,7 @@ function defaultWorld(): World {
   return {
     req: requestRow(),
     reusedPaid: undefined,
-    companyAccount: { walletAddress: WALLET, confirmationThreshold: 12 },
+    soleAdmin: { id: ADMIN.id, walletUsdtErc20: WALLET },
     consumed: undefined,
     claimRows: [{ id: REQUEST_ID }],
     payoutSource: [
@@ -133,8 +163,8 @@ function defaultWorld(): World {
     ],
     previousClaim: [],
     incomes: [],
-    payoutUpdateRows: [{ id: PAYOUT_ROW_ID }],
-    existingPayout: [{ id: 'existing-payout-tx' }],
+    payoutUpdateRows: [payoutRow()],
+    existingPayout: [payoutRow({ id: 'existing-payout-tx' })],
     projectsById: {},
     usersById: {},
     teamMembers: [],
@@ -206,7 +236,9 @@ function build(patch: Partial<World> = {}) {
         const name = getTableName(table as never)
         return {
           values: (values: Row) => {
-            record({ label: `${prefix}insert ${name}`, table: name, values })
+            // The payout credit row gets its own label so IOU counts stay readable.
+            const credit = values['type'] === 'PAYOUT_CONFIRMED' ? ' PAYOUT_CONFIRMED' : ''
+            record({ label: `${prefix}insert ${name}${credit}`, table: name, values })
             return thenableOf(undefined, {
               returning: async () => {
                 if (name === 'consumed_tx_hashes') return [{ id: 'claim-1' }]
@@ -233,7 +265,7 @@ function build(patch: Partial<World> = {}) {
                 'id,projectId,type,amount,currency,seniorSharePercent,seniorSharePercentSource,dropSharePercent,dropSharePercentSource,periodMonth,managerId,managerSharePercent,managerSharePercentSource'
             )
               return world.incomes
-            if (name === 'transactions' && keys === 'id') return world.existingPayout
+            if (name === 'transactions' && keys === PAYOUT_CREDIT_KEYS) return world.existingPayout
             if (name === 'consumed_tx_hashes' && keys === 'releasedAt') return world.previousClaim
             throw new Error(`unscripted select ${name}(${keys})`)
           }
@@ -267,12 +299,6 @@ function build(patch: Partial<World> = {}) {
             const where = compileWhere(args.where)
             record({ label: `${prefix}query payoutRequests`, table: 'payout_requests', where })
             return where.sql.includes('"tx_hash"') ? world.reusedPaid : world.req
-          },
-        },
-        companyAccount: {
-          findFirst: async () => {
-            record({ label: `${prefix}query companyAccount`, table: 'company_account' })
-            return world.companyAccount
           },
         },
         consumedTxHashes: {
@@ -324,6 +350,13 @@ function build(patch: Partial<World> = {}) {
       }
     },
   }
+
+  soleAdminMock.mockReset()
+  soleAdminMock.mockImplementation(async () => {
+    events.push({ label: 'resolveSoleAdmin' })
+    if (world.soleAdmin instanceof Error) throw world.soleAdmin
+    return world.soleAdmin
+  })
 
   const verifyDeposit = vi.fn(async () => world.verification)
   const safeAutoCreateInvoice = vi.fn(async (kind: string, id: string) => {
@@ -431,6 +464,9 @@ afterEach(() => {
 async function expectApiError(p: Promise<unknown>, code: string, status: number) {
   await expect(p).rejects.toMatchObject({ response: { code, statusCode: status } })
 }
+
+/** S2 gate 2: load the request, then resolve the sole admin in a short transaction. */
+const GATE_2_PREFIX = ['base query payoutRequests', 'tx-begin', 'resolveSoleAdmin', 'tx-commit']
 
 // ═══════════════════════════════════════════════════════════════════════════
 // payPayoutRequest
@@ -552,14 +588,13 @@ describe('payPayoutRequest — dev-simulate toggle is fail-closed', () => {
     )
   })
 
-  it('development + simulateResult=success: synthesizes a 0xSIM marker (0xSIM + 56 hex), skips Etherscan / wallet / registry reads, still credits the company account', async () => {
+  it('development + simulateResult=success: synthesizes a 0xSIM marker (0xSIM + 56 hex), skips Etherscan / registry reads, still credits the sole admin', async () => {
     vi.stubEnv('NODE_ENV', 'development')
     const h = build()
     const out = await h.svc.payPayoutRequest(REQUEST_ID, undefined, SENIOR, 'success')
 
     expect(out).toEqual({ id: REQUEST_ID, marker: 'found' })
     expect(h.verifyDeposit).not.toHaveBeenCalled()
-    expect(h.labels()).not.toContain('base query companyAccount')
     expect(h.labels()).not.toContain('base query consumedTxHashes')
 
     const claim = h.one('update payout_requests')
@@ -567,7 +602,8 @@ describe('payPayoutRequest — dev-simulate toggle is fail-closed', () => {
     expect(claim.set!['txFromAddress']).toBeNull()
     const payout = h.find('update transactions')[1]!
     expect(payout.set!['txHash']).toBe(claim.set!['txHash'])
-    expect(payout.set!['fundingSource']).toBe('COMPANY_ACCOUNT')
+    expect(payout.set!['fundingSource']).toBeNull()
+    expect(h.one('insert transactions PAYOUT_CONFIRMED').values!['receiverId']).toBe(ADMIN.id)
     // synthetic marker is not an on-chain hash → nothing claimed in the registry
     expect(h.labels()).not.toContain('insert consumed_tx_hashes')
   })
@@ -617,7 +653,9 @@ describe('payPayoutRequest — hash shape', () => {
     vi.stubEnv('NODE_ENV', 'production')
     const h = build()
     await h.svc.payPayoutRequest(REQUEST_ID, HASH_LINK_MIXED_CASE, SENIOR)
-    expect(h.verifyDeposit).toHaveBeenCalledWith(HASH, WALLET, 12)
+    expect(h.verifyDeposit).toHaveBeenCalledWith(HASH, WALLET, 12, {
+      notBefore: requestRow()['createdAt'],
+    })
     expect(h.one('update payout_requests').set!['txHash']).toBe(HASH)
     expect(h.one('insert consumed_tx_hashes').values!['txHash']).toBe(HASH)
   })
@@ -628,24 +666,19 @@ describe('payPayoutRequest — on-chain verification (production semantics)', ()
     vi.stubEnv('NODE_ENV', 'production')
   })
 
-  it('no company wallet row → 400 COMPANY_WALLET_NOT_CONFIGURED; nothing else read', async () => {
-    const h = build({ companyAccount: undefined })
-    await expectApiError(
-      h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR),
-      'FINANCE_COMPANY_WALLET_NOT_CONFIGURED',
-      HttpStatus.BAD_REQUEST,
-    )
-    expect(h.labels()).toEqual(['base query payoutRequests', 'base query companyAccount'])
-  })
-
-  it('a company row with an empty wallet is the same refusal', async () => {
-    const h = build({ companyAccount: { walletAddress: null, confirmationThreshold: 12 } })
-    await expectApiError(
-      h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR),
-      'FINANCE_COMPANY_WALLET_NOT_CONFIGURED',
-      HttpStatus.BAD_REQUEST,
-    )
-  })
+  it.each([null, ''])(
+    'sole admin without a USDT wallet (%j) → 400 ADMIN_WALLET_NOT_SET; nothing else read or written',
+    async (wallet) => {
+      const h = build({ soleAdmin: { id: ADMIN.id, walletUsdtErc20: wallet } })
+      await expectApiError(
+        h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR),
+        'FINANCE_ADMIN_WALLET_NOT_SET',
+        HttpStatus.BAD_REQUEST,
+      )
+      expect(h.labels()).toEqual([...GATE_2_PREFIX])
+      expect(h.verifyDeposit).not.toHaveBeenCalled()
+    },
+  )
 
   it('hash already consumed by ANY path → 400 ALREADY_CONSUMED before Etherscan is called', async () => {
     const h = build({ consumed: { purpose: 'COMPANY_DEPOSIT', referenceId: 'dep-1' } })
@@ -655,7 +688,7 @@ describe('payPayoutRequest — on-chain verification (production semantics)', ()
       HttpStatus.BAD_REQUEST,
     )
     expect(h.verifyDeposit).not.toHaveBeenCalled()
-    expect(h.labels()).not.toContain('tx-begin')
+    expect(h.labels()).not.toContain('update payout_requests')
   })
 
   it('legacy guard: a hash already on a PAID payout → 400 USED_FOR_OTHER_PAYOUT, scoped by hash AND status=PAID', async () => {
@@ -671,10 +704,35 @@ describe('payPayoutRequest — on-chain verification (production semantics)', ()
     expect(h.verifyDeposit).not.toHaveBeenCalled()
   })
 
-  it('verification asks Etherscan with (hash, company wallet, confirmation threshold)', async () => {
-    const h = build({ companyAccount: { walletAddress: WALLET, confirmationThreshold: 7 } })
-    await h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR)
-    expect(h.verifyDeposit).toHaveBeenCalledWith(HASH, WALLET, 7)
+  it('verification asks Etherscan with (hash, sole admin wallet, config threshold, notBefore = request createdAt)', async () => {
+    const h = build()
+    const ps = (h.svc as unknown as { payoutSettle: Record<string, unknown> }).payoutSettle
+    const get = vi.fn(() => 7)
+    const direct = new PayoutSettlementService(
+      ps['db'] as never,
+      ps['payoutRead'] as never,
+      ps['onChainClaim'] as never,
+      ps['lifecycle'] as never,
+      ps['etherscan'] as never,
+      { get } as never,
+    )
+    await direct.payPayoutRequest(REQUEST_ID, HASH, SENIOR)
+    expect(get).toHaveBeenCalledWith('PAYOUT_CONFIRMATION_THRESHOLD', { infer: true })
+    expect(h.verifyDeposit).toHaveBeenCalledWith(HASH, WALLET, 7, {
+      notBefore: new Date('2026-06-01T00:00:00.000Z'),
+    })
+  })
+
+  it('a transfer older than the request (verifier flags predatesNotBefore) → 400 TX_BEFORE_REQUEST, reported before the confirmation check, nothing written', async () => {
+    const h = build({
+      verification: { ...defaultWorld().verification, confirmed: false, predatesNotBefore: true },
+    })
+    await expectApiError(
+      h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR),
+      'FINANCE_PAYOUT_TX_BEFORE_REQUEST',
+      HttpStatus.BAD_REQUEST,
+    )
+    expect(h.labels()).not.toContain('update payout_requests')
   })
 
   it('recipient mismatch → 400 (checked before confirmation: both failing reports the recipient)', async () => {
@@ -686,7 +744,7 @@ describe('payPayoutRequest — on-chain verification (production semantics)', ()
       'FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET',
       HttpStatus.BAD_REQUEST,
     )
-    expect(h.labels()).not.toContain('tx-begin')
+    expect(h.labels()).not.toContain('update payout_requests')
   })
 
   it('not enough confirmations → 400 NOT_CONFIRMED_ONCHAIN', async () => {
@@ -713,7 +771,7 @@ describe('payPayoutRequest — on-chain verification (production semantics)', ()
         'FINANCE_ONCHAIN_AMOUNT_MISMATCH',
         HttpStatus.BAD_REQUEST,
       )
-      expect(h.labels()).not.toContain('tx-begin')
+      expect(h.labels()).not.toContain('update payout_requests')
     },
   )
 
@@ -745,7 +803,7 @@ describe('payPayoutRequest — on-chain verification (production semantics)', ()
     expect(out).toEqual({ id: REQUEST_ID, marker: 'found' })
     expect(h.one('update payout_requests').set!['txFromAddress']).toBe(SENDER_LOWER)
     expect(h.find('update transactions')[1]!.set!['txFromAddress']).toBe(SENDER_LOWER)
-    expect(h.find('update transactions')[1]!.set!['fundingSource']).toBe('COMPANY_ACCOUNT')
+    expect(h.find('update transactions')[1]!.set!['fundingSource']).toBeNull()
     const audit = h.one('insert transaction_audit_log').values!
     expect((audit['metadata'] as Row)['txFromAddress']).toBe(SENDER_LOWER)
   })
@@ -767,6 +825,93 @@ describe('payPayoutRequest — on-chain verification (production semantics)', ()
     await h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR)
     expect(h.find('update transactions')[1]!.set).not.toHaveProperty('notes')
     expect(h.one('insert transaction_audit_log').values!['metadata']).not.toHaveProperty('note')
+  })
+})
+
+describe("payPayoutRequest — gate 2: the request must name the sole admin's CURRENT wallet (S2)", () => {
+  beforeEach(() => {
+    vi.stubEnv('NODE_ENV', 'production')
+  })
+
+  const COMPANY_WALLET = '0x00000000000000000000000000000000000000dd'
+  const FORMER_ADMIN_WALLET = '0x00000000000000000000000000000000000000ee'
+
+  it.each([
+    ['a company wallet', COMPANY_WALLET],
+    ["the admin's former wallet", FORMER_ADMIN_WALLET],
+  ])(
+    'request storing %s → 409 WALLET_NOT_CURRENT before any network call; nothing written, request stays PENDING',
+    async (_n, stored) => {
+      const h = build({ req: requestRow({ contractAddress: stored }) })
+      await expectApiError(
+        h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR),
+        'FINANCE_PAYOUT_WALLET_NOT_CURRENT',
+        HttpStatus.CONFLICT,
+      )
+      expect(h.labels()).toEqual([...GATE_2_PREFIX])
+      expect(h.verifyDeposit).not.toHaveBeenCalled()
+    },
+  )
+
+  it('dev-simulate is gated the same way (it credits the admin too)', async () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    const h = build({ req: requestRow({ contractAddress: COMPANY_WALLET }) })
+    await expectApiError(
+      h.svc.payPayoutRequest(REQUEST_ID, undefined, SENIOR, 'success'),
+      'FINANCE_PAYOUT_WALLET_NOT_CURRENT',
+      HttpStatus.CONFLICT,
+    )
+    expect(h.labels()).not.toContain('update payout_requests')
+  })
+
+  it('the comparison ignores hex case on both sides, and Etherscan is asked about the admin wallet', async () => {
+    const mixed = '0x00000000000000000000000000000000000000C0'
+    const h = build({ soleAdmin: { id: ADMIN.id, walletUsdtErc20: mixed } })
+    await expect(h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR)).resolves.toBeDefined()
+    expect(h.verifyDeposit).toHaveBeenCalledWith(HASH, mixed, 12, expect.anything())
+  })
+
+  it('a resolver refusal (not exactly one ADMIN) propagates before any read of the hash registry', async () => {
+    const refusal = Object.assign(new Error('sole admin'), {
+      response: { code: 'FINANCE_SOLE_ADMIN_REQUIRED', statusCode: HttpStatus.CONFLICT },
+    })
+    const h = build({ soleAdmin: refusal })
+    await expectApiError(
+      h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR),
+      'FINANCE_SOLE_ADMIN_REQUIRED',
+      HttpStatus.CONFLICT,
+    )
+    expect(h.labels()).not.toContain('base query consumedTxHashes')
+    expect(h.verifyDeposit).not.toHaveBeenCalled()
+  })
+
+  it('TOCTOU: the wallet changing between gate 2 and the cascade → 409 WALLET_NOT_CURRENT inside the transaction, rolled back before the hash claim', async () => {
+    const h = build()
+    soleAdminMock.mockImplementationOnce(async () => ({ id: ADMIN.id, walletUsdtErc20: WALLET }))
+    soleAdminMock.mockImplementationOnce(async () => {
+      h.events.push({ label: 'resolveSoleAdmin' })
+      return { id: ADMIN.id, walletUsdtErc20: FORMER_ADMIN_WALLET }
+    })
+    await expectApiError(
+      h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR),
+      'FINANCE_PAYOUT_WALLET_NOT_CURRENT',
+      HttpStatus.CONFLICT,
+    )
+    const inTx = h.labels().slice(h.labels().lastIndexOf('tx-begin'))
+    expect(inTx).toEqual(['tx-begin', 'update payout_requests', 'resolveSoleAdmin', 'tx-rollback'])
+    expect(h.safeAutoCreateInvoice).not.toHaveBeenCalled()
+  })
+
+  it('the in-transaction re-check also refuses when the wallet was cleared meanwhile', async () => {
+    const h = build()
+    soleAdminMock.mockImplementationOnce(async () => ({ id: ADMIN.id, walletUsdtErc20: WALLET }))
+    soleAdminMock.mockImplementationOnce(async () => ({ id: ADMIN.id, walletUsdtErc20: null }))
+    await expectApiError(
+      h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR),
+      'FINANCE_PAYOUT_WALLET_NOT_CURRENT',
+      HttpStatus.CONFLICT,
+    )
+    expect(h.labels()).toContain('tx-rollback')
   })
 })
 
@@ -814,7 +959,7 @@ describe('manualConfirmPayout — gates', () => {
     async (status) => {
       const h = build({ req: requestRow({ status }) })
       await expectApiError(
-        h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN),
+        h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN),
         'FINANCE_PAYOUT_REQUEST_ALREADY_PAID',
         HttpStatus.BAD_REQUEST,
       )
@@ -828,7 +973,7 @@ describe('manualConfirmPayout — hash handling and funding marker', () => {
   it('a supplied-but-unparseable hash → 400 TX_HASH_INVALID, nothing written', async () => {
     const h = build()
     await expectApiError(
-      h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: '0xshort' }),
+      h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: '0xshort' }),
       'FINANCE_TX_HASH_INVALID',
       HttpStatus.BAD_REQUEST,
     )
@@ -839,7 +984,7 @@ describe('manualConfirmPayout — hash handling and funding marker', () => {
     'no usable hash (%j) → synthesized 0xMANUAL marker (0xMANUAL + 52 hex), registry untouched',
     async (raw) => {
       const h = build()
-      await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: raw })
+      await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: raw })
       expect(h.one('update payout_requests').set!['txHash']).toMatch(/^0xMANUAL[0-9a-f]{52}$/)
       expect(h.labels()).not.toContain('insert consumed_tx_hashes')
       expect(h.labels()).not.toContain('base query consumedTxHashes')
@@ -850,7 +995,7 @@ describe('manualConfirmPayout — hash handling and funding marker', () => {
 
   it('an explorer link is reduced to the lowercase hash before anything is compared or stored', async () => {
     const h = build()
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, {
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, {
       txHash: HASH_LINK_MIXED_CASE,
     })
     expect(h.one('update payout_requests').set!['txHash']).toBe(HASH)
@@ -858,60 +1003,58 @@ describe('manualConfirmPayout — hash handling and funding marker', () => {
     expect(h.find('base query payoutRequests')[1]!.where!.params).toEqual([HASH, 'PAID'])
   })
 
-  it.each([
-    ['COMPANY_ACCOUNT', 'COMPANY_ACCOUNT'],
-    ['ADMIN_USDT', null],
-    ['CASH', null],
-  ] as const)('method %s → PAYOUT row fundingSource %j', async (method, expected) => {
-    const h = build()
-    await h.svc.manualConfirmPayout(REQUEST_ID, method, ADMIN)
-    expect(h.find('update transactions')[1]!.set!['fundingSource']).toBe(expected)
-    expect(
-      (h.one('insert transaction_audit_log').values!['metadata'] as Row)['fundingSource'],
-    ).toBe(expected)
+  it.each(['ADMIN_USDT', 'CASH'] as const)(
+    'method %s → PAYOUT row fundingSource null; the audit metadata records the method',
+    async (method) => {
+      const h = build()
+      await h.svc.manualConfirmPayout(REQUEST_ID, method, ADMIN)
+      expect(h.find('update transactions')[1]!.set!['fundingSource']).toBeNull()
+      const metadata = h.one('insert transaction_audit_log').values!['metadata'] as Row
+      expect(metadata).not.toHaveProperty('fundingSource')
+      expect(metadata['payoutMethod']).toBe(method)
+    },
+  )
+
+  it('a sole admin without a wallet does not block a manual confirmation (no wallet rule on manual paths)', async () => {
+    const h = build({ soleAdmin: { id: ADMIN.id, walletUsdtErc20: null } })
+    await expect(h.svc.manualConfirmPayout(REQUEST_ID, 'CASH', ADMIN)).resolves.toBeDefined()
+    expect(h.one('insert transactions PAYOUT_CONFIRMED').values!['receiverId']).toBe(ADMIN.id)
   })
 
   it('manual settlements never record an on-chain sender (txFromAddress null on both rows)', async () => {
     const h = build()
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH })
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH })
     expect(h.one('update payout_requests').set!['txFromAddress']).toBeNull()
     expect(h.find('update transactions')[1]!.set!['txFromAddress']).toBeNull()
   })
 
-  it('manual confirm never calls Etherscan or reads the company wallet', async () => {
+  it('manual confirm never calls Etherscan', async () => {
     const h = build()
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH })
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH })
     expect(h.verifyDeposit).not.toHaveBeenCalled()
-    expect(h.labels()).not.toContain('base query companyAccount')
   })
 })
 
 describe('manualConfirmPayout — txHash-reuse guards (two layers)', () => {
-  it('COMPANY_ACCOUNT + real hash: Layer 1 pre-transaction scan (hash AND PAID) → 400 USED_FOR_OTHER_PAYOUT, no transaction', async () => {
-    const h = build({ reusedPaid: { id: 'other-req' } })
-    await expectApiError(
-      h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH }),
-      'FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT',
-      HttpStatus.BAD_REQUEST,
-    )
-    const scan = h.find('base query payoutRequests')[1]!.where!
-    expect(scan.sql).toBe('("payout_requests"."tx_hash" = $1 and "payout_requests"."status" = $2)')
-    expect(scan.params).toEqual([HASH, 'PAID'])
-    expect(h.labels()).not.toContain('tx-begin')
-  })
-
   it.each(['ADMIN_USDT', 'CASH'] as const)(
-    '%s + real hash: the PAID-payout scan is NOT run (money does not credit the company) — only the registry fast-fail is',
+    '%s + real hash: Layer 1 pre-transaction scan (hash AND PAID) → 400 USED_FOR_OTHER_PAYOUT, no transaction',
     async (method) => {
       const h = build({ reusedPaid: { id: 'other-req' } })
-      await h.svc.manualConfirmPayout(REQUEST_ID, method, ADMIN, { txHash: HASH })
-      expect(h.labels().filter((l) => l === 'base query payoutRequests')).toHaveLength(1)
-      expect(h.labels()).toContain('base query consumedTxHashes')
-      expect(h.labels()).toContain('tx-commit')
+      await expectApiError(
+        h.svc.manualConfirmPayout(REQUEST_ID, method, ADMIN, { txHash: HASH }),
+        'FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT',
+        HttpStatus.BAD_REQUEST,
+      )
+      const scan = h.find('base query payoutRequests')[1]!.where!
+      expect(scan.sql).toBe(
+        '("payout_requests"."tx_hash" = $1 and "payout_requests"."status" = $2)',
+      )
+      expect(scan.params).toEqual([HASH, 'PAID'])
+      expect(h.labels()).not.toContain('tx-begin')
     },
   )
 
-  it.each(['COMPANY_ACCOUNT', 'ADMIN_USDT', 'CASH'] as const)(
+  it.each(['ADMIN_USDT', 'CASH'] as const)(
     '%s + real hash already consumed anywhere → 400 ALREADY_CONSUMED (registry fast-fail applies to EVERY method)',
     async (method) => {
       const h = build({ consumed: { purpose: 'COMPANY_DEPOSIT', referenceId: 'dep-1' } })
@@ -924,43 +1067,40 @@ describe('manualConfirmPayout — txHash-reuse guards (two layers)', () => {
     },
   )
 
-  it('Layer 2: COMPANY_ACCOUNT + real hash re-checks INSIDE the transaction, excluding this request, and rolls back', async () => {
-    // Pre-scan sees nothing (stale); the in-tx scan finds the competing PAID payout.
-    const h = build()
-    let calls = 0
-    const original = h.world
-    Object.defineProperty(original, 'reusedPaid', {
-      get: () => (++calls >= 2 ? { id: 'winner-req' } : undefined),
-    })
-    await expectApiError(
-      h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH }),
-      'FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT',
-      HttpStatus.BAD_REQUEST,
-    )
-    const inTx = h.one('query payoutRequests').where!
-    expect(inTx.sql).toBe(
-      '("payout_requests"."tx_hash" = $1 and "payout_requests"."status" = $2 and "payout_requests"."id" <> $3)',
-    )
-    expect(inTx.params).toEqual([HASH, 'PAID', REQUEST_ID])
-    expect(h.labels()).toContain('tx-rollback')
-    expect(h.labels()).not.toContain('insert consumed_tx_hashes')
-    expect(h.safeAutoCreateInvoice).not.toHaveBeenCalled()
-  })
-
   it.each(['ADMIN_USDT', 'CASH'] as const)(
-    'Layer 2 is off for %s (no in-transaction payout scan)',
+    'Layer 2: %s + real hash re-checks INSIDE the transaction, excluding this request, and rolls back',
     async (method) => {
+      // Pre-scan sees nothing (stale); the in-tx scan finds the competing PAID payout.
       const h = build()
-      await h.svc.manualConfirmPayout(REQUEST_ID, method, ADMIN, { txHash: HASH })
-      expect(h.find('query payoutRequests')).toHaveLength(0)
+      let calls = 0
+      const original = h.world
+      Object.defineProperty(original, 'reusedPaid', {
+        get: () => (++calls >= 2 ? { id: 'winner-req' } : undefined),
+      })
+      await expectApiError(
+        h.svc.manualConfirmPayout(REQUEST_ID, method, ADMIN, { txHash: HASH }),
+        'FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT',
+        HttpStatus.BAD_REQUEST,
+      )
+      const inTx = h.one('query payoutRequests').where!
+      expect(inTx.sql).toBe(
+        '("payout_requests"."tx_hash" = $1 and "payout_requests"."status" = $2 and "payout_requests"."id" <> $3)',
+      )
+      expect(inTx.params).toEqual([HASH, 'PAID', REQUEST_ID])
+      expect(h.labels()).toContain('tx-rollback')
+      expect(h.labels()).not.toContain('insert consumed_tx_hashes')
+      expect(h.safeAutoCreateInvoice).not.toHaveBeenCalled()
     },
   )
 
-  it('Layer 2 is off for COMPANY_ACCOUNT with a synthetic marker', async () => {
-    const h = build()
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
-    expect(h.find('query payoutRequests')).toHaveLength(0)
-  })
+  it.each(['ADMIN_USDT', 'CASH'] as const)(
+    'Layer 2 is off for %s with a synthetic marker',
+    async (method) => {
+      const h = build()
+      await h.svc.manualConfirmPayout(REQUEST_ID, method, ADMIN)
+      expect(h.find('query payoutRequests')).toHaveLength(0)
+    },
+  )
 })
 
 describe('manualConfirmPayout — audit note', () => {
@@ -1009,7 +1149,7 @@ describe('applyPayoutPaidCascade — write ORDER (the serialization contract)', 
         'proj-1': { id: 'proj-1', dropId: null, seniorId: 'senior-1', companyName: 'Acme' },
       },
     })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH })
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH })
 
     expect(h.labels()).toEqual([
       'base query payoutRequests', // entry-point load
@@ -1017,6 +1157,7 @@ describe('applyPayoutPaidCascade — write ORDER (the serialization contract)', 
       'base query consumedTxHashes', // registry fast-fail
       'tx-begin',
       'update payout_requests', // atomic PENDING→PAID claim (serialization point)
+      'resolveSoleAdmin', // S2: the credited admin, FOR SHARE, right after the claim
       // SR-809-M-3: no `txDate` was sent, so the PAYOUT source row is NOT read.
       // That lookup only ever supplied the date floor, and reading it anyway is
       // what made a request with no PAYOUT row unpayable.
@@ -1025,7 +1166,8 @@ describe('applyPayoutPaidCascade — write ORDER (the serialization contract)', 
       'select consumed_tx_hashes', // release-history probe
       'update transactions', // bulk PAID flip of linked rows
       'select transactions', // linked incomes
-      'update transactions', // PAYOUT row PAID + fundingSource
+      'update transactions', // PAYOUT row PAID (+ read back)
+      'insert transactions PAYOUT_CONFIRMED', // S2: the one credit row, after the branches join
       'insert transaction_audit_log', // PAYOUT_SETTLED
       'query projects', // primary project
       'tx-commit',
@@ -1036,7 +1178,7 @@ describe('applyPayoutPaidCascade — write ORDER (the serialization contract)', 
 
   it('drop-project settlement books both IOUs (transactions row THEN its pending_obligations row) after the audit row, inside the transaction', async () => {
     const h = build(dropWorld())
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
 
     const tail = h.labels().slice(h.labels().indexOf('insert transaction_audit_log'))
     expect(tail).toEqual([
@@ -1084,7 +1226,7 @@ describe('applyPayoutPaidCascade — the atomic PENDING→PAID claim', () => {
   it('claim lost (0 rows) → 400 ALREADY_PAID, whole transaction rolled back, NOTHING else written, no invoice, no re-read', async () => {
     const h = build({ claimRows: [] })
     await expectApiError(
-      h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH }),
+      h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH }),
       'FINANCE_PAYOUT_REQUEST_ALREADY_PAID',
       HttpStatus.BAD_REQUEST,
     )
@@ -1121,6 +1263,7 @@ describe('applyPayoutPaidCascade — the atomic PENDING→PAID claim', () => {
     expect(h.labels().slice(h.labels().indexOf('tx-begin'))).toEqual([
       'tx-begin',
       'update payout_requests',
+      'resolveSoleAdmin',
       'select transactions',
       'tx-rollback',
     ])
@@ -1387,7 +1530,7 @@ describe('applyPayoutPaidCascade — payment date', () => {
 describe('applyPayoutPaidCascade — consumed-hash registry claim', () => {
   it('a REAL hash is claimed: purpose PAYOUT, referenceId = request, consumer = the actor', async () => {
     const h = build()
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH })
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH })
     expect(h.one('insert consumed_tx_hashes').values).toEqual({
       txHash: HASH,
       purpose: 'PAYOUT',
@@ -1408,27 +1551,27 @@ describe('applyPayoutPaidCascade — consumed-hash registry claim', () => {
   it('the consumer is the real actor even when impersonating', async () => {
     const h = build()
     const impersonated = user('ADMIN', 'admin-1', { impersonatorId: 'owner-9' })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', impersonated, { txHash: HASH })
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', impersonated, { txHash: HASH })
     expect(h.one('insert consumed_tx_hashes').values!['consumedByUserId']).toBe('admin-1')
   })
 
   it('first-time claim writes no reclaim audit and no warning', async () => {
     const h = build({ previousClaim: [] })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH })
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH })
     expect(h.find('insert transaction_audit_log')).toHaveLength(1)
     expect(h.warn).not.toHaveBeenCalled()
   })
 
   it('previous claim that was NOT released → no reclaim audit', async () => {
     const h = build({ previousClaim: [{ releasedAt: null }] })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH })
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH })
     expect(h.find('insert transaction_audit_log')).toHaveLength(1)
   })
 
   it('re-spending a RELEASED hash records ONCHAIN_HASH_RECLAIMED_AFTER_RELEASE (before the bulk flip) attributed to the impersonator, and warns', async () => {
     const h = build({ previousClaim: [{ releasedAt: new Date('2026-06-02T00:00:00.000Z') }] })
     const impersonated = user('ADMIN', 'admin-1', { impersonatorId: 'owner-9' })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', impersonated, { txHash: HASH })
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', impersonated, { txHash: HASH })
 
     const audits = h.find('insert transaction_audit_log')
     expect(audits).toHaveLength(2)
@@ -1470,13 +1613,13 @@ describe('applyPayoutPaidCascade — ledger rows', () => {
 
   it('PAYOUT row: PAID + hash + sender + funding marker + fresh updatedAt, ONLY the still-PENDING_PAYMENT PAYOUT of this request', async () => {
     const h = build()
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH })
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH })
     const payout = h.find('update transactions')[1]!
     expect(payout.set).toEqual({
       status: 'PAID',
       txHash: HASH,
       txFromAddress: null,
-      fundingSource: 'COMPANY_ACCOUNT',
+      fundingSource: null,
       updatedAt: NOW,
       notes: expect.stringContaining('Manual payout confirmation by admin-1'),
     })
@@ -1488,7 +1631,7 @@ describe('applyPayoutPaidCascade — ledger rows', () => {
 
   it('PAYOUT row already PAID by the bulk flip (0 rows) → patch it (hash / funding marker / notes, no status) and recover its id for audit + invoice', async () => {
     const h = build({ payoutUpdateRows: [], existingPayout: [{ id: 'recovered-tx' }] })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH })
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH })
 
     const updates = h.find('update transactions')
     expect(updates).toHaveLength(3)
@@ -1496,7 +1639,7 @@ describe('applyPayoutPaidCascade — ledger rows', () => {
     expect(patch.set).toEqual({
       txHash: HASH,
       txFromAddress: null,
-      fundingSource: 'COMPANY_ACCOUNT',
+      fundingSource: null,
       updatedAt: NOW,
       notes: expect.stringContaining('Manual payout confirmation'),
     })
@@ -1546,7 +1689,7 @@ describe('applyPayoutPaidCascade — ledger rows', () => {
         payoutRequestId: REQUEST_ID,
         txHash: HASH,
         txFromAddress: null,
-        fundingSource: null,
+        payoutMethod: 'ADMIN_USDT',
         payableAmount: '740.070000',
         note,
         txDate: '2026-06-12',
@@ -1569,7 +1712,7 @@ describe('applyPayoutPaidCascade — ledger rows', () => {
         payoutRequestId: REQUEST_ID,
         txHash: HASH,
         txFromAddress: SENDER_LOWER,
-        fundingSource: 'COMPANY_ACCOUNT',
+        payoutMethod: 'CRYPTO',
         payableAmount: '740.070000',
       },
     })
@@ -1604,7 +1747,7 @@ describe('applyPayoutPaidCascade — senior vs drop routing', () => {
       ],
       projectsById: { 'proj-A': { id: 'proj-A', dropId: null, seniorId: 'senior-1' } },
     })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(h.one('query projects').where!.params).toEqual(['proj-A'])
     expect(h.labels()).not.toContain('query users')
     expect(h.labels()).not.toContain('insert transactions')
@@ -1613,14 +1756,14 @@ describe('applyPayoutPaidCascade — senior vs drop routing', () => {
 
   it('project with a drop id but no resolvable drop user → falls back to the senior-project path (nothing booked)', async () => {
     const h = build(dropWorld({ usersById: {} }))
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(h.labels()).not.toContain('insert transactions')
     expect(h.labels()).toContain('tx-commit')
   })
 
   it('income whose project cannot be found → treated as senior-project (nothing booked)', async () => {
     const h = build(dropWorld({ projectsById: {} }))
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(h.labels()).not.toContain('query users')
     expect(h.labels()).not.toContain('insert transactions')
   })
@@ -1632,7 +1775,7 @@ describe('applyPayoutPaidCascade — senior vs drop routing', () => {
       projectsById: { 'proj-1': { ...(base.projectsById!['proj-1'] as Row), seniorId: null } },
     })
     await expectApiError(
-      h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN),
+      h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN),
       'FINANCE_SENIOR_NOT_FOUND_ON_DROP_PROJECT',
       HttpStatus.NOT_FOUND,
     )
@@ -1645,7 +1788,7 @@ describe('applyPayoutPaidCascade — senior vs drop routing', () => {
     const base = dropWorld()
     const h = build({ ...base, usersById: { 'drop-1': base.usersById!['drop-1']! } })
     await expectApiError(
-      h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN),
+      h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN),
       'FINANCE_SENIOR_NOT_FOUND_ON_DROP_PROJECT',
       HttpStatus.NOT_FOUND,
     )
@@ -1654,7 +1797,7 @@ describe('applyPayoutPaidCascade — senior vs drop routing', () => {
 
   it('looks up the drop and the senior by the project’s dropId / seniorId (NOT by the payout owner)', async () => {
     const h = build({ ...dropWorld(), req: requestRow({ seniorId: 'drop-1' }) })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     const lookups = h.find('query users').map((e) => e.where!.params)
     expect(lookups).toEqual([['drop-1'], ['senior-1']])
   })
@@ -1669,7 +1812,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
   it('books a senior IOU and a drop IOU on the GROSS income, with exact amounts / percents / sources / links', async () => {
     // A third user pays, so neither share was kept at payout and both IOUs are owed.
     const h = build({ ...ioWorld(), req: requestRow({ seniorId: OTHER_SENIOR.id }) })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
 
     const [seniorIou, dropIou] = iouRows(h)
     expect(seniorIou).toMatchObject({
@@ -1740,7 +1883,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
     '%s paid the payout: its own IOU is booked retained, the other stays owed',
     async (_, payer, kept, owed) => {
       const h = build({ ...ioWorld(), req: requestRow({ seniorId: payer }) })
-      await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+      await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
 
       const rows = iouRows(h)
       const open = obligations(h)
@@ -1759,7 +1902,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
   it('IOUs are attributed to the acting user id (not the impersonator) and carry the payment date when one was chosen', async () => {
     const h = build(ioWorld())
     const impersonated = user('ADMIN', 'admin-1', { impersonatorId: 'owner-9' })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', impersonated, {
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', impersonated, {
       txDate: '2026-06-10',
     })
     for (const row of iouRows(h)) {
@@ -1771,7 +1914,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
   // SR-H-1 (PR #1158): this used to pin the bug — no txDate key, so tx_date was NULL.
   it('without a chosen date the IOU rows are dated with the current Kyiv business day', async () => {
     const h = build(ioWorld())
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(iouRows(h)).toHaveLength(2)
     // NOW is 12:00Z on 15 Jun: Kyiv and UTC agree on the day, so the instant itself.
     for (const row of iouRows(h)) {
@@ -1784,14 +1927,14 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
       ...ioWorld(),
       req: requestRow({ incomeAmount: '2000.000000', payableAmount: '1.000000' }),
     })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(iouRows(h).map((r) => r['amount'])).toEqual(['520', '200'])
   })
 
   it('a non-PROJECT drop-share source on the income snapshot is reported as USER_DEFAULT', async () => {
     for (const source of ['USER_DEFAULT', null, 'whatever']) {
       const h = build(dropWorld({}, { dropSharePercentSource: source }))
-      await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+      await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
       expect(iouRows(h)[1]).toMatchObject({
         dropSharePercent: 10,
         dropSharePercentSource: 'USER_DEFAULT',
@@ -1801,7 +1944,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
 
   it('a zero-percent income snapshot is honoured (0 is a value, not "missing")', async () => {
     const h = build(dropWorld({}, { dropSharePercent: 0 }))
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(iouRows(h)[1]).toMatchObject({ amount: '0', dropSharePercent: 0 })
   })
 
@@ -1822,7 +1965,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
         },
       ],
     })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(iouRows(h)[1]).toMatchObject({ dropSharePercent: 10 })
   })
 
@@ -1844,7 +1987,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
         },
       ],
     })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txDate: '2026-06-10' })
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txDate: '2026-06-10' })
     expect(iouRows(h).map((r) => r['periodMonth'])).toEqual(['2026-11', '2026-11'])
   })
 
@@ -1855,7 +1998,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
       ...base,
       projectsById: { 'proj-1': { ...proj, dropSharePercentOverride: 12 } },
     })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(iouRows(h)[1]).toMatchObject({
       amount: '148.1472',
       dropSharePercent: 12,
@@ -1865,7 +2008,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
 
   it('legacy income with no snapshot and no override: the drop user’s own default applies (USER_DEFAULT)', async () => {
     const h = build(dropWorld({}, { dropSharePercent: null, dropSharePercentSource: null }))
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(iouRows(h)[1]).toMatchObject({
       amount: '86.4192',
       dropSharePercent: 7,
@@ -1879,7 +2022,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
       ...base,
       usersById: { ...base.usersById, 'drop-1': { id: 'drop-1', dropSharePercent: null } },
     })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(iouRows(h)[1]).toMatchObject({
       amount: '61.728',
       dropSharePercent: 5,
@@ -1894,7 +2037,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
       ...base,
       projectsById: { 'proj-1': { ...proj, seniorSharePercentOverride: 30 } },
     })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(iouRows(h)[0]).toMatchObject({
       amount: '370.368',
       seniorSharePercent: 30,
@@ -1907,7 +2050,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
       ...dropWorld(),
       teamMembers: [{ team: { id: 'team-1', seniorSharePercentOverride: 12, archivedAt: null } }],
     })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(iouRows(h)[0]).toMatchObject({
       amount: '148.1472',
       seniorSharePercent: 12,
@@ -1924,7 +2067,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
         'senior-1': { id: 'senior-1', role: 'ADMIN', seniorSharePercent: 26 },
       },
     })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(iouRows(h).map((r) => r['type'])).toEqual(['DROP_PENDING_PAYOUT'])
     expect(obligations(h)).toHaveLength(1)
   })
@@ -1939,7 +2082,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
       },
     })
     await expectApiError(
-      h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN),
+      h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN),
       'FINANCE_SHARES_SUM_EXCEEDS_100',
       HttpStatus.BAD_REQUEST,
     )
@@ -1956,9 +2099,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
         'senior-1': { id: 'senior-1', role: 'SENIOR', seniorSharePercent: 30 },
       },
     })
-    await expect(
-      h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN),
-    ).resolves.toBeDefined()
+    await expect(h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)).resolves.toBeDefined()
     expect(iouRows(h)).toHaveLength(2)
   })
 
@@ -1969,7 +2110,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
       'SENIOR_PENDING_PAYOUT',
       'DROP_PENDING_PAYOUT',
     ])
-    expect(h.find('update transactions')[1]!.set!['fundingSource']).toBe('COMPANY_ACCOUNT')
+    expect(h.find('update transactions')[1]!.set!['fundingSource']).toBeNull()
     expect(iouRows(h)[0]!['createdBy']).toBe(DROP.id)
   })
 })
@@ -1994,7 +2135,7 @@ describe('applyPayoutPaidCascade — failure mapping (catch block)', () => {
         failOn: { label: 'insert consumed_tx_hashes', error: pgError(constraint) },
       })
       await expectApiError(
-        h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH }),
+        h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH }),
         'FINANCE_TX_HASH_ALREADY_CONSUMED',
         HttpStatus.BAD_REQUEST,
       )
@@ -2013,7 +2154,7 @@ describe('applyPayoutPaidCascade — failure mapping (catch block)', () => {
       },
     })
     await expectApiError(
-      h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH }),
+      h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH }),
       'FINANCE_TX_HASH_ALREADY_CONSUMED',
       HttpStatus.BAD_REQUEST,
     )
@@ -2022,7 +2163,7 @@ describe('applyPayoutPaidCascade — failure mapping (catch block)', () => {
   it('a unique violation on ANY OTHER index is rethrown UNCHANGED (never mislabelled as a hash reuse) and logged with the constraint and request id', async () => {
     const err = pgError('uq_receipt_unique')
     const h = build({ failOn: { label: 'insert transaction_audit_log', error: err } })
-    await expect(h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)).rejects.toBe(err)
+    await expect(h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)).rejects.toBe(err)
     expect(h.error).toHaveBeenCalledTimes(1)
     const msg = String(h.error.mock.calls[0]![0])
     expect(msg).toContain('uq_receipt_unique')
@@ -2066,12 +2207,23 @@ describe('applyPayoutPaidCascade — post-commit tail', () => {
     )
   })
 
-  it('a successful settlement opens exactly one transaction', async () => {
+  it('a successful settlement opens exactly two transactions: the short gate-2 read, then the cascade', async () => {
     const h = build()
+    // Snapshot the event log at the moment Etherscan is asked.
+    const realVerify = h.verifyDeposit.getMockImplementation()!
+    let atVerify: string[] = []
+    h.verifyDeposit.mockImplementationOnce(async () => {
+      atVerify = h.labels()
+      return realVerify()
+    })
     await h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR)
-    expect(h.find('tx-begin')).toHaveLength(1)
-    expect(h.find('tx-commit')).toHaveLength(1)
+    expect(h.find('tx-begin')).toHaveLength(2)
+    expect(h.find('tx-commit')).toHaveLength(2)
     expect(h.find('tx-rollback')).toHaveLength(0)
+    // The gate-2 transaction has committed and nothing is open while Etherscan
+    // is asked (no lock held across the network call).
+    expect(atVerify.filter((l) => l === 'tx-begin')).toEqual(['tx-begin'])
+    expect(atVerify.filter((l) => l === 'tx-commit')).toEqual(['tx-commit'])
   })
 })
 
@@ -2082,12 +2234,12 @@ describe('applyPayoutPaidCascade — post-commit tail', () => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe('PayoutSettlementService — remaining pins', () => {
-  it('the atomic claim and the PAYOUT-row flip each select exactly the id column', async () => {
+  it('the atomic claim selects only the id; the PAYOUT-row flip reads back the credit columns', async () => {
     const h = build()
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(h.returned).toEqual([
       { table: 'payout_requests', keys: ['id'] },
-      { table: 'transactions', keys: ['id'] },
+      { table: 'transactions', keys: PAYOUT_CREDIT_KEYS.split(',') },
     ])
   })
 
@@ -2127,7 +2279,7 @@ describe('PayoutSettlementService — remaining pins', () => {
         'senior-1': { id: 'senior-1', role: 'SENIOR', seniorSharePercent: 40 },
       },
     })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     const [seniorIou] = h.find('insert transactions').map((e) => e.values!)
     expect(seniorIou).toMatchObject({
       amount: '493.824', // 1234.56 × 40 %
@@ -2173,9 +2325,137 @@ describe('PayoutSettlementService — remaining pins', () => {
       },
     })
     await expectApiError(
-      h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN),
+      h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN),
       'FINANCE_SHARES_SUM_EXCEEDS_100',
       HttpStatus.BAD_REQUEST,
     )
+  })
+})
+
+// ═══════════════════════════════════════════════════════════════════════════
+// S2 — the ONE credit row (PAYOUT_CONFIRMED) the cascade books for the sole admin
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe('applyPayoutPaidCascade — PAYOUT_CONFIRMED credit to the sole admin (S2, D9)', () => {
+  const A = { id: 'admin-A', walletUsdtErc20: WALLET }
+
+  it('on-chain pay: one credit row, empty sender, CRYPTO label, receiver = recipient = the resolved admin, fields copied from the read-back PAYOUT row', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    const h = build({ soleAdmin: A })
+    await h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR)
+    expect(h.one('insert transactions PAYOUT_CONFIRMED').values).toEqual({
+      type: 'PAYOUT_CONFIRMED',
+      status: 'PAID',
+      amount: '740.070000',
+      currency: 'USDT',
+      senderId: null,
+      senderLabel: 'PAYOUT_METHOD:CRYPTO',
+      receiverId: 'admin-A',
+      recipientId: 'admin-A',
+      projectId: 'proj-1',
+      payoutRequestId: REQUEST_ID,
+      periodMonth: '2026-06',
+      managerId: 'mgr-1',
+      managerSharePercent: 10,
+      managerSharePercentSource: 'PROJECT',
+      txHash: HASH,
+      txDate: new Date('2026-06-14T00:00:00.000Z'),
+      createdBy: SENIOR.id,
+    })
+    // the read-back RETURNING asks for exactly the credit columns
+    expect(h.returned.find((r) => r.table === 'transactions')!.keys.join(',')).toBe(
+      PAYOUT_CREDIT_KEYS,
+    )
+  })
+
+  it.each(['CASH', 'ADMIN_USDT'] as const)(
+    'manual %s: label carries the method and the audit note rides on the credit row',
+    async (method) => {
+      const h = build({ soleAdmin: A })
+      await h.svc.manualConfirmPayout(REQUEST_ID, method, ADMIN)
+      const credit = h.one('insert transactions PAYOUT_CONFIRMED').values!
+      expect(credit['senderLabel']).toBe(`PAYOUT_METHOD:${method}`)
+      expect(credit['senderId']).toBeNull()
+      expect(credit['receiverId']).toBe('admin-A')
+      expect(credit['recipientId']).toBe('admin-A')
+      expect(credit['notes']).toBe(
+        `Manual payout confirmation by admin-1 at ${NOW.toISOString()} (method=${method})`,
+      )
+      expect(credit['createdBy']).toBe(ADMIN.id)
+    },
+  )
+
+  it('the normal (already-PAID) branch copies from the fallback SELECT, with the same credit columns', async () => {
+    const recovered = payoutRow({
+      id: 'recovered-tx',
+      amount: '12.000000',
+      periodMonth: '2026-05',
+      managerId: null,
+      managerSharePercent: null,
+      managerSharePercentSource: null,
+      projectId: 'proj-9',
+      txDate: new Date('2026-06-10T00:00:00.000Z'),
+    })
+    const h = build({ soleAdmin: A, payoutUpdateRows: [], existingPayout: [recovered] })
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'CASH', ADMIN, { txDate: '2026-06-10' })
+    const credit = h.one('insert transactions PAYOUT_CONFIRMED').values!
+    expect(credit).toMatchObject({
+      amount: '12.000000',
+      periodMonth: '2026-05',
+      managerId: null,
+      managerSharePercent: null,
+      managerSharePercentSource: null,
+      projectId: 'proj-9',
+      payoutRequestId: REQUEST_ID,
+      txDate: new Date('2026-06-10T00:00:00.000Z'),
+    })
+    const read = h.find('select transactions').at(-1)!.where!
+    expect(read.params).toEqual([REQUEST_ID, 'PAYOUT'])
+  })
+
+  it('the on-chain path (no audit note) writes no notes key on the credit row', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    const h = build()
+    await h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR)
+    expect(h.one('insert transactions PAYOUT_CONFIRMED').values).not.toHaveProperty('notes')
+  })
+
+  it.each([true, false])(
+    'a 23505 on uq_transactions_payout_confirmed_per_request (wrapped=%s) maps to 400 ALREADY_PAID, rolled back, not logged',
+    async (wrapped) => {
+      const raw = Object.assign(new Error('duplicate key'), {
+        code: '23505',
+        constraint: 'uq_transactions_payout_confirmed_per_request',
+      })
+      const error = wrapped ? Object.assign(new Error('Failed query'), { cause: raw }) : raw
+      const h = build({ failOn: { label: 'insert transactions PAYOUT_CONFIRMED', error } })
+      await expectApiError(
+        h.svc.manualConfirmPayout(REQUEST_ID, 'CASH', ADMIN),
+        'FINANCE_PAYOUT_REQUEST_ALREADY_PAID',
+        HttpStatus.BAD_REQUEST,
+      )
+      expect(h.labels()).toContain('tx-rollback')
+      expect(h.labels()).not.toContain('insert transaction_audit_log')
+      expect(h.error).not.toHaveBeenCalled()
+      expect(h.safeAutoCreateInvoice).not.toHaveBeenCalled()
+    },
+  )
+
+  it('a resolver refusal inside the cascade rolls the claim back (manual confirm)', async () => {
+    const refusal = Object.assign(new Error('sole admin'), {
+      response: { code: 'FINANCE_SOLE_ADMIN_REQUIRED', statusCode: HttpStatus.CONFLICT },
+    })
+    const h = build({ soleAdmin: refusal })
+    await expectApiError(
+      h.svc.manualConfirmPayout(REQUEST_ID, 'CASH', ADMIN),
+      'FINANCE_SOLE_ADMIN_REQUIRED',
+      HttpStatus.CONFLICT,
+    )
+    expect(h.labels().slice(h.labels().indexOf('tx-begin'))).toEqual([
+      'tx-begin',
+      'update payout_requests',
+      'resolveSoleAdmin',
+      'tx-rollback',
+    ])
   })
 })

@@ -243,16 +243,12 @@ export const COMPANY_ACCOUNT_RECEIVER = 'COMPANY_ACCOUNT'
 // ---------------------------------------------------------------------------
 //
 // Escape hatch for when a payout was settled OFF the on-chain happy path:
-//   - COMPANY_ACCOUNT — the senior/drop did send USDT to the company wallet but
-//     on-chain verification is unavailable (no Etherscan key / link); ADMIN
-//     vouches for it. CREDITS the company account (same effect as a verified
-//     on-chain confirm).
-//   - ADMIN_USDT — the money was sent to an admin's PERSONAL USDT wallet
-//     instead of the company wallet. Does NOT credit the company account.
-//   - CASH — settled in fiat/cash off-platform. Does NOT credit the company
-//     account.
-// The chosen `method` is persisted on the PAYOUT row (audit) and decides
-// whether the company balance moves (see manualConfirmPayout in
-// transactions.service). RBAC: ADMIN/ACCOUNTANT only (enforced server-side).
-export const manualPayoutMethodSchema = z.enum(['CASH', 'ADMIN_USDT', 'COMPANY_ACCOUNT'])
+//   - ADMIN_USDT — the senior/drop sent USDT to the admin's personal wallet and
+//     the admin vouches for it (on-chain verification unavailable or refused).
+//   - CASH — settled in fiat/cash off-platform.
+// Both credit the sole admin with one PAYOUT_CONFIRMED row (company-account
+// removal S2, OD-6); the method is recorded in that row's sender label and the
+// audit note. There is no company wallet any more, so no method credits one.
+// RBAC: ADMIN only (enforced server-side).
+export const manualPayoutMethodSchema = z.enum(['CASH', 'ADMIN_USDT'])
 export type ManualPayoutMethod = z.infer<typeof manualPayoutMethodSchema>

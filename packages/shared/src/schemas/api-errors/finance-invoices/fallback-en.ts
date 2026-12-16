@@ -160,6 +160,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_PAYOUT_WALLET_NOT_CURRENT:
     "The payout request was issued to a wallet that is no longer the admin's current wallet; confirm it manually",
   FINANCE_PAYOUT_TX_BEFORE_REQUEST: 'The transfer was made before the payout request was created',
+  FINANCE_ADMIN_WALLET_NOT_SET:
+    'The admin has not set a USDT (ERC-20) wallet, so payouts are unavailable until it is set',
   FINANCE_RECIPIENT_ADMIN_NOT_FOUND: 'Recipient admin not found',
   FINANCE_RECIPIENT_MUST_BE_ADMIN: 'The recipient must be an admin',
   FINANCE_RECIPIENT_ADMIN_ARCHIVED: 'The recipient admin is archived — choose another one',

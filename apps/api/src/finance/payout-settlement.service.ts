@@ -1,13 +1,21 @@
 import { randomBytes } from 'crypto'
-import { ForbiddenException, HttpStatus, Injectable, Logger } from '@nestjs/common'
+import {
+  ForbiddenException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { and, eq, isNull, ne, or } from 'drizzle-orm'
 import type { ManualPayoutMethod, SessionUser } from '@crm/shared'
 import { extractOnChainTxHash } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { DEFAULT_PAYOUT_CONFIRMATION_THRESHOLD, type Env } from '../config/env'
 import { DatabaseService } from '../database/database.service'
 import { payoutRequests, transactionAuditLog, transactions } from '../database/schema'
 import { uniqueViolationConstraint } from '../database/pg-errors'
-import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
 import { EtherscanService } from './etherscan.service'
 import {
   consumeTxHash,
@@ -18,22 +26,40 @@ import {
 } from './onchain-tx'
 import { OnChainClaimService } from './onchain-claim.service'
 import { PayoutRequestReadService } from './payout-request-read.service'
+import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
 import { PAID_INCOME_TX_COLUMNS, applyDropProjectPayout } from './payout-settlement-drop.util'
+import { resolveSoleAdmin } from './sole-admin'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 
-// Phase 8 v2 — payout → company wallet. Marker persisted in
-// transactions.fundingSource on a PAYOUT row whose money landed on the company
-// USDT account (on-chain confirm OR manual COMPANY_ACCOUNT). company-account
-// computeBalance counts ONLY these PAYOUT rows, so ADMIN_USDT/CASH manual
-// confirmations (which leave fundingSource NULL) never inflate the balance.
-//
-// LOW (security-review round 6): sourced from the EXPORTED constant instead of
-// re-declaring the literal. The writer and the balance formula that reads it
-// must never drift apart, and a second copy of a string is how that starts.
-const PAYOUT_TO_COMPANY_ACCOUNT = COMPANY_ACCOUNT_FUNDING_SOURCE
+// S2 (company-account removal, D9): every payout lands with the sole ADMIN `A`.
+// No path writes a funding marker on the PAYOUT row any more (`fundingSource`
+// stays null); the credit is ONE `PAYOUT_CONFIRMED` row to `A`, booked by the
+// cascade below. `CRYPTO` labels the on-chain path, the manual methods label
+// themselves.
+type PayoutCreditMethod = 'CRYPTO' | ManualPayoutMethod
+
+// The PAYOUT row as the cascade reads it back after stamping it PAID: the
+// source of every field the credit row copies (plan §5 S2 item 3).
+const PAYOUT_CREDIT_COLUMNS = {
+  id: transactions.id,
+  amount: transactions.amount,
+  currency: transactions.currency,
+  projectId: transactions.projectId,
+  payoutRequestId: transactions.payoutRequestId,
+  periodMonth: transactions.periodMonth,
+  managerId: transactions.managerId,
+  managerSharePercent: transactions.managerSharePercent,
+  managerSharePercentSource: transactions.managerSharePercentSource,
+  txHash: transactions.txHash,
+  txDate: transactions.txDate,
+}
+
+// `b` is the wallet being matched against, always known at both call sites.
+const sameWallet = (a: string | null, b: string): boolean =>
+  a !== null && a.toLowerCase() === b.toLowerCase()
 // M4 — On-chain amount vs. the recorded payableAmount.
 //
 // The ±1% tolerance band that used to live here was REMOVED by
@@ -43,7 +69,7 @@ const PAYOUT_TO_COMPANY_ACCOUNT = COMPANY_ACCOUNT_FUNDING_SOURCE
 // comparison itself. Nothing else referenced the constant, so no band remains
 // anywhere in the payout path.
 //
-// WHAT WE CREDIT is unchanged: the company account is credited the FROZEN
+// WHAT WE CREDIT is unchanged: the sole admin is credited the FROZEN
 // `payableAmount` (the contractual company-share obligation), not a figure
 // derived from chain data — keeping the ledger deterministic and immune to a
 // manipulated on-chain `value`. With exact matching the two are now
@@ -52,8 +78,8 @@ const PAYOUT_TO_COMPANY_ACCOUNT = COMPANY_ACCOUNT_FUNDING_SOURCE
 /**
  * Payout settlement: the money cascade that flips a PENDING payout request to
  * PAID (on-chain `payPayoutRequest`, off-chain `manualConfirmPayout`) and
- * books the obligations, drop-share routing, company-account credit and audit
- * rows in one claim-first transaction. Depends on the database, the payout
+ * books the obligations, drop-share routing, the sole admin's credit row and
+ * audit rows in one claim-first transaction. Depends on the database, the payout
  * read path, the on-chain claim registry, the transaction lifecycle and the
  * Etherscan verifier; never on TransactionsService.
  */
@@ -67,6 +93,9 @@ export class PayoutSettlementService {
     private readonly onChainClaim: OnChainClaimService,
     private readonly lifecycle: TransactionLifecycleService,
     private readonly etherscan: EtherscanService,
+    // Optional so the facade's hand-built instance keeps working; it then uses
+    // the same default the env schema applies.
+    @Optional() @Inject(ConfigService) private readonly config?: ConfigService<Env, true>,
   ) {}
 
   // ── Pay Payout Request ────────────────────────────────────────────────────
@@ -117,7 +146,7 @@ export class PayoutSettlementService {
     // '') opened the simulate path in a real deployment: `simulateResult:
     // 'success'` from SENIOR/DROP bypasses Etherscan entirely, synthesises a
     // `0xSIM…` marker (which the registry rightly ignores) and STILL credits the
-    // company account — "не регистрируется И кредитует". Mirror the hardened
+    // ledger — "не регистрируется И кредитует". Mirror the hardened
     // form already used by EtherscanService (audit 2026-06-28 #13): only an
     // explicit development/test is non-prod; everything else is production.
     const nodeEnv = process.env['NODE_ENV']
@@ -151,29 +180,40 @@ export class PayoutSettlementService {
             throw apiError('FINANCE_TX_HASH_REQUIRED', HttpStatus.BAD_REQUEST)
           })())
 
+    // ── S2 gate 2 (plan §5 S2 "In-flight payouts" item 2): the request must name
+    // the sole admin's CURRENT USDT wallet. A positive match, so a request the
+    // old image created for a company wallet, or one issued before `A` changed
+    // wallets, is refused here (409, nothing written, still PENDING) instead of
+    // being verified against a wallet nobody holds. A short transaction of its
+    // own: the FOR SHARE lock must not be held across the Etherscan call. The
+    // cascade re-checks the same equality inside its transaction (TOCTOU).
+    // Runs for dev-simulate too: that path credits `A` all the same.
+    const admin = await this.db.db.transaction((tx) => resolveSoleAdmin(tx))
+    if (!admin.walletUsdtErc20) {
+      throw apiError('FINANCE_ADMIN_WALLET_NOT_SET', HttpStatus.BAD_REQUEST)
+    }
+    const adminWallet = admin.walletUsdtErc20
+    if (!sameWallet(req.contractAddress, adminWallet)) {
+      throw apiError('FINANCE_PAYOUT_WALLET_NOT_CURRENT', HttpStatus.CONFLICT)
+    }
+
     // ── Phase 8 v2 — REAL on-chain validation (INVARIANT #1).
     // Outside dev-simulate, the payout is marked PAID ONLY when the submitted
-    // tx really sent EXACTLY the payable USDT to the COMPANY wallet and is
-    // confirmed. EtherscanService.verifyDeposit asserts recipient +
-    // confirmation count; we additionally require the transferred amount to
-    // equal `payableAmount` EXACTLY (integer minor units — see below).
-    // ANY failure (recipient mismatch / not confirmed / amount off / no wallet)
-    // throws BEFORE the status flip — the payout stays PENDING, nothing is
-    // credited to the company account.
+    // tx really sent EXACTLY the payable USDT to the sole admin's wallet, after
+    // the request was created, and is confirmed. EtherscanService.verifyDeposit
+    // asserts recipient + transfer age + confirmation count; we additionally
+    // require the transferred amount to equal `payableAmount` EXACTLY (integer
+    // minor units — see below). ANY failure throws BEFORE the status flip — the
+    // payout stays PENDING and nothing is credited.
     // On-chain sender, resolved during verification and persisted on the payout
     // for audit. Stays null for dev-simulate settlements (no chain data).
     let onChainFromAddress: string | null = null
 
     if (!isSimulating) {
-      const account = await this.db.db.query.companyAccount.findFirst()
-      if (!account?.walletAddress) {
-        throw apiError('FINANCE_COMPANY_WALLET_NOT_CONFIGURED', HttpStatus.BAD_REQUEST)
-      }
-
       // Idempotency (HOLE 2): a txHash already consumed by ANY on-chain
-      // settlement — a PAID payout OR a company deposit — must not settle this
-      // one too. The on-chain transfer happened once; re-using its hash
-      // double-credits the company account. The registry is cross-path on
+      // settlement — a PAID payout OR a historical deposit — must not settle
+      // this one too. The on-chain transfer happened once; re-using its hash
+      // double-credits the ledger. The registry is cross-path on
       // purpose: the previous per-table guards (payout_requests here,
       // transactions there) were blind to each other, so one transfer could be
       // spent in BOTH. Fast-fail read only — the authoritative claim happens
@@ -192,11 +232,20 @@ export class PayoutSettlementService {
         throw apiError('FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT', HttpStatus.BAD_REQUEST)
       }
 
+      // H3: the transfer must postdate the request (`notBefore`), so an older
+      // transfer of the same amount to the same wallet cannot settle it.
       const verification = await this.etherscan.verifyDeposit(
         effectiveTxHash,
-        account.walletAddress,
-        account.confirmationThreshold,
+        adminWallet,
+        this.config?.get('PAYOUT_CONFIRMATION_THRESHOLD', { infer: true }) ??
+          DEFAULT_PAYOUT_CONFIRMATION_THRESHOLD,
+        { notBefore: req.createdAt },
       )
+      // Checked first: the verifier reports an old transfer as unconfirmed too,
+      // and "too old" is the reason the user can act on.
+      if (verification.predatesNotBefore) {
+        throw apiError('FINANCE_PAYOUT_TX_BEFORE_REQUEST', HttpStatus.BAD_REQUEST)
+      }
       if (!verification.toMatches) {
         throw apiError('FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET', HttpStatus.BAD_REQUEST)
       }
@@ -207,11 +256,11 @@ export class PayoutSettlementService {
       // ── SECURITY (task-onchain-payment-integrity): EXACT AMOUNT ────────────
       // The transfer must move EXACTLY `payableAmount` — no percentage band.
       //
-      // WHY the old ±1% band was a hole: the recipient (the company wallet) is
-      // published in the payout itself, so the owner of a payout could open a
+      // WHY the old ±1% band was a hole: the recipient wallet is published in
+      // the payout itself, so the owner of a payout could open a
       // public explorer, pick ANY stranger's incoming transfer whose size fell
       // inside the band, and submit it as their own payment — payout PAID,
-      // incomes PAID, company account credited, company's share still in their
+      // incomes PAID, the credit booked, the company share still in their
       // pocket. The band was wide enough to make such a transfer easy to find
       // (1% of a five-figure payout is a ±$100 window), and the payer even
       // chooses which incomes to group, steering `payableAmount` toward
@@ -237,29 +286,30 @@ export class PayoutSettlementService {
       onChainFromAddress = normalizeEthAddress(verification.fromAddress)
     }
 
-    // On-chain (or dev-simulate) settlement landed on the COMPANY wallet → the
-    // PAYOUT row is credited to the company account (fundingSource marker).
+    // On-chain (or dev-simulate) settlement landed in the sole admin's wallet;
+    // the cascade re-checks that wallet and credits `A`.
     return this.applyPayoutPaidCascade(
       req,
       effectiveTxHash,
-      PAYOUT_TO_COMPANY_ACCOUNT,
+      'CRYPTO',
       null,
       currentUser,
       false,
       onChainFromAddress,
       txDate,
+      undefined,
+      adminWallet,
     )
   }
 
   // ── Manual payout confirmation (Phase 8 v2) ──────────────────────────────
   //
   // ADMIN escape hatch for payouts settled OFF the on-chain happy
-  // path. `method` decides whether the company balance moves:
-  //   COMPANY_ACCOUNT → credited (fundingSource marker, same as on-chain).
-  //   ADMIN_USDT / CASH → NOT credited (money landed off the company account);
-  //                       the PAYOUT row keeps fundingSource NULL.
+  // path. `method` (CASH / ADMIN_USDT) records where the money landed; either
+  // way the sole admin is credited (S2, D9). No wallet rule applies here: a
+  // person with finance authority states the settlement.
   // The downstream cascade (linked incomes → PAID, partner splits, invoice) is
-  // identical to payPayoutRequest — only the credit marker + audit note differ.
+  // identical to payPayoutRequest — only the credit label + audit note differ.
   //
   // MUTUALLY EXCLUSIVE with payPayoutRequest (M3): see that method's header.
   // Both gate on `req.status !== 'PENDING'`, so an on-chain-paid payout cannot
@@ -303,7 +353,7 @@ export class PayoutSettlementService {
     // `effectiveTxHash = noteTxHash` — the raw input, unparsed. Pasting an
     // explorer LINK (`https://etherscan.io/tx/0x…`, the very format the
     // neighbouring deposit endpoint advertises) therefore produced a
-    // COMPANY_ACCOUNT credit whose `tx_hash` the consumed-hash registry could
+    // credit whose `tx_hash` the consumed-hash registry could
     // not recognise: `consumeTxHash` saw "not a real hash" and returned without
     // inserting, so the SAME transfer was still free to be credited again as a
     // deposit (and the mirror order worked too). No malice needed — one paste.
@@ -323,16 +373,10 @@ export class PayoutSettlementService {
     const hasRealTxHash = extractedTxHash !== null
     const effectiveTxHash = extractedTxHash ?? `0xMANUAL${randomBytes(26).toString('hex')}`
 
-    // Only COMPANY_ACCOUNT credits the company balance; ADMIN_USDT / CASH leave
-    // fundingSource NULL so computeBalance ignores this PAYOUT row.
-    const fundingSource = method === 'COMPANY_ACCOUNT' ? PAYOUT_TO_COMPANY_ACCOUNT : null
-
     // ── SECURITY (H1 + LOW #6): txHash-reuse guard, now TWO layers.
-    // When the manual confirmation CREDITS the company account (COMPANY_ACCOUNT)
-    // and references a REAL on-chain hash, that hash must not already belong to
-    // another PAID payout — otherwise an ADMIN could credit the company
-    // balance TWICE for a single on-chain transfer (no DB unique index on
-    // payout_requests.txHash backstops this).
+    // When the manual confirmation references a REAL on-chain hash, that hash
+    // must not already belong to another PAID payout — otherwise one on-chain
+    // transfer could settle two payouts.
     //   Layer 1 (here, pre-transaction): a fast-fail UX gate so the user gets the
     //     clean error before any work. NOT authoritative on its own (TOCTOU — the
     //     read can go stale before the credit).
@@ -340,9 +384,10 @@ export class PayoutSettlementService {
     //     re-runs the SAME check INSIDE the serialized PENDING→PAID flip, after the
     //     row-locked claim, so a concurrent confirm with the same hash loses. This
     //     is the authoritative, TOCTOU-safe guard (audit 2026-06-27 #6).
-    // ADMIN_USDT / CASH never credit the balance and synthetic markers are unique,
-    // so the guard is scoped to the only exploitable path.
-    const needsReuseGuard = method === 'COMPANY_ACCOUNT' && hasRealTxHash
+    // S2 planner decision A1: every method that carries a real hash is guarded
+    // (each one now credits the sole admin); synthetic markers are unique by
+    // construction and need no guard.
+    const needsReuseGuard = hasRealTxHash
     if (needsReuseGuard) {
       const reused = await this.db.db.query.payoutRequests.findFirst({
         where: and(eq(payoutRequests.txHash, effectiveTxHash), eq(payoutRequests.status, 'PAID')),
@@ -351,10 +396,10 @@ export class PayoutSettlementService {
         throw apiError('FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT', HttpStatus.BAD_REQUEST)
       }
     }
-    // HOLE 2 fast-fail: a real hash already spent by ANY path (incl. a company
-    // DEPOSIT, which the payout-table scan above cannot see). Applies to EVERY
-    // method — even a non-crediting ADMIN_USDT/CASH confirmation must not
-    // re-use a transfer that already settled something else. Authoritative
+    // HOLE 2 fast-fail: a real hash already spent by ANY path (incl. a
+    // historical deposit, which the payout-table scan above cannot see).
+    // Applies to EVERY method: no confirmation may re-use a transfer that
+    // already settled something else. Authoritative
     // claim happens inside `applyPayoutPaidCascade`. `findConsumedTxHash`
     // re-normalizes the hash and returns null without touching the database for
     // a synthetic 0xMANUAL marker, so the lookup is unconditional.
@@ -369,7 +414,7 @@ export class PayoutSettlementService {
     return this.applyPayoutPaidCascade(
       req,
       effectiveTxHash,
-      fundingSource,
+      method,
       auditNote,
       currentUser,
       needsReuseGuard,
@@ -382,11 +427,11 @@ export class PayoutSettlementService {
   /**
    * Phase 8 v2 — shared "mark payout PAID + cascade" used by BOTH
    * payPayoutRequest (on-chain) and manualConfirmPayout (off-chain). Flips the
-   * payout_request + linked incomes + PAYOUT row to PAID, stamps the PAYOUT
-   * row's fundingSource (credit marker), best-effort aggregated invoice, and
-   * the drop/senior partner-split rows. Extracted to keep the two entry points
-   * in lockstep (no ledger drift) — the ONLY differences are the fundingSource
-   * marker and the audit note, both passed in.
+   * payout_request + linked incomes + PAYOUT row to PAID, books the ONE
+   * `PAYOUT_CONFIRMED` credit to the sole admin, best-effort aggregated
+   * invoice, and the drop/senior partner-split rows. Extracted to keep the two
+   * entry points in lockstep (no ledger drift) — the ONLY differences are the
+   * credit label and the audit note, both passed in.
    *
    * `req` is the already-loaded, validated, still-PENDING payout_request row.
    * Callers MUST have enforced ownership / RBAC / verification before calling.
@@ -394,13 +439,13 @@ export class PayoutSettlementService {
   private async applyPayoutPaidCascade(
     req: typeof payoutRequests.$inferSelect,
     effectiveTxHash: string,
-    fundingSource: string | null,
+    creditMethod: PayoutCreditMethod,
     auditNote: string | null,
     currentUser: SessionUser,
     // Audit 2026-06-27 (LOW #6, defense-in-depth). When true, re-check INSIDE the
     // transaction that `effectiveTxHash` is not already consumed by another PAID
-    // payout — used by manualConfirmPayout's COMPANY_ACCOUNT path where a real
-    // on-chain hash credits the company balance. Running the guard inside the
+    // payout — used by manualConfirmPayout when a real on-chain hash is
+    // supplied. Running the guard inside the
     // serialized flip (below) closes the TOCTOU the previous out-of-transaction
     // SELECT left open. payPayoutRequest passes false (it runs its own pre-check;
     // the unique index uq_payout_requests_txhash_paid remains the hard backstop).
@@ -415,12 +460,16 @@ export class PayoutSettlementService {
     // on-chain `payPayoutRequest` path is SENIOR/DROP, and neither role is
     // exempt from the backdating window, so a reason there could never apply.
     backdateReason?: string | null,
+    // S2 gate 2, TOCTOU half: the wallet payPayoutRequest verified against.
+    // When set, the sole admin's wallet must still equal it inside this
+    // transaction. Manual paths pass nothing (no wallet rule).
+    expectedWallet?: string,
   ) {
     const requestId = req.id
 
     // ── SECURITY (M1): ATOMIC ledger cascade.
     // Every ledger mutation that flips this payout PAID — the payout_request,
-    // the linked income rows, the PAYOUT row (+ fundingSource credit marker),
+    // the linked income rows, the PAYOUT row, the sole admin's credit row,
     // and the partner-split inserts (PAYOUT_DROP / PAYOUT_ADMIN) — runs inside
     // ONE DB transaction. Previously these were sequential `await`s on the bare
     // connection: a failure midway (e.g. a missing admin row, a DB blip) left a
@@ -443,7 +492,7 @@ export class PayoutSettlementService {
         // concurrent / repeated confirms (a double-clicked manual-confirm, or
         // payPayoutRequest racing manualConfirmPayout) can never both win — the
         // loser sees 0 rows and bails out BEFORE any income/PAYOUT/partner write
-        // or company-account credit happens (the whole tx rolls back). Previously
+        // or credit happens (the whole tx rolls back). Previously
         // the flip was an unconditional UPDATE preceded by an out-of-transaction
         // status read — that read could go stale between check and write.
         const claimed = await dbtx
@@ -460,6 +509,14 @@ export class PayoutSettlementService {
         if (claimed.length === 0) {
           // A concurrent / repeated confirm already flipped this payout.
           throw apiError('FINANCE_PAYOUT_REQUEST_ALREADY_PAID', HttpStatus.BAD_REQUEST)
+        }
+
+        // S2: the admin credited below. Read right after the claim, before any
+        // lock on that admin's row (`resolveSoleAdmin` takes FOR SHARE, see the
+        // task's "Concurrency design"); the claim locks only the request row.
+        const admin = await resolveSoleAdmin(dbtx)
+        if (expectedWallet !== undefined && !sameWallet(admin.walletUsdtErc20, expectedWallet)) {
+          throw apiError('FINANCE_PAYOUT_WALLET_NOT_CURRENT', HttpStatus.CONFLICT)
         }
 
         // The payment date may be backdated, but never before the PAYOUT row
@@ -547,9 +604,8 @@ export class PayoutSettlementService {
               }
 
         // ── SECURITY (LOW #6, defense-in-depth): in-transaction txHash-reuse guard.
-        // For the manual COMPANY_ACCOUNT path the on-chain hash credits the company
-        // balance, so a hash already consumed by another PAID payout must be
-        // rejected. Running this SELECT INSIDE the serialized flip (after the claim,
+        // A manual confirmation with a real on-chain hash credits the sole admin,
+        // so a hash already consumed by another PAID payout must be rejected. Running this SELECT INSIDE the serialized flip (after the claim,
         // before any credit) closes the TOCTOU the previous pre-transaction SELECT
         // left open; the unique index uq_payout_requests_txhash_paid is the hard
         // backstop. Exclude THIS request (just flipped to PAID above) from the scan.
@@ -575,8 +631,7 @@ export class PayoutSettlementService {
         // decided by the unique index, so exactly one commits and the other
         // rolls back whole. Prior to this the payout path only scanned
         // `payout_requests` and the deposit path only `transactions`, so ONE
-        // transfer could legally settle a payout AND credit a deposit, and
-        // `computeCompanyAccountBalanceFromLedger` summed both terms — phantom
+        // transfer could legally settle a payout AND credit a deposit — phantom
         // money that then funded salary/expense/dividend gates.
         //
         // Runs for BOTH entry points (on-chain pay + manual confirm) and for
@@ -585,11 +640,7 @@ export class PayoutSettlementService {
         // be re-spent as a deposit. Synthetic markers (0xSIM…/0xMANUAL…) are
         // no-ops — see `consumeTxHash`.
         //
-        // The claim is NOT gated on "credits the balance": a manual
-        // ADMIN_USDT / CASH confirmation leaves `fundingSource` null and never
-        // touches the company balance, yet it DID spend a real transfer, which
-        // must therefore not also be claimable as a deposit. The gate is the
-        // hash itself: `consumeTxHash` re-normalizes it and returns without
+        // The gate is the hash itself, never the method: `consumeTxHash` re-normalizes it and returns without
         // touching the database when it is not a real on-chain hash, so the
         // call is unconditional (see `settlementConsumesTransfer` for why the
         // three paths differ).
@@ -639,12 +690,9 @@ export class PayoutSettlementService {
         // row already exists with status PENDING_PAYMENT so the SENIOR could see
         // «Выплата» in the table before clicking «Оплатить».
         //
-        // Phase 8 v2 — `fundingSource` is the company-account credit marker:
-        //   'COMPANY_ACCOUNT' (on-chain confirm OR manual COMPANY_ACCOUNT) → counted
-        //                     by company-account computeBalance.
-        //   null (manual ADMIN_USDT / CASH) → NOT counted (money landed off the
-        //                     company account). The auditNote records the manual
-        //                     method when present.
+        // S2: `fundingSource` is written null on every path (no company marker);
+        // the credit is the PAYOUT_CONFIRMED row booked after the two branches
+        // join. RETURNING reads the stamped row back for it.
         //
         // BIZ-02 defense-in-depth (HIGH-1 fix): the payout_requests atomic claim
         // above is the PRIMARY race guard — the loser bails there before any
@@ -665,7 +713,7 @@ export class PayoutSettlementService {
             txHash: effectiveTxHash,
             // task-onchain-payment-integrity: recorded on-chain sender (audit).
             txFromAddress: onChainFromAddress,
-            fundingSource,
+            fundingSource: null,
             ...(paymentTxDate ? { txDate: paymentTxDate } : {}),
             updatedAt: new Date(),
             ...(auditNote ? { notes: auditNote } : {}),
@@ -677,24 +725,23 @@ export class PayoutSettlementService {
               eq(transactions.status, 'PENDING_PAYMENT'),
             ),
           )
-          .returning({ id: transactions.id })
+          .returning(PAYOUT_CREDIT_COLUMNS)
 
-        // Idempotent fallback: if the PAYOUT row was already PAID (0 rows
-        // returned above), the bulk UPDATE at line ~2471 (WHERE payoutRequestId=requestId,
-        // no type filter) already flipped the PAYOUT row to PAID but did NOT set
-        // txHash / fundingSource / notes. We must write those fields now so that
-        // computeBalance sees fundingSource='COMPANY_ACCOUNT' and credits the company.
-        let payoutRow: { id: string }
+        // Idempotent fallback — the NORMAL path (plan §5 S2 item 3): the bulk
+        // "Mark linked SENIOR_INCOME" UPDATE above (no type filter) already
+        // flipped the PAYOUT row to PAID but did NOT set txHash / sender / date /
+        // notes, so the targeted update returned 0 rows. Write those fields now.
+        let payoutRow: (typeof payoutUpdated)[number]
         if (payoutUpdated.length > 0) {
           payoutRow = payoutUpdated[0]!
         } else {
-          // Patch missing txHash + fundingSource on the already-PAID PAYOUT row.
+          // Patch the missing fields on the already-PAID PAYOUT row.
           await dbtx
             .update(transactions)
             .set({
               txHash: effectiveTxHash,
               txFromAddress: onChainFromAddress,
-              fundingSource,
+              fundingSource: null,
               ...(paymentTxDate ? { txDate: paymentTxDate } : {}),
               updatedAt: new Date(),
               ...(auditNote ? { notes: auditNote } : {}),
@@ -703,7 +750,7 @@ export class PayoutSettlementService {
               and(eq(transactions.payoutRequestId, requestId), eq(transactions.type, 'PAYOUT')),
             )
           const existing = await dbtx
-            .select({ id: transactions.id })
+            .select(PAYOUT_CREDIT_COLUMNS)
             .from(transactions)
             .where(
               and(eq(transactions.payoutRequestId, requestId), eq(transactions.type, 'PAYOUT')),
@@ -718,6 +765,32 @@ export class PayoutSettlementService {
           payoutRow = existing[0]!
         }
 
+        // ── S2 (D9, round 3 H6/H7): the ONE credit row for this request. Booked
+        // after the branches join, so it runs on the normal path too. Empty
+        // sender: the requester's only debit stays the PAYOUT row. Receiver is
+        // the sole admin — on-chain the money is in A's wallet, and the manual
+        // actor is A. Every field is copied from the stamped PAYOUT row.
+        // `uq_transactions_payout_confirmed_per_request` backstops a second
+        // credit (mapped in the catch below).
+        await dbtx.insert(transactions).values({
+          type: 'PAYOUT_CONFIRMED',
+          status: 'PAID',
+          amount: payoutRow.amount,
+          currency: payoutRow.currency,
+          senderId: null,
+          senderLabel: `PAYOUT_METHOD:${creditMethod}`,
+          receiverId: admin.id,
+          recipientId: admin.id,
+          projectId: payoutRow.projectId,
+          payoutRequestId: payoutRow.payoutRequestId,
+          periodMonth: payoutRow.periodMonth,
+          ...incomeManagerSnapshot(payoutRow),
+          txHash: payoutRow.txHash,
+          txDate: payoutRow.txDate,
+          ...(auditNote ? { notes: auditNote } : {}),
+          createdBy: currentUser.id,
+        })
+
         // ── AUDIT (task-onchain-payment-integrity): who settled this payout,
         // with which on-chain transfer, and WHO SENT that transfer. Written in
         // the same transaction as the credit, so the trail cannot drift from the
@@ -731,7 +804,7 @@ export class PayoutSettlementService {
             payoutRequestId: requestId,
             txHash: effectiveTxHash,
             txFromAddress: onChainFromAddress,
-            fundingSource,
+            payoutMethod: creditMethod,
             payableAmount: req.payableAmount,
             ...(auditNote ? { note: auditNote } : {}),
             ...(txDate ? { txDate } : {}),
@@ -779,7 +852,7 @@ export class PayoutSettlementService {
       // hash; the SECOND flip-to-PAID violates the index (Postgres code 23505),
       // which aborts and rolls back THIS transaction. Surface it as a clear
       // BadRequest (never a 500) — identical message to the app-level guard — so
-      // the company balance is never double-credited for one on-chain transfer.
+      // the ledger is never double-credited for one on-chain transfer.
       // Mirrors the 23505 catch in CompanyAccountService.submitDeposit (#249 M3).
       //
       // drizzle-orm wraps query failures in a DrizzleQueryError, so the pg error
@@ -810,6 +883,11 @@ export class PayoutSettlementService {
           constraint === 'uq_payout_requests_txhash_paid'
         ) {
           throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+        }
+        // S2 (plan §5 S2 item 4): a second credit row for the request means a
+        // concurrent settlement won; report it as the claim error, never a 500.
+        if (constraint === 'uq_transactions_payout_confirmed_per_request') {
+          throw apiError('FINANCE_PAYOUT_REQUEST_ALREADY_PAID', HttpStatus.BAD_REQUEST)
         }
         // LOW (round 3): an UNATTRIBUTED violation (no constraint name) is NOT
         // assumed to be a hash reuse. Guessing produces a confident, wrong

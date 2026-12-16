@@ -119,8 +119,23 @@ export interface DepositVerification {
   // false for reverted txs or when receipt not yet available (pending).
   // undefined on the keyless dev/test path (no chain call made).
   onChainSuccess?: boolean
+  // company-account removal S2, round 3 H3: true when the caller passed
+  // `notBefore` and the block that carried the crediting transfer was mined
+  // strictly before it. `confirmed` is then false. The admin's personal wallet
+  // is in general use, so an old transfer of the same amount must not settle a
+  // newer payout. Absent otherwise.
+  predatesNotBefore?: true
   error?: string
 }
+
+/** Optional checks on top of the recipient / confirmation / amount gates. */
+export interface VerifyDepositOptions {
+  /** Refuse a transfer mined strictly before this instant (H3). */
+  notBefore?: Date
+}
+
+// A hex quantity as Ethereum JSON-RPC encodes it: `0x` plus at least one hex digit.
+const HEX_QUANTITY = /^0x[0-9a-f]+$/i
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -242,12 +257,17 @@ export class EtherscanService {
    *   4. eth_blockNumber           — computes live confirmation count from
    *      (currentHead − txBlockNumber + 1).
    *
+   *   5. eth_getBlockByNumber      — ONLY when `notBefore` is given and a log
+   *      credits the wallet: reads the block timestamp of the crediting log and
+   *      refuses a transfer mined before `notBefore` (H3). Fails closed.
+   *
    * Called ONLY from the keyed path (apiKey present).
    */
   private async verifyDepositDirect(
     txHash: string,
     expectedToAddress: string,
     threshold: number,
+    notBefore?: Date,
   ): Promise<DepositVerification> {
     const base = `https://api.etherscan.io/api?module=proxy&apikey=${this.apiKey}`
 
@@ -431,10 +451,50 @@ export class EtherscanService {
       confirmations = Number.isFinite(headBlock - txBlock) ? Math.max(0, headBlock - txBlock) : 0
     }
 
+    // ── Step 5 (H3): the transfer must not predate `notBefore` ────────────────
+    // Only a crediting transfer can settle anything, so a non-matching tx skips
+    // the extra call. Any answer that is not a block with a hex timestamp is
+    // "the verifier could not answer" — fail closed, never "old enough".
+    const resolvedFrom = fromAddress ?? tx.from?.toLowerCase() ?? null
+    let predatesNotBefore = false
+    if (notBefore && toMatches) {
+      // getLogs is pinned to the tx block, so the crediting log's block IS this one.
+      const blockHex = txBlockHex
+      // The tag goes into a URL: accept only a hex quantity from the provider.
+      if (typeof blockHex !== 'string' || !HEX_QUANTITY.test(blockHex)) {
+        return this.verifierUnavailable(blockHex)
+      }
+      const blockRes = await this.fetchWithTimeout(
+        `${base}&action=eth_getBlockByNumber&tag=${blockHex}&boolean=false`,
+      )
+      const blockResult = rpcResult(await blockRes.json())
+      const timestamp = isObject(blockResult) ? blockResult.timestamp : undefined
+      if (typeof timestamp !== 'string' || !HEX_QUANTITY.test(timestamp)) {
+        return this.verifierUnavailable(blockResult)
+      }
+      // Equal passes: a transfer in the same second as the request is not older.
+      predatesNotBefore = parseInt(timestamp, 16) * 1000 < notBefore.getTime()
+    }
+
+    if (predatesNotBefore) {
+      return {
+        found: true,
+        toMatches,
+        fromAddress: resolvedFrom,
+        confirmed: false,
+        confirmations,
+        amountUsdt: amountValid ? amountUsdt : null,
+        amountUsdtMinor: amountValid ? amountMinor.toString() : null,
+        onChainSuccess,
+        predatesNotBefore: true,
+        error: 'Переказ здійснено раніше, ніж створено заявку на виплату',
+      }
+    }
+
     return {
       found: true,
       toMatches,
-      fromAddress: fromAddress ?? tx.from?.toLowerCase() ?? null,
+      fromAddress: resolvedFrom,
       // confirmed requires: recipient match + threshold + on-chain success (AC2).
       confirmed: toMatches && onChainSuccess && confirmations >= threshold,
       confirmations,
@@ -482,6 +542,7 @@ export class EtherscanService {
     txHash: string,
     expectedToAddress: string | null,
     threshold = 12,
+    opts?: VerifyDepositOptions,
   ): Promise<DepositVerification> {
     if (!this.apiKey) {
       // security (H1): in PRODUCTION the keyless path must NEVER auto-confirm —
@@ -553,7 +614,7 @@ export class EtherscanService {
 
     try {
       // BIZ-08 (AC1): use direct txHash lookup — no 10k-window dependency.
-      return await this.verifyDepositDirect(txHash, expectedToAddress, threshold)
+      return await this.verifyDepositDirect(txHash, expectedToAddress, threshold, opts?.notBefore)
     } catch (err) {
       // Graceful on fetch error so the progress bar does not hang: caller
       // treats `found:false` as "still pending / retry".

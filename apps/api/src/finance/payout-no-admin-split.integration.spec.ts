@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { MAKSYM_ID, KOSTYA_ID } from '@crm/shared'
 
@@ -25,6 +25,8 @@ import {
   users,
 } from '../database/schema'
 import * as schema from '../database/schema'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
+import { adminPayoutCredit } from './__test-helpers__/admin-payout-credit'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
@@ -203,6 +205,20 @@ describe.skipIf(!hasDatabaseUrl())(
     let svc: TransactionsService
     let companySvc: CompanyAccountService
     let dbSvc: DatabaseService
+    // S2 (company-account removal, D11): a payout needs exactly one active ADMIN with a USDT
+    // wallet; the request now names that wallet.
+    let restoreSoleAdmin: (() => Promise<void>) | null = null
+    beforeEach(async () => {
+      await dbSvc.db
+        .update(users)
+        .set({ walletUsdtErc20: WALLET })
+        .where(eq(users.id, ADMIN_MAKSYM.id))
+      restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, ADMIN_MAKSYM.id)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = null
+    })
 
     async function clearAll() {
       // Only rows attributable to THIS suite — scoped strictly to our test-own
@@ -218,6 +234,19 @@ describe.skipIf(!hasDatabaseUrl())(
       await dbSvc.db
         .delete(pendingObligations)
         .where(inArray(pendingObligations.creditorUserId, TEST_OWN_USER_IDS))
+      // S2 (D9): a manual confirm's PAYOUT_CONFIRMED credit is created by and credits the seed
+      // admin, so the user filters below miss it; sweep it by its payout request.
+      await dbSvc.db
+        .delete(transactions)
+        .where(
+          inArray(
+            transactions.payoutRequestId,
+            dbSvc.db
+              .select({ id: payoutRequests.id })
+              .from(payoutRequests)
+              .where(inArray(payoutRequests.seniorId, TEST_OWN_USER_IDS)),
+          ),
+        )
       await dbSvc.db.delete(transactions).where(inArray(transactions.createdBy, TEST_OWN_USER_IDS))
       await dbSvc.db.delete(transactions).where(inArray(transactions.senderId, TEST_OWN_USER_IDS))
       await dbSvc.db.delete(transactions).where(inArray(transactions.receiverId, TEST_OWN_USER_IDS))
@@ -234,12 +263,19 @@ describe.skipIf(!hasDatabaseUrl())(
 
     /** Company-account DISPLAY balance (GET /company-account). */
     async function displayBalance(): Promise<number> {
-      return (await companySvc.getAccount(ADMIN_MAKSYM)).balance
+      // S2 (D9): a settled payout now credits the sole ADMIN, not the company account.
+      return (
+        (await companySvc.getAccount(ADMIN_MAKSYM)).balance +
+        (await adminPayoutCredit(dbSvc.db, ADMIN_MAKSYM.id))
+      )
     }
 
     /** Company-account GATE balance (the ledger SSOT used by debit gates). */
     async function gateBalance(): Promise<number> {
-      return computeCompanyAccountBalanceFromLedger(dbSvc.db)
+      return (
+        (await computeCompanyAccountBalanceFromLedger(dbSvc.db)) +
+        (await adminPayoutCredit(dbSvc.db, ADMIN_MAKSYM.id))
+      )
     }
 
     /** Count of PAYOUT_ADMIN rows for a given payout request. */
@@ -314,7 +350,7 @@ describe.skipIf(!hasDatabaseUrl())(
           seniorId: DROP.id,
           incomeAmount: income,
           payableAmount: payable,
-          contractAddress: '0x' + 'e'.repeat(40),
+          contractAddress: WALLET.toLowerCase(), // S2: the request names the sole admin's wallet
           status: 'PENDING',
         })
         .returning()
@@ -485,7 +521,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const before = await displayBalance()
       const { requestId, payable } = await seedSeniorPayout(SENIOR, '1000')
 
-      const result = await svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN_MAKSYM)
+      const result = await svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN_MAKSYM)
       expect(result.status).toBe('PAID')
 
       expect(await payoutAdminCount(requestId)).toBe(0)
@@ -499,26 +535,26 @@ describe.skipIf(!hasDatabaseUrl())(
     // CASH/CRYPTO to confirmPayout); manualConfirmPayout is only ever called with
     // COMPANY_ACCOUNT. Here we exercise the API-level branches directly to prove
     // removing the split does NOT silently lose money on the company account.
-    it('AC4 manual CASH confirm → 0 PAYOUT_ADMIN; company balance UNCHANGED (off the company account)', async () => {
+    it('AC4 manual CASH confirm → 0 PAYOUT_ADMIN; the sole admin is credited once (S2)', async () => {
       const before = await displayBalance()
-      const { requestId } = await seedSeniorPayout(SENIOR, '1000')
+      const { requestId, payable } = await seedSeniorPayout(SENIOR, '1000')
 
       const result = await svc.manualConfirmPayout(requestId, 'CASH', ADMIN_MAKSYM)
       expect(result.status).toBe('PAID')
 
       expect(await payoutAdminCount(requestId)).toBe(0)
-      expect(await displayBalance()).toBe(before)
+      expect(await displayBalance()).toBeCloseTo(before + payable, 6)
     })
 
-    it('AC4 manual ADMIN_USDT confirm → 0 PAYOUT_ADMIN; company balance UNCHANGED', async () => {
+    it('AC4 manual ADMIN_USDT confirm → 0 PAYOUT_ADMIN; the sole admin is credited once (S2)', async () => {
       const before = await displayBalance()
-      const { requestId } = await seedSeniorPayout(SENIOR, '1000')
+      const { requestId, payable } = await seedSeniorPayout(SENIOR, '1000')
 
       const result = await svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN_MAKSYM)
       expect(result.status).toBe('PAID')
 
       expect(await payoutAdminCount(requestId)).toBe(0)
-      expect(await displayBalance()).toBe(before)
+      expect(await displayBalance()).toBeCloseTo(before + payable, 6)
     })
 
     // ── AC5: display balance == gate balance (single SSOT, no drift) ─────────────

@@ -14,6 +14,10 @@ import type { DatabaseService } from '../database/database.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import type { PayoutRequestReadService } from './payout-request-read.service'
 import { PayoutRequestService } from './payout-request.service'
+import { resolveSoleAdmin } from './sole-admin'
+
+// S2 (OD-6): the payout recipient is the sole admin's personal USDT wallet.
+vi.mock('./sole-admin', () => ({ resolveSoleAdmin: vi.fn() }))
 
 function user(role: SessionUser['role'], id = `${role.toLowerCase()}-id`): SessionUser {
   return {
@@ -59,7 +63,8 @@ interface Setup {
 
 function setup(opts: Setup = {}) {
   const rows = opts.rows ?? [income()]
-  const wallet = opts.wallet === undefined ? '0xCompany' : opts.wallet
+  // Mixed case on purpose: the request stores the wallet lowercased.
+  const wallet = opts.wallet === undefined ? '0xAdminWALLET' : opts.wallet
   const rate = opts.rate ?? { usdUah: '40', eurUah: '44' }
 
   const forMock = vi.fn(async () => rows)
@@ -77,7 +82,9 @@ function setup(opts: Setup = {}) {
   const updateWhere = vi.fn(async (_cond: unknown) => [])
   const updateSet = vi.fn(() => ({ where: updateWhere }))
   const update = vi.fn(() => ({ set: updateSet }))
-  const companyAccountFindFirst = vi.fn(async () => (wallet ? { walletAddress: wallet } : null))
+  const soleAdmin = vi.mocked(resolveSoleAdmin)
+  soleAdmin.mockReset()
+  soleAdmin.mockResolvedValue({ id: 'admin-1', walletUsdtErc20: wallet })
   const projectsFindMany = vi.fn(async (_args: { where: unknown; columns?: unknown }) =>
     (opts.dropProjects ?? []).map((id) => ({ id })),
   )
@@ -86,7 +93,6 @@ function setup(opts: Setup = {}) {
     insert,
     update,
     query: {
-      companyAccount: { findFirst: companyAccountFindFirst },
       projects: { findMany: projectsFindMany },
     },
   }
@@ -127,7 +133,8 @@ function setup(opts: Setup = {}) {
     preReadWhere,
     preRead,
     findPayoutRequest,
-    companyAccountFindFirst,
+    soleAdmin,
+    dbtx,
     projectsFindMany,
   }
 }
@@ -193,7 +200,7 @@ describe('PayoutRequestService.createPayoutRequest', () => {
       seniorId: 'sen-1',
       incomeAmount: '1000.000000',
       payableAmount: '740.000000',
-      contractAddress: '0xCompany',
+      contractAddress: '0xadminwallet',
       status: 'PENDING',
     })
     expect(s.updateSet).toHaveBeenCalledWith({
@@ -546,14 +553,31 @@ describe('PayoutRequestService.createPayoutRequest', () => {
     expect(values[0]).toMatchObject({ incomeAmount: '1000.010000', payableAmount: '700.007000' })
   })
 
-  it('refuses when the company wallet is missing or blank', async () => {
+  it('refuses with 400 FINANCE_ADMIN_WALLET_NOT_SET when the admin wallet is missing or blank', async () => {
     for (const wallet of [null, '']) {
       const s = setup({ wallet })
-      expect(await codeOf(s.svc.createPayoutRequest(['tx-1'], user('SENIOR')))).toBe(
-        'FINANCE_COMPANY_WALLET_NOT_CONFIGURED',
-      )
+      const p = s.svc.createPayoutRequest(['tx-1'], user('SENIOR'))
+      await expect(p).rejects.toMatchObject({ status: 400 })
+      expect(await codeOf(p)).toBe('FINANCE_ADMIN_WALLET_NOT_SET')
       expect(s.insert).not.toHaveBeenCalled()
+      expect(s.update).not.toHaveBeenCalled()
     }
+  })
+
+  it('resolves the sole admin inside the write transaction (no company account read)', async () => {
+    const s = setup()
+    await s.svc.createPayoutRequest(['tx-1'], user('SENIOR'))
+    expect(s.soleAdmin).toHaveBeenCalledTimes(1)
+    expect(s.soleAdmin).toHaveBeenCalledWith(s.dbtx)
+  })
+
+  it('propagates FINANCE_SOLE_ADMIN_REQUIRED and writes nothing', async () => {
+    const s = setup()
+    s.soleAdmin.mockRejectedValue(new HttpException({ code: 'FINANCE_SOLE_ADMIN_REQUIRED' }, 409))
+    expect(await codeOf(s.svc.createPayoutRequest(['tx-1'], user('SENIOR')))).toBe(
+      'FINANCE_SOLE_ADMIN_REQUIRED',
+    )
+    expect(s.insert).not.toHaveBeenCalled()
   })
 
   it('refuses a cross-currency batch on a stale rate with no rate date, before any write', async () => {
@@ -607,7 +631,7 @@ describe('PayoutRequestService.createPayoutRequest', () => {
         select: s.select,
         insert: s.insert,
         update: s.update,
-        query: { companyAccount: { findFirst: s.companyAccountFindFirst } },
+        query: {},
       })
     })
     await s.svc.createPayoutRequest(['tx-1'], user('SENIOR'))

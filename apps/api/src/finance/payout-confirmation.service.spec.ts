@@ -456,12 +456,60 @@ describe('confirmPayout — guards', () => {
     })
   })
 
+  // S2 (D9): the credit row no longer copies the PAYOUT sender, so a PAYOUT
+  // whose sender is the recipient cannot trip the sender/receiver CHECK and is
+  // not refused; the credit row carries no sender.
   it('400 (self-pay) when the PAYOUT sender is the recipient; nothing is written', async () => {
     const h = confirmHarness({ payout: { senderId: 'recipient-admin' } })
     await expect(
       h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack),
     ).rejects.toMatchObject({ status: 400 })
     expect(h.transaction).not.toHaveBeenCalled()
+  })
+})
+
+describe('confirmPayout — second credit for one request (S2, D9)', () => {
+  const violation = (constraint: string) =>
+    Object.assign(new Error('dup'), { code: '23505', constraint })
+
+  it.each([
+    ['raw', violation('uq_transactions_payout_confirmed_per_request')],
+    [
+      'wrapped',
+      Object.assign(new Error('Failed query'), {
+        cause: violation('uq_transactions_payout_confirmed_per_request'),
+      }),
+    ],
+  ])(
+    'a %s 23505 on uq_transactions_payout_confirmed_per_request → 400 FINANCE_PAYOUT_NOT_PENDING_PAYMENT',
+    async (_kind, err) => {
+      const h = confirmHarness()
+      h.transaction.mockRejectedValueOnce(err)
+      await expect(
+        h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'FINANCE_PAYOUT_NOT_PENDING_PAYMENT' },
+      })
+    },
+  )
+
+  it('a 23505 on any other constraint is rethrown unchanged', async () => {
+    const h = confirmHarness()
+    const other = violation('uq_something_else')
+    h.transaction.mockRejectedValueOnce(other)
+    await expect(
+      h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack),
+    ).rejects.toBe(other)
+  })
+
+  it('a non-database error is rethrown unchanged', async () => {
+    const h = confirmHarness()
+    const boom = new Error('boom')
+    h.transaction.mockRejectedValueOnce(boom)
+    await expect(
+      h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack),
+    ).rejects.toBe(boom)
   })
 })
 
@@ -504,7 +552,7 @@ describe('confirmPayout — writes', () => {
       status: 'PAID',
       amount: '740',
       currency: 'USDT',
-      senderId: 'senior-1',
+      senderId: null,
       senderLabel: 'PAYOUT_METHOD:CRYPTO',
       receiverId: 'recipient-admin',
       recipientId: 'recipient-admin',

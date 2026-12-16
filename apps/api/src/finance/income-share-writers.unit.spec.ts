@@ -31,6 +31,10 @@ vi.mock('./receipt.util', async (orig) => ({
   ...(await orig<typeof import('./receipt.util')>()),
   assertReceiptDocumentBindable: vi.fn(async () => undefined),
 }))
+// Company-account S2: createPayoutRequest resolves the recipient through the sole ADMIN.
+vi.mock('./sole-admin', () => ({
+  resolveSoleAdmin: vi.fn(async () => ({ id: 'admin-1', walletUsdtErc20: '0xAdmin' })),
+}))
 vi.mock('./admin-obligations.util', () => ({
   bookAdminObligations: vi.fn(async () => ({
     seniorAmount: null,
@@ -409,7 +413,6 @@ describe('AC 2: the company keeps gross × (1 − senior% − drop%), money-exac
         .mockReturnValue({ values: async () => [] }),
       update: () => ({ set: () => ({ where: async () => [] }) }),
       query: {
-        companyAccount: { findFirst: async () => ({ walletAddress: '0xCompany' }) },
         projects: { findMany: async () => [] },
       },
     }

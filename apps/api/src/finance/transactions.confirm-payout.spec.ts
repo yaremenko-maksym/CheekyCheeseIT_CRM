@@ -423,7 +423,7 @@ describe('TransactionsService.confirmPayout (Drop role - phase 3, spec §8.4)', 
       expect(confirmed['recipientId']).toBe(MAKSYM_USER.id)
       expect(confirmed['projectId']).toBe('project-1')
       expect(confirmed['payoutRequestId']).toBe('payout-req-1')
-      expect(confirmed['senderId']).toBe('senior-1')
+      expect(confirmed['senderId']).toBeNull()
       expect(confirmed['createdBy']).toBe(settlerAdmin.id)
     })
 

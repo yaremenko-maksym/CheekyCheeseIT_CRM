@@ -83,6 +83,8 @@ function mockDirectLookup(opts: {
   currentBlock?: number
   /** tx-level `from` (eth_getTransactionByHash) — defaults to SENDER_WALLET. */
   txFrom?: string
+  /** H3: the whole JSON body of a 5th call (eth_getBlockByNumber); omitted = no 5th response. */
+  blockBody?: unknown
 }) {
   const {
     txFound = true,
@@ -127,7 +129,8 @@ function mockDirectLookup(opts: {
     result: `0x${currentBlock.toString(16)}`,
   }
 
-  const responses = [txResponse, receiptResponse, logsResponse, blockNumberResponse]
+  const responses: unknown[] = [txResponse, receiptResponse, logsResponse, blockNumberResponse]
+  if ('blockBody' in opts) responses.push(opts.blockBody)
   let idx = 0
 
   // @ts-expect-error — test stub for global fetch
@@ -336,6 +339,24 @@ describe('EtherscanService.verifyDeposit (keyed — real verification branch)', 
       expect(r.fromAddress).toBe(STRANGER_WALLET.toLowerCase())
       expect(r.confirmed).toBe(false)
     })
+
+    it('falls back to the lowercased tx-level `from` on a mined tx with no crediting log', async () => {
+      const upper = '0x' + STRANGER_WALLET.slice(2).toUpperCase()
+      mockDirectLookup({ logs: [{ to: OTHER_WALLET, value: 500 }], txFrom: upper })
+      const r = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12)
+      expect(r.found).toBe(true)
+      expect(r.fromAddress).toBe(STRANGER_WALLET.toLowerCase())
+    })
+
+    it('reports a null sender when neither a crediting log nor the tx names one', async () => {
+      mockDirectLookup({
+        logs: [{ to: OTHER_WALLET, value: 500 }],
+        txFrom: null as unknown as string,
+      })
+      const r = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12)
+      expect(r.found).toBe(true)
+      expect(r.fromAddress).toBeNull()
+    })
   })
 
   // ── task-onchain-payment-integrity: EXACT amount in minor units ───────────
@@ -528,5 +549,172 @@ describe('EtherscanService.verifyDeposit (keyless — dev/test branch)', () => {
     expect(r.confirmed).toBe(false)
     expect(r.amountUsdt).toBeNull()
     expect(r.error).toBe('Верифікація недоступна: ключ Etherscan не налаштовано')
+  })
+})
+
+// ── company-account removal S2, round 3 H3: the transfer must postdate the request ──
+// The admin's personal wallet is in general use and its history is public, so an old,
+// unconsumed transfer of exactly the payable amount must not settle a newer payout.
+describe('EtherscanService.verifyDeposit — notBefore (H3 transfer age)', () => {
+  // Block 123's timestamp in these fixtures: 2026-12-16T10:00:00Z.
+  const BLOCK_TS_SECONDS = Date.UTC(2026, 11, 16, 10, 0, 0) / 1000
+  const tsHex = '0x' + BLOCK_TS_SECONDS.toString(16)
+  const blockBody = (timestamp: unknown) => ({
+    jsonrpc: '2.0',
+    result: { number: '0x7b', timestamp },
+  })
+  let svc: EtherscanService
+
+  beforeEach(() => {
+    svc = makeService('TEST_API_KEY')
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('fetches the block of the crediting log through the proxy module', async () => {
+    mockDirectLookup({ blockBody: blockBody(tsHex) })
+    await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, {
+      notBefore: new Date(BLOCK_TS_SECONDS * 1000),
+    })
+    const calls = vi.mocked(globalThis.fetch).mock.calls
+    expect(calls).toHaveLength(5)
+    const url = String(calls[4]![0])
+    expect(url).toContain('module=proxy')
+    expect(url).toContain('&action=eth_getBlockByNumber&tag=0x7b&boolean=false')
+    expect(url).toContain('apikey=TEST_API_KEY')
+  })
+
+  it('refuses a transfer mined BEFORE notBefore: confirmed=false, predatesNotBefore=true', async () => {
+    mockDirectLookup({ blockBody: blockBody(tsHex) })
+    const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, {
+      notBefore: new Date(BLOCK_TS_SECONDS * 1000 + 1),
+    })
+    expect(result.found).toBe(true)
+    expect(result.toMatches).toBe(true)
+    expect(result.confirmed).toBe(false)
+    expect(result.predatesNotBefore).toBe(true)
+    expect(result.error).toBe('Переказ здійснено раніше, ніж створено заявку на виплату')
+  })
+
+  it('accepts a transfer mined exactly AT notBefore (equal passes)', async () => {
+    mockDirectLookup({ blockBody: blockBody(tsHex) })
+    const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, {
+      notBefore: new Date(BLOCK_TS_SECONDS * 1000),
+    })
+    expect(result.confirmed).toBe(true)
+    expect(result.predatesNotBefore).toBeUndefined()
+    expect(result.error).toBeUndefined()
+    expect(result.amountUsdtMinor).toBe('500000000')
+  })
+
+  it('accepts a transfer mined AFTER notBefore', async () => {
+    mockDirectLookup({ blockBody: blockBody(tsHex) })
+    const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, {
+      notBefore: new Date(BLOCK_TS_SECONDS * 1000 - 1),
+    })
+    expect(result.confirmed).toBe(true)
+    expect(result.predatesNotBefore).toBeUndefined()
+  })
+
+  it('without notBefore makes no block call (the four-call path is unchanged)', async () => {
+    mockDirectLookup({ blockBody: blockBody(tsHex) })
+    const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12)
+    expect(vi.mocked(globalThis.fetch).mock.calls).toHaveLength(4)
+    expect(result.confirmed).toBe(true)
+    expect(result.predatesNotBefore).toBeUndefined()
+  })
+
+  it('makes no block call when no log credits the wallet (already refused)', async () => {
+    mockDirectLookup({ logs: [{ to: OTHER_WALLET, value: 500 }], blockBody: blockBody(tsHex) })
+    const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, {
+      notBefore: new Date(0),
+    })
+    expect(vi.mocked(globalThis.fetch).mock.calls).toHaveLength(4)
+    expect(result.toMatches).toBe(false)
+    expect(result.confirmed).toBe(false)
+  })
+
+  it.each([
+    ['a rate-limit string result', { jsonrpc: '2.0', result: 'Max rate limit reached' }],
+    ['a null result (block unknown)', { jsonrpc: '2.0', result: null }],
+    ['a body without result', { jsonrpc: '2.0' }],
+    ['a block without timestamp', { jsonrpc: '2.0', result: { number: '0x7b' } }],
+    ['a non-hex timestamp', blockBody('1765879200')],
+    ['a hex prefix with no digits', blockBody('0x')],
+    ['a timestamp with trailing garbage', blockBody(tsHex + 'zz')],
+    ['a numeric timestamp', blockBody(BLOCK_TS_SECONDS)],
+    ['a timestamp with leading garbage', blockBody('junk' + tsHex)],
+    // An array stringifies to its element and would pass a bare regex test.
+    ['an array-wrapped timestamp', blockBody([tsHex])],
+  ])('fails CLOSED on %s: verifier unavailable, nothing confirmed', async (_label, body) => {
+    mockDirectLookup({ blockBody: body })
+    const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, {
+      notBefore: new Date(0),
+    })
+    expect(result.found).toBe(false)
+    expect(result.toMatches).toBe(false)
+    expect(result.confirmed).toBe(false)
+    expect(result.amountUsdtMinor).toBeNull()
+    expect(result.error).toMatch(/^Верифікація недоступна/)
+  })
+
+  it('fails CLOSED when the block fetch itself throws', async () => {
+    mockDirectLookup({})
+    const base = vi.mocked(globalThis.fetch).getMockImplementation()!
+    let n = 0
+    vi.mocked(globalThis.fetch).mockImplementation((...args) => {
+      n += 1
+      if (n === 5) return Promise.reject(new Error('network down'))
+      return base(...args)
+    })
+    const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, {
+      notBefore: new Date(0),
+    })
+    expect(result.found).toBe(false)
+    expect(result.confirmed).toBe(false)
+  })
+
+  it('leaves the keyless dev/test branch untouched (no chain call, still confirms)', async () => {
+    const keyless = makeService('')
+    // @ts-expect-error — test stub for global fetch
+    globalThis.fetch = vi.fn()
+    const result = await keyless.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, {
+      notBefore: new Date(Date.now() + 86_400_000),
+    })
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+    expect(result.confirmed).toBe(true)
+  })
+})
+
+describe('EtherscanService.verifyDeposit — notBefore block tag hygiene', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('refuses (no 5th call) when the crediting log carries a non-hex block number', async () => {
+    const svc = makeService('TEST_API_KEY')
+    mockDirectLookup({
+      txBlockHex: '0x7b&module=account',
+      blockBody: { jsonrpc: '2.0', result: { timestamp: '0x1' } },
+    })
+    const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, { notBefore: new Date(0) })
+    expect(vi.mocked(globalThis.fetch).mock.calls).toHaveLength(4)
+    expect(result.confirmed).toBe(false)
+    expect(result.error).toMatch(/^Верифікація недоступна/)
+  })
+
+  it('refuses (no 5th call) when the tx block number is not a string (array-wrapped hex)', async () => {
+    const svc = makeService('TEST_API_KEY')
+    mockDirectLookup({
+      // An array stringifies to '0x7b' and would pass a bare regex test.
+      txBlockHex: ['0x7b'] as unknown as string,
+      blockBody: { jsonrpc: '2.0', result: { timestamp: '0x1' } },
+    })
+    const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, { notBefore: new Date(0) })
+    expect(vi.mocked(globalThis.fetch).mock.calls).toHaveLength(4)
+    expect(result.confirmed).toBe(false)
+    expect(result.error).toMatch(/^Верифікація недоступна/)
   })
 })

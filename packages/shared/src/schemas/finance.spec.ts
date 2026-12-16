@@ -720,16 +720,16 @@ describe('manualConfirmPayoutSchema.txHash — format is validated', () => {
   const HASH = '0x' + 'a'.repeat(64)
 
   it('accepts a bare hash', () => {
-    expect(
-      manualConfirmPayoutSchema.parse({ method: 'COMPANY_ACCOUNT', txHash: HASH }).txHash,
-    ).toBe(HASH)
+    expect(manualConfirmPayoutSchema.parse({ method: 'ADMIN_USDT', txHash: HASH }).txHash).toBe(
+      HASH,
+    )
   })
 
   it('accepts an explorer link (the format the deposit endpoint advertises)', () => {
     const link = `https://etherscan.io/tx/${HASH}`
-    expect(
-      manualConfirmPayoutSchema.parse({ method: 'COMPANY_ACCOUNT', txHash: link }).txHash,
-    ).toBe(link)
+    expect(manualConfirmPayoutSchema.parse({ method: 'ADMIN_USDT', txHash: link }).txHash).toBe(
+      link,
+    )
   })
 
   it('accepts omitted / null / empty (manual settlement without a hash)', () => {
@@ -740,14 +740,14 @@ describe('manualConfirmPayoutSchema.txHash — format is validated', () => {
 
   it('REJECTS a truncated hash (was accepted by the old `length >= 10` rule)', () => {
     expect(() =>
-      manualConfirmPayoutSchema.parse({ method: 'COMPANY_ACCOUNT', txHash: '0xabcdef0123456789' }),
+      manualConfirmPayoutSchema.parse({ method: 'ADMIN_USDT', txHash: '0xabcdef0123456789' }),
     ).toThrow()
   })
 
   it('REJECTS free text that merely looks long enough', () => {
     expect(() =>
       manualConfirmPayoutSchema.parse({
-        method: 'COMPANY_ACCOUNT',
+        method: 'ADMIN_USDT',
         txHash: 'paid by bank transfer on friday',
       }),
     ).toThrow()

@@ -33,6 +33,8 @@ import {
   users,
 } from '../database/schema'
 import * as schema from '../database/schema'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
+import { adminPayoutCredit } from './__test-helpers__/admin-payout-credit'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
@@ -179,6 +181,17 @@ describe.skipIf(!hasDatabaseUrl())(
     let svc: TransactionsService
     let companySvc: CompanyAccountService
     let dbSvc: DatabaseService
+    // S2 (company-account removal, D11): a payout needs exactly one active ADMIN with a USDT
+    // wallet; the request now names that wallet.
+    let restoreSoleAdmin: (() => Promise<void>) | null = null
+    beforeEach(async () => {
+      await dbSvc.db.update(users).set({ walletUsdtErc20: WALLET }).where(eq(users.id, ADMIN.id))
+      restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, ADMIN.id)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = null
+    })
 
     async function clearAll() {
       await dbSvc.db.delete(transactions).where(inArray(transactions.createdBy, TEST_USER_IDS))
@@ -190,7 +203,11 @@ describe.skipIf(!hasDatabaseUrl())(
 
     /** Gate balance straight off the ledger — the figure that funds salaries. */
     async function balance(): Promise<number> {
-      return computeCompanyAccountBalanceFromLedger(dbSvc.db)
+      // S2 (D9): a settled payout now credits the sole ADMIN, not the company account.
+      return (
+        (await computeCompanyAccountBalanceFromLedger(dbSvc.db)) +
+        (await adminPayoutCredit(dbSvc.db, ADMIN.id))
+      )
     }
 
     async function seedPayout(
@@ -430,7 +447,7 @@ describe.skipIf(!hasDatabaseUrl())(
       scriptValid(HASH, payable)
 
       // ADMIN settles the payout off the on-chain path, pasting the LINK.
-      const confirmed = await svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN, {
+      const confirmed = await svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN, {
         txHash: LINK,
       })
       expect(confirmed.status).toBe('PAID')
@@ -477,7 +494,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(afterDeposit).toBeCloseTo(before + 500, 6)
 
       await expect(
-        svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH }),
+        svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN, { txHash: HASH }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
       })
@@ -494,7 +511,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const afterPayout = await balance()
 
       await expect(
-        svc.manualConfirmPayout(second.requestId, 'COMPANY_ACCOUNT', ADMIN, {
+        svc.manualConfirmPayout(second.requestId, 'ADMIN_USDT', ADMIN, {
           txHash: HASH.toUpperCase().replace('0X', '0x'),
         }),
       ).rejects.toMatchObject({
@@ -510,7 +527,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // Truncated hash — previously accepted verbatim (`length >= 10`), credited,
       // and left unregistered.
       await expect(
-        svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN, {
+        svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN, {
           txHash: '0xabcdef0123456789',
         }),
       ).rejects.toMatchObject({
@@ -528,7 +545,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const { requestId, payable } = await seedPayout(SENIOR, '1000')
       const before = await balance()
 
-      const confirmed = await svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN, {})
+      const confirmed = await svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN, {})
       expect(confirmed.status).toBe('PAID')
       expect(await balance()).toBeCloseTo(before + payable, 6)
 
