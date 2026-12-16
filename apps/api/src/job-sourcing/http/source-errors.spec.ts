@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REFUSAL_STATUSES, SourceBlockedError, refusalKind } from './source-errors'
+import { REFUSAL_STATUSES, SourceBlockedError, listGoneCode, refusalKind } from './source-errors'
 
 /**
  * CR-M-3: the refusal predicate has ONE owner, so it is pinned once, here, rather than through
@@ -66,5 +66,15 @@ describe('SourceBlockedError message (CR-L-3: English, and it is persisted)', ()
   it('keeps the raw Retry-After text it was given', () => {
     expect(new SourceBlockedError('h.test', 403, '120').retryAfter).toBe('120')
     expect(new SourceBlockedError('h.test', 403).retryAfter).toBeNull()
+  })
+})
+
+describe('listGoneCode (backlog 342b: a list 410 means the source is gone)', () => {
+  it('maps 410 to UPSTREAM_GONE', () => {
+    expect(listGoneCode(410)).toBe('UPSTREAM_GONE')
+  })
+
+  it.each([200, 304, 404, 409, 411, 500, 503])('leaves %i to the ordinary classification', (s) => {
+    expect(listGoneCode(s)).toBeNull()
   })
 })

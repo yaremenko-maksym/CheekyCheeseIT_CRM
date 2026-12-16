@@ -1047,6 +1047,18 @@ describe('the adapter identity invariant', () => {
     expect(batch.observations).toEqual([])
   })
 
+  /**
+   * Backlog 299: the gate is blind in one direction (`nativeIdOf`'s docstring). A `mapItem` that
+   * keys identity on an id coarser than `nativeIdOf` reports makes `identity.nativeId` non-null, the
+   * loop skips the check, and two postings collapse as SUCCEEDED. The written decision is that this
+   * direction is the ADAPTER's to prove; the loop does not compare values the adapter told it to
+   * trust. Latent today: all 25 adapters that implement `nativeIdOf` read the same field on both
+   * sides (verified 2026-12-15). The first that derives them from different fields owns this assertion.
+   */
+  it.todo(
+    'first phase-3 adapter that derives id and link from different fields must assert distinct ids',
+  )
+
   it('names both colliding ids, so the adapter bug is actionable', async () => {
     const h = harness({
       pages: [
@@ -1591,6 +1603,13 @@ describe('HTTP status classification', () => {
     const h = harness({ pages: [{ status: 503 }] })
     const batch = await collectJsonPages(makeSpec(), config(), h.ctx)
     expect(batch.requests.at(-1)?.error?.message).toBe('provider answered HTTP 503')
+  })
+  // backlog 342b: a 410 on the list says the board is gone, not that the provider blinked.
+  it('reports a list 410 as FAILED / UPSTREAM_GONE, not the generic UPSTREAM', async () => {
+    const h = harness({ pages: [{ status: 410 }] })
+    const batch = await collectJsonPages(makeSpec(), config(), h.ctx)
+    expect(batch.requests.at(-1)).toMatchObject({ status: 410, error: { code: 'UPSTREAM_GONE' } })
+    expect(batch.outcome).toBe('FAILED')
   })
 })
 

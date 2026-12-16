@@ -338,7 +338,7 @@ function toPosting(
     employmentType: strings('employmentType', node.employmentType, (x) =>
       clip('employmentType', x),
     ),
-    skills: strings('skills', node.skills, (x) => clip('skills', x)),
+    skills: strings('skills', node.skills, (x) => nameOf('skills', x)),
     datePosted: date('datePosted', node.datePosted, 'PUBLISHED'),
     validThrough,
     expired: validThrough?.status === 'OK' ? validThrough.value.getTime() < now.getTime() : null,

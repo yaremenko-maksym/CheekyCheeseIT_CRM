@@ -1,8 +1,10 @@
 /**
  * Contact — real-backend integration spec (real Postgres, real Fastify HTTP
- * pipeline, real ThrottlerGuard, real TurnstileService against Cloudflare's
- * documented "always passes" dummy secret — same pattern as
- * `vacancies.integration.spec.ts`). `ResendMailerService` is STUBBED (no real
+ * pipeline, real ThrottlerGuard). TurnstileService is a STUB that mirrors
+ * Cloudflare's documented dummy secrets (`1x…` passes, `2x…` fails), so the
+ * default run makes no network call (backlog 233). Set
+ * `TURNSTILE_LIVE_SPECS=1` to use the real TurnstileService against
+ * Cloudflare siteverify instead. `ResendMailerService` is STUBBED (no real
  * Resend key in CI — task AC2 explicitly allows "юнит/интеграционным тестом с
  * замоканным HTTP" when no real key is available) so this spec proves the
  * REAL SQL `WHERE role = 'ADMIN'` recipient lookup + the REAL rate-limiter +
@@ -63,6 +65,15 @@ const TEST_USER_IDS = [TEST_ADMIN_ID, TEST_MANAGER_ID]
 
 const DUMMY_TURNSTILE_SECRET = '1x0000000000000000000000000000000AA'
 const VALID_TURNSTILE_TOKEN = 'any-token-accepted-by-dummy-secret'
+
+/** Backlog 233: the real Cloudflare siteverify round trip runs only on this explicit opt-in. */
+const TURNSTILE_LIVE = process.env['TURNSTILE_LIVE_SPECS'] === '1'
+
+/** Same `verify` shape as TurnstileService; mirrors Cloudflare's dummy secrets without the network. */
+function stubTurnstile(c: ConfigService): TurnstileService {
+  const secret = String(c.get('TURNSTILE_SECRET_KEY'))
+  return { verify: async () => secret.startsWith('1x') } as unknown as TurnstileService
+}
 
 const VALID_BODY = {
   name: 'Ivan Petrenko',
@@ -143,7 +154,8 @@ function buildContactTestModule(
       { provide: ResendMailerService, useValue: mailer },
       {
         provide: TurnstileService,
-        useFactory: (c: ConfigService) => new TurnstileService(c),
+        useFactory: (c: ConfigService) =>
+          TURNSTILE_LIVE ? new TurnstileService(c) : stubTurnstile(c),
         inject: [ConfigService],
       },
       {
@@ -355,12 +367,33 @@ describe.skipIf(!hasDatabaseUrl())('Contact — real backend integration', () =>
   // TURNSTILE_SECRET_KEY: Cloudflare's documented "always FAILS" dummy
   // secret `2x0000...AA` — the SAME family as the "always passes" `1x...AA`
   // used everywhere else in this spec, https://developers.cloudflare.com/
-  // turnstile/troubleshooting/testing/ — a genuine round trip to Cloudflare,
-  // not a mock, so this proves the REAL siteverify-rejection path reaches
-  // the visitor as 422, never 400/500). ──────────────────────────────────
+  // turnstile/troubleshooting/testing/ — the stub mirrors it by default; with
+  // TURNSTILE_LIVE_SPECS=1 it is a genuine round trip to Cloudflare. Either
+  // way a rejection reaches the visitor as 422, never 400/500). ───────────
+
+  // Backlog 233 negative control: without the opt-in, an accepted submission never reaches Cloudflare.
+  it.skipIf(TURNSTILE_LIVE)(
+    'the default run makes no Cloudflare siteverify request',
+    async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      try {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/public/contact',
+          payload: VALID_BODY,
+        })
+        expect(res.statusCode).toBe(201)
+        const urls = fetchSpy.mock.calls.map((c) => String(c[0]))
+        expect(urls.filter((u) => u.includes('challenges.cloudflare.com'))).toEqual([])
+      } finally {
+        fetchSpy.mockRestore()
+      }
+    },
+    20_000,
+  )
 
   describe('AC-turnstile-422 — Turnstile verification failure', () => {
-    it('a token rejected by the REAL Cloudflare siteverify call → 422, mailer never called', async () => {
+    it('a token rejected by Turnstile siteverify → 422, mailer never called', async () => {
       const mailer = makeStubMailer()
       const alwaysFailApp = await buildApp(
         mailer,

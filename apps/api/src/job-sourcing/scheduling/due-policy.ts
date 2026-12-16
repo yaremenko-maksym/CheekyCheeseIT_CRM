@@ -36,6 +36,14 @@ export const PROBE_REPEAT_DELAY_MS = 72 * 60 * 60 * 1000
 /** `last_error_code` that is never probed; `AUTH_PAUSE_CODE` in `ledger-policy.ts` is this value. */
 export const PROBE_EXCLUDED_ERROR_CODE = 'ACCESS_POLICY'
 
+/**
+ * Backlog 342b (owner decision 2026-12-15): the last run's list endpoint answered 410, so the source
+ * is gone. A row whose `last_error_code` holds it is never due, on any trigger, until an ADMIN's
+ * `resetFailures` clears the code: a read-time skip, no automatic `admin_state` write. Mirrored in
+ * SQL by `dueSourcesPredicate`.
+ */
+export const SOURCE_GONE_ERROR_CODE = 'UPSTREAM_GONE'
+
 /** The ADR's ceiling for the failure cap: a caller may tighten the cap, never go above this. */
 export const MAX_CONSECUTIVE_FAILURES_CEILING = 5
 
@@ -120,6 +128,7 @@ export const DUE_REFUSALS = [
   'NO_MANIFEST_ENTRY',
   'TRIGGER_MODE',
   'READINESS_BLOCKED',
+  'SOURCE_GONE',
   'FAILURE_CAP',
   'COOLING_DOWN',
   'COST_BLOCKED',
@@ -212,7 +221,7 @@ function probeDue(row: DueRow, cap: number, ctx: DueContext): boolean {
  *
  * Terms, all required: `enabled` (administrative permission, nothing more); `admin_state` ACTIVE
  * (PAUSED and RETIRED are never due); a manifest entry; the trigger policy; activation facts that
- * amount to ACTIVATABLE at the clock; under the failure cap (or due for a half-open probe,
+ * amount to ACTIVATABLE at the clock; a last error that is not `SOURCE_GONE_ERROR_CODE`; under the failure cap (or due for a half-open probe,
  * `probeDue`); not cooling down; and the inputs of T3
  * and T8 (cost, host pause, already running). Then the CADENCE term -- `next_attempt_at <= now (+
  * slack)` -- which a MANUAL trigger skips and which is the only thing it skips: a manual run is due
@@ -234,6 +243,7 @@ export function isDue(row: DueRow, ctx: DueContext): DueVerdict {
   if (row.manifestId === null) return refuse('NO_MANIFEST_ENTRY')
   if (!sourceAcceptsTrigger(row.triggerMode, ctx.trigger)) return refuse('TRIGGER_MODE')
   if (!factsActivate(ctx.readiness)) return refuse('READINESS_BLOCKED')
+  if (row.lastErrorCode === SOURCE_GONE_ERROR_CODE) return refuse('SOURCE_GONE')
   const cap = ctx.maxConsecutiveFailures ?? MAX_CONSECUTIVE_FAILURES
   if (row.consecutiveFailures >= cap && !probeDue(row, cap, ctx)) return refuse('FAILURE_CAP')
   if (row.cooldownUntil !== null && row.cooldownUntil.getTime() > ctx.now.getTime()) {

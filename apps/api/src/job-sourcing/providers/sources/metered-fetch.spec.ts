@@ -57,6 +57,7 @@ describe('createMeteredFetch and a 410 Gone', () => {
     notFoundIsAnAnswer: boolean,
     redirectIsAnAnswer: boolean,
     goneIsAnAnswer?: boolean,
+    isListRequest?: boolean,
   ) => {
     const f = fakeCollectionContext({ responses: [{ status }] })
     const reports: (Failure | null)[] = []
@@ -69,6 +70,7 @@ describe('createMeteredFetch and a 410 Gone', () => {
       notFoundIsAnAnswer,
       redirectIsAnAnswer,
       ...(goneIsAnAnswer === undefined ? [] : [goneIsAnAnswer]),
+      ...(isListRequest === undefined ? [] : [isListRequest]),
     )
     return { fetched, reports }
   }
@@ -91,6 +93,17 @@ describe('createMeteredFetch and a 410 Gone', () => {
         { code: 'UPSTREAM', message: 'provider answered HTTP 410', status: 410 },
       ])
     }
+  })
+
+  // backlog 342b: a list's 410 is the source gone, a code apart from the generic UPSTREAM.
+  it('a LIST request reports a 410 as UPSTREAM_GONE, and any other failure as before', async () => {
+    const gone = await ask(410, false, false, false, true)
+    expect(gone.fetched).toEqual({ ok: false, stop: 'ERROR' })
+    expect(gone.reports).toEqual([
+      { code: 'UPSTREAM_GONE', message: 'provider answered HTTP 410', status: 410 },
+    ])
+    expect((await ask(404, false, false, false, true)).reports[0]?.code).toBe('UPSTREAM')
+    expect((await ask(503, false, false, false, true)).reports[0]?.code).toBe('UPSTREAM')
   })
 
   it('the opt-in admits 410 only: a 404 still needs notFoundIsAnAnswer, other 4xx never pass', async () => {

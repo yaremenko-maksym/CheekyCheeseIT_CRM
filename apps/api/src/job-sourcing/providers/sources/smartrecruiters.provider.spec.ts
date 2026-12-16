@@ -435,9 +435,10 @@ describe('detail absent', () => {
     expect(batch.outcome).toBe('FAILED')
   })
 
-  it('a list that answers 410 still fails the run (UPSTREAM): only a detail may be gone (H-4)', async () => {
+  // backlog 342b: the list's 410 is the BOARD gone -- a distinct code, not the generic UPSTREAM.
+  it('a list that answers 410 fails the run as UPSTREAM_GONE: only a detail may be per-posting gone', async () => {
     const batch = await run(world({ answer: () => ({ status: 410, body: 'x' }) }))
-    expect(batch.requests[0]).toMatchObject({ status: 410, error: { code: 'UPSTREAM' } })
+    expect(batch.requests[0]).toMatchObject({ status: 410, error: { code: 'UPSTREAM_GONE' } })
     expect(batch.outcome).toBe('FAILED')
   })
 

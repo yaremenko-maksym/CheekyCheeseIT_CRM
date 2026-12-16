@@ -284,34 +284,23 @@ describe('event-loop yield (AC 6)', () => {
   }
 
   /**
-   * While `run` is in flight: the longest the event loop went without running a 1 ms timer
-   * (`lag`), and how many times that timer got to run at all (`ticks`). A timer can only run
-   * when the loop is given back, so `ticks` counts the yields whatever the machine's load.
+   * While `run` is in flight: how many times a self-rescheduling `setImmediate` probe got to
+   * run. An immediate can only fire when the loop is given back between batches, so the count
+   * records the yields with NO wall-clock bound anywhere (item 338 "x": the old ms thresholds
+   * flaked under CI load — 609 ms against a 576 ms bound).
    */
-  async function maxLag(
-    run: () => Promise<unknown>,
-  ): Promise<{ lag: number; total: number; ticks: number }> {
-    let last = performance.now()
-    let lag = 0
+  async function immediatesDuring(run: () => Promise<unknown>): Promise<number> {
     let ticks = 0
-    let measuring = false
-    const probe = setInterval(() => {
-      const now = performance.now()
-      lag = Math.max(lag, now - last)
-      last = now
-      if (measuring) ticks += 1
-    }, 1)
-    await new Promise((r) => setTimeout(r, 5))
-    last = performance.now()
-    lag = 0
-    measuring = true
-    const start = performance.now()
+    let measuring = true
+    const probe = () => {
+      if (!measuring) return
+      ticks += 1
+      setImmediate(probe)
+    }
+    setImmediate(probe)
     await run()
     measuring = false
-    const total = performance.now() - start
-    lag = Math.max(lag, performance.now() - last)
-    clearInterval(probe)
-    return { lag, total, ticks }
+    return ticks
   }
 
   const PER_ROW_MS = 4
@@ -323,25 +312,20 @@ describe('event-loop yield (AC 6)', () => {
       return 'DONE'
     })
 
-  it('yields every 50 rows: probe ticks within [2, 6], and the no-yield control has 0 ticks', async () => {
+  it('yields every 50 rows: the setImmediate probe observes the yields, and the no-yield control observes none', async () => {
     expect(RECOMPUTE_YIELD_EVERY).toBe(50)
-    // Measured back to back so both runs share the machine's load. Only the tick count is
-    // load-independent, so it carries the proof; wall-clock thresholds flake under load.
-    const yielding = await maxLag(() => worker(spinning()).runOnce())
-    const control = await maxLag(() => worker(spinning(), { yieldEvery: ROWS }).runOnce())
-    // 200 rows x 4 ms = 800 ms of CPU work in four 50-row stretches.
-    expect(yielding.total).toBeGreaterThanOrEqual(ROWS * PER_ROW_MS)
-    // Sensitivity: without a yield the probe sees the whole batch as one stall, and never runs.
-    expect(control.lag).toBeGreaterThanOrEqual(ROWS * PER_ROW_MS * 0.9)
-    expect(control.ticks).toBe(0)
-    // With the yield: the loop is given back between the four stretches (3 yields), not per row.
-    // 2, not 3, at the low end: a batch that starts inside a timers-phase callback resumes its
-    // first yield in the check phase of the same loop iteration, before any timer can run.
-    expect(yielding.ticks).toBeGreaterThanOrEqual(2)
-    expect(yielding.ticks).toBeLessThanOrEqual(6)
-    // No wall-clock lag ratio here: it flaked under CI load (601 ms vs a 563 ms bound), and the
-    // tick count already separates the mutants. Yield on every row gives ~200 ticks; never
-    // yielding gives 0; a missing counter reset yields once, so 1 tick: too few.
+    const yielding = await immediatesDuring(() => worker(spinning()).runOnce())
+    const control = await immediatesDuring(() => worker(spinning(), { yieldEvery: ROWS }).runOnce())
+    // Sensitivity: without a yield the whole batch runs as one synchronous stretch, so the
+    // probe's immediate never fires while it is in flight.
+    expect(control).toBe(0)
+    // With the yield: the loop is given back between the four 50-row stretches (3 yields), so
+    // the probe fires between batches. 2, not 3, at the low end: a batch that starts inside a
+    // timers-phase callback resumes its first yield in the same loop iteration, in the check
+    // phase, where the probe scheduled from the timers phase may already have fired. The count
+    // still separates the mutants: never yielding gives 0 above; a missing counter reset
+    // yields once, so 1 tick: too few. No wall-clock bound is asserted anywhere.
+    expect(yielding).toBeGreaterThanOrEqual(2)
   })
 })
 

@@ -5,6 +5,7 @@ import { type JobSource, jobSources } from '../../database/schema'
 import {
   MAX_CONSECUTIVE_FAILURES,
   PROBE_EXCLUDED_ERROR_CODE,
+  SOURCE_GONE_ERROR_CODE,
   PROBE_FIRST_DELAY_MS,
   PROBE_REPEAT_DELAY_MS,
   isValidCadenceSlackMs,
@@ -77,6 +78,8 @@ export function dueSourcesPredicate(
     isNotNull(jobSources.manifestId),
     // The trigger policy: `sourceAcceptsTrigger` as a column comparison.
     or(eq(jobSources.triggerMode, 'BOTH'), eq(jobSources.triggerMode, trigger)) as SQL,
+    // `SOURCE_GONE_ERROR_CODE` (342b): a gone source is never due until an ADMIN reset; NULL passes.
+    sql`${jobSources.lastErrorCode} IS DISTINCT FROM ${sql.raw(`'${SOURCE_GONE_ERROR_CODE}'`)}`,
     trigger === 'MANUAL' ? lt(jobSources.consecutiveFailures, cap) : capOrProbe(cap),
     or(
       sql`${jobSources.cooldownUntil} IS NULL`,

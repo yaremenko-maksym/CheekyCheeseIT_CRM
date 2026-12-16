@@ -31,7 +31,11 @@ import {
   validatedCheckpointSchema,
 } from '../providers/reporting-provider'
 import type { JobSourceRegistry } from '../registry/job-source-registry'
-import { MAX_EARLY_DUE_SLACK_MS, PROBE_REPEAT_DELAY_MS } from '../scheduling/due-policy'
+import {
+  MAX_EARLY_DUE_SLACK_MS,
+  PROBE_REPEAT_DELAY_MS,
+  SOURCE_GONE_ERROR_CODE,
+} from '../scheduling/due-policy'
 import { dueSourcesPredicate } from '../scheduling/due-sources.query'
 import { localDay } from '../scheduling/next-slot'
 import { type SqlExecutor, claimHostSlot, hostOpenPredicate } from '../scheduling/host-state'
@@ -1237,6 +1241,8 @@ export class JobRunLedger {
    * r5 Task 6.5: the reset is also THE explicit audited action that resolves an access pause
    * (A1k): an `ACCESS_POLICY` `last_error_code` is cleared, and the entry names it as
    * `clearedErrorCode` (absent otherwise, so an ordinary reset's entry keeps its old shape).
+   * Backlog 342b: it is also the ADMIN exit from a gone source -- an `UPSTREAM_GONE` code (which
+   * keeps the row out of due selection) is cleared and named the same way.
    */
   async resetFailures(input: {
     readonly sourceId: string
@@ -1255,12 +1261,12 @@ export class JobRunLedger {
         tx.execute(
           sql`UPDATE job_sources
                  SET consecutive_failures = 0, cooldown_until = NULL, next_attempt_at = clock_timestamp(),
-                     last_error_code = CASE WHEN last_error_code = ${AUTH_PAUSE_CODE}::text THEN NULL
+                     last_error_code = CASE WHEN last_error_code IN (${AUTH_PAUSE_CODE}::text, ${SOURCE_GONE_ERROR_CODE}::text) THEN NULL
                                             ELSE last_error_code END,
                      admin_state_history = admin_state_history || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
                        'kind', 'RESET_FAILURES', 'actor', ${input.actor}::text, 'at', clock_timestamp(),
                        'reason', ${reason}::text,
-                       'clearedErrorCode', CASE WHEN last_error_code = ${AUTH_PAUSE_CODE}::text THEN last_error_code END))),
+                       'clearedErrorCode', CASE WHEN last_error_code IN (${AUTH_PAUSE_CODE}::text, ${SOURCE_GONE_ERROR_CODE}::text) THEN last_error_code END))),
                      updated_at = clock_timestamp()
                WHERE id = ${input.sourceId}::uuid RETURNING 1 AS ok`,
         ),
