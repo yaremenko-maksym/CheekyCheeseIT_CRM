@@ -14,9 +14,11 @@ import {
 const SENIOR_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const SENIOR_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const UNKNOWN_SENIOR = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+const TEAM_A = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+const TEAM_B = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
 const OPTIONS = [
-  { id: SENIOR_A, name: 'Анна Коваль', teamName: 'Команда А' },
-  { id: SENIOR_B, name: 'Богдан Шевченко', teamName: 'Команда А' },
+  { id: SENIOR_A, name: 'Анна Коваль', teamId: TEAM_A, teamName: 'Команда А' },
+  { id: SENIOR_B, name: 'Богдан Шевченко', teamId: TEAM_A, teamName: 'Команда А' },
 ]
 const loaded = { items: OPTIONS, isError: false, onRetry: () => {} }
 
@@ -273,9 +275,9 @@ describe('JobQueueFilters', () => {
 
     it('groups the studio (ADMIN) by team, in the server order', async () => {
       const studio = [
-        { id: SENIOR_A, name: 'Анна Коваль', teamName: 'Альфа' },
-        { id: UNKNOWN_SENIOR, name: 'Віра Бондар', teamName: 'Альфа' },
-        { id: SENIOR_B, name: 'Богдан Шевченко', teamName: 'Бета' },
+        { id: SENIOR_A, name: 'Анна Коваль', teamId: TEAM_A, teamName: 'Альфа' },
+        { id: UNKNOWN_SENIOR, name: 'Віра Бондар', teamId: TEAM_A, teamName: 'Альфа' },
+        { id: SENIOR_B, name: 'Богдан Шевченко', teamId: TEAM_B, teamName: 'Бета' },
       ]
       await open({ items: studio, isError: false, onRetry: vi.fn() })
       const alpha = screen.getByRole('group', { name: 'Альфа' })
@@ -290,8 +292,8 @@ describe('JobQueueFilters', () => {
 
     it('puts the seniors with no team in a last group headed «Без команди» (SO2-1)', async () => {
       const studio = [
-        { id: SENIOR_A, name: 'Анна Коваль', teamName: 'Альфа' },
-        { id: SENIOR_B, name: 'Богдан Шевченко', teamName: null },
+        { id: SENIOR_A, name: 'Анна Коваль', teamId: TEAM_A, teamName: 'Альфа' },
+        { id: SENIOR_B, name: 'Богдан Шевченко', teamId: null, teamName: null },
       ]
       await open({ items: studio, isError: false, onRetry: vi.fn() })
       const alpha = screen.getByRole('group', { name: 'Альфа' })
@@ -302,10 +304,46 @@ describe('JobQueueFilters', () => {
       expect(alpha.compareDocumentPosition(none) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
 
+    it('keeps two teams that share a name apart, one group each (389)', async () => {
+      const studio = [
+        { id: SENIOR_A, name: 'Анна Коваль', teamId: TEAM_A, teamName: 'Альфа' },
+        { id: SENIOR_B, name: 'Богдан Шевченко', teamId: TEAM_B, teamName: 'Альфа' },
+      ]
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      await open({ items: studio, isError: false, onRetry: vi.fn() })
+      // each team group is keyed by its own id, so React never sees two siblings with one key
+      expect(error.mock.calls.flat().join(' ')).not.toMatch(/same key/)
+      error.mockRestore()
+      const [first, second] = screen.getAllByRole('group', { name: 'Альфа' })
+      expect(within(first!).getAllByRole('checkbox')).toHaveLength(1)
+      expect(within(first!).getByRole('checkbox', { name: 'Анна Коваль' })).toBeInTheDocument()
+      expect(within(second!).getAllByRole('checkbox')).toHaveLength(1)
+      expect(within(second!).getByRole('checkbox', { name: 'Богдан Шевченко' })).toBeInTheDocument()
+    })
+
+    it('never merges a team named like the no-team label into the no-team group (389)', async () => {
+      const studio = [
+        { id: SENIOR_A, name: 'Анна Коваль', teamId: TEAM_A, teamName: 'Без команди' },
+        { id: SENIOR_B, name: 'Богдан Шевченко', teamId: null, teamName: null },
+      ]
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      await open({ items: studio, isError: false, onRetry: vi.fn() })
+      // React reports two siblings with one key on console.error; the groups must not share a key
+      expect(error.mock.calls.flat().join(' ')).not.toMatch(/same key/)
+      error.mockRestore()
+      const groups = screen.getAllByRole('group', { name: 'Без команди' })
+      expect(groups).toHaveLength(2)
+      expect(within(groups[0]!).getByRole('checkbox', { name: 'Анна Коваль' })).toBeInTheDocument()
+      expect(
+        within(groups[1]!).getByRole('checkbox', { name: 'Богдан Шевченко' }),
+      ).toBeInTheDocument()
+    })
+
     const options = (length: number) => ({
       items: Array.from({ length }, (_, i) => ({
         id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
         name: `Сеньйор ${i}`,
+        teamId: TEAM_A,
         teamName: 'Команда А',
       })),
       isError: false,
@@ -358,7 +396,7 @@ describe('JobQueueFilters', () => {
       render(
         <JobQueueAppliedFilters
           value={{ seniorIds: [SENIOR_A] }}
-          seniors={[{ id: SENIOR_A, name: '', teamName: 'Команда А' }]}
+          seniors={[{ id: SENIOR_A, name: '', teamId: TEAM_A, teamName: 'Команда А' }]}
           onReset={vi.fn()}
         />,
         { wrapper: I18nTestProvider },
@@ -468,6 +506,7 @@ describe('JobQueueFilters', () => {
       const many = Array.from({ length: 51 }, (_, i) => ({
         id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
         name: `Сеньйор ${i}`,
+        teamId: TEAM_A,
         teamName: 'Команда А',
       }))
       const user = await open(
@@ -486,6 +525,7 @@ describe('JobQueueFilters', () => {
       const many = Array.from({ length: 50 }, (_, i) => ({
         id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
         name: `Сеньйор ${i}`,
+        teamId: TEAM_A,
         teamName: 'Команда А',
       }))
       await open(

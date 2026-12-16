@@ -327,29 +327,30 @@ const teamFilter = (teamIds: readonly string[] | null): SQL =>
   teamIds === null ? sql`` : sql`AND ${uuidMatch(sql`tm.team_id`, teamIds)}`
 
 /**
- * The list filter's picker: id, display name, technical roles and one team name, of seniors the scope already
- * resolved. A TEAM scope names its own team; a union (`TEAMS`) the senior's first membership among
+ * The list filter's picker: id, display name, technical roles and one team (id and name, from the same
+ * membership row), of seniors the scope already resolved. A TEAM scope names its own team; a union (`TEAMS`) the senior's first membership among
  * the union's teams, so no other team's name is read; STUDIO names the senior's first live membership,
  * preferring a live SENIOR team for display (a display preference only, not a scope gate),
  * alphabetically. The scope lists only seniors with a live
  * membership, so a null team appears only when a membership ends between scope resolution and this
- * query; the row is kept rather than dropped. Ordered by team, team-less last, then name.
+ * query; the row is kept rather than dropped. Ordered by team name, team-less last, then team id (so
+ * two same-named teams stay apart), then name.
  */
 export const seniorOptionRows = (
   seniorIds: readonly string[],
   teamIds: readonly string[] | null,
   limit: number,
 ): SQL =>
-  sql`SELECT u.id, u.display_name, u.technical_roles, t.name AS team_name
+  sql`SELECT u.id, u.display_name, u.technical_roles, t.id AS team_id, t.name AS team_name
         FROM users u
         LEFT JOIN LATERAL (
-          SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id
+          SELECT t.id, t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id
            WHERE tm.user_id = u.id AND tm.left_at IS NULL
                  ${teamFilter(teamIds)}
            ORDER BY t.archived_at IS NOT NULL, t.type <> 'SENIOR', t.name, t.id
            LIMIT 1) t ON TRUE
        WHERE ${uuidIn(sql`u.id`, seniorIds)}
-       ORDER BY t.name NULLS LAST, u.display_name, u.id
+       ORDER BY t.name NULLS LAST, t.id, u.display_name, u.id
        LIMIT ${limit}`
 
 /** `%`, `_` and `\` from a viewer's search are literal characters, not patterns. */

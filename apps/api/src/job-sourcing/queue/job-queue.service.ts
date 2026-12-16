@@ -631,6 +631,7 @@ export class JobQueueService {
       items: (rows as Row[]).map((row) => ({
         id: String(row['id']),
         name: String(row['display_name']).slice(0, 255),
+        teamId: row['team_id'] === null ? null : String(row['team_id']),
         teamName: row['team_name'] === null ? null : String(row['team_name']).slice(0, 255),
         // a `text[]` the `ck_users_technical_roles_known` check keeps to the closed list
         technicalRoles: row['technical_roles'] as TechnicalRole[],

@@ -45,6 +45,7 @@ export const MOCK_IDS = {
   seniorA: '7c000000-0000-4000-8000-000000000001',
   seniorB: '7c000000-0000-4000-8000-000000000002',
   submission: '7d000000-0000-4000-8000-000000000001',
+  team: '7f000000-0000-4000-8000-000000000001',
 } as const
 
 const T0 = '2026-11-10T09:00:00.000Z'
@@ -243,6 +244,7 @@ export async function mockJobQueue(
           {
             id: MOCK_IDS.seniorA,
             name: 'Senior Alpha',
+            teamId: MOCK_IDS.team,
             teamName: 'Alpha Team',
             technicalRoles: ['BACKEND_ENGINEER'],
           },

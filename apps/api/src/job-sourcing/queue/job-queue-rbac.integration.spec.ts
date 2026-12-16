@@ -876,20 +876,23 @@ describe.skipIf(!hasDatabaseUrl())('/job-queue — real-controller RBAC (Task 6.
           {
             id: id('senA'),
             name: name('senA'),
+            teamId: id('teamA'),
             teamName: `${TAG}-teamA`,
             technicalRoles: ['BACKEND_ENGINEER', 'DEVOPS_ENGINEER'],
           },
           {
             id: id('senShared'),
             name: name('senShared'),
+            teamId: id('teamA'),
             teamName: `${TAG}-teamA`,
             technicalRoles: [],
           },
         ],
       })
       expect(own.raw).not.toContain('@example.test')
-      // senShared is also on teamB: an HR of teamA never reads that other team's name
+      // senShared is also on teamB: an HR of teamA never reads that other team's name or id
       expect(own.raw).not.toContain(`${TAG}-teamB`)
+      expect(own.raw).not.toContain(id('teamB'))
     })
 
     it('the picker is empty for a foreign team, no team, and a team without seniors', async () => {
@@ -917,6 +920,7 @@ describe.skipIf(!hasDatabaseUrl())('/job-queue — real-controller RBAC (Task 6.
           ].map(([s, t]) => ({
             id: id(s as string),
             name: name(s as string),
+            teamId: id(t as string),
             teamName: `${TAG}-${t}`,
             technicalRoles: s === 'senA' ? ['BACKEND_ENGINEER', 'DEVOPS_ENGINEER'] : [],
           })),
@@ -927,10 +931,17 @@ describe.skipIf(!hasDatabaseUrl())('/job-queue — real-controller RBAC (Task 6.
       expect(team.status).toBe(200)
       expect(team.json).toEqual({
         items: [
-          { id: id('senB'), name: name('senB'), teamName: `${TAG}-teamB`, technicalRoles: [] },
+          {
+            id: id('senB'),
+            name: name('senB'),
+            teamId: id('teamB'),
+            teamName: `${TAG}-teamB`,
+            technicalRoles: [],
+          },
           {
             id: id('senShared'),
             name: name('senShared'),
+            teamId: id('teamB'),
             teamName: `${TAG}-teamB`,
             technicalRoles: [],
           },
@@ -949,9 +960,16 @@ describe.skipIf(!hasDatabaseUrl())('/job-queue — real-controller RBAC (Task 6.
           id: id('senA'),
           display_name: name('senA'),
           technical_roles: ['BACKEND_ENGINEER', 'DEVOPS_ENGINEER'],
+          team_id: id('teamA'),
           team_name: `${TAG}-teamA`,
         },
-        { id: id('senLeft'), display_name: name('senLeft'), technical_roles: [], team_name: null },
+        {
+          id: id('senLeft'),
+          display_name: name('senLeft'),
+          technical_roles: [],
+          team_id: null,
+          team_name: null,
+        },
       ])
       const studio = await get('/seniors', 'admin')
       expect(studio.status).toBe(200)

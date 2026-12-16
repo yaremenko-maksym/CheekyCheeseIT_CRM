@@ -171,7 +171,9 @@ describe('canonicalSeniorIds', () => {
 })
 
 describe('useJobQueueSeniorOptions', () => {
-  const options = { items: [{ id: OPP, name: 'Анна Коваль', teamName: 'Команда А', technicalRoles: [] }] }
+  const options = {
+    items: [{ id: OPP, name: 'Анна Коваль', teamId: TEAM, teamName: 'Команда А', technicalRoles: [] }],
+  }
 
   it('reads the picker of the team under the scope key', async () => {
     get.mockResolvedValueOnce({ data: options })
@@ -195,6 +197,7 @@ describe('useJobQueueSeniorOptions', () => {
         items: [{
           id: OPP,
           name: 'Анна Коваль',
+          teamId: TEAM,
           teamName: 'Команда А',
           technicalRoles: [],
           email: 'a@example.test',

@@ -113,10 +113,17 @@ const SENIOR_OPTIONS = [
   {
     id: SENIOR_A,
     name: 'Анна Коваль',
+    teamId: TEAM_A,
     teamName: 'Команда А',
     technicalRoles: ['BACKEND_ENGINEER'],
   },
-  { id: SENIOR_B, name: 'Богдан Шевченко', teamName: 'Команда А', technicalRoles: [] },
+  {
+    id: SENIOR_B,
+    name: 'Богдан Шевченко',
+    teamId: TEAM_A,
+    teamName: 'Команда А',
+    technicalRoles: [],
+  },
 ]
 
 type Call = { url: string; params?: Record<string, unknown> | undefined }

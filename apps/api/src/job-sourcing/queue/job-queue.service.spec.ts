@@ -687,6 +687,7 @@ describe('JobQueueService.seniorOptions', () => {
       {
         id: SEN,
         display_name: 'A Senior',
+        team_id: TEAM,
         team_name: 'Alpha',
         technical_roles: ['BACKEND_ENGINEER', 'DEVOPS_ENGINEER'],
         email: 'x@example.com',
@@ -697,6 +698,7 @@ describe('JobQueueService.seniorOptions', () => {
         {
           id: SEN,
           name: 'A Senior',
+          teamId: TEAM,
           teamName: 'Alpha',
           technicalRoles: ['BACKEND_ENGINEER', 'DEVOPS_ENGINEER'],
         },
@@ -712,18 +714,31 @@ describe('JobQueueService.seniorOptions', () => {
       JOB_QUEUE_SENIOR_OPTIONS_MAX,
     ])
     expect(h.compiled(0).text).toContain('WHERE u.id IN (SELECT x::uuid FROM')
-    expect(h.compiled(0).text).toContain('ORDER BY t.name NULLS LAST, u.display_name, u.id')
+    expect(h.compiled(0).text).toContain('t.id AS team_id, t.name AS team_name')
+    expect(h.compiled(0).text).toContain('ORDER BY t.name NULLS LAST, t.id, u.display_name, u.id')
   })
 
   it('STUDIO names no team: any live membership may name the group, none is null (SO2-1)', async () => {
     const h = harness({ kind: 'STUDIO' } as JobQueueScope, [
-      { id: SEN, display_name: 'A Senior', team_name: 'Beta', technical_roles: ['QA_ENGINEER'] },
-      { id: SEN_2, display_name: 'B Senior', team_name: null, technical_roles: [] },
+      {
+        id: SEN,
+        display_name: 'A Senior',
+        team_id: TEAM,
+        team_name: 'Beta',
+        technical_roles: ['QA_ENGINEER'],
+      },
+      { id: SEN_2, display_name: 'B Senior', team_id: null, team_name: null, technical_roles: [] },
     ])
     await expect(h.svc.seniorOptions(user, {})).resolves.toEqual({
       items: [
-        { id: SEN, name: 'A Senior', teamName: 'Beta', technicalRoles: ['QA_ENGINEER'] },
-        { id: SEN_2, name: 'B Senior', teamName: null, technicalRoles: [] },
+        {
+          id: SEN,
+          name: 'A Senior',
+          teamId: TEAM,
+          teamName: 'Beta',
+          technicalRoles: ['QA_ENGINEER'],
+        },
+        { id: SEN_2, name: 'B Senior', teamId: null, teamName: null, technicalRoles: [] },
       ],
     })
     expect(h.compiled(0).params).toEqual([JSON.stringify([SEN]), JOB_QUEUE_SENIOR_OPTIONS_MAX])
@@ -732,7 +747,13 @@ describe('JobQueueService.seniorOptions', () => {
 
   it('clips a name and a team name to the wire bound (SO2-2)', async () => {
     const h = harness(teamScope, [
-      { id: SEN, display_name: 'n'.repeat(300), team_name: 't'.repeat(300), technical_roles: [] },
+      {
+        id: SEN,
+        display_name: 'n'.repeat(300),
+        team_id: TEAM,
+        team_name: 't'.repeat(300),
+        technical_roles: [],
+      },
     ])
     const { items } = await h.svc.seniorOptions(user, {})
     expect(items[0]?.name).toBe('n'.repeat(255))
