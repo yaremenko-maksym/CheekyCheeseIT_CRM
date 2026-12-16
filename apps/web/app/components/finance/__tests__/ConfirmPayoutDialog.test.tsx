@@ -1,19 +1,16 @@
 /**
- * ConfirmPayoutDialog.test.tsx — unit tests for the three-method payout
- * confirmation dialog (task-payout-company-ui).
+ * ConfirmPayoutDialog.test.tsx — unit tests for the two-method (CRYPTO / CASH)
+ * payout confirmation dialog.
  *
  * Covers:
  *   - default CRYPTO: recipient selector + txHash row visible
- *   - CRYPTO/CASH route to `financeApi.confirmPayout` (legacy admin-credit flow)
- *   - COMPANY_ACCOUNT hides the recipient selector + shows the hint
- *   - COMPANY_ACCOUNT routes to `financeApi.manualConfirmPayout` off the
- *     payoutRequestId (NOT confirmPayout), with method COMPANY_ACCOUNT
- *   - COMPANY_ACCOUNT submit is enabled without a recipient (txHash optional)
+ *   - CRYPTO/CASH route to `financeApi.confirmPayout` with the full body pinned
+ *   - no company-account method for any role (the company account is removed)
  *   - dialog renders null when tx is null
  *
  * `@tanstack/react-query` is mocked to capture the mutationFn and run it
- * synchronously so we can assert which api method fires. Both api methods are
- * mocked.
+ * synchronously so we can assert which api method fires. `manualConfirmPayout`
+ * stays mocked only to prove the dialog never calls it.
  */
 import { describe, expect, it, vi, beforeEach, beforeAll } from 'vitest'
 import {
@@ -79,8 +76,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
       capturedMutationFn = mutationFn
       capturedOnSuccess = onSuccess
       return {
-        // mutate() runs the real mutationFn so the test can assert which api
-        // method (confirmPayout vs manualConfirmPayout) gets called.
+        // mutate() runs the real mutationFn so the test can assert the api call.
         mutate: () => {
           void mutationFn()
         },
@@ -171,6 +167,13 @@ function makeTx(overrides: Partial<TransactionDto> = {}): TransactionDto {
   } as unknown as TransactionDto
 }
 
+async function pickRecipient(id: string) {
+  const select = screen.getByTestId('confirm-payout-admin-select')
+  await waitFor(() => expect(select).not.toBeDisabled())
+  fireEvent.click(select)
+  fireEvent.click(await screen.findByTestId(`confirm-payout-admin-option-${id}`))
+}
+
 async function runMutation() {
   // mutationFn is async; flush it so the api mock is observed before asserting.
   await act(async () => {
@@ -193,19 +196,22 @@ describe('ConfirmPayoutDialog', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('shows three method options and the recipient selector by default (CRYPTO)', () => {
+  it('shows two method options and the recipient selector by default (CRYPTO)', () => {
     render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
     expect(screen.getByTestId('confirm-payout-txdate')).toBeInTheDocument()
-    expect(screen.getByTestId('confirm-payout-method-crypto')).toBeInTheDocument()
-    expect(screen.getByTestId('confirm-payout-method-cash')).toBeInTheDocument()
-    expect(screen.getByTestId('confirm-payout-method-company_account')).toBeInTheDocument()
-    // CRYPTO default → recipient selector + txHash visible, no company hint.
+    expect(screen.getByTestId('confirm-payout-method-crypto')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expect(screen.getByTestId('confirm-payout-method-cash')).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+    expect(screen.getAllByRole('radio')).toHaveLength(2)
+    expect(screen.queryByTestId('confirm-payout-method-company_account')).not.toBeInTheDocument()
+    // CRYPTO default → recipient selector + txHash visible; txHash is required.
     expect(screen.getByTestId('confirm-payout-admin-select')).toBeInTheDocument()
     expect(screen.getByTestId('confirm-payout-tx-hash')).toBeInTheDocument()
-    expect(screen.queryByTestId('confirm-payout-company-account-hint')).not.toBeInTheDocument()
-    // CRYPTO (not COMPANY_ACCOUNT) → txHash is required, "(необов'язково)" does
-    // NOT appear next to its label (kills the isCompanyAccount ConditionalExpression/
-    // LogicalOperator mutants on the label's optional-marker branch).
     expect(screen.queryByText('(необов’язково)')).not.toBeInTheDocument()
     // Placeholder text on the (empty) recipient select.
     expect(screen.getByText('— оберіть отримувача —')).toBeInTheDocument()
@@ -283,106 +289,68 @@ describe('ConfirmPayoutDialog', () => {
     expect(screen.getByTestId('confirm-payout-txdate')).toHaveAttribute('min', '2099-03-04')
   })
 
-  it('CRYPTO method calls confirmPayout (not manualConfirmPayout)', async () => {
+  it('CRYPTO method sends the full confirmPayout body (not manualConfirmPayout)', async () => {
     render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-    // pick recipient + hash so the legacy contract is well-formed
+    await pickRecipient('admin-b')
+    fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), {
+      target: { value: '  0x1234567890abcdef  ' },
+    })
+    expect(screen.getByTestId('confirm-payout-submit')).not.toBeDisabled()
+    await runMutation()
+    expect(manualConfirmPayoutMock).not.toHaveBeenCalled()
+    expect(confirmPayoutMock).toHaveBeenCalledTimes(1)
+    expect(confirmPayoutMock.mock.calls[0]).toEqual([
+      'tx-1',
+      {
+        recipientAdminId: 'admin-b',
+        method: 'CRYPTO',
+        txHash: '0x1234567890abcdef',
+        txDate: kyivToday(),
+      },
+    ])
+  })
+
+  it('CASH method sends the full confirmPayout body without txHash, even if one was typed', async () => {
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    await pickRecipient('admin-a')
+    fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), {
+      target: { value: '0xTYPEDBEFORESWITCH' },
+    })
+    fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
+    expect(screen.queryByTestId('confirm-payout-tx-hash')).not.toBeInTheDocument()
+    expect(screen.getByTestId('confirm-payout-submit')).not.toBeDisabled()
+    await runMutation()
+    expect(manualConfirmPayoutMock).not.toHaveBeenCalled()
+    expect(confirmPayoutMock).toHaveBeenCalledTimes(1)
+    expect(confirmPayoutMock.mock.calls[0]).toEqual([
+      'tx-1',
+      { recipientAdminId: 'admin-a', method: 'CASH', txDate: kyivToday() },
+    ])
+  })
+
+  it('CRYPTO submit stays disabled without a recipient or with a short hash', async () => {
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    const submit = screen.getByTestId('confirm-payout-submit')
     fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), {
       target: { value: '0x1234567890abcdef' },
     })
-    await runMutation()
-    expect(confirmPayoutMock).toHaveBeenCalledTimes(1)
-    expect(manualConfirmPayoutMock).not.toHaveBeenCalled()
-    const [id, payload] = confirmPayoutMock.mock.calls[0]!
-    expect(id).toBe('tx-1')
-    expect(payload).toMatchObject({
-      method: 'CRYPTO',
-      txHash: '0x1234567890abcdef',
-      txDate: kyivToday(),
-    })
+    expect(submit).toBeDisabled()
+    await pickRecipient('admin-a')
+    expect(submit).not.toBeDisabled()
+    fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), { target: { value: '0x12' } })
+    expect(submit).toBeDisabled()
+    expect(
+      screen.getByText('Хеш транзакції має містити щонайменше 10 символів'),
+    ).toBeInTheDocument()
   })
 
-  it('CASH method calls confirmPayout and omits txHash', async () => {
+  it('onSuccess invalidates exactly transactions and finance-summary and shows "confirmed"', () => {
     render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-    fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
-    await runMutation()
-    expect(confirmPayoutMock).toHaveBeenCalledTimes(1)
-    expect(manualConfirmPayoutMock).not.toHaveBeenCalled()
-    const [, payload] = confirmPayoutMock.mock.calls[0]!
-    expect(payload).toMatchObject({ method: 'CASH' })
-    expect(payload).not.toHaveProperty('txHash')
-  })
-
-  it('COMPANY_ACCOUNT hides recipient selector and shows the hint', () => {
-    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-    fireEvent.click(screen.getByTestId('confirm-payout-method-company_account'))
-    expect(screen.queryByTestId('confirm-payout-admin-select')).not.toBeInTheDocument()
-    expect(screen.getByTestId('confirm-payout-company-account-hint')).toBeInTheDocument()
-    // COMPANY_ACCOUNT → txHash IS optional, "(необов'язково)" appears next to
-    // its label (the true branch this file's default-CRYPTO test does not
-    // reach — kills the isCompanyAccount ConditionalExpression mutants).
-    expect(screen.getByText('(необов’язково)')).toBeInTheDocument()
-    // The space between the label and "(необов'язково)" is its own JSX
-    // expression ({' '}) — a StringLiteral mutant on it ("" instead of " ")
-    // would not affect either substring assertion above but would collapse
-    // the label to "Хеш транзакції(необов’язково)".
-    // There is no RTL query for "this label's full accumulated text across
-    // its nested optional-marker span"; textContent is the only way to see
-    // the space.
-    // eslint-disable-next-line testing-library/no-node-access
-    const label = document.querySelector('label[for="confirm-payout-tx-hash"]')
-    expect(label).toHaveTextContent('Хеш транзакції (необов’язково)')
-  })
-
-  it('COMPANY_ACCOUNT calls manualConfirmPayout off payoutRequestId (not confirmPayout)', async () => {
-    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-    fireEvent.click(screen.getByTestId('confirm-payout-method-company_account'))
-    await runMutation()
-    expect(manualConfirmPayoutMock).toHaveBeenCalledTimes(1)
-    expect(confirmPayoutMock).not.toHaveBeenCalled()
-    const [payoutRequestId, payload] = manualConfirmPayoutMock.mock.calls[0]!
-    expect(payoutRequestId).toBe('pr-1')
-    expect(payload).toMatchObject({ method: 'COMPANY_ACCOUNT', txDate: kyivToday() })
-    // txHash is optional + omitted when blank
-    expect(payload).not.toHaveProperty('txHash')
-  })
-
-  it('COMPANY_ACCOUNT submit is enabled without a recipient', () => {
-    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-    fireEvent.click(screen.getByTestId('confirm-payout-method-company_account'))
-    // No recipient chosen, no txHash — still submittable for the company account.
-    expect(screen.getByTestId('confirm-payout-submit')).not.toBeDisabled()
-  })
-
-  it('COMPANY_ACCOUNT attaches txHash when provided', async () => {
-    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-    fireEvent.click(screen.getByTestId('confirm-payout-method-company_account'))
-    fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), {
-      target: { value: '0xCOMPANYHASH123456' },
-    })
-    await runMutation()
-    const [, payload] = manualConfirmPayoutMock.mock.calls[0]!
-    expect(payload).toMatchObject({ method: 'COMPANY_ACCOUNT', txHash: '0xCOMPANYHASH123456' })
-  })
-
-  it('onSuccess invalidates transactions, finance-summary and company-account', () => {
-    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-    fireEvent.click(screen.getByTestId('confirm-payout-method-company_account'))
-    // Trigger the captured onSuccess directly to assert the invalidation set.
     capturedOnSuccess?.()
     const invalidatedKeys = invalidateQueriesMock.mock.calls.map(
-      (c) => (c[0] as { queryKey: string[] }).queryKey[0],
+      (c) => (c[0] as { queryKey: string[] }).queryKey,
     )
-    expect(invalidatedKeys).toContain('transactions')
-    expect(invalidatedKeys).toContain('finance-summary')
-    expect(invalidatedKeys).toContain('company-account')
-    // COMPANY_ACCOUNT → the credit-worded toast, not the generic "confirmed" one.
-    expect(toast.success).toHaveBeenCalledWith('Оплату зараховано на рахунок компанії')
-  })
-
-  it('onSuccess for CRYPTO/CASH shows the generic "confirmed" toast', () => {
-    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-    // Default method is CRYPTO — do not switch to COMPANY_ACCOUNT.
-    capturedOnSuccess?.()
+    expect(invalidatedKeys).toEqual([['transactions'], ['finance-summary']])
     expect(toast.success).toHaveBeenCalledWith('Оплату підтверджено')
   })
 
@@ -435,7 +403,7 @@ describe('ConfirmPayoutDialog', () => {
 })
 
 describe('ConfirmPayoutDialog — recipients from /finance/cash-parties (manager finance parity)', () => {
-  it('ADMIN: lists the cash parties from the query and keeps the company account', async () => {
+  it('ADMIN: lists the cash parties from the query; no company account method', async () => {
     render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
     const select = screen.getByTestId('confirm-payout-admin-select')
     await waitFor(() => expect(select).not.toBeDisabled())
@@ -445,7 +413,7 @@ describe('ConfirmPayoutDialog — recipients from /finance/cash-parties (manager
       'Адмін А',
     )
     expect(screen.getByTestId('confirm-payout-admin-option-admin-b')).toHaveTextContent('Адмін Б')
-    expect(screen.getByTestId('confirm-payout-method-company_account')).toBeInTheDocument()
+    expect(screen.queryByTestId('confirm-payout-method-company_account')).not.toBeInTheDocument()
   })
 
   it('disables the recipient select while the query loads', () => {
@@ -482,8 +450,10 @@ describe('ConfirmPayoutDialog — recipients from /finance/cash-parties (manager
     fireEvent.click(await screen.findByTestId('confirm-payout-admin-option-admin-b'))
     fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
     await runMutation()
-    const [, payload] = confirmPayoutMock.mock.calls[0]!
-    expect(payload).toMatchObject({ method: 'CASH', recipientAdminId: 'admin-b' })
+    expect(confirmPayoutMock.mock.calls[0]).toEqual([
+      'tx-1',
+      { recipientAdminId: 'admin-b', method: 'CASH', txDate: kyivToday() },
+    ])
   })
 })
 
@@ -532,14 +502,6 @@ describe('ConfirmPayoutDialog — recipient list failure and empty states (CR-L-
     expect(screen.getByTestId('confirm-payout-submit')).toBeDisabled()
   })
 
-  it('ADMIN: the empty state is not shown on the company-account method', async () => {
-    getCashPartiesMock.mockResolvedValueOnce([])
-    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-    await screen.findByTestId('confirm-payout-recipients-empty')
-    fireEvent.click(screen.getByTestId('confirm-payout-method-company_account'))
-    expect(screen.queryByTestId('confirm-payout-recipients-empty')).not.toBeInTheDocument()
-  })
-
   it('a successful list shows neither the error nor the empty state', async () => {
     render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
     const select = screen.getByTestId('confirm-payout-admin-select')
@@ -563,12 +525,12 @@ describe('ConfirmPayoutDialog — recipient list failure and empty states (CR-L-
     expect(getCashPartiesMock).not.toHaveBeenCalled()
   })
 
-  it('the method grid has three columns for an ADMIN and two for a MANAGER', async () => {
+  it('the method grid has two columns for an ADMIN and for a MANAGER', async () => {
     const admin = render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
     expect(screen.getByTestId('confirm-payout-method-grid')).toHaveClass(
       'grid',
       'gap-2',
-      'grid-cols-3',
+      'grid-cols-2',
     )
     admin.unmount()
     currentUser = MANAGER_USER

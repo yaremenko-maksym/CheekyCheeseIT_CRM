@@ -10,8 +10,8 @@
  *   - The «Ручное подтверждение» section is visible ONLY to ADMIN
  *     and hidden for SENIOR / DROP / JUNIOR / HR. The backend re-checks RBAC,
  *     but the UI must not even render the escape hatch for unprivileged roles.
- *   - The COMPANY_ACCOUNT method (default) shows the «кредитует баланс счёта
- *     компании» hint.
+ *   - The manual methods are CASH and ADMIN_USDT only (default ADMIN_USDT);
+ *     the company account is not offered.
  *
  * Strategy mirrors CreateTransactionDialog.accountant.test.tsx: mock
  * auth/router/sonner and the query/mutation hooks so the dialog renders without
@@ -250,10 +250,12 @@ describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {
     currentRole = role
     renderDialog()
     expect(screen.getByTestId('payout-detail-manual-section')).toBeInTheDocument()
-    // All three methods present.
+    // Exactly two methods: cash and the ADMIN's USDT; no company account.
     expect(screen.getByTestId('payout-detail-manual-method-cash')).toBeInTheDocument()
     expect(screen.getByTestId('payout-detail-manual-method-admin_usdt')).toBeInTheDocument()
-    expect(screen.getByTestId('payout-detail-manual-method-company_account')).toBeInTheDocument()
+    expect(
+      screen.queryByTestId('payout-detail-manual-method-company_account'),
+    ).not.toBeInTheDocument()
     expect(screen.getByTestId('payout-detail-manual-submit')).toBeInTheDocument()
   })
 
@@ -270,10 +272,13 @@ describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {
     expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
   })
 
-  it('COMPANY_ACCOUNT (default) shows the balance-credit hint', () => {
+  it('shows no company-account hint and lays the two methods out in two columns', () => {
     currentRole = 'ADMIN'
     renderDialog()
-    expect(screen.getByText(/поповнює баланс рахунку компанії/i)).toBeInTheDocument()
+    expect(screen.queryByText(/рахунку компанії/i)).not.toBeInTheDocument()
+    const group = screen.getByRole('radiogroup', { name: 'Метод ручного підтвердження' })
+    expect(group).toHaveClass('grid', 'gap-2', 'grid-cols-2', 'max-sm:grid-cols-1')
+    expect(group).not.toHaveClass('grid-cols-3')
   })
 
   it('the method radiogroup carries its aria-label; each button shows its own short label and toggles aria-checked on click', () => {
@@ -285,10 +290,9 @@ describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {
 
     const cashBtn = screen.getByTestId('payout-detail-manual-method-cash')
     const usdtBtn = screen.getByTestId('payout-detail-manual-method-admin_usdt')
-    const companyBtn = screen.getByTestId('payout-detail-manual-method-company_account')
+    expect(screen.getAllByRole('radio', { name: /Готівка|USDT партнера/ })).toHaveLength(2)
     expect(cashBtn).toHaveTextContent('Готівка')
     expect(usdtBtn).toHaveTextContent('USDT партнера')
-    expect(companyBtn).toHaveTextContent('Рахунок компанії')
     // task-i18n-3d-pr4-fixround-cont (mutation gate): `MANUAL_METHOD_ICONS`
     // is a separate object literal from the label map above — mutating it to
     // `{}` leaves every label assertion untouched (icons carry no text), so
@@ -297,17 +301,16 @@ describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {
     expect(cashBtn.querySelector('svg')).not.toBeNull()
     // eslint-disable-next-line testing-library/no-node-access
     expect(usdtBtn.querySelector('svg')).not.toBeNull()
-    // eslint-disable-next-line testing-library/no-node-access
-    expect(companyBtn.querySelector('svg')).not.toBeNull()
-    // Default selection is COMPANY_ACCOUNT.
-    expect(companyBtn).toHaveAttribute('aria-checked', 'true')
+    // Default selection is ADMIN_USDT (owner decision: the ADMIN's personal wallet).
+    expect(usdtBtn).toHaveAttribute('aria-checked', 'true')
     expect(cashBtn).toHaveAttribute('aria-checked', 'false')
+    // ADMIN_USDT shows the optional tx-hash input; CASH hides it.
+    expect(screen.getByTestId('payout-detail-manual-tx-hash')).toBeInTheDocument()
 
     fireEvent.click(cashBtn)
     expect(cashBtn).toHaveAttribute('aria-checked', 'true')
-    expect(companyBtn).toHaveAttribute('aria-checked', 'false')
-    // Switching away from COMPANY_ACCOUNT hides its balance-credit hint.
-    expect(screen.queryByText(/поповнює баланс рахунку компанії/i)).not.toBeInTheDocument()
+    expect(usdtBtn).toHaveAttribute('aria-checked', 'false')
+    expect(screen.queryByTestId('payout-detail-manual-tx-hash')).not.toBeInTheDocument()
   })
 
   it('the manual note textarea carries the exact placeholder', () => {
