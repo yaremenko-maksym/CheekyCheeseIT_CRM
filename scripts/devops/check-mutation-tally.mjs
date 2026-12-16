@@ -26,6 +26,15 @@
  *   survivors > 0             → failure
  *   survivors == 0            → success     (any open alert issue is closed)
  *
+ * A Survived mutant with `testsCompleted: 0` is a tool failure on the first
+ * pass (backlog #122, shared rule in lib/mutation-classify.mjs). It is NOT
+ * cleared by a green leg: the nightly sets MUTATION_SURVIVOR_BUDGET so high that
+ * a leg whose retry found a real survivor still exits 0. So the tally reads the
+ * gate's `*.retry.json` too and gives one verdict per mutant, like the gate: a
+ * tool failure the retry KILLED (or timed out) is counted as a tool failure and
+ * is not red; any other tool failure (the retry survived it, reported zero
+ * tests again, or wrote no report) is counted as a survivor.
+ *
  * "All legs green and no evidence produced" must never read as a clean night.
  * That is the precise shape of every defect this whole task exists to fix: a
  * check that reports success because it did not actually run. If the upload
@@ -42,6 +51,7 @@
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
+import { classifyMutant } from './lib/mutation-classify.mjs'
 
 const root = process.argv[2]
 if (!root) {
@@ -49,7 +59,10 @@ if (!root) {
   process.exit(2)
 }
 
-const counts = { Survived: 0, Killed: 0, Timeout: 0, NoCoverage: 0, Ignored: 0 }
+// `ToolFailure` — a Survived mutant no test ran against on the first pass
+// (backlog #122, shared lib/mutation-classify.mjs) that the gate's isolated
+// retry then killed. A tool failure the retry did not kill is a `Survived`.
+const counts = { Survived: 0, ToolFailure: 0, Killed: 0, Timeout: 0, NoCoverage: 0, Ignored: 0 }
 let reportFiles = 0
 let unreadable = 0
 
@@ -57,8 +70,8 @@ let unreadable = 0
  * The four packages mutation-nightly.yml's matrix runs, by the exact report
  * BASENAME `mutation-gate.mjs`'s `writeConfig()` writes for each
  * (`pkg.name.replace(/[^a-z0-9]+/gi, '-')` — kept as a literal list here
- * rather than imported, because this script runs against DOWNLOADED
- * artifacts, never against a checkout with that module on its path). Used
+ * rather than imported from that module; the alert job runs this script from
+ * a full checkout, but the reports it reads are DOWNLOADED artifacts). Used
  * ONLY to name which leg(s) produced no evidence at all when the sweep did
  * not complete — see `missingPackages` below. If a fifth package is ever
  * added to `PACKAGES` in mutation-gate.mjs, add it here too.
@@ -70,6 +83,13 @@ const EXPECTED_REPORTS = new Map([
   ['-crm-web.report.json', '@crm/web'],
 ])
 const seenReportBasenames = new Set()
+// First-pass zero-test mutants, and the mutants a retry killed, by the gate's
+// identity key (mutation-gate.mjs `mutantKey`: file, full span, mutator,
+// replacement — Stryker's ids are per-run, so ids never match across runs).
+const firstPassToolFailures = []
+const retryKilled = new Set()
+const mutantKey = (file, m) =>
+  `${file}|${m.location?.start?.line}:${m.location?.start?.column}-${m.location?.end?.line}:${m.location?.end?.column}|${m.mutatorName}|${m.replacement ?? ''}`
 
 function walk(dir) {
   if (!existsSync(dir)) return
@@ -77,6 +97,21 @@ function walk(dir) {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
       walk(full)
+      continue
+    }
+    if (entry.name.endsWith('.retry.json')) {
+      // Evidence about first-pass tool failures only; not a report of its own.
+      // An unreadable retry report clears nothing, so its tool failures stay red.
+      try {
+        const retry = JSON.parse(readFileSync(full, 'utf8'))
+        for (const [file, f] of Object.entries(retry.files ?? {})) {
+          for (const m of f.mutants ?? []) {
+            if (classifyMutant(m) === 'killed') retryKilled.add(mutantKey(file, m))
+          }
+        }
+      } catch {
+        /* nothing cleared */
+      }
       continue
     }
     if (!entry.name.endsWith('.report.json')) continue
@@ -91,15 +126,22 @@ function walk(dir) {
       continue
     }
     reportFiles++
-    for (const entry2 of Object.values(report.files ?? {})) {
+    for (const [file, entry2] of Object.entries(report.files ?? {})) {
       for (const mutant of entry2.mutants ?? []) {
-        if (mutant.status in counts) counts[mutant.status]++
+        if (classifyMutant(mutant) === 'tool-failure')
+          firstPassToolFailures.push(mutantKey(file, mutant))
+        else if (mutant.status in counts) counts[mutant.status]++
       }
     }
   }
 }
 
 walk(root)
+// After the walk: a retry file may sort before or after its report.
+for (const key of firstPassToolFailures) {
+  if (retryKilled.has(key)) counts.ToolFailure++
+  else counts.Survived++
+}
 
 // Display names of packages with NO report at all (the leg failed before
 // `mutation-gate.mjs` ever wrote one — e.g. the initial dry run was red, or
@@ -113,6 +155,11 @@ const missingPackages = [...EXPECTED_REPORTS.entries()]
 
 const sweep = (process.env.SWEEP_RESULT || 'success').trim()
 const killed = counts.Killed + counts.Timeout
+// Appended to `detail` only when non-zero, so a night without them reads as before.
+const toolFailureNote =
+  counts.ToolFailure > 0
+    ? `, ${counts.ToolFailure} tool failure(s) (zero tests on the first pass, killed on the retry)`
+    : ''
 
 let result
 let detail
@@ -156,13 +203,13 @@ if (sweep === 'cancelled' || sweep === 'skipped') {
   result = 'failure'
   detail =
     `${counts.Survived} surviving mutant(s) across ${reportFiles} report(s); ` +
-    `${killed} killed, ${counts.NoCoverage} never executed, ${counts.Ignored} suppressed`
+    `${killed} killed, ${counts.NoCoverage} never executed, ${counts.Ignored} suppressed${toolFailureNote}`
   reason = 'survivors'
 } else {
   result = 'success'
   detail =
     `no surviving mutants across ${reportFiles} report(s); ` +
-    `${killed} killed, ${counts.NoCoverage} never executed, ${counts.Ignored} suppressed`
+    `${killed} killed, ${counts.NoCoverage} never executed, ${counts.Ignored} suppressed${toolFailureNote}`
   reason = 'clean'
 }
 
@@ -174,3 +221,6 @@ console.log(`reason=${reason}`)
 // workflow `env:` expression) when every expected package reported, which is
 // the common case and must not print a stray "()" in the alert body.
 console.log(`missing_packages=${missingPackages.join(', ')}`)
+// stderr, not stdout: the workflow appends stdout to $GITHUB_OUTPUT, where a
+// line that is not `key=value` fails the step. stderr still lands in the log.
+console.error(`tool failures: ${counts.ToolFailure}`)

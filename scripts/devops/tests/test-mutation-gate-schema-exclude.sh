@@ -62,4 +62,39 @@ const bad = PACKAGES.filter((p) => p.name !== '@crm/api').filter((p) => isExclud
 console.log(bad.length === 0 ? 'OTHERS_MUTATED' : 'LEAK')
 process.exit(bad.length === 0 ? 0 : 1)"
 
+# Backlog 238: src/test/** stays excluded wholesale, EXCEPT one narrow, named re-include for the
+# live-db guard — in BOTH the --changed filter and the --full pattern list. Neighbours stay out.
+assert_green "(c) --changed: assert-not-live-db.ts is mutated; other src/test/** files stay excluded (backlog 238)" \
+  --contains 'REINCLUDE_OK' \
+  -- node --input-type=module -e "
+import { PACKAGES, isExcludedFromMutation } from '$GUARD'
+const api = PACKAGES.find((p) => p.name === '@crm/api')
+const ok = !isExcludedFromMutation(api, 'src/test/assert-not-live-db.ts') &&
+  isExcludedFromMutation(api, 'src/test/build-lock.ts') &&
+  isExcludedFromMutation(api, 'src/test/fake-collection-context.ts') &&
+  isExcludedFromMutation(api, 'src/test/sub/assert-not-live-db.ts') &&
+  isExcludedFromMutation(api, 'src/test/assert-not-live-db.spec.ts')
+console.log(ok ? 'REINCLUDE_OK' : 'REINCLUDE_BROKEN')
+process.exit(ok ? 0 : 1)"
+
+assert_green "(c) --full: planFull() re-adds assert-not-live-db.ts AFTER the src/test/** negation" \
+  --contains 'FULL_REINCLUDE_OK' \
+  -- node --input-type=module -e "
+import { planFull } from '$GUARD'
+const p = planFull().plan.find((e) => e.pkg.name === '@crm/api').patterns
+const neg = p.indexOf('!src/test/**')
+const add = p.indexOf('src/test/assert-not-live-db.ts')
+const ok = neg >= 0 && add > neg
+console.log(ok ? 'FULL_REINCLUDE_OK' : 'FULL_REINCLUDE_MISSING')
+process.exit(ok ? 0 : 1)"
+
+assert_green "(c) the re-include is api-only (no other package carries one)" \
+  --contains 'API_ONLY' \
+  -- node --input-type=module -e "
+import { PACKAGES } from '$GUARD'
+const withIt = PACKAGES.filter((p) => (p.reinclude ?? []).length > 0).map((p) => p.name)
+const ok = withIt.length === 1 && withIt[0] === '@crm/api'
+console.log(ok ? 'API_ONLY' : 'LEAK ' + withIt)
+process.exit(ok ? 0 : 1)"
+
 guard_test_summary "test-mutation-gate-schema-exclude.sh"

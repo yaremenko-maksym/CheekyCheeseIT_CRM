@@ -107,7 +107,36 @@ function listFiles(root) {
   return acc
 }
 
+/**
+ * Backlog #123, REPORT-ONLY (never changes the exit code). StrykerJS 9.6.1
+ * matches a `next-line` directive by a node's `loc.start.line`, and every call
+ * node of a member chain (`foo()` then `  .bar()` then `  .baz()`) starts on
+ * the chain's HEAD line. So the directive is wrong in either position:
+ *   'head' — above the head line: it suppresses the method mutants of EVERY
+ *            link below too (over-suppression); only nodes that start on a
+ *            later line (arguments, callbacks) stay mutated.
+ *   'link' — above a continuation line (any link, the last one included): no
+ *            call node starts there, so it suppresses nothing it seems to.
+ * Looks at the first non-blank, non-comment line after `index` (the target);
+ * a line starting with `.` or `?.` is a link (a `...` spread does not count).
+ */
+const CHAIN_LINK_RE = /^\s*\??\.(?!\.)/
+function chainedCallSuppression(lines, index) {
+  for (let j = index + 1; j < lines.length; j++) {
+    const code = lines[j].trim()
+    if (code === '' || code.startsWith('//')) continue
+    if (CHAIN_LINK_RE.test(lines[j])) return 'link'
+    return CHAIN_LINK_RE.test(lines[j + 1] ?? '') ? 'head' : null
+  }
+  return null
+}
+const CHAIN_WARNING = {
+  head: 'above a chain head: it also suppresses the method mutants of every link below',
+  link: 'above a chain link: no call node starts on that line, so it suppresses nothing intended',
+}
+
 const problems = []
+const chainWarnings = []
 let directiveCount = 0
 let fileCount = 0
 
@@ -121,7 +150,8 @@ for (const file of listFiles(SCAN_ROOT)) {
   if (!content.includes('Stryker ')) continue
   fileCount++
 
-  content.split('\n').forEach((line, index) => {
+  const lines = content.split('\n')
+  lines.forEach((line, index) => {
     const match = DIRECTIVE_RE.exec(line)
     if (!match) return
     const [, kind, nextLine, mutators, rawReason] = match
@@ -130,6 +160,8 @@ for (const file of listFiles(SCAN_ROOT)) {
     directiveCount++
     const where = `${path.relative(SCAN_ROOT, file)}:${index + 1}`
     const reason = (rawReason ?? '').trim()
+    const chain = nextLine ? chainedCallSuppression(lines, index) : null
+    if (chain) chainWarnings.push(`${where} — ${CHAIN_WARNING[chain]}`)
 
     if (!nextLine) {
       problems.push({
@@ -164,6 +196,10 @@ for (const file of listFiles(SCAN_ROOT)) {
 console.log('== check-mutation-suppressions.mjs ==')
 console.log(`   root: ${SCAN_ROOT}`)
 console.log(`   ${directiveCount} suppression(s) across ${fileCount} file(s)`)
+for (const where of chainWarnings) console.log(`WARN chained-call suppression: ${where}`)
+console.log(
+  `   ${chainWarnings.length} chained-call suppression warning(s) (report-only: Stryker binds a next-line directive by node start line, and every link of a chain starts on its head line)`,
+)
 
 if (problems.length === 0) {
   console.log('\nOK: every mutation suppression is line-scoped and states a reason.')

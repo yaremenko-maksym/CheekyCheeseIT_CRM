@@ -401,11 +401,12 @@ console.log('KILLED_IN=' + killedIn + ' ZERO_IN=' + zeroIn)
 process.exit(killedIn && !zeroIn ? 0 : 1)
 "
 
-# CR-M-1: the retry's `mutate` range is LINES, so it re-generates every
-# neighbour on those lines — including mutants the FIRST pass already reported
-# as survivors. Only the re-run survivors that ARE the first pass's unverified
-# mutants may be pushed again; the rest are already counted.
-assert_green "retry: a neighbour survivor on the same line is not counted a second time" \
+# CR-M-1 + backlog 500: the retry's `mutate` range is LINES, so it re-generates every
+# neighbour on those lines — including mutants the FIRST pass already reported as
+# survivors. Those are deduped against the first pass's survivors; a mutant that
+# survived ONLY on the retry (a neighbour the first pass killed, or the target
+# itself) is reported, never dropped.
+assert_green "retry: a neighbour already a first-pass survivor is not counted a second time" \
   --contains 'SURVIVORS=1' \
   -- node --input-type=module -e "
 import { retrySurvivorsForFirstPass } from '$GUARD'
@@ -413,9 +414,101 @@ const target = { where: 'pkg/src/a.ts:42', mutator: 'ConditionalExpression', rep
   rel: 'src/a.ts', line: 42, column: 7, endLine: 42, endColumn: 19 }
 const neighbour = { where: 'pkg/src/a.ts:42', mutator: 'ConditionalExpression', replacement: 'true',
   rel: 'src/a.ts', line: 42, column: 24, endLine: 42, endColumn: 31 }
-const kept = retrySurvivorsForFirstPass([target], [target, neighbour])
+const kept = retrySurvivorsForFirstPass([target, neighbour], [neighbour])
 console.log('SURVIVORS=' + kept.length)
 process.exit(kept.length === 1 && kept[0].replacement === 'false' ? 0 : 1)
+"
+
+assert_green "retry: a survivor seen only on the retry pass is reported (backlog 500)" \
+  --contains 'RETRY_ONLY=1 DUP=0' \
+  -- node --input-type=module -e "
+import { retryOutcome, mutantKey } from '$GUARD'
+const target = { where: 'pkg/src/a.ts:42', mutator: 'ArrowFunction', replacement: 'undefined',
+  rel: 'src/a.ts', line: 42, column: 7, endLine: 42, endColumn: 19 }
+const retryOnly = { where: 'pkg/src/a.ts:42', mutator: 'ConditionalExpression', replacement: 'false',
+  rel: 'src/a.ts', line: 42, column: 24, endLine: 42, endColumn: 31 }
+const dup = { where: 'pkg/src/a.ts:42', mutator: 'ConditionalExpression', replacement: 'true',
+  rel: 'src/a.ts', line: 42, column: 33, endLine: 42, endColumn: 40 }
+const out = retryOutcome({
+  addressable: [target],
+  verifiedKeys: new Set([mutantKey(target)]),
+  retrySurvivors: [retryOnly, dup],
+  firstPassSurvivors: [dup],
+})
+const retryOnlyN = out.survivors.filter((s) => s.replacement === 'false').length
+const dupN = out.survivors.filter((s) => s.replacement === 'true').length
+console.log('RETRY_ONLY=' + retryOnlyN + ' DUP=' + dupN)
+process.exit(retryOnlyN === 1 && dupN === 0 && out.survivors.length === 1 ? 0 : 1)
+"
+
+assert_green "a confirmed tool-failure mutant is named by file, line and mutator (backlog 500)" \
+  --contains 'NAMED' \
+  -- node --input-type=module -e "
+import { toolFailureAnnotation } from '$GUARD'
+const a = toolFailureAnnotation({ where: 'apps/api/src/a.ts:42', mutator: 'ArrowFunction',
+  replacement: 'undefined', coveredBy: 3 })
+const ok = a.includes('file=apps/api/src/a.ts,line=42') && a.includes('ArrowFunction') && a.includes('NOT VERIFIED')
+console.log(ok ? 'NAMED' : 'UNNAMED: ' + a)
+process.exit(ok ? 0 : 1)
+"
+
+# Backlog 493: the budget-kill cleanup of .stryker-tmp must never throw (Windows EBUSY ->
+# uncaught -> exit 1 -> BLOCK instead of the timeout's exit 2).
+assert_green "cleanupSandbox: a throwing rm (EBUSY) is logged, not rethrown (backlog 493)" \
+  --contains 'RESULT=false LOGGED=1' \
+  -- node --input-type=module -e "
+import { cleanupSandbox } from '$GUARD'
+const logs = []
+const rm = () => { const e = new Error('busy'); e.code = 'EBUSY'; throw e }
+const res = cleanupSandbox('/x/.stryker-tmp', rm, (m) => logs.push(m))
+console.log('RESULT=' + res + ' LOGGED=' + logs.length)
+process.exit(res === false && logs.length === 1 && logs[0].includes('/x/.stryker-tmp') && logs[0].includes('EBUSY') ? 0 : 1)
+"
+
+assert_green "cleanupSandbox: a working rm is called recursively+forced and reports true" \
+  --contains 'RESULT=true' \
+  -- node --input-type=module -e "
+import { cleanupSandbox } from '$GUARD'
+let seen
+const res = cleanupSandbox('/x/.stryker-tmp', (d, o) => { seen = [d, o] }, () => process.exit(1))
+console.log('RESULT=' + res)
+process.exit(res === true && seen[0] === '/x/.stryker-tmp' && seen[1].recursive && seen[1].force ? 0 : 1)
+"
+
+# Backlog 486: a held api build-cache lock is reported ("another build is running"), not a
+# confusing dry-run failure. fail() exits 2 by construction.
+assert_green "build lock: a live holder.json pid is reported; a dead, own or missing one is not (backlog 486)" \
+  --contains 'LOCK_OK' \
+  -- node --input-type=module -e "
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { liveBuildLockHolder } from '$GUARD'
+const dir = path.join(mkdtempSync(path.join(tmpdir(), 'mg-lock-')), '.lock')
+const none = liveBuildLockHolder(dir, () => true)
+mkdirSync(dir)
+const noHolder = liveBuildLockHolder(dir, () => true)
+writeFileSync(path.join(dir, 'holder.json'), JSON.stringify({ pid: 4242, startedAt: 1 }))
+const live = liveBuildLockHolder(dir, () => true)
+const dead = liveBuildLockHolder(dir, () => false)
+writeFileSync(path.join(dir, 'holder.json'), JSON.stringify({ pid: process.pid, startedAt: 1 }))
+const own = liveBuildLockHolder(dir, () => true)
+const ok = none === null && noHolder === null && live === 4242 && dead === null && own === null
+console.log(ok ? 'LOCK_OK' : JSON.stringify({ none, noHolder, live, dead, own }))
+process.exit(ok ? 0 : 1)
+"
+
+assert_green "build lock: the lock-wait timeout and EBUSY in Stryker output are recognised; ordinary output is not" \
+  --contains 'LOCK_OUT_OK' \
+  -- node --input-type=module -e "
+import { isBuildLockFailure, buildLockMessage } from '$GUARD'
+const a = isBuildLockFailure('Error: [build-lock] gave up waiting for /r/.build-cache/.lock after 240000ms')
+const b = isBuildLockFailure('EBUSY: resource busy or locked, rmdir x')
+const c = isBuildLockFailure('ConfigError: There were failed tests in the initial test run')
+const msg = buildLockMessage('pid 7 holds /l')
+const ok = a && b && !c && /another build is running/.test(msg)
+console.log(ok ? 'LOCK_OUT_OK' : JSON.stringify({ a, b, c, msg }))
+process.exit(ok ? 0 : 1)
 "
 
 # Panel finding on PR #1424: the retry can RUN tests against a zero-test mutant

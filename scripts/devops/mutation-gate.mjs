@@ -330,6 +330,7 @@ import {
 import { cpus } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { classifyMutant } from './lib/mutation-classify.mjs'
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(SELF_DIR, '../..')
@@ -340,6 +341,9 @@ const VITEST_RUNNER_PLUGIN = path.join(
   'node_modules/@stryker-mutator/vitest-runner/dist/src/index.js',
 )
 const REPORT_DIR = path.join(REPO_ROOT, 'reports/mutation')
+// The api build cache's cross-process lock (apps/api/src/test/__test-helpers__/compiled-api.ts,
+// withBuildLock in ../build-lock.ts): the pre-push hook's `pnpm test` and a gate run share it.
+const API_BUILD_LOCK_DIR = path.join(REPO_ROOT, 'apps/api/.build-cache/.lock')
 
 /**
  * The three Vitest-run packages. `apps/e2e` is deliberately absent: every mutant
@@ -415,6 +419,12 @@ const PACKAGES = [
       'src/database/schema/**',
       'src/database/schema.ts',
     ],
+    // Backlog 238: `src/test/**` stays excluded wholesale (the integration globalSetup guard,
+    // fixtures and mocks are unkillable by a unit suite), but the live-database guard is product
+    // behaviour with its own unit spec, and a diff confined to it used to exit 0 on "nothing to
+    // mutate". A NARROW, NAMED re-include — never a wildcard; test-mutation-gate-schema-exclude.sh
+    // pins it. Read by isExcludedFromMutation() (--changed) and planFull() (--full).
+    reinclude: ['src/test/assert-not-live-db.ts'],
   },
   {
     name: '@crm/web',
@@ -471,6 +481,7 @@ function matchesAny(relPath, globs) {
 
 /** True when `rel` (path relative to the package dir) is on the package's never-mutate list. */
 function isExcludedFromMutation(pkg, rel) {
+  if (matchesAny(rel, pkg.reinclude ?? [])) return false
   return matchesAny(rel, pkg.exclude)
 }
 
@@ -899,7 +910,9 @@ function planFull(rotation = null) {
     return {
       plan: PACKAGES.map((pkg) => ({
         pkg,
-        patterns: [...pkg.globs, ...pkg.exclude.map((e) => `!${e}`)],
+        // `reinclude` LAST: Stryker applies `mutate` patterns in order, so a later positive
+        // pattern re-adds a file an earlier `!` removed (project-reader.js resolveFileDescriptions).
+        patterns: [...pkg.globs, ...pkg.exclude.map((e) => `!${e}`), ...(pkg.reinclude ?? [])],
         files: -1,
         lines: -1,
       })),
@@ -938,6 +951,11 @@ function writeConfig(
 ) {
   const cfg = {
     testRunner: 'vitest',
+    // No `files` / `ignorePatterns` on purpose (backlog #138): Stryker's sandbox copy is every
+    // file under the package dir minus ALWAYS_IGNORE (node_modules, .git, *.tsbuildinfo,
+    // /stryker.log, .next, .nuxt, .svelte-kit) and the tempDir/report files —
+    // @stryker-mutator/core 9.6.1 dist/src/fs/project-reader.js. No extension filter, so `.sql`
+    // migrations the api integration needs ARE copied; adding `files` would only risk dropping them.
     // Stryker's own default (5) times out the `@crm/web` leg's initial,
     // unmutated dry run before it can finish — task-mutation-gate-dryrun-
     // timeout, 2026-09-24 (PR #706). Configurable via
@@ -1064,6 +1082,7 @@ async function retryToolFailures(
   concurrency,
   dryRunTimeoutMinutes,
   remainingMs,
+  firstPassSurvivors = [],
 ) {
   const { addressable, unaddressable } = splitAddressable(toolFailures)
   if (addressable.length === 0) return null
@@ -1126,6 +1145,7 @@ async function retryToolFailures(
       unaddressable,
       verifiedKeys: parsed.verifiedKeys,
       retrySurvivors: parsed.survivors,
+      firstPassSurvivors,
     }),
     seconds,
   }
@@ -1151,9 +1171,15 @@ function splitAddressable(toolFailures) {
  * unverified, who the re-run cleared, and which of the re-run's survivors
  * belong to this first pass at all.
  */
-function retryOutcome({ addressable, unaddressable = [], verifiedKeys, retrySurvivors = [] }) {
+function retryOutcome({
+  addressable,
+  unaddressable = [],
+  verifiedKeys,
+  retrySurvivors = [],
+  firstPassSurvivors = [],
+}) {
   const { confirmed, resolved } = partitionRetriedToolFailures(addressable, verifiedKeys)
-  const survivors = retrySurvivorsForFirstPass(addressable, retrySurvivors)
+  const survivors = retrySurvivorsForFirstPass(retrySurvivors, firstPassSurvivors)
   // A mutant the retry ran tests against AND did not kill is a real survivor,
   // and it is NOT `resolved` (panel finding on PR #1424): `resolved` is what
   // `main()` prints its `::notice ... not a coverage gap` for, so leaving the
@@ -1242,15 +1268,17 @@ function mutantKey(rec) {
 }
 
 /**
- * The retry's survivors that are actually the first pass's unverified mutants —
- * CR-M-1. The retry's `mutate` range is LINES, not mutants, so it re-generates
- * every neighbour on those lines; a neighbour the first pass already counted as
- * a survivor would be pushed a second time and reported twice. Pure and
- * exported so that double-count is pinned by a test rather than by reading.
+ * The retry's survivors that the first pass did not already report — CR-M-1 + backlog 500.
+ * The retry's `mutate` range is LINES, not mutants, so it re-generates every neighbour on those
+ * lines; a neighbour the first pass already counted as a survivor would be pushed a second time
+ * (deduped here against `firstPassSurvivors`). A mutant that survived ONLY on the retry — a
+ * neighbour the first pass killed, or the unverified target itself — is a real survivor and is
+ * kept: this used to keep only the first pass's tool-failure mutants and silently dropped the
+ * rest (PR #1559 round 10). Pure and exported so both halves are pinned by a test.
  */
-function retrySurvivorsForFirstPass(first, retrySurvivors) {
-  const keys = new Set(first.map(mutantKey))
-  return retrySurvivors.filter((srv) => keys.has(mutantKey(srv)))
+function retrySurvivorsForFirstPass(retrySurvivors, firstPassSurvivors = []) {
+  const seen = new Set(firstPassSurvivors.map(mutantKey))
+  return retrySurvivors.filter((srv) => !seen.has(mutantKey(srv)))
 }
 
 /**
@@ -1282,6 +1310,65 @@ function toolFailureAnnotation(t) {
     `Nothing was checked here: this fails the build (backlog 465). Replacement: ${replacement}`
   const [file, line] = String(t.where).split(':')
   return `::error file=${file},line=${line}::${msg}`
+}
+
+/**
+ * Removes a killed run's `.stryker-tmp` sandbox WITHOUT ever throwing — backlog 493. On Windows
+ * the SIGKILLed workers still hold files in it, so `rmSync` raises EBUSY; uncaught inside the
+ * child `close` handler that ended the process with exit 1, which pre:bash:mutation-gate reads
+ * as a real finding (BLOCK) instead of the timeout's exit 2 (SKIP). The leftover is logged and
+ * the next run's Stryker clears it. `rm` / `log` are injected so a test can throw on demand.
+ */
+function cleanupSandbox(dir, rm = rmSync, log = console.warn) {
+  try {
+    rm(dir, { recursive: true, force: true })
+    return true
+  } catch (err) {
+    log(
+      `::warning::mutation-gate: could not remove the sandbox ${dir} (${err?.code ?? err}); ` +
+        `leftover files are cleared by the next run`,
+    )
+    return false
+  }
+}
+
+/**
+ * Backlog 486: a gate run during a `git push` (or any concurrent `pnpm test`) shares the api
+ * build-cache lock with it and used to die with a confusing "failed tests in the initial test
+ * run". Returns the live holder's pid when the lock directory exists and its `holder.json` pid
+ * is alive (and not us), else null. A dead / unreadable holder is NOT reported: build-lock.ts
+ * reclaims those itself. `isAlive` is injected for tests.
+ */
+function liveBuildLockHolder(lockDir = API_BUILD_LOCK_DIR, isAlive = defaultIsAlive) {
+  let pid
+  try {
+    pid = JSON.parse(readFileSync(path.join(lockDir, 'holder.json'), 'utf8')).pid
+  } catch {
+    return null
+  }
+  return Number.isInteger(pid) && pid !== process.pid && isAlive(pid) ? pid : null
+}
+
+function defaultIsAlive(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return err?.code === 'EPERM' // exists, just not ours to signal
+  }
+}
+
+/** True when Stryker's output shows it lost to a held build/cache lock (build-lock.ts timeout, EBUSY). */
+function isBuildLockFailure(out) {
+  return /\[build-lock\] gave up waiting|EBUSY|resource busy or locked/i.test(out ?? '')
+}
+
+function buildLockMessage(detail) {
+  return (
+    `another build is running (${detail}). The mutation gate shares the api build-cache lock ` +
+    `with \`pnpm test\` / the pre-push hook; nothing was verified. Wait for that run to ` +
+    `finish and re-run the gate.`
+  )
 }
 
 function runStryker(pkg, configFile, remainingMs) {
@@ -1319,7 +1406,7 @@ function runStryker(pkg, configFile, remainingMs) {
         // chance when we SIGKILL it. Left behind, `.stryker-tmp` is a full copy
         // of the package (gitignored, but it confuses the next `pnpm test` run
         // and can be gigabytes on a repeated timeout).
-        rmSync(path.join(REPO_ROOT, pkg.dir, '.stryker-tmp'), { recursive: true, force: true })
+        cleanupSandbox(path.join(REPO_ROOT, pkg.dir, '.stryker-tmp'))
       }
       resolve({ code: code ?? 1, out, timedOut })
     })
@@ -1465,7 +1552,9 @@ function readReport(reportPath, pkg) {
       // mutant) is the one fact that tells "the runner executed zero tests"
       // apart from "tests ran and missed it". A mutant on the SAME line
       // that a test DID execute stays a real survivor two lines down.
-      if (mutant.status === 'Survived' && (mutant.testsCompleted ?? 0) === 0) {
+      // The rule itself lives in lib/mutation-classify.mjs (backlog #122) so the
+      // nightly tally applies the same one.
+      if (classifyMutant(mutant) === 'tool-failure') {
         counts.ToolFailure++
         toolFailures.push({
           where,
@@ -1557,7 +1646,7 @@ function formatKilled(killedCount, timeoutCount) {
 function groupSuppressions(suppressed) {
   const map = new Map()
   for (const s of suppressed) {
-    const key = `${s.where} ${s.mutator}`
+    const key = `${s.where}\0${s.mutator}`
     let g = map.get(key)
     if (!g) {
       g = { where: s.where, mutator: s.mutator, count: 0, reasons: new Set() }
@@ -1806,6 +1895,11 @@ async function main() {
     fail(`StrykerJS is not installed (${STRYKER_BIN} missing). Run pnpm install first.`)
   }
 
+  if (plan.some((p) => p.pkg.dir === 'apps/api')) {
+    const holder = liveBuildLockHolder()
+    if (holder !== null) fail(buildLockMessage(`pid ${holder} holds ${API_BUILD_LOCK_DIR}`))
+  }
+
   const startedAt = Date.now()
   const totals = zeroCounts()
   const allSurvivors = []
@@ -1876,6 +1970,8 @@ async function main() {
       }
 
       console.error(res.out.split('\n').slice(-40).join('\n'))
+      if (isBuildLockFailure(res.out))
+        fail(`${pkg.name}: ${buildLockMessage('lock or EBUSY in the Stryker output above')}`)
       // Stryker refuses to mutate anything when the UNMUTATED suite is already
       // red, and says so in one specific sentence. Worth naming explicitly:
       // otherwise this reads as "the mutation gate is broken" when what actually
@@ -1908,6 +2004,7 @@ async function main() {
         concurrency,
         dryRunTimeoutMinutes,
         budgetSeconds * 1000 - (Date.now() - startedAt),
+        parsed.survivors,
       )
     }
 
@@ -2323,6 +2420,10 @@ export {
   partitionRetriedToolFailures,
   mutantKey,
   retrySurvivorsForFirstPass,
+  cleanupSandbox,
+  liveBuildLockHolder,
+  isBuildLockFailure,
+  buildLockMessage,
   splitAddressable,
   retryOutcome,
   retryMutatePatterns,
