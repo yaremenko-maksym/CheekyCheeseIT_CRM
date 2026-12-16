@@ -358,7 +358,7 @@ SELECT 'type_outside_known_set', count(*) FROM transactions
 WHERE funding_source = 'COMPANY_ACCOUNT'
   AND type::text NOT IN ('PAYOUT','ADMIN_INCOME','SALARY','EXPENSE','SENIOR_INCOME','PAYOUT_DROP','MANAGER_PAYOUT',
                          'SENIOR_PENDING_PAYOUT','DROP_PENDING_PAYOUT');
--- Q-M (S2 deploy precondition) pending payout requests whose recipient is the company wallet
+-- Q-M (S2 deploy precondition) the PENDING row of Q-G as one count, so a gate can compare it to 0
 SELECT count(*) FROM payout_requests pr, company_account ca
 WHERE pr.status = 'PENDING' AND lower(pr.contract_address) = lower(ca.wallet_address);
 -- Q-K size of the S3b table rewrite (sets the lock window, F10)
@@ -452,7 +452,7 @@ removes them. P0 below proves it has already run, so no close is lost.
 precedent). The data file sets it as its **last statement**, inside the same transaction, after the
 post-assertions. A failed run therefore leaves no marker. The file's first block reads the marker
 and the company-row count (debtor `COMPANY`, `funding_source = 'COMPANY_ACCOUNT'`, a `'COMPANY'` label,
-the Q-B types; trashed rows included):
+`sender_label = 'PAYOUT_METHOD:COMPANY_ACCOUNT'`, the Q-B types; trashed rows included):
 
 | Marker | Company rows | Action |
 | ------ | ------------ | ------ |
@@ -494,8 +494,10 @@ nothing is inserted), P10 (PAID label row not company-funded — R3 sets no part
 sender role — no companion row).
 
 **Status, soft delete, currency (F2).** Every company row is rewritten, whatever its status and
-whether it is trashed. Because no party is written, a trashed row restored later, or a `PENDING` row
-confirmed later, moves exactly the holdings it would have moved before S3a. Currency is closed by
+whether it is trashed. Because no party is written, a trashed row restored later moves exactly the
+holdings it would have moved before S3a. A former company row that is still unpaid (an open IOU, a
+`PENDING` row) is paid after S3a like any other row: from `A`'s holding through the
+`ADMIN_PERSONAL` path. That is the same consequence as the open IOUs in §3.1 (OD-2 + OD-5). Currency is closed by
 P6. The holding invariant below is stated over `PAID`, non-trashed rows, which is what `HOLDING`
 reads.
 
@@ -523,9 +525,14 @@ reads.
   the same exclusion. Clearing only the funding would credit the booker — possibly the former partner,
   whose partner-account figure would then move. Profit and manager earned classify `ADMIN_INCOME` by
   type and project (`profit-layer.ts` `ADMIN_INCOME: 'PROFIT_INCOME'`, `managerEarnedSql` by
-  `manager_id`), so they do not move. The S3a planner checks the remaining receiver readers of
-  `ADMIN_INCOME` (`managerMoneyScope` / `managerReadScope`, `admin-edit.service.ts`, web `FromTo`,
-  `migrate-former-partner.runner.ts`) and records the result in the stage file.
+  `manager_id`), so they do not move. Other receiver readers, checked in round 2: income compliance
+  (`income-compliance.util.ts`) keys `ADMIN_INCOME` evidence by project and type, not by receiver;
+  `getTotalEarned` counts no plain `ADMIN_INCOME` for an ADMIN (only `ADMIN_INCOME_CASH` /
+  `ADMIN_INCOME_CRYPTO`); `managerMoneyScope` reads `ADMIN_INCOME` only through the `manager_id`
+  snapshot branch (it is a profit type, not a `CASH` party type), and the former partner's
+  `managerReadScope` legacy branch is by period. None moves. The S3a planner still checks
+  `admin-edit.service.ts`, web `FromTo` and `migrate-former-partner.runner.ts` and records the result
+  in the stage file.
 - R2c `PAYOUT` credited to the company (`sender_id` = the requester, `receiver_id = NULL`,
   `receiver_label = 'CheekyCheeseIT'`, `funding_source = 'COMPANY_ACCOUNT'` set by
   `applyPayoutPaidCascade`): `funding_source = NULL` only. That is exactly the shape the manual
@@ -534,6 +541,11 @@ reads.
   `PAYOUT_CONFIRMED` row unchanged.
 - R3 remaining `sender_label` / `receiver_label = 'COMPANY'` rows (Q-D) → label `NULL`. **No party is
   set**, whatever the status or type (round 2, G3), so no row starts debiting or crediting anyone.
+- R3b `PAYOUT_CONFIRMED` rows that `confirmPayout` wrote with the company method carry
+  `sender_label = 'PAYOUT_METHOD:COMPANY_ACCOUNT'` (`confirmPayout` stores `PAYOUT_METHOD:<method>`,
+  and `manualPayoutMethodSchema` allows `COMPANY_ACCOUNT` today) → label `NULL`. Their parties and
+  funding are not touched. The code only writes this marker and never parses it, so nothing reads
+  the method back after S2 narrows the schema.
 - R4 `consumed_tx_hashes` rows with `purpose = 'COMPANY_DEPOSIT'` are **kept unchanged**. They still
   stop a hash from being reused by a payout (a security property; `purpose` is varchar, not an enum).
 - The `company_account` row is copied to `_company_account_removed_<yyyymmdd>_ca` (wallet,
@@ -555,7 +567,7 @@ transaction, it asserts:
   unchanged; the partner-account figure is a function of those holdings and of `managerEarnedSql`,
   whose inputs S3a does not touch);
 - zero rows with `debtor_type::text = 'COMPANY'`, zero with `funding_source = 'COMPANY_ACCOUNT'`, zero
-  with a `'COMPANY'` label;
+  with a `'COMPANY'` label, zero with `sender_label = 'PAYOUT_METHOD:COMPANY_ACCOUNT'`;
 - for every archived row, each of `sender_id`, `receiver_id`, `recipient_id` is NULL or equal to its
   before-image (the core invariant, on the data);
 - the number of rewritten rows equals the before-image counts, and `count(*)` of `transactions` is
@@ -587,6 +599,12 @@ side). It also masks any other empty side, which only masks more: an empty side 
 and masking renders the house name instead of nothing. The `PAYOUT` receiver side keeps the label
 `'CheekyCheeseIT'`, which is the house name already. In the ADMIN view, web `FromTo` renders an empty
 side as the house name. This is asserted, not assumed: S3a AC 5.
+
+One visible exception, checked in round 2: a company `ADMIN_INCOME` booked by a user who is not an
+ADMIN today (the former partner, now MANAGER) names that user as receiver. `isInternalCompanySide`
+does not mask that side (it has an id, and the role is not ADMIN), so a MANAGER who can read the row
+sees the user's name before S3a and the house name after it. That masks more, never less. The booker
+stays in `created_by`.
 
 ### 3.4 Physical removal (stage S3b, its own deploy after S3a is verified on prod)
 
@@ -830,7 +848,9 @@ income compliance are unchanged for every user; `count(*)` of `transactions` is 
 re-run on prod after the deploy show zero company rows (owner / granted session); (5) masking test:
 for one neutralised row of each rewritten type (R1 IOU row, R2a outflow, R2b `ADMIN_INCOME`, R2c
 `PAYOUT`, R3 label row), `mapTx` output for SENIOR, DROP, JUNIOR and MANAGER viewers is identical
-before and after the migration, and the ADMIN view renders the empty side as the house name; (6) no
+before and after the migration, except the §3.3 "Visibility" exception (an `ADMIN_INCOME` booked by
+the former partner turns from his name to the house name, tested as such), and the ADMIN view
+renders the empty side as the house name; (6) no
 runtime code path compares a column to `COMPANY_DEPOSIT`, `DIVIDEND_TO_ADMIN`, `DIVIDEND_TAX` or debtor
 `COMPANY`, and none reads the `company_account` table (grep in `apps/api/src` = 0 outside specs), so
 S3b is schema-only.
@@ -962,6 +982,18 @@ gone, and P4 and P8–P11 are retired (§3.3). Each finding was checked against 
 | G3 | LOW | confirmed, fixed | §3.3 R3 | R3 used to give label rows party `A`, which could make `A` a sender. R3 now only NULLs the label, and the core invariant (no non-NULL party is written) is asserted on the data. P10 retired |
 | G4 | MED | refuted | §3.4 step 2 | the stored CHECK expression holds the literal typed to the enum (`'SALARY'::transaction_type`); after the rename that is the old type, and `ALTER COLUMN … TYPE` re-parses dependent expressions against the new column type, so the comparison has no operator and the rewrite fails. `NOT VALID` only governs how the CHECK is re-created. Repo precedent: step 3 of `2026-11-28_role_type_drop_accountant.sql` refuses on an index or default naming `::role` because the rewrite "could not rebuild it on the new type". Drop and re-create stays; wording clarified. Not run empirically in round 2 (a scratch-cluster probe was refused by a safety hook); S3b AC 2 proves it on `crm_qa` |
 | G5 | LOW | confirmed, fixed | §3.3 "Wiring" item 2, §3.5 | `2026-12-06_retained_iou_close.sql` sets the timeout with `set_config('lock_timeout', '5s', true)` inside its `DO` block; `SET LOCAL lock_timeout = '5s'` is in `2026-12-06_retained_iou_close_backup.sql`. Neither SQL file reads `DEPLOY_IS_ROLLBACK`: the rollback skip is an `if [ "$DEPLOY_IS_ROLLBACK" = "true" ]` shell block around the step in `deploy-stack-on-vps.sh`. The plan now cites both correctly and gives the new step its own shell guard |
+
+Also corrected while checking round 2 (not raised by the reviewers):
+
+- `confirmPayout` with the company method writes `sender_label = 'PAYOUT_METHOD:COMPANY_ACCOUNT'`.
+  That company reference was missing from the run-state count and the zero-reference assertion; R3b
+  now clears it.
+- The R2b receiver readers named "for the planner" in the first draft were checked instead (income
+  compliance, `getTotalEarned`, `managerMoneyScope` / `managerReadScope`): none moves. Masking does
+  change for one shape, an `ADMIN_INCOME` booked by the former partner, toward more masking (§3.3
+  "Visibility", S3a AC 5).
+- "A `PENDING` row confirmed later moves the same holdings" was true only for trash restores. An
+  unpaid former company row is paid from `A`'s holding after S3a; the sentence now says so.
 
 Also changed in round 2 (owner answers, not findings): Q-I retired and Q-M added (§2.2); S2 deploys
 only when Q-M = 0; the requisites are deleted, not copied into templates (OD-7); §4 holds no open
