@@ -131,6 +131,8 @@ is required when the PR touches the Lingui catalogs or the landing dictionaries.
 PR, as a review (`mcp__github__create_pull_request_review`, `event: COMMENT`) or as a comment; the
 gate reads both. Only `PASS` satisfies the step, and a later `ISSUES` or `BLOCK` overrides it.
 
+Read the PR at the `Commit:` sha (`gh pr diff <N>`), never the tree you stand in (it is Master's live workspace). For a copy review the `Commit:` line is the `Reviewed:` line of skill `code-review-discipline` §8: Master rejects a report whose sha is not the PR head.
+
 Then — by the six dimensions, each finding as: **what** (address), **why a defect**
 (which rule is violated), **suggestion** (a concrete line, not "rewrite better").
 
