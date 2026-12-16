@@ -2051,6 +2051,27 @@ test('325: context lines and test files do not trigger the content check', () =>
   assert.equal(status(ev(good({ files })), 'Security-Review'), 'not-required')
 })
 
+test('S2-F2: a pulls/files patch has no file headers, so `+++` / `---` lines are content and are read', () => {
+  // GitHub's `patch` starts at `@@`: a line `+++x` is an added source line `++x`, not a header.
+  for (const line of [
+    "+++x; headers.set('Authorization', t)",
+    '---x; const clean = redactContacts(text, contacts)',
+    "---x; headers.set('Authorization', t)",
+  ]) {
+    const entry = { filename: PROVIDER, patch: `@@ -1 +1 @@\n${line}` }
+    assert.equal(addsCredentialToRequest(entry), true, line)
+  }
+  const files = [
+    {
+      filename: PROVIDER,
+      status: 'modified',
+      patch: "@@ -1 +1 @@\n+++x; headers.set('Authorization', t)",
+    },
+    API_SPEC,
+  ]
+  assert.equal(status(ev(good({ files })), 'Security-Review'), 'missing')
+})
+
 test('SR-M-4: a removed credential line or a removed redaction step triggers the content check', () => {
   for (const line of [
     '-      Authorization: `Bearer ${apiKey}`,',

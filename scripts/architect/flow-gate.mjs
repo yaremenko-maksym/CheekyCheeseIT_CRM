@@ -238,10 +238,10 @@ const touchesProductCode = (e) =>
  */
 export function addsCredentialToRequest(entry) {
   if (!entry || typeof entry.patch !== 'string' || !touchesProductCode(entry)) return false
+  // A pulls/files `patch` has no `+++`/`---` file headers (it starts at `@@`): such lines are content.
   return entry.patch.split('\n').some((l) => {
-    if (l.startsWith('+') && !l.startsWith('+++')) return CREDENTIAL_LINE_RE.test(l)
-    if (l.startsWith('-') && !l.startsWith('---'))
-      return CREDENTIAL_LINE_RE.test(l) || REDACTION_LINE_RE.test(l)
+    if (l.startsWith('+')) return CREDENTIAL_LINE_RE.test(l)
+    if (l.startsWith('-')) return CREDENTIAL_LINE_RE.test(l) || REDACTION_LINE_RE.test(l)
     return false
   })
 }
