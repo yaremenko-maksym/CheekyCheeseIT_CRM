@@ -59,6 +59,8 @@ const SENIOR_COUNT = msg`{n, plural, one {# сеньйор} few {# сеньйо�
 // The summary names the chosen seniors after a prefix (spec §4.1a): one is «Сеньйор:», more «Сеньйори:».
 const SENIOR_ONE = msg`Сеньйор: {names}`
 const SENIOR_MANY = msg`Сеньйори: {names}`
+// The picker's cap note is a plural too, so a changed cap still reads right in uk (backlog 388).
+const SENIORS_TRUNCATED = msg`{max, plural, one {Показано перших # сеньйора} few {Показано перших # сеньйори} many {Показано перших # сеньйорів} other {Показано перших # сеньйора}}`
 /** The ADMIN picker's last group: seniors with no live team membership. */
 const NO_TEAM = msg`Без команди`
 const SALARY_LABEL: Record<'STATED' | 'NOT_STATED', MessageDescriptor> = {
@@ -289,7 +291,7 @@ function SeniorRows({
             data-testid="job-queue-filters-seniors-truncated"
             className="px-2 pt-1 text-xs text-muted-foreground"
           >
-            <Trans>Показано перших {max} сеньйорів</Trans>
+            {i18n._(SENIORS_TRUNCATED.id, { max })}
           </p>
         )}
       </>

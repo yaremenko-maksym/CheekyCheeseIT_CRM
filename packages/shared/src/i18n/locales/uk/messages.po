@@ -7223,6 +7223,10 @@ msgstr "Додати особистий email"
 msgid "Нарахування"
 msgstr "Нарахування"
 
+#: apps/web/app/components/job-queue/JobQueueRow.tsx
+msgid "Вакансію не вдалося перевірити"
+msgstr "Вакансію не вдалося перевірити"
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Форма співпраці: <0>Не вказано</0>"
 msgstr "Форма співпраці: <0>Не вказано</0>"
@@ -7234,6 +7238,10 @@ msgstr "Пауза до {when}"
 #: apps/web/app/components/shell/UploadIndicator.tsx
 msgid "Файли завантажено"
 msgstr "Файли завантажено"
+
+#: apps/web/app/components/job-queue/JobQueueFilters.tsx
+msgid "{max, plural, one {Показано перших # сеньйора} few {Показано перших # сеньйори} many {Показано перших # сеньйорів} other {Показано перших # сеньйора}}"
+msgstr "{max, plural, one {Показано перших # сеньйора} few {Показано перших # сеньйори} many {Показано перших # сеньйорів} other {Показано перших # сеньйора}}"
 
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/lib/nav-model.ts
@@ -8685,10 +8693,6 @@ msgstr "Заміна…"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Нотатки за часом"
 msgstr "Нотатки за часом"
-
-#: apps/web/app/components/job-queue/JobQueueRow.tsx
-msgid "Роботодавця не вдалося підтвердити"
-msgstr "Роботодавця не вдалося підтвердити"
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
@@ -14111,10 +14115,6 @@ msgstr "Максимум не може бути меншим за мінімум
 msgid "Некоректна сума"
 msgstr "Некоректна сума"
 
-#: apps/web/app/components/job-queue/MatchedSeniors.tsx
-msgid "Роботодавця не вдалося підтвердити, тому система не пропонує цю вакансію конкретним сеньйорам. Оцініть її вручну за описом."
-msgstr "Роботодавця не вдалося підтвердити, тому система не пропонує цю вакансію конкретним сеньйорам. Оцініть її вручну за описом."
-
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
@@ -14384,10 +14384,6 @@ msgstr "Немає доступних проєктів"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SalaryFields.tsx
 msgid "Виберіть…"
 msgstr "Виберіть…"
-
-#: apps/web/app/components/job-queue/JobQueueFilters.tsx
-msgid "Показано перших {max} сеньйорів"
-msgstr "Показано перших {max} сеньйорів"
 
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Поточна версія умов буде деактивована (збережеться в історії). Усі користувачі мають прийняти нову версію умов використання заново."
@@ -14908,6 +14904,10 @@ msgstr "договір"
 #: apps/web/app/components/user-profile/admin-actions/ChangePersonalEmailDialog.tsx
 msgid "Видаліть — і вхід за цією адресою закриється одразу, навіть якщо співробітник уже підтвердив її"
 msgstr "Видаліть — і вхід за цією адресою закриється одразу, навіть якщо співробітник уже підтвердив її"
+
+#: apps/web/app/components/job-queue/MatchedSeniors.tsx
+msgid "Цю вакансію не вдалося перевірити, тому система не пропонує її конкретним сеньйорам. Оцініть її вручну за описом."
+msgstr "Цю вакансію не вдалося перевірити, тому система не пропонує її конкретним сеньйорам. Оцініть її вручну за описом."
 
 #: apps/web/app/hooks/use-archive.ts
 msgid "Команду та сеньйора відновлено"

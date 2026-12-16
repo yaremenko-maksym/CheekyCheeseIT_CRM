@@ -226,7 +226,7 @@ export function JobQueueRow({
               data-testid="job-queue-row-triage-reason"
               className="text-sm text-muted-foreground"
             >
-              <Trans>Роботодавця не вдалося підтвердити</Trans>
+              <Trans>Вакансію не вдалося перевірити</Trans>
             </span>
           )}
         </span>

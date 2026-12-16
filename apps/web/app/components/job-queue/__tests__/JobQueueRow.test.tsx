@@ -356,7 +356,7 @@ describe('JobQueueRow', () => {
   it('gives a triage row its reason line', () => {
     renderRow({ eligibility: 'TRIAGE' })
     expect(screen.getByTestId('job-queue-row-triage-reason')).toHaveTextContent(
-      'Роботодавця не вдалося підтвердити',
+      'Вакансію не вдалося перевірити',
     )
   })
 
@@ -366,13 +366,13 @@ describe('JobQueueRow', () => {
       'Усі сеньйори ваших команд зі збігом внесли компанію до стоп-листа',
     )
     expect(screen.queryByTestId('job-queue-row-triage-reason')).toBeNull()
-    expect(screen.queryByText('Роботодавця не вдалося підтвердити')).toBeNull()
+    expect(screen.queryByText('Вакансію не вдалося перевірити')).toBeNull()
   })
 
   it('a real triage row (nothing stop-listed) keeps its reason and has no stop-list line', () => {
     renderRow({ eligibility: 'TRIAGE', matchedSeniorCount: 0, stopListedSeniorCount: 0 })
     expect(screen.getByTestId('job-queue-row-triage-reason')).toHaveTextContent(
-      'Роботодавця не вдалося підтвердити',
+      'Вакансію не вдалося перевірити',
     )
     expect(screen.queryByTestId('job-queue-row-stop-listed')).toBeNull()
   })
