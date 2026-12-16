@@ -5,12 +5,11 @@
  * 1. SALARY no longer shows a funding-source section — a manual salary is a
  *    neutral PENDING reminder; the funding source + currency are chosen at pay
  *    time (PaySalaryDialog), NOT at creation.
- * 2. EXPENSE keeps the funding selector: defaults to legacy; selecting
- *    COMPANY_ACCOUNT shows the balance hint.
- * 3. ADMIN_INCOME keeps the funding selector: defaults to legacy; selecting
- *    COMPANY_ACCOUNT shows the balance hint.
- * 4. Switching type resets fundingSource to that type's default.
- * 5. Non-funding types (SENIOR_INCOME, MANAGER_PAYOUT) never show the section.
+ * 2. The company account is gone: no type shows a funding-source section or a
+ *    company balance hint (EXPENSE always sends ADMIN_PERSONAL; its payload is
+ *    pinned in CreateTransactionDialog.usdt-income.test.tsx).
+ * 3. ADMIN_INCOME uses the flat receiver Select, never a company option.
+ * 4. Non-funding types (SENIOR_INCOME, MANAGER_PAYOUT) never show the section.
  *
  * Strategy mirrors CreateTransactionDialog.accountant.test.tsx:
  * mock auth/axios/router and stub TanStack hooks so the component mounts
@@ -41,22 +40,13 @@ vi.mock('sonner', () => ({
 }))
 
 // Stub TanStack Query hooks — return realistic empty/default values.
-// useQuery is called multiple times (projects, users, company-account, exchange-rate);
-// we return a discriminated mock so the company-account query yields a balance.
+// useQuery is called multiple times (projects, users, exchange-rate);
+// we return a discriminated mock per query key.
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
   return {
     ...actual,
     useQuery: vi.fn().mockImplementation(({ queryKey }: { queryKey: unknown[] }) => {
-      // company-account query — return a stub balance so the hint renders.
-      if (Array.isArray(queryKey) && queryKey[0] === 'company-account') {
-        return {
-          data: { balance: 1234.56, walletAddress: '0xABC', confirmationThreshold: 12 },
-          isLoading: false,
-          isFetching: false,
-          error: null,
-        }
-      }
       // users-all — return one admin so the user pools have an option.
       if (Array.isArray(queryKey) && queryKey[0] === 'users-all') {
         return {
@@ -250,48 +240,19 @@ describe('CreateTransactionDialog — SALARY no longer has a funding selector', 
   })
 })
 
-describe('CreateTransactionDialog — funding source: EXPENSE (kept)', () => {
+describe('CreateTransactionDialog — EXPENSE has no funding-source section', () => {
   beforeEach(() => {
     currentRole = 'ADMIN'
   })
 
-  it('funding-source section visible for EXPENSE', () => {
+  it('EXPENSE shows no funding-source toggle and no company balance hint', () => {
     renderDialog()
     clickTypeCard('create-transaction-type-expense')
-    expect(screen.getByTestId('create-transaction-funding-source-section')).toBeInTheDocument()
-  })
-
-  it('EXPENSE defaults to legacy (no company balance hint initially)', () => {
-    renderDialog()
-    clickTypeCard('create-transaction-type-expense')
-    // Legacy option should be pre-selected; no balance hint.
-    expect(screen.getByTestId('create-transaction-funding-legacy')).toBeInTheDocument()
+    expect(
+      screen.queryByTestId('create-transaction-funding-source-section'),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByTestId('create-transaction-funding-company')).not.toBeInTheDocument()
     expect(screen.queryByTestId('create-transaction-company-balance-hint')).not.toBeInTheDocument()
-  })
-
-  it('selecting COMPANY_ACCOUNT for EXPENSE shows the balance hint', () => {
-    renderDialog()
-    clickTypeCard('create-transaction-type-expense')
-    fireEvent.click(screen.getByTestId('create-transaction-funding-company'))
-    expect(screen.getByTestId('create-transaction-company-balance-hint')).toBeInTheDocument()
-  })
-
-  it('EXPENSE toggle carries the EXPENSE-specific copy (shared renderFundingSourceToggle helper)', () => {
-    renderDialog()
-    clickTypeCard('create-transaction-type-expense')
-    expect(screen.getByTestId('create-transaction-funding-source-section')).toHaveTextContent(
-      'Джерело коштів',
-    )
-    expect(screen.getByTestId('create-transaction-funding-legacy')).toHaveTextContent(
-      'Звичайна витрата',
-    )
-    expect(screen.getByTestId('create-transaction-funding-legacy')).toHaveTextContent(
-      'Стандартна витрата, не зачіпає рахунок компанії',
-    )
-    fireEvent.click(screen.getByTestId('create-transaction-funding-company'))
-    expect(screen.getByTestId('create-transaction-funding-company')).toHaveTextContent(
-      'Списується з рахунку компанії (USDT)',
-    )
   })
 })
 
@@ -318,41 +279,11 @@ describe('CreateTransactionDialog — ADMIN_INCOME receiver Select replaces the 
     expect(screen.queryByTestId('create-transaction-company-balance-hint')).not.toBeInTheDocument()
   })
 
-  it('selecting «Счёт компании» in the receiver Select shows the balance hint', async () => {
+  it('the receiver Select offers no company account', async () => {
     renderDialog()
     fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
-    fireEvent.click(await screen.findByRole('option', { name: 'Рахунок компанії' }))
-    expect(screen.getByTestId('create-transaction-company-balance-hint')).toBeInTheDocument()
-  })
-})
-
-describe('CreateTransactionDialog — funding source: type switch resets', () => {
-  beforeEach(() => {
-    currentRole = 'ADMIN'
-  })
-
-  it('switching from EXPENSE (company selected) to SALARY hides the section', () => {
-    renderDialog()
-    clickTypeCard('create-transaction-type-expense')
-    fireEvent.click(screen.getByTestId('create-transaction-funding-company'))
-    expect(screen.getByTestId('create-transaction-company-balance-hint')).toBeInTheDocument()
-    // Switch to SALARY — funding section disappears entirely.
-    clickTypeCard('create-transaction-type-salary')
-    expect(
-      screen.queryByTestId('create-transaction-funding-source-section'),
-    ).not.toBeInTheDocument()
-  })
-
-  it('switching from SALARY to EXPENSE shows the legacy default (no hint)', () => {
-    renderDialog()
-    clickTypeCard('create-transaction-type-salary')
-    expect(
-      screen.queryByTestId('create-transaction-funding-source-section'),
-    ).not.toBeInTheDocument()
-    // Switch to EXPENSE — section back, legacy default (no hint).
-    clickTypeCard('create-transaction-type-expense')
-    expect(screen.getByTestId('create-transaction-funding-source-section')).toBeInTheDocument()
-    expect(screen.queryByTestId('create-transaction-company-balance-hint')).not.toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: 'Admin User' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Рахунок компанії' })).not.toBeInTheDocument()
   })
 })
 

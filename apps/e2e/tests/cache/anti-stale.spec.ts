@@ -186,7 +186,7 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
     // Wait for dialog to appear.
     await expect(page.locator('[data-testid="create-transaction-dialog"]')).toBeVisible()
 
-    // Select EXPENSE type (admin sees: ADMIN_INCOME, EXPENSE, SALARY, MANAGER_PAYOUT, DIVIDEND).
+    // Select EXPENSE type (admin sees: ADMIN_INCOME, EXPENSE, SALARY, MANAGER_PAYOUT; DIVIDEND removed in S1).
     await page.locator('[data-testid="create-transaction-type-expense"]').click()
 
     // EXPENSE requires a category («Категорія») on top of the amount. Labels are

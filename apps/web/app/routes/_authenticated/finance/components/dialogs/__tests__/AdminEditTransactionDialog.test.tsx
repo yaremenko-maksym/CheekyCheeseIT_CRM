@@ -123,7 +123,7 @@ describe('AdminEditTransactionDialog — MED-2: unchanged legacy http:// receipt
     fireEvent.click(screen.getByTestId('admin-edit-save'))
 
     await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['company-account'] })
+    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['company-account'] })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['invoices'] })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['documents'] })
     invalidateSpy.mockRestore()

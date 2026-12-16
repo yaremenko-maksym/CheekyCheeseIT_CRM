@@ -2,7 +2,6 @@ import {
   Banknote,
   Check,
   CheckCircle2,
-  Coins,
   Copy,
   ExternalLink,
   Link2,
@@ -15,7 +14,6 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
-import type { ManualPayoutMethod } from '@crm/shared'
 import { formatDate } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -31,7 +29,11 @@ import {
   isBundledIncomeTransaction,
   isPayoutObligationTransaction,
 } from '../../utils/company-share'
-import { SHOW_DEV_SIMULATE, type PayoutPaymentFormState } from '../../hooks/usePayoutPaymentForm'
+import {
+  SHOW_DEV_SIMULATE,
+  type ManualMethod,
+  type PayoutPaymentFormState,
+} from '../../hooks/usePayoutPaymentForm'
 
 /**
  * task-i18n-stage3d-pr4 (template G-fin, COPY-M-fin-10). Manual-confirm
@@ -41,23 +43,14 @@ import { SHOW_DEV_SIMULATE, type PayoutPaymentFormState } from '../../hooks/useP
 const MANUAL_METHOD_MESSAGES = {
   CASH: msg`Готівка`, // en: Cash
   ADMIN_USDT: msg`USDT партнера`, // en: Partner's USDT
-  // Stryker disable next-line ObjectLiteral: `PayoutDetailDialog.test.tsx`'s
-  // "the method radiogroup..." test asserts
-  // `companyBtn.toHaveTextContent('Рахунок компанії')` — hand-verified by
-  // temporarily mutating this entry to `{} as any` and re-running that exact
-  // test file, which fails as expected. Stryker's per-test coverage
-  // attribution reports this line as unreached/survived regardless; the
-  // assertion demonstrably covers it.
-  COMPANY_ACCOUNT: msg`Рахунок компанії`, // en: Company account
-} satisfies Record<ManualPayoutMethod, MessageDescriptor>
+} satisfies Record<ManualMethod, MessageDescriptor>
 
-const MANUAL_METHOD_ICONS: Record<ManualPayoutMethod, React.ReactNode> = {
+const MANUAL_METHOD_ICONS: Record<ManualMethod, React.ReactNode> = {
   CASH: <Banknote className="h-3.5 w-3.5" />,
   ADMIN_USDT: <Wallet className="h-3.5 w-3.5" />,
-  COMPANY_ACCOUNT: <Coins className="h-3.5 w-3.5" />,
 }
 
-const MANUAL_METHODS: ManualPayoutMethod[] = ['CASH', 'ADMIN_USDT', 'COMPANY_ACCOUNT']
+const MANUAL_METHODS: ManualMethod[] = ['CASH', 'ADMIN_USDT']
 
 /**
  * PayoutPaymentForm — the BODY of "step 2" of the payout flow, extracted
@@ -601,7 +594,7 @@ export function PayoutPaymentForm({
                 <div
                   role="radiogroup"
                   aria-label={t`Метод ручного підтвердження`}
-                  className="grid grid-cols-3 gap-2 max-sm:grid-cols-1"
+                  className="grid grid-cols-2 gap-2 max-sm:grid-cols-1"
                 >
                   {MANUAL_METHODS.map((m) => {
                     const active = manualMethod === m
@@ -626,12 +619,6 @@ export function PayoutPaymentForm({
                     )
                   })}
                 </div>
-                {manualMethod === 'COMPANY_ACCOUNT' && (
-                  <p className="text-[11px] text-primary/80 flex items-center gap-1">
-                    <Coins className="h-3 w-3 shrink-0" />
-                    <Trans>Цей метод поповнює баланс рахунку компанії</Trans>
-                  </p>
-                )}
               </div>
 
               <div className="space-y-1">

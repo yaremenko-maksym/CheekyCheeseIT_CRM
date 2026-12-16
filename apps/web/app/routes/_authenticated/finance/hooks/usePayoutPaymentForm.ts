@@ -32,6 +32,9 @@ export type SimulateMode = 'success' | 'error' | 'real'
 // On-chain submit state machine (Phase 8 v2 design spec §3.5).
 export type OnChainStatus = 'idle' | 'validating' | 'confirmed' | 'rejected'
 
+/** Manual-confirm methods the web still offers: the company account is removed from the UI. */
+export type ManualMethod = Exclude<ManualPayoutMethod, 'COMPANY_ACCOUNT'>
+
 // Auto-close delay after a confirmed on-chain payout (design spec §3.5).
 export const CONFIRMED_AUTOCLOSE_MS = 1500
 
@@ -51,7 +54,8 @@ export function usePayoutPaymentForm(
   const [simulateMode, setSimulateMode] = useState<SimulateMode>('real')
 
   // Manual-override (ADMIN) local state.
-  const [manualMethod, setManualMethod] = useState<ManualPayoutMethod>('COMPANY_ACCOUNT')
+  // Owner decision: manual payouts default to the single ADMIN's personal USDT wallet.
+  const [manualMethod, setManualMethod] = useState<ManualMethod>('ADMIN_USDT')
   const [manualNote, setManualNote] = useState('')
   const [manualTxHash, setManualTxHash] = useState('')
   const [payoutDate, setPayoutDate] = useState(kyivToday)
@@ -83,7 +87,7 @@ export function usePayoutPaymentForm(
       setCopied(false)
       setOnChainStatus('idle')
       setSimulateMode('real')
-      setManualMethod('COMPANY_ACCOUNT')
+      setManualMethod('ADMIN_USDT')
       setManualNote('')
       setManualTxHash('')
       setPayoutDate(kyivToday())
@@ -107,7 +111,6 @@ export function usePayoutPaymentForm(
     void qc.invalidateQueries({ queryKey: ['payout-requests'] })
     void qc.invalidateQueries({ queryKey: ['payout-request', payoutId] })
     void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-    void qc.invalidateQueries({ queryKey: ['company-account'] })
     void qc.invalidateQueries({ queryKey: ['notifications'] })
   }
 
@@ -162,10 +165,7 @@ export function usePayoutPaymentForm(
     onSuccess: () => {
       invalidatePayoutQueries()
       toast.success(t`Виплату підтверджено вручну`, {
-        description:
-          manualMethod === 'COMPANY_ACCOUNT'
-            ? t`Баланс рахунку компанії поповнено.`
-            : t`Виплату переведено в статус ОПЛАЧЕНО.`,
+        description: t`Виплату переведено в статус ОПЛАЧЕНО.`,
       })
       onAutoCloseRef.current?.()
     },

@@ -23,8 +23,6 @@ function renderField(managerParties: ManagerPartyOption[]) {
       adminUsers={[]}
       projectManager={undefined}
       isSelectedProjectUsdt
-      companyBalance={0}
-      fmtUsdt={(n) => String(n)}
       managerParties={managerParties}
     />,
     { wrapper: I18nTestProvider },

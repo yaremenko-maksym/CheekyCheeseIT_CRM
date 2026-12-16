@@ -59,7 +59,6 @@ describe('TYPE_ICONS', () => {
       'EXPENSE',
       'SALARY',
       'MANAGER_PAYOUT',
-      'DIVIDEND',
     ]) {
       expect(TYPE_ICONS[key], key).toBeDefined()
       expect(renderToStaticMarkup(<>{TYPE_ICONS[key]}</>)).toContain('<svg')

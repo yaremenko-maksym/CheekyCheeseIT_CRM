@@ -4,21 +4,16 @@
  * Trigger: «Підтвердити оплату» button on a PAYOUT row in PENDING_PAYMENT
  * (see `TransactionRow.tsx`). Amount is read-only — taken from the PAYOUT row.
  *
- * Two confirmation mechanisms live side by side here:
- *   - CRYPTO / CASH → legacy `financeApi.confirmPayout`. Credits one of the
- *     admin partners (recipientAdmin selector is required). Backend atomically
- *     flips PAYOUT → PAID and inserts a PAYOUT_CONFIRMED row crediting the
- *     chosen admin.
- *   - COMPANY_ACCOUNT → `financeApi.manualConfirmPayout`. Credits the shared
- *     company USDT account — NOT an individual admin — so the recipient
- *     selector is hidden. The Statistics company-account balance updates.
+ * CRYPTO / CASH → `financeApi.confirmPayout`. Credits the chosen recipient
+ * (recipientAdmin selector is required). Backend atomically flips PAYOUT → PAID
+ * and inserts a PAYOUT_CONFIRMED row crediting that recipient.
  *
  * task-i18n-stage3d-pr4 (COPY-M-fin-7 periphery, known limitation — see the
  * task file / plan "Опасность"): `onError` below prints
  * `err.response.data.message` VERBATIM when the backend supplies one — this
  * screen stays mixed-language until every finance/invoices endpoint this
  * dialog can hit is migrated to the api-error catalog (#704 covers some, not
- * all, of `confirmPayout`/`manualConfirmPayout`'s failure branches). The
+ * all, of `confirmPayout`'s failure branches). The
  * LOGIC of that passthrough is deliberately UNCHANGED by this PR — only the
  * dialog's own static text (title, labels, method names, hints, the
  * NEVER-reached fallback) is translated.
@@ -26,7 +21,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AxiosError } from 'axios'
-import { ExternalLink, Coins, Banknote, Gem } from 'lucide-react'
+import { ExternalLink, Banknote, Gem } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { PayoutMethod, TransactionDto } from '@crm/shared'
@@ -63,12 +58,6 @@ import {
   useManagerPartyOptions,
 } from '@/routes/_authenticated/finance/hooks/useCashParties'
 
-// UI method set. CRYPTO/CASH map onto the legacy `confirmPayout` flow
-// (PayoutMethod). COMPANY_ACCOUNT is the new branch that routes to
-// `manualConfirmPayout` and credits the shared company account instead of an
-// admin partner — it is intentionally NOT a member of `PayoutMethod`.
-type UiMethod = PayoutMethod | 'COMPANY_ACCOUNT'
-
 type ConfirmPayoutDialogProps = {
   /** PAYOUT transaction being confirmed. `null` = dialog closed. */
   tx: TransactionDto | null
@@ -82,9 +71,8 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   const [recipientAdminId, setRecipientAdminId] = useState<string>('')
   // AC10 — Phase 4 refactor. Default = crypto (legacy contract); switching
   // to cash hides the txHash row entirely so the form doesn't surface a
-  // "must fill" field that the backend will ignore. COMPANY_ACCOUNT hides the
-  // recipient selector instead (the company account is credited, not an admin).
-  const [method, setMethod] = useState<UiMethod>('CRYPTO')
+  // "must fill" field that the backend will ignore.
+  const [method, setMethod] = useState<PayoutMethod>('CRYPTO')
   const [txHash, setTxHash] = useState<string>('')
   const [payoutDate, setPayoutDate] = useState(kyivToday)
   // Manager finance parity (A1): recipients come from `/finance/cash-parties` (active ADMINs) for
@@ -98,7 +86,6 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   const managerParties = useManagerPartyOptions(isOpen)
   const recipientOptions = isManager ? managerParties : (cashParties.data ?? [])
 
-  const isCompanyAccount = method === 'COMPANY_ACCOUNT'
   // Backlog 338: the PAYOUT row's business day (`txDate` day, or the KYIV day
   // of `createdAt`) — the floor `PayoutConfirmationService` enforces. `null`
   // for an unparseable row: no bound, and no RangeError.
@@ -108,61 +95,27 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
     setPayoutDate(sourceDateKey ? latestSettleBusinessDay(sourceDateKey) : kyivToday())
   }, [sourceDateKey])
 
-  // Return type is `void` on purpose — the two branches resolve to different
-  // DTOs (`confirmPayout` → {payout, confirmed}; `manualConfirmPayout` →
-  // PayoutRequestDto) and `onSuccess` ignores the payload, so we await + drop
-  // the result to give `useMutation` a single, unambiguous mutationFn type.
   const mutation = useMutation({
     mutationFn: async (): Promise<void> => {
-      const trimmed = txHash.trim()
-      // Compare on `method` directly (not the `isCompanyAccount` alias) so TS
-      // narrows `method` to `PayoutMethod` in the else branch below.
-      if (method === 'COMPANY_ACCOUNT') {
-        // New branch — credits the shared company account. Routed off the
-        // payout REQUEST id (not the tx id), matching the #252 backend
-        // contract. txHash is optional here; only attach it when populated.
-        //
-        // Explicit guard instead of double-non-null: `canSubmit` already
-        // gates submission when `tx.payoutRequestId` is absent, but a
-        // defensive check here makes the money-path safe against any future
-        // caller that bypasses the form gate (#253 review code MED fix).
-        // Never reaches the user (the submit button is disabled by the same
-        // guard) — kept in English, a developer-facing assertion, not a copy
-        // string (see the file docstring's COPY-M-fin-7 note).
-        if (!tx || !tx.payoutRequestId) {
-          throw new Error('Payout is not linked to a payout request — cannot confirm')
-        }
-        await financeApi.manualConfirmPayout(tx.payoutRequestId, {
-          method: 'COMPANY_ACCOUNT',
-          ...(trimmed.length > 0 ? { txHash: trimmed } : {}),
-          txDate: payoutDate,
-        })
-        return
-      }
-      // Legacy CRYPTO/CASH branch — credits the chosen admin partner.
       // `tx` is guaranteed non-null here: `if (!tx) return null` above the
       // Dialog renders nothing when tx is null, so mutationFn is never called.
       // The explicit check removes any implicit reliance on `!`-assertion.
-      // Same "never reaches the user" note as above.
+      // Never reaches the user — kept in English, a developer-facing
+      // assertion, not a copy string (see the file docstring's COPY-M-fin-7 note).
       if (!tx) {
         throw new Error('No transaction selected')
       }
       await financeApi.confirmPayout(tx.id, {
         recipientAdminId,
         method,
-        ...(method === 'CRYPTO' ? { txHash: trimmed } : {}),
+        ...(method === 'CRYPTO' ? { txHash: txHash.trim() } : {}),
         txDate: payoutDate,
       })
     },
     onSuccess: () => {
-      toast.success(
-        isCompanyAccount ? t`Оплату зараховано на рахунок компанії` : t`Оплату підтверджено`,
-      )
+      toast.success(t`Оплату підтверджено`)
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      // Company-account balance feeds the Statistics KPI — refresh it so the
-      // balance reflects the new credit immediately.
-      void qc.invalidateQueries({ queryKey: ['company-account'] })
       handleClose()
     },
     onError: (err: unknown) => {
@@ -202,16 +155,9 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   const amountLabel = fmtAmount(tx.amount, tx.currency)
   const trimmedHash = txHash.trim()
   const cryptoTxHashOk = trimmedHash.length >= 10
-  // Submit gating branches by method:
-  //   - COMPANY_ACCOUNT — no recipient, txHash optional → only the in-flight
-  //     guard applies (plus a present payoutRequestId, asserted below).
-  //   - CRYPTO — recipient required + txHash ≥ 10 chars.
-  //   - CASH — recipient required only.
+  // Submit gating: a recipient is always required; CRYPTO also needs txHash ≥ 10 chars.
   const canSubmit =
-    !mutation.isPending &&
-    (isCompanyAccount
-      ? !!tx.payoutRequestId
-      : !!recipientAdminId && (method === 'CASH' || cryptoTxHashOk))
+    !mutation.isPending && !!recipientAdminId && (method === 'CASH' || cryptoTxHashOk)
 
   return (
     <Dialog
@@ -227,8 +173,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
           </DialogTitle>
           <DialogDescription className="sr-only">
             <Trans>
-              Підтвердження ручної виплати партнеру або зарахування на рахунок компанії із
-              зазначенням методу та хешу транзакції.
+              Підтвердження ручної виплати партнеру із зазначенням методу та хешу транзакції.
             </Trans>
           </DialogDescription>
         </CrmDialogHeader>
@@ -288,19 +233,15 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
             )}
           </div>
 
-          {/* AC10 — payment method radio. Three options: crypto / cash credit an
-              admin partner; «Рахунок компанії» credits the shared company account.
-              task-i18n-stage3d-pr4 (COPY-M-fin-10): the emoji markers moved
-              to lucide icons (Gem/Banknote), matching COMPANY_ACCOUNT's own
-              Coins icon — the label text itself carries no emoji. */}
+          {/* AC10 — payment method radio: crypto / cash, both credit the chosen
+              recipient. task-i18n-stage3d-pr4 (COPY-M-fin-10): the emoji markers
+              moved to lucide icons (Gem/Banknote) — the label text itself carries
+              no emoji. */}
           <div className="space-y-1.5" data-testid="confirm-payout-method-radio">
             <Label className="text-xs">
               <Trans>Метод оплати</Trans>
             </Label>
-            <div
-              className={cn('grid gap-2', isManager ? 'grid-cols-2' : 'grid-cols-3')}
-              data-testid="confirm-payout-method-grid"
-            >
+            <div className="grid grid-cols-2 gap-2" data-testid="confirm-payout-method-grid">
               <MethodOption
                 value="CRYPTO"
                 active={method === 'CRYPTO'}
@@ -315,94 +256,66 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                 icon={<Banknote className="h-4 w-4" />}
                 label={<Trans>Готівка</Trans>}
               />
-              {/* The company account stays ADMIN-only (a MANAGER never credits it). */}
-              {!isManager && (
-                <MethodOption
-                  value="COMPANY_ACCOUNT"
-                  active={isCompanyAccount}
-                  onSelect={() => setMethod('COMPANY_ACCOUNT')}
-                  icon={<Coins className="h-4 w-4" />}
-                  label={<Trans>Рахунок компанії</Trans>}
-                />
-              )}
             </div>
-            {isCompanyAccount && (
-              <p
-                className="text-[11px] text-muted-foreground"
-                data-testid="confirm-payout-company-account-hint"
+          </div>
+
+          {/* Recipient selector — required. Default empty so the user must
+              explicitly choose. */}
+          <div className="space-y-1.5">
+            <Label className="text-xs" htmlFor="confirm-payout-admin-select">
+              <Trans>Кому надійшла оплата</Trans>
+            </Label>
+            <Select
+              value={recipientAdminId}
+              onValueChange={(v) => setRecipientAdminId(v)}
+              disabled={cashParties.isLoading}
+            >
+              <SelectTrigger
+                id="confirm-payout-admin-select"
+                data-testid="confirm-payout-admin-select"
+                className="h-9 text-sm"
               >
-                <Trans>Поповнює баланс рахунку компанії.</Trans>
-              </p>
+                <SelectValue placeholder={t`— оберіть отримувача —`} />
+              </SelectTrigger>
+              <SelectContent>
+                {recipientOptions.map((admin) => (
+                  <SelectItem
+                    key={admin.id}
+                    value={admin.id}
+                    data-testid={`confirm-payout-admin-option-${admin.id}`}
+                    className="text-sm"
+                  >
+                    {admin.displayName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {/* CR-L-2: a failed or empty recipient list says why the submit is blocked. A
+                  MANAGER's list always holds himself, so only an ADMIN can see the empty state. */}
+            {cashParties.isError ? (
+              <CashPartiesLoadError
+                testId="confirm-payout-recipients-error"
+                message={<Trans>Не вдалося завантажити список отримувачів.</Trans>}
+                onRetry={() => void cashParties.refetch()}
+              />
+            ) : (
+              cashParties.isSuccess &&
+              recipientOptions.length === 0 && (
+                <p
+                  className="text-[11px] text-muted-foreground"
+                  data-testid="confirm-payout-recipients-empty"
+                >
+                  <Trans>Немає доступних отримувачів.</Trans>
+                </p>
+              )
             )}
           </div>
 
-          {/* Recipient selector — required for CRYPTO/CASH only. Hidden for
-              COMPANY_ACCOUNT (no admin is credited there). Default empty so the
-              user must explicitly choose. */}
-          {!isCompanyAccount && (
-            <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor="confirm-payout-admin-select">
-                <Trans>Кому надійшла оплата</Trans>
-              </Label>
-              <Select
-                value={recipientAdminId}
-                onValueChange={(v) => setRecipientAdminId(v)}
-                disabled={cashParties.isLoading}
-              >
-                <SelectTrigger
-                  id="confirm-payout-admin-select"
-                  data-testid="confirm-payout-admin-select"
-                  className="h-9 text-sm"
-                >
-                  <SelectValue placeholder={t`— оберіть отримувача —`} />
-                </SelectTrigger>
-                <SelectContent>
-                  {recipientOptions.map((admin) => (
-                    <SelectItem
-                      key={admin.id}
-                      value={admin.id}
-                      data-testid={`confirm-payout-admin-option-${admin.id}`}
-                      className="text-sm"
-                    >
-                      {admin.displayName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {/* CR-L-2: a failed or empty recipient list says why the submit is blocked. A
-                  MANAGER's list always holds himself, so only an ADMIN can see the empty state. */}
-              {cashParties.isError ? (
-                <CashPartiesLoadError
-                  testId="confirm-payout-recipients-error"
-                  message={<Trans>Не вдалося завантажити список отримувачів.</Trans>}
-                  onRetry={() => void cashParties.refetch()}
-                />
-              ) : (
-                cashParties.isSuccess &&
-                recipientOptions.length === 0 && (
-                  <p
-                    className="text-[11px] text-muted-foreground"
-                    data-testid="confirm-payout-recipients-empty"
-                  >
-                    <Trans>Немає доступних отримувачів.</Trans>
-                  </p>
-                )
-              )}
-            </div>
-          )}
-
-          {/* txHash input — shown for CRYPTO (required ≥ 10) and COMPANY_ACCOUNT
-              (optional). CASH skips it entirely. */}
+          {/* txHash input — CRYPTO only (required ≥ 10). CASH skips it entirely. */}
           {method !== 'CASH' && (
             <div className="space-y-1.5">
               <Label className="text-xs" htmlFor="confirm-payout-tx-hash">
                 <Trans>Хеш транзакції</Trans>
-                {isCompanyAccount && (
-                  <span className="text-muted-foreground">
-                    {' '}
-                    <Trans>(необов’язково)</Trans>
-                  </span>
-                )}
               </Label>
               <Input
                 id="confirm-payout-tx-hash"
@@ -426,9 +339,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                   <Trans>Відкрити в Etherscan</Trans> <ExternalLink className="h-3 w-3" />
                 </a>
               )}
-              {/* The min-10 warning only applies to the CRYPTO branch where the
-                  hash is required. For COMPANY_ACCOUNT the hash is optional. */}
-              {method === 'CRYPTO' && !cryptoTxHashOk && txHash.length > 0 && (
+              {!cryptoTxHashOk && txHash.length > 0 && (
                 <p className="text-[11px] text-amber-500">
                   <Trans>Хеш транзакції має містити щонайменше 10 символів</Trans>
                 </p>
@@ -478,7 +389,7 @@ function MethodOption({
   icon,
   label,
 }: {
-  value: UiMethod
+  value: PayoutMethod
   active: boolean
   onSelect: () => void
   icon: ReactNode

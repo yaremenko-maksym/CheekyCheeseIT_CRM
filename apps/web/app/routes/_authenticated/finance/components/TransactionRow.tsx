@@ -112,7 +112,7 @@ type TransactionRowProps = {
   /**
    * task-senior-settle-in-tx-row. ADMIN clicks «Выплатить» on a
    * SENIOR_PENDING_PAYOUT row (PENDING_PAYMENT) to pay the senior their
-   * drop-project share from the company account. Mirrors the salary pay flow:
+   * drop-project share from an admin's personal funds. Mirrors the salary pay flow:
    * an auto-created PENDING row is settled manually from the transactions list.
    *
    * settle-drop-btn: also fired for DROP_PENDING_PAYOUT rows (same shape, same
@@ -242,7 +242,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // task-senior-settle-in-tx-row. ADMIN see «Выплатить» on a
     // SENIOR_PENDING_PAYOUT row (the company's IOU to a senior from a
     // drop-project) while it is still PENDING_PAYMENT. Clicking settles the IOU
-    // from the company account (the senior's auto-created SENIOR_INCOME + invoice
+    // from an admin's personal funds (the senior's auto-created SENIOR_INCOME + invoice
     // cascade). Hidden for SENIOR/DROP/JUNIOR/HR — settlement is a privileged
     // money action, enforced again server-side.
     //

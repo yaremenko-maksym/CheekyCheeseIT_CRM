@@ -1,45 +1,30 @@
 /**
- * finance-funding-source.spec.ts — E2E coverage for the funding-source selector
- * in CreateTransactionDialog. Reworked for task-salary-pay-flow: SALARY no longer
- * has a funding selector at creation (the source + currency are chosen at pay
- * time, in PaySalaryDialog). EXPENSE keeps the original binary toggle.
+ * finance-funding-source.spec.ts — E2E coverage for who funds / receives money in
+ * CreateTransactionDialog.
  *
- * task-admin-income-unified (2026-08-12, §2): ADMIN_INCOME's toggle is GONE for
- * ADMIN — replaced by the flat "Счёт получателя" receiver Select
- * (`admin-income-receiver-trigger`, any active admin + «Счёт компании»).
+ * S1 (task-remove-company-account): the company account is gone from the web UI. The
+ * EXPENSE funding toggle and the «Рахунок компанії» receiver option no longer exist:
+ *  - EXPENSE always sends `fundingSource: 'ADMIN_PERSONAL'` (paid from an admin's own funds).
+ *  - ADMIN_INCOME as ADMIN must pick an ADMIN receiver explicitly; the list holds admins only.
+ *  - SALARY (task-salary-pay-flow) carries no funding fields at creation — the payer is
+ *    chosen at pay time, in PaySalaryDialog.
  *
- * AC coverage:
- *  AC5 — SALARY: NO funding-source section (neutral PENDING reminder); the salary
- *         POST payload carries NO fundingSource / payerAdminId.
- *  AC2 — EXPENSE: default legacy; switch to COMPANY_ACCOUNT → USDT-lock +
- *         company-balance-hint visible.
- *  AC3 — ADMIN_INCOME: ADMIN gets the flat receiver Select (not the toggle).
- *
- * Strategy:
- *  - All tests are mocked (route.fulfill only, NO route.continue).
- *  - Origin-agnostic patterns: glob **\/api for strings, \\\/api for RegExp.
- *  - browser_snapshot before every locator interaction (playwright-patterns skill,
- *    Rule 8: strict-mode).
- *  - Only ADMIN role tested for funding-source (SENIOR sees SENIOR_INCOME only,
- *    no funding-source section per component logic).
+ * Strategy: all tests are mocked (route.fulfill only, NO route.continue).
  */
 
 import { test, expect, USERS, API_RE } from './fixtures'
 import type { Page, Route } from '@playwright/test'
+import { assertInCatalog, loadMessages } from '../fixtures/catalog'
 
 function jsonOk(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
 
-// ---------------------------------------------------------------------------
-// Fixture: company account with a recognisable balance
-// ---------------------------------------------------------------------------
-const COMPANY_BALANCE = 9876.54
-const COMPANY_ACCOUNT_FIXTURE = {
-  walletAddress: '0xDeAdBeEf1234567890AbCdEf1234567890AbCdEf',
-  confirmationThreshold: 12,
-  balance: COMPANY_BALANCE,
-  updatedAt: null,
+const MANAGER = {
+  id: 'a0000000-0000-4000-8000-0000000000f1',
+  displayName: 'Manager Kostya',
+  email: 'manager-kostya@example.com',
+  role: 'MANAGER',
 }
 
 // ---------------------------------------------------------------------------
@@ -48,12 +33,7 @@ const COMPANY_ACCOUNT_FIXTURE = {
 // top of the default fixtures.ts stubs.
 // ---------------------------------------------------------------------------
 async function mockAdminDialogRoutes(page: Page) {
-  // Company account — override default zero-balance stub with a known balance.
-  await page.route(new RegExp(`${API_RE}/company-account$`), (r) => {
-    if (r.request().method() !== 'GET') return r.fallback()
-    return jsonOk(r, COMPANY_ACCOUNT_FIXTURE)
-  })
-  // Users list — admin + HR + senior so salary receiver dropdown has entries.
+  // Users list — admin + HR + senior + manager (receiver / settlement pickers).
   await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), (r) => {
     if (r.request().method() === 'POST') return jsonOk(r, {}, 201)
     return jsonOk(r, [
@@ -75,6 +55,7 @@ async function mockAdminDialogRoutes(page: Page) {
         email: USERS.senior.email,
         role: 'SENIOR',
       },
+      MANAGER,
     ])
   })
   // Transactions list — empty so finance page renders without data rows.
@@ -100,32 +81,10 @@ async function openDialog(page: Page) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// AC5 — SALARY: no funding-source section (funding chosen at pay time)
+// SALARY: no funding fields at creation (funding chosen at pay time)
 // ═══════════════════════════════════════════════════════════════════════════
 
-test.describe('AC5 — SALARY has NO funding-source selector', () => {
-  test('ADMIN: SALARY does NOT show the funding-source section', async ({ asAdmin }) => {
-    await mockAdminDialogRoutes(asAdmin)
-    const dialog = await openDialog(asAdmin)
-
-    // ADMIN_INCOME is the default type — switch to SALARY.
-    await dialog.getByTestId('create-transaction-type-salary').click()
-
-    await expect(dialog.getByTestId('create-transaction-funding-source-section')).not.toBeVisible()
-  })
-
-  test('ADMIN: SALARY shows no company balance hint and no payer-admin section', async ({
-    asAdmin,
-  }) => {
-    await mockAdminDialogRoutes(asAdmin)
-    const dialog = await openDialog(asAdmin)
-    await dialog.getByTestId('create-transaction-type-salary').click()
-
-    await expect(dialog.getByTestId('create-transaction-company-balance-hint')).not.toBeVisible()
-    await expect(dialog.getByTestId('create-transaction-payer-admin-section')).not.toBeVisible()
-    await expect(dialog.getByTestId('create-transaction-funding-personal')).not.toBeVisible()
-  })
-
+test.describe('SALARY carries no funding source at creation', () => {
   test('ADMIN: submitting SALARY sends NO fundingSource / payerAdminId (neutral reminder)', async ({
     asAdmin,
   }) => {
@@ -171,194 +130,72 @@ test.describe('AC5 — SALARY has NO funding-source selector', () => {
 })
 
 // ═══════════════════════════════════════════════════════════════════════════
-// AC2 — EXPENSE type: funding-source selector
+// EXPENSE: always paid from an admin's own funds
 // ═══════════════════════════════════════════════════════════════════════════
 
-test.describe('AC2 — EXPENSE funding-source selector', () => {
-  test('ADMIN: funding-source section visible for EXPENSE', async ({ asAdmin }) => {
+test.describe('EXPENSE funding source', () => {
+  test('ADMIN: EXPENSE body always carries fundingSource ADMIN_PERSONAL', async ({ asAdmin }) => {
+    const uk = await loadMessages('uk')
     await mockAdminDialogRoutes(asAdmin)
-    const dialog = await openDialog(asAdmin)
+    let posted: Record<string, unknown> | undefined
+    await asAdmin.route(new RegExp(`${API_RE}/transactions/expense$`), (r) => {
+      if (r.request().method() !== 'POST') return r.fallback()
+      posted = r.request().postDataJSON() as Record<string, unknown>
+      return r.fulfill({ status: 201, contentType: 'application/json', body: '{}' })
+    })
 
-    await dialog.getByTestId('create-transaction-type-expense').click()
-
-    await expect(dialog.getByTestId('create-transaction-funding-source-section')).toBeVisible()
-  })
-
-  test('ADMIN: EXPENSE defaults to legacy (no balance hint initially)', async ({ asAdmin }) => {
-    await mockAdminDialogRoutes(asAdmin)
-    const dialog = await openDialog(asAdmin)
-    await dialog.getByTestId('create-transaction-type-expense').click()
-
-    // Legacy button must be visible.
-    await expect(dialog.getByTestId('create-transaction-funding-legacy')).toBeVisible()
-    // No balance hint for legacy.
-    await expect(dialog.getByTestId('create-transaction-company-balance-hint')).not.toBeVisible()
-  })
-
-  test('ADMIN: selecting COMPANY_ACCOUNT for EXPENSE shows balance hint', async ({ asAdmin }) => {
-    await mockAdminDialogRoutes(asAdmin)
     const dialog = await openDialog(asAdmin)
     await dialog.getByTestId('create-transaction-type-expense').click()
 
-    await dialog.getByTestId('create-transaction-funding-company').click()
+    // Same fill path as finance.spec.ts (MANAGER_SETTLEMENT scope needs no project).
+    await dialog.getByTestId('create-transaction-expense-scope-trigger').click()
+    await asAdmin.getByRole('option', { name: assertInCatalog(uk, 'Спільно з менеджером') }).click()
+    await dialog.getByTestId('manager-payout-receiver-trigger').click()
+    await asAdmin.getByRole('option', { name: MANAGER.displayName }).click()
+    await dialog.getByTestId('create-transaction-expense-kind-trigger').click()
+    await asAdmin.getByRole('option', { name: assertInCatalog(uk, 'Податок') }).click()
+    await dialog.getByTestId('amount-currency-amount-input').fill('40')
+    await dialog.getByTestId('create-transaction-expense-category-input').fill('Bank fee')
+    await dialog.getByTestId('receipt-input-mode-url').click()
+    await dialog.getByTestId('receipt-input-url-field').fill('https://drive.google.com/receipt.pdf')
+    await dialog.getByTestId('create-transaction-submit').click()
 
-    const hint = dialog.getByTestId('create-transaction-company-balance-hint')
-    await expect(hint).toBeVisible()
-    await expect(hint).toContainText(/9[\s,.]?876/)
-  })
-
-  test('ADMIN: EXPENSE + COMPANY_ACCOUNT — currency select is disabled (USDT locked)', async ({
-    asAdmin,
-  }) => {
-    await mockAdminDialogRoutes(asAdmin)
-    const dialog = await openDialog(asAdmin)
-    await dialog.getByTestId('create-transaction-type-expense').click()
-    await dialog.getByTestId('create-transaction-funding-company').click()
-
-    const currencyTrigger = dialog
-      .getByRole('combobox')
-      .filter({ hasText: /USDT|USD|EUR|UAH/ })
-      .last()
-    await expect(currencyTrigger).toBeDisabled()
-  })
-
-  test('ADMIN: EXPENSE + legacy — currency select is NOT disabled', async ({ asAdmin }) => {
-    await mockAdminDialogRoutes(asAdmin)
-    const dialog = await openDialog(asAdmin)
-    await dialog.getByTestId('create-transaction-type-expense').click()
-
-    // Legacy is default — currency must be unlocked.
-    const currencyTrigger = dialog
-      .getByRole('combobox')
-      .filter({ hasText: /USDT|USD|EUR|UAH/ })
-      .last()
-    await expect(currencyTrigger).not.toBeDisabled()
+    await expect.poll(() => posted).toMatchObject({ fundingSource: 'ADMIN_PERSONAL' })
+    // The ADMIN pays himself: no separate payer is sent.
+    expect(posted).not.toHaveProperty('payerAdminId')
   })
 })
 
 // ═══════════════════════════════════════════════════════════════════════════
-// AC3 (task-admin-income-unified successor) — ADMIN_INCOME "Счёт получателя"
+// ADMIN_INCOME «Рахунок отримувача» — an ADMIN receiver is picked explicitly
 // ═══════════════════════════════════════════════════════════════════════════
 
-test.describe('AC3 — ADMIN_INCOME "Счёт получателя" (task-admin-income-unified §2)', () => {
-  test('ADMIN: flat receiver Select visible (default type on open), NOT the toggle section', async ({
-    asAdmin,
-  }) => {
+test.describe('ADMIN_INCOME receiver (task-admin-income-unified §2)', () => {
+  test('ADMIN: the receiver Select lists only ADMIN accounts', async ({ asAdmin }) => {
     await mockAdminDialogRoutes(asAdmin)
     const dialog = await openDialog(asAdmin)
 
     // ADMIN_INCOME is selected by default — the flat Select must already be visible.
-    await expect(dialog.getByTestId('admin-income-receiver-trigger')).toBeVisible()
-    await expect(dialog.getByTestId('create-transaction-funding-source-section')).not.toBeVisible()
-  })
-
-  test('ADMIN: no balance hint before a receiver is chosen', async ({ asAdmin }) => {
-    await mockAdminDialogRoutes(asAdmin)
-    const dialog = await openDialog(asAdmin)
-
-    await expect(dialog.getByTestId('create-transaction-company-balance-hint')).not.toBeVisible()
-  })
-
-  test('ADMIN: selecting «Счёт компании» in the receiver Select shows the balance hint', async ({
-    asAdmin,
-  }) => {
-    await mockAdminDialogRoutes(asAdmin)
-    const dialog = await openDialog(asAdmin)
-
     await dialog.getByTestId('admin-income-receiver-trigger').click()
-    const listbox = asAdmin.locator('[role="listbox"]')
-    await expect(listbox).toBeVisible()
-    await listbox.getByRole('option', { name: 'Рахунок компанії' }).click()
-
-    const hint = dialog.getByTestId('create-transaction-company-balance-hint')
-    await expect(hint).toBeVisible()
-    await expect(hint).toContainText(/9[\s,.]?876/)
+    const options = asAdmin.locator('[role="listbox"]').getByRole('option')
+    // No project picked → no project-manager option; the company account option is gone.
+    await expect(options).toHaveText([USERS.admin.displayName])
   })
 
-  test('ADMIN: ADMIN_INCOME + «Счёт компании» — currency select is disabled (USDT locked)', async ({
-    asAdmin,
-  }) => {
+  test('ADMIN: submit without a receiver is blocked with a receiver error', async ({ asAdmin }) => {
     await mockAdminDialogRoutes(asAdmin)
-    const dialog = await openDialog(asAdmin)
-
-    await dialog.getByTestId('admin-income-receiver-trigger').click()
-    const listbox = asAdmin.locator('[role="listbox"]')
-    await expect(listbox).toBeVisible()
-    await listbox.getByRole('option', { name: 'Рахунок компанії' }).click()
-
-    const currencyTrigger = dialog
-      .getByRole('combobox')
-      .filter({ hasText: /USDT|USD|EUR|UAH/ })
-      .last()
-    await expect(currencyTrigger).toBeDisabled()
-  })
-})
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Type-switch: SALARY hides the section, EXPENSE/ADMIN_INCOME reset to legacy
-// ═══════════════════════════════════════════════════════════════════════════
-
-test.describe('Type-switch resets funding source to per-type default', () => {
-  test('switching from EXPENSE (COMPANY_ACCOUNT) to SALARY hides the section entirely', async ({
-    asAdmin,
-  }) => {
-    await mockAdminDialogRoutes(asAdmin)
-    const dialog = await openDialog(asAdmin)
-
-    await dialog.getByTestId('create-transaction-type-expense').click()
-    await dialog.getByTestId('create-transaction-funding-company').click()
-    await expect(dialog.getByTestId('create-transaction-company-balance-hint')).toBeVisible()
-
-    // Switch to SALARY → funding section disappears (chosen at pay time).
-    await dialog.getByTestId('create-transaction-type-salary').click()
-    await expect(dialog.getByTestId('create-transaction-funding-source-section')).not.toBeVisible()
-  })
-
-  test('switching from SALARY to EXPENSE shows the legacy default (no hint)', async ({
-    asAdmin,
-  }) => {
-    await mockAdminDialogRoutes(asAdmin)
-    const dialog = await openDialog(asAdmin)
-
-    await dialog.getByTestId('create-transaction-type-salary').click()
-    await expect(dialog.getByTestId('create-transaction-funding-source-section')).not.toBeVisible()
-
-    // Switch to EXPENSE → section back, legacy default (no hint).
-    await dialog.getByTestId('create-transaction-type-expense').click()
-    await expect(dialog.getByTestId('create-transaction-funding-source-section')).toBeVisible()
-    await expect(dialog.getByTestId('create-transaction-company-balance-hint')).not.toBeVisible()
-    await expect(dialog.getByTestId('create-transaction-funding-legacy')).toBeVisible()
-  })
-})
-
-// ═══════════════════════════════════════════════════════════════════════════
-// RBAC — funding-source section NOT shown for SENIOR_INCOME or MANAGER_PAYOUT
-// ═══════════════════════════════════════════════════════════════════════════
-
-test.describe('RBAC — funding-source section absent for unsupported types', () => {
-  test('SENIOR: dialog for SENIOR_INCOME has NO funding-source section', async ({ asSenior }) => {
-    // SENIOR only has SENIOR_INCOME — no funding-source section per component logic.
-    await asSenior.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) => {
-      if (r.request().method() === 'POST') return jsonOk(r, {}, 201)
-      return jsonOk(r, [])
+    let posted = false
+    await asAdmin.route(new RegExp(`${API_RE}/transactions/admin-income$`), (r) => {
+      posted = true
+      return r.fulfill({ status: 201, contentType: 'application/json', body: '{}' })
     })
-
-    await asSenior.goto('/finance')
-    await expect(asSenior.getByTestId('finance-page')).toBeVisible()
-    await asSenior.getByTestId('finance-create-transaction-button').click()
-
-    const dialog = asSenior.getByTestId('create-transaction-dialog')
-    await expect(dialog).toBeVisible()
-    // SENIOR_INCOME: no funding-source section.
-    await expect(dialog.getByTestId('create-transaction-funding-source-section')).not.toBeVisible()
-  })
-
-  test('ADMIN: MANAGER_PAYOUT type does NOT show funding-source section', async ({ asAdmin }) => {
-    await mockAdminDialogRoutes(asAdmin)
     const dialog = await openDialog(asAdmin)
 
-    await dialog.getByTestId('create-transaction-type-manager_payout').click()
+    await dialog.getByTestId('amount-currency-amount-input').fill('100')
+    await dialog.getByTestId('create-transaction-submit').click()
 
-    await expect(dialog.getByTestId('create-transaction-funding-source-section')).not.toBeVisible()
+    await expect(dialog.getByTestId('admin-income-error-receiver')).toBeVisible()
+    await expect(dialog).toBeVisible()
+    expect(posted).toBe(false)
   })
 })

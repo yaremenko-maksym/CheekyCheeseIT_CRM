@@ -2,14 +2,13 @@ import type { MutableRefObject } from 'react'
 import { useMutation, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
-import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { parseStrictAmount } from '@/lib/utils'
-import { financeApi, companyAccountApi } from '../../../api'
+import { financeApi } from '../../../api'
 import { getApiErrorCode, getAxiosStatus } from '@/lib/axios-utils'
 import type { ReceiptState } from '../../ReceiptInput'
 import type { ExpenseCategory, ExpenseScope } from '@crm/shared'
 import { expenseScopeFields, newCreateKey } from './shared'
-import type { CreateKeys, Currency, DialogTxType, FundingSourceUI } from './shared'
+import type { CreateKeys, Currency, DialogTxType } from './shared'
 
 type CreateTransactionMutationArgs = {
   qc: QueryClient
@@ -28,15 +27,11 @@ type CreateTransactionMutationArgs = {
   isAdmin: boolean
   /** The signed-in user's id — a MANAGER's own receiver id on a USDT project income (G5). */
   userId: string
-  fundingSource: FundingSourceUI
   seniorIncomeIdempotencyKey: string
   dropIncomeIdempotencyKey: string
   category: string
   salaryMonth: string
   salaryIdempotencyKey: string
-  dividendIdempotencyKey: string
-  dividendReceiverId: string
-  isAdminIncomeCompanyFunded: boolean
   expenseScope: ExpenseScope
   expenseCategory: ExpenseCategory
   /** MANAGER EXPENSE: the ADMIN who paid ('' = himself, field omitted). Manager finance parity D-EXP. */
@@ -63,15 +58,11 @@ export function useCreateTransactionMutation({
   currency,
   isAdmin,
   userId,
-  fundingSource,
   seniorIncomeIdempotencyKey,
   dropIncomeIdempotencyKey,
   category,
   salaryMonth,
   salaryIdempotencyKey,
-  dividendIdempotencyKey,
-  dividendReceiverId,
-  isAdminIncomeCompanyFunded,
   expenseScope,
   expenseCategory,
   payerAdminId = '',
@@ -104,7 +95,7 @@ export function useCreateTransactionMutation({
       if (type === 'ADMIN_INCOME' && isSelectedProjectUsdt) {
         // task-drop-share-override-and-receiver (Surface B, ADR D3). USDT project-income
         // declaration. An ADMIN sends the explicit receiver from the Select (an ADMIN's
-        // uuid or the 'COMPANY_ACCOUNT' sentinel, as-is). A MANAGER picks himself or an allowed
+        // or the project manager's uuid, as-is). A MANAGER picks himself or an allowed
         // ADMIN (D2 override, owner decision 2026-12-15); his untouched picker ('') means himself.
         // An ADMIN's `receiverId` is never empty here (validate() requires it), so no role branch.
         // Receipt is MANDATORY (explorer-only — `createUsdtIncomeSchema` currency is a
@@ -128,24 +119,17 @@ export function useCreateTransactionMutation({
           idempotencyKey: createKey!.key,
           projectId,
           amount: amt,
-          // company-account income is always USDT; send locked currency for clarity.
           currency: isUsdtLocked ? 'USDT' : currency,
           receiptDocumentId,
           receiptExternalUrl,
           notes: notes || null,
           txDate: txDate || null,
           // task-admin-income-unified (§2): `receiverId` REPLACES the old
-          // `fundingSource` toggle. ADMIN always sends an explicit value
-          // (validate() enforces it — an admin uuid or the COMPANY_ACCOUNT
-          // sentinel). Manager finance parity (D-INCOME): a MANAGER sends a receiver
-          // only when he picked an ADMIN; himself (the default) falls through to the
-          // legacy contract: 'legacy' sends nothing (server credits the caller) and
-          // 'COMPANY_ACCOUNT' (unreachable for him: no funding toggle) the sentinel.
-          ...(isAdmin || (receiverId && receiverId !== userId)
-            ? { receiverId }
-            : fundingSource === 'COMPANY_ACCOUNT'
-              ? { receiverId: COMPANY_ACCOUNT_RECEIVER }
-              : {}),
+          // `fundingSource` toggle. ADMIN always sends an explicit receiver uuid
+          // (validate() enforces it). Manager finance parity (D-INCOME): a MANAGER sends a
+          // receiver only when he picked an ADMIN; himself (the default) sends nothing and
+          // the server credits the caller. Income never carries `fundingSource`.
+          ...(isAdmin || (receiverId && receiverId !== userId) ? { receiverId } : {}),
         })
       }
       if (type === 'SENIOR_INCOME') {
@@ -190,8 +174,8 @@ export function useCreateTransactionMutation({
           receiptDocumentId,
           receiptExternalUrl,
           txDate: txDate || null,
-          // Send COMPANY_ACCOUNT explicitly when chosen; omit for legacy path.
-          ...(fundingSource === 'COMPANY_ACCOUNT' && { fundingSource: 'COMPANY_ACCOUNT' }),
+          // The company account is gone: every expense is paid from an admin's own funds.
+          fundingSource: 'ADMIN_PERSONAL',
           // The settlement manager reuses the dialog's `receiverId` slot.
           ...expenseScopeFields(expenseScope, projectId, receiverId, expenseCategory),
           ...(payerAdminId ? { payerAdminId } : {}),
@@ -224,27 +208,9 @@ export function useCreateTransactionMutation({
           txDate: txDate || null,
         })
       }
-      if (type === 'DIVIDEND') {
-        // Company-account dividend (ADMIN-only). Always USDT; receiver is an
-        // ADMIN partner (adminId). Currency / project fields are irrelevant
-        // here — the endpoint only needs amount + target admin. task-receipts-
-        // frontend: receipt is now MANDATORY + explorer-only (a dividend is a
-        // USDT withdrawal from the company account).
-        // MED-2 (BIZ-19): send the stable idempotencyKey (generated at dialog
-        // open, refreshed on close). A double-click retry with the same key is
-        // idempotent on the backend; reopening the dialog gets a fresh UUID.
-        return companyAccountApi.createDividend({
-          amount: amt,
-          idempotencyKey: dividendIdempotencyKey,
-          receiptDocumentId,
-          receiptExternalUrl,
-          txDate: txDate || null,
-          ...(dividendReceiverId ? { adminId: dividendReceiverId } : {}),
-        })
-      }
       throw new Error('Unknown type')
     }
-    return { type, fundingSource, isAdminIncomeCompanyFunded, keyType, createKey, send }
+    return { type, keyType, createKey, send }
   }
   type Attempt = ReturnType<typeof freezeAttempt>
 
@@ -254,8 +220,6 @@ export function useCreateTransactionMutation({
     if (createKeys.current[keyType!] === createKey) createKeys.current[keyType!] = newCreateKey()
   }
 
-  // Not the company balance: the form checks a resubmit with the same key against it, and a lost
-  // debit is already in it. A create conflict renews the key and refreshes the balance itself.
   function refreshLists() {
     void qc.invalidateQueries({ queryKey: ['transactions'] })
     // Also refreshes the partner accounts: their key sits under this prefix.
@@ -276,8 +240,7 @@ export function useCreateTransactionMutation({
       // The form stays open, and the person must find that row before sending again.
       if (isConflict || !isRefused) refreshLists()
       if (isConflict) {
-        // The renewed key makes the next submit a new operation: check it against a fresh balance.
-        void qc.invalidateQueries({ queryKey: ['company-account'] })
+        // The renewed key makes the next submit a new operation.
         renewCreateKey(attempt)
       } else if (attempt.createKey && isRefused) {
         // Only a refusal settles the attempt; otherwise it stays unanswered.
@@ -292,18 +255,6 @@ export function useCreateTransactionMutation({
       // already surface via the table refresh so a toast would be noise.
       if (attempt.type === 'DROP_INCOME') {
         toast.success(t`Дохід зареєстровано, очікує валідації`)
-      }
-      if (attempt.type === 'DIVIDEND') {
-        void qc.invalidateQueries({ queryKey: ['company-account'] })
-        toast.success(t`Дивіденди виведено`)
-      }
-      // Invalidate company-account balance when any company-account debit/credit
-      // succeeds. `isAdminIncomeCompanyFunded` covers ADMIN_INCOME (ADMIN's
-      // receiverId sentinel);
-      // `fundingSource === 'COMPANY_ACCOUNT'` covers EXPENSE (unaffected by
-      // task-admin-income-unified — still its own toggle).
-      if (attempt.fundingSource === 'COMPANY_ACCOUNT' || attempt.isAdminIncomeCompanyFunded) {
-        void qc.invalidateQueries({ queryKey: ['company-account'] })
       }
       onClose()
       resetForm()

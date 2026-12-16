@@ -72,10 +72,6 @@ vi.mock('../../../api', () => ({
     createExpense: vi.fn().mockResolvedValue({}),
     createSalary: (...args: unknown[]) => createSalaryMock(...args),
   },
-  companyAccountApi: {
-    getAccount: vi.fn().mockResolvedValue({ balance: 0 }),
-    createDividend: vi.fn().mockResolvedValue({}),
-  },
 }))
 
 // ── Component (imported AFTER mocks) ────────────────────────────────────────

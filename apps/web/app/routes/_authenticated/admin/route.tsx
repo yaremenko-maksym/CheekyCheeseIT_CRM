@@ -26,9 +26,6 @@ function AdminTemplatesRoot() {
   const ADMIN_TABS = [
     { value: 'contracts', label: t`Контракти`, ariaLabel: t`Контракти` },
     { value: 'tos', label: t`Умови використання`, ariaLabel: t`Умови використання` },
-    // Route key stays `wallet` (avoids route churn); the tab now covers the whole
-    // company config — wallet + requisites — so its label is «Компанія».
-    { value: 'wallet', label: t`Компанія`, ariaLabel: t`Компанія` },
     { value: 'login-as', label: t`Увійти як`, ariaLabel: t`Увійти як` },
     { value: 'integrations', label: t`Інтеграції`, ariaLabel: t`Інтеграції` },
     { value: 'sources', label: t`Джерела`, ariaLabel: t`Джерела вакансій` },
@@ -96,9 +93,6 @@ function AdminTemplatesRoot() {
             </a>
             <a data-testid="admin-templates-tab-tos" href="/admin/tos">
               {t`Умови використання`}
-            </a>
-            <a data-testid="admin-templates-tab-wallet" href="/admin/wallet">
-              {t`Компанія`}
             </a>
             <a data-testid="admin-templates-tab-login-as" href="/admin/login-as">
               {t`Увійти як`}

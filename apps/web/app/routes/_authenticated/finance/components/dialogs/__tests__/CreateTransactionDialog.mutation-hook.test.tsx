@@ -23,7 +23,6 @@ const createSeniorIncome = vi.fn().mockResolvedValue({})
 const createDropIncome = vi.fn().mockResolvedValue({})
 const createExpense = vi.fn().mockResolvedValue({})
 const createSalary = vi.fn().mockResolvedValue({})
-const createDividend = vi.fn().mockResolvedValue({})
 const createManagerPayout = vi.fn().mockResolvedValue({})
 vi.mock('../../../api', () => ({
   financeApi: {
@@ -35,7 +34,6 @@ vi.mock('../../../api', () => ({
     createSalary: (...a: unknown[]) => createSalary(...a),
     createManagerPayout: (...a: unknown[]) => createManagerPayout(...a),
   },
-  companyAccountApi: { createDividend: (...a: unknown[]) => createDividend(...a) },
 }))
 
 import { useCreateTransactionMutation } from '../create-transaction/useCreateTransactionMutation'
@@ -80,15 +78,11 @@ function baseArgs(over: Partial<Args> = {}): Args {
     currency: 'EUR',
     isAdmin: true,
     userId: 'me-1',
-    fundingSource: 'legacy',
     seniorIncomeIdempotencyKey: 'k-senior',
     dropIncomeIdempotencyKey: 'k-drop',
     category: 'Hosting',
     salaryMonth: '2025-03',
     salaryIdempotencyKey: 'k-salary',
-    dividendIdempotencyKey: 'k-div',
-    dividendReceiverId: 'adm-2',
-    isAdminIncomeCompanyFunded: false,
     expenseScope: 'GENERAL',
     expenseCategory: 'OTHER',
     onClose: onClose as unknown as () => void,
@@ -126,7 +120,6 @@ beforeEach(async () => {
     createDropIncome,
     createExpense,
     createSalary,
-    createDividend,
     createManagerPayout,
   ])
     m.mockClear()
@@ -185,20 +178,10 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
     expect(createAdminIncome.mock.calls[0]![0]).toMatchObject({ currency: 'USDT' })
   })
 
-  it('ADMIN_INCOME (non-admin legacy branch, legacy funding) sends NO receiverId key at all', async () => {
-    await submit({ type: 'ADMIN_INCOME', isAdmin: false, fundingSource: 'legacy', receiverId: '' })
+  it('ADMIN_INCOME (non-admin, no receiver) sends NO receiverId key at all', async () => {
+    await submit({ type: 'ADMIN_INCOME', isAdmin: false, receiverId: '' })
     const payload = createAdminIncome.mock.calls[0]![0] as Record<string, unknown>
     expect('receiverId' in payload).toBe(false)
-  })
-
-  it('ADMIN_INCOME (non-admin legacy branch, company funding) sends the COMPANY_ACCOUNT sentinel', async () => {
-    await submit({
-      type: 'ADMIN_INCOME',
-      isAdmin: false,
-      fundingSource: 'COMPANY_ACCOUNT',
-      receiverId: '',
-    })
-    expect(createAdminIncome.mock.calls[0]![0]).toMatchObject({ receiverId: 'COMPANY_ACCOUNT' })
   })
 
   // Manager finance parity (D-INCOME): a MANAGER sends a receiver only when it is not himself.
@@ -252,7 +235,8 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
     })
   })
 
-  it('EXPENSE (legacy funding) -> createExpense without a fundingSource key', async () => {
+  // The company account is gone: every expense is paid from an admin's own funds.
+  it('EXPENSE -> createExpense, always funded ADMIN_PERSONAL', async () => {
     await submit({ type: 'EXPENSE' })
     expect(createExpense).toHaveBeenCalledWith({
       idempotencyKey: 'k-EXPENSE',
@@ -263,9 +247,9 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
       receiptDocumentId: 'doc-1',
       receiptExternalUrl: null,
       txDate: null,
+      fundingSource: 'ADMIN_PERSONAL',
       expenseScope: 'GENERAL',
     })
-    expect('fundingSource' in (createExpense.mock.calls[0]![0] as object)).toBe(false)
   })
 
   // Owner 2026-12-12: who carries the expense. Exactly the fields `refineExpenseScope`
@@ -307,11 +291,19 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
     })
   })
 
-  it('EXPENSE from the company account sends fundingSource and a locked USDT currency', async () => {
-    await submit({ type: 'EXPENSE', fundingSource: 'COMPANY_ACCOUNT', isUsdtLocked: true })
-    expect(createExpense.mock.calls[0]![0]).toMatchObject({
+  it('EXPENSE on a USDT project sends the locked USDT currency, still ADMIN_PERSONAL', async () => {
+    await submit({ type: 'EXPENSE', isUsdtLocked: true })
+    expect(createExpense).toHaveBeenCalledWith({
+      idempotencyKey: 'k-EXPENSE',
+      amount: 100,
       currency: 'USDT',
-      fundingSource: 'COMPANY_ACCOUNT',
+      category: 'Hosting',
+      notes: null,
+      receiptDocumentId: 'doc-1',
+      receiptExternalUrl: null,
+      txDate: null,
+      fundingSource: 'ADMIN_PERSONAL',
+      expenseScope: 'GENERAL',
     })
   })
 
@@ -342,23 +334,6 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
     expect(createSalary).not.toHaveBeenCalled()
   })
 
-  it('DIVIDEND -> createDividend with the target admin and its own idempotency key', async () => {
-    await submit({ type: 'DIVIDEND' })
-    expect(createDividend).toHaveBeenCalledWith({
-      amount: 100,
-      idempotencyKey: 'k-div',
-      receiptDocumentId: 'doc-1',
-      receiptExternalUrl: null,
-      txDate: null,
-      adminId: 'adm-2',
-    })
-  })
-
-  it('DIVIDEND without a resolved receiver omits adminId entirely', async () => {
-    await submit({ type: 'DIVIDEND', dividendReceiverId: '' })
-    expect('adminId' in (createDividend.mock.calls[0]![0] as object)).toBe(false)
-  })
-
   it('an unknown type rejects with "Unknown type"', async () => {
     const { result } = renderHook(
       () => useCreateTransactionMutation(baseArgs({ type: 'NOPE' as DialogTxType })),
@@ -384,11 +359,6 @@ describe('notes and date are passed through when filled in', () => {
   ] as const)('%s', async (type, api, extra) => {
     await submit({ type, ...extra, ...FILLED })
     expect(api().mock.calls[0]![0]).toMatchObject({ notes: 'paid in cash', txDate: '2025-03-04' })
-  })
-
-  it('DIVIDEND (has a date but no notes field)', async () => {
-    await submit({ type: 'DIVIDEND', ...FILLED })
-    expect(createDividend.mock.calls[0]![0]).toMatchObject({ txDate: '2025-03-04' })
   })
 })
 
@@ -433,7 +403,7 @@ describe('receipt XOR fields', () => {
 })
 
 describe('onSuccess', () => {
-  it('refreshes the transactions list + summary, then closes and resets (no toast, no company balance)', async () => {
+  it('refreshes the transactions list + summary, then closes and resets (no toast)', async () => {
     await submit({ type: 'SENIOR_INCOME' })
     expect(invalidate).toHaveBeenCalledTimes(2)
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['transactions'] })
@@ -449,32 +419,10 @@ describe('onSuccess', () => {
     expect(toastSuccess).toHaveBeenCalledWith('Дохід зареєстровано, очікує валідації')
   })
 
-  it('DIVIDEND confirms with a toast and refreshes the company account', async () => {
-    await submit({ type: 'DIVIDEND' })
-    expect(toastSuccess).toHaveBeenCalledTimes(1)
-    expect(toastSuccess).toHaveBeenCalledWith('Дивіденди виведено')
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['company-account'] })
-  })
-
-  it('a company-account funded EXPENSE refreshes the company balance', async () => {
-    await submit({ type: 'EXPENSE', fundingSource: 'COMPANY_ACCOUNT' })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['company-account'] })
-  })
-
-  it('a company-funded ADMIN_INCOME refreshes the company balance', async () => {
-    await submit({ type: 'ADMIN_INCOME', isAdminIncomeCompanyFunded: true })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['company-account'] })
-  })
-
   it('MANAGER_PAYOUT refreshes the finance-summary prefix (the partner accounts live under it)', async () => {
     await submit({ type: 'MANAGER_PAYOUT' })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['finance-summary'] })
     expect(invalidate).toHaveBeenCalledTimes(2)
-  })
-
-  it('a plain EXPENSE leaves the company balance alone', async () => {
-    await submit({ type: 'EXPENSE' })
-    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['company-account'] })
   })
 })
 
@@ -603,15 +551,9 @@ describe('a failed create refreshes the lists when its row may exist', () => {
   it.each([
     ['409 INTENT_MISMATCH', conflict('INTENT_MISMATCH')],
     ['409 DELETED', conflict('DELETED')],
-  ])(
-    '%s: the list, the summary and the company balance (the next submit is a new operation)',
-    async (_why, err) => {
-      expect(await refreshedAfter(createExpense, err)).toEqual([
-        ...LISTS,
-        { queryKey: ['company-account'] },
-      ])
-    },
-  )
+  ])('%s: the list and the summary (the next submit is a new operation)', async (_why, err) => {
+    expect(await refreshedAfter(createExpense, err)).toEqual(LISTS)
+  })
 
   it.each([
     ['no response', new Error('Network Error')],
@@ -626,24 +568,12 @@ describe('a failed create refreshes the lists when its row may exist', () => {
   })
 
   it.each<[string, ReturnType<typeof vi.fn>, Partial<Args>]>([
-    [
-      'a company-funded expense',
-      createExpense,
-      { type: 'EXPENSE', fundingSource: 'COMPANY_ACCOUNT' },
-    ],
-    [
-      'an income to the company pool',
-      createAdminIncome,
-      { type: 'ADMIN_INCOME', isAdminIncomeCompanyFunded: true },
-    ],
-    ['a dividend', createDividend, { type: 'DIVIDEND' }],
-  ])(
-    '%s with a lost answer: not the balance, a resubmit is checked against it',
-    async (_what, send, args) => {
-      const refreshed = await refreshedAfter(send, new Error('Network Error'), args)
-      expect(refreshed).toEqual(LISTS)
-    },
-  )
+    ['an expense', createExpense, { type: 'EXPENSE' }],
+    ['an admin income', createAdminIncome, { type: 'ADMIN_INCOME' }],
+  ])('%s with a lost answer: the lists only', async (_what, send, args) => {
+    const refreshed = await refreshedAfter(send, new Error('Network Error'), args)
+    expect(refreshed).toEqual(LISTS)
+  })
 
   it('a type without a create key (manager payout) with a lost answer: the lists too', async () => {
     const err = new Error('Network Error')

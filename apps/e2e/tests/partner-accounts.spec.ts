@@ -1,7 +1,7 @@
 /**
  * partner-accounts.spec.ts — manager-role plan PR 9b (`docs/design/partner-accounts.md`).
  *
- *  - ADMIN /stats: the company account card plus the partner accounts list; Details opens the
+ *  - ADMIN /stats: the partner accounts list (S1 removed the company account card); Details opens the
  *    drill-down sheet (by project / by period) with the late legacy rows (ADMIN only).
  *  - MANAGER /stats: the manager's own account only. Every `/api` request is recorded, and only
  *    `/finance/summary` plus the listed auth/nav calls may appear: the company-wide list and the
@@ -196,7 +196,7 @@ async function statValueProblems(page: Page, root: Locator) {
 }
 
 test.describe('Partner accounts — ADMIN /stats', () => {
-  test('company card + partner list; Details drills down by project and period, with late rows', async ({
+  test('partner list; Details drills down by project and period, with late rows', async ({
     asAdmin,
   }) => {
     await mockAdminStats(asAdmin)
@@ -204,7 +204,7 @@ test.describe('Partner accounts — ADMIN /stats', () => {
 
     await asAdmin.goto('/stats')
 
-    await expect(asAdmin.getByTestId('stats-company-account-balance')).toContainText(/12[\s,.]?345/)
+    // S1 (task-remove-company-account) removed the company account card from /stats.
     const section = asAdmin.getByTestId('stats-partner-accounts')
     await expect(section.getByTestId(`partner-account-row-${KOSTYA}`)).toBeVisible()
     await expect(section.getByTestId(`partner-account-balance-${KOSTYA}`)).toContainText(
@@ -249,9 +249,7 @@ test.describe('Partner accounts — ADMIN /stats', () => {
 
       await asAdmin.goto('/stats')
 
-      await expect(asAdmin.getByTestId('stats-company-account-balance')).toContainText(
-        /12[\s,.]?345/,
-      )
+      // S1 (task-remove-company-account) removed the company account card from /stats.
       const section = asAdmin.getByTestId('stats-partner-accounts')
       await expect(section.getByTestId(`partner-account-balance-${OLHA}`)).toBeVisible()
       await expect(

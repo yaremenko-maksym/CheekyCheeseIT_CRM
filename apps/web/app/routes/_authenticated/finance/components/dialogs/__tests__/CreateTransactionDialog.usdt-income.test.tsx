@@ -46,7 +46,7 @@
 import { act, render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { roundShareAmount } from '@crm/shared'
+import { kyivToday, roundShareAmount } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 // ── Mutable auth persona ─────────────────────────────────────────────────────
@@ -176,8 +176,6 @@ const declareUsdtProjectIncomeMock = vi.fn().mockResolvedValue({})
 const createDropIncomeMock = vi.fn().mockResolvedValue({})
 const createAdminIncomeMock = vi.fn().mockResolvedValue({})
 const createExpenseMock = vi.fn().mockResolvedValue({})
-const getAccountMock = vi.fn().mockResolvedValue({ balance: 1234 })
-const createDividendMock = vi.fn().mockResolvedValue({})
 vi.mock('../../../api', () => ({
   financeApi: {
     declareUsdtProjectIncome: (...args: unknown[]) => declareUsdtProjectIncomeMock(...args),
@@ -186,10 +184,6 @@ vi.mock('../../../api', () => ({
     createAdminIncome: (...args: unknown[]) => createAdminIncomeMock(...args),
     createExpense: (...args: unknown[]) => createExpenseMock(...args),
     createSalary: vi.fn().mockResolvedValue({}),
-  },
-  companyAccountApi: {
-    getAccount: () => getAccountMock(),
-    createDividend: (...args: unknown[]) => createDividendMock(...args),
   },
 }))
 
@@ -252,8 +246,8 @@ describe('CreateTransactionDialog — AC11: ADMIN_INCOME project pool is the uni
   })
 })
 
-describe('CreateTransactionDialog — AC9: receiver Select is a flat active-admin list + company account, no drop', () => {
-  it('ADMIN: flat list of admins + «Счёт компании» (no group headers, no drop)', async () => {
+describe('CreateTransactionDialog — AC9: receiver Select is a flat active-admin list, no drop', () => {
+  it('ADMIN: flat list of admins, no company account (no group headers, no drop)', async () => {
     renderDialog()
     await screen.findByTestId('create-transaction-type-admin_income')
     fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
@@ -261,7 +255,10 @@ describe('CreateTransactionDialog — AC9: receiver Select is a flat active-admi
     expect(within(listbox).queryByText('Админы')).not.toBeInTheDocument()
     expect(await within(listbox).findByText('Admin One')).toBeInTheDocument()
     expect(within(listbox).getByText('Admin Two')).toBeInTheDocument()
-    expect(within(listbox).getByRole('option', { name: 'Рахунок компанії' })).toBeInTheDocument()
+    // The company account is gone: no company receiver is ever offered.
+    expect(
+      within(listbox).queryByRole('option', { name: 'Рахунок компанії' }),
+    ).not.toBeInTheDocument()
     // `/users` never returns a DROP-role user here — structurally impossible
     // for one to appear, which IS the enforcement (see file header AC9).
     expect(within(listbox).queryByText('Dropper One')).not.toBeInTheDocument()
@@ -364,7 +361,7 @@ describe("CreateTransactionDialog — the project's manager as an ADMIN_INCOME r
 })
 
 describe('CreateTransactionDialog — routing: selected project decides the endpoint', () => {
-  it('non-USDT project → createAdminIncome, receiverId sent explicitly (ADMIN)', async () => {
+  it('non-USDT project → createAdminIncome, receiverId sent explicitly, never a fundingSource (ADMIN)', async () => {
     renderDialog()
     await screen.findByTestId('create-transaction-type-admin_income')
     await selectProject('FOP Own Project')
@@ -378,14 +375,19 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
     await waitFor(() => expect(createAdminIncomeMock).toHaveBeenCalledTimes(1))
     expect(declareUsdtProjectIncomeMock).not.toHaveBeenCalled()
     const [payload] = createAdminIncomeMock.mock.calls[0] as [Record<string, unknown>]
-    expect(payload).toMatchObject({
+    // Full body: the income schema has `fundingSource: z.never()`, so the key must be absent.
+    expect(payload).toEqual({
+      idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
       projectId: 'proj-fop-own',
       amount: 500,
       receiverId: 'admin-2',
-      // A plain FOP project + a specific admin receiver is neither a USDT
-      // project nor a COMPANY_ACCOUNT route — `isUsdtLocked` must stay FALSE
+      // A plain FOP project is not a USDT project — `isUsdtLocked` must stay FALSE
       // here, or every ADMIN_INCOME would silently be forced to USDT.
       currency: 'USD',
+      receiptDocumentId: null,
+      receiptExternalUrl: 'https://example.com/receipt.png',
+      notes: null,
+      txDate: kyivToday(),
     })
   })
 
@@ -433,22 +435,6 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
     expect(payload.notes).toBe('Quarterly settlement')
     expect(typeof payload.txDate).toBe('string')
     expect(payload.txDate).not.toBeNull()
-  })
-
-  it('submits with receiverId="COMPANY_ACCOUNT" when «Счёт компании» is chosen on a USDT project', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    await selectProject('USDT Own Project')
-    fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
-    fireEvent.click(await screen.findByRole('option', { name: 'Рахунок компанії' }))
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '250' } })
-    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xusdt2' },
-    })
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() => expect(declareUsdtProjectIncomeMock).toHaveBeenCalledTimes(1))
-    const [payload] = declareUsdtProjectIncomeMock.mock.calls[0] as [Record<string, unknown>]
-    expect(payload).toMatchObject({ receiverId: 'COMPANY_ACCOUNT' })
   })
 
   it('blocks submit and shows the receiver error when no receiver is chosen (non-USDT project)', async () => {
@@ -567,13 +553,13 @@ describe('CreateTransactionDialog — project-switch handler (task-admin-income-
     expect(screen.queryByTestId('admin-income-error-receiver')).not.toBeInTheDocument()
   })
 
-  it('the ADMIN_INCOME-only reset (receiverId/fundingSource/currency) never fires for a SENIOR picking their own project', async () => {
+  it('the ADMIN_INCOME-only reset (receiverId/currency) never fires for a SENIOR picking their own project', async () => {
     currentRole = 'SENIOR'
     currentUserId = 'senior-1'
     renderDialog()
     await screen.findByTestId('create-transaction-project-trigger')
     // Pick a non-default currency BEFORE selecting the project — the
-    // ADMIN_INCOME-only reset (`setFundingSource`/`setCurrency('USD')`) is
+    // ADMIN_INCOME-only reset (`setCurrency('USD')`) is
     // nested inside `if (type === 'ADMIN_INCOME')`; a SENIOR's own project
     // pick must never reach it, so the manually-chosen currency must survive.
     fireEvent.click(screen.getAllByRole('combobox').find((el) => el.textContent === 'USD')!)
@@ -589,125 +575,45 @@ describe('CreateTransactionDialog — project-switch handler (task-admin-income-
   })
 })
 
-describe('CreateTransactionDialog — company-account invalidation on success', () => {
-  it('a «Счёт компании»-routed ADMIN_INCOME invalidates the company-account query (isAdminIncomeCompanyFunded)', async () => {
-    const invalidateSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+describe("CreateTransactionDialog — EXPENSE is always paid from an admin's own funds", () => {
+  it('renders no funding-source toggle', async () => {
     renderDialog()
     await screen.findByTestId('create-transaction-type-admin_income')
-    await selectProject('FOP Own Project')
-    fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
-    fireEvent.click(await screen.findByRole('option', { name: 'Рахунок компанії' }))
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
-    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xcompanyfunded' },
-    })
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() => expect(createAdminIncomeMock).toHaveBeenCalledTimes(1))
-    await waitFor(() =>
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['company-account'] }),
-    )
-    invalidateSpy.mockRestore()
+    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    expect(screen.queryByTestId('create-transaction-funding-company')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('create-transaction-funding-legacy')).not.toBeInTheDocument()
   })
 
-  it('a project-owner-routed ADMIN_INCOME does NOT invalidate the company-account query', async () => {
-    const invalidateSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+  it('does NOT lock currency — the picked currency is sent', async () => {
     renderDialog()
     await screen.findByTestId('create-transaction-type-admin_income')
-    await selectProject('FOP Own Project')
-    await selectReceiver('Admin Two')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    const currencyTrigger = screen.getAllByRole('combobox').find((el) => el.textContent === 'USD')
+    expect(currencyTrigger).not.toBeDisabled()
+    fireEvent.click(currencyTrigger!)
+    fireEvent.click(await screen.findByRole('option', { name: 'EUR' }))
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '80' } })
+    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
+      target: { value: 'Хостинг' },
+    })
     fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://example.com/receipt.png' },
     })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() => expect(createAdminIncomeMock).toHaveBeenCalledTimes(1))
-    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['company-account'] })
-    invalidateSpy.mockRestore()
-  })
-})
-
-describe('CreateTransactionDialog — EXPENSE funding-source toggle (shared renderFundingSourceToggle)', () => {
-  it('selecting COMPANY_ACCOUNT locks currency to USDT in the actual submitted payload', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
-    fireEvent.click(screen.getByTestId('create-transaction-funding-company'))
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '80' } })
-    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
-      target: { value: 'Хостинг' },
-    })
-    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xexpense1' },
-    })
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
     await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
-    const [payload] = createExpenseMock.mock.calls[0] as [Record<string, unknown>]
-    expect(payload).toMatchObject({ currency: 'USDT', fundingSource: 'COMPANY_ACCOUNT' })
-  })
-
-  it('EXPENSE + COMPANY_ACCOUNT disables the currency Select (isUsdtLocked), not just directly-set currency state', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
-    fireEvent.click(screen.getByTestId('create-transaction-funding-company'))
-    const currencyTrigger = screen.getAllByRole('combobox').find((el) => el.textContent === 'USDT')
-    expect(currencyTrigger).toBeDisabled()
-  })
-
-  it('EXPENSE + legacy (the default) does NOT lock currency — the COMPANY_ACCOUNT clause in isUsdtLocked is not always-on', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
-    // No toggle click — stays on the default 'legacy'.
-    const currencyTrigger = screen.getAllByRole('combobox').find((el) => el.textContent === 'USD')
-    expect(currencyTrigger).not.toBeDisabled()
-  })
-
-  it('the active-state dot appears only on the CURRENTLY active toggle button, never both at once', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
-    const legacyButton = screen.getByTestId('create-transaction-funding-legacy')
-    const companyButton = screen.getByTestId('create-transaction-funding-company')
-    // Default state — legacy is active.
-    expect(within(legacyButton).getByTestId('funding-toggle-active-dot')).toBeInTheDocument()
-    expect(within(companyButton).queryByTestId('funding-toggle-active-dot')).not.toBeInTheDocument()
-    fireEvent.click(companyButton)
-    // After switching — company is active, legacy is not.
-    expect(within(legacyButton).queryByTestId('funding-toggle-active-dot')).not.toBeInTheDocument()
-    expect(within(companyButton).getByTestId('funding-toggle-active-dot')).toBeInTheDocument()
-  })
-
-  it('clicking "Обычный расход" AFTER COMPANY_ACCOUNT reverts the toggle to legacy (ArrowFunction handler is live)', async () => {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
-    fireEvent.click(screen.getByTestId('create-transaction-funding-company'))
-    expect(screen.getByTestId('create-transaction-company-balance-hint')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('create-transaction-funding-legacy'))
-    expect(screen.queryByTestId('create-transaction-company-balance-hint')).not.toBeInTheDocument()
-  })
-
-  it('EXPENSE + COMPANY_ACCOUNT invalidates the company-account query on success, ISOLATED from ADMIN_INCOME (AC-independent branch)', async () => {
-    const invalidateSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
-    fireEvent.click(screen.getByTestId('create-transaction-funding-company'))
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '80' } })
-    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
-      target: { value: 'Хостинг' },
+    expect(createExpenseMock.mock.calls[0]![0]).toEqual({
+      idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      amount: 80,
+      currency: 'EUR',
+      category: 'Хостинг',
+      notes: null,
+      receiptDocumentId: null,
+      receiptExternalUrl: 'https://example.com/receipt.png',
+      txDate: kyivToday(),
+      fundingSource: 'ADMIN_PERSONAL',
+      expenseScope: 'GENERAL',
     })
-    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xexpense2' },
-    })
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
-    await waitFor(() =>
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['company-account'] }),
-    )
-    invalidateSpy.mockRestore()
   })
 })
 
@@ -877,12 +783,11 @@ describe('CreateTransactionDialog — AC5/AC7/AC8: obligation-preview banner', (
     expect(screen.queryByTestId('admin-income-obligation-preview')).not.toBeInTheDocument()
   })
 
-  it('AC8: still shows when the receiver is «Счёт компании», not just a specific admin', async () => {
+  it('AC8: still shows when the receiver is another admin, not only the caller', async () => {
     renderDialog()
     await screen.findByTestId('create-transaction-type-admin_income')
     await selectProject('USDT Own Project')
-    fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
-    fireEvent.click(await screen.findByRole('option', { name: 'Рахунок компанії' }))
+    await selectReceiver('Admin Two')
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '1000' } })
     await waitFor(() =>
       expect(screen.getByTestId('admin-income-obligation-preview-drop')).toBeInTheDocument(),
@@ -1006,11 +911,12 @@ describe('CreateTransactionDialog — the create idempotency key (Task 1.1)', ()
 
   function fillExpense() {
     fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
-    fireEvent.click(screen.getByTestId('create-transaction-funding-company'))
     fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
       target: { value: 'Хостинг' },
     })
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '80' } })
+    // No USDT lock any more: the receipt starts in file mode.
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://etherscan.io/tx/0xexpense1' },
     })
@@ -1146,7 +1052,6 @@ describe('CreateTransactionDialog — the create idempotency key (Task 1.1)', ()
   )
 
   it('a submit paused offline goes out as it was sent, whatever the form shows by then', async () => {
-    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     try {
       renderDialog()
       await screen.findByTestId('create-transaction-type-admin_income')
@@ -1158,21 +1063,21 @@ describe('CreateTransactionDialog — the create idempotency key (Task 1.1)', ()
 
       await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
       expect(createAdminIncomeMock).not.toHaveBeenCalled()
-      expect(createExpenseMock.mock.calls[0]![0]).toMatchObject({
+      // Full body of the ADMIN expense: always paid from an admin's own funds.
+      expect(createExpenseMock.mock.calls[0]![0]).toEqual({
         idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
         amount: 80,
-        currency: 'USDT',
+        currency: 'USD',
         category: 'Хостинг',
+        notes: null,
+        receiptDocumentId: null,
         receiptExternalUrl: 'https://etherscan.io/tx/0xexpense1',
-        fundingSource: 'COMPANY_ACCOUNT',
+        txDate: kyivToday(),
+        fundingSource: 'ADMIN_PERSONAL',
+        expenseScope: 'GENERAL',
       })
-      // The expense came from the company pool; the income now on screen did not.
-      await waitFor(() =>
-        expect(invalidate).toHaveBeenCalledWith({ queryKey: ['company-account'] }),
-      )
     } finally {
       onlineManager.setOnline(true)
-      invalidate.mockRestore()
     }
   })
 
@@ -1210,38 +1115,6 @@ describe('CreateTransactionDialog — the create idempotency key (Task 1.1)', ()
     await close()
     await fillAndSubmitExpense(4)
     expect(keyOf(3)).toBe(keyOf(2))
-  })
-
-  it('a lost dividend above half of the balance can be sent again from the open form', async () => {
-    // The first request was booked: every later read of the balance is lower.
-    getAccountMock.mockResolvedValueOnce({ balance: 500 })
-    getAccountMock.mockResolvedValue({ balance: 200 })
-    createDividendMock.mockClear()
-    createDividendMock.mockRejectedValueOnce(new Error('Network Error'))
-    try {
-      renderDialog()
-      fireEvent.click(await screen.findByTestId('create-transaction-type-dividend'))
-      fireEvent.change(screen.getByTestId('create-transaction-dividend-amount'), {
-        target: { value: '300' },
-      })
-      fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-        target: { value: 'https://etherscan.io/tx/0xdividend1' },
-      })
-      const submit = screen.getByTestId('create-transaction-submit')
-      await waitFor(() => {
-        fireEvent.click(submit)
-        expect(createDividendMock).toHaveBeenCalledTimes(1)
-      })
-      await waitFor(() => expect(submit).not.toBeDisabled())
-      // Time for a refetch to land, if the failure started one.
-      await act(() => new Promise((done) => setTimeout(done, 20)))
-
-      fireEvent.click(submit)
-      await waitFor(() => expect(createDividendMock).toHaveBeenCalledTimes(2))
-      expect(createDividendMock.mock.calls[1]).toEqual(createDividendMock.mock.calls[0])
-    } finally {
-      getAccountMock.mockReset().mockResolvedValue({ balance: 1234 })
-    }
   })
 
   it('a plain cancel with no attempt renews the key', async () => {

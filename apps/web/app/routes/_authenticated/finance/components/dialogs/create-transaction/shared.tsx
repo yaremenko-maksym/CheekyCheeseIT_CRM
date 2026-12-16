@@ -1,19 +1,15 @@
 import type React from 'react'
-import { Coins, HandCoins, TrendingUp, Wallet } from 'lucide-react'
+import { HandCoins, TrendingUp, Wallet } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { ExpenseCategory, ExpenseScope, TransactionType } from '@crm/shared'
 import { addCalendarMonths, currencySchema, kyivDayOf, roundShareAmount } from '@crm/shared'
 import { typeLabelMessage } from '../../../constants'
 
-// UI-level transaction kind for THIS dialog. `DIVIDEND` is a synthetic option —
-// it is NOT a `TransactionType` enum value (the dividend flows through the
-// dedicated company-account endpoint, which books a DIVIDEND_TO_ADMIN row
-// server-side). Keeping it dialog-local avoids churning the shared enum / every
-// exhaustive `Record<TransactionType, …>` in the app.
+// UI-level transaction kind for THIS dialog.
 //
 // task-admin-income-unified (2026-08-12, supersedes task-admin-income-payment-
-// type-guard): there used to be a SECOND synthetic option here, `USDT_INCOME`,
+// type-guard): there used to be a synthetic option here, `USDT_INCOME`,
 // picked by the caller to reach `declareUsdtProjectIncome`. That let a human
 // choose the WRONG form for a USDT-payment project (`createAdminIncome`, which
 // never books the senior/drop obligation) — a real prod incident (GamingTec,
@@ -22,23 +18,12 @@ import { typeLabelMessage } from '../../../constants'
 // and the project's OWN `paymentType` decides the route internally (see
 // `isSelectedProjectUsdt` below). `declareUsdtProjectIncome` itself is
 // UNCHANGED — this dialog just calls it from a different trigger.
-export type DialogTxType = TransactionType | 'DIVIDEND'
-
-// Label / description for the synthetic DIVIDEND option (TYPE_LABEL_MESSAGES is
-// keyed by the real enum and stays untouched). `satisfies` WITHOUT `as const`
-// (урок #707 — `as const` here would report 0 mutants for the block).
-const DIVIDEND_LABEL_MESSAGE = msg`Дивіденд` // en: Dividend
-const DIVIDEND_DESCRIPTION_MESSAGE = msg`Виведення дивідендів із балансу рахунку компанії` // en: Withdraw dividends from the company account balance
+// The other synthetic option, `DIVIDEND`, left with the company account.
+export type DialogTxType = TransactionType
 
 export function typeLabel(t: DialogTxType, i18n: { _: (d: MessageDescriptor) => string }): string {
-  if (t === 'DIVIDEND') return i18n._(DIVIDEND_LABEL_MESSAGE)
   return i18n._(typeLabelMessage(t))
 }
-
-// task-salary-company-account. UI-only funding source sentinel:
-// 'legacy' = do not send fundingSource in the payload (backward-compat path).
-// 'COMPANY_ACCOUNT' / 'ADMIN_PERSONAL' map directly to the DTO enum.
-export type FundingSourceUI = 'COMPANY_ACCOUNT' | 'ADMIN_PERSONAL' | 'legacy'
 
 // Drop role - phase 2. Extended with `dropId` so the DROP_INCOME path can
 // filter projects by `project.dropId === user.id`. Backward compatible —
@@ -105,7 +90,6 @@ export const TYPE_ICONS: Record<string, React.ReactNode> = {
   DROP_INCOME: <TrendingUp className="h-4 w-4" />,
   EXPENSE: <Wallet className="h-4 w-4" />,
   SALARY: <Wallet className="h-4 w-4" />,
-  DIVIDEND: <Coins className="h-4 w-4" />,
   MANAGER_PAYOUT: <HandCoins className="h-4 w-4" />,
 }
 
@@ -113,7 +97,7 @@ export const TYPE_ICONS: Record<string, React.ReactNode> = {
 // (`CONTEXT.md` → «Волна d»). Keyed by `Record<string, MessageDescriptor>`
 // (a plain type annotation, not `satisfies`) — same loose-index contract the
 // old `TYPE_DESCRIPTIONS: Record<string, string>` had: `DialogTxType`
-// (`TransactionType | 'DIVIDEND'`) is a much wider union than the 7 keys this
+// (`TransactionType`) is a much wider union than the 6 keys this
 // dialog actually renders (`availableTypes` never produces anything else at
 // runtime), so a narrower `satisfies`-inferred literal type would reject the
 // `TYPE_DESCRIPTION_MESSAGES[txType]` lookup at compile time despite it being
@@ -124,7 +108,6 @@ export const TYPE_DESCRIPTION_MESSAGES: Record<string, MessageDescriptor> = {
   DROP_INCOME: msg`Дохід дропа з проєкту`, // en: Drop income from a project
   EXPENSE: msg`Витрата за проєктом або без проєкту`, // en: Expense on a project or without one
   SALARY: msg`Зарплата співробітнику`, // en: Employee salary
-  DIVIDEND: DIVIDEND_DESCRIPTION_MESSAGE,
   MANAGER_PAYOUT: msg`Виплата менеджеру з власних коштів`, // en: Payout to a manager from own funds
 }
 

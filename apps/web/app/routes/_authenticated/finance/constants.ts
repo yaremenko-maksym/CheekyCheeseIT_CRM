@@ -221,8 +221,7 @@ export const TYPE_COLORS: Record<TransactionType, string> = {
   SENIOR_INCOME_CRYPTO: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
   DIVIDEND_TO_ADMIN: 'bg-indigo-500/20 text-indigo-200 border-indigo-500/40',
   DIVIDEND_TAX: 'bg-red-500/15 text-red-300 border-red-500/30',
-  // task-company-account-backend. Placeholder palette (USDT-green tone) until
-  // the company-account frontend task finalizes the UI.
+  // Historical COMPANY_DEPOSIT rows only (the company account is removed; C1).
   COMPANY_DEPOSIT: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
   // task-drop-share-override-and-receiver (D4). Teal drop palette (matches
   // DROP_INCOME) so drop-obligation rows are visually grouped with other drop

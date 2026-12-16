@@ -106,10 +106,6 @@ msgstr "Інше"
 msgid "Редагувати {0}"
 msgstr "Редагувати {0}"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
-msgid "Частка дропа з цієї виплати не проходила через рахунок компанії — оберіть особистий рахунок адміна"
-msgstr "Частка дропа з цієї виплати не проходила через рахунок компанії — оберіть особистий рахунок адміна"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
 msgid "Рахунок отримувача"
 msgstr "Рахунок отримувача"
@@ -302,10 +298,6 @@ msgstr "Файл буде видалено без можливості відн�
 msgid "Змінювати може лише адмін."
 msgstr "Змінювати може лише адмін."
 
-#: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
-msgid "Гаманець компанії (USDT ERC-20)"
-msgstr "Гаманець компанії (USDT ERC-20)"
-
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Сеньйори зі збігом"
 msgstr "Сеньйори зі збігом"
@@ -427,10 +419,6 @@ msgstr "Підписаний"
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Деталі"
 msgstr "Деталі"
-
-#: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
-msgid "Зміна адреси набуде чинності негайно. Повідомте партнерам нову адресу для поповнень."
-msgstr "Зміна адреси набуде чинності негайно. Повідомте партнерам нову адресу для поповнень."
 
 #: apps/web/app/components/shell/ShortcutsSheet.tsx
 msgid "або"
@@ -1098,6 +1086,10 @@ msgstr "{n, plural, one {# файл не завантажено} few {# файл
 msgid "Контрагент"
 msgstr "Контрагент"
 
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+msgid "Підтвердження ручної виплати партнеру із зазначенням методу та хешу транзакції."
+msgstr "Підтвердження ручної виплати партнеру із зазначенням методу та хешу транзакції."
+
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Не вдалося завантажити джерело."
 msgstr "Не вдалося завантажити джерело."
@@ -1269,10 +1261,6 @@ msgstr "Сповіщення"
 msgid "Немає завершених проєктів"
 msgstr "Немає завершених проєктів"
 
-#: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
-msgid "Нова адреса (ERC-20)"
-msgstr "Нова адреса (ERC-20)"
-
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "текст обрізано"
 msgstr "текст обрізано"
@@ -1384,17 +1372,9 @@ msgstr "Перейти до шаблонів"
 msgid "Мінімум"
 msgstr "Мінімум"
 
-#: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
-msgid "Змінити адресу"
-msgstr "Змінити адресу"
-
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Дії адміністратора: {who}"
 msgstr "Дії адміністратора: {who}"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
-msgid "Виберіть отримувача-партнера"
-msgstr "Виберіть отримувача-партнера"
 
 #. placeholder {0}: user.pendingSeniorShare.approverName
 #. placeholder {1}: user.seniorSharePercent
@@ -2044,10 +2024,6 @@ msgstr "Баланс не показується, доки це не випра�
 msgid "Факт переказу"
 msgstr "Факт переказу"
 
-#: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
-msgid "Мережа: Ethereum ERC-20"
-msgstr "Мережа: Ethereum ERC-20"
-
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "потрібен ключ доступу"
 msgstr "потрібен ключ доступу"
@@ -2138,10 +2114,6 @@ msgstr "Підтвердити вручну"
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 msgid "За замовчуванням — дані з профілю CRM. Завантажене резюме підставляє ім’я та контакти з файлу. Порожнє поле повертає значення з профілю."
 msgstr "За замовчуванням — дані з профілю CRM. Завантажене резюме підставляє ім’я та контакти з файлу. Порожнє поле повертає значення з профілю."
-
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-msgid "Підтвердження ручної виплати партнеру або зарахування на рахунок компанії із зазначенням методу та хешу транзакції."
-msgstr "Підтвердження ручної виплати партнеру або зарахування на рахунок компанії із зазначенням методу та хешу транзакції."
 
 #: apps/web/app/routes/_authenticated/documents/constants.ts
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
@@ -5089,9 +5061,6 @@ msgstr "Адмін"
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
-#: apps/web/app/routes/_authenticated/admin/route.tsx
-#: apps/web/app/routes/_authenticated/admin/route.tsx
-#: apps/web/app/routes/_authenticated/admin/route.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
@@ -5905,10 +5874,6 @@ msgstr "Ваш персональний контракт ще не готови�
 msgid "Корп. техніка"
 msgstr "Корп. техніка"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
-msgid "Джерело коштів"
-msgstr "Джерело коштів"
-
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "{n, plural, one {Мінімум # символ} few {Мінімум # символи} many {Мінімум # символів} other {Мінімум # символа}}"
 msgstr "{n, plural, one {Мінімум # символ} few {Мінімум # символи} many {Мінімум # символів} other {Мінімум # символа}}"
@@ -6246,11 +6211,6 @@ msgstr "Розбивка зароблених сум"
 #: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
 msgid "Частка невідома. Оновіть сторінку"
 msgstr "Частка невідома. Оновіть сторінку"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
-msgid "Списується з рахунку компанії (USDT)"
-msgstr "Списується з рахунку компанії (USDT)"
 
 #: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
 msgid "Приєднатися до дзвінка"
@@ -6802,10 +6762,6 @@ msgstr "Завантаження PDF…"
 msgid "Оплата"
 msgstr "Оплата"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
-msgid "Дивіденд"
-msgstr "Дивіденд"
-
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 msgid "Відновлення…"
@@ -6977,10 +6933,6 @@ msgstr "Місто"
 msgid "Передперегляд оновлено"
 msgstr "Передперегляд оновлено"
 
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-msgid "Поповнює баланс рахунку компанії."
-msgstr "Поповнює баланс рахунку компанії."
-
 #: apps/web/app/lib/nav-model.ts
 msgid "Черга"
 msgstr "Черга"
@@ -7077,10 +7029,6 @@ msgstr "До розрахунку зараз"
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "https://… або mailto:…"
 msgstr "https://… або mailto:…"
-
-#: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
-msgid "Реквізити компанії"
-msgstr "Реквізити компанії"
 
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid "Фільтр користувачів"
@@ -7446,7 +7394,6 @@ msgstr "Створюємо PDF…"
 #: apps/web/app/components/users/user-dialog/EmailChangeWarningDialog.tsx
 #: apps/web/app/components/users/user-dialog/UserDialogFooter.tsx
 #: apps/web/app/lib/undo-toast.ts
-#: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
@@ -7886,7 +7833,7 @@ msgid "Натисніть «Далі», щоб продовжити без ко�
 msgstr "Натисніть «Далі», щоб продовжити без контракту."
 
 #. placeholder {0}: Math.round(deviation * 100)
-#. placeholder {1}: fmtAmount(expectedAmount.toFixed(2), effectiveCurrency)
+#. placeholder {1}: fmtAmount(expectedAmount.toFixed(2), currency)
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "Сума відрізняється від розрахунку за курсом на {0}% ({1}). Перевірте, чи все правильно — зарплата буде закрита повністю на введену суму."
 msgstr "Сума відрізняється від розрахунку за курсом на {0}% ({1}). Перевірте, чи все правильно — зарплата буде закрита повністю на введену суму."
@@ -7901,10 +7848,6 @@ msgstr "Стек для клієнта"
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 msgid "ім’я дропа"
 msgstr "ім’я дропа"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
-msgid "Стандартна витрата, не зачіпає рахунок компанії"
-msgstr "Стандартна витрата, не зачіпає рахунок компанії"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Підтвердження незворотної дії."
@@ -8075,10 +8018,6 @@ msgstr "Не вдалося зберегти контракт"
 msgid "Залишити"
 msgstr "Залишити"
 
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-msgid "Оплату зараховано на рахунок компанії"
-msgstr "Оплату зараховано на рахунок компанії"
-
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Пункти"
 msgstr "Пункти"
@@ -8215,10 +8154,6 @@ msgstr "глобальне значення за замовчуванням"
 #: apps/web/app/routes/_authenticated/finance/index.tsx
 msgid "Відкрити транзакцію за {0}"
 msgstr "Відкрити транзакцію за {0}"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
-msgid "Списується з рахунку компанії в USDT"
-msgstr "Списується з рахунку компанії в USDT"
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Для переказу в гривні на український ФОП"
@@ -8742,17 +8677,9 @@ msgstr "Заміна…"
 msgid "Нотатки за часом"
 msgstr "Нотатки за часом"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/DividendFields.tsx
-msgid "Отримувач (партнер)"
-msgstr "Отримувач (партнер)"
-
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Роботодавця не вдалося підтвердити"
 msgstr "Роботодавця не вдалося підтвердити"
-
-#: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
-msgid "Адресу гаманця оновлено"
-msgstr "Адресу гаманця оновлено"
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
@@ -8873,10 +8800,6 @@ msgstr "Позначити готовим до підписання"
 msgid "Публічне посилання для верифікації"
 msgstr "Публічне посилання для верифікації"
 
-#: apps/web/app/routes/_authenticated/stats/components/CompanyAccountCard.tsx
-msgid "Рахунок компанії · USDT"
-msgstr "Рахунок компанії · USDT"
-
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/projects/constants.ts
 msgid "Корпоративна техніка"
@@ -8937,10 +8860,6 @@ msgstr "Вбудований перегляд PDF недоступний. <0>З�
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Текст згенеровано з ваших фактів. Відредагуйте його або згенеруйте заново."
 msgstr "Текст згенеровано з ваших фактів. Відредагуйте його або згенеруйте заново."
-
-#: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
-msgid "Скопіювати адресу гаманця"
-msgstr "Скопіювати адресу гаманця"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Розмір команди"
@@ -9110,10 +9029,6 @@ msgstr "Помилка аналізу"
 msgid "Мої проєкти"
 msgstr "Мої проєкти"
 
-#: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
-msgid "Реквізити збережено"
-msgstr "Реквізити збережено"
-
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 msgid "Активного сеньйора в команді немає."
 msgstr "Активного сеньйора в команді немає."
@@ -9238,7 +9153,6 @@ msgstr "Створюємо…"
 msgid "Відновити все"
 msgstr "Відновити все"
 
-#: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Адресу не налаштовано"
 msgstr "Адресу не налаштовано"
@@ -9902,13 +9816,14 @@ msgstr "Чеки додаються в розділі «Фінанси» під 
 msgid "Дропа не призначено"
 msgstr "Дропа не призначено"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
+msgid "Оберіть рахунок, з якого оплачено"
+msgstr "Оберіть рахунок, з якого оплачено"
+
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Дозволено лише PNG, JPEG, GIF, WebP"
 msgstr "Дозволено лише PNG, JPEG, GIF, WebP"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
-msgid "Виведення дивідендів із балансу рахунку компанії"
-msgstr "Виведення дивідендів із балансу рахунку компанії"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Не вдалося завантажити запис."
@@ -10122,10 +10037,6 @@ msgstr "Дата підпису"
 msgid "Ще дії"
 msgstr "Ще дії"
 
-#: apps/web/app/routes/_authenticated/stats/components/CompanyAccountCard.tsx
-msgid "Гаманець не налаштовано"
-msgstr "Гаманець не налаштовано"
-
 #: apps/web/app/lib/nav-model.ts
 msgid "Люди"
 msgstr "Люди"
@@ -10271,10 +10182,6 @@ msgstr "Повернуто стандартний аватар"
 msgid "Оберіть категорію"
 msgstr "Оберіть категорію"
 
-#: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
-msgid "Не вдалося зберегти реквізити"
-msgstr "Не вдалося зберегти реквізити"
-
 #. placeholder {0}: counts.CLOSED
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
 msgid "Закр. ({0})"
@@ -10297,12 +10204,7 @@ msgid "Очікує підпису"
 msgstr "Очікує підпису"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/renderFundingSourceToggle.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 #: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
 msgid "Рахунок компанії"
 msgstr "Рахунок компанії"
@@ -10492,10 +10394,6 @@ msgstr "Адреса посилання"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Чт"
 msgstr "Чт"
-
-#: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
-msgid "Баланс рахунку компанії поповнено."
-msgstr "Баланс рахунку компанії поповнено."
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Вкажіть цільову посаду"
@@ -11319,11 +11217,6 @@ msgstr "До активної версії"
 msgid "Підписано повністю"
 msgstr "Підписано повністю"
 
-#: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
-#: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
-msgid "Поточна адреса"
-msgstr "Поточна адреса"
-
 #: apps/web/app/components/shell/CommandPalette.tsx
 msgid "Очистити запит"
 msgstr "Очистити запит"
@@ -11664,10 +11557,6 @@ msgstr "Активна"
 msgid "Читання файлу…"
 msgstr "Читання файлу…"
 
-#: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
-msgid "Markdown. Цей блок додається в кінець кожного нового контракту під заголовком «Реквізити компанії». Шаблони контрактів змінювати не потрібно. Зміни стосуються лише майбутніх підписань — уже підписані контракти не змінюються."
-msgstr "Markdown. Цей блок додається в кінець кожного нового контракту під заголовком «Реквізити компанії». Шаблони контрактів змінювати не потрібно. Зміни стосуються лише майбутніх підписань — уже підписані контракти не змінюються."
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Адреса гаманця компанії (USDT ERC-20):"
 msgstr "Адреса гаманця компанії (USDT ERC-20):"
@@ -11829,7 +11718,6 @@ msgstr "Неприпустимий формат"
 msgid "Сеньйор: {names}"
 msgstr "Сеньйор: {names}"
 
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/components/ui/form-field.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
 msgid "(необов’язково)"
@@ -12121,10 +12009,6 @@ msgstr "Оберіть сеньйора, знайдіть потрібну сп�
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Записати подачу: {who}"
 msgstr "Записати подачу: {who}"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
-msgid "Сума перевищує баланс рахунку компанії"
-msgstr "Сума перевищує баланс рахунку компанії"
 
 #. placeholder {0}: formatDate(`${minPayoutDate}T00:00:00.000Z`, locale)
 #. placeholder {0}: formatDate(`${payoutMinDate}T00:00:00.000Z`, locale)
@@ -12527,10 +12411,6 @@ msgstr "Видалити резюме?"
 msgid "Щільність"
 msgstr "Щільність"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
-msgid "Оберіть особистий рахунок адміна для цього розрахунку"
-msgstr "Оберіть особистий рахунок адміна для цього розрахунку"
-
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Транскрипт"
 msgstr "Транскрипт"
@@ -12621,14 +12501,6 @@ msgstr "Виберіть дату події"
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Контракти"
 msgstr "Контракти"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionMutation.ts
-msgid "Дивіденди виведено"
-msgstr "Дивіденди виведено"
-
-#: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
-msgid "Адресу скопійовано"
-msgstr "Адресу скопійовано"
 
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Не вдалося підтвердити вручну"
@@ -13000,10 +12872,6 @@ msgstr "Немає перевіреного базового резюме"
 msgid "Частка сеньйора:"
 msgstr "Частка сеньйора:"
 
-#: apps/web/app/routes/_authenticated/stats/components/CompanyAccountCard.tsx
-msgid "Накопичений USDT-баланс на рахунку компанії — поповнюється через підтверджені виплати (метод «Рахунок компанії») і зменшується виведенням дивідендів."
-msgstr "Накопичений USDT-баланс на рахунку компанії — поповнюється через підтверджені виплати (метод «Рахунок компанії») і зменшується виведенням дивідендів."
-
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Перевіряється"
 msgstr "Перевіряється"
@@ -13083,10 +12951,6 @@ msgstr "Дивіденди адміну"
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Не вдалося записати подачу. Спробуйте ще раз."
 msgstr "Не вдалося записати подачу. Спробуйте ще раз."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/DividendFields.tsx
-msgid "Виберіть партнера"
-msgstr "Виберіть партнера"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "З фактів"
@@ -13470,10 +13334,6 @@ msgstr "Перегляд зарплати"
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Шапку резюме оновлено"
 msgstr "Шапку резюме оновлено"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/DividendFields.tsx
-msgid "Сума дивідендів у USDT"
-msgstr "Сума дивідендів у USDT"
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 msgid "— додати —"
@@ -13926,10 +13786,6 @@ msgstr "HR команди після відновлення залишаютьс
 msgid "Не вдалося прийняти Умови використання"
 msgstr "Не вдалося прийняти Умови використання"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
-msgid "Недоступно для цієї виплати"
-msgstr "Недоступно для цієї виплати"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Розрахунок із сеньйором проведено"
 msgstr "Розрахунок із сеньйором проведено"
@@ -13962,10 +13818,6 @@ msgstr "Пізні записи за {month} і раніше ({count, plural, on
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Не вдалося завантажити змінні контракту"
 msgstr "Не вдалося завантажити змінні контракту"
-
-#: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
-msgid "Зміна ERC-20 адреси для отримання USDT-депозитів"
-msgstr "Зміна ERC-20 адреси для отримання USDT-депозитів"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Навичка {n}"
@@ -14264,7 +14116,6 @@ msgstr "Не вдалося прочитати файл"
 #: apps/web/app/components/users/UserDialog.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-#: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
@@ -14492,10 +14343,6 @@ msgstr "Поточна версія умов буде деактивована (
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Перевірка зупинилася"
 msgstr "Перевірка зупинилася"
-
-#: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
-msgid "Налаштування компанії: гаманець для отримання USDT і реквізити, які автоматично додаються в кінець кожного нового контракту під час підписання."
-msgstr "Налаштування компанії: гаманець для отримання USDT і реквізити, які автоматично додаються в кінець кожного нового контракту під час підписання."
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
@@ -14848,10 +14695,6 @@ msgstr "Дохід дропа (неоплачена частка)"
 msgid "Перенаправляємо на дашборд…"
 msgstr "Перенаправляємо на дашборд…"
 
-#: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
-msgid "Змінити адресу гаманця компанії"
-msgstr "Змінити адресу гаманця компанії"
-
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Зараховується дохід у статусі «валідовано» або «виплачено» за поточний місяць. Згодом: ручні винятки (пауза / відпустка) і автоматичні нагадування."
 msgstr "Зараховується дохід у статусі «валідовано» або «виплачено» за поточний місяць. Згодом: ручні винятки (пауза / відпустка) і автоматичні нагадування."
@@ -14981,11 +14824,9 @@ msgstr "Сторони"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
-#: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
-#: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
@@ -15049,7 +14890,6 @@ msgid "Скільки чистого прибутку отримує менед�
 msgstr "Скільки чистого прибутку отримує менеджер"
 
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
-#: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
 msgid "Не вказано"
 msgstr "Не вказано"
 
@@ -15085,10 +14925,6 @@ msgstr "Використовується в тексті"
 msgid "Додати"
 msgstr "Додати"
 
-#: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
-msgid "Ethereum ERC-20, починається з 0x, 42 символи"
-msgstr "Ethereum ERC-20, починається з 0x, 42 символи"
-
 #. placeholder {0}: formatDate(new Date(), locale, 'dateTimeWithYear')
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Перевірено системою CheekyCheeseIT CRM · {0}"
@@ -15114,10 +14950,6 @@ msgstr "Переклади (необов’язково)"
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Записи Meeting Recorder, для яких співбесіду потрібно обрати вручну."
 msgstr "Записи Meeting Recorder, для яких співбесіду потрібно обрати вручну."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
-msgid "Звичайна витрата"
-msgstr "Звичайна витрата"
 
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Заповніть усі обов’язкові поля"
@@ -15175,10 +15007,6 @@ msgstr "Оформлення"
 msgid "Заповнене вручну резюме нічим не відрізняється: ті самі розділи, той самий експорт у PDF."
 msgstr "Заповнене вручну резюме нічим не відрізняється: ті самі розділи, той самий експорт у PDF."
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Цей метод поповнює баланс рахунку компанії"
-msgstr "Цей метод поповнює баланс рахунку компанії"
-
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Дроп"
@@ -15201,10 +15029,6 @@ msgstr "Не вдалося повернути вакансію. Спробуй�
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Партнерські рахунки"
 msgstr "Партнерські рахунки"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/DividendFields.tsx
-msgid "Сума (USDT)"
-msgstr "Сума (USDT)"
 
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Заповнено автоматично"
@@ -15478,10 +15302,6 @@ msgstr "З клієнтом"
 msgid "{archivedRole, select, SENIOR {Сеньйора й команду архівовано} DROP {Дропа й команду архівовано} other {Користувача архівовано}}"
 msgstr "{archivedRole, select, SENIOR {Сеньйора й команду архівовано} DROP {Дропа й команду архівовано} other {Користувача архівовано}}"
 
-#: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
-msgid "Зберегти адресу"
-msgstr "Зберегти адресу"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 msgid "Редагувати транзакцію"
 msgstr "Редагувати транзакцію"
@@ -15696,13 +15516,6 @@ msgstr "Не вдалося створити команду — спробуйт
 #: apps/web/app/routes/_authenticated/project.tsx
 msgid "Ставку не призначено"
 msgstr "Ставку не призначено"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/DividendFields.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/renderFundingSourceToggle.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
-msgid "Баланс рахунку компанії"
-msgstr "Баланс рахунку компанії"
 
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Можливо, користувача архівовано — перевірте фільтр «В архіві» у списку"

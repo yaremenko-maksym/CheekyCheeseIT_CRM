@@ -1,28 +1,29 @@
 /**
- * Manager-role plan PR 7b (item 5): a MANAGER pays a salary of his own snapshot, never from the
- * company account, and never asks for the ADMIN directory (`/users`) or the company balance he
- * cannot read. Manager finance parity (D-WEB): he pays as himself by default or names an active
- * ADMIN from `/finance/cash-parties` as the payer.
+ * Manager-role plan PR 7b (item 5): a MANAGER pays a salary of his own snapshot and never asks
+ * for the ADMIN directory (`/users`) he cannot read. Manager finance parity (D-WEB): he pays as
+ * himself by default or names an active ADMIN from `/finance/cash-parties` as the payer. Every
+ * payment is ADMIN_PERSONAL (the company account is gone).
  */
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { kyivToday } from '@crm/shared'
 
 const MANAGER = { id: 'manager-id', displayName: 'Менеджер', role: 'MANAGER' }
 const ADMIN = { id: 'maksym-id', displayName: 'Максим', role: 'ADMIN' }
-let currentUser: typeof MANAGER = MANAGER
+let currentUser: { id: string; displayName: string; role: string } = MANAGER
 
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: currentUser }),
 }))
 
+const KOSTYA = { id: 'kostya-id', displayName: 'Костя', role: 'ADMIN' }
+const defaultUsers = () => Promise.resolve({ data: [ADMIN, KOSTYA] })
+// Per-test override of the `/users` answer (error, pending, a list without the viewer).
+let usersResponse: () => Promise<unknown> = defaultUsers
 const getMock = vi.fn().mockImplementation((url: string) => {
-  if (url.startsWith('/users')) {
-    return Promise.resolve({
-      data: [ADMIN, { id: 'kostya-id', displayName: 'Костя', role: 'ADMIN' }],
-    })
-  }
+  if (url.startsWith('/users')) return usersResponse()
   return Promise.resolve({ data: [] })
 })
 vi.mock('@/lib/axios', () => ({
@@ -38,13 +39,11 @@ const getCashPartiesMock = vi.fn().mockResolvedValue([
   { id: 'maksym-id', displayName: 'Максим' },
   { id: 'kostya-id', displayName: 'Костя' },
 ])
-const getAccountMock = vi.fn().mockResolvedValue({ balance: 5000 })
 vi.mock('../../../api', () => ({
   financeApi: {
     paySalary: (...args: unknown[]) => paySalaryMock(...args),
     getCashParties: () => getCashPartiesMock(),
   },
-  companyAccountApi: { getAccount: () => getAccountMock() },
 }))
 
 vi.mock('@/components/ui/date-picker', () => ({
@@ -90,8 +89,8 @@ function renderDialog(tx: TransactionDto = TX) {
 beforeEach(async () => {
   await loadCatalog('uk')
   currentUser = MANAGER
+  usersResponse = defaultUsers
   paySalaryMock.mockClear()
-  getAccountMock.mockClear()
   getMock.mockClear()
 })
 
@@ -108,7 +107,6 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
       'Максим',
     )
     expect(screen.queryByTestId('pay-salary-account-company')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('pay-salary-company-balance-hint')).not.toBeInTheDocument()
     expect(getMock.mock.calls.some(([url]) => String(url).startsWith('/users'))).toBe(false)
   })
 
@@ -183,11 +181,10 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
     expect(screen.queryByTestId('pay-salary-error')).not.toBeInTheDocument()
   })
 
-  it('never asks for the ADMIN directory or the company balance', async () => {
+  it('never asks for the ADMIN directory', async () => {
     renderDialog()
     await screen.findByTestId('pay-salary-account-admin-manager-id')
     expect(getMock.mock.calls.filter(([url]) => String(url).startsWith('/users'))).toHaveLength(0)
-    expect(getAccountMock).not.toHaveBeenCalled()
   })
 
   it('submits ADMIN_PERSONAL with himself as payerAdminId', async () => {
@@ -199,8 +196,17 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
     const [id, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
     expect(id).toBe(TX.id)
-    expect(payload.fundingSource).toBe('ADMIN_PERSONAL')
-    expect(payload.payerAdminId).toBe('manager-id')
+    // A USD row paid in USDT is a 1:1 relabel, so the prefilled 500 is sent as is.
+    expect(payload).toEqual({
+      fundingSource: 'ADMIN_PERSONAL',
+      payerAdminId: 'manager-id',
+      currency: 'USDT',
+      paidAmount: 500,
+      txDate: kyivToday(),
+      receiptDocumentId: null,
+      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      notes: null,
+    })
   })
 
   it('submits ADMIN_PERSONAL with the ADMIN he picked as payerAdminId', async () => {
@@ -212,12 +218,20 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
     const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
-    expect(payload.fundingSource).toBe('ADMIN_PERSONAL')
-    expect(payload.payerAdminId).toBe('kostya-id')
+    expect(payload).toEqual({
+      fundingSource: 'ADMIN_PERSONAL',
+      payerAdminId: 'kostya-id',
+      currency: 'USDT',
+      paidAmount: 500,
+      txDate: kyivToday(),
+      receiptDocumentId: null,
+      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      notes: null,
+    })
   })
 
-  // Fix round 1 (CR-H-1): an empty pick is never a payer id; it falls back to himself, as the
-  // company account does. Unreachable with schema-valid cash parties (uuid ids), pinned here.
+  // Fix round 1 (CR-H-1): an empty pick is never a payer id; it falls back to himself.
+  // Unreachable with schema-valid cash parties (uuid ids), pinned here.
   it('an empty-id pick still pays as himself', async () => {
     getCashPartiesMock.mockResolvedValueOnce([{ id: '', displayName: 'Без id' }])
     renderDialog()
@@ -230,8 +244,16 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
     const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
-    expect(payload.fundingSource).toBe('ADMIN_PERSONAL')
-    expect(payload.payerAdminId).toBe('manager-id')
+    expect(payload).toEqual({
+      fundingSource: 'ADMIN_PERSONAL',
+      payerAdminId: 'manager-id',
+      currency: 'USDT',
+      paidAmount: 500,
+      txDate: kyivToday(),
+      receiptDocumentId: null,
+      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      notes: null,
+    })
   })
 })
 
@@ -254,12 +276,215 @@ describe('PaySalaryDialog — MANAGER sees a failed payer list and can retry (MQ
 })
 
 describe('PaySalaryDialog — ADMIN keeps the full payer list (PR 7b control)', () => {
-  it('an ADMIN still sees the company account and every partner', async () => {
+  it('an ADMIN sees every partner and no company account', async () => {
     currentUser = ADMIN
     renderDialog()
-    expect(screen.getByTestId('pay-salary-account-company')).toBeInTheDocument()
     expect(await screen.findByTestId('pay-salary-account-admin-kostya-id')).toHaveTextContent(
       'З особистого рахунку партнера',
     )
+    expect(screen.getByTestId('pay-salary-account-admin-maksym-id')).toBeInTheDocument()
+    expect(screen.queryByTestId('pay-salary-account-company')).not.toBeInTheDocument()
+  })
+})
+
+// SPEC-L-3 + QA-L-1 (S1 fix round): there is exactly one ADMIN (owner decision 2026-12-16), so an
+// ADMIN viewer's payer defaults to himself, the same way a MANAGER's does. A hand pick still wins.
+describe('PaySalaryDialog — ADMIN defaults to himself as payer', () => {
+  beforeEach(() => {
+    currentUser = ADMIN
+  })
+
+  async function fillReceipt() {
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+  }
+
+  it('preselects his own card and no other', async () => {
+    renderDialog()
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toHaveClass(
+      'border-primary',
+    )
+    expect(screen.getByTestId('pay-salary-account-admin-kostya-id')).not.toHaveClass(
+      'border-primary',
+    )
+  })
+
+  it('submits without a click: ADMIN_PERSONAL with himself as payerAdminId', async () => {
+    renderDialog()
+    await fillReceipt()
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+    const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: 'maksym-id' })
+  })
+
+  it('a hand-picked partner still wins over the default', async () => {
+    renderDialog()
+    fireEvent.click(await screen.findByTestId('pay-salary-account-admin-kostya-id'))
+    expect(screen.getByTestId('pay-salary-account-admin-maksym-id')).not.toHaveClass(
+      'border-primary',
+    )
+    await fillReceipt()
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: 'kostya-id' })
+  })
+})
+
+describe('PaySalaryDialog — any other role gets no default payer', () => {
+  it('an ACCOUNTANT viewer: nothing preselected, submit asks for a payer and sends nothing', async () => {
+    currentUser = { id: 'acc-id', displayName: 'Бухгалтер', role: 'ACCOUNTANT' }
+    renderDialog()
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).not.toHaveClass(
+      'border-primary',
+    )
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.getByTestId('pay-salary-account-error')).toHaveTextContent(
+      'Оберіть рахунок, з якого оплачено',
+    )
+    await new Promise((r) => setTimeout(r, 0))
+    expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+})
+
+// S1 fix round 2: the ADMIN default is only the card he can see. A failed, pending or foreign
+// `/users` list leaves no payer picked, so nothing is sent for a payer the UI never showed.
+describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () => {
+  beforeEach(() => {
+    currentUser = ADMIN
+  })
+
+  it('a closed dialog (no row) asks /users for nothing', async () => {
+    render(dialog(null), { wrapper: I18nTestProvider })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(getMock.mock.calls.some(([url]) => String(url).startsWith('/users'))).toBe(false)
+  })
+
+  async function submitWithReceipt() {
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc123' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+  }
+
+  async function expectBlocked() {
+    expect(screen.getByTestId('pay-salary-account-error')).toHaveTextContent(
+      'Оберіть рахунок, з якого оплачено',
+    )
+    await new Promise((r) => setTimeout(r, 0))
+    expect(paySalaryMock).not.toHaveBeenCalled()
+  }
+
+  it('his own card says it is his own account; a partner card says partner', async () => {
+    renderDialog()
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toHaveTextContent(
+      'З вашого особистого рахунку',
+    )
+    expect(screen.getByTestId('pay-salary-account-admin-kostya-id')).toHaveTextContent(
+      'З особистого рахунку партнера',
+    )
+  })
+
+  it('a failed /users list: load error, no card, submit sends nothing; a retry restores the default', async () => {
+    usersResponse = () => Promise.reject(new Error('network'))
+    renderDialog()
+    expect(await screen.findByTestId('pay-salary-payers-error')).toHaveTextContent(
+      'Не вдалося завантажити список платників.',
+    )
+    expect(screen.queryByTestId('pay-salary-account-admin-maksym-id')).not.toBeInTheDocument()
+    await submitWithReceipt()
+    await expectBlocked()
+
+    usersResponse = defaultUsers
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toHaveClass(
+      'border-primary',
+    )
+    expect(screen.queryByTestId('pay-salary-payers-error')).not.toBeInTheDocument()
+  })
+
+  it('a /users list still loading: submit sends nothing', async () => {
+    usersResponse = () => new Promise(() => {})
+    renderDialog()
+    await submitWithReceipt()
+    await expectBlocked()
+  })
+
+  it('a payer-required error from a pending list goes once the list loads and his card is picked', async () => {
+    let resolveUsers: (v: unknown) => void = () => {}
+    usersResponse = () => new Promise((r) => (resolveUsers = r))
+    renderDialog()
+    await submitWithReceipt()
+    await expectBlocked()
+
+    resolveUsers({ data: [ADMIN, KOSTYA] })
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toHaveClass(
+      'border-primary',
+    )
+    expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+    expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  it('a submit with his card picked leaves no payer-required error behind when a refetched list drops him', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <PaySalaryDialog tx={TX} onClose={() => {}} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toHaveClass(
+      'border-primary',
+    )
+    // Blocked by the missing receipt, not by the payer: no payer error is due.
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+
+    // A background refetch (e.g. on reconnect) returns a list without his ADMIN card.
+    usersResponse = () => Promise.resolve({ data: [KOSTYA] })
+    await qc.invalidateQueries({ queryKey: ['users-all'] })
+    await waitFor(() =>
+      expect(screen.queryByTestId('pay-salary-account-admin-maksym-id')).not.toBeInTheDocument(),
+    )
+    expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+    expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  it('a /users list without him: nothing preselected, submit sends nothing', async () => {
+    usersResponse = () => Promise.resolve({ data: [KOSTYA] })
+    renderDialog()
+    expect(await screen.findByTestId('pay-salary-account-admin-kostya-id')).not.toHaveClass(
+      'border-primary',
+    )
+    await submitWithReceipt()
+    await expectBlocked()
+  })
+
+  it('after a hand pick, closing and opening another row brings his default back', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const at = (tx: TransactionDto | null) => (
+      <QueryClientProvider client={qc}>
+        <PaySalaryDialog tx={tx} onClose={() => {}} />
+      </QueryClientProvider>
+    )
+    const view = render(at(TX), { wrapper: I18nTestProvider })
+    fireEvent.click(await screen.findByTestId('pay-salary-account-admin-kostya-id'))
+    fireEvent.click(screen.getByTestId('pay-salary-cancel'))
+    view.rerender(at(null))
+    view.rerender(at({ ...TX, id: 'another-salary-row' }))
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toHaveClass(
+      'border-primary',
+    )
+    await submitWithReceipt()
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    const [id, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
+    expect(id).toBe('another-salary-row')
+    expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: 'maksym-id' })
   })
 })

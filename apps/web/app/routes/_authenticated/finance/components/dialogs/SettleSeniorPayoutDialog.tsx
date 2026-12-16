@@ -25,7 +25,7 @@ import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, fmtYyyymmdd, convertAmount, type ExchangeRates } from '../../constants'
 import {
   FundingSourceFields,
-  COMPANY_ACCOUNT_VALUE,
+  useDefaultPayerId,
   useSelfPayer,
   type Currency,
 } from './FundingSourceFields'
@@ -45,14 +45,10 @@ import { KeptReceiptNote } from '../KeptReceiptNote'
 /**
  * task-senior-settle-owner: pay a senior IOU (SENIOR_PENDING_PAYOUT row) using
  * the SAME funding selection as a SALARY. ADMIN opens this from the
- * row «Выплатить» button and chooses which account funds the payout (the shared
- * company account vs an admin partner's personal account).
- *
- *   - «Счёт компании» (default) → COMPANY_ACCOUNT. The backend debits the
- *     company account (advisory lock + balance gate) and the closing
- *     SENIOR_INCOME carries fundingSource=COMPANY_ACCOUNT.
- *   - an ADMIN partner → ADMIN_PERSONAL, payerAdminId = that partner. The
- *     company account is NOT touched.
+ * row «Выплатить» button and picks which admin's personal account funds the payout:
+ * always ADMIN_PERSONAL, payerAdminId = that admin. An ADMIN and a MANAGER default to
+ * themselves (single ADMIN, owner decision 2026-12-16); any other viewer must pick a payer
+ * before submit.
  *
  * task-remove-settle-currency (2026-07): a SENIOR settle still has no currency
  * choice — every senior obligation is denominated in USDT (see
@@ -85,33 +81,6 @@ import { KeptReceiptNote } from '../KeptReceiptNote'
  * «дропу» below. Everything else (funding picker, mutation, invalidations)
  * is identical for both row types.
  *
- * security-review PR #443 (HIGH-1 / MED-B / MED-1 round 4): a
- * DROP_PENDING_PAYOUT row booked by the drop-payout CASCADE
- * (`tx.dropCascadeOrigin !== false` — task-drop-share-pending-parity) never
- * had its share land on the shared company account (the cascade only
- * credits `payable = income*(1-dropShare%)`; the drop keeps their own cut
- * before the on-chain transfer). «Счёт компании» would silently debit money
- * the company never held. The server is the authority (see the HIGH-1/MED-B
- * guard in pending-settlement.service.ts's settleByCompany — it rejects this
- * with a 400 regardless of what the UI does); this dialog mirrors that
- * decision so an ADMIN never even reaches the rejected request:
- * for such a row the «Счёт компании» option is disabled and the default
- * account is empty (forces an explicit ADMIN-partner pick, not a guessed
- * one). A drop obligation booked by declareUsdtProjectIncome
- * (`dropCascadeOrigin === false`) is unaffected — `false` marks it as
- * non-cascade, not as a guarantee the company account holds the money (a
- * declaration can also route to a specific admin's personal wallet; see the
- * column comment in schema.ts, corrected round 5). Which pot actually pays
- * is the ADMIN's own funding-source choice below.
- *
- * MED-1 (round 4): reads `tx.dropCascadeOrigin` — the SAME marker
- * `settleByCompany` authoritatively reads — NOT `tx.payoutRequestId`. The two
- * can diverge (a FK-nulled cascade row, or — before the HIGH-1/round-4 data
- * backfill — a pre-existing admin-declared row that had no marker yet), and
- * `payoutRequestId` was only ever an approximation of the server's real
- * signal. `!== false` mirrors the server's exact fail-safe polarity: `null`
- * (unstamped/unknown) is treated the SAME as `true` (block) — only an
- * EXPLICIT `false` is treated as verified-safe.
  */
 export function SettleSeniorPayoutDialog({
   tx,
@@ -123,19 +92,15 @@ export function SettleSeniorPayoutDialog({
   const { t } = useLingui()
   const locale = useLocale()
   const qc = useQueryClient()
-  // account = COMPANY_ACCOUNT_VALUE (Счёт компании, default) OR an ADMIN
-  // partner id OR '' (no valid selection — forced for a cascade-originated
-  // drop obligation, see the HIGH-1 note above; the accountant must actively
-  // pick an admin partner, never guessed).
-  // Manager-role plan PR 7b: a MANAGER's payer defaults to himself (also after the cascade
-  // reset to '' below); manager finance parity (D-WEB) lets him pick an active ADMIN instead.
+  // account = the paying admin's id. Manager-role plan PR 7b: a MANAGER's payer defaults to
+  // himself (also after the per-row reset to '' below); manager finance parity (D-WEB) lets
+  // him pick an active ADMIN instead. An ADMIN's payer defaults to himself the same way (single
+  // ADMIN, owner decision 2026-12-16); any other viewer starts with '' and must pick.
   const selfPayer = useSelfPayer()
-  const [pickedAccount, setAccount] = useState<string>(COMPANY_ACCOUNT_VALUE)
-  // The company account (and '') is never a MANAGER's pick, so it falls back to himself.
-  const account =
-    selfPayer && (pickedAccount === COMPANY_ACCOUNT_VALUE || pickedAccount === '')
-      ? selfPayer.id
-      : pickedAccount
+  const defaultPayerId = useDefaultPayerId()
+  // Stryker disable next-line StringLiteral: this literal is unobservable — the per-row reset effect below (keyed on tx?.id) synchronously overwrites it to '' on EVERY mount before any render is visible to a consumer/test (the dialog never renders without a tx); same reasoning as the currency useState default below
+  const [pickedAccount, setAccount] = useState<string>('')
+  const account = pickedAccount || defaultPayerId
   // task-drop-payout-currency: the DROP payout's currency (SENIOR unaffected
   // — its `<AmountCurrencyInput>` block never renders, see below). Defaults
   // to the obligation's own currency (see the reset effect keyed on tx.id).
@@ -155,7 +120,6 @@ export function SettleSeniorPayoutDialog({
   // Stryker disable next-line StringLiteral: unobservable for the SAME reason as the useState default above — the mount-sync effect below (keyed on tx?.id) synchronously overwrites this to settleMinDate on EVERY mount before any render is visible to a consumer/test (the dialog never renders without a tx)
   const [txDate, setTxDate] = useState<string>('')
 
-  const isCompany = account === COMPANY_ACCOUNT_VALUE
   // settle-drop-btn: only the copy below depends on this — the mutation body /
   // funding logic is identical for both SENIOR_PENDING_PAYOUT and
   // DROP_PENDING_PAYOUT source rows.
@@ -163,20 +127,6 @@ export function SettleSeniorPayoutDialog({
   // Owner decision (fix round 7, SO-2): a MANAGER settles an IOU that already carries a receipt
   // he did not bind without a new one; the server keeps that receipt on the row unchanged.
   const keepsReceipt = tx?.payKeepsReceipt === true
-  // task-drop-payout-currency: «Счёт компании» is a USDT-only account (the
-  // backend re-forces this) — mirrors PaySalaryDialog's `effectiveCurrency`.
-  // Meaningless for a SENIOR settle (no currency picker renders there), but
-  // harmless to compute unconditionally.
-  const effectiveCurrency: Currency = isCompany ? 'USDT' : currency
-  // HIGH-1 / MED-1 (round 4): cascade-originated (or unknown-origin) drop
-  // obligation — `dropCascadeOrigin !== false` is the EXACT discriminator
-  // the server reads (resolveSource / settleByCompany), not an
-  // approximation. declareUsdtProjectIncome-booked drop IOUs carry
-  // dropCascadeOrigin=false (explicit) and are unaffected.
-  const isCascadeDropObligation = isDropPayout && tx?.dropCascadeOrigin !== false
-  const companyAccountDisabledReason = isCascadeDropObligation
-    ? t`Частка дропа з цієї виплати не проходила через рахунок компанії — оберіть особистий рахунок адміна`
-    : undefined
   // task-i18n-stage3d-pr4 (COPY-H-fin-1): this dialog SETTLES a pending IOU
   // (SENIOR_PENDING_PAYOUT/DROP_PENDING_PAYOUT → SENIOR_PAID/PAYOUT_DROP) —
   // the glossary's «розрахунок» (settle), never «виплата» (reserved for the
@@ -278,7 +228,7 @@ export function SettleSeniorPayoutDialog({
   // The obligation, re-expressed in the currency being paid. `null` while the
   // rates are loading (or unusable) — the amount field then stays empty
   // instead of showing a confidently wrong number. Equal to the obligation
-  // amount, unconverted, when `effectiveCurrency` is the obligation's own
+  // amount, unconverted, when `currency` is the obligation's own
   // currency (AC2 — no recalculation when the currency is unchanged).
   // task-cascade-preview-ui (task 5): the accumulator this row already carries,
   // or `null` on the overwhelming majority of rows that carry none.
@@ -299,11 +249,12 @@ export function SettleSeniorPayoutDialog({
     const owedNow = settlement ? settlement.remaining : Number(tx.amount)
     // Stryker disable next-line ConditionalExpression: reachable ONLY on a DROP settle whose accumulator is in another currency — the branch feeds the disabled amount field, which is not rendered at all for a SENIOR settle, and the summary half of the same `null` (the «К доплате сейчас» dash) IS asserted by SR-5
     if (owedNow === null) return null
-    return convertAmount(owedNow, tx.currency, effectiveCurrency, rates)
-  }, [tx, settlement, effectiveCurrency, rates])
+    return convertAmount(owedNow, tx.currency, currency, rates)
+  }, [tx, settlement, currency, rates])
 
   function resetState() {
-    setAccount(COMPANY_ACCOUNT_VALUE)
+    // Stryker disable next-line StringLiteral: unobservable for the SAME reason as the `setCurrency('USDT')` suppression right below — resetState only ever runs right before onClose (tx→null, nothing renders) or right before a NEW tx mounts/rerenders in, and in EITHER case the per-row reset effect (keyed on tx?.id) overwrites this value before any consumer can read it
+    setAccount('')
     // Stryker disable next-line StringLiteral: unobservable for the SAME reason as the useState default above — resetState only ever runs right before onClose (tx→null, nothing renders) or right before a NEW tx mounts/rerenders in, and in EITHER case the mount-sync effect (keyed on tx?.id) overwrites this value before any consumer can read it
     setCurrency('USDT')
     setTxDate('')
@@ -312,17 +263,11 @@ export function SettleSeniorPayoutDialog({
     setAccountError(null)
   }
 
-  // HIGH-1: when the dialog opens for a NEW cascade-originated drop
-  // obligation, force the default OFF «Счёт компании» — an explicit admin
-  // pick is required (see the docstring above for why an auto-picked admin
-  // partner would be worse than forcing the choice).
-  // Deliberately keyed on tx identity only (isCascadeDropObligation is itself
-  // derived from tx, so it is intentionally omitted) — re-running per new tx
-  // is correct; re-running on every render would fight the user's own pick.
+  // Every NEW row starts with no payer picked — an explicit admin pick is required per
+  // settlement, never a pick left over from another row. Keyed on tx identity only:
+  // re-running on every render would fight the user's own pick.
   useEffect(() => {
-    if (tx && isCascadeDropObligation) {
-      setAccount('')
-    }
+    setAccount('')
   }, [tx?.id])
 
   // task-drop-payout-currency (AC2 default): every time the dialog opens for
@@ -344,24 +289,17 @@ export function SettleSeniorPayoutDialog({
     setTxDate(settleMinDate)
   }, [tx?.id])
 
-  // Select the account: when switching to «Счёт компании» the currency is
-  // locked to USDT (mirrors PaySalaryDialog's `selectAccount`) — a no-op for
-  // a SENIOR settle (no currency picker there).
   function selectAccount(value: string) {
     setAccount(value)
     setAccountError(null)
-    if (value === COMPANY_ACCOUNT_VALUE) setCurrency('USDT')
   }
 
   const mutation = useMutation({
     mutationFn: () => {
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
       const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
-      // The funding source is chosen HERE (mirrors PaySalaryDialog):
-      //   - «Счёт компании» → COMPANY_ACCOUNT (the account is USDT-only; the
-      //     backend forces it and gates the balance).
-      //   - an ADMIN partner → ADMIN_PERSONAL, payerAdminId = that partner; the
-      //     company account is untouched.
+      // The payer is chosen HERE (mirrors PaySalaryDialog): always ADMIN_PERSONAL,
+      // payerAdminId = the picked admin.
       // task-remove-settle-currency: a SENIOR settle sends no `currency` field
       // — the backend defaults it to the obligation's own currency (USDT).
       // task-drop-payout-currency: a DROP settle DOES send one — the amount
@@ -374,9 +312,9 @@ export function SettleSeniorPayoutDialog({
       // pending-settlement.service.ts). DROP-only, mirroring `currency`
       // above — a SENIOR settle sends neither.
       return financeApi.settleSeniorPayoutFromTransaction(tx!.id, {
-        fundingSource: isCompany ? 'COMPANY_ACCOUNT' : 'ADMIN_PERSONAL',
-        ...(isCompany ? {} : { payerAdminId: account }),
-        ...(isDropPayout ? { currency: effectiveCurrency } : {}),
+        fundingSource: 'ADMIN_PERSONAL',
+        payerAdminId: account,
+        ...(isDropPayout ? { currency } : {}),
         txDate,
         ...(keepsReceipt ? {} : { receiptDocumentId, receiptExternalUrl }),
       })
@@ -396,14 +334,12 @@ export function SettleSeniorPayoutDialog({
         paid ? `${successMessage}: ${fmtAmount(paid.amount, paid.currency)}` : successMessage,
       )
       // Invalidate everything the settlement touches: the transactions list (the
-      // row flips + a new SENIOR_INCOME appears), profile feeds, the
-      // company-account balance / summary, and the auto-generated invoice list.
+      // row flips + a new SENIOR_INCOME appears), profile feeds, the summary,
+      // and the auto-generated invoice list.
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['profile-transactions'] })
       void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      // Only a company-funded settlement debits the company account.
-      if (isCompany) void qc.invalidateQueries({ queryKey: ['company-account'] })
       void qc.invalidateQueries({ queryKey: ['invoices'] })
       onClose()
       resetState()
@@ -427,33 +363,20 @@ export function SettleSeniorPayoutDialog({
   // task-receipts-frontend: client-side gate (mirrors PaySalaryDialog) —
   // blocks mutation.mutate() when the receipt is missing/invalid, delegating
   // the rule to the SAME shared function the backend refine uses.
-  // task-remove-settle-currency / task-drop-payout-currency: `effectiveCurrency`
-  // is always USDT for a SENIOR settle (matches the backend default), and
+  // task-remove-settle-currency / task-drop-payout-currency: `currency`
+  // is the obligation's own (USDT) for a SENIOR settle (matches the backend default), and
   // whatever the owner picked for a DROP settle.
-  // HIGH-1: additionally blocks submit when no valid account is selected yet
-  // (empty string — the forced-off default for a cascade-drop obligation) or,
-  // defensively, if `isCompany` were somehow still true for one (the button
-  // is disabled in the UI, but this is the same belt-and-suspenders pattern
-  // as the receipt gate — never trust only the disabled attribute).
+  // Additionally blocks submit while no payer is picked ('' — a viewer with no default payer).
   function handleSubmit() {
-    if (isCascadeDropObligation && (!account || isCompany)) {
-      // `companyAccountDisabledReason` is derived from the SAME
-      // `isCascadeDropObligation` flag this branch is already gated on (see
-      // its `const` above) — whenever this line runs, the left side is
-      // always truthy, so the `??` fallback text can never actually render
-      // under the current data model. Kept as a defensive
-      // belt-and-suspenders default, not dead code to delete.
-      setAccountError(
-        // Stryker disable next-line LogicalOperator: unobservable — see comment above.
-        companyAccountDisabledReason ?? t`Оберіть особистий рахунок адміна для цього розрахунку`,
-      )
+    if (!account) {
+      setAccountError(t`Оберіть рахунок, з якого оплачено`)
       return
     }
     const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
     const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
     const err = keepsReceipt
       ? null
-      : receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, effectiveCurrency)
+      : receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency)
     if (err) {
       // fix-round 1 (CR-M-1): `err` is now a `zod.<CODE>` key — translate
       // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).
@@ -574,11 +497,9 @@ export function SettleSeniorPayoutDialog({
             enabled={!!tx}
             testIdPrefix="settle-senior"
             hideCurrency
-            disableCompanyAccount={isCascadeDropObligation}
-            disableCompanyAccountReason={companyAccountDisabledReason}
             selfPayer={selfPayer}
           />
-          {accountError && (
+          {accountError && !account && (
             <p className="text-xs text-destructive" data-testid="settle-senior-error-account">
               {accountError}
             </p>
@@ -670,12 +591,11 @@ export function SettleSeniorPayoutDialog({
             <div data-testid="settle-senior-amount-field">
               <AmountCurrencyInput
                 amount={expectedAmount !== null ? expectedAmount.toFixed(2) : ''}
-                currency={effectiveCurrency}
+                currency={currency}
                 onAmountChange={() => {}}
                 onCurrencyChange={setCurrency}
                 label={t`Сума розрахунку`}
                 disableAmount
-                disableCurrency={isCompany}
                 errorTestId="settle-senior-amount-error"
               />
             </div>
@@ -697,7 +617,7 @@ export function SettleSeniorPayoutDialog({
                   setReceiptError(null)
                 }}
                 label={t`Чек / підтвердження *`}
-                explorerOnly={effectiveCurrency === 'USDT'}
+                explorerOnly={currency === 'USDT'}
                 error={receiptError ?? undefined}
               />
               {receiptError && (

@@ -15,8 +15,6 @@ type CreateTransactionValidatorArgs = {
   effectiveCurrency: Currency
   isAdmin: boolean
   receiverId: string
-  dividendReceiverId: string
-  companyBalance: number
   expenseScope: ExpenseScope
   category: string
 }
@@ -33,8 +31,6 @@ export function useCreateTransactionValidator({
   effectiveCurrency,
   isAdmin,
   receiverId,
-  dividendReceiverId,
-  companyBalance,
   expenseScope,
   category,
 }: CreateTransactionValidatorArgs) {
@@ -89,13 +85,6 @@ export function useCreateTransactionValidator({
     }
     // Manager-role plan PR 9: the MANAGER_PAYOUT receiver is always picked explicitly.
     if (type === 'MANAGER_PAYOUT' && !receiverId) errors.receiver = t`Виберіть менеджера`
-    if (type === 'DIVIDEND') {
-      // Stryker disable next-line ConditionalExpression: `dividendReceiverId` defaults to `receiverId || user?.id || ''`, and the mocked auth user always has an `id` — so this branch is unreachable in every test in this suite (the same reason a neighbouring `Stryker disable` note documents for the analogous default-receiver derivation).
-      if (!dividendReceiverId) errors.receiver = t`Виберіть отримувача-партнера`
-      if (!isNaN(amt) && amt > 0 && amt > companyBalance) {
-        errors.amount = t`Сума перевищує баланс рахунку компанії`
-      }
-    }
     return errors
   }
 }

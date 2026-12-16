@@ -247,9 +247,6 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
     'PERSON_NAME_NO_AUTOFILL',
   'app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx#3': 'HANDLE',
 
-  // ---- routes/_authenticated/admin/ChangeWalletAddressDialog.tsx ----
-  'app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx#2': 'WALLET_HASH', // "Новый адрес" — #1 (current, readOnly) is auto-exempt
-
   // ---- routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx ----
   'app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx#id:edit-telegram':
     'URL', // validated as an https://t.me/... link, not a handle
@@ -262,7 +259,7 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
   'testid:payout-detail-manual-tx-hash': 'WALLET_HASH',
 
   // ---- routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx ----
-  'testid:create-transaction-dividend-amount': 'MONEY', // already compliant pre-existing inputMode="decimal"
+  // (its dividend amount field left with the company account; no classified field remains)
 
   // ---- routes/_authenticated/interviews/components/CreateInterviewDialog.tsx ----
   'app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx#2': 'URL', // "Ссылка на вакансию"

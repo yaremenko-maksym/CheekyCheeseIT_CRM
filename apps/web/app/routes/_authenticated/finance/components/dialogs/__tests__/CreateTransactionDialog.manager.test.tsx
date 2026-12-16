@@ -3,8 +3,8 @@
  * him from this dialog — ADMIN_INCOME (receiver himself or an active ADMIN since manager finance
  * parity D-INCOME, on a USDT project too since the D2 override of 2026-12-15; own non-USDT
  * projects, and any of his USDT projects since G5) and SALARY (his scoped `/users`). Everything else stays hidden: EXPENSE (no
- * project-scope field yet), ADMIN_TRANSFER (no ADMIN directory for him), DIVIDEND, and the
- * company-account balance he cannot read.
+ * project-scope field yet) and ADMIN_TRANSFER (no ADMIN directory for him). The company account
+ * and its DIVIDEND type left the CRM, so he never queries it.
  */
 import { render, screen, fireEvent } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -86,7 +86,10 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     renderDialog()
     expect(enabledFor('projects')).toBe(true)
     expect(enabledFor('users-all')).toBe(true)
-    expect(enabledFor('company-account')).toBe(false)
+    const keys = vi
+      .mocked(useQuery)
+      .mock.calls.map(([opts]) => (opts as { queryKey: unknown[] }).queryKey[0])
+    expect(keys).not.toContain('company-account')
   })
 
   // D-RECEIPT: the API scopes his receipt upload by an existing cash row in his scope; a new row

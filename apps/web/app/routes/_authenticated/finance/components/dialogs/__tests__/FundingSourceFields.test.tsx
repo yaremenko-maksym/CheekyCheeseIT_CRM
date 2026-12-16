@@ -1,9 +1,6 @@
 /**
- * FundingSourceFields — the company-account option for an ADMIN payer (no `selfPayer`).
- *
- * Manager-role plan PR 7b wrapped this option in `!selfPayer && …`; these cases pin what an
- * ADMIN still sees: the live company balance, the selected / unselected / disabled styling, and
- * the "selected" dot, which is shown only for a selectable, selected company account.
+ * FundingSourceFields — the payer picker offers only personal admin accounts (the company
+ * account was removed): an ADMIN sees every ADMIN partner, a MANAGER himself plus the ADMINs.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -19,7 +16,6 @@ vi.mock('@/lib/axios', () => ({
   api: { get: (...args: unknown[]) => getMock(...(args as [string])) },
 }))
 
-const getAccountMock = vi.fn().mockResolvedValue({ balance: 4321 })
 // Manager finance parity: a MANAGER's payer list reads `/finance/cash-parties` (the manager's
 // own id is filtered out even if the API ever returned it).
 const getCashPartiesMock = vi.fn().mockResolvedValue([
@@ -28,17 +24,16 @@ const getCashPartiesMock = vi.fn().mockResolvedValue([
   { id: 'admin-b', displayName: 'Адмін Б' },
 ])
 vi.mock('../../../api', () => ({
-  companyAccountApi: { getAccount: () => getAccountMock() },
   financeApi: { getCashParties: () => getCashPartiesMock() },
 }))
 
-import { COMPANY_ACCOUNT_VALUE, FundingSourceFields } from '../FundingSourceFields'
+import { FundingSourceFields } from '../FundingSourceFields'
 
 function renderFields(props: {
   account: string
-  disableCompanyAccount?: boolean
   selfPayer?: { id: string; displayName: string }
   enabled?: boolean
+  hideCurrency?: boolean
 }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -46,10 +41,9 @@ function renderFields(props: {
       <FundingSourceFields
         account={props.account}
         onSelectAccount={() => {}}
-        hideCurrency
+        hideCurrency={props.hideCurrency ?? true}
+        currency="UAH"
         testIdPrefix="fsf"
-        disableCompanyAccount={props.disableCompanyAccount ?? false}
-        disableCompanyAccountReason="reason"
         selfPayer={props.selfPayer}
         {...(props.enabled === undefined ? {} : { enabled: props.enabled })}
       />
@@ -58,67 +52,96 @@ function renderFields(props: {
   )
 }
 
-const companyButton = () => screen.getByTestId('fsf-account-company')
-const selectedDot = () => screen.queryByTestId('fsf-account-company-selected')
+const ADMINS = {
+  data: [
+    { id: 'admin-a', displayName: 'Адмін А', role: 'ADMIN' },
+    { id: 'admin-b', displayName: 'Адмін Б', role: 'ADMIN' },
+    { id: 'hr-1', displayName: 'HR', role: 'HR' },
+  ],
+}
 
 beforeEach(async () => {
   await loadCatalog('uk')
-  getAccountMock.mockClear()
   getMock.mockClear()
   getCashPartiesMock.mockClear()
   currentUser = undefined
 })
 
-describe('FundingSourceFields — company account for an ADMIN payer', () => {
-  it('reads the company balance and shows it when the company account is selected', async () => {
-    renderFields({ account: COMPANY_ACCOUNT_VALUE })
-    await waitFor(() =>
-      expect(screen.getByTestId('fsf-company-balance-hint')).toHaveTextContent(/321/),
-    )
-    expect(getAccountMock).toHaveBeenCalled()
+describe('FundingSourceFields — ADMIN payer: personal accounts only', () => {
+  it('renders no company account option and no company balance hint', async () => {
+    getMock.mockResolvedValueOnce(ADMINS)
+    renderFields({ account: '' })
+    await screen.findByTestId('fsf-account-admin-admin-a')
+    expect(screen.queryByTestId('fsf-account-company')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('fsf-company-balance-hint')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('fsf-company-disabled-reason')).not.toBeInTheDocument()
+    expect(screen.queryByText('Рахунок компанії')).not.toBeInTheDocument()
   })
 
-  it('marks a selected, selectable company account with the selected style and dot', () => {
-    renderFields({ account: COMPANY_ACCOUNT_VALUE })
-    expect(companyButton()).toHaveClass('rounded-lg', 'border-primary')
-    expect(companyButton()).not.toHaveClass('cursor-not-allowed')
-    expect(selectedDot()).not.toBeNull()
+  it('with no account picked yet, no payer is marked selected', async () => {
+    getMock.mockResolvedValueOnce(ADMINS)
+    renderFields({ account: '' })
+    expect(await screen.findByTestId('fsf-account-admin-admin-a')).not.toHaveClass('border-primary')
+    expect(screen.getByTestId('fsf-account-admin-admin-b')).not.toHaveClass('border-primary')
   })
 
-  it('shows an unselected company account muted, without the dot', () => {
-    renderFields({ account: 'admin-id' })
-    expect(companyButton()).toHaveClass('bg-muted/20')
-    expect(companyButton()).not.toHaveClass('border-primary')
-    expect(selectedDot()).toBeNull()
+  it('marks only the picked admin as selected', async () => {
+    getMock.mockResolvedValueOnce(ADMINS)
+    renderFields({ account: 'admin-b' })
+    expect(await screen.findByTestId('fsf-account-admin-admin-b')).toHaveClass('border-primary')
+    expect(screen.getByTestId('fsf-account-admin-admin-a')).toHaveClass('bg-muted/20')
+    expect(screen.getByTestId('fsf-account-admin-admin-a')).not.toHaveClass('border-primary')
   })
 
-  it('shows a disabled company account as not allowed, without the dot, even when selected', () => {
-    renderFields({ account: COMPANY_ACCOUNT_VALUE, disableCompanyAccount: true })
-    expect(companyButton()).toBeDisabled()
-    expect(companyButton()).toHaveClass('cursor-not-allowed')
-    expect(companyButton()).not.toHaveClass('border-primary')
-    expect(selectedDot()).toBeNull()
+  it('the currency select is never locked: enabled with a picked admin and a non-USDT value', async () => {
+    getMock.mockResolvedValueOnce(ADMINS)
+    renderFields({ account: 'admin-a', hideCurrency: false })
+    await screen.findByTestId('fsf-account-admin-admin-a')
+    const trigger = screen.getByTestId('fsf-currency-trigger')
+    expect(trigger).toBeEnabled()
+    expect(trigger).toHaveTextContent('UAH')
   })
 })
 
 describe('FundingSourceFields — payer list (manager finance parity)', () => {
-  it('ADMIN: partners come from /users filtered to ADMIN, plus the company account', async () => {
+  it('ADMIN: reads the users-all cache CreateTransactionDialog shares (one request)', () => {
+    getMock.mockImplementationOnce(() => new Promise(() => {}))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    qc.setQueryData(['users-all'], ADMINS.data)
+    render(
+      <QueryClientProvider client={qc}>
+        <FundingSourceFields
+          account=""
+          onSelectAccount={() => {}}
+          hideCurrency
+          testIdPrefix="fsf"
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByTestId('fsf-account-admin-admin-b')).toBeInTheDocument()
+  })
+
+  it('ADMIN: partners come from /users filtered to ADMIN, and nothing else', async () => {
     getMock.mockResolvedValueOnce({
       data: [
         { id: 'admin-a', displayName: 'Адмін А', role: 'ADMIN' },
         { id: 'hr-1', displayName: 'HR', role: 'HR' },
       ],
     })
-    renderFields({ account: COMPANY_ACCOUNT_VALUE })
+    renderFields({ account: '' })
     expect(await screen.findByTestId('fsf-account-admin-admin-a')).toHaveTextContent(
       'З особистого рахунку партнера',
     )
     expect(screen.queryByTestId('fsf-account-admin-hr-1')).not.toBeInTheDocument()
-    expect(companyButton()).toBeInTheDocument()
+    expect(screen.getAllByTestId(/^fsf-account-/).map((el) => el.dataset.testid)).toEqual([
+      'fsf-account-section',
+      'fsf-account-admin-admin-a',
+    ])
     expect(getCashPartiesMock).not.toHaveBeenCalled()
   })
 
-  it('MANAGER: himself first, then the cash-party ADMINs; no company account or balance', async () => {
+  it('MANAGER: himself first, then the cash-party ADMINs; /users is not read', async () => {
     currentUser = MANAGER
     renderFields({ account: MANAGER.id, selfPayer: { id: MANAGER.id, displayName: 'Менеджер' } })
     await screen.findByTestId('fsf-account-admin-admin-a')
@@ -136,9 +159,7 @@ describe('FundingSourceFields — payer list (manager finance parity)', () => {
     expect(screen.getByTestId('fsf-account-admin-admin-a')).toHaveTextContent(
       'З особистого рахунку партнера',
     )
-    expect(screen.queryByTestId('fsf-account-company')).not.toBeInTheDocument()
     expect(getMock).not.toHaveBeenCalled()
-    expect(getAccountMock).not.toHaveBeenCalled()
   })
 
   // Fix round 1 (CR-H-1): a disabled field (closed dialog) reads no cash parties, even for a
@@ -176,7 +197,7 @@ describe('FundingSourceFields — cash-parties load error', () => {
   it('ADMIN: no payers error — the cash parties are never queried', async () => {
     getCashPartiesMock.mockRejectedValue(new Error('network'))
     try {
-      renderFields({ account: COMPANY_ACCOUNT_VALUE })
+      renderFields({ account: '' })
       await waitFor(() => expect(getMock).toHaveBeenCalled())
       expect(getCashPartiesMock).not.toHaveBeenCalled()
       expect(screen.queryByTestId('fsf-payers-error')).not.toBeInTheDocument()

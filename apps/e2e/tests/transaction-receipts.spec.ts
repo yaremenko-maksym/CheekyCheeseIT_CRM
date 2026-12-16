@@ -53,7 +53,6 @@ import {
   createPayoutRequestViaAPI,
   payPayoutRequestViaAPI,
   listTransactionsByProjectViaAPI,
-  declareUsdtIncomeViaAPI,
 } from './fixtures'
 
 const REAL_API = `${REAL_API_BASE}/api`
@@ -185,24 +184,7 @@ test.describe('Transaction receipts — create-block без чека (mandatory)
     await expect(dialog).toBeVisible()
   })
 
-  test('DIVIDEND без чека → submit заблокирован (ADMIN)', async ({ page }) => {
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
-    await page.goto('/finance')
-
-    await page.getByTestId('finance-create-transaction-button').click()
-    const dialog = page.getByTestId('create-transaction-dialog')
-    await expect(dialog).toBeVisible()
-    await dialog.getByTestId('create-transaction-type-dividend').click()
-    // Receiver defaults to self (the calling ADMIN) — only amount + receipt.
-    await dialog.getByTestId('create-transaction-dividend-amount').fill('1')
-
-    await dialog.getByTestId('create-transaction-submit').click()
-    await expect(dialog.getByTestId('create-transaction-error-receipt')).toBeVisible()
-    await expect(dialog).toBeVisible()
-  })
-
   test('USDT-проект без чека → submit заблокирован (ADMIN)', async ({ page }) => {
-    const uk = await loadMessages('uk')
     const suffix = uniqueSuffix()
     const dropEmail = `receipts-usdt-block-${suffix}@cheekycheese.dev`
     const projectName = `Receipts USDT Block ${suffix}`
@@ -232,9 +214,8 @@ test.describe('Transaction receipts — create-block без чека (mandatory)
       await dialog.getByTestId('create-transaction-project-trigger').click()
       await page.getByRole('option', { name: projectName, exact: true }).click()
       await dialog.getByTestId('admin-income-receiver-trigger').click()
-      await page
-        .getByRole('option', { name: assertInCatalog(uk, 'Рахунок компанії'), exact: true })
-        .click()
+      // Kostya — a seed ADMIN; the company account receiver is gone (S1).
+      await page.getByRole('option', { name: 'Kostya', exact: true }).click()
       await dialog.getByPlaceholder('0.00').fill('100')
 
       // A USDT-payment project is ALWAYS explorer-only — the file tab must not even render.
@@ -386,7 +367,6 @@ test.describe('Transaction receipts — создание с чеком (не-USD
 
 test.describe('Transaction receipts — USDT explorer-only', () => {
   test('USDT-проект: не-explorer ссылка → блок с явной ошибкой', async ({ page }) => {
-    const uk = await loadMessages('uk')
     const suffix = uniqueSuffix()
     const dropEmail = `receipts-usdt-badlink-${suffix}@cheekycheese.dev`
     const projectName = `Receipts USDT BadLink ${suffix}`
@@ -415,9 +395,8 @@ test.describe('Transaction receipts — USDT explorer-only', () => {
       await dialog.getByTestId('create-transaction-project-trigger').click()
       await page.getByRole('option', { name: projectName, exact: true }).click()
       await dialog.getByTestId('admin-income-receiver-trigger').click()
-      await page
-        .getByRole('option', { name: assertInCatalog(uk, 'Рахунок компанії'), exact: true })
-        .click()
+      // Kostya — a seed ADMIN; the company account receiver is gone (S1).
+      await page.getByRole('option', { name: 'Kostya', exact: true }).click()
       await dialog.getByPlaceholder('0.00').fill('100')
 
       // Explorer hint is shown; the tab toggle is absent (already asserted in
@@ -435,60 +414,6 @@ test.describe('Transaction receipts — USDT explorer-only', () => {
         receiptErrorMessages['zod-error.RECEIPT_USDT_LINK_REQUIRED']!,
       )
       await expect(dialog).toBeVisible()
-    } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
-      await cleanupDropViaAPI(page, dropId)
-    }
-  })
-
-  // Happy-path USDT-project-declaration-with-explorer-link is covered
-  // end-to-end by drop-share-usdt-income.spec.ts (both receiver branches). DIVIDEND is the
-  // other ALWAYS-explorer-only type in this dialog — exercised fresh here.
-  test('DIVIDEND: file-режим недоступен, explorer-ссылка → создаётся', async ({ page }) => {
-    // Self-contained balance top-up — DIVIDEND amount must not exceed the
-    // company-account balance, and this test must not depend on side effects
-    // left behind by other spec files/runs.
-    const suffix = uniqueSuffix()
-    const dropEmail = `receipts-dividend-${suffix}@cheekycheese.dev`
-    const projectName = `Receipts Dividend Topup ${suffix}`
-
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
-    const { dropId } = await createDropViaAPI(page, {
-      email: dropEmail,
-      displayName: `Receipts Dividend ${suffix}`,
-    })
-    await onboardDropViaAPI(page, { dropId, dropEmail })
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
-    const { projectId } = await createDropProjectViaAPI(page, {
-      dropId,
-      seniorEmail: SEED_EMAILS.seniorA,
-      name: projectName,
-      paymentType: 'USDT',
-    })
-    await declareUsdtIncomeViaAPI(page, {
-      projectId,
-      amount: 500,
-      receiverId: 'COMPANY_ACCOUNT',
-    })
-
-    try {
-      await page.goto('/finance')
-      await page.getByTestId('finance-create-transaction-button').click()
-      const dialog = page.getByTestId('create-transaction-dialog')
-      await expect(dialog).toBeVisible()
-      await dialog.getByTestId('create-transaction-type-dividend').click()
-
-      // Always explorer-only — no file tab at all for DIVIDEND.
-      await expect(dialog.getByTestId('receipt-input-mode-file')).not.toBeAttached()
-      await expect(dialog.getByTestId('receipt-input-url-field')).toBeVisible()
-
-      await dialog.getByTestId('create-transaction-dividend-amount').fill('1')
-      await dialog
-        .getByTestId('receipt-input-url-field')
-        .fill('https://etherscan.io/tx/0xdividend0001')
-
-      await dialog.getByTestId('create-transaction-submit').click()
-      await expect(dialog).not.toBeVisible()
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await cleanupDropViaAPI(page, dropId)
@@ -530,6 +455,9 @@ test.describe('Transaction receipts — pay/settle без чека → блок'
 
     const dialog = page.getByTestId('pay-salary-dialog')
     await expect(dialog).toBeVisible()
+    // S1: an ADMIN defaults to himself as payer; the explicit pick keeps only the receipt missing.
+    const adminId = await userIdByEmail(page, SEED_ADMIN_EMAIL)
+    await dialog.getByTestId(`pay-salary-account-admin-${adminId}`).click()
     await dialog.getByRole('button', { name: assertInCatalog(uk, 'Позначити як оплачено') }).click()
     await expect(dialog.getByTestId('pay-salary-error-receipt')).toBeVisible()
     await expect(dialog).toBeVisible()
@@ -593,8 +521,10 @@ test.describe('Transaction receipts — pay/settle без чека → блок'
 
       const dialog = page.getByTestId('settle-senior-dialog')
       await expect(dialog).toBeVisible()
-      // Default account = «Рахунок компанії» (COMPANY_ACCOUNT, currency locked
-      // USDT) — leave it, just try to submit without a receipt.
+      // S1: an ADMIN defaults to himself as payer; pick the paying admin
+      // explicitly anyway, then try to submit without a receipt.
+      const adminId = await userIdByEmail(page, SEED_ADMIN_EMAIL)
+      await dialog.getByTestId(`settle-senior-account-admin-${adminId}`).click()
       await dialog
         .getByRole('button', { name: assertInCatalog(uk, 'Підтвердити розрахунок') })
         .click()

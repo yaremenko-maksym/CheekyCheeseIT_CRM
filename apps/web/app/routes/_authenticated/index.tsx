@@ -137,7 +137,7 @@ function CrmDashboard() {
  *   - PAYOUT «Подтвердить оплату»         → ConfirmPayoutDialog
  *   - SALARY «Выплатить»                  → PaySalaryDialog
  * Каждый диалог сам инвалидирует свои query-ключи (['transactions'],
- * ['finance-summary'], ['company-account'] …). Здесь мы дополнительно
+ * ['finance-summary'] …). Здесь мы дополнительно
  * инвалидируем ['admin','summary'] на закрытии диалога, чтобы строка дашборда
  * обновилась после успешной оплаты.
  */

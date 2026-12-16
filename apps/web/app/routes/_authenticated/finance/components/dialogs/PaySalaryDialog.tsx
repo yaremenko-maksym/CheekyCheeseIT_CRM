@@ -35,7 +35,7 @@ import { formatTxOrCreated } from '../../utils/tx-date'
 import { convertAmount, fmtAmount, type ExchangeRates } from '../../constants'
 import {
   FundingSourceFields,
-  COMPANY_ACCOUNT_VALUE,
+  useDefaultPayerId,
   useSelfPayer,
   type Currency,
 } from './FundingSourceFields'
@@ -52,16 +52,15 @@ export function PaySalaryDialog({
   const { t } = useLingui()
   const locale = useLocale()
   const qc = useQueryClient()
-  // account = COMPANY_ACCOUNT_VALUE (company account, default) OR an ADMIN partner id.
-  // Manager-role plan PR 7b: a MANAGER's payer defaults to himself; manager finance parity
-  // (D-WEB) lets him pick an active ADMIN instead. The company account is never his option.
+  // account = the paying admin's id. Manager-role plan PR 7b: a MANAGER's payer defaults to
+  // himself; manager finance parity (D-WEB) lets him pick an active ADMIN instead. An ADMIN's
+  // payer defaults to himself too (single ADMIN, owner decision 2026-12-16); any other viewer
+  // starts with '' and must pick. A hand pick always wins.
   const selfPayer = useSelfPayer()
-  const [pickedAccount, setAccount] = useState<string>(COMPANY_ACCOUNT_VALUE)
-  // The company account (and '') is never a MANAGER's pick, so it falls back to himself.
-  const account =
-    selfPayer && (pickedAccount === COMPANY_ACCOUNT_VALUE || pickedAccount === '')
-      ? selfPayer.id
-      : pickedAccount
+  const defaultPayerId = useDefaultPayerId()
+  const [pickedAccount, setAccount] = useState<string>('')
+  const account = pickedAccount || defaultPayerId
+  const [accountError, setAccountError] = useState<string | null>(null)
   const [currency, setCurrency] = useState<Currency>('USDT')
   // task-salary-pay-amount: the amount ACTUALLY paid, in `currency`. Prefilled
   // from the rate-derived expectation and editable — see the sync effect below.
@@ -79,13 +78,9 @@ export function PaySalaryDialog({
   const [notes, setNotes] = useState('')
   const [payoutDate, setPayoutDate] = useState(kyivToday)
 
-  const isCompany = account === COMPANY_ACCOUNT_VALUE
   // Fix round 7 (owner decision 2026-12-08): the server marks a MANAGER's row whose pay keeps the
   // receipt already on it; then there is no receipt input, no receipt rule and none is sent.
   const keepsReceipt = tx?.payKeepsReceipt === true
-  // The company account is a USDT-only account — the backend re-forces this, so
-  // every conversion below must reason about what will ACTUALLY be paid.
-  const effectiveCurrency: Currency = isCompany ? 'USDT' : currency
 
   // Same query key `AmountCurrencyInput` uses internally (calendar-day scoped,
   // so a tab left open past midnight refetches): an identical key means ONE
@@ -120,8 +115,8 @@ export function PaySalaryDialog({
   // instead of showing a confidently wrong number.
   const expectedAmount = useMemo(() => {
     if (!tx) return null
-    return convertAmount(tx.amount, tx.currency, effectiveCurrency, rates)
-  }, [tx, effectiveCurrency, rates])
+    return convertAmount(tx.amount, tx.currency, currency, rates)
+  }, [tx, currency, rates])
 
   // Prefill / re-prefill with the rate-derived expectation until the ADMIN
   // edits the field themselves.
@@ -161,7 +156,8 @@ export function PaySalaryDialog({
       : null
 
   function resetState() {
-    setAccount(COMPANY_ACCOUNT_VALUE)
+    setAccount('')
+    setAccountError(null)
     setCurrency('USDT')
     setAmountInput('')
     setAmountTouched(false)
@@ -178,18 +174,15 @@ export function PaySalaryDialog({
     mutationFn: () => {
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
       const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
-      // task-salary-pay-flow: the funding source + currency are chosen HERE.
-      //   - the company account → COMPANY_ACCOUNT, currency forced USDT (the account
-      //     is USDT-only; the backend re-forces it and gates the balance).
-      //   - an ADMIN partner → ADMIN_PERSONAL, payerAdminId = that partner, the
-      //     chosen currency (any) is used.
+      // task-salary-pay-flow: the payer + currency are chosen HERE — always
+      // ADMIN_PERSONAL, payerAdminId = the picked admin, in the chosen currency (any).
       // task-salary-pay-amount: `paidAmount` is the figure that lands on the row
       // (the FACT of the payment); the backend snapshots the obligation it
       // settles into originalAmount / originalCurrency / exchangeRate.
       return financeApi.paySalary(tx!.id, {
-        fundingSource: isCompany ? 'COMPANY_ACCOUNT' : 'ADMIN_PERSONAL',
-        ...(isCompany ? {} : { payerAdminId: account }),
-        currency: effectiveCurrency,
+        fundingSource: 'ADMIN_PERSONAL',
+        payerAdminId: account,
+        currency,
         paidAmount: parsedPaidAmount,
         txDate: payoutDate,
         ...(keepsReceipt ? {} : { receiptDocumentId, receiptExternalUrl }),
@@ -199,8 +192,6 @@ export function PaySalaryDialog({
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      // A company-funded payout debits the company account → refresh its balance.
-      if (isCompany) void qc.invalidateQueries({ queryKey: ['company-account'] })
       onClose()
       resetState()
     },
@@ -211,11 +202,9 @@ export function PaySalaryDialog({
     resetState()
   }
 
-  // Select the account: when switching to the company account the currency is locked
-  // to USDT; switching to a partner restores an editable currency.
   function selectAccount(value: string) {
     setAccount(value)
-    if (value === COMPANY_ACCOUNT_VALUE) setCurrency('USDT')
+    setAccountError(null)
   }
 
   // task-receipts-frontend: client-side gate (mirrors CreateTransactionDialog) —
@@ -234,7 +223,7 @@ export function PaySalaryDialog({
     // consulted here — it must never block a payment.
     const receiptErr = keepsReceipt
       ? null
-      : receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, effectiveCurrency)
+      : receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency)
     // fix-round 1 (CR-M-1 sweep): `receiptErr` is now a `zod.<CODE>` key —
     // translate before rendering (this dialog already imports
     // `translateZodMessage` for `transactionAmountError` above; same fix).
@@ -243,7 +232,7 @@ export function PaySalaryDialog({
     // — the OLD guarded form left a STALE error on screen if the receipt
     // became valid through something OTHER than editing the receipt fields
     // themselves (e.g. switching the payer account/currency changes which
-    // rule `effectiveCurrency` applies, without touching `receipt`) and the
+    // rule `currency` applies, without touching `receipt`) and the
     // admin clicked submit again: `receiptErr` would be `null` here, the old
     // `if` skipped the call entirely, and whatever text was set on the
     // PREVIOUS failed attempt kept rendering even though the receipt now
@@ -253,7 +242,9 @@ export function PaySalaryDialog({
     setReceiptError(receiptErr ? (translateZodMessage(receiptErr) ?? receiptErr) : null)
     // Stryker disable next-line StringLiteral,ConditionalExpression: the amount field is prefilled by the rate-derived expectation the instant `tx`/rates resolve, so no case in PaySalaryDialog.test.tsx / PaySalaryDialog.paid-amount.test.tsx reaches submit with a genuinely empty field to observe this text.
     if (!hasAmountInput) setAmountSubmitError(t`Вкажіть суму виплати`)
-    if (receiptErr || !hasAmountInput || liveAmountError) return
+    // No payer picked (a viewer with no default payer): never send a request without one.
+    if (!account) setAccountError(t`Оберіть рахунок, з якого оплачено`)
+    if (!account || receiptErr || !hasAmountInput || liveAmountError) return
     mutation.mutate()
   }
 
@@ -354,8 +345,7 @@ export function PaySalaryDialog({
 
           {/* task-senior-settle-owner: account selection is the shared
           FundingSourceFields (same UI as SettleSeniorPayoutDialog). The parent
-          owns the funding semantics (COMPANY_ACCOUNT → USDT forced;
-          ADMIN_PERSONAL → payerAdminId = the selected partner).
+          owns the funding semantics (ADMIN_PERSONAL → payerAdminId = the selected payer).
           task-salary-pay-amount: `hideCurrency` — the currency picker now lives
           in the AmountCurrencyInput below, so the amount and the currency it is
           denominated in sit together and share ONE conversion hint instead of
@@ -368,6 +358,11 @@ export function PaySalaryDialog({
             hideCurrency
             selfPayer={selfPayer}
           />
+          {accountError && !account && (
+            <p className="text-[11px] text-destructive" data-testid="pay-salary-account-error">
+              {accountError}
+            </p>
+          )}
 
           {/* task-salary-pay-amount (AC1 + AC2). The SHARED money input — it owns
               the numeric parsing (including the decimal-separator handling being
@@ -380,7 +375,7 @@ export function PaySalaryDialog({
           <div data-testid="pay-salary-amount-field">
             <AmountCurrencyInput
               amount={amountInput}
-              currency={effectiveCurrency}
+              currency={currency}
               onAmountChange={(v) => {
                 setAmountTouched(true)
                 setAmountSubmitError(null)
@@ -389,7 +384,6 @@ export function PaySalaryDialog({
               onCurrencyChange={setCurrency}
               // Stryker disable next-line StringLiteral: label passed to `AmountCurrencyInput`, not independently asserted by this file's tests (they target the input by testid `pay-salary-amount-field`).
               label={t`Сума виплати`}
-              disableCurrency={isCompany}
               error={amountError ?? undefined}
               errorTestId="pay-salary-amount-error"
             />
@@ -408,7 +402,7 @@ export function PaySalaryDialog({
                   className="font-medium tabular-nums text-right"
                   data-testid="pay-salary-expected-amount"
                 >
-                  {fmtAmount(expectedAmount.toFixed(2), effectiveCurrency)}
+                  {fmtAmount(expectedAmount.toFixed(2), currency)}
                 </span>
                 {amountTouched && amountInput !== expectedAmount.toFixed(2) && (
                   <button
@@ -438,8 +432,8 @@ export function PaySalaryDialog({
               <span>
                 <Trans>
                   Сума відрізняється від розрахунку за курсом на {Math.round(deviation * 100)}% (
-                  {fmtAmount(expectedAmount.toFixed(2), effectiveCurrency)}). Перевірте, чи все
-                  правильно — зарплата буде закрита повністю на введену суму.
+                  {fmtAmount(expectedAmount.toFixed(2), currency)}). Перевірте, чи все правильно —
+                  зарплата буде закрита повністю на введену суму.
                 </Trans>
               </span>
             </div>
@@ -447,8 +441,7 @@ export function PaySalaryDialog({
 
           {/* task-receipts-frontend: mandatory proof of payment (design-spec §3.2),
               replaces the old optional TX Hash text field. Explorer-only when
-              the effective currency is USDT (COMPANY_ACCOUNT always forces it;
-              ADMIN_PERSONAL defaults to USDT until the currency is switched). */}
+              the currency is USDT (the default until the currency is switched). */}
           {keepsReceipt ? (
             <KeptReceiptNote testId="pay-salary-receipt-kept" />
           ) : (
@@ -461,7 +454,7 @@ export function PaySalaryDialog({
                 }}
                 // Stryker disable next-line StringLiteral: label override passed to `ReceiptInput`, which has its own default pinned by that component's own tests — this override string is not independently asserted here.
                 label={t`Чек / підтвердження *`}
-                explorerOnly={effectiveCurrency === 'USDT'}
+                explorerOnly={currency === 'USDT'}
                 transactionId={tx.id}
                 error={receiptError ?? undefined}
               />

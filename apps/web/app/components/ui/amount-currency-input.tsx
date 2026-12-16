@@ -74,7 +74,7 @@ export function AmountCurrencyInput({
   disabled?: boolean
   /**
    * Lock the currency selector only while keeping the amount input editable.
-   * Used when the funding source mandates a fixed currency (e.g. COMPANY_ACCOUNT → USDT).
+   * Used when the funding source mandates a fixed currency (e.g. a USDT-only source).
    */
   disableCurrency?: boolean
   /**

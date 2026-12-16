@@ -116,7 +116,8 @@ describe('AdminTemplatesRoot — ADMIN tab bar', () => {
     expect(screen.getByRole('button', { name: 'Умови використання' })).toHaveTextContent(
       'Умови використання',
     )
-    expect(screen.getByRole('button', { name: 'Компанія' })).toHaveTextContent('Компанія')
+    // The company-account tab was removed with the company account itself.
+    expect(screen.queryByRole('button', { name: 'Компанія' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Увійти як' })).toHaveTextContent('Увійти як')
     expect(screen.getByRole('button', { name: 'Інтеграції' })).toHaveTextContent('Інтеграції')
     // U7: the «Джерела» tab carries a distinct aria-label («Джерела вакансій») from its
@@ -136,7 +137,6 @@ describe('AdminTemplatesRoot — ADMIN tab bar', () => {
   it.each([
     ['contracts', 'Контракти'],
     ['tos', 'Умови використання'],
-    ['wallet', 'Компанія'],
     ['login-as', 'Увійти як'],
     ['integrations', 'Інтеграції'],
     ['sources', 'Джерела вакансій'],
@@ -162,7 +162,6 @@ describe('AdminTemplatesRoot — ADMIN tab bar', () => {
   //     (both true) — needs a NESTED path (below) to differ.
   it.each([
     ['/admin/tos', 'Умови використання'],
-    ['/admin/wallet', 'Компанія'],
     ['/admin/login-as', 'Увійти як'],
     ['/admin/integrations', 'Інтеграції'],
   ])(
@@ -174,13 +173,7 @@ describe('AdminTemplatesRoot — ADMIN tab bar', () => {
       expect(screen.getByRole('button', { name: activeLabel })).toHaveClass(
         'text-primary-foreground',
       )
-      for (const label of [
-        'Контракти',
-        'Умови використання',
-        'Компанія',
-        'Увійти як',
-        'Інтеграції',
-      ]) {
+      for (const label of ['Контракти', 'Умови використання', 'Увійти як', 'Інтеграції']) {
         if (label === activeLabel) continue
         expect(screen.getByRole('button', { name: label })).not.toHaveClass(
           'text-primary-foreground',
@@ -208,7 +201,7 @@ describe('AdminTemplatesRoot — ADMIN tab bar', () => {
   })
 
   // MUT-1: the `?? 'contracts'` fallback itself — a pathname matching NONE
-  // of the four tab values must still highlight "Контракти" as active, not
+  // of the tab values must still highlight "Контракти" as active, not
   // leave every tab un-highlighted (the `'contracts'` → `''` mutant: no tab
   // has `value === ''`, so NO button would carry the active class).
   it('falls back to "Контракти" as the active tab when the pathname matches none of the tab values', () => {
@@ -227,9 +220,9 @@ describe('AdminTemplatesRoot — ADMIN tab bar', () => {
 
     expect(screen.getByTestId('admin-templates-tab-contracts')).toHaveTextContent('Контракти')
     expect(screen.getByTestId('admin-templates-tab-tos')).toHaveTextContent('Умови використання')
-    expect(screen.getByTestId('admin-templates-tab-wallet')).toHaveTextContent('Компанія')
     expect(screen.getByTestId('admin-templates-tab-login-as')).toHaveTextContent('Увійти як')
     expect(screen.getByTestId('admin-templates-tab-integrations')).toHaveTextContent('Інтеграції')
     expect(screen.getByTestId('admin-templates-tab-sources')).toHaveTextContent('Джерела')
+    expect(screen.queryByTestId('admin-templates-tab-wallet')).not.toBeInTheDocument()
   })
 })

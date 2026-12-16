@@ -36,7 +36,6 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/telemetry', () => ({ trackFeatureClick: vi.fn() }))
 vi.mock('../../../api', () => ({
   financeApi: {},
-  companyAccountApi: { getAccount: vi.fn().mockResolvedValue({ balance: 100 }) },
 }))
 
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
