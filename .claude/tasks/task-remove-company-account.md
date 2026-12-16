@@ -287,4 +287,238 @@ FROM users WHERE role = 'ADMIN';
 
 Column names (`deleted_at`, `archived_at`, `role`) must be confirmed against `schema/*.ts` by the
 stage-3 planner before running — they are written from the Drizzle schema, not from the live catalog.
-These exact queries also become the **fail-loud preconditions** of the stage-3 migration (§3.3).
+These exact queries also become the **fail-loud preconditions** of the stage-3 migration (§3.3).## 3. Migration design
+
+### 3.1 Principle
+
+The company stops being a party. Every place the company is a **party** (sender, receiver, debtor,
+funding source) is re-attributed to **the single ADMIN** (call it `A`, resolved inside the migration as
+the only `users` row with `role = 'ADMIN' AND archived_at IS NULL`). Rows whose only meaning is
+"money moved between the company and an admin" (dividends) or "money arrived on the company wallet"
+(deposits) cannot be re-attributed meaningfully; the migration requires them to be absent (§3.3) and
+refuses otherwise.
+
+### 3.2 Options for existing history
+
+| Option | What happens to company rows | Pros | Cons |
+| ------ | ---------------------------- | ---- | ---- |
+| **A. Re-attribute to `A` + before-image archive** | company party → `A`; `COMPANY_ACCOUNT` → `ADMIN_PERSONAL` (outflow) / `NULL` (inflow); IOU debtor `COMPANY` → `ADMIN` + `debtor_user_id = A`; before-images copied to `_company_account_removed_<yyyymmdd>` tables first | one model, code has zero company arms, enum values can go (OD-3), totals preserved (company balance becomes `A`'s holding) | `A`'s holding moves by the company balance `B` (Q1); one-off data rewrite in a critical zone |
+| B. Keep as historical enum values / labels | rows untouched, code renders "legacy company" | no data rewrite | contradicts OD-1/OD-3 (enum values stay, read code keeps company arms forever) |
+| C. Move company rows to an archive table and delete them from `transactions` | ledger loses rows | simple reads | breaks holdings / payout cascades that reference the rows (FK `pending_obligations.source_transaction_id ON DELETE RESTRICT`), deletes money history |
+
+**Recommendation: A.** It is the only option that satisfies OD-1..OD-3 together. Precedent for the
+before-image table: `_settle_phantom_backup_20260715` (`2026-07-15_settle_phantom_cleanup.sql`).
+
+### 3.3 Re-attribution rules (stage S3a, one SQL file, explicit `BEGIN … COMMIT`)
+
+Fail-loud preconditions (each a `DO $$ … RAISE EXCEPTION … $$` before any write):
+
+1. P1 exactly one active ADMIN (Q-H `active_admins = 1`), and that ADMIN has a USDT wallet if Q2 = (a).
+2. P2 zero rows of `COMPANY_DEPOSIT`, `DIVIDEND_TO_ADMIN`, `DIVIDEND_TAX` (Q-B empty) — prod had 0
+   on 2026-10-03; if any exist, the file refuses and Q4 fires.
+3. P3 zero `PENDING` company payout requests waiting for on-chain confirmation to the company wallet
+   (Q-G, status `PENDING`) — S2 already routes new requests to `A`'s wallet.
+4. P4 the derived company balance per currency equals the owner-confirmed constant written into the
+   file (Q1 / Q-I); a mismatch refuses (money moved since measurement).
+5. P5 row counts captured into the archive equal the counts about to be updated (asserted after copy).
+
+Writes (each keyed on the old value, so a re-run on the next deploy updates 0 rows):
+
+- R1 `pending_obligations`: `debtor_type 'COMPANY'` → `'ADMIN'`, `debtor_user_id = A` (all statuses —
+  required anyway for the enum swap in S3b). Visible IOU rows with `sender_label = 'COMPANY'` →
+  `sender_id = A`, `sender_label = NULL`.
+- R2 `transactions.funding_source = 'COMPANY_ACCOUNT'`: company-as-sender rows (SALARY, EXPENSE,
+  settle closes `SENIOR_INCOME` / `PAYOUT_DROP`, any other outflow term of
+  `computeCompanyAccountBalanceFromLedger`) → `funding_source = 'ADMIN_PERSONAL'`, `sender_id = A`,
+  `sender_label = NULL`; company-as-receiver rows (`ADMIN_INCOME` into the company, `PAYOUT` credited
+  to the company) → `funding_source = NULL`, `receiver_id = A`, `receiver_label = NULL`. The S3a
+  planner derives the exact per-type split **from the balance function's terms** and proves it with
+  a unit test that the post-migration `A` holding = pre-migration `A` holding + `B`.
+- R3 remaining `sender_label` / `receiver_label = 'COMPANY'` rows (Q-D) → party `A`, label `NULL`.
+- R4 `consumed_tx_hashes` rows with `purpose = 'COMPANY_DEPOSIT'`: **kept unchanged** — they still
+  block a hash from being reused by a payout (security property; `purpose` is varchar, not an enum).
+- `company_account` row → copied to `_company_account_removed_<yyyymmdd>` (wallet, threshold,
+  requisites); not dropped in S3a.
+
+Post-assertions: 0 rows with `debtor_type = 'COMPANY'`, 0 with `funding_source = 'COMPANY_ACCOUNT'`,
+0 with a `'COMPANY'` label; else `RAISE` (transaction rolls back).
+
+### 3.4 Physical removal (stage S3b, its own deploy after S3a is verified on prod)
+
+One SQL file, explicit `BEGIN … COMMIT` (deploy runs `psql` without `-1`), idempotent by guard
+(`IF EXISTS (SELECT 1 FROM pg_enum … 'COMPANY_DEPOSIT')`):
+
+1. Re-assert the S3a post-assertions (fail loud if anything wrote company data in between).
+2. `DROP INDEX IF EXISTS uq_transactions_company_deposit_tx_hash, uq_transactions_dividend_idempotency_key, uq_transactions_company_deposit_idempotency_key`.
+3. Enum swap for `transaction_type` (only column: `transactions.type`): rename old type, create the
+   new one without `COMPANY_DEPOSIT`, `DIVIDEND_TO_ADMIN`, `DIVIDEND_TAX`, `ALTER COLUMN … TYPE … USING type::text::transaction_type`, drop old type. Every other partial index whose predicate compares
+   `type` to a literal must be dropped and re-created around the swap — enumerate at run time from
+   `pg_indexes WHERE tablename = 'transactions' AND indexdef ILIKE '%type%'` and assert the list
+   equals the one hard-coded in the file.
+4. Same swap for `pending_obligation_debtor_type` without `COMPANY`.
+5. `DROP TABLE company_account` (the archive copy from S3a stays, see Q5).
+6. Same PR edits every re-applied file of §1.2 so the next deploy does not error: drop the company
+   statements from `2026-07-04_…`, `2026-07-27_consumed_tx_hashes.sql`, `2026-08-12_…`, `2026-10-18_db_grants.sql`,
+   `2026-10-18_db_privileges_check.sql`, `2026-12-06_retained_iou_close.sql` (→ `debtor_type = 'ADMIN'` or unwire;
+   it is a one-time data fix), `2026-12-07_finance_create_idempotency.sql`; **unwire and delete**
+   `2026-06-29_company_account_requisites_markdown.sql` and `2026-10-03_company_account_label_code.sql`
+   (copy list, hard-required list, `deploy-stack-on-vps.sh` steps, `deployment.md` §9,
+   `check-prod-ddl-wiring.py` mirror stays green).
+7. Drizzle schema: remove `companyAccount`, enum members, indexes; `schema-ddl-coverage.spec.ts`.
+
+### 3.5 Rollback story (state it in each PR body)
+
+- **No code-only rollback past S3b.** An image rollback to a pre-S3b commit runs old code against a
+  missing table / enum values. S3b adds its SQL file to the `deploy.yml` hard-required list, so the
+  existing "Verify rollback target commit has all hard-required files" step refuses such a rollback
+  by construction (the floor moves; update `deployment.md` §9).
+- **Rollback past S3a** (data) = forward fix: restore the before-images from
+  `_company_account_removed_<yyyymmdd>` with a reviewed SQL file through the same pipeline. Last
+  resort: the nightly `pg-backup.sh` dump. Before each of S3a / S3b the owner runs an on-demand
+  backup and the deploy's backup-freshness step must be green (human-only item).
+- S1 / S2 are ordinary code PRs: image rollback works until S3a (S2 keeps reading both company and
+  `ADMIN` debtor rows, so rolling S2 back after S3a would hide nothing but would re-enable company
+  writes — S3a's preconditions then refuse on the next deploy, which is the intended alarm).
+
+---
+
+## 4. Decision brief
+
+```
+🟠 Decisions from you — 6 pcs · task-remove-company-account · plan branch docs/remove-company-account-plan (no PR)
+Everything else in the plan is done; S1 (web removal) can start without these answers.
+Blocked on answers: S2 (Q2, Q3), S3a (Q1, Q4), S3b (Q5). Q6 blocks nothing.
+
+❓ 1 — Does the company balance become the admin's money?
+   Today the CRM derives a "company balance" (money that reached the company wallet minus salaries,
+   expenses, IOU settlements and dividends paid from it). Removing the company means that money
+   has to belong to someone. Not measured yet (local DB off, prod needs your SSH grant); query Q-I.
+➡️ I recommend: yes — the single ADMIN's personal holding absorbs it; the migration writes your
+   confirmed figure into the file and refuses if the live number differs at deploy time.
+🔒 Irreversible (money moves between ledgers). Without an answer S3a does not start.
+
+❓ 2 — Where do seniors/drops send the company share of a payout?
+   Today a payout request's recipient is the company USDT wallet and Etherscan checks that the
+   transfer reached it. With no company wallet there is no recipient.
+➡️ I recommend: the ADMIN's personal USDT wallet (already mandatory for ADMIN), still verified
+   on-chain, booked like today's "sent to admin USDT" manual method — keeps verification, no new field.
+🔒 Irreversible for money in flight (changes where real transfers go). Without an answer S2 does not start.
+
+❓ 3 — What happens to the company requisites in contracts?
+   The company-account record also stores "company requisites" text that is appended as
+   "## Реквизиты компании" to every generated contract. Signed contracts keep their own copy.
+   (If query Q-A shows the text is empty on prod, this question disappears: just drop it.)
+➡️ I recommend: copy the text once into every contract template body, then drop the field —
+   templates are already ADMIN-editable, no new table.
+🔒 Irreversible (legal text in contracts). Without an answer the contracts part of S2 waits.
+
+❓ 4 — Old deposit / dividend rows, if any exist at deploy time
+   On 2026-10-03 prod had 0 deposits and 0 dividends. They cannot be re-attributed (a dividend is
+   "company → admin", meaningless with no company). The migration refuses if any appear.
+➡️ I recommend: keep the refusal; if it fires, I bring you the rows (aggregates) for a per-row call.
+🔒 Irreversible (deletes or rewrites money history). Fires only if Q-B finds rows.
+
+❓ 5 — Keep the before-image backup tables after the DROP?
+   S3a copies every rewritten row and the company record into `_company_account_removed_<date>`
+   tables, so a mistake can be undone without the nightly dump. "To zero" means they go eventually.
+➡️ I recommend: keep them 30 days after S3b, then drop them in a small follow-up PR.
+🔓 Reversible · ⏱ silence until S3b is opened → I take the recommendation, record it in
+   "Assumptions", rollback = one SQL file.
+
+❓ 6 — "Owes the company" on partner accounts — in scope?
+   The manager / partner-account screens (#1640) say "Owes the company" / «Борг перед компанією».
+   That is the partner-account debt, not the company wallet.
+➡️ I recommend: out of scope; keep the wording. A separate follow-up if you want "Owes the admin".
+🔓 Reversible · ⏱ silence until S1 is opened → I take the recommendation, record it,
+   rollback = one copy PR.
+```
+
+(Q4 fires only if Q-B finds rows; Q6 blocks nothing.)
+
+---
+
+## 5. Stage plan
+
+Each stage = one PR, one deploy, dispatched to a `role: stage-planner` (`contracts.md` §2.4) with this
+file as the spec. Order is strict: S1 → S2 → S3a → S3b → S4. All of S1–S3b are **critical-path**
+(`contracts.md` §2.1: finance, RBAC/masking, wallets/company-account, Drizzle migrations) →
+`security-reviewer` mandatory, per-leaf critical boundary applies (money/RBAC/migration leaves stay on
+Claude; i18n catalog and cosmetic leaves may offload).
+
+Fixed cross-stage contracts:
+
+- C1 Until S3a ships, read paths accept **both** `debtor_type 'COMPANY'` and `'ADMIN'` and still count
+  historical `COMPANY_ACCOUNT` rows; only writes change in S1/S2.
+- C2 `etherscan.service` `verifyDeposit` and `consumed_tx_hashes` stay (payout path); only
+  company-deposit callers go.
+- C3 MANAGER parity (#1640): `ADMIN_PERSONAL` paths and manager settle-by-snapshot stay unchanged.
+- C4 Every stage re-runs §1.0 and lists the remaining hits in its PR body; the count must fall.
+
+### S1 — Web: remove company UI (Coder zone, critical: finance UI / role-gating)
+
+Scope: §1.5 + web i18n msgids (§1.3 catalogs, only strings that become unused) + web E2E that only
+drive removed UI. Remove `/admin/wallet` route, its tab link and dialog; `CompanyAccountCard`; funding
+toggle (`FundingSourceFields`, `renderFundingSourceToggle` → `ADMIN_PERSONAL` only); `DividendFields`;
+`COMPANY_ACCOUNT` option in `ConfirmPayoutDialog`, `PaySalaryDialog`, `SettleSeniorPayoutDialog`,
+`AdminIncomeReceiverField`; company client calls in `finance/api.ts`. `FromTo` / `counterparty-label`
+keep rendering historical `'COMPANY'` rows until S3a (C1).
+AC: (1) no web route / component / API call for company account, deposits, dividends; (2) forms send
+no `COMPANY_ACCOUNT`; (3) unit + E2E green, removed specs listed; (4) design-gate / responsive rules
+followed for the touched dialogs. Verify: `pnpm --filter @crm/web typecheck test`, E2E finance specs,
+manual-qa pass on finance dialogs as ADMIN and MANAGER.
+
+### S2 — API + shared: stop company writes (Coder zone + one DevOps leaf, critical)
+
+Needs Q2, Q3. Delete the company-account controller/service/mapper and the deposit/dividend
+endpoints; Zod narrows `salaryFundingSourceSchema`, `manualPayoutMethodSchema`, settle funding to
+`ADMIN_PERSONAL` / `ADMIN_USDT`; `bookCompanyObligations` books `debtor_type 'ADMIN'` with
+`debtor_user_id = A`; `settleByCompany*` → settle-by-admin (keep route name or rename + web in S1
+follow-up — planner's A1); payout recipient = `A`'s USDT wallet (Q2) with confirmation threshold
+moved to config; contracts read requisites per Q3; error codes and messages for removed paths go;
+`guard-test-gate.yml` allowlist entry removed (DevOps leaf, cross-zone recorded in the stage file).
+Precondition at deploy (owner / granted session): Q-B `COMPANY_DEPOSIT` with status `PENDING` = 0.
+AC: (1) no endpoint writes company data; (2) RBAC integration specs (real DB, 403) for the changed
+settle and payout routes; (3) money tests: settle, payout, salary, expense, admin income unchanged for
+`ADMIN_PERSONAL`; (4) historical company rows still listed and counted (C1). Verify: `pnpm --filter
+@crm/api typecheck test` + integration on `crm_qa`, `pnpm --filter @crm/shared test`, E2E payout specs,
+mutation gate on changed money files.
+
+### S3a — Data re-attribution (Coder zone + DevOps wiring leaf, critical, A3-gated by Q1/Q4)
+
+§3.3. One idempotent SQL file wired into `deploy-stack-on-vps.sh` + `deploy.yml` lists; code drops
+the transition arms (company debtor reads, `COMPANY_ACCOUNT` balance terms, `isInternalCompanySide`
+`'COMPANY'` label arm, `computeCompanyAccountBalance*`). The before-image tables.
+AC: (1) preconditions P1–P5 each have a red test on `crm_qa` (seeded violation → `RAISE`); (2) a
+re-run updates 0 rows; (3) holding invariant test (`A` + `B`); (4) Q-A…Q-H re-run on prod after deploy
+show zero company rows (owner / granted session). Verify: run the file twice on a `crm_qa` copy
+seeded with company rows; integration specs; owner on-demand backup before merge.
+
+### S3b — Physical DROP (Coder + DevOps zones, critical)
+
+§3.4 and §3.5. Merge only after S3a's post-deploy check is green on prod.
+AC: (1) the file refuses on a DB that still has company rows; (2) enum swap + index rebuild run
+twice on `crm_qa` copy (second run no-op); (3) every §1.2 file re-applies cleanly after the DROP
+(full `deploy-stack-on-vps.sh` DDL sequence on a scratch DB); (4) `check-prod-ddl-wiring.py` green,
+rollback floor moved; (5) `git grep` for `companyAccount|COMPANY_ACCOUNT|COMPANY_DEPOSIT|DIVIDEND_TO_ADMIN` in `apps/` + `packages/` = 0.
+
+### S4 — Docs, rules, gates (Architect zone; DevOps leaf for gate files; not critical)
+
+§1.7 and §1.8: `CONTEXT.md` (remove **Company account**, **Dividend**; IOU wording "the admin owes"),
+`project-state.md` (§1 PHASE 8 → "removed 2026-12 (task-remove-company-account)", §1.1, §4.4, §5.1,
+§3.1), `contracts.md` §2.1 wording, `security-reviewer.md`, `security-review` skill, routing rule
+trigger texts, `owner-verdict-zones.json`, `flow-gate.mjs` globs (+ test), CODEOWNERS comment,
+"superseded" notes on historical specs/ADRs (no rewrite). Can run in parallel with S3b review.
+AC: §1.0 base command returns only the allowlisted historical files listed in the PR body.
+
+---
+
+## Assumptions
+
+- `TOV_INCOME` and debtor `TOV` are the corporate bank-account concept, not Company Account — out of scope (dead-enum cleanup follow-up). · reversible, rollback: none needed
+- `DIVIDEND_TAX` goes with dividends (glossary ties it to the company account; never emitted by code). · reversible until S3b
+- `consumed_tx_hashes` keeps its `COMPANY_DEPOSIT`-purpose rows (hash-reuse protection). · reversible
+- IOUs of manager-scope projects also get debtor `A` (OD-2 is literal); the manager keeps the right
+  to settle by snapshot (C3). · reversible in S2
+- `job-sourcing` / `vacancies` hits are comment-only precedents, reworded in S4. · reversible
+- Prod measurements are deploy-time checks run by the owner or an agent with an owner-granted
+  read-only session (`human-only.md` §10); this plan contains no prod numbers newer than 2026-10-03.
