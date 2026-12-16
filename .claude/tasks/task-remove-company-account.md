@@ -1392,6 +1392,19 @@ D11 Test convention for `resolveSoleAdmin`: integration files run serially (`fil
 - Leaf L-R (pure rename of D6 names, no behaviour change) runs in wave 1 next to L0, so wave-2 leaves start on
   the new names.
 
+- Guard wiring (L-G2): an unconditional copy step would trip the mirror check (`Preflight missing unconditional
+  scp files`) and force the file into the hard-required list, which moves the rollback floor to S2. The copy is
+  therefore an existence check plus a conditional scp step, as for the older optional DDL files; the file is in
+  `PINNED_SINGLE_TX_FILES` and outside the hard-required list.
+- Guard step behaviour: the deploy script always comes from `main`. Forward deploy with the file missing fails
+  closed; rollback deploy with the file missing skips with a notice; with the file present the guard always runs.
+  Output is `VERBOSITY=terse` (a failed unique-index build would print a payout request id into the public log),
+  so the runbook carries the steps to clear a refusal.
+- Known rollback gap (runbook "payout wallet-switch guard" section): if the first S2 deploy is refused, no marker
+  is set, and the VPS keeps the copied file; a later deploy of a pre-S2 commit runs the leftover file and is
+  refused too. Clear the counts, or remove the file on the VPS. Closing it needs the hard-required list or new
+  job plumbing (out of S2 scope).
+
 ## S2 leaf ledger
 | Leaf | Scope | Routing | Commit |
 | ---- | ----- | ------- | ------ |
@@ -1401,8 +1414,8 @@ D11 Test convention for `resolveSoleAdmin`: integration files run serially (`fil
 | L-B | obligations booked to ADMIN, settle | T3 -> claude-opus-5-5 high [coder] | pending |
 | L-C | funding writes + shared narrowing | T3 -> claude-opus-5-5 high [coder] | pending |
 | L-E | contracts: drop company requisites | T2 -> claude-opus-5-5 medium [coder] | pending |
-| L-G1 | guard SQL + Drizzle index | T3 -> claude-opus-5-5 high [coder] | pending |
-| L-G2 | deploy wiring of the guard (DevOps) | T2 -> claude-opus-5-5 high [devops] | pending |
+| L-G1 | guard SQL + Drizzle index | T3 -> claude-opus-5-5 high [coder] | leaf fb5f508b6 → stage e2d7b4d0f |
+| L-G2 | deploy wiring of the guard (DevOps) | T2 -> claude-opus-5-5 high [devops] | leaf 804506402 → stage 8d07ca659 |
 | L-D | removal sweep (controller, service, shared schema, dead codes) | wave 3 | pending |
 | L-F | seed + E2E | wave 4 | pending |
 | L-H | web copy + catalogs | wave 4 | pending |
