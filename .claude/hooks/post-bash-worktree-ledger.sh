@@ -21,6 +21,11 @@
 # the whole command (`git worktree add ... && false`) routes the call to the failure
 # event (Claude Code BashTool throws ShellError), yet the tree may exist.
 #
+# Not verified (CR-L-1 of #1658): with `run_in_background: true` this hook may fire
+# before git has created the tree. Then the snapshot is consumed and nothing is recorded,
+# so the creator cannot remove its own tree. That fails closed (it only refuses more);
+# run a `git worktree add` in the foreground.
+#
 # Contract: observation only. Reads the payload on stdin, always exits 0, prints
 # nothing; every bookkeeping error is swallowed (a hook that fails over a ledger write
 # would break the tool call it only observes). Advisory by construction: it has no

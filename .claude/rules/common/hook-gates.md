@@ -50,7 +50,9 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
   root, and its `.git` is newer than the snapshot. The path must also be a literal target of the command, or one of
   at most as many new paths as the command has non-literal adds. Its `.git` must name a directory in the adding
   repo's `worktrees/`, and that directory must name it back. If another worktree command's snapshot was open
-  when the tree appeared, the path gets a CONTESTED line (`!`) instead. A CONTESTED line grants nobody, and no
+  when the tree appeared, and that command named a target with the same last path component or had an add
+  with no literal target, the path gets a CONTESTED line (`!`) instead. A snapshot that names only other
+  paths does not contest it, so an orphaned snapshot (its post hook never ran) cannot freeze the session. A CONTESTED line grants nobody, and no
   second owner is ever recorded for a path. The post hook never refuses.
 - **Granting.** A line matches the path itself or anything below it. An agent gets a match through its own
   agent_id. The main thread (no agent_id) gets a match through a v2 line with its own session_id. A different
@@ -71,7 +73,10 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
   interpreter, a path held in a variable, and the Write/Edit tools.
 - **Tests.** `test-post-bash-worktree-ledger.sh` (real git: failed add, literal, variable, `cd` chain, the races)
   and the ledger section of `test-pre-bash-cross-agent-blast.sh`. The owner removes what nobody can:
-  `scripts/devops/sweep-orphan-worktrees.sh` (`docs/runbooks/human-only.md` §14).
+  `scripts/devops/sweep-orphan-worktrees.sh` (`docs/runbooks/human-only.md` §14). The script refuses when any
+  agent marker is set (`AGENT_MARKERS` in the script), and **`OWNER-SWEEP`** refuses running it from an agent's
+  Bash tool (in command position, as a shell's script argument, or by a glob), because `env -i` clears every
+  marker. Reading, linting or staging the script stays allowed.
 
 ## From `verification-integrity.md`
 

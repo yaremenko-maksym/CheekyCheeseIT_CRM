@@ -251,6 +251,27 @@ assert_red "423: a line naming an ancestor of my cwd is ignored" \
   --contains 'WORKTREE-UNRECORDED' \
   -- judge agent-Z "$SID" "$SCR/deep/mine" "git worktree remove --force $SCR/deep/sibling"
 
+# ── an orphaned snapshot contests only what its command could have made (CR-M-1, #1658) ──
+# A pre hook ran and the post hook never did (another hook refused the call, a denied
+# prompt, a dead call): the snapshot stays open for PENDING_MAX_AGE.
+rm -rf "$ROOT/.cross-agent-pending" # start with no open snapshot, so only the orphans below count
+pre_of agent-A toolu_h1_orph_$$ "git worktree add --detach $SCR/co-orph HEAD" # no post follows
+step agent-A "$SID" "$REPO" "git worktree add --detach $SCR/co-later HEAD"
+assert_green "CR-M-1: a pre-only snapshot does not contest a later add of a different literal path" \
+  -- line_in_ledger "agent-A${T}${SID}${T}$SCR/co-later"
+assert_red "...no CONTESTED line is written for it" -- line_in_ledger "!${T}-${T}$SCR/co-later"
+assert_green "...so its creator may remove it" --not-contains '"decision": "block"' \
+  -- judge agent-A "$SID" "$REPO" "git worktree remove --force $SCR/co-later"
+pre_of agent-B toolu_h1_orphv_$$ "S=$SCR; git worktree add --detach \"\$S/co-anon\" HEAD" # no post
+step agent-A "$SID" "$REPO" "git worktree add --detach $SCR/co-later2 HEAD"
+assert_green "control: an open snapshot with an add of no literal target still contests it" \
+  -- line_in_ledger "!${T}-${T}$SCR/co-later2"
+rm -f "$ROOT/.cross-agent-pending/toolu_h1_orphv_$$"
+pre_of agent-B toolu_h1_orphn_$$ "git worktree add --detach $SCR/sub/CO-LATER3 HEAD" # no post
+step agent-A "$SID" "$REPO" "git worktree add --detach $SCR/co-later3 HEAD"
+assert_green "control: an open snapshot naming the same last component (any case) still contests it" \
+  -- line_in_ledger "!${T}-${T}$SCR/co-later3"
+
 # ── git resolves the path its own way: realpath and suffix ────────────────────
 rm -rf "$ROOT/.cross-agent-pending" # the race cases above leave a sibling's snapshot open on purpose
 step agent-A "$SID" "$REPO" "git worktree add --detach $SCR/sym-A HEAD"
@@ -285,6 +306,14 @@ assert_red "...also when the case differs (git folds case under core.ignorecase)
 assert_red "a mv in the same command as the remove is refused (a pre-made link moved into place)" \
   --contains 'WORKTREE-OPAQUE' \
   -- judge agent-B "$SID" "$REPO" "mv /tmp/h1-link-$$ /tmp/h1-y-$$; git worktree remove --force $SCR/sym-C"
+# CR-L-2 of #1658: every other member of the stager set, so a typo in one cannot pass
+for stager in "cp -P" "rsync -l" "install" "ditto"; do
+  assert_red "a ${stager%% *} in the same command as the remove is refused (it can put a link in place)" \
+    --contains 'WORKTREE-OPAQUE' \
+    -- judge agent-B "$SID" "$REPO" "$stager /tmp/h1-link-$$ /tmp/h1-y-$$; git worktree remove --force $SCR/sym-C"
+done
+assert_red "a stager after the remove on the same line is refused too" --contains 'WORKTREE-OPAQUE' \
+  -- judge agent-B "$SID" "$REPO" "git worktree remove --force $SCR/sym-C && /bin/cp -P /tmp/h1-link-$$ /tmp/h1-y-$$"
 assert_green "control: a relative path with no sibling twin, inside my own tree, is allowed" \
   --not-contains '"decision": "block"' \
   -- judge agent-B "$SID" "$SCR" "git -C $SCR/sym-C worktree remove --force no-such-twin"

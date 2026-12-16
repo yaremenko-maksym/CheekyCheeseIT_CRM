@@ -33,11 +33,25 @@ if [ "$n_wt" != 6 ] || [ ! -d "$SCR/co-old" ]; then
   exit 1
 fi
 
-sweep() { (cd "$REPO" && env -u AGENT_ID bash "$SWEEP" "$@"); }
+# The agent markers, in this order (SR-M-1 of #1658). The same list is pinned in the
+# script and in TS for #1673; the row below fails when the script's copy drifts.
+MARKERS="CLAUDECODE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION AGENT_ID OPENCODE GEMINI_CLI CODEX_THREAD_ID CODEX_SANDBOX"
+assert_green "the script pins the agent-marker list verbatim, in order" \
+  -- grep -qxF "AGENT_MARKERS=\"$MARKERS\"" "$SWEEP"
 
-assert_red "refuses inside an agent (AGENT_ID set)" --contains 'refused' \
-  -- bash -c "cd '$REPO' && AGENT_ID=agent-x bash '$SWEEP' --yes"
-assert_green "...and removed nothing" -- test -d "$SCR/co-old"
+# This test itself runs inside an agent shell, so every marker is cleared for the owner runs.
+UNSET=()
+for m in $MARKERS; do UNSET+=(-u "$m"); done
+sweep() { (cd "$REPO" && env "${UNSET[@]}" bash "$SWEEP" "$@"); }
+
+assert_green "control: with every marker cleared the dry run runs" --contains 'dry run' -- sweep
+for m in $MARKERS; do
+  assert_red "refuses inside an agent ($m set, every other marker cleared)" --contains "refused — $m is set" \
+    -- bash -c "cd '$REPO' && env ${UNSET[*]} $m=1 bash '$SWEEP' --days 0 --yes"
+done
+assert_green "an empty marker is not a marker (the owner's shell may export one empty)" --contains 'dry run' \
+  -- bash -c "cd '$REPO' && env ${UNSET[*]} CLAUDECODE= bash '$SWEEP'"
+assert_green "...and the refusals removed nothing" -- test -d "$SCR/co-old"
 
 assert_red "a non-numeric --days is refused" --contains 'whole number' -- sweep --days abc
 

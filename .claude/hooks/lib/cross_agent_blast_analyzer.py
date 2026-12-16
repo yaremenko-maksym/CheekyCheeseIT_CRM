@@ -4,7 +4,7 @@
 # on stdout. It is not a `python3 -c` argument because Windows caps a whole command
 # line at 32767 characters: the body outgrew that, failed to launch (bash rc 126)
 # and the fail-closed branch of the hook refused every Bash call.
-import importlib.util, os, posixpath, re, shlex, subprocess, sys
+import fnmatch, importlib.util, os, posixpath, re, shlex, subprocess, sys
 
 # The hook reads the reasons below as UTF-8. On Windows a pipe gets the locale code
 # page (cp1251/cp1252) instead, and -I makes python ignore PYTHONIOENCODING /
@@ -552,6 +552,36 @@ for name, args in toks:
             "BROADCAST-KILL|`%s` бьёт по шаблону/имени и гасит процессы ЛЮБОГО "
             "агента, не только твои. Именно так PR #547 дважды убил dev-API "
             "параллельно работавшего кодера." % name
+        )
+        break
+
+# ---- predicate 1b: the owner's orphan sweep (SR-M-1 of #1658) ----------------
+# scripts/devops/sweep-orphan-worktrees.sh removes every old scratch checkout of every
+# session: the cross-agent removal this hook exists to stop, done by indirection (its
+# own `git worktree remove` runs inside the script, where no hook sees it). The script
+# refuses on an agent marker in its environment, but `env -i` / `env -u` clears those,
+# so it is also refused here. Every caller of this hook is an agent: the owner runs the
+# script from a plain terminal. Decided on the NAME, as BROADCAST-KILL: the script in
+# command position, or as an argument of a shell that runs it; a glob that matches the
+# name counts. A path held in a variable is not read (the script's own check remains).
+OWNER_SWEEP = ("sweep-orphan-worktrees.sh", "sweep-orphan-worktrees")
+SCRIPT_RUNNERS = {"bash", "sh", "zsh", "dash", "ksh", "source", ".", "exec"}
+
+
+def names_owner_sweep(word):
+    base = posixpath.basename(to_posix(word or ""))
+    return bool(base) and any(fnmatch.fnmatchcase(n, base) for n in OWNER_SWEEP)
+
+
+for name, args in toks:
+    if names_owner_sweep(name) or (
+        name in SCRIPT_RUNNERS and any(names_owner_sweep(a) for a in args)
+    ):
+        reasons.append(
+            "OWNER-SWEEP|scripts/devops/sweep-orphan-worktrees.sh removes the old scratch "
+            "checkouts of EVERY session, live siblings included. It is the owner's, run from "
+            "a plain terminal (docs/runbooks/human-only.md section 14). Report a stranded "
+            "checkout to your session main thread instead."
         )
         break
 

@@ -767,4 +767,20 @@ assert_green "dev-ttl.sh around a harmless command" -- run_hook "$MINE" "scripts
 assert_red "naive-join reading: a quoted heredoc body ending in a backslash" --contains 'BROADCAST-KILL' \
   -- run_hook "$MINE" $'cat > note.md <<\'EOF\'\nrun `pkill -f node` and\nline \\\nEOF'
 
+# SR-M-1 of #1658: the owner's orphan sweep removes every session's old scratch checkouts.
+# The script refuses on an agent marker, but `env -i` clears them all, so the hook refuses
+# running it: in command position, as a shell's script argument, by glob, behind wrappers.
+S="scripts/devops/sweep-orphan-worktrees.sh"
+for c in "$S --days 0 --yes" "./$S" "bash $S --yes" "env -i bash $S --days 0 --yes" \
+         "env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID $S --yes" "sh ./scripts/devops/sweep-*.sh --yes" \
+         "cd scripts/devops && ./sweep-orphan-worktrees.sh --yes" "source $S" ". $S" "exec $S" \
+         "zsh -x $S --yes" "nohup bash $S --yes" "true; sudo $S --yes" "C:/repo/scripts/devops/sweep-orphan-worktrees"; do
+  assert_red "OWNER-SWEEP: $c" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$c"
+done
+for c in "shellcheck $S" "cat $S" "git add $S" "bash scripts/devops/tests/test-sweep-orphan-worktrees.sh" \
+         "grep -n AGENT_MARKERS $S" "echo run $S from a terminal"; do
+  assert_green "OWNER-SWEEP stays silent when the script is only read or named: $c" \
+    --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
+done
+
 guard_test_summary "test-pre-bash-cross-agent-blast.sh"

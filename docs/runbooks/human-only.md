@@ -311,8 +311,10 @@ PR 11, not built).
 `pre:bash:cross-agent-blast` refuses that removal. The session main thread can remove its own session's subagent
 checkouts. Checkouts left by sessions that have ended stay until someone outside every session removes them.
 **Automated:** `scripts/devops/sweep-orphan-worktrees.sh` lists this repository's worktrees under `/tmp/claude-*/`
-whose directory is missing or older than N days (default 3). It skips locked ones and refuses to run when
-`AGENT_ID` is set.
+whose directory is missing or older than N days (default 3). It skips locked ones and refuses to run when any
+agent marker is set (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` and the rest of `AGENT_MARKERS` in the script), so run it
+from a plain terminal, not from a Claude, Codex, Gemini or OpenCode session. `pre:bash:cross-agent-blast` also
+refuses it from an agent's Bash tool (`OWNER-SWEEP`).
 **Human remainder:** from the main checkout, run the script without arguments (a dry run) and read the list. Then
 run it again with `--yes`. It removes the listed checkouts one literal path at a time and runs `git worktree prune`
 once. Use `--days N` to change the threshold.

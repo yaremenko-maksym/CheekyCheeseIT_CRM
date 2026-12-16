@@ -8,7 +8,8 @@
 # (agent-isolation.md rule 6), and pre:bash:cross-agent-blast refuses it. The session main
 # thread can remove its own session's subagent checkouts (ledger v2). Everything else —
 # checkouts of sessions that ended — accumulates until a human runs this. It refuses to run
-# inside an agent (AGENT_ID set).
+# inside an agent (any marker in AGENT_MARKERS set), and pre:bash:cross-agent-blast refuses
+# running it from an agent's Bash tool (OWNER-SWEEP), since `env -i` clears every marker.
 #
 # Usage: scripts/devops/sweep-orphan-worktrees.sh [--days N] [--yes]
 #   default   dry run: print one line per candidate, remove nothing
@@ -20,11 +21,18 @@
 # Test: scripts/devops/tests/test-sweep-orphan-worktrees.sh
 set -euo pipefail
 
-if [ -n "${AGENT_ID:-}" ]; then
-  echo "sweep-orphan-worktrees: refused — AGENT_ID is set. This sweep is the owner's;" >&2
-  echo "an agent reports a stranded checkout to its session main thread instead." >&2
-  exit 2
-fi
+# Agent shells never carry AGENT_ID (it exists only in a hook payload); they carry these.
+# Any one set non-empty refuses. The same list, in the same order, is pinned in TS for
+# #1673 and in test-sweep-orphan-worktrees.sh: change all three together.
+AGENT_MARKERS="CLAUDECODE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION AGENT_ID OPENCODE GEMINI_CLI CODEX_THREAD_ID CODEX_SANDBOX"
+for marker in $AGENT_MARKERS; do
+  if [ -n "${!marker:-}" ]; then
+    echo "sweep-orphan-worktrees: refused — $marker is set, so this runs inside an agent." >&2
+    echo "This sweep is the owner's, from a plain terminal; an agent reports a stranded" >&2
+    echo "checkout to its session main thread instead." >&2
+    exit 2
+  fi
+done
 
 days=3 yes=0
 while [ $# -gt 0 ]; do

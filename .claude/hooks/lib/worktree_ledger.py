@@ -39,8 +39,9 @@
 #   - A sibling's tree that appears inside my window is NOT proven mine by being new, named
 #     or counted: a long command can wait for a sibling's predictable path and then name
 #     it in a failing add. Two checks close what a hooked sibling does: (v) no OTHER open
-#     snapshot in my session roots began before the tree's ctime (an overlapping
-#     worktree command could have made it), and (vi) no ledger line of another owner
+#     snapshot in my session roots that began before the tree's ctime could have made it
+#     (its command named a target with the tree's last path component, or held an add
+#     with no literal target), and (vi) no ledger line of another owner
 #     already covers the path (the sibling's post hook ran first). The ambiguity is
 #     symmetric — the real creator's post hook sees the same overlap — so a tree failing
 #     (v) gets a CONTESTED line "!\t-\t<path>": it grants nobody, and by (vi) it stops
@@ -309,7 +310,11 @@ def write_pending(ctx, tool_use_id, adds):
                 pass
         tmp = os.path.join(pdir, tool_use_id + ".tmp")
         with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump({"ts": now, "dirs": dirs}, fh)
+            # named / unnamed let a sibling's check (v) ask whether THIS command could have
+            # made its tree, instead of contesting every tree while this snapshot is open.
+            json.dump({"ts": now, "dirs": dirs,
+                       "named": sorted({p for _, lits in adds for p in lits}),
+                       "unnamed": sum(1 for _, lits in adds if not lits)}, fh)
         os.replace(tmp, os.path.join(pdir, tool_use_id))
     except (OSError, ValueError, TypeError):
         pass
@@ -324,11 +329,17 @@ def _load_cmdscan():
     return mod
 
 
-def _overlapping_window(ctx, ctime):
-    """(v) True when another worktree command of this session could have created a tree
-    with this ctime: an open snapshot (fresh, begun at or before ctime) other than mine,
-    which the caller already removed. An unreadable snapshot counts — fail-safe."""
+def _overlapping_window(ctx, ctime, path):
+    """(v) True when another worktree command of this session could have created `path`
+    with this ctime: an open snapshot (fresh, begun at or before ctime) other than mine
+    (the caller already removed it) whose command named a target with the same last path
+    component (case-folded: a link in the prefix or APFS case keeps the name), or held an
+    add with no literal target. A snapshot that names other paths only cannot have made
+    this tree, so it does not contest it: an orphaned snapshot (its post hook never ran)
+    used to make every add of the session CONTESTED for an hour (CR-M-1 of #1658).
+    An unreadable snapshot, or one without these fields, counts — fail-safe."""
     now = time.time()
+    base = posixpath.basename(path).casefold()
     for root in ctx.pending_roots():
         pdir = os.path.join(root, PENDING_DIR)
         try:
@@ -338,12 +349,18 @@ def _overlapping_window(ctx, ctime):
         for name in names:
             try:
                 with open(os.path.join(pdir, name), encoding="utf-8") as fh:
-                    ts = json.load(fh).get("ts")
+                    snap = json.load(fh)
+                ts, named, unnamed = snap.get("ts"), snap.get("named"), snap.get("unnamed")
             except (OSError, ValueError, AttributeError):
                 return True
             if not isinstance(ts, (int, float)):
                 return True
-            if 0 <= now - ts <= PENDING_MAX_AGE and int(ts) <= ctime:
+            if not (0 <= now - ts <= PENDING_MAX_AGE and int(ts) <= ctime):
+                continue
+            if not isinstance(named, list) or not isinstance(unnamed, int) or unnamed != 0:
+                return True
+            if any(not isinstance(n, str) or posixpath.basename(n).casefold() == base
+                   for n in named):
                 return True
     return False
 
@@ -448,7 +465,7 @@ def record_after(ctx, tool_use_id, command):
             continue
         if ctime < int(ts):
             continue
-        (contested if _overlapping_window(ctx, ctime) else cands).append(p)
+        (contested if _overlapping_window(ctx, ctime, p) else cands).append(p)
     lit = [p for p in cands if p in named]
     other = [p for p in cands if p not in named]
     if len(other) > n_unnamed:

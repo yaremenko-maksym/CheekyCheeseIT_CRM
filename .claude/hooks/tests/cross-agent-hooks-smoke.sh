@@ -521,6 +521,8 @@ bash_case allow "$MINE" "find $MINE/dist -type f -delete"                   'fin
 bash_case allow "$MINE" 'rm -rf "$TMPDIR/worktree-cache"'                   'ordinary mutator with a variable target stays silent'
 bash_case allow "$MINE" 'git worktree add --detach "$SCRATCH/checkout" abc123' 'creating MY OWN checkout by variable stays silent'
 bash_case allow "$MINE" 'git worktree list --porcelain'                     'read-only worktree subcommand stays silent'
+bash_case block "$MINE" 'env -i bash scripts/devops/sweep-orphan-worktrees.sh --yes' 'OWNER-SWEEP: the owner sweep run by an agent, markers cleared'
+bash_case allow "$MINE" 'shellcheck scripts/devops/sweep-orphan-worktrees.sh' 'OWNER-SWEEP: reading the sweep script stays silent'
 
 echo "== pre:agent:dispatch-isolation — MUST BLOCK =="
 agent_case block '{"subagent_type":"coder","prompt":"fix it"}'                          'coder without isolation (PR #497, backlog 36)'
