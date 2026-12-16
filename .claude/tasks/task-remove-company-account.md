@@ -1,6 +1,6 @@
 # Task: remove Company Account from the CRM, "to zero" (plan)
 
-Owner goal 2026-12-15. Base: `origin/main` @ `4c3341a13`. Plan only: no product code changes in this branch.
+Owner goal 2026-12-15. Base: `origin/main` @ `4c3341a13`; round 2 re-checked against `0a5b710cf`. Plan only: no product code changes in this branch.
 
 **Binding owner decisions (do not re-ask):**
 
@@ -12,6 +12,21 @@ Owner goal 2026-12-15. Base: `origin/main` @ `4c3341a13`. Plan only: no product 
   (refuses when a precondition fails, never silently loses data). Prod DDL ships only through the
   deploy pipeline (`deploy.yml` + `scripts/devops/deploy-stack-on-vps.sh`).
 - OD-4. MANAGER finance parity (#1640) stays; only its `COMPANY_ACCOUNT` paths go.
+
+**Owner answers to the decision brief (2026-12-16, binding, not A1 calls):**
+
+- OD-5 (was Q1). **Write the company balance off to zero.** The derived company balance `B` is not
+  transferred to the admin. It disappears from the books. Every holding (ADMIN, MANAGER, SENIOR, DROP,
+  any user) and the former partner's partner-account figure are identical before and after S3a.
+- OD-6 (was Q2). Payouts go to the single ADMIN's personal USDT wallet, still verified on-chain, and
+  are credited to `A`'s holding.
+- OD-7 (was Q3). **Just delete the company requisites.** New contracts get no requisites block. Signed
+  contracts keep their own copy. No copy into templates.
+- OD-8 (was Q7). Dropped by the owner ("there is nothing there, the question is meaningless"); with
+  OD-5 it is moot: no holding moves, so the former partner's legacy figure cannot move.
+- Q4, Q5, Q6: the owner kept the recommendations. They are recorded under "Assumptions" (Q4: refuse
+  on unexpected rows; Q5: keep the archive 30 days after S3b; Q6: "Owes the company" wording out of
+  scope). The Q5 / Q6 silence deadlines stand (§4).
 
 Glossary (`CONTEXT.md`): **Company account** = shared USDT wallet, `COMPANY_DEPOSIT` verified via
 Etherscan. **Dividend** = `DIVIDEND_TO_ADMIN` (company account → admin balance) + `DIVIDEND_TAX`.
@@ -114,7 +129,7 @@ each deploy script is a comment explaining that), `2026-07-15_settle_phantom_cle
 `2026-08-07_job_sourcing.sql` has an unrelated `job_exclusion_kind` value `'COMPANY'`. None needs an edit.
 
 **After S3a, before S3b (checked):** none of the wired files re-inserts a company row or raises on
-re-attributed data. `2026-07-27_consumed_tx_hashes.sql`: its `COMPANY_DEPOSIT` / `COMPANY_ACCOUNT`
+neutralised data. `2026-07-27_consumed_tx_hashes.sql`: its `COMPANY_DEPOSIT` / `COMPANY_ACCOUNT`
 backfill selects 0 rows, `ON CONFLICT DO NOTHING`. `2026-12-06_retained_iou_close.sql`: returns on its
 run marker (see S3a precondition P0 for why the marker must already be set). S3a still unwires it,
 because its input (`debtor_type = 'COMPANY'` rows) is gone and it runs post-swap (§3.3 "Wiring"). Both
@@ -193,7 +208,7 @@ Wiring mirrors that change together (DevOps zone): `.github/workflows/deploy.yml
   `onboarding-contract.controller.ts`, `signed-contracts.service.ts` all read
   `companyAccount.requisitesMarkdown` → `contract-rendering.ts` `appendCompanyRequisitesSection`
   (`## Реквизиты компании` appended to every contract snapshot), `contract-ready-check.ts`
-  `assertReadyToOffer`. See decision Q3.
+  `assertReadyToOffer`. Decided by OD-7: S2 deletes the section and the requirement.
 - **Other:** `finance/finance.module.ts` (providers), `config/throttle-decorators.ts` (deposit
   status polling throttle), `zod-exception.filter.ts` (+spec), `scripts/migrate-former-partner.runner.ts`
   (+ integration spec; `BALANCE_CHANGED` guard on company balance), `accountant-retirement.roles-matrix.unit.spec.ts`,
@@ -287,6 +302,7 @@ Wiring mirrors that change together (DevOps zone): `.github/workflows/deploy.yml
 
   The column names used in §2.2 were confirmed against this live catalog (`information_schema.columns`).
   Q-H on prod is expected to be 1 after #1640 ("single ADMIN"), which is exactly what P1 asserts.
+  (Q-I was retired by OD-5; Q-M was added in round 2.)
 - **Prod: not measured.** `docs/runbooks/human-only.md` §10 / §12: agents have no SSH; read-only prod
   access needs an owner grant in chat for that session.
 - **Historical prod fact (dated, not current):** `2026-10-03_company_account_label_code.sql` header —
@@ -327,47 +343,24 @@ WHERE lower(pr.contract_address) = lower(ca.wallet_address) GROUP BY 1;
 SELECT count(*) FILTER (WHERE archived_at IS NULL) AS active_admins,
        count(*) FILTER (WHERE archived_at IS NULL AND wallet_usdt_erc20 IS NOT NULL) AS with_usdt
 FROM users WHERE role = 'ADMIN';
--- Q-I derived company balance B (the money question): ONE USDT figure. Every term of
---   computeCompanyAccountBalanceFromLedger is guarded currency='USDT' (the reverted-settle term:
---   settled_currency='USDT'), there is no conversion, and the function throws on an off-currency
---   company row. Run it via a read-only node one-off, or the SQL equivalent the S3a planner derives
---   from company-account-balance.ts (it must equal the function on a seeded crm_qa copy). Also report
---   B split at the legacy cutoff: period_month <= '2026-11' vs >= '2026-12' (needed for Q7).
--- Q-J company rows the migration cannot map (each must be 0, else P2/P6/P7 refuse → Q4)
+-- Q-I (retired 2026-12-16, OD-5): the derived company balance B is written off, so no figure is
+--   carried into the migration. B stays recomputable from the S3a before-image archive (§3.3).
+-- Q-J company rows the migration refuses on (each must be 0, else P6/P7 refuse → Q4 assumption)
 SELECT 'off_currency' AS kind, count(*) FROM transactions
 WHERE funding_source = 'COMPANY_ACCOUNT' AND currency <> 'USDT'
 UNION ALL
-SELECT 'reverted_settled', count(*) FROM transactions
+SELECT 'reverted_settled', count(*) FROM transactions      -- any settled_currency, NULL included (G2)
 WHERE funding_source = 'COMPANY_ACCOUNT' AND type::text IN ('SENIOR_PENDING_PAYOUT','DROP_PENDING_PAYOUT')
-  AND status::text = 'PENDING_PAYMENT' AND settled_currency = 'USDT'
+  AND status::text = 'PENDING_PAYMENT'
   AND settled_amount IS NOT NULL AND settled_amount <> 0
 UNION ALL
-SELECT 'would_self_transfer', count(*) FROM transactions t
-WHERE t.funding_source = 'COMPANY_ACCOUNT'
-  AND t.type::text IN ('SALARY','EXPENSE','SENIOR_INCOME','PAYOUT_DROP','MANAGER_PAYOUT')  -- R2a: sender becomes A
-  AND t.sender_id IS NULL
-  AND t.receiver_id IN (SELECT u.id FROM users u WHERE u.role = 'ADMIN' AND u.archived_at IS NULL)
-UNION ALL
-SELECT 'type_outside_b_terms', count(*) FROM transactions
+SELECT 'type_outside_known_set', count(*) FROM transactions
 WHERE funding_source = 'COMPANY_ACCOUNT'
   AND type::text NOT IN ('PAYOUT','ADMIN_INCOME','SALARY','EXPENSE','SENIOR_INCOME','PAYOUT_DROP','MANAGER_PAYOUT',
-                         'SENIOR_PENDING_PAYOUT','DROP_PENDING_PAYOUT')
-UNION ALL
-SELECT 'paid_label_row_not_company_funded', count(*) FROM transactions
-WHERE (sender_label = 'COMPANY' OR receiver_label = 'COMPANY') AND status::text = 'PAID'
-  AND funding_source IS DISTINCT FROM 'COMPANY_ACCOUNT'
-  AND type::text NOT IN ('SENIOR_PENDING_PAYOUT','DROP_PENDING_PAYOUT')  -- IOU rows keep sender NULL (R1), e.g. RETAINED closes
-UNION ALL
-SELECT 'payout_sender_is_admin_or_manager', count(*) FROM transactions t JOIN users u ON u.id = t.sender_id
-WHERE t.funding_source = 'COMPANY_ACCOUNT' AND t.type::text = 'PAYOUT' AND u.role IN ('ADMIN', 'MANAGER')
-UNION ALL
-SELECT 'payout_not_paid_or_trashed', count(*) FROM transactions
-WHERE funding_source = 'COMPANY_ACCOUNT' AND type::text = 'PAYOUT' AND (status <> 'PAID' OR deleted_at IS NOT NULL)
-UNION ALL
-SELECT 'payout_already_confirmed', count(*) FROM transactions p
-WHERE p.funding_source = 'COMPANY_ACCOUNT' AND p.type::text = 'PAYOUT' AND p.payout_request_id IS NOT NULL
-  AND EXISTS (SELECT 1 FROM transactions c WHERE c.type::text = 'PAYOUT_CONFIRMED'
-              AND c.payout_request_id = p.payout_request_id);
+                         'SENIOR_PENDING_PAYOUT','DROP_PENDING_PAYOUT');
+-- Q-M (S2 deploy precondition) pending payout requests whose recipient is the company wallet
+SELECT count(*) FROM payout_requests pr, company_account ca
+WHERE pr.status = 'PENDING' AND lower(pr.contract_address) = lower(ca.wallet_address);
 -- Q-K size of the S3b table rewrite (sets the lock window, F10)
 SELECT count(*) AS tx_rows, pg_size_pretty(pg_total_relation_size('transactions')) AS tx_size,
        (SELECT count(*) FROM pending_obligations) AS po_rows FROM transactions;
@@ -377,33 +370,57 @@ SELECT obj_description('_retained_iou_close_backup_20261206'::regclass, 'pg_clas
 
 Q-B, Q-D and Q-J compare `type::text` so they still parse after S3b. These exact queries also become the
 **fail-loud preconditions** of the stage-3 migration (§3.3). Q-J, Q-K and Q-L were added after the
-plan review (§6). **Q-I is measured only after S2 is live**
-(S2 stops every company write); a number taken earlier goes stale on the next company-funded payout
-and trips P4.
+plan review (§6); Q-J was cut down and Q-M added in round 2 (OD-5, G2). Q-M must be 0 before S2
+deploys (§5 S2). With OD-5 no balance figure has to be measured or confirmed by the owner.
 
 ## 3. Migration design
 
 ### 3.1 Principle
 
-The company stops being a party. Every place the company is a **party** (sender, receiver, debtor,
-funding source) is re-attributed to **the single ADMIN** (call it `A`, resolved inside the migration as
-the only `users` row with `role = 'ADMIN' AND archived_at IS NULL`). Rows whose only meaning is
-"money moved between the company and an admin" (dividends) or "money arrived on the company wallet"
-(deposits) cannot be re-attributed meaningfully; the migration requires them to be absent (§3.3) and
-refuses otherwise.
+The company stops being a party, and its balance is **written off** (OD-5). Two targets, two rules:
+
+- **Obligations.** `debtor_type 'COMPANY'` becomes `'ADMIN'` with `debtor_user_id = A` (OD-2). `A` is
+  resolved inside the migration as the only `users` row with `role = 'ADMIN' AND archived_at IS NULL`.
+- **Ledger rows.** The company side of a row becomes an **empty side**: NULL id, NULL label, NULL
+  `funding_source`. No company row gains a user party.
+
+**Core invariant: S3a never writes a non-NULL value into `sender_id`, `receiver_id` or `recipient_id`.**
+It only clears company references. `debitsHolding` (`holding.ts`) reads only `sender_id`.
+`creditsHolding` reads `receiver_id`, `type` and, for `ADMIN_INCOME` only, `funding_source`. So the
+only arm through which a holding could move is the `ADMIN_INCOME` one, and R2b closes it by clearing
+that row's receiver. Every holding is unchanged by construction, and the in-transaction
+post-assertion proves it on the data.
+
+Rows whose only meaning is "money moved between the company and an admin" (dividends) or "money
+arrived on the company wallet" (deposits) cannot be neutralised: S3b drops their enum values, and
+`DIVIDEND_TO_ADMIN` feeds the dividends bucket of `BalanceService.getAdminBalance`. The migration
+requires them to be absent (P2) and refuses otherwise.
+
+**No write-off ledger entry is needed (checked).** No surviving report reads `B`. The only callers of
+`computeCompanyAccountBalance*` are the stats card, the company funding gates in
+`salary-payment.service.ts`, `transaction-entry.service.ts` and `pending-settlement-tx.util.ts` (all
+removed with the company), and the `BALANCE_CHANGED` guard of `migrate-former-partner.runner.ts`
+(removed in S3a). Profit (`profit-layer.ts`) classifies rows by type and receiver role, and company
+rows keep both, so profit history is unchanged. `B` simply has no holder after S3a, which is what OD-5
+asks for. No new owner question follows.
+
+**Follows from OD-2 + OD-5 (line to revisit):** open company IOUs become `A`'s debts while the cash
+that would have paid them (`B`) is written off, so `A` settles them from his own holding
+(settle-by-admin, `ADMIN_PERSONAL`). If the owner meant open company IOUs to be written off as well,
+revisit this before S2.
 
 ### 3.2 Options for existing history
 
 | Option | What happens to company rows | Pros | Cons |
 | ------ | ---------------------------- | ---- | ---- |
-| **A. Re-attribute to `A` + before-image archive** | company party → `A`; `COMPANY_ACCOUNT` → `ADMIN_PERSONAL` (outflow) / `NULL` (inflow); IOU debtor `COMPANY` → `ADMIN` + `debtor_user_id = A`; balancing rows where re-attribution alone does not reach HOLDING (§3.3 R2b, Q7); before-images copied to `_company_account_removed_<yyyymmdd>` tables first | one model, code has zero company arms, enum values can go (OD-3), totals preserved (company balance becomes `A`'s holding) | `A`'s holding moves by the company balance `B` (Q1); the former partner's legacy figure may move (Q7); one-off data rewrite in a critical zone |
+| **A. Neutralise the company side + before-image archive** | company label / funding → NULL; company `ADMIN_INCOME` receiver → NULL (the booker stays in `created_by`); IOU debtor `COMPANY` → `ADMIN` + `debtor_user_id = A`; before-images copied to `_company_account_removed_<yyyymmdd>` tables first | no holding moves by construction (OD-5); no new row kind, no inserted rows; code has zero company arms; enum values can go (OD-3) | `B` leaves the books (wanted, OD-5); one-off data rewrite in a critical zone |
 | B. Keep as historical enum values / labels | rows untouched, code renders "legacy company" | no data rewrite | contradicts OD-1/OD-3 (enum values stay, read code keeps company arms forever) |
-| C. Move company rows to an archive table and delete them from `transactions` | ledger loses rows | simple reads | breaks holdings / payout cascades that reference the rows (FK `pending_obligations.source_transaction_id ON DELETE RESTRICT`), deletes money history |
+| C. Move company rows to an archive table and delete them from `transactions` | ledger loses rows | simple reads | breaks payout cascades and IOUs that reference the rows (FK `pending_obligations.source_transaction_id ON DELETE RESTRICT`), deletes money history, moves profit |
 
-**Recommendation: A.** It is the only option that satisfies OD-1..OD-3 together. Precedent for the
-before-image table: `_settle_phantom_backup_20260715` (`2026-07-15_settle_phantom_cleanup.sql`).
+**Recommendation: A.** It is the only option that satisfies OD-1..OD-3 and OD-5 together. Precedent
+for the before-image table: `_settle_phantom_backup_20260715` (`2026-07-15_settle_phantom_cleanup.sql`).
 
-### 3.3 Re-attribution rules (stage S3a)
+### 3.3 Neutralisation rules (stage S3a)
 
 **Wiring (F4, F7).** Two new files, both run **pre-swap** (before Step 3 `up -d --remove-orphans`),
 so a refusal aborts the deploy while the S2 image still serves:
@@ -416,11 +433,15 @@ so a refusal aborts the deploy while the S2 image still serves:
    `MANUAL_DDL_RELATIONS` entry; `pnpm --filter @crm/api db:privileges:generate` regenerates
    `db_grants` and `db_privileges_check` (GENERATED files, never hand-edited). Precedent:
    `_retained_iou_close_backup_20261206`. The date literal is fixed when the file is written.
-2. `<yyyymmdd>_company_account_reattribute.sql` holds the data rewrite. It is wired right after
+2. `<yyyymmdd>_company_account_neutralise.sql` holds the data rewrite. It is wired right after
    file 1, still pre-swap, as `psql -v ON_ERROR_STOP=1 --single-transaction` (58 of the 118 psql
-   calls in `deploy-stack-on-vps.sh` already use it), so the file has **no** `BEGIN` / `COMMIT`. It
-   starts with `SET LOCAL lock_timeout = '5s'` and is skipped on a rollback deploy
-   (`DEPLOY_IS_ROLLBACK`), both copied from `2026-12-06_retained_iou_close.sql`.
+   calls in `deploy-stack-on-vps.sh` already use it), so the file has **no** `BEGIN` / `COMMIT`.
+   Lock timeout: the file starts with `SET LOCAL lock_timeout = '5s'`, as
+   `2026-12-06_retained_iou_close_backup.sql` does (the data file `2026-12-06_retained_iou_close.sql`
+   gets the same effect with `PERFORM set_config('lock_timeout', '5s', true)` inside its `DO` block).
+   Rollback: the skip is **not** in SQL. Its `deploy-stack-on-vps.sh` step is wrapped in the same
+   `if [ "$DEPLOY_IS_ROLLBACK" = "true" ]` block that the script puts around the retained IOU close
+   step (notice line + summary line, file not applied).
 
 The same PR **unwires `2026-12-06_retained_iou_close.sql`** (moved to `KNOWN_NOT_WIRED` in
 `check-prod-ddl-wiring.py`). That file runs post-swap and reads `debtor_type = 'COMPANY'` rows; S3a
@@ -437,149 +458,135 @@ the Q-B types; trashed rows included):
 | ------ | ------------ | ------ |
 | set | 0 | `RAISE NOTICE` and skip everything, preconditions included |
 | set | > 0 | `RAISE EXCEPTION`: something wrote company data after S3a (S2 must make this impossible) |
-| absent | 0 | set the marker, `RAISE NOTICE 'nothing to migrate'`, skip (a fresh or scratch DB; with no company rows `B` is 0) |
+| absent | 0 | set the marker, `RAISE NOTICE 'nothing to migrate'`, skip (a fresh or scratch DB) |
 | absent | > 0 | first run: preconditions, writes, post-assertions, marker |
 
 Every comparison against a doomed literal is written `debtor_type::text = 'COMPANY'` or
 `type::text IN (…)` (`funding_source` and the labels are varchar). The file then still parses after
 the S3b enum swap; S3b also unwires and deletes it (§3.4).
 
-**Preconditions** (first run only, each a `DO $$ … RAISE EXCEPTION … $$` before any write):
+**Preconditions** (first run only, each a `DO $$ … RAISE EXCEPTION … $$` before any write; counts
+only in the message, never row values — the deploy summary is public):
 
 - P0 the retained IOU close has run (Q-L, marker on `_retained_iou_close_backup_20261206`).
 - P1 exactly one active ADMIN (Q-H `active_admins = 1`). Its `users` row is locked `FOR UPDATE`
-  first, in the live API's lock order (`lockUserRowFirst`).
+  first, in the live API's lock order (`lockUserRowFirst`). Needed for the R1 debtor.
 - P2 zero `COMPANY_DEPOSIT`, `DIVIDEND_TO_ADMIN` and `DIVIDEND_TAX` rows, any status, trashed rows
-  included (Q-B). Prod had 0 on 2026-10-03. Any row → refuse → Q4.
-- P3 zero `PENDING` payout requests whose recipient is the company wallet (Q-G).
-- P4 the company balance, computed in SQL exactly as `computeCompanyAccountBalanceFromLedger` (all 10
-  terms, all USDT, Q-I), equals the two owner-confirmed constants in the file: `B_legacy`
-  (`period_month <= '2026-11'`) and `B_inhand` (`>= '2026-12'`). `period_month` is `NOT NULL`, so the
-  two parts sum to `B`. A mismatch refuses (money moved since the measurement).
+  included (Q-B). Prod had 0 on 2026-10-03. Such a row cannot be neutralised (§3.1) → refuse → Q4.
+- P3 Q-M = 0: no `PENDING` payout request still names the company wallet. Also an S2 deploy
+  precondition (§5 S2); re-checked here because a payment that lands on the company wallet after S2
+  must not be credited to `A` (the wallet is written off, OD-5).
 - P5 the before-image row counts equal the counts about to be updated (asserted after the copy).
-- P6 Q-J `off_currency = 0` and `type_outside_b_terms = 0`: every company row is USDT (the same rule
-  as `assertNoOffCurrencyCompanyRows`) and of a type that `B` counts. `HOLDING` debits **any** row a
-  user sends, so an unexpected type would move `A` by an amount `B` never had.
-- P7 Q-J `reverted_settled = 0`. `B`'s ninth term subtracts the settled part of reopened IOUs
-  (`PENDING_PAYMENT` rows). `HOLDING` reads `PAID` rows only, so that term has no counterpart in
-  `A`'s holding. Any row → refuse → Q4.
-- P8 Q-J `would_self_transfer = 0`. An outflow whose receiver is already `A` would break
-  `ck_transactions_sender_ne_receiver` once its sender becomes `A`.
-- P9 Q-J `payout_not_paid_or_trashed = 0` and `payout_already_confirmed = 0`. The PAYOUT family
-  cannot be edited or trashed today (`transaction-trash.service.ts`, `edit-cascade.service.ts`,
-  `admin-edit.service.ts` all refuse `PAYOUT` / `PAYOUT_ADMIN` / `PAYOUT_CONFIRMED`). This proves it
-  for the data.
-- P10 Q-J `paid_label_row_not_company_funded = 0` (IOU types excluded, see R1). R3 would set a party
-  `A` on such a row, and a `PAID` row would then move `A`'s holding by an amount `B` never counted. Any
-  row → refuse → Q4.
-- P11 Q-J `payout_sender_is_admin_or_manager = 0`. The R2d companion row debits the PAYOUT's sender
-  (the live-path shape), which for an `ADMIN` / `MANAGER` sender would move a holding the invariant
-  pins. Any row → refuse → Q4.
+- P6 Q-J `off_currency = 0` and `type_outside_known_set = 0`. Neutralising such a row would move no
+  holding (core invariant), but it is evidence of a company write path this plan never analysed —
+  the same refusal-to-assume as `assertNoOffCurrencyCompanyRows`. Any row → refuse → Q4.
+- P7 Q-J `reverted_settled = 0`, **whatever its `settled_currency`, NULL included** (round 2, G2:
+  `assertNoOffCurrencyCompanyRows` refuses a `PENDING_PAYMENT` company IOU with a non-zero
+  `settled_amount` whose `settled_currency` is NULL or not USDT, and the round-1 query only counted
+  `settled_currency = 'USDT'`). Such a row is a reopened IOU whose settled part was paid from the
+  company. After R1 its debtor is `A`, and settle-by-admin would pay only the remainder, so the
+  company-paid part would silently stay "settled" with no source. That is a per-row money call →
+  refuse → Q4.
+
+Retired in round 2 (OD-5): P4 (balance equals a confirmed constant — nothing is transferred), P8
+(self-transfer guard — no sender becomes `A`), P9 (PAYOUT state guards for the inserted companion —
+nothing is inserted), P10 (PAID label row not company-funded — R3 sets no party, G3), P11 (PAYOUT
+sender role — no companion row).
 
 **Status, soft delete, currency (F2).** Every company row is rewritten, whatever its status and
-whether it is trashed. A trashed row that is later restored, or a `PENDING` row that is later
-confirmed, would have moved `B`; after the rewrite it moves `A` by the same amount, because each
-rewritten type is a `HOLDING` term with the same sign. Currency is closed by P6: there is no non-USDT
-company row to convert. The money invariant below is stated over `PAID`, non-trashed rows, which is
-what `HOLDING` reads.
+whether it is trashed. Because no party is written, a trashed row restored later, or a `PENDING` row
+confirmed later, moves exactly the holdings it would have moved before S3a. Currency is closed by
+P6. The holding invariant below is stated over `PAID`, non-trashed rows, which is what `HOLDING`
+reads.
 
-**Writes** (each keyed on the old value):
+**Writes** (each keyed on the old value; no row is inserted):
 
 - R1 `pending_obligations`: `debtor_type 'COMPANY'` → `'ADMIN'`, `debtor_user_id = A`, all statuses
   (the S3b enum swap needs this anyway). `HOLDING` does not read this table. The visible IOU rows
   (`SENIOR_PENDING_PAYOUT` / `DROP_PENDING_PAYOUT`, written by `bookCompanyObligations` with
-  `sender_id = NULL`, `sender_label = 'COMPANY'`, `company-obligations.util.ts`) → `sender_label =
-  NULL`, a company `funding_source` → `'ADMIN_PERSONAL'`, and **`sender_id` stays NULL** whatever the
-  status. Reason: `HOLDING` debits any row a user sends, and many of these rows are `PAID` (the
-  retained IOU close set its rows `PAID` with `funding_source = 'RETAINED'`; a company-settled IOU
-  carries the funding of its close). The money of a closed IOU is in its close row (R2a), so a sender
-  here would debit `A` twice. A both-NULL sender side is legal (`ck_transactions_sender_ne_receiver`
-  comment in `schema/transactions.ts`). The debtor stays readable through the obligation
-  (`debtor_user_id = A`). S3a keeps such a row's sender side masked as "internal" for SENIOR, DROP and
-  JUNIOR viewers by replacing the `'COMPANY'` label arm of `isInternalCompanySide` with "an IOU type
-  with a NULL sender" (S3a AC 5).
+  `sender_id = NULL`, `sender_label = 'COMPANY'`; a company-settled one carries the company funding
+  marker) → `sender_label = NULL`, a company `funding_source` → `NULL`, `sender_id` stays NULL.
+  `RETAINED` closes keep `funding_source = 'RETAINED'`. NULL rather than `ADMIN_PERSONAL`: that marker
+  says "`A` paid it personally", which is false for a company-paid settle. The debtor stays readable
+  through the obligation (`debtor_user_id = A`).
 - R2a company-funded outflows (`SALARY`, `EXPENSE`, `SENIOR_INCOME`, `PAYOUT_DROP`, `MANAGER_PAYOUT`
   with `funding_source = 'COMPANY_ACCOUNT'`; stamped today with `sender_id = NULL`, label
-  `'COMPANY'`): `sender_id = A`, `sender_label = NULL`, `funding_source = 'ADMIN_PERSONAL'`.
-  `HOLDING` now debits `A` by each amount that `B` subtracted.
-- R2b `ADMIN_INCOME` into the company pool (today: `receiver_id` = the user who booked it,
-  `sender_id = NULL`, `funding_source = 'COMPANY_ACCOUNT'`, `admin-income.service.ts`):
-  `receiver_id = A` for **every** such row, including rows booked by the other admin, then
-  `funding_source = NULL`, `receiver_label = NULL`. `holding.ts` excluded these rows, so nobody's
-  holding counted them. Now they credit `A` by each amount that `B` added. The fixture must include a
-  row booked by the other admin.
-- R2c `PAYOUT` credited to the company (`funding_source = 'COMPANY_ACCOUNT'`, written by
-  `applyPayoutPaidCascade` in `payout-settlement.service.ts` with the company marker):
-  `funding_source = NULL`, a company label → `NULL`, every other column unchanged. That is the shape
-  the same cascade writes today for the manual `ADMIN_USDT` / `CASH` methods (marker NULL). The S3a
-  planner lists the exact columns the cascade writes and records them in the stage file. **`PAYOUT` is
-  not a `HOLDING` credit for anyone**
-  (`creditsHolding` in `holding.ts`). R2a + R2b + R2c alone therefore move `A` by `B − ΣPAYOUT`, not by
-  `B` (F1). The difference is closed by R2d.
-- R2d balancing rows, shape per Q7. Recommended option (a): for each company `PAYOUT`, insert one
-  `PAYOUT_CONFIRMED` in the live-path shape (`payout-confirmation.service.ts`): status `PAID`,
-  `receiver_id = recipient_id = A`, `sender_id` = the PAYOUT's sender, and `amount`, `currency`,
-  `project_id`, `payout_request_id`, `period_month`, manager snapshot and `tx_date` copied from the
-  PAYOUT, plus a fixed migration note. Intended result: a company payout reads like a payout
-  confirmed to `A` through `confirmPayout`, a pair the readers already handle. Company payouts come
-  from the request path (`applyPayoutPaidCascade`), not from `confirmPayout`, so the S3a planner
-  checks that a request-path `PAYOUT` with a companion row is read like a `confirmPayout` pair by the
-  transaction list, the cash-manager backfill and `migrate-former-partner.runner.ts`. Known so far:
-  `profit-layer.ts`
-  classes both `PAYOUT` and `PAYOUT_CONFIRMED` as `CASH` (no revenue change), and `getTotalEarned`
-  does not read `PAYOUT_CONFIRMED`. Visibility follows `transaction-visibility.util.ts`: it is hidden
-  from SENIOR / DROP like every `PAYOUT_CONFIRMED`. The S3a planner verifies four things on `crm_qa`:
-  the `sender_label` method marker value (`PAYOUT_METHOD:<method>`) is one an existing reader
-  accepts; no unique index refuses the copied `tx_hash` / `payout_request_id`; the post-swap
-  `2026-12-07_cash_manager_snapshot_backfill.sql` leaves the copied snapshot unchanged; and
-  `pg_constraint` has no CHECK the row breaks. Option (b) is described in Q7. It needs a
-  non-editable balancing row kind that does not exist today.
-- R3 remaining `sender_label` / `receiver_label = 'COMPANY'` rows (Q-D; none `PAID`, P10) → party
-  `A`, label `NULL`.
+  `'COMPANY'`): `sender_label = NULL`, `funding_source = NULL`. `sender_id` and the receiver are not
+  touched. No holding moves: there is no sender to debit, and a receiver's credit depends only on the
+  type (a company-funded `MANAGER_PAYOUT` credits its manager before and after).
+- R2b `ADMIN_INCOME` into the company pool (today `receiver_id` = the ADMIN who booked it,
+  `funding_source = 'COMPANY_ACCOUNT'`, `sender_label` = the client's company name,
+  `created_by` = the booker; `AdminIncomeService`): `receiver_id = NULL`, `recipient_id = NULL`,
+  `receiver_label = NULL`, `funding_source = NULL`. The sender label (client name) stays. Why the
+  receiver goes: `creditsHolding` credits `ADMIN_INCOME` to its receiver unless the funding is
+  `COMPANY_ACCOUNT`, and the `getAdminBalance` income bucket reads `recipient_id ?? receiver_id` with
+  the same exclusion. Clearing only the funding would credit the booker — possibly the former partner,
+  whose partner-account figure would then move. Profit and manager earned classify `ADMIN_INCOME` by
+  type and project (`profit-layer.ts` `ADMIN_INCOME: 'PROFIT_INCOME'`, `managerEarnedSql` by
+  `manager_id`), so they do not move. The S3a planner checks the remaining receiver readers of
+  `ADMIN_INCOME` (`managerMoneyScope` / `managerReadScope`, `admin-edit.service.ts`, web `FromTo`,
+  `migrate-former-partner.runner.ts`) and records the result in the stage file.
+- R2c `PAYOUT` credited to the company (`sender_id` = the requester, `receiver_id = NULL`,
+  `receiver_label = 'CheekyCheeseIT'`, `funding_source = 'COMPANY_ACCOUNT'` set by
+  `applyPayoutPaidCascade`): `funding_source = NULL` only. That is exactly the shape the manual
+  `ADMIN_USDT` / `CASH` methods leave today. The requester is debited once before and after; `PAYOUT`
+  credits nobody. A company `PAYOUT` that was also confirmed through `confirmPayout` keeps its
+  `PAYOUT_CONFIRMED` row unchanged.
+- R3 remaining `sender_label` / `receiver_label = 'COMPANY'` rows (Q-D) → label `NULL`. **No party is
+  set**, whatever the status or type (round 2, G3), so no row starts debiting or crediting anyone.
 - R4 `consumed_tx_hashes` rows with `purpose = 'COMPANY_DEPOSIT'` are **kept unchanged**. They still
   stop a hash from being reused by a payout (a security property; `purpose` is varchar, not an enum).
 - The `company_account` row is copied to `_company_account_removed_<yyyymmdd>_ca` (wallet,
   threshold, requisites). It is not dropped in S3a, and no runtime code reads the table after S3a
   (S3a AC 6).
 
-**Money invariant and post-assertions (F1).** Before the writes, the file captures into a temp table
-the `HOLDING` of every user with role `ADMIN` or `MANAGER` (archived included), split into legacy
-(`period_month <= '2026-11'`) and in hand (`>= '2026-12'`). It computes it in SQL with `holding.ts`'s
-sets over `PAID`, non-trashed rows; company rows are USDT and `convertToBase` treats USD/USDT 1:1, so
-no rate enters. After the writes, still inside the transaction, it asserts:
+**No `B` audit figure.** The file neither stores nor prints `B` (the deploy summary is public). The
+`_tx` archive holds the before-image of every row that `B` summed, so `B` stays recomputable from the
+archive with the old formula for as long as the archive lives (Q5 assumption: 30 days after S3b).
 
+**Holding invariant and post-assertions (F1, OD-5).** Before the writes, the file captures into a
+temp table, for **every** user (any role, archived included), per currency and `period_month`, the
+raw sums of the rows `creditsHolding` and `debitsHolding` select over `PAID`, non-trashed rows
+(holding.ts's sets, written in SQL; raw sums, so no exchange rate enters), plus the three
+`getAdminBalance` buckets (income, dividends, expenses) per user. After the writes, still inside the
+transaction, it asserts:
+
+- every captured sum is identical (so every holding, legacy and in hand, and every admin balance is
+  unchanged; the partner-account figure is a function of those holdings and of `managerEarnedSql`,
+  whose inputs S3a does not touch);
 - zero rows with `debtor_type::text = 'COMPANY'`, zero with `funding_source = 'COMPANY_ACCOUNT'`, zero
   with a `'COMPANY'` label;
-- `A` legacy = before + `B_legacy` and `A` in hand = before + `B_inhand` (under Q7 (b): the legacy
-  part unchanged and in hand = before + `B`);
-- every other `ADMIN` / `MANAGER` user's legacy and in-hand holding unchanged;
-- zero visible IOU rows with a non-NULL `sender_id` that had a `'COMPANY'` label before;
-- the number of rewritten rows equals the before-image counts, and the number of inserted rows equals
-  the number of company `PAYOUT` rows.
+- for every archived row, each of `sender_id`, `receiver_id`, `recipient_id` is NULL or equal to its
+  before-image (the core invariant, on the data);
+- the number of rewritten rows equals the before-image counts, and `count(*)` of `transactions` is
+  unchanged (nothing inserted).
 
 Any failure → `RAISE`, the transaction rolls back, and no marker is set. Then the marker comment.
 
-**What moves, by reader.** `HOLDING` is read by the partner account (`partner-accounts.service.ts`,
-`partner-account.ts`) and by the admin summary. The former partner's legacy figure is
-`(HOLDING(owner) − HOLDING(partner)) / 2` (`legacyFigure` in `partner-account.ts`). Under Q7 (a) it
-rises by `B_legacy / 2`; under (b) it does not move. That is why Q7 is an owner question. A SENIOR's
-or DROP's holding also gets the companion row's debit, exactly as for every live confirmed payout. No
-product surface reads a SENIOR or DROP holding; the S3a planner asserts this with `codegraph_callers`
-on `holdingBalance`. These readers branch on `COMPANY_ACCOUNT` in code today, and S3a removes their
-arms in the same PR: `holding.ts`, `balance.service.ts` (the admin-income bucket excludes company
-rows), `finance-predicates.util.ts` and `pending-settlement-*.ts`. In `summary.service.ts`,
-`admin-summary.service.ts` and `income-compliance.util.ts` the only hit is a comment (checked): the
-admin balance in `summary.service.ts` is `HOLDING` (moves for `A` as above), and income compliance
-treats `ADMIN_INCOME` as project-level, not receiver-scoped, so the R2b receiver change does not move
-it. A TS-level test (S3a AC 3) pins each reader's output before and after on a seeded `crm_qa`.
+**What changes, by reader.** Holdings, `getAdminBalance`, partner accounts, profit, manager earned
+and income compliance: nothing (above). The readers that branch on `COMPANY_ACCOUNT` or the
+`'COMPANY'` label lose those arms in the same PR: `holding.ts`, `balance.service.ts`,
+`finance-predicates.util.ts`, `pending-settlement-*.ts`, `edit-cascade-apply.util.ts`,
+`admin-edit-tx-date.helper.ts`, `onchain-claim.service.ts`, `onchain-tx.ts`. Visible effects:
 
-**Visibility after re-attribution (checked, `isInternalCompanySide` in `finance-predicates.util.ts`).**
-Non-privileged viewers see a side masked as "internal" when it is the company label, a
-`COMPANY_ACCOUNT` row with a NULL side, **or** a live side whose user has role `ADMIN`
-(`isAdminPartner`). A re-attributed row (`sender_id` / `receiver_id = A`, label NULL) therefore stays
-masked through the `isAdminPartner` arm; nothing new is revealed to SENIOR, DROP or JUNIOR. MANAGER
-parity (#1640) is unchanged: whatever a MANAGER saw for an `ADMIN_PERSONAL` row they now see for the
-re-attributed rows. This is asserted, not assumed: S3a AC 5.
+- company labels render as the house name instead of the company-account alias (below);
+- open former-company IOUs list `A` as debtor (OD-2, §3.1);
+- **follows from OD-1 (line to revisit):** a former company row loses the company date lock
+  (`isTxDateLocked`, `txDateSnapshotPredicates`) and the company arm of the `needsReconfirm` guard.
+  It keeps every other freeze: `tx_hash`, `settled_amount`, the PAID money-field rule in
+  `AdminEditService`, and the untouchable `PAYOUT` family. From then on it behaves like a NULL-funded
+  row of its type. A date move on it moves no holding except a credit-type receiver's period split,
+  the same freedom an `ADMIN_PERSONAL` row of that type has today.
+
+**Visibility after neutralisation (`isInternalCompanySide`, `mapTx`).** Today a side is masked as
+"internal" for every non-ADMIN viewer (MANAGER included: `mapTx` treats only ADMIN as privileged) when
+it is the company label, a `COMPANY_ACCOUNT` row with a NULL side, a live ADMIN user, or an orphaned
+`ADMIN_PERSONAL` payer. S3a replaces the company arm with **"an empty side: NULL id and NULL label"**.
+That covers every neutralised side (the outflow and IOU sender side, the `ADMIN_INCOME` receiver
+side). It also masks any other empty side, which only masks more: an empty side carries no identity,
+and masking renders the house name instead of nothing. The `PAYOUT` receiver side keeps the label
+`'CheekyCheeseIT'`, which is the house name already. In the ADMIN view, web `FromTo` renders an empty
+side as the house name. This is asserted, not assumed: S3a AC 5.
 
 ### 3.4 Physical removal (stage S3b, its own deploy after S3a is verified on prod)
 
@@ -609,8 +616,15 @@ Steps:
      re-created in six files, latest `2026-12-06_expense_attribution.sql`; granted in
      `2026-10-18_db_grants.sql`). A view blocks `ALTER COLUMN TYPE`.
    - `ck_transactions_manual_salary_idempotency_key` (`type <> 'SALARY' OR …`, `NOT VALID`) and any
-     other CHECK whose expression casts a literal to the old type. They fail on rebuild after the
-     type rename.
+     other CHECK whose expression compares the column to a literal. The stored expression holds the
+     literal typed to the column's enum (`'SALARY'::transaction_type`). After the rename that type is
+     the old one, and `ALTER COLUMN … TYPE` re-parses every dependent expression against the new
+     column type, so the comparison has no operator and the rewrite fails. `NOT VALID` changes
+     nothing here: it only means the CHECK is re-created `NOT VALID`. The label `'SALARY'` surviving
+     the swap does not help either; the cast target is the problem. Precedent: step 3 of
+     `2026-11-28_role_type_drop_accountant.sql` refuses when an index or default names `::role`,
+     because "the column rewrite could not rebuild it on the new type". Round 2 (G4) disputed this;
+     it stands, see §6. Not run empirically in round 2; S3b AC 2 proves it on `crm_qa`.
    - every partial or expression index that compares `type` to a literal, plus the three company
      indexes (`uq_transactions_company_deposit_tx_hash`,
      `uq_transactions_dividend_idempotency_key`, `uq_transactions_company_deposit_idempotency_key`).
@@ -653,90 +667,38 @@ Same PR, so the next deploy re-applies cleanly:
   existing "Verify rollback target commit has all hard-required files" step refuses such a rollback
   by construction (the floor moves; update `deployment.md` §9).
 - **Rollback past S3a** (data) = forward fix: restore the before-images from
-  `_company_account_removed_<yyyymmdd>_tx` / `_po` / `_ca` and delete the R2d balancing rows (each
-  carries the fixed migration note) with a reviewed SQL file through the same pipeline. Last
+  `_company_account_removed_<yyyymmdd>_tx` / `_po` / `_ca` with a reviewed SQL file (S3a inserts no
+  rows, so nothing has to be deleted) through the same pipeline. Last
   resort: the nightly `pg-backup.sh` dump. Before each of S3a / S3b the owner runs an on-demand
   backup and the deploy's backup-freshness step must be green (human-only item).
 - S1 / S2 are ordinary code PRs: image rollback works until S3a (S2 keeps reading both company and
   `ADMIN` debtor rows, so rolling S2 back after S3a would hide nothing but would re-enable company
   writes — the next forward deploy then finds "marker set, company rows present" and raises, which
-  is the intended alarm). A rollback deploy skips the S3a file (`DEPLOY_IS_ROLLBACK`).
+  is the intended alarm). A rollback deploy skips the S3a file (its `deploy-stack-on-vps.sh` step sits in a
+  `DEPLOY_IS_ROLLBACK` shell guard, §3.3).
 
 ---
 
 ## 4. Decision brief
 
-```
-🟠 Decisions from you — 7 pcs · task-remove-company-account · PR none yet (plan branch docs/remove-company-account-plan)
-Everything else on the task is finished and waits only on this.
-Still running: nothing. S1 (web removal) can start without these answers.
-Blocked on answers: S2 (Q2, Q3), S3a (Q1, Q7, Q4 if it fires), S3b (Q5). Q6 blocks nothing.
+The owner answered the round-1 brief on 2026-12-16 (OD-5..OD-8 in the header). **No owner question is
+open.** What is left of the brief:
 
-❓ 1 — Does the company balance become the admin's money?
-   Today the CRM derives a "company balance": USDT that reached the company wallet minus the
-   salaries, expenses and IOU settlements paid from it. It is one USDT amount. Removing the company
-   means that money has to belong to someone. Prod is measured after S2 stops company writes (Q-I).
-➡️ I recommend: yes — it becomes the single ADMIN's personal cash ("holding"); the migration
-   carries your confirmed figure and refuses if the live number differs at deploy time.
-🔒 Irreversible (money moves between ledgers). Without an answer I do not move (blocks S3a).
+- Q4 (refuse on unexpected rows), Q5 (keep the before-image tables 30 days after S3b) and Q6
+  ("Owes the company" on partner accounts is out of scope) are recorded as Assumptions with their
+  recommended answers. The silence deadlines still stand: the owner can override Q5 until
+  2026-12-30 18:00 Kyiv and Q6 until 2026-12-23 18:00 Kyiv. After that the Assumption is final.
+- Q4 fires only if a P2 / P6 / P7 refusal fires at deploy time. It then comes back as a per-row
+  decision (aggregates only), not as a new design question.
+- Two consequences of the owner's answers are recorded as "follows from" lines, not as questions:
+  open company IOUs become the admin's debts while the company cash is written off (§3.1, OD-2 +
+  OD-5), and former company rows lose the company date lock (§3.3, OD-1). Each names the line to
+  revisit if the owner meant otherwise.
+- The write-off needs no ledger entry (§3.1: no surviving report reads `B`), so no new question was
+  raised for it.
 
-❓ 2 — Where do seniors/drops send the company share of a payout?
-   Today a payout request's recipient is the company USDT wallet and Etherscan checks that the
-   transfer reached it. With no company wallet there is no recipient.
-➡️ I recommend: the ADMIN's personal USDT wallet (already mandatory for ADMIN), still verified
-   on-chain, and booked so it raises the ADMIN's cash (today's "sent to admin USDT" manual method
-   raises nobody's cash; S2 fixes that) — keeps verification, no new field.
-🔒 Irreversible for money in flight (changes where real transfers go). Without an answer I do not move (blocks S2).
-
-❓ 3 — What happens to the company requisites in contracts?
-   The company-account record also stores "company requisites" text that is appended as
-   "## Реквизиты компании" to every generated contract. Signed contracts keep their own copy.
-   (If query Q-A shows the text is empty on prod, this question disappears: just drop it.)
-➡️ I recommend: copy the text once into every contract template body, then drop the field —
-   templates are already ADMIN-editable, no new table.
-🔒 Irreversible (legal text in contracts). Without an answer I do not move (blocks the contracts part of S2).
-
-❓ 4 — Company rows the migration cannot carry over, if any exist at deploy time
-   The migration refuses on: deposits or dividends (prod had 0 on 2026-10-03; a dividend is
-   "company → admin", meaningless with no company); company-paid IOU settlements that were later
-   reopened; company rows not in USDT or of an unexpected type; paid rows that name the company but
-   were not paid from its wallet; company payouts sent by an admin or manager. Each would change the admin's cash by an amount the company
-   balance never had.
-➡️ I recommend: keep the refusal; if it fires, I bring you the rows (aggregates) for a per-row call.
-🔒 Irreversible (deletes or rewrites money history). Without an answer I do not move (blocks S3a).
-   Fires only if Q-B / Q-J find rows.
-
-❓ 5 — Keep the before-image backup tables after the DROP?
-   S3a copies every rewritten row and the company record into `_company_account_removed_<date>`
-   tables, so a mistake can be undone without the nightly dump. "To zero" means they go eventually.
-➡️ I recommend: keep them 30 days after S3b, then drop them in a small follow-up PR.
-🔓 Reversible · ⏱ silence until 2026-12-30 18:00 Kyiv → I take the recommendation, record it in
-   "Assumptions", rollback = one SQL file.
-
-❓ 6 — "Owes the company" on partner accounts — in scope?
-   The manager / partner-account screens (#1640) say "Owes the company" / «Борг перед компанією».
-   That is the partner-account debt, not the company wallet.
-➡️ I recommend: out of scope; keep the wording. A separate follow-up if you want "Owes the admin".
-🔓 Reversible · ⏱ silence until 2026-12-23 18:00 Kyiv → I take the recommendation, record it,
-   rollback = one copy PR.
-
-❓ 7 — Does the former partner get half of the pre-December company balance?
-   The former partner's account settles the period up to November 2026 as half the difference
-   between your cash and theirs. If the company balance becomes your cash (Q1), the part earned up
-   to November raises that difference.
-   (a) Book it as ordinary confirmed payouts to you: the former partner's balance grows by half of
-       the pre-December company balance (you owe them that half; it matches the 50/50 partner shares
-       of that period). No new kind of ledger row.
-   (b) Book it so the pre-December settlement does not move: you keep all of it. Needs a new kind
-       of locked balancing ledger row (more code, a new money path to review).
-➡️ I recommend: (a) — the money of that period was shared 50/50, and it reuses the existing
-   confirmed-payout row, which every report already handles.
-🔒 Irreversible (changes what you and the former partner owe each other). Without an answer I do
-   not move (blocks S3a).
-```
-
-(Q4 fires only if Q-B / Q-J find rows; Q6 blocks nothing. Q7 is asked separately from Q1: one
-question — one idea.)
+The round-1 brief text is kept in git history (`0a9506fbd`), not here, so the brief holds no answered
+question.
 
 ---
 
@@ -775,20 +737,25 @@ manual-qa pass on finance dialogs as ADMIN and MANAGER.
 
 ### S2 — API + shared: stop company writes (Coder zone + one DevOps leaf, critical)
 
-Needs Q2, Q3. Delete the company-account controller/service/mapper and the deposit/dividend
+Decided by OD-6 (recipient) and OD-7 (requisites). Delete the company-account controller/service/mapper and the deposit/dividend
 endpoints; Zod narrows `salaryFundingSourceSchema`, `manualPayoutMethodSchema`, settle funding to
 `ADMIN_PERSONAL` / `ADMIN_USDT`; `bookCompanyObligations` books `debtor_type 'ADMIN'` with
 `debtor_user_id = A`; `settleByCompany*` → settle-by-admin, **renamed** in API, route and web (the
-S3b grep in AC 5 counts the old name, so keeping it is not an option); payout recipient = `A`'s USDT wallet (Q2) with confirmation threshold
-moved to config; contracts read requisites per Q3; error codes and messages for removed paths go;
+S3b grep in AC 5 counts the old name, so keeping it is not an option); payout recipient = `A`'s personal USDT wallet (OD-6) with confirmation threshold
+moved to config; contracts stop appending company requisites (OD-7): `appendCompanyRequisitesSection`
+and its requisites read go, the contract-ready check stops requiring them, new contracts carry no
+requisites block, and signed contracts keep their stored copy (nothing copied into templates); error codes and messages for removed paths go;
 `guard-test-gate.yml` allowlist entry removed (DevOps leaf, cross-zone recorded in the stage file).
 **In-flight payouts (checked):** `payout-settlement.service` verifies a settlement on-chain against
 the **current** `companyAccount.walletAddress` / `confirmationThreshold`, not against the request's
-stored `payout_requests.contract_address`. Switching the recipient (Q2) would make every request
+stored `payout_requests.contract_address`. Switching the recipient (OD-6) would make every request
 created before S2 fail verification. S2 therefore verifies each request against **its own stored
-`contract_address`** (new requests store `A`'s wallet). This follows from Q2 (the recipient is the
+`contract_address`** (new requests store `A`'s wallet). This follows from OD-6 (the recipient is the
 wallet the request was issued with); it is not a separate decision. Any other handling of in-flight
 requests (e.g. refusing them) is a money change and goes back to the owner, not to the planner.
+Under OD-5 a payment that lands on the company wallet must not credit `A` (that wallet is written
+off), so S2 deploys only when Q-M = 0: the owner pays or rejects every `PENDING` request that names
+the company wallet first. S3a re-checks it (P3).
 **Resolver for `A` (F8).** One function, `resolveSoleAdmin(tx)` in `apps/api/src/finance/`, used by
 every write that books `A`: IOU debtor, settle-by-admin, payout recipient. It reuses the predicate of
 `activeAdminIds` (`apps/api/src/job-sourcing/health/active-admins.ts`: role `ADMIN`, not archived),
@@ -799,55 +766,74 @@ count is not exactly 1, it throws `409 FINANCE_SOLE_ADMIN_REQUIRED` (new code in
 wallet throws the existing wallet-not-set error. It never falls back to "the first admin". The seed
 has two ADMINs (`apps/api/src/database/seed/users.data.ts`), so the seed and the E2E fixtures that
 rely on two ADMINs are in S2 scope: one becomes MANAGER, as on prod after #1640.
-**Payouts after S2 must reach `A`'s holding (follows from Q1).** Today a payout that lands on the
-company wallet raises `B`; one booked with the manual `ADMIN_USDT` / `CASH` method gets a NULL marker,
-and `applyPayoutPaidCascade` inserts no `PAYOUT_CONFIRMED` and no `PAYOUT_ADMIN`, so it raises nobody's
-`HOLDING` (`creditsHolding` has no `PAYOUT` arm). If S2 books payouts to `A`'s wallet in that shape
-(Q2), that money disappears from every balance. S2 therefore books the payout's arrival as a holding
-credit to `A`, in the same shape as the S3a R2d balancing row (a `PAYOUT_CONFIRMED` with
-`receiver_id = A` inside the same cascade transaction), so history (S3a) and new payouts read the same.
-The S2 planner confirms the cascade's current inserts first; if it already credits a holding, this
-paragraph is void.
-Precondition at deploy (owner / granted session): Q-B `COMPANY_DEPOSIT` with status `PENDING` = 0.
-After S2 is live: measure Q-I (§2.2) and give the owner the figure for Q1.
+**Payouts after S2 debit the requester once and credit `A` once (OD-6, round 2 G1).** Today the
+request path (`createPayoutRequest`) inserts a `PAYOUT` with `sender_id` = the requester and
+`receiver_id = NULL`; `applyPayoutPaidCascade` flips it to `PAID` and inserts no credit row, so a
+manual `ADMIN_USDT` / `CASH` payout raises nobody's `HOLDING` (`creditsHolding` has no `PAYOUT` arm).
+`confirmPayout` inserts a `PAYOUT_CONFIRMED` that copies the requester into `sender_id`; together with
+the `PAYOUT` row that debits the requester twice (pre-existing). S2:
+
+1. The credit to `A` is a `PAYOUT_CONFIRMED` with `sender_id = NULL`, `sender_label =
+   'PAYOUT_METHOD:<method>'`, `receiver_id = recipient_id = A` and the payout amount, inserted in the
+   cascade transaction (`resolveSoleAdmin`).
+2. `confirmPayout` stops copying the requester: its row gets `sender_id = NULL` and the same label.
+3. At most one `PAYOUT_CONFIRMED` per `payout_request_id`. The cascade branch that patches an
+   already-`PAID` `PAYOUT` (`confirmPayout` ran first) and a `confirmPayout` after the cascade both
+   find the existing row and insert nothing. The planner enforces it with a partial unique index or a
+   locked existence check and records which.
+4. The requester's only debit stays the `PAYOUT` row. Web `FromTo` renders the payer of such a row
+   through its payout request, not the raw marker label.
+
+The planner checks the other readers of `PAYOUT_CONFIRMED.sender_id` (`migrate-former-partner.runner.ts`,
+`managerMoneyScope`, `transaction-visibility.util.ts`) and records the result. Historical double-debit
+pairs are pre-existing and outside this plan: S2 files a follow-up issue (risk: a SENIOR later promoted
+to MANAGER brings the double debit into a holding that is read).
+Preconditions at deploy (owner / granted session): Q-B `COMPANY_DEPOSIT` with status `PENDING` = 0,
+and Q-M = 0.
 AC: (1) no endpoint writes company data; (2) RBAC integration specs (real DB, 403) for the changed
 settle and payout routes; (3) money tests: settle, payout, salary, expense, admin income unchanged for
 `ADMIN_PERSONAL`; (4) historical company rows still listed and counted (C1); (5) a payout request
 created before S2 (stored company wallet) verifies against that stored wallet, and one created after
 S2 verifies against `A`'s wallet — a test for each side of the switch; (6) `resolveSoleAdmin`: one
 test each for 0, 1 and 2 active ADMINs (0 and 2 → `409 FINANCE_SOLE_ADMIN_REQUIRED`, no row written)
-and one for a missing USDT wallet on payout; (7) a payout settled after S2 (on-chain and each manual
-method) raises `A`'s `HOLDING` by its amount, and no other holding. Verify: `pnpm --filter
+and one for a missing USDT wallet on payout; (7) per entry point — on-chain pay, the manual cascade
+with each method, `confirmPayout` before the cascade and `confirmPayout` after it — the requester's
+`HOLDING` falls by the payout amount exactly once, `A`'s rises by it exactly once, no other holding
+moves, and exactly one `PAYOUT_CONFIRMED` exists for the request; (8) a generated contract has no
+requisites block and the contract-ready check passes without company requisites. Verify: `pnpm --filter
 @crm/api typecheck test` + integration on `crm_qa`, `pnpm --filter @crm/shared test`, E2E payout specs,
 mutation gate on changed money files.
 
-### S3a — Data re-attribution (Coder zone + DevOps wiring leaf, critical, A3-gated by Q1/Q7/Q4)
+### S3a — Data neutralisation (Coder zone + DevOps wiring leaf, critical; back to the owner only if a P2 / P6 / P7 refusal fires, Q4)
 
 §3.3. Two SQL files (before-image tables, then the data rewrite) wired pre-swap as §3.3 "Wiring"
 says. The archive tables go into class E with regenerated privilege files, and
 `2026-12-06_retained_iou_close.sql` is unwired. The code drops the transition arms in the same PR:
 company debtor reads, `COMPANY_ACCOUNT` branches in the readers listed in §3.3, the `'COMPANY'` label
-arm of `isInternalCompanySide`, `computeCompanyAccountBalance*`, and every runtime read of the
+arm of `isInternalCompanySide` (replaced by the empty-side arm, §3.3 "Visibility"), `computeCompanyAccountBalance*`, and every runtime read of the
 `company_account` table. That is safe by deploy order (§1.2): the data file runs pre-swap, so a
 refusal aborts the deploy before the new image starts, and the new image never runs on unmigrated
 data. On success, the S2 image serves the migrated rows for the seconds before the swap, which C1
 covers.
-AC: (1) each of P0–P11 has a red test on `crm_qa` (seeded violation → `RAISE`, nothing written,
-no marker); (2) the four run states of §3.3 each have a test: a second run on migrated data skips
-(0 rows updated, P4 not evaluated); a seeded company row after the marker raises; a DB with no company
-rows skips and sets the marker; (3) money invariant test on a seeded `crm_qa`: the fixture has rows in
-both periods, an `ADMIN_INCOME` company row booked by the other admin, a trashed company row and a
-company `PAYOUT`. `A`'s legacy and in-hand holding move by exactly `B_legacy` / `B_inhand` (Q7 (a)).
-Every other `ADMIN` / `MANAGER` holding is unchanged. The former partner's partner-account balance
-moves by exactly half of `B_legacy` under (a), 0 under (b). Profit (`profit-layer.ts`),
-`getTotalEarned` and income compliance are unchanged for every user; (4) Q-A…Q-J re-run on prod after
-the deploy show zero company rows (owner / granted session); (5) masking test: for one re-attributed
-row of each rewritten type and one balancing row, `mapTx` output for SENIOR, DROP, JUNIOR and MANAGER
-viewers is identical before and after the migration, and for a balancing row identical to that of a
-live `PAYOUT_CONFIRMED`; for a MANAGER viewer (ADMIN parity) it equals the output for a live
-`ADMIN_PERSONAL` row of the same type; (6) no runtime code path compares a
-column to `COMPANY_DEPOSIT`, `DIVIDEND_TO_ADMIN`, `DIVIDEND_TAX` or debtor `COMPANY`, and none reads
-the `company_account` table (grep in `apps/api/src` = 0 outside specs), so S3b is schema-only.
+AC: (1) each of P0–P3 and P5–P7 has a red test on `crm_qa` (seeded violation → `RAISE`, nothing
+written, no marker); P7 has one case with `settled_currency` NULL and one with a non-USDT value (G2);
+(2) the four run states of §3.3 each have a test: a second run on migrated data skips (0 rows
+updated, preconditions not evaluated); a seeded company row after the marker raises; a DB with no
+company rows skips and sets the marker; (3) write-off invariant test on a seeded `crm_qa`: the
+fixture has company rows in both periods, an `ADMIN_INCOME` company row booked by the other admin
+(the former partner), a trashed company row, a company `PAYOUT`, a company-funded `MANAGER_PAYOUT`,
+a `'COMPANY'`-label row of each Q-D shape, and open and settled company IOUs. After the run every
+user's `HOLDING` (legacy and in hand), every `getAdminBalance` bucket and the former partner's
+partner-account balance are identical to before; profit (`profit-layer.ts`), `getTotalEarned` and
+income compliance are unchanged for every user; `count(*)` of `transactions` is unchanged; no
+`sender_id` / `receiver_id` / `recipient_id` gained a non-NULL value it did not have; (4) Q-A…Q-J
+re-run on prod after the deploy show zero company rows (owner / granted session); (5) masking test:
+for one neutralised row of each rewritten type (R1 IOU row, R2a outflow, R2b `ADMIN_INCOME`, R2c
+`PAYOUT`, R3 label row), `mapTx` output for SENIOR, DROP, JUNIOR and MANAGER viewers is identical
+before and after the migration, and the ADMIN view renders the empty side as the house name; (6) no
+runtime code path compares a column to `COMPANY_DEPOSIT`, `DIVIDEND_TO_ADMIN`, `DIVIDEND_TAX` or debtor
+`COMPANY`, and none reads the `company_account` table (grep in `apps/api/src` = 0 outside specs), so
+S3b is schema-only.
 Verify: run the deploy's SQL sequence twice on a `crm_qa` copy seeded with company rows; integration
 specs; owner on-demand backup before merge.
 
@@ -890,12 +876,23 @@ either a direct consequence of a binding owner decision (cited) or is in the dec
   code never emits it). P2 refuses if any row exists, which routes it to Q4.
 - Follows from OD-2 ("the debtor becomes the single ADMIN", literal): IOUs of manager-scope projects
   also get debtor `A`; the manager keeps settle-by-snapshot (OD-4, C3). If the owner meant otherwise,
-  this is the only line to revisit before S2.
-- Follows from OD-1 + Q1 + Q7: R2a–R2c (outflow → `ADMIN_PERSONAL` from `A`, inflow → `NULL` to `A`)
-  plus the R2d balancing rows encode "the company balance becomes `A`'s holding". Re-attribution
-  alone is not enough (company `PAYOUT` is no `HOLDING` credit, §3.3 R2c), and the in-transaction
-  post-assertion proves `A` moves by exactly `B`, split by period. If Q1 is answered "no", or Q7 picks
-  (b), R2d is redesigned before S3a starts.
+  revisit this line before S2.
+- Follows from OD-1 + OD-5: S3a neutralises company sides (labels, funding and the company
+  `ADMIN_INCOME` receiver go to NULL) and writes no party, so every holding and the partner-account
+  figure stay identical and `B` is written off. The in-transaction post-assertion proves it (§3.3).
+- Follows from OD-2 + OD-5: open company IOUs become `A`'s debts while the company cash is written
+  off, so `A` settles them from his own holding (§3.1). If the owner meant open company IOUs to be
+  written off as well, revisit this before S2.
+- Follows from OD-1: former company rows lose the company date lock and the company arm of the
+  `needsReconfirm` guard, and keep every other freeze (§3.3 "What changes, by reader").
+- Follows from OD-6 + round 2 G1: the payout credit to `A` is a `PAYOUT_CONFIRMED` with an empty
+  sender, at most one per request (§5 S2).
+- Q4 (owner left the recommendation, 2026-12-16): S3a refuses on unexpected rows (P2, P6, P7); if a
+  refusal fires, the rows come back to the owner as aggregates for a per-row call.
+- Q5 (recommendation recorded; owner can override until 2026-12-30 18:00 Kyiv): the before-image
+  tables stay 30 days after S3b, then a small follow-up PR drops them. · reversible, rollback = one SQL file
+- Q6 (recommendation recorded; owner can override until 2026-12-23 18:00 Kyiv): "Owes the company" on
+  partner accounts is out of scope; the wording stays. · reversible, rollback = one copy PR
 - Follows from F5 (review): the S3a run state is the archive-table comment marker, set as the last
   statement of the data transaction (§3.3 "Run state"), not a recomputed balance.
 - Follows from OD-1 (security property kept, not a new rule): `consumed_tx_hashes` keeps its
@@ -912,6 +909,9 @@ either a direct consequence of a binding owner decision (cited) or is in the dec
 ---
 
 ## 6. Review log
+
+Round 2 is at the end of this section. Round 1 is kept as written; where OD-5 made a round-1 fix moot
+(R2d, P4, P8–P11, Q7), round 2 says so.
 
 Plan review round 1 (2026-12-16, three reviewers, findings F1–F11, relayed by the orchestrator).
 Each finding was checked against `origin/main` (4c3341a13) before the plan changed.
@@ -947,3 +947,23 @@ Also corrected while fact-checking (not raised by the reviewers):
   vanish from every balance; S2 now credits `A` (S2 AC 7).
 - P11: the companion row debits the PAYOUT's sender, so a company PAYOUT sent by an `ADMIN` /
   `MANAGER` would break the invariant; Q-J counts it at measurement time.
+
+### Round 2 (2026-12-16) — owner answers + findings G1–G5
+
+The owner answered the round-1 brief (OD-5..OD-8). OD-5 (write-off) replaced the re-attribution
+design: §3.1–§3.3 now neutralise company sides and write no party, R2d and its companion rows are
+gone, and P4 and P8–P11 are retired (§3.3). Each finding was checked against `origin/main`
+(0a5b710cf).
+
+| # | Sev | Verdict | Where | Evidence and change |
+| - | --- | ------- | ----- | ------------------- |
+| G1 | HIGH | confirmed, fixed | §5 S2 "Payouts after S2", S2 AC 7 | `confirmPayout` (`payout-confirmation.service.ts`) inserts its `PAYOUT_CONFIRMED` with `senderId` copied from the `PAYOUT` row, and `debitsHolding` (`holding.ts`) debits any row whose sender is the user, so the requester is debited by both rows. S2 now credits `A` with a `PAYOUT_CONFIRMED` whose sender is empty, stops `confirmPayout` copying the sender, allows one such row per request (the cascade's already-`PAID` branch included), and AC 7 checks each entry point: requester debited once, `A` credited once. Historical pairs: pre-existing, follow-up issue |
+| G2 | MED | confirmed, fixed | §2.2 Q-J `reverted_settled`, P7, S3a AC 1 | the second branch of `assertNoOffCurrencyCompanyRows` (`company-account-balance.ts`) catches `PENDING_PAYMENT` company IOUs with a non-zero `settled_amount` and `settled_currency` NULL or not USDT; Q-J only counted USDT. Q-J and P7 now count any `settled_currency`, NULL included, and AC 1 tests both cases |
+| G3 | LOW | confirmed, fixed | §3.3 R3 | R3 used to give label rows party `A`, which could make `A` a sender. R3 now only NULLs the label, and the core invariant (no non-NULL party is written) is asserted on the data. P10 retired |
+| G4 | MED | refuted | §3.4 step 2 | the stored CHECK expression holds the literal typed to the enum (`'SALARY'::transaction_type`); after the rename that is the old type, and `ALTER COLUMN … TYPE` re-parses dependent expressions against the new column type, so the comparison has no operator and the rewrite fails. `NOT VALID` only governs how the CHECK is re-created. Repo precedent: step 3 of `2026-11-28_role_type_drop_accountant.sql` refuses on an index or default naming `::role` because the rewrite "could not rebuild it on the new type". Drop and re-create stays; wording clarified. Not run empirically in round 2 (a scratch-cluster probe was refused by a safety hook); S3b AC 2 proves it on `crm_qa` |
+| G5 | LOW | confirmed, fixed | §3.3 "Wiring" item 2, §3.5 | `2026-12-06_retained_iou_close.sql` sets the timeout with `set_config('lock_timeout', '5s', true)` inside its `DO` block; `SET LOCAL lock_timeout = '5s'` is in `2026-12-06_retained_iou_close_backup.sql`. Neither SQL file reads `DEPLOY_IS_ROLLBACK`: the rollback skip is an `if [ "$DEPLOY_IS_ROLLBACK" = "true" ]` shell block around the step in `deploy-stack-on-vps.sh`. The plan now cites both correctly and gives the new step its own shell guard |
+
+Also changed in round 2 (owner answers, not findings): Q-I retired and Q-M added (§2.2); S2 deploys
+only when Q-M = 0; the requisites are deleted, not copied into templates (OD-7); §4 holds no open
+question.
+
