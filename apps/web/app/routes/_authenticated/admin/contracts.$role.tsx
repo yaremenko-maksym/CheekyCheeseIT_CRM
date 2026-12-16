@@ -284,7 +284,7 @@ function ContractEditorPage() {
 
   // ── PDF preview state (Part 3) ──────────────────────────────────────────────
   // The «Предпросмотр» dialog now renders the contract as a real PDF (tokens
-  // stay visible, company requisites appended) instead of an HTML mock. The PDF
+  // stay visible) instead of an HTML mock. The PDF
   // is generated server-side from the CURRENT editor markdown.
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null)
   const [pdfLoading, setPdfLoading] = useState(false)
@@ -357,8 +357,7 @@ function ContractEditorPage() {
   }, [])
 
   // Generate the preview PDF from the CURRENT editor markdown. POSTs the body +
-  // role; tokens stay visible (no substitution) and the company requisites
-  // section is appended server-side. Guards against races by ignoring stale
+  // role; tokens stay visible (no substitution). Guards against races by ignoring stale
   // responses when the dialog has been closed / re-opened.
   const generatePreview = useCallback(async () => {
     const markdown = currentBody
@@ -541,8 +540,7 @@ function ContractEditorPage() {
             <DialogDescription>
               <Trans>
                 Так виглядатиме договір у PDF. Токени виду {'{{...}}'} лишаються видимими — вони
-                підставляться автоматично під час підписання. Блок «Реквізити компанії» додається в
-                кінці.
+                підставляться автоматично під час підписання.
               </Trans>
             </DialogDescription>
           </DialogHeader>

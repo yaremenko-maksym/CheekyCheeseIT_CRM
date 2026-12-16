@@ -59,10 +59,26 @@ export function Party({
 // `tx.senderLabel` / `tx.receiverLabel` as display text. `CheekyCheeseIT` is the
 // product's own brand name, not a translatable phrase (`russian-language.md`
 // proper-noun carve-out) — it stays as a literal on both locales.
+// Marker the API books as senderLabel on a PAYOUT_CONFIRMED credit (S2).
+const PAYOUT_METHOD_PREFIX = 'PAYOUT_METHOD:'
+
 export function FromTo({ tx: rawTx }: { tx: TransactionDto }) {
   const { t } = useLingui()
   const companyLabel = t`Рахунок компанії`
   const tx = withLocalizedCompanyLabels(rawTx, companyLabel)
+  const payoutMethodLabel = (label: string | null): string | null => {
+    if (!label?.startsWith(PAYOUT_METHOD_PREFIX)) return label
+    switch (label.slice(PAYOUT_METHOD_PREFIX.length)) {
+      case 'CRYPTO':
+        return t`Виплата в USDT (on-chain)`
+      case 'ADMIN_USDT':
+        return t`Виплата в USDT адміністратору`
+      case 'CASH':
+        return t`Виплата готівкою`
+      default:
+        return t`Виплата`
+    }
+  }
   switch (tx.type) {
     case 'ADMIN_INCOME':
     case 'SENIOR_INCOME':
@@ -127,10 +143,19 @@ export function FromTo({ tx: rawTx }: { tx: TransactionDto }) {
     // Drop role - phase 3 (spec §8.4). Sender mirrors the original PAYOUT
     // (drop / senior). Receiver is the admin partner chosen during manual
     // confirmation — surfaced through receiverId/receiverName.
+    // S2 company-account removal: a new credit row has senderId = null and
+    // senderLabel = `PAYOUT_METHOD:<method>` (the DTO carries no requester name);
+    // show a localized method label instead of the raw marker. Rows with a
+    // senderId (historical) render the user party as before.
     case 'PAYOUT_CONFIRMED':
       return (
         <div className="flex items-center gap-1.5 min-w-0">
-          <Party id={tx.senderId} name={tx.senderName} label={tx.senderLabel} type="user" />
+          <Party
+            id={tx.senderId}
+            name={tx.senderName}
+            label={tx.senderId ? tx.senderLabel : payoutMethodLabel(tx.senderLabel)}
+            type="user"
+          />
           <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground/60" />
           <Party id={tx.receiverId} name={tx.receiverName} label={tx.receiverLabel} type="user" />
         </div>
