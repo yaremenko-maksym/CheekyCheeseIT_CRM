@@ -132,6 +132,33 @@ header-комментарий за тем, почему чистый curl-тес
 `NGINX_EXEC_CMD` уже проброшен) — при локальном dry-run без `docker exec`
 доступа явно SKIP (не silent PASS).
 
+### 3.4 Real client addresses reach nginx (review finding B — MANDATORY before the flip)
+
+The gate decides on `peer=` (`$realip_remote_addr`), the address the TCP connection came from. That
+works only while Docker publishes ports by kernel NAT, which keeps the source address. If a published
+port goes through Docker's **userland proxy** instead (`"userland-proxy": true` with no matching
+iptables rule, and notably **IPv6** without ip6tables NAT rules), every external connection arrives
+from the bridge gateway, the very address `25-origin-gate-runtime-trust.sh` trusts. The gate then
+cannot tell anyone apart: `origin_gate=1` on every line, a **silent dummy**, in `observe` and in
+`enforce` alike. Nothing fails, so this needs its own check.
+
+How to check, on the VPS, over the same observation window as §3:
+
+```bash
+docker compose logs nginx | grep origin-gate-runtime-trust   # the trusted gateway address, GW
+docker compose logs --since 24h nginx | grep -o 'peer=[^ ]*' | sort | uniq -c | sort -rn | head -20
+```
+
+- **Pass:** `peer=` shows many distinct public addresses (Cloudflare ranges plus the odd scanner);
+  GW appears rarely or not at all.
+- **Fail:** `peer=` is GW (or one private `172.x` address) on almost every line. Do not flip. Find
+  which family or port is proxied (`ss -ltnp` on the host: a `docker-proxy` listener on the public
+  80/443 for that family) and fix the publication first, e.g. kernel NAT rules for IPv6 or the daemon
+  setting. A running `docker-proxy` process alone is not the signal: it also runs next to working
+  NAT; the `peer=` spread is.
+
+Without `docker compose logs` access, the same field is in the nginx access log inside the container.
+
 ## 4. Когда переключать на enforce
 
 Ориентир — **по сигналу, не по календарю**, тот же принцип, что CSP-рефёрс:
@@ -142,6 +169,8 @@ header-комментарий за тем, почему чистый curl-тес
   когда-то").
 - §3.3 регресс-проверка зелёная на последнем деплое (проверить в логе
   последнего прогона `deploy.yml`).
+- §3.4: `peer=` carries real client addresses, not the bridge gateway, for IPv4 and IPv6 (else the
+  gate is a silent dummy and the flip changes nothing).
 - Владелец подтвердил (обычная практика проекта — см. `.claude/agents/
 memory/*/lessons.md` "Mandatory User Testing").
 
