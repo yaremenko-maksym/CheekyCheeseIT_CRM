@@ -22,6 +22,97 @@
     { "zone": "migrations-schema", "glob": "**/schema.ts" },
     { "zone": "migrations-schema", "glob": "apps/api/src/database/schema/**" },
     { "zone": "auth", "glob": "**/*webhook*" },
+    { "zone": "credentials", "glob": "apps/api/src/credentials/**" },
+    { "zone": "credentials", "glob": "apps/api/src/**/*credential*" },
+    { "zone": "credentials", "glob": "apps/api/src/**/*secret*" },
+    { "zone": "credentials", "glob": "packages/*/src/**/*secret*" },
+    { "zone": "credentials", "glob": "apps/api/src/**/*redact*" },
+    { "zone": "credentials", "glob": "packages/*/src/**/*redact*" },
+    { "zone": "credentials", "glob": "apps/api/src/**/*sanitiz*" },
+    { "zone": "credentials", "glob": "apps/api/src/job-sourcing/providers/reporting-provider.ts" },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/job-sourcing/providers/sources/quota-provider.ts"
+    },
+    { "zone": "credentials", "glob": "apps/api/src/job-sourcing/providers/api-json.provider.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/config/http-logger-serializers.ts" },
+    { "zone": "credentials", "glob": "packages/*/src/**/*sanitiz*" },
+    { "zone": "credentials", "glob": "apps/api/src/resumes/verification/contact-scan.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/resumes/verification/content-gates.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/tailored-resumes/tailored-prepare.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/tailored-resumes/tailored-generate.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/users/audit-log.service.ts" },
+    { "zone": "credentials", "glob": "packages/shared/src/schemas/meeting-recorder.ts" },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/job-sourcing/providers/manifest.definitions.ts"
+    },
+    { "zone": "credentials", "glob": "apps/api/src/job-sourcing/providers/xml-source.provider.ts" },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/job-sourcing/providers/sources/adzuna.provider.ts"
+    },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/job-sourcing/providers/sources/careerjet.provider.ts"
+    },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/job-sourcing/providers/sources/findwork.provider.ts"
+    },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/job-sourcing/providers/sources/jooble.provider.ts"
+    },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/job-sourcing/providers/sources/jsearch.provider.ts"
+    },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/job-sourcing/providers/sources/reed.provider.ts"
+    },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/job-sourcing/providers/sources/theirstack.provider.ts"
+    },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/job-sourcing/providers/sources/web3career.provider.ts"
+    },
+    { "zone": "credentials", "glob": "apps/api/src/contact/resend-mailer.service.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/vacancies/google-indexing.service.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/resumes/resume-ai.service.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/resumes/verification/inference-clients.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/job-sourcing/queue/manual-parse.service.ts" },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/job-sourcing/relevance/jev-relevance-grader.ts"
+    },
+    { "zone": "credentials", "glob": "apps/api/src/tailored-resumes/tailored-decision.client.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/inference/build-inference-config.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/inference/inference-model-resolver.service.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/inference/inference.module.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/extraction-worker/server.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/vacancies/turnstile.service.ts" },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/integrations/meeting-recorder/media/recording-media-auth.service.ts"
+    },
+    { "zone": "credentials", "glob": "apps/api/src/main.ts" },
+    { "zone": "credentials", "glob": "packages/inference/src/adapters/**" },
+    { "zone": "credentials", "glob": "packages/inference/src/client.ts" },
+    { "zone": "credentials", "glob": "packages/inference/src/contracts/config.ts" },
+    { "zone": "credentials", "glob": "packages/inference/src/internal/chat-completions.ts" },
+    { "zone": "credentials", "glob": "packages/inference/src/internal/classified-chat.ts" },
+    { "zone": "credentials", "glob": "packages/inference/src/registry/openrouter-catalog.ts" },
+    { "zone": "credentials", "glob": "packages/inference/src/router/config.ts" },
+    { "zone": "credentials", "glob": "packages/inference/src/router/model-listing.ts" },
+    { "zone": "credentials", "glob": "packages/inference/src/router/model-refresh.ts" },
+    { "zone": "credentials", "glob": "packages/inference/src/router/router.ts" },
+    { "zone": "captured-fixtures", "glob": "**/__raw-captures__/**" },
+    { "zone": "captured-fixtures", "glob": "apps/api/src/job-sourcing/**/__fixtures__/**" },
+    { "zone": "captured-fixtures", "glob": "apps/web/app/bookmarklet/__fixtures__/**" },
     { "zone": "pipeline", "glob": ".github/workflows/**" },
     { "zone": "pipeline", "glob": ".github/CODEOWNERS" },
     { "zone": "pipeline", "glob": ".claude/hooks/**" },

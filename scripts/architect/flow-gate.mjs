@@ -24,6 +24,16 @@
 // process config, not documentation: they go through the steps, and hooks/settings are critical.
 // The step table is STEPS below; the contract is `.claude/agents/contracts.md` §4.1.
 //
+// Security-Review also reads each product-code `patch` (`addsCredentialToRequest`, backlog 325):
+// an added or removed line that sets a credential header, body key or query parameter, or a
+// removed redaction step, requires it; so does a product-code file whose patch the API did not
+// return (`unreadPatch` — fail closed). Known limits of this heuristic: a line that only USES a
+// header name held in a constant defined elsewhere and left unchanged (`{ [H]: token }`) is not
+// seen. A patchless rename is exempt only when its source is product code and the fetch proves
+// the head blob equals the base blob of the source (`sha` == `previous_sha`); else it fails closed.
+// A rename or copy into product code from a source that is not product code fails closed even
+// with a patch: lines carried over unchanged are context, and only `+`/`-` lines are read.
+//
 // A verdict is pinned to the commit it was given on: a positive verdict on an older commit reads
 // STALE, not `done`, unless everything that landed since is an INERT path (`isInertDoc` — an
 // allowlist, not "it ends in .md") or belongs to files this PR does not own. See "Verdict
@@ -105,6 +115,69 @@ export const CRITICAL_PATH_GLOBS = Object.freeze([
   'apps/api/src/database/schema/**',
   // webhooks (signature verification is an auth surface)
   '**/*webhook*',
+  // credentials in outbound requests or logs, and redaction boundaries (backlog 325). Named globs
+  // plus the measured redactors whose names say neither; a credential line added or removed in
+  // any other product file is caught by `addsCredentialToRequest`, and a product file whose patch
+  // the API did not return fails closed (`unreadPatch`).
+  'apps/api/src/credentials/**',
+  'apps/api/src/**/*credential*',
+  'apps/api/src/**/*secret*',
+  'packages/*/src/**/*secret*',
+  'apps/api/src/**/*redact*',
+  'packages/*/src/**/*redact*',
+  'apps/api/src/**/*sanitiz*',
+  'apps/api/src/job-sourcing/providers/reporting-provider.ts',
+  'apps/api/src/job-sourcing/providers/sources/quota-provider.ts', // `withSecrets`
+  'apps/api/src/job-sourcing/providers/api-json.provider.ts', // outbound header allowlist
+  'apps/api/src/config/http-logger-serializers.ts',
+  // redactors and sanitizers whose file names say neither (SR-M-2)
+  'packages/*/src/**/*sanitiz*',
+  'apps/api/src/resumes/verification/contact-scan.ts', // `redactContacts`
+  'apps/api/src/resumes/verification/content-gates.ts', // `redactAll`
+  'apps/api/src/tailored-resumes/tailored-prepare.ts', // `redactRun`
+  'apps/api/src/tailored-resumes/tailored-generate.ts', // `sanitizeRun`
+  'apps/api/src/users/audit-log.service.ts', // `REDACTED_TOKEN`
+  'packages/shared/src/schemas/meeting-recorder.ts', // `sanitizeMeetingRecorderRecording`
+  // code on main that already puts a credential into an outbound request, or checks an inbound
+  // bearer (SR-M-4): measured with CREDENTIAL_LINE_RE over the tree, named one by one
+  'apps/api/src/job-sourcing/providers/manifest.definitions.ts',
+  'apps/api/src/job-sourcing/providers/xml-source.provider.ts',
+  'apps/api/src/job-sourcing/providers/sources/adzuna.provider.ts',
+  'apps/api/src/job-sourcing/providers/sources/careerjet.provider.ts',
+  'apps/api/src/job-sourcing/providers/sources/findwork.provider.ts',
+  'apps/api/src/job-sourcing/providers/sources/jooble.provider.ts',
+  'apps/api/src/job-sourcing/providers/sources/jsearch.provider.ts',
+  'apps/api/src/job-sourcing/providers/sources/reed.provider.ts',
+  'apps/api/src/job-sourcing/providers/sources/theirstack.provider.ts',
+  'apps/api/src/job-sourcing/providers/sources/web3career.provider.ts',
+  'apps/api/src/contact/resend-mailer.service.ts',
+  'apps/api/src/vacancies/google-indexing.service.ts',
+  'apps/api/src/resumes/resume-ai.service.ts',
+  'apps/api/src/resumes/verification/inference-clients.ts',
+  'apps/api/src/job-sourcing/queue/manual-parse.service.ts', // Jev key into the decision adapter
+  'apps/api/src/job-sourcing/relevance/jev-relevance-grader.ts',
+  'apps/api/src/tailored-resumes/tailored-decision.client.ts',
+  'apps/api/src/inference/build-inference-config.ts',
+  'apps/api/src/inference/inference-model-resolver.service.ts',
+  'apps/api/src/inference/inference.module.ts',
+  'apps/api/src/extraction-worker/server.ts',
+  'apps/api/src/vacancies/turnstile.service.ts', // `secret` body key to Cloudflare siteverify
+  'apps/api/src/integrations/meeting-recorder/media/recording-media-auth.service.ts', // inbound bearer
+  'apps/api/src/main.ts', // CORS allowed headers, cookie registration
+  'packages/inference/src/adapters/**',
+  'packages/inference/src/client.ts',
+  'packages/inference/src/contracts/config.ts',
+  'packages/inference/src/internal/chat-completions.ts',
+  'packages/inference/src/internal/classified-chat.ts',
+  'packages/inference/src/registry/openrouter-catalog.ts',
+  'packages/inference/src/router/config.ts',
+  'packages/inference/src/router/model-listing.ts',
+  'packages/inference/src/router/model-refresh.ts',
+  'packages/inference/src/router/router.ts',
+  // captured third-party content committed as fixtures (personal data lands in the repo)
+  '**/__raw-captures__/**',
+  'apps/api/src/job-sourcing/**/__fixtures__/**',
+  'apps/web/app/bookmarklet/__fixtures__/**',
   // CI/CD pipeline, the agent-process hooks and their registration, and this gate itself — each
   // of them gates the whole process
   '.github/workflows/**',
@@ -121,6 +194,92 @@ export const COPY_GLOBS = Object.freeze([
 
 export const isCritical = matcher(CRITICAL_PATH_GLOBS)
 export const isCopy = matcher(COPY_GLOBS)
+
+// A diff line that sets a credential header, body key or query parameter. Bounded quantifiers
+// only: the patch is attacker-controlled text. The header-name alternative also matches a quoted
+// header name on its own (`const H = 'Authorization'`), so a constant that holds the name is seen
+// where it is defined. Known limit: a line that only USES a constant defined elsewhere and left
+// unchanged (`headers: { [H]: token }`) is not seen; the path globs are the backstop for that.
+// Body / JSON keys (SR-M-6): `secret`, `client_secret`, `token`, `password` (snake-case prefixes
+// match through `_`; camel-case only for the prefixes listed). Known limits: a bare `key:`, other
+// camel-case keys (`sessionToken`, `signingSecret`) and the `Basic ` scheme are not seen. False
+// positives (`token: string`, `fn(a, token)`, comment prose) only make the gate fail closed.
+const CREDENTIAL_NAME = [
+  '(?:proxy-)?authorization|x-[a-z0-9-]{0,40}(?:key|token|secret)|ocp-apim-subscription-key',
+  'api[-_]?key|cookie|private-token|client[-_]?secret|secret|password',
+  '(?:access|refresh|api|auth|bearer|id)[-_]?token|token',
+].join('|')
+const CREDENTIAL_LINE_RE = new RegExp(
+  [
+    // a bare header / body key being set, shorthand `{ apiKey }` / `{ Authorization, … }` included
+    `(?:^|[^a-z0-9-])(?:${CREDENTIAL_NAME})\\s*[:,}]`,
+    // a quoted name: a quoted key, a `headers.set('…', v)` argument, or a constant holding it
+    `['"\`](?:${CREDENTIAL_NAME})['"\`]`,
+    '[?&](?:api_?key|app_key|access_token|auth_token|key|token|secret)=',
+    `searchParams\\.(?:set|append)\\(\\s*['"][a-z_-]{0,40}(?:key|token|secret)['"]`,
+    '\\b(?:withSecrets|requireApiKey)\\(',
+    // the auth scheme on its own: `'Bearer ' + key`, `Bearer ${key}`
+    '\\bbearer\\s',
+  ].join('|'),
+  'i',
+)
+// A removed line that held a redaction step: dropping it relaxes the boundary.
+const REDACTION_LINE_RE = /redact|sanitiz/i
+// Comment-looking lines are read too: a line inside a template literal can start with `//` or
+// `*` and still be sent, so skipping them would be a parser differential (fail closed instead).
+// A rename is product code when EITHER name is: moving a provider to `.txt` must still be read.
+const touchesProductCode = (e) =>
+  isProductCode(e.filename) || Boolean(e.previous_filename && isProductCode(e.previous_filename))
+/**
+ * §2.1 "code that places a credential in an outbound request" for product code no glob names.
+ * Reads the `patch` of a pulls/files entry: an added OR removed line that matches
+ * CREDENTIAL_LINE_RE, or a removed line that held a redaction step. No `patch` returns false
+ * here; `unreadPatch` turns that case into a requirement. Never echo the patch.
+ */
+export function addsCredentialToRequest(entry) {
+  if (!entry || typeof entry.patch !== 'string' || !touchesProductCode(entry)) return false
+  return entry.patch.split('\n').some((l) => {
+    if (l.startsWith('+') && !l.startsWith('+++')) return CREDENTIAL_LINE_RE.test(l)
+    if (l.startsWith('-') && !l.startsWith('---'))
+      return CREDENTIAL_LINE_RE.test(l) || REDACTION_LINE_RE.test(l)
+    return false
+  })
+}
+/**
+ * Fail closed (SR-M-1): a product-code entry from the API with no `patch` (binary, a diff GitHub
+ * truncated, a missing field) means the content check did not look. Returns the reason, or null.
+ * A bare-path test entry (`normalizeFiles` marks it `bare`) carries no patch by construction. A
+ * rename is exempt only when nothing new can arrive (SR-M-5): the source is product code (so the
+ * content check read it when it landed) AND the head blob `sha` equals the source's base blob
+ * `previous_sha` (the workflow fetches both). A source the check never reads (a script, a test, a
+ * `.txt`/`.md`), a changed blob (a binary-modified rename also reports `changes: 0`) or a missing
+ * sha fails closed. SR-M-7: a rename or copy INTO product code from a source that is not product
+ * code (or has no source name) fails closed WITH a patch too: the patch diffs against that source,
+ * so the lines carried over unchanged are context, and the content check reads only `+`/`-` lines.
+ */
+export function unreadPatch(entry) {
+  if (!entry || entry.bare || !touchesProductCode(entry)) return null
+  const fromUnreadSource =
+    (entry.status === 'renamed' || entry.status === 'copied') &&
+    isProductCode(entry.filename) &&
+    !(typeof entry.previous_filename === 'string' && isProductCode(entry.previous_filename))
+  // Patchless, it falls through to the same-blob rule below, which a non-product source never meets.
+  if (typeof entry.patch === 'string') {
+    if (!fromUnreadSource) return null
+    return `${entry.filename} was ${entry.status} from a source that is not product code; content check could not read the carried-over lines`
+  }
+  const sameBlob =
+    typeof entry.sha === 'string' &&
+    /^[0-9a-f]{40,64}$/.test(entry.sha) &&
+    entry.sha === entry.previous_sha
+  const pureRename =
+    entry.status === 'renamed' &&
+    typeof entry.previous_filename === 'string' &&
+    isProductCode(entry.previous_filename) &&
+    sameBlob
+  if (pureRename) return null
+  return `patch missing for ${entry.filename}; content check could not run`
+}
 /** Documentation is markdown — nothing else, wherever it lives. */
 export const isDoc = (p) => p.endsWith('.md')
 /**
@@ -231,7 +390,9 @@ export const MAX_COMPARE_FILES = 300
 /** Normalise the pulls/files list: entries + every path to classify (current AND rename source). */
 export function normalizeFiles(files) {
   const entries = files.map((f) =>
-    typeof f === 'string' ? { filename: f, previous_filename: null, status: 'modified' } : f,
+    typeof f === 'string'
+      ? { filename: f, previous_filename: null, status: 'modified', bare: true }
+      : f,
   )
   const paths = []
   for (const e of entries) {
@@ -629,10 +790,29 @@ export function verdictFreshness(item, ctx) {
 // ---------------------------------------------------------------------------------------------
 // The flow
 
+/**
+ * Why Security-Review is required: a critical path, a credential line in a patch, or a patch the
+ * content check could not read. Empty = not required. Names paths only — never patch text.
+ */
+function securityReasons(ctx) {
+  const cap = (xs) => xs.slice(0, 5).join(', ') + (xs.length > 5 ? ', …' : '')
+  const out = []
+  const crit = ctx.files.filter(isCritical)
+  if (crit.length) out.push(`critical path: ${cap(crit)}`)
+  const cred = ctx.entries.filter(addsCredentialToRequest).map((e) => e.filename)
+  if (cred.length) out.push(`credential line in the patch of: ${cap(cred)}`)
+  const unread = ctx.entries.map(unreadPatch).filter(Boolean)
+  out.push(...unread.slice(0, 5))
+  if (unread.length > 5) out.push(`…and ${unread.length - 5} more file(s) without a patch`)
+  return out
+}
+
 const verdictStep = (key, kind, sources, agent, required, whenText) => ({
   key,
   whenText,
   required,
+  // Why a conditional step is required, shown beside its row (only Security-Review names one).
+  because: key === 'Security-Review' ? securityReasons : undefined,
   evidenceText: `a ${sources === 'reviews' ? 'review' : 'review or PR comment'} whose verdict line is \`${MARKERS[kind].prefix}: ${MARKERS[kind].pos[0]}\`, with no negative verdict after it, given on the head commit — or on an earlier one since which only markdown, or only files this PR does not own, changed`,
   check: (ctx) => {
     const items = sources === 'reviews' ? ctx.reviews : [...ctx.reviews, ...ctx.comments]
@@ -727,7 +907,7 @@ export const STEPS = Object.freeze([
     'security',
     'reviews',
     'security-reviewer',
-    (ctx) => ctx.files.some(isCritical),
+    (ctx) => securityReasons(ctx).length > 0,
     'the diff touches a critical-path zone (`contracts.md` §2.1)',
   ),
   verdictStep(
@@ -838,8 +1018,9 @@ export function evaluate(pr) {
       continue
     }
     const r = s.check(ctx)
+    const because = s.because ? ` (required by: ${s.because(ctx).join('; ')})` : ''
     if (r.ok) {
-      steps.push({ key: s.key, status: 'satisfied', detail: r.evidence })
+      steps.push({ key: s.key, status: 'satisfied', detail: `${r.evidence}${because}` })
       continue
     }
     const skip = bodyLine(pr.body, `Skip-${s.key}`)
@@ -859,7 +1040,7 @@ export function evaluate(pr) {
       // different action — "get a fresh pass on the new code" rather than "run a reviewer" — and
       // the author should not have to read the detail text to tell which one they need.
       status: r.stale ? 'stale' : 'missing',
-      detail: `${s.key} — ${r.why}${shortNote}. ${r.fix}, or add "Skip-${s.key}: <why>" to the PR body.`,
+      detail: `${s.key} — ${r.why}${because}${shortNote}. ${r.fix}, or add "Skip-${s.key}: <why>" to the PR body.`,
     })
   }
   const failures = steps
@@ -876,6 +1057,7 @@ function buildCtx(pr, paths = normalizeFiles(pr.files).paths) {
   return {
     ...pr,
     files: paths,
+    entries: normalizeFiles(pr.files).entries, // with `patch`, for addsCredentialToRequest
     // Every path the PR owns, rename sources included — the set a verdict's drift is judged
     // against. Rename sources are in deliberately: they make the set wider, hence the judgement
     // stricter.

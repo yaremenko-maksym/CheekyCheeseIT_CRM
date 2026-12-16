@@ -92,6 +92,37 @@ see `autonomy-levels.md`).
 - RBAC / role visibility / data masking
 - wallets / transactions / company-account (USDT)
 - Drizzle migrations / new tables
+- secrets: code that places a credential in an outbound request (header, query, body) or formats one
+  for a log
+- redaction: code that defines or relaxes a redaction boundary (what a redactor, sanitizer or log
+  serializer strips)
+- captured third-party content: code or a diff that commits or relocates fetched pages as fixtures
+
+Flow Gate (`scripts/architect/flow-gate.mjs`, `CRITICAL_PATH_GLOBS`) mechanises the zones by path,
+plus a content check on the diff patch of each product-code file. A line, added **or removed**,
+requires `Security-Review` when it sets or names: a credential header (`Authorization`,
+`Proxy-Authorization`, `Cookie`, `Ocp-Apim-Subscription-Key`, `PRIVATE-TOKEN`, any `X-…-Key`,
+`X-…-Token` or `X-…-Secret`); a body or JSON key `apiKey` / `api_key`, `secret`, `client_secret` /
+`clientSecret`, `password`, `token`, any snake-case `…_token` / `…_secret` / `…_password` key, or the
+camel-case `accessToken`, `refreshToken`, `apiToken`, `authToken`, `bearerToken`, `idToken`; the
+scheme `Bearer ` (case-insensitive, so prose "bearer token" matches too); a credential query parameter (`key`, `token`,
+`secret`, `api_key`, `access_token`, `auth_token`, `app_key`) or a `searchParams.set` of one; or
+`withSecrets(` / `requireApiKey(`. A removed redaction or sanitization line also requires it. Not
+covered: a bare `key:` body key (too common in UI code), other camel-case keys (`sessionToken`,
+`signingSecret`, `userPassword`), the `Basic ` scheme, and a line that only uses a header name held
+in an unchanged constant; the path globs back those up. False positives (a type field
+`token: string`, an argument list `fn(a, token)`, the word in a comment) only make the gate fail
+closed. When GitHub omits the patch of a product-code file
+(binary, oversized), the gate **fails closed**: `Security-Review` is required and the row says the
+content check could not run. The one exemption is a rename that cannot carry unread content: the
+rename source is itself product code, and the head blob sha of the new path equals the base blob
+sha of the source (the workflow fetches both). A patchless rename whose blob changed, or whose sha
+could not be fetched, fails closed. A rename or copy into product code from a source that is not
+product code (a script, a test file, a `.txt`, a `.md`, or no source name) fails closed with or
+without a patch: the patch diffs against that source, so lines carried over unchanged are context
+the content check never reads. Wherever a zone carries no matching file name,
+Master applies the zone by behaviour and dispatches `security-reviewer` itself. A
+`Security-Review | n/a` line is a hint, never proof the diff is outside the zones.
 
 **Split by domain.** Plan write work in these zones as one domain per PR, never one PR for all: each
 PR then carries one Concurrency design (§2.3) and a review set that can converge (§4.2). A domain is
