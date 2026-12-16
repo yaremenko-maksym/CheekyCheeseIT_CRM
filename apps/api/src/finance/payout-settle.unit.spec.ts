@@ -1187,6 +1187,7 @@ describe('applyPayoutPaidCascade — write ORDER (the serialization contract)', 
       'query users', // drop
       'query users', // senior
       'base query teamMembers', // senior-share snapshot (committed data, base handle)
+      'resolveSoleAdmin', // S2: the IOU debtor is the sole ADMIN (OD-2)
       'insert transactions', // SENIOR_PENDING_PAYOUT
       'insert pending_obligations',
       'insert transactions', // DROP_PENDING_PAYOUT
@@ -1853,8 +1854,8 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
     expect(obligations(h)).toEqual([
       {
         creditorUserId: 'senior-1',
-        debtorType: 'COMPANY',
-        debtorUserId: null,
+        debtorType: 'ADMIN', // S2: booked to the sole ADMIN (OD-2)
+        debtorUserId: ADMIN.id,
         sourceTransactionId: 'iou-1',
         amount: '320.9856',
         currency: 'USDT',
@@ -1863,8 +1864,8 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
       },
       {
         creditorUserId: 'drop-1',
-        debtorType: 'COMPANY',
-        debtorUserId: null,
+        debtorType: 'ADMIN', // S2: booked to the sole ADMIN (OD-2)
+        debtorUserId: ADMIN.id,
         sourceTransactionId: 'iou-2',
         amount: '123.456',
         currency: 'USDT',

@@ -1309,7 +1309,8 @@ D3 `apps/api/src/finance/sole-admin.ts`:
    `apiError(code, HttpStatus.CONFLICT)` (an `HttpException` with status 409) and code `FINANCE_SOLE_ADMIN_REQUIRED`.
    Never falls back. A payout path whose admin has a null wallet throws `FINANCE_ADMIN_WALLET_NOT_SET`
    (revised 2026-12-16: the only existing wallet-not-set code is `FINANCE_COMPANY_WALLET_NOT_CONFIGURED`,
-   which names the company; leaf L-A adds the new code, HTTP 409, no params).
+   which names the company; leaf L-A adds the new code, no params, HTTP 400 — the same status the old
+   wallet-not-configured code used, so web handling is unchanged).
 D4 Config: env `PAYOUT_CONFIRMATION_THRESHOLD`, integer 1..200, default 12, parsed in `apps/api/src/config/env.ts`
    the way neighbouring numeric envs are; read only by the on-chain payout path.
 D5 Index `uq_transactions_payout_confirmed_per_request` on `transactions (payout_request_id)
@@ -1405,15 +1406,31 @@ D11 Test convention for `resolveSoleAdmin`: integration files run serially (`fil
   refused too. Clear the counts, or remove the file on the VPS. Closing it needs the hard-required list or new
   job plumbing (out of S2 scope).
 
+## S2 open decisions and follow-ups found by leaves
+
+- **A2 (money, owner/Master): a reopened legacy company-funded settlement.** A settlement row paid
+  from the company account before S2 can be reopened by a later income edit (its amount grows).
+  S2 refuses to top it up with `FINANCE_SETTLEMENT_FUNDING_SOURCE_MUST_MATCH`, because the only
+  funding source it may now write is `ADMIN_PERSONAL`, and no API path closes the gap. This fails
+  closed (no money moves). Recommendation: leave it closed in S2 and let S3a's write-off close the
+  remaining gap, since the S2 to S3a window is short. Alternative: allow an `ADMIN_PERSONAL` top-up on
+  a legacy company row (mixed funding on one settlement).
+- Follow-up (S3a): the admin-edit `FINANCE_ROW_AMOUNT_MISMATCH` guard checks only the
+  company-account marker; it should also cover the new payout label vocabulary.
+- Follow-up (S3a): `isInternalCompanySide` masks an `ADMIN_PERSONAL` payer row that has lost its
+  company pair.
+- Follow-up (L-D or S3a): the IOU note text still reads `(debtor=COMPANY)` and the senior prefix
+  reads `Company owes`; the stored debtor is the sole ADMIN.
+
 ## S2 leaf ledger
 | Leaf | Scope | Routing | Commit |
 | ---- | ----- | ------- | ------ |
 | L0 | foundation: D1 codes, D2, D3, D4, D11 | T3 -> claude-opus-5-5 high [coder] | leaf 9b5aed835 → stage b652645dd (+ catalogs 9eef8643d) |
 | L-R | D6 renames | T3 -> claude-opus-5-5 high [coder] | leaf 503931e69 → stage 3c442162c |
-| L-A | payout to ADMIN wallet, gates 2 + H3 | T3 -> claude-opus-5-5 high [coder] | pending |
-| L-B | obligations booked to ADMIN, settle | T3 -> claude-opus-5-5 high [coder] | pending |
-| L-C | funding writes + shared narrowing | T3 -> claude-opus-5-5 high [coder] | pending |
-| L-E | contracts: drop company requisites | T2 -> claude-opus-5-5 medium [coder] | pending |
+| L-A | payout to ADMIN wallet, gates 2 + H3 | T3 -> claude-opus-5-5 high [coder] | leaf 3f22027fa → stage 09d115cab (+ catalogs c1e971892) |
+| L-B | obligations booked to ADMIN, settle | T3 -> claude-opus-5-5 high [coder] | leaf c233778bc → stage 3888fa482 (leaf commit 79eb85859 dropped: it overlapped L-A; its two `payout-settle.unit` expectation changes were re-applied by the planner) |
+| L-C | funding writes + shared narrowing | T3 -> claude-opus-5-5 high [coder] | leaf 95f95511d → stage b0a749d67 |
+| L-E | contracts: drop company requisites | T2 -> claude-opus-5-5 medium [coder] | leaf 4dfb1b9fe → stage a82cc7aa5 |
 | L-G1 | guard SQL + Drizzle index | T3 -> claude-opus-5-5 high [coder] | leaf fb5f508b6 → stage e2d7b4d0f |
 | L-G2 | deploy wiring of the guard (DevOps) | T2 -> claude-opus-5-5 high [devops] | leaf 804506402 → stage 8d07ca659 |
 | L-D | removal sweep (controller, service, shared schema, dead codes) | wave 3 | pending |
