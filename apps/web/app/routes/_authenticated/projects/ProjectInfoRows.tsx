@@ -142,7 +142,11 @@ export function ProjectShareInfo({
       {hasOverride ? (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Badge variant="secondary" className="text-[10px]" data-testid={badgeTestId}>
+            <Badge
+              variant="secondary"
+              className="min-w-0 max-w-full text-[10px] [overflow-wrap:anywhere] hyphens-auto"
+              data-testid={badgeTestId}
+            >
               <Trans>Override</Trans>
             </Badge>
           </TooltipTrigger>
@@ -262,7 +266,7 @@ export function ProjectDropShareInfo({
           <TooltipTrigger asChild>
             <Badge
               variant="secondary"
-              className="text-[10px]"
+              className="min-w-0 max-w-full text-[10px] [overflow-wrap:anywhere] hyphens-auto"
               data-testid="project-drop-share-override-badge"
             >
               <Trans>Override</Trans>
