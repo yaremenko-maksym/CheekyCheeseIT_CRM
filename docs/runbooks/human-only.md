@@ -305,6 +305,21 @@ squash-merges it once every required check is green. What is protected and why: 
 by an agent until the Architect adds the `pre:bash:owner-verdict-marker` hook (owner requirement item 4, reported in
 PR 11, not built).
 
+### 14. Sweeping stranded agent scratch checkouts (added 2026-12-15)
+
+**Why a human:** an agent cannot tell whether another agent's checkout is abandoned, so
+`pre:bash:cross-agent-blast` refuses that removal. The session main thread can remove its own session's subagent
+checkouts. Checkouts left by sessions that have ended stay until someone outside every session removes them.
+**Automated:** `scripts/devops/sweep-orphan-worktrees.sh` lists this repository's worktrees under `/tmp/claude-*/`
+whose directory is missing or older than N days (default 3). It skips locked ones and refuses to run when any
+agent marker is set (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` and the rest of `AGENT_MARKERS` in the script), so run it
+from a plain terminal, not from a Claude, Codex, Gemini or OpenCode session. `pre:bash:cross-agent-blast` also
+refuses it from an agent's Bash tool (`OWNER-SWEEP`).
+**Human remainder:** from the main checkout, run the script without arguments (a dry run) and read the list. Then
+run it again with `--yes`. It removes the listed checkouts one literal path at a time and runs `git worktree prune`
+once. Use `--days N` to change the threshold.
+**Where to move:** a scheduled owner task, once the dry-run lists have been clean for a few weeks.
+
 ---
 
 ## What is NOT written here

@@ -50,6 +50,30 @@
         ],
         "description": "Heartbeat ledger — one line per completed tool call of an agent worktree into .claude/agent-heartbeat.log, so the silence the 600 s watchdog kills on is a measured number instead of an inference. post:edit-write:coder-progress cannot answer this: it only sees edits, and on 2026-10-20 five agents were cut in one day while that log recorded two lines. Observation only, exit 0 always (advisory). Consumer: scripts/devops/check-stream-silence.sh",
         "id": "post:any:heartbeat"
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/post-bash-worktree-ledger.sh"
+          }
+        ],
+        "description": "Worktree-ownership ledger v2 (backlog 227/228/234/322) — records a checkout in the caller's session ledger only after git really created it: pre:bash:cross-agent-blast snapshots `git worktree list`, this hook diffs it. A failed add records nothing; a variable-path add is recorded. Exit 0 always (advisory). Test: scripts/devops/tests/test-post-bash-worktree-ledger.sh",
+        "id": "post:bash:worktree-ledger"
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/post-bash-worktree-ledger.sh"
+          }
+        ],
+        "description": "Same hook as post:bash:worktree-ledger: a Bash call that exits non-zero fires PostToolUseFailure, not PostToolUse, yet `git worktree add X && false` did create X. Exit 0 always (advisory)",
+        "id": "post-failure:bash:worktree-ledger"
       }
     ],
     "PreToolUse": [

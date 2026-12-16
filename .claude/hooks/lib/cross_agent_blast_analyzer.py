@@ -4,7 +4,7 @@
 # on stdout. It is not a `python3 -c` argument because Windows caps a whole command
 # line at 32767 characters: the body outgrew that, failed to launch (bash rc 126)
 # and the fail-closed branch of the hook refused every Bash call.
-import importlib.util, os, posixpath, re, shlex, subprocess, sys
+import fnmatch, importlib.util, os, posixpath, re, shlex, subprocess, sys
 
 # The hook reads the reasons below as UTF-8. On Windows a pipe gets the locale code
 # page (cp1251/cp1252) instead, and -I makes python ignore PYTHONIOENCODING /
@@ -20,15 +20,13 @@ _spec = importlib.util.spec_from_file_location(
     "cmdscan", os.path.join(os.environ["CMDSCAN_LIB"], "cmdscan.py"))
 cmdscan = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cmdscan)
-
-
-def to_posix(p):
-    """Windows spells one path as C:/x and /c/x, so compare one form. Paths here
-    are compared as strings: posixpath, because os.path on Windows yields backslashes."""
-    p = p.replace(chr(92), "/")
-    p = re.sub(r"^([A-Za-z]):(?=/|$)", lambda m: "/" + m.group(1).lower(), p)
-    # Drive-relative C:../x is relative to the cwd, so judge it as ../x.
-    return re.sub(r"^[A-Za-z]:", "", p)
+# The ownership ledger (paths, scratch roots, is_owned, the pre-command snapshot) is shared
+# with the PostToolUse recorder post-bash-worktree-ledger.sh, so it lives in one module.
+_spec = importlib.util.spec_from_file_location(
+    "worktree_ledger", os.path.join(os.environ["CMDSCAN_LIB"], "worktree_ledger.py"))
+wl = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(wl)
+to_posix, tmp_norm = wl.to_posix, wl.tmp_norm
 
 
 def cmd_name(word):
@@ -80,36 +78,6 @@ else:
             repo_root = common[:-len("/.git")]
 
 
-def tmp_norm(p):
-    """/tmp is a symlink to /private/tmp on macOS, so the harness reports a cwd
-    under one spelling while an agent types the other. Normalised textually, not
-    by realpath: the target of a `git worktree remove` may already be gone, and a
-    filesystem lookup would then answer a different question than the one asked."""
-    return re.sub(r"^/private(/tmp/)", r"\1", p)
-
-
-def native_path(p):
-    """The path as the filesystem of THIS python knows it, for an existence test only.
-    Native Windows python cannot see a Git Bash spelling (`/c/x` is `C:/x`, `/tmp/x`
-    lives under the Git install), so os.path.exists answered False for a live tree and
-    an `add` onto it was recorded as this agent's (SR-M-1 of #1317). Elsewhere the
-    path is returned unchanged. None when the conversion fails (cygpath missing,
-    non-zero, timed out, empty): the caller then treats the path as existing, because
-    a fallback to the Git Bash spelling would answer "absent" and record a live tree."""
-    if os.name != "nt" or not p.startswith("/"):
-        return p
-    # No `/c/x` fast path: the only caller passes a path under own_scratch (/tmp/...),
-    # so it was unreachable; cygpath converts that spelling too.
-    try:
-        # utf-8: under -I the default is the ANSI code page, which mangles a Cyrillic path
-        out = subprocess.run(["cygpath", "-w", p], capture_output=True, text=True,
-                             encoding="utf-8", timeout=5)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
-    native = (out.stdout or "").strip()  # None when the output did not decode
-    return native if out.returncode == 0 and native else None
-
-
 # ---- identity: the scratchpad is SHARED, so the path cannot say whose it is --
 # A read-only agent gets no worktree (agent-isolation.md rule 2), so own_wt above
 # is empty for every reviewer — and a reviewer that needs to RUN something makes
@@ -134,10 +102,7 @@ def native_path(p):
 #
 # own_scratch therefore means only "inside the shared scratchpad", never "mine".
 # It bounds where a record can be honoured; it never grants anything by itself.
-own_scratch = ""
-m2 = re.match(r"^(?P<sess>(?:/private)?/tmp/claude-[^/]+/[^/]+/[^/]+)(?:/|$)", cwd)
-if m2:
-    own_scratch = tmp_norm(m2.group("sess"))
+# (Computed by wl.Ctx below, with the caller's own session root as the second form.)
 
 # ---- ownership: the only per-agent token the payload carries -----------------
 # cwd is shared between siblings (above) and so is session_id. The one field that
@@ -147,73 +112,23 @@ if m2:
 # calls from main-thread calls").
 #
 # So ownership of a scratch path is not read off the path at all. It is RECORDED,
-# by this hook, at the moment it watches an agent create the worktree: one line
-# "<agent_id>\t<literal path>" appended to a ledger in the shared scratchpad. At
-# remove time the only scratch paths permitted are the ones recorded against THIS
-# agent_id. A sibling checkout has a different agent_id on its line, so it is
-# refused exactly like a foreign worktree.
+# after the fact, by the PostToolUse companion post-bash-worktree-ledger.sh: when a
+# `git worktree add` (literal, variable, behind `cd X &&` — any form) really created a
+# tree below this caller's scratch root, one line "<agent_id or ->\t<session_id>\t<path>"
+# goes into the ledger. This hook only snapshots the worktree list before the command
+# (wl.write_pending, at the end) and reads the ledger at remove time (ctx.is_owned):
+# a subagent may remove what is recorded against its agent_id; the main thread (no
+# agent_id) may remove what is recorded in its own session — its own checkouts and
+# those its native subagents stranded (backlog 228, 322). A sibling (other agent_id)
+# and another session stay refused. Rules and stated gaps: lib/worktree_ledger.py.
 #
-# Why that is a check and not a claim: the key is supplied by the harness, not by
-# the command, and the line is written by the hook, not by the caller. Two limits,
-# both deliberate:
-#   - a NON-LITERAL add target (`git worktree add "$SCRATCH/checkout"`) cannot be
-#     resolved, so nothing is recorded and the later removal is refused. The
-#     remedy is the one WORKTREE-OPAQUE already asks for: expand the path once
-#     (`echo "$SCRATCH"`) and use the literal for both add and remove.
-#   - a re-dispatched agent is a new agent_id and so cannot remove the checkout of
-#     its own previous instance. That is rule 6 working as intended: it cannot
-#     know whether that tree is abandoned.
-# Without an agent_id (main thread, or a runtime that omits the field) nothing is
-# recorded and nothing is permitted — i.e. the behaviour before this widening.
-OWNERS = os.environ.get("CROSS_AGENT_WORKTREE_OWNERS", "")
-LEDGER_UNSAFE = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")  # every control char but the one tab
-if not OWNERS and own_scratch:
-    OWNERS = os.path.join(own_scratch, ".cross-agent-worktree-owners")
-
-
-def record_owned(path):
-    """Append one ledger line. Failure is ignored on purpose: a hook that dies
-    over a bookkeeping write would refuse the command it was only observing."""
-    if not (OWNERS and agent_id):
-        return
-    line = "%s\t%s" % (agent_id, path)
-    if LEDGER_UNSAFE.search(line) or line.count("\t") != 1:
-        return  # a quoted newline or tab would write a line nobody checked (SR3-M-1)
-    try:
-        with open(OWNERS, "a", encoding="utf-8") as fh:
-            fh.write(line + "\n")
-    except (OSError, ValueError):  # ValueError: a lone surrogate does not encode
-        pass
-
-
-def is_owned(path):
-    """True when THIS agent_id has a recorded line for this path (or for a
-    directory containing it). The trailing slash is load-bearing: a record of
-    .../checkout must not cover .../checkout-sibling."""
-    if not (OWNERS and agent_id):
-        return False
-    try:
-        # errors="replace": a line an older version wrote in cp1251 then matches nothing
-        # instead of crashing every Bash call. Split on "\n" only (text mode already
-        # folds "\r\n"): splitlines() also breaks on U+2028, U+0085 and the like,
-        # which record_owned does not refuse.
-        with open(OWNERS, encoding="utf-8", errors="replace") as fh:
-            lines = fh.read().split("\n")
-    except OSError:
-        return False
-    for line in lines:
-        fields = line.split("\t")
-        if len(fields) != 2 or LEDGER_UNSAFE.search(line):
-            continue
-        who, owned = fields
-        if who != agent_id or not owned:
-            continue
-        owned = tmp_norm(owned)
-        if not (own_scratch and owned.startswith(own_scratch + "/")):
-            continue  # a root line (written by 3694da26) would make every sibling "mine"
-        if path == owned or path.startswith(owned + "/"):
-            return True
-    return False
+# Why that is a check and not a claim: the keys are supplied by the harness, not by
+# the command, and the line is written by a hook after git ran, not by the caller.
+# A caller writing the ledger itself is refused as LEDGER-WRITE (backlog 423).
+# A re-dispatched agent is a new agent_id and so cannot remove the checkout of its
+# own previous instance: rule 6 working as intended (its main thread can).
+ctx = wl.Ctx(os.environ.get("CWD", ""), agent_id, os.environ.get("SESSION_ID", ""))
+own_scratch = ctx.own_scratch
 
 reasons = []
 
@@ -640,6 +555,36 @@ for name, args in toks:
         )
         break
 
+# ---- predicate 1b: the owner's orphan sweep (SR-M-1 of #1658) ----------------
+# scripts/devops/sweep-orphan-worktrees.sh removes every old scratch checkout of every
+# session: the cross-agent removal this hook exists to stop, done by indirection (its
+# own `git worktree remove` runs inside the script, where no hook sees it). The script
+# refuses on an agent marker in its environment, but `env -i` / `env -u` clears those,
+# so it is also refused here. Every caller of this hook is an agent: the owner runs the
+# script from a plain terminal. Decided on the NAME, as BROADCAST-KILL: the script in
+# command position, or as an argument of a shell that runs it; a glob that matches the
+# name counts. A path held in a variable is not read (the script's own check remains).
+OWNER_SWEEP = ("sweep-orphan-worktrees.sh", "sweep-orphan-worktrees")
+SCRIPT_RUNNERS = {"bash", "sh", "zsh", "dash", "ksh", "source", ".", "exec"}
+
+
+def names_owner_sweep(word):
+    base = posixpath.basename(to_posix(word or ""))
+    return bool(base) and any(fnmatch.fnmatchcase(n, base) for n in OWNER_SWEEP)
+
+
+for name, args in toks:
+    if names_owner_sweep(name) or (
+        name in SCRIPT_RUNNERS and any(names_owner_sweep(a) for a in args)
+    ):
+        reasons.append(
+            "OWNER-SWEEP|scripts/devops/sweep-orphan-worktrees.sh removes the old scratch "
+            "checkouts of EVERY session, live siblings included. It is the owner's, run from "
+            "a plain terminal (docs/runbooks/human-only.md section 14). Report a stranded "
+            "checkout to your session main thread instead."
+        )
+        break
+
 # git -c alias.x=... x / --config-env: the alias, not the word after it, is what runs
 # (`git -c alias.wr="worktree remove" wr <tree>`, `git -c alias.x="!sh" x`)
 for name, args in toks:
@@ -693,56 +638,12 @@ for name, args in toks:
         )
         break
     if sub == "add":
-        # Observation only — `add` creates a tree, it destroys nothing, so no
-        # predicate fires here. This is where ownership of a scratch checkout is
-        # recorded, while the agent that made it is known.
-        #
-        # THREE CONDITIONS, AND NONE OF THEM IS DECORATION (review round 2):
-        #
-        #   absolute          — a target worth recording is an absolute path. This
-        #                       is a TRAIT, not a list of options that take a
-        #                       value: `git worktree add -b mybranch /p/co` offers
-        #                       `mybranch` in argument position, and the earlier
-        #                       draft resolved it against cwd and recorded
-        #                       <cwd>/mybranch — a path git never creates, named by
-        #                       whoever wrote the branch name. Enumerating -b/-B/
-        #                       --reason instead would break the quiet way this
-        #                       repo was bitten by twice this month (the pre-push
-        #                       prefix list, the commit-type list).
-        #   below own_scratch — strictly below, by at least one component. The
-        #                       scratch ROOT must never be recorded: is_owned
-        #                       matches prefixes, so one root line would make
-        #                       every sibling checkout "mine" and re-open the very
-        #                       defect this ledger was written to close.
-        #   does not exist    — THE LOAD-BEARING HALF. A PreToolUse hook records
-        #                       BEFORE git runs, so without this test
-        #                       `git worktree add <a live sibling checkout>` fails
-        #                       in git and still leaves a line claiming it, and the
-        #                       next `remove` is permitted: PR #544 between
-        #                       siblings in two commands. A tree that already
-        #                       exists is not a tree this command is about to
-        #                       create. Do not simplify this away.
-        #
-        # Residual, stated because it cannot be closed from PreToolUse: if the add
-        # fails for an unrelated reason (bad sha) the line survives for a path that
-        # was never created, so a sibling that later picks the SAME literal path
-        # could have it removed by this agent. It needs both agents to choose one
-        # name, which is why rule 4 now asks for a name of your own rather than
-        # `checkout`. Closing it properly needs a PostToolUse companion that
-        # records only after git reports success.
-        for a in args[args.index("worktree") + 1:]:
-            if a == "add" or NONLITERAL.search(a):
-                continue
-            t = to_posix(os.path.expanduser(a))
-            if not t.startswith("/"):
-                continue
-            cand = tmp_norm(posixpath.normpath(t).rstrip("/"))
-            if not own_scratch or not cand.startswith(own_scratch + "/"):
-                continue
-            native = native_path(cand)
-            if native is None or os.path.exists(native):
-                continue  # unconvertible counts as existing: never record what may be live
-            record_owned(cand)
+        # Observation only — `add` creates a tree, it destroys nothing, so no predicate
+        # fires here. Recording moved to the PostToolUse companion (backlog 227): a pre
+        # hook that recorded BEFORE git ran left a line for a failed add, and could not
+        # read a variable target (234) or a target behind `cd` (300). This hook now only
+        # snapshots the worktree list (wl.write_pending, at the end, when nothing is
+        # refused); post-bash-worktree-ledger.sh records what git really created.
         continue  # a later worktree command on the line is judged too
     if sub in ("remove", "move"):
         targets = [a for a in args[args.index("worktree") + 1:]
@@ -764,6 +665,17 @@ for name, args in toks:
                 "WORKTREE-OPAQUE|`git worktree remove` under xargs / find: the path is "
                 "filled in at run time, so I cannot tell whose tree it is. Pass each path "
                 "as an absolute literal, one command per tree."
+            )
+            targets = []
+        stagers = {"ln", "mv", "cp", "rsync", "install", "ditto"}
+        if targets and any(cmd_name(n or "") in stagers for n, _ in toks):
+            # the ownership check below reads the path as it is NOW; an `ln` (or a `mv`/`cp`
+            # of a link made earlier) on the same line could turn my tree into a link to a
+            # sibling's before git resolves it
+            reasons.append(
+                "WORKTREE-OPAQUE|`git worktree %s` in the same command as ln/mv/cp/rsync/"
+                "install/ditto: a link put in place by this command could point the path at "
+                "another tree after I checked it. Run the remove as a command of its own." % sub
             )
             targets = []
         for t in targets:
@@ -788,21 +700,31 @@ for name, args in toks:
             if own_wt and (t_abs == own_wt or t_abs.startswith(own_wt + "/")):
                 continue  # removing my own worktree is fine
             t_tmp = tmp_norm(t_abs)
-            in_scratch = own_scratch and (
-                t_tmp == own_scratch or t_tmp.startswith(own_scratch + "/")
-            )
-            if in_scratch and is_owned(t_tmp):
-                continue  # recorded against THIS agent_id when it made the tree
+            # my cwd's scratch root, or my own session's root (the main thread's cwd is
+            # its worktree); being below it grants nothing without a ledger line
+            in_scratch = bool(ctx.scratch_root(t_tmp))
+            # git's find_worktree tries a SUFFIX match first: a relative `co-A` names the
+            # one worktree whose path ends in /co-A, wherever cwd is. Each tree git could
+            # pick that way must be mine too, not only the path joined onto cwd.
+            # Case-folded: git compares with fspathcmp, which ignores case under
+            # core.ignorecase (the macOS default); folding always only finds more twins.
+            suffix = t.rstrip("/").casefold()
+            twins = [] if t.startswith(("/", "~")) or not suffix else [
+                p for p in (wl.list_worktrees(gdir) or ())
+                if p != t_tmp and (p.casefold() == suffix or p.casefold().endswith("/" + suffix))]
+            if in_scratch and ctx.is_owned(t_tmp) and all(ctx.is_owned(p) for p in twins):
+                continue  # recorded against THIS agent_id, or (main thread) my session
             if in_scratch:
                 reasons.append(
                     "WORKTREE-UNRECORDED|`git worktree remove %s` — этот путь в "
                     "ОБЩЕМ scratchpad сессии (там лежат чекауты всех агентов "
                     "сессии, а не только твои), и записи о том, что его создал "
                     "ТЫ, у меня нет. Поэтому я не знаю, чей он. Запись делается "
-                    "при создании, если путь задан литералом: разверни "
-                    "переменную один раз (echo), и дальше используй литерал и в "
-                    "`add`, и в `remove`. Чужой стух — сообщи оркестратору, он "
-                    "видит всех агентов, а ты нет." % t
+                    "после успешного `git worktree add` в этой сессии (путь "
+                    "литералом или через переменную — неважно). Чужой стух — "
+                    "сообщи главному потоку сессии: он может удалить чекауты "
+                    "своих субагентов; остальное убирает владелец скриптом "
+                    "scripts/devops/sweep-orphan-worktrees.sh." % t
                 )
                 continue
             reasons.append(
@@ -856,6 +778,192 @@ mutating = any(is_mutating(n, a) for n, a in toks)
 
 redirect_targets = re.findall(
     r">>?\s*([^\s;|&()]+)", "\n".join([unquoted(naive)] + [unquoted(g.raw) for g in scanned]))
+
+# ---- predicate 4: writing the ownership ledger by hand (backlog 423) ---------
+# The ledger and the pending snapshots sit in the session scratchpad, which every
+# sibling can write. A line appended by hand ("<my id>\t<sess>\t<victim path>") would
+# make a sibling's tree "mine". Decided by NAME: a mutator or a redirect whose target
+# word names the ledger file or the pending directory. Reading it (cat, grep) is not
+# gated. Interpreter writes, a path held in a variable and the Write/Edit tools are
+# stated gaps (lib/worktree_ledger.py).
+LEDGER_WORD = re.compile(r"(?:^|[/=])\.cross-agent-(?:worktree-owners|pending)(?:/|$)", re.I)  # APFS folds case
+LEDGER_NAMES = (".cross-agent-worktree-owners", ".cross-agent-pending")
+
+
+def _brace_alternatives(w, cap=256):
+    """Brace-expand the WHOLE word as the shell does (nested groups, a `/` inside a group).
+    An unmatched `{` or a group without a top-level comma stays literal and the scan moves
+    past it, as in bash (`{/x/.cross-agent-worktree-{owners,y}` still expands its 2nd group).
+    None when there are more than `cap` alternatives (the caller fails closed)."""
+    i = 0
+    while True:
+        i = w.find("{", i)
+        if i < 0:
+            return [w]
+        depth, commas, j = 0, [], i
+        while j < len(w):
+            if w[j] == "{":
+                depth += 1
+            elif w[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            elif w[j] == "," and depth == 1:
+                commas.append(j)
+            j += 1
+        if j >= len(w) or not commas:
+            # bash: an unmatched `{` or a comma-less `{x}` is literal; groups after it still expand
+            i += 1
+            continue
+        out, bounds = [], [i] + commas + [j]
+        for a, b in zip(bounds, bounds[1:]):
+            sub = _brace_alternatives(w[:i] + w[a + 1:b] + w[j + 1:], cap)
+            if sub is None or len(out) + len(sub) > cap:
+                return None
+            out += sub
+        return out
+
+
+NONLITERAL_CD = re.compile(r"[$`*?\[{]")
+GLOB_SCAN_CAP = 5000  # paths one glob may yield before it counts as "cannot evaluate"
+
+
+def _glob_hits_ledger(pattern):
+    """Expand a glob as bash does (no dotglob: python's glob also skips a leading dot unless
+    the pattern spells it). True: it reaches the ledger family; False: it does not (an
+    unmatched glob stays literal in bash); None: past the cap, cannot say.
+    The ledger family counts as PRESENT in every scratch root even when it is not on disk
+    yet: this hook writes `.cross-agent-pending/` after it decides and the post hook creates
+    the ledger, so `git worktree add X; echo > $S/.cross-agent-p*/*` would expand at run
+    time to a snapshot that did not exist when it was judged."""
+    import fnmatch, glob as globmod
+    for n, m in enumerate(globmod.iglob(pattern)):
+        if n >= GLOB_SCAN_CAP:
+            return None
+        if any(c in LEDGER_NAMES for c in m.split("/")):
+            return True
+    comps = pattern.split("/")
+    for i in range(1, len(comps)):
+        c = comps[i]
+        if not c.startswith(".") or not any(fnmatch.fnmatchcase(x, c) for x in LEDGER_NAMES):
+            continue  # without dotglob only a pattern spelling the leading dot reaches it
+        prefix = "/".join(comps[:i]) or "/"
+        for n, d in enumerate(globmod.iglob(prefix) if re.search(r"[*?\[]", prefix) else [prefix]):
+            if n >= GLOB_SCAN_CAP:
+                return None
+            for e in {tmp_norm(posixpath.normpath(d)), tmp_norm(os.path.realpath(d))}:
+                r = wl.root_of(e)  # by realpath too: a link to a root reaches its ledger
+                if r and r[0] == e:
+                    return True
+    return False
+
+
+def names_ledger(word, bases):
+    """The word names the ledger or the pending dir, also through quotes split inside the
+    word, backslashes, or a glob/brace the shell would expand to it (`.cross-agent-w*`,
+    `{/x/.cross-agent-worktree-owners,y}`). A word with too many brace alternatives fails
+    closed. The pattern rule comes first: a component that could match a ledger name by
+    fnmatch. Only such a glob may then be CLEARED by expanding it on the filesystem from
+    each directory in `bases` (cwd and literal `cd` targets; None when the shell does not
+    expand this word or the line could change the disk first): `rm -rf ./.c*` outside a
+    scratch root matches no ledger. A variable, `**`, more than two glob components or
+    more than GLOB_SCAN_CAP paths keep the refusal. A component that is ONLY glob characters
+    (`*`) does not count there: a shell does not match a leading dot with it unless dotglob
+    is set, and refusing `rm -rf *` everywhere is not this predicate's job (stated gap)."""
+    import fnmatch
+    w = re.sub(r"[\x22\x27\\]", "", word)
+    var = re.compile(r"\$\{[^{}]*\}|\$\w+")
+    has_var = bool(var.search(w)) or "`" in w
+    # a parameter expansion may hold any text: read it as `*` (`${X}.cross-agent-w*` matches)
+    w = var.sub("*", w)
+    alts = _brace_alternatives(w)
+    if alts is None:
+        return True  # more alternatives than this expands: fail closed
+    for alt in alts:
+        if LEDGER_WORD.search(alt) or ("{" in alt and ".cross-agent-" in alt.lower()):
+            return True  # a brace left after expansion is a parse this may get wrong: fail closed
+        if not re.search(r"[*?\[]", alt):
+            continue
+        could = False
+        for comp in re.split(r"[/=]", alt):
+            if not re.search(r"[*?\[]", comp) or re.fullmatch(r"[*?]*", comp):
+                continue
+            if any(fnmatch.fnmatchcase(n, comp) for n in LEDGER_NAMES):
+                could = True
+        if not could:
+            continue  # the pattern cannot reach a ledger name: no filesystem walk at all
+        # The disk may clear it only when the walk is small and cannot be fooled: no `**`
+        # (zsh recurses) and at most two glob parts.
+        if (has_var or bases is None or "**" in alt
+                or sum(1 for c in alt.split("/") if re.search(r"[*?\[]", c)) > 2):
+            return True
+        a = os.path.expanduser(alt) if alt.startswith("~") else alt
+        pats = [a] if a.startswith("/") else [posixpath.join(b, a) for b in bases]
+        verdicts = [_glob_hits_ledger(x) for x in pats]
+        if True in verdicts or None in verdicts:
+            return True
+    return False
+
+
+# Redirect targets re-read per segment through shlex: redirect_targets above comes from
+# unquoted(), which blanks a quoted span, so `>> .cross-'agent'-worktree-owners` reached
+# this predicate as `.cross-`. shlex joins the split quotes back into one word and keeps
+# a `>` inside a quoted word part of that word, not a redirect. g.raw holds no heredoc
+# body (cmdscan keeps bodies in g.heredocs), so a segment with one is read like any other.
+# `$'...'` is re-spelled in plain quoting first (shlex does not know it). Any punctuation
+# token holding `>` is a redirect (`>`, `>>`, `>|`, `&>`, `<>`, `2>` split as `2` `>`, `;>>`).
+# Text shlex cannot read fails closed when it mentions the ledger family at all.
+def _shlex_redirect_targets(g):
+    text = cmdscan._ansi_c_alt(g.raw) or g.raw
+    try:
+        lex = shlex.shlex(text, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        words = list(lex)
+    except ValueError:
+        flat = re.sub(r"[\x22\x27\\]", "", text)
+        return [".cross-agent-pending/"] if ".cross-agent-" in flat.lower() else []
+    return [words[i + 1] for i in range(len(words) - 1)
+            if ">" in words[i] and not words[i].strip("<>|&;()")]
+
+
+raw_targets = [t for g in scanned for t in _shlex_redirect_targets(g)]
+# Where a relative glob is expanded: cwd, then each literal `cd`/`pushd` target resolved in
+# order. The disk may answer only when nothing on the line can change the expansion before
+# it runs: one segment besides literal `cd`s (a `mkdir`/`ln`/script earlier on the line
+# could create what the glob then reaches). Otherwise None: the pattern rule decides.
+glob_bases = [ctx.cwd or cwd]
+for view in ([first_token(s) for s in segments], [first_token(g.raw) for g in scanned]):
+    if sum(1 for n, _ in view if cmd_name(n or "") not in ("cd", "pushd")) > 1:
+        glob_bases = None
+for n, a in [first_token(g.raw) for g in scanned] if glob_bases else ():
+    if cmd_name(n or "") in ("cd", "pushd"):
+        d = a[0] if a else "~"
+        if NONLITERAL_CD.search(d) or d.startswith("-") or len(a) > 1:
+            glob_bases = None  # `cd -`, `cd -P x`, a variable: the directory is unknown
+            break
+        glob_bases.append(posixpath.normpath(posixpath.join(glob_bases[-1], os.path.expanduser(d))))
+# Only a glob the SHELL expands may be judged on disk. A quoted or escaped one reaches the
+# program as a pattern (`find -name '.cross-agent-w*' -exec ...`): the pattern rule decides.
+UNQ = "\n".join([unquoted(cmd)] + [unquoted(g.raw) for g in scanned])
+
+
+def bases_for(word):
+    hit = re.search(r"(?:^|[\s=;|&(<>])" + re.escape(word) + r"(?=$|[\s;|&)<>])", UNQ, re.M)
+    return glob_bases if hit else None
+
+
+ledger_hits = [t.strip("\x22\x27") for t in redirect_targets + raw_targets
+               if names_ledger(t, bases_for(t))]
+for n, a in toks:
+    if is_mutating(n, a):
+        ledger_hits += [x for x in a if names_ledger(x, bases_for(x))]
+if ledger_hits:
+    reasons.append(
+        "LEDGER-WRITE|the command writes to the worktree ownership ledger (%s). Only the "
+        "hooks maintain it: a line appears by itself after a successful `git worktree add`. "
+        "A line added by hand would make a foreign checkout \"yours\" (backlog 423)."
+        % ", ".join(sorted(set(ledger_hits))[:3])
+    )
 
 if mutating or redirect_targets:
     # read without heredoc bodies: a note that names a worktree path is not a mutation of it
@@ -929,6 +1037,11 @@ if mutating or redirect_targets:
                 "your T3 worktree (%s), where the worktrees of other agents are. Yours: %s."
                 % (", ".join(sorted(set(up))[:3]), own_wt)
             )
+
+# ---- the snapshot for post-bash-worktree-ledger.sh ---------------------------
+# Only for a command that will run (nothing refused) and holds a `git worktree add`.
+if not reasons:
+    wl.write_pending(ctx, os.environ.get("TOOL_USE_ID", ""), wl.add_segments(scanned, ctx.cwd))
 
 for r in reasons:
     print(r)

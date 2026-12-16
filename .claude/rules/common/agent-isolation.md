@@ -92,9 +92,9 @@ task's.
 ### 6. A foreign worktree is not removed
 
 An agent does not see other agents and **cannot reasonably judge** whether a foreign worktree is
-abandoned. Your own — remove it, a foreign one — report to the orchestrator.
+abandoned. Your own — remove it. The session main thread may also remove its own session's subagent checkouts. Anything else — report it; the owner runs `scripts/devops/sweep-orphan-worktrees.sh`.
 
-**The scratchpad is SHARED with sibling agents**, so a scratch path proves nothing about ownership. The hook records `<agent_id> <path>` when you create a worktree at a path that is literal, absolute, below the scratchpad root, and not already there, and permits removing only what is recorded against you (`WORKTREE-UNRECORDED` otherwise). Expand the variable once and use the literal for both steps:
+**The scratchpad is SHARED with sibling agents**, so a scratch path proves nothing about ownership. After `git worktree add` really created a tree below your session's scratch root, `post:bash:worktree-ledger` records `<agent_id> <session_id> <path>`; the hook permits removing only what is recorded against you (`WORKTREE-UNRECORDED` otherwise). Remove by a literal path:
 
 ```bash
 echo "$SCRATCH"                                          # once, to get the literal
@@ -102,7 +102,7 @@ git worktree add --detach /abs/scratch/co-pr1024 <sha>   # recorded as yours
 git worktree remove --force /abs/scratch/co-pr1024       # permitted
 ```
 
-Remove your own tree by an explicit path, never a variable (`WORKTREE-OPAQUE`); batch cleanup — expand, then remove one by one. A sibling's checkout, a path made through an unexpanded variable, and a re-dispatched instance of yourself stay refused.
+Remove your own tree by an explicit path, never a variable (`WORKTREE-OPAQUE`); batch cleanup — expand, then remove one by one. A sibling's checkout, a failed add, and a re-dispatched instance of yourself (a new agent_id) stay refused.
 
 ### 7. The worktree vanished — stop and report
 
