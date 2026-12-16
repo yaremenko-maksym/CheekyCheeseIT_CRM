@@ -2,20 +2,16 @@
  * task-salary-pay-flow — PaySalaryDialog tests (AC6).
  *
  * Pins:
- * 1. The account selector shows «Счёт компании» (default) + every ADMIN partner.
- * 2. «Счёт компании» is selected by default; the currency selector is disabled
- *    (locked to USDT) and the balance hint is shown.
- * 3. Selecting a partner switches to ADMIN_PERSONAL: the currency selector
- *    unlocks, the company balance hint disappears.
- * 4. Submitting with «Счёт компании» calls paySalary with
- *    { fundingSource: 'COMPANY_ACCOUNT', currency: 'USDT' } (no payerAdminId).
- * 5. Submitting with a partner calls paySalary with
- *    { fundingSource: 'ADMIN_PERSONAL', payerAdminId: <partner>, currency }.
- * 6. task-receipts-frontend: the receipt is now MANDATORY (replaces the old
+ * 1. The account selector shows every ADMIN partner (personal accounts only — no company
+ *    account) and none is preselected for an ADMIN.
+ * 2. Submitting without a picked payer sends nothing and shows an inline error.
+ * 3. Submitting with a partner calls paySalary with the full body
+ *    { fundingSource: 'ADMIN_PERSONAL', payerAdminId: <partner>, currency, … }, in any
+ *    currency (no USDT lock).
+ * 4. task-receipts-frontend: the receipt is now MANDATORY (replaces the old
  *    optional TX Hash field) — submit is blocked without it; tests fill in an
- *    explorer URL before asserting the mutation payload (currency stays USDT
- *    in both branches below, so ReceiptInput renders explorer-only — no
- *    tab-toggle to interact with, just the url field).
+ *    explorer URL before asserting the mutation payload (while the currency stays USDT
+ *    ReceiptInput renders explorer-only — no tab-toggle to interact with, just the url field).
  *
  * Strategy: keep the REAL `@tanstack/react-query` hooks (wrapped in a fresh
  * `QueryClientProvider` per render) so `mutation.mutate()` genuinely invokes
@@ -25,7 +21,9 @@
  * two instances (mirrors `CreateTransactionDialog.usdt-income.test.tsx`).
  * Only the API boundary (`@/lib/axios` + `../../../api`) is mocked.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { createContext, useContext } from 'react'
+import type { ReactNode } from 'react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -55,10 +53,38 @@ vi.mock('../../../api', () => ({
   financeApi: {
     paySalary: (...args: unknown[]) => paySalaryMock(...args),
   },
-  companyAccountApi: {
-    getAccount: vi.fn().mockResolvedValue({ balance: 5000 }),
-  },
 }))
+
+// The currency Select inside AmountCurrencyInput is Radix (not driveable in jsdom): a minimal
+// stand-in whose items are buttons, so a non-USDT pick can be made (pattern of
+// RotateSeniorDialog.test.tsx). FundingSourceFields' own Select is hidden here (`hideCurrency`).
+vi.mock('@/components/ui/select', () => {
+  const Ctx = createContext<(v: string) => void>(() => undefined)
+  return {
+    Select: ({
+      onValueChange,
+      children,
+    }: {
+      onValueChange: (v: string) => void
+      children?: ReactNode
+    }) => <Ctx.Provider value={onValueChange}>{children}</Ctx.Provider>,
+    SelectTrigger: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+    SelectValue: () => null,
+    SelectContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+    SelectItem: function SelectItem({ value, children }: { value: string; children?: ReactNode }) {
+      const onValueChange = useContext(Ctx)
+      return (
+        <button
+          type="button"
+          data-testid={`currency-option-${value}`}
+          onClick={() => onValueChange(value)}
+        >
+          {children}
+        </button>
+      )
+    },
+  }
+})
 
 vi.mock('@/components/ui/date-picker', () => ({
   DatePickerField: ({
@@ -112,6 +138,11 @@ beforeEach(async () => {
 
 type SalaryTx = Parameters<typeof PaySalaryDialog>[0]['tx']
 
+/** An ADMIN has no default payer: every submitting case picks one explicitly. */
+async function pickPayer(id = 'kostya-id') {
+  fireEvent.click(await screen.findByTestId(`pay-salary-account-admin-${id}`))
+}
+
 function renderDialog(tx: SalaryTx = TX) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const view = render(
@@ -137,51 +168,123 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     paySalaryMock.mockClear()
   })
 
-  it('renders «Счёт компании» + every ADMIN partner as account options', async () => {
+  it('renders every ADMIN partner as an account option, and no company account', async () => {
     renderDialog()
-    expect(screen.getByTestId('pay-salary-account-company')).toBeInTheDocument()
     expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toBeInTheDocument()
     expect(screen.getByTestId('pay-salary-account-admin-kostya-id')).toBeInTheDocument()
     // Non-admins must NOT appear as a payer account.
     expect(screen.queryByTestId('pay-salary-account-admin-hr-id')).not.toBeInTheDocument()
-  })
-
-  it('«Счёт компании» is default → company balance hint shown', async () => {
-    renderDialog()
-    expect(await screen.findByTestId('pay-salary-company-balance-hint')).toBeInTheDocument()
-  })
-
-  it('selecting a partner hides the company balance hint', async () => {
-    renderDialog()
-    fireEvent.click(await screen.findByTestId('pay-salary-account-admin-maksym-id'))
+    expect(screen.queryByTestId('pay-salary-account-company')).not.toBeInTheDocument()
     expect(screen.queryByTestId('pay-salary-company-balance-hint')).not.toBeInTheDocument()
   })
 
-  it('submitting with «Счёт компании» → paySalary(COMPANY_ACCOUNT, USDT, no payerAdminId)', async () => {
+  it('ADMIN: no payer is preselected', async () => {
+    renderDialog()
+    expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).not.toHaveClass(
+      'border-primary',
+    )
+    expect(screen.getByTestId('pay-salary-account-admin-kostya-id')).not.toHaveClass(
+      'border-primary',
+    )
+  })
+
+  it('ADMIN without a pick: no API call, and the account error says to pick an account', async () => {
     renderDialog()
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xabc123' },
+      target: { value: 'https://etherscan.io/tx/0xnopick' },
+    })
+    await screen.findByTestId('pay-salary-account-admin-kostya-id')
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.getByTestId('pay-salary-account-error')).toHaveTextContent(
+      'Оберіть рахунок, з якого оплачено',
+    )
+    await new Promise((r) => setTimeout(r, 0))
+    expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  it('picking a payer clears the account error', async () => {
+    renderDialog()
+    await screen.findByTestId('pay-salary-account-admin-kostya-id')
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.getByTestId('pay-salary-account-error')).toBeInTheDocument()
+    await pickPayer()
+    expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+  })
+
+  it('cancel resets the pick and the account error (the next open starts with no payer)', async () => {
+    renderDialog()
+    await screen.findByTestId('pay-salary-account-admin-kostya-id')
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.getByTestId('pay-salary-account-error')).toBeInTheDocument()
+    await pickPayer('kostya-id')
+    expect(screen.getByTestId('pay-salary-account-admin-kostya-id')).toHaveClass('border-primary')
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    fireEvent.click(screen.getByTestId('pay-salary-cancel'))
+    expect(screen.getByTestId('pay-salary-account-admin-kostya-id')).not.toHaveClass(
+      'border-primary',
+    )
+    expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+  })
+
+  it('submitting with a partner → paySalary with the full ADMIN_PERSONAL body', async () => {
+    renderDialog()
+    await pickPayer('kostya-id')
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xdef456' },
     })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
     const [id, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
     expect(id).toBe('salary-tx-1')
-    expect(payload.fundingSource).toBe('COMPANY_ACCOUNT')
-    expect(payload.currency).toBe('USDT')
-    expect(payload.payerAdminId).toBeUndefined()
-    expect(payload.txDate).toBe(kyivToday())
-    expect(payload.receiptExternalUrl).toBe('https://etherscan.io/tx/0xabc123')
+    expect(payload).toEqual({
+      fundingSource: 'ADMIN_PERSONAL',
+      payerAdminId: 'kostya-id',
+      currency: 'USDT',
+      paidAmount: 500,
+      txDate: kyivToday(),
+      receiptDocumentId: null,
+      receiptExternalUrl: 'https://etherscan.io/tx/0xdef456',
+      notes: null,
+    })
     // fix-round 2 (CI-5/CR-H-2): `setReceiptError(receiptErr ? ... : null)`
     // is unconditional (fixes a stale-error bug — see that call site's own
     // comment) — a mutant that always takes the truthy branch would show an
     // error here even though the receipt is valid and the mutation
-    // succeeded. No test asserted the ABSENCE of the error element before.
+    // succeeded.
     expect(screen.queryByTestId('pay-salary-error-receipt')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+  })
+
+  it('a non-USDT currency is selectable and is sent as-is (no USDT lock)', async () => {
+    renderDialog()
+    await pickPayer('maksym-id')
+    const field = screen.getByTestId('pay-salary-amount-field')
+    fireEvent.click(within(field).getByTestId('currency-option-UAH'))
+    const input = within(field).queryByRole('spinbutton') ?? within(field).getByRole('textbox')
+    fireEvent.change(input, { target: { value: '20000' } })
+    // Non-USDT → the receipt is no longer explorer-only: use its url tab.
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://drive.google.com/file/salary-uah' },
+    })
+    fireEvent.change(screen.getByTestId('pay-salary-notes'), { target: { value: 'bank' } })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    expect(paySalaryMock.mock.calls[0]?.[1]).toEqual({
+      fundingSource: 'ADMIN_PERSONAL',
+      payerAdminId: 'maksym-id',
+      currency: 'UAH',
+      paidAmount: 20000,
+      txDate: kyivToday(),
+      receiptDocumentId: null,
+      receiptExternalUrl: 'https://drive.google.com/file/salary-uah',
+      notes: 'bank',
+    })
   })
 
   it('blocks submit and shows an inline error when the receipt is missing', async () => {
     renderDialog()
-    await screen.findByTestId('pay-salary-account-company')
+    await pickPayer()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(paySalaryMock).not.toHaveBeenCalled()
     // fix-round 2 (CI-5/CR-H-2): only asserting the testid's PRESENCE leaves
@@ -196,22 +299,9 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(screen.getByTestId('receipt-input-url-field')).toHaveClass('border-destructive')
   })
 
-  it('submitting with a partner → paySalary(ADMIN_PERSONAL, payerAdminId set)', async () => {
-    renderDialog()
-    fireEvent.click(await screen.findByTestId('pay-salary-account-admin-kostya-id'))
-    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xdef456' },
-    })
-    fireEvent.click(screen.getByTestId('pay-salary-submit'))
-    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
-    const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
-    expect(payload.fundingSource).toBe('ADMIN_PERSONAL')
-    expect(payload.payerAdminId).toBe('kostya-id')
-  })
-
   it('renders the tx createdAt date with the shortYY style ("01.05.26")', async () => {
     renderDialog()
-    await screen.findByTestId('pay-salary-account-company')
+    await screen.findByTestId('pay-salary-account-admin-kostya-id')
     // formatDate(..., 'shortYY') → day.month.2-digit-year — exact string so
     // a mutation to the style key (silently switching formats) fails.
     expect(screen.getByText('01.05.26')).toBeInTheDocument()
@@ -219,7 +309,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
 
   it('shows a payout-date picker', async () => {
     renderDialog()
-    await screen.findByTestId('pay-salary-account-company')
+    await screen.findByTestId('pay-salary-account-admin-kostya-id')
     const date = screen.getByTestId('pay-salary-txdate')
     expect(date).toBeInTheDocument()
     expect(date).toHaveAttribute('min', '2026-05-01')
@@ -253,7 +343,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
 
     it('created 2026-10-20 05:00Z: every surface names 20 Oct; the default is Kyiv today', async () => {
       renderNull('2026-10-20T05:00:00.000Z')
-      await screen.findByTestId('pay-salary-account-company')
+      await screen.findByTestId('pay-salary-account-admin-kostya-id')
       const picker = screen.getByTestId('pay-salary-txdate')
       expect(screen.getByText('20.10.26')).toBeInTheDocument()
       expect(picker).toHaveAttribute('min', '2026-10-20')
@@ -266,7 +356,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
 
     it('created 21:30Z (already the next day in Kyiv): every surface names 21 Oct', async () => {
       renderNull('2026-10-20T21:30:00.000Z')
-      await screen.findByTestId('pay-salary-account-company')
+      await screen.findByTestId('pay-salary-account-admin-kostya-id')
       expect(screen.getByText('21.10.26')).toBeInTheDocument()
       expect(screen.getByTestId('pay-salary-txdate')).toHaveAttribute('min', '2026-10-21')
       expect(screen.getByText(/Найраніша доступна дата/).textContent).toBe(
@@ -280,28 +370,36 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     it('item (b): the default is the Kyiv source day when it is ahead of Kyiv today', async () => {
       vi.setSystemTime(new Date('2026-10-20T20:30:00.000Z')) // Kyiv 23:30 on 20 Oct
       renderNull('2026-10-20T21:30:00.000Z') // Kyiv 00:30 on 21 Oct
-      await screen.findByTestId('pay-salary-account-company')
+      await screen.findByTestId('pay-salary-account-admin-kostya-id')
       expect(screen.getByTestId('pay-salary-txdate')).toHaveValue('2026-10-21')
     })
 
     it('paying with the picker minimum submits exactly that day', async () => {
       renderNull('2026-10-20T21:30:00.000Z')
       const picker = await screen.findByTestId('pay-salary-txdate')
+      await pickPayer()
       fireEvent.change(picker, { target: { value: picker.getAttribute('min') } })
       fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
         target: { value: 'https://etherscan.io/tx/0xmin' },
       })
       fireEvent.click(screen.getByTestId('pay-salary-submit'))
       await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
-      expect(paySalaryMock.mock.calls[0]?.[1]).toEqual(
-        expect.objectContaining({ txDate: '2026-10-21' }),
-      )
+      expect(paySalaryMock.mock.calls[0]?.[1]).toEqual({
+        fundingSource: 'ADMIN_PERSONAL',
+        payerAdminId: 'kostya-id',
+        currency: 'USDT',
+        paidAmount: 500,
+        txDate: '2026-10-21',
+        receiptDocumentId: null,
+        receiptExternalUrl: 'https://etherscan.io/tx/0xmin',
+        notes: null,
+      })
     })
 
     // item (e): an unparseable createdAt no longer throws a RangeError.
     it('item (e): an unparseable createdAt renders a fallback instead of crashing', async () => {
       renderNull('not-a-date')
-      await screen.findByTestId('pay-salary-account-company')
+      await screen.findByTestId('pay-salary-account-admin-kostya-id')
       expect(screen.getByTestId('pay-salary-txdate')).not.toHaveAttribute('min')
       expect(screen.queryByText(/Найраніша доступна дата/)).toBeNull()
       expect(screen.getByTestId('pay-salary-txdate')).toHaveValue('2026-10-22')
@@ -344,6 +442,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
 
   it('submits the operator-selected salary payment date', async () => {
     renderDialog()
+    await pickPayer()
     fireEvent.change(await screen.findByTestId('pay-salary-txdate'), {
       target: { value: '2026-06-15' },
     })
@@ -352,9 +451,16 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
-    expect(paySalaryMock.mock.calls[0]?.[1]).toEqual(
-      expect.objectContaining({ txDate: '2026-06-15' }),
-    )
+    expect(paySalaryMock.mock.calls[0]?.[1]).toEqual({
+      fundingSource: 'ADMIN_PERSONAL',
+      payerAdminId: 'kostya-id',
+      currency: 'USDT',
+      paidAmount: 500,
+      txDate: '2026-06-15',
+      receiptDocumentId: null,
+      receiptExternalUrl: 'https://etherscan.io/tx/0xcustomdate',
+      notes: null,
+    })
   })
 })
 
@@ -378,12 +484,18 @@ describe('PaySalaryDialog — a row whose pay keeps its receipt (fix round 7)', 
 
   it('submits with no receipt and no client-side receipt error', async () => {
     renderDialog(KEEPS)
-    await screen.findByTestId('pay-salary-account-company')
+    await pickPayer()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
     const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
-    expect(payload).not.toHaveProperty('receiptDocumentId')
-    expect(payload).not.toHaveProperty('receiptExternalUrl')
+    expect(payload).toEqual({
+      fundingSource: 'ADMIN_PERSONAL',
+      payerAdminId: 'kostya-id',
+      currency: 'USDT',
+      paidAmount: 500,
+      txDate: kyivToday(),
+      notes: null,
+    })
     expect(screen.queryByTestId('pay-salary-error-receipt')).not.toBeInTheDocument()
   })
 
@@ -400,7 +512,7 @@ describe('PaySalaryDialog — server error placement (QA-LOW-8)', () => {
   it('renders the server error outside the scrolling body, announced as an alert', async () => {
     paySalaryMock.mockRejectedValueOnce(new Error('Server says no'))
     renderDialog({ ...(TX as object), payKeepsReceipt: true } as never)
-    await screen.findByTestId('pay-salary-account-company')
+    await pickPayer()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     const error = await screen.findByTestId('pay-salary-error')
     expect(error).toHaveTextContent('Server says no')

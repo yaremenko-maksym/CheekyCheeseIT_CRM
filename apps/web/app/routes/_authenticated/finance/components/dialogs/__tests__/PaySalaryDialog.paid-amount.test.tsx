@@ -18,14 +18,16 @@
  * Strategy mirrors the sibling PaySalaryDialog.test.tsx: keep the REAL
  * react-query hooks, mock only the API boundary. The currency Select is Radix
  * (not driveable in this environment), so cross-currency cases are set up via
- * the transaction's own currency + the COMPANY_ACCOUNT default (USDT-forced)
- * rather than by clicking the picker.
+ * the transaction's own currency + the dialog's USDT currency default rather
+ * than by clicking the picker. Every submitting case picks a payer first: the
+ * dialog refuses to send without one.
  */
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi, beforeAll, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { i18n } from '@lingui/core'
+import { kyivToday } from '@crm/shared'
 
 // task-i18n-stage4-task4: the live amount validity check now runs
 // `transactionAmountError`'s `zod.<CODE>` result through `translateZodMessage`
@@ -60,14 +62,11 @@ vi.mock('../../../api', () => ({
   financeApi: {
     paySalary: (...args: unknown[]) => paySalaryMock(...args),
   },
-  companyAccountApi: {
-    getAccount: vi.fn().mockResolvedValue({ balance: 5000 }),
-  },
 }))
 
 import { PaySalaryDialog } from '../PaySalaryDialog'
 
-/** Salary owed in UAH; the default funding source (company account) pays USDT. */
+/** Salary owed in UAH; the dialog's default payment currency is USDT. */
 const TX_UAH = {
   id: 'salary-tx-uah',
   type: 'SALARY',
@@ -127,7 +126,9 @@ function amountInput(): HTMLInputElement {
   return input as HTMLInputElement
 }
 
-async function fillReceipt() {
+/** Picks the ADMIN payer and fills the receipt — the two fields every submit needs. */
+async function fillPayment() {
+  fireEvent.click(await screen.findByTestId('pay-salary-account-admin-maksym-id'))
   fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
     target: { value: 'https://etherscan.io/tx/0xabc123' },
   })
@@ -179,11 +180,18 @@ describe('PaySalaryDialog — custom paid amount (AC2)', () => {
   it('sends the prefilled amount as paidAmount when left untouched', async () => {
     renderDialog()
     await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
-    await fillReceipt()
+    await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
-    const payload = await lastPayload()
-    expect(payload.paidAmount).toBe(722.89)
-    expect(payload.currency).toBe('USDT')
+    expect(await lastPayload()).toEqual({
+      fundingSource: 'ADMIN_PERSONAL',
+      payerAdminId: 'maksym-id',
+      currency: 'USDT',
+      paidAmount: 722.89,
+      txDate: kyivToday(),
+      receiptDocumentId: null,
+      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      notes: null,
+    })
   })
 
   it('sends the ADMIN’s own figure, and never overwrites it afterwards', async () => {
@@ -193,7 +201,7 @@ describe('PaySalaryDialog — custom paid amount (AC2)', () => {
     fireEvent.change(amountInput(), { target: { value: '700' } })
     // A re-render triggered by other state (receipt) must not restore the
     // suggestion over what the ADMIN typed.
-    await fillReceipt()
+    await fillPayment()
     expect(amountInput().value).toBe('700')
 
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
@@ -208,7 +216,7 @@ describe('PaySalaryDialog — custom paid amount (AC2)', () => {
     // the wiring — «700,5» must mean 700.5, never 7005.
     fireEvent.change(amountInput(), { target: { value: '700,5' } })
     expect(amountInput().value).toBe('700.5')
-    await fillReceipt()
+    await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect((await lastPayload()).paidAmount).toBe(700.5)
   })
@@ -220,7 +228,7 @@ describe('PaySalaryDialog — custom paid amount (AC2)', () => {
     renderDialog()
     await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
     fireEvent.change(amountInput(), { target: { value: '1,000' } })
-    await fillReceipt()
+    await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(await screen.findByTestId('pay-salary-amount-error')).toBeInTheDocument()
     expect(paySalaryMock).not.toHaveBeenCalled()
@@ -257,7 +265,7 @@ describe('PaySalaryDialog — deviation warning (AC5)', () => {
     // NOT a block: the submit button is enabled and the mutation fires with the
     // entered amount (the owner may know something we do not).
     expect(screen.getByTestId('pay-salary-submit')).not.toBeDisabled()
-    await fillReceipt()
+    await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect((await lastPayload()).paidAmount).toBe(72)
   })
@@ -270,7 +278,7 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     renderDialog()
     await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
     fireEvent.change(amountInput(), { target: { value: '0' } })
-    await fillReceipt()
+    await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(await screen.findByTestId('pay-salary-amount-error')).toBeInTheDocument()
     expect(paySalaryMock).not.toHaveBeenCalled()
@@ -283,7 +291,7 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     renderDialog()
     await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
     fireEvent.change(amountInput(), { target: { value: '0.0000001' } })
-    await fillReceipt()
+    await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(await screen.findByTestId('pay-salary-amount-error')).toHaveTextContent('занадто мала')
     expect(paySalaryMock).not.toHaveBeenCalled()
@@ -293,7 +301,7 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     renderDialog()
     await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
     fireEvent.change(amountInput(), { target: { value: '0.000001' } })
-    await fillReceipt()
+    await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect((await lastPayload()).paidAmount).toBe(0.000001)
   })
@@ -302,7 +310,7 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     renderDialog()
     await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
     fireEvent.change(amountInput(), { target: { value: '100.1234567' } })
-    await fillReceipt()
+    await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(await screen.findByTestId('pay-salary-amount-error')).toHaveTextContent(
       'знаків після крапки',
@@ -314,7 +322,7 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     renderDialog()
     await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
     fireEvent.change(amountInput(), { target: { value: '500001' } })
-    await fillReceipt()
+    await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(await screen.findByTestId('pay-salary-amount-error')).toBeInTheDocument()
     expect(paySalaryMock).not.toHaveBeenCalled()
@@ -339,7 +347,7 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     renderDialog()
     await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
     fireEvent.change(amountInput(), { target: { value: '' } })
-    await fillReceipt()
+    await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(await screen.findByTestId('pay-salary-amount-error')).toBeInTheDocument()
     expect(paySalaryMock).not.toHaveBeenCalled()

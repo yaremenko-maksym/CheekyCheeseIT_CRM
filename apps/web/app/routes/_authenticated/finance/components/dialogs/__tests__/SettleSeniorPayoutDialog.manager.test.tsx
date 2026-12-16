@@ -1,9 +1,8 @@
 /**
  * Manager-role plan PR 7b (item 5): a MANAGER settles a company IOU of his own snapshot with
  * ADMIN_PERSONAL funding, payer = himself by default or (manager finance parity, D-WEB) an active
- * ADMIN from `/finance/cash-parties`. His row is masked — `dropCascadeOrigin`
- * arrives null — so a DROP IOU reads as cascade-origin and the company account is off anyway;
- * the dialog must still submit with him as the payer rather than demand an ADMIN pick.
+ * ADMIN from `/finance/cash-parties`. His row is masked (`dropCascadeOrigin` arrives null); the
+ * dialog must still submit with him as the payer rather than demand an ADMIN pick.
  */
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -35,14 +34,12 @@ vi.mock('@/lib/axios', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const settleMock = vi.fn().mockResolvedValue({})
-const getAccountMock = vi.fn().mockResolvedValue({ balance: 5000 })
 const getCashPartiesMock = vi.fn().mockResolvedValue([{ id: 'maksym-id', displayName: 'Максим' }])
 vi.mock('../../../api', () => ({
   financeApi: {
     settleSeniorPayoutFromTransaction: (...args: unknown[]) => settleMock(...args),
     getCashParties: () => getCashPartiesMock(),
   },
-  companyAccountApi: { getAccount: () => getAccountMock() },
 }))
 
 import { SettleSeniorPayoutDialog } from '../SettleSeniorPayoutDialog'
@@ -74,7 +71,6 @@ function renderDialog(tx: unknown) {
 beforeEach(async () => {
   await loadCatalog('uk')
   settleMock.mockClear()
-  getAccountMock.mockClear()
   getMock.mockClear()
 })
 
@@ -89,7 +85,6 @@ describe('SettleSeniorPayoutDialog — MANAGER settles from his own pocket (PR 7
       'Максим',
     )
     expect(getMock.mock.calls.filter(([url]) => String(url).startsWith('/users'))).toHaveLength(0)
-    expect(getAccountMock).not.toHaveBeenCalled()
   })
 
   // D-RECEIPT: the API scopes his receipt upload by an existing cash row in his scope; a settlement
@@ -112,14 +107,15 @@ describe('SettleSeniorPayoutDialog — MANAGER settles from his own pocket (PR 7
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
     const [id, payload] = settleMock.mock.calls[0] as [string, Record<string, unknown>]
     expect(id).toBe(tx.id)
-    expect(payload.fundingSource).toBe('ADMIN_PERSONAL')
-    expect(payload.payerAdminId).toBe('manager-id')
-  })
-
-  it('shows no company-account warning on a masked DROP IOU (no company option to warn about)', async () => {
-    renderDialog(DROP_IOU)
-    await screen.findByTestId('settle-senior-account-admin-manager-id')
-    expect(screen.queryByTestId('settle-senior-company-disabled-reason')).not.toBeInTheDocument()
+    // A DROP settle also sends its currency (the obligation's own USDT); a SENIOR one does not.
+    expect(payload).toEqual({
+      fundingSource: 'ADMIN_PERSONAL',
+      payerAdminId: 'manager-id',
+      ...(tx.type === 'DROP_PENDING_PAYOUT' ? { currency: 'USDT' } : {}),
+      txDate: '2026-12-01',
+      receiptDocumentId: null,
+      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+    })
   })
 })
 
