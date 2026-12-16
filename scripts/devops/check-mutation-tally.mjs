@@ -26,11 +26,14 @@
  *   survivors > 0             → failure
  *   survivors == 0            → success     (any open alert issue is closed)
  *
- * A Survived mutant with `testsCompleted: 0` is a tool failure, not a survivor
- * (backlog #122, shared rule in lib/mutation-classify.mjs). It is counted and
- * printed on its own and does not turn the night red by itself: the sweep leg
- * runs mutation-gate.mjs, which exits 1 when a tool failure stays unverified
- * after its isolated retry, so a green leg means the retry verified it.
+ * A Survived mutant with `testsCompleted: 0` is a tool failure on the first
+ * pass (backlog #122, shared rule in lib/mutation-classify.mjs). It is NOT
+ * cleared by a green leg: the nightly sets MUTATION_SURVIVOR_BUDGET so high that
+ * a leg whose retry found a real survivor still exits 0. So the tally reads the
+ * gate's `*.retry.json` too and gives one verdict per mutant, like the gate: a
+ * tool failure the retry KILLED (or timed out) is counted as a tool failure and
+ * is not red; any other tool failure (the retry survived it, reported zero
+ * tests again, or wrote no report) is counted as a survivor.
  *
  * "All legs green and no evidence produced" must never read as a clean night.
  * That is the precise shape of every defect this whole task exists to fix: a
@@ -56,9 +59,9 @@ if (!root) {
   process.exit(2)
 }
 
-// `ToolFailure` — a Survived mutant no test ran against (backlog #122). Same
-// rule as mutation-gate.mjs, from the shared lib/mutation-classify.mjs: it is
-// counted on its own and never as a survivor.
+// `ToolFailure` — a Survived mutant no test ran against on the first pass
+// (backlog #122, shared lib/mutation-classify.mjs) that the gate's isolated
+// retry then killed. A tool failure the retry did not kill is a `Survived`.
 const counts = { Survived: 0, ToolFailure: 0, Killed: 0, Timeout: 0, NoCoverage: 0, Ignored: 0 }
 let reportFiles = 0
 let unreadable = 0
@@ -80,6 +83,13 @@ const EXPECTED_REPORTS = new Map([
   ['-crm-web.report.json', '@crm/web'],
 ])
 const seenReportBasenames = new Set()
+// First-pass zero-test mutants, and the mutants a retry killed, by the gate's
+// identity key (mutation-gate.mjs `mutantKey`: file, full span, mutator,
+// replacement — Stryker's ids are per-run, so ids never match across runs).
+const firstPassToolFailures = []
+const retryKilled = new Set()
+const mutantKey = (file, m) =>
+  `${file}|${m.location?.start?.line}:${m.location?.start?.column}-${m.location?.end?.line}:${m.location?.end?.column}|${m.mutatorName}|${m.replacement ?? ''}`
 
 function walk(dir) {
   if (!existsSync(dir)) return
@@ -87,6 +97,21 @@ function walk(dir) {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
       walk(full)
+      continue
+    }
+    if (entry.name.endsWith('.retry.json')) {
+      // Evidence about first-pass tool failures only; not a report of its own.
+      // An unreadable retry report clears nothing, so its tool failures stay red.
+      try {
+        const retry = JSON.parse(readFileSync(full, 'utf8'))
+        for (const [file, f] of Object.entries(retry.files ?? {})) {
+          for (const m of f.mutants ?? []) {
+            if (classifyMutant(m) === 'killed') retryKilled.add(mutantKey(file, m))
+          }
+        }
+      } catch {
+        /* nothing cleared */
+      }
       continue
     }
     if (!entry.name.endsWith('.report.json')) continue
@@ -101,9 +126,10 @@ function walk(dir) {
       continue
     }
     reportFiles++
-    for (const entry2 of Object.values(report.files ?? {})) {
+    for (const [file, entry2] of Object.entries(report.files ?? {})) {
       for (const mutant of entry2.mutants ?? []) {
-        if (classifyMutant(mutant) === 'tool-failure') counts.ToolFailure++
+        if (classifyMutant(mutant) === 'tool-failure')
+          firstPassToolFailures.push(mutantKey(file, mutant))
         else if (mutant.status in counts) counts[mutant.status]++
       }
     }
@@ -111,6 +137,11 @@ function walk(dir) {
 }
 
 walk(root)
+// After the walk: a retry file may sort before or after its report.
+for (const key of firstPassToolFailures) {
+  if (retryKilled.has(key)) counts.ToolFailure++
+  else counts.Survived++
+}
 
 // Display names of packages with NO report at all (the leg failed before
 // `mutation-gate.mjs` ever wrote one — e.g. the initial dry run was red, or
@@ -127,7 +158,7 @@ const killed = counts.Killed + counts.Timeout
 // Appended to `detail` only when non-zero, so a night without them reads as before.
 const toolFailureNote =
   counts.ToolFailure > 0
-    ? `, ${counts.ToolFailure} tool failure(s) (zero tests ran — not verified)`
+    ? `, ${counts.ToolFailure} tool failure(s) (zero tests on the first pass, killed on the retry)`
     : ''
 
 let result

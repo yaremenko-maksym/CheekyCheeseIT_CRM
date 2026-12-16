@@ -51,12 +51,29 @@ new_reports() {
   printf '%s' "$WS/$name"
 }
 
+# $1 = case dir (from new_reports), $2 = status. Writes the gate's isolated-retry
+# report (`<slug>.retry.json`) with ONE mutant at the same file, span, mutator and
+# replacement as new_reports' mutants — the identity the gate and the tally match on.
+new_retry() {
+  local tests=1
+  [ "$2" = "Survived0" ] && tests=0
+  printf '{"schemaVersion":"1.0","files":{"src/thing.ts":{"language":"typescript","source":"","mutants":[{"id":"retry%s","mutatorName":"ConditionalExpression","replacement":"true","status":"%s","testsCompleted":%s,"location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}}}]}}}\n' \
+    "$RANDOM" "${2%0}" "$tests" >"$1/mutation-report-shared/shared.retry.json"
+}
+
 ALL_KILLED="$(new_reports all-killed Killed Killed Timeout)"
 ONE_SURVIVED="$(new_reports one-survived Killed Survived Killed)"
 ONLY_NOCOV="$(new_reports only-nocov Killed NoCoverage NoCoverage)"
 SUPPRESSED="$(new_reports suppressed Killed Ignored)"
-ONLY_TOOL_FAILURE="$(new_reports only-tool-failure Killed Survived0 Survived0)"
+TF_RETRY_SURVIVED="$(new_reports tf-retry-survived Killed Survived0)"
+new_retry "$TF_RETRY_SURVIVED" Survived
+TF_RETRY_KILLED="$(new_reports tf-retry-killed Killed Survived0)"
+new_retry "$TF_RETRY_KILLED" Killed
+TF_RETRY_ZERO="$(new_reports tf-retry-zero Killed Survived0)"
+new_retry "$TF_RETRY_ZERO" Survived0
+TF_NO_RETRY="$(new_reports tf-no-retry Killed Survived0)"
 TOOL_FAILURE_AND_SURVIVOR="$(new_reports tool-failure-and-survivor Killed Survived Survived0)"
+new_retry "$TOOL_FAILURE_AND_SURVIVOR" Killed
 
 NO_REPORTS="$WS/no-reports"
 mkdir -p "$NO_REPORTS/mutation-report-shared"
@@ -95,13 +112,32 @@ assert_red_signal "ONE survivor is enough — this is not a percentage" \
 # backlog #122 — the nightly applies mutation-gate.mjs's own rule (shared
 # lib/mutation-classify.mjs): a Survived mutant with `testsCompleted: 0` is a
 # tool failure, counted on its own line and never as a survivor.
-assert_green "a zero-test survivor is a tool failure, not a survivor (the gate leg already failed if its retry did not verify it)" \
+# CR-M-1 / SPEC-M-2 (PR #1648): the nightly leg exits 0 even when the retry finds
+# a real survivor (MUTATION_SURVIVOR_BUDGET=999999), so a green leg proves
+# nothing. The tally reads the retry report itself: one verdict per mutant.
+assert_red_signal "a first-pass zero-test mutant the retry SURVIVED is a survivor, not a tool failure" \
+  --contains "result=failure" \
+  --contains "1 surviving mutant(s)" \
+  --contains "tool failures: 0" \
+  --contains "reason=survivors" \
+  -- node "$GUARD" "$TF_RETRY_SURVIVED"
+
+assert_green "a first-pass zero-test mutant the retry KILLED is a tool failure, not a survivor" \
   --contains "result=success" \
-  --contains "tool failures: 2" \
-  --contains "2 tool failure(s)" \
-  --contains "no surviving mutants" \
+  --contains "tool failures: 1" \
+  --contains "1 tool failure(s)" \
   --contains "reason=clean" \
-  -- node "$GUARD" "$ONLY_TOOL_FAILURE"
+  -- node "$GUARD" "$TF_RETRY_KILLED"
+
+assert_red_signal "zero tests on the retry too: still unverified, counted as a survivor" \
+  --contains "result=failure" \
+  --contains "reason=survivors" \
+  -- node "$GUARD" "$TF_RETRY_ZERO"
+
+assert_red_signal "no retry report at all: the tool failure is a survivor" \
+  --contains "result=failure" \
+  --contains "reason=survivors" \
+  -- node "$GUARD" "$TF_NO_RETRY"
 
 assert_red_signal "a real survivor beside a tool failure: survivors 1, tool failures 1" \
   --contains "result=failure" \

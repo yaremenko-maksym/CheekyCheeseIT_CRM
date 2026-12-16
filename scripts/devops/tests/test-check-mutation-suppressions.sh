@@ -78,6 +78,26 @@ CHAINED_NO_REASON="$(new_chain_case chained-no-reason '// Stryker disable next-l
 NOT_CHAINED="$(new_chain_case not-chained "$GOOD_DIRECTIVE" '  // a comment, not a chain link')"
 SPREAD_NOT_CHAINED="$(new_chain_case spread-not-chained "$GOOD_DIRECTIVE" '    ...rest,')"
 
+# SPEC-M-1 (PR #1648) — $1 = case name, $2 = the link line the directive sits
+# above ('mid' = a middle link, 'last' = the last link). Every call node of the
+# chain starts on the head line, so a directive above a link suppresses nothing.
+new_link_case() {
+  local root="$WS/$1"
+  mkdir -p "$root/src"
+  {
+    printf 'export function pick(items: number[]): number[] {\n'
+    printf '  return items\n'
+    [ "$2" = "mid" ] && printf '    %s\n' "$GOOD_DIRECTIVE"
+    printf '    .filter((n) => n > 0)\n'
+    [ "$2" = "last" ] && printf '    %s\n' "$GOOD_DIRECTIVE"
+    printf '    ?.map((n) => n * 2)\n'
+    printf '}\n'
+  } >"$root/src/thing.ts"
+  printf '%s' "$root"
+}
+ABOVE_MID_LINK="$(new_link_case above-mid-link mid)"
+ABOVE_LAST_LINK="$(new_link_case above-last-link last)"
+
 echo "== test-check-mutation-suppressions.sh =="
 echo
 
@@ -118,6 +138,20 @@ assert_green "a suppression above a multi-line member chain is WARNED, and the e
   --contains "1 chained-call suppression warning(s)" \
   --contains "states a reason" \
   -- node "$GUARD" "$CHAINED"
+
+assert_green "the head-line warning names over-suppression of the links below" \
+  --contains "above a chain head: it also suppresses the method mutants of every link below" \
+  -- node "$GUARD" "$CHAINED"
+
+assert_green "a directive directly above a middle chain link is WARNED (suppresses nothing intended)" \
+  --contains "WARN chained-call suppression: src/thing.ts:3 — above a chain link" \
+  --contains "1 chained-call suppression warning(s)" \
+  -- node "$GUARD" "$ABOVE_MID_LINK"
+
+assert_green "a directive directly above the LAST chain link (?.) is WARNED too" \
+  --contains "WARN chained-call suppression: src/thing.ts:4 — above a chain link" \
+  --contains "1 chained-call suppression warning(s)" \
+  -- node "$GUARD" "$ABOVE_LAST_LINK"
 
 assert_green "an optional-chain continuation (?.) is warned too" \
   --contains "WARN chained-call suppression: src/thing.ts:2" \
