@@ -56,6 +56,7 @@ export class VacancyRetentionCronService {
       // The same reading as JobAvailabilityReconciliationCronService: anything but `true` is off.
       purgeUnclaimedAvailabilityWork(
         this.db.db,
+        // Stryker disable next-line ObjectLiteral,BooleanLiteral: `infer` only narrows the type; the runtime value is the same.
         this.config?.get('JOB_AVAILABILITY_RECONCILE_ENABLED', { infer: true }) === true,
       ),
     )

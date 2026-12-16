@@ -24,7 +24,11 @@ const service = (availabilityOn?: boolean) =>
     { db: inner } as unknown as DatabaseService,
     availabilityOn === undefined
       ? undefined
-      : ({ get: () => availabilityOn } as unknown as ConfigService<never, true>),
+      : ({
+          // Only the availability key answers, so a wrong key reads as OFF.
+          get: (key: string) =>
+            key === 'JOB_AVAILABILITY_RECONCILE_ENABLED' ? availabilityOn : undefined,
+        } as unknown as ConfigService<never, true>),
   )
 /** The raw SQL text of each `db.execute(sql.raw(...))` call, in order. */
 const executed = (): string[] =>
@@ -51,6 +55,10 @@ afterEach(() => {
 describe('VacancyRetentionCronService', () => {
   it('runs daily at 04:43, a minute no other cron uses (CR-M-6)', () => {
     expect(VACANCY_RETENTION_CRON).toBe('43 4 * * *')
+  })
+
+  it('the housekeeping failure marker is the grep-able literal alerts search for', () => {
+    expect(HOUSEKEEPING_PURGE_FAILURE_MARKER).toBe('job_sourcing_housekeeping_purge_failed')
   })
 
   it('VACANCY_RETENTION_ENABLED=false: the sweep does not run (SR-M-3)', async () => {
