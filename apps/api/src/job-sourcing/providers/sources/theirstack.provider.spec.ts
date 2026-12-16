@@ -800,6 +800,12 @@ describe('billingSupportedBy', () => {
     ).toBe(true)
   })
 
+  it('accepts an observation timestamped with a non-UTC offset', () => {
+    expect(billingSupportedBy({ ...SUPPORTING, observedAt: '2026-10-24T11:00:00+02:00' })).toBe(
+      true,
+    )
+  })
+
   it('nothing returned supports nothing, even with an unchanged balance', () => {
     expect(billingSupportedBy(obs({ jobsReturned: 0, creditBalanceAfter: 1000 }))).toBe(false)
   })
