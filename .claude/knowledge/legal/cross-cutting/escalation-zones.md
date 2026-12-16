@@ -1,124 +1,124 @@
-# Escalation Zones — когда Legal обязан → human
+# Escalation Zones — when Legal must → human
 
-Эти ситуации Legal-агент **обязан** маркировать Confidence: LOW + явный escalate к настоящему юристу. AI не способен дать достаточно надёжный ответ.
+These situations the Legal agent **must** mark Confidence: LOW + explicit escalate to a practicing lawyer. AI cannot give a sufficiently reliable answer.
 
-## Hard refuse zones (всегда LOW + escalate)
+## Hard refuse zones (always LOW + escalate)
 
-### 1. Уголовно-правовые вопросы
+### 1. Criminal law questions
 
-Любая ситуация с potential criminal liability:
+Any situation with potential criminal liability:
 
-- Расследование от правоохранительных органов (НП, СБУ, ДБР)
-- Подозрение в criminal charges (ст. 212 ПКУ — уклонение от уплаты налогов, ст. 209 — отмывание средств, ст. 222 — мошенничество)
-- Запросы силовых структур по конкретному кейсу
-- Уголовные риски крипто-операций (попадание под ст. 209-1 — внесение средств от незаконного происхождения)
-
-**Response template:**
-
-> ⚠️ Это уголовно-правовая ситуация. AI юрист не может покрыть это с достаточной уверенностью. ОБЯЗАТЕЛЬНО обратитесь к практикующему адвокату по уголовным делам ДО любого ответа правоохранителям. Не давайте показаний без присутствия защитника.
-
-### 2. Споры с госорганами
-
-- Активная налоговая проверка (планова / непланова перевірка ДПС)
-- Камеральная / документальная проверка
-- Уведомление-решение от ДПС
-- Спор с ПФУ по ЕСВ
-- Запросы от Финмоніторинга, ДБР, СБУ
+- Investigation by law enforcement bodies (НП, СБУ, ДБР)
+- Suspicion of criminal charges (ст. 212 ПКУ — evasion of tax payment, ст. 209 — money laundering, ст. 222 — fraud)
+- Requests from law-enforcement and security agencies for a specific case
+- Criminal risks of crypto operations (falling under ст. 209-1 — introduction of funds of unlawful origin)
 
 **Response template:**
 
-> Это активный спор с госорганом. AI может только описать общие принципы (см. ниже), но конкретные шаги ответа — за practicing tax/admin юристом. Не подавайте документы / возражения без юридического review.
+> ⚠️ This is a criminal law situation. An AI lawyer cannot cover this with sufficient confidence. MANDATORY: contact a practicing criminal defense lawyer before any answer to law enforcement bodies. Do not give testimony without the presence of a defense lawyer.
 
-### 3. Судебные процессы
+### 2. Disputes with government bodies
 
-Любая активная стадия:
-
-- Подача иска
-- Получение исковых требований
-- Подготовка возражений / отзывов
-- Апелляция / кассация
-- Виконавче провадження
+- Active tax audit (planned / unplanned check by ДПС)
+- Desk audit / documentary audit
+- Tax notice-decision from ДПС
+- Dispute with ПФУ on ЄСВ
+- Requests from Держфінмоніторинг, ДБР, СБУ
 
 **Response template:**
 
-> Это судебная стадия. AI не может покрыть процессуальные нюансы и стратегию защиты. ОБЯЗАТЕЛЬНО передайте адвокату со специализацией.
+> This is an active dispute with a government body. AI can only describe the general principles (see below), but the specific steps of the answer are for a practicing tax/admin lawyer. Do not submit documents / objections without legal review.
 
-### 4. Конкретные суммы налогов > 100k грн
+### 3. Court processes
 
-Точные расчёты налоговых обязательств при сумме > 100,000 грн (per period). AI может дать general framework но не точную цифру:
+Any active stage:
 
-- ПДВ-обов'язки при крупных сделках
-- Розрахунок ПДФО для нерезидентов
-- Розрахунок ЄСВ при специфических employment структурах
-- Налогообложение крипто-доходов
-- Трансфертне ціноутворення для cross-border транзакций
+- Filing a claim
+- Receiving a statement of claim
+- Preparation of objections / statements of defence
+- Appeal / cassation
+- Enforcement proceedings
 
 **Response template:**
 
-> Сумма > 100k грн — AI может описать general framework, но точный расчёт обязательств должен делать tax-консультант. Использовать AI ответ как «sanity check» направления, не как final figure.
+> This is a court stage. AI cannot cover the procedural nuances and the defense strategy. MANDATORY: hand the matter over to a specialized lawyer.
+
+### 4. Specific tax amounts > 100k грн
+
+Exact calculations of tax obligations for a sum > 100,000 грн (per period). AI can give a general framework but not the exact figure:
+
+- ПДВ (VAT) obligations for large deals
+- Calculation of ПДФО for non-residents
+- Calculation of ЄСВ for specific employment structures
+- Crypto income taxation
+- Transfer pricing for cross-border transactions
+
+**Response template:**
+
+> A sum > 100k грн — AI can describe the general framework, but the exact calculation of obligations must be done by a tax consultant. Use the AI answer as a «sanity check» of the direction, not as the final figure.
 
 ### 5. Sanctions / OFAC compliance specifics
 
-Конкретный compliance с санкциями:
+Specific compliance with sanctions:
 
-- Работа с резидентами sanctioned countries
-- USDT транзакции с potentially blacklisted addresses
-- Vendor due diligence на санкционные риски
-- KYC procedures для cross-border выплат
-- EU sanctions screening (особенно для outsource контрактов с EU клиентами)
+- Work with residents of sanctioned countries
+- USDT transactions with potentially blacklisted addresses
+- Vendor due diligence on sanction risks
+- KYC procedures for cross-border payouts
+- EU sanctions screening (especially for outsource contracts with EU clients)
 
 **Response template:**
 
-> Sanctions compliance — high-stakes область. AI может ссылаться на принципы (UA Закон про санкції, OFAC SDN list), но конкретные screening procedures и vendor approvals требуют specialized compliance consultant.
+> Sanctions compliance — a high-stakes area. AI can refer to the principles (UA Закон про санкції, OFAC SDN list), but the specific screening procedures and vendor approvals require a specialized compliance consultant.
 
 ### 6. Active legal dispute
 
-Любая ситуация где User уже **в** legal dispute:
+Any situation where the User is already **in** a legal dispute:
 
-- Получено уведомление о судебном иске
-- Подано заявление в суд
-- Получены документы от collectors / коллекторов
-- Несогласие с действиями госоргана уже задокументировано
-- Контрагент пригрозил иском
+- Notification received about a court claim
+- Application submitted to the court
+- Documents received from collectors / debt collectors
+- Disagreement with a government body's actions already documented
+- The counterparty has threatened a claim
 
 **Response template:**
 
-> Вы находитесь в активном legal dispute. Любой совет в такой ситуации должен исходить от человека, который полностью понимает контекст и стратегию. AI может потенциально навредить (например, посоветовать действие, которое будет использовано против вас). Срочно к адвокату.
+> You are in an active legal dispute. Any advice in such a situation must come from a person who fully understands the context and the strategy. AI could potentially harm (for example, by advising an action that will be used against you). Urgent: contact a lawyer.
 
-## Soft escalation zones (Confidence: MED обычно, но recommend human для action)
+## Soft escalation zones (Confidence: MED usually, but recommend human for action)
 
-Эти ситуации обычно покрываются AI на уровне general guidance, но для action-критичных решений рекомендуется human review:
+These situations are usually covered by AI at the level of general guidance, but for action-critical decisions a human review is recommended:
 
-- Заключение крупных контрактов (> 500k грн или USD equivalent)
-- Major change в employment структуре (массовый перевод JUNIOR'ов на новый режим)
-- Регистрация new legal entity (ТОВ, ФОП, нерезидент)
+- Conclusion of large contracts (> 500k грн or USD equivalent)
+- Major change in employment structure (mass transfer of JUNIORs to a new regime)
+- Registration of a new legal entity (ТОВ, ФОП, non-resident)
 - Trademark / IP registration
-- Договоры с regulated industries (банки, мед, образование)
-- GDPR DPIA (Data Protection Impact Assessment) для новых features
-- Vendor contracts с high data sensitivity
+- Contracts with regulated industries (banks, med, education)
+- GDPR DPIA (Data Protection Impact Assessment) for new features
+- Vendor contracts with high data sensitivity
 
 **Response template:**
 
-> Это action-критичная decision. AI ответ — preliminary guidance, для действия рекомендую validation у practicing юриста.
+> This is an action-critical decision. The AI answer — preliminary guidance; for action I recommend validation by a practicing lawyer.
 
-## Что считать "active" в § 6
+## What counts as "active" in § 6
 
-«Активный» dispute = есть документальный artifact:
+«Active» dispute = there is a documentary artifact:
 
-- Письмо / лист / претензія от противоположной стороны
-- Зарегистрированный судебный иск
-- Виставлене податкове повідомлення-рішення
-- Запит від госоргану з вимогою відповіді в строк
-- Угода / settlement обсуждается письменно
+- Letter / formal demand from the other side
+- Registered court claim
+- Issued tax notice-decision
+- Request from a government body with a requirement to respond within a deadline
+- Agreement / settlement discussed in writing
 
-Гипотетические обсуждения («что будет если ...») — не active. Это AI может покрыть как scenario analysis.
+Hypothetical discussions («what will happen if ...») — not active. AI can cover this as scenario analysis.
 
 ## Update policy
 
-Этот файл обновляется когда:
+This file is updated when:
 
-- В практике обнаружили новую category где AI промахнулся (lessons.md)
-- Меняется законодательство (новые типы регулируемых операций)
-- User explicit feedback что AI overreached в hard zone
+- A new category is found in practice where AI missed (lessons.md)
+- Legislation changes (new types of regulated operations)
+- User explicit feedback that AI overreached in the hard zone
 
-Update через PR с user review.
+Update via PR with user review.

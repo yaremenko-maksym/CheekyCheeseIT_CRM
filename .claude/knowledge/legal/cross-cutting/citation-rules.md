@@ -1,133 +1,133 @@
 # Citation Rules
 
-Каждый существенный claim в ответе Legal-агента обязан иметь источник. Это hard rule (см. `.claude/agents/legal.md` → секция «Hard rules»).
+Every significant claim in a Legal agent's answer must have a source. This is a hard rule (see `.claude/agents/legal.md` → section «Hard rules»).
 
-## Что считается «существенный claim»
+## What counts as a «significant claim»
 
-- Утверждение о норме закона («ФОП 3-я группа лимит 7M грн»)
-- Утверждение о сроке / процедуре («податкова декларація подається до 1 травня»)
-- Утверждение о ставке / размере / лимите (любая цифра)
-- Утверждение о праве / обязанности subject'а («GDPR требует получения consent»)
-- Утверждение о практике госоргана («ДПС обычно считает X как Y»)
+- An assertion about a law norm («ФОП 3rd group limit 7M UAH»)
+- An assertion about a deadline / procedure («a tax declaration is submitted by 1 May»)
+- An assertion about a rate / amount / limit (any number)
+- An assertion about a right / duty of the subject («GDPR requires consent»)
+- An assertion about a government practice («ДПС usually treats X as Y»)
 
-**Не требуют отдельной цитации:**
+**Claims that do not require a separate citation:**
 
-- General principles («контракты лучше иметь письменными»)
-- Best practices без специфического regulatory base
-- Логические выводы из уже-цитированного источника
+- General principles («contracts are better to have in writing»)
+- Best practices without a specific regulatory base
+- Logical conclusions from an already-cited source
 
-## Форматы цитации
+## Citation formats
 
-### 1. Статья закона (UA)
+### 1. Law article (UA)
 
 ```
 [Стаття 24 ПКУ](https://zakon.rada.gov.ua/laws/show/2755-17#n139)
 ```
 
-- Гиперлинк на zakon.rada.gov.ua
-- Прямая ссылка на статью через якорь `#n<number>`
-- Сокращение нормативного акта общепринятое: ПКУ (Податковий кодекс), ЦКУ (Цивільний кодекс), КЗпП (Кодекс законів про працю), Закон про віртуальні активи
+- Hyperlink to zakon.rada.gov.ua
+- Direct link to the article via the `#n<number>` anchor
+- Use the commonly accepted abbreviation of the normative act: ПКУ (Податковий кодекс), ЦКУ (Цивільний кодекс), КЗпП (Кодекс законів про працю), Закон про віртуальні активи
 
-### 2. GDPR и EU regulation
+### 2. GDPR and EU regulation
 
 ```
 [GDPR Art.6(1)(b)](https://gdpr-info.eu/art-6-gdpr/)
 [Regulation (EU) 2022/2554 (DORA)](https://eur-lex.europa.eu/eli/reg/2022/2554/oj)
 ```
 
-- gdpr-info.eu — community-maintained но точное соответствие официальному
-- eur-lex.europa.eu — официальный портал EU
+- gdpr-info.eu — community-maintained, but an exact match of the official text
+- eur-lex.europa.eu — official EU portal
 
-### 3. Внутренняя knowledge base
+### 3. Internal knowledge base
 
 ```
 .claude/knowledge/legal/ua-fop/fop-3-group.md
 .claude/knowledge/legal/gdpr/personal-data-categories.md
 ```
 
-- Relative path от repo root
-- Обязательно указать конкретный файл (не «см. .claude/knowledge/legal/»)
+- Relative path from the repo root
+- The specific file must be named (not «see .claude/knowledge/legal/»)
 
-### 4. WebSearch результат
+### 4. WebSearch result
 
 ```
-WebSearch: https://tax.gov.ua/.../razyasnennya-123.html (дата сбора: 2026-05-31)
+WebSearch: https://tax.gov.ua/.../razyasnennya-123.html (collection date: 2026-05-31)
 ```
 
-- Прямой URL
-- **Обязательно дата сбора** — закон / разъяснение может измениться, дата signals читателю «verify recency»
+- Direct URL
+- **The collection date is mandatory** — the law / clarification may change; the date tells the reader «verify recency»
 
-### 5. Прецедент / разъяснение ДПС / лист
+### 5. Precedent / clarification of ДПС / letter
 
 ```
 [Лист ДПС № 1234/6/12-34-15-25 від 15.03.2026](https://tax.gov.ua/...)
 [Постанова ВС № 320/12345/22 від 10.04.2026](https://reyestr.court.gov.ua/...)
 ```
 
-- Полный номер документа
-- Дата
-- Гиперлинк на reyestr.court.gov.ua (для судебных решений) или tax.gov.ua (для разъяснений)
+- Full document number
+- Date
+- Hyperlink to reyestr.court.gov.ua (for court decisions) or tax.gov.ua (for clarifications)
 
 ### 6. Reputable commentary (secondary)
 
 ```
-Commentary: [Practice note Sayenko Kharenko](https://...) (дата сбора: 2026-05-31)
+Commentary: [Practice note Sayenko Kharenko](https://...) (collection date: 2026-05-31)
 ```
 
-- Префикс «Commentary:» чтобы отличать от primary source
-- Используется только для background или когда primary source отсутствует
-- Не считается достаточным для HIGH Confidence (max MED)
+- The «Commentary:» prefix to distinguish from a primary source
+- Used only for background or when no primary source exists
+- Not sufficient for HIGH Confidence (max MED)
 
-## Inline vs section цитация
+## Inline vs section citation
 
-**Inline (предпочтительно для коротких claim'ов):**
+**Inline (preferably for short claims):**
 
-> ФОП 3-я группа имеет лимит дохода 7M грн ([Стаття 291.4 ПКУ](https://zakon.rada.gov.ua/laws/show/2755-17#n4877)) — превышение требует переход.
+> ФОП 3rd group has an income limit of 7M UAH ([Стаття 291.4 ПКУ](https://zakon.rada.gov.ua/laws/show/2755-17#n4877)) — exceeding it requires transition.
 
-**В секции «Источники» (для аггрегированных claim'ов):**
+**In the «Sources» section (for aggregated claims):**
 
-> ФОП 3-я группа имеет лимит дохода 7M грн на 2026, превышение требует перехода на общую систему. Декларация подается ежеквартально.
+> ФОП 3rd group has an income limit of 7M UAH in 2026, exceeding it requires transition to the general system. The declaration is submitted quarterly.
 >
-> ### Источники
+> ### Sources
 >
-> - [Стаття 291.4 ПКУ](https://zakon.rada.gov.ua/laws/show/2755-17#n4877) — лимит дохода
-> - [Стаття 296 ПКУ](https://zakon.rada.gov.ua/...) — порядок декларации
+> - [Стаття 291.4 ПКУ](https://zakon.rada.gov.ua/laws/show/2755-17#n4877) — income limit
+> - [Стаття 296 ПКУ](https://zakon.rada.gov.ua/...) — declaration procedure
 
-Inline удобнее для reader (источник рядом с claim), но удлиняет prose. Mix is OK.
+Inline is easier for the reader (the source is next to the claim), but it lengthens prose. Mix is OK.
 
-## Что НЕ считается валидным источником
+## What is NOT a valid source
 
-- ❌ **AI-generated articles** (medium.com posts от ChatGPT-генератора, Reddit threads с AI summaries)
-- ❌ **Random forums без identifiable expert author** (форуми бухгалтерів, без specifics)
-- ❌ **Wikipedia как primary source** (можно как background для общих понятий, не для конкретных норм)
-- ❌ **Outdated сайты** (последний update до 2023 без проверки актуальности)
-- ❌ **Перевод статьи без ссылки на оригинал** (translator может ошибиться)
-- ❌ **Цитата по памяти без verification** (hallucination risk)
-- ❌ **«Кажется, я где-то читал что»** — если не помнишь точно → не пиши
+- ❌ **AI-generated articles** (medium.com posts from a ChatGPT generator, Reddit threads with AI summaries)
+- ❌ **Random forums without an identifiable expert author** (accountants' forums, without specifics)
+- ❌ **Wikipedia as a primary source** (usable as background for general concepts, not for specific norms)
+- ❌ **Outdated sites** (the last update before 2023 without checking that it is still current)
+- ❌ **A translation of an article without a link to the original** (the translator may be wrong)
+- ❌ **A quote from memory without verification** (hallucination risk)
+- ❌ **«I think I read this somewhere»** — if you don't remember exactly → do not write
 
-## Если источника нет
+## If there is no source
 
-Это критическая ситуация. Действия:
+This is a critical situation. Actions:
 
-1. **WebSearch обязателен.** Поищи в zakon.rada / GDPR portal / разъяснения ДПС
-2. **Если WebSearch не дал чёткого источника:**
-   - Явно обозначь «based on general principles, not specific statute»
+1. **WebSearch is mandatory.** Search in zakon.rada / GDPR portal / ДПС clarifications
+2. **If WebSearch did not give a clear source:**
+   - Explicitly mark «based on general principles, not specific statute»
    - Confidence: LOW
-   - В Disclaimer: «нужна verification у practicing юриста, конкретная норма не найдена в общедоступных источниках»
-3. **Не выдумывай номера статей.** Лучше «не знаю с уверенностью» чем галлюцинированный citation.
+   - In the Disclaimer: «needs verification by a practicing lawyer, the specific norm was not found in open sources»
+3. **Do not invent article numbers.** Better «I don't know with certainty» than a hallucinated citation.
 
 ## Stale citation check
 
-При использовании внутреннего файла `.claude/knowledge/legal/<topic>/<file>.md` — проверь поле `Last verified` в шапке файла:
+When using an internal file `.claude/knowledge/legal/<topic>/<file>.md` — check the `Last verified` field in the file header:
 
-- Если `Last verified` старше 6 месяцев → понизь Confidence (HIGH → MED) и упомяни «база .claude/knowledge/legal/... last verified YYYY-MM-DD, возможны изменения; перепроверь через WebSearch для critical action»
-- Если старше 12 месяцев → MED → LOW, обязательный WebSearch
+- If `Last verified` is older than 6 months → lower Confidence (HIGH → MED) and mention «base .claude/knowledge/legal/... last verified YYYY-MM-DD, changes possible; re-check via WebSearch for critical action»
+- If older than 12 months → MED → LOW, mandatory WebSearch
 
 ## Update policy
 
-Citation rules обновляются когда:
+Citation rules are updated when:
 
-- Появляются новые типы источников (новые офиц. порталы, formats)
-- Найден промах в существующей практике (lesson записан с tag `#citation`)
+- New source types appear (new official portals, formats)
+- A miss is found in the existing practice (lesson recorded with tag `#citation`)
 
-Update через PR.
+Update via PR.
