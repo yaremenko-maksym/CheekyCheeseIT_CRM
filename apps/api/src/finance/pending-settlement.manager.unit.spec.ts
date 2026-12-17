@@ -599,6 +599,24 @@ describe('settle payer: himself or an active ADMIN (D-SETTLE)', () => {
     expect(h.flips()).toHaveLength(0)
   })
 
+  it('F5: the archived-payer refusal is ADMIN-actor only; a MANAGER stays on his party check', async () => {
+    // The party check (mocked allowed here) is the MANAGER's authority, so a payer row carrying
+    // `archivedAt` does not trip FINANCE_PAYER_ADMIN_ARCHIVED on this path.
+    const archived = { ...ADMIN, archivedAt: new Date('2026-12-01T00:00:00Z') } as SessionUser
+    const h = build(archived)
+    await h.svc.settleByAdminSourceTransaction(SRC_ID, MANAGER, personal(ADMIN))
+    expect(h.flipSet()).toMatchObject({ senderId: ADMIN.id })
+  })
+
+  it('F5: an ADMIN actor naming an archived ADMIN payer is refused 400 with no flip', async () => {
+    const archived = { ...ADMIN, archivedAt: new Date('2026-12-01T00:00:00Z') } as SessionUser
+    const h = build(archived)
+    await expect(
+      h.svc.settleByAdminSourceTransaction(SRC_ID, ADMIN, personal(ADMIN)),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_PAYER_ADMIN_ARCHIVED' }, status: 400 })
+    expect(h.flips()).toHaveLength(0)
+  })
+
   it('the obligation-id route reaches the same party check', async () => {
     const h = build(SENIOR, {}, NO_RECEIPT, { party: [false] })
     await expect(h.svc.settleByAdmin(OB_ID, MANAGER, personal(SENIOR))).rejects.toMatchObject(

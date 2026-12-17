@@ -357,6 +357,12 @@ export class PendingSettlementService {
     if (!payer || !payerAllowed) {
       throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
     }
+    // F5: an archived ADMIN can no longer pay. Only an explicit `payerAdminId` can name one: the
+    // sole-ADMIN default is active by construction, and a MANAGER's payer is already limited to
+    // himself or an active ADMIN by `assertManagerCashPartyAllowed`.
+    if (actor.role === 'ADMIN' && payer.archivedAt) {
+      throw apiError('FINANCE_PAYER_ADMIN_ARCHIVED', HttpStatus.BAD_REQUEST)
+    }
     const senderId: string = payer.id
     const senderLabel: string = payer.displayName
     const currency = resolveSettleCurrency({

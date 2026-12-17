@@ -638,7 +638,6 @@ describe('EtherscanService.verifyDeposit — notBefore (H3 transfer age)', () =>
 
   it.each([
     ['a rate-limit string result', { jsonrpc: '2.0', result: 'Max rate limit reached' }],
-    ['a null result (block unknown)', { jsonrpc: '2.0', result: null }],
     ['a body without result', { jsonrpc: '2.0' }],
     ['a block without timestamp', { jsonrpc: '2.0', result: { number: '0x7b' } }],
     ['a non-hex timestamp', blockBody('1765879200')],
@@ -657,6 +656,75 @@ describe('EtherscanService.verifyDeposit — notBefore (H3 transfer age)', () =>
     expect(result.toMatches).toBe(false)
     expect(result.confirmed).toBe(false)
     expect(result.amountUsdtMinor).toBeNull()
+    expect(result.error).toMatch(/^Верифікація недоступна/)
+  })
+
+  // F6: "not in a block yet" is a chain answer, not a verifier failure. The recipient already
+  // matched, so the payer sees "not confirmed yet" instead of "verifier unavailable".
+  const PENDING = {
+    found: true,
+    toMatches: true,
+    fromAddress: SENDER_WALLET,
+    confirmed: false,
+    confirmations: 0,
+    amountUsdt: null,
+    amountUsdtMinor: null,
+    onChainSuccess: true,
+  }
+
+  it('F6: a tx with no block number yet (successful receipt) is pending, not verifier-unavailable', async () => {
+    mockDirectLookup({
+      txBlockHex: null as unknown as string,
+      blockBody: blockBody(tsHex),
+    })
+    const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, {
+      notBefore: new Date(0),
+    })
+    // tx, receipt, logs; no head-block call and no block call without a block number.
+    expect(vi.mocked(globalThis.fetch).mock.calls).toHaveLength(3)
+    expect(result).toEqual(PENDING)
+  })
+
+  it('F6: a tx reply without a blockNumber key at all is pending too', async () => {
+    mockDirectLookup({ blockBody: blockBody(tsHex) })
+    const base = vi.mocked(globalThis.fetch).getMockImplementation()!
+    let n = 0
+    vi.mocked(globalThis.fetch).mockImplementation((...args) => {
+      n += 1
+      if (n === 1) {
+        void base(...args) // keep the fixture's response cursor in step
+        const tx = { hash: TX_HASH, from: SENDER_WALLET, to: USDT_CONTRACT }
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ jsonrpc: '2.0', result: tx }),
+        } as Response)
+      }
+      return base(...args)
+    })
+    const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, {
+      notBefore: new Date(0),
+    })
+    expect(vi.mocked(globalThis.fetch).mock.calls).toHaveLength(3)
+    expect(result).toEqual(PENDING)
+  })
+
+  it('F6: a block the provider has not indexed yet (null result) is pending, with confirmations forced to 0', async () => {
+    mockDirectLookup({ blockBody: { jsonrpc: '2.0', result: null } })
+    const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, {
+      notBefore: new Date(0),
+    })
+    expect(vi.mocked(globalThis.fetch).mock.calls).toHaveLength(5)
+    // Step 4 counted 12 confirmations; an unknown block must not report them.
+    expect(result).toEqual(PENDING)
+  })
+
+  it('F6: a non-null block reply with a non-hex timestamp still fails CLOSED', async () => {
+    mockDirectLookup({ blockBody: { jsonrpc: '2.0', result: { timestamp: 'zz' } } })
+    const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, {
+      notBefore: new Date(0),
+    })
+    expect(result.found).toBe(false)
+    expect(result.confirmed).toBe(false)
     expect(result.error).toMatch(/^Верифікація недоступна/)
   })
 
@@ -701,6 +769,18 @@ describe('EtherscanService.verifyDeposit — notBefore block tag hygiene', () =>
     })
     const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, { notBefore: new Date(0) })
     expect(vi.mocked(globalThis.fetch).mock.calls).toHaveLength(4)
+    expect(result.confirmed).toBe(false)
+    expect(result.error).toMatch(/^Верифікація недоступна/)
+  })
+
+  it('F6: an empty-string block number is not "no block yet": it still fails CLOSED', async () => {
+    const svc = makeService('TEST_API_KEY')
+    mockDirectLookup({
+      txBlockHex: '',
+      blockBody: { jsonrpc: '2.0', result: { timestamp: '0x1' } },
+    })
+    const result = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, { notBefore: new Date(0) })
+    expect(vi.mocked(globalThis.fetch).mock.calls).toHaveLength(3)
     expect(result.confirmed).toBe(false)
     expect(result.error).toMatch(/^Верифікація недоступна/)
   })

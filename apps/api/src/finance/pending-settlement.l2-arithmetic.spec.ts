@@ -41,6 +41,7 @@ const SOURCE_TX_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 const PAYOUT_REQUEST_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
 const ADMIN_A_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const ADMIN_B_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+const ARCHIVED_ADMIN_ID = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
 
 const settlerAdmin: SessionUser = {
   id: 'settler-1',
@@ -245,6 +246,12 @@ function makeService(initial: Partial<World> = {}) {
     { id: ADMIN_B_ID, displayName: 'Admin B', role: 'ADMIN' },
     { id: 'settler-1', displayName: 'Settler', role: 'ADMIN' },
     { id: 'hr-1', displayName: 'HR', role: 'HR' },
+    {
+      id: ARCHIVED_ADMIN_ID,
+      displayName: 'Archived Admin',
+      role: 'ADMIN',
+      archivedAt: new Date('2026-12-01T00:00:00Z'),
+    },
   ]
   const drizzle = {
     transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb(mkDbtx()),
@@ -1143,6 +1150,25 @@ describe('L2 resolution — sender, currency (S2: always ADMIN_PERSONAL)', () =>
       response: { code: 'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', statusCode: 400 },
     })
     expect(t.flips).toHaveLength(0)
+  })
+
+  it('F5: an explicit archived ADMIN payer is refused with FINANCE_PAYER_ADMIN_ARCHIVED and nothing is written', async () => {
+    const t = makeService()
+    await expect(
+      t.svc.settleByAdmin(OBLIGATION_ID, settlerAdmin, personal(ARCHIVED_ADMIN_ID)),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_PAYER_ADMIN_ARCHIVED', statusCode: 400 },
+    })
+    expect(t.flips).toHaveLength(0)
+    expect(t.status()).toBe('PENDING')
+    expect(t.row()['senderId']).not.toBe(ARCHIVED_ADMIN_ID)
+  })
+
+  it('F5: an explicit active ADMIN payer still settles and is recorded as the sender', async () => {
+    const t = makeService()
+    await t.svc.settleByAdmin(OBLIGATION_ID, settlerAdmin, personal(ADMIN_A_ID))
+    expect(t.flips).toHaveLength(1)
+    expect(t.row()['senderId']).toBe(ADMIN_A_ID)
   })
 
   it('ADMIN_PERSONAL with an unknown payer id is refused', async () => {
