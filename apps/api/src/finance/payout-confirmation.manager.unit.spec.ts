@@ -9,10 +9,17 @@ import type { SQL } from 'drizzle-orm'
 import { transactions } from '../database/schema'
 import { compiled, makeHarness, payoutRow, user } from '../test/payout-confirmation-harness'
 
+// OD-HASH: the CRYPTO claim is unit-tested in payout-confirmation.service.spec.ts; stubbed here.
+vi.mock('./onchain-tx', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./onchain-tx')>()),
+  consumeTxHash: vi.fn(async () => ({ claimed: true, reclaimedAfterRelease: false })),
+  findConsumedTxHash: vi.fn(async () => null),
+}))
+
 const NOW = new Date('2026-12-10T10:00:00.000Z')
 const ADMIN = user('ADMIN', 'admin-1')
 const MANAGER = user('MANAGER', 'manager-1')
-const HASH = '0xabcdef1234567890'
+const HASH = `0x${'ab'.repeat(32)}`
 const readBack = vi.fn(async (id: string) => `dto:${id}`)
 const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
 const NOT_ALLOWED = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED' }, status: 403 }

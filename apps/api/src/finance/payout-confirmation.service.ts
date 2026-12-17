@@ -1,12 +1,14 @@
-import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
-import { and, desc, eq, isNull } from 'drizzle-orm'
-import { selfPayError, type SessionUser } from '@crm/shared'
+import { ForbiddenException, HttpStatus, Injectable, Optional } from '@nestjs/common'
+import { and, desc, eq, isNull, ne } from 'drizzle-orm'
+import { extractOnChainTxHash, selfPayError, type SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import { uniqueViolationConstraint } from '../database/pg-errors'
 import { payoutRequests, transactionAuditLog, transactions, users } from '../database/schema'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
+import { OnChainClaimService } from './onchain-claim.service'
+import { consumeTxHash, findConsumedTxHash } from './onchain-tx'
 import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
@@ -32,10 +34,17 @@ import { assertTransactionWritable } from './transaction-visibility.util'
  */
 @Injectable()
 export class PayoutConfirmationService {
+  private readonly onChainClaim: OnChainClaimService
+
   constructor(
     private readonly db: DatabaseService,
     private readonly lifecycle: TransactionLifecycleService,
-  ) {}
+    // Optional so the facade's and the specs' hand-built instances keep working; the
+    // fallback needs only the database (its audit writes run on the caller's dbtx).
+    @Optional() onChainClaim?: OnChainClaimService,
+  ) {
+    this.onChainClaim = onChainClaim ?? new OnChainClaimService(db)
+  }
 
   async validateTransaction(
     id: string,
@@ -228,7 +237,12 @@ export class PayoutConfirmationService {
     if (method === 'CRYPTO' && txHashRaw.length < 10) {
       throw apiError('FINANCE_CRYPTO_TX_HASH_TOO_SHORT', HttpStatus.BAD_REQUEST)
     }
-    const recordedTxHash = method === 'CRYPTO' ? txHashRaw : null
+    // OD-HASH (owner decision 2026-12-17, F2 / SR-M-1): a CRYPTO confirmation spends a real
+    // transfer, so the input must BE one. The normalised hash is what is stored and claimed.
+    const recordedTxHash = method === 'CRYPTO' ? extractOnChainTxHash(txHashRaw) : null
+    if (method === 'CRYPTO' && !recordedTxHash) {
+      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+    }
 
     const payoutTx = await this.db.db.query.transactions.findFirst({
       where: eq(transactions.id, payoutTxId),
@@ -306,6 +320,27 @@ export class PayoutConfirmationService {
 
     const confirmationNote = `Manual payout confirmation by ${effectiveActorId} at ${now.toISOString()} (method=${method})`
 
+    // OD-HASH fast-fail, after every other guard (a refused confirmation answers as before):
+    // a transfer another record already spent, or one a PAID request already carries (legacy,
+    // unclaimed), answers 400 before any write. Advisory only — the claim inside the
+    // transaction below is the authoritative guard.
+    if (recordedTxHash) {
+      if (await findConsumedTxHash(this.db.db, recordedTxHash)) {
+        throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+      }
+      const paidWithHash = await this.db.db.query.payoutRequests.findFirst({
+        where: and(
+          eq(payoutRequests.txHash, recordedTxHash),
+          eq(payoutRequests.status, 'PAID'),
+          ...(payoutTx.payoutRequestId ? [ne(payoutRequests.id, payoutTx.payoutRequestId)] : []),
+        ),
+        columns: { id: true },
+      })
+      if (paidWithHash) {
+        throw apiError('FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT', HttpStatus.BAD_REQUEST)
+      }
+    }
+
     try {
       await this.db.db.transaction(async (dbtx) => {
         // D-PAYOUT: on the write transaction, before the claim, so nothing is written for a
@@ -345,6 +380,27 @@ export class PayoutConfirmationService {
           throw apiError('FINANCE_PAYOUT_NOT_PENDING_PAYMENT', HttpStatus.BAD_REQUEST)
         }
 
+        // OD-HASH: claim the transfer on this transaction, after winning the row (a losing
+        // concurrent confirmation of the SAME payout claims nothing) and before any credit.
+        // The partial unique index on active claims decides a race between two payouts.
+        if (recordedTxHash) {
+          const claimReferenceId = payoutTx.payoutRequestId ?? payoutTx.id
+          const claim = await consumeTxHash(dbtx, {
+            txHash: recordedTxHash,
+            purpose: 'PAYOUT',
+            referenceId: claimReferenceId,
+            consumedByUserId: currentUser.id,
+          })
+          if (claim.reclaimedAfterRelease) {
+            await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
+              path: 'confirmPayout',
+              txHash: recordedTxHash,
+              referenceId: claimReferenceId,
+              actorId: effectiveActorId,
+            })
+          }
+        }
+
         // SR-809-L-3 / D-2: an out-of-window backdate carries its justification on
         // the audit trail, written after the claim succeeded so a losing concurrent
         // caller records nothing, and inside this transaction so the reason cannot
@@ -373,7 +429,13 @@ export class PayoutConfirmationService {
         if (payoutTx.payoutRequestId) {
           await dbtx
             .update(payoutRequests)
-            .set({ status: 'PAID', updatedAt: now })
+            // OD-HASH: a CRYPTO confirmation stamps the transfer on the request too, so the
+            // `uq_payout_requests_txhash_paid` backstop sees it like a settled payout.
+            .set({
+              status: 'PAID',
+              updatedAt: now,
+              ...(recordedTxHash ? { txHash: recordedTxHash } : {}),
+            })
             .where(
               and(
                 eq(payoutRequests.id, payoutTx.payoutRequestId),
@@ -416,8 +478,19 @@ export class PayoutConfirmationService {
       // S2 (plan §5 S2 item 4): a credit row for this request already exists —
       // `payPayoutRequest`'s cascade settled it concurrently. Same answer as a
       // lost claim, never a 500.
-      if (uniqueViolationConstraint(err) === 'uq_transactions_payout_confirmed_per_request') {
+      const constraint = uniqueViolationConstraint(err)
+      if (constraint === 'uq_transactions_payout_confirmed_per_request') {
         throw apiError('FINANCE_PAYOUT_NOT_PENDING_PAYMENT', HttpStatus.BAD_REQUEST)
+      }
+      // OD-HASH: the claim above lost a race — another record spent this transfer first.
+      if (
+        constraint === 'uq_consumed_tx_hashes_active_tx_hash' ||
+        constraint === 'uq_consumed_tx_hashes_tx_hash'
+      ) {
+        throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+      }
+      if (constraint === 'uq_payout_requests_txhash_paid') {
+        throw apiError('FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT', HttpStatus.BAD_REQUEST)
       }
       throw err
     }

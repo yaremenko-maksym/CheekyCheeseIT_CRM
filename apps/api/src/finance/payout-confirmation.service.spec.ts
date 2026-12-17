@@ -15,6 +15,18 @@ import type { DatabaseService } from '../database/database.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { compiled, makeHarness, payoutRow, user } from '../test/payout-confirmation-harness'
 
+// OD-HASH (F2 / SR-M-1): the registry helpers are doubled so the claim, its pre-check and
+// the reclaim journal are asserted here, where the mutation gate can see them.
+const { consumeTxHashMock, findConsumedMock } = vi.hoisted(() => ({
+  consumeTxHashMock: vi.fn(),
+  findConsumedMock: vi.fn(),
+}))
+vi.mock('./onchain-tx', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./onchain-tx')>()),
+  consumeTxHash: consumeTxHashMock,
+  findConsumedTxHash: findConsumedMock,
+}))
+
 const NOW = new Date('2026-10-12T10:00:00.000Z')
 const NOW_ISO = NOW.toISOString()
 
@@ -27,6 +39,10 @@ const DROP = user('DROP', 'drop-1')
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(NOW)
+  consumeTxHashMock.mockReset()
+  consumeTxHashMock.mockResolvedValue({ claimed: true, reclaimedAfterRelease: false })
+  findConsumedMock.mockReset()
+  findConsumedMock.mockResolvedValue(null)
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -237,7 +253,7 @@ describe('validateTransaction — reject', () => {
 
 // ── confirmPayout ──────────────────────────────────────────────────────────
 
-const HASH = '0xabcdef1234567890'
+const HASH = `0x${'ab'.repeat(32)}`
 const RECIPIENT = { id: 'recipient-admin', role: 'ADMIN', archivedAt: null }
 
 const readBack = vi.fn(async (id: string) => `dto:${id}`)
@@ -283,12 +299,19 @@ describe('confirmPayout — guards', () => {
     ).rejects.toMatchObject({ response: { code: 'FINANCE_CRYPTO_TX_HASH_TOO_SHORT' } })
   })
 
-  it('CRYPTO with an EXACTLY 10-character hash is accepted', async () => {
-    const h = confirmHarness()
-    await expect(
-      h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: '1234567890' }, readBack),
-    ).resolves.toBeDefined()
-  })
+  // OD-HASH: a long-enough string that is not an on-chain transfer hash is refused before
+  // any read — the CRYPTO confirmation must name a real transfer to claim.
+  it.each(['1234567890', '0xabcdef1234567890', `0x${'g'.repeat(64)}`])(
+    'CRYPTO with a non-hash %s → 400 FINANCE_TX_HASH_INVALID before the db',
+    async (txHash) => {
+      const h = confirmHarness()
+      await expect(
+        h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash }, readBack),
+      ).rejects.toMatchObject({ status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } })
+      expect(h.txFindFirst).not.toHaveBeenCalled()
+      expect(consumeTxHashMock).not.toHaveBeenCalled()
+    },
+  )
 
   it('a whitespace-only hash is trimmed away and rejected', async () => {
     const h = confirmHarness()
@@ -303,17 +326,24 @@ describe('confirmPayout — guards', () => {
     ).rejects.toMatchObject({ response: { code: 'FINANCE_CRYPTO_TX_HASH_TOO_SHORT' } })
   })
 
-  it('records the TRIMMED hash', async () => {
+  it('records and claims the NORMALISED hash (trimmed, lower-cased, explorer link unwrapped)', async () => {
     const h = confirmHarness()
     await h.svc.confirmPayout(
       'payout-1',
       'recipient-admin',
       ADMIN,
-      { txHash: `  ${HASH}  ` },
+      { txHash: `  https://etherscan.io/tx/${HASH.toUpperCase().replace('0X', '0x')}  ` },
       readBack,
     )
     expect(h.updates[0]?.set).toMatchObject({ txHash: HASH })
+    expect(h.updates[1]?.set).toMatchObject({ txHash: HASH })
     expect(h.inserts[0]?.values).toMatchObject({ txHash: HASH })
+    expect(consumeTxHashMock).toHaveBeenCalledWith(expect.anything(), {
+      txHash: HASH,
+      purpose: 'PAYOUT',
+      referenceId: 'req-1',
+      consumedByUserId: 'admin-actor',
+    })
   })
 
   it('looks the PAYOUT up by id', async () => {
@@ -513,6 +543,146 @@ describe('confirmPayout — second credit for one request (S2, D9)', () => {
   })
 })
 
+describe('confirmPayout — OD-HASH on-chain claim (F2 / SR-M-1)', () => {
+  const violation = (constraint: string) =>
+    Object.assign(new Error('dup'), { code: '23505', constraint })
+
+  it('pre-check: a transfer already in the registry → 400 ALREADY_CONSUMED, nothing written', async () => {
+    const h = confirmHarness()
+    findConsumedMock.mockResolvedValueOnce({ purpose: 'ADMIN_INCOME', referenceId: 'income-9' })
+    await expect(
+      h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
+    })
+    expect(findConsumedMock).toHaveBeenCalledWith(expect.anything(), HASH)
+    expect(h.transaction).not.toHaveBeenCalled()
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
+  })
+
+  it('pre-check: another PAID request carries the transfer → 400 USED_FOR_OTHER_PAYOUT', async () => {
+    const h = confirmHarness()
+    h.payoutRequestsFindFirst.mockResolvedValueOnce({ id: 'req-other' })
+    await expect(
+      h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT' },
+    })
+    expect(h.transaction).not.toHaveBeenCalled()
+    // The lookup excludes the payout's OWN request (a PAID request is settled anyway).
+    const arg = h.payoutRequestsFindFirst.mock.calls[0] as unknown as [{ where: unknown }]
+    expect(compiled(arg[0].where).params).toEqual([HASH, 'PAID', 'req-1'])
+  })
+
+  it('pre-check without a linked request looks at every PAID request', async () => {
+    const h = confirmHarness({ payout: { payoutRequestId: null } })
+    await h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack)
+    const arg = h.payoutRequestsFindFirst.mock.calls[0] as unknown as [{ where: unknown }]
+    expect(compiled(arg[0].where).params).toEqual([HASH, 'PAID'])
+  })
+
+  it('a refused confirmation answers its own code first: the pre-check runs after the guards', async () => {
+    const h = confirmHarness({ user: { ...RECIPIENT, role: 'SENIOR' } })
+    findConsumedMock.mockResolvedValue({ purpose: 'PAYOUT', referenceId: 'x' })
+    await expect(
+      h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_RECIPIENT_MUST_BE_ADMIN' } })
+    expect(findConsumedMock).not.toHaveBeenCalled()
+  })
+
+  it('claims inside the transaction, AFTER winning the PAYOUT row, under the request id', async () => {
+    const h = confirmHarness()
+    let updatesAtClaim = -1
+    consumeTxHashMock.mockImplementationOnce(async () => {
+      updatesAtClaim = h.updates.length
+      return { claimed: true, reclaimedAfterRelease: false }
+    })
+    await h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack)
+    expect(consumeTxHashMock).toHaveBeenCalledTimes(1)
+    expect(consumeTxHashMock).toHaveBeenCalledWith(expect.anything(), {
+      txHash: HASH,
+      purpose: 'PAYOUT',
+      referenceId: 'req-1',
+      consumedByUserId: 'admin-actor',
+    })
+    expect(updatesAtClaim).toBe(1)
+    // A first-time claim journals nothing extra.
+    expect(h.inserts.some((i) => i.table === transactionAuditLog)).toBe(false)
+  })
+
+  it('a request-less payout claims under its own PAYOUT id', async () => {
+    const h = confirmHarness({ payout: { payoutRequestId: null } })
+    await h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack)
+    expect(consumeTxHashMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ referenceId: 'payout-1' }),
+    )
+  })
+
+  it('a lost row claim (concurrent confirmation) claims no transfer', async () => {
+    const h = makeHarness({
+      txRows: [payoutRow(), { id: 'credit-1' }],
+      user: RECIPIENT,
+      updateReturns: [[]],
+    })
+    await expect(
+      h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject({ status: 400 })
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
+  })
+
+  it('a reclaim after an ADMIN release is journalled with the REAL operator', async () => {
+    const h = confirmHarness()
+    consumeTxHashMock.mockResolvedValueOnce({ claimed: true, reclaimedAfterRelease: true })
+    const session = { ...ADMIN, impersonatorId: 'real-admin' } as SessionUser
+    await h.svc.confirmPayout('payout-1', 'recipient-admin', session, { txHash: HASH }, readBack)
+    const journal = h.inserts.filter(
+      (i) =>
+        i.table === transactionAuditLog &&
+        i.values['action'] === 'ONCHAIN_HASH_RECLAIMED_AFTER_RELEASE',
+    )
+    expect(journal).toHaveLength(1)
+    expect(journal[0]?.values).toEqual({
+      actorId: 'real-admin',
+      targetId: 'req-1',
+      action: 'ONCHAIN_HASH_RECLAIMED_AFTER_RELEASE',
+      metadata: { path: 'confirmPayout', txHash: HASH, referenceId: 'req-1' },
+    })
+  })
+
+  it('CASH never reads or claims the registry and leaves the request hash alone', async () => {
+    const h = confirmHarness()
+    await h.svc.confirmPayout(
+      'payout-1',
+      'recipient-admin',
+      ADMIN,
+      { method: 'CASH', txHash: HASH },
+      readBack,
+    )
+    expect(findConsumedMock).not.toHaveBeenCalled()
+    expect(h.payoutRequestsFindFirst).not.toHaveBeenCalled()
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
+    expect(h.updates[1]?.table).toBe(payoutRequests)
+    expect(h.updates[1]?.set).toEqual({ status: 'PAID', updatedAt: NOW })
+  })
+
+  it.each([
+    ['uq_consumed_tx_hashes_active_tx_hash', 'FINANCE_TX_HASH_ALREADY_CONSUMED'],
+    ['uq_consumed_tx_hashes_tx_hash', 'FINANCE_TX_HASH_ALREADY_CONSUMED'],
+    ['uq_payout_requests_txhash_paid', 'FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT'],
+  ])('a 23505 on %s inside the transaction → 400 %s', async (constraint, code) => {
+    const h = confirmHarness()
+    consumeTxHashMock.mockRejectedValueOnce(
+      Object.assign(new Error('Failed query'), { cause: violation(constraint) }),
+    )
+    await expect(
+      h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject({ status: 400, response: { code } })
+  })
+})
+
 describe('confirmPayout — writes', () => {
   const NOTE = `Manual payout confirmation by admin-actor at ${NOW_ISO} (method=CRYPTO)`
 
@@ -541,7 +711,8 @@ describe('confirmPayout — writes', () => {
     expect(claim?.returning).toHaveProperty('id')
 
     expect(request?.table).toBe(payoutRequests)
-    expect(request?.set).toEqual({ status: 'PAID', updatedAt: NOW })
+    // OD-HASH: the request carries the transfer too (the `uq_payout_requests_txhash_paid` backstop).
+    expect(request?.set).toEqual({ status: 'PAID', updatedAt: NOW, txHash: HASH })
     expect(compiled(request?.where).params).toEqual(['req-1', 'PENDING'])
     expect(request?.returning).toHaveProperty('id')
 
