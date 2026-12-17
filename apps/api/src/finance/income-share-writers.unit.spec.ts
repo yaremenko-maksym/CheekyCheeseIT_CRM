@@ -26,6 +26,7 @@ vi.mock('./manager-share-snapshot.util', () => ({
 vi.mock('./onchain-tx', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./onchain-tx')>()),
   consumeTxHash: vi.fn(async () => ({ claimed: true, reclaimedAfterRelease: false })),
+  findConsumedTxHash: vi.fn(async () => null),
 }))
 vi.mock('./receipt.util', async (orig) => ({
   ...(await orig<typeof import('./receipt.util')>()),

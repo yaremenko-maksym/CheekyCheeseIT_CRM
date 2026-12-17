@@ -30,6 +30,7 @@ vi.mock('./manager-share-snapshot.util', () => ({
 }))
 
 const consumeTxHashMock = vi.hoisted(() => vi.fn())
+const findConsumedMock = vi.hoisted(() => vi.fn())
 const assertBindableMock = vi.hoisted(() => vi.fn())
 const bookObligationsMock = vi.hoisted(() => vi.fn())
 const seniorSnapshotMock = vi.hoisted(() => vi.fn())
@@ -38,6 +39,7 @@ const dropShareMock = vi.hoisted(() => vi.fn())
 vi.mock('./onchain-tx', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./onchain-tx')>()),
   consumeTxHash: consumeTxHashMock,
+  findConsumedTxHash: findConsumedMock,
 }))
 vi.mock('./receipt.util', async (orig) => ({
   ...(await orig<typeof import('./receipt.util')>()),
@@ -197,6 +199,8 @@ const uniqueViolation = Object.assign(new Error('dup'), { code: '23505' })
 beforeEach(() => {
   consumeTxHashMock.mockReset()
   consumeTxHashMock.mockResolvedValue({ claimed: true, reclaimedAfterRelease: false })
+  findConsumedMock.mockReset()
+  findConsumedMock.mockResolvedValue(null)
   assertBindableMock.mockReset()
   bookObligationsMock.mockReset()
   seniorSnapshotMock.mockReset()
@@ -439,6 +443,8 @@ describe('AdminIncomeService.createAdminIncome', () => {
         createdBy: ADMIN.id,
       })
       expect(h.inserted[0]!['txDate']).toBeInstanceOf(Date)
+      // A link that is not a transfer carries no hash: nothing to pre-check or claim.
+      expect(findConsumedMock).not.toHaveBeenCalled()
       expect(consumeTxHashMock).not.toHaveBeenCalled()
       expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledWith(
         'new-tx-id',
@@ -447,7 +453,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
       )
     })
 
-    it('carries notes through and records the extracted hash even when not claiming', async () => {
+    it('carries notes through, records the extracted hash and claims it in the same transaction', async () => {
       const h = make()
       await h.svc.createAdminIncome(
         {
@@ -461,13 +467,19 @@ describe('AdminIncomeService.createAdminIncome', () => {
         ADMIN,
       )
       expect(h.inserted[0]).toMatchObject({ notes: 'March invoice', txHash: HASH })
-      expect(consumeTxHashMock).not.toHaveBeenCalled()
+      expect(consumeTxHashMock).toHaveBeenCalledTimes(1)
+      expect(consumeTxHashMock).toHaveBeenCalledWith(h.dbtx, {
+        txHash: HASH,
+        purpose: 'ADMIN_INCOME',
+        referenceId: 'new-tx-id',
+        consumedByUserId: ADMIN.id,
+      })
     })
   })
 
-  // Company-account removal S2 (AC 1): no admin income credits the pool, so none claims the
-  // hash or journals it — whatever the claim registry would answer.
-  describe('no company pool, no hash claim', () => {
+  // OD-HASH (owner decision 2026-12-17): no admin income credits the pool, yet EVERY income
+  // spends the transfer its receipt cites — personal income included.
+  describe('OD-HASH: every income claims its transfer', () => {
     const data = {
       idempotencyKey: randomUUID(),
       projectId: PROJECT_ID,
@@ -480,7 +492,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
       { claimed: false, reclaimedAfterRelease: false },
       { claimed: true, reclaimedAfterRelease: true },
     ])(
-      'a USDT income keeps its currency, credits the caller, and never claims (%o)',
+      'a USDT income keeps its currency, credits the caller and claims; journals a reclaim only (%o)',
       async (claim) => {
         consumeTxHashMock.mockResolvedValue(claim)
         const h = make()
@@ -494,9 +506,93 @@ describe('AdminIncomeService.createAdminIncome', () => {
         })
         expect(h.inserted[0]?.fundingSource).not.toBe('COMPANY_ACCOUNT')
         expect(h.inserted[0]?.senderLabel).not.toBe('COMPANY')
-        expect(consumeTxHashMock).not.toHaveBeenCalled()
+        expect(consumeTxHashMock).toHaveBeenCalledWith(h.dbtx, {
+          txHash: HASH,
+          purpose: 'ADMIN_INCOME',
+          referenceId: 'new-tx-id',
+          consumedByUserId: ADMIN.id,
+        })
+        const reclaims = h.auditInserts
+          .filter((r) => r['action'] === 'ONCHAIN_HASH_RECLAIMED_AFTER_RELEASE')
+          .map(({ actorId, targetId, metadata }) => ({ actorId, targetId, metadata }))
+        const journalled = {
+          actorId: 'real-admin',
+          targetId: 'new-tx-id',
+          metadata: { path: 'createAdminIncome', txHash: HASH, referenceId: 'new-tx-id' },
+        }
+        expect(reclaims).toEqual(claim.reclaimedAfterRelease ? [journalled] : [])
       },
     )
+
+    it('a transfer already spent → 400 FINANCE_TX_HASH_ALREADY_CONSUMED before any write', async () => {
+      findConsumedMock.mockResolvedValue({ purpose: 'PAYOUT', referenceId: 'req-1' })
+      const h = make()
+      await expect(h.svc.createAdminIncome(data, ADMIN)).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
+      })
+      expect(findConsumedMock).toHaveBeenCalledWith(expect.anything(), HASH)
+      expect(h.transaction).not.toHaveBeenCalled()
+      expect(consumeTxHashMock).not.toHaveBeenCalled()
+    })
+
+    it('a spent transfer whose key a concurrent request just committed answers as the replay', async () => {
+      findConsumedMock.mockResolvedValue({ purpose: 'ADMIN_INCOME', referenceId: 'winner-id' })
+      const h = make({
+        committedAfterRace: {
+          id: 'winner-id',
+          createdBy: ADMIN.id,
+          projectId: PROJECT_ID,
+          deletedAt: null,
+          amount: '100',
+          currency: 'USDT',
+          receiverId: ADMIN.id,
+          fundingSource: null,
+          notes: null,
+          receiptDocumentId: null,
+          receiptExternalUrl: EXPLORER_URL,
+        },
+      })
+      await expect(h.svc.createAdminIncome(data, ADMIN)).resolves.toEqual({ id: 'winner-id' })
+      expect(h.txFindFirst).toHaveBeenCalledTimes(2)
+      expect(h.transaction).not.toHaveBeenCalled()
+    })
+
+    it('a replay found by the first lookup neither pre-checks nor claims', async () => {
+      const h = make({
+        replay: {
+          id: 'existing-id',
+          createdBy: ADMIN.id,
+          projectId: PROJECT_ID,
+          deletedAt: null,
+          amount: '100',
+          currency: 'USDT',
+          receiverId: ADMIN.id,
+          fundingSource: null,
+          notes: null,
+          receiptDocumentId: null,
+          receiptExternalUrl: EXPLORER_URL,
+        },
+      })
+      await expect(h.svc.createAdminIncome(data, ADMIN)).resolves.toEqual({ id: 'existing-id' })
+      expect(findConsumedMock).not.toHaveBeenCalled()
+      expect(consumeTxHashMock).not.toHaveBeenCalled()
+    })
+
+    it('the claim losing a race (23505 on the active-claim index) → 400 ALREADY_CONSUMED', async () => {
+      consumeTxHashMock.mockRejectedValue(
+        Object.assign(new Error('dup'), {
+          code: '23505',
+          constraint: 'uq_consumed_tx_hashes_active_tx_hash',
+        }),
+      )
+      const h = make()
+      await expect(h.svc.createAdminIncome(data, ADMIN)).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
+      })
+      expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+    })
 
     it('a non-USDT income is not forced to USDT', async () => {
       const h = make()
@@ -656,7 +752,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     })
   })
 
-  it('named receiver: inserts the exact row, books obligations, claims nothing, returns the id', async () => {
+  it('named receiver: inserts the exact row, claims the hash, books obligations, returns the id', async () => {
     const h = mk({ projectRow: usdtProject })
     const out = await h.svc.declareUsdtProjectIncome(
       { ...base, notes: 'n', receiptExternalUrl: EXPLORER_URL },
@@ -680,7 +776,13 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
       notes: 'n',
       createdBy: ADMIN.id,
     })
-    expect(consumeTxHashMock).not.toHaveBeenCalled()
+    expect(consumeTxHashMock).toHaveBeenCalledTimes(1)
+    expect(consumeTxHashMock).toHaveBeenCalledWith(h.dbtx, {
+      txHash: HASH,
+      purpose: 'ADMIN_INCOME',
+      referenceId: 'new-tx-id',
+      consumedByUserId: ADMIN.id,
+    })
     expect(bookObligationsMock).toHaveBeenCalledWith(
       h.dbtx,
       expect.objectContaining({
@@ -696,7 +798,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     )
   })
 
-  it('personal receiver: must be an active ADMIN, is credited, and nothing is claimed', async () => {
+  it('personal receiver: must be an active ADMIN, is credited, and the hash is claimed', async () => {
     const h = make({
       projectRow: usdtProject,
       users: [{ id: 'other-admin', role: 'ADMIN', archivedAt: null }],
@@ -705,7 +807,10 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     const [args] = h.usersFindFirst.mock.calls[0] as unknown as [{ where: unknown }]
     expect(paramsOf(args.where)).toEqual(['other-admin'])
     expect(h.inserted[0]).toMatchObject({ receiverId: 'other-admin', fundingSource: null })
-    expect(consumeTxHashMock).not.toHaveBeenCalled()
+    expect(consumeTxHashMock).toHaveBeenCalledWith(
+      h.dbtx,
+      expect.objectContaining({ txHash: HASH, purpose: 'ADMIN_INCOME', referenceId: 'new-tx-id' }),
+    )
   })
 
   it.each([
@@ -719,19 +824,67 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     ).rejects.toMatchObject({ response: { code: 'FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN' } })
   })
 
-  // AC 1 (company-account removal S2): no declaration credits the pool, so none claims or
-  // journals the hash — whatever the claim registry would answer.
+  // OD-HASH (owner decision 2026-12-17): no declaration credits the pool, yet each one claims
+  // its transfer; the reclaim journal is written only when the claim reports a reclaim.
   it.each([
-    { claimed: false, reclaimedAfterRelease: true },
-    { claimed: true, reclaimedAfterRelease: false },
-  ])('never claims or journals the hash, never books the company account (%o)', async (claim) => {
-    consumeTxHashMock.mockResolvedValue(claim)
+    { claimed: false, reclaimedAfterRelease: false },
+    { claimed: true, reclaimedAfterRelease: true },
+  ])(
+    'claims the hash, journals a reclaim only, never books the company account (%o)',
+    async (claim) => {
+      consumeTxHashMock.mockResolvedValue(claim)
+      const h = mk({ projectRow: usdtProject })
+      await h.svc.declareUsdtProjectIncome(base, { ...ADMIN, impersonatorId: 'real-admin' })
+      expect(consumeTxHashMock).toHaveBeenCalledWith(h.dbtx, {
+        txHash: HASH,
+        purpose: 'ADMIN_INCOME',
+        referenceId: 'new-tx-id',
+        consumedByUserId: ADMIN.id,
+      })
+      expect(h.inserted).toHaveLength(1)
+      expect(h.inserted[0]?.fundingSource).toBeNull()
+      expect(h.inserted[0]?.senderLabel).not.toBe('COMPANY')
+      const reclaims = h.auditInserts
+        .filter((r) => r['action'] === 'ONCHAIN_HASH_RECLAIMED_AFTER_RELEASE')
+        .map(({ actorId, targetId, metadata }) => ({ actorId, targetId, metadata }))
+      const journalled = {
+        actorId: 'real-admin',
+        targetId: 'new-tx-id',
+        metadata: { path: 'declareUsdtProjectIncome', txHash: HASH, referenceId: 'new-tx-id' },
+      }
+      expect(reclaims).toEqual(claim.reclaimedAfterRelease ? [journalled] : [])
+    },
+  )
+
+  it('a receipt link without a transfer hash neither pre-checks nor claims', async () => {
     const h = mk({ projectRow: usdtProject })
-    await h.svc.declareUsdtProjectIncome(base, { ...ADMIN, impersonatorId: 'real-admin' })
+    await h.svc.declareUsdtProjectIncome(
+      { ...base, receiptExternalUrl: 'https://etherscan.io/address/0xabc' },
+      ADMIN,
+    )
+    expect(h.inserted[0]).toMatchObject({ txHash: null })
+    expect(findConsumedMock).not.toHaveBeenCalled()
     expect(consumeTxHashMock).not.toHaveBeenCalled()
-    expect(h.inserted).toHaveLength(1)
-    expect(h.inserted[0]?.fundingSource).toBeNull()
-    expect(h.inserted[0]?.senderLabel).not.toBe('COMPANY')
+  })
+
+  it('a transfer already spent → 400 FINANCE_TX_HASH_ALREADY_CONSUMED before any write', async () => {
+    findConsumedMock.mockResolvedValue({ purpose: 'PAYOUT', referenceId: 'req-1' })
+    const h = mk({ projectRow: usdtProject })
+    await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
+    })
+    expect(findConsumedMock).toHaveBeenCalledWith(expect.anything(), HASH)
+    expect(h.transaction).not.toHaveBeenCalled()
+  })
+
+  it('a spent transfer whose key a concurrent submit just committed answers as the replay', async () => {
+    findConsumedMock.mockResolvedValue({ purpose: 'ADMIN_INCOME', referenceId: 'winner-id' })
+    const h = mk({ projectRow: usdtProject, committedAfterRace: { id: 'winner-id', ...ownParty } })
+    await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({ id: 'winner-id' })
+    const [args] = h.txFindFirst.mock.calls[1] as unknown as [{ where: unknown }]
+    expect(paramsOf(args.where)).toEqual(['ADMIN_INCOME', KEY])
+    expect(h.transaction).not.toHaveBeenCalled()
   })
 
   describe('obligation parties', () => {

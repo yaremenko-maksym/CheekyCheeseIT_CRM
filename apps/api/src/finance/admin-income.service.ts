@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common'
+import { HttpStatus, Injectable, Optional } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { extractOnChainTxHash, receiptMandatoryError } from '@crm/shared'
@@ -10,6 +10,8 @@ import { isUniqueViolation, uniqueViolationConstraint } from '../database/pg-err
 import { projects, transactionAuditLog, transactions, users } from '../database/schema'
 import { assertProjectActive } from '../projects/project-status.util'
 import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
+import { OnChainClaimService } from './onchain-claim.service'
+import { consumeTxHash, findConsumedTxHash } from './onchain-tx'
 import {
   assertCashWriterRole,
   assertManagerCashScope,
@@ -75,10 +77,54 @@ function namedIncomeReceiver(
  */
 @Injectable()
 export class AdminIncomeService {
+  private readonly onChainClaim: OnChainClaimService
+
   constructor(
     private readonly db: DatabaseService,
     private readonly lifecycle: TransactionLifecycleService,
-  ) {}
+    // Optional so the facade's and the specs' hand-built instances keep working; the
+    // fallback needs only the database (its audit writes run on the caller's dbtx).
+    @Optional() onChainClaim?: OnChainClaimService,
+  ) {
+    this.onChainClaim = onChainClaim ?? new OnChainClaimService(db)
+  }
+
+  /** OD-HASH (owner decision 2026-12-17): EVERY admin income spends the on-chain transfer its
+   * receipt cites, so one transfer can never back an income AND a payout (or two incomes). Runs
+   * on the insert's own transaction right after the insert: the partial unique index on the
+   * active claims, not the fast-fail pre-check, is what decides a race. A null hash (no
+   * receipt link, or a link that is not a transfer) claims nothing. */
+  private async claimIncomeTxHash(
+    dbtx: DrizzleTx,
+    path: 'createAdminIncome' | 'declareUsdtProjectIncome',
+    txHash: string | null,
+    referenceId: string,
+    currentUser: SessionUser,
+  ): Promise<void> {
+    if (!txHash) return
+    const claim = await consumeTxHash(dbtx, {
+      txHash,
+      purpose: 'ADMIN_INCOME',
+      referenceId,
+      consumedByUserId: currentUser.id,
+    })
+    if (claim.reclaimedAfterRelease) {
+      await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
+        path,
+        txHash,
+        referenceId,
+        actorId: currentUser.impersonatorId ?? currentUser.id,
+      })
+    }
+  }
+
+  /** Fast-fail, outside the transaction: a transfer another row already spent answers 400
+   * before any write. Advisory only — `claimIncomeTxHash` is the authoritative guard. */
+  private async assertIncomeTxHashUnspent(txHash: string | null): Promise<void> {
+    if (txHash && (await findConsumedTxHash(this.db.db, txHash))) {
+      throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+    }
+  }
 
   /** PR 7b: a MANAGER writes an income only on a live project whose snapshot (stamped by this
    * insert, read on its own transaction) is his, in the new period. ADMIN: no-op. */
@@ -291,11 +337,8 @@ export class AdminIncomeService {
 
     const currency = data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH'
 
-    // Company-account removal S2: no admin income credits the company pool, so neither writer
-    // claims the on-chain hash any more (the claim was tied to that credit, PR #438 HIGH-3).
-    // LOW (round 3): RECORD the hash whenever the receipt carries one — both
-    // writers follow the same rule, and attribution is useful even on a
-    // personal income: recording ≠ spending.
+    // OD-HASH (owner decision 2026-12-17): both writers RECORD the hash on the row and CLAIM it
+    // in the registry, personal income included — a transfer backs exactly one record.
     const onChainTxHash = extractOnChainTxHash(data.receiptExternalUrl)
 
     // SR-809-H-1 / owner decision D-2: ONE server-side policy decides whether
@@ -325,6 +368,15 @@ export class AdminIncomeService {
       })
     const replay = await findReplay()
     if (replay) return { id: replay.id }
+    try {
+      await this.assertIncomeTxHashUnspent(onChainTxHash)
+    } catch (err) {
+      // A concurrent request with this key may have committed (and claimed) since the lookup
+      // above: it is a replay, not a spent transfer.
+      const winner = await findReplay()
+      if (winner) return { id: winner.id }
+      throw err
+    }
 
     let tx: typeof transactions.$inferSelect
     try {
@@ -372,6 +424,13 @@ export class AdminIncomeService {
             }),
           )
           .returning()
+        await this.claimIncomeTxHash(
+          dbtx,
+          'createAdminIncome',
+          onChainTxHash,
+          inserted!.id,
+          currentUser,
+        )
 
         // SR-809-L-3 / D-2: the justification for an out-of-window backdate is
         // written in the SAME transaction as the row it describes, so the two
@@ -401,7 +460,7 @@ export class AdminIncomeService {
       }
       if (constraint === 'uq_transactions_receipt_document_id') throw receiptAlreadyBound()
       // Every other unique violation answers as a consumed hash, as before Task 1.1: for
-      // `uq_consumed_tx_hashes_tx_hash` that is the fact.
+      // `uq_consumed_tx_hashes_active_tx_hash` (a race on the claim above) that is the fact.
       if (isUniqueViolation(err)) {
         throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
       }
@@ -572,6 +631,26 @@ export class AdminIncomeService {
       backdateReason: data.backdateReason,
     })
 
+    // OD-HASH: the explorer link is the on-chain evidence for this income — record the hash
+    // it points at on the row (MED-1) AND claim it, so the transfer backs exactly one record.
+    const onChainTxHash = extractOnChainTxHash(data.receiptExternalUrl)
+    const committedForKey = () =>
+      this.db.db.query.transactions.findFirst({
+        where: and(
+          eq(transactions.type, 'ADMIN_INCOME'),
+          eq(transactions.idempotencyKey, data.idempotencyKey),
+        ),
+      })
+    try {
+      await this.assertIncomeTxHashUnspent(onChainTxHash)
+    } catch (err) {
+      // A concurrent submit with this key may have committed (and claimed) since the early
+      // replay lookup: answer it as the replay, not as a spent transfer.
+      const committed = await committedForKey()
+      if (committed) return this.usdtIncomeReplay(currentUser, data.receiverId, committed)
+      throw err
+    }
+
     let txId: string
     try {
       txId = await this.db.db.transaction(async (dbtx) => {
@@ -615,15 +694,20 @@ export class AdminIncomeService {
               // explorer-only, so receiptDocumentId is always null here.
               receiptDocumentId: data.receiptDocumentId ?? null,
               receiptExternalUrl: data.receiptExternalUrl ?? null,
-              // The explorer link is the on-chain evidence for this income; record
-              // the hash it points at (MED-1) so the row is attributable.
-              txHash: extractOnChainTxHash(data.receiptExternalUrl) ?? null,
+              txHash: onChainTxHash,
               notes: data.notes ?? null,
               txDate: dateDecision.txDate,
               createdBy: currentUser.id,
             }),
           )
           .returning()
+        await this.claimIncomeTxHash(
+          dbtx,
+          'declareUsdtProjectIncome',
+          onChainTxHash,
+          tx!.id,
+          currentUser,
+        )
 
         // SR-809-L-3 / D-2 — same rule as createAdminIncome above: the
         // justification for an out-of-window backdate commits with the row.
@@ -674,17 +758,12 @@ export class AdminIncomeService {
       // then rethrows. Re-read the committed winner on a FRESH connection (the
       // aborted dbtx is unusable) and return it: idempotent response, not a 500.
       if (isUniqueViolation(err)) {
-        const committed = await this.db.db.query.transactions.findFirst({
-          where: and(
-            eq(transactions.type, 'ADMIN_INCOME'),
-            eq(transactions.idempotencyKey, data.idempotencyKey),
-          ),
-        })
+        const committed = await committedForKey()
         if (committed) return this.usdtIncomeReplay(currentUser, data.receiverId, committed)
         // MED-1: no row for this key ⇒ the 23505 came from the OTHER unique
-        // index in this transaction — `uq_consumed_tx_hashes_tx_hash`, i.e. the
-        // receipt link points at a transfer already settled elsewhere (a payout
-        // or a deposit). Clean 400, never a 500.
+        // index in this transaction — `uq_consumed_tx_hashes_active_tx_hash`, i.e. the
+        // receipt link points at a transfer already spent elsewhere (a payout, a
+        // deposit or another income). Clean 400, never a 500.
         throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
       }
       throw err

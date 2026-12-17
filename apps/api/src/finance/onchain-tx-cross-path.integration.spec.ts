@@ -536,9 +536,9 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     // ── HIGH-3 (security-review round 2): the SECOND ADMIN_INCOME writer ──────
-    // `createAdminIncome` used to credit the pool and claim its hash. S2: every
-    // declaration is personal now, so it claims nothing; a historical company-funded
-    // income's claim must still block a second credit of the same transfer.
+    // `createAdminIncome` used to credit the pool and claim its hash. S2 made every
+    // declaration personal; OD-HASH (2026-12-17): a personal income claims its hash too,
+    // and a historical company-funded income's claim still blocks a second credit.
     describe('HIGH-3: admin income and the hash registry after company-account removal', () => {
       const RECEIPT_HASH = '0x' + 'c1'.repeat(32)
 
@@ -565,13 +565,12 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(await balance()).toBeCloseTo(afterIncome, 6) // NOT doubled
       })
 
-      it('a declaration to a named admin records its hash on the row but claims nothing', async () => {
-        const before = await balance()
+      it('(a) a PERSONAL admin income claims its hash: the same transfer cannot then pay a SENIOR payout', async () => {
         const income = await svc.createAdminIncome(
           {
             idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
-            amount: 100,
+            amount: 250,
             currency: 'USDT',
             receiverId: ADMIN.id,
             receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
@@ -582,64 +581,126 @@ describe.skipIf(!hasDatabaseUrl())(
           where: eq(transactions.id, income.id),
         })
         expect(row).toMatchObject({ txHash: RECEIPT_HASH, fundingSource: null })
-        expect(await balance()).toBeCloseTo(before, 6) // pool untouched
         const registry = await dbSvc.db
-          .select({ id: consumedTxHashes.id })
+          .select({ purpose: consumedTxHashes.purpose, referenceId: consumedTxHashes.referenceId })
           .from(consumedTxHashes)
           .where(eq(consumedTxHashes.txHash, RECEIPT_HASH))
-        expect(registry.length).toBe(0)
+        expect(registry).toEqual([{ purpose: 'ADMIN_INCOME', referenceId: income.id }])
+
+        const { requestId, payable } = await seedPayout(SENIOR, '1000')
+        scriptValid(RECEIPT_HASH, payable)
+        await expect(svc.payPayoutRequest(requestId, RECEIPT_HASH, SENIOR)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
+        })
+        const pr = await dbSvc.db.query.payoutRequests.findFirst({
+          where: eq(payoutRequests.id, requestId),
+        })
+        expect(pr?.status).toBe('PENDING')
       })
 
-      it('a PERSONAL admin income does NOT claim (it never credits the pool)', async () => {
-        const before = await balance()
-        // No fundingSource → legacy personal income: the company balance is
-        // untouched, so burning the transfer would grief its real payer.
-        await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 250,
-            currency: 'USDT',
-            receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
-          },
-          ADMIN,
-        )
-        expect(await balance()).toBeCloseTo(before, 6) // pool untouched
-
+      it('(a, idempotent) replaying the same declaration returns the row and claims nothing twice', async () => {
+        const data = {
+          idempotencyKey: randomUUID(),
+          projectId: ADMIN_PROJECT_ID,
+          amount: 260,
+          currency: 'USDT' as const,
+          receiverId: ADMIN.id,
+          receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
+        }
+        const first = await svc.createAdminIncome(data, ADMIN)
+        const replay = await svc.createAdminIncome(data, ADMIN)
+        expect(replay.id).toBe(first.id)
         const registry = await dbSvc.db
           .select({ id: consumedTxHashes.id })
           .from(consumedTxHashes)
           .where(eq(consumedTxHashes.txHash, RECEIPT_HASH))
-        expect(registry.length).toBe(0) // nothing burned
+        expect(registry.length).toBe(1)
+      })
 
-        // …and the transfer remains usable by the path that really owns it.
+      it('(b) a hash a SENIOR payout already spent refuses an admin income citing it; nothing inserted', async () => {
         const { requestId, payable } = await seedPayout(SENIOR, '1000')
         scriptValid(RECEIPT_HASH, payable)
         const paid = await svc.payPayoutRequest(requestId, RECEIPT_HASH, SENIOR)
         expect(paid.status).toBe('PAID')
+
+        const key = randomUUID()
+        await expect(
+          svc.createAdminIncome(
+            {
+              idempotencyKey: key,
+              projectId: ADMIN_PROJECT_ID,
+              amount: payable,
+              currency: 'USDT',
+              receiverId: ADMIN.id,
+              receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
+            },
+            ADMIN,
+          ),
+        ).rejects.toMatchObject({
+          response: expect.objectContaining({
+            code: 'FINANCE_TX_HASH_ALREADY_CONSUMED',
+            statusCode: 400,
+          }),
+        })
+        const inserted = await dbSvc.db.query.transactions.findFirst({
+          where: eq(transactions.idempotencyKey, key),
+        })
+        expect(inserted).toBeUndefined()
       })
 
-      it('a hash spent by a historical deposit does not block a personal declaration; the deposit claim stays', async () => {
+      it('a hash spent by a historical deposit refuses a personal declaration; the deposit claim stays', async () => {
         const dep = await seedHistoricalDeposit(RECEIPT_HASH, 400)
         const afterDeposit = await balance()
 
-        await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 400,
-            currency: 'USDT',
-            receiverId: ADMIN.id,
-            receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
-          },
-          ADMIN,
-        )
+        await expect(
+          svc.createAdminIncome(
+            {
+              idempotencyKey: randomUUID(),
+              projectId: ADMIN_PROJECT_ID,
+              amount: 400,
+              currency: 'USDT',
+              receiverId: ADMIN.id,
+              receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
+            },
+            ADMIN,
+          ),
+        ).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
+        })
         expect(await balance()).toBeCloseTo(afterDeposit, 6) // no second credit
         const registry = await dbSvc.db
           .select({ referenceId: consumedTxHashes.referenceId })
           .from(consumedTxHashes)
           .where(eq(consumedTxHashes.txHash, RECEIPT_HASH))
         expect(registry).toEqual([{ referenceId: dep.id }])
+      })
+
+      it('the in-transaction claim decides a race: two declarations citing one hash, one wins', async () => {
+        const declare = () =>
+          svc.createAdminIncome(
+            {
+              idempotencyKey: randomUUID(),
+              projectId: ADMIN_PROJECT_ID,
+              amount: 300,
+              currency: 'USDT',
+              receiverId: ADMIN.id,
+              receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
+            },
+            ADMIN,
+          )
+        const results = await Promise.allSettled([declare(), declare()])
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+        const lost = results.find((r) => r.status === 'rejected')
+        expect(lost?.reason).toMatchObject({
+          response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
+        })
+        const rows = await dbSvc.db.query.transactions.findMany({
+          where: and(
+            eq(transactions.projectId, ADMIN_PROJECT_ID),
+            eq(transactions.txHash, RECEIPT_HASH),
+          ),
+        })
+        expect(rows).toHaveLength(1)
       })
     })
 
@@ -1283,10 +1344,11 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(rows[0]!.referenceId).toBe(income.id)
       })
 
-      it('does NOT back-fill a PERSONAL admin income (it never credited the pool)', async () => {
+      it('the backfill term itself does NOT claim a PERSONAL admin income', async () => {
         const HASH = '0x' + 'c6'.repeat(32)
-        // No fundingSource → personal declaration; the transfer belongs to the
-        // admin's own wallet and must stay spendable by its real payer.
+        // No fundingSource → personal declaration. Since OD-HASH (2026-12-17) the WRITER claims
+        // it at insert time; the historical backfill term still covers company-funded rows only,
+        // so in a pre-migration world (app claim removed) it must not invent one.
         await svc.createAdminIncome(
           {
             idempotencyKey: randomUUID(),
@@ -1297,6 +1359,11 @@ describe.skipIf(!hasDatabaseUrl())(
           },
           ADMIN,
         )
+        const appClaim = await dbSvc.db
+          .delete(consumedTxHashes)
+          .where(eq(consumedTxHashes.txHash, HASH))
+          .returning({ purpose: consumedTxHashes.purpose })
+        expect(appClaim).toEqual([{ purpose: 'ADMIN_INCOME' }])
 
         // Keep the hash so a wrong claim would SURVIVE to the assertion (MED-H).
         const created = await runMigrationFile([HASH])
