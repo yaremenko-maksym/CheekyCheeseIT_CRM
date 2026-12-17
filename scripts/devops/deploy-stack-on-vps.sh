@@ -3350,6 +3350,53 @@ docker compose \
   < "$JOB_DIRTY_WORK_PARTITION_PARTIAL_FILE"
 echo "==> job dirty work partition partial indexes applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-15_job_collection_runs_quarantined.sql
+# Adds job_collection_runs.quarantined and rebuilds three CHECKs with it (backlog 471). MUST follow
+# the job opportunities store DDL and its indexes file (the store creates the table and the CHECKs)
+# and precede the container swap: the new API writes the column on every run finish. Creates no
+# relation, so it may sit after the grants. One transaction (SET LOCAL lock_timeout 10s); replay-safe
+# (ADD COLUMN IF NOT EXISTS; each CHECK is DROP IF EXISTS + ADD inside the one transaction).
+JOB_COLLECTION_RUNS_QUARANTINED_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-15_job_collection_runs_quarantined.sql"
+
+if [ ! -f "$JOB_COLLECTION_RUNS_QUARANTINED_FILE" ]; then
+  echo "ERROR: DDL file not found at $JOB_COLLECTION_RUNS_QUARANTINED_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying job collection runs quarantined column (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$JOB_COLLECTION_RUNS_QUARANTINED_FILE"
+echo "==> job collection runs quarantined column applied successfully"
+
+# Source: apps/api/drizzle/manual/2026-12-15_membership_indexes.sql
+# team_members / project_members indexes (backlog 16 index half, 369b). Independent of the API image;
+# applied before the swap with the rest of the schema DDL. The partial unique active-pair index is
+# created only when no duplicate active pair exists, else a WARNING and the deploy continues. Plain
+# CREATE INDEX (no CONCURRENTLY inside one transaction); creates no relation. Idempotent.
+MEMBERSHIP_INDEXES_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-15_membership_indexes.sql"
+
+if [ ! -f "$MEMBERSHIP_INDEXES_FILE" ]; then
+  echo "ERROR: DDL file not found at $MEMBERSHIP_INDEXES_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying membership indexes (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$MEMBERSHIP_INDEXES_FILE"
+echo "==> membership indexes applied successfully"
+
 # ── job queue append-only triggers (r5 Task 1.3b, PR #1026) ──
 # Attach to the job_queue_* tables created by the store DDL above, so they MUST
 # run after it. They also MUST run after the roles file (db_roles, applied earlier
