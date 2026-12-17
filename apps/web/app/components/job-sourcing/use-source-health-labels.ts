@@ -43,7 +43,7 @@ export function useSourceHealthLabels() {
    */
   const stateHelp = (state: JobHealthState | null): string => {
     if (state !== 'SILENT') return ''
-    return t`Джерело відповідає, але нових вакансій немає вчетверо довше за звичайний проміжок між ними, або найновіша вакансія у стрічці старша за допустимий вік.`
+    return t`Джерело відповідає, але нових вакансій немає вчетверо довше за звичайний проміжок між ними. Або ж найновіша вакансія у стрічці старша за допустимий вік.`
   }
 
   const reasonLabel = (reason: string | null): string => {

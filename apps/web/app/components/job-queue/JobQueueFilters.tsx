@@ -60,7 +60,7 @@ const SENIOR_COUNT = msg`{n, plural, one {# сеньйор} few {# сеньйо�
 const SENIOR_ONE = msg`Сеньйор: {names}`
 const SENIOR_MANY = msg`Сеньйори: {names}`
 // The picker's cap note is a plural too, so a changed cap still reads right in uk (backlog 388).
-const SENIORS_TRUNCATED = msg`{max, plural, one {Показано перших # сеньйора} few {Показано перших # сеньйори} many {Показано перших # сеньйорів} other {Показано перших # сеньйора}}`
+const SENIORS_TRUNCATED = msg`{max, plural, one {Показано першого # сеньйора} few {Показано перших # сеньйорів} many {Показано перших # сеньйорів} other {Показано перших # сеньйора}}`
 /** The ADMIN picker's last group: seniors with no live team membership. */
 const NO_TEAM = msg`Без команди`
 const SALARY_LABEL: Record<'STATED' | 'NOT_STATED', MessageDescriptor> = {

@@ -306,6 +306,10 @@ msgstr "Only an admin can change this."
 msgid "Сеньйори зі збігом"
 msgstr "Matching seniors"
 
+#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
+msgid "Призупинено до {when}: {reason}"
+msgstr "Paused until {when}: {reason}"
+
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Умови персонального контракту прочитано — підтверджую"
 msgstr "I have read and accept the terms of my contract"
@@ -1403,6 +1407,10 @@ msgstr "Wed"
 msgid "Зміна фактів скасує результат цієї перевірки."
 msgstr "Changing the facts discards the result of this check."
 
+#: apps/web/app/components/job-queue/JobQueueFilters.tsx
+msgid "{max, plural, one {Показано першого # сеньйора} few {Показано перших # сеньйорів} many {Показано перших # сеньйорів} other {Показано перших # сеньйора}}"
+msgstr "{max, plural, one {Showing the first # senior} other {Showing the first # seniors}}"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Спершу збережіть зміни у фактах — повторна перевірка використовує збережені факти."
 msgstr "Save your changes to the facts first — a new check uses the saved facts."
@@ -2059,10 +2067,6 @@ msgstr "Copy {label}"
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
 msgid "Скільки дроп залишає собі з кожної виплати"
 msgstr "How much the drop keeps from each payout"
-
-#: apps/web/app/components/job-sourcing/use-source-health-labels.ts
-msgid "Джерело відповідає, але нових вакансій немає вчетверо довше за звичайний проміжок між ними, або найновіша вакансія у стрічці старша за допустимий вік."
-msgstr "The source answers, but no new jobs have arrived for four times its usual gap between them, or the newest job in the feed is older than the allowed age."
 
 #: apps/web/app/components/documents/document-labels.ts
 msgid "Видалити не можна: рахунок видаляється разом із транзакцією"
@@ -5741,6 +5745,10 @@ msgstr "Reserved <0>{reservedText}</0>"
 msgid "Завантажити файл"
 msgstr "Upload a file"
 
+#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
+msgid "Призупинено до {when}"
+msgstr "Paused until {when}"
+
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Текст згенеровано з ваших фактів. Підтвердьте, відредагуйте або згенеруйте заново."
 msgstr "The text is generated from your facts. Confirm it, edit it or regenerate it."
@@ -6974,10 +6982,6 @@ msgstr "FOP / gig contract / USDT"
 msgid "Немає сеньйорів"
 msgstr "No seniors"
 
-#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
-msgid "Пауза до {when}: {reason}"
-msgstr "Paused until {when}: {reason}"
-
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
@@ -7173,6 +7177,10 @@ msgstr "Could not reset to the template"
 msgid "Помилка завантаження балансу"
 msgstr "Failed to load balance"
 
+#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
+msgid "джерело відмовило в доступі"
+msgstr "the source refused access"
+
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Сума всіх оплачених надходжень та доходу сеньйорів і адмінів за весь час."
 msgstr "Sum of all paid receipts and senior/admin income, all time."
@@ -7231,17 +7239,9 @@ msgstr "This vacancy could not be verified"
 msgid "Форма співпраці: <0>Не вказано</0>"
 msgstr "Contract type: <0>Not stated</0>"
 
-#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
-msgid "Пауза до {when}"
-msgstr "Paused until {when}"
-
 #: apps/web/app/components/shell/UploadIndicator.tsx
 msgid "Файли завантажено"
 msgstr "Files uploaded"
-
-#: apps/web/app/components/job-queue/JobQueueFilters.tsx
-msgid "{max, plural, one {Показано перших # сеньйора} few {Показано перших # сеньйори} many {Показано перших # сеньйорів} other {Показано перших # сеньйора}}"
-msgstr "{max, plural, one {Showing the first # senior} other {Showing the first # seniors}}"
 
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/lib/nav-model.ts
@@ -11398,6 +11398,10 @@ msgstr "Share in “{projectName}” is now {percent}%"
 msgid "Київ"
 msgstr "Kyiv"
 
+#: apps/web/app/components/job-sourcing/use-source-health-labels.ts
+msgid "Джерело відповідає, але нових вакансій немає вчетверо довше за звичайний проміжок між ними. Або ж найновіша вакансія у стрічці старша за допустимий вік."
+msgstr "The source answers, but no new jobs have arrived for four times its usual gap between them. Or the newest job in the feed is older than the allowed age."
+
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Немає зобов’язань"
 msgstr "No obligations"
@@ -13932,10 +13936,6 @@ msgstr "Last event"
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Шаблон можна змінити після перевірки."
 msgstr "You can change the template after the check."
-
-#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
-msgid "джерело відмовило в доступі (ACCESS_POLICY)"
-msgstr "the source refused access (ACCESS_POLICY)"
 
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Подано: {who} · {when}"

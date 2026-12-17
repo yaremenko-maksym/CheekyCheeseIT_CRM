@@ -140,7 +140,7 @@ export function SourceSwitchCard({
     if (!code) return null
     if (code === 'HTTP_429') return t`джерело просило зачекати (429)`
     if (code === 'CHALLENGE_DETECTED') return t`джерело вимагає перевірки (challenge)`
-    if (code === 'ACCESS_POLICY') return t`джерело відмовило в доступі (ACCESS_POLICY)`
+    if (code === 'ACCESS_POLICY') return t`джерело відмовило в доступі`
     return t`код ${code}`
   }
 
@@ -167,7 +167,7 @@ export function SourceSwitchCard({
               minute: '2-digit',
             })
       const reason = pauseReason(state.code)
-      return reason ? t`Пауза до ${when}: ${reason}` : t`Пауза до ${when}`
+      return reason ? t`Призупинено до ${when}: ${reason}` : t`Призупинено до ${when}`
     }
     return null
   })()

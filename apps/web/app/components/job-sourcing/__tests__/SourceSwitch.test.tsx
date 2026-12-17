@@ -280,7 +280,7 @@ describe('AC2 — disabled, paused and blocked are three different states', () =
     const time = new Date(until).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })
     expect(chip()).toHaveTextContent('Призупинено')
     expect(chip()).toHaveAttribute('data-state', 'paused')
-    expect(note()).toHaveTextContent(`Пауза до ${time}: джерело просило зачекати (429)`)
+    expect(note()).toHaveTextContent(`Призупинено до ${time}: джерело просило зачекати (429)`)
   })
 
   it('paused by a host ban with a challenge: names the challenge', async () => {
@@ -1547,7 +1547,7 @@ describe('exact rendering contract (state chips, notes, quota, panel shell)', ()
       listed = [source({ cooldownUntil: iso })]
       const { unmount } = renderPanel()
       await ready()
-      expect(note().textContent).toBe(`Пауза до ${expected}`)
+      expect(note().textContent).toBe(`Призупинено до ${expected}`)
       unmount()
     }
   })
@@ -1557,7 +1557,7 @@ describe('exact rendering contract (state chips, notes, quota, panel shell)', ()
     listed = [source({ cooldownUntil: until, lastErrorCode: null })]
     renderPanel()
     await ready()
-    expect(note().textContent).toBe(`Пауза до ${timeOnly(until)}`)
+    expect(note().textContent).toBe(`Призупинено до ${timeOnly(until)}`)
   })
 
   it('a blocked source with no stated reason still says it is not ready', async () => {
@@ -1969,7 +1969,7 @@ describe('Backlog 418 / 412 / 420 / 477 — the card names each limit and the ef
     const c = await card()
     expect(within(c).getByTestId('job-source-state-chip')).toHaveAttribute('data-state', 'paused')
     expect(within(c).getByTestId('job-source-state-note')).toHaveTextContent(
-      'Призупинено: джерело відмовило в доступі (ACCESS_POLICY)',
+      'Призупинено: джерело відмовило в доступі',
     )
   })
 
