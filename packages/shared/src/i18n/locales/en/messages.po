@@ -1669,11 +1669,6 @@ msgstr "Month {0}"
 msgid "Дроп:"
 msgstr "Drop:"
 
-#. placeholder {0}: fmtAmount(payout.payableAmount, 'USDT')
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Переведіть {0} на адресу гаманця компанії (ERC-20), потім вставте хеш транзакції."
-msgstr "Transfer {0} to the company wallet address (ERC-20), then paste the transaction hash."
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 msgid "Відновити транзакцію?"
 msgstr "Restore transaction?"
@@ -1783,6 +1778,10 @@ msgstr "Total income"
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Очікує"
 msgstr "Pending"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+msgid "Виплата в USDT адміністратору"
+msgstr "USDT payout to the admin"
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
 msgid "Виключити"
@@ -2238,6 +2237,10 @@ msgstr "Open transaction: {0}"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Копіювати лист"
 msgstr "Copy letter"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Адреса гаманця адміністратора (USDT ERC-20):"
+msgstr "Admin wallet address (USDT ERC-20):"
 
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
@@ -2823,21 +2826,6 @@ msgstr "This row closed an obligation — its amount is fixed in the settlement,
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_COMPANY_ACCOUNT_ACCESS_FORBIDDEN"
-msgstr "Only an admin can see the company account"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS"
-msgstr "Insufficient funds in the company account"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_COMPANY_DEPOSIT_FORBIDDEN"
-msgstr "Only a senior or a drop can deposit to the company account"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN"
 msgstr "Only an admin can close a company obligation"
 
@@ -2845,26 +2833,6 @@ msgstr "Only an admin can close a company obligation"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN"
 msgstr "Only an admin can see the company's obligations"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_COMPANY_REQUISITES_CHANGE_ADMIN_ONLY"
-msgstr "Only an admin can change the company details"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_COMPANY_REQUISITES_TOO_LONG"
-msgstr "Company details must not exceed {maxChars, number} characters"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_COMPANY_WALLET_CHANGE_ADMIN_ONLY"
-msgstr "Only an admin can change the company wallet"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_COMPANY_WALLET_NOT_CONFIGURED"
-msgstr "The company wallet isn't configured"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -2903,11 +2871,6 @@ msgstr "A transaction that is the source of a company obligation can't be delete
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_DEPOSIT_STATUS_ACCESS_FORBIDDEN"
-msgstr "Only the person who made the deposit or an admin can see its status"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DERIVATIVE_ROW_CURRENCY_PAIR_UNRESOLVABLE"
 msgstr "One of the shares was already paid in {settledCurrency} and its new amount is in {currency} — a manual reconciliation is needed"
 
@@ -2933,26 +2896,6 @@ msgstr "One of the shares was closed by an unusual transaction type — it can't
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_DIVIDEND_AMOUNT_MUST_BE_POSITIVE"
-msgstr "The dividend amount must be greater than zero"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_DIVIDEND_RECEIVER_ARCHIVED"
-msgstr "The recipient is archived — dividends can't be paid"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_DIVIDEND_RECIPIENT_MUST_BE_ADMIN"
-msgstr "Dividends can only be withdrawn to an admin's account"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_DIVIDEND_WITHDRAW_ADMIN_ONLY"
-msgstr "Only an admin can withdraw dividends"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_INCOMES_FORBIDDEN"
 msgstr "Only a drop can see drop income"
 
@@ -2970,11 +2913,6 @@ msgstr "Only a drop can see drop payouts"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN"
 msgstr "Income on a project with a drop is entered by the drop, so its share is booked with it — ask the drop to add it"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT"
-msgstr "The drop's share from this payout didn't go through the company account — choose an admin's personal account"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3585,11 +3523,6 @@ msgstr "Declare income on a USDT project as USDT income so the senior's and drop
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_VALIDATE_WRONG_TYPE"
 msgstr "Only senior or drop income can be validated"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_WALLET_ADDRESS_INVALID"
-msgstr "Invalid wallet address — it should be 0x followed by 40 hex characters"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4764,6 +4697,10 @@ msgstr "Open interviews"
 #: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
 msgid "Пропонує {proposer}"
 msgstr "Proposed by {proposer}"
+
+#: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
+msgid "Так виглядатиме договір у PDF. Токени виду {{...}} лишаються видимими — вони підставляться автоматично під час підписання."
+msgstr "This is how the contract will look in the PDF. Tokens like {{...}} remain visible — they will be substituted automatically when signing."
 
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Зростання відповіді"
@@ -6308,6 +6245,10 @@ msgstr "Choose a team"
 msgid "Оновлюємо PDF…"
 msgstr "Updating the PDF…"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Адміністратор винен ці суми — вони не входять до виплати вище"
+msgstr "The admin owes these amounts — they are not part of the payout above"
+
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "Файл завантажено"
 msgstr "File uploaded"
@@ -7534,6 +7475,10 @@ msgstr "Owner"
 msgid "Команда"
 msgstr "Team"
 
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+msgid "Виплата в USDT (on-chain)"
+msgstr "USDT payout (on-chain)"
+
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Причина"
@@ -7684,11 +7629,6 @@ msgstr "Could not load the document"
 #: apps/web/app/components/job-queue/ExternalSourcesBlock.tsx
 msgid "Загальні фільтри: senior, віддалено, нові"
 msgstr "General filters: senior, remote, newest"
-
-#. placeholder {0}: obligationTxs.length
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Зобов’язання компанії ({0})"
-msgstr "Company obligations ({0})"
 
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid " · усі"
@@ -7939,10 +7879,6 @@ msgstr "New"
 #: apps/web/app/components/documents/document-row.tsx
 msgid "Видалити назавжди"
 msgstr "Delete permanently"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Компанія винна ці суми — вони не входять до виплати вище"
-msgstr "The company owes these amounts — they are not part of the payout above"
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
@@ -8711,10 +8647,6 @@ msgstr "USDT wallet (ERC-20)"
 msgid "Ім’я: Я–А"
 msgstr "Name: Z–A"
 
-#: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
-msgid "Так виглядатиме договір у PDF. Токени виду {{...}} лишаються видимими — вони підставляться автоматично під час підписання. Блок «Реквізити компанії» додається в кінці."
-msgstr "This is how the contract will look in the PDF. Tokens like {{...}} remain visible — they will be substituted automatically when signing. A “Company details” block is appended at the end."
-
 #: apps/web/app/components/user-profile/tabs/RequisitesTab.tsx
 msgid "USDT (ERC-20) — мережа Ethereum"
 msgstr "USDT (ERC-20) — Ethereum network"
@@ -9172,10 +9104,6 @@ msgstr "Creating…"
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
 msgid "Відновити все"
 msgstr "Restore all"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Адресу не налаштовано"
-msgstr "Address not configured"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Витрата без проєкту ділиться з CheekyCheeseIT за вашою часткою."
@@ -10143,6 +10071,10 @@ msgstr "General"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/receipt-panel.tsx
 msgid "Немає прикріпленого чека"
 msgstr "No receipt attached"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+msgid "Виплата готівкою"
+msgstr "Cash payout"
 
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Немає доходів"
@@ -11577,9 +11509,10 @@ msgstr "Active"
 msgid "Читання файлу…"
 msgstr "Reading the file…"
 
+#. placeholder {0}: obligationTxs.length
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Адреса гаманця компанії (USDT ERC-20):"
-msgstr "Company wallet address (USDT ERC-20):"
+msgid "Зобов’язання адміністратора ({0})"
+msgstr "Admin obligations ({0})"
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Ваш контракт"
@@ -13038,6 +12971,10 @@ msgstr "Note (max 2000 characters)"
 msgid "не латиницею"
 msgstr "not in Latin letters"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Адміністратор ще не вказав гаманець"
+msgstr "The admin has not set a wallet yet"
+
 #: apps/web/app/hooks/use-legend.ts
 msgid "Не вдалося додати запис. Спробуйте ще раз"
 msgstr "Could not add the entry. Try again"
@@ -13843,6 +13780,11 @@ msgstr "Could not load the contract variables"
 msgid "Навичка {n}"
 msgstr "Skill {n}"
 
+#. placeholder {0}: fmtAmount(payout.payableAmount, 'USDT')
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Переведіть {0} на адресу гаманця адміністратора (ERC-20), потім вставте хеш транзакції."
+msgstr "Transfer {0} to the admin's wallet address (ERC-20), then paste the transaction hash."
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "немає в шапці першої сторінки"
 msgstr "missing from the page 1 header"
@@ -14379,6 +14321,7 @@ msgstr "the source asked us to wait (429)"
 msgid "Попередній перегляд умов"
 msgstr "Terms preview"
 
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Виплата"
 msgstr "Payout"
@@ -15576,11 +15519,6 @@ msgstr "Specify at least one setting"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
-msgid "zod-error.COMPANY_ACCOUNT_USDT_ONLY"
-msgstr "Company account operations are in USDT only"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.CONTRACT_DOCUMENT_PROJECT_REQUIRED"
 msgstr "Choose a project — a contract can't be uploaded without one"
 
@@ -15783,11 +15721,6 @@ msgstr "State a reason for the rejection"
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.REJECTION_REASON_TOO_LONG"
 msgstr "Rejection reason — 500 characters max"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/zod-errors.ts
-msgid "zod-error.REQUISITES_TOO_LONG"
-msgstr "Company details must not exceed 10,000 characters"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
