@@ -1779,10 +1779,6 @@ msgstr "Total income"
 msgid "Очікує"
 msgstr "Pending"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
-msgid "Виплата в USDT адміністратору"
-msgstr "USDT payout to the admin"
-
 #: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
 msgid "Виключити"
 msgstr "Remove"
@@ -2379,6 +2375,10 @@ msgstr "This resets the employee’s signature and onboarding (removes the Terms
 msgid "Контракт можна додати пізніше з профілю користувача."
 msgstr "The contract can be added later from the user's profile."
 
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+msgid "Виплата в USDT на гаманець адміністратора (вручну)"
+msgstr "USDT payout to the admin's wallet (manual)"
+
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.ACCOUNT_DISABLED"
@@ -2832,12 +2832,12 @@ msgstr "This row closed an obligation — its amount is fixed in the settlement,
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN"
-msgstr "Only an admin can close a company obligation"
+msgstr "Only an admin can close an admin obligation"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN"
-msgstr "Only an admin can see the company's obligations"
+msgstr "Only an admin can see the admin's obligations"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -2872,7 +2872,7 @@ msgstr "A payout can't be deleted"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DELETE_SOURCE_OF_OBLIGATION_FORBIDDEN"
-msgstr "A transaction that is the source of a company obligation can't be deleted"
+msgstr "A transaction that is the source of an admin obligation can't be deleted"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -2932,7 +2932,7 @@ msgstr "Only drop income can be edited"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EDIT_INCOME_CASH_SETTLED"
-msgstr "Settlements have already been made against the company's obligations for this income — the income date can't be moved across the November / December 2026 boundary"
+msgstr "Settlements have already been made against the admin's obligations for this income — the income date can't be moved across the November / December 2026 boundary"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3052,7 +3052,7 @@ msgstr "The transaction behind this obligation is no longer awaiting payout — 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_OBLIGATION_NOT_COMPANY_TYPE"
-msgstr "This isn't a company obligation"
+msgstr "This isn't an admin obligation"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3172,12 +3172,12 @@ msgstr "Some transactions are already in a payout or unavailable — refresh the
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_TX_BEFORE_REQUEST"
-msgstr "The transfer was made before the payout request was created"
+msgstr "The transfer was made before the payout request was created. Send a new transfer after the request was created, or enter the correct transaction hash"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_WALLET_NOT_CURRENT"
-msgstr "The payout request was issued to a wallet that is no longer the admin's current wallet; confirm it manually"
+msgstr "The payout request was issued to a wallet that is no longer the admin's current wallet. Ask the admin to confirm the payout manually"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3502,7 +3502,7 @@ msgstr "The transaction isn't confirmed on-chain yet — try again later"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET"
-msgstr "The transaction recipient doesn't match the company wallet"
+msgstr "The transfer's recipient doesn't match the admin's wallet on the payout request"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4811,10 +4811,6 @@ msgstr "Edit account"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Створіть підключення та одразу задайте write-only signing secret."
 msgstr "Create a connection and set a write-only signing secret right away."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
-msgid "Переведіть суму компанії та підтвердьте оплату."
-msgstr "Transfer the amount to the company and confirm the payment."
 
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
 msgid "Не вдалося зберегти — недостатньо прав"
@@ -7485,10 +7481,6 @@ msgstr "Owner"
 msgid "Команда"
 msgstr "Team"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
-msgid "Виплата в USDT (on-chain)"
-msgstr "USDT payout (on-chain)"
-
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Причина"
@@ -9251,6 +9243,10 @@ msgstr "Already recorded for this month: {0, plural, one {# salary part} other {
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Черга з’явиться, коли адміністратор додасть вас до команди."
 msgstr "The queue appears once an admin adds you to a team."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
+msgid "Переведіть суму на гаманець адміністратора та підтвердьте оплату."
+msgstr "Transfer the amount to the admin's wallet and confirm the payment."
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
@@ -12113,6 +12109,10 @@ msgstr "No contract yet"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Змінити"
 msgstr "Change"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+msgid "Виплата в USDT на гаманець адміністратора"
+msgstr "USDT payout to the admin's wallet"
 
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Частка в проєкті тепер {percent}%"

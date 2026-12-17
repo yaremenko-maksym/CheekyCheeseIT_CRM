@@ -1779,10 +1779,6 @@ msgstr "Загальний дохід"
 msgid "Очікує"
 msgstr "Очікує"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
-msgid "Виплата в USDT адміністратору"
-msgstr "Виплата в USDT адміністратору"
-
 #: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
 msgid "Виключити"
 msgstr "Виключити"
@@ -2378,6 +2374,10 @@ msgstr "Це скине підпис і онбординг співробітн�
 #: apps/web/app/components/users/user-dialog/WizardStep2.tsx
 msgid "Контракт можна додати пізніше з профілю користувача."
 msgstr "Контракт можна додати пізніше з профілю користувача."
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+msgid "Виплата в USDT на гаманець адміністратора (вручну)"
+msgstr "Виплата в USDT на гаманець адміністратора (вручну)"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4811,10 +4811,6 @@ msgstr "Редагувати акаунт"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Створіть підключення та одразу задайте write-only signing secret."
 msgstr "Створіть підключення та одразу задайте write-only signing secret."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
-msgid "Переведіть суму компанії та підтвердьте оплату."
-msgstr "Переведіть суму компанії та підтвердьте оплату."
 
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
 msgid "Не вдалося зберегти — недостатньо прав"
@@ -7485,10 +7481,6 @@ msgstr "Власник"
 msgid "Команда"
 msgstr "Команда"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
-msgid "Виплата в USDT (on-chain)"
-msgstr "Виплата в USDT (on-chain)"
-
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Причина"
@@ -9251,6 +9243,10 @@ msgstr "Вже внесено за цей місяць: {0, plural, one {# ча�
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Черга з’явиться, коли адміністратор додасть вас до команди."
 msgstr "Черга з’явиться, коли адміністратор додасть вас до команди."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
+msgid "Переведіть суму на гаманець адміністратора та підтвердьте оплату."
+msgstr "Переведіть суму на гаманець адміністратора та підтвердьте оплату."
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
@@ -12113,6 +12109,10 @@ msgstr "Контракту ще немає"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Змінити"
 msgstr "Змінити"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+msgid "Виплата в USDT на гаманець адміністратора"
+msgstr "Виплата в USDT на гаманець адміністратора"
 
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Частка в проєкті тепер {percent}%"
