@@ -2,6 +2,7 @@ import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import { NOTIFICATION_TITLES, type SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
 import { users, type User } from '../database/schema'
@@ -250,7 +251,13 @@ export class SeniorShareChangeService {
       // the client re-translates by `code` (`getApiErrorMessage`), so this
       // string is no longer what reaches the browser (the English fallback
       // in the HTTP body is for logs only).
-      throw apiError('SHARE_DECISION_IMPERSONATION', HttpStatus.FORBIDDEN)
+      // Backlog 215: the refusal is audited before any transaction opens.
+      return denyUnderImpersonation(this.db, {
+        code: 'SHARE_DECISION_IMPERSONATION',
+        actorId: currentUser.impersonatorId,
+        targetId: currentUser.id,
+        path: 'POST /users/:id/senior-share/approve',
+      })
     }
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
@@ -300,7 +307,12 @@ export class SeniorShareChangeService {
       // task-648-fix-round-1 (COPY-H-1): same reasoning as approve above.
       // task-i18n-stage2-task5: same code, see approveSeniorShareChange's
       // comment above.
-      throw apiError('SHARE_DECISION_IMPERSONATION', HttpStatus.FORBIDDEN)
+      return denyUnderImpersonation(this.db, {
+        code: 'SHARE_DECISION_IMPERSONATION',
+        actorId: currentUser.impersonatorId,
+        targetId: currentUser.id,
+        path: 'POST /users/:id/senior-share/reject',
+      })
     }
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {

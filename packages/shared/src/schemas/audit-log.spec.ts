@@ -28,6 +28,7 @@ describe('auditActionSchema — every member is a real, distinct literal', () =>
     'availability_change',
     'tailored_resume_generate',
     'tailored_resume_edit',
+    'impersonation_denied',
   ] as const
 
   it.each(MEMBERS)('accepts %s', (member) => {

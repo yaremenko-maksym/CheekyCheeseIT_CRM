@@ -43,6 +43,10 @@ export const auditActionSchema = z.enum([
   // with ids and flags only (opportunity, team, run or render id, overwrite), never text.
   'tailored_resume_generate',
   'tailored_resume_edit',
+  // Backlog 215: a consent decision (sign, accept, approve/reject, preferences) refused under
+  // "log in as". Written by `denyUnderImpersonation` with the code and route only; actor is the
+  // real operator, target the impersonated employee.
+  'impersonation_denied',
 ])
 
 export const auditChangeSchema = z.object({
