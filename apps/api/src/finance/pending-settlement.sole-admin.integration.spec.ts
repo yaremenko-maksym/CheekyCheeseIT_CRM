@@ -153,14 +153,18 @@ describe.skipIf(!hasDatabaseUrl())('settle-by-admin — sole ADMIN payer, S2 (re
     return row
   }
 
-  function settle(mode: PayMode, obligationId: string) {
+  async function settle(mode: PayMode, obligationId: string) {
     if (mode === 'admin-default') return svc.settleByAdmin(obligationId, adminA)
-    if (mode === 'admin-explicit')
+    if (mode === 'admin-explicit') {
+      // F5: an archived ADMIN cannot pay, so the explicit payer must be active. `isolateSoleAdmin`
+      // archived B; an explicit payer never reaches `resolveSoleAdmin`, so re-activating B is safe.
+      await q(`UPDATE users SET archived_at = NULL WHERE id = $1`, [ADMIN_B])
       return svc.settleByAdmin(obligationId, adminA, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN_B,
         ...receipt(),
       })
+    }
     return svc.settleByAdmin(obligationId, manager, {
       fundingSource: 'ADMIN_PERSONAL',
       ...receipt(),
@@ -238,6 +242,24 @@ describe.skipIf(!hasDatabaseUrl())('settle-by-admin — sole ADMIN payer, S2 (re
       expect(await holdingOf(payer)).toBeCloseTo(before - iou.amount, 6)
     },
   )
+
+  it('F5: an archived explicit ADMIN payer is refused 400 and nothing moves', async () => {
+    const iou = await seedIou('ADMIN')
+    // `isolateSoleAdmin` left B archived.
+    await expect(
+      svc.settleByAdmin(iou.obligationId, adminA, {
+        fundingSource: 'ADMIN_PERSONAL',
+        payerAdminId: ADMIN_B,
+        ...receipt(),
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_PAYER_ADMIN_ARCHIVED', statusCode: 400 },
+    })
+    expect(await sourceRow(iou.sourceId)).toMatchObject({
+      status: 'PENDING_PAYMENT',
+      ob: 'PENDING',
+    })
+  })
 
   it('AC 3: a DROP IOU settle stores ADMIN_PERSONAL and the sole ADMIN as sender (regression)', async () => {
     const iou = await seedIou('ADMIN', 'DROP')

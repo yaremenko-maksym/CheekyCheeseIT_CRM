@@ -1126,6 +1126,11 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     const reopened = await derivativeFor(SENIOR.id)
     expect(reopened.row.senderId).toBe(ADMIN.id)
 
+    // F5: an archived ADMIN cannot pay at all, so admin two must be active for this test to reach
+    // the partner comparison. `isolateSoleAdmin` archived it; an explicit payer skips the sole-ADMIN
+    // lookup, and the `beforeEach` re-isolation archives it again for the next test.
+    await dbSvc.db.update(users).set({ archivedAt: null }).where(eq(users.id, ADMIN_TWO.id))
+
     await expect(
       settleSvc.settleByAdmin(reopened.obligation.id, ADMIN_TWO, {
         fundingSource: 'ADMIN_PERSONAL',
