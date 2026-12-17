@@ -16,11 +16,17 @@ const config = { get: configGet } as unknown as ConfigService<Env>
 describe('DatabaseService pool error listener', () => {
   let service: DatabaseService
   let errorSpy: ReturnType<typeof vi.spyOn>
+  let querySpy: ReturnType<typeof vi.spyOn>
 
   beforeEach(async () => {
     // Outside an agent session (as in CI), so the dev live-DB preflight stays out of this
     // describe even though the run itself carries agent markers; it has its own below.
     for (const marker of AGENT_MARKER_ENVS) vi.stubEnv(marker, '')
+    // The backlog-247 boot guard queries current_database() outside production; answer it with
+    // a CI-like name so init does not dial the unreachable URL.
+    querySpy = vi.spyOn(Pool.prototype, 'query').mockResolvedValue({
+      rows: [{ name: 'crm_ci' }],
+    } as never)
     configGet.mockClear()
     errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
     service = new DatabaseService(config)
@@ -29,6 +35,7 @@ describe('DatabaseService pool error listener', () => {
 
   afterEach(async () => {
     await service.onModuleDestroy()
+    querySpy.mockRestore()
     errorSpy.mockRestore()
     vi.unstubAllEnvs()
   })
@@ -141,5 +148,87 @@ describe('DatabaseService dev live-DB preflight', () => {
     currentDatabaseIs('crm_db')
     await expect(service.onModuleInit()).rejects.toThrow('process.exit(1)')
     expect(querySpy).toHaveBeenCalledWith('SELECT current_database() AS name')
+  })
+})
+
+// Backlog 247, the check on closing: whoever started the API and however, a non-production boot
+// whose own connection reports the live database refuses before `db` exists. Not agent-scoped.
+// The connection is stubbed (Pool.prototype.query): nothing here reaches a real database.
+describe('DatabaseService live-DB boot guard', () => {
+  let exitSpy: ReturnType<typeof vi.spyOn>
+  let errorSpy: ReturnType<typeof vi.spyOn>
+  let querySpy: ReturnType<typeof vi.spyOn>
+  let service: DatabaseService
+
+  beforeEach(() => {
+    // No agent markers: the backlog-240 preflight is out of the way, so only the boot guard acts.
+    for (const marker of AGENT_MARKER_ENVS) vi.stubEnv(marker, '')
+    exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code: number) => {
+      throw new Error(`process.exit(${code})`)
+    }) as never)
+    errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    querySpy = vi.spyOn(Pool.prototype, 'query')
+    service = new DatabaseService(config)
+  })
+
+  afterEach(async () => {
+    await service.onModuleDestroy()
+    querySpy.mockRestore()
+    errorSpy.mockRestore()
+    exitSpy.mockRestore()
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it('exits 1 on the live name outside an agent session, naming the database and the hatch', async () => {
+    querySpy.mockResolvedValue({ rows: [{ name: 'crm_db' }] } as never)
+    await expect(service.onModuleInit()).rejects.toThrow('process.exit(1)')
+    expect(querySpy).toHaveBeenCalledWith('SELECT current_database() AS name')
+    expect(exitSpy).toHaveBeenCalledWith(1)
+    const message = String(errorSpy.mock.calls[0]?.[0])
+    expect(message).toContain(
+      "[live-db-boot-guard] REFUSED: this API is connected to the live database 'crm_db'",
+    )
+    expect(message).toContain('API_CONFIRM_LIVE_DB_NAME=crm_db')
+    expect(service.db).toBeUndefined()
+  })
+
+  it('continues on the CI database with a single current_database() round-trip', async () => {
+    querySpy.mockResolvedValue({ rows: [{ name: 'crm_ci' }] } as never)
+    await service.onModuleInit()
+    expect(exitSpy).not.toHaveBeenCalled()
+    expect(querySpy).toHaveBeenCalledTimes(1)
+    expect(service.db).toBeDefined()
+  })
+
+  it('shares that round-trip with the agent preflight', async () => {
+    vi.stubEnv('CLAUDECODE', '1')
+    querySpy.mockResolvedValue({ rows: [{ name: 'crm_qa' }] } as never)
+    await service.onModuleInit()
+    expect(querySpy).toHaveBeenCalledTimes(1)
+    expect(service.db).toBeDefined()
+  })
+
+  it('lets a failed current_database() read fail the boot', async () => {
+    querySpy.mockRejectedValue(new Error('connect ECONNREFUSED'))
+    await expect(service.onModuleInit()).rejects.toThrow('connect ECONNREFUSED')
+    expect(service.db).toBeUndefined()
+  })
+
+  it('continues on the live name when the shell typed the hatch (captured at import)', async () => {
+    vi.stubEnv('API_CONFIRM_LIVE_DB_NAME', 'crm_db')
+    vi.resetModules()
+    const { DatabaseService: FreshService } = await import('./database.service')
+    service = new FreshService(config) // afterEach closes its pool
+    querySpy.mockResolvedValue({ rows: [{ name: 'crm_db' }] } as never)
+    await service.onModuleInit()
+    expect(exitSpy).not.toHaveBeenCalled()
+    expect(service.db).toBeDefined()
+  })
+
+  it('ignores a hatch that reached process.env only after import (apps/api/.env)', async () => {
+    vi.stubEnv('API_CONFIRM_LIVE_DB_NAME', 'crm_db')
+    querySpy.mockResolvedValue({ rows: [{ name: 'crm_db' }] } as never)
+    await expect(service.onModuleInit()).rejects.toThrow('process.exit(1)')
   })
 })
