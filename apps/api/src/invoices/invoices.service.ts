@@ -407,17 +407,25 @@ export class InvoicesService {
             inArray(nonDeletedTransactions.type, ['SENIOR_INCOME', 'DROP_INCOME']),
           ),
         )
-      const names: string[] = []
-      const seen = new Set<string>()
-      for (const incomeRow of linkedIncomes) {
-        if (!incomeRow.projectId || seen.has(incomeRow.projectId)) continue
-        seen.add(incomeRow.projectId)
-        const project = await this.db.db.query.projects.findFirst({
-          where: eq(projects.id, incomeRow.projectId),
-        })
-        if (project) names.push(project.name)
-      }
-      projectNames = names
+        // Deterministic first-seen order for `projectNames` (backlog 407).
+        .orderBy(asc(nonDeletedTransactions.createdAt), asc(nonDeletedTransactions.id))
+      // backlog 407: one batched projects query instead of a findFirst per
+      // distinct projectId; names keep the first-seen id order.
+      const projectIds = [
+        ...new Set(linkedIncomes.flatMap((row) => (row.projectId ? [row.projectId] : []))),
+      ]
+      const projectRows =
+        projectIds.length === 0
+          ? []
+          : await this.db.db.query.projects.findMany({
+              where: inArray(projects.id, projectIds),
+              columns: { id: true, name: true },
+            })
+      const nameById = new Map(projectRows.map((p) => [p.id, p.name]))
+      projectNames = projectIds.flatMap((id) => {
+        const name = nameById.get(id)
+        return name === undefined ? [] : [name]
+      })
       contractNumber =
         counterpartyRow.role === 'ADMIN' || counterpartyRow.role === 'MANAGER'
           ? null
