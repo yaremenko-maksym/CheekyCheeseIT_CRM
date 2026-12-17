@@ -10,8 +10,6 @@
  * being right is the failure mode that would actually cost money:
  *
  *   REFUSED — new entitlement, money-out to a departed ADMIN partner
- *     • CompanyAccountService.createDividend      (a discretionary profit
- *       distribution decided NOW; nothing about it was earned earlier)
  *     • TransactionsService.createAdminTransfer   (credits the RECEIVER, i.e.
  *       places more company money in a departed partner's hands)
  *
@@ -50,7 +48,6 @@ import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
-import { CompanyAccountService } from './company-account.service'
 import { PendingSettlementService } from './pending-settlement.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
@@ -170,11 +167,6 @@ class TestDatabaseModule {}
       inject: [DatabaseService],
     },
     {
-      provide: CompanyAccountService,
-      useFactory: (db: DatabaseService) => new CompanyAccountService(db, fakeEtherscan),
-      inject: [DatabaseService],
-    },
-    {
       provide: PendingSettlementService,
       useFactory: (db: DatabaseService) =>
         new PendingSettlementService(db, stubInvoices, fakeNbu as NbuCurrencyService),
@@ -186,7 +178,6 @@ class Am88Module {}
 
 describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (real DB)', () => {
   let txSvc: TransactionsService
-  let accountSvc: CompanyAccountService
   let settleSvc: PendingSettlementService
   let dbSvc: DatabaseService
 
@@ -247,7 +238,6 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
     const moduleRef = await Test.createTestingModule({ imports: [Am88Module] }).compile()
     await moduleRef.init()
     txSvc = moduleRef.get(TransactionsService)
-    accountSvc = moduleRef.get(CompanyAccountService)
     settleSvc = moduleRef.get(PendingSettlementService)
     dbSvc = moduleRef.get(DatabaseService)
   })
@@ -329,50 +319,6 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
 
   // ── AC3 — money-out to a departed ADMIN partner ──────────────────────────
   describe('AC3 — new entitlement for an archived ADMIN is refused', () => {
-    it('createDividend refuses an archived receiver, and books nothing', async () => {
-      await archive(ADMIN_B_ID)
-      const before = await dbSvc.db
-        .select({ id: transactions.id })
-        .from(transactions)
-        .where(eq(transactions.type, 'DIVIDEND_TO_ADMIN'))
-
-      await expect(
-        accountSvc.createDividend(
-          {
-            amount: 100,
-            adminId: ADMIN_B_ID,
-            idempotencyKey: randomUUID(),
-            receiptExternalUrl: `${EXPLORER_RECEIPT}div`,
-          },
-          ADMIN_A,
-        ),
-      ).rejects.toMatchObject({
-        response: expect.objectContaining({
-          code: 'FINANCE_DIVIDEND_RECEIVER_ARCHIVED',
-          statusCode: 400,
-        }),
-      })
-
-      const after = await dbSvc.db
-        .select({ id: transactions.id })
-        .from(transactions)
-        .where(eq(transactions.type, 'DIVIDEND_TO_ADMIN'))
-      expect(after.length).toBe(before.length)
-    })
-
-    it('CONTROL: the same dividend to an ACTIVE admin partner goes through', async () => {
-      const created = await accountSvc.createDividend(
-        {
-          amount: 100,
-          adminId: ADMIN_B_ID,
-          idempotencyKey: randomUUID(),
-          receiptExternalUrl: `${EXPLORER_RECEIPT}divok`,
-        },
-        ADMIN_A,
-      )
-      expect(created.receiverId).toBe(ADMIN_B_ID)
-    })
-
     it('createAdminTransfer refuses an archived RECEIVER', async () => {
       await archive(ADMIN_B_ID)
       await expect(

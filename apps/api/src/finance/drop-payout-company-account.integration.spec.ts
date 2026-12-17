@@ -8,7 +8,6 @@ import type { SessionUser } from '@crm/shared'
 import { MAKSYM_ID, KOSTYA_ID } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
-import { CompanyAccountService } from './company-account.service'
 import { PendingSettlementService } from './pending-settlement.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
@@ -214,12 +213,6 @@ class TestDatabaseModule {}
       inject: [DatabaseService],
     },
     {
-      provide: CompanyAccountService,
-      useFactory: (db: DatabaseService) =>
-        new CompanyAccountService(db, fakeEtherscan as EtherscanService),
-      inject: [DatabaseService],
-    },
-    {
       provide: PendingSettlementService,
       useFactory: (db: DatabaseService) =>
         new PendingSettlementService(db, stubInvoices as never, fakeNbu as NbuCurrencyService),
@@ -233,7 +226,6 @@ describe.skipIf(!hasDatabaseUrl())(
   'drop payout → company account + senior obligation (real DB)',
   () => {
     let svc: TransactionsService
-    let companySvc: CompanyAccountService
     let settleSvc: PendingSettlementService
     let dbSvc: DatabaseService
 
@@ -258,7 +250,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // account, so both balances add that credit (as payout-no-admin-split does).
     async function displayBalance(): Promise<number> {
       return (
-        (await companySvc.getAccount(ADMIN_MAKSYM)).balance +
+        (await computeCompanyAccountBalanceFromLedger(dbSvc.db)) +
         (await adminPayoutCredit(dbSvc.db, MAKSYM_ID))
       )
     }
@@ -486,7 +478,6 @@ describe.skipIf(!hasDatabaseUrl())(
       const moduleRef = await Test.createTestingModule({ imports: [DpcaTestModule] }).compile()
       await moduleRef.init()
       svc = moduleRef.get(TransactionsService)
-      companySvc = moduleRef.get(CompanyAccountService)
       settleSvc = moduleRef.get(PendingSettlementService)
       dbSvc = moduleRef.get(DatabaseService)
 

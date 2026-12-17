@@ -9,7 +9,6 @@ import type { SessionUser } from '@crm/shared'
 import { MAKSYM_ID, KOSTYA_ID, COMPANY_ACCOUNT_RECEIVER, createUsdtIncomeSchema } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
-import { CompanyAccountService } from './company-account.service'
 import { PendingSettlementService } from './pending-settlement.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
@@ -206,11 +205,6 @@ class TestDatabaseModule {}
           nbuCurrencyService: fakeNbu as NbuCurrencyService,
           etherscanService: fakeEtherscan,
         }),
-      inject: [DatabaseService],
-    },
-    {
-      provide: CompanyAccountService,
-      useFactory: (db: DatabaseService) => new CompanyAccountService(db, fakeEtherscan),
       inject: [DatabaseService],
     },
     {
