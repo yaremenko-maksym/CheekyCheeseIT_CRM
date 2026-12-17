@@ -24,6 +24,9 @@ type NotifyPendingShareInput = {
   approverUserId: string
   proposedPercent: number
   previousPercent: number
+  // S5 H1 (item 193): BASE level — effective-after-approval equals proposedPercent
+  // (no PROJECT/TEAM fallback above a base share).
+  effectivePercentAfterApproval: number
   /**
    * QA-H-1 (manual-qa круг 3, #664): строка `approvals`, которую это
    * уведомление и представляет. Берётся из возврата
@@ -162,6 +165,7 @@ export class SeniorShareChangeService {
       approverUserId: existing.id,
       proposedPercent: requestedPercent,
       previousPercent: existing.seniorSharePercent,
+      effectivePercentAfterApproval: requestedPercent,
       approvalId: approval.id,
     })
     return { pendingSeniorSharePercent: requestedPercent }

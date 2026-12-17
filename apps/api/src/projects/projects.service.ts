@@ -54,6 +54,7 @@ import {
 } from './project-update-data.util'
 import { UsersService } from '../users/users.service'
 import {
+  buildPendingSeniorShareDto,
   isDropOverrideChange,
   isSeniorOverrideChange,
   pickDropDefault,
@@ -640,19 +641,27 @@ export class ProjectsService {
     // every other entitlement column (no proposal spam on a routine resubmit
     // of an unchanged form).
     if (isSeniorOverrideChange(overrideEffective, project.seniorSharePercentOverride)) {
+      // S5 H1 (item 193): the effective percent after approval, reused from
+      // `buildPendingSeniorShareDto` (project-share.util.ts) — not recomputed.
+      const teamOverridesBySeniorId = await this.read.loadTeamOverridesBySenior([project])
+      const effectivePercentAfterApproval = project.senior
+        ? buildPendingSeniorShareDto(project.senior, overrideEffective, teamOverridesBySeniorId)
+            .effectivePercentAfterApproval
+        : (overrideEffective ?? pickSeniorDefault(project.senior))
       await this.shareChange.proposeSeniorShareChange(
         id,
         project.seniorId,
         overrideEffective,
+        currentUser.impersonatorId ?? currentUser.id,
         // task-648-fix-round-1 (SR-M-2): attribute to the real operator
         // under impersonation, not the impersonated identity — regression
         // of the same fix `update()`'s OWN audit-log calls already apply a
         // few lines below (security-review round 2, authz-hardening).
-        currentUser.impersonatorId ?? currentUser.id,
         project.seniorSharePercentOverride ?? null,
         // ORCH-3 (fix-round 7): companyName, не projects.name — параметр остаётся
         // projectName (см. NotifyPendingShareInput/proposeSeniorShareChange).
         project.companyName,
+        effectivePercentAfterApproval,
       )
     }
     // task-648-fix-round-2 (SR-H-2): there is deliberately NO `else` branch

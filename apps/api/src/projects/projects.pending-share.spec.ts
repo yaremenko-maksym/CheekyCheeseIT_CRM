@@ -470,6 +470,9 @@ describe('ProjectsService — notification seam (position 6 hand-off)', () => {
       approverUserId: 'senior-1',
       proposedPercent: 30,
       previousPercent: null,
+      // S5 H1 (item 193): effective-after-approval for the project override 30 —
+      // PROJECT level wins over TEAM/default, so it equals the requested value.
+      effectivePercentAfterApproval: 30,
       projectName: 'Acme Corp',
       // QA-H-1 (круг 3): идентификатор ОТКРЫВШЕЙСЯ строки согласования.
       approvalId: 'approval-1',

@@ -295,10 +295,10 @@ describe('INVOICE_SIGN_IMPERSONATION catalog entry', () => {
   it('renders the exact uk and en sentence — no closing period, «рахунок» not «інвойс»', () => {
     const descriptor = API_ERROR_MESSAGES.INVOICE_SIGN_IMPERSONATION
     expect(createI18n('uk')._(descriptor)).toBe(
-      'Ви увійшли як інший співробітник — підписати його рахунок може лише він сам',
+      'Ви увійшли як інший співробітник — підписати його рахунок може лише він сам. Вийдіть із режиму «увійти як», щоб діяти від свого імені.',
     )
     expect(createI18n('en')._(descriptor)).toBe(
-      "You're signed in as another employee — only they can sign their invoice",
+      "You're signed in as another employee — only they can sign their invoice. Exit “log in as” mode to act as yourself.",
     )
   })
 })

@@ -29,6 +29,13 @@ type NotifyPendingShareInput = {
   proposedPercent: number | null
   previousPercent: number | null
   /**
+   * S5 H1 (item 193): the effective share percent after approval — PROJECT level
+   * resolves PROJECT→TEAM→default via `buildPendingSeniorShareDto` (reused from
+   * `project-share.util.ts`, not recomputed here); BASE level equals `proposedPercent`.
+   * Present on every new row; old stored rows lack it and keep the old rendering.
+   */
+  effectivePercentAfterApproval: number
+  /**
    * task-notification-types-producers (позиция 6). Название снимается В МОМЕНТ
    * предложения и передаётся сюда вызывающим, у которого строка проекта уже на
    * руках. Не читается заново: лишний запрос на пути, где данные уже есть, — и
@@ -102,6 +109,7 @@ export class ProjectShareChangeService {
           projectName: input.projectName,
           previousPercent: input.previousPercent,
           proposedPercent: input.proposedPercent,
+          effectivePercentAfterApproval: input.effectivePercentAfterApproval,
           approvalId: input.approvalId,
         },
         // Ключа НЕТ намеренно: повторное предложение обязано спросить заново —
@@ -133,6 +141,9 @@ export class ProjectShareChangeService {
     // То же самое и по той же причине — название проекта для подписи
     // уведомления (позиция 6).
     projectName: string | null,
+    // S5 H1 (item 193): the effective percent after approval, computed by the
+    // caller via `buildPendingSeniorShareDto` (project-share.util.ts).
+    effectivePercentAfterApproval: number,
   ): Promise<void> {
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
@@ -159,6 +170,7 @@ export class ProjectShareChangeService {
           approverUserId,
           proposedPercent: proposedValue,
           previousPercent: previousValue,
+          effectivePercentAfterApproval,
           projectName,
           approvalId: approval.id,
         })

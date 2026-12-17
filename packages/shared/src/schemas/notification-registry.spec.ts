@@ -543,11 +543,16 @@ describe('реестр сообщений — источник для i18n:extra
     }
   })
 
-  it('MISC_MESSAGES — все одиннадцать «мелких» сообщений', () => {
+  it('MISC_MESSAGES — все дванадцять «мелких» повідомлень', () => {
     const expected: Record<string, { id: string; message: string }> = {
       percentText: {
         id: 'notification.percentText',
         message: '{value, select, null {не задана} other {{value}%}}',
+      },
+      // S5 H1 (item 193): default suffix after an effective percent on a cleared override.
+      percentDefaultSuffix: {
+        id: 'notification.percentDefaultSuffix',
+        message: '(за замовчуванням)',
       },
       // SR-L-1 (security-review круг 1, #714): `hasName` вместо ветвления по
       // значению `name` — см. doc-комментарий в notification-registry.ts.
@@ -638,6 +643,54 @@ describe('describeNotification — подробности из данных, н�
       approvalId: uuid,
     })
     expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, UK)).toBe('26% → 30% · проєкт Acme')
+  })
+  // S5 H1 (item 193): «clear override» proposal — proposedPercent null — shows the
+  // effective-after-approval percent with the default suffix.
+  it('доля по проекту (очистка перевищення): 30% → 25% (за замовчуванням)', () => {
+    const data = notificationDataSchemaFor('SHARE_CONFIRM_REQUIRED').parse({
+      scope: 'PROJECT',
+      projectName: 'Acme',
+      previousPercent: 30,
+      proposedPercent: null,
+      effectivePercentAfterApproval: 25,
+      approvalId: uuid,
+    })
+    expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, UK)).toBe(
+      '30% → 25% (за замовчуванням) · проєкт Acme',
+    )
+    expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, EN)).toBe(
+      '30% → 25% (default) · project Acme',
+    )
+  })
+  // S5 H1 (item 193): base-scope «clear override» uses proposedPercent == effective (no higher fallback).
+  it('базова доля (очистка перевищення): процент лише з даних, без «не задана»', () => {
+    const data = notificationDataSchemaFor('SHARE_CONFIRM_REQUIRED').parse({
+      scope: 'BASE',
+      projectName: null,
+      previousPercent: 40,
+      proposedPercent: null,
+      effectivePercentAfterApproval: 26,
+      approvalId: uuid,
+    })
+    expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, UK)).toBe(
+      'Частка за замовчуванням: 40% → 26% (за замовчуванням)',
+    )
+    expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, EN)).toBe(
+      'Default share: 40% → 26% (default)',
+    )
+  })
+  // S5 H1 (item 193): old row without effectivePercentAfterApproval keeps the old `не задана` rendering.
+  it('старі рядки без effectivePercentAfterApproval — старе «не задана»', () => {
+    const data = notificationDataSchemaFor('SHARE_CONFIRM_REQUIRED').parse({
+      scope: 'BASE',
+      projectName: null,
+      previousPercent: 40,
+      proposedPercent: null,
+      approvalId: uuid,
+    })
+    expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, UK)).toBe(
+      'Частка за замовчуванням: 40% → не задана',
+    )
   })
 
   // COPY-H-6 + COPY-M-3: причина — отдельной строкой (не приклеена к имени

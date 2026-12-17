@@ -157,6 +157,10 @@ export const dataSchemas = {
     projectName: objectName.nullable(),
     previousPercent: percent,
     proposedPercent: percent,
+    // What the share WOULD be after approval (project level resolves PROJECT→TEAM→default;
+    // base level equals `proposedPercent`). Absent on rows written before this field
+    // existed — old rows keep the old `30% → не задана` rendering.
+    effectivePercentAfterApproval: percent.optional(),
     approvalId,
   }),
   // i18n server-text PR2: the producer ships a code, not the Russian string

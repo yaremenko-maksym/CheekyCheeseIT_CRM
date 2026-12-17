@@ -50,27 +50,33 @@ export const BASE_ERROR_MESSAGES: Record<BaseErrorCode, MessageDescriptor> = {
   },
   CONTRACT_SIGN_IMPERSONATION: /* i18n */ {
     id: 'api-error.CONTRACT_SIGN_IMPERSONATION',
-    message: 'Ви увійшли як інший співробітник — підписати його контракт може лише він сам',
+    message:
+      'Ви увійшли як інший співробітник — підписати його контракт може лише він сам. Вийдіть із режиму «увійти як», щоб діяти від свого імені.',
   },
   TOS_ACCEPT_IMPERSONATION: /* i18n */ {
     id: 'api-error.TOS_ACCEPT_IMPERSONATION',
-    message: 'Ви увійшли як інший співробітник — прийняти умови використання може лише він сам',
+    message:
+      'Ви увійшли як інший співробітник — прийняти умови використання може лише він сам. Вийдіть із режиму «увійти як», щоб діяти від свого імені.',
   },
   INVOICE_SIGN_IMPERSONATION: /* i18n */ {
     id: 'api-error.INVOICE_SIGN_IMPERSONATION',
-    message: 'Ви увійшли як інший співробітник — підписати його рахунок може лише він сам',
+    message:
+      'Ви увійшли як інший співробітник — підписати його рахунок може лише він сам. Вийдіть із режиму «увійти як», щоб діяти від свого імені.',
   },
   NOTIFICATION_PREFERENCES_IMPERSONATION: /* i18n */ {
     id: 'api-error.NOTIFICATION_PREFERENCES_IMPERSONATION',
-    message: 'Ви увійшли як інший співробітник — налаштування сповіщень лише для перегляду',
+    message:
+      'Ви увійшли як інший співробітник — налаштування сповіщень лише для перегляду. Вийдіть із режиму «увійти як», щоб діяти від свого імені.',
   },
   SHARE_DECISION_IMPERSONATION: /* i18n */ {
     id: 'api-error.SHARE_DECISION_IMPERSONATION',
-    message: 'Ви увійшли як інший співробітник — підтвердити чи відхилити частку може лише він сам',
+    message:
+      'Ви увійшли як інший співробітник — підтвердити чи відхилити частку може лише він сам. Вийдіть із режиму «увійти як», щоб діяти від свого імені.',
   },
   PROJECT_DECISION_IMPERSONATION: /* i18n */ {
     id: 'api-error.PROJECT_DECISION_IMPERSONATION',
-    message: 'Ви увійшли як інший співробітник — рішення щодо проєкту приймає лише він сам',
+    message:
+      'Ви увійшли як інший співробітник — рішення щодо проєкту приймає лише він сам. Вийдіть із режиму «увійти як», щоб діяти від свого імені.',
   },
 }
 
@@ -78,14 +84,15 @@ export const BASE_ERROR_FALLBACK_EN: Record<BaseErrorCode, string> = {
   GENERIC: 'Something went wrong. Please try again',
   CONTRACT_TEMPLATE_MISSING: 'No active contract template for this role. Add one under Contracts',
   CONTRACT_SIGN_IMPERSONATION:
-    "You're signed in as another employee — only they can sign their contract",
-  TOS_ACCEPT_IMPERSONATION: "You're signed in as another employee — only they can accept the terms",
+    "You're signed in as another employee — only they can sign their contract. Exit “log in as” mode to act as yourself.",
+  TOS_ACCEPT_IMPERSONATION:
+    "You're signed in as another employee — only they can accept the terms. Exit “log in as” mode to act as yourself.",
   INVOICE_SIGN_IMPERSONATION:
-    "You're signed in as another employee — only they can sign their invoice",
+    "You're signed in as another employee — only they can sign their invoice. Exit “log in as” mode to act as yourself.",
   NOTIFICATION_PREFERENCES_IMPERSONATION:
-    "You're signed in as another employee — notification preferences are view-only",
+    "You're signed in as another employee — notification preferences are view-only. Exit “log in as” mode to act as yourself.",
   SHARE_DECISION_IMPERSONATION:
-    "You're signed in as another employee — only they can decide on their share",
+    "You're signed in as another employee — only they can decide on their share. Exit “log in as” mode to act as yourself.",
   PROJECT_DECISION_IMPERSONATION:
-    "You're signed in as another employee — only they can decide on the project",
+    "You're signed in as another employee — only they can decide on the project. Exit “log in as” mode to act as yourself.",
 }

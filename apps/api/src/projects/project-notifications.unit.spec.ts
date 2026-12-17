@@ -386,6 +386,7 @@ describe('«ждёт решения: новая доля» — проектна�
     proposedPercent: number | null
     previousPercent: number | null
     projectName: string | null
+    effectivePercentAfterApproval: number
   }) {
     const { notifications, created } = makeNotificationsSpy()
     const service = new ProjectsService(
@@ -413,6 +414,7 @@ describe('«ждёт решения: новая доля» — проектна�
       proposedPercent: 30,
       previousPercent: 26,
       projectName: 'Acme',
+      effectivePercentAfterApproval: 30,
     })
 
     expect(created).toHaveLength(1)
@@ -427,6 +429,7 @@ describe('«ждёт решения: новая доля» — проектна�
         projectName: 'Acme',
         previousPercent: 26,
         proposedPercent: 30,
+        effectivePercentAfterApproval: 30,
       },
     })
   })
@@ -438,6 +441,7 @@ describe('«ждёт решения: новая доля» — проектна�
       proposedPercent: 30,
       previousPercent: 26,
       projectName: 'Acme',
+      effectivePercentAfterApproval: 30,
     })
     expect(String(created[0]?.['title'])).not.toMatch(/\d/)
   })
@@ -449,6 +453,7 @@ describe('«ждёт решения: новая доля» — проектна�
       proposedPercent: null,
       previousPercent: 26,
       projectName: null,
+      effectivePercentAfterApproval: 26,
     })
     expect(created[0]?.['dedupeKey']).toBeUndefined()
   })
