@@ -1438,6 +1438,18 @@ D11 Test convention for `resolveSoleAdmin`: integration files run serially (`fil
   sender id render as before.
 - Planner repair after L-D: four integration specs dropped `CompanyAccountService`; the two
   `createDividend` cases in `archived-money-paths.realdb` were deleted with the dividend path.
+- **Readers of `PAYOUT_CONFIRMED.sender_id` (planner check, plan §5 S2).** S2 writes `sender_id =
+  NULL` with `sender_label = 'PAYOUT_METHOD:<method>'` at both insert sites
+  (`payout-confirmation.service.ts`, `payout-settlement.service.ts`). `managerMoneyScope` matches a
+  manager as sender or receiver: a NULL sender matches nobody, and a MANAGER who picks himself in
+  `confirmPayout` is the receiver, so the credit stays in his scope (C3). `migrate-former-partner.runner`
+  selects these rows by `payout_request_id`, not by sender. `assertTransactionReadAccess` never shows a
+  `PAYOUT_CONFIRMED` row to SENIOR or DROP, so dropping the requester as sender hides nothing new.
+  Effect on holdings: the requester is no longer debited a second time for new rows; historical
+  double-debit pairs stay and go to a follow-up issue.
+- Comment sweep after L-D: the `pending_obligation_debtor_type` enum comments name `ADMIN` as the debtor of
+  every new obligation and `COMPANY` as historical; the edit-cascade note-prefix comment names
+  `Admin owes`.
 
 ## S2 leaf ledger
 | Leaf | Scope | Routing | Commit |
@@ -1453,4 +1465,4 @@ D11 Test convention for `resolveSoleAdmin`: integration files run serially (`fil
 | L-D | removal sweep (controller, service, shared schema, dead codes) | T3 -> claude-opus-5-5 high [coder] | leaf 16c109e81 → stage bcbbd8081 (spec repair 7f5aff59e) |
 | L-H | web copy | T3 -> claude-opus-5-5 high [coder] | leaf 94251fb48 → stage 13a219537 (caption 72210f041, catalogs cc3d4f086) |
 | L-B2 | six integration specs after L-A/L-B | T3 -> claude-opus-5-5 high [coder] | leaf 69bf9d2cd → stage 4810acd36 |
-| L-F | seed + E2E | wave 4 | pending |
+| L-F | seed + E2E | T3 -> claude-opus-5-5 high [coder] | dispatched on c32015b3c, pending |
