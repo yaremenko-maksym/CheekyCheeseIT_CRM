@@ -181,8 +181,8 @@ describe('FromTo — company code localization', () => {
 // non-clickable label, never the raw marker.
 describe('FromTo — PAYOUT_CONFIRMED method marker', () => {
   const cases: Array<[string, string]> = [
-    ['PAYOUT_METHOD:CRYPTO', 'Виплата в USDT (on-chain)'],
-    ['PAYOUT_METHOD:ADMIN_USDT', 'Виплата в USDT адміністратору'],
+    ['PAYOUT_METHOD:CRYPTO', 'Виплата в USDT на гаманець адміністратора'],
+    ['PAYOUT_METHOD:ADMIN_USDT', 'Виплата в USDT на гаманець адміністратора (вручну)'],
     ['PAYOUT_METHOD:CASH', 'Виплата готівкою'],
     ['PAYOUT_METHOD:SOMETHING_ELSE', 'Виплата'],
   ]

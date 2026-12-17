@@ -132,7 +132,8 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET: /* i18n */ {
       id: 'api-error.FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET',
-      message: 'Отримувач транзакції не збігається з гаманцем компанії',
+      message:
+        'Отримувач переказу не збігається з гаманцем адміністратора, вказаним у заявці на виплату',
     },
     FINANCE_TX_NOT_CONFIRMED_ONCHAIN: /* i18n */ {
       id: 'api-error.FINANCE_TX_NOT_CONFIRMED_ONCHAIN',
@@ -200,7 +201,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_EDIT_INCOME_CASH_SETTLED: /* i18n */ {
       id: 'api-error.FINANCE_EDIT_INCOME_CASH_SETTLED',
       message:
-        'За зобов’язаннями компанії з цього доходу вже були розрахунки — дату доходу не можна перенести через межу листопада й грудня 2026 року',
+        'За зобов’язаннями адміністратора з цього доходу вже були розрахунки — дату доходу не можна перенести через межу листопада й грудня 2026 року',
     },
     FINANCE_MANAGER_CASH_OUT_OF_SCOPE: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
@@ -324,7 +325,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_DELETE_SOURCE_OF_OBLIGATION_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_DELETE_SOURCE_OF_OBLIGATION_FORBIDDEN',
-      message: 'Видаляти транзакцію, яка є джерелом зобов’язання компанії, не можна',
+      message: 'Видаляти транзакцію, яка є джерелом зобов’язання адміністратора, не можна',
     },
     FINANCE_PAY_SALARY_ONLY: /* i18n */ {
       id: 'api-error.FINANCE_PAY_SALARY_ONLY',
@@ -446,11 +447,12 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_PAYOUT_WALLET_NOT_CURRENT: /* i18n */ {
       id: 'api-error.FINANCE_PAYOUT_WALLET_NOT_CURRENT',
       message:
-        'Заявку видано на гаманець, який більше не є поточним гаманцем адміністратора; підтвердьте її вручну',
+        'Заявку видано на гаманець, який більше не є поточним гаманцем адміністратора. Попросіть адміністратора підтвердити виплату вручну',
     },
     FINANCE_PAYOUT_TX_BEFORE_REQUEST: /* i18n */ {
       id: 'api-error.FINANCE_PAYOUT_TX_BEFORE_REQUEST',
-      message: 'Переказ здійснено раніше, ніж створено заявку на виплату',
+      message:
+        'Переказ здійснено раніше, ніж створено заявку на виплату. Надішліть новий переказ після створення заявки або вкажіть правильний хеш транзакції',
     },
     FINANCE_ADMIN_WALLET_NOT_SET: /* i18n */ {
       id: 'api-error.FINANCE_ADMIN_WALLET_NOT_SET',
@@ -564,15 +566,15 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN',
-      message: 'Зобов’язання компанії бачить лише адміністратор',
+      message: 'Зобов’язання адміністратора бачить лише адміністратор',
     },
     FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN',
-      message: 'Закривати зобов’язання компанії може лише адміністратор',
+      message: 'Закривати зобов’язання адміністратора може лише адміністратор',
     },
     FINANCE_OBLIGATION_NOT_COMPANY_TYPE: /* i18n */ {
       id: 'api-error.FINANCE_OBLIGATION_NOT_COMPANY_TYPE',
-      message: 'Це не зобов’язання компанії',
+      message: 'Це не зобов’язання адміністратора',
     },
     FINANCE_OBLIGATION_ALREADY_CLOSED: /* i18n */ {
       id: 'api-error.FINANCE_OBLIGATION_ALREADY_CLOSED',

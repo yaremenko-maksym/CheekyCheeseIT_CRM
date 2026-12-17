@@ -550,7 +550,7 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
     // side of the same three ternaries.
     expect(screen.getByText('Заявка на виплату')).toBeInTheDocument()
     expect(
-      screen.getByText('Переведіть суму компанії та підтвердьте оплату.', {
+      screen.getByText('Переведіть суму на гаманець адміністратора та підтвердьте оплату.', {
         selector: '[class~="sr-only"]',
       }),
     ).toBeInTheDocument()

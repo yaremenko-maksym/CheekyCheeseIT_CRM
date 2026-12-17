@@ -45,7 +45,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT:
     'This transaction hash has already been used for another payout',
   FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET:
-    "The transaction recipient doesn't match the company wallet",
+    "The transfer's recipient doesn't match the admin's wallet on the payout request",
   FINANCE_TX_NOT_CONFIRMED_ONCHAIN:
     "The transaction isn't confirmed on-chain yet — try again later",
   FINANCE_ONCHAIN_AMOUNT_MISMATCH:
@@ -71,7 +71,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS:
     "Income from November 2026 or earlier can't be paid out together with income from December 2026 or later — split the payout",
   FINANCE_EDIT_INCOME_CASH_SETTLED:
-    "Settlements have already been made against the company's obligations for this income — the income date can't be moved across the November / December 2026 boundary",
+    "Settlements have already been made against the admin's obligations for this income — the income date can't be moved across the November / December 2026 boundary",
   FINANCE_MANAGER_CASH_OUT_OF_SCOPE:
     'This entry is outside your scope: the project is archived, unknown or not yours, the period is before December 2026, or this action is not available to a manager for this entry. As a manager you can record only on your own active projects, from December 2026.',
   FINANCE_MANAGER_CASH_PARTY_NOT_SELF:
@@ -113,7 +113,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_DELETE_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN:
     "A transaction linked to a payout request can't be deleted",
   FINANCE_DELETE_SOURCE_OF_OBLIGATION_FORBIDDEN:
-    "A transaction that is the source of a company obligation can't be deleted",
+    "A transaction that is the source of an admin obligation can't be deleted",
   FINANCE_PAY_SALARY_ONLY: 'Only a salary can be paid',
   FINANCE_DERIVATIVE_ROW_NO_SHARE_SNAPSHOT:
     'One of the shares has no saved percentage — it can only be recalculated manually',
@@ -157,8 +157,9 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_PAYOUT_REQUEST_ALREADY_PAID: 'The payout request is already paid',
   FINANCE_SOLE_ADMIN_REQUIRED: 'Exactly one active admin is required for this operation',
   FINANCE_PAYOUT_WALLET_NOT_CURRENT:
-    "The payout request was issued to a wallet that is no longer the admin's current wallet; confirm it manually",
-  FINANCE_PAYOUT_TX_BEFORE_REQUEST: 'The transfer was made before the payout request was created',
+    "The payout request was issued to a wallet that is no longer the admin's current wallet. Ask the admin to confirm the payout manually",
+  FINANCE_PAYOUT_TX_BEFORE_REQUEST:
+    'The transfer was made before the payout request was created. Send a new transfer after the request was created, or enter the correct transaction hash',
   FINANCE_ADMIN_WALLET_NOT_SET:
     'The admin has not set a USDT (ERC-20) wallet, so payouts are unavailable until it is set',
   FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT:
@@ -191,9 +192,9 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_USDT_OBLIGATION_CLOSE_CURRENCY_UNSUPPORTED:
     "A USDT obligation can't be closed in {currency} — choose USD or USDT",
   FINANCE_PENDING_ACCRUALS_LIST_FORBIDDEN: 'Only an admin or a senior can see pending obligations',
-  FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN: "Only an admin can see the company's obligations",
-  FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN: 'Only an admin can close a company obligation',
-  FINANCE_OBLIGATION_NOT_COMPANY_TYPE: "This isn't a company obligation",
+  FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN: "Only an admin can see the admin's obligations",
+  FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN: 'Only an admin can close an admin obligation',
+  FINANCE_OBLIGATION_NOT_COMPANY_TYPE: "This isn't an admin obligation",
   FINANCE_OBLIGATION_ALREADY_CLOSED: 'The obligation is already closed or cancelled',
   FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE:
     'The drop or senior who made this payout already kept this share. Nothing to pay: the obligation is closed.',

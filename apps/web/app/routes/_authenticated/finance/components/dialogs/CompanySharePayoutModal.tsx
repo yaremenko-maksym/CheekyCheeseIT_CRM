@@ -403,7 +403,7 @@ export function CompanySharePayoutModal({
             {step === 'select' ? (
               <Trans>Виберіть проєкти та доходи, які увійдуть до заявки на виплату.</Trans>
             ) : (
-              <Trans>Переведіть суму компанії та підтвердьте оплату.</Trans>
+              <Trans>Переведіть суму на гаманець адміністратора та підтвердьте оплату.</Trans>
             )}
           </DialogDescription>
           {/* fidelity-review finding #2: at-a-glance payout-id/project/income
