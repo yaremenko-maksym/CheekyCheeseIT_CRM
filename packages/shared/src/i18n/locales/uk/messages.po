@@ -2811,6 +2811,11 @@ msgstr "Адміністратор не отримує зарплату — йо
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT"
+msgstr "Гаманець USDT адміністратора не можна змінити, доки є заявка на виплату в очікуванні. Спершу оплатіть або підтвердьте всі такі заявки"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ADMIN_WALLET_NOT_SET"
 msgstr "Адміністратор не вказав гаманець USDT (ERC-20), тому виплати недоступні, доки його не вказано"
 

@@ -2811,6 +2811,11 @@ msgstr "An admin doesn't get a salary — admin income comes through shares"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT"
+msgstr "The admin's USDT wallet cannot be changed while a payout request is pending. Pay or confirm every pending payout request first"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ADMIN_WALLET_NOT_SET"
 msgstr "The admin has not set a USDT (ERC-20) wallet, so payouts are unavailable until it is set"
 

@@ -457,6 +457,11 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       message:
         'Адміністратор не вказав гаманець USDT (ERC-20), тому виплати недоступні, доки його не вказано',
     },
+    FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT: /* i18n */ {
+      id: 'api-error.FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT',
+      message:
+        'Гаманець USDT адміністратора не можна змінити, доки є заявка на виплату в очікуванні. Спершу оплатіть або підтвердьте всі такі заявки',
+    },
     FINANCE_RECIPIENT_ADMIN_NOT_FOUND: /* i18n */ {
       id: 'api-error.FINANCE_RECIPIENT_ADMIN_NOT_FOUND',
       message: 'Адміністратора-отримувача не знайдено',
