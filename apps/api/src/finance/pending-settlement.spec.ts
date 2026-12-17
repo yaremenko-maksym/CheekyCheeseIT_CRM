@@ -599,6 +599,25 @@ function makeService(initial: Partial<MockState> = {}) {
 // ── settleByAdmin ─────────────────────────────────────────────────────────
 
 describe('PendingSettlementService.settleByAdmin', () => {
+  // The mock client has no `insert`, so the post-commit audit write always throws here: the
+  // settle must still succeed, and the failure must be logged with the settled row's id.
+  it('swallows an audit-write failure: logs it and still settles', async () => {
+    const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    try {
+      const { svc, getFlips } = makeService()
+      await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
+      expect(getFlips()).toHaveLength(1)
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `settleByAdmin: failed to persist audit record for transaction=${SOURCE_TX_ID}: `,
+        ),
+        expect.anything(),
+      )
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
   it('closes COMPANY obligation by flipping the source IOU to SENIOR_INCOME in place (no second tx)', async () => {
     const { svc, getInsertsFor, getUpdatesFor, getFlips, settledTx, state } = makeService()
     const result = await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)

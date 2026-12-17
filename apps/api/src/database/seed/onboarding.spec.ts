@@ -109,6 +109,10 @@ describe('seedOnboarding — the seed MANAGER', () => {
       (i) => i.table === schema.tosAcceptances && i.values['userId'] === KOSTYA_ID,
     )
     expect(tos.map((i) => i.values['tosVersionId'])).toEqual([tosVersionId])
+    expect(tos[0]!.values['acceptedIp']).toBe('127.0.0.1')
+    expect(console.log).toHaveBeenCalledWith(
+      '  ✓ 1 MANAGER ToS acceptance inserted (no contract: MANAGER is exempt)',
+    )
     const contracts = inserts.filter(
       (i) =>
         (i.table === schema.signedContracts || i.table === schema.employeeContracts) &&
