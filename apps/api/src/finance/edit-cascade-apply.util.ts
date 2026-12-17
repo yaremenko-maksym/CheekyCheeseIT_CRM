@@ -333,7 +333,7 @@ export async function applyEditCascade(
           // Written as the CURRENT state rather than restored to the booking
           // text: the original note carries a caller-supplied prefix
           // (`bookAdminObligations`'s `notePrefix` — «USDT income» /
-          // «Company owes») that the row does not record, so reconstructing
+          // «Admin owes», historically «Company owes») that the row does not record, so reconstructing
           // it would mean inventing one. The obligation id stays nameable
           // from the row either way.
           //
