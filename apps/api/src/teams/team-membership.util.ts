@@ -9,7 +9,7 @@ import type { NotificationsService } from '../notifications/notifications.servic
 import { isExclusivelyMine } from '../common/manager-scope'
 import { MEMBER_ROLES, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
 import type { TeamAuditLogService } from './team-audit-log.service'
-import { addTeamMembers, reactivateTeamMember } from './team-members-write.util'
+import { addTeamMembers, assertCanJoinTeam, reactivateTeamMember } from './team-members-write.util'
 import type { TeamsDb } from './team-membership-read.util'
 import { buildTeamMemberAddedNotifications } from './team-notifications.util'
 
@@ -81,6 +81,10 @@ export async function addTeamMember(
   ) {
     throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
   }
+  // Backlog 503(b): after the 403 scope refusals, so an out-of-scope caller learns nothing about the
+  // target's archived state. Covers the insert and the reactivation branch below; re-checked on the
+  // locked user row where `guardDropTeam` takes one.
+  assertCanJoinTeam(user)
 
   // Prevent adding a second SENIOR
   // MED-2 (security-review round 2, informational — consistency, not a
@@ -162,7 +166,13 @@ export async function addTeamMember(
       await assertManagerAddUnderLock(tx, teamId, userId, user.role, currentUser, onDropTeam)
     } else if (onDropTeam) {
       if (user.role === 'SENIOR') {
-        await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update')
+        const [own] = await tx
+          .select({ archivedAt: users.archivedAt })
+          .from(users)
+          .where(eq(users.id, userId))
+          .for('update')
+        // Backlog 503(b): an archive committed after the first read is refused under the lock.
+        if (own) assertCanJoinTeam(own)
       }
       await lockDropOfTeam(tx, teamId)
     }
@@ -284,7 +294,7 @@ async function assertManagerAddUnderLock(
   onDropTeam: boolean,
 ): Promise<void> {
   const [locked] = await tx
-    .select({ role: users.role })
+    .select({ role: users.role, archivedAt: users.archivedAt })
     .from(users)
     .where(eq(users.id, userId))
     .for('update')
@@ -292,6 +302,8 @@ async function assertManagerAddUnderLock(
   if (locked.role !== roleBefore) {
     throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
   }
+  // Backlog 503(b): the archived refusal repeated on the locked row.
+  assertCanJoinTeam(locked)
   // SR-R11-M-1: the added user's row, then the team's drop row, then the team row.
   if (onDropTeam) await lockDropOfTeam(tx, teamId)
   const [lockedTeam] = await tx

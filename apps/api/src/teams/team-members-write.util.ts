@@ -44,6 +44,15 @@ export async function reactivateTeamMember(
   }
 }
 
+/**
+ * Backlog 503(b), owner decision: an archived user (employment ended) joins no team, the team twin of
+ * the projects `assertCanAddMember` refusal. Every team add path calls it on the user row it already
+ * reads, and again on a user row it already locks, never on an extra read of its own.
+ */
+export function assertCanJoinTeam(user: { archivedAt: Date | null }): void {
+  if (user.archivedAt) throw apiError('ARCHIVED_USER_CANNOT_JOIN_TEAM', HttpStatus.BAD_REQUEST)
+}
+
 function throwMappedUniqueViolation(err: unknown): never {
   if (isUniqueViolation(err)) {
     throw apiError('TEAM_USER_ALREADY_MEMBER', HttpStatus.CONFLICT)

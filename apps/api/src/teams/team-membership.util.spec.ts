@@ -209,7 +209,7 @@ describe('addTeamMember', () => {
         ])
         const [userLock, teamLock, ...rest] = m.txSelects
         expect(userLock).toMatchObject({
-          fields: ['role'],
+          fields: ['role', 'archivedAt'],
           table: users,
           lock: 'update',
         })

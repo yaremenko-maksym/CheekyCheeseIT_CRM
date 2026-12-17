@@ -2483,6 +2483,11 @@ msgid "api-error.ARCHIVED_USER_CANNOT_JOIN_PROJECT"
 msgstr "Користувача заархівовано — додати до проєкту не можна"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.ARCHIVED_USER_CANNOT_JOIN_TEAM"
+msgstr "Користувача заархівовано — додати до команди не можна"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.AVATAR_DOCUMENT_DELETED"
 msgstr "Документ аватара видалено"

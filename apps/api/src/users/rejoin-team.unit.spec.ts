@@ -210,6 +210,31 @@ describe('UsersService.rejoinTeam — caller gates', () => {
     expect(h.wasFormerMemberOfTeam).not.toHaveBeenCalled()
     expect(h.addSeniorToDropTeam).not.toHaveBeenCalled()
   })
+
+  // Backlog 503(b): an archived senior joins no team, in either mode; only the users select ran.
+  const modes: Array<[string, Input]> = [
+    ['CREATE_NEW', { teamMode: 'CREATE_NEW', hrIds: ['hr-1'] }],
+    ['JOIN_DROP_TEAM', { teamMode: 'JOIN_DROP_TEAM', dropTeamId: 'drop-1' }],
+  ]
+  it.each(modes)(
+    '400 ARCHIVED_USER_CANNOT_JOIN_TEAM for an archived senior (%s)',
+    async (_m, data) => {
+      const h = makeHarness({ user: makeUser({ archivedAt: new Date('2026-12-01') }) })
+      await expect(rejoin(h, data)).rejects.toMatchObject(
+        code('ARCHIVED_USER_CANNOT_JOIN_TEAM', 400),
+      )
+      expect(h.log).toEqual([USER_SELECT])
+      expect(h.db.transaction).not.toHaveBeenCalled()
+      expect(h.addSeniorToDropTeam).not.toHaveBeenCalled()
+    },
+  )
+
+  it('a live senior (archivedAt null) still rejoins via CREATE_NEW', async () => {
+    const h = makeHarness({ user: makeUser({ archivedAt: null }) })
+    await expect(rejoin(h, { teamMode: 'CREATE_NEW', hrIds: ['hr-1'] })).resolves.toEqual({
+      teamId: NEW_TEAM_ID,
+    })
+  })
 })
 
 describe('UsersService.rejoinTeam — JOIN_DROP_TEAM', () => {

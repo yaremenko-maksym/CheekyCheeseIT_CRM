@@ -2483,6 +2483,11 @@ msgid "api-error.ARCHIVED_USER_CANNOT_JOIN_PROJECT"
 msgstr "The user is archived — they can't be added to the project"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.ARCHIVED_USER_CANNOT_JOIN_TEAM"
+msgstr "The user is archived — they can't be added to the team"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.AVATAR_DOCUMENT_DELETED"
 msgstr "The avatar document was deleted"

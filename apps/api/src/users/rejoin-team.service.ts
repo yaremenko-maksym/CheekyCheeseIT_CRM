@@ -4,7 +4,7 @@ import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { teamMembers, teams, type User } from '../database/schema'
-import { addTeamMembers } from '../teams/team-members-write.util'
+import { addTeamMembers, assertCanJoinTeam } from '../teams/team-members-write.util'
 import type { TeamsService } from '../teams/teams.service'
 import { assertTeamStaffRoles } from './team-staff.util'
 
@@ -44,6 +44,8 @@ export class RejoinTeamService {
     if (user.role !== 'SENIOR') {
       throw apiError('REJOIN_TEAM_SENIOR_ONLY', HttpStatus.BAD_REQUEST)
     }
+    // Backlog 503(b): an archived senior joins no team, in either mode (a self-call: no oracle).
+    assertCanJoinTeam(user)
     // Caller must currently have NO active team membership.
     const activeMembership = await this.db.db
       .select()

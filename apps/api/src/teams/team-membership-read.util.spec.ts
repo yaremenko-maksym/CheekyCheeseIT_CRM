@@ -148,4 +148,28 @@ describe('assertUserRole', () => {
     expect(a.params).toBeUndefined()
     expect(b.params).toBeUndefined()
   })
+
+  // Backlog 503(b): the role check feeds team create, drop-team create and the senior attach to a
+  // drop team, so an archived user of the right role is refused here, before any membership insert.
+  it.each(['SENIOR', 'HR', 'DROP'] as const)(
+    'ARCHIVED_USER_CANNOT_JOIN_TEAM (400) for an archived %s of the expected role',
+    async (role) => {
+      const { handle } = userHandle([{ id: 'u1', role, archivedAt: new Date('2026-12-01') }])
+      const body = await bodyOf(assertUserRole(handle, 'u1', role))
+      expect(body.code).toBe('ARCHIVED_USER_CANNOT_JOIN_TEAM')
+    },
+  )
+
+  it('genericMessage: an archived user answers the same generic code (no archived oracle)', async () => {
+    const { handle } = userHandle([
+      { id: 'u1', role: 'SENIOR', archivedAt: new Date('2026-12-01') },
+    ])
+    const body = await bodyOf(assertUserRole(handle, 'u1', 'SENIOR', undefined, true))
+    expect(body.code).toBe('TEAM_USER_NOT_FOUND_OR_WRONG_ROLE')
+  })
+
+  it('resolves for a live user whose archivedAt is null', async () => {
+    const { handle } = userHandle([{ id: 'u1', role: 'HR', archivedAt: null }])
+    await expect(assertUserRole(handle, 'u1', 'HR')).resolves.toBeUndefined()
+  })
 })

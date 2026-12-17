@@ -199,7 +199,7 @@ describe('addTeamMember', () => {
   // Round 11 (SR-R11-M-1): a non-DROP add to a drop team runs no drop-slot guard, but locks the
   // team's drop user row (and a senior's own row before it) before the insert, notify and mark:
   // drop archive locks that row first, then the team row.
-  const OWN_ROW_LOCK = { table: users, fields: ['id'], lock: 'update' }
+  const OWN_ROW_LOCK = { table: users, fields: ['archivedAt'], lock: 'update' }
   it.each([
     ['HR', []],
     ['SENIOR', [OWN_ROW_LOCK]],
