@@ -117,8 +117,9 @@ export class ProjectsService {
 
   private mapProject(
     project: ProjectWithRelations,
+    // `| null` (failed overrides load, backlog 187) is forwarded to mapProjectToDto as-is.
     teamOverridesBySeniorId:
-      Map<string, { id: string; seniorSharePercentOverride: number | null }[]> | undefined,
+      Map<string, { id: string; seniorSharePercentOverride: number | null }[]> | null | undefined,
     viewerRole: SessionUser['role'],
     rejectionReasonByProjectId: Map<string, string> = new Map(),
     pendingApproverIdsByProjectId: Map<string, Set<string>> = new Map(),

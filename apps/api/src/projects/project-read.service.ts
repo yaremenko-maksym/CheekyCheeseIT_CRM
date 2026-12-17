@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common'
+import { HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { EffectiveTeam, PendingSeniorShare, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
@@ -34,6 +34,8 @@ type TeamMembershipRow = {
  */
 @Injectable()
 export class ProjectReadService {
+  private readonly logger = new Logger(ProjectReadService.name)
+
   constructor(
     private readonly db: DatabaseService,
     private readonly access: ProjectAccessService,
@@ -46,10 +48,15 @@ export class ProjectReadService {
    * so each row carries `effectiveSeniorSharePercent` +
    * `effectiveSeniorShareSource` without an N+1 round-trip per project. Keyed
    * by `senior.id`.
+   *
+   * `null` = the query FAILED (backlog 187). `mapProjectToDto` then reports the
+   * effective senior share as `null` instead of resolving it without the team
+   * step (a silently wrong percent). The failure is logged without query
+   * parameters.
    */
   async loadTeamOverridesBySenior(
     projects: ProjectWithRelations[],
-  ): Promise<TeamOverridesBySeniorId> {
+  ): Promise<TeamOverridesBySeniorId | null> {
     const seniorIds = Array.from(
       new Set(
         projects
@@ -63,18 +70,21 @@ export class ProjectReadService {
     // Use the relational query API instead of a raw `db.select(...).from(...)`
     // join chain so existing service-spec mocks (which only stub the
     // `db.query.<entity>.find*` surface) keep working without a wholesale
-    // mock rewrite. Try/catch protects against test doubles that don't even
-    // stub `query.teamMembers.findMany` — those simply fall through to "no
-    // overrides", which is the correct default for the resolver.
-    // Stryker disable next-line ArrayDeclaration: equivalent mutant — a stray element has no `team`, so the loop below skips it exactly like the empty default.
-    let rows: TeamMembershipRow[] = []
+    // mock rewrite.
+    let rows: TeamMembershipRow[]
     try {
       rows = (await this.db.db.query.teamMembers.findMany({
         where: and(inArray(teamMembers.userId, seniorIds), isNull(teamMembers.leftAt)),
         with: { team: true },
       })) as unknown as TeamMembershipRow[]
-    } catch {
-      // Fall through with `rows` still empty.
+    } catch (err) {
+      // Error name only: a Drizzle query error message embeds the SQL and its params.
+      this.logger.error({
+        event: 'team_overrides_load_failed',
+        seniorCount: seniorIds.length,
+        errorName: err instanceof Error ? err.name : typeof err,
+      })
+      return null
     }
 
     for (const row of rows) {
@@ -107,12 +117,15 @@ export class ProjectReadService {
     // `?.` here had no live path where it could ever short-circuit. `.get(
     // senior.id)` returning `undefined` (this senior has no team override) is
     // the real, exercised case the `?? []` downstream still covers.
-    teamOverridesBySeniorId: TeamOverridesBySeniorId,
+    teamOverridesBySeniorId: TeamOverridesBySeniorId | null,
   ): Promise<PendingSeniorShare | null> {
     if (!senior) return null
     const status = await this.approvals.getStatus(PROJECT_SENIOR_SHARE_SUBJECT_TYPE, projectId)
     if (status !== 'PENDING') return null
-    return buildPendingSeniorShareDto(senior, pendingValue, teamOverridesBySeniorId)
+    // shortcut: on a failed overrides load (null) `effectivePercentAfterApproval` still resolves
+    // without the team step — the schema field is non-nullable and hiding the proposal would block
+    // the approver; widen `pendingSeniorShareSchema` (with UI copy) to fix it properly.
+    return buildPendingSeniorShareDto(senior, pendingValue, teamOverridesBySeniorId ?? new Map())
   }
 
   async findOne(id: string, currentUser: SessionUser) {
