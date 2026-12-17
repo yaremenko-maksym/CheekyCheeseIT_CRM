@@ -84,6 +84,9 @@ export interface ClaimedDetail {
   readonly identityKey: string | null
 }
 
+/** What `recordGone` did with the row: recorded the GONE, or failed it (`FailOutcome`). */
+export type GoneOutcome = 'GONE' | FailOutcome
+
 /** The side effects the tail orchestrates; the real one is the database, a fake one in unit tests. */
 export interface DetailTailPort {
   claim(batchSize: number): Promise<readonly ClaimedDetail[]>
@@ -92,8 +95,12 @@ export interface DetailTailPort {
     row: ClaimedDetail,
     outcome: Extract<DetailOutcome, { kind: 'FOUND' }>,
   ): Promise<CompleteOutcome>
-  /** Record the posting as gone (availability evidence) and complete the row DONE. */
-  recordGone(row: ClaimedDetail): Promise<void>
+  /**
+   * Record the posting as gone (availability evidence) and complete the row DONE: `'GONE'`. A port
+   * that refuses the GONE (S8g: uncontracted, unconfirmed board, listed this run) fails the row
+   * instead and returns that `fail` outcome, so the report counts it failed / retried (backlog 348 (vi)).
+   */
+  recordGone(row: ClaimedDetail): Promise<GoneOutcome>
   fail(row: ClaimedDetail, code: string, poison: boolean): Promise<FailOutcome>
   /** Hand untried claimed rows back to PENDING without spending an attempt (CR-M-6, aborted tail). */
   release(rows: readonly ClaimedDetail[]): Promise<void>
@@ -140,8 +147,10 @@ export async function runDetailTail<C extends ValidatedSourceConfig>(
         report.fetched += 1
         if (done === 'DEFERRED') report.deferred += 1
       } else if (outcome.kind === 'GONE') {
-        await port.recordGone(row)
-        report.gone += 1
+        const g = await port.recordGone(row)
+        if (g === 'GONE') report.gone += 1
+        else if (g === 'FAILED') report.failed += 1
+        else report.retried += 1
       } else {
         const r = await port.fail(row, `DETAIL_${outcome.code}`, false)
         if (r === 'FAILED') report.failed += 1
@@ -244,6 +253,7 @@ export function createDetailTailPort(deps: DetailTailPortDeps): DetailTailPort {
         })
         await completeDirty(tx, row.handle)
       })
+      return 'GONE' as const
     },
     fail(row, code, poison) {
       return failDirty(db, row.handle, code, poison ? { maxAttempts: 1 } : {})

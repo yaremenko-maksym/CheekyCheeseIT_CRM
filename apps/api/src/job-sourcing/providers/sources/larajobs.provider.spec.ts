@@ -462,6 +462,12 @@ describe('larajobsVisiblePosting on a synthetic page: each boundary', () => {
     expect(read(`${exact} `)).toBeNull()
   })
 
+  it('reads nothing (null) when the normalised posting is over the JSON-LD script budget', () => {
+    // 600 KiB of description fits the 1 MiB page budget but not the 512 KiB JSON-LD script budget.
+    const description = `<p>${'x'.repeat(600 * 1024)}</p>`
+    expect(read(page({ description }))).toBeNull()
+  })
+
   it('reads the hero only from <main>: a site header <h1> before it is not the title', () => {
     const p = read(page({ beforeMain: '<header><h1>LaraJobs</h1></header>' }))
     expect(p?.title).toBe('PHP Developer')
@@ -591,7 +597,17 @@ describe('larajobsVisiblePosting on a synthetic page: each boundary', () => {
     const aside =
       FACTS +
       '<div class="detail-stack"><span class="filter-label">Focus areas</span><div class="detail-tags"><a class="tag" href="/b">Backend</a></div></div>'
-    expect(read(page({ aside }))?.skills).toEqual([])
+    const p = read(page({ aside }))
+    expect(p?.skills).toEqual([])
+    // Another tag list is not a Skills block in a drifted shape (#1636): no issue.
+    expect(p?.issues).toEqual([])
+  })
+
+  it('a Skills label with an empty tags block reads no skills and raises no drift issue', () => {
+    const aside = `${FACTS}<span class="filter-label">Skills</span><div class="detail-tags"> </div>`
+    const p = read(page({ aside }))
+    expect(p?.skills).toEqual([])
+    expect(p?.issues).toEqual([])
   })
 
   it('reads no skills when the Skills label has no tags block after it', () => {
@@ -646,5 +662,68 @@ describe('larajobsVisibleDate: every month and the anchors', () => {
     ['November 18, 2026 extra', null],
   ])('%s -> %s', (raw, expected) => {
     expect(larajobsVisibleDate(raw)).toBe(expected)
+  })
+})
+
+describe('larajobsVisiblePosting: a marker variation raises a per-field issue (#1636)', () => {
+  const issuesOf = (html: string) => read(html)?.issues
+
+  it('the baseline and both captures raise none', () => {
+    expect(issuesOf(page())).toEqual([])
+    expect(larajobsVisiblePosting(RECRO_PAGE, RECRO, NOW)?.issues).toEqual([])
+    expect(larajobsVisiblePosting(SUPPORT_PAGE, SUPPORT, NOW)?.issues).toEqual([])
+  })
+
+  it('hero tags whose span carries another class: employmentType is FIELD_INVALID, not silently empty', () => {
+    const hero = heroWith(
+      `${TITLE}<div class="detail-tags"><span class="tag tag-sm">Full-time</span></div>`,
+    )
+    const p = read(page({ hero }))
+    expect(p?.employmentType).toEqual([])
+    expect(p?.issues).toEqual([{ field: 'employmentType', code: 'FIELD_INVALID' }])
+  })
+
+  it('an empty hero tags block is no drift', () => {
+    expect(issuesOf(page({ hero: heroWith(`${TITLE}<div class="detail-tags"> </div>`) }))).toEqual(
+      [],
+    )
+  })
+
+  it('skill anchors in another shape: skills is FIELD_INVALID', () => {
+    const skills =
+      '<div class="detail-stack"><span class="filter-label">Skills</span><div class="detail-tags"><a href="/php" class="chip">PHP</a></div></div>'
+    const p = read(page({ aside: FACTS + skills }))
+    expect(p?.skills).toEqual([])
+    expect(p?.issues).toEqual([{ field: 'skills', code: 'FIELD_INVALID' }])
+  })
+
+  it('a <dt> and <dd> split by whitespace: each mapped fact is FIELD_INVALID', () => {
+    const facts = FACTS.replace(/<\/dt><dd>/g, '</dt>\n  <dd>')
+    const p = read(page({ aside: facts + SKILLS }))
+    expect(p?.jobLocations).toEqual([])
+    expect(p?.issues).toEqual([
+      { field: 'jobLocation', code: 'FIELD_INVALID' },
+      { field: 'datePosted', code: 'FIELD_INVALID' },
+      { field: 'validThrough', code: 'FIELD_INVALID' },
+    ])
+  })
+
+  it('only the variant fact is reported, and a <dl> with attributes reports every fact', () => {
+    const one = FACTS.replace('<dt>Location</dt><dd>', '<dt class="k">Location</dt><dd>')
+    expect(issuesOf(page({ aside: one + SKILLS }))).toEqual([
+      { field: 'jobLocation', code: 'FIELD_INVALID' },
+    ])
+    const dl = FACTS.replace('<dl>', '<dl class="facts">')
+    expect(issuesOf(page({ aside: dl + SKILLS }))?.map((i) => i.field)).toEqual([
+      'jobLocation',
+      'datePosted',
+      'validThrough',
+    ])
+  })
+
+  it('an absent fact is no drift', () => {
+    expect(issuesOf(page({ aside: '<dl><dt>Location</dt><dd>Spain</dd></dl>' + SKILLS }))).toEqual(
+      [],
+    )
   })
 })

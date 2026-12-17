@@ -70,6 +70,8 @@ describe('dueSourcesPredicate (rendered)', () => {
     expect(sql).toContain('"job_sources"."admin_state" = $')
     expect(sql).toContain('"job_sources"."manifest_id" is not null')
     expect(sql).toContain('"job_sources"."trigger_mode" = $')
+    // backlog 342b: a gone source (last error UPSTREAM_GONE) is skipped; a NULL code passes.
+    expect(sql).toContain(`"job_sources"."last_error_code" IS DISTINCT FROM 'UPSTREAM_GONE'`)
     expect(sql).toContain('"job_sources"."consecutive_failures" < $')
     expect(sql).toContain('"job_sources"."cooldown_until" IS NULL')
     expect(sql).toContain('"job_sources"."cooldown_until" <= clock_timestamp()')

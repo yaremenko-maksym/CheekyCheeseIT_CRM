@@ -770,3 +770,63 @@ describe('the other ports', () => {
     expect(w.ctx.now().toISOString()).toBe('2026-10-25T10:00:00.000Z')
   })
 })
+
+describe('backlog 343a: the routine page cap', () => {
+  // the page body is irrelevant here: the context only counts the writes
+  const PAGE = {} as never
+
+  /** A fake multi-page adapter: fetch a page, save it, stop at the last page or at a refusal. */
+  async function crawl(w: ReturnType<typeof world>, pages: number): Promise<{ code?: string }> {
+    for (let page = 1; page <= pages; page += 1) {
+      try {
+        await w.ctx.fetchText({ url: REQ.url + '?page=' + String(page) })
+      } catch (e) {
+        return e as { code?: string }
+      }
+      await w.ctx.checkpoints.savePage(PAGE)
+    }
+    return {}
+  }
+  const sends = (w: ReturnType<typeof world>) => w.events.filter((e) => e.startsWith('send:'))
+
+  it('a tick (pageCap 2) over a 5-page source requests 2 pages, then is refused PAGE_CAP before I/O', async () => {
+    const w = world({ input: { meter: null, pageCap: 2 } })
+    const stop = await crawl(w, 5)
+    expect(stop).toBeInstanceOf(ContextRefusedError)
+    expect(stop).toMatchObject({
+      code: 'PAGE_CAP',
+      message: 'the run reached its routine cap of 2 pages',
+    })
+    expect(sends(w)).toHaveLength(2)
+    expect(w.state.pageCapped).toBe(true)
+  })
+
+  it('a sweep (no pageCap) over the same 5-page source requests all 5 pages', async () => {
+    const w = world({ input: { meter: null } })
+    expect(await crawl(w, 5)).toEqual({})
+    expect(sends(w)).toHaveLength(5)
+    expect(w.state.pageCapped).toBe(false)
+  })
+
+  it('a source that ends within the cap is not marked capped', async () => {
+    const w = world({ input: { meter: null, pageCap: 3 } })
+    expect(await crawl(w, 2)).toEqual({})
+    expect(sends(w)).toHaveLength(2)
+    expect(w.state.pageCapped).toBe(false)
+  })
+
+  it('a metered run at the cap is refused at reserve, before the meter is touched', async () => {
+    const w = world({ input: { pageCap: 1 } })
+    await w.ctx.checkpoints.savePage(PAGE)
+    expect((await refusal(w.ctx.meter.reserve('REQUEST', 1))).code).toBe('PAGE_CAP')
+    expect(w.events).toEqual(['savePage'])
+  })
+
+  it('buildCollectionContext refuses a pageCap that is not a positive safe integer', () => {
+    for (const bad of [Number.NaN, 1.5, 0, -1, Number.POSITIVE_INFINITY, 2 ** 53]) {
+      expect(() => world({ input: { pageCap: bad } }), String(bad)).toThrow(
+        /pageCap must be a positive integer/,
+      )
+    }
+  })
+})

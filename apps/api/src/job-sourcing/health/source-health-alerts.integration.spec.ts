@@ -13,7 +13,8 @@ import { makeTelemetryErrorsStub } from '../../telemetry/__test-helpers__/teleme
 import { LedgerFixtures } from '../../test/ledger-fixtures'
 import { hasDatabaseUrl } from '../../test/require-real-db'
 import { JobSourceHealthService } from './job-source-health.service'
-import { SourceHealthAlertService } from './source-health-alert.service'
+import type { StateRef } from './health-alert-policy'
+import { alertsTodaySql, SourceHealthAlertService } from './source-health-alert.service'
 
 /**
  * Source-fetch-strategy U5a AC 1-4 against a REAL Postgres, as `crm_app`.
@@ -411,4 +412,109 @@ describe.skipIf(!hasDatabaseUrl())('U5a ADMIN alerts on health transitions', () 
       expect(mine[0]!.email_rows).toBe(1)
     }
   })
+
+  it('CR-M-2 (#1638): after the repeat pass alerts on PAYLOAD_GROWTH event A, a duplicate near-cap event B alerts nobody', async () => {
+    const sourceId = await fx.source({ type: 'REMOTIVE_API', hostKey: null })
+    const name = await fx.manifestIdOf(sourceId)
+    const [D, GROWTH] = ['DEGRADED', 'PAYLOAD_GROWTH'] as const
+    // Event A enters by median growth only: recorded, no alert.
+    await fire(sourceId, name, '2026-03-12T08:00:00Z', 'HEALTHY', D, GROWTH, 0, undefined, false)
+    const eventA = await latestEventId(sourceId)
+    expect(await alertsFor(name)).toHaveLength(0)
+    // The repeat pass finds the source near its cap now: it alerts, keyed on A (no new event).
+    await alertOnEvent(sourceId, name, eventA, '2026-03-12T09:00:00Z', {
+      state: D,
+      reason: GROWTH,
+      nearCap: true,
+    })
+    expect((await alertsFor(name)).filter((r) => r.user_id === activeAdminA)).toHaveLength(1)
+    // A racing pass wrote duplicate event B from the stale state: A already alerted near-cap.
+    await fire(sourceId, name, '2026-03-12T09:00:01Z', D, D, GROWTH, 0, undefined, true)
+    const eventB = await latestEventId(sourceId)
+    expect(eventB).not.toBe(eventA)
+    const { rows } = await admin.query<{ dedupe_key: string }>(
+      `SELECT DISTINCT dedupe_key FROM notifications
+        WHERE type = 'SOURCE_HEALTH_ALERT' AND data->>'sourceName' = $1`,
+      [name],
+    )
+    expect(rows.map((r) => r.dedupe_key)).toEqual([`SOURCE_HEALTH_ALERT:${eventA}`])
+  })
+
+  it('#1638: an alert sent today for a yesterday event counts against TODAY (two alerts sent on day N = 2)', async () => {
+    const sourceId = await fx.source({ type: 'REMOTIVE_API', hostKey: null })
+    const name = await fx.manifestIdOf(sourceId)
+    // Day N-1 (Kyiv, UTC+2): the first failure writes FAILING at count 1, no alert.
+    await fire(sourceId, name, '2026-03-13T10:00:00Z', 'HEALTHY', 'FAILING', null, 1)
+    const yesterday = await latestEventId(sourceId)
+    expect(await alertsFor(name)).toHaveLength(0)
+    // Day N: the second failure's streak alert, keyed on the day N-1 event, sent on day N.
+    const dayN = '2026-03-14T08:00:00Z'
+    await alertOnEvent(sourceId, name, yesterday, dayN, {
+      state: 'FAILING',
+      reason: null,
+      failures: 2,
+    })
+    // Then recovery and a new FAILING entry, both on day N: the second alert of day N.
+    await fire(sourceId, name, plusMinutes(dayN, 10), 'FAILING', 'HEALTHY')
+    await fire(sourceId, name, plusMinutes(dayN, 20), 'HEALTHY', 'FAILING')
+    expect((await alertsFor(name)).filter((r) => r.user_id === activeAdminA)).toHaveLength(2)
+    const { rows } = await admin.query<{ sent_at: string }>(
+      `SELECT DISTINCT data->>'sentAt' AS sent_at FROM notifications
+        WHERE type = 'SOURCE_HEALTH_ALERT' AND dedupe_key = $1`,
+      [`SOURCE_HEALTH_ALERT:${yesterday}`],
+    )
+    expect(rows.map((r) => r.sent_at)).toEqual([new Date(dayN).toISOString()])
+    const counted = await session.databaseService.db.execute(
+      alertsTodaySql({
+        eventId: randomUUID(),
+        at: new Date(plusMinutes(dayN, 30)),
+        sourceId,
+        sourceName: name,
+        to: { state: 'FAILING', reason: null },
+        since: null,
+      }),
+    )
+    expect(Number(counted.rows[0]!['alerts'])).toBe(2)
+    // Day N-1 counts none of them: its own event carries an alert sent on day N, and the day N
+    // events are after the end of day N-1 (the scan stops there).
+    const dayBefore = await session.databaseService.db.execute(
+      alertsTodaySql({
+        eventId: randomUUID(),
+        at: new Date('2026-03-13T20:00:00Z'),
+        sourceId,
+        sourceName: name,
+        to: { state: 'FAILING', reason: null },
+        since: null,
+      }),
+    )
+    expect(Number(dayBefore.rows[0]!['alerts'])).toBe(0)
+  })
 })
+
+async function latestEventId(sourceId: string): Promise<string> {
+  const { rows } = await admin.query<{ id: string }>(
+    `SELECT id FROM job_source_health_events WHERE source_id = $1 ORDER BY at DESC, id DESC LIMIT 1`,
+    [sourceId],
+  )
+  return rows[0]!.id
+}
+
+/** An alert raised on a pass that writes no event (streak / repeat near-cap), keyed on `eventId`. */
+async function alertOnEvent(
+  sourceId: string,
+  sourceName: string,
+  eventId: string,
+  at: string,
+  to: StateRef,
+): Promise<void> {
+  await session.databaseService.db.transaction((tx) =>
+    alerts.alertOnTransition(tx, {
+      eventId,
+      at: new Date(at),
+      sourceId,
+      sourceName,
+      to,
+      since: null,
+    }),
+  )
+}

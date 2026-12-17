@@ -9,7 +9,7 @@ import {
   MAX_RESPONSE_BYTES_CEILING,
   NEAR_CAP_WARNING_RATIO,
 } from '../http/bounded-fetch'
-import { SourcePayloadTooLargeError } from '../http/source-errors'
+import { SourcePayloadTooLargeError, listGoneCode } from '../http/source-errors'
 import { canonicalNativeId } from '../normalize/identity-key'
 import { isRunFenced } from '../ownership/run-ownership'
 import {
@@ -264,8 +264,16 @@ export interface PagedSourceSpec<TConfig extends SourceConfigFields, TEnvelope, 
    * collapse onto one key stored as `SUCCEEDED`, silently. "The adapter said so" holds for the
    * adapter's choice of FIELD, not for the feed's VALUES in it; this method does not make `mapItem`'s
    * identity id honest. Latent today: the RSS binding reads `entry.guid` on both sides and its
-   * `mapEntry` is `Omit<…, 'nativeId'>`, so it cannot diverge, and the JSON binding has no adapters
-   * yet. An adapter author must keep `mapItem`'s native id and this return value the same field.
+   * `mapEntry` is `Omit<…, 'nativeId'>`, so it cannot diverge, and every JSON adapter reads one field
+   * (or one shared helper) on both sides (checked 2026-12-15). An adapter author must keep
+   * `mapItem`'s native id and this return value the same field.
+   *
+   * DECIDED (backlog 299): detecting that second direction is the ADAPTER's responsibility, not the
+   * loop's. The loop would have to second-guess the very id the adapter declared as identity, and it
+   * has no value to compare that id against except this method's, which the same adapter wrote. So
+   * the first adapter that derives its identity id and its link or reported id from different fields
+   * must carry its own spec asserting that distinct postings get distinct identity ids (the `it.todo`
+   * beside the collapse-gate spec in `api-json.provider.spec.ts` marks the place).
    *
    * There are exactly two honest implementations:
    *  - `(item) => item.id` (or wherever the provider's id lives), including for a URL-keyed
@@ -719,7 +727,8 @@ function classifyStatus(status: number): CollectionErrorCode | null {
   // No separate 5xx branch: it returned exactly what the fall-through returns, so it was four
   // mutants no test could ever distinguish. A 5xx and a 4xx differ in RETRY policy, which is Task
   // 2.2's and reads the status from the report — not in how this seam classifies them.
-  return 'UPSTREAM'
+  // Every request of this loop is a LIST page, so a 410 says the source itself is gone (342b).
+  return listGoneCode(status) ?? 'UPSTREAM'
 }
 
 interface PageAttemptFailure {

@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm'
 import { VACANCY_RETENTION_ENABLED_SCHEMA } from '../config/env'
+import type { SqlExecutor } from './scheduling/host-state'
 
 /**
  * New-store context carried by a posting once it is bridged into the r5 job-queue
@@ -83,17 +85,80 @@ export const NEW_STORE_CLEANUP_ENABLED: RetentionPolicy = { newStoreCleanupEnabl
 export const NEW_STORE_CLEANUP_DISABLED: RetentionPolicy = { newStoreCleanupEnabled: false }
 
 /*
- * FUTURE RETENTION RULE for `job_dirty_work` (r5 Task 4.6 S5, CR-M-3 / SR-L-3). Nothing deletes
- * from that table today, and `ownership/dirty-work.retention-guard.spec.ts` fails the build if
- * anything starts to. The reason: the version of a SENIOR / EXCLUSION / PROJECT_CLIENT entity is
- * DERIVED as the highest `target_version` among its own rows (DERIVED VERSION in
- * `ownership/dirty-work.store.ts`). A cleanup that removed an entity's newest row would reset that
- * counter, so an older row could look current or a new one be swallowed by `ON CONFLICT`. Whoever
- * adds retention here MUST keep the newest row per (entity_kind, entity_id) of those three kinds,
- * may delete only terminal rows (DONE / DEFERRED / FAILED), and updates the guard spec with it.
- * Fan-out OPPORTUNITY rows (`fanout:<root>`) are the bulk of the growth and are safe to purge once
- * terminal.
+ * THE ONE RETENTION RULE for `job_dirty_work` (backlog 347 item 2, owner decision 2026-12-15):
+ * `UNCLAIMED_AVAILABILITY_PURGE_SQL` below. It removes PENDING, never-claimed rows whose reason
+ * starts with `AVAILABILITY:` once they are older than `UNCLAIMED_AVAILABILITY_RETENTION_DAYS`, and
+ * the caller runs it ONLY while `JOB_AVAILABILITY_RECONCILE_ENABLED` is off (nobody consumes that
+ * partition then, so the pile only grows). `ownership/dirty-work.retention-guard.spec.ts` pins
+ * this exact statement and still fails the build on every other deletion from the table.
+ *
+ * Why every other deletion stays forbidden (r5 Task 4.6 S5, CR-M-3 / SR-L-3): the version of a
+ * SENIOR / EXCLUSION / PROJECT_CLIENT entity is DERIVED as the highest `target_version` among its
+ * own rows (DERIVED VERSION in `ownership/dirty-work.store.ts`). A cleanup that removed an entity's
+ * newest row would reset that counter, so an older row could look current or a new one be
+ * swallowed by `ON CONFLICT`. The rule above therefore names `entity_kind IN ('SOURCE_RECORD',
+ * 'OPPORTUNITY')` explicitly (the only kinds the `AVAILABILITY:*` producers write), so it can never
+ * reach those three kinds. A later rule MUST keep the newest row per (entity_kind, entity_id) of
+ * those three kinds, may delete only terminal rows (DONE / DEFERRED / FAILED), and updates the guard
+ * spec with it. Fan-out OPPORTUNITY rows (`fanout:<root>`) are the bulk of the growth and are safe
+ * to purge once terminal.
  */
+
+/** Backlog 347 item 2 (owner 2026-12-15): unclaimed availability work older than this is dropped. */
+export const UNCLAIMED_AVAILABILITY_RETENTION_DAYS = 14
+
+/**
+ * The ONLY deletion from `job_dirty_work` in the repository; the retention-guard spec compares it
+ * with its own literal copy. Static SQL: the horizon is the database clock, like every other
+ * retention statement here. Run only while the availability flag is off (`purgeUnclaimedAvailabilityWork`).
+ */
+export const UNCLAIMED_AVAILABILITY_PURGE_SQL = `DELETE FROM job_dirty_work
+ WHERE status = 'PENDING'
+   AND claim_owner IS NULL
+   AND starts_with(reason, 'AVAILABILITY:')
+   AND entity_kind IN ('SOURCE_RECORD', 'OPPORTUNITY')
+   AND created_at < now() - interval '${UNCLAIMED_AVAILABILITY_RETENTION_DAYS} days'
+RETURNING id`
+
+/** Backlog 343(ii) (owner 2026-12-15): closed tick cycles older than this are dropped. */
+export const TICK_CYCLE_RETENTION_DAYS = 30
+
+/**
+ * Closed TICK cycles past `TICK_CYCLE_RETENTION_DAYS` (backlog 343(ii)). A tick cycle is the
+ * SCHEDULED occurrence keyed `tick:<Kyiv slot>` (`tickTriggerKey`); its key lives in the same row,
+ * so the row is all there is to remove. Sweep, detail and HTML cycles never match the prefix. A
+ * cycle any run, meter reservation or dirty-work row still references is kept: every one of those
+ * foreign keys is RESTRICT, so one referenced row would otherwise abort the whole statement with
+ * 23503. In practice this removes the empty ticks (no source slot due), which are the bulk.
+ */
+export const CLOSED_TICK_CYCLE_PURGE_SQL = `DELETE FROM job_collection_cycles c
+ WHERE c.trigger = 'SCHEDULED'
+   AND starts_with(c.trigger_key, 'tick:')
+   AND c.status = 'CLOSED'
+   AND c.closed_at < now() - interval '${TICK_CYCLE_RETENTION_DAYS} days'
+   AND NOT EXISTS (SELECT 1 FROM job_collection_runs r WHERE r.cycle_id = c.id)
+   AND NOT EXISTS (SELECT 1 FROM job_account_meter_reservations m WHERE m.cycle_id = c.id)
+   AND NOT EXISTS (SELECT 1 FROM job_dirty_work d WHERE d.cycle_id = c.id)
+RETURNING c.id`
+
+/** Runs `CLOSED_TICK_CYCLE_PURGE_SQL`; returns how many cycles were removed. */
+export async function purgeClosedTickCycles(db: SqlExecutor): Promise<number> {
+  const { rows } = await db.execute(sql.raw(CLOSED_TICK_CYCLE_PURGE_SQL))
+  return rows.length
+}
+
+/**
+ * Runs `UNCLAIMED_AVAILABILITY_PURGE_SQL` unless the availability consumer is on; returns how many
+ * rows were removed (0 when skipped). With the flag on the worker drains the partition itself.
+ */
+export async function purgeUnclaimedAvailabilityWork(
+  db: SqlExecutor,
+  availabilityReconcileEnabled: boolean,
+): Promise<number> {
+  if (availabilityReconcileEnabled) return 0
+  const { rows } = await db.execute(sql.raw(UNCLAIMED_AVAILABILITY_PURGE_SQL))
+  return rows.length
+}
 
 export interface RetentionRow {
   collectedAt: Date

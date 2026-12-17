@@ -47,6 +47,8 @@ export const COLLECTION_ERROR_CODES = [
   'RATE_LIMIT',
   'TRANSIENT_NETWORK',
   'UPSTREAM',
+  // backlog 342b: a list endpoint answered 410, the source is gone (`listGoneCode`, http/source-errors).
+  'UPSTREAM_GONE',
   'PARSE_DRIFT',
   'INVALID_RECORD',
   'PERSISTENCE',
@@ -1437,8 +1439,11 @@ export interface CollectionContext {
    */
   heldIdentityKeys?(keys: readonly string[]): Promise<ReadonlySet<string>>
   meter: {
-    /** RESERVED before any I/O (the store's own ordering). Returns `null` when the budget refuses,
-     * which is a COST_STOP, not an error. */
+    /** RESERVED before any I/O (the store's own ordering). Two refusal paths: it returns `null`
+     * when the budget refuses, which is a COST_STOP, not an error; it THROWS (`AccountMeterError`
+     * `INVALID_AMOUNT` for an amount that is not a positive integer or is above the per-unit
+     * ceiling, `RunFencedError` once the executor no longer owns the run), which is a defect or a
+     * lost run, never a budget decision. */
     reserve(unit: JobMeterUnit, amount: number): Promise<MeterReservation | null>
     /**
      * RESERVED -> SENT, called by the loop IMMEDIATELY BEFORE the request leaves the process and

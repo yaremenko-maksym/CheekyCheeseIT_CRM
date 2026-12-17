@@ -186,16 +186,15 @@ describe('the listing', () => {
     expect(serverStateOf(`<p>${'no state here '.repeat(8)}</p></script>`)).toBe(undefined)
   })
 
-  it('parses 4 MiB of repeated state openers in linear time (NU-M-1)', () => {
+  // Deterministic half (NU-M-1): the timing half (100 ms budget, backlog 278) lives in
+  // `nofluff.provider.timing.spec.ts`.
+  it('parses 4 MiB of repeated state openers and finds no serverApp-state script (NU-M-1)', () => {
     const opener = '<script id="serverApp-state" type="application/json">'
     const adversarial = opener.repeat(Math.ceil((4 * 1024 * 1024) / opener.length))
-    const started = performance.now()
     expect(parseNofluffListing(adversarial)).toEqual({
       ok: false,
       message: 'no serverApp-state script',
     })
-    // The lazy regex took 44 s on this input; a linear scan takes a few ms.
-    expect(performance.now() - started).toBeLessThan(100)
   })
 
   it('its created time is the listing posted time', () => {

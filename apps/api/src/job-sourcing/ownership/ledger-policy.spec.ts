@@ -654,6 +654,16 @@ describe('self-heal: the early retry (2026-12-12)', () => {
     expect(earlyRetryAt(NOW, slot, undefined)).toEqual(at(EARLY_RETRY_MS))
   })
 
+  it('SR-L-2 (#1638): a manifest id missing from the catalog gets a floor-0 early retry, and the regular due path refuses it', () => {
+    // The retry slot is armed 30 min out (no floor), ...
+    const retry = earlyRetryAt(NOW, nextAttemptAt(NOW, 'gone', undefined, 0), undefined)
+    expect(retry).toEqual(at(EARLY_RETRY_MS))
+    // ... but the claim on the locked row refuses it, scheduled or manual, as the sweep does
+    // (`sweepPredicate` skips an id the catalog does not know): it never fetches.
+    expect(gate({ entry: undefined, scheduled: true })).toBe('MANIFEST_ENTRY_MISSING')
+    expect(gate({ entry: undefined, scheduled: false })).toBe('MANIFEST_ENTRY_MISSING')
+  })
+
   it('fix round 1: a window-only profile keeps its cadence slot (no off-window retry)', () => {
     const window = { timeZone: 'UTC', days: ['MON'], from: '08:00', to: '19:00' }
     const slot = at(6 * 24 * 3_600_000)

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { z } from 'zod'
+import { readProvenance } from '../../../test/fixture-provenance'
 
 /**
  * The provenance contract (`phase3-common.md`) for the Task 3.5b fixtures. Separate from
@@ -17,31 +17,16 @@ const ROOT = join(__dirname, '__fixtures__')
 const SHA256_OF_NOTHING = createHash('sha256').update('').digest('hex')
 const ISO_MS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
 
-const provenanceSchema = z
-  .object({
-    url: z.string().url(),
-    fetchedAt: z.string().regex(ISO_MS),
-    httpStatus: z.number().int(),
-    rawSha256: z.string().regex(/^[0-9a-f]{64}$/),
-    fileSha256: z.string().regex(/^[0-9a-f]{64}$/),
-    trimmedBy: z.string().min(1),
-    termsUrl: z.string().url(),
-    termsCheckedAt: z.string().regex(ISO_MS),
-    permission: z.enum([
-      'PUBLIC_API_DOCUMENTED',
-      'PUBLIC_FEED',
-      'UNCLEAR',
-      'PROHIBITED',
-      'KEY_REQUIRED',
-    ]),
-    notes: z.string().min(1),
-  })
-  .strict()
-
 const read = (provider: string, name: string, ext: string) =>
   readFileSync(join(ROOT, provider, `${name}${ext}`))
-const provenance = (provider: string, name: string) =>
-  provenanceSchema.parse(JSON.parse(read(provider, name, '.provenance.json').toString('utf8')))
+// Item 321: the shared loose schema/reader; the ISO-ms rule this suite used to bake into its own
+// copy is kept as an assertion on top of it.
+const provenance = (provider: string, name: string) => {
+  const p = readProvenance(provider, `${name}.provenance.json`)
+  expect(p.fetchedAt).toMatch(ISO_MS)
+  expect(p.termsCheckedAt).toMatch(ISO_MS)
+  return p
+}
 const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 
 /** provider, fixture name, the Date header of the response (the provenance `fetchedAt`). */

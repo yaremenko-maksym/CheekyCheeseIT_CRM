@@ -221,6 +221,45 @@ describe('JobSourceHealthService.runDetectorPass — the FAILING streak branch',
     expect(h.db.transaction).not.toHaveBeenCalled()
   })
 
+  // #1638: the cadence comes from the source's catalog entry (GermanTechJobs: one run per 1440 min).
+  it('a near-cap run older than the cataloged cadence raises none; within the cadence it alerts', async () => {
+    const twoDaysAgo = new Date(NOW.getTime() - 2 * 24 * 60 * 60_000)
+    const stale = harness({
+      failures: 0,
+      verdict: growth,
+      latest: { toState: 'DEGRADED', reasonCode: 'PAYLOAD_GROWTH' },
+      type: 'GERMANTECHJOBS_API',
+      manifestId: 'germantechjobs.api.jobs',
+      runs: [{ ...gtjRun(9 * 1024 * 1024), startedAt: twoDaysAgo, endedAt: twoDaysAgo }],
+    })
+    await stale.service.runDetectorPass(NOW)
+    expect(stale.alertOnTransition).not.toHaveBeenCalled()
+    const fresh = harness({
+      failures: 0,
+      verdict: growth,
+      latest: { toState: 'DEGRADED', reasonCode: 'PAYLOAD_GROWTH' },
+      type: 'GERMANTECHJOBS_API',
+      manifestId: 'germantechjobs.api.jobs',
+      runs: [gtjRun(9 * 1024 * 1024)],
+    })
+    await fresh.service.runDetectorPass(NOW)
+    expect(fresh.alertOnTransition.mock.calls[0]![1]).toMatchObject({ to: { nearCap: true } })
+  })
+
+  it('a source with no manifest id has no known cadence: an old near-cap run still alerts', async () => {
+    const twoDaysAgo = new Date(NOW.getTime() - 2 * 24 * 60 * 60_000)
+    const h = harness({
+      failures: 0,
+      verdict: growth,
+      latest: { toState: 'DEGRADED', reasonCode: 'PAYLOAD_GROWTH' },
+      type: 'GERMANTECHJOBS_API',
+      manifestId: null,
+      runs: [{ ...gtjRun(9 * 1024 * 1024), startedAt: twoDaysAgo, endedAt: twoDaysAgo }],
+    })
+    await h.service.runDetectorPass(NOW)
+    expect(h.alertOnTransition.mock.calls[0]![1]).toMatchObject({ to: { nearCap: true } })
+  })
+
   it('an unchanged SCHEMA_DRIFT near the cap raises none from here: it alerted on its own event', async () => {
     const h = harness({
       failures: 0,

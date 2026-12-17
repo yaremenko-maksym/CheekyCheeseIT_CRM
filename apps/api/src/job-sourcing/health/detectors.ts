@@ -277,12 +277,17 @@ export function detectStaleFeed(s: HealthSnapshot): readonly HealthReason[] {
 /**
  * Board gone — an employer board answers 404, or a clean fetch returns zero jobs, now, after
  * having had some. A FAILED latest run (a transient error) is not a board going quiet (CR-M-1).
+ *
+ * Backlog 342b: a latest run that ended `UPSTREAM_GONE` (its list answered 410) is the source gone
+ * by the provider's own word. It fires for ANY source and with no history, because due selection
+ * skips that source until an ADMIN reset, and a skipped source must not be invisible in health.
  */
 export function detectBoardGone(s: HealthSnapshot): readonly HealthReason[] {
-  if (!s.isEmployerBoard) return []
   const runs = answered(s)
   const latest = runs[0]
   if (latest === undefined) return []
+  if (latest.errorCode === 'UPSTREAM_GONE') return ['BOARD_GONE']
+  if (!s.isEmployerBoard) return []
   const goneNow =
     latest.lastHttpStatus === 404 ||
     (isSuccess(latest) && !isNotModified(latest) && latest.received === 0)

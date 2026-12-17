@@ -67,7 +67,7 @@ export class SourceRateLimitedError extends JobSourceDeliberateStopError {
     /** The raw `Retry-After` header, or `null` (see `SourceBlockedError.retryAfter`). */
     readonly retryAfter: string | null = null,
   ) {
-    super(`Источник ${host} ответил HTTP 429 — лимит; повтор по каденции`)
+    super(`Source ${host} answered HTTP 429 (rate limit); retrying on cadence`)
     this.name = 'SourceRateLimitedError'
   }
 }
@@ -102,4 +102,16 @@ export class SourcePayloadTooLargeError extends Error {
     super(`${host} response too large: ${detail}`)
     this.name = 'SourcePayloadTooLargeError'
   }
+}
+
+/**
+ * The code of a LIST request's status when it says the whole source is gone (backlog 342b, owner
+ * decision 2026-12-15): HTTP 410 on a board's list endpoint means the board was removed, which is
+ * neither a provider blip (`UPSTREAM`, retried early and slowed down) nor a refusal. The run ends
+ * `FAILED / UPSTREAM_GONE`, the BOARD_GONE detector reports it, and due selection skips the source
+ * until an ADMIN resets it. Only LIST requests ask this: a 410 on one posting's detail stays a
+ * per-posting GONE, which each adapter answers on its own.
+ */
+export function listGoneCode(status: number): 'UPSTREAM_GONE' | null {
+  return status === 410 ? 'UPSTREAM_GONE' : null
 }

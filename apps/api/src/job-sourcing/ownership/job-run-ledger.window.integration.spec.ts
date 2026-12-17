@@ -8,7 +8,8 @@ import {
 import * as schema from '../../database/schema'
 import { LedgerFixtures, LedgerKit, SpecCatalog, specRegistry } from '../../test/ledger-fixtures'
 import { hasDatabaseUrl } from '../../test/require-real-db'
-import { JobRunLedger } from './job-run-ledger'
+import { runCollectionWindow } from '../runtime/collection-window'
+import { JobRunLedger, NoOpenCycleError } from './job-run-ledger'
 
 /**
  * r5 Task 2.5 T5 — the three ledger additions the collection window needs, against a REAL Postgres
@@ -111,6 +112,43 @@ describe.skipIf(!hasDatabaseUrl())('ledger additions for the collection window (
       ledger.claimDue({ cycleId, owner: 'spec-worker', limit: 1, onlyIds: [] }),
     ).rejects.toThrow('no open cycle')
     await expect(ledger.closeCycle('not-a-uuid')).rejects.toThrow(RangeError)
+  })
+
+  it('backlog 404: a handler re-run under a closed trigger key gets the CLOSED cycle; the window ends DRAINED and logs no claim failure', async () => {
+    // The reproduction of `collection window: claim failed (RangeError)`: `openCycle` hands back the
+    // existing row's id whatever its status, so a restart or re-trigger inside one trigger key (or
+    // a second replica after the first closed it) claims against a CLOSED cycle.
+    const key = fx.cycleKey()
+    const first = await ledger.openCycle({ trigger: 'SCHEDULED', triggerKey: key })
+    expect(await ledger.closeCycle(first.cycleId)).toBe(true)
+    const again = await ledger.openCycle({ trigger: 'SCHEDULED', triggerKey: key })
+    expect(again.cycleId).toBe(first.cycleId)
+    await expect(
+      ledger.claimDue({ cycleId: again.cycleId, owner: 'spec-worker', limit: 1, onlyIds: [] }),
+    ).rejects.toBeInstanceOf(NoOpenCycleError)
+    const errors: string[] = []
+    const summary = await runCollectionWindow(
+      {
+        ledger,
+        worker: {
+          activeRuns: 0,
+          startDue: async (input) => {
+            await ledger.claimDue({ ...input, owner: 'spec-worker', limit: 1, onlyIds: [] })
+            return { claimed: 0, refused: [], settled: Promise.resolve([]) }
+          },
+        },
+        logger: { log: () => undefined, warn: () => undefined, error: (m) => errors.push(m) },
+      },
+      {
+        cycleId: again.cycleId,
+        types: ['REMOTIVE_API'],
+        windowMs: 10_000,
+        intervalMs: 10,
+        onlyIds: [],
+      },
+    )
+    expect(summary).toMatchObject({ ended: 'DRAINED', iterations: 1, claimed: 0 })
+    expect(errors).toEqual([])
   })
 
   it('a second replica opening the same scheduled cycle gets the same row; closing keeps the first instant', async () => {

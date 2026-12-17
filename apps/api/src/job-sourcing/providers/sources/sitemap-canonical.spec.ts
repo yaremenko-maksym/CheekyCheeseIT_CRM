@@ -17,36 +17,28 @@ const oracle = (html: string): string | null => {
 const MIB2 = 2 * 1024 * 1024
 const repeat = (unit: string, tail = '') =>
   unit.repeat(Math.floor((MIB2 - tail.length) / unit.length)) + tail
-const timed = (html: string) => {
-  const started = performance.now()
-  const result = canonicalUrlOf(html)
-  return { result, ms: performance.now() - started }
-}
 
-describe('canonicalUrlOf is linear on hostile pages', () => {
-  it('2 MiB of unclosed `<link ` finishes fast and finds nothing', () => {
-    const { result, ms } = timed(repeat('<link '))
-    expect(result).toBeNull()
-    expect(ms).toBeLessThan(100)
+/**
+ * The deterministic half of the hostile-page guarantee: the same 2 MiB hostile inputs with exact
+ * functional results and no stopwatch. The timing half (100 ms budgets) lives in
+ * `sitemap-canonical.timing.spec.ts` (backlog 278).
+ */
+describe('canonicalUrlOf on hostile pages', () => {
+  it('2 MiB of unclosed `<link ` finds nothing', () => {
+    expect(canonicalUrlOf(repeat('<link '))).toBeNull()
   })
 
-  it('2 MiB of closed non-canonical links finishes fast and finds nothing', () => {
-    const { result, ms } = timed(repeat('<link rel="x">'))
-    expect(result).toBeNull()
-    expect(ms).toBeLessThan(100)
+  it('2 MiB of closed non-canonical links finds nothing', () => {
+    expect(canonicalUrlOf(repeat('<link rel="x">'))).toBeNull()
   })
 
-  it('2 MiB of unclosed `<link ` closed once at the end finishes fast', () => {
-    const { result, ms } = timed(repeat('<link ', '>'))
-    expect(result).toBeNull()
-    expect(ms).toBeLessThan(100)
+  it('2 MiB of unclosed `<link ` closed once at the end finds nothing', () => {
+    expect(canonicalUrlOf(repeat('<link ', '>'))).toBeNull()
   })
 
   it('a canonical link after 2 MiB of non-canonical links is still found', () => {
     const tail = '<link rel="canonical" href="https://x.example/job/1">'
-    const { result, ms } = timed(repeat('<link rel="x">', tail))
-    expect(result).toBe('https://x.example/job/1')
-    expect(ms).toBeLessThan(100)
+    expect(canonicalUrlOf(repeat('<link rel="x">', tail))).toBe('https://x.example/job/1')
   })
 })
 

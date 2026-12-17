@@ -161,21 +161,15 @@ describe('applyButtonHrefs reads what the old regex read', () => {
   })
 })
 
-/** The time budget. Under Stryker it is unbounded: instrumenting every expression stretches the
- * clock with no change to the scan, and a mutant that makes it super-linear is still caught there
- * by Stryker's own timeout. Every other run (unit, pre-push, CI) holds the 100 ms. */
-const BUDGET_MS =
-  process.env['STRYKER_MUTATOR_WORKER'] === undefined ? 100 : Number.POSITIVE_INFINITY
-
-describe('applyButtonHrefs is linear on hostile pages', () => {
+/**
+ * The deterministic half of the hostile-page guarantee: the same 2 MiB hostile inputs with exact
+ * functional results and no stopwatch. The timing half (100 ms budget) lives in
+ * `nextleveljobs.apply-button.timing.spec.ts` (backlog 278).
+ */
+describe('applyButtonHrefs on hostile pages', () => {
   const MIB2 = 2 * 1024 * 1024
   const repeat = (unit: string, tail = '') =>
     unit.repeat(Math.floor((MIB2 - tail.length) / unit.length)) + tail
-  const timed = (html: string) => {
-    const started = performance.now()
-    const result = applyButtonHrefs(html)
-    return { result, ms: performance.now() - started }
-  }
 
   it.each([
     ['unclosed `<a `', repeat('<a ')],
@@ -193,14 +187,13 @@ describe('applyButtonHrefs is linear on hostile pages', () => {
     ['buttons without their text', repeat('<a class="bg-lime-500" href="https://a.example/1">')],
     ['class attributes without the token', repeat('<a class="x" ')],
     ['open class values', repeat(' class="bg-lime-500 ')],
-  ])('2 MiB of %s finishes in under 100 ms', (_name, html) => {
-    const { ms } = timed(html)
-    expect(ms).toBeLessThan(BUDGET_MS)
+  ])('2 MiB of %s finds no button', (_name, html) => {
+    expect(applyButtonHrefs(html)).toEqual([])
   })
 
   it('a button after 2 MiB of near misses is still found', () => {
-    const { result, ms } = timed(repeat('<a class="bg-lime-500" >', BUTTON('https://a.example/1')))
-    expect(result).toEqual(['https://a.example/1'])
-    expect(ms).toBeLessThan(BUDGET_MS)
+    expect(
+      applyButtonHrefs(repeat('<a class="bg-lime-500" >', BUTTON('https://a.example/1'))),
+    ).toEqual(['https://a.example/1'])
   })
 })

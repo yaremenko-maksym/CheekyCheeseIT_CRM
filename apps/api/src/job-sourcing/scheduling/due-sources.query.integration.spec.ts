@@ -93,6 +93,20 @@ const SEEDS: Seed[] = [
     type: 'REMOTEOK_API',
     row: { ...capped(3, 30, 'UPSTREAM'), enabled: false },
   },
+  // backlog 342b: a gone source (its list answered 410) is never due, on any trigger, until an
+  // ADMIN reset clears the code -- below the cap, and capped long enough for a probe.
+  {
+    n: 22,
+    label: 'gone (UPSTREAM_GONE), one failure',
+    type: 'REMOTEOK_API',
+    row: { consecutiveFailures: 1, lastErrorCode: 'UPSTREAM_GONE' },
+  },
+  {
+    n: 23,
+    label: 'gone and capped, attempt 100 h ago',
+    type: 'REMOTEOK_API',
+    row: capped(3, 100, 'UPSTREAM_GONE'),
+  },
 ]
 const IDS = SEEDS.map((s) => id(s.n))
 
@@ -195,14 +209,14 @@ describe.skipIf(!hasDatabaseUrl())('due query vs pure isDue over a seeded mix (T
     // 13 two failures. Refused by SQL: 2 disabled, 3 cooling, 5 no manifest, 6 cap, 7 PAUSED,
     // 8 RETIRED, 9 / 14 / 15 cadence ahead, 10 cadence NULL, 11 MANUAL-only. Probes: 16 (cap,
     // 30 h) and 20 (failed probe, 80 h) are due; 17 (2 h), 18 (ACCESS_POLICY), 19 (failed probe,
-    // 30 h < 72 h) and 21 (disabled) are not.
+    // 30 h < 72 h) and 21 (disabled) are not. 22 and 23 (UPSTREAM_GONE) are never due.
     expect(await sqlIds('SCHEDULED')).toEqual(ids(1, 4, 12, 13, 16, 20))
   })
 
   it('CR-M-2: the SQL pre-filter alone, manual, is exactly this literal list', async () => {
     // The scheduled list plus every row only the cadence term (and the trigger policy) refused:
     // 9, 14, 15 (cadence ahead), 10 (NULL), 11 (MANUAL-only). Still refused: 2, 3, 5, 6, 7, 8,
-    // and every capped row 16..21: a probe is automatic only.
+    // every capped row 16..21: a probe is automatic only; and 22, 23 (UPSTREAM_GONE).
     expect(await sqlIds('MANUAL')).toEqual(ids(1, 4, 9, 10, 11, 12, 13, 14, 15))
   })
 

@@ -24,6 +24,12 @@ const DEGRADED_REASONS: readonly HealthReason[] = [
   'VOLUME_DROP',
   'DEADLINE_NEAR',
 ]
+/**
+ * The reasons that enrich a failing (`FAILING` / `CAPPED`) state, in report order. `BOARD_GONE`
+ * (backlog 342b) is here because a list 410 FAILS its run: without it a gone source would read as an
+ * anonymous failure while due selection has stopped scheduling it.
+ */
+const FAILURE_REASONS: readonly HealthReason[] = ['ACCESS_CHANGED', 'BOARD_GONE']
 const SILENT_REASONS: readonly HealthReason[] = ['NO_NEW_ITEMS', 'STALE_FEED']
 
 /**
@@ -40,13 +46,13 @@ export function classifyHealth(facts: HealthStateFacts): HealthVerdict {
     return { state: 'BLOCKED', reasonCode: null }
   }
   if (facts.atFailureCap) {
-    return { state: 'CAPPED', reasonCode: firstOf(['ACCESS_CHANGED']) }
+    return { state: 'CAPPED', reasonCode: firstOf(FAILURE_REASONS) }
   }
   if (facts.hostPaused) {
     return { state: 'PAUSED', reasonCode: firstOf(['THROTTLED']) }
   }
   if (facts.consecutiveFailures > 0) {
-    return { state: 'FAILING', reasonCode: firstOf(['ACCESS_CHANGED']) }
+    return { state: 'FAILING', reasonCode: firstOf(FAILURE_REASONS) }
   }
   const empty = firstOf(EMPTY_REASONS)
   if (empty) return { state: 'EMPTY', reasonCode: empty }

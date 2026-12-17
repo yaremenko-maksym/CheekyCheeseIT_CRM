@@ -187,6 +187,23 @@ describe('extractJobPostings: field evidence', () => {
     expect(one(ld(posting({ skills: null }))).skills).toEqual([])
   })
 
+  it('skills accept { name } and DefinedTerm objects; nameless objects are FIELD_INVALID', () => {
+    const p = one(
+      ld(
+        posting({
+          skills: [{ name: 'TypeScript' }, { '@type': 'DefinedTerm', name: 'React' }, 'Vue'],
+        }),
+      ),
+    )
+    expect(p.skills).toEqual(['TypeScript', 'React', 'Vue'])
+    expect(p.issues).toEqual([])
+    for (const skills of [[{}], [{ '@type': 'DefinedTerm' }], [{ name: 5 }]]) {
+      const bad = one(ld(posting({ skills })))
+      expect(bad.skills).toEqual([])
+      expect(bad.issues).toEqual([{ field: 'skills', code: 'FIELD_INVALID' }])
+    }
+  })
+
   it('dates keep the raw value and status; unusable validThrough gives expired null', () => {
     const p = one(ld(posting({ datePosted: '10/01/2026', validThrough: 'not a date' })))
     expect(p.datePosted).toMatchObject({ raw: '10/01/2026', status: 'INVALID', value: null })

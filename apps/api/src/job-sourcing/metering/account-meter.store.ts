@@ -19,6 +19,7 @@ import type {
 } from '../providers/reporting-provider'
 import { rollWindow } from './meter-window'
 import {
+  deadAttemptResolution,
   incurredFault,
   isInCurrentWindow,
   planMarkSent,
@@ -65,33 +66,23 @@ import { RUN_ATTEMPT_PREFIX, assertOwned } from '../ownership/run-ownership'
  *   UNCERTAIN / USED) or was released is skipped, and the retry's request reserves anew, because
  *   it really is a second paid request.
  *
- *   **CALLER PRECONDITION, not a guarantee of this store (SR-H-1): at most ONE live executor per
- *   `attemptId`.** The replay walk hands back a RESERVED row on the reading that RESERVED means
- *   "the request never left". That reading is only sound when the executor which took the row is
- *   gone. RESERVED is equally the state of a live worker one millisecond before it sends, and the
- *   store holds no evidence either way. Measured, by the security review of PR #1103: six
- *   concurrent bindings carrying one `attemptId` received ONE reservation between them; two of
- *   them each sent a real request of cost 2 and the meter recorded `used = 2`. Four units left
- *   the account, two were charged, and the second `reconcile` was a silent no-op — so the second
- *   worker believes it was charged. N overlapping executors of one attempt cost N x amount and
- *   charge once, which is the OVERSPEND direction.
+ *   **ONE LIVE EXECUTOR PER `attemptId` (SR-H-1): ENFORCED for a run-bound binding, a CALLER
+ *   PRECONDITION for a runless one.** The replay walk hands back a RESERVED row on the reading
+ *   that RESERVED means "the request never left", which is only sound when the executor that took
+ *   the row is gone. Measured by the security review of PR #1103, before fencing existed: six
+ *   concurrent bindings of one `attemptId` received ONE reservation between them; two each sent a
+ *   real request of cost 2 and the meter recorded `used = 2` — N executors cost N x amount and
+ *   were charged once, the OVERSPEND direction.
  *
- *   Why the precondition is not enforced here, and what would enforce it. The distinguishing fact
- *   would have to come from the caller, and the port cannot carry it today:
- *   `CollectionContext.run` offers `{ sourceId, cycleId, attemptId, fencingEpoch }` and no owner
- *   token. `fencingEpoch` looks like the answer and is NOT one yet — the schema calls it a
- *   monotonic fencing epoch but immediately states the monotonicity is a WORKER OBLIGATION ("the
- *   database stores and bounds the epoch; it cannot know whose turn it is"), and no code in this
- *   repository ever writes it: `fencing_epoch` has `.default(1)` and a `> 0` CHECK, the lease
- *   columns `owner_token` / `lease_expires_at` appear in no file but the schema, and the lease
- *   recovery that would increment it (plan Task 2.5) is not implemented. Folding a constant 1
- *   into the reservation key would therefore separate nothing — the probe above reproduces
- *   unchanged — while making the file look fenced. That is the defect this comment exists to
- *   stop, reintroduced one layer down.
+ *   A run-bound binding now carries the run ledger's owner token and fencing epoch (r5 Task 2.5
+ *   T3), and every `reserve` / `markSent` / `reconcile` asserts ownership under the run row lock
+ *   (`assertBindingOwned`): a second executor of the same attempt holds another token or a
+ *   superseded epoch and is refused `RUN_FENCED` before anything is written. Asserted against
+ *   real Postgres by `account-meter.fencing.integration.spec.ts` (spend equals charge).
  *
- *   So the exclusivity must be established by whoever claims the run under a lease, and asserted
- *   where it is established. Tracked as BACKLOG-followups 308; until then, a caller that may run
- *   two executors of one `attemptId` concurrently must not share an `attemptId` between them.
+ *   A binding with `runId: null` (not a collection run, e.g. a model call) has no lease to fence
+ *   it, so for it the precondition stays the caller's: two concurrent executors must not share an
+ *   `attemptId`.
  * - Release only provably unsent cost. RELEASED is legal only from RESERVED. SENT and later can
  *   only become UNCERTAIN (held) or USED. Both of those are also legal straight from RESERVED,
  *   because the collection loop reports a request that threw mid-flight as UNCERTAIN without the
@@ -132,6 +123,11 @@ import { RUN_ATTEMPT_PREFIX, assertOwned } from '../ownership/run-ownership'
  *   `reserved_at >= window_started_at`.
  * - Ownership. A binding settles only reservations it could have taken: same meter row (account +
  *   unit), and a key under its own attempt. Anything else is `FOREIGN_RESERVATION`.
+ * - Dead attempts. A worker that dies between reserving and settling strands its rows (the
+ *   settlement runs in a `finally` a crash never reaches). A run's rows are settled by the ledger
+ *   at run end (`settleRunReservations`); `settleDeadAttemptReservations` is the entry point keyed
+ *   by ATTEMPT, which also reaches runless rows, and it holds as UNCERTAIN anything it cannot
+ *   prove unsent.
  *
  * The clock is the DATABASE's `now()`, the same clock `reserved_at` defaults to, so the window a
  * reservation belongs to is decided by one clock.
@@ -190,19 +186,21 @@ export const MAX_RESERVATION_AMOUNT: Readonly<Record<JobMeterUnit, number>> = {
   USD_MICROS: 1_000_000_000,
 }
 
+const attemptIdSchema = z
+  .string()
+  .max(MAX_METERED_ATTEMPT_ID)
+  .regex(/[^\s]/, 'attempt id must not be blank')
+  // `#` separates the attempt from the request suffix in a reservation key; an attempt id that
+  // contained one could prefix-match ANOTHER attempt's keys and settle its reservations.
+  .refine((id) => !id.includes('#'), 'attempt id must not contain #')
+
 const bindingSchema = z
   .object({
     accountKey: jobAccountKeySchema,
     windows: z
       .partialRecord(jobMeterUnitSchema, jobMeterWindowSchema)
       .refine((w) => Object.keys(w).length > 0, 'at least one unit must be metered'),
-    attemptId: z
-      .string()
-      .max(MAX_METERED_ATTEMPT_ID)
-      .regex(/[^\s]/, 'attempt id must not be blank')
-      // `#` separates the attempt from the request suffix in a reservation key; an attempt id that
-      // contained one could prefix-match ANOTHER attempt's keys and settle its reservations.
-      .refine((id) => !id.includes('#'), 'attempt id must not contain #'),
+    attemptId: attemptIdSchema,
     cycleId: z.uuid(),
     runId: z.uuid().nullable(),
     ownerToken: z.string().min(1).max(JOB_HANDLE_MAX).nullish(),
@@ -252,6 +250,11 @@ export interface AccountMeterBinding {
 /**
  * The port the collection loop sees, whole: `markSent` is part of `CollectionContext.meter`
  * (the loop calls it as the request leaves), so this store implements the port and nothing more.
+ *
+ * `reserve` refuses in TWO shapes, and a caller handles both: `null` when the capacity test
+ * refuses (a COST_STOP), and a THROWN `INVALID_AMOUNT` when the amount is above the per-unit
+ * sanity ceiling (`MAX_RESERVATION_AMOUNT`) — a defect in the estimate, not a budget condition.
+ * A run-bound binding may also throw `RunFencedError` once its executor no longer owns the run.
  */
 export type AccountMeter = Readonly<CollectionContext['meter']>
 
@@ -279,9 +282,9 @@ export function createAccountMeter(db: MeterDb, rawBinding: AccountMeterBinding)
    * three requests sharing one hold.
    *
    * What it does NOT do, and cannot: it is per process. Two bindings in two processes carrying
-   * the same `attemptId` each start at ordinal 1 and do share a reservation — see the CALLER
-   * PRECONDITION in the file docblock. The map is the in-process half of an invariant whose
-   * cross-process half is the caller's to provide.
+   * the same `attemptId` each start at ordinal 1. For a run-bound binding the cross-process half
+   * is `assertBindingOwned` (the second executor is fenced out); for a runless binding it is the
+   * caller's precondition — see the file docblock.
    */
   const nextOrdinal = new Map<JobMeterUnit, number>()
 
@@ -787,4 +790,122 @@ export async function settleRunReservations(
     await applySettlement(tx, meter.id, row, plan, resolution, undefined)
   }
   return open.length
+}
+
+// ---------------------------------------------------------------------------
+// Dead-attempt settlement (BACKLOG-followups 308: "a crashed worker strands a reservation")
+// ---------------------------------------------------------------------------
+
+export interface DeadAttemptSettlement {
+  /** RESERVED rows proven unsent, whose hold was given back. */
+  released: number
+  /** RESERVED / SENT rows moved into the `uncertain` hold (counted as spent). */
+  held: number
+}
+
+/**
+ * `settleDeadAttemptReservations(tx, attemptId, meters)`: the recovery entry point for an attempt
+ * whose worker died between reserving and settling. It enumerates the attempt's OPEN reservations
+ * (keys `<attemptId>#…`; the `#` is what stops `run-1` matching `run-10`) and settles each by
+ * `deadAttemptResolution`, under meter locks the caller already holds (`lockAccountMeters`), in the
+ * lock order meter -> run -> reservation.
+ *
+ * PROVABLY UNSENT, the only case released: the row was never marked sent AND its run never
+ * transmitted (no reservation of that run carries `sent_at`) AND the run is dead (ended, or its
+ * lease expired, which fences its executor out of `markSent`). Everything else is HELD as
+ * UNCERTAIN: a SENT row, a RESERVED row of a run that sent anything, and every row with no run,
+ * because nothing fences a runless binding and a crash strands RESERVED rows whose request may
+ * already be in flight. The error is toward over-counting spent units, never under.
+ *
+ * A run that is still STARTED with a live lease is not dead: the call throws `ILLEGAL_TRANSITION`
+ * and writes nothing. A runless UNCERTAIN hold has no end-of-run settlement to convert it; it stays
+ * counted until a later reconcile, by design (fail-safe).
+ *
+ * Idempotent: a second call finds only UNCERTAIN rows, which it leaves, and reports 0 / 0.
+ */
+export async function settleDeadAttemptReservations(
+  tx: DrizzleTx,
+  attemptId: string,
+  meters: ReadonlyMap<string, MeterRow>,
+): Promise<DeadAttemptSettlement> {
+  const parsed = attemptIdSchema.safeParse(attemptId)
+  if (!parsed.success) {
+    throw new AccountMeterError('INVALID_BINDING', 'the dead attempt id is invalid')
+  }
+  const ofAttempt = and(
+    // Stryker disable next-line StringLiteral: SQL predicate, evaluated only by Postgres
+    sql`starts_with(${jobAccountMeterReservations.attemptId}, ${`${attemptId}#`})`,
+    inArray(jobAccountMeterReservations.status, ['RESERVED', 'SENT', 'UNCERTAIN']),
+  )
+
+  // Run step of the lock order: the attempt's runs, locked, before any reservation row.
+  const runIds = (
+    await tx
+      .selectDistinct({ runId: jobAccountMeterReservations.runId })
+      .from(jobAccountMeterReservations)
+      .where(ofAttempt)
+  )
+    .map((r) => r.runId)
+    .filter((id): id is string => id !== null)
+    .sort()
+  const unsentRuns = new Set<string>()
+  if (runIds.length > 0) {
+    const { rows } = await tx.execute<{ id: string; live: boolean; transmitted: boolean }>(
+      sql`SELECT r.id,
+                 (r.outcome = 'STARTED' AND r.lease_expires_at > clock_timestamp()) AS live,
+                 EXISTS (SELECT 1 FROM job_account_meter_reservations x
+                          WHERE x.run_id = r.id AND x.sent_at IS NOT NULL) AS transmitted
+            FROM job_collection_runs r
+           WHERE r.id IN (${sql.join(
+             runIds.map((id) => sql`${id}::uuid`),
+             sql`, `,
+           )})
+           ORDER BY r.id
+             FOR UPDATE OF r`,
+    )
+    for (const run of rows) {
+      if (run.live) {
+        throw new AccountMeterError(
+          'ILLEGAL_TRANSITION',
+          `attempt ${attemptId} still has a live run; it is not dead`,
+        )
+      }
+      if (!run.transmitted) unsentRuns.add(run.id)
+    }
+  }
+
+  const open = await tx
+    .select()
+    .from(jobAccountMeterReservations)
+    .where(ofAttempt)
+    .orderBy(jobAccountMeterReservations.id)
+    .for('update')
+  const result: DeadAttemptSettlement = { released: 0, held: 0 }
+  for (const row of open) {
+    const meter = meters.get(row.meterId)
+    if (meter === undefined) {
+      throw new Error(
+        `settleDeadAttemptReservations: reservation ${row.id} is on a meter that is not locked`,
+      )
+    }
+    // A run not locked above (a row that appeared since) is not provable, so it is held.
+    const provablyUnsent = row.sentAt === null && row.runId !== null && unsentRuns.has(row.runId)
+    const resolution = deadAttemptResolution(
+      row.status as 'RESERVED' | 'SENT' | 'UNCERTAIN',
+      provablyUnsent,
+    )
+    if (resolution === null) continue
+    const plan = planSettlement(
+      row.status,
+      resolution,
+      isInCurrentWindow(meter.windowStartedAt, row.reservedAt),
+    )
+    if (plan.kind !== 'apply') {
+      throw new Error(`settleDeadAttemptReservations: ${row.status} cannot become ${resolution}`)
+    }
+    await applySettlement(tx, meter.id, row, plan, resolution, undefined)
+    if (resolution === 'RELEASED') result.released += 1
+    else result.held += 1
+  }
+  return result
 }

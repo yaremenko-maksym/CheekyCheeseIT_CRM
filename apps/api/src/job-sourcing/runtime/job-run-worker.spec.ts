@@ -1,7 +1,7 @@
 import type { JobSourceType } from '@crm/shared'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { identityObservations } from '../../test/ledger-fixtures'
 import { SourceRateLimitedError } from '../http/source-errors'
 import type { MeterDb } from '../metering/account-meter.store'
@@ -20,6 +20,7 @@ import {
 import { JobSourceRegistry } from '../registry/job-source-registry'
 import { ReportingAdapter } from '../registry/registered-adapter'
 import type { HostBan } from '../scheduling/host-state'
+import { secretsForType } from '../quota-credentials'
 import { MAX_OBSERVATIONS_PER_PAGE } from '../store/source-record.store'
 import type { DetailTailPort, DetailTailPortDeps } from './detail-tail'
 import {
@@ -591,16 +592,27 @@ describe('the deadline and the heartbeat (SR-M-18)', () => {
   })
 
   it('a heartbeat that finds the run fenced closes the context: the next request is refused', async () => {
-    const w = world({
-      heartbeat: async () => false,
-      collect: async (_c, ctx) => {
-        await new Promise((r) => setTimeout(r, 50))
-        await ctx.fetchText({ url: 'https://h.example/x' })
-        return batch('EXHAUSTED')
-      },
-    })
-    const [r] = await w.worker.runDue({ cycleId: uuid(1) })
-    expect(r).toMatchObject({ outcome: 'FAILED', errorCode: 'RUN_FENCED' })
+    // Item 391: drive the heartbeat with fake timers instead of racing wall-clock setTimeout
+    // sleeps — under load the real 20 ms beat could land after the adapter's 50 ms wait.
+    vi.useFakeTimers()
+    try {
+      const w = world({
+        heartbeat: async () => false,
+        collect: async (_c, ctx) => {
+          await new Promise((r) => setTimeout(r, 50))
+          await ctx.fetchText({ url: 'https://h.example/x' })
+          return batch('EXHAUSTED')
+        },
+      })
+      const run = w.worker.runDue({ cycleId: uuid(1) })
+      // One beat (20 ms) fences the run; the adapter's own 50 ms wait then wakes into a closed
+      // context. Advancing 50 ms fires both, in order, whatever the machine load.
+      await vi.advanceTimersByTimeAsync(50)
+      const [r] = await run
+      expect(r).toMatchObject({ outcome: 'FAILED', errorCode: 'RUN_FENCED' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -1987,6 +1999,66 @@ describe('endingOf: the sentences on the row', () => {
         [],
       ).errorCode,
     ).toBe('NOT_MARKED_SENT')
+  })
+})
+
+/**
+ * BACKLOG-followups 308, "Nothing proves a quota key reaches the redaction list": the configured
+ * key travels the production path — `secretsForType` reading the env, the worker's `secretsFor`,
+ * the run's `CollectionContext.secrets` — and is asserted ABSENT from what the run emits (its
+ * report, its persisted ending, its logs), not on the reader's return value.
+ *
+ * The adapter here registers NOTHING itself (it builds its request report with no secrets), so the
+ * only thing that can redact the key is the worker's run secrets. The key is BARE in the error
+ * text (no `?token=` / userinfo shape), so structural redaction cannot catch it. The control run
+ * with `secretsFor: () => []` leaks it, which proves the main assertion is not vacuous.
+ */
+describe('backlog 308: a configured quota key never reaches the run report', () => {
+  const KEY = 'qk7f3a9c2e5b1d4068'
+  const env = (name: string) => (name === 'RAPIDAPI_KEY' ? KEY : undefined)
+  const leakyAdapter: Collect = async () => ({
+    ...batch('ERROR', 'PARSE_DRIFT'),
+    requests: [
+      buildRequestReport(
+        {
+          attempt: 1,
+          page: 1,
+          url: 'https://h.example/x',
+          status: null,
+          startedAt: NOW,
+          endedAt: NOW,
+          cost: null,
+          error: { code: 'PARSE_DRIFT', message: `provider rejected key ${KEY} as invalid` },
+        },
+        [],
+      ),
+    ],
+  })
+
+  async function emitted(secretsFor: WorkerDeps['secretsFor']) {
+    const warns: unknown[] = []
+    const w = world({
+      collect: leakyAdapter,
+      deps: {
+        secretsFor,
+        logger: { warn: (m: unknown) => void warns.push(m), error: () => undefined },
+      },
+    })
+    const reports = await w.worker.runDue({ cycleId: uuid(1) })
+    return { reports, finishes: w.finishes, warns }
+  }
+
+  it('the key the reader returns is redacted from the report, the ending and the logs', async () => {
+    // The worker's spec adapter is keyless, so the keyed type is named here; the reader is real.
+    const out = await emitted(() => secretsForType('JSEARCH_API', env))
+    expect(out.finishes).toHaveLength(1)
+    expect(out.finishes[0]?.ending.errorMessage).toBe('provider rejected key [REDACTED] as invalid')
+    expect(JSON.stringify(out)).not.toContain(KEY)
+  })
+
+  it('control: with no run secrets the same run leaks the key (the assertion above can fail)', async () => {
+    const out = await emitted(() => [])
+    expect(JSON.stringify(out)).toContain(KEY)
   })
 })
 

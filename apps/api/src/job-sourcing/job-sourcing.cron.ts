@@ -168,6 +168,8 @@ export class JobSourcingCronService {
     await this.runHandler('tick', API_COLLECTION_TYPES, {
       triggerKey: () => tickTriggerKey(new Date()),
       windowMs: () => this.tuning.tickWindowMs,
+      // Backlog 343 (i): only the tick is capped at the fetch profile's `routinePages`.
+      routine: true,
     })
     // U4: the detector pass runs at the END of the tick window, once the runs of this tick are
     // finished. A failure is logged, never rethrown (see the class doc), so a pass error cannot
@@ -232,6 +234,7 @@ export class JobSourcingCronService {
       windowMs: () => number
       sweep?: true
       detailPass?: true
+      routine?: true
       withJitter?: true
     },
   ): Promise<void> {
@@ -266,6 +269,7 @@ export class JobSourcingCronService {
           startedAt,
           ...(run.sweep === true ? { sweep: true } : {}),
           ...(run.detailPass === true ? { detailPass: true } : {}),
+          ...(run.routine === true ? { routine: true } : {}),
         },
       ),
     )

@@ -546,7 +546,7 @@ describe.skipIf(!hasDatabaseUrl())('Job matching + source budgets — real DB in
       })
       provider.batch = [posting({ externalId: 'x-1' })]
 
-      await expect(service.collectSource(source)).rejects.toThrow(/бюджет запросов исчерпан/i)
+      await expect(service.collectSource(source)).rejects.toThrow(/request budget exhausted/i)
       // THE assertion: the provider was never asked. A collector that fetched
       // and then discarded would pass every other check in this test.
       expect(provider.collectCalls).toBe(0)
@@ -564,7 +564,7 @@ describe.skipIf(!hasDatabaseUrl())('Job matching + source budgets — real DB in
       const failure = run.failures.find((f) => f.sourceType === 'DOU_RSS')
 
       expect(failure?.budgetExhausted).toBe(true)
-      expect(failure?.message).toMatch(/исчерпан/i)
+      expect(failure?.message).toMatch(/exhausted/i)
       expect(provider.collectCalls).toBe(0)
     })
 

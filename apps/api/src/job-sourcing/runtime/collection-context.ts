@@ -153,6 +153,16 @@ export interface ContextInput {
   readonly leaseMs: number
   /** `H`: a page write's budget. */
   readonly pageWriteTimeoutMs: number
+  /**
+   * Backlog 343 (i): the most pages a ROUTINE (tick) run saves -- the fetch profile's `routinePages`.
+   * Once that many pages are saved, every further reserve / markSent / fetch is refused `PAGE_CAP`
+   * before any I/O and `state.pageCapped` is set; the worker ends such a run SUCCEEDED with PARTIAL
+   * coverage (the adapter's own page cap ending). Absent or `null`: unlimited (a sweep, a manual run).
+   * shortcut: counts `checkpoints.savePage` calls, and the sitemap / listing-detail collectors save
+   * one page per posting, so for them it caps postings; inert while only Arbeitnow (an API-JSON
+   * feed) declares `routinePages`. Upgrade to an adapter-reported page count when another type does.
+   */
+  readonly pageCap?: number | null
 }
 
 /** What the worker holds besides the context: the controls and what happened. */
@@ -179,6 +189,8 @@ export interface RunControl {
     readonly banCode: CollectionErrorCode | null
     /** A host ban that could not be written; the worker retries it after `finish` (SR-M-21). */
     readonly unrecordedBan: HostBan | null
+    /** Backlog 343 (i): a request was refused because the run had saved its `pageCap` pages. */
+    readonly pageCapped?: boolean
   }
 }
 
@@ -198,6 +210,13 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
       `buildCollectionContext: requestsPerRun must be a positive integer, got ${String(input.requestsPerRun)}`,
     )
   }
+  const pageCap = input.pageCap ?? null
+  // Backlog 343 (i): the same guard as `requestsPerRun` -- a NaN cap would compare false and fail open.
+  if (pageCap !== null && (!Number.isSafeInteger(pageCap) || pageCap < 1)) {
+    throw new RangeError(
+      `buildCollectionContext: pageCap must be a positive integer, got ${String(pageCap)}`,
+    )
+  }
   const handle: RunHandle = {
     runId: run.runId,
     ownerToken: run.ownerToken,
@@ -215,6 +234,8 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
   let banCode: CollectionErrorCode | null = null
   let unrecordedBan: HostBan | null = null
   let permits = 0
+  let pagesSaved = 0
+  let pageCapped = false
   let leaseDeadline = mono() + input.leaseMs
   // U2 run metrics: every request handed to the transport, the bodies it returned, the status of
   // the last answered one, whether any carried a validator, and the first envelope fingerprint.
@@ -276,6 +297,17 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
       throw new ContextRefusedError(
         'REQUEST_CEILING',
         `the run reached its request ceiling of ${input.requestsPerRun}`,
+      )
+    }
+  }
+
+  /** Backlog 343 (i): a routine run that saved its `pageCap` pages reads no further, before any I/O. */
+  const assertPageCap = () => {
+    if (pageCap !== null && pagesSaved >= pageCap) {
+      pageCapped = true
+      throw new ContextRefusedError(
+        'PAGE_CAP',
+        `the run reached its routine cap of ${pageCap} pages`,
       )
     }
   }
@@ -356,6 +388,7 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
     },
     async fetchText(request): Promise<FetchedText> {
       assertOpen()
+      assertPageCap()
       if (now().getTime() >= input.deadline.getTime()) {
         close('DEADLINE')
         throw new ContextRefusedError('DEADLINE', 'the run`s deadline passed before this request')
@@ -456,11 +489,13 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
     meter: {
       async reserve(unit: JobMeterUnit, amount: number): Promise<MeterReservation | null> {
         assertOpen()
+        assertPageCap()
         if (meter === null) return { id: `local-${randomUUID()}`, unit, amount }
         return meter.reserve(unit, amount)
       },
       async markSent(reservation) {
         assertOpen()
+        assertPageCap()
         assertLease()
         if (meter === null) return
         await meter.markSent(reservation)
@@ -477,7 +512,10 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
         const parsed = validatedCheckpointSchema.safeParse(run.checkpoint)
         return parsed.success ? parsed.data : null
       },
-      savePage: (page) => deps.savePage(handle, page, { timeoutMs: input.pageWriteTimeoutMs }),
+      async savePage(page) {
+        await deps.savePage(handle, page, { timeoutMs: input.pageWriteTimeoutMs })
+        pagesSaved += 1
+      },
     },
     // shortcut: a per-run in-memory cache, so a 304 can only reuse a body of the same run; a
     // durable response cache arrives with T6's conditional requests (the transport surfaces no
@@ -540,6 +578,9 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
       },
       get unrecordedBan() {
         return unrecordedBan
+      },
+      get pageCapped() {
+        return pageCapped
       },
     },
   }

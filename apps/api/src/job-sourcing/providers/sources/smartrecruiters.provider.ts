@@ -404,6 +404,9 @@ async function collectSmartRecruiters(
       page,
       { url: listUrl, headers: { accept: 'application/json' } },
       false,
+      false,
+      false,
+      true, // the board's list: a 410 here means the board is gone (342b)
     )
     if (!listed.ok) {
       stop = listed.stop
