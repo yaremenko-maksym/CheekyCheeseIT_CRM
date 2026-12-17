@@ -1226,18 +1226,16 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
     })
 
     // ── MED-D (round 3): the PERSONAL-declaration branch had NO coverage. ────
-    // Before S2 every other test here declared to the company pool, so the branch where
-    // the claim is deliberately skipped (round-3 change) was never exercised —
-    // a regression there would have burned an unrelated transfer silently.
-    it('a PERSONAL declaration (receiver = an ADMIN) does NOT claim the hash', async () => {
+    // S2 / OD-HASH (owner decision 2026-12-17, F1): the round-3 skip is gone — a personal
+    // declaration consumes its transfer like every ADMIN_INCOME, so the same transfer can
+    // never also settle a payout. Both cases below assert the new rule.
+    it('a PERSONAL declaration (receiver = an ADMIN) claims the hash once, under the income', async () => {
       const PERSONAL_HASH = '0x' + 'ae'.repeat(32)
       const income = await declare(
         {
           projectId: USDT_DROP_PROJECT,
           amount: 500,
-          // Receiver is an ADMIN, not the company pool → fundingSource stays
-          // null, the company balance is untouched, so the transfer (which went
-          // to that admin's OWN wallet) must remain spendable by its real payer.
+          // Receiver is an ADMIN, not the company pool → fundingSource stays null.
           // S2 (D11): the receiver must be an active ADMIN (only MAKSYM is).
           receiverId: ADMIN_MAKSYM.id,
           receiptExternalUrl: `https://etherscan.io/tx/${PERSONAL_HASH}`,
@@ -1250,17 +1248,15 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
         where: eq(transactions.id, income.id),
       })
       expect(row?.fundingSource).toBeNull() // personal, not the pool
-      // Attribution is still recorded…
       expect(row?.txHash).toBe(PERSONAL_HASH)
-      // …but nothing is claimed.
       const rows = await dbSvc.db
-        .select({ id: consumedTxHashes.id })
+        .select({ purpose: consumedTxHashes.purpose, referenceId: consumedTxHashes.referenceId })
         .from(consumedTxHashes)
         .where(eq(consumedTxHashes.txHash, PERSONAL_HASH))
-      expect(rows.length).toBe(0)
+      expect(rows).toEqual([{ purpose: 'ADMIN_INCOME', referenceId: income.id }])
     })
 
-    it('a personal declaration leaves the transfer usable by the payout path', async () => {
+    it('a personal declaration consumes the transfer: the payout path refuses it', async () => {
       const SHARED_HASH = '0x' + 'af'.repeat(32)
       await declare(
         {
@@ -1273,7 +1269,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
         ADMIN_MAKSYM,
       )
 
-      // The same hash may still settle a payout — no false «уже использован».
+      // The same transfer cannot also settle a payout (single consumption).
       const [payoutIncome] = await dbSvc.db
         .insert(transactions)
         .values(
@@ -1292,10 +1288,15 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
         )
         .returning()
       const pr = await svc.createPayoutRequest([payoutIncome!.id], DROP)
-      const confirmed = await svc.manualConfirmPayout(pr.id, 'ADMIN_USDT', ADMIN_MAKSYM, {
-        txHash: SHARED_HASH,
+      await expect(
+        svc.manualConfirmPayout(pr.id, 'ADMIN_USDT', ADMIN_MAKSYM, { txHash: SHARED_HASH }),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
       })
-      expect(confirmed.status).toBe('PAID')
+      const after = await dbSvc.db.query.payoutRequests.findFirst({
+        where: eq(payoutRequests.id, pr.id),
+      })
+      expect(after?.status).toBe('PENDING')
     })
 
     it('a receipt link WITHOUT a real hash claims nothing (legacy links keep working)', async () => {

@@ -26,6 +26,7 @@
  *      visibility on method change.
  */
 
+import { randomBytes } from 'node:crypto'
 import { test, expect, REAL_API_BASE } from './fixtures'
 import {
   SEED_ADMIN_EMAIL,
@@ -93,7 +94,8 @@ test.describe('Manual confirmPayout — method=CASH vs method=CRYPTO', () => {
       expect(missing.status()).toBe(400)
 
       // Then: CRYPTO with txHash → succeeds.
-      const validHash = '0x' + 'a'.repeat(64)
+      // OD-HASH: a confirmed CRYPTO hash is claimed once, so every run needs a fresh one.
+      const validHash = '0x' + randomBytes(32).toString('hex')
       const ok = await page.request.post(`${REAL_API}/transactions/${payoutTxId}/confirm-payout`, {
         data: { recipientAdminId: MAKSYM_ID, method: 'CRYPTO', txHash: validHash },
       })
