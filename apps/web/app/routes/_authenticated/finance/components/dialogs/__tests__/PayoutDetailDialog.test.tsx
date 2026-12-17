@@ -514,7 +514,7 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
       'Зобов’язання адміністратора (1)',
     )
     expect(screen.getByTestId('payout-detail-obligations-caption')).toHaveTextContent(
-      'Компанія винна ці суми — вони не входять до виплати вище',
+      'Адміністратор винен ці суми — вони не входять до виплати вище',
     )
     const row = screen.getByTestId('payout-detail-obligation-obligation-1')
     expect(row).toHaveTextContent('Иван Синьоров')

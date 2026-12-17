@@ -267,19 +267,17 @@ export function PayoutPaymentForm({
                 <Label className="text-xs" data-testid="payout-detail-obligations-count">
                   <Trans>Зобов’язання адміністратора ({obligationTxs.length})</Trans>
                 </Label>
-                {/* design-audit PR #592 (LOW): "Компанія винна" already lives
-                    in the section title above AND used to open every row
-                    below (see the HIGH note on the name line) — the OLD copy
-                    here duplicated it AND broke mid-sentence before the em
-                    dash ("винна —" with no direct object). This phrasing
-                    gives "винна" an object ("ці суми") so the first clause
-                    is complete, and an explicit subject ("вони") for the
-                    second — no implicit-subject fragment. */}
+                {/* design-audit PR #592 (LOW): the debtor is named once, here,
+                    not on every row below (see the HIGH note on the name
+                    line). The verb has an object ("ці суми") and the second
+                    clause an explicit subject ("вони"), so neither half is a
+                    fragment. S2: the debtor is the sole admin, not the
+                    company (OD-2). */}
                 <p
                   className="text-[11px] text-muted-foreground"
                   data-testid="payout-detail-obligations-caption"
                 >
-                  <Trans>Компанія винна ці суми — вони не входять до виплати вище</Trans>
+                  <Trans>Адміністратор винен ці суми — вони не входять до виплати вище</Trans>
                 </p>
                 <div className="rounded-md border border-amber-500/30 divide-y divide-amber-500/20 max-h-40 overflow-y-auto">
                   {obligationTxs.map((tx) => (
