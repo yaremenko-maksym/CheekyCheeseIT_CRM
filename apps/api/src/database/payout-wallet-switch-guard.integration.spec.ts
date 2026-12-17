@@ -110,6 +110,37 @@ describe.skipIf(!hasDatabaseUrl())('S2 payout wallet-switch guard file (2026-12-
     )
   }
 
+  /**
+   * A PENDING obligation on a senior IOU that a pre-S2 settle already part-paid (`settled_amount`
+   * > 0) from `fundingSource`. After S2 every settle is ADMIN_PERSONAL and `isFundingSourceMismatch`
+   * refuses a top-up from another pot, so a COMPANY_ACCOUNT partial could never be closed (F4).
+   * Returns the cleanup that deletes both rows.
+   */
+  async function insertPartialObligation(
+    fundingSource: string | null,
+    settledAmount: number | null = 30,
+    status: 'PENDING' | 'PAID' | 'CANCELLED' = 'PENDING',
+  ): Promise<() => Promise<void>> {
+    const { rows } = await pool.query<{ id: string }>(
+      `INSERT INTO transactions (type, status, amount, currency, tx_date, period_month, created_by,
+                                 recipient_id, settled_amount, funding_source)
+       VALUES ('SENIOR_PENDING_PAYOUT', 'PENDING_PAYMENT', 74, 'USDT', '2026-12-09T10:00:00Z',
+               '2026-12', $1, $2, $3, $4) RETURNING id`,
+      [ADMIN_ID, SENIOR_ID, settledAmount, fundingSource],
+    )
+    const txId = rows[0]!.id
+    await pool.query(
+      `INSERT INTO pending_obligations (creditor_user_id, debtor_type, debtor_user_id,
+                                        source_transaction_id, amount, status)
+       VALUES ($1, 'ADMIN', $2, $3, 74, $4)`,
+      [SENIOR_ID, ADMIN_ID, txId, status],
+    )
+    return async () => {
+      await pool.query(`DELETE FROM pending_obligations WHERE source_transaction_id = $1`, [txId])
+      await pool.query(`DELETE FROM transactions WHERE id = $1`, [txId])
+    }
+  }
+
   beforeAll(async () => {
     const baseUrl = process.env['DATABASE_URL']!
     assertNotLiveDb(baseUrl, 'payout-wallet-switch-guard')
@@ -213,12 +244,15 @@ describe.skipIf(!hasDatabaseUrl())('S2 payout wallet-switch guard file (2026-12-
   it('names every failing gate at once, counts only', async () => {
     const pendingId = await insertRequest('PENDING')
     await insertConfirmed(paidRequestId)
+    const cleanPartial = await insertPartialObligation('COMPANY_ACCOUNT')
 
     const { error } = await apply()
 
     expect(error?.message).toBe(
-      'payout wallet-switch guard refused: pending_requests=1, duplicate_payout_confirmed=1',
+      'payout wallet-switch guard refused: pending_requests=1, duplicate_payout_confirmed=1, ' +
+        'company_funded_partial_obligations=1',
     )
+    await cleanPartial()
     await pool.query(`DELETE FROM payout_requests WHERE id = $1`, [pendingId])
     await pool.query(
       `DELETE FROM transactions
@@ -226,6 +260,38 @@ describe.skipIf(!hasDatabaseUrl())('S2 payout wallet-switch guard file (2026-12-
                      ORDER BY created_at DESC, id DESC LIMIT 1)`,
       [paidRequestId],
     )
+  })
+
+  it('refuses on a PENDING obligation partially settled from COMPANY_ACCOUNT; index not created', async () => {
+    const cleanPartial = await insertPartialObligation('COMPANY_ACCOUNT')
+    try {
+      const { error } = await apply()
+
+      expect(error?.message).toBe(
+        'payout wallet-switch guard refused: company_funded_partial_obligations=1',
+      )
+      expect(await indexState()).toEqual({ def: null, comment: null })
+    } finally {
+      await cleanPartial()
+    }
+  })
+
+  it.each([
+    ['partially settled from ADMIN_PERSONAL', 'ADMIN_PERSONAL', 30, 'PENDING'],
+    ['partially settled with a NULL marker (pre-S2 personal)', null, 30, 'PENDING'],
+    ['with a COMPANY_ACCOUNT marker and nothing settled', 'COMPANY_ACCOUNT', null, 'PENDING'],
+    ['already PAID despite a COMPANY_ACCOUNT partial', 'COMPANY_ACCOUNT', 30, 'PAID'],
+  ] as const)('passes gate 4 for an obligation %s', async (_label, funding, settled, status) => {
+    const cleanPartial = await insertPartialObligation(funding, settled, status)
+    try {
+      const { error } = await apply()
+
+      expect(error).toBeNull()
+      expect(await indexState()).toEqual({ def: pushedDef, comment: MARKER })
+    } finally {
+      await cleanPartial()
+      await pool.query(`DROP INDEX IF EXISTS ${INDEX}`) // the next case expects the prod shape
+    }
   })
 
   it('clean DB, index absent (prod shape): creates the Drizzle-identical index and sets the marker', async () => {
@@ -257,6 +323,7 @@ describe.skipIf(!hasDatabaseUrl())('S2 payout wallet-switch guard file (2026-12-
 
   it('with the marker set, skips even with a PENDING request and without company_account', async () => {
     const pendingId = await insertRequest('PENDING')
+    const cleanPartial = await insertPartialObligation('COMPANY_ACCOUNT')
     await pool.query(`ALTER TABLE company_account RENAME TO company_account_moved_away`)
     try {
       const { error, notices } = await apply()
@@ -269,6 +336,7 @@ describe.skipIf(!hasDatabaseUrl())('S2 payout wallet-switch guard file (2026-12-
     } finally {
       await pool.query(`ALTER TABLE company_account_moved_away RENAME TO company_account`)
       await pool.query(`DELETE FROM payout_requests WHERE id = $1`, [pendingId])
+      await cleanPartial()
     }
   })
 })

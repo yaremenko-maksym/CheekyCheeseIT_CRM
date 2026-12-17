@@ -17,6 +17,11 @@
 --     3. duplicate_payout_confirmed > 0: some payout request already has more than one
 --        PAYOUT_CONFIRMED row (trashed rows included: the PAYOUT family is untrashable). That is
 --        a pre-existing double credit, a per-row money call for the owner; no weaker fallback.
+--     4. company_funded_partial_obligations > 0: a PENDING pending_obligations row whose source
+--        transaction was already partially settled (settled_amount > 0) from COMPANY_ACCOUNT.
+--        After S2 every settle is ADMIN_PERSONAL and a top-up from another pot is refused
+--        (isFundingSourceMismatch), so such an obligation could never be closed. The owner
+--        settles or closes each one first.
 --   The message carries aggregate counts only: no ids, no personal data.
 --   Then it creates uq_transactions_payout_confirmed_per_request (same definition as the Drizzle
 --   schema in schema/transactions.ts) and sets the run marker.
@@ -52,6 +57,7 @@ DECLARE
   v_pending bigint;
   v_admin_is_company bigint;
   v_duplicates bigint;
+  v_company_partials bigint;
   v_failed text;
 BEGIN
   IF v_index IS NOT NULL AND obj_description(v_index, 'pg_class') IS NOT DISTINCT FROM v_marker THEN
@@ -73,16 +79,24 @@ BEGIN
      WHERE type::text = 'PAYOUT_CONFIRMED' AND payout_request_id IS NOT NULL
      GROUP BY 1 HAVING count(*) > 1) d;
 
+  SELECT count(*) INTO v_company_partials
+    FROM pending_obligations po JOIN transactions t ON t.id = po.source_transaction_id
+   WHERE po.status::text = 'PENDING' AND coalesce(t.settled_amount, 0) > 0
+     AND t.funding_source = 'COMPANY_ACCOUNT';
+
   v_failed := concat_ws(', ',
     CASE WHEN v_pending > 0 THEN format('pending_requests=%s', v_pending) END,
     CASE WHEN v_admin_is_company > 0
          THEN format('admin_wallet_is_company_wallet=%s', v_admin_is_company) END,
-    CASE WHEN v_duplicates > 0 THEN format('duplicate_payout_confirmed=%s', v_duplicates) END);
+    CASE WHEN v_duplicates > 0 THEN format('duplicate_payout_confirmed=%s', v_duplicates) END,
+    CASE WHEN v_company_partials > 0
+         THEN format('company_funded_partial_obligations=%s', v_company_partials) END);
 
   IF v_failed <> '' THEN
     RAISE EXCEPTION 'payout wallet-switch guard refused: %', v_failed
       USING HINT = 'Pay every PENDING payout request, give the sole ADMIN a wallet other than the '
-                   'company wallet, and resolve duplicate PAYOUT_CONFIRMED rows (owner), then redeploy.';
+                   'company wallet, resolve duplicate PAYOUT_CONFIRMED rows, and settle or close '
+                   'every partially company-funded obligation (owner), then redeploy.';
   END IF;
 
   CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_payout_confirmed_per_request
