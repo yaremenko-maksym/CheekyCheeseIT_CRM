@@ -27,8 +27,10 @@ const JUNIOR_OTHER = nsId(NS, 0x11)
 const PROJECT_MINE = nsId(NS, 0x20)
 const PROJECT_OTHER = nsId(NS, 0x21)
 const PROJECT_ARCHIVED = nsId(NS, 0x22)
-const JUNIORS = [JUNIOR_MINE, JUNIOR_OTHER]
-const PROJECTS = [PROJECT_MINE, PROJECT_OTHER, PROJECT_ARCHIVED]
+const JUNIOR_MIXED = nsId(NS, 0x12)
+const PROJECT_UNMANAGED = nsId(NS, 0x23)
+const JUNIORS = [JUNIOR_MINE, JUNIOR_OTHER, JUNIOR_MIXED]
+const PROJECTS = [PROJECT_MINE, PROJECT_OTHER, PROJECT_ARCHIVED, PROJECT_UNMANAGED]
 const POST_CUTOFF = '2026-12'
 const LEGACY = '2026-11'
 const RECEIPT = 'https://example.com/pm7b-salary-receipt'
@@ -102,6 +104,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       [PROJECT_MINE, app.manager.id],
       [PROJECT_OTHER, app.otherManager.id],
       [PROJECT_ARCHIVED, app.manager.id],
+      [PROJECT_UNMANAGED, null],
     ] as const) {
       await q(
         `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id)
@@ -650,6 +653,38 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       const row = await listRow(id)
       expect(row?.receiptExternalUrl).toBeNull()
       expect(row?.canAttachReceipt).toBe(false)
+    })
+  })
+
+  // PR #1689 QA finding F7: "403 even with the junior on his project". Manager-role design
+  // (2026-11-27), decision 10 / §4.4: a junior's salary belongs to the manager of ALL his ACTIVE
+  // projects; a managed project next to an unmanaged one is mixed, owner-only until ADMIN sets it.
+  // Seed projects have no manager and three seed juniors sit on 2-3 of them, so a manager assigned
+  // to one of those projects hits this.
+  describe('F7: a junior on his project and on an unmanaged ACTIVE project (mixed)', () => {
+    beforeAll(async () => {
+      await q(
+        `INSERT INTO project_members (project_id, user_id, joined_at)
+         VALUES ($1, $3, '2026-01-01'), ($2, $3, '2026-01-01')`,
+        [PROJECT_MINE, PROJECT_UNMANAGED, JUNIOR_MIXED],
+      )
+    })
+
+    it('is refused by the service scope check (no snapshot), and nothing is written', async () => {
+      const { res, body } = await createSalary(app.manager, { receiverId: JUNIOR_MIXED })
+      expect(deniedReason(res)).toBeNull()
+      expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      expect(await rowByKey(body.idempotencyKey)).toBeUndefined()
+    })
+
+    it('is his once the other project is his too', async () => {
+      await q(`UPDATE projects SET manager_id = $2 WHERE id = $1`, [
+        PROJECT_UNMANAGED,
+        app.manager.id,
+      ])
+      const { res, body } = await createSalary(app.manager, { receiverId: JUNIOR_MIXED })
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect((await rowByKey(body.idempotencyKey))?.manager_id).toBe(app.manager.id)
     })
   })
 })
