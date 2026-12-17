@@ -166,6 +166,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_RECIPIENT_ADMIN_NOT_FOUND: 'Recipient admin not found',
   FINANCE_RECIPIENT_MUST_BE_ADMIN: 'The recipient must be an admin',
   FINANCE_RECIPIENT_ADMIN_ARCHIVED: 'The recipient admin is archived — choose another one',
+  FINANCE_PAYER_ADMIN_ARCHIVED: 'The paying admin is archived — choose another one',
   FINANCE_PAYOUT_NOT_PENDING_PAYMENT:
     "The payout isn't pending payment — it may already be confirmed",
   FINANCE_CONFIRM_PAYOUT_ONLY: 'Only a payout can be confirmed',

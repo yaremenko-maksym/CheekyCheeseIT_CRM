@@ -474,6 +474,10 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_RECIPIENT_ADMIN_ARCHIVED',
       message: 'Адміністратора-отримувача заархівовано — виберіть іншого',
     },
+    FINANCE_PAYER_ADMIN_ARCHIVED: /* i18n */ {
+      id: 'api-error.FINANCE_PAYER_ADMIN_ARCHIVED',
+      message: 'Адміністратора-платника заархівовано — виберіть іншого',
+    },
     FINANCE_PAYOUT_NOT_PENDING_PAYMENT: /* i18n */ {
       id: 'api-error.FINANCE_PAYOUT_NOT_PENDING_PAYMENT',
       message: 'Виплата не очікує оплати — можливо, її вже підтверджено',
