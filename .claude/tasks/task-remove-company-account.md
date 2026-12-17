@@ -1419,8 +1419,25 @@ D11 Test convention for `resolveSoleAdmin`: integration files run serially (`fil
   company-account marker; it should also cover the new payout label vocabulary.
 - Follow-up (S3a): `isInternalCompanySide` masks an `ADMIN_PERSONAL` payer row that has lost its
   company pair.
-- Follow-up (L-D or S3a): the IOU note text still reads `(debtor=COMPANY)` and the senior prefix
-  reads `Company owes`; the stored debtor is the sole ADMIN.
+- Done in L-D: the IOU note text reads `(debtor=ADMIN)` and the default prefix `Admin owes`.
+- **Residual risk (named, not a new decision; plan §5 S2 H3 residual risk covers it).** A personal
+  `ADMIN_INCOME` does not claim its on-chain hash (`settlementConsumesTransfer`, round-6 rule: a
+  personal declaration must not burn a transfer for its real payer). After S2, payouts and personal
+  income both land in the sole ADMIN's wallet, so one transfer could be declared as admin income and
+  also settle a payout. L-D deleted the pool-only claim block as dead code (no pool income can be
+  booked after S2); L-B2 removed the one test that drove it and kept a test that a hash claimed by a
+  historical pool income still blocks a payout. A2 for Master: whether a personal admin income that
+  cites a transfer into the sole ADMIN's wallet should claim it. Recommendation: no change in S2;
+  follow-up issue for S3a.
+- Planner decision (A1, follows OD-2 / OD-6): the obligations caption under the admin-obligations
+  heading reads `Адміністратор винен ці суми — вони не входять до виплати вище` / `The admin owes
+  these amounts — they are not part of the payout above`. L-H's contract omitted it.
+- Assumption (A1): plan §5 S2 item 5 said the payout row shows the payer "through its payout
+  request". The transaction DTO carries no requester name, so `FromTo` shows the payout method
+  (`PAYOUT_METHOD:*` label) as the sender of a `PAYOUT_CONFIRMED` row with no sender id. Rows with a
+  sender id render as before.
+- Planner repair after L-D: four integration specs dropped `CompanyAccountService`; the two
+  `createDividend` cases in `archived-money-paths.realdb` were deleted with the dividend path.
 
 ## S2 leaf ledger
 | Leaf | Scope | Routing | Commit |
@@ -1433,6 +1450,7 @@ D11 Test convention for `resolveSoleAdmin`: integration files run serially (`fil
 | L-E | contracts: drop company requisites | T2 -> claude-opus-5-5 medium [coder] | leaf 4dfb1b9fe → stage a82cc7aa5 |
 | L-G1 | guard SQL + Drizzle index | T3 -> claude-opus-5-5 high [coder] | leaf fb5f508b6 → stage e2d7b4d0f |
 | L-G2 | deploy wiring of the guard (DevOps) | T2 -> claude-opus-5-5 high [devops] | leaf 804506402 → stage 8d07ca659 |
-| L-D | removal sweep (controller, service, shared schema, dead codes) | wave 3 | pending |
+| L-D | removal sweep (controller, service, shared schema, dead codes) | T3 -> claude-opus-5-5 high [coder] | leaf 16c109e81 → stage bcbbd8081 (spec repair 7f5aff59e) |
+| L-H | web copy | T3 -> claude-opus-5-5 high [coder] | leaf 94251fb48 → stage 13a219537 (caption 72210f041, catalogs cc3d4f086) |
+| L-B2 | six integration specs after L-A/L-B | T3 -> claude-opus-5-5 high [coder] | leaf 69bf9d2cd → stage 4810acd36 |
 | L-F | seed + E2E | wave 4 | pending |
-| L-H | web copy + catalogs | wave 4 | pending |

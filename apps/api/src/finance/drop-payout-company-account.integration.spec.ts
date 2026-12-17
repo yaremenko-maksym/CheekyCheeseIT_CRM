@@ -40,12 +40,12 @@ import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
  *   createPayoutRequest (bundle own VALIDATED DROP_INCOME) → payPayoutRequest
  *   (on-chain confirm to the COMPANY wallet). The cascade then books:
  *     - PAYOUT row PAID, fundingSource=COMPANY_ACCOUNT → company += payable ONCE.
- *     - DROP_PENDING_PAYOUT (PENDING_PAYMENT, debtor=COMPANY) + a
+ *     - DROP_PENDING_PAYOUT (PENDING_PAYMENT, debtor=ADMIN) + a
  *       pending_obligation (creditor=drop, COMPANY) for income * dropShare%
  *       (task-drop-share-pending-parity, 2026-07-27 — the drop's own slice is
  *       no longer an instant PAID PAYOUT_DROP; it requires the SAME
  *       settle-with-receipt confirmation as the senior's share below).
- *     - SENIOR_PENDING_PAYOUT (PENDING_PAYMENT, debtor=COMPANY) + a
+ *     - SENIOR_PENDING_PAYOUT (PENDING_PAYMENT, debtor=ADMIN) + a
  *       pending_obligation (creditor=senior, COMPANY) for income * seniorShare%.
  *     - ZERO PAYOUT_ADMIN (the legacy 50/50 split is gone).
  *
