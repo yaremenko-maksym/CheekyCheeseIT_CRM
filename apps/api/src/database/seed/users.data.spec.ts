@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HR0_ID, HR2_ID, SENIOR_SHARED_ID } from './ids'
+import { HR0_ID, HR2_ID, KOSTYA_ID, MAKSYM_ID, SENIOR_SHARED_ID } from './ids'
 import { d } from './shared'
 import { SEED_USERS } from './users.data'
 
@@ -72,5 +72,24 @@ describe('SEED_USERS — the job-queue E2E users (Task 7.6a)', () => {
         ...created,
       },
     ])
+  })
+})
+
+/**
+ * Company-account removal S2 (design note D10): one active ADMIN, as on prod after #1640. Payouts
+ * go to that ADMIN's personal USDT wallet (`resolveSoleAdmin`), so the seed keeps exactly one ADMIN
+ * with a wallet; the former second ADMIN is a MANAGER (share of net profit, no salary).
+ */
+describe('SEED_USERS — one ADMIN after the company-account removal (S2)', () => {
+  it('seeds exactly one active ADMIN, Maksym, with a USDT ERC-20 wallet', () => {
+    const admins = SEED_USERS.filter((u) => u.role === 'ADMIN' && !u.archivedAt)
+    expect(admins.map((u) => u.id)).toEqual([MAKSYM_ID])
+    expect(admins[0]?.walletUsdtErc20).toMatch(/^0x[0-9a-fA-F]{40}$/)
+  })
+
+  it('seeds Kostya as a MANAGER with a share of net profit and no salary', () => {
+    const kostya = SEED_USERS.find((u) => u.id === KOSTYA_ID)
+    expect(kostya).toMatchObject({ role: 'MANAGER', managerSharePercent: 40 })
+    expect(kostya?.monthlySalary ?? null).toBeNull()
   })
 })

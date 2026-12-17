@@ -10,11 +10,11 @@
  *      placeholder PAYOUT row (PENDING_PAYMENT).
  *   4. ADMIN opens /finance, narrows the table to the test's own project
  *      with the table search, clicks «Подтвердить оплату» on the
- *      PAYOUT row, picks Kostya, submits — Phase 3 manual confirmation
- *      records that money already arrived to Kostya off-platform.
+ *      PAYOUT row, picks Maksym (the sole ADMIN), submits — Phase 3 manual
+ *      confirmation records that money already arrived to him off-platform.
  *   5. Asserts:
  *      - DB: PAYOUT row → PAID + validatedBy/At set.
- *      - DB: new PAYOUT_CONFIRMED row exists with recipientId=Kostya,
+ *      - DB: new PAYOUT_CONFIRMED row exists with recipientId=Maksym,
  *        amount=PAYOUT.amount, projectId=PAYOUT.projectId.
  *      - UI: success toast, PAYOUT badge «Оплачено», new row visible.
  *
@@ -31,7 +31,7 @@ import { test, expect, REAL_API_BASE } from './fixtures'
 import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
-  KOSTYA_ID,
+  MAKSYM_ID,
   loginViaApi,
   createSeniorProjectViaAPI,
   createSeniorIncomeViaAPI,
@@ -40,7 +40,6 @@ import {
   findPendingPayoutsForProjectViaAPI,
   listTransactionsByProjectViaAPI,
   getTransactionViaAPI,
-  ensureCompanyWalletViaAPI,
   VALID_USDT_WALLET,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
@@ -52,7 +51,7 @@ function uniqueSuffix(): string {
 const REAL_API = `${REAL_API_BASE}/api`
 
 test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
-  test('ADMIN confirms senior PAYOUT → row PAID + PAYOUT_CONFIRMED for Kostya', async ({
+  test('ADMIN confirms senior PAYOUT → row PAID + PAYOUT_CONFIRMED for the sole ADMIN', async ({
     page,
   }) => {
     const uk = await loadMessages('uk')
@@ -60,7 +59,6 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
 
     // ── Setup ────────────────────────────────────────────────────────────
     await loginViaApi(page, SEED_ADMIN_EMAIL)
-    await ensureCompanyWalletViaAPI(page)
     const projectName = `Senior Confirm Project ${suffix}`
     const { projectId, seniorId } = await createSeniorProjectViaAPI(page, {
       seniorEmail: SEED_EMAILS.seniorA,
@@ -112,17 +110,17 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       const dialog = page.getByTestId('confirm-payout-dialog')
       await expect(dialog).toBeVisible()
 
-      // Pick Kostya in the select. Phase 4 refactor (AC10): pick CASH method
+      // Pick Maksym (the sole active ADMIN, S2) in the select. Phase 4 refactor (AC10): pick CASH method
       // to skip the now-required txHash entry.
       await page.getByTestId('confirm-payout-admin-select').click()
-      await page.getByRole('option', { name: /Kostya/i }).click()
+      await page.getByRole('option', { name: /Maksym/i }).click()
       await page.getByTestId('confirm-payout-method-cash').click()
 
       const submit = page.getByTestId('confirm-payout-submit')
       await expect(submit).toBeEnabled()
       await submit.click()
 
-      // Manual CASH-confirm to an individual admin (Kostya), not the company
+      // Manual CASH-confirm to an individual admin (Maksym), not the company
       // account — the `t\`Оплату підтверджено\`` branch of
       // ConfirmPayoutDialog's onSuccess.
       await expect(page.getByText(assertInCatalog(uk, 'Оплату підтверджено'))).toBeVisible({
@@ -147,7 +145,7 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       const confirmedRow = confirmedRows[0]!
       expect(confirmedRow.status).toBe('PAID')
       expect(parseFloat(confirmedRow.amount)).toBeCloseTo(payoutAmount, 2)
-      expect(confirmedRow.recipientId).toBe(KOSTYA_ID)
+      expect(confirmedRow.recipientId).toBe(MAKSYM_ID)
       expect(confirmedRow.projectId).toBe(projectId)
     } finally {
       // No archive needed — the project is throwaway and the senior is a

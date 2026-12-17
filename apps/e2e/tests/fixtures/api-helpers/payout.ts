@@ -308,7 +308,7 @@ export async function getTransactionViaAPI(
  *   - Caller is ADMIN (anyone else → 403).
  *   - `payoutTxId` references a row with type=PAYOUT, status=PENDING_PAYMENT.
  *   - `recipientAdminId` is an active (non-archived) ADMIN — pass
- *     `MAKSYM_ID` or `KOSTYA_ID` for the seed partners.
+ *     `MAKSYM_ID`, the sole seed ADMIN (S2).
  *
  * Returns the parsed `{ payout, confirmed }` body (matches the controller
  * response shape — `confirmed` may be `null` if the post-write lookup races

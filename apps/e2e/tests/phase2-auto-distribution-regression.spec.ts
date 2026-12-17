@@ -16,7 +16,8 @@
  *     PAID @ $50 — the DROP paid this payout and kept its 5% first, so the
  *     IOU is a record only, booked settled-by-retention (owner decision
  *     2026-12-05)), PAYOUT_ADMIN = 0 (removed by
- *     fix/payout-credits-company-account).
+ *     the payout-credits fix), and since S2 one PAYOUT_CONFIRMED credit to
+ *     the sole ADMIN (the cascade books it too).
  *     Mirrors drop-distribution.spec.ts but re-runs the assertions here so
  *     any Phase 3 regression in the cascade surfaces in THIS spec too.
  *
@@ -35,7 +36,6 @@ import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
   MAKSYM_ID,
-  KOSTYA_ID,
   loginViaApi,
   createDropViaAPI,
   cleanupDropViaAPI,
@@ -46,7 +46,6 @@ import {
   findPendingPayoutsForProjectViaAPI,
   listTransactionsByProjectViaAPI,
   confirmPayoutViaAPI,
-  ensureCompanyWalletViaAPI,
   createPayoutRequestViaAPI,
   onboardDropViaAPI,
 } from './fixtures'
@@ -65,7 +64,6 @@ test.describe('Phase 2 distribution still works post-Phase 3 (AC6)', () => {
 
     // ── Project A — Phase 2 cascade ───────────────────────────────────
     await loginViaApi(page, SEED_ADMIN_EMAIL)
-    await ensureCompanyWalletViaAPI(page)
     const { dropId: dropIdA } = await createDropViaAPI(page, {
       email: dropAEmail,
       displayName: `Drop Regression A ${suffix}`,
@@ -94,7 +92,7 @@ test.describe('Phase 2 distribution still works post-Phase 3 (AC6)', () => {
       await loginViaApi(page, SEED_EMAILS.admin)
       await validateTransactionViaAPI(page, incomeTxIdA)
 
-      // Validate only flips the income to VALIDATED (task-drop-payout-company-account);
+      // Validate only flips the income to VALIDATED (the DROP-payout company account task);
       // the DROP bundles it into a payout_request themselves.
       await loginViaApi(page, dropAEmail)
       const { payoutRequestId: payoutReqIdA } = await createPayoutRequestViaAPI(page, [incomeTxIdA])
@@ -103,7 +101,7 @@ test.describe('Phase 2 distribution still works post-Phase 3 (AC6)', () => {
       // DROP pays → cascade books a DROP_PENDING_PAYOUT COMPANY debt (no
       // longer an instant PAYOUT_DROP — task-drop-share-pending-parity),
       // flips PAYOUT to PAID.
-      // No PAYOUT_ADMIN rows emitted (removed by fix/payout-credits-company-account).
+      // No PAYOUT_ADMIN rows emitted (removed by the payout-credits company account fix).
       await loginViaApi(page, dropAEmail)
       const paid = await payPayoutRequestViaAPI(page, payoutReqIdA!)
       expect(paid.status).toBe('PAID')
@@ -131,15 +129,19 @@ test.describe('Phase 2 distribution still works post-Phase 3 (AC6)', () => {
       expect(txA.filter((t) => t.type === 'PAYOUT_DROP')).toHaveLength(0)
 
       // PAYOUT_ADMIN — 0 rows (regression canary).
-      // fix/payout-credits-company-account removed the automatic 50/50 split.
-      // The company account is credited via PAYOUT.fundingSource='COMPANY_ACCOUNT'.
+      // the payout-credits fix removed the automatic 50/50 split; since S2 the
+      // credit is one PAYOUT_CONFIRMED row to the sole ADMIN (asserted below).
       expect(
         payoutAdminA,
         'PAYOUT_ADMIN rows must be absent after Variant-A split removal',
       ).toHaveLength(0)
 
-      // No PAYOUT_CONFIRMED on the cascade path — Phase 3 stays orthogonal.
-      expect(payoutConfirmedA).toHaveLength(0)
+      // S2 (company account removal, D9): the cascade (on-chain pay) now books
+      // exactly ONE PAYOUT_CONFIRMED credit to the sole ADMIN, like the manual path.
+      expect(payoutConfirmedA).toHaveLength(1)
+      expect(payoutConfirmedA[0]!.recipientId).toBe(MAKSYM_ID)
+      expect(payoutConfirmedA[0]!.status).toBe('PAID')
+      expect(parseFloat(payoutConfirmedA[0]!.amount)).toBeCloseTo(950, 2)
 
       // ── Project B — Phase 3 manual confirmation path ─────────────────
       const { dropId: dropIdBLocal } = await createDropViaAPI(page, {

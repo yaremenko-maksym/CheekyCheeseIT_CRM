@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MANAGER_CONTRACT } from '../seed-templates/contract-manager'
 import * as schema from '../schema'
-import { HR0_ID, HR2_ID, SENIOR_SHARED_ID } from './ids'
+import { HR0_ID, HR2_ID, KOSTYA_ID, SENIOR_SHARED_ID } from './ids'
 import { seedOnboarding } from './onboarding'
 import { d, type SeedDb } from './shared'
 
@@ -95,6 +95,27 @@ describe('seedOnboarding — the job-queue E2E users', () => {
       expect(tos.map((i) => i.values['tosVersionId'])).toEqual([tosVersionId])
     },
   )
+})
+
+// Company-account removal S2 (D10): the seed MANAGER (the former second ADMIN) needs no employee
+// contract but must accept the ToS like any non-ADMIN, otherwise every request answers him 403
+// ONBOARDING_REQUIRED.
+describe('seedOnboarding — the seed MANAGER', () => {
+  it('accepts the ToS for Kostya and signs him no contract', async () => {
+    const { db, inserts } = recordInserts()
+    await seedOnboarding({ db })
+    const tosVersionId = inserts.find((i) => i.table === schema.tosVersions)!.id
+    const tos = inserts.filter(
+      (i) => i.table === schema.tosAcceptances && i.values['userId'] === KOSTYA_ID,
+    )
+    expect(tos.map((i) => i.values['tosVersionId'])).toEqual([tosVersionId])
+    const contracts = inserts.filter(
+      (i) =>
+        (i.table === schema.signedContracts || i.table === schema.employeeContracts) &&
+        i.values['userId'] === KOSTYA_ID,
+    )
+    expect(contracts).toEqual([])
+  })
 })
 
 // PR #1521 (ACCOUNTANT removed): the seed writes one active template per

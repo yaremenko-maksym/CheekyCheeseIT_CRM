@@ -30,7 +30,7 @@ import { d } from './shared'
 // User definitions
 // ---------------------------------------------------------------------------
 export const SEED_USERS: schema.NewUser[] = [
-  // ---- ADMINs (2) ----
+  // ---- ADMIN (1) + MANAGER (1) ----
   {
     id: MAKSYM_ID,
     email: 'yaremenkomaksym99@gmail.com',
@@ -53,10 +53,12 @@ export const SEED_USERS: schema.NewUser[] = [
     displayName: 'Kostya',
     legalFullName: 'Костенко Костянтин Вікторович',
     avatarUrl: 'https://api.dicebear.com/9.x/avataaars/svg?seed=kostya',
-    role: 'ADMIN',
+    // Company-account removal S2 (D10): the second ADMIN is a MANAGER, as on prod after #1640;
+    // a MANAGER carries a share of net profit and no salary (`refineManagerShare`).
+    role: 'MANAGER',
     telegram: '@kostya_partner',
     phone: '+380671000002',
-    seniorSharePercent: 26,
+    managerSharePercent: 40,
     paymentMethod: 'USDT_ERC20',
     walletUsdtErc20: '0x8626f6940E2eb28930eFb4CeF49B2d1F2C9C1199',
     techStack: ['Vue.js', 'Python', 'Django', 'AWS'],

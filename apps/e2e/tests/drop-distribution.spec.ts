@@ -4,10 +4,10 @@
  * REAL-API coverage of the Phase 2 distribution math (§8.1 of the spec):
  *   income $1000, senior 26%, drop 5% → senior=$260, drop=$50.
  *
- * fix/payout-credits-company-account (Variant A): the automatic 50/50
- * PAYOUT_ADMIN partner split has been REMOVED from the cascade. The company
- * USDT account is credited the full `payable` via the PAYOUT row's
- * fundingSource='COMPANY_ACCOUNT' marker — inserting separate PAYOUT_ADMIN
+ * the payout-credits company account fix (Variant A): the automatic 50/50
+ * PAYOUT_ADMIN partner split has been REMOVED from the cascade. The sole ADMIN
+ * is credited the full `payable` via one PAYOUT_CONFIRMED
+ * row (S2) — inserting separate PAYOUT_ADMIN
  * rows on top was a double-distribution of the same money. Admin income is
  * now a deliberate manual flow (DIVIDEND_TO_ADMIN). This spec reflects the
  * updated invariant: 0 PAYOUT_ADMIN rows after payment.
@@ -26,7 +26,7 @@
  *          PAID with funding_source RETAINED — owner decision 2026-12-05
  *          (PR #1594): the drop paid, so it already kept its own slice; the
  *          IOU is a record only, never owed and never paid with money.
- *        * NO PAYOUT_ADMIN rows (removed — company account credited via PAYOUT)
+ *        * NO PAYOUT_ADMIN rows (removed — sole ADMIN credited via PAYOUT)
  *   6. Assert via REST: 2 distribution rows (PAYOUT + DROP_PENDING_PAYOUT),
  *      PAYOUT_ADMIN count = 0 (regression canary for the split removal).
  *
@@ -46,7 +46,6 @@ import {
   validateTransactionViaAPI,
   createPayoutRequestViaAPI,
   onboardDropViaAPI,
-  ensureCompanyWalletViaAPI,
   payPayoutRequestViaAPI,
   listTransactionsByProjectViaAPI,
   listPayoutRequestTransactionsViaAPI,
@@ -59,7 +58,7 @@ function uniqueSuffix(): string {
 }
 
 test.describe('Drop distribution math — real API (AC2)', () => {
-  test('$1000 → senior $260 / drop $50 / 0 PAYOUT_ADMIN (company account credited via PAYOUT)', async ({
+  test('$1000 → senior $260 / drop $50 / 0 PAYOUT_ADMIN (sole ADMIN credited via PAYOUT)', async ({
     page,
   }) => {
     const suffix = uniqueSuffix()
@@ -79,7 +78,6 @@ test.describe('Drop distribution math — real API (AC2)', () => {
       // non-bypassed route lets them through, and configure the company
       // wallet — required by `createPayoutRequestViaAPI` below.
       await onboardDropViaAPI(page, { dropId, dropEmail })
-      await ensureCompanyWalletViaAPI(page)
 
       // Step 2: create a drop-project routed through the DROP, with a
       // seed SENIOR at the canonical 26% share (seed default).
@@ -104,7 +102,7 @@ test.describe('Drop distribution math — real API (AC2)', () => {
       expect(pending.status).toBe('PENDING')
 
       // Step 4: ADMIN validates (flips PENDING → VALIDATED only —
-      // task-drop-payout-company-account removed the auto-create-
+      // the DROP-payout company account task removed the auto-create-
       // payout_request side-effect for both SENIOR_INCOME and DROP_INCOME).
       await loginViaApi(page, SEED_EMAILS.admin)
       await validateTransactionViaAPI(page, incomeTxId)
@@ -118,8 +116,8 @@ test.describe('Drop distribution math — real API (AC2)', () => {
 
       // Step 5: DROP pays the payout_request → triggers the distribution
       // cascade (insert DROP_PENDING_PAYOUT, mutate the placeholder PAYOUT to
-      // PAID). No PAYOUT_ADMIN rows are emitted — the company account is
-      // credited via PAYOUT.fundingSource='COMPANY_ACCOUNT' (Variant A).
+      // PAID). No PAYOUT_ADMIN rows are emitted — the sole ADMIN is
+      // credited via one PAYOUT_CONFIRMED row (S2).
       // NOTE: backend returns 403 to the DROP caller because the post-pay
       // `findPayoutRequest` response read blocks DROP — the helper papers
       // over this (see `payPayoutRequestViaAPI` jsdoc) and re-reads as
@@ -160,7 +158,7 @@ test.describe('Drop distribution math — real API (AC2)', () => {
       expect(parseFloat(dropIncomeRows[0]!.amount)).toBeCloseTo(1000, 2)
 
       // PAYOUT placeholder (1 row). Amount = payable recorded at
-      // payout_request creation time (task-drop-payout-company-account moved
+      // payout_request creation time (the DROP-payout company account task moved
       // this computation from validate to createPayoutRequest) =
       // 1000 * (1 - drop% / 100) = 1000 * (1 - 5/100) = 950.
       expect(payoutRows).toHaveLength(1)
@@ -183,9 +181,9 @@ test.describe('Drop distribution math — real API (AC2)', () => {
 
       // PAYOUT_ADMIN — 0 rows (regression canary).
       // The automatic 50/50 partner split was removed in
-      // fix/payout-credits-company-account: the company USDT account is
-      // already credited the full payable ($950) via the PAYOUT row's
-      // fundingSource='COMPANY_ACCOUNT' marker. Emitting additional
+      // the payout-credits company account fix: the sole ADMIN is
+      // already credited the full payable ($950) via one PAYOUT_CONFIRMED
+      // row (S2). Emitting additional
       // PAYOUT_ADMIN rows on top was a double-distribution of the same funds.
       expect(
         payoutAdminRows,
@@ -194,8 +192,8 @@ test.describe('Drop distribution math — real API (AC2)', () => {
 
       // Conservation note: DROP_PENDING_PAYOUT ($50) = drop's 5% share,
       // already kept by the drop (a record only). The senior keeps $260 off-platform. The
-      // remaining $950 credits the company account via
-      // PAYOUT.fundingSource='COMPANY_ACCOUNT' — no separate PAYOUT_ADMIN
+      // remaining $950 credits the sole ADMIN via
+      // one PAYOUT_CONFIRMED row (S2) — no separate PAYOUT_ADMIN
       // distribution row is needed or emitted.
     } finally {
       // Cascade-archive the drop (cleans up team + project + transactions).

@@ -49,7 +49,6 @@ import {
   createPayoutRequestViaAPI,
   payPayoutRequestViaAPI,
   listTransactionsByProjectViaAPI,
-  ensureCompanyWalletViaAPI,
   onboardDropViaAPI,
 } from './fixtures'
 
@@ -72,7 +71,7 @@ function rbacPassed(status: number): boolean {
 
 /**
  * Plant a COMPANY-debt obligation using the new drop-income cascade.
- * Requires DROP to be onboarded and company wallet set.
+ * Requires DROP to be onboarded (payouts go to the seeded sole ADMIN's wallet).
  * Caller receives ADMIN session back.
  *
  * task-receipts-e2e: this used to also resolve `obligationId` (via
@@ -99,9 +98,8 @@ async function plantObligationForRbac(
   // expected DRAFT") — it is idempotent for READ-only rechecks, not for a
   // second full call.
 
-  // Ensure company wallet
+  // Back to the ADMIN session.
   await loginViaApi(page, SEED_ADMIN_EMAIL)
-  await ensureCompanyWalletViaAPI(page)
 
   // DROP posts income
   await loginViaApi(page, dropEmail)

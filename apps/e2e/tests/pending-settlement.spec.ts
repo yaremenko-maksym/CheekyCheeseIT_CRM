@@ -2,12 +2,13 @@
  * pending-settlement.spec.ts — task-autotest-business-logic-coverage (F).
  *
  * Phase 4-C pending settlement flows — the senior share from drop-projects
- * is owed by **THE COMPANY**, not by the DROP user. Covers:
+ * is owed by **THE SOLE ADMIN** (debtorType='ADMIN' since the company account
+ * was removed in S2), not by the DROP user. Covers:
  *
  *   GET  /api/pending-settlements/senior   — senior sees own; admin sees all.
  *   GET  /api/pending-settlements/admin  — admin only.
  *   POST /api/pending-settlements/:id/settle-admin
- *                                         — closes the COMPANY debt IN PLACE.
+ *                                         — closes the ADMIN debt IN PLACE.
  *   POST /api/pending-settlements/by-source-transaction/:sourceTransactionId/settle-admin
  *                                         — same cascade, resolved via SENIOR_PENDING_PAYOUT tx.
  *
@@ -46,7 +47,6 @@ import {
   payPayoutRequestViaAPI,
   listTransactionsByProjectViaAPI,
   findUserByEmailViaApi,
-  ensureCompanyWalletViaAPI,
   onboardDropViaAPI,
 } from './fixtures'
 
@@ -75,7 +75,7 @@ interface AdminObligationDto {
 /**
  * Plant a single COMPANY-debt obligation via the new DROP-income cascade:
  *   1. Create DROP + onboard
- *   2. Ensure company wallet (required for payout_request)
+ *   2. Back to the ADMIN session (payouts go to the sole ADMIN's wallet)
  *   3. Create DROP project
  *   4. DROP posts income → ADMIN validates → payout_request created → DROP pays
  *
@@ -108,9 +108,8 @@ async function plantCompanyDebt(page: import('@playwright/test').Page): Promise<
   // Step 2: onboard DROP so income endpoints are accessible
   await onboardDropViaAPI(page, { dropId, dropEmail })
 
-  // Step 3: ensure company wallet (seed leaves walletAddress=NULL, payout_request needs it)
+  // Step 3: back to the ADMIN session (payout requests go to the seeded sole ADMIN's wallet)
   await loginViaApi(page, SEED_ADMIN_EMAIL)
-  await ensureCompanyWalletViaAPI(page)
 
   // Step 4: create DROP project (attaches seniorA as senior)
   const { projectId } = await createDropProjectViaAPI(page, {
@@ -150,7 +149,7 @@ async function plantCompanyDebt(page: import('@playwright/test').Page): Promise<
   return { dropId, projectId, incomeTxId, seniorId: senior.id }
 }
 
-test.describe('Pending settlement — debtor=COMPANY (Phase 4-C)', () => {
+test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
   test('after drop-income cascade → /senior surfaces the obligation for the senior', async ({
     page,
   }) => {
@@ -166,11 +165,11 @@ test.describe('Pending settlement — debtor=COMPANY (Phase 4-C)', () => {
         amount: string
       }>
 
-      // Must include at least one COMPANY-debt row (could be more from
+      // Must include at least one ADMIN-debt row (could be more from
       // parallel test runs — we just assert the contract).
-      const companyRow = seniorList.find((o) => o.debtorType === 'COMPANY')
-      expect(companyRow, 'senior must see at least one COMPANY-debt row').toBeTruthy()
-      expect(parseFloat(companyRow!.amount)).toBeGreaterThan(0)
+      const adminRow = seniorList.find((o) => o.debtorType === 'ADMIN')
+      expect(adminRow, 'senior must see at least one ADMIN-debt row').toBeTruthy()
+      expect(parseFloat(adminRow!.amount)).toBeGreaterThan(0)
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await cleanupDropViaAPI(page, dropId)
@@ -192,7 +191,7 @@ test.describe('Pending settlement — debtor=COMPANY (Phase 4-C)', () => {
       // /company only returns PENDING obligations (server-side filter).
       const row = list.find((o) => o.seniorId === seniorId)
       expect(row, 'company list must include our senior as creditor').toBeTruthy()
-      expect(row!.debtorType).toBe('COMPANY')
+      expect(row!.debtorType).toBe('ADMIN')
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await cleanupDropViaAPI(page, dropId)

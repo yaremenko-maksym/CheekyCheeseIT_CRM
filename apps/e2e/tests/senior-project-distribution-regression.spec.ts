@@ -13,14 +13,14 @@
  *   2. ADMIN validates → PENDING_PAYMENT placeholder PAYOUT row
  *      with amount = 1000 * (1 − 0.26) = $740.
  *   3. SENIOR pays the payout_request (simulate=success) → backend
- *      settles the PAYOUT row (PAID, fundingSource='COMPANY_ACCOUNT').
- *      fix/payout-credits-company-account: the 50/50 PAYOUT_ADMIN split
- *      has been REMOVED. Company account is credited via PAYOUT directly.
+ *      settles the PAYOUT row (PAID, plus one PAYOUT_CONFIRMED credit to the sole ADMIN (S2)).
+ *      the payout-credits company account fix: the 50/50 PAYOUT_ADMIN split
+ *      has been REMOVED. The sole ADMIN is credited via PAYOUT_CONFIRMED (S2).
  *
  * Backend assertions:
  *   - 2 distribution-relevant transactions exist for the project:
  *       1× SENIOR_INCOME (PAID, $1000),
- *       1× PAYOUT       (PAID, $740 — the placeholder, credits company account).
+ *       1× PAYOUT       (PAID, $740 — the placeholder; the sole ADMIN is credited, S2).
  *   - **0 PAYOUT_ADMIN rows** — regression canary for the split removal.
  *   - **NO PAYOUT_DROP rows** — this is the canary the regression must
  *     catch if a future change ever wires drop math to senior flow.
@@ -43,7 +43,6 @@ import {
   createPayoutRequestViaAPI,
   payPayoutRequestViaAPI,
   listPayoutRequestTransactionsViaAPI,
-  ensureCompanyWalletViaAPI,
 } from './fixtures'
 
 function uniqueSuffix(): string {
@@ -53,14 +52,13 @@ function uniqueSuffix(): string {
 const REAL_API = `${REAL_API_BASE}/api`
 
 test.describe('Senior-project distribution regression — real API (AC7)', () => {
-  test('senior pays $1000 income → 0 PAYOUT_ADMIN (company account credited via PAYOUT $740), NO PAYOUT_DROP', async ({
+  test('senior pays $1000 income → 0 PAYOUT_ADMIN (sole ADMIN credited via PAYOUT $740), NO PAYOUT_DROP', async ({
     page,
   }) => {
     const suffix = uniqueSuffix()
 
     // 1) Provision a fresh senior-project (no dropId).
     await loginViaApi(page, SEED_ADMIN_EMAIL)
-    await ensureCompanyWalletViaAPI(page)
     const { projectId } = await createSeniorProjectViaAPI(page, {
       seniorEmail: SEED_EMAILS.seniorA,
       name: `Senior Regression Project ${suffix}`,
@@ -111,9 +109,9 @@ test.describe('Senior-project distribution regression — real API (AC7)', () =>
       expect(parseFloat(payouts[0]!.amount)).toBeCloseTo(740, 2)
 
       // PAYOUT_ADMIN — 0 rows (regression canary).
-      // fix/payout-credits-company-account removed the automatic 50/50 split.
-      // The company account is credited the full $740 payable via the PAYOUT
-      // row's fundingSource='COMPANY_ACCOUNT' marker. No separate distribution
+      // the payout-credits company account fix removed the automatic 50/50 split.
+      // The sole ADMIN is credited the full $740 payable via one
+      // PAYOUT_CONFIRMED row (S2). No separate distribution
       // rows are emitted on settlement.
       expect(
         payoutAdmins,
@@ -139,7 +137,6 @@ test.describe('Senior-project distribution regression — real API (AC7)', () =>
     // project has no `dropId` on the DTO.
     const suffix = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
     await loginViaApi(page, SEED_ADMIN_EMAIL)
-    await ensureCompanyWalletViaAPI(page)
     const { projectId } = await createSeniorProjectViaAPI(page, {
       seniorEmail: SEED_EMAILS.seniorA,
       name: `Senior UI Regression ${suffix}`,

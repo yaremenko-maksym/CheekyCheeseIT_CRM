@@ -1,31 +1,8 @@
 import type { Page } from '@playwright/test'
-import { REAL_API_BASE, withThrottleRetry } from './common'
-
-// ---------------------------------------------------------------------------
-// ensureCompanyWalletViaAPI
-// ---------------------------------------------------------------------------
+import { REAL_API_BASE } from './common'
 
 /**
- * Ensure the company wallet is configured (required for payout-request creation).
- * The dev seed leaves walletAddress=NULL. Any spec that needs to create a
- * payout_request (DROP pay flow) must call this first. Idempotent.
- * Caller must be logged in as ADMIN.
- */
-export async function ensureCompanyWalletViaAPI(page: Page): Promise<void> {
-  const res = await withThrottleRetry(
-    () =>
-      page.request.patch(`${REAL_API_BASE}/api/company-account/wallet`, {
-        data: { walletAddress: '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' },
-      }),
-    'PATCH company-account/wallet',
-  )
-  if (res.status() !== 200 && res.status() !== 201) {
-    throw new Error(`ensureCompanyWalletViaAPI failed: HTTP ${res.status()} — ${await res.text()}`)
-  }
-}
-
-/**
- * Settle a company obligation (SENIOR_PENDING_PAYOUT or DROP_PENDING_PAYOUT)
+ * Settle an obligation (SENIOR_PENDING_PAYOUT or DROP_PENDING_PAYOUT)
  * via POST /pending-settlements/by-source-transaction/:id/settle-admin —
  * the SAME generic endpoint the finance-page «Выплатить» button calls
  * (`SettleSeniorPayoutDialog` → `financeApi.settleSeniorPayoutFromTransaction`).
@@ -47,7 +24,8 @@ export async function settleObligationBySourceTransactionViaAPI(
   page: Page,
   sourceTransactionId: string,
   opts: {
-    fundingSource: 'COMPANY_ACCOUNT' | 'ADMIN_PERSONAL'
+    // S2 narrowed settle funding to the admin's personal funds (no company account).
+    fundingSource: 'ADMIN_PERSONAL'
     payerAdminId?: string
     currency?: 'USDT' | 'USD' | 'EUR' | 'UAH'
     receiptExternalUrl?: string
@@ -82,16 +60,6 @@ export async function settleObligationBySourceTransactionViaAPI(
     )
   }
   return { status: res.status(), body }
-}
-
-/** Fetch the shared company-account balance via GET /api/company-account. */
-export async function getCompanyAccountBalanceViaAPI(page: Page): Promise<number> {
-  const res = await page.request.get(`${REAL_API_BASE}/api/company-account`)
-  if (res.status() !== 200) {
-    throw new Error(`getCompanyAccountBalanceViaAPI failed: HTTP ${res.status()}`)
-  }
-  const body = (await res.json()) as { balance: number | string }
-  return typeof body.balance === 'string' ? parseFloat(body.balance) : body.balance
 }
 
 /**

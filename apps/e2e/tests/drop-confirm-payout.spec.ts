@@ -48,7 +48,6 @@ import {
   validateTransactionViaAPI,
   createPayoutRequestViaAPI,
   onboardDropViaAPI,
-  ensureCompanyWalletViaAPI,
   listTransactionsByProjectViaAPI,
   getTransactionViaAPI,
 } from './fixtures'
@@ -80,10 +79,8 @@ test.describe('Drop confirm-payout — manual confirmation happy path (AC2)', ()
     try {
       // Backlog item 139: onboard the fresh DROP (contract + ToS) before ANY
       // non-bypassed route lets them through — see `onboardDropViaAPI`'s
-      // jsdoc. Also configure the company wallet, required by
-      // `createPayoutRequestViaAPI` below.
+      // jsdoc.
       await onboardDropViaAPI(page, { dropId, dropEmail })
-      await ensureCompanyWalletViaAPI(page)
 
       // 2) Drop-project routed through the DROP with the canonical 26%
       //    SENIOR share. AC2 doesn't care about the distribution math —
@@ -104,8 +101,8 @@ test.describe('Drop confirm-payout — manual confirmation happy path (AC2)', ()
       })
       expect(incomeTxId).toBeTruthy()
 
-      // 4) ADMIN validates (flips PENDING → VALIDATED only — task-drop-
-      //    payout-company-account removed the auto-create-payout_request
+      // 4) ADMIN validates (flips PENDING → VALIDATED only — the DROP-payout
+      //    company account task removed the auto-create-payout_request
       //    side-effect). The DROP then explicitly bundles their own
       //    VALIDATED income into a payout_request, which is what creates the
       //    PAYOUT placeholder (PENDING_PAYMENT) Phase 3 manual confirmation
@@ -159,12 +156,13 @@ test.describe('Drop confirm-payout — manual confirmation happy path (AC2)', ()
       // Sender display is the DROP — info block shows the drop's display name.
       await expect(info).toContainText(`Drop Confirm ${suffix}`)
 
-      // Open the recipient select → both Maksym and Kostya options exist.
+      // Open the recipient select → only the sole active ADMIN (Maksym) is
+      // offered; the seed MANAGER (Kostya) is not a cash party (S2).
       const trigger = page.getByTestId('confirm-payout-admin-select')
       await trigger.click()
       // Radix Select renders options in a portal — getByRole reaches them.
       await expect(page.getByRole('option', { name: /Maksym/i })).toBeVisible()
-      await expect(page.getByRole('option', { name: /Kostya/i })).toBeVisible()
+      await expect(page.getByRole('option', { name: /Kostya/i })).toHaveCount(0)
 
       // Pick Maksym → submit. Phase 4 refactor (AC10): pick CASH method so
       // we don't need a real txHash for this happy-path assertion.
@@ -177,7 +175,7 @@ test.describe('Drop confirm-payout — manual confirmation happy path (AC2)', ()
       // Success toast appears (sonner toast.success). Manual CASH-confirm to
       // an individual admin (Maksym), not the company account — this is the
       // `t\`Оплату підтверджено\`` branch of ConfirmPayoutDialog's onSuccess,
-      // not the company-account variant.
+      // not the company account variant.
       await expect(page.getByText(assertInCatalog(uk, 'Оплату підтверджено'))).toBeVisible({
         timeout: 10_000,
       })

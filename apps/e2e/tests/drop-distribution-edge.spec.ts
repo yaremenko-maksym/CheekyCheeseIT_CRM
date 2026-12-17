@@ -4,11 +4,11 @@
  * Edge cases for the Phase 2 distribution math (§8.1):
  *
  *   - senior 50% + drop 50% → remainder = $0, 0 PAYOUT_ADMIN rows.
- *     fix/payout-credits-company-account: the 50/50 partner split is removed.
+ *     the payout-credits company account fix: the 50/50 partner split is removed.
  *     Only PAYOUT placeholder + DROP_PENDING_PAYOUT still created (the
  *     drop paid the payout and kept its slice, so the IOU is a retained
- *     record — owner decision 2026-12-05 — not an instant PAYOUT_DROP); company account credited via
- *     PAYOUT.fundingSource='COMPANY_ACCOUNT'.
+ *     record — owner decision 2026-12-05 — not an instant PAYOUT_DROP); the sole ADMIN is credited via
+ *     one PAYOUT_CONFIRMED row (S2).
  *   - senior 60% + drop 50% → backend 400 BadRequest at pay-time
  *     ("Sum of senior+drop shares exceeds 100%"). The income lives PENDING /
  *     VALIDATED but the payout never completes.
@@ -39,7 +39,6 @@ import {
   createPayoutRequestViaAPI,
   onboardDropViaAPI,
   signContractAndAcceptTosViaAPI,
-  ensureCompanyWalletViaAPI,
   payPayoutRequestViaAPI,
   listTransactionsByProjectViaAPI,
   listPayoutRequestTransactionsViaAPI,
@@ -58,7 +57,7 @@ const SEED_DEFAULT_SHARE = 26
 test.describe.configure({ mode: 'serial' })
 
 test.describe('Drop distribution edge cases — real API (AC3)', () => {
-  test('senior 50% + drop 50% → remainder 0, 0 PAYOUT_ADMIN (company account credited via PAYOUT)', async ({
+  test('senior 50% + drop 50% → remainder 0, 0 PAYOUT_ADMIN (sole ADMIN credited via PAYOUT)', async ({
     page,
   }) => {
     const suffix = uniqueSuffix()
@@ -88,7 +87,6 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
       // Backlog item 139: onboard the fresh DROP + configure the company
       // wallet — required by `createPayoutRequestViaAPI` below.
       await onboardDropViaAPI(page, { dropId, dropEmail })
-      await ensureCompanyWalletViaAPI(page)
 
       const { projectId } = await createDropProjectViaAPI(page, {
         dropId,
@@ -102,7 +100,7 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
       await loginViaApi(page, SEED_EMAILS.admin)
       await validateTransactionViaAPI(page, txId)
 
-      // task-drop-payout-company-account (backlog item 139): validate no
+      // the DROP-payout company account task (backlog item 139): validate no
       // longer auto-creates the payout_request — the DROP bundles their own
       // VALIDATED income explicitly, same as SENIOR.
       await loginViaApi(page, dropEmail)
@@ -137,8 +135,8 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
 
       // PAYOUT_ADMIN — 0 rows (regression canary).
       // The automatic 50/50 partner split was removed in
-      // fix/payout-credits-company-account: company account is credited the
-      // full payable via PAYOUT.fundingSource='COMPANY_ACCOUNT'.
+      // the payout-credits company account fix: the sole ADMIN is credited the
+      // full payable via one PAYOUT_CONFIRMED row (S2).
       // (Previously, with remainder=0, two $0-amount rows were emitted; now
       // no rows are emitted at all regardless of the remainder amount.)
       expect(
@@ -202,7 +200,6 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
       // Backlog item 139: onboard the fresh DROP + configure the company
       // wallet — required by `createPayoutRequestViaAPI` below.
       await onboardDropViaAPI(page, { dropId, dropEmail })
-      await ensureCompanyWalletViaAPI(page)
 
       const { projectId } = await createDropProjectViaAPI(page, {
         dropId,
@@ -290,7 +287,6 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
       // Backlog item 139: onboard the fresh DROP + configure the company
       // wallet — required by `createPayoutRequestViaAPI` below.
       await onboardDropViaAPI(page, { dropId, dropEmail })
-      await ensureCompanyWalletViaAPI(page)
 
       const { projectId } = await createDropProjectViaAPI(page, {
         dropId,
@@ -303,7 +299,7 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
       await loginViaApi(page, SEED_EMAILS.admin)
       await validateTransactionViaAPI(page, txId)
 
-      // task-drop-payout-company-account (backlog item 139): validate no
+      // the DROP-payout company account task (backlog item 139): validate no
       // longer auto-creates the payout_request — the DROP bundles their own
       // VALIDATED income explicitly, same as SENIOR.
       await loginViaApi(page, dropEmail)
@@ -326,9 +322,9 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
 
       // PAYOUT_ADMIN — 0 rows (regression canary).
       // The automatic 50/50 partner split was removed in
-      // fix/payout-credits-company-account: company account is credited the
-      // full payable ($1000 when both shares are 0%) via the PAYOUT row's
-      // fundingSource='COMPANY_ACCOUNT' marker. Previously $500/$500 rows
+      // the payout-credits company account fix: the sole ADMIN is credited the
+      // full payable ($1000 when both shares are 0%) via one PAYOUT_CONFIRMED
+      // row (S2). Previously $500/$500 rows
       // were emitted; now no PAYOUT_ADMIN rows are emitted at all.
       expect(
         payoutAdmins,

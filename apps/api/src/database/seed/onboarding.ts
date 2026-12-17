@@ -8,6 +8,7 @@ import { PdfGenerationService } from '../../common/pdf/pdf-generation.service'
 import { CONTRACT_BODY, TOS_BODY } from './contract-bodies'
 import {
   MAKSYM_ID,
+  KOSTYA_ID,
   OLEKSIY_ID,
   DMYTRO_ID,
   SOFIA_ID,
@@ -328,6 +329,16 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
     })
   }
   console.log(`  ✓ ${onboardedUsers.length} signed contracts + ToS acceptances inserted`)
+
+  // Company-account removal S2 (D10): the seed MANAGER is contract-exempt (owner 2026-12-09) but,
+  // like any non-ADMIN, passes the OnboardingGuard only with an accepted ToS.
+  await db.insert(schema.tosAcceptances).values({
+    userId: KOSTYA_ID,
+    tosVersionId: tosV1.id,
+    acceptedAt: d(2025, 6, 5),
+    acceptedIp: '127.0.0.1',
+  })
+  console.log('  ✓ 1 MANAGER ToS acceptance inserted (no contract: MANAGER is exempt)')
 
   // AC9 — employee_contracts backfill (A3-1):
   //   • SIGNED for every onboarded user (linked to their signed_contract)

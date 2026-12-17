@@ -37,7 +37,7 @@
  * matching the CI-gated `drop-role-end-to-end.spec.ts` pattern.
  *
  * Backlog item 131 (third finding, same audit): tests 3-4 also predate
- * `task-drop-payout-company-account`, which removed the auto-create-
+ * `the DROP-payout company account task`, which removed the auto-create-
  * payout_request-at-validate behaviour for DROP_INCOME (validate now only
  * flips status to VALIDATED, same as SENIOR_INCOME) — they asserted a
  * non-null `payoutRequestId` straight off `validateTransactionViaAPI`, which
@@ -57,7 +57,6 @@ import {
   createDropProjectViaAPI,
   createDropIncomeViaAPI,
   onboardDropViaAPI,
-  ensureCompanyWalletViaAPI,
   validateTransactionViaAPI,
   createPayoutRequestViaAPI,
 } from './fixtures'
@@ -247,12 +246,6 @@ test.describe('DROP backend RBAC — direct API regression', () => {
       // See the onboarding note in the first test in this file.
       await onboardDropViaAPI(page, { dropId, dropEmail })
 
-      // Seed leaves the company wallet unset — POST /payout-requests 400s
-      // ("Кошелёк компании не настроен") without it. onboardDropViaAPI
-      // restores the ADMIN session on exit, matching the golden pattern in
-      // the CI-gated drop-role-end-to-end.spec.ts.
-      await ensureCompanyWalletViaAPI(page)
-
       const { projectId } = await createDropProjectViaAPI(page, {
         dropId,
         seniorEmail: SEED_EMAILS.seniorA,
@@ -262,8 +255,8 @@ test.describe('DROP backend RBAC — direct API regression', () => {
       await loginViaApi(page, dropEmail)
       const { txId } = await createDropIncomeViaAPI(page, { projectId, amount: 300 })
 
-      // Backlog item 131 (third finding, same audit): `task-drop-payout-
-      // company-account` REMOVED the auto-create-payout_request-at-validate
+      // Backlog item 131 (third finding, same audit): the DROP-payout
+      // company account task REMOVED the auto-create-payout_request-at-validate
       // behaviour for DROP_INCOME (see `TransactionsService.validateTransaction`
       // — validate now ONLY flips status to VALIDATED for both SENIOR_INCOME
       // and DROP_INCOME). The DROP must now explicitly bundle their VALIDATED
@@ -321,7 +314,6 @@ test.describe('DROP backend RBAC — direct API regression', () => {
       // See the onboarding + company-wallet notes on the previous test in
       // this file.
       await onboardDropViaAPI(page, { dropId, dropEmail })
-      await ensureCompanyWalletViaAPI(page)
 
       const { projectId } = await createDropProjectViaAPI(page, {
         dropId,

@@ -36,7 +36,6 @@ import {
   createSeniorIncomeViaAPI,
   validateTransactionViaAPI,
   findPendingPayoutsForProjectViaAPI,
-  ensureCompanyWalletViaAPI,
   createPayoutRequestViaAPI,
 } from './fixtures'
 
@@ -53,8 +52,6 @@ async function plantPendingSeniorPayout(
   const suffix = uniqueSuffix()
 
   await loginViaApi(page, SEED_ADMIN_EMAIL)
-  // The dev seed leaves the company wallet unset; creating a payout request needs it.
-  await ensureCompanyWalletViaAPI(page)
   const { projectId } = await createSeniorProjectViaAPI(page, {
     seniorEmail: SEED_EMAILS.seniorA,
     name: `Confirm Method ${suffix}`,

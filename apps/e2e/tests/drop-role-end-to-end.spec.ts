@@ -9,7 +9,7 @@
  * Full journey (reworked for PR #262 + #265):
  *   1. ADMIN provisions DROP user + drop-team via /api/users/drops.
  *   2. ADMIN onboards DROP (legalFullName → contract/ready → sign → tos/accept).
- *   3. ADMIN ensures company wallet is set (seed leaves walletAddress=NULL).
+ *   3. ADMIN session restored (payouts go to the seeded sole ADMIN's wallet).
  *   4. ADMIN creates drop-project routed through the DROP.
  *   5. DROP posts DROP_INCOME via API.
  *   6. ADMIN validates → payout_request created.
@@ -57,7 +57,6 @@ import {
   findUserByEmailViaApi,
   getDropProjectsViaAPI,
   cleanupDropViaAPI,
-  ensureCompanyWalletViaAPI,
   onboardDropViaAPI,
 } from './fixtures'
 
@@ -91,10 +90,9 @@ test.describe('DROP role — end-to-end journey', () => {
       // Step 2: Onboard DROP — required before income endpoints are accessible.
       await onboardDropViaAPI(page, { dropId, dropEmail })
 
-      // Step 3: Ensure company wallet (seed leaves walletAddress=NULL;
-      // payout_request creation will fail without it).
+      // Step 3: back to the ADMIN session (payout requests go to the
+      // seeded sole ADMIN's wallet).
       await loginViaApi(page, SEED_ADMIN_EMAIL)
-      await ensureCompanyWalletViaAPI(page)
 
       // Step 4: Create drop-project.
       const proj = await createDropProjectViaAPI(page, {

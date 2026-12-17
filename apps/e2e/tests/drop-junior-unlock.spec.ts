@@ -83,7 +83,7 @@ test.describe('Drop income → junior salary unlock signal (AC4)', () => {
       const { txId } = await createDropIncomeViaAPI(page, { projectId, amount: 1000 })
 
       await loginViaApi(page, SEED_EMAILS.admin)
-      // task-drop-payout-company-account (backlog item 139): validate now
+      // the DROP-payout company account task (backlog item 139): validate now
       // ONLY flips PENDING → VALIDATED for both SENIOR_INCOME and
       // DROP_INCOME — it no longer auto-creates a payout_request (so
       // `payoutRequestId` is always null here, not a meaningful signal
