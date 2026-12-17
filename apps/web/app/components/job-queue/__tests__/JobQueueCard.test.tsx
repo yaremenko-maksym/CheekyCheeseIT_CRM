@@ -387,13 +387,23 @@ describe('JobQueueCard', () => {
     expect(within(desc).getByText('ok', { selector: 'strong' })).toBeVisible()
   })
 
+  it.each(['', '  \n\t '])(
+    'backlog 417: an empty description (%j) renders no «Опис» heading',
+    (descriptionMd) => {
+      withCard(cardFixture({ descriptionMd }))
+      renderCard()
+      expect(screen.queryByRole('heading', { name: 'Опис' })).toBeNull()
+      expect(screen.queryByTestId('job-queue-card-description')).toBeNull()
+    },
+  )
+
   it('«Збіг стеку»: the vacancy stack, hit style on the matched tokens only', () => {
     withCard(cardFixture({ stackKeywords: ['react', 'TypeScript', 'GraphQL'] }))
     renderCard()
     const stack = screen.getByTestId('job-queue-card-stack')
     expect(within(stack).getByRole('heading', { name: 'Збіг стеку' })).toBeVisible()
     const chips = within(stack).getAllByTestId('job-queue-card-stack-chip')
-    expect(chips.map((c) => c.textContent)).toEqual(['react', 'TypeScript', 'GraphQL'])
+    expect(chips.map((c) => c.textContent)).toEqual(['React', 'TypeScript', 'GraphQL'])
     const hit = within(stack).getByText('TypeScript')
     expect(hit).toHaveClass(
       'bg-yellow-subtle',
@@ -404,7 +414,7 @@ describe('JobQueueCard', () => {
     expect(hit).toHaveAttribute('title', 'TypeScript')
     expect(hit).toHaveAttribute('data-hit', 'true')
     // matched case-insensitively: the API lowercases the vacancy stack, not the senior's tokens
-    expect(within(stack).getByText('react')).toHaveAttribute('data-hit', 'true')
+    expect(within(stack).getByText('React')).toHaveAttribute('data-hit', 'true')
     const plain = within(stack).getByText('GraphQL')
     expect(plain).toHaveAttribute('data-hit', 'false')
     expect(plain).not.toHaveClass('bg-yellow-subtle')
@@ -419,7 +429,7 @@ describe('JobQueueCard', () => {
       '[overflow-wrap:anywhere]',
     )
     // a hit is not told by its style alone: a screen reader hears it after the token (SC 1.4.1)
-    expect(stack).toHaveTextContent(/react, збігаєтьсяTypeScript, збігаєтьсяGraphQL$/)
+    expect(stack).toHaveTextContent(/React, збігаєтьсяTypeScript, збігаєтьсяGraphQL$/)
     const marks = within(stack).getAllByText(', збігається')
     expect(marks).toHaveLength(2)
     for (const mark of marks) expect(mark).toHaveClass('sr-only')
@@ -432,10 +442,10 @@ describe('JobQueueCard', () => {
     // exactly one check, on the matched chip: it sits inside it, not on the plain one
     const icon = within(stack).getByTestId('job-queue-card-stack-hit-icon')
     expect(icon).toHaveAttribute('aria-hidden', 'true')
-    expect(within(stack).getByText('react')).toContainElement(icon)
+    expect(within(stack).getByText('React')).toContainElement(icon)
     expect(within(stack).getByText('GraphQL')).not.toContainElement(icon)
     // the check and the token share one line: a flex row, centred, with a gap
-    expect(within(stack).getByText('react')).toHaveClass('inline-flex', 'items-center', 'gap-1')
+    expect(within(stack).getByText('React')).toHaveClass('inline-flex', 'items-center', 'gap-1')
     expect(within(stack).getByText('GraphQL')).not.toHaveClass('inline-flex')
   })
 

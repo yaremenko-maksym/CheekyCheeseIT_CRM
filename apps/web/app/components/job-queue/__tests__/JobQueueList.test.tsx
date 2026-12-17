@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { JobQueueListItemDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -125,7 +125,8 @@ describe('JobQueueList', () => {
     renderList({ items: undefined, status: 'pending' })
     // A fast load must not flash the skeleton: nothing shows before the pending delay.
     expect(screen.queryByTestId('job-queue-loading')).not.toBeInTheDocument()
-    expect(await screen.findByTestId('job-queue-loading')).toHaveTextContent('Завантажуємо чергу…')
+    await screen.findByTestId('job-queue-loading')
+    expect(screen.getByTestId('job-queue-status')).toHaveTextContent('Завантажуємо чергу…')
     expect(screen.getByText('Завантажуємо чергу…')).toHaveClass('sr-only')
     expect(screen.queryByTestId('job-queue-list')).toBeNull()
     // three placeholder rows
@@ -291,7 +292,9 @@ describe('JobQueueList', () => {
     expect(screen.queryByTestId('job-queue-append-error')).toBeNull()
     expect(screen.queryByTestId('job-queue-sentinel')).toBeNull()
     // the page's notice above the list is the one that announces
-    expect(screen.queryByRole('status')).toBeNull()
+    // backlog 381: only the always-mounted first-load region, silent here
+    expect(screen.getByRole('status')).toBe(screen.getByTestId('job-queue-status'))
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
     const restart = screen.getByRole('button', { name: 'Показати оновлений список' })
     expect(restart).toHaveAttribute('data-testid', 'job-queue-refresh-foot')
     expect(restart).toHaveClass('min-h-11', 'w-full', '@min-[560px]:w-auto')
@@ -745,4 +748,100 @@ describe('JobQueueList', () => {
     await userEvent.click(screen.getByTestId(`job-queue-row-${B.opportunityId}`))
     expect(props.onOpen).toHaveBeenCalledWith(B.opportunityId)
   })
+})
+
+describe('backlog 381: first-load status and retry focus', () => {
+  it('keeps one status region mounted and changes only its text', async () => {
+    const view = renderList({ items: undefined, status: 'pending' })
+    const status = screen.getByTestId('job-queue-status')
+    expect(status).toHaveAttribute('role', 'status')
+    expect(status).not.toHaveAttribute('aria-busy')
+    expect(status).toBeEmptyDOMElement()
+    await waitFor(() => expect(status).toHaveTextContent('Завантажуємо чергу…'))
+    view.rerender({ items: [A, B], status: 'success' })
+    expect(screen.getByTestId('job-queue-status')).toBe(status)
+    // the skeleton's minimum display time passes first
+    await waitFor(() => expect(status).toBeEmptyDOMElement())
+  })
+
+  it('a successful first-load retry parks focus on the list, never on <body>', async () => {
+    const view = renderList({ items: undefined, status: 'error' })
+    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    view.rerender({ items: undefined, status: 'pending' })
+    // the retry button is gone; only activeElement can show focus did not fall to <body>
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(document.activeElement).not.toBe(document.body)
+    view.rerender({ items: [A, B], status: 'success' })
+    expect(screen.getByTestId('job-queue-list')).toHaveFocus()
+  })
+
+  it('a failed first-load retry parks focus on the new retry button', async () => {
+    const view = renderList({ items: undefined, status: 'error' })
+    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    view.rerender({ items: undefined, status: 'pending' })
+    view.rerender({ items: undefined, status: 'error' })
+    expect(screen.getByRole('button', { name: 'Спробувати ще раз' })).toHaveFocus()
+  })
+
+  it('focus the actor moved during the retry is not pulled to the list', async () => {
+    const view = renderList({ items: undefined, status: 'error' })
+    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    view.rerender({ items: undefined, status: 'pending' })
+    const elsewhere = document.createElement('button')
+    document.body.append(elsewhere)
+    act(() => elsewhere.focus())
+    view.rerender({ items: [A, B], status: 'success' })
+    expect(elsewhere).toHaveFocus()
+    elsewhere.remove()
+  })
+
+  /* eslint-disable testing-library/no-node-access -- only activeElement shows focus left on <body> */
+  it('a first load nobody retried never moves focus', () => {
+    const view = renderList({ items: undefined, status: 'pending' })
+    view.rerender({ items: [A, B], status: 'success' })
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('focus that dropped to <body> during the retry still lands on the list', async () => {
+    const view = renderList({ items: undefined, status: 'error' })
+    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    view.rerender({ items: undefined, status: 'pending' })
+    act(() => (document.activeElement as HTMLElement).blur())
+    expect(document.activeElement).toBe(document.body)
+    view.rerender({ items: [A, B], status: 'success' })
+    expect(screen.getByTestId('job-queue-list')).toHaveFocus()
+  })
+
+  it('the retry restores focus once: a later result does not pull focus back to the list', async () => {
+    const view = renderList({ items: undefined, status: 'error' })
+    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    view.rerender({ items: undefined, status: 'pending' })
+    view.rerender({ items: [A, B], status: 'success' })
+    const list = screen.getByTestId('job-queue-list')
+    expect(list).toHaveFocus()
+    act(() => list.blur())
+    view.rerender({ items: [A], status: 'success', total: 1 })
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('a retry that comes back empty has no list or retry to focus, and does not crash', async () => {
+    const view = renderList({ items: undefined, status: 'error' })
+    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    view.rerender({ items: undefined, status: 'pending' })
+    view.rerender({ items: [], status: 'success', total: 0 })
+    expect(screen.getByTestId('job-queue-empty')).toBeInTheDocument()
+  })
+
+  it('neither the list nor its focus anchor is a Tab stop', async () => {
+    renderList()
+    const list = screen.getByTestId('job-queue-list')
+    // the anchor the retry focuses is the root that also holds the status region
+    const anchor = screen.getByTestId('job-queue-status').parentElement!
+    for (let i = 0; i < 10; i++) {
+      await userEvent.tab()
+      expect(document.activeElement).not.toBe(list)
+      expect(document.activeElement).not.toBe(anchor)
+    }
+  })
+  /* eslint-enable testing-library/no-node-access */
 })

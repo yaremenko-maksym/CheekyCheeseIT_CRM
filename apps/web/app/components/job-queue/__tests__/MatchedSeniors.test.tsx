@@ -550,7 +550,7 @@ describe('MatchedSeniors', () => {
     const empty = screen.getByTestId('job-queue-seniors-triage')
     expect(empty).toHaveClass('rounded-lg', 'border', 'border-dashed', 'border-yellow-muted')
     expect(empty).toHaveTextContent(
-      'Сеньйорів не підібрано автоматичноРоботодавця не вдалося підтвердити, тому система не пропонує цю вакансію конкретним сеньйорам. Оцініть її вручну за описом.',
+      'Сеньйорів не підібрано автоматичноЦю вакансію не вдалося перевірити, тому система не пропонує її конкретним сеньйорам. Оцініть її вручну за описом.',
     )
     expect(screen.queryByTestId('job-queue-seniors-none')).toBeNull()
     expect(screen.queryByTestId('job-queue-seniors-stop-all')).toBeNull()

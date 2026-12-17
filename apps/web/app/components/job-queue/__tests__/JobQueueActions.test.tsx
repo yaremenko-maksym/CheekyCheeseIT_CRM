@@ -17,7 +17,7 @@ import {
 } from '@/hooks/use-job-queue'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { JobQueueCard } from '../JobQueueCard'
-import { grantRefusal, hasOpenSubmit, JOB_QUEUE_TOAST } from '../JobQueueActions'
+import { grantRefusal, hasOpenSubmit, JOB_QUEUE_TOAST, useCardGate } from '../JobQueueActions'
 import {
   cardFixture,
   idleContinuation,
@@ -2441,5 +2441,121 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       /^Could not assign the vacancy to the team\. Please try again\.$/,
     )
+  })
+})
+
+describe('backlog 401: focus whose control goes away stays inside the card', () => {
+  const stale = () => cardFixture({ revision: cardFixture().revision + 1 })
+
+  it('«Оновити картку» hands focus to the card title', () => {
+    const { rerender } = renderCard()
+    setCard(stale())
+    rerender()
+    const refresh = screen.getByRole('button', { name: 'Оновити картку' })
+    act(() => refresh.focus())
+    fireEvent.click(refresh)
+    expect(screen.queryByTestId('job-queue-stale')).toBeNull()
+    expect(screen.getByRole('heading', { name: cardFixture().title })).toHaveFocus()
+    expect(refetch).toHaveBeenCalled()
+  })
+
+  it('«Не записувати» on a card that went stale hands focus to the senior row', async () => {
+    post.mockRejectedValueOnce(DUPLICATE)
+    const { rerender } = renderCard()
+    fireEvent.click(submitButton())
+    const confirm = await screen.findByTestId(`job-queue-duplicate-confirm-${OLENA}`)
+    const keep = within(confirm).getByRole('button', { name: 'Не записувати' })
+    await waitFor(() => expect(keep).toHaveFocus())
+    setCard(stale())
+    rerender()
+    fireEvent.click(keep)
+    expect(screen.getByTestId(`job-queue-senior-${OLENA}`)).toHaveFocus()
+  })
+
+  it('«Так, записати все одно» turning disabled on a foreign stale hands focus to «Оновити картку»', async () => {
+    post.mockRejectedValueOnce(DUPLICATE)
+    const { rerender } = renderCard()
+    fireEvent.click(submitButton())
+    const confirm = await screen.findByTestId(`job-queue-duplicate-confirm-${OLENA}`)
+    const anyway = within(confirm).getByRole('button', { name: 'Так, записати все одно' })
+    act(() => anyway.focus())
+    setCard(stale())
+    rerender()
+    expect(anyway).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Оновити картку' })).toHaveFocus()
+  })
+
+  it('a plain «Записати подачу» turning disabled on a foreign stale hands focus to «Оновити картку»', () => {
+    const { rerender } = renderCard()
+    act(() => submitButton().focus())
+    setCard(stale())
+    rerender()
+    expect(screen.getByRole('button', { name: 'Оновити картку' })).toHaveFocus()
+  })
+
+  it('a submit turning disabled on a vacancy closed at the source hands focus to the card title', () => {
+    const { rerender } = renderCard()
+    act(() => submitButton().focus())
+    setCard(cardFixture({ availability: 'CLOSED' }))
+    rerender()
+    expect(screen.getByRole('heading', { name: cardFixture().title })).toHaveFocus()
+  })
+
+  it("UX-L-2: the actor's own write met a newer revision while focus sat on <body>: «Оновити картку» takes it", async () => {
+    setCard(twoSeniors())
+    const { rerender } = renderCard()
+    post.mockRejectedValueOnce(coded(409, 'JOB_QUEUE_VERSION_CONFLICT'))
+    fireEvent.click(submitButton())
+    await screen.findByTestId('job-queue-conflict')
+    // eslint-disable-next-line testing-library/no-node-access -- only activeElement shows <body>
+    act(() => (document.activeElement as HTMLElement).blur())
+    setCard(twoSeniors({ revision: 4 }))
+    rerender()
+    expect(screen.getByRole('button', { name: 'Оновити картку' })).toHaveFocus()
+  })
+
+  it('«Не записувати» ends the focus wait: focus that drops to <body> later is not pulled back', async () => {
+    post.mockRejectedValueOnce(DUPLICATE)
+    const { rerender } = renderCard()
+    fireEvent.click(submitButton())
+    const confirm = await screen.findByTestId(`job-queue-duplicate-confirm-${OLENA}`)
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Не записувати' }))
+    await waitFor(() => expect(submitButton()).toHaveFocus())
+    act(() => submitButton().blur())
+    // the card's next read (a fresh object) re-renders the senior, where a pending wait would act
+    setCard(cardFixture())
+    rerender()
+    expect(submitButton()).not.toHaveFocus()
+  })
+})
+
+describe('backlog 401: useCardGate without a title to fall back on', () => {
+  const noTitle = { current: null }
+
+  function Gate({ card }: { card: JobQueueCardResponseDto }) {
+    // the suite-wide mock is typed loosely (`ReturnType<typeof vi.fn>`); the hook takes `() => void`
+    return useCardGate(card, refetch as () => void, noTitle).notes
+  }
+
+  it('a submit disabled by a closed vacancy, with no «Оновити картку» and no title, is left alone', () => {
+    const disabled = document.createElement('button')
+    document.body.append(disabled)
+    act(() => disabled.focus())
+    disabled.disabled = true
+    expect(() =>
+      render(<Gate card={cardFixture({ availability: 'CLOSED' })} />, {
+        wrapper: I18nTestProvider,
+      }),
+    ).not.toThrow()
+    expect(screen.getByTestId('job-queue-closed')).toBeInTheDocument()
+    disabled.remove()
+  })
+
+  it('«Оновити картку» with no title still refreshes the card', () => {
+    const view = render(<Gate card={cardFixture()} />, { wrapper: I18nTestProvider })
+    view.rerender(<Gate card={cardFixture({ revision: cardFixture().revision + 1 })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Оновити картку' }))
+    expect(refetch).toHaveBeenCalled()
+    expect(screen.queryByTestId('job-queue-stale')).toBeNull()
   })
 })

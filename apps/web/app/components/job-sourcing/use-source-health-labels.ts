@@ -36,6 +36,16 @@ export function useSourceHealthLabels() {
     }
   }
 
+  /**
+   * Backlog 345 (vi): the threshold behind a state, for its help affordance; '' when the label says
+   * it all. SILENT mirrors the API detectors: `detectSilence` (no new item for 4× the median gap
+   * between new items while the feed still answers) and `STALE_FEED` (newest item past its age).
+   */
+  const stateHelp = (state: JobHealthState | null): string => {
+    if (state !== 'SILENT') return ''
+    return t`Джерело відповідає, але нових вакансій немає вчетверо довше за звичайний проміжок між ними. Або ж найновіша вакансія у стрічці старша за допустимий вік.`
+  }
+
   const reasonLabel = (reason: string | null): string => {
     switch (reason) {
       case 'VOLUME_DROP':
@@ -146,7 +156,7 @@ export function useSourceHealthLabels() {
     return interval
   }
 
-  return { stateLabel, reasonLabel, correlationLabel, outcomeLabel, profileSummaryText }
+  return { stateLabel, stateHelp, reasonLabel, correlationLabel, outcomeLabel, profileSummaryText }
 }
 
 /** Non-localized: the house Badge variant for a health state (severity → colour). */

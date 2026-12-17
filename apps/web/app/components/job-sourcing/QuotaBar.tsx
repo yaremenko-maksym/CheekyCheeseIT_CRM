@@ -3,6 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import type { JobMeterUnit } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { formatCount, formatUsdMicros } from './quota-format'
+import { formatResetAt } from './SourceBudgetRow'
 
 /**
  * Three-segment quota bar — docs/design/vacancy-queue.md §7. Used (`primary`), reserved
@@ -10,7 +11,9 @@ import { formatCount, formatUsdMicros } from './quota-format'
  * a legend that carries the numbers and an `aria-label` that names all three.
  *
  * The headline counts what is used only (design §7: «Ліміт: 232 / 500 запитів»); reserved and
- * uncertain amounts are not spent yet, so they live in the bar and the legend.
+ * uncertain amounts are not spent yet, so they live in the bar and the legend. Backlog 418: the
+ * caller names whose limit it is and its window (`label`), so the account meter and the source
+ * cap never share one unlabelled word; backlog 412: the reset instant sits under the bar.
  */
 
 export interface QuotaFigures {
@@ -20,21 +23,33 @@ export interface QuotaFigures {
   /** The limit; always greater than zero (the caller draws no bar otherwise). */
   total: number
   unit: JobMeterUnit
+  /** Whose limit and its window, already localized: «Ліміт акаунта на місяць». */
+  label: string
+  /** When the window empties; null draws no reset line. */
+  resetsAt: string | null
 }
 
 // One ICU plural per unit, keyed on the limit, so the unit word agrees with the number.
 // Module-level `msg`, not `t({ message })` / `plural()`: Stryker rewrites what those macros read.
 const QUOTA_LINE = {
-  REQUEST: msg`Ліміт: {used} / {total, plural, one {# запит} few {# запити} many {# запитів} other {# запиту}}`,
-  RECORD: msg`Ліміт: {used} / {total, plural, one {# запис} few {# записи} many {# записів} other {# запису}}`,
-  MODEL_CALL: msg`Ліміт: {used} / {total, plural, one {# виклик моделі} few {# виклики моделі} many {# викликів моделі} other {# виклику моделі}}`,
-  USD_MICROS: msg`Ліміт: {used} / {total}`,
+  REQUEST: msg`{label}: {used} / {total, plural, one {# запит} few {# запити} many {# запитів} other {# запиту}}`,
+  RECORD: msg`{label}: {used} / {total, plural, one {# запис} few {# записи} many {# записів} other {# запису}}`,
+  MODEL_CALL: msg`{label}: {used} / {total, plural, one {# виклик моделі} few {# виклики моделі} many {# викликів моделі} other {# виклику моделі}}`,
+  USD_MICROS: msg`{label}: {used} / {total}`,
 } satisfies Record<JobMeterUnit, ReturnType<typeof msg>>
 
 /** A legend number: the figure carries the weight, the word stays muted (design §7). */
 const FIGURE = 'font-semibold tabular-nums text-foreground'
 
-export function QuotaBar({ used, reserved, uncertain, total, unit }: QuotaFigures) {
+export function QuotaBar({
+  used,
+  reserved,
+  uncertain,
+  total,
+  unit,
+  label,
+  resetsAt,
+}: QuotaFigures) {
   const { i18n, t } = useLingui()
   const locale = useLocale()
 
@@ -47,7 +62,12 @@ export function QuotaBar({ used, reserved, uncertain, total, unit }: QuotaFigure
   const uncertainText = amount(uncertain)
   const totalText = amount(total)
 
+  const resetAt = formatResetAt(resetsAt, locale)
+  // A full meter refuses the next reservation whatever the source's own budget says (backlog 418).
+  const exhausted = used >= total
+
   const line = i18n._(QUOTA_LINE[unit].id, {
+    label,
     used: usedText,
     // The plural needs the number; money has no unit word to agree, so it is the formatted text.
     total: unit === 'USD_MICROS' ? totalText : total,
@@ -105,6 +125,16 @@ export function QuotaBar({ used, reserved, uncertain, total, unit }: QuotaFigure
           </Trans>
         </li>
       </ul>
+      {(exhausted || resetAt) && (
+        <p
+          data-testid="job-source-quota-reset"
+          className={exhausted ? 'font-medium text-destructive' : 'text-muted-foreground'}
+        >
+          {exhausted && <Trans>Вичерпано, збір зупинено.</Trans>}
+          {exhausted && resetAt && ' '}
+          {resetAt && <Trans>Оновиться {resetAt}.</Trans>}
+        </p>
+      )}
     </div>
   )
 }

@@ -31,6 +31,8 @@ describe('AiLimitsNotice', () => {
     expect(screen.queryByTestId('ai-limits')).toBeNull()
     const region = screen.getByRole('status')
     expect(region).toBeEmptyDOMElement()
+    // the E2E finds this region by its own testid: the queue page has another status region (381)
+    expect(screen.getByTestId('ai-limits-region')).toBe(region)
     // An empty region with display:none leaves the accessibility tree, so the later text is not announced.
     expect(region.className.split(/\s+/)).toEqual(['empty:sr-only'])
     expect(region.className).not.toMatch(/(^|[\s:])hidden\b/)
