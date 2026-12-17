@@ -91,12 +91,12 @@ export class PendingSettlementController {
   // SENIOR_PENDING_PAYOUT transaction id (not the obligation id). 3-segment path
   // → no overlap with the removed 2-segment `:id/settle-company` route.
   //
-  // The body now mirrors the SALARY pay flow: the ADMIN selects the
-  // funding source (shared company account vs an admin partner's personal
-  // account), the paying admin (for ADMIN_PERSONAL) and the currency. RBAC is
+  // The body mirrors the SALARY pay flow: since the company account was removed
+  // (S2) the only funding source is ADMIN_PERSONAL; the ADMIN selects the paying
+  // admin and the currency. RBAC is
   // enforced HERE (RolesGuard — @Roles is inert without it since RolesGuard is
   // NOT a global APP_GUARD) AND re-checked in the service (defense in depth); the
-  // money gate / idempotency / company-account debit live in the service.
+  // money gate / idempotency live in the service.
   // RolesGuard is now attached at the class level — the method-level
   // @UseGuards(RolesGuard) is redundant and was removed (the class guard already
   // enforces this @Roles). Audit 2026-06-27.
