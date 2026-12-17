@@ -106,6 +106,8 @@ const MY_PROJECT_IDS = [SENIOR_PROJECT, DROP_PROJECT]
 
 const ACCOUNT_ID = 'a5310000-0000-4000-a200-000000000001'
 const WALLET = '0xA53100000000000000000000000000000000ab'
+// A well-formed 42-char address for the sole ADMIN (S2, D3); WALLET above is the company fixture.
+const ADMIN_WALLET = '0x' + 'a5'.repeat(20)
 const DROP_SHARE = 5
 
 const fakeNbu: Pick<NbuCurrencyService, 'getRates'> = {
@@ -304,6 +306,11 @@ describe.skipIf(!hasDatabaseUrl())(
     // S2 (L-B, D11): IOU booking and settle resolve the sole active ADMIN; archive the others per test.
     let restoreSoleAdmin: (() => Promise<void>) | undefined
     beforeEach(async () => {
+      // S2 (D3/D9): a payout needs the sole ADMIN's USDT wallet; never rely on the seed.
+      await dbSvc.db
+        .update(users)
+        .set({ walletUsdtErc20: ADMIN_WALLET })
+        .where(eq(users.id, MAKSYM_ID))
       restoreSoleAdmin = await isolateSoleAdmin(drizzle(_pool as Pool), MAKSYM_ID)
     })
     afterEach(async () => {
@@ -572,8 +579,8 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(parseFloat(pr.incomeAmount)).toBeCloseTo(amount, 5)
 
       // ADMIN confirms the payout off-platform (no on-chain hash needed for
-      // COMPANY_ACCOUNT — manualConfirmPayout synthesizes a 0xMANUAL marker).
-      await svc.manualConfirmPayout(pr.id, 'COMPANY_ACCOUNT', ADMIN_MAKSYM, {})
+      // CASH — manualConfirmPayout synthesizes a 0xMANUAL marker; S2 D8 dropped COMPANY_ACCOUNT).
+      await svc.manualConfirmPayout(pr.id, 'CASH', ADMIN_MAKSYM, {})
 
       // Exactly ONE senior IOU + ONE drop IOU — not two — and their amounts are
       // priced off the single, undoubled income.

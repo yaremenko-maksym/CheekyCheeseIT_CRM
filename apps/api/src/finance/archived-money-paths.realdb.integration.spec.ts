@@ -262,6 +262,8 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
         displayName: 'AM88 Admin A',
         role: 'ADMIN',
         googleId: `g-${ADMIN_A_ID}`,
+        // S2 (D3/D9): the sole ADMIN of the settlement block needs a USDT wallet for a payout.
+        walletUsdtErc20: WALLET,
       },
       {
         id: ADMIN_B_ID,

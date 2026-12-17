@@ -6,7 +6,7 @@ import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { MAKSYM_ID, COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
+import { MAKSYM_ID } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { CompanyAccountService } from './company-account.service'
@@ -207,7 +207,7 @@ describe.skipIf(!hasDatabaseUrl())(
         {
           projectId: PROJECT_ID,
           amount,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          receiverId: MAKSYM_ID,
           idempotencyKey: randomUUID(),
           receiptExternalUrl: 'https://etherscan.io/tx/0xobligationdivergencespec',
         },
@@ -415,7 +415,11 @@ describe.skipIf(!hasDatabaseUrl())(
     // company-account money gate is gone, so the pool is never debited.
     it('direction 2 (consistency, S2): the settle pays the EDITED amount ADMIN_PERSONAL as the sole ADMIN; the company ledger is untouched', async () => {
       const base = await gateBalance()
-      await declare(1000) // IOU/obligation booked at 260.
+      const income = await declare(1000) // IOU/obligation booked at 260.
+      // S2 (D8): the gross lands on the sole ADMIN personally, outside the pool.
+      expect(
+        await dbSvc.db.query.transactions.findFirst({ where: eq(transactions.id, income.id) }),
+      ).toMatchObject({ type: 'ADMIN_INCOME', receiverId: MAKSYM_ID, fundingSource: null })
       const { source: before } = await seniorObligationAndSource()
       expect(parseFloat(before.amount)).toBeCloseTo(260, 6)
 
@@ -436,7 +440,8 @@ describe.skipIf(!hasDatabaseUrl())(
       // never the original 260; the company ledger does not move.
       const afterSettle = await gateBalance()
       expect(afterSettle).toBeCloseTo(beforeSettle, 6)
-      expect(afterSettle).toBeCloseTo(base + 1000, 6)
+      // S2 (D8): the declare credits the sole ADMIN personally, so the pool never moved.
+      expect(afterSettle).toBeCloseTo(base, 6)
 
       const flipped = await dbSvc.db.query.transactions.findFirst({
         where: eq(transactions.id, obligation.sourceTransactionId),
@@ -482,7 +487,11 @@ describe.skipIf(!hasDatabaseUrl())(
     // snapshot, instead of leaving it untouched the way the senior flip does.
     it('MED-4 (S2): edit-then-settle on a DROP obligation — both copies sync, the settle pays the EDITED amount ADMIN_PERSONAL; company ledger untouched', async () => {
       const base = await gateBalance()
-      await declare(1000) // drop IOU/obligation booked at 5% = 50.
+      const income = await declare(1000) // drop IOU/obligation booked at 5% = 50.
+      // S2 (D8): the gross lands on the sole ADMIN personally, outside the pool.
+      expect(
+        await dbSvc.db.query.transactions.findFirst({ where: eq(transactions.id, income.id) }),
+      ).toMatchObject({ type: 'ADMIN_INCOME', receiverId: MAKSYM_ID, fundingSource: null })
       const { source: before } = await dropObligationAndSource()
       expect(before.type).toBe('DROP_PENDING_PAYOUT')
       expect(parseFloat(before.amount)).toBeCloseTo(50, 6)
@@ -503,7 +512,8 @@ describe.skipIf(!hasDatabaseUrl())(
       // not the original 50 — paid by the sole ADMIN; the company ledger does not move.
       const afterSettle = await gateBalance()
       expect(afterSettle).toBeCloseTo(beforeSettle, 6)
-      expect(afterSettle).toBeCloseTo(base + 1000, 6)
+      // S2 (D8): the declare credits the sole ADMIN personally, so the pool never moved.
+      expect(afterSettle).toBeCloseTo(base, 6)
 
       const flipped = await dbSvc.db.query.transactions.findFirst({
         where: eq(transactions.id, obligation.sourceTransactionId),

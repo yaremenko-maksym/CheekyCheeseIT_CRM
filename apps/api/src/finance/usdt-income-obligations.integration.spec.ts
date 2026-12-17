@@ -6,7 +6,7 @@ import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { MAKSYM_ID, KOSTYA_ID, COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
+import { MAKSYM_ID, KOSTYA_ID, COMPANY_ACCOUNT_RECEIVER, createUsdtIncomeSchema } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { CompanyAccountService } from './company-account.service'
@@ -518,6 +518,8 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   // S2 (L-B, design note D11): booking and a default-payer settle resolve the sole active ADMIN.
   let restoreSoleAdmin: (() => Promise<void>) | undefined
   beforeEach(async () => {
+    // S2 (D3/D9): a payout needs the sole ADMIN's USDT wallet; never rely on the seed.
+    await dbSvc.db.update(users).set({ walletUsdtErc20: WALLET }).where(eq(users.id, MAKSYM_ID))
     restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, MAKSYM_ID)
   })
   afterEach(async () => {
@@ -654,33 +656,38 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
 
   // ── AC10: declareUsdtProjectIncome RBAC + receiver routing ─────────────────
   it('AC10: only ADMIN may declare USDT income (SENIOR/DROP/JUNIOR → 403)', async () => {
+    // S2: a valid receiver, so the refusal is the role check and not a bad uuid.
     const body = {
       projectId: USDT_DROP_PROJECT,
       amount: 1000,
-      receiverId: COMPANY_ACCOUNT_RECEIVER,
+      receiverId: MAKSYM_ID,
     }
     for (const nonAdmin of [SENIOR, DROP, JUNIOR]) {
-      await expect(declare(body, nonAdmin)).rejects.toThrow()
+      await expect(declare(body, nonAdmin)).rejects.toMatchObject({
+        response: expect.objectContaining({ statusCode: 403 }),
+      })
     }
   })
 
-  it('AC10: receiver=COMPANY_ACCOUNT → ADMIN_INCOME(COMPANY_ACCOUNT); non-USDT project rejected', async () => {
-    const income = await declare(
-      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
-      ADMIN_MAKSYM,
-    )
-    expect(income.type).toBe('ADMIN_INCOME')
-    expect(income.status).toBe('PAID')
-    const admins = await txsOfType('ADMIN_INCOME')
-    expect(admins).toHaveLength(1)
-    expect(admins[0]!.fundingSource).toBe('COMPANY_ACCOUNT')
+  it('AC10 (S2): receiver=COMPANY_ACCOUNT is refused by the body schema the controller parses; non-USDT project rejected', async () => {
+    // S2 (D8 / §5 S2): the shared-pool receiver is gone, so the controller's schema refuses it
+    // before any service call; nothing is written.
+    const parsed = createUsdtIncomeSchema.safeParse({
+      // A strict RFC uuid: the fixture project ids are not version-4, and only receiverId may fail.
+      projectId: randomUUID(),
+      amount: 1000,
+      currency: 'USDT',
+      receiverId: COMPANY_ACCOUNT_RECEIVER,
+      idempotencyKey: randomUUID(),
+      receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeobligationsspec',
+    })
+    expect(parsed.success).toBe(false)
+    expect(parsed.error?.issues.map((i) => i.path.join('.'))).toEqual(['receiverId'])
+    expect(await txsOfType('ADMIN_INCOME')).toHaveLength(0)
 
     // A FOP project cannot receive an admin-USDT declaration.
     await expect(
-      declare(
-        { projectId: FOP_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
-        ADMIN_MAKSYM,
-      ),
+      declare({ projectId: FOP_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID }, ADMIN_MAKSYM),
     ).rejects.toMatchObject({
       response: expect.objectContaining({
         code: 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH',
@@ -704,7 +711,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   // ── AC11: atomic obligations (senior IOU + drop IOU) ───────────────────────
   it('AC11: booking is atomic — senior IOU (I×26%) + drop IOU (I×5%) with pending_obligations', async () => {
     await declare(
-      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
       ADMIN_MAKSYM,
     )
     const seniorObls = await obligationsFor(SENIOR.id)
@@ -722,7 +729,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
 
   it('AC11: senior-only USDT project → senior IOU only, no drop IOU', async () => {
     await declare(
-      { projectId: USDT_SENIOR_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+      { projectId: USDT_SENIOR_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
       ADMIN_MAKSYM,
     )
     expect(await obligationsFor(SENIOR.id)).toHaveLength(1)
@@ -731,7 +738,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
 
   it('AC11: drop IOU uses the per-project override (12%, not the 5% user default)', async () => {
     await declare(
-      { projectId: USDT_OVERRIDE_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+      { projectId: USDT_OVERRIDE_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
       ADMIN_MAKSYM,
     )
     const dropObls = await obligationsFor(DROP.id)
@@ -742,7 +749,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   // ── task-admin-income-drop-backfill AC1/AC2: sourceIncomeTransactionId ─────
   it('task-admin-income-drop-backfill AC1: booking stamps sourceIncomeTransactionId on BOTH the senior IOU and the drop IOU, equal to the ADMIN_INCOME row it was booked from', async () => {
     const income = await declare(
-      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
       ADMIN_MAKSYM,
     )
     const [seniorObl] = await obligationsFor(SENIOR.id)
@@ -774,7 +781,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
       .returning()
     const pr = await svc.createPayoutRequest([income!.id], DROP)
     const hash = '0x' + 'bd'.repeat(32)
-    await svc.manualConfirmPayout(pr.id, 'COMPANY_ACCOUNT', ADMIN_MAKSYM, { txHash: hash })
+    await svc.manualConfirmPayout(pr.id, 'ADMIN_USDT', ADMIN_MAKSYM, { txHash: hash })
 
     const [dropObl] = await obligationsFor(DROP.id)
     expect(dropObl!.sourceType).toBe('DROP_PENDING_PAYOUT')
@@ -786,7 +793,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   // ── AC12: idempotent settle (anti-BIZ-02 double-settle) ────────────────────
   it('AC12: double settle of one obligation → second call is rejected (no double payout)', async () => {
     await declare(
-      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
       ADMIN_MAKSYM,
     )
     const [dropObl] = await obligationsFor(DROP.id)
@@ -806,7 +813,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   // ── AC13: settle drop → PAYOUT_DROP credits the drop, no senior invoice ────
   it('AC13: settling a drop IOU settles to PAYOUT_DROP (credits drop balance), no senior invoice', async () => {
     await declare(
-      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
       ADMIN_MAKSYM,
     )
     const before = (await svc.getDropSelfSummary(DROP)).balance
@@ -823,7 +830,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
 
   it('AC13: settling a senior IOU settles to SENIOR_INCOME + fires the senior invoice', async () => {
     await declare(
-      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
       ADMIN_MAKSYM,
     )
     const [seniorObl] = await obligationsFor(SENIOR.id)
@@ -841,7 +848,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   // the closingTransactionId points at that same row.
   it('settle-in-place: senior IOU flips SENIOR_PENDING_PAYOUT → SENIOR_INCOME on the SAME row (no second tx)', async () => {
     await declare(
-      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
       ADMIN_MAKSYM,
     )
     const [seniorObl] = await obligationsFor(SENIOR.id)
@@ -889,7 +896,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
 
   it('settle-in-place: drop IOU flips DROP_PENDING_PAYOUT → PAYOUT_DROP on the SAME row (no second tx)', async () => {
     await declare(
-      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
       ADMIN_MAKSYM,
     )
     const [dropObl] = await obligationsFor(DROP.id)
@@ -938,7 +945,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   // afterward (not left half-closed with no closing row).
   it('settle-in-place defense-in-depth: source IOU status corrupted out of band aborts the WHOLE transaction (real rollback)', async () => {
     await declare(
-      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
       ADMIN_MAKSYM,
     )
     const [seniorObl] = await obligationsFor(SENIOR.id)
@@ -988,7 +995,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   describe('MED-1: DROP_PENDING_PAYOUT / PAYOUT_DROP RBAC visibility (real DB)', () => {
     it('DROP sees their own DROP_PENDING_PAYOUT; SENIOR does NOT see it (findOne)', async () => {
       await declare(
-        { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+        { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
         ADMIN_MAKSYM,
       )
       const [dropObl] = await obligationsFor(DROP.id)
@@ -1012,7 +1019,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
 
     it('SENIOR sees their own SENIOR_PENDING_PAYOUT; DROP does NOT see it (findOne)', async () => {
       await declare(
-        { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+        { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
         ADMIN_MAKSYM,
       )
       const [seniorObl] = await obligationsFor(SENIOR.id)
@@ -1031,7 +1038,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
 
     it('after settle: DROP sees their own PAYOUT_DROP; SENIOR does NOT (findOne)', async () => {
       await declare(
-        { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+        { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
         ADMIN_MAKSYM,
       )
       const [dropObl] = await obligationsFor(DROP.id)
@@ -1052,7 +1059,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
       // (a) declare + settle one drop IOU → PAYOUT_DROP, then (b) declare a SECOND
       // income WITHOUT settling → a fresh, still-PENDING DROP_PENDING_PAYOUT.
       await declare(
-        { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+        { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
         ADMIN_MAKSYM,
       )
       const [dropObl] = await obligationsFor(DROP.id)
@@ -1061,7 +1068,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
       })
       // Second (unsettled) declaration → a lingering DROP_PENDING_PAYOUT.
       await declare(
-        { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+        { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
         ADMIN_MAKSYM,
       )
 
@@ -1080,18 +1087,21 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   })
 
   // ── AC14: company-account ledger consistency ───────────────────────────────
-  it('AC14 (S2): ledger — declare(pool) then a COMPANY_ACCOUNT-body drop settle leaves the pool untouched', async () => {
+  it('AC14 (S2): ledger — declare to the sole ADMIN then a COMPANY_ACCOUNT-body drop settle leaves the pool untouched', async () => {
     const base = await gateBalance()
-    await declare(
-      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: COMPANY_ACCOUNT_RECEIVER },
+    const income = await declare(
+      { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
       ADMIN_MAKSYM,
     )
-    // +1000 gross into the pool (ADMIN_INCOME COMPANY_ACCOUNT).
-    expect(await gateBalance()).toBeCloseTo(base + 1000, 6)
+    // S2 (D8, no pool receiver): the gross credits the sole ADMIN personally, not the pool.
+    expect(
+      await dbSvc.db.query.transactions.findFirst({ where: eq(transactions.id, income.id) }),
+    ).toMatchObject({ type: 'ADMIN_INCOME', receiverId: MAKSYM_ID, fundingSource: null })
+    expect(await gateBalance()).toBeCloseTo(base, 6)
     const [dropObl] = await obligationsFor(DROP.id)
     const settled = await settle(dropObl!.id, ADMIN_MAKSYM, { fundingSource: 'COMPANY_ACCOUNT' })
     // S2: the sole ADMIN pays from their own pocket; the pool is not debited.
-    expect(await gateBalance()).toBeCloseTo(base + 1000, 6)
+    expect(await gateBalance()).toBeCloseTo(base, 6)
     expect(settled.created).toHaveLength(1)
     const flipped = await dbSvc.db.query.transactions.findFirst({
       where: eq(transactions.id, settled.created[0]!.id),
@@ -1160,42 +1170,34 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   describe('MED-1: admin USDT income consumes its on-chain hash', () => {
     const REAL_HASH = '0x' + 'ad'.repeat(32)
 
-    it('claims the hash carried by the explorer receipt (purpose=ADMIN_INCOME)', async () => {
-      const income = await declare(
-        {
-          projectId: USDT_DROP_PROJECT,
-          amount: 500,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
-          receiptExternalUrl: `https://etherscan.io/tx/${REAL_HASH}`,
-        },
-        ADMIN_MAKSYM,
-      )
-      expect(income.status).toBe('PAID')
-
-      const rows = await dbSvc.db
-        .select()
-        .from(consumedTxHashes)
-        .where(eq(consumedTxHashes.txHash, REAL_HASH))
-      expect(rows.length).toBe(1)
-      expect(rows[0]!.purpose).toBe('ADMIN_INCOME')
-      expect(rows[0]!.referenceId).toBe(income.id)
-      // The hash is also recorded on the ledger row itself (attribution).
-      const row = await dbSvc.db.query.transactions.findFirst({
-        where: eq(transactions.id, income.id),
+    // S2 (D8): a declaration can no longer reach the pool, and only a pool income claimed its
+    // hash (`settlementConsumesTransfer`), so "a declaration claims its hash" has no live path;
+    // the refusal of the pool receiver is AC10. What stays is history (C1): a hash a
+    // pre-S2 pool income claimed must still block a payout.
+    it('SECURITY (S2, C1): a hash claimed by a historical pool admin income cannot then settle a payout', async () => {
+      // A pre-S2 ADMIN_INCOME(COMPANY_ACCOUNT) row and its claim, written as history.
+      const [historical] = await dbSvc.db
+        .insert(transactions)
+        .values(
+          withPeriodMonth({
+            type: 'ADMIN_INCOME',
+            status: 'PAID',
+            amount: '500',
+            currency: 'USDT',
+            fundingSource: 'COMPANY_ACCOUNT',
+            projectId: USDT_DROP_PROJECT,
+            txHash: REAL_HASH,
+            createdBy: MAKSYM_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
+        .returning()
+      await dbSvc.db.insert(consumedTxHashes).values({
+        txHash: REAL_HASH,
+        purpose: 'ADMIN_INCOME',
+        referenceId: historical!.id,
+        consumedByUserId: MAKSYM_ID,
       })
-      expect(row?.txHash).toBe(REAL_HASH)
-    })
-
-    it('SECURITY: a hash spent as admin income cannot then settle a payout', async () => {
-      await declare(
-        {
-          projectId: USDT_DROP_PROJECT,
-          amount: 500,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
-          receiptExternalUrl: `https://etherscan.io/tx/${REAL_HASH}`,
-        },
-        ADMIN_MAKSYM,
-      )
 
       // A payout owned by the DROP, settled manually with the SAME transfer.
       const [payoutIncome] = await dbSvc.db
@@ -1218,7 +1220,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
       const pr = await svc.createPayoutRequest([payoutIncome!.id], DROP)
 
       await expect(
-        svc.manualConfirmPayout(pr.id, 'COMPANY_ACCOUNT', ADMIN_MAKSYM, { txHash: REAL_HASH }),
+        svc.manualConfirmPayout(pr.id, 'ADMIN_USDT', ADMIN_MAKSYM, { txHash: REAL_HASH }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
       })
@@ -1230,7 +1232,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
     })
 
     // ── MED-D (round 3): the PERSONAL-declaration branch had NO coverage. ────
-    // Every other test here declares to the company pool, so the branch where
+    // Before S2 every other test here declared to the company pool, so the branch where
     // the claim is deliberately skipped (round-3 change) was never exercised —
     // a regression there would have burned an unrelated transfer silently.
     it('a PERSONAL declaration (receiver = an ADMIN) does NOT claim the hash', async () => {
@@ -1296,7 +1298,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
         )
         .returning()
       const pr = await svc.createPayoutRequest([payoutIncome!.id], DROP)
-      const confirmed = await svc.manualConfirmPayout(pr.id, 'COMPANY_ACCOUNT', ADMIN_MAKSYM, {
+      const confirmed = await svc.manualConfirmPayout(pr.id, 'ADMIN_USDT', ADMIN_MAKSYM, {
         txHash: SHARED_HASH,
       })
       expect(confirmed.status).toBe('PAID')
@@ -1307,7 +1309,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
         {
           projectId: USDT_DROP_PROJECT,
           amount: 321,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          receiverId: MAKSYM_ID,
           receiptExternalUrl: 'https://etherscan.io/tx/legacy-marker-no-hash',
         },
         ADMIN_MAKSYM,

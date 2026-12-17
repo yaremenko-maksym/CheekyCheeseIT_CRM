@@ -30,6 +30,7 @@ import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hash
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
 import { SENIOR_PAID_LIFT_CUTOFF } from './retained-share.util'
+import { adminPayoutCredit } from './__test-helpers__/admin-payout-credit'
 import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 
 /**
@@ -253,11 +254,19 @@ describe.skipIf(!hasDatabaseUrl())(
       await sweepOrphanConsumedTxHashes(dbSvc)
     }
 
+    // S2 (D9): a settled payout now credits the sole ADMIN (PAYOUT_CONFIRMED), not the company
+    // account, so both balances add that credit (as payout-no-admin-split does).
     async function displayBalance(): Promise<number> {
-      return (await companySvc.getAccount(ADMIN_MAKSYM)).balance
+      return (
+        (await companySvc.getAccount(ADMIN_MAKSYM)).balance +
+        (await adminPayoutCredit(dbSvc.db, MAKSYM_ID))
+      )
     }
     async function gateBalance(): Promise<number> {
-      return computeCompanyAccountBalanceFromLedger(dbSvc.db)
+      return (
+        (await computeCompanyAccountBalanceFromLedger(dbSvc.db)) +
+        (await adminPayoutCredit(dbSvc.db, MAKSYM_ID))
+      )
     }
 
     async function rowsByType(requestId: string, type: string): Promise<string[]> {
@@ -541,6 +550,8 @@ describe.skipIf(!hasDatabaseUrl())(
     // S2 (L-B, design note D11): booking and a default-payer settle resolve the sole active ADMIN.
     let restoreSoleAdmin: (() => Promise<void>) | undefined
     beforeEach(async () => {
+      // S2 (D3/D9): a payout needs the sole ADMIN's USDT wallet; never rely on the seed.
+      await dbSvc.db.update(users).set({ walletUsdtErc20: WALLET }).where(eq(users.id, MAKSYM_ID))
       restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, MAKSYM_ID)
     })
     afterEach(async () => {
@@ -565,6 +576,7 @@ describe.skipIf(!hasDatabaseUrl())(
     it('INV1 drop payout PAID → company += I*(1-d%) once; DROP_PENDING_PAYOUT=I*d% (pending, NOT PAYOUT_DROP yet); SENIOR_PENDING_PAYOUT + obligation=I*s%; 0 PAYOUT_ADMIN', async () => {
       const I = 1000
       const before = await displayBalance()
+      const ledgerBefore = await computeCompanyAccountBalanceFromLedger(dbSvc.db)
       const incomeId = await seedValidatedDropIncome(DROP_PROJECT_A, DROP_A, String(I))
 
       // Real drop flow: bundle own validated income → payout_request.
@@ -586,6 +598,8 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // Company credited the full payable, exactly once.
       expect(await displayBalance()).toBeCloseTo(before + payable, 6)
+      // S2 (D9): the credit is the sole ADMIN's, the company ledger itself does not move.
+      expect(await computeCompanyAccountBalanceFromLedger(dbSvc.db)).toBeCloseTo(ledgerBefore, 6)
 
       // No legacy partner split.
       expect(await rowsByType(pr.id, 'PAYOUT_ADMIN')).toHaveLength(0)
