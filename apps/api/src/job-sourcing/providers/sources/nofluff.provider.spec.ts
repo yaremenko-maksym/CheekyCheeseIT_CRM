@@ -22,6 +22,9 @@ import {
   selectNofluffPosting,
 } from './nofluff.provider'
 
+// Backlog 341f: bounded-fetch resolves each hop's host before fetch; fetch is stubbed here, so is DNS.
+vi.mock('../../http/egress-lookup', () => ({ assertEgressAllowed: async () => undefined }))
+
 /**
  * No Fluff Jobs through its public provider. Every expected value is hand-read from the captures
  * in `__fixtures__/nofluff/` (2026-11-21, permitted by the owner's decision of 2026-11-20; see

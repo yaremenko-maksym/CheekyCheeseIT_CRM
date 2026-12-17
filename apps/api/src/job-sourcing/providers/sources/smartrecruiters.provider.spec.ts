@@ -25,6 +25,9 @@ import {
   smartrecruitersProvider,
 } from './smartrecruiters.provider'
 
+// Backlog 341f: bounded-fetch resolves each hop's host before fetch; fetch is stubbed here, so is DNS.
+vi.mock('../../http/egress-lookup', () => ({ assertEgressAllowed: async () => undefined }))
+
 /**
  * SmartRecruiters through its provider.
  *

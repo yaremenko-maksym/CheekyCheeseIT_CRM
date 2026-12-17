@@ -2062,6 +2062,49 @@ describe('backlog 308: a configured quota key never reaches the run report', () 
   })
 })
 
+describe('backlog 481: the collector invalid samples reach one structured log line', () => {
+  function withSamples(samples: CollectionBatch['invalidSamples']): CollectionBatch {
+    return { ...batch('EXHAUSTED'), invalidSamples: samples }
+  }
+
+  it('logs the samples once at run end, redacted against the run secrets', async () => {
+    const warns: unknown[] = []
+    const w = world({
+      deps: { logger: { warn: (m: unknown) => void warns.push(m), error: () => undefined } },
+      collect: async () =>
+        withSamples([
+          { page: 1, reason: 'no title', sample: '{"url":"https://x/?k=sekrit-key"}' },
+          { page: 2, reason: 'apply-button: none', sample: 'Authorization: Bearer abcd1234' },
+        ]),
+    })
+
+    await w.worker.runDue({ cycleId: uuid(1) })
+
+    const lines = warns.filter(
+      (m): m is Record<string, unknown> => typeof m === 'object' && m !== null && 'event' in m,
+    )
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ event: 'collector_invalid_samples', count: 2 })
+    expect(typeof lines[0]!.source).toBe('string')
+    const text = JSON.stringify(lines[0])
+    expect(text).not.toContain('sekrit-key')
+    expect(text).not.toContain('abcd1234')
+    expect(text).toContain('apply-button: none')
+  })
+
+  it('logs nothing when the batch has no samples', async () => {
+    const warns: unknown[] = []
+    const w = world({
+      deps: { logger: { warn: (m: unknown) => void warns.push(m), error: () => undefined } },
+      collect: async () => batch('EXHAUSTED'),
+    })
+
+    await w.worker.runDue({ cycleId: uuid(1) })
+
+    expect(warns.filter((m) => typeof m === 'object')).toEqual([])
+  })
+})
+
 /** A logger that records what the worker swallows (T7 CR-M-3). */
 function recordingLogger() {
   const lines: string[] = []

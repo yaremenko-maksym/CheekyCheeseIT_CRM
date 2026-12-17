@@ -225,6 +225,15 @@ export function assertCountsBalanced(counts: CollectionCounts): void {
  * zero — and which is why `normalized` must be the count of observations we actually hand over,
  * not the count we read. A `normalized` the collector has no rows for is a report it cannot
  * balance (CR-M-5).
+ *
+ * KNOWN DISAGREEMENT, kept on purpose until the stored row can say more (backlog 474, waiting on
+ * 471). The in-memory run report built from this projection counts quarantined and discarded
+ * items in `invalid`, while the stored run row has no `quarantined` column and leaves quarantined
+ * items out of its `invalid`, so the two reports of one run differ by the quarantined count. The
+ * fold stays because the store's report refine requires exactly one disposition per received
+ * item, and `invalid` is the only store bucket that can hold an item it never got a row for;
+ * splitting the fold here without the column would make the in-memory report unbalanced instead.
+ * When the stored `quarantined` counter lands (backlog 471), quarantined moves to it here.
  */
 export function toStoredReportCounts(counts: CollectionCounts): {
   received: number
@@ -378,19 +387,74 @@ export const DROPPED_TOO_LONG = `${REDACTED} (field dropped: too long to redact)
  * still recognised as one token and removed whole. Registered secrets now run first — see
  * `redactSecrets` — so this is the normal case, not an edge one.
  *
+ * ANY CASING, AND A SEPARATOR (backlog 332, sub-item d; PR #1679 review). The scheme names match
+ * case-INSENSITIVELY: `bearer <secret>` / `token=<secret>` in lower-case free text is a credential,
+ * so English prose ("a token from the board", "basic support") is rewritten too — redaction wins
+ * over prose fidelity. A value that is EXACTLY a marker an earlier pass left (`token=[REDACTED]` or
+ * `Token: Bearer [REDACTED]`, then punctuation, whitespace or the end) is skipped as a whole — the
+ * lookahead sits before the optional scheme word, so the scheme word itself is never taken for the
+ * token instead (a bounded, fixed-length check) — so a URL's redacted query value does not
+ * swallow the `.` / `]` after it; a marker glued to a token tail (`[REDACTED]Omh1…`) still goes
+ * whole. The separator is either
+ * whitespace or a `:` / `=` with optional spaces around it, so the `Bearer: x` and `Token=x`
+ * shapes are caught; it is MANDATORY, so `Basically` and `Tokenization` are never candidates. A
+ * whitespace-only separator is written back as one space (`Bearer    x` reads `Bearer [REDACTED]`),
+ * a `:` / `=` one verbatim.
+ *
  * WHY THIS ONE IS LINEAR and may stay a regex, unlike the three that were replaced. It is NOT the
  * «class»`+` followed by a delimiter shape: the quantified class is the LAST element, with nothing
  * after it to fail and force a retry, so once the class stops the match either succeeded or is
- * abandoned. The preceding `\s+` is quantified but its class is DISJOINT from the token class, so
- * giving back a whitespace character only exposes another whitespace character the token class
- * cannot accept either — one failed step, not a scan. And starts are anchored by a literal
- * alternation (`Basic|Bearer|Token|ApiKey`), so almost no position is even a candidate.
+ * abandoned. Before it, the separator alternation is bounded by the whitespace run after the
+ * scheme name: each branch either consumes that run (and at most one `:` / `=`) or fails, and
+ * backing off a whitespace character only exposes another that the token class cannot accept —
+ * one failed step per character, not a rescan. `=` is in both the separator and the token class,
+ * but the separator takes at most ONE, so a run of `=` after `Token` is matched once, by the token
+ * class, rather than split in every way. And starts are anchored by a literal alternation
+ * (`Basic|Bearer|Token|ApiKey`) behind `\b`, so almost no position is even a candidate. The
+ * timing cases in the spec run each hostile shape at `MAX_REDACTION_INPUT_CHARS`.
  *
  * The upper bound was deliberately REMOVED: `{4,1024}` redacted a long token's first 1024
  * characters and emitted the tail. Since the pattern is linear without a cap, the cap was pure
  * downside — it bought nothing and opened a bypass.
  */
-const AUTH_SCHEME_RE = /\b(Basic|Bearer|Token|ApiKey)\s+([A-Za-z0-9+/=._~[\]-]{4,})/gi
+const AUTH_SCHEME_RE =
+  /\b(Basic|Bearer|Token|ApiKey)(\s*[:=]\s*|\s+)(?!(?:(?:Basic|Bearer|Token|ApiKey)\s+)?\[REDACTED\](?:[^A-Za-z0-9+/=_~-]|$))((?:Basic|Bearer|Token|ApiKey)\s+)?([A-Za-z0-9+/=._~[\]-]{4,})/gi
+
+/*
+ * SCHEME-WORD SKIP, shared by all three structural regexes. A value may itself start with a scheme
+ * word (`X-Auth-Token: Bearer <jwt>`, `Token=Bearer <x>`). Without the optional
+ * `(?:Basic|Bearer|Token|ApiKey)\s+` group the value class takes the scheme word as the
+ * credential, redacts it, and the real credential after it is emitted in clear. The group is a
+ * literal alternation followed by whitespace the value class cannot accept, so it adds a bounded
+ * number of steps per candidate start, not a rescan.
+ */
+
+/**
+ * `Authorization:` / `Proxy-Authorization:` with ANY casing of the header name and the scheme —
+ * the one place a lower-case `bearer` is certainly a credential, so the case-sensitive
+ * `AUTH_SCHEME_RE` does not lose `authorization: bearer <jwt>`. Same lookbehind and same last-
+ * element value as `HEADER_TOKEN_RE` below, so linear for the same reasons.
+ */
+const AUTHORIZATION_HEADER_RE =
+  /(?<![\w-])((?:proxy-)?authorization)(\s*[:=]\s*)((?:basic|bearer|token|apikey)\s+)?([A-Za-z0-9+/=._~[\]-]{4,})/gi
+
+/**
+ * An `X-…-Token` header written as `name: value` or `name=value` — the shape an echoed request
+ * header takes, and one `AUTH_SCHEME_RE` misses whenever the name is in lower case
+ * (`x-auth-token: v`, as many clients log it). Case-INsensitive, because a header name is.
+ *
+ * LINEAR BY THE LOOKBEHIND. Without `(?<![\w-])` every `x-` inside a run like `x-x-x-…` is a start,
+ * and each scans to the end of the run: quadratic, the defect this file has had twice. With it,
+ * a run of name characters has exactly ONE candidate start (its first character), the name class
+ * scans the run once, and backing off to find `token` costs at most the run again. The value is
+ * the last element, as in `AUTH_SCHEME_RE`.
+ */
+const HEADER_TOKEN_RE =
+  /(?<![\w-])(x-[a-z0-9-]*token)(\s*[:=]\s*)((?:basic|bearer|token|apikey)\s+)?([A-Za-z0-9+/=._~[\]-]{4,})/gi
+
+/** `name<sep>[scheme ]` kept, the credential replaced: the shape all three passes write back. */
+const keepNameRedactValue = (_m: string, name: string, sep: string, scheme?: string): string =>
+  `${name}${sep}${scheme ?? ''}${REDACTED}`
 
 /**
  * `user:password@` wherever it appears, not only where `URL` calls it userinfo.
@@ -484,7 +548,8 @@ function redactUserinfo(text: string): string {
  * cap to get wrong, and the cost is legible from the code instead of from a measurement. The
  * userinfo scan above is the same move; these two are the remaining instances.
  *
- * The one regex that STAYS is `AUTH_SCHEME_RE` — see the linearity note on it.
+ * The regexes that STAY are `AUTH_SCHEME_RE`, `AUTHORIZATION_HEADER_RE` and `HEADER_TOKEN_RE` — see the linearity note on
+ * each.
  */
 
 /** Scheme characters, as DATA so a test can cover them. `https`, `grpc+proto`, `x-my.scheme`. */
@@ -628,7 +693,14 @@ function redactRegisteredSecrets(text: string, secrets: readonly string[]): stri
 
 /** The structural passes: shapes that are credentials whether or not anyone registered them. */
 function redactStructural(text: string): string {
-  return redactUserinfo(text.replace(AUTH_SCHEME_RE, (_m, s: string) => `${s} ${REDACTED}`))
+  return redactUserinfo(
+    text
+      .replace(HEADER_TOKEN_RE, keepNameRedactValue)
+      .replace(AUTHORIZATION_HEADER_RE, keepNameRedactValue)
+      .replace(AUTH_SCHEME_RE, (_m, s: string, sep: string, scheme?: string) =>
+        keepNameRedactValue(_m, s, sep.trim() === '' ? ' ' : sep, scheme),
+      ),
+  )
 }
 
 export function redactSecrets(text: string, secrets: readonly string[]): string {
@@ -1364,6 +1436,15 @@ export interface FetchedText {
   conditional?: true
 }
 
+/**
+ * Backlog 295: one response body as BYTES, with the raw `Content-Type` that declares their
+ * charset, so a byte-faithful decoder (the XML port's) decides the encoding. Statuses as `FetchedText`.
+ */
+export interface FetchedBytes extends Omit<FetchedText, 'bodyText'> {
+  bytes: Uint8Array
+  contentType: string | null
+}
+
 export interface FetchRequest {
   url: string
   method?: 'GET' | 'POST'
@@ -1416,6 +1497,12 @@ export interface CollectionContext {
   /** Values that must never appear in a report. Redaction happens before anything is reported. */
   secrets: readonly string[]
   fetchText(request: FetchRequest): Promise<FetchedText>
+  /**
+   * Backlog 295: `fetchText` without the UTF-8 decode, under the same gate. Optional (licensed
+   * outside-file edit for the XML feed binding), so a context or test double without it still builds;
+   * the XML binding falls back to `fetchText` when it is absent.
+   */
+  fetchBytes?(request: FetchRequest): Promise<FetchedBytes>
   /**
    * U2: the envelope fingerprint of a decoded response (`envelope-fingerprint.ts`); the run keeps
    * the first one it is given. Optional, so a context that records no metrics need not offer it.

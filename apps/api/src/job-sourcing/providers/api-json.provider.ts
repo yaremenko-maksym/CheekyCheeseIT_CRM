@@ -10,6 +10,7 @@ import {
   NEAR_CAP_WARNING_RATIO,
 } from '../http/bounded-fetch'
 import { SourcePayloadTooLargeError, listGoneCode } from '../http/source-errors'
+import { isSendableValidator } from '../http/stored-validators'
 import { canonicalNativeId } from '../normalize/identity-key'
 import { isRunFenced } from '../ownership/run-ownership'
 import {
@@ -298,6 +299,13 @@ export interface PagedSourceSpec<TConfig extends SourceConfigFields, TEnvelope, 
    */
   readonly requestMaxBytes?: number
   /**
+   * Per-entry quarantine (backlog 298, feed/XML bindings only). Absent, every page behaves as before:
+   * an identity collision refuses the page. Present, an entry `causeOf` names, and every entry of an
+   * identity collision, is QUARANTINED alone; the page is refused only when its quarantined share
+   * goes over `maxRatio`.
+   */
+  readonly entryQuarantine?: EntryQuarantine<TEnvelope, TItem>
+  /**
    * What one page costs. Reserved BEFORE any I/O, per the store's reservation ordering.
    *
    * `amountPerRequest` is the WORST CASE. A source whose real cost differs from it (credits per
@@ -448,7 +456,9 @@ function widenScope(scope: SourceCoverageScope, overlapMs: number): SourceCovera
   }
 }
 
-type BuiltPageRequest = { ok: true; value: PageRequest } | { ok: false; message: string }
+type BuiltPageRequest =
+  | { ok: true; value: PageRequest }
+  | { ok: false; code: 'PARSE_DRIFT' | 'ADAPTER_INVARIANT'; message: string }
 
 /**
  * What happens after a page has been observed — decided BEFORE the page is persisted, because the
@@ -500,10 +510,16 @@ function buildPageRequest<TConfig extends SourceConfigFields, TEnvelope, TItem>(
   at: PageTarget,
 ): BuiltPageRequest {
   try {
-    return { ok: true, value: spec.pageRequest(config, at) }
+    const value = spec.pageRequest(config, at)
+    // Checked here, BEFORE the meter is reserved, rather than where the key is built: a throw
+    // there would leave a reservation with nothing to resolve it.
+    // Stryker disable next-line ConditionalExpression: assertCacheSlot(undefined) passes, since RegExp#test reads it as "undefined", a valid slot.
+    if (value.cacheKey !== undefined) assertCacheSlot(value.cacheKey)
+    return { ok: true, value }
   } catch (error) {
     return {
       ok: false,
+      code: error instanceof CacheSlotError ? 'ADAPTER_INVARIANT' : 'PARSE_DRIFT',
       message: error instanceof Error ? error.message : 'the page request could not be built',
     }
   }
@@ -541,24 +557,50 @@ function decodePage<TConfig extends SourceConfigFields, TEnvelope, TItem>(
  * value is a malformed precondition. The loop writes an entry only when a validator arrived, but
  * the cache is a port and an entry with none can still come back from it; the caller treats an
  * empty result as "nothing cached", so such an entry never licenses a 304.
+ *
+ * A validator is a value that can be SENT, judged by `isSendableValidator` (`stored-validators.ts`),
+ * the same rule the run checkpoint applies. Absent and empty are the same answer: an empty
+ * `Last-Modified` used to be stored and replayed as `if-modified-since: ""` — exactly the malformed
+ * precondition the comment above promised never to send, because the check it relied on was
+ * `!== undefined` and an empty header is defined (CR-M-3). A value past its field's bound, or with
+ * bytes illegal in a header (CR/LF, non-ASCII), is refused the same way (backlog 296): a host chose
+ * it, and it would otherwise be persisted and replayed into our own next request. Used on BOTH
+ * sides — what is worth storing and what is sent — so the two cannot disagree about what a
+ * validator is.
  */
 function conditionalHeaders(cached: CachedResponse): Record<string, string> {
   const headers: Record<string, string> = {}
-  if (isValidator(cached.etag)) headers['if-none-match'] = cached.etag
-  if (isValidator(cached.lastModified)) headers['if-modified-since'] = cached.lastModified
+  if (isSendableValidator(cached.etag, 'etag')) headers['if-none-match'] = cached.etag
+  // Stryker disable next-line StringLiteral: isSendableValidator tests `field === 'etag'`, so any other field string gets the same Last-Modified bound.
+  if (isSendableValidator(cached.lastModified, 'lastModified')) {
+    headers['if-modified-since'] = cached.lastModified
+  }
   return headers
 }
 
 /**
- * A validator is a value that can be SENT. Absent and empty are the same answer: an empty
- * `Last-Modified` used to be stored and replayed as `if-modified-since: ""` — exactly the malformed
- * precondition the comment above promised never to send, because the check it relied on was
- * `!== undefined` and an empty header is defined (CR-M-3). Whitespace-only counts as empty for the
- * same reason. Used on BOTH sides — what is worth storing and what is sent — so the two cannot
- * disagree about what a validator is.
+ * What a cache SLOT may be: a short lowercase label (backlog 297). The slot is stored in clear in
+ * front of the request digest, and unlike the digest it is not one-way, so a slot an adapter built
+ * by interpolation (a query string, a token, a signed URL) would store that value readably. The
+ * charset excludes everything such a value needs (`? = / @ . %`, upper case), and the length bound
+ * keeps a label a label. Anything the request varies on belongs in the request, where the digest
+ * covers it.
  */
-function isValidator(value: string | null | undefined): value is string {
-  return typeof value === 'string' && value.trim() !== ''
+export const CACHE_SLOT_RE = /^[a-z0-9:_-]{1,64}$/
+
+/** An adapter built a cache slot outside `CACHE_SLOT_RE`: a programming error, never data. */
+export class CacheSlotError extends Error {
+  constructor(slot: string) {
+    // The slot itself is NOT in the message: it may be the very credential the rule keeps out.
+    super(
+      `adapter invariant: a cache slot must match ${String(CACHE_SLOT_RE)} (got ${slot.length} characters)`,
+    )
+    this.name = 'CacheSlotError'
+  }
+}
+
+export function assertCacheSlot(slot: string): void {
+  if (!CACHE_SLOT_RE.test(slot)) throw new CacheSlotError(slot)
 }
 
 /**
@@ -813,6 +855,8 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
     decision.kind === 'RESUME' ? [decision.from.position.cursor] : [],
   )
   const nativeIdByIdentityKey = new Map<string, string>()
+  // Backlog 298: per-entry quarantines on LANDED pages, by cause, logged once per run below.
+  const entryCausesOfRun = new Map<string, number>()
   // Backlog 470: the quarantined items that do not cost the inventory claim (`deriveCoverage`).
   const presence = { held: [], quarantined: [] as string[], notOpen: 0, listingComplete: false }
 
@@ -882,7 +926,7 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
             startedAt,
             endedAt: ctx.now(),
             cost: null,
-            error: { code: 'PARSE_DRIFT', message: built.message },
+            error: { code: built.code, message: built.message },
           },
           ctx.secrets,
         ),
@@ -1097,8 +1141,15 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
         // No test fails either way: there is no metered-304 test (TheirStack is a POST source, so a
         // 304 is barely reachable there).
         incurred = readCostOrFlag(costReader, bodyText)
-        const lastModified = response.headers['last-modified']
-        if ((isValidator(response.etag) || isValidator(lastModified)) && cacheKey !== undefined) {
+        // Each validator is kept only if it could be sent back (backlog 296); one that could not is
+        // dropped at storage rather than stored and filtered on every later read.
+        const etag = isSendableValidator(response.etag, 'etag') ? response.etag : null
+        const rawLastModified = response.headers['last-modified']
+        // Stryker disable next-line StringLiteral: isSendableValidator tests `field === 'etag'`, so any other field string gets the same Last-Modified bound.
+        const lastModified = isSendableValidator(rawLastModified, 'lastModified')
+          ? rawLastModified
+          : undefined
+        if ((etag !== null || lastModified !== undefined) && cacheKey !== undefined) {
           /**
            * THE CACHE'S TWO FAILURES ARE NOT THE SAME FAILURE, AND DIRECTION IS WHAT DECIDES.
            *
@@ -1116,7 +1167,7 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
            */
           try {
             await ctx.cache.put(cacheKey, {
-              etag: response.etag,
+              etag,
               lastModified,
               bodyText,
             })
@@ -1338,6 +1389,9 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
             // named the observe-failure path, and this one has the same shape — and it is why
             // the merge lives here rather than beside `observePage`.
             keepPageCounts(counts, pageResult.counts)
+            for (const [cause, n] of pageResult.entryCauses) {
+              entryCausesOfRun.set(cause, (entryCausesOfRun.get(cause) ?? 0) + n)
+            }
             if (pageResult.storeRefused > 0) {
               storeRefused += pageResult.storeRefused
               storeRefusedPage = at.page
@@ -1489,6 +1543,11 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
     )
   }
 
+  // Backlog 298: structured drift, once per run and cause, never per entry.
+  for (const [cause, count] of entryCausesOfRun) {
+    logger.warn({ event: 'feed_entry_quarantined', source: spec.type, cause, count })
+  }
+
   // U6b: only a fresh run that read the whole resource in one page may have its validators stored.
   if (stop === 'EXHAUSTED' && pagesCompleted === 1 && !resumed) ctx.observeSinglePage?.()
 
@@ -1511,10 +1570,12 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
  * The headers a JSON adapter may send, as an ALLOWLIST (inverted from a denylist for the reason the
  * feed binding's `honestRequest` gives: a denylist is the impersonations someone thought of). It is
  * what the five quota adapters were MEASURED to send (a search of every `headers` they build): the
- * content-negotiation pair, `content-type` for the two POST bodies, and the credential headers of
+ * content-negotiation header `accept`, `content-type` for the two POST bodies, and the credential headers of
  * the header-keyed schemes (`authorization`, RapidAPI's pair). A member nobody sends is not here:
  * `from` is by specification an e-mail address, the channel a User-Agent disclosure once went out
- * through, so it is added by the first adapter that needs it, with that argument. NOT here, and so
+ * through, so it is added by the first adapter that needs it, with that argument. `accept-language`
+ * was removed on the same ground (backlog 323): a search of every JSON adapter's `headers` found no
+ * sender, and the exact-set test cannot tell a used member from an unused one. NOT here, and so
  * dropped: `user-agent` (the transport owns our outbound identity and sets the honest one by
  * default), `cookie`, `referer`, `origin`, `x-forwarded-for`. The loop's own conditional headers
  * are added AFTER this filter, so they are unaffected.
@@ -1527,7 +1588,6 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
 export const OWN_REFERER = 'https://app.cheekycheese.tech/'
 export const ALLOWED_JSON_REQUEST_HEADERS: ReadonlySet<string> = new Set([
   'accept',
-  'accept-language',
   'authorization',
   'content-type',
   'x-rapidapi-key',
@@ -1597,6 +1657,25 @@ function decodeJsonEnvelope<TEnvelope>(
 }
 
 /**
+ * Backlog 298: a binding-specific reason to quarantine ONE entry instead of the page. `causeOf` runs
+ * on a validated item and returns a short cause code, or `null` to keep it. It must not throw.
+ * (Licensed outside-file edit, leaf H1: the paged loop is shared, so the hook has to live here.)
+ *
+ * Bounds of the design, stated so they are not read as total: the ratio counts only these per-entry
+ * causes, not `buildSourceObservation` quarantines; a page refused over the ratio is not logged as
+ * `feed_entry_quarantined` (its failure is the report); and a collision across pages quarantines the
+ * later entry only, since the earlier one's page has already landed.
+ */
+export interface EntryQuarantine<TEnvelope, TItem> {
+  /** The page is refused when quarantined / raw entries is OVER this share (exactly it is kept). */
+  readonly maxRatio: number
+  causeOf(item: TItem, envelope: TEnvelope): string | null
+}
+
+/** The cause an identity collision carries when `entryQuarantine` turns it into a per-entry quarantine. */
+export const IDENTITY_COLLISION_CAUSE = 'IDENTITY_COLLISION'
+
+/**
  * A discriminated union rather than one record with a nullable `failure`. With the flat shape, the
  * failure returns had to carry `observations: []` and `nextCursor: null` — fields the caller never
  * reads on that branch, so no test could tell what they held. A shape that cannot express the
@@ -1610,6 +1689,8 @@ type PageResult =
       counts: PageCounts
       /** Items the store gate refused on this page (a subset of `counts.invalid`). */
       storeRefused: number
+      /** Backlog 298: entries quarantined by `entryQuarantine` on this page, by cause. */
+      entryCauses: Map<string, number>
     }
   // `counts` is on BOTH arms because the caller reads it on both: a failed page's items were
   // still received, and the attempt still has to account for them. That is the opposite of the
@@ -1677,6 +1758,17 @@ async function observePage<TConfig extends SourceConfigFields, TEnvelope, TItem>
   const observations: SourceObservation[] = []
   let storeRefused = 0
   let turnStart = performance.now()
+  // Backlog 298 (only with `spec.entryQuarantine`): per-entry quarantines by cause, the identity
+  // keys a collision poisoned on this page, and the first collision's message for the refusal.
+  const quarantine = spec.entryQuarantine
+  const entryCauses = new Map<string, number>()
+  const poisonedKeys = new Set<string>()
+  let collisionMessage: string | null = null
+  const quarantineEntry = (cause: string, item: unknown): void => {
+    counts.quarantined += 1
+    entryCauses.set(cause, (entryCauses.get(cause) ?? 0) + 1)
+    addSample(at.page, `QUARANTINED: ${cause}`, item)
+  }
 
   for (const item of pageItems) {
     // One page is up to 5,000 items and one synchronous pass over them blocked the event loop for
@@ -1704,6 +1796,24 @@ async function observePage<TConfig extends SourceConfigFields, TEnvelope, TItem>
       // Stryker disable next-line OptionalChaining: as above — a failed Zod result always has an
       // issue, so the optional chain is unreachable; the fallback's absence IS asserted.
       addSample(at.page, `ITEM_SCHEMA: ${validated.error.issues[0]?.message ?? 'invalid'}`, item)
+      continue
+    }
+
+    let entryCause: string | null
+    try {
+      entryCause = quarantine?.causeOf(validated.data, envelope) ?? null
+    } catch (error) {
+      // A throwing hook is ONE item we could not judge, as an extractor exception is below.
+      counts.invalid += 1
+      addSample(
+        at.page,
+        `QUARANTINE_THREW: ${error instanceof Error ? error.message : 'causeOf threw'}`,
+        item,
+      )
+      continue
+    }
+    if (entryCause !== null) {
+      quarantineEntry(entryCause, item)
       continue
     }
 
@@ -1785,8 +1895,33 @@ async function observePage<TConfig extends SourceConfigFields, TEnvelope, TItem>
       // id is unknown records `''` against its identity key, and the NEXT item on that same key —
       // with a good id — compares `'' !== 'that id'` and is reported as a collapse. A success
       // becomes FAILED. `records a null native id without inventing a collision` kills it (CR-M-2).
+      // No `quarantine !== undefined` here: a key is only poisoned inside the quarantine branch below.
+      if (poisonedKeys.has(identityKey)) {
+        quarantineEntry(IDENTITY_COLLISION_CAUSE, item)
+        continue
+      }
       if (canonical !== '') {
         const seen = nativeIdByIdentityKey.get(identityKey)
+        if (seen !== undefined && seen !== canonical && quarantine !== undefined) {
+          // Backlog 298: the colliding ENTRIES are quarantined, not the page. The earlier entry on
+          // this key leaves the page's observations too (when it is on this page); later entries on
+          // the key are quarantined by `poisonedKeys` above.
+          collisionMessage ??= new AdapterIdentityCollisionError(identityKey, seen, canonical)
+            .message
+          poisonedKeys.add(identityKey)
+          const earlier = observations.findIndex((o) => o.identity.identityKey === identityKey)
+          if (earlier !== -1) {
+            observations.splice(earlier, 1)
+            counts.normalized -= 1
+            counts.quarantined += 1
+            entryCauses.set(
+              IDENTITY_COLLISION_CAUSE,
+              (entryCauses.get(IDENTITY_COLLISION_CAUSE) ?? 0) + 1,
+            )
+          }
+          quarantineEntry(IDENTITY_COLLISION_CAUSE, item)
+          continue
+        }
         if (seen !== undefined && seen !== canonical) {
           // The offending item was already counted in `raw`, so it needs a disposition or the
           // balance invariant refuses the whole batch — and an adapter invariant failure would then
@@ -1827,7 +1962,29 @@ async function observePage<TConfig extends SourceConfigFields, TEnvelope, TItem>
     }
   }
 
-  return { ok: true, observations, nextCursor, counts, storeRefused }
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: with raw 0 no entry was quarantined, and 0 / 0 is NaN, which is never over the ratio.
+  if (quarantine !== undefined && counts.raw > 0) {
+    let entryQuarantined = 0
+    for (const n of entryCauses.values()) entryQuarantined += n
+    if (entryQuarantined / counts.raw > quarantine.maxRatio) {
+      return {
+        ok: false,
+        counts,
+        failure:
+          collisionMessage === null
+            ? {
+                code: 'PARSE_DRIFT',
+                message: `${entryQuarantined} of ${counts.raw} entries quarantined, over the ${quarantine.maxRatio} ratio`,
+              }
+            : {
+                code: 'ADAPTER_INVARIANT',
+                message: `${collisionMessage}; ${entryQuarantined} of ${counts.raw} entries quarantined, over the ${quarantine.maxRatio} ratio`,
+              },
+      }
+    }
+  }
+
+  return { ok: true, observations, nextCursor, counts, storeRefused, entryCauses }
 }
 
 // ---------------------------------------------------------------------------

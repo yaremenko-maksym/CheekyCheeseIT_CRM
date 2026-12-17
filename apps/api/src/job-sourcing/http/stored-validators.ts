@@ -10,12 +10,43 @@ import { z } from 'zod'
  */
 const HEADER_VALUE = /^[\x20-\x7e]+$/
 
+export const MAX_ETAG_CHARS = 512
+export const MAX_LAST_MODIFIED_CHARS = 128
+
+/**
+ * Whether a host-supplied validator may be stored and sent back as a request header: a string,
+ * not blank, printable ASCII only, and within its field's bound. The ONE rule for both validator
+ * stores — the run checkpoint (the schema below) and the JSON binding's response cache — applied
+ * on the store side AND the send side, so an oversized or header-splitting value a host returned
+ * is neither kept nor replayed (backlog 296). Blank counts as absent: `If-None-Match: ` with no
+ * value is a malformed precondition.
+ */
+export function isSendableValidator(
+  value: string | null | undefined,
+  field: 'etag' | 'lastModified',
+): value is string {
+  const max = field === 'etag' ? MAX_ETAG_CHARS : MAX_LAST_MODIFIED_CHARS
+  return (
+    typeof value === 'string' &&
+    value.trim() !== '' &&
+    value.length <= max &&
+    HEADER_VALUE.test(value)
+  )
+}
+
+// Hoisted out of the zod chain: inside the chain Stryker attaches the disable comment to the `.refine` member, not to the literal.
+// Stryker disable next-line StringLiteral: isSendableValidator tests `field === 'etag'`, so any other field string gets the same Last-Modified bound.
+const isSendableLastModified = (v: string): boolean => isSendableValidator(v, 'lastModified')
+
 export const storedValidatorsSchema = z
   .object({
     /** The first request's URL: the validators are only valid for the resource they came from. */
     url: z.string().min(1).max(1024),
-    etag: z.string().max(512).regex(HEADER_VALUE).nullable(),
-    lastModified: z.string().max(128).regex(HEADER_VALUE).nullable(),
+    etag: z
+      .string()
+      .refine((v) => isSendableValidator(v, 'etag'))
+      .nullable(),
+    lastModified: z.string().refine(isSendableLastModified).nullable(),
   })
   .refine((v) => v.etag !== null || v.lastModified !== null)
 

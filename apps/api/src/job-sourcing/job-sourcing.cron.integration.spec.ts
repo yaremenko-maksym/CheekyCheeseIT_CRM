@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { SessionUser } from '@crm/shared'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type CrmAppSession, openCrmAppSession } from '../database/__test-helpers__/crm-app-session'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { ageRun } from '../test/run-aging'
@@ -24,6 +24,12 @@ import {
 import type { JobRunWorker } from './runtime/job-run-worker'
 import { ReportingAdapter } from './registry/registered-adapter'
 import type { HostBan } from './scheduling/host-state'
+
+// Fixture hostnames do not resolve in DNS; skip the egress pre-check only while fetch is routed
+// to the local fixture server (see fixture-egress.ts).
+vi.mock('./http/egress-lookup', async (importOriginal) =>
+  (await import('./runtime/__test-helpers__/fixture-egress')).fixtureEgressLookup(importOriginal),
+)
 
 /**
  * r5 Task 2.5 T5 — the two daily handlers against a REAL Postgres AS `crm_app`, with the real
