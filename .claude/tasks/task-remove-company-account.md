@@ -1465,4 +1465,17 @@ D11 Test convention for `resolveSoleAdmin`: integration files run serially (`fil
 | L-D | removal sweep (controller, service, shared schema, dead codes) | T3 -> claude-opus-5-5 high [coder] | leaf 16c109e81 → stage bcbbd8081 (spec repair 7f5aff59e) |
 | L-H | web copy | T3 -> claude-opus-5-5 high [coder] | leaf 94251fb48 → stage 13a219537 (caption 72210f041, catalogs cc3d4f086) |
 | L-B2 | six integration specs after L-A/L-B | T3 -> claude-opus-5-5 high [coder] | leaf 69bf9d2cd → stage 4810acd36 |
-| L-F | seed + E2E | T3 -> claude-opus-5-5 high [coder] | dispatched on c32015b3c, pending |
+| L-F | seed + E2E | T3 -> claude-opus-5-5 high [coder] | leaf 047cb371f → stage 5fcaadba3 (CI shard file list b653b7c03) |
+
+Integration: origin/main 3c516f3ed merged into the branch (665f9936d), no conflicts.
+
+## S2 verification at the merged head
+- `pnpm typecheck` (all packages): exit 0, no `error TS`. `pnpm lint`: exit 0.
+- Integration on a fresh seeded scratch database: 361 of 361 files, 4967 passed, 5 skipped.
+- Mutation gate (`MUTATION_BASE_REF=origin/main --changed`, local budget raised to 6000 s): 440 mutants,
+  killed 377, survived 0, tool-failure 2, no-coverage 43 (all flagged as likely integration-only), PASS.
+  The default 900 s budget ran out before any package finished; CI uses its per-package budget.
+- E2E (leaf L-F, fresh seed): the finance and payout set 366 passed, 0 failed. The full suite had 12
+  failures outside finance (job queue, tailored resume, shell, pending, notification settings, profile,
+  team) with no baseline taken.
+- Section 1.0 counts at the head: base 325 (337 at the S1 squash), synonym union 436 (478).
