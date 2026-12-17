@@ -4216,6 +4216,35 @@ describe('entry quarantine in the shared page loop', () => {
     expect(batch.invalidSamples.map((s) => s.reason)).toEqual(['QUARANTINE_THREW: cannot judge'])
   })
 
+  it('a causeOf that throws a non-Error is sampled with the fixed fallback message', async () => {
+    const h = harness({ pages: [onePage([job('1'), job('2')])] })
+    const batch = await collectJsonPages(
+      urlKeyedQuarantined({
+        maxRatio: 1,
+        causeOf: (item) => {
+          if (item.id === '2') throw 'not an Error'
+          return null
+        },
+      }),
+      config(),
+      h.ctx,
+    )
+
+    expect(ids(batch)).toEqual(['1'])
+    expect(batch.counts).toMatchObject({ raw: 2, normalized: 1, invalid: 1 })
+    expect(batch.invalidSamples.map((s) => s.reason)).toEqual(['QUARANTINE_THREW: causeOf threw'])
+  })
+
+  it('a plain duplicate (same id, same identity key) is not an identity collision', async () => {
+    const h = harness({ pages: [onePage([job('a', { url: SAME }), job('a', { url: SAME })])] })
+    const batch = await collectJsonPages(urlKeyedQuarantined(), config(), h.ctx)
+
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(ids(batch)).toEqual(['a', 'a'])
+    expect(batch.counts).toMatchObject({ raw: 2, normalized: 2, quarantined: 0 })
+    expect(batch.invalidSamples).toEqual([])
+  })
+
   it('a later entry on a poisoned key is quarantined even when its id matches the first', async () => {
     const h = harness({
       pages: [

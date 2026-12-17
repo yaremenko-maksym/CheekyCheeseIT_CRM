@@ -34,6 +34,10 @@ export function isSendableValidator(
   )
 }
 
+// Hoisted out of the zod chain: inside the chain Stryker attaches the disable comment to the `.refine` member, not to the literal.
+// Stryker disable next-line StringLiteral: isSendableValidator tests `field === 'etag'`, so any other field string gets the same Last-Modified bound.
+const isSendableLastModified = (v: string): boolean => isSendableValidator(v, 'lastModified')
+
 export const storedValidatorsSchema = z
   .object({
     /** The first request's URL: the validators are only valid for the resource they came from. */
@@ -42,11 +46,7 @@ export const storedValidatorsSchema = z
       .string()
       .refine((v) => isSendableValidator(v, 'etag'))
       .nullable(),
-    lastModified: z
-      .string()
-      // Stryker disable next-line StringLiteral: isSendableValidator tests `field === 'etag'`, so any other field string gets the same Last-Modified bound.
-      .refine((v) => isSendableValidator(v, 'lastModified'))
-      .nullable(),
+    lastModified: z.string().refine(isSendableLastModified).nullable(),
   })
   .refine((v) => v.etag !== null || v.lastModified !== null)
 
