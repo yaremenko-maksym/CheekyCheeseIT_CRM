@@ -572,8 +572,12 @@ describe('confirmPayout — OD-HASH on-chain claim (F2 / SR-M-1)', () => {
     })
     expect(h.transaction).not.toHaveBeenCalled()
     // The lookup excludes the payout's OWN request (a PAID request is settled anyway).
-    const arg = h.payoutRequestsFindFirst.mock.calls[0] as unknown as [{ where: unknown }]
+    const arg = h.payoutRequestsFindFirst.mock.calls[0] as unknown as [
+      { where: unknown; columns: unknown },
+    ]
     expect(compiled(arg[0].where).params).toEqual([HASH, 'PAID', 'req-1'])
+    // An existence probe: it reads the id only, never the request's payload.
+    expect(arg[0].columns).toEqual({ id: true })
   })
 
   it('pre-check without a linked request looks at every PAID request', async () => {
