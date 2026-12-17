@@ -43,4 +43,28 @@ describe('deriveSourceState', () => {
     const budget = { ...source().budget, state: 'EXHAUSTED' as const }
     expect(deriveSourceState(source({ enabled: false, budget }), NOW).kind).toBe('disabled')
   })
+
+  describe('SPEC-M-1: the account meter', () => {
+    const meter = (used: number, limit: number | null): NonNullable<JobSourceDto['meter']> => ({
+      unit: 'REQUEST',
+      window: 'MONTH',
+      limit,
+      used,
+      reserved: 0,
+      uncertain: 0,
+      resetsAt: '2026-12-01T00:00:00.000Z',
+    })
+
+    it('an ACTIVE budget beside a full account meter reads stopped', () => {
+      expect(deriveSourceState(source({ meter: meter(200, 200) }), NOW).kind).toBe('stopped')
+    })
+
+    it('an ACTIVE budget beside a meter one short of full still reads running', () => {
+      expect(deriveSourceState(source({ meter: meter(199, 200) }), NOW).kind).toBe('running')
+    })
+
+    it('an unlimited meter (null limit) never stops the source', () => {
+      expect(deriveSourceState(source({ meter: meter(5000, null) }), NOW).kind).toBe('running')
+    })
+  })
 })
