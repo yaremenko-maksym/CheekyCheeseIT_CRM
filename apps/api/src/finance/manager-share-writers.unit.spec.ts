@@ -162,7 +162,7 @@ const WRITERS = [
     run: async (p: Record<string, unknown>) => {
       // PR 5b (AC 3): createAdminIncome refuses a project with a drop.
       const { db, inserted } = makeDb({ ...p, seniorId: ADMIN.id, dropId: null }, undefined)
-      const svc = new AdminIncomeService(db as never, {} as never, lifecycle as never)
+      const svc = new AdminIncomeService(db as never, lifecycle as never)
       await svc.createAdminIncome(
         { projectId: PROJECT_ID, amount: 100, currency: 'EUR', receiptExternalUrl: RECEIPT },
         ADMIN,
@@ -181,11 +181,7 @@ const WRITERS = [
         receiver,
         [receiver, { managerId: p['managerId'] ?? null, status: p['status'] }],
       )
-      const onChainClaim = {
-        recordUnclaimedCredit: vi.fn(async () => undefined),
-        recordReclaimAfterRelease: vi.fn(async () => undefined),
-      }
-      const svc = new AdminIncomeService(db as never, onChainClaim as never, lifecycle as never)
+      const svc = new AdminIncomeService(db as never, lifecycle as never)
       await svc.declareUsdtProjectIncome(
         {
           projectId: PROJECT_ID,

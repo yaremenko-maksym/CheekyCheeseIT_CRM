@@ -4,8 +4,8 @@
  * `DrizzleQueryError` whose OWN `.code` is `undefined`).
  *
  * Extracted from `finance/transactions.service.ts` (task-onchain-payment-integrity)
- * so the finance write paths — `transactions.service` and `company-account.service`
- * — detect a constraint collision the SAME way. Previously company-account read
+ * so the finance write paths detect a constraint collision the SAME way (the company-account
+ * deposit path that shared it was removed in S2). Previously that path read
  * `(err as {code}).code` off the TOP-LEVEL error only, which silently misses the
  * violation whenever drizzle wraps it (see the cause-chain note below) and turned
  * a would-be clean 400 into a 500.

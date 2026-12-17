@@ -88,10 +88,6 @@ interface Harness {
   usersFindFirst: ReturnType<typeof vi.fn>
   txFindFirst: ReturnType<typeof vi.fn>
   transaction: ReturnType<typeof vi.fn>
-  onChainClaim: {
-    recordUnclaimedCredit: ReturnType<typeof vi.fn>
-    recordReclaimAfterRelease: ReturnType<typeof vi.fn>
-  }
   lifecycle: { afterTransactionCreated: ReturnType<typeof vi.fn> }
   dbtx: unknown
   /** #1622: every `select(...).from(...).where(...).for(...)` row lock on the transaction. */
@@ -179,12 +175,8 @@ function make(
       },
     },
   }
-  const onChainClaim = {
-    recordUnclaimedCredit: vi.fn(async () => undefined),
-    recordReclaimAfterRelease: vi.fn(async () => undefined),
-  }
   const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
-  const svc = new AdminIncomeService(db as never, onChainClaim as never, lifecycle as never)
+  const svc = new AdminIncomeService(db as never, lifecycle as never)
   return {
     svc,
     inserted,
@@ -193,7 +185,6 @@ function make(
     usersFindFirst,
     txFindFirst,
     transaction,
-    onChainClaim,
     lifecycle,
     dbtx,
     locks,
@@ -504,8 +495,6 @@ describe('AdminIncomeService.createAdminIncome', () => {
         expect(h.inserted[0]?.fundingSource).not.toBe('COMPANY_ACCOUNT')
         expect(h.inserted[0]?.senderLabel).not.toBe('COMPANY')
         expect(consumeTxHashMock).not.toHaveBeenCalled()
-        expect(h.onChainClaim.recordUnclaimedCredit).not.toHaveBeenCalled()
-        expect(h.onChainClaim.recordReclaimAfterRelease).not.toHaveBeenCalled()
       },
     )
 
@@ -740,8 +729,6 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     const h = mk({ projectRow: usdtProject })
     await h.svc.declareUsdtProjectIncome(base, { ...ADMIN, impersonatorId: 'real-admin' })
     expect(consumeTxHashMock).not.toHaveBeenCalled()
-    expect(h.onChainClaim.recordUnclaimedCredit).not.toHaveBeenCalled()
-    expect(h.onChainClaim.recordReclaimAfterRelease).not.toHaveBeenCalled()
     expect(h.inserted).toHaveLength(1)
     expect(h.inserted[0]?.fundingSource).toBeNull()
     expect(h.inserted[0]?.senderLabel).not.toBe('COMPANY')

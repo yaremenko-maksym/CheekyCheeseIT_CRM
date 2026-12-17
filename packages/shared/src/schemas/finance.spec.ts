@@ -10,8 +10,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   confirmPayoutSchema,
-  createCompanyDepositSchema,
-  createDividendSchema,
   createPayoutRequestSchema,
   extractOnChainTxHash,
   financeSummarySchema,
@@ -56,21 +54,6 @@ describe('finance payment schemas — optional business date', () => {
     ['payPayoutRequest', payPayoutRequestSchema, { txHash: hash }],
     ['manualConfirmPayout', manualConfirmPayoutSchema, { method: 'CASH' }],
     ['confirmPayout', confirmPayoutSchema, { recipientAdminId: uuid, method: 'CASH' }],
-    [
-      'createCompanyDeposit',
-      createCompanyDepositSchema,
-      { txHashOrLink: hash, idempotencyKey: uuid },
-    ],
-    [
-      'createDividend',
-      createDividendSchema,
-      {
-        amount: 100,
-        idempotencyKey: uuid,
-        receiptExternalUrl: `https://etherscan.io/tx/${hash}`,
-        receiptDocumentId: null,
-      },
-    ],
   ] as const)('%s accepts YYYY-MM-DD and rejects another date format', (_name, schema, base) => {
     expect(schema.safeParse({ ...base, txDate: validDate }).success).toBe(true)
     expect(schema.safeParse({ ...base, txDate: invalidDate }).success).toBe(false)

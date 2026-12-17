@@ -21,10 +21,6 @@ import { Throttle } from '@nestjs/throttler'
  *   • POST /api/tos/accept                  — SENSITIVE_WRITE_LIMIT req/min
  *   • POST /api/contracts/templates         — ADMIN_WRITE_LIMIT req/min
  *   • POST /api/tos (publish)               — ADMIN_WRITE_LIMIT req/min
- *   • PATCH /api/company-account/wallet             — WALLET_UPDATE_LIMIT req/min      (M2: rare admin op)
- *   • POST  /api/company-account/deposits            — DEPOSIT_LIMIT req/min            (M2: money-write)
- *   • POST  /api/company-account/dividends           — DIVIDEND_LIMIT req/min           (M2: rare money-out op)
- *   • GET   /api/company-account/deposits/:id/status — DEPOSIT_STATUS_LIMIT req/min     (AC4: Etherscan polling)
  *   • POST /api/users/:id/contract/ready    — falls back to global
  *   • POST /api/telemetry/errors            — TELEMETRY_ERROR_LIMIT req/min  (task-telemetry-api)
  *   • POST /api/telemetry/events            — TELEMETRY_EVENTS_LIMIT req/min (task-telemetry-api)
@@ -89,30 +85,12 @@ export const SENSITIVE_WRITE_LIMIT = 10
 export const ADMIN_WRITE_LIMIT = 5
 
 /**
- * Prod cap for wallet address update (PATCH /company-account/wallet).
- * M2: rare admin op — tighten vs global 100/min. Never lowerable via env.
- */
-export const WALLET_UPDATE_LIMIT = 5
-
-/**
- * Prod cap for company deposit submissions (POST /company-account/deposits).
- * M2: money-write op — tighten vs global 100/min. Never lowerable via env.
- */
-export const DEPOSIT_LIMIT = 12
-
-/**
- * Prod cap for dividend creation (POST /company-account/dividends).
- * M2: rare money-out op — tighten vs global 100/min. Never lowerable via env.
- */
-export const DIVIDEND_LIMIT = 5
-
-/**
  * Prod cap for on-chain hash release (POST /transactions/onchain-hash/release).
  *
  * Security-review PR #438 (MED-M): the release makes an already-spent transfer
  * spendable again — the single most destructive finance handle. A genuine
  * release is a rare, deliberate incident-response act, so it gets the same
- * tight cap as the other rare ADMIN money ops (wallet update / dividends).
+ * tight cap as the other rare ADMIN write ops (ADMIN_WRITE_LIMIT).
  * Never lowerable via env.
  */
 export const ONCHAIN_HASH_RELEASE_LIMIT = 5
@@ -126,14 +104,6 @@ export const ONCHAIN_HASH_RELEASE_LIMIT = 5
  * far below the global ceiling. Never lowerable via env.
  */
 export const ONCHAIN_HASH_INSPECT_LIMIT = 30
-
-/**
- * Prod cap for deposit status polling (GET /company-account/deposits/:id/status).
- * AC4 (BIZ-23): each request re-queries Etherscan; throttling prevents API abuse.
- * 30 req/min = once every 2 s per IP — sufficient for a progress bar with 5-10 s
- * polling intervals, while limiting Etherscan rate-limit exposure.
- */
-export const DEPOSIT_STATUS_LIMIT = 30
 
 /**
  * Prod cap for auth endpoints (Google OAuth callback, One-Tap, dev-login).

@@ -7,8 +7,6 @@ import { InvoicesModule } from '../invoices/invoices.module'
 import { NotificationsModule } from '../notifications/notifications.module'
 import { BalanceController, PendingObligationsController } from './balance.controller'
 import { BalanceService } from './balance.service'
-import { CompanyAccountController } from './company-account.controller'
-import { CompanyAccountService } from './company-account.service'
 import { EditCascadeService } from './edit-cascade.service'
 import { DropSelfService } from './drop-self.service'
 import { OnChainClaimService } from './onchain-claim.service'
@@ -110,8 +108,6 @@ import { TransactionManagerAttributionService } from './transaction-manager-attr
     // as a senior (company account + COMPANY → senior obligation in the cascade).
     // Phase 4-C: pending senior IOU settlement (close company debts to seniors).
     PendingSettlementService,
-    // task-company-account-backend: shared company USDT account.
-    CompanyAccountService,
     // Manager-role plan PR 5c: row-level manager attribution of a SALARY / settlement row.
     TransactionManagerAttributionService,
   ],
@@ -125,13 +121,11 @@ import { TransactionManagerAttributionService } from './transaction-manager-attr
     // Phase 4-A: /api/balances/{tov,admin,senior} + /api/pending-obligations
     BalanceController,
     PendingObligationsController,
-    // Phase 4-C: /api/pending-settlements/{senior,company,:id/settle-admin}
+    // Phase 4-C: /api/pending-settlements/{senior,admin,:id/settle-admin}
     PendingSettlementController,
-    // task-company-account-backend: /api/company-account/*
-    CompanyAccountController,
     // Manager-role plan PR 5c: PATCH /api/transactions/:id/manager-attribution
     TransactionManagerAttributionController,
   ],
-  exports: [TransactionsService, BalanceService, PendingSettlementService, CompanyAccountService],
+  exports: [TransactionsService, BalanceService, PendingSettlementService],
 })
 export class FinanceModule {}

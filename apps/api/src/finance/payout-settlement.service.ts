@@ -853,7 +853,7 @@ export class PayoutSettlementService {
       // which aborts and rolls back THIS transaction. Surface it as a clear
       // BadRequest (never a 500) — identical message to the app-level guard — so
       // the ledger is never double-credited for one on-chain transfer.
-      // Mirrors the 23505 catch in CompanyAccountService.submitDeposit (#249 M3).
+      // Same 23505 catch the removed company-account deposit path had (#249 M3).
       //
       // drizzle-orm wraps query failures in a DrizzleQueryError, so the pg error
       // (with `.code`) lives on `.cause` — walk the cause chain to find the

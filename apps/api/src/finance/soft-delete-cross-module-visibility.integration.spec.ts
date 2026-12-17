@@ -2,12 +2,11 @@
  * Real-DB regression spec for security-review PR #456 round 2, MED-1:
  * "У фиксов HIGH-1 и HIGH-2 нет ни одного регрессионного теста."
  *
- * HIGH-1 (invoices) and HIGH-2 (company-account deposits) were fixed as part
- * of the round-1 response and re-verified structurally in round 2 (view +
- * fused fetch/guard helpers), but neither module had a DEDICATED regression
- * test proving the fix against a REAL soft-deleted row through the REAL
- * service methods. This file is that proof — real Postgres, real
- * `InvoicesService` / `CompanyAccountService`, a row soft-deleted via the
+ * HIGH-1 (invoices) was fixed as part of the round-1 response and re-verified
+ * structurally in round 2 (view + fused fetch/guard helpers), but the module
+ * had no DEDICATED regression test proving the fix against a REAL soft-deleted
+ * row through the REAL service methods. This file is that proof — real
+ * Postgres, real `InvoicesService`, a row soft-deleted via the
  * real `TransactionsService.adminDeleteTransaction` (not hand-inserted with
  * `deletedAt` pre-set, so the whole write path is exercised too).
  *
@@ -22,14 +21,8 @@
  *       spies that must never be called).
  *     - `verifyInvoice` (public, no auth): a previously-signed invoice on a
  *       now-deleted transaction is no longer publicly verifiable.
- *   HIGH-2 — `CompanyAccountService.getDepositStatus`:
- *     - owner → 404 after delete (was 200 before the fix).
- *     - ADMIN → still 200, with the deposit's last-known PENDING status (not
- *       the round-1 regression where this MED had a 400 write-gate slapped
- *       on a read endpoint). Etherscan is a scripted fake that never confirms
- *       the seeded hash, so the deposit provably stays PENDING across every
- *       poll in this file — the assertion is about the soft-delete guard,
- *       not a race with the (keyless, auto-confirming) default fake.
+ *   HIGH-2 (company-account deposits) left with the deposit endpoint in the
+ *   company-account removal (S2).
  *
  * security-review PR #456 round 3, MED-2 — `fetchWritableTransactionOrThrow`'s
  * write-half (`assertTransactionNotDeleted`) had ZERO coverage: the reviewer
@@ -61,12 +54,9 @@ import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
-import { companyAccount, documents, transactions, users } from '../database/schema'
+import { documents, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import type { TransactionsService } from './transactions.service'
-import { CompanyAccountService } from './company-account.service'
-import type { DepositVerification, EtherscanService } from './etherscan.service'
-import { withDerivedMinorUnits, type ScriptedVerification } from './__test-helpers__/etherscan-fake'
 import { InvoicesService } from '../invoices/invoices.service'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
@@ -102,26 +92,9 @@ const JUNIOR_STRANGER: SessionUser = {
 
 const ALL_USER_IDS = [ADMIN_1, SENIOR_1, JUNIOR_STRANGER].map((u) => u.id)
 const SENIOR_INCOME_TX_ID = 'ad200001-0000-4000-b000-000000000001'
-const DEPOSIT_TX_ID = 'ad200001-0000-4000-b000-000000000002'
 const PRIVILEGED_SALARY_TX_ID = 'ad200001-0000-4000-b000-000000000003'
 const INVOICE_DOC_ID = 'ad200003-0000-4000-d000-000000000001'
 const PRIVILEGED_SALARY_DOC_ID = 'ad200003-0000-4000-d000-000000000002'
-const ACCOUNT_ID = 'ad200002-0000-4000-c000-000000000001'
-const WALLET = '0xad20000000000000000000000000000000ad20'
-const DEPOSIT_HASH = '0x' + 'a'.repeat(64)
-
-// Scripted Etherscan fake (mirrors company-account.deposit.integration.spec.ts):
-// no entry for DEPOSIT_HASH → `withDerivedMinorUnits(undefined)` → "not found,
-// not confirmed" — the deposit provably stays PENDING across every poll,
-// unlike the keyless default EtherscanService (auto-confirms everything,
-// which would flip the seeded deposit to PAID before the delete/visibility
-// assertions below even run).
-const verifyScript = new Map<string, ScriptedVerification>()
-const fakeEtherscan: Pick<EtherscanService, 'verifyDeposit'> = {
-  verifyDeposit: (txHash: string): Promise<DepositVerification> =>
-    Promise.resolve(withDerivedMinorUnits(verifyScript.get(txHash))),
-}
-
 let _pool: Pool | null = null
 let txSvc: TransactionsService
 let dbSvc: DatabaseService
@@ -150,9 +123,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // Surgical cleanup of leftover rows from a previous failed run.
       await db
         .delete(transactions)
-        .where(
-          inArray(transactions.id, [SENIOR_INCOME_TX_ID, DEPOSIT_TX_ID, PRIVILEGED_SALARY_TX_ID]),
-        )
+        .where(inArray(transactions.id, [SENIOR_INCOME_TX_ID, PRIVILEGED_SALARY_TX_ID]))
       await db
         .delete(documents)
         .where(inArray(documents.id, [INVOICE_DOC_ID, PRIVILEGED_SALARY_DOC_ID]))
@@ -232,40 +203,6 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: resolveTransactionDate(null),
         }),
       )
-
-      // A PENDING COMPANY_DEPOSIT owned by SENIOR_1. `txHash` is deliberately
-      // NOT in `verifyScript` — every `getDepositStatus` poll in this file
-      // resolves it as "not found / not confirmed", so it never auto-flips to
-      // PAID out from under the soft-delete assertions.
-      await db.insert(transactions).values(
-        withPeriodMonth({
-          id: DEPOSIT_TX_ID,
-          type: 'COMPANY_DEPOSIT',
-          status: 'PENDING',
-          amount: '0',
-          currency: 'USDT',
-          senderId: SENIOR_1.id,
-          senderLabel: SENIOR_1.displayName,
-          txHash: DEPOSIT_HASH,
-          createdBy: SENIOR_1.id,
-          txDate: resolveTransactionDate(null),
-        }),
-      )
-
-      const existingAccount = await db.query.companyAccount.findFirst()
-      if (existingAccount) {
-        await db
-          .update(companyAccount)
-          .set({ walletAddress: WALLET })
-          .where(inArray(companyAccount.id, [existingAccount.id]))
-      } else {
-        await db.insert(companyAccount).values({
-          id: ACCOUNT_ID,
-          walletAddress: WALLET,
-          confirmationThreshold: 12,
-          updatedBy: ADMIN_1.id,
-        })
-      }
     }, 30_000)
 
     afterAll(async () => {
@@ -276,9 +213,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const db = drizzle(_pool, { schema })
       await db
         .delete(transactions)
-        .where(
-          inArray(transactions.id, [SENIOR_INCOME_TX_ID, DEPOSIT_TX_ID, PRIVILEGED_SALARY_TX_ID]),
-        )
+        .where(inArray(transactions.id, [SENIOR_INCOME_TX_ID, PRIVILEGED_SALARY_TX_ID]))
         .catch(() => undefined)
       await db
         .delete(documents)
@@ -420,43 +355,6 @@ describe.skipIf(!hasDatabaseUrl())(
           .delete(schema.invoiceSignatures)
           .where(inArray(schema.invoiceSignatures.transactionId, [SENIOR_INCOME_TX_ID]))
           .catch(() => undefined)
-      })
-    })
-
-    // ── HIGH-2: CompanyAccountService.getDepositStatus ─────────────────────────
-
-    describe('HIGH-2 — CompanyAccountService.getDepositStatus, real deleted-transaction proof', () => {
-      function makeCompanyAccountSvc(): CompanyAccountService {
-        return new CompanyAccountService(dbSvc, fakeEtherscan as EtherscanService)
-      }
-
-      it('a non-owner, non-privileged stranger gets 403 while the row is active (RBAC sanity check)', async () => {
-        const svc = makeCompanyAccountSvc()
-        await expect(svc.getDepositStatus(DEPOSIT_TX_ID, JUNIOR_STRANGER)).rejects.toMatchObject({
-          response: expect.objectContaining({ code: 'FINANCE_DEPOSIT_STATUS_ACCESS_FORBIDDEN' }),
-        })
-      })
-
-      it('owner sees the still-PENDING deposit while active (scripted Etherscan never confirms it)', async () => {
-        const svc = makeCompanyAccountSvc()
-        const status = await svc.getDepositStatus(DEPOSIT_TX_ID, SENIOR_1)
-        expect(status.status).toBe('PENDING')
-      })
-
-      it('after adminDeleteTransaction: owner gets 404 (was a normal 200 before HIGH-2 was fixed)', async () => {
-        await txSvc.adminDeleteTransaction(DEPOSIT_TX_ID, 'HIGH-2 regression proof', ADMIN_1)
-
-        const svc = makeCompanyAccountSvc()
-        await expect(svc.getDepositStatus(DEPOSIT_TX_ID, SENIOR_1)).rejects.toMatchObject({
-          response: expect.objectContaining({ code: 'FINANCE_TRANSACTION_NOT_FOUND' }),
-        })
-      })
-
-      it('ADMIN still gets a real PENDING status back — NOT a 400 (the MED this round fixed)', async () => {
-        const svc = makeCompanyAccountSvc()
-        const status = await svc.getDepositStatus(DEPOSIT_TX_ID, ADMIN_1)
-        expect(status.status).toBe('PENDING')
-        expect(status.confirmations).toBe(0)
       })
     })
   },

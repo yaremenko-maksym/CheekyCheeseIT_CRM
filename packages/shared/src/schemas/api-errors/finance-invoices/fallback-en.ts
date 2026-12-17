@@ -152,7 +152,6 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_DATE_EDIT_REASON_REQUIRED:
     'This date is too far back — enter a reason in the “Reason for changing the date” field',
   FINANCE_PAYOUT_SINGLE_PROJECT_ONLY: 'A payout must cover only one project',
-  FINANCE_COMPANY_WALLET_NOT_CONFIGURED: "The company wallet isn't configured",
   FINANCE_NBU_RATE_UNAVAILABLE: 'The NBU exchange rate is unavailable — try again later',
   FINANCE_PAYOUT_REQUEST_NOT_FOUND: 'Payout request not found',
   FINANCE_PAYOUT_REQUEST_ALREADY_PAID: 'The payout request is already paid',
@@ -170,7 +169,6 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_CONFIRM_PAYOUT_ONLY: 'Only a payout can be confirmed',
   FINANCE_PAYOUT_TRANSACTION_NOT_FOUND_FOR_REQUEST: 'No payout transaction found for this request',
   FINANCE_SENIOR_NOT_FOUND_ON_DROP_PROJECT: 'No senior found on this project',
-  FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS: 'Insufficient funds in the company account',
   FINANCE_DROP_SUMMARY_FORBIDDEN: 'Only a drop can see the drop summary',
   FINANCE_DROP_INCOMES_FORBIDDEN: 'Only a drop can see drop income',
   FINANCE_DROP_PAYMENTS_FORBIDDEN: 'Only a drop can see drop payouts',
@@ -187,20 +185,6 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_SENIOR_BALANCE_FORBIDDEN: "Only an admin or the senior can see a senior's balance",
   FINANCE_TOTAL_EARNED_FORBIDDEN: 'Only an admin can see the “total earned” figure',
   FINANCE_PENDING_OBLIGATIONS_FORBIDDEN: 'Only an admin or a senior can see pending obligations',
-  FINANCE_COMPANY_ACCOUNT_ACCESS_FORBIDDEN: 'Only an admin can see the company account',
-  FINANCE_COMPANY_WALLET_CHANGE_ADMIN_ONLY: 'Only an admin can change the company wallet',
-  FINANCE_WALLET_ADDRESS_INVALID:
-    'Invalid wallet address — it should be 0x followed by 40 hex characters',
-  FINANCE_COMPANY_REQUISITES_CHANGE_ADMIN_ONLY: 'Only an admin can change the company details',
-  FINANCE_COMPANY_REQUISITES_TOO_LONG:
-    'Company details must not exceed {maxChars, number} characters',
-  FINANCE_COMPANY_DEPOSIT_FORBIDDEN: 'Only a senior or a drop can deposit to the company account',
-  FINANCE_DEPOSIT_STATUS_ACCESS_FORBIDDEN:
-    'Only the person who made the deposit or an admin can see its status',
-  FINANCE_DIVIDEND_WITHDRAW_ADMIN_ONLY: 'Only an admin can withdraw dividends',
-  FINANCE_DIVIDEND_AMOUNT_MUST_BE_POSITIVE: 'The dividend amount must be greater than zero',
-  FINANCE_DIVIDEND_RECIPIENT_MUST_BE_ADMIN: "Dividends can only be withdrawn to an admin's account",
-  FINANCE_DIVIDEND_RECEIVER_ARCHIVED: "The recipient is archived — dividends can't be paid",
   FINANCE_USDT_OBLIGATION_CLOSE_CURRENCY_UNSUPPORTED:
     "A USDT obligation can't be closed in {currency} — choose USD or USDT",
   FINANCE_PENDING_ACCRUALS_LIST_FORBIDDEN: 'Only an admin or a senior can see pending obligations',
@@ -210,8 +194,6 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_OBLIGATION_ALREADY_CLOSED: 'The obligation is already closed or cancelled',
   FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE:
     'The drop or senior who made this payout already kept this share. Nothing to pay: the obligation is closed.',
-  FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT:
-    "The drop's share from this payout didn't go through the company account — choose an admin's personal account",
   FINANCE_DROP_OBLIGATION_CORRUPTED_CURRENCY:
     "The drop's obligation isn't recorded in USDT — it can't be closed with conversion and needs a manual reconciliation",
   FINANCE_SETTLEMENT_CURRENCY_MISMATCH_MANUAL_ONLY:

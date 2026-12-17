@@ -13,7 +13,6 @@ import {
   createSeniorIncomeSchema,
   createUsdtIncomeSchema,
   createAdminTransferSchema,
-  createDividendSchema,
   managerPaySalarySchema,
   managerSettleSeniorPayoutSchema,
   paySalarySchema,
@@ -227,26 +226,6 @@ describe('createUsdtIncomeSchema — explorer-only mandatory receipt', () => {
   it('accepts an explorer url', () => {
     expect(
       createUsdtIncomeSchema.safeParse({ ...base, receiptExternalUrl: EXPLORER_URL }).success,
-    ).toBe(true)
-  })
-})
-
-describe('createDividendSchema — explorer-only mandatory receipt', () => {
-  const base = { amount: 100, idempotencyKey: UUID }
-
-  it('rejects without a receipt', () => {
-    expect(createDividendSchema.safeParse(base).success).toBe(false)
-  })
-
-  it('rejects a file receipt', () => {
-    expect(createDividendSchema.safeParse({ ...base, receiptDocumentId: UUID2 }).success).toBe(
-      false,
-    )
-  })
-
-  it('accepts an explorer url', () => {
-    expect(
-      createDividendSchema.safeParse({ ...base, receiptExternalUrl: EXPLORER_URL }).success,
     ).toBe(true)
   })
 })

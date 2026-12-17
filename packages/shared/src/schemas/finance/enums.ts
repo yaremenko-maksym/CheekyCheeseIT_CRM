@@ -231,11 +231,10 @@ export function accountsForSalaryMonth(origin: SalaryOrigin | null | undefined):
   return origin !== 'ADJUSTED'
 }
 
-// task-drop-share-override-and-receiver (D3). Sentinel value for the "company
-// account" receiver of an admin-declared income — distinguishes crediting the
-// shared USDT pool from crediting a specific ADMIN's personal balance. Used by
-// BOTH `createAdminIncomeSchema` (task-admin-income-unified) and
-// `createUsdtIncomeSchema` below — declared once, before its first use.
+// task-drop-share-override-and-receiver (D3). The historical "company account"
+// receiver marker of an admin-declared income. Company-account removal S2: no
+// write schema accepts it any more; the export stays for the historical-row
+// readers (S3a).
 export const COMPANY_ACCOUNT_RECEIVER = 'COMPANY_ACCOUNT'
 
 // ---------------------------------------------------------------------------

@@ -19,8 +19,6 @@ import {
 } from './manager-cash-write.policy'
 import { bookAdminObligations } from './admin-obligations.util'
 import { resolveDropShare } from './drop-share-resolver'
-import { consumeTxHash, settlementConsumesTransfer } from './onchain-tx'
-import { OnChainClaimService } from './onchain-claim.service'
 import { assertReceiptDocumentBindable, receiptAlreadyBound } from './receipt.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
@@ -71,16 +69,14 @@ function namedIncomeReceiver(
 /**
  * Admin income recording: the ADMIN_INCOME write paths (`createAdminIncome` for
  * FOP/GIG projects, `declareUsdtProjectIncome` for USDT-payment projects) with
- * their RBAC gates, on-chain hash claim, idempotency and company-obligation
- * booking. Depends on the database, the on-chain claim registry and the
- * transaction lifecycle; never on TransactionsService. Both methods return the
+ * their RBAC gates, idempotency and company-obligation booking. Depends on the
+ * database and the transaction lifecycle; never on TransactionsService. Both methods return the
  * created (or replayed) row id; the facade performs the viewer-scoped read-back.
  */
 @Injectable()
 export class AdminIncomeService {
   constructor(
     private readonly db: DatabaseService,
-    private readonly onChainClaim: OnChainClaimService,
     private readonly lifecycle: TransactionLifecycleService,
   ) {}
 
@@ -295,14 +291,11 @@ export class AdminIncomeService {
 
     const currency = data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH'
 
-    // Security-review PR #438 (HIGH-3) tied the on-chain hash claim to a company-pool credit
-    // (`settlementConsumesTransfer`). Company-account removal S2: no admin income credits the pool
-    // any more, so the claim below is inert (funding is always NULL); it goes with the company
-    // balance in a later leaf.
+    // Company-account removal S2: no admin income credits the company pool, so neither writer
+    // claims the on-chain hash any more (the claim was tied to that credit, PR #438 HIGH-3).
     // LOW (round 3): RECORD the hash whenever the receipt carries one — both
-    // writers now follow the same rule, and attribution is useful even on a
-    // personal income. CLAIMING is the separate decision below
-    // (`settlementConsumesTransfer`): recording ≠ spending.
+    // writers follow the same rule, and attribution is useful even on a
+    // personal income: recording ≠ spending.
     const onChainTxHash = extractOnChainTxHash(data.receiptExternalUrl)
 
     // SR-809-H-1 / owner decision D-2: ONE server-side policy decides whether
@@ -393,33 +386,6 @@ export class AdminIncomeService {
               backdateReason: dateDecision.backdateReason,
             }),
           )
-        }
-
-        if (settlementConsumesTransfer({ kind: 'ADMIN_INCOME', fundingSource })) {
-          const claim = await consumeTxHash(dbtx, {
-            txHash: data.receiptExternalUrl ?? '',
-            purpose: 'ADMIN_INCOME',
-            referenceId: inserted!.id,
-            consumedByUserId: currentUser.id,
-          })
-          // MED-1: an unclaimable receipt on a CREDITING path must be visible.
-          if (!claim.claimed) {
-            await this.onChainClaim.recordUnclaimedCredit(dbtx, {
-              path: 'createAdminIncome',
-              transactionId: inserted!.id,
-              actorId: currentUser.impersonatorId ?? currentUser.id,
-            })
-          }
-          // MED-J: spending a transfer an ADMIN had released is legitimate but
-          // must be reconstructable — record the second half of the pair.
-          if (claim.reclaimedAfterRelease) {
-            await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
-              path: 'createAdminIncome',
-              txHash: data.receiptExternalUrl ?? '',
-              referenceId: inserted!.id,
-              actorId: currentUser.impersonatorId ?? currentUser.id,
-            })
-          }
         }
 
         return inserted!
@@ -650,8 +616,7 @@ export class AdminIncomeService {
               receiptDocumentId: data.receiptDocumentId ?? null,
               receiptExternalUrl: data.receiptExternalUrl ?? null,
               // The explorer link is the on-chain evidence for this income; record
-              // the hash it points at (MED-1) so the row is attributable and the
-              // registry claim below has a visible counterpart on the ledger.
+              // the hash it points at (MED-1) so the row is attributable.
               txHash: extractOnChainTxHash(data.receiptExternalUrl) ?? null,
               notes: data.notes ?? null,
               txDate: dateDecision.txDate,
@@ -671,49 +636,6 @@ export class AdminIncomeService {
               backdateReason: dateDecision.backdateReason,
             }),
           )
-        }
-
-        // ── MED-1 (security-review PR #438): ADMIN_INCOME is the THIRD term
-        // the ledger company-account balance credits (alongside
-        // COMPANY_DEPOSIT and PAYOUT/COMPANY_ACCOUNT), so leaving it outside the
-        // consumed-hash registry kept the "one on-chain transfer settles exactly
-        // one thing" invariant non-global: the same transfer could be declared
-        // as admin income AND settle a payout / credit a deposit. The receipt is
-        // MANDATORY and explorer-only for USDT income, so its link carries the
-        // hash — claim it here, inside the same transaction as the credit.
-        //
-        // A no-op when the link carries no hash (nothing on-chain to consume);
-        // a collision surfaces as 23505 → the catch below turns it into a clean
-        // 400 rather than a 500.
-        //
-        // HIGH-3 (round 2): the claim is tied to the CREDITING condition, not
-        // to the row type — `settlementConsumesTransfer`. A personal admin
-        // declaration (fundingSource null) never touches the company balance
-        // and references a transfer to that admin's OWN wallet, so burning its
-        // hash would block that transfer's real payer for nothing. Company-account
-        // removal S2: every declaration is personal now, so this claim is inert.
-        if (settlementConsumesTransfer({ kind: 'ADMIN_INCOME', fundingSource })) {
-          const claim = await consumeTxHash(dbtx, {
-            txHash: data.receiptExternalUrl ?? '',
-            purpose: 'ADMIN_INCOME',
-            referenceId: tx!.id,
-            consumedByUserId: currentUser.id,
-          })
-          if (!claim.claimed) {
-            await this.onChainClaim.recordUnclaimedCredit(dbtx, {
-              path: 'declareUsdtProjectIncome',
-              transactionId: tx!.id,
-              actorId: currentUser.impersonatorId ?? currentUser.id,
-            })
-          }
-          if (claim.reclaimedAfterRelease) {
-            await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
-              path: 'declareUsdtProjectIncome',
-              txHash: data.receiptExternalUrl ?? '',
-              referenceId: tx!.id,
-              actorId: currentUser.impersonatorId ?? currentUser.id,
-            })
-          }
         }
 
         await bookAdminObligations(dbtx, {

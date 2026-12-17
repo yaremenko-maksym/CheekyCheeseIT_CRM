@@ -6,7 +6,6 @@
  * order, rather than derived from the schema under test.
  */
 import { describe, expect, it } from 'vitest'
-import { companyDepositStatusSchema } from './company-account'
 import {
   accountsForSalaryMonth,
   AUTOMATIC_SALARY_ORIGINS,
@@ -84,10 +83,6 @@ describe('finance enums — exact members, in declaration order', () => {
       'USER_DEFAULT',
       'ADMIN',
     ])
-  })
-
-  it('companyDepositStatusSchema', () => {
-    expect(companyDepositStatusSchema.options).toEqual(['PENDING', 'PAID', 'REJECTED'])
   })
 
   it('pendingObligationDebtorTypeSchema', () => {

@@ -51,11 +51,6 @@ describe('createAdminIncomeSchema — receiverId=COMPANY_ACCOUNT is REJECTED (co
         ? result.error.issues.find((i) => i.path[0] === 'receiverId')
         : undefined
       expect(issue).toBeDefined()
-      // The old USDT-only contradiction refine is gone with the pool.
-      const legacy = !result.success
-        ? result.error.issues.find((i) => i.message === 'zod.COMPANY_ACCOUNT_USDT_ONLY')
-        : undefined
-      expect(legacy).toBeUndefined()
     },
   )
 

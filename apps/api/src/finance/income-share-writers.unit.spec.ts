@@ -149,7 +149,7 @@ async function dropIncome(p: Record<string, unknown>, users: unknown[], amount =
 
 async function adminIncome(p: Record<string, unknown>, amount = 100) {
   const { db, inserted } = makeDb({ ...p, seniorId: ADMIN.id }, [])
-  await new AdminIncomeService(db as never, {} as never, lifecycle as never).createAdminIncome(
+  await new AdminIncomeService(db as never, lifecycle as never).createAdminIncome(
     { projectId: PROJECT_ID, amount, currency: 'EUR', receiptExternalUrl: RECEIPT },
     ADMIN,
   )
@@ -166,15 +166,7 @@ async function usdtIncome(p: Record<string, unknown>, users: unknown[], amount =
     [ADMIN_RECEIVER_ROW, ...users],
     [ADMIN_RECEIVER_ROW, { managerId: row['managerId'] ?? null, status: row['status'] }],
   )
-  const onChainClaim = {
-    recordUnclaimedCredit: vi.fn(async () => undefined),
-    recordReclaimAfterRelease: vi.fn(async () => undefined),
-  }
-  await new AdminIncomeService(
-    db as never,
-    onChainClaim as never,
-    lifecycle as never,
-  ).declareUsdtProjectIncome(
+  await new AdminIncomeService(db as never, lifecycle as never).declareUsdtProjectIncome(
     {
       projectId: PROJECT_ID,
       amount,

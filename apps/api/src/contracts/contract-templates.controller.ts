@@ -55,7 +55,7 @@ export class ContractTemplatesController {
   // Explicit @Inject so Nest's DI can construct this controller in the
   // vitest/esbuild test env (which omits `design:paramtypes`), letting the
   // preview-pdf integration spec exercise the REAL controller + guards. No-op
-  // in prod (tsc/SWC emit the metadata). Mirrors CompanyAccountController.
+  // in prod (tsc/SWC emit the metadata). Mirrors VacanciesController.
   constructor(
     @Inject(ContractTemplatesService) private readonly service: ContractTemplatesService,
     @Inject(DatabaseService) private readonly db: DatabaseService,

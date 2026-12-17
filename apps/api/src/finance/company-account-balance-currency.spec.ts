@@ -2,11 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { inspect } from 'util'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
-import { Logger } from '@nestjs/common'
 import type { DatabaseService } from '../database/database.service'
 import {
   CompanyAccountOffCurrencyError,
-  computeCompanyAccountBalanceForDisplay,
   computeCompanyAccountBalanceFromLedger,
 } from './company-account-balance'
 
@@ -378,32 +376,18 @@ describe('C-3: assertNoOffCurrencyCompanyRows (last query, mocked db)', () => {
 })
 
 /**
- * SEC-1 (mega-audit wave 2, review round 2) — localization test.
+ * SEC-1 (mega-audit wave 2, review round 2) — the money gate fails CLOSED.
  *
- * The security-reviewer flagged a real gap: nothing proved the off-currency
- * guard's failure mode was actually LOCALIZED — that a money-moving gate
- * still refuses (fail-closed, correct) while a read-only display path
- * degrades instead of 500ing (stays alive, also correct). Before this test,
- * BOTH entry points shared the exact same throw, so an accidental future
- * regression that made the display path start throwing again — or, just as
- * bad, made the "safe" wrapper start swallowing genuine DB errors — would
- * have been invisible to every other test in this file.
- *
- * `computeCompanyAccountBalanceFromLedger` stands in for the four money
- * gates (createExpense/paySalary/settleByAdmin/createDividend — all call
- * it directly, unchanged by this PR); `computeCompanyAccountBalanceForDisplay`
- * is the display-safe wrapper the diagnostic screen should call. See its
- * docstring in company-account-balance.ts for the caller-wiring note (out of
- * this task's zone — company-account.service.ts is not touched here).
+ * `computeCompanyAccountBalanceFromLedger` stands in for every caller that
+ * reads the historical ledger: on an off-currency company row it must refuse
+ * with a named, distinguishable error rather than return a silently wrong sum.
+ * (S2: the display-safe wrapper left with GET /company-account.)
  */
-describe('SEC-1: gate throws / display degrades — localization of the off-currency guard', () => {
+describe('SEC-1: the ledger gate throws a named off-currency error', () => {
   // Routed by CONTENT, not call position: the guard's COUNT(*) query is
-  // distinguished from the 8 SUM-term queries by inspecting the projection
-  // object each `select()` call receives. Round 3 (SEC-1 wiring) made
-  // `computeCompanyAccountBalanceForDisplay` call the 8-term sum TWICE on the
-  // degraded path (once inside the failed guarded attempt, once again for
-  // the best-effort recompute) — a position-based mock (call #9 = the guard)
-  // silently breaks the moment the call COUNT changes; this one does not.
+  // distinguished from the SUM-term queries by inspecting the projection
+  // object each `select()` call receives, so a change in the call COUNT does
+  // not silently break the mock.
   function makeDb(ninthTotal: string, sumTotal = '0') {
     const select = vi.fn((projection: unknown) => {
       const isCountQuery = inspect(projection, { depth: 10 }).includes('COUNT(*)')
@@ -423,87 +407,10 @@ describe('SEC-1: gate throws / display degrades — localization of the off-curr
     )
   })
 
-  it('the DISPLAY path (computeCompanyAccountBalanceForDisplay) does NOT throw on the same condition — degrades instead, with a best-effort balance', async () => {
-    // sumTotal=100 on every one of the 10 terms → 3 credit terms − 7 debit
-    // terms = 300 − 700 = −400. A non-zero, non-default figure — proves the
-    // degraded `balance` is a REAL recomputation, not a hardcoded 0/null.
-    const db = makeDb('4', '100')
-    const reading = await computeCompanyAccountBalanceForDisplay(db)
-    expect(reading.reliable).toBe(false)
-    expect(reading.offCurrencyCount).toBe(4)
-    expect(reading.balance).toBe(-400)
-  })
-
-  it('the DISPLAY path stays reliable and returns the real balance on a clean ledger', async () => {
-    const db = makeDb('0')
-    const reading = await computeCompanyAccountBalanceForDisplay(db)
-    expect(reading.reliable).toBe(true)
-    expect(reading.offCurrencyCount).toBe(0)
-    expect(reading.balance).toBe(0) // all 8 SUM terms mocked to '0' in makeDb
-  })
-
-  it('the DISPLAY path does NOT swallow a genuine (non-off-currency) failure — it must stay loud too', async () => {
-    // A DB error surfacing from one of the 8 SUM terms (e.g. connection drop)
-    // is a DIFFERENT failure mode than "the guard found a bad row" — must
-    // propagate, not get silently mapped to a misleading reliable:false.
-    //
-    // Mutation-gate (`instanceof CompanyAccountOffCurrencyError` → `true`):
-    // a mock that rejects EVERY call would still reject the same way under
-    // that mutant (the fallback recompute would ALSO fail), so the assertion
-    // alone cannot kill it. This mock instead FAILS the first 8-term cycle
-    // and SUCCEEDS on any later cycle — correct code never reaches a second
-    // cycle (it rethrows immediately); the mutant WOULD reach it (treats the
-    // plain Error as the off-currency case, retries via `sumLedgerTerms`,
-    // and that retry succeeds) — resolving instead of rejecting, and calling
-    // `select` far more than 8 times.
-    let firstCycleDone = false
-    let callsInFirstCycle = 0
-    const select = vi.fn(() => ({
-      from: () => ({
-        where: () => {
-          if (!firstCycleDone) {
-            callsInFirstCycle++
-            if (callsInFirstCycle === 10) firstCycleDone = true
-            return Promise.reject(new Error('connection terminated unexpectedly'))
-          }
-          return Promise.resolve([{ total: '0' }])
-        },
-      }),
-    }))
-    const db = { select } as unknown as DatabaseService['db']
-    await expect(computeCompanyAccountBalanceForDisplay(db)).rejects.toThrow(
-      /connection terminated unexpectedly/,
-    )
-    // Exactly the 10-term sum ran once — the off-currency guard's final query
-    // never fires (the Promise.all already rejected) AND, crucially, the
-    // best-effort recompute never fires either (that would add MORE calls).
-    expect(select).toHaveBeenCalledTimes(10)
-  })
-
   it('CompanyAccountOffCurrencyError carries a named, distinguishable .name (not the default "Error")', () => {
     const err = new CompanyAccountOffCurrencyError(3)
     expect(err.name).toBe('CompanyAccountOffCurrencyError')
     expect(err.count).toBe(3)
     expect(err).toBeInstanceOf(Error)
-  })
-
-  it('the display-degraded log carries the real detail message and the module-scoped logger context', async () => {
-    const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
-    try {
-      const db = makeDb('7')
-      await computeCompanyAccountBalanceForDisplay(db)
-
-      expect(errorSpy).toHaveBeenCalledTimes(1)
-      const [message] = errorSpy.mock.calls[0]!
-      expect(message).toContain('company-account balance display degraded — ')
-      expect(message).toContain('found 7 company-account row(s)')
-
-      // The `this` the spy was invoked on IS the module-level Logger instance
-      // — its bound context is what actually prefixes the printed log line.
-      const boundLogger = errorSpy.mock.instances[0] as unknown as { context?: string }
-      expect(boundLogger.context).toBe('company-account-balance')
-    } finally {
-      errorSpy.mockRestore()
-    }
   })
 })

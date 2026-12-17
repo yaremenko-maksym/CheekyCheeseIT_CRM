@@ -4,7 +4,6 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { z } from 'zod'
-import { createCompanyDepositSchema } from './company-account'
 import {
   adminUpdateTransactionSchema,
   createAdminIncomeSchema,
@@ -471,7 +470,6 @@ describe.each([
     createAdminTransferSchema,
     { amount: 10, currency: 'USD', receiverId: UUID2, receiptExternalUrl: PLAIN_LINK },
   ],
-  ['company deposit', createCompanyDepositSchema, { txHashOrLink: '0x' + 'a'.repeat(64) }],
 ] as const)('%s create idempotency key', (_route, schema, payload) => {
   it('requires a UUID and preserves it in the parsed payload', () => {
     expect(schema.safeParse(payload).success).toBe(false)

@@ -470,4 +470,15 @@ describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {
     const live = unguarded.map((h) => h.key).sort()
     expect(live).toEqual(Object.keys(UNGUARDED).sort())
   })
+
+  // Company-account removal S2 (AC 1): no route under /api/company-account is mounted any more.
+  it('no controller is mounted under /company-account', () => {
+    const paths = collectControllers().flatMap((ctor) => {
+      const p = Reflect.getMetadata(PATH_METADATA, ctor) as string | string[] | undefined
+      return Array.isArray(p) ? p : [p ?? '']
+    })
+    // Non-vacuity floor (50 controllers after S2), not a count.
+    expect(paths.length).toBeGreaterThan(40)
+    expect(paths.filter((p) => /^\/?company-account(\/|$)/.test(p))).toEqual([])
+  })
 })

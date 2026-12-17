@@ -107,12 +107,8 @@ function make(
       },
     },
   }
-  const onChainClaim = {
-    recordUnclaimedCredit: vi.fn(async () => undefined),
-    recordReclaimAfterRelease: vi.fn(async () => undefined),
-  }
   const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
-  const svc = new AdminIncomeService(db as never, onChainClaim as never, lifecycle as never)
+  const svc = new AdminIncomeService(db as never, lifecycle as never)
   return { svc, inserted, liveFindFirst, usersFindFirst, lockedFor }
 }
 

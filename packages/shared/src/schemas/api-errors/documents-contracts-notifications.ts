@@ -350,7 +350,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   CONTRACT_BODY_UNFILLED_PLACEHOLDER: /* i18n */ {
     id: 'api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER',
     message:
-      '{source, select, requisites {У реквізитах компанії} profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її, перш ніж позначати контракт готовим до підписання',
+      '{source, select, profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її, перш ніж позначати контракт готовим до підписання',
   },
   EMPLOYEE_CONTRACT_NOT_FOUND: /* i18n */ {
     id: 'api-error.EMPLOYEE_CONTRACT_NOT_FOUND',
@@ -567,7 +567,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   CONTRACT_UNFILLED_PLACEHOLDER:
     "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark «[ВПИШИ: …]» (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}",
   CONTRACT_BODY_UNFILLED_PLACEHOLDER:
-    "{source, select, requisites {The company details still contain} profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark «[ВПИШИ: …]» (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready.",
+    "{source, select, profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark «[ВПИШИ: …]» (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready.",
   EMPLOYEE_CONTRACT_NOT_FOUND: 'No active employee contract found for this user',
   ADMIN_DOES_NOT_SIGN_CONTRACTS:
     "An administrator doesn't sign a contract — there's nothing to sign",

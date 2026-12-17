@@ -529,12 +529,12 @@ export class TransactionEntryService {
     // out is a departed partner handing back what they still hold, which is
     // exactly the settlement half this task must not break.
     //
-    // Unreachable today for the same four reasons spelled out on the dividend
-    // path (`CompanyAccountService.createDividend`) — an archived ADMIN cannot
+    // Unreachable today for the same four reasons spelled out on the former dividend
+    // path (removed in company-account removal S2) — an archived ADMIN cannot
     // be produced through the API. Kept as a lock on a door that does not
     // exist yet, not as dead code.
     //
-    // Read the dividend path's comment before relaxing this one: an ADMIN
+    // Read the former dividend path's comment (git history) before relaxing this one: an ADMIN
     // partner has NO `pending_obligations` row (that table's only writer
     // stamps a senior or a drop, never an admin), so their accumulated share
     // exists solely as a derived HOLDING balance. With this guard the archived

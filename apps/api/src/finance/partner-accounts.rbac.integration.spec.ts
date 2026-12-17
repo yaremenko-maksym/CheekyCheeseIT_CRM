@@ -16,7 +16,7 @@ import {
  *  - SENIOR / JUNIOR / HR (onboarded, so the refusal is the handler's, not the OnboardingGuard's)
  *    are 403 on both routes;
  *  - `GET /api/finance/summary` for a MANAGER answers his partner account and nothing of the
- *    company figures; `GET /api/company-account` and `GET /api/admin/summary` stay 403 for him.
+ *    company figures; `GET /api/admin/summary` stays 403 for him.
  *
  * Run (NEVER against crm_db):
  *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa_pm9a \
@@ -153,8 +153,9 @@ describe.skipIf(!hasDatabaseUrl())('PR 9a — partner accounts over HTTP', () =>
     expect(res.body).toMatchObject({ partnerAccount: { userId: app.manager.id } })
   })
 
-  it('the company account and the admin summary stay ADMIN-only', async () => {
-    for (const url of ['/api/company-account', '/api/admin/summary']) {
+  // Company-account removal S2 deleted GET /api/company-account, so only the admin summary is probed.
+  it('the admin summary stays ADMIN-only', async () => {
+    for (const url of ['/api/admin/summary']) {
       const denied = await app.call(app.manager, 'GET', url)
       expect({ url, denied: deniedReason(denied) }).toEqual({ url, denied: null })
       const admin = await app.call(app.admin, 'GET', url)

@@ -8,8 +8,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
-import { CompanyAccountService } from './company-account.service'
 import { TransactionsService } from './transactions.service'
+import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
 import type { DepositVerification, EtherscanService } from './etherscan.service'
@@ -179,12 +179,6 @@ class TestDatabaseModule {}
         }),
       inject: [DatabaseService],
     },
-    {
-      provide: CompanyAccountService,
-      useFactory: (db: DatabaseService) =>
-        new CompanyAccountService(db, fakeEtherscan as EtherscanService),
-      inject: [DatabaseService],
-    },
   ],
 })
 class PayoutTestModule {}
@@ -193,7 +187,6 @@ describe.skipIf(!hasDatabaseUrl())(
   'payout → company wallet — on-chain confirm + manual-confirm RBAC (real DB)',
   () => {
     let svc: TransactionsService
-    let companySvc: CompanyAccountService
     let dbSvc: DatabaseService
     // S2 (company-account removal, D11): a payout needs exactly one active ADMIN with a USDT
     // wallet; the request now names that wallet.
@@ -222,7 +215,8 @@ describe.skipIf(!hasDatabaseUrl())(
     async function balance(): Promise<number> {
       // S2 (D9): a settled payout now credits the sole ADMIN, not the company account.
       return (
-        (await companySvc.getAccount(ADMIN)).balance + (await adminPayoutCredit(dbSvc.db, ADMIN.id))
+        (await computeCompanyAccountBalanceFromLedger(dbSvc.db)) +
+        (await adminPayoutCredit(dbSvc.db, ADMIN.id))
       )
     }
 
@@ -281,7 +275,6 @@ describe.skipIf(!hasDatabaseUrl())(
       const moduleRef = await Test.createTestingModule({ imports: [PayoutTestModule] }).compile()
       await moduleRef.init()
       svc = moduleRef.get(TransactionsService)
-      companySvc = moduleRef.get(CompanyAccountService)
       dbSvc = moduleRef.get(DatabaseService)
 
       const db = dbSvc.db

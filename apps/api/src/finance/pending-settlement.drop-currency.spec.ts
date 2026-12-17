@@ -108,7 +108,7 @@ function makeSourceTx(overrides: Record<string, unknown> = {}) {
     validatedBy: null,
     validatedAt: null,
     rejectionReason: null,
-    notes: 'Drop IOU (debtor=COMPANY)',
+    notes: 'Drop IOU (debtor=ADMIN)',
     salaryMonth: null,
     txDate: null,
     receiptDocumentId: null,

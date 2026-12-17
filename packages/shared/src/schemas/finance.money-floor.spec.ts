@@ -53,7 +53,6 @@ import {
   adminUpdateTransactionSchema,
   createAdminIncomeSchema,
   createAdminTransferSchema,
-  createDividendSchema,
   createDropIncomeSchema,
   createExpenseSchema,
   createSalarySchema,
@@ -315,9 +314,6 @@ describe('createExpenseSchema.amount — floor', () => {
     expect(result.success).toBe(false)
     const issue = (result.error?.issues ?? []).find((i) => i.path.join('.') === 'fundingSource')
     expect(issue).toBeDefined()
-    expect(
-      (result.error?.issues ?? []).some((i) => i.message === 'zod.COMPANY_ACCOUNT_USDT_ONLY'),
-    ).toBe(false)
   })
 })
 
@@ -409,27 +405,6 @@ describe('adminUpdateTransactionSchema.amount — floor (optional field)', () =>
   })
 })
 
-describe('createDividendSchema.amount — floor, but deliberately NO new ceiling', () => {
-  const base = { idempotencyKey: IDEMPOTENCY_KEY, receiptExternalUrl: EXPLORER_RECEIPT }
-
-  it('rejects an amount below the smallest storable unit', () => {
-    expect(createDividendSchema.safeParse({ ...base, amount: TOO_SMALL }).success).toBe(false)
-  })
-
-  it('accepts exactly the smallest storable amount', () => {
-    expect(
-      createDividendSchema.safeParse({ ...base, amount: MIN_TRANSACTION_AMOUNT }).success,
-    ).toBe(true)
-  })
-
-  // The floor fix must NOT smuggle in a ceiling this schema never had — "no
-  // balance gate" is an explicit, unrelated business decision (see the
-  // schema's own comment) that this task does not touch.
-  it('still accepts a very large dividend — no ceiling was added by this fix', () => {
-    expect(createDividendSchema.safeParse({ ...base, amount: 10_000_000 }).success).toBe(true)
-  })
-})
-
 // ── juniorSalaryOverride — a DIFFERENT column scale (numeric(10,2), not
 // (18,6)) — its own MIN/decimal-places constants, deliberately NOT reusing
 // MIN_TRANSACTION_AMOUNT/AMOUNT_DECIMAL_PLACES (see the schema comment).
@@ -508,21 +483,6 @@ describe('amount: 0 — schema-level wiring: only .positive()\'s own issue, neve
     const result = createSalarySchema.safeParse({
       receiverId: RECEIVER_ID,
       salaryMonth: '2026-08',
-      amount: 0,
-    })
-    expect(result.success).toBe(false)
-    const messages = !result.success ? result.error.issues.map((i) => i.message) : []
-    expect(messages.some((m) => m === 'zod.TRANSACTION_AMOUNT_TOO_SMALL')).toBe(false)
-  })
-
-  // The schema with NO `.max()` — the reviewer's own reproduction used this
-  // exact field ("подмена на transactionAmountError роняет ровно тест про
-  // дивиденд на 10M"); pinning amount:0 here too so the guard fix and the
-  // no-ceiling guarantee are both covered on the same field.
-  it('createDividendSchema', () => {
-    const result = createDividendSchema.safeParse({
-      idempotencyKey: IDEMPOTENCY_KEY,
-      receiptExternalUrl: EXPLORER_RECEIPT,
       amount: 0,
     })
     expect(result.success).toBe(false)

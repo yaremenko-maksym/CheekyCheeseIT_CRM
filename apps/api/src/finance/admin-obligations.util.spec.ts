@@ -89,7 +89,7 @@ describe('bookAdminObligations', () => {
       payoutRequestId: 'pr1',
       seniorSharePercent: 33.333,
       seniorSharePercentSource: 'TEAM',
-      notes: 'Company owes — senior IOU (debtor=COMPANY)',
+      notes: 'Admin owes — senior IOU (debtor=ADMIN)',
       sourceIncomeTransactionId: 'inc1',
       companyNameSnapshot: 'Acme',
       periodMonth: '2026-11',
@@ -112,7 +112,7 @@ describe('bookAdminObligations', () => {
       dropCascadeOrigin: true,
       dropSharePercent: 10,
       dropSharePercentSource: 'PROJECT',
-      notes: 'Company owes — drop IOU (debtor=COMPANY)',
+      notes: 'Admin owes — drop IOU (debtor=ADMIN)',
       periodMonth: '2026-11',
     })
     expect(inserted[3]).toMatchObject({
@@ -221,7 +221,7 @@ describe('bookAdminObligations', () => {
       payoutRequestId: null,
       sourceIncomeTransactionId: null,
       txDate,
-      notes: 'USDT income — drop IOU (debtor=COMPANY)',
+      notes: 'USDT income — drop IOU (debtor=ADMIN)',
     })
     expect(inserted[1]).toMatchObject({ payoutRequestId: null, status: 'PENDING' })
   })

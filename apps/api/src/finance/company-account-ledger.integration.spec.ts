@@ -13,12 +13,10 @@ import { COMPANY_ACCOUNT_RECEIVER, createAdminIncomeSchema } from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
-import { CompanyAccountService } from './company-account.service'
 import type { InvoicesService } from '../invoices/invoices.service'
 import type { DocumentsService } from '../documents/documents.service'
 import type { EtherscanService } from './etherscan.service'
 import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
-import { withIsolatedOffCurrencyRow } from './__test-helpers__/off-currency-fixture'
 import { companyAccount, projects, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
@@ -37,11 +35,12 @@ import { computeInHand, type HoldingRates } from './holding'
  *   AC5 — ADMIN_INCOME COMPANY_ACCOUNT: USDT, CREDITS the company balance AND is
  *         excluded from the admin owner's personal balance (getSummary);
  *         legacy ADMIN_INCOME credits the admin personal balance as before.
- *   AC6 — Reconciliation: the DISPLAY balance (CompanyAccountService.getAccount)
- *         == the GATE balance (computeCompanyAccountBalanceFromLedger) for a data
- *         set exercising ALL 6 ledger terms.
+ *   AC6 — C1: the historical ledger reader (computeCompanyAccountBalanceFromLedger)
+ *         counts a data set exercising ALL 6 ledger terms. (S2: the display
+ *         reader behind GET /company-account is gone; only the ledger reader
+ *         remains.)
  *
- * No mocks for the balance math — both display and gate read the same ledger.
+ * No mocks for the balance math.
  * Invoices/Documents/Etherscan collaborators are stubbed (irrelevant here).
  *
  * Run against the scratch DB:
@@ -133,11 +132,6 @@ class TestDatabaseModule {}
         }),
       inject: [DatabaseService],
     },
-    {
-      provide: CompanyAccountService,
-      useFactory: (db: DatabaseService) => new CompanyAccountService(db, stubEtherscan),
-      inject: [DatabaseService],
-    },
   ],
 })
 class LedgerTestModule {}
@@ -167,7 +161,6 @@ describe.skipIf(!hasDatabaseUrl())(
   'company-account ledger + reconciliation (real DB, no mocks)',
   () => {
     let txSvc: TransactionsService
-    let caSvc: CompanyAccountService
     let dbSvc: DatabaseService
 
     // Wipe every ledger row authored by our personas so the balance is fully
@@ -205,14 +198,8 @@ describe.skipIf(!hasDatabaseUrl())(
       return (await computeInHand(dbSvc.db, ADMIN.id, PEG_RATES)).usd
     }
 
-    // DISPLAY balance via the public endpoint service (GLOBAL aggregate).
-    async function displayBalance(): Promise<number> {
-      return (await caSvc.getAccount(ADMIN)).balance
-    }
-
-    // GATE balance via the shared helper directly (same fn the service gates on,
-    // GLOBAL aggregate). Used for the reconciliation (display == gate) check and
-    // for sizing gate-trip amounts.
+    // Ledger balance via the shared helper directly (GLOBAL aggregate). Used for
+    // sizing amounts above the balance.
     async function gateBalance(): Promise<number> {
       return computeCompanyAccountBalanceFromLedger(dbSvc.db)
     }
@@ -274,7 +261,6 @@ describe.skipIf(!hasDatabaseUrl())(
       const moduleRef = await Test.createTestingModule({ imports: [LedgerTestModule] }).compile()
       await moduleRef.init()
       txSvc = moduleRef.get(TransactionsService)
-      caSvc = moduleRef.get(CompanyAccountService)
       dbSvc = moduleRef.get(DatabaseService)
 
       const db = dbSvc.db
@@ -604,9 +590,9 @@ describe.skipIf(!hasDatabaseUrl())(
       })
     })
 
-    // ── AC6 — Reconciliation: display == gate across ALL six terms ─────────────
-    describe('reconciliation — display balance == gate balance (AC6)', () => {
-      it('display (getAccount) and gate (shared helper) agree with all 6 terms present', async () => {
+    // ── AC6 — C1: the ledger reader counts ALL six historical terms ────────────
+    describe('C1 — the ledger reader counts every historical term (AC6)', () => {
+      it('counts all 6 terms present', async () => {
         // Our own scoped contribution before inserting the six rows.
         const baseline = await myContribution()
 
@@ -676,16 +662,6 @@ describe.skipIf(!hasDatabaseUrl())(
           }),
         ])
 
-        // RECONCILIATION (the core AC6 claim): the DISPLAY balance and the GATE
-        // balance are produced by the SAME shared function, so for identical global
-        // state they are byte-for-byte identical. Read gate, display, gate again;
-        // display must sit exactly on a gate reading (sandwich tolerates a
-        // concurrent insert from a parallel spec without false-failing).
-        const g1 = await gateBalance()
-        const display = await displayBalance()
-        const g2 = await gateBalance()
-        expect([g1, g2]).toContain(display)
-
         // Our scoped contribution moved by EXACTLY +980 (deterministic correctness
         // of all six terms, independent of any concurrent global activity).
         expect(await myContribution()).toBe(baseline + 980)
@@ -740,54 +716,6 @@ describe.skipIf(!hasDatabaseUrl())(
         // salary, legacy expense and legacy admin-income are all ignored by the
         // formula (deterministic regardless of concurrent global activity).
         expect(await myContribution()).toBe(baseline + 500)
-      })
-    })
-
-    // ── SEC-1 (mega-audit wave 2, round 3) — display path survives an ────────
-    //    off-currency row, THROUGH THE REAL SERVICE against REAL Postgres ────
-    describe('SEC-1: getAccount() degrades instead of 500ing on a real off-currency row (round 3)', () => {
-      // Round 4 (isolation): unlike the createExpense/paySalary behavioural
-      // tests above, `gateBalance()` here calls
-      // `computeCompanyAccountBalanceFromLedger` DIRECTLY — not through a gate
-      // — so it never acquires `COMPANY_ACCOUNT_LOCK_KEY` itself. Wrapping this
-      // test in `withIsolatedOffCurrencyRow` is therefore safe (no self-deadlock)
-      // and protects any OTHER concurrently-running agent's REAL gate call from
-      // observing this row.
-      it('a genuine off-currency company row does NOT throw through caSvc.getAccount() — the screen stays alive', async () => {
-        await seedDeposit(1000) // ensure a non-trivial ledger baseline
-
-        // A company-funded EXPENSE booked in UAH — the write path is SUPPOSED to
-        // hardcode USDT (createExpense); this row simulates the ONE future-bug
-        // scenario C-3/SEC-1 are about (a write path that forgets to).
-        await withIsolatedOffCurrencyRow(
-          _pool!,
-          dbSvc.db,
-          {
-            id: 'ca110000-0000-4000-ee00-000000000003',
-            txDate: resolveTransactionDate(null),
-            type: 'EXPENSE',
-            status: 'PAID',
-            amount: '250',
-            currency: 'UAH',
-            senderId: ADMIN.id,
-            fundingSource: 'COMPANY_ACCOUNT',
-            createdBy: ADMIN.id,
-          },
-          async () => {
-            // The GATE (shared helper, same one createExpense/paySalary/
-            // settleByAdmin/createDividend call directly) still throws —
-            // unchanged by round 3.
-            await expect(gateBalance()).rejects.toThrow()
-
-            // getAccount() — the REAL service method behind GET /api/company-account
-            // — does NOT throw. It resolves with a finite, plain-number balance
-            // (CompanyAccountDto.balance stays z.number(); no shape change).
-            const acc = await caSvc.getAccount(ADMIN)
-            expect(typeof acc.balance).toBe('number')
-            expect(Number.isFinite(acc.balance)).toBe(true)
-            expect(acc.walletAddress).toBeDefined()
-          },
-        )
       })
     })
   },

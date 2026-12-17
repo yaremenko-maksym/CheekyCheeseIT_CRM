@@ -83,9 +83,7 @@ export const transactionBusinessDateFields = {
  *   createExpenseSchema.amount, createSalarySchema.amount (the field named in
  *   the task — `createSalary(amount: 1e-7)` used to validate and land as
  *   `0.000000`), createAdminTransferSchema.amount,
- *   adminUpdateTransactionSchema.amount, createDividendSchema.amount (no
- *   pre-existing ceiling — the floor does not add one; "no balance gate" is
- *   an unrelated, untouched business decision), and
+ *   adminUpdateTransactionSchema.amount, and
  *   updateProjectFinanceSettingsSchema.juniorSalaryOverride (its OWN floor —
  *   `numeric(10,2)`, not `(18,6)`; feeds the `createMonthlySalaries` cron
  *   insert directly, bypassing `createSalarySchema` entirely).
@@ -129,9 +127,7 @@ export const transactionBusinessDateFields = {
  *   accountantSummarySchema.{pendingValidation,validatedThisMonth,
  *   paidThisMonth}.amount, seniorMonthlyEarningSchema.amount,
  *   seniorSummarySchema.seniorShareIncome.{total,thisMonth},
- *   seniorEarningsStatsSchema.lastMonthIncome, companyAccountSchema.balance,
- *   companyDepositSchema.amountUsdt, depositStatusSchema.amountUsdt
- *   (Etherscan-verified on-chain, never typed).
+ *   seniorEarningsStatsSchema.lastMonthIncome.
  */
 
 /**

@@ -66,10 +66,9 @@ import {
 } from './drop-distribution.util'
 
 // `isUniqueViolation` (+ PG_UNIQUE_VIOLATION) now lives in
-// `../database/pg-errors` — task-onchain-payment-integrity moved it there so the
-// deposit path (`company-account.service`) detects a constraint collision the
-// SAME way this file does; the two used to disagree (that file read `.code` off
-// the top-level error only, missing drizzle-wrapped violations).
+// `../database/pg-errors` — task-onchain-payment-integrity moved it there so every
+// finance write path detects a constraint collision the SAME way (the company-account
+// deposit path it was shared with was removed in S2).
 
 /** Default drop-share percentage when `users.dropSharePercent` is NULL.
  *  Used in `computeDropDistribution` (write-path), `getSummary` (read-path
@@ -196,7 +195,7 @@ export class TransactionsService {
     this.payoutSettle =
       payoutSettle ??
       new PayoutSettlementService(db, this.payoutRead, this.onChainClaim, lifecycle, etherscan)
-    this.adminIncome = adminIncome ?? new AdminIncomeService(db, this.onChainClaim, lifecycle)
+    this.adminIncome = adminIncome ?? new AdminIncomeService(db, lifecycle)
     this.entry = entry ?? new TransactionEntryService(db, lifecycle)
     this.salaryPay = salaryPay ?? new SalaryPaymentService(db, salaryService, lifecycle)
     this.adminEdit =

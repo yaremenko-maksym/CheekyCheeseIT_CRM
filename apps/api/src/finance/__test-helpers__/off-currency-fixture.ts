@@ -7,9 +7,9 @@
  * WHY THIS EXISTS: `assertNoOffCurrencyCompanyRows` scans the `transactions`
  * table GLOBALLY — there is no per-spec scoping possible for it — and
  * `crm_qa` is a scratch DB shared by multiple concurrently-running agents. A
- * naive insert-then-delete would let ANY other process's company-account
- * gate call (`createExpense` / `paySalary` / `settleByAdmin` /
- * `createDividend`) observe the row for the whole window it exists and fail
+ * naive insert-then-delete would let ANY other process's guarded ledger read
+ * (`computeCompanyAccountBalanceFromLedger` under `lockCompanyAccount`)
+ * observe the row for the whole window it exists and fail
  * with `CompanyAccountOffCurrencyError` — a new, avoidable source of the
  * exact "shared scratch DB contamination" flakiness this project already
  * has one instance of (see `admin-income-drop-backfill.integration.spec.ts`'s
@@ -32,11 +32,8 @@
  * on a different connection, under READ COMMITTED) needs the row committed
  * to see it at all.
  *
- * Read-only callers (`computeCompanyAccountBalanceForDisplay` /
- * `CompanyAccountService.getAccount`) do NOT acquire this lock and are
- * intentionally UNAFFECTED by it — a concurrent display read legitimately
- * observing a degraded balance during this window is exactly the behaviour
- * SEC-1 exists to make survivable, not a bug to hide.
+ * (The display-safe reader and the company-account read endpoint that did
+ * not take this lock were removed in S2.)
  */
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'

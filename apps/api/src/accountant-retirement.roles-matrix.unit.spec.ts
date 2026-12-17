@@ -12,7 +12,6 @@ import { GUARDS_METADATA } from '@nestjs/common/constants'
 import { Reflector } from '@nestjs/core'
 import type { Role, SessionUser } from '@crm/shared'
 import { RolesGuard } from './common/guards/roles.guard'
-import { CompanyAccountController } from './finance/company-account.controller'
 import { PendingSettlementController } from './finance/pending-settlement.controller'
 import {
   FinanceSummaryController,
@@ -27,13 +26,6 @@ type Ctor = { prototype: object; name: string }
 const ALL = ['ADMIN', 'SENIOR', 'HR', 'JUNIOR', 'DROP', 'ACCOUNTANT'] as Role[]
 
 const MATRIX: Array<[string, Ctor, string, Role[]]> = [
-  ['GET /company-account', CompanyAccountController, 'getAccount', ['ADMIN']],
-  [
-    'GET /company-account/deposits/:id/status',
-    CompanyAccountController,
-    'getDepositStatus',
-    ['SENIOR', 'DROP', 'ADMIN'],
-  ],
   [
     'GET /pending-settlements/senior',
     PendingSettlementController,
@@ -88,8 +80,9 @@ function decide(ctor: Ctor, method: string, role: Role): 'allow' | number {
 }
 
 describe('AC 2 — touched @Roles endpoints: role × endpoint matrix (real RolesGuard)', () => {
-  it('covers 19 endpoints', () => {
-    expect(MATRIX).toHaveLength(19)
+  // Company-account removal S2 deleted the two company-account rows (19 -> 17).
+  it('covers 17 endpoints', () => {
+    expect(MATRIX).toHaveLength(17)
   })
 
   describe.each(MATRIX)('%s', (_route, ctor, method, allowed) => {

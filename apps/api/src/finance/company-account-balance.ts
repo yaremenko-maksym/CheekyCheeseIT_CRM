@@ -1,22 +1,21 @@
 /**
- * task-salary-company-account — SINGLE SOURCE OF TRUTH for the company USDT
- * account balance.
+ * HISTORICAL company-account ledger reader — kept for C1 (historical
+ * COMPANY_ACCOUNT / COMPANY_DEPOSIT / DIVIDEND_TO_ADMIN rows stay readable and
+ * counted) until S3a/S3b of the company-account removal. There is NO writer:
+ * the company-account controller, service and its deposit / dividend /
+ * wallet / requisites endpoints were removed in S2, so this module only reads
+ * rows that already exist.
  *
- * Previously the balance was computed in TWO places that had drifted apart:
- *   - `CompanyAccountService.computeBalance`         (display: GET /company-account)
- *   - `TransactionsService.computeCompanyAccountBalance` (gate: createSalary etc.)
- * The gate version was missing the `+PAYOUT(COMPANY_ACCOUNT)` term, so the gate
- * undercounted the real balance. This module collapses both into ONE pure,
- * free-function so display and gate are BYTE-FOR-BYTE identical.
+ * Remaining callers: the edit cascade (`lockCompanyAccount`,
+ * `COMPANY_ACCOUNT_FUNDING_SOURCE`), the on-chain claim paths
+ * (`COMPANY_ACCOUNT_FUNDING_SOURCE`) and the former-partner migration runner
+ * (`lockCompanyAccount`, `computeCompanyAccountBalanceFromLedger`).
  *
  * Implemented as a plain free function taking the Drizzle `db` instance (not a
- * NestJS service) so it carries no DI dependency and both services can call it
- * without a constructor/module change (which would ripple through ~26 specs
- * that build `new TransactionsService(...)` directly).
+ * NestJS service) so it carries no DI dependency.
  *
  * Ledger formula (all terms PAID, all USDT — company account is USDT-only, so
- * NO currency conversion is applied; non-USDT company-funded rows are a client
- * bug rejected upstream):
+ * NO currency conversion is applied):
  *
  *   Balance = + Σ(COMPANY_DEPOSIT        PAID, currency='USDT')
  *             + Σ(PAYOUT                 PAID, fundingSource='COMPANY_ACCOUNT', currency='USDT')
@@ -28,41 +27,21 @@
  *             − Σ(PAYOUT_DROP            PAID, fundingSource='COMPANY_ACCOUNT', currency='USDT')
  *
  * AC5 (BIZ-23 defence-in-depth): every term is additionally filtered by
- * currency='USDT'. The company account is USDT-only; upstream creation rejects
- * non-USDT rows, but the ledger formula adds its own guard so a mis-categorised
- * row cannot silently distort the balance.
+ * currency='USDT', so a mis-categorised row cannot silently distort the
+ * balance.
  *
- * The two `← НОВОЕ` terms (ADMIN_INCOME +, EXPENSE −) were added in
- * task-salary-company-account: admin income directed into the company pool
- * credits the account, company-funded expenses debit it.
+ * The SENIOR_INCOME − term (task-drop-payout-company-account): when a DROP
+ * settled to the company the FULL payable was credited (+PAYOUT
+ * COMPANY_ACCOUNT), and a company-funded SENIOR_INCOME that later closed the
+ * senior's share debits it, else the senior share would be double-counted.
+ * Legacy DROP-debt settlements + ordinary senior income leave the marker NULL
+ * and are correctly ignored here.
  *
- * The SENIOR_INCOME − term (task-drop-payout-company-account) closes the
- * drop-payout loop: when a DROP settles to the company the FULL payable is
- * credited (+PAYOUT COMPANY_ACCOUNT), but the senior's share of that payable is
- * owed by the company. ADMIN later closes that obligation via
- * settleByAdmin, which pays the senior a SENIOR_INCOME funded from the company
- * account — so it MUST debit the company balance, else the senior share would be
- * double-counted (held by the company AND received by the senior). The marker is
- * stamped ONLY on company-funded SENIOR_INCOME (settleByAdmin on a COMPANY
- * debt); legacy DROP-debt settlements + ordinary senior income leave it NULL and
- * are correctly ignored here.
- *
- * SEC-1 (mega-audit wave 2, round 2/3) — this module exports TWO ways to read
- * the balance, deliberately different on failure:
- *   - `computeCompanyAccountBalanceFromLedger` — throws on a detected
- *     off-currency company row (`CompanyAccountOffCurrencyError`, see C-3
- *     below). Used by the four money-moving GATES (`createExpense`,
- *     `paySalary`, `settleByAdmin`, `createDividend`) — refusing to move
- *     money against an unreliable balance is correct.
- *   - `computeCompanyAccountBalanceForDisplay` — never throws on that SAME
- *     condition; degrades to a best-effort `balance` + `{ reliable: false,
- *     offCurrencyCount }` instead, for the read-only diagnostic screen
- *     (`CompanyAccountService.computeBalance`, wired in round 3). See its own
- *     docstring for the full rationale, including why `balance` stays a
- *     plain `number` rather than `null` (the shared `CompanyAccountDto`
- *     schema is out of this task's zone).
+ * `computeCompanyAccountBalanceFromLedger` throws on a detected off-currency
+ * company row (`CompanyAccountOffCurrencyError`, see C-3 below): a caller
+ * that moves money against this balance must not trust a number it knows
+ * might be wrong.
  */
-import { Logger } from '@nestjs/common'
 import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
 import type { DrizzleTx } from '../database/types'
@@ -82,22 +61,13 @@ import { nonDeletedTransactions } from '../database/schema'
  */
 type Db = DatabaseService['db'] | DrizzleTx
 
-/**
- * SEC-1 (mega-audit wave 2, review round 2) — this module has no NestJS DI
- * context (it is a plain free-function module, deliberately — see the top
- * docstring), so a standalone `Logger` instance (not `new Logger(Class.name)`
- * inside a service) is the closest fit to the per-class pattern every other
- * file in this directory uses.
- */
-const logger = new Logger('company-account-balance')
-
 /** Funding-source marker for company-account-routed money movements. */
 const COMPANY_ACCOUNT = 'COMPANY_ACCOUNT'
 
 /**
- * Public alias of the funding-source marker so other services (e.g.
- * PendingSettlementService.settleByAdmin) stamp the SAME value the ledger
- * formula reads — one constant, no drift between the writer and the reader.
+ * Public alias of the funding-source marker so the read paths (edit cascade,
+ * on-chain claims) match the SAME value the ledger formula reads — one
+ * constant, no drift.
  */
 export const COMPANY_ACCOUNT_FUNDING_SOURCE = COMPANY_ACCOUNT
 
@@ -228,29 +198,25 @@ const COMPANY_TERM_TYPES_PENDING_SETTLED = ['SENIOR_PENDING_PAYOUT', 'DROP_PENDI
  *
  * Until that constraint exists, `computeCompanyAccountBalanceFromLedger`
  * refuses to hand back a balance it knows might be silently wrong: it checks
- * for any such off-currency row and throws loudly instead. Every write path
- * that creates one of these rows hardcodes 'USDT' today (`submitDeposit`,
- * `createDividend` — see the C-3 audit finding), so in the CURRENT data this
- * can never fire; it is a trap for a FUTURE write path that forgets to, not
- * a live bug.
+ * for any such off-currency row and throws loudly instead. The former write
+ * paths for these rows hardcoded 'USDT' (see the C-3 audit finding) and were
+ * removed in S2, so in the CURRENT data this can never fire; it guards the
+ * historical rows, not a live bug.
  *
  * SEC-1 (review round 2): a typed subclass, not a bare `Error` — so a caller
  * can distinguish "the off-currency guard tripped" (a KNOWN, count-only
- * condition — safe to degrade gracefully on a read-only path) from any OTHER
- * failure reading this ledger (a DB outage, a query bug — which must NOT be
- * silently swallowed anywhere, including the display path). See
- * `computeCompanyAccountBalanceForDisplay` below.
+ * condition) from any OTHER failure reading this ledger (a DB outage, a query
+ * bug — which must NOT be silently swallowed anywhere).
  *
  * SEC-1 (review round 4) — STAY A 5xx, if this is ever turned into an
- * `HttpException`. Today, thrown as a plain `Error` from a GATE
- * (createExpense/paySalary/settleByAdmin/createDividend), NestJS's default
- * handling reports it as 500 — and `TelemetryExceptionFilter.recordIfEligible`
+ * `HttpException`. Today, thrown as a plain `Error` from a caller of
+ * `computeCompanyAccountBalanceFromLedger`, NestJS's default handling reports
+ * it as 500 — and `TelemetryExceptionFilter.recordIfEligible`
  * (telemetry-exception.filter.ts) computes `status = exception instanceof
  * HttpException ? exception.getStatus() : 500` and does `if (status < 500)
  * return` BEFORE recording. That 500 is currently the ONLY signal that
- * reaches the owner at all: the display path's degraded read produces no
- * client-visible error (SEC-1's whole point) and is not itself telemetered,
- * so a gate rejection is the sole trip-wire until someone reads server logs.
+ * reaches the owner at all, so a rejection is the sole trip-wire until
+ * someone reads server logs.
  * Wrapping this in `HttpException(..., 4xx)` for a nicer operator-facing
  * message (as suggested in review) would make `recordIfEligible` skip it —
  * trading the only signal that currently reaches the owner for a prettier
@@ -347,15 +313,9 @@ async function assertNoOffCurrencyCompanyRows(db: Db): Promise<void> {
 }
 
 /**
- * The 8-term ledger SUM, WITHOUT the off-currency guard — extracted so
- * `computeCompanyAccountBalanceForDisplay` can compute the SAME best-effort
- * figure the guard would otherwise block, for its degraded return (see that
- * function's docstring for why a best-effort NUMBER, not `null`, is what the
- * display path needs). Never exported: every external caller goes through
- * either `computeCompanyAccountBalanceFromLedger` (guarded) or
- * `computeCompanyAccountBalanceForDisplay` (guarded-with-fallback) — nobody
- * should read an un-guarded balance without EITHER trusting it (the former)
- * or knowing explicitly that it might not be trustworthy (the latter).
+ * The 8-term ledger SUM, WITHOUT the off-currency guard. Never exported: every
+ * external caller goes through `computeCompanyAccountBalanceFromLedger`
+ * (guarded), so nobody reads an un-guarded balance.
  */
 async function sumLedgerTerms(db: Db): Promise<number> {
   const [
@@ -525,12 +485,9 @@ async function sumLedgerTerms(db: Db): Promise<number> {
 }
 
 /**
- * Compute the derived company-account USDT balance from the ledger. Used by
- * the four money-moving GATES (`createExpense`, `paySalary`,
- * `settleByAdmin`, `createDividend`) — see `computeCompanyAccountBalanceForDisplay`
- * below for the read-only diagnostic-screen variant. One shared formula
- * (`sumLedgerTerms`) → the two can never disagree on the NUMBER, only on
- * what happens when the off-currency guard trips.
+ * Compute the derived company-account USDT balance from the historical ledger
+ * (C1). Throws `CompanyAccountOffCurrencyError` when the off-currency guard
+ * trips.
  */
 export async function computeCompanyAccountBalanceFromLedger(db: Db): Promise<number> {
   // C-3 (AC7/AC8): the 8-term SUM (`sumLedgerTerms`) runs FIRST, exactly as
@@ -540,75 +497,4 @@ export async function computeCompanyAccountBalanceFromLedger(db: Db): Promise<nu
   const total = await sumLedgerTerms(db)
   await assertNoOffCurrencyCompanyRows(db)
   return total
-}
-
-/** Result shape for `computeCompanyAccountBalanceForDisplay` — see its docstring. */
-export interface CompanyAccountBalanceReading {
-  /**
-   * ALWAYS a number — round 3 (SEC-1 wiring): `CompanyAccountDto.balance` is
-   * `z.number()` in the shared schema (packages/shared/src/schemas/finance.ts,
-   * out of this task's zone — a parallel session owns it, PR #543), so the
-   * display caller has no `null`/flag slot to put an "unreliable" signal in
-   * without a cross-team schema change. When `reliable === false` this is the
-   * BEST-EFFORT figure — `sumLedgerTerms` run WITHOUT the guard, i.e. exactly
-   * the number this endpoint would have silently shown before the C-3 fix
-   * existed at all. That is a deliberate choice: it does not introduce any
-   * NEW form of wrongness beyond the pre-C3 status quo, and pairs it with the
-   * loud server-side log below — before C-3, ops had zero signal; now they
-   * have one, even though the client-visible number is unchanged. A `reliable`
-   * flag surfaced to the client (so the number itself could be replaced by an
-   * explicit "unknown") is a real improvement — tracked separately, requires
-   * the shared-schema change this task must not make.
-   */
-  balance: number
-  reliable: boolean
-  /** Count of PAID company-account rows in a non-USDT currency, 0 when `reliable`. */
-  offCurrencyCount: number
-}
-
-/**
- * SEC-1 (mega-audit wave 2, review round 2/3) — display-safe variant of
- * `computeCompanyAccountBalanceFromLedger`, for the read-only diagnostic
- * screen (`GET /api/company-account`, the balance KPI on `/stats` and
- * `/admin/wallet` — wired in round 3, `CompanyAccountService.computeBalance`).
- *
- * `computeCompanyAccountBalanceFromLedger` is shared by SIX non-spec callers:
- * that one display endpoint AND four money-moving gates (`createExpense`,
- * `paySalary`, `settleByAdmin`, `createDividend`). Before this split, ONE
- * off-currency row tripped the SAME throw on all six — including the exact
- * screen an operator would open to diagnose the incident, taking down the
- * only tool that could show them anything. The policy split (owner-approved,
- * mega-audit wave 2 round 2):
- *
- *   - The FOUR GATES keep calling `computeCompanyAccountBalanceFromLedger`
- *     directly (UNCHANGED — this function does not touch that path at all).
- *     Moving money against a balance you know might be wrong is worse than
- *     refusing outright; fail-closed is correct there.
- *   - The DISPLAY path calls THIS function instead. It never throws on the
- *     known off-currency condition: it logs the full detail SERVER-SIDE
- *     (safe — this never crosses the HTTP boundary) and returns a
- *     best-effort `balance` + `{ reliable: false, offCurrencyCount: N }` so
- *     the screen can stay alive rather than a blank 500. Any OTHER error (DB
- *     connectivity, a query bug) is NOT swallowed here — it propagates,
- *     because a genuine read failure is a different, correctly-loud case
- *     from "the read succeeded and found a data-integrity problem".
- *   - Only a COUNT ever leaves this function on the degraded path — no sums,
- *     no row ids, no counterparty names (SEC-2 requirement: if this ever
- *     becomes an `HttpException` surfaced to the client, it must stay
- *     count-only for that same reason).
- */
-export async function computeCompanyAccountBalanceForDisplay(
-  db: Db,
-): Promise<CompanyAccountBalanceReading> {
-  try {
-    const balance = await computeCompanyAccountBalanceFromLedger(db)
-    return { balance, reliable: true, offCurrencyCount: 0 }
-  } catch (err) {
-    if (err instanceof CompanyAccountOffCurrencyError) {
-      logger.error(`company-account balance display degraded — ${err.message}`, err.stack)
-      const bestEffortBalance = await sumLedgerTerms(db)
-      return { balance: bestEffortBalance, reliable: false, offCurrencyCount: err.count }
-    }
-    throw err
-  }
 }

@@ -103,7 +103,7 @@ export async function bookAdminObligations(
   }
   const { incomeAmount, projectId, companyName, createdBy, payoutRequestId, senior, drop } = params
   const incomeTransactionId = params.incomeTransactionId ?? null
-  const notePrefix = params.notePrefix ?? 'Company owes'
+  const notePrefix = params.notePrefix ?? 'Admin owes'
   // SR-H-1 (PR #1158): never leave tx_date NULL. Without a caller date, the IOU is dated with
   // the Kyiv business day of now, the same fallback every other transaction writer uses.
   const txDate = params.txDate ?? resolveTransactionDate(null)
@@ -184,7 +184,7 @@ export async function bookAdminObligations(
       payoutRequestId: payoutRequestId ?? null,
       seniorSharePercent: senior.shareSnapshot.value,
       seniorSharePercentSource: senior.shareSnapshot.source,
-      notes: `${notePrefix} — senior IOU (debtor=COMPANY)`,
+      notes: `${notePrefix} — senior IOU (debtor=ADMIN)`,
       createdBy,
       sourceIncomeTransactionId: incomeTransactionId,
       companyNameSnapshot: companyName,
@@ -214,7 +214,7 @@ export async function bookAdminObligations(
       dropCascadeOrigin: payoutRequestId != null,
       dropSharePercent: drop.shareSnapshot.value,
       dropSharePercentSource: drop.shareSnapshot.source,
-      notes: `${notePrefix} — drop IOU (debtor=COMPANY)`,
+      notes: `${notePrefix} — drop IOU (debtor=ADMIN)`,
       createdBy,
       sourceIncomeTransactionId: incomeTransactionId,
       companyNameSnapshot: companyName,

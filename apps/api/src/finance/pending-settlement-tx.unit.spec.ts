@@ -168,7 +168,7 @@ function build(opts: Opts = {}) {
         pendingObligations: { findFirst: vi.fn(async () => obligation) },
         transactions: {
           findFirst: vi.fn(async () => source),
-          // No senior batch linked: the HIGH-1 lift (isSeniorPaidIou) stays off here.
+          // No senior batch linked.
           findMany: vi.fn(async () => []),
         },
         projects: { findFirst: vi.fn(async () => null) },
