@@ -125,10 +125,10 @@ export class TransactionsService {
     private readonly invoicesService: InvoicesService,
     @Inject(forwardRef(() => DocumentsService))
     private readonly documentsService: DocumentsService,
-    // Phase 8 v2 — payout → company wallet. NBU rates convert cross-currency
-    // company-shares into USDT at create time; EtherscanService validates the
-    // on-chain settlement at pay time (recipient = company wallet, confirmed,
-    // amount ≈ payable).
+    // Payout → the sole ADMIN's USDT wallet. NBU rates convert cross-currency
+    // admin shares into USDT at create time; EtherscanService validates the
+    // on-chain settlement at pay time (recipient = admin's wallet, confirmed,
+    // amount == payable exactly).
     private readonly nbuCurrency: NbuCurrencyService,
     private readonly etherscan: EtherscanService,
     // WC-L5a: notification plumbing (task-notification-types-producers, позиция 6:

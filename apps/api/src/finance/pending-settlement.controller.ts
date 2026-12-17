@@ -5,10 +5,11 @@
  *
  *   GET  /api/pending-settlements/senior            — list pending senior
  *                                                     IOUs visible to the caller.
- *   GET  /api/pending-settlements/admin           — pending COMPANY debts
- *                                                     (ADMIN only).
+ *   GET  /api/pending-settlements/admin           — pending admin obligations
+ *                                                     (former company obligations;
+ *                                                     ADMIN only).
  *   POST /api/pending-settlements/by-source-transaction/:sourceTransactionId/settle-admin
- *                                                   — close a COMPANY debt by
+ *                                                   — close an admin obligation by
  *                                                     its source (SENIOR_PENDING_PAYOUT)
  *                                                     transaction id; body {}.
  *                                                     Used by the finance-page
@@ -17,11 +18,11 @@
  *
  * Removed in this refactor: `GET /api/pending-settlements/drop` and
  * `POST /api/pending-settlements/:id/settle-drop`. The DROP role no longer
- * holds debts to seniors — the senior share is owed by the company itself
- * and closed by ADMIN only.
+ * holds debts to seniors — the senior share is owed by the admin (formerly
+ * the company) and closed by ADMIN only.
  *
  * task-receipts-backend (review round 1, MED-1): the legacy 2-segment
- * `POST /api/pending-settlements/:id/settle-admin` (obligation-id) route was
+ * `POST /api/pending-settlements/:id/settle-company` (obligation-id) route was
  * REMOVED. It ignored its request body entirely (`@Body() _body: unknown`),
  * so it settled a COMPANY debt with NO funding selection and NO mandatory
  * receipt — a privileged (ADMIN-only) bypass of the mandatory-
@@ -34,7 +35,7 @@
  * method directly, never this HTTP route — grep confirmed apps/api has no
  * supertest-style HTTP-level spec for it). KNOWN FOLLOW-UP: apps/e2e/tests/
  * pending-settlement.spec.ts (`ADMIN settles COMPANY debt …` test) and
- * apps/e2e/tests/rbac-matrix-smoke.spec.ts (the `:id/settle-admin` RBAC
+ * apps/e2e/tests/rbac-matrix-smoke.spec.ts (the `:id/settle-company` RBAC
  * block) call this route directly via raw HTTP and will 404 until AutoTest
  * removes/updates them in the next commit on this branch (frontend/e2e are
  * already sequenced as follow-up commits per the task's own plan).
@@ -77,7 +78,8 @@ export class PendingSettlementController {
     return this.svc.listSeniorObligations(user)
   }
 
-  // Company-debt list: ADMIN only. Matches listAdminObligations.
+  // Pending admin obligations (former company obligations): ADMIN only.
+  // Matches listAdminObligations.
   @Get('admin')
   @Roles('ADMIN')
   listAdmin(@CurrentUser() user: SessionUser) {
@@ -87,7 +89,7 @@ export class PendingSettlementController {
   // task-senior-settle-in-tx-row / task-senior-settle-owner: settle from the
   // finance-page transactions list, where the row carries the
   // SENIOR_PENDING_PAYOUT transaction id (not the obligation id). 3-segment path
-  // → no overlap with the 2-segment `:id/settle-admin` route above.
+  // → no overlap with the removed 2-segment `:id/settle-company` route.
   //
   // The body now mirrors the SALARY pay flow: the ADMIN selects the
   // funding source (shared company account vs an admin partner's personal

@@ -53,11 +53,11 @@ export class PayoutRequestService {
   ) {
     // task-drop-payout-company-account. SENIOR and DROP have the SAME payout
     // flow: bundle one's own VALIDATED incomes into a single payout to the
-    // COMPANY wallet. The ONLY differences are (a) the income row type the
-    // caller may bundle (SENIOR_INCOME vs DROP_INCOME) and (b) the share the
-    // company keeps — `1 - seniorShare%` for a SENIOR, `1 - dropShare%` for a
-    // DROP (the drop keeps their own slice off-platform, the senior share for a
-    // drop-project is settled later as a COMPANY → senior obligation in the
+    // sole ADMIN's personal USDT wallet. The ONLY differences are (a) the income
+    // row type the caller may bundle (SENIOR_INCOME vs DROP_INCOME) and (b) the
+    // share the admin receives — `1 - seniorShare%` for a SENIOR, `1 - dropShare%`
+    // for a DROP (the drop keeps their own slice off-platform, the senior share
+    // for a drop-project is settled later as an admin → senior obligation in the
     // pay cascade). Everything else (USDT conversion, atomic FOR UPDATE lock,
     // placeholder PAYOUT) is identical.
     if (currentUser.role !== 'SENIOR' && currentUser.role !== 'DROP') {

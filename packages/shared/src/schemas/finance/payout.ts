@@ -19,12 +19,13 @@ export const createPayoutRequestSchema = z.object({
 export type CreatePayoutRequestDto = z.infer<typeof createPayoutRequestSchema>
 
 // Pay payout request (senior/drop submits the on-chain txHash of the USDT
-// transfer they sent to the COMPANY wallet — Phase 8 v2).
+// transfer they sent to the sole ADMIN's personal USDT wallet).
 //
 // `txHash` is the hash the backend feeds to `EtherscanService.verifyDeposit`
-// against the configured company wallet: a payout flips to PAID only when the
-// on-chain recipient == company wallet, confirmations reach the threshold, and
-// the transferred amount ≈ payableAmount (see payPayoutRequest). In real mode
+// against the admin's wallet: a payout flips to PAID only when the on-chain
+// recipient == the admin's wallet, confirmations reach the threshold, and the
+// transferred amount EQUALS payableAmount exactly in integer minor units, with
+// no tolerance band (see payPayoutRequest). In real mode
 // the SENIOR/DROP MUST paste the on-chain hash (min 10 chars).
 //
 // `simulateResult` is a DEV-only escape hatch: when present and the API is not
@@ -352,7 +353,7 @@ export const pendingSettlementListResponseSchema = z.array(pendingSettlementItem
 export type PendingSettlementListResponseDto = z.infer<typeof pendingSettlementListResponseSchema>
 
 // task-receipts-backend (review round 1, MED-1): `settleObligationParamSchema`
-// backed the now-REMOVED legacy `POST /pending-settlements/:id/settle-admin`
+// backed the now-REMOVED legacy `POST /pending-settlements/:id/settle-company`
 // route (obligation-id, no funding/receipt) — a privileged bypass of the
 // mandatory-receipt invariant with zero apps/web callers. See the removal note
 // in pending-settlement.controller.ts.

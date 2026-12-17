@@ -48,10 +48,9 @@ export const transactionTypeSchema = z.enum([
   'SENIOR_INCOME_CRYPTO',
   'DIVIDEND_TO_ADMIN',
   'DIVIDEND_TAX',
-  // task-company-account-backend. A SENIOR/DROP-submitted USDT deposit onto the
-  // shared company wallet (Etherscan-verified). PENDING until confirmations
-  // reach the threshold AND the recipient matches the company wallet, then PAID.
-  // Credits the company account balance once PAID.
+  // task-company-account-backend. Legacy: a SENIOR/DROP USDT deposit onto the
+  // former company wallet. The company account is removed; no new rows of this
+  // type are written, the value stays for historical rows.
   'COMPANY_DEPOSIT',
   // task-drop-share-override-and-receiver (Part B). The company owes the DROP
   // their share when a DROP_INCOME's receiver is an ADMIN (money landed on the
