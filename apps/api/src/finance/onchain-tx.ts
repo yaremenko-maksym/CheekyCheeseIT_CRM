@@ -3,7 +3,6 @@ import { extractOnChainTxHash } from '@crm/shared'
 
 import type { DrizzleTx } from '../database/types'
 import { consumedTxHashes } from '../database/schema'
-import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
 
 /**
  * task-onchain-payment-integrity — shared on-chain settlement primitives.
@@ -173,7 +172,7 @@ export type OnChainSettlement =
   /** `TransactionsService.applyPayoutPaidCascade` (on-chain pay + manual confirm). */
   | { kind: 'PAYOUT'; hasRealTxHash: boolean }
   /** `createAdminIncome` / `declareUsdtProjectIncome`. */
-  | { kind: 'ADMIN_INCOME'; fundingSource: string | null | undefined }
+  | { kind: 'ADMIN_INCOME' }
 
 /**
  * THE rule for when a settlement must claim its on-chain hash.
@@ -194,11 +193,11 @@ export type OnChainSettlement =
  *     happened once and settled this payout, so it must not also be spendable
  *     as a deposit. Synthetic markers (`0xSIM…`/`0xMANUAL…`) carry no transfer
  *     and are filtered by `consumeTxHash` itself.
- *   • `ADMIN_INCOME` — claims only when the income lands in the company pool
- *     (`fundingSource='COMPANY_ACCOUNT'`, the exact balance predicate). A
- *     PERSONAL admin declaration references a transfer to that admin's OWN
- *     wallet, not to the company wallet — burning it would block that
- *     transfer's real payer for nothing.
+ *   • `ADMIN_INCOME` — ALWAYS claims a real on-chain hash (owner decision
+ *     OD-HASH, 2026-12-17). Before the company-account removal (S2) only a
+ *     pool-funded income claimed; after it every income is personal, and a
+ *     personal income that claims nothing let one USDT transfer settle the
+ *     income AND a payout. `fundingSource` no longer decides anything here.
  *
  * Security-review history: under-claiming here was HIGH-3 (`createAdminIncome`
  * credited the pool without claiming, so the transfer could be credited again
@@ -218,9 +217,7 @@ export function settlementConsumesTransfer(settlement: OnChainSettlement): boole
     case 'PAYOUT':
       return settlement.hasRealTxHash
     case 'ADMIN_INCOME':
-      // LOW (round 6): the exported marker, not a third copy of the literal —
-      // this predicate must mean exactly what the balance formula means.
-      return settlement.fundingSource === COMPANY_ACCOUNT_FUNDING_SOURCE
+      return true
   }
 }
 

@@ -625,9 +625,41 @@ describe('describeReferent', () => {
       })
     })
 
-    it('neither ledger stub nor payout_request → missing', async () => {
+    it('neither ledger stub nor payout_request nor PAYOUT row by id → missing', async () => {
       const h = makeHarness()
       expect(await h.priv.describeReferent(h.client, 'PAYOUT', 'pr-3')).toEqual(MISSING)
+      expect(h.txFindFirst).toHaveBeenCalledTimes(2)
+    })
+
+    it('a request-less confirmPayout claim (referenceId = the PAYOUT row id) is described from that row', async () => {
+      const h = makeHarness()
+      h.txFindFirst
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({ status: 'PAID', fundingSource: null, currency: 'USDT' })
+      expect(await h.priv.describeReferent(h.client, 'PAYOUT', 'payout-tx-1')).toEqual({
+        exists: true,
+        settled: true,
+        status: 'PAID',
+        fundingSource: null,
+        currency: 'USDT',
+        creditsCompanyAccount: false,
+      })
+      expect(h.txFindFirst).toHaveBeenLastCalledWith({
+        where: and(eq(transactions.id, 'payout-tx-1'), eq(transactions.type, 'PAYOUT')),
+        columns: { status: true, fundingSource: true, currency: true },
+      })
+    })
+
+    it('a request-less PAYOUT row still PENDING_PAYMENT → exists, not settled', async () => {
+      const h = makeHarness()
+      h.txFindFirst
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({ status: 'PENDING_PAYMENT', fundingSource: null, currency: 'USDT' })
+      expect(await h.priv.describeReferent(h.client, 'PAYOUT', 'payout-tx-2')).toMatchObject({
+        exists: true,
+        settled: false,
+        status: 'PENDING_PAYMENT',
+      })
     })
   })
 
@@ -785,14 +817,14 @@ describe('resolveReceiptHashTransition', () => {
     expect(h.consumedFindFirst).not.toHaveBeenCalled()
   })
 
-  it('ADMIN_INCOME that is not company-pool funded → no-op, no registry read', async () => {
+  it('a PERSONAL ADMIN_INCOME (no funding marker) claims the new transfer too (OD-HASH)', async () => {
     const h = makeHarness()
     const res = await h.priv.resolveReceiptHashTransition(
       ownRow({ fundingSource: null }),
       H1_URL_UPPER,
     )
-    expect(res).toEqual(NOOP)
-    expect(h.consumedFindFirst).not.toHaveBeenCalled()
+    expect(res).toEqual({ txHashPatch: { txHash: H1 }, claimHash: H1, staleClaim: false })
+    expect(h.consumedFindFirst).toHaveBeenCalledTimes(1)
   })
 
   it('unchanged evidence (same hash, even in another notation) → no-op', async () => {
