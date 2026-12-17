@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
-import { userEmails, users, type User } from '../database/schema'
+import { payoutRequests, userEmails, users, type User } from '../database/schema'
 import { markUserEditDirty } from '../job-sourcing/dirty-producers'
 import type { DrizzleTx } from '../database/types'
 import { assertEmailAvailable } from './user-emails.util'
@@ -225,9 +225,12 @@ export class AdminUserUpdateService {
         // employee's IBAN so their earned payout can be sent resubmits the whole
         // form, unchanged `role` and `monthlySalary` included, and must not be
         // blocked (that edit is settlement, not a new entitlement).
+        // F3: lock order is the users row (this read, then the UPDATE), team, advisory lock.
+        const walletOwner = 'walletUsdtErc20' in set ? await lockWalletOwnerRow(tx, id) : undefined
         // Backlog 442: before the UPDATE, so its locked read sees the values this write replaces.
         await markResumeRecheckNeeded(tx, id, set)
         const u = await updateUserRow(tx, id, existing, set)
+        await assertAdminWalletUnlocked(tx, walletOwner, set.walletUsdtErc20 ?? null)
 
         // task-pending-share (position 5): a requested base-share change opens
         // a proposal instead of writing `seniorSharePercent` directly — see
@@ -317,10 +320,19 @@ export class AdminUserUpdateService {
       set.walletUsdtErc20 = null
       set.walletUsdtLabel = null
     }
-    const rows = await this.db.db.update(users).set(set).where(eq(users.id, id)).returning()
-    const updated = rows[0]
-    if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    return updated
+    // F3: one transaction; the users row is locked first, the PENDING check runs after the UPDATE.
+    return this.db.db.transaction(async (tx) => {
+      const walletOwner = await lockWalletOwnerRow(tx, id)
+      const rows = await tx.update(users).set(set).where(eq(users.id, id)).returning()
+      const updated = rows[0]
+      if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+      await assertAdminWalletUnlocked(
+        tx,
+        walletOwner,
+        (set.walletUsdtErc20 as string | null) ?? null,
+      )
+      return updated
+    })
   }
 
   async changeRole(
@@ -394,4 +406,50 @@ function assertRoleUnchangedUnderLock(
   if (lockedRole !== undefined && lockedRole !== role) {
     throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
   }
+}
+
+/** Null-safe wallet compare: case and surrounding spaces do not make a different address. */
+export function usdtWalletChanged(before: string | null, after: string | null): boolean {
+  const norm = (w: string | null): string | null => {
+    const trimmed = w?.trim() || null
+    // Stryker disable next-line MethodExpression: equivalent — toUpperCase folds case the same way for a compare
+    return trimmed && trimmed.toLowerCase()
+  }
+  return norm(before) !== norm(after)
+}
+
+type WalletOwnerRow = Pick<User, 'role' | 'walletUsdtErc20'>
+
+/**
+ * PR #1689 fix round 1 (F3): the target's role and stored wallet, read under `FOR NO KEY UPDATE`
+ * (the lock the UPDATE takes next, as `markResumeRecheckNeeded` does), so the compare cannot go
+ * stale. It waits for a payout-request creator that holds `FOR SHARE` (`resolveSoleAdmin`).
+ */
+async function lockWalletOwnerRow(tx: DrizzleTx, id: string): Promise<WalletOwnerRow | undefined> {
+  const [row] = await tx
+    .select({ role: users.role, walletUsdtErc20: users.walletUsdtErc20 })
+    .from(users)
+    .where(eq(users.id, id))
+    .for('no key update')
+  return row
+}
+
+/**
+ * PR #1689 fix round 1 (F3): a payout request snapshots the sole ADMIN's wallet as its destination,
+ * so an ADMIN's wallet change is refused while any request is PENDING. Call it after the users
+ * UPDATE in the same transaction: under READ COMMITTED this statement sees a request committed while
+ * the row lock was awaited. Throwing rolls the UPDATE back.
+ */
+export async function assertAdminWalletUnlocked(
+  tx: DrizzleTx,
+  before: WalletOwnerRow | undefined,
+  nextWallet: string | null,
+): Promise<void> {
+  if (before?.role !== 'ADMIN' || !usdtWalletChanged(before.walletUsdtErc20, nextWallet)) return
+  const [pending] = await tx
+    .select({ id: payoutRequests.id })
+    .from(payoutRequests)
+    .where(eq(payoutRequests.status, 'PENDING'))
+    .limit(1)
+  if (pending) throw apiError('FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT', HttpStatus.CONFLICT)
 }

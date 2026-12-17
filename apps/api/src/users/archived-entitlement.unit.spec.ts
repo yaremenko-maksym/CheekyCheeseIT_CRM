@@ -87,7 +87,12 @@ function makeDb(opts: { selects: unknown[][]; updateReturns?: unknown[] }) {
   const whereSelect = vi.fn()
   for (const rows of opts.selects) whereSelect.mockResolvedValueOnce(rows)
   whereSelect.mockResolvedValue([])
-  const select = vi.fn().mockReturnValue({ from: () => ({ where: whereSelect }) })
+  // F3 (PR #1689): `updateRequisites` now reads the row `.for('no key update')` first; same rows.
+  const where = (...a: unknown[]) => {
+    const rows = whereSelect(...a) as Promise<unknown[]>
+    return Object.assign(rows, { for: () => rows })
+  }
+  const select = vi.fn().mockReturnValue({ from: () => ({ where }) })
 
   const returning = vi.fn().mockResolvedValue(opts.updateReturns ?? [])
   const whereUpdate = vi.fn().mockReturnValue({ returning })
