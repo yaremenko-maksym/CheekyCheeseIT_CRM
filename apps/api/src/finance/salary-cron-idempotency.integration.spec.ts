@@ -652,9 +652,6 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await countSalaries(ACCT_ID)).toBe(1)
     }, 30_000)
 
-    // D-3: the manual part owns the month, so however many cron runs race for
-    // it, none of them adds a row. The marker's unique claim is what serialises
-    // them, exactly as it does between two cron runs.
     // Backlog 374: prod ran this cron eight times at once, one per ScheduleModule.forRoot().
     it('eight concurrent cron runs → one row, one marker and one notification per receiver', async () => {
       const juniorId = randomUUID()
@@ -697,6 +694,9 @@ describe.skipIf(!hasDatabaseUrl())(
       }
     }, 60_000)
 
+    // D-3: the manual part owns the month, so however many cron runs race for
+    // it, none of them adds a row. The marker's unique claim is what serialises
+    // them, exactly as it does between two cron runs.
     it('manual part plus concurrent cron runs leaves only the manual part', async () => {
       await svc.createSalary(
         {

@@ -774,8 +774,8 @@ export class TransactionsService {
   }
 
   /** Monthly salary accrual (also called by the salary cron) — delegates to SalaryPaymentService. */
-  createMonthlySalaries(month: string, actor?: SessionUser) {
-    return this.salaryPay.createMonthlySalaries(month, actor)
+  createMonthlySalaries(month: string, actor?: SessionUser, cronDayStart?: Date) {
+    return this.salaryPay.createMonthlySalaries(month, actor, cronDayStart)
   }
 
   /**

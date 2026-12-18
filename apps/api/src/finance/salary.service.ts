@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
-import { and, asc, eq, inArray, isNotNull, isNull, notExists } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNotNull, isNull, ne, notExists, sql } from 'drizzle-orm'
 // QueryBuilder assembles SQL without a client — used by
 // `salaryReceiverNotArchivedFilter` to build a correlated sub-select that some
 // OTHER statement executes. See that method for why it must not go through `db`.
@@ -19,6 +19,7 @@ import {
   projects,
   nonDeletedTransactions,
   salaryMonthInitializations,
+  transactionAuditLog,
   transactions,
   users,
 } from '../database/schema'
@@ -446,6 +447,43 @@ export class SalaryService {
       month,
       missing: expected.filter((r) => !existingReceiverIds.has(r.userId)),
     }
+  }
+
+  /**
+   * Receivers whose automatic salary for `month`, created since `since`, an ADMIN moved to another
+   * month. The move frees the month's marker (`migrateSalaryMonthMarker`), so the edit's journal
+   * row is the only trace that the month was already accrued. A MANUAL part is not counted: the
+   * cron never created a salary for that person.
+   */
+  async movedSalaryReceiverIds(
+    db: DatabaseService['db'] | DrizzleTx,
+    month: string,
+    since: Date,
+  ): Promise<Set<string | null>> {
+    const rows = await db
+      .select({ receiverId: transactions.receiverId })
+      .from(transactions)
+      .innerJoin(transactionAuditLog, eq(transactionAuditLog.targetId, transactions.id))
+      .where(
+        and(
+          eq(transactions.type, 'SALARY'),
+          ne(transactions.salaryOrigin, 'MANUAL'),
+          gte(transactions.createdAt, since),
+          sql`${transactionAuditLog.metadata} #>> '{salaryMonth,before}' = ${month}`,
+        ),
+      )
+    return new Set(rows.map((r) => r.receiverId))
+  }
+
+  /**
+   * Who the salary cron owed a salary for `month` and did not create one. Two kinds of
+   * `resolveSalaryMonthGap` entries are not failures of the cron: a junior without an amount
+   * (`MISSING_MONTHLY_SALARY`) and a salary an ADMIN moved to another month.
+   */
+  async resolveFailedSalaryReceiverIds(month: string, since: Date): Promise<string[]> {
+    const { missing } = await this.resolveSalaryMonthGap(month)
+    const moved = await this.movedSalaryReceiverIds(this.db.db, month, since)
+    return missing.filter((r) => r.reason === null && !moved.has(r.userId)).map((r) => r.userId)
   }
 
   /**
