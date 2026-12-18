@@ -160,9 +160,10 @@ export async function addTeamMember(
   // that drop row up front, before the team row and the membership insert (the added user's own row
   // before it). A DROP joining a DROP team locks itself in `assertDropTeamSlot`.
   // Round 12 (SO-R12-F-1), reworded for R13-SR-L-1: the ADMIN/HR DROP-team add takes no FOR UPDATE
-  // on the team row, only KEY SHARE (`lockJoinedTeam`, PR #1690 SR-L-5), on both branches, to repeat
-  // the archived-team refusal. On a DROP team the add serialises on the drop's user row (the added
-  // user before the drop), which the archive locks first too.
+  // on the team row, only `lockJoinedTeam` (PR #1690 SR-L-5), on both branches, to repeat the
+  // archived-team refusal and, for a SENIOR, the one-senior refusal. On a DROP team
+  // the add serialises on the drop's user row (the added user before the drop), which the archive
+  // locks first too.
   // PR #1690 (SR-L-1): every path locks the added user's row first and repeats the archived refusal
   // under that lock: the first two guards on their own FOR UPDATE read, the rest `lockJoiningUsers`.
   const onDropTeam = team.type === 'DROP'
@@ -174,7 +175,12 @@ export async function addTeamMember(
     } else {
       await lockJoiningUsers(tx, [userId])
       if (onDropTeam) await lockDropOfTeam(tx, teamId)
-      await lockJoinedTeam(tx, teamId)
+      if (user.role === 'SENIOR') {
+        await lockJoinedTeam(tx, teamId, 'no key update')
+        await assertTeamHasNoActiveSenior(tx, teamId)
+      } else {
+        await lockJoinedTeam(tx, teamId)
+      }
     }
   }
   const notify = async (tx: DrizzleTx): Promise<void> => {
@@ -282,9 +288,10 @@ async function assertDropTeamSlot(
  * Round 8 (SO-R7-E1, CR8-M-1): the team's active members are re-read under the team lock, so two
  * concurrent adds to one team serialise: a second SENIOR and a second active row of the same user
  * are refused. That FOR UPDATE is taken on an add by two paths only: a MANAGER add (this function, any
- * user role) and a DROP joining a DROP team (`assertDropTeamSlot`, any actor). An ADMIN add of any
- * other user takes KEY SHARE on the team row (`lockJoinedTeam`), which two adds share, and checks the
- * members read before the transaction only (as on main).
+ * user role) and a DROP joining a DROP team (`assertDropTeamSlot`, any actor). An ADMIN add of a
+ * SENIOR takes NO KEY UPDATE and re-reads the team's active senior under it. An ADMIN / HR add of any
+ * other user takes KEY SHARE (`lockJoinedTeam`), which two adds share, and checks the members read
+ * before the transaction only (as on main).
  */
 async function assertManagerAddUnderLock(
   tx: DrizzleTx,
@@ -477,6 +484,21 @@ async function loadWritableTeam(
   }
   assertManagerOwnsTeam(team, currentUser)
   return team
+}
+
+/**
+ * A team has at most one active SENIOR: 400 `TEAM_ALREADY_HAS_SENIOR` otherwise. Binding only when
+ * the caller holds the team row under `lockJoinedTeam(…, 'no key update')`.
+ */
+export async function assertTeamHasNoActiveSenior(tx: DrizzleTx, teamId: string): Promise<void> {
+  const [senior] = await tx
+    .select({ id: teamMembers.id })
+    .from(teamMembers)
+    .innerJoin(users, eq(users.id, teamMembers.userId))
+    .where(
+      and(eq(teamMembers.teamId, teamId), eq(users.role, 'SENIOR'), isNull(teamMembers.leftAt)),
+    )
+  if (senior) throw apiError('TEAM_ALREADY_HAS_SENIOR', HttpStatus.BAD_REQUEST)
 }
 
 /**

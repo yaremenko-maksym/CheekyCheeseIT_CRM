@@ -4,6 +4,7 @@
  * `locks` records each call: the lock strength, then the user ids. `archivedAt` is what the locked
  * rows read: set it to a date to archive the users between the caller's first read and the lock.
  * `teamLocks` and `teamArchivedAt` are the same two for the team row (no `orderBy` there).
+ * `innerJoin` answers the active-senior read under that lock: the team has none.
  */
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
@@ -26,7 +27,9 @@ export function makeJoinLock() {
         },
       }),
     }),
-    select: () => ({ from: () => ({ where: lock.where }) }),
+    select: () => ({
+      from: () => ({ where: lock.where, innerJoin: () => ({ where: async () => [] }) }),
+    }),
   }
   return lock
 }

@@ -84,7 +84,8 @@ export async function lockJoiningUsers(
  * The team twin of `lockJoiningUsers` (PR #1690, SR-H-1 / SR-L-5): locks the team a member joins,
  * re-reads it under the lock and refuses an archived one. Every write to an EXISTING team that does
  * not already repeat the check on its own locked team row calls it, after the user row locks (users,
- * then teams) and before the membership write.
+ * then teams) and before the membership write. The one exception is `reconcileSeniorTeamTx`: the
+ * edit of a senior's HR list writes HR rows to his archived team by design.
  *
  * `FOR KEY SHARE` is enough for a DROP team: `TeamsService.archiveDropTeam`, its only archive, holds
  * the row `FOR UPDATE` from before its check to its commit, and the two conflict. So either this
@@ -95,16 +96,21 @@ export async function lockJoiningUsers(
  * The archive of a regular team (its senior's archive) is a plain UPDATE, `FOR NO KEY UPDATE`, which
  * KEY SHARE does not conflict with. That one needs no wait: it closes no membership, so a member who
  * joins just before it and one who joins during it end in the same state.
+ *
+ * A SENIOR joins under `no key update`, the lock of `rotateSenior`: it conflicts with itself, so two
+ * seniors who join one team at once serialise and the second sees the first
+ * (`assertTeamHasNoActiveSenior`). `archiveDropTeam` detaches one senior, a second one would stay.
  */
 export async function lockJoinedTeam(
   handle: DatabaseService['db'] | DrizzleTx,
   teamId: string,
+  strength: 'key share' | 'no key update' = 'key share',
 ): Promise<void> {
   const [team] = await handle
     .select({ archivedAt: teams.archivedAt })
     .from(teams)
     .where(eq(teams.id, teamId))
-    .for('key share')
+    .for(strength)
   if (team?.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
 }
 

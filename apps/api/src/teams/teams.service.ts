@@ -28,6 +28,7 @@ import {
   addTeamMember,
   assertManagerStillMayAdd,
   assertSeniorOnNoActiveTeam,
+  assertTeamHasNoActiveSenior,
   removeTeamMember,
 } from './team-membership.util'
 import type { TeamMembershipDeps } from './team-membership.util'
@@ -792,20 +793,8 @@ export class TeamsService {
 
     await this.assertUserRole(seniorId, 'SENIOR', tx, true)
     await lockJoiningUsers(handle, [seniorId])
-    await lockJoinedTeam(handle, teamId)
-
-    const existingSenior = await handle
-      .select()
-      .from(teamMembers)
-      .innerJoin(users, eq(users.id, teamMembers.userId))
-      .where(
-        and(eq(teamMembers.teamId, teamId), eq(users.role, 'SENIOR'), isNull(teamMembers.leftAt)),
-      )
-      .then((rows) => rows[0])
-    if (existingSenior) {
-      throw apiError('TEAM_ALREADY_HAS_SENIOR', HttpStatus.BAD_REQUEST)
-    }
-
+    await lockJoinedTeam(handle, teamId, 'no key update')
+    await assertTeamHasNoActiveSenior(handle, teamId)
     await assertSeniorOnNoActiveTeam(handle, seniorId)
 
     await addTeamMembers(handle, [{ teamId, userId: seniorId }])

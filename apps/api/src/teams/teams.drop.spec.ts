@@ -533,7 +533,7 @@ describe('TeamsService.addSeniorToDropTeam', () => {
     expect(inserted).toHaveLength(1)
 
     // SR-H-1: the same for the team row, live on the first read and archived under its lock.
-    expect(joinLock.teamLocks).toEqual([['key share', 'team-1']])
+    expect(joinLock.teamLocks).toEqual([['no key update', 'team-1']])
     call = 0
     joinLock.archivedAt = null
     joinLock.teamArchivedAt = new Date()

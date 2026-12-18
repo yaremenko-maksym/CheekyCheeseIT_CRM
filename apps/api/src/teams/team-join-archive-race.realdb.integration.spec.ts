@@ -65,7 +65,8 @@ const DROP_ID = '16900000-0000-4000-aa00-000000000003'
 const HR1_ID = '16900000-0000-4000-aa00-000000000004'
 const HR2_ID = '16900000-0000-4000-aa00-000000000005'
 const MANAGER_ID = '16900000-0000-4000-aa00-000000000006'
-const ALL_USER_IDS = [ADMIN_ID, SENIOR_ID, DROP_ID, HR1_ID, HR2_ID, MANAGER_ID]
+const SENIOR2_ID = '16900000-0000-4000-aa00-000000000007'
+const ALL_USER_IDS = [ADMIN_ID, SENIOR_ID, DROP_ID, HR1_ID, HR2_ID, MANAGER_ID, SENIOR2_ID]
 const CREATED_EMAIL = 'i1690-created@test.spec'
 const TEAM_ID = '16900000-0000-4000-cc00-000000000001'
 const TEAM2_ID = '16900000-0000-4000-cc00-000000000002'
@@ -313,6 +314,7 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
         user(HR1_ID, 'HR', 'hr1'),
         user(HR2_ID, 'HR', 'hr2'),
         user(MANAGER_ID, 'MANAGER', 'manager'),
+        user(SENIOR2_ID, 'SENIOR', 'senior2'),
       ])
     await db.insert(teams).values([
       { id: TEAM_ID, name: 'I1690 Team' },
@@ -552,6 +554,58 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
     expect(archiveBlocked).toBe(true)
     expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled'])
     expect(await activeOnDropTeam()).toEqual([DROP_ID])
+    expect(joiner.deadlocks + archiver.deadlocks).toBe(0)
+  }, 20_000)
+
+  // The drop-team archive detaches ONE senior: of two who joined at once, the other would stay.
+  const joinDropTeam = (client: Client, userId: string, pass?: () => Promise<void>) =>
+    client.svc.db.transaction(async (tx) => {
+      await teamsService(client).addSeniorToDropTeam(DROP_TEAM_ID, userId, tx)
+      await pass?.()
+    })
+  const adminAdds = (client: Client, userId: string, pass?: () => Promise<void>) =>
+    addMember(client, DROP_TEAM_ID, userId, pass)
+
+  it.each([
+    { name: 'join, then join', first: joinDropTeam, second: joinDropTeam },
+    { name: 'join, then ADMIN add', first: joinDropTeam, second: adminAdds },
+    { name: 'ADMIN add, then join', first: adminAdds, second: joinDropTeam },
+    { name: 'ADMIN add, then ADMIN add', first: adminAdds, second: adminAdds },
+  ])(
+    'two seniors, one drop team ($name): the second waits and is refused',
+    async ({ first, second }) => {
+      const gate = makeGate()
+      const winner = first(joiner, SENIOR_ID, gate.pass)
+      await gate.reached
+      const loser = second(archiver, SENIOR2_ID)
+      const loserBlocked = await waitForLockWait(APP_ARCHIVE)
+      gate.release()
+      const [won, lost] = await Promise.allSettled([winner, loser])
+
+      expect(won.status).toBe('fulfilled')
+      expect(lost).toMatchObject({
+        status: 'rejected',
+        reason: { status: 400, response: { code: 'TEAM_ALREADY_HAS_SENIOR' } },
+      })
+      expect(loserBlocked).toBe(true)
+      expect((await activeOnDropTeam()).sort()).toEqual([SENIOR_ID, DROP_ID])
+      expect(joiner.deadlocks + archiver.deadlocks).toBe(0)
+    },
+    20_000,
+  )
+
+  it('a senior join, then a rotation: the rotation waits and replaces him', async () => {
+    const gate = makeGate()
+    const joining = joinDropTeam(joiner, SENIOR_ID, gate.pass)
+    await gate.reached
+    const rotation = teamsService(archiver).rotateSenior(DROP_TEAM_ID, SENIOR2_ID, ADMIN)
+    const rotationBlocked = await waitForLockWait(APP_ARCHIVE)
+    gate.release()
+    const results = await Promise.allSettled([joining, rotation])
+
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled'])
+    expect((await activeOnDropTeam()).sort()).toEqual([DROP_ID, SENIOR2_ID])
+    expect(rotationBlocked).toBe(true)
     expect(joiner.deadlocks + archiver.deadlocks).toBe(0)
   }, 20_000)
 
