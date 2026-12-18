@@ -196,17 +196,17 @@ function archiveUser(userId: string, pass?: () => Promise<void>) {
     new TeamAuditLogService(archiver.svc),
     {} as never, // ProjectAuditLogService: nobody here has a project
     gated,
-    {} as never, // TeamsService: only the DROP branch calls it
+    teamsService(archiver), // the DROP branch: `archiveDropTeam`
   )
   return service.archive(userId, ADMIN_ID, { id: ADMIN_ID, role: 'ADMIN' })
 }
 
-const teamsService = () =>
+const teamsService = (client = joiner) =>
   new TeamsService(
-    joiner.svc,
+    client.svc,
     {} as never, // UsersService: only archive / unarchive call it
-    new TeamAuditLogService(joiner.svc),
-    notificationsOf(joiner),
+    new TeamAuditLogService(client.svc),
+    notificationsOf(client),
   )
 const usersService = () =>
   new UsersService(
@@ -259,6 +259,18 @@ async function activeMemberships(userId: string): Promise<string[]> {
 async function isArchived(userId: string): Promise<boolean> {
   const row = await joiner.svc.db.query.users.findFirst({ where: eq(users.id, userId) })
   return row?.archivedAt != null
+}
+
+/** The audit row that makes the senior a former member of the drop team, so he may rejoin it. */
+async function seedFormerMember(): Promise<void> {
+  await joiner.svc.db.insert(teamAuditLog).values({
+    targetId: DROP_TEAM_ID,
+    action: 'team_member_removed',
+    changes: {
+      userId: { before: SENIOR_ID, after: null },
+      role: { before: 'SENIOR', after: null },
+    },
+  })
 }
 
 /** A membership HR1 left, so the add takes its reactivation branch. */
@@ -360,16 +372,7 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
     {
       name: 'senior rejoin, former drop team',
       victim: SENIOR_ID,
-      seed: async () => {
-        await joiner.svc.db.insert(teamAuditLog).values({
-          targetId: DROP_TEAM_ID,
-          action: 'team_member_removed',
-          changes: {
-            userId: { before: SENIOR_ID, after: null },
-            role: { before: 'SENIOR', after: null },
-          },
-        })
-      },
+      seed: seedFormerMember,
       join: () =>
         rejoinService().rejoinTeam(SENIOR_ID, {
           teamMode: 'JOIN_DROP_TEAM',
@@ -453,6 +456,117 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
     },
     20_000,
   )
+
+  // SR-H-1 / SR-L-5: the other archive of the class, the one of the DROP team itself. It detaches the
+  // team's senior once, so a senior who lands on the team after it could not be removed any more.
+  const dropTeamJoins: Array<{
+    name: string
+    seed?: () => Promise<void>
+    join: () => Promise<unknown>
+  }> = [
+    {
+      name: 'user create, a senior on the drop team',
+      join: () =>
+        usersService().createUser({
+          email: CREATED_EMAIL,
+          displayName: 'I1690 created',
+          role: 'SENIOR',
+          technicalRoles: SENIOR_TECHNICAL_ROLES,
+          teamMode: 'JOIN_DROP_TEAM',
+          dropTeamId: DROP_TEAM_ID,
+          actorRole: 'ADMIN',
+          actorId: ADMIN_ID,
+        }),
+    },
+    {
+      name: 'senior rejoin of his former drop team',
+      seed: seedFormerMember,
+      join: () =>
+        rejoinService().rejoinTeam(SENIOR_ID, {
+          teamMode: 'JOIN_DROP_TEAM',
+          dropTeamId: DROP_TEAM_ID,
+        }),
+    },
+    {
+      name: 'ADMIN adds the senior, insert branch',
+      join: () => addMember(joiner, DROP_TEAM_ID, SENIOR_ID),
+    },
+    {
+      name: 'ADMIN adds the senior, reactivation branch',
+      seed: async () => {
+        await joiner.svc.db.insert(teamMembers).values({
+          teamId: DROP_TEAM_ID,
+          userId: SENIOR_ID,
+          leftAt: new Date('2026-01-02T03:04:05.000Z'),
+        })
+      },
+      join: () => addMember(joiner, DROP_TEAM_ID, SENIOR_ID),
+    },
+  ]
+  const activeOnDropTeam = async (): Promise<string[]> => {
+    const rows = await joiner.svc.db
+      .select({ userId: teamMembers.userId })
+      .from(teamMembers)
+      .where(and(eq(teamMembers.teamId, DROP_TEAM_ID), isNull(teamMembers.leftAt)))
+    return rows.map((r) => r.userId)
+  }
+
+  it.each(dropTeamJoins)(
+    'drop-team archive first: $name waits for it and is refused',
+    async ({ seed, join }) => {
+      await seed?.()
+      const usersBefore = await joiner.svc.db.$count(users)
+      const gate = makeGate()
+      const archive = archiveUser(DROP_ID, gate.pass)
+      await gate.reached
+      const joining = join()
+      const joinBlocked = await waitForLockWait(APP_JOIN)
+      gate.release()
+      const [joined, archived] = await Promise.allSettled([joining, archive])
+
+      expect(joinBlocked).toBe(true)
+      expect(archived.status).toBe('fulfilled')
+      expect(joined).toMatchObject({
+        status: 'rejected',
+        reason: { status: 400, response: { code: 'TEAM_ALREADY_ARCHIVED' } },
+      })
+      expect(await activeOnDropTeam()).toEqual([DROP_ID])
+      expect(await joiner.svc.db.$count(users)).toBe(usersBefore)
+      expect(joiner.deadlocks + archiver.deadlocks).toBe(0)
+    },
+    20_000,
+  )
+
+  it('drop-team join first: the archive waits for it and detaches the new senior', async () => {
+    const gate = makeGate()
+    const joining = joiner.svc.db.transaction(async (tx) => {
+      await teamsService().addSeniorToDropTeam(DROP_TEAM_ID, SENIOR_ID, tx)
+      await gate.pass()
+    })
+    await gate.reached
+    const archive = archiveUser(DROP_ID)
+    const archiveBlocked = await waitForLockWait(APP_ARCHIVE)
+    gate.release()
+    const results = await Promise.allSettled([joining, archive])
+
+    expect(archiveBlocked).toBe(true)
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled'])
+    expect(await activeOnDropTeam()).toEqual([DROP_ID])
+    expect(joiner.deadlocks + archiver.deadlocks).toBe(0)
+  }, 20_000)
+
+  it.each([
+    { name: 'drop team', teamId: DROP_TEAM_ID, userId: SENIOR_ID },
+    { name: 'regular team', teamId: TEAM_ID, userId: HR1_ID },
+  ])('an ADMIN add to an archived $name is refused, no race needed', async ({ teamId, userId }) => {
+    await joiner.svc.db.update(teams).set({ archivedAt: new Date() }).where(eq(teams.id, teamId))
+
+    await expect(addMember(joiner, teamId, userId)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'TEAM_ALREADY_ARCHIVED' },
+    })
+    expect(await activeMemberships(userId)).toEqual([])
+  })
 
   it('two adds that notify each other’s user do not deadlock (KEY SHARE, not FOR UPDATE)', async () => {
     // HR1 joins the team HR2 is on, HR2 joins the team HR1 is on. Both hold their own user's lock,

@@ -531,6 +531,16 @@ describe('TeamsService.addSeniorToDropTeam', () => {
       response: { code: 'ARCHIVED_USER_CANNOT_JOIN_TEAM', statusCode: 400 },
     })
     expect(inserted).toHaveLength(1)
+
+    // SR-H-1: the same for the team row, live on the first read and archived under its lock.
+    expect(joinLock.teamLocks).toEqual([['key share', 'team-1']])
+    call = 0
+    joinLock.archivedAt = null
+    joinLock.teamArchivedAt = new Date()
+    await expect(svc.addSeniorToDropTeam('team-1', 'sn-1')).rejects.toMatchObject({
+      response: { code: 'TEAM_ALREADY_ARCHIVED', statusCode: 400 },
+    })
+    expect(inserted).toHaveLength(1)
   })
 })
 

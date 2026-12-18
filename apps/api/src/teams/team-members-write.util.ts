@@ -4,7 +4,7 @@ import type { DatabaseService } from '../database/database.service'
 import { isUniqueViolation } from '../database/pg-errors'
 import { eq } from 'drizzle-orm'
 import { lockUserRowsFirst } from '../common/lock-order'
-import { teamMembers } from '../database/schema'
+import { teamMembers, teams } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 
 /**
@@ -78,6 +78,34 @@ export async function lockJoiningUsers(
   userIds: readonly string[],
 ): Promise<void> {
   for (const user of await lockUserRowsFirst(handle, userIds)) assertCanJoinTeam(user)
+}
+
+/**
+ * The team twin of `lockJoiningUsers` (PR #1690, SR-H-1 / SR-L-5): locks the team a member joins,
+ * re-reads it under the lock and refuses an archived one. Every write to an EXISTING team that does
+ * not already repeat the check on its own locked team row calls it, after the user row locks (users,
+ * then teams) and before the membership write.
+ *
+ * `FOR KEY SHARE` is enough for a DROP team: `TeamsService.archiveDropTeam`, its only archive, holds
+ * the row `FOR UPDATE` from before its check to its commit, and the two conflict. So either this
+ * waits and reads the committed `archivedAt`, or the archive waits and detaches the new senior. It is
+ * the lock the `team_members.team_id` FK takes at the insert anyway, so it adds no lock-order edge
+ * there; on a reactivation it is new.
+ *
+ * The archive of a regular team (its senior's archive) is a plain UPDATE, `FOR NO KEY UPDATE`, which
+ * KEY SHARE does not conflict with. That one needs no wait: it closes no membership, so a member who
+ * joins just before it and one who joins during it end in the same state.
+ */
+export async function lockJoinedTeam(
+  handle: DatabaseService['db'] | DrizzleTx,
+  teamId: string,
+): Promise<void> {
+  const [team] = await handle
+    .select({ archivedAt: teams.archivedAt })
+    .from(teams)
+    .where(eq(teams.id, teamId))
+    .for('key share')
+  if (team?.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
 }
 
 function throwMappedUniqueViolation(err: unknown): never {

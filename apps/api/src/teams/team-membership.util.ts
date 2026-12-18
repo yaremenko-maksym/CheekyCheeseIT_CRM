@@ -12,6 +12,7 @@ import type { TeamAuditLogService } from './team-audit-log.service'
 import {
   addTeamMembers,
   assertCanJoinTeam,
+  lockJoinedTeam,
   lockJoiningUsers,
   reactivateTeamMember,
 } from './team-members-write.util'
@@ -159,10 +160,9 @@ export async function addTeamMember(
   // that drop row up front, before the team row and the membership insert (the added user's own row
   // before it). A DROP joining a DROP team locks itself in `assertDropTeamSlot`.
   // Round 12 (SO-R12-F-1), reworded for R13-SR-L-1: the ADMIN/HR DROP-team add takes no FOR UPDATE
-  // on the team row. On the insert branch the new membership row's FK takes KEY SHARE on the team
-  // row; on the reactivation branch (UPDATE of `left_at` only, no FK column changed) no team-row
-  // lock is taken at all. On both, the drop-row user lock (the added user before the drop) is the
-  // row lock the add serialises on.
+  // on the team row, only KEY SHARE (`lockJoinedTeam`, PR #1690 SR-L-5), on both branches, to repeat
+  // the archived-team refusal. On a DROP team the add serialises on the drop's user row (the added
+  // user before the drop), which the archive locks first too.
   // PR #1690 (SR-L-1): every path locks the added user's row first and repeats the archived refusal
   // under that lock: the first two guards on their own FOR UPDATE read, the rest `lockJoiningUsers`.
   const onDropTeam = team.type === 'DROP'
@@ -174,6 +174,7 @@ export async function addTeamMember(
     } else {
       await lockJoiningUsers(tx, [userId])
       if (onDropTeam) await lockDropOfTeam(tx, teamId)
+      await lockJoinedTeam(tx, teamId)
     }
   }
   const notify = async (tx: DrizzleTx): Promise<void> => {
@@ -280,9 +281,10 @@ async function assertDropTeamSlot(
  *
  * Round 8 (SO-R7-E1, CR8-M-1): the team's active members are re-read under the team lock, so two
  * concurrent adds to one team serialise: a second SENIOR and a second active row of the same user
- * are refused. The team lock is taken on an add by two paths only: a MANAGER add (this function, any
+ * are refused. That FOR UPDATE is taken on an add by two paths only: a MANAGER add (this function, any
  * user role) and a DROP joining a DROP team (`assertDropTeamSlot`, any actor). An ADMIN add of any
- * other user takes no team lock and checks the members read before the transaction only (as on main).
+ * other user takes KEY SHARE on the team row (`lockJoinedTeam`), which two adds share, and checks the
+ * members read before the transaction only (as on main).
  */
 async function assertManagerAddUnderLock(
   tx: DrizzleTx,

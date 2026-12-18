@@ -16,7 +16,7 @@ import { isExclusivelyMine } from '../common/manager-scope'
 import { archiveTeam, getTeamArchiveImpact, unarchiveTeam } from './team-archive.util'
 import type { TeamArchiveDeps } from './team-archive.util'
 import { indexTeamProjects, mapTeam } from './team-mapping.util'
-import { addTeamMembers, lockJoiningUsers } from './team-members-write.util'
+import { addTeamMembers, lockJoinedTeam, lockJoiningUsers } from './team-members-write.util'
 import {
   assertUserRole as assertUserRoleRead,
   fetchAllProjects as fetchAllProjectsRead,
@@ -792,6 +792,7 @@ export class TeamsService {
 
     await this.assertUserRole(seniorId, 'SENIOR', tx, true)
     await lockJoiningUsers(handle, [seniorId])
+    await lockJoinedTeam(handle, teamId)
 
     const existingSenior = await handle
       .select()
