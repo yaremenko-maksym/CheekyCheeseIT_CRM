@@ -82,10 +82,21 @@ const CASES: Case[] = [
   {
     name: 'SalaryCronService.handleMonthlySalaries',
     arrange: (failure) => {
-      const svc = new SalaryCronService({
-        createMonthlySalaries: vi.fn().mockRejectedValue(failure),
-      } as never)
+      const svc = new SalaryCronService(
+        { createMonthlySalaries: vi.fn().mockRejectedValue(failure) } as never,
+        {} as never,
+      )
       return () => svc.handleMonthlySalaries()
+    },
+  },
+  {
+    name: 'SalaryCronService.handleLastAttempt',
+    arrange: (failure) => {
+      const svc = new SalaryCronService(
+        { createMonthlySalaries: vi.fn().mockResolvedValue(undefined) } as never,
+        { resolveFailedSalaryReceiverIds: vi.fn().mockRejectedValue(failure) } as never,
+      )
+      return () => svc.handleLastAttempt()
     },
   },
   {

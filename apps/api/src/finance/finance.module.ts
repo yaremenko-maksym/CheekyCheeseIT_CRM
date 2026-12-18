@@ -1,5 +1,4 @@
 import { Module, forwardRef } from '@nestjs/common'
-import { ScheduleModule } from '@nestjs/schedule'
 import { AuthModule } from '../auth/auth.module'
 import { DatabaseModule } from '../database/database.module'
 import { DocumentsModule } from '../documents/documents.module'
@@ -49,7 +48,6 @@ import { TransactionManagerAttributionService } from './transaction-manager-attr
   imports: [
     DatabaseModule,
     forwardRef(() => AuthModule),
-    ScheduleModule.forRoot(),
     // forwardRef avoids a boot-time circular import: InvoicesService doesn't
     // import FinanceModule directly, but the Documents/Notifications wiring
     // pulled through InvoicesModule transitively touches a graph that

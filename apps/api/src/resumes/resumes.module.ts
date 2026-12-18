@@ -8,16 +8,15 @@
  *     points the child process at the SAME `assets/fonts` directory, so the
  *     resume and every invoice/contract share one set of embedded faces (and
  *     one answer to "which glyphs exist" — see resume-glyphs.ts).
- *   - `ScheduleModule.forRoot()` for the stuck-extraction sweep and the daily
- *     `senior-resumes/` orphan sweep, exactly like
- *     FinanceModule (SalaryCron) and VacanciesModule (retention cron).
+ *
+ * The `@Cron`s of the stuck-extraction sweep and the daily `senior-resumes/`
+ * orphan sweep are found by the one `ScheduleModule.forRoot()` in AppModule.
  *
  * `SeniorResumesService` is exported for the follow-up task
  * (task-resume-tailoring), which builds vacancy-tailored variants on top of
  * this canonical resume and needs to read its content + version.
  */
 import { Module } from '@nestjs/common'
-import { ScheduleModule } from '@nestjs/schedule'
 import { DocumentsModule } from '../documents/documents.module'
 import { PdfModule } from '../common/pdf/pdf.module'
 import { ResumeAiDailyBudget } from './resume-ai-daily-budget'
@@ -37,7 +36,7 @@ import {
 } from './verification/inference-clients'
 
 @Module({
-  imports: [ScheduleModule.forRoot(), DocumentsModule, PdfModule],
+  imports: [DocumentsModule, PdfModule],
   controllers: [SeniorResumesController],
   providers: [
     SeniorResumesService,

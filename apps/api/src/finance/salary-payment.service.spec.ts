@@ -13,6 +13,7 @@ import { ForbiddenException, Logger } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { salaryMonthInitializations } from '../database/schema'
 import { SalaryPaymentService } from './salary-payment.service'
 
 const assertBindableMock = vi.hoisted(() => vi.fn())
@@ -75,6 +76,7 @@ interface Harness {
   setCalls: Array<Record<string, unknown>>
   updateWheres: unknown[]
   auditRows: Array<Record<string, unknown>>
+  deletes: Array<{ table: unknown; where: unknown }>
   inserts: Array<{ table: unknown; row: Record<string, unknown> }>
   txFindFirst: ReturnType<typeof vi.fn>
   usersFindFirst: ReturnType<typeof vi.fn>
@@ -88,6 +90,7 @@ interface Harness {
     resolveHrAccountantSalaryReceivers: ReturnType<typeof vi.fn>
     resolveJuniorSalaryPopulation: ReturnType<typeof vi.fn>
     resolveSalaryMonthGap: ReturnType<typeof vi.fn>
+    movedSalaryReceiverIds: ReturnType<typeof vi.fn>
   }
   lifecycle: {
     safeAutoCreateInvoice: ReturnType<typeof vi.fn>
@@ -118,12 +121,15 @@ function make(
     insertedSalaryIds?: Array<string | undefined>
     hr?: Array<Record<string, unknown>>
     junior?: Array<Record<string, unknown>>
+    /** receivers whose automatic salary an ADMIN moved to another month */
+    moved?: string[]
   } = {},
 ): Harness {
   const setCalls: Array<Record<string, unknown>> = []
   const updateWheres: unknown[] = []
   const auditRows: Array<Record<string, unknown>> = []
   const inserts: Array<{ table: unknown; row: Record<string, unknown> }> = []
+  const deletes: Array<{ table: unknown; where: unknown }> = []
   const freshSelectWheres: unknown[] = []
   const selectArgs: unknown[] = []
   const returningArgs: unknown[] = []
@@ -187,6 +193,11 @@ function make(
       },
     }),
     query: { transactions: { findFirst: vi.fn(async () => existingQueue.shift()) } },
+    delete: (table: unknown) => ({
+      where: async (where: unknown) => {
+        deletes.push({ table, where })
+      },
+    }),
   }
 
   const transaction = vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(dbtx))
@@ -238,6 +249,7 @@ function make(
       withoutSalary: [],
     })),
     resolveSalaryMonthGap: vi.fn(async (month: string) => ({ month, gap: true })),
+    movedSalaryReceiverIds: vi.fn(async () => new Set(opts.moved ?? [])),
   }
   const lifecycle = {
     safeAutoCreateInvoice: vi.fn(async () => undefined),
@@ -249,6 +261,7 @@ function make(
     setCalls,
     updateWheres,
     auditRows,
+    deletes,
     inserts,
     txFindFirst,
     usersFindFirst,
@@ -1015,8 +1028,8 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
 
     expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledTimes(3)
     expect(errorSpy).toHaveBeenCalledWith(
-      'createMonthlySalaries: failed for employee hr-1 (hr1@x) month=2026-10 — hook boom',
-      expect.any(String),
+      'createMonthlySalaries: failed for employee hr-1 month=2026-10',
+      expect.stringContaining('hook boom'),
     )
     expect(errorSpy).toHaveBeenCalledWith(
       'createMonthlySalaries: 2 HR salary(ies) failed for month=2026-10. Failed employee ids: hr-1, hr-2',
@@ -1032,12 +1045,42 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
     await h.svc.createMonthlySalaries('2026-10')
 
     expect(errorSpy).toHaveBeenCalledWith(
-      'createMonthlySalaries: failed for junior jr-1 (jr@x) project=proj-1 month=2026-10 — plain string',
-      undefined,
+      'createMonthlySalaries: failed for junior jr-1 project=proj-1 month=2026-10',
+      'plain string',
     )
     expect(errorSpy).toHaveBeenCalledWith(
       'createMonthlySalaries: 2 JUNIOR salary(ies) failed for month=2026-10. Failed employee ids: jr-1, jr-2',
     )
+  })
+
+  const CRON_DAY = new Date(2026, 10, 1)
+  const salaryRows = (h: Harness) => h.inserts.filter(({ row }) => !('initializedBy' in row))
+
+  it('a cron tick releases its claim and creates nothing for a salary an ADMIN moved away', async () => {
+    const h = make({
+      admin: { id: 'a' },
+      hr,
+      junior: jr,
+      claims: [[{ id: 'claim-hr' }], [{ id: 'claim-jr' }]],
+      moved: [hr[0]!.id],
+    })
+    await h.svc.createMonthlySalaries('2026-10', undefined, CRON_DAY)
+
+    expect(salaryRows(h).map(({ row }) => row['receiverId'])).toEqual([jr[0]!.id])
+    expect(h.deletes).toHaveLength(1)
+    expect(h.deletes[0]!.table).toBe(salaryMonthInitializations)
+    expect(paramsOf(h.deletes[0]!.where)).toEqual(['claim-hr'])
+    expect(h.salary.movedSalaryReceiverIds).toHaveBeenCalledWith(h.dbtx, '2026-10', CRON_DAY)
+    expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledTimes(1)
+  })
+
+  it('without the cron day (ADMIN backfill) a moved salary does not block the month', async () => {
+    const h = make({ admin: { id: 'a' }, hr, moved: [hr[0]!.id] })
+    await h.svc.createMonthlySalaries('2026-10', ADMIN)
+
+    expect(h.salary.movedSalaryReceiverIds).not.toHaveBeenCalled()
+    expect(h.deletes).toEqual([])
+    expect(salaryRows(h)).toHaveLength(1)
   })
 
   it('logs no aggregate error when nothing failed', async () => {
