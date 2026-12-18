@@ -70,9 +70,9 @@ export function FromTo({ tx: rawTx }: { tx: TransactionDto }) {
     if (!label?.startsWith(PAYOUT_METHOD_PREFIX)) return label
     switch (label.slice(PAYOUT_METHOD_PREFIX.length)) {
       case 'CRYPTO':
-        return t`Виплата в USDT на гаманець адміністратора`
+        return t`Виплата в USDT`
       case 'ADMIN_USDT':
-        return t`Виплата в USDT на гаманець адміністратора (вручну)`
+        return t`Виплата в USDT (підтверджено вручну)`
       case 'CASH':
         return t`Виплата готівкою`
       default:

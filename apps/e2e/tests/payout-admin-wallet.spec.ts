@@ -9,7 +9,7 @@
  *      «Адреса гаманця адміністратора (USDT ERC-20):».
  *   3. The ADMIN confirms it manually with method ADMIN_USDT.
  *   4. The request is PAID, and the transaction list holds exactly one
- *      PAYOUT_CONFIRMED row: sender «Виплата в USDT на гаманець адміністратора (вручну)», receiver
+ *      PAYOUT_CONFIRMED row: sender «Виплата в USDT (підтверджено вручну)», receiver
  *      the ADMIN.
  *
  * Plus the F3 lock: while a payout request is PENDING, changing the ADMIN's
@@ -134,7 +134,7 @@ test.describe('Payout to the sole ADMIN wallet (company account removal S2)', ()
       await page.goto('/finance')
       const row = page.getByTestId(`tx-row-${confirmed[0]!.id}`)
       await expect(row).toBeVisible()
-      await expect(row).toContainText('Виплата в USDT на гаманець адміністратора (вручну)')
+      await expect(row).toContainText('Виплата в USDT (підтверджено вручну)')
       await expect(row).toContainText('Maksym Yaremenko')
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)

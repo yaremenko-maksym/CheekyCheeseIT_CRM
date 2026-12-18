@@ -8,19 +8,11 @@
  * (recipientAdmin selector is required). Backend atomically flips PAYOUT → PAID
  * and inserts a PAYOUT_CONFIRMED row crediting that recipient.
  *
- * task-i18n-stage3d-pr4 (COPY-M-fin-7 periphery, known limitation — see the
- * task file / plan "Опасность"): `onError` below prints
- * `err.response.data.message` VERBATIM when the backend supplies one — this
- * screen stays mixed-language until every finance/invoices endpoint this
- * dialog can hit is migrated to the api-error catalog (#704 covers some, not
- * all, of `confirmPayout`'s failure branches). The
- * LOGIC of that passthrough is deliberately UNCHANGED by this PR — only the
- * dialog's own static text (title, labels, method names, hints, the
- * NEVER-reached fallback) is translated.
+ * Errors go through `getApiErrorMessage` (QA-LOW-1, #1689), like the sibling finance dialogs: the
+ * API's `code` is translated from the catalog, its English `message` is only a fallback.
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { AxiosError } from 'axios'
 import { ExternalLink, Banknote, Gem } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -47,6 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { getApiErrorMessage } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
@@ -101,7 +94,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
       // Dialog renders nothing when tx is null, so mutationFn is never called.
       // The explicit check removes any implicit reliance on `!`-assertion.
       // Never reaches the user — kept in English, a developer-facing
-      // assertion, not a copy string (see the file docstring's COPY-M-fin-7 note).
+      // assertion, not a copy string.
       if (!tx) {
         throw new Error('No transaction selected')
       }
@@ -119,24 +112,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
       handleClose()
     },
     onError: (err: unknown) => {
-      // Surface backend message when available — covers 400 (wrong type /
-      // already confirmed / unknown recipient / missing txHash for crypto),
-      // 403 (RBAC). Falls back to the generic copy when the error has no
-      // useful body. See the file docstring's COPY-M-fin-7 note: the
-      // backend-supplied `message` below is printed VERBATIM and is NOT
-      // translated by this PR — only the fallback (never a real backend
-      // response) is.
-      let message = t`Не вдалося підтвердити оплату`
-      if (err instanceof AxiosError) {
-        const data = err.response?.data as { message?: string | string[] } | undefined
-        const backendMessage = data?.message
-        if (typeof backendMessage === 'string' && backendMessage.length > 0) {
-          message = backendMessage
-        } else if (Array.isArray(backendMessage) && backendMessage.length > 0) {
-          message = backendMessage[0] ?? message
-        }
-      }
-      toast.error(message)
+      toast.error(getApiErrorMessage(err, t`Не вдалося підтвердити оплату`))
     },
   })
 

@@ -32,7 +32,7 @@ function daysSince(day: string): number {
 // The envelope `message` the API sends is the English fallback of the code; the dialog
 // translates by `code` (CR-M-6), so the banner must show the uk catalog text instead.
 const LOCKED_MESSAGE =
-  "This transaction's date can't be changed: its payment is tied to an on-chain transfer or already has settlements"
+  "The date can't be changed: the payment is tied to an on-chain transfer, was paid from the former company account, or already has settlements"
 const REASON_REQUIRED_MESSAGE =
   'This date is too far back — enter a reason in the “Reason for changing the date” field'
 

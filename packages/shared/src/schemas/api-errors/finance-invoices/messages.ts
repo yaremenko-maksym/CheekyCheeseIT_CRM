@@ -419,7 +419,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_TX_DATE_LOCKED_ROW: /* i18n */ {
       id: 'api-error.FINANCE_TX_DATE_LOCKED_ROW',
       message:
-        'Дату цієї транзакції не можна змінити: оплата прив’язана до переказу в блокчейні або за нею вже є розрахунки',
+        'Дату не можна змінити: оплата прив’язана до переказу в блокчейні, оплачена з колишнього рахунку компанії або вже має розрахунки',
     },
     FINANCE_TX_DATE_EDIT_REASON_REQUIRED: /* i18n */ {
       id: 'api-error.FINANCE_TX_DATE_EDIT_REASON_REQUIRED',
@@ -453,7 +453,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_PAYOUT_TX_BEFORE_REQUEST: /* i18n */ {
       id: 'api-error.FINANCE_PAYOUT_TX_BEFORE_REQUEST',
       message:
-        'Переказ здійснено раніше, ніж створено заявку на виплату. Надішліть новий переказ після створення заявки або вкажіть правильний хеш транзакції',
+        'Переказ здійснено раніше, ніж створено заявку на виплату. Якщо це правильний переказ, попросіть адміністратора підтвердити виплату вручну; інакше вкажіть хеш переказу, надісланого після створення заявки',
     },
     FINANCE_ADMIN_WALLET_NOT_SET: /* i18n */ {
       id: 'api-error.FINANCE_ADMIN_WALLET_NOT_SET',
@@ -567,7 +567,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN',
-      message: 'Зобов’язання адміністратора бачить лише адміністратор',
+      message: 'Ці зобов’язання бачить лише адміністратор',
     },
     FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN',

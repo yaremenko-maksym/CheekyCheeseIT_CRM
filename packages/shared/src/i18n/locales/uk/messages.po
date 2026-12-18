@@ -2391,10 +2391,6 @@ msgstr "Це скине підпис і онбординг співробітн�
 msgid "Контракт можна додати пізніше з профілю користувача."
 msgstr "Контракт можна додати пізніше з профілю користувача."
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
-msgid "Виплата в USDT на гаманець адміністратора (вручну)"
-msgstr "Виплата в USDT на гаманець адміністратора (вручну)"
-
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.ACCOUNT_DISABLED"
@@ -2848,12 +2844,12 @@ msgstr "Цим рядком закрито зобов’язання — йог�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN"
-msgstr "Закривати зобов’язання компанії може лише адміністратор"
+msgstr "Закривати зобов’язання адміністратора може лише адміністратор"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN"
-msgstr "Зобов’язання компанії бачить лише адміністратор"
+msgstr "Ці зобов’язання бачить лише адміністратор"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -2888,7 +2884,7 @@ msgstr "Виплату видалити не можна"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DELETE_SOURCE_OF_OBLIGATION_FORBIDDEN"
-msgstr "Видаляти транзакцію, яка є джерелом зобов’язання компанії, не можна"
+msgstr "Видаляти транзакцію, яка є джерелом зобов’язання адміністратора, не можна"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -2948,7 +2944,7 @@ msgstr "Редагувати можна лише дохід дропа"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EDIT_INCOME_CASH_SETTLED"
-msgstr "За зобов’язаннями компанії з цього доходу вже були розрахунки — дату доходу не можна перенести через межу листопада й грудня 2026 року"
+msgstr "За зобов’язаннями адміністратора з цього доходу вже були розрахунки — дату доходу не можна перенести через межу листопада й грудня 2026 року"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3018,7 +3014,7 @@ msgstr "Цей запис поза межами вашого доступу: п�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED"
-msgstr "Платником або отримувачем можете бути лише ви або активний партнер (ADMIN)."
+msgstr "Стороною платежу може бути лише ви або активний партнер (ADMIN)."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3068,7 +3064,7 @@ msgstr "Транзакція, з якої виникло зобов’язанн
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_OBLIGATION_NOT_COMPANY_TYPE"
-msgstr "Це не зобов’язання компанії"
+msgstr "Це не зобов’язання адміністратора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3188,12 +3184,12 @@ msgstr "Частину транзакцій уже включено до вип�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_TX_BEFORE_REQUEST"
-msgstr "Переказ здійснено раніше, ніж створено заявку на виплату"
+msgstr "Переказ здійснено раніше, ніж створено заявку на виплату. Якщо це правильний переказ, попросіть адміністратора підтвердити виплату вручну; інакше вкажіть хеш переказу, надісланого після створення заявки"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_WALLET_NOT_CURRENT"
-msgstr "Заявку видано на гаманець, який більше не є поточним гаманцем адміністратора; підтвердьте її вручну"
+msgstr "Заявку видано на гаманець, який більше не є поточним гаманцем адміністратора. Попросіть адміністратора підтвердити виплату вручну"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3468,7 +3464,7 @@ msgstr "Вкажіть коректну дату транзакції — так
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_DATE_LOCKED_ROW"
-msgstr "Дату цієї транзакції не можна змінити: оплата прив’язана до переказу в блокчейні або за нею вже є розрахунки"
+msgstr "Дату не можна змінити: оплата прив’язана до переказу в блокчейні, оплачена з колишнього рахунку компанії або вже має розрахунки"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3518,7 +3514,7 @@ msgstr "Транзакцію ще не підтверджено в мережі 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET"
-msgstr "Отримувач транзакції не збігається з гаманцем компанії"
+msgstr "Отримувач переказу не збігається з гаманцем адміністратора, вказаним у заявці на виплату"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -5471,6 +5467,10 @@ msgstr "Проєктів не оплачено цього місяця"
 msgid "Введіть {0}"
 msgstr "Введіть {0}"
 
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+msgid "Виплата в USDT"
+msgstr "Виплата в USDT"
+
 #: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
 msgid "Очікує вашого рішення"
 msgstr "Очікує вашого рішення"
@@ -6215,6 +6215,10 @@ msgstr "Активні проєкти"
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Пишіть лише латиницею — резюме англійською"
 msgstr "Пишіть лише латиницею — резюме англійською"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+msgid "Виплата в USDT (підтверджено вручну)"
+msgstr "Виплата в USDT (підтверджено вручну)"
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Потрібне посилання https:// без логіна й пароля."
@@ -7656,10 +7660,6 @@ msgstr "PDF містить символи, що не відображаютьс�
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Вкажіть назву й адресу https:// або mailto:"
 msgstr "Вкажіть назву й адресу https:// або mailto:"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
-msgid "Весь дохід (gross) піде обраному отримувачу. Компанія автоматично створить зобов’язання виплатити сеньйору та дропу їхні частки."
-msgstr "Весь дохід (gross) піде обраному отримувачу. Компанія автоматично створить зобов’язання виплатити сеньйору та дропу їхні частки."
 
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Проєктів поки немає"
@@ -10849,6 +10849,10 @@ msgstr "Webhook URL"
 msgid "Резюме сеньйора ще не готове — подати не можна."
 msgstr "Резюме сеньйора ще не готове — подати не можна."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
+msgid "Весь дохід (gross) піде обраному отримувачу. В адміністратора автоматично з’явиться зобов’язання виплатити сеньйору та дропу їхні частки."
+msgstr "Весь дохід (gross) піде обраному отримувачу. В адміністратора автоматично з’явиться зобов’язання виплатити сеньйору та дропу їхні частки."
+
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Інші розділи"
 msgstr "Інші розділи"
@@ -12163,10 +12167,6 @@ msgstr "Контракту ще немає"
 msgid "Змінити"
 msgstr "Змінити"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
-msgid "Виплата в USDT на гаманець адміністратора"
-msgstr "Виплата в USDT на гаманець адміністратора"
-
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Частка в проєкті тепер {percent}%"
 msgstr "Частка в проєкті тепер {percent}%"
@@ -12891,10 +12891,6 @@ msgstr "Немає перевіреного базового резюме"
 #: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
 msgid "Частка сеньйора:"
 msgstr "Частка сеньйора:"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TxDateField.tsx
-msgid "Дату не можна змінити: оплата прив’язана до переказу в блокчейні або вже є розрахунки"
-msgstr "Дату не можна змінити: оплата прив’язана до переказу в блокчейні або вже є розрахунки"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Перевіряється"
@@ -14405,6 +14401,10 @@ msgstr "Помилка {0}"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Виплата менеджеру з власних коштів"
 msgstr "Виплата менеджеру з власних коштів"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TxDateField.tsx
+msgid "Дату не можна змінити: оплата прив’язана до переказу в блокчейні, оплачена з колишнього рахунку компанії або вже має розрахунки"
+msgstr "Дату не можна змінити: оплата прив’язана до переказу в блокчейні, оплачена з колишнього рахунку компанії або вже має розрахунки"
 
 #: apps/web/app/routes/_authenticated/projects/constants.ts
 msgid "Чекають"

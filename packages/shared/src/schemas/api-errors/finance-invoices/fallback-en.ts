@@ -148,7 +148,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED:
     "This date is too far back and needs a documented reason — it can't be recorded from this screen",
   FINANCE_TX_DATE_LOCKED_ROW:
-    "This transaction's date can't be changed: its payment is tied to an on-chain transfer or already has settlements",
+    "The date can't be changed: the payment is tied to an on-chain transfer, was paid from the former company account, or already has settlements",
   FINANCE_TX_DATE_EDIT_REASON_REQUIRED:
     'This date is too far back — enter a reason in the “Reason for changing the date” field',
   FINANCE_PAYOUT_SINGLE_PROJECT_ONLY: 'A payout must cover only one project',
@@ -159,7 +159,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_PAYOUT_WALLET_NOT_CURRENT:
     "The payout request was issued to a wallet that is no longer the admin's current wallet. Ask the admin to confirm the payout manually",
   FINANCE_PAYOUT_TX_BEFORE_REQUEST:
-    'The transfer was made before the payout request was created. Send a new transfer after the request was created, or enter the correct transaction hash',
+    'The transfer was made before the payout request was created. If it is the right transfer, ask the admin to confirm the payout manually; otherwise enter the hash of a transfer sent after the request was created',
   FINANCE_ADMIN_WALLET_NOT_SET:
     'The admin has not set a USDT (ERC-20) wallet, so payouts are unavailable until it is set',
   FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT:
@@ -192,7 +192,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_USDT_OBLIGATION_CLOSE_CURRENCY_UNSUPPORTED:
     "A USDT obligation can't be closed in {currency} — choose USD or USDT",
   FINANCE_PENDING_ACCRUALS_LIST_FORBIDDEN: 'Only an admin or a senior can see pending obligations',
-  FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN: "Only an admin can see the admin's obligations",
+  FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN: 'Only an admin can see these obligations',
   FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN: 'Only an admin can close an admin obligation',
   FINANCE_OBLIGATION_NOT_COMPANY_TYPE: "This isn't an admin obligation",
   FINANCE_OBLIGATION_ALREADY_CLOSED: 'The obligation is already closed or cancelled',

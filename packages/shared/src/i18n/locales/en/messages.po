@@ -2391,10 +2391,6 @@ msgstr "This resets the employee’s signature and onboarding (removes the Terms
 msgid "Контракт можна додати пізніше з профілю користувача."
 msgstr "The contract can be added later from the user's profile."
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
-msgid "Виплата в USDT на гаманець адміністратора (вручну)"
-msgstr "USDT payout to the admin's wallet (manual)"
-
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.ACCOUNT_DISABLED"
@@ -2853,7 +2849,7 @@ msgstr "Only an admin can close an admin obligation"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN"
-msgstr "Only an admin can see the admin's obligations"
+msgstr "Only an admin can see these obligations"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3188,7 +3184,7 @@ msgstr "Some transactions are already in a payout or unavailable — refresh the
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_TX_BEFORE_REQUEST"
-msgstr "The transfer was made before the payout request was created. Send a new transfer after the request was created, or enter the correct transaction hash"
+msgstr "The transfer was made before the payout request was created. If it is the right transfer, ask the admin to confirm the payout manually; otherwise enter the hash of a transfer sent after the request was created"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3468,7 +3464,7 @@ msgstr "The transaction date isn't a valid date"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_DATE_LOCKED_ROW"
-msgstr "This transaction's date can't be changed: its payment is tied to an on-chain transfer or already has settlements"
+msgstr "The date can't be changed: the payment is tied to an on-chain transfer, was paid from the former company account, or already has settlements"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -5471,6 +5467,10 @@ msgstr "Projects unpaid this month"
 msgid "Введіть {0}"
 msgstr "Enter {0}"
 
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+msgid "Виплата в USDT"
+msgstr "USDT payout"
+
 #: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
 msgid "Очікує вашого рішення"
 msgstr "Awaiting your decision"
@@ -6215,6 +6215,10 @@ msgstr "Active projects"
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Пишіть лише латиницею — резюме англійською"
 msgstr "Use Latin letters only — the resume is in English"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+msgid "Виплата в USDT (підтверджено вручну)"
+msgstr "USDT payout (confirmed manually)"
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Потрібне посилання https:// без логіна й пароля."
@@ -7656,10 +7660,6 @@ msgstr "The PDF contains characters that do not display."
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Вкажіть назву й адресу https:// або mailto:"
 msgstr "Enter a label and an https:// or mailto: address"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
-msgid "Весь дохід (gross) піде обраному отримувачу. Компанія автоматично створить зобов’язання виплатити сеньйору та дропу їхні частки."
-msgstr "The entire (gross) income will go to the selected recipient. The company will automatically create obligations to pay the senior and drop their shares."
 
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Проєктів поки немає"
@@ -10849,6 +10849,10 @@ msgstr "Webhook URL"
 msgid "Резюме сеньйора ще не готове — подати не можна."
 msgstr "The senior's resume isn't ready yet — can't submit."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
+msgid "Весь дохід (gross) піде обраному отримувачу. В адміністратора автоматично з’явиться зобов’язання виплатити сеньйору та дропу їхні частки."
+msgstr "The entire (gross) income will go to the selected recipient. The admin will automatically owe the senior and the drop their shares."
+
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Інші розділи"
 msgstr "Other sections"
@@ -12163,10 +12167,6 @@ msgstr "No contract yet"
 msgid "Змінити"
 msgstr "Change"
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
-msgid "Виплата в USDT на гаманець адміністратора"
-msgstr "USDT payout to the admin's wallet"
-
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Частка в проєкті тепер {percent}%"
 msgstr "Project share is now {percent}%"
@@ -12891,10 +12891,6 @@ msgstr "No verified base resume"
 #: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
 msgid "Частка сеньйора:"
 msgstr "Senior’s share:"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TxDateField.tsx
-msgid "Дату не можна змінити: оплата прив’язана до переказу в блокчейні або вже є розрахунки"
-msgstr "The date can't be changed: the payment is tied to an on-chain transfer or already has settlements"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Перевіряється"
@@ -14405,6 +14401,10 @@ msgstr "Error {0}"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Виплата менеджеру з власних коштів"
 msgstr "Payout to a manager from own funds"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TxDateField.tsx
+msgid "Дату не можна змінити: оплата прив’язана до переказу в блокчейні, оплачена з колишнього рахунку компанії або вже має розрахунки"
+msgstr "The date can't be changed: the payment is tied to an on-chain transfer, was paid from the former company account, or already has settlements"
 
 #: apps/web/app/routes/_authenticated/projects/constants.ts
 msgid "Чекають"
