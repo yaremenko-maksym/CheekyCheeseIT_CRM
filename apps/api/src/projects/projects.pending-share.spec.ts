@@ -479,6 +479,32 @@ describe('ProjectsService — notification seam (position 6 hand-off)', () => {
     })
   })
 
+  // Item 193: clearing the override falls back to the TEAM level (33), not the senior's default.
+  it('sends the team override as the effective percent when update() proposes clearing the override', async () => {
+    const h = buildHarness(
+      { seniorSharePercentOverride: 55, pendingSeniorSharePercentOverride: null },
+      [
+        {
+          userId: 'senior-1',
+          team: { id: 'team-1', seniorSharePercentOverride: 33, archivedAt: null },
+        },
+      ],
+    )
+    const spy = vi.spyOn(
+      (
+        h.service as unknown as {
+          shareChange: { notifyPendingSeniorShareProposed: (tx: unknown, i: unknown) => void }
+        }
+      ).shareChange,
+      'notifyPendingSeniorShareProposed',
+    )
+    await h.service.update('proj-1', { seniorSharePercentOverride: null }, adminUser)
+    expect(spy).toHaveBeenCalledWith(
+      h.txHandle,
+      expect.objectContaining({ proposedPercent: null, effectivePercentAfterApproval: 33 }),
+    )
+  })
+
   it('does NOT fire when the request is a no-op (value unchanged)', async () => {
     const h = buildHarness({
       seniorSharePercentOverride: 30,

@@ -644,6 +644,30 @@ describe('describeNotification — подробности из данных, н�
     })
     expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, UK)).toBe('26% → 30% · проєкт Acme')
   })
+  it('a numeric proposal renders proposedPercent, never the effective percent or the suffix', () => {
+    const data = notificationDataSchemaFor('SHARE_CONFIRM_REQUIRED').parse({
+      scope: 'PROJECT',
+      projectName: 'Acme',
+      previousPercent: 26,
+      proposedPercent: 30,
+      effectivePercentAfterApproval: 25,
+      approvalId: uuid,
+    })
+    expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, UK)).toBe('26% → 30% · проєкт Acme')
+  })
+  it('a null effective percent keeps the old «не задана» rendering without the suffix', () => {
+    const data = notificationDataSchemaFor('SHARE_CONFIRM_REQUIRED').parse({
+      scope: 'PROJECT',
+      projectName: 'Acme',
+      previousPercent: 30,
+      proposedPercent: null,
+      effectivePercentAfterApproval: null,
+      approvalId: uuid,
+    })
+    expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, UK)).toBe(
+      '30% → не задана · проєкт Acme',
+    )
+  })
   // S5 H1 (item 193): «clear override» proposal — proposedPercent null — shows the
   // effective-after-approval percent with the default suffix.
   it('доля по проекту (очистка перевищення): 30% → 25% (за замовчуванням)', () => {

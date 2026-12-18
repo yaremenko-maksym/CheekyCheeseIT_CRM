@@ -104,6 +104,7 @@ describe('denyUnderImpersonation', () => {
     expect(err.getResponse()).toMatchObject({ code: 'SHARE_DECISION_IMPERSONATION' })
     expect(logged).toHaveBeenCalledTimes(1)
     expect(String(logged.mock.calls[0]?.[0])).toContain('impersonation_denial_audit_failed')
+    expect(logged.mock.contexts[0]).toMatchObject({ context: 'ImpersonationDenial' })
   })
 
   it('a missing db handle is caught too: still 403, never a 500', async () => {

@@ -413,7 +413,8 @@ export class ProjectsService {
         subjectType: ProjectsService.APPROVAL_SUBJECT_TYPE,
         subjectId: inserted.id,
         approverUserIds,
-        proposedByUserId: currentUser.id,
+        // Backlog 177 (3): the real operator under impersonation, as the author filter below reads it.
+        proposedByUserId: currentUser.impersonatorId ?? currentUser.id,
       })
 
       // task-notification-types-producers (позиция 6): «ждёт решения: новый
@@ -645,12 +646,11 @@ export class ProjectsService {
       // `buildPendingSeniorShareDto` (project-share.util.ts) — not recomputed.
       const teamOverridesBySeniorId = await this.read.loadTeamOverridesBySenior([project])
       // A failed overrides load (null, backlog 187) sends no percent rather than a wrong one.
-      const effectivePercentAfterApproval = !teamOverridesBySeniorId
-        ? undefined
-        : project.senior
+      const effectivePercentAfterApproval =
+        teamOverridesBySeniorId && project.senior
           ? buildPendingSeniorShareDto(project.senior, overrideEffective, teamOverridesBySeniorId)
               .effectivePercentAfterApproval
-          : (overrideEffective ?? pickSeniorDefault(project.senior))
+          : undefined
       await this.shareChange.proposeSeniorShareChange(
         id,
         project.seniorId,
