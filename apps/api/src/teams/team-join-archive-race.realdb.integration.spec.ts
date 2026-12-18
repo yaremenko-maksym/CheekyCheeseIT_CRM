@@ -3,10 +3,12 @@
  *
  * THE RACE THIS PINS
  * ------------------
- * The ADMIN/HR add to a regular team, team create, drop-team create and the senior rejoin checked
- * `archivedAt` on an unlocked read only. An archive committing between that read and the membership
- * write left an ACTIVE membership of an archived user. Each write now starts with `lockJoiningUsers`:
- * `FOR KEY SHARE` on the joining users, then the archived check on the rows read under it.
+ * The ADMIN/HR add to a regular team, team create, drop-team create, the senior rejoin, user create
+ * and the edit of a senior's HR list checked `archivedAt` on an unlocked read only. An archive
+ * committing between that read and the membership write left an ACTIVE membership of an archived user.
+ * Each write now takes `FOR KEY SHARE` on the joining users, then does the archived check under it.
+ *
+ * The last block is the other lock cycle of these writes: an add against a MANAGER's project create.
  *
  * DETERMINISTIC INTERLEAVING
  * --------------------------
@@ -25,12 +27,16 @@ import { Pool } from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import type { CreateProjectDto, SessionUser } from '@crm/shared'
 
+import { ApprovalsService } from '../approvals/approvals.service'
 import * as schema from '../database/schema'
 import {
+  approvals,
   jobDirtyWork,
   notifications,
+  projectAuditLog,
+  projects,
   teamAuditLog,
   teamMembers,
   teams,
@@ -40,10 +46,14 @@ import {
 import { DatabaseService } from '../database/database.service'
 import { isDeadlock } from '../database/pg-errors'
 import { NotificationsService } from '../notifications/notifications.service'
+import { ProjectAuditLogService } from '../projects/project-audit-log.service'
+import { ProjectsService } from '../projects/projects.service'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
+import { SENIOR_TECHNICAL_ROLES } from '../test/senior-technical-roles'
 import { AuditLogService } from '../users/audit-log.service'
 import { RejoinTeamService } from '../users/rejoin-team.service'
 import { UserArchiveService } from '../users/user-archive.service'
+import { UsersService } from '../users/users.service'
 import { TeamAuditLogService } from './team-audit-log.service'
 import { addTeamMember } from './team-membership.util'
 import { TeamsService } from './teams.service'
@@ -54,7 +64,9 @@ const SENIOR_ID = '16900000-0000-4000-aa00-000000000002'
 const DROP_ID = '16900000-0000-4000-aa00-000000000003'
 const HR1_ID = '16900000-0000-4000-aa00-000000000004'
 const HR2_ID = '16900000-0000-4000-aa00-000000000005'
-const ALL_USER_IDS = [ADMIN_ID, SENIOR_ID, DROP_ID, HR1_ID, HR2_ID]
+const MANAGER_ID = '16900000-0000-4000-aa00-000000000006'
+const ALL_USER_IDS = [ADMIN_ID, SENIOR_ID, DROP_ID, HR1_ID, HR2_ID, MANAGER_ID]
+const CREATED_EMAIL = 'i1690-created@test.spec'
 const TEAM_ID = '16900000-0000-4000-cc00-000000000001'
 const TEAM2_ID = '16900000-0000-4000-cc00-000000000002'
 const DROP_TEAM_ID = '16900000-0000-4000-cc00-000000000003'
@@ -63,6 +75,7 @@ const APP_JOIN = 'crm-1690-join'
 const APP_ARCHIVE = 'crm-1690-archive'
 
 const ADMIN = { id: ADMIN_ID, role: 'ADMIN' } as SessionUser
+const MANAGER = { id: MANAGER_ID, role: 'MANAGER' } as SessionUser
 
 type Client = { pool: Pool; svc: DatabaseService; deadlocks: number }
 
@@ -117,13 +130,24 @@ async function specTeamIds(): Promise<string[]> {
 async function wipe(): Promise<void> {
   const db = joiner.svc.db
   const teamIds = await specTeamIds()
-  await db.delete(notifications).where(inArray(notifications.userId, ALL_USER_IDS))
+  const created = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, CREATED_EMAIL))
+  const userIds = [...ALL_USER_IDS, ...created.map((u) => u.id)]
+  const projectIds = (
+    await db.select({ id: projects.id }).from(projects).where(eq(projects.seniorId, SENIOR_ID))
+  ).map((p) => p.id)
+  await db.delete(approvals).where(inArray(approvals.subjectId, projectIds))
+  await db.delete(projectAuditLog).where(inArray(projectAuditLog.targetId, projectIds))
+  await db.delete(jobDirtyWork).where(inArray(jobDirtyWork.entityId, [...projectIds, ...userIds]))
+  await db.delete(projects).where(inArray(projects.id, projectIds))
+  await db.delete(notifications).where(inArray(notifications.userId, userIds))
   await db.delete(teamAuditLog).where(inArray(teamAuditLog.targetId, teamIds))
   await db.delete(teamMembers).where(inArray(teamMembers.teamId, teamIds))
   await db.delete(teams).where(inArray(teams.id, teamIds))
-  await db.delete(userAuditLog).where(inArray(userAuditLog.targetId, ALL_USER_IDS))
-  await db.delete(jobDirtyWork).where(eq(jobDirtyWork.entityId, SENIOR_ID))
-  await db.delete(users).where(inArray(users.id, ALL_USER_IDS))
+  await db.delete(userAuditLog).where(inArray(userAuditLog.targetId, userIds))
+  await db.delete(users).where(inArray(users.id, userIds))
 }
 
 /** Bounded wait until a backend of the client is blocked on a heavyweight lock. */
@@ -184,10 +208,46 @@ const teamsService = () =>
     new TeamAuditLogService(joiner.svc),
     notificationsOf(joiner),
   )
+const usersService = () =>
+  new UsersService(
+    joiner.svc,
+    {} as never,
+    new AuditLogService(joiner.svc),
+    {} as never,
+    new TeamAuditLogService(joiner.svc),
+    {} as never,
+    teamsService(),
+    {} as never,
+    {} as never,
+    notificationsOf(joiner),
+  )
 const rejoinService = () =>
   new RejoinTeamService(joiner.svc, teamsService(), {
     findById: (id) => joiner.svc.db.query.users.findFirst({ where: eq(users.id, id) }),
   })
+
+/** Project create as the MANAGER of both people: FOR UPDATE on the senior's row, then the drop's. */
+function createProject() {
+  const service = new ProjectsService(
+    archiver.svc,
+    new ProjectAuditLogService(archiver.svc),
+    {} as never,
+    {} as never, // HrAccessService: no HR team scope for a MANAGER
+    new ApprovalsService(archiver.svc, notificationsOf(archiver)),
+    notificationsOf(archiver),
+  )
+  const dto = {
+    name: 'I1690 Project',
+    companyName: 'I1690 Client',
+    domain: 'ai',
+    startDate: '2026-01-01',
+    seniorId: SENIOR_ID,
+    dropId: DROP_ID,
+    rate: 1000,
+    currency: 'USDT',
+  } as unknown as CreateProjectDto
+  return service.create(dto, MANAGER)
+}
 
 async function activeMemberships(userId: string): Promise<string[]> {
   const rows = await joiner.svc.db
@@ -224,7 +284,8 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
     joiner.deadlocks = 0
     archiver.deadlocks = 0
     const db = joiner.svc.db
-    const user = (id: string, role: 'ADMIN' | 'SENIOR' | 'DROP' | 'HR', name: string) => ({
+    type Role = 'ADMIN' | 'SENIOR' | 'DROP' | 'HR' | 'MANAGER'
+    const user = (id: string, role: Role, name: string) => ({
       id,
       role,
       email: `i1690-${name}@test.spec`,
@@ -239,6 +300,7 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
         user(DROP_ID, 'DROP', 'drop'),
         user(HR1_ID, 'HR', 'hr1'),
         user(HR2_ID, 'HR', 'hr2'),
+        user(MANAGER_ID, 'MANAGER', 'manager'),
       ])
     await db.insert(teams).values([
       { id: TEAM_ID, name: 'I1690 Team' },
@@ -263,6 +325,7 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
     victim: string
     seed?: () => Promise<void>
     join: () => Promise<unknown>
+    code?: string
   }> = [
     {
       name: 'addTeamMember, insert branch',
@@ -313,13 +376,37 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
           dropTeamId: DROP_TEAM_ID,
         }),
     },
+    {
+      name: 'user create, a senior with a new team',
+      victim: HR1_ID,
+      join: () =>
+        usersService().createUser({
+          email: CREATED_EMAIL,
+          displayName: 'I1690 created',
+          role: 'SENIOR',
+          technicalRoles: SENIOR_TECHNICAL_ROLES,
+          hrIds: [HR2_ID, HR1_ID],
+          actorRole: 'ADMIN',
+          actorId: ADMIN_ID,
+        }),
+    },
+    {
+      name: "edit of a senior's HR list",
+      victim: HR1_ID,
+      seed: async () => {
+        await joiner.svc.db.insert(teamMembers).values({ teamId: TEAM2_ID, userId: SENIOR_ID })
+      },
+      join: () => usersService().adminUpdateUser(SENIOR_ID, { hrIds: [HR1_ID] }, ADMIN_ID, ADMIN),
+      code: 'TEAM_HR_MEMBER_MUST_BE_HR',
+    },
   ]
 
   it.each(joins)(
     'archive first: $name waits for it and is refused',
-    async ({ victim, seed, join }) => {
+    async ({ victim, seed, join, code = 'ARCHIVED_USER_CANNOT_JOIN_TEAM' }) => {
       await seed?.()
       const teamsBefore = await joiner.svc.db.$count(teams)
+      const usersBefore = await joiner.svc.db.$count(users)
       const gate = makeGate()
       const archive = archiveUser(victim, gate.pass)
       await gate.reached
@@ -332,11 +419,12 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
       expect(archived.status).toBe('fulfilled')
       expect(joined).toMatchObject({
         status: 'rejected',
-        reason: { status: 400, response: { code: 'ARCHIVED_USER_CANNOT_JOIN_TEAM' } },
+        reason: { status: 400, response: { code } },
       })
       expect(await isArchived(victim)).toBe(true)
       expect(await activeMemberships(victim)).toEqual([])
       expect(await joiner.svc.db.$count(teams)).toBe(teamsBefore)
+      expect(await joiner.svc.db.$count(users)).toBe(usersBefore) // no senior left without a team
       expect(joiner.deadlocks + archiver.deadlocks).toBe(0)
     },
     20_000,
@@ -393,6 +481,47 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
       `${HR2_ID} TEAM_NEW_MEMBER`,
     ])
   }, 20_000)
+
+  // The add holds KEY SHARE on the drop and its notification needs the senior's row; the MANAGER's
+  // create holds FOR UPDATE on the senior and needs the drop's. The side whose `deadlock_timeout`
+  // (1 s) runs out with the cycle closed is the victim, so the moment the add goes on picks it.
+  it.each([
+    { name: 'the project create', closeAfterMs: 0, createDeadlocks: 1, seniorTold: true },
+    { name: "the add's notification", closeAfterMs: 1_500, createDeadlocks: 0, seniorTold: false },
+  ])(
+    'a drop add against a project create, the victim is $name: both writes land',
+    async ({ closeAfterMs, createDeadlocks, seniorTold }) => {
+      const db = joiner.svc.db
+      await db
+        .update(teams)
+        .set({ managerId: MANAGER_ID })
+        .where(inArray(teams.id, [TEAM_ID, DROP_TEAM_ID]))
+      await db.insert(teamMembers).values([
+        { teamId: TEAM_ID, userId: SENIOR_ID },
+        { teamId: TEAM_ID, userId: DROP_ID, leftAt: new Date('2026-01-02T03:04:05.000Z') },
+      ])
+      const gate = makeGate()
+      const add = addMember(joiner, TEAM_ID, DROP_ID, gate.pass)
+      await gate.reached
+      const create = createProject()
+      const createBlocked = await waitForLockWait(APP_ARCHIVE)
+      await new Promise((r) => setTimeout(r, closeAfterMs))
+      gate.release()
+      const results = await Promise.allSettled([add, create])
+
+      expect(createBlocked).toBe(true)
+      expect(results).toMatchObject([{ status: 'fulfilled' }, { status: 'fulfilled' }])
+      expect(archiver.deadlocks).toBe(createDeadlocks)
+      expect((await activeMemberships(DROP_ID)).sort()).toEqual([TEAM_ID, DROP_TEAM_ID].sort())
+      expect(await db.$count(projects, eq(projects.seniorId, SENIOR_ID))).toBe(1)
+      const told = await db
+        .select({ type: notifications.type })
+        .from(notifications)
+        .where(and(eq(notifications.userId, SENIOR_ID), eq(notifications.type, 'TEAM_NEW_MEMBER')))
+      expect(told).toHaveLength(seniorTold ? 1 : 0)
+    },
+    20_000,
+  )
 
   it('a repeated HR id makes one active membership (CR-L-1)', async () => {
     const team = await teamsService().create('I1690 New', SENIOR_ID, [HR2_ID, HR2_ID], ADMIN)

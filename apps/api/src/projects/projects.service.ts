@@ -28,6 +28,7 @@ import { resolveManagerAssignment } from '../common/manager-assign'
 import { resolveTeamManagerId } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projects, teamMembers, users, type Interview, type User } from '../database/schema'
+import { withDeadlockRetry } from '../database/pg-errors'
 import {
   assertSeniorShareSettable,
   isManagersProject,
@@ -371,7 +372,9 @@ export class ProjectsService {
     // (spec §3 decision 4, "Проект подтверждают оба").
     const approverUserIds = resolvedDropId ? [data.seniorId, resolvedDropId] : [data.seniorId]
 
-    const [project] = await this.db.db.transaction(async (tx) => {
+    // A drop's add to the senior's team locks the same two rows the other way round (#1690); this
+    // transaction can be the deadlock victim, and then it runs again.
+    const insertDraft = async (tx: DrizzleTx) => {
       await lockProjectStaff(tx, data.seniorId, resolvedDropId, currentUser) // SO-R4-7, SO-R5-E2
       const [inserted] = await tx
         .insert(projects)
@@ -452,7 +455,8 @@ export class ProjectsService {
       })
 
       return [inserted]
-    })
+    }
+    const [project] = await withDeadlockRetry(() => this.db.db.transaction(insertDraft))
 
     // Mirror to project_finance_settings so the existing
     // transactions.service.ts SENIOR_INCOME calc keeps reading the same

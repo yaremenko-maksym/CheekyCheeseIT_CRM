@@ -7,6 +7,7 @@ import { expect, vi } from 'vitest'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { getTableName, type SQL } from 'drizzle-orm'
 import { UsersService } from '../users/users.service'
+import { makeJoinLock } from './__test-helpers__/join-lock'
 import { SENIOR_TECHNICAL_ROLES } from './senior-technical-roles'
 
 export const dialect = new PgDialect()
@@ -88,7 +89,15 @@ export function makeHarness(opts: HarnessOpts = {}) {
     }
   }
 
-  const tx = { insert: vi.fn(makeInsert('tx')) }
+  // The transaction reads nothing but the locked rows of the enrolled HRs (#1690, SR-L-3).
+  const joinLock = makeJoinLock()
+  const tx = {
+    insert: vi.fn(makeInsert('tx')),
+    select: () => {
+      log.push({ op: 'lock' })
+      return joinLock.select()
+    },
+  }
 
   const db = {
     select: vi.fn((projection?: Record<string, unknown>) => ({
@@ -166,6 +175,7 @@ export function makeHarness(opts: HarnessOpts = {}) {
     log,
     tx,
     db,
+    joinLock,
     auditRecord,
     sendInvite,
     issuePersonalEmailInviteTx,

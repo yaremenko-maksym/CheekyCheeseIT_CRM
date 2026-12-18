@@ -124,7 +124,7 @@ describe('UsersService.createUser — role gates (before any db access)', () => 
       }),
     )
     expect(h.isActiveMemberOfTeam).toHaveBeenCalledWith('dt-1', 'hr-9')
-    expect(h.addSeniorToDropTeam).toHaveBeenCalledWith('dt-1', 'user-new')
+    expect(h.addSeniorToDropTeam).toHaveBeenCalledWith('dt-1', 'user-new', h.tx)
   })
 
   // manager-role plan PR 2 (review round 1): ADMIN is the only non-HR actor left; a SENIOR (or
@@ -137,7 +137,7 @@ describe('UsersService.createUser — role gates (before any db access)', () => 
         baseInput({ role: 'SENIOR', teamMode: 'JOIN_DROP_TEAM', dropTeamId: 'dt-1', actorRole }),
       )
       expect(h.isActiveMemberOfTeam).not.toHaveBeenCalled()
-      expect(h.addSeniorToDropTeam).toHaveBeenCalledWith('dt-1', 'user-new')
+      expect(h.addSeniorToDropTeam).toHaveBeenCalledWith('dt-1', 'user-new', h.tx)
     },
   )
 
@@ -561,7 +561,7 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
   })
 })
 
-describe('UsersService.createUser — team / project linkage (post-commit, plain db handle)', () => {
+describe('UsersService.createUser — team linkage (in the creation transaction), project linkage (after it)', () => {
   const senior = { ...CREATED, role: 'SENIOR' }
   const STAFF = { 'hr-1': 'HR', 'hr-2': 'HR' }
 
@@ -580,11 +580,22 @@ describe('UsersService.createUser — team / project linkage (post-commit, plain
       'user-new',
       'senior.team',
     )
-    const tail = h.log.slice(h.log.findIndex((e) => e.op === 'audit') + 1)
-    expect(tail).toEqual([
-      { op: 'insert', on: 'db', table: 'teams', values: { name: 'Команда Ivan', managerId: null } },
-      // r5 4.6 S5: the memberships commit in one transaction with the senior's roster dirty row.
-      { op: 'tx-begin' },
+    // #1690 (SR-L-3): one transaction for the senior and his team; the HRs are locked first in it.
+    expect(h.db.transaction).toHaveBeenCalledTimes(1)
+    const txLog = h.log.slice(h.log.findIndex((e) => e.op === 'tx-begin'))
+    expect(txLog.map((e) => (e.op === 'insert' ? e.table : e.op))).toEqual([
+      'tx-begin',
+      'lock',
+      'users',
+      'user_emails',
+      'teams',
+      'team_members',
+      'tx-end',
+      'audit',
+    ])
+    expect(h.joinLock.locks).toEqual([['key share', 'hr-1', 'hr-2']])
+    expect(txLog.slice(4, 6)).toEqual([
+      { op: 'insert', on: 'tx', table: 'teams', values: { name: 'Команда Ivan', managerId: null } },
       // backlog 408: one multi-row insert, creator first, then hrIds in order
       {
         op: 'insert',
@@ -597,7 +608,6 @@ describe('UsersService.createUser — team / project linkage (post-commit, plain
           { teamId: 'team-new', userId: 'hr-2' },
         ],
       },
-      { op: 'tx-end' },
     ])
     expect(h.addSeniorToDropTeam).not.toHaveBeenCalled()
   })
@@ -609,6 +619,31 @@ describe('UsersService.createUser — team / project linkage (post-commit, plain
     expect(members.flatMap((m) => (m.values as { userId: string }[]).map((v) => v.userId))).toEqual(
       ['user-new'],
     )
+    expect(h.joinLock.locks).toEqual([])
+  })
+
+  it('an HR archived after the staff check -> 400 under the lock, before the first write (SR-L-3)', async () => {
+    const h = makeHarness({ created: senior, staffRoles: STAFF })
+    h.joinLock.archivedAt = FIXED_NOW
+    await expect(
+      h.service.createUser(baseInput({ role: 'SENIOR', hrIds: ['hr-1'] })),
+    ).rejects.toMatchObject(code('ARCHIVED_USER_CANNOT_JOIN_TEAM', 400))
+    expect(h.log.filter((e) => e.op === 'insert')).toEqual([])
+    expect(h.auditRecord).not.toHaveBeenCalled()
+    expect(h.sendInvite).not.toHaveBeenCalled()
+  })
+
+  it('a refused drop-team attach rejects the creation transaction: no audit, no invite mail', async () => {
+    const h = makeHarness({ created: senior })
+    h.addSeniorToDropTeam.mockRejectedValueOnce(new Error('slot taken'))
+    await expect(
+      h.service.createUser(
+        baseInput({ role: 'SENIOR', teamMode: 'JOIN_DROP_TEAM', dropTeamId: 'dt-1' }),
+      ),
+    ).rejects.toThrow('slot taken')
+    expect(h.log.some((e) => e.op === 'tx-end')).toBe(false)
+    expect(h.auditRecord).not.toHaveBeenCalled()
+    expect(h.sendInvite).not.toHaveBeenCalled()
   })
 
   it('SENIOR whose team insert returns no row -> no members written', async () => {
@@ -618,7 +653,7 @@ describe('UsersService.createUser — team / project linkage (post-commit, plain
     expect(inserts(h.log, 'team_members')).toHaveLength(0)
   })
 
-  it('SENIOR + JOIN_DROP_TEAM: attaches via TeamsService (after audit), no auto-team', async () => {
+  it('SENIOR + JOIN_DROP_TEAM: attaches via TeamsService in the same transaction, no auto-team', async () => {
     const h = makeHarness({ created: senior })
     await h.service.createUser(
       baseInput({
@@ -629,11 +664,12 @@ describe('UsersService.createUser — team / project linkage (post-commit, plain
       }),
     )
     expect(h.addSeniorToDropTeam).toHaveBeenCalledTimes(1)
-    expect(h.addSeniorToDropTeam).toHaveBeenCalledWith('dt-1', 'user-new')
+    expect(h.addSeniorToDropTeam).toHaveBeenCalledWith('dt-1', 'user-new', h.tx)
     expect(inserts(h.log, 'teams')).toHaveLength(0)
     expect(inserts(h.log, 'team_members')).toHaveLength(0)
+    expect(h.joinLock.locks).toEqual([])
     const ops = h.log.map((e) => e.op)
-    expect(ops.indexOf('addSeniorToDropTeam')).toBeGreaterThan(ops.indexOf('audit'))
+    expect(ops.indexOf('addSeniorToDropTeam')).toBeLessThan(ops.indexOf('tx-end'))
   })
 
   it('SENIOR in CREATE_NEW mode ignores a stray dropTeamId: auto-team, no drop-team attach', async () => {
@@ -654,6 +690,7 @@ describe('UsersService.createUser — team / project linkage (post-commit, plain
       expect(inserts(h.log, 'teams')).toHaveLength(0)
       expect(inserts(h.log, 'team_members')).toHaveLength(0)
       expect(h.addSeniorToDropTeam).not.toHaveBeenCalled()
+      expect(h.joinLock.locks).toEqual([])
     },
   )
 
@@ -686,10 +723,12 @@ describe('UsersService.createUser — team / project linkage (post-commit, plain
     expect(inserts(h.log, 'project_members')).toHaveLength(0)
   })
 
-  it('team / project linkage is skipped entirely when audit fails to run (ordering: audit precedes linkage)', async () => {
-    const h = makeHarness({ created: senior })
+  it('project linkage is skipped when audit fails to run (ordering: audit precedes it)', async () => {
+    const h = makeHarness()
     h.auditRecord.mockRejectedValueOnce(new Error('audit down'))
-    await expect(h.service.createUser(baseInput({ role: 'SENIOR' }))).rejects.toThrow('audit down')
+    await expect(
+      h.service.createUser(baseInput({ role: 'JUNIOR', projectId: 'proj-1' })),
+    ).rejects.toThrow('audit down')
     expect(h.db.insert).not.toHaveBeenCalled()
   })
 })

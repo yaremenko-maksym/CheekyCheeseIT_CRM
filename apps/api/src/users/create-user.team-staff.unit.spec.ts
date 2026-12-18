@@ -105,7 +105,7 @@ describe('createUser team staff — role invariant (ADMIN actor)', () => {
       hrIds: ['adm-1'],
     })
     expect(roleProbes(h.log)).toEqual([])
-    expect(h.addSeniorToDropTeam).toHaveBeenCalledWith('dt-1', 'user-new')
+    expect(h.addSeniorToDropTeam).toHaveBeenCalledWith('dt-1', 'user-new', h.tx)
   })
 })
 

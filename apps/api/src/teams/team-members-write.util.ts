@@ -2,8 +2,9 @@ import { HttpStatus } from '@nestjs/common'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { isUniqueViolation } from '../database/pg-errors'
-import { asc, eq, inArray } from 'drizzle-orm'
-import { teamMembers, users } from '../database/schema'
+import { eq } from 'drizzle-orm'
+import { lockUserRowsFirst } from '../common/lock-order'
+import { teamMembers } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 
 /**
@@ -52,21 +53,23 @@ export async function reactivateTeamMember(
 /**
  * Backlog 503(b), owner decision: an archived user (employment ended) joins no team, the team twin of
  * the projects `assertCanAddMember` refusal. Every team add path calls it on the user row it already
- * reads (the fast answer). The paths of `TeamsService` and the rejoin repeat it on the row read under
- * a lock inside the write (the binding answer): `lockJoiningUsers`, or their own `FOR UPDATE` read.
+ * reads (the fast answer). The paths of `TeamsService`, the rejoin and user create repeat it on the
+ * row read under a lock inside the write (the binding answer): `lockJoiningUsers`, or their own
+ * `FOR UPDATE` read.
  */
 export function assertCanJoinTeam(user: { archivedAt: Date | null }): void {
   if (user.archivedAt) throw apiError('ARCHIVED_USER_CANNOT_JOIN_TEAM', HttpStatus.BAD_REQUEST)
 }
 
 /**
- * Runs before the first write of a membership transaction (PR #1690, SR-L-1): locks the users who
+ * Runs before the team writes of a membership transaction (PR #1690, SR-L-1): locks the users who
  * join, re-reads their archived state under the lock and refuses an archived one. User archive holds
  * the user row `FOR UPDATE` from its first read to its commit, so either this waits and then reads the
  * committed `archivedAt`, or the archive waits and its cascade reads the committed membership.
  *
- * `FOR KEY SHARE` is the lock the `team_members.user_id` FK takes at the insert anyway, only earlier.
- * `FOR UPDATE` would be a new lock, and two adds that notify each other's user would deadlock on it.
+ * `FOR KEY SHARE` is the lock the `team_members.user_id` FK takes at an insert anyway, only earlier.
+ * On a reactivation it is a new lock: an UPDATE of `left_at` alone takes none on the user row.
+ * `FOR UPDATE` would make two adds that notify each other's user deadlock.
  * The rows are locked in ascending id order. As with `lockUserRowFirst`: call it before any team row
  * lock (users, then teams), never for a user the same transaction later locks `FOR UPDATE`.
  */
@@ -74,13 +77,7 @@ export async function lockJoiningUsers(
   handle: DatabaseService['db'] | DrizzleTx,
   userIds: readonly string[],
 ): Promise<void> {
-  const locked = await handle
-    .select({ archivedAt: users.archivedAt })
-    .from(users)
-    .where(inArray(users.id, [...userIds]))
-    .orderBy(asc(users.id))
-    .for('key share')
-  for (const user of locked) assertCanJoinTeam(user)
+  for (const user of await lockUserRowsFirst(handle, userIds)) assertCanJoinTeam(user)
 }
 
 function throwMappedUniqueViolation(err: unknown): never {
