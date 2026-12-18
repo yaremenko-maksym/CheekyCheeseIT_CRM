@@ -3,13 +3,14 @@ import type { SessionUser } from '@crm/shared'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApprovalsService } from '../approvals/approvals.service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 import { HrAccessService } from '../common/hr-access.service'
 import { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { ProjectAuditLogService } from '../projects/project-audit-log.service'
-import { ProjectsService } from '../projects/projects.service'
+import type { ProjectsService } from '../projects/projects.service'
+import { buildProjectsService } from '../projects/__test-helpers__/build-projects-service'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
 import { TeamsService } from '../teams/teams.service'
 import { hasDatabaseUrl } from '../test/require-real-db'
@@ -125,14 +126,11 @@ describe.skipIf(!hasDatabaseUrl())('roster producer hooks through the real servi
       makeNotificationsStub(),
     )
     ;(teams as unknown as { usersService: UsersService }).usersService = users
-    projects = new ProjectsService(
-      dbSvc,
-      projectAudit,
-      users,
-      {} as never,
-      new ApprovalsService(dbSvc, makeNotificationsStub()),
-      makeNotificationsStub(),
-    )
+    projects = buildProjectsService(dbSvc, {
+      projectAuditLogService: projectAudit,
+      usersService: users,
+      approvals: buildApprovalsService(dbSvc),
+    })
     jobs = new JobSourcingService(dbSvc, new HrAccessService(dbSvc), new JobSourceRegistry([]))
     await q(
       `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'S5F Admin', 'ADMIN')`,

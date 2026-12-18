@@ -6,8 +6,7 @@
 import { type SessionUser, updateProjectSchema } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { isExclusivelyMine } from '../common/manager-scope'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
-import { ProjectsService } from './projects.service'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 
 vi.mock('../job-sourcing/dirty-producers')
 // Round 5 (SO-R4-7): the drop's exclusivity is re-checked under the lock; its query is proven in
@@ -95,21 +94,14 @@ function harness(managerId: string | null, seniorId?: string) {
   }
   const record = vi.fn(async () => undefined)
   const shareChange = { proposeSeniorShareChange: vi.fn(async () => undefined) }
-  const svc = new ProjectsService(
-    db as never,
-    { record } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    makeNotificationsStub(),
-    access as never,
-    undefined,
-    read as never,
-    undefined,
-    undefined,
-    shareChange as never,
-    {} as never,
-  )
+  const svc = buildProjectsService(db as never, {
+    projectAuditLogService: { record } as never,
+    approvals: {} as never,
+    access: access as never,
+    read: read as never,
+    shareChange: shareChange as never,
+    interviewSeed: {} as never,
+  })
   const written = () => set.mock.calls[0]![0]
   return { svc, record, access, written, set, shareChange, db }
 }

@@ -9,10 +9,9 @@ import type { CreateProjectDto, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { isExclusivelyMine, resolveTeamManagerId } from '../common/manager-scope'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { ProjectAccessService } from './project-access.service'
 import type { ProjectWithRelations } from './project-map.util'
-import { ProjectsService } from './projects.service'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 
 vi.mock('../common/manager-scope', () => ({
   isExclusivelyMine: vi.fn(),
@@ -276,14 +275,11 @@ function buildProjects(
     getRejectionReasons: vi.fn(async () => new Map<string, string>()),
     getStatus: vi.fn(async () => 'NONE' as const),
   }
-  const service = new ProjectsService(
-    db as never,
-    { record: vi.fn(async () => undefined) } as never,
-    {} as never,
-    new HrAccessService(db as never),
-    approvals as never,
-    makeNotificationsStub(),
-  )
+  const service = buildProjectsService(db as never, {
+    projectAuditLogService: { record: vi.fn(async () => undefined) } as never,
+    hrAccess: new HrAccessService(db as never),
+    approvals: approvals as never,
+  })
   return {
     service,
     db,

@@ -8,7 +8,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { ProjectInterviewSeedService } from './project-interview-seed.service'
-import { ProjectsService } from './projects.service'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { projectMembers, projects } from '../database/schema'
 import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
@@ -184,21 +184,11 @@ describe('ProjectInterviewSeedService', () => {
 
   it('facade delegates to the injected collaborator with all three arguments', async () => {
     const createFromInterview = vi.fn(async () => ({ id: 'x' }))
-    const facade = new ProjectsService(
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      { createFromInterview } as never,
-    )
+    const facade = buildProjectsService({} as never, {
+      approvals: {} as never,
+      notifications: {} as never,
+      interviewSeed: { createFromInterview } as never,
+    })
     const tx = {} as never
 
     await facade.createFromInterview(interview, ACTOR, tx)

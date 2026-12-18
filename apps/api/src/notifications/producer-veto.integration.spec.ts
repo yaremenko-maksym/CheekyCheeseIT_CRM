@@ -4,7 +4,8 @@ import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { DatabaseService } from '../database/database.service'
-import { ApprovalsService } from '../approvals/approvals.service'
+import type { ApprovalsService } from '../approvals/approvals.service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 import { NotificationsService } from './notifications.service'
 import { approvals, notifications, users } from '../database/schema'
 import * as schema from '../database/schema'
@@ -129,7 +130,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('payload, который Postgres отвергает, не отменяет отказ согласования', async () => {
       const notificationsSvc = makeQuietNotifications()
-      const approvalsSvc = new ApprovalsService(dbSvc, notificationsSvc)
+      const approvalsSvc = buildApprovalsService(dbSvc, { notifications: notificationsSvc })
       await openProposal(approvalsSvc)
 
       // Порча ровно на границе с базой: форма данных её пропускает (длина в
@@ -206,7 +207,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('контроль: без порчи payload тот же путь пишет уведомление', async () => {
       const notificationsSvc = makeQuietNotifications()
-      const approvalsSvc = new ApprovalsService(dbSvc, notificationsSvc)
+      const approvalsSvc = buildApprovalsService(dbSvc, { notifications: notificationsSvc })
       await openProposal(approvalsSvc)
 
       await approvalsSvc.reject({
