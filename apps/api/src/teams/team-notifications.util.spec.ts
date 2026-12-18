@@ -159,7 +159,7 @@ describe('buildTeamMemberAddedNotifications', () => {
   })
 
   // Backlog 177: the bell follows `teamMemberNameFor`, the same contour as the team screen.
-  it('a DROP added: a SENIOR member is NOT told (mapProject hides drop identity from him)', () => {
+  it('a DROP added: a SENIOR member is told with the real name, as are HR and ADMIN', () => {
     const out = build({
       addedUserRole: 'DROP',
       members: members([
@@ -168,9 +168,9 @@ describe('buildTeamMemberAddedNotifications', () => {
         { userId: 'a', role: 'ADMIN' },
       ]),
     })
-    expect(told(out)).toEqual(['h', 'a'])
+    expect(told(out)).toEqual(['s', 'h', 'a'])
     const names = out.filter((n) => n.type === 'TEAM_NEW_MEMBER').map((n) => n.data?.memberName)
-    expect(names).toEqual(['New Person', 'New Person'])
+    expect(names).toEqual(['New Person', 'New Person', 'New Person'])
   })
 
   it('a JUNIOR added to a drop team: the DROP member is NOT told (mapDropTeam hides juniors)', () => {

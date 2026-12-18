@@ -30,28 +30,28 @@ const ROSTER_ROLES: ReadonlySet<string> = new Set<Role>(['SENIOR', 'HR', 'DROP',
 /** Members whose real contacts a JUNIOR viewer never sees (legend persona; a MANAGER fails closed). */
 const MASKED_FOR_JUNIOR: ReadonlySet<string> = new Set<Role>(['SENIOR', 'DROP', 'MANAGER'])
 
+/** Viewers who never learn who a (another) JUNIOR is. */
+const JUNIOR_HIDDEN_FROM: ReadonlySet<string> = new Set<Role>(['SENIOR', 'DROP', 'JUNIOR'])
+
 /**
- * Backlog 177: the one "who sees whose name" contour for teams, the team-side twin of `mapProject`
- * (projects/project-map.util). Returns the target's display name, or `null` when the viewer must
- * not learn who the target is:
- *  - SENIOR -> DROP (mapProject's `dropName` is null for him: RBAC rule #2, legend subject = drop)
+ * Backlog 177: the one "who sees whose name" contour for teams. Returns the target's display name,
+ * or `null` when the viewer must not learn who the target is. Only a JUNIOR is ever hidden:
  *  - SENIOR -> JUNIOR (mapProject redacts junior members for him: RBAC rule #1)
  *  - DROP -> JUNIOR (`mapDropTeam` never lists a junior)
- *  - JUNIOR -> another JUNIOR (`mapTeam` shows a junior only himself among juniors)
+ *  - JUNIOR -> another JUNIOR (a junior sees only himself among juniors)
+ * A SENIOR sees the DROP of his team (owner decision 2026-12-18). Project screens keep their own
+ * rule: `mapProject` still gives him no `dropName`.
  * Self is never hidden. An unknown target role is the most restricted one (JUNIOR), as in
  * mapProject's `m.user?.role ?? 'JUNIOR'`. ADMIN / HR / MANAGER viewers see every name.
- * Used by `mapTeam`, `mapDropTeam`, the TEAM_NEW_MEMBER producer (team-notifications.util) and the
- * profile team tab (users/team-members-preview.service).
+ * Used by `mapTeam`, the TEAM_NEW_MEMBER producer (team-notifications.util) and the profile team
+ * tab (users/team-members-preview.service).
  */
 export function teamMemberNameFor(
   viewer: { id: string; role: string },
   target: { userId: string; role: string | null | undefined; displayName: string },
 ): string | null {
   if (target.userId === viewer.id) return target.displayName
-  const targetRole = target.role ?? 'JUNIOR'
-  const hidden =
-    (viewer.role === 'SENIOR' && (targetRole === 'DROP' || targetRole === 'JUNIOR')) ||
-    ((viewer.role === 'DROP' || viewer.role === 'JUNIOR') && targetRole === 'JUNIOR')
+  const hidden = JUNIOR_HIDDEN_FROM.has(viewer.role) && (target.role ?? 'JUNIOR') === 'JUNIOR'
   return hidden ? null : target.displayName
 }
 
@@ -133,13 +133,7 @@ export function mapTeam(
           juniorMembers.push({
             id: pm.id,
             userId: pm.userId,
-            // Only the rows the viewer filter below keeps reach the wire; the contour still names them.
-            displayName:
-              teamMemberNameFor(currentUser, {
-                userId: pm.userId,
-                role: 'JUNIOR',
-                displayName: pm.user.displayName,
-              }) ?? '',
+            displayName: pm.user.displayName,
             email: pm.user.email,
             avatarUrl: pm.user.avatarUrl ?? null,
             avatarDocumentId: pm.user.avatarDocumentId ?? null,
@@ -157,15 +151,12 @@ export function mapTeam(
     }
   }
 
-  // RBAC: filter junior list based on the viewer's role.
-  // JUNIOR viewer: sees only themselves (their own entry), not other JUNIORs.
-  // SENIOR viewer: sees NO juniors (junior identity hidden from SENIOR per rule #1).
-  let filteredJuniorMembers = juniorMembers
-  if (currentUser.role === 'JUNIOR') {
-    filteredJuniorMembers = juniorMembers.filter((j) => j.userId === currentUser.id)
-  } else if (currentUser.role === 'SENIOR') {
-    filteredJuniorMembers = []
-  } else if (currentUser.role === 'MANAGER') {
+  // RBAC: filter junior list based on the viewer's role. `teamMemberNameFor` decides whose rows
+  // exist at all: a JUNIOR gets only his own, a SENIOR (rule #1) and a DROP none.
+  let filteredJuniorMembers = juniorMembers.filter(
+    (j) => teamMemberNameFor(currentUser, j) !== null,
+  )
+  if (currentUser.role === 'MANAGER') {
     // See `indexTeamProjects`; an index built for another viewer lists no junior (fail closed).
     const mine = index.managerMemberIds ?? new Set<string>()
     filteredJuniorMembers = juniorMembers.filter((j) => mine.has(j.userId))
@@ -209,7 +200,7 @@ export function mapTeam(
           (m): m is TeamMemberWithUser =>
             m.user !== null && ROSTER_ROLES.has(m.user.role) && m.leftAt === null,
         )
-        .map((m) => mapRosterMember(m, currentUser, isJuniorViewer)),
+        .map((m) => mapRosterMember(m, isJuniorViewer)),
       ...filteredJuniorMembers,
     ],
   }
@@ -251,33 +242,24 @@ function mapDropTeam(team: TeamWithMembers, currentUser: SessionUser) {
     archivedAt: team.archivedAt ? team.archivedAt.toISOString() : null,
     createdAt: team.createdAt,
     updatedAt: team.updatedAt,
-    members: activeMembers.map((m) => mapRosterMember(m, currentUser, isJuniorViewer)),
+    members: activeMembers.map((m) => mapRosterMember(m, isJuniorViewer)),
   }
 }
 
 /**
- * One static roster row, shared by `mapTeam` and `mapDropTeam`. Two masks:
- *  - RBAC A01: a JUNIOR viewer gets no real contacts of a legend subject (SENIOR / DROP / MANAGER);
- *    the name and avatar are the persona display fields and stay.
- *  - Backlog 177: a member `teamMemberNameFor` hides (a DROP from a SENIOR) loses the whole
- *    identity, as mapProject hides drop displayName / email / avatar from a SENIOR: name '' (the
- *    string field's redacted form, as mapProject's redacted member rows), contacts and avatar null.
+ * One static roster row, shared by `mapTeam` and `mapDropTeam`. RBAC A01: a JUNIOR viewer gets no
+ * real contacts of a legend subject (SENIOR / DROP / MANAGER); the name and avatar are the persona
+ * display fields and stay.
  */
-function mapRosterMember(m: TeamMemberWithUser, currentUser: SessionUser, isJuniorViewer: boolean) {
-  const name = teamMemberNameFor(currentUser, {
-    userId: m.userId,
-    role: m.user.role,
-    displayName: m.user.displayName,
-  })
-  const hidden = name === null
-  const maskContacts = hidden || (isJuniorViewer && MASKED_FOR_JUNIOR.has(m.user.role))
+function mapRosterMember(m: TeamMemberWithUser, isJuniorViewer: boolean) {
+  const maskContacts = isJuniorViewer && MASKED_FOR_JUNIOR.has(m.user.role)
   return {
     id: m.id,
     userId: m.userId,
-    displayName: name ?? '',
+    displayName: m.user.displayName,
     email: maskContacts ? null : m.user.email,
-    avatarUrl: hidden ? null : (m.user.avatarUrl ?? null),
-    avatarDocumentId: hidden ? null : (m.user.avatarDocumentId ?? null),
+    avatarUrl: m.user.avatarUrl ?? null,
+    avatarDocumentId: m.user.avatarDocumentId ?? null,
     techStack: m.user.techStack ?? null,
     technicalRoles: m.user.role === 'SENIOR' ? m.user.technicalRoles : [],
     phone: maskContacts ? null : (m.user.phone ?? null),

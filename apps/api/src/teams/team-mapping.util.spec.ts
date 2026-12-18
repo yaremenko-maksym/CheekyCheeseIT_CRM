@@ -199,12 +199,11 @@ describe('mapTeam — senior-team envelope', () => {
     expect(out.members[0].email).toBe('s@x.test')
   })
 
-  // A viewer no junior filter below covers (DROP: its path is mapDropTeam, findAll never hands it a
-  // senior team) still never learns a junior's name: the contour asks as JUNIOR and fails closed.
-  it('a DROP viewer of a senior team gets each junior row without its name', () => {
-    const t = team('SENIOR', [member('s', user('s', 'SENIOR'))])
+  // A drop may sit on a regular team too (`findAll` lists every team he is an active member of).
+  it('a DROP viewer of a senior team gets no junior row at all', () => {
+    const t = team('SENIOR', [member('s', user('s', 'SENIOR')), member('d', user('d', 'DROP'))])
     const out = mapTeam(t, [project('s', [pm('j', user('j', 'JUNIOR'))])], viewer('d', 'DROP'))
-    expect(out.members.find((m) => m.userId === 'j')?.displayName).toBe('')
+    expect(out.members.map((m) => m.userId)).toEqual(['s', 'd'])
   })
 
   it('non-JUNIOR viewers never mask contacts (ADMIN, HR)', () => {
@@ -393,43 +392,48 @@ describe('mapTeam — DROP branch', () => {
     }
   })
 
-  it('ADMIN / HR / MANAGER / DROP viewers get the DROP member unmasked', () => {
-    for (const role of ['ADMIN', 'HR', 'MANAGER', 'DROP']) {
-      const d = mapTeam(dropTeam(), [], viewer('v', role)).members[0]
-      expect(d).toMatchObject({ displayName: 'name-d', email: 'd@x.test', avatarUrl: 'av-d' })
-    }
-  })
-
-  // Backlog 177 (1): mapProject hides drop identity from a SENIOR; the team contour does too.
-  it('SENIOR viewer: the DROP member keeps id and role, loses name, contacts and avatar', () => {
-    const out = mapTeam(dropTeam(), [], viewer('s', 'SENIOR'))
-    const byId = Object.fromEntries(out.members.map((m) => [m.userId, m]))
-    expect(byId['d']).toMatchObject({
-      id: 'tm-d',
-      role: 'DROP',
-      displayName: '',
-      email: null,
-      phone: null,
-      telegram: null,
-      avatarUrl: null,
-      avatarDocumentId: null,
-    })
-    // Himself and the HR stay named.
-    expect(byId['s']?.displayName).toBe('name-s')
-    expect(byId['h']).toMatchObject({ displayName: 'name-h', email: 'h@x.test' })
-  })
-
-  it('SENIOR viewer: a DROP member on a senior team is masked the same way', () => {
-    const t = team('SENIOR', [member('s', user('s', 'SENIOR')), member('d', user('d', 'DROP'))])
-    const d = mapTeam(t, [], viewer('s', 'SENIOR')).members.find((m) => m.userId === 'd')
-    expect(d).toMatchObject({ displayName: '', email: null, avatarUrl: null })
-  })
+  // Owner decision 2026-12-18: a SENIOR sees the DROP of his team, like everyone but a JUNIOR.
+  it.each(['DROP', 'SENIOR'] as const)(
+    '%s team: every viewer but a JUNIOR gets the whole DROP row and the team info',
+    (type) => {
+      const t = team(type, [member('d', user('d', 'DROP')), member('s', user('s', 'SENIOR'))], {
+        name: 'Team of name-d',
+        telegram: '@t',
+        telegramChannel: '@ch',
+        notes: 'n',
+      })
+      for (const role of ['ADMIN', 'HR', 'MANAGER', 'DROP', 'SENIOR']) {
+        const out = mapTeam(t, [], viewer('s', role))
+        expect(out).toMatchObject({
+          name: 'Team of name-d',
+          telegram: '@t',
+          telegramChannel: '@ch',
+          notes: 'n',
+        })
+        expect(out.members[0]).toEqual({
+          id: 'tm-d',
+          userId: 'd',
+          displayName: 'name-d',
+          email: 'd@x.test',
+          avatarUrl: 'av-d',
+          avatarDocumentId: 'doc-d',
+          techStack: ['ts'],
+          technicalRoles: [],
+          phone: '+1d',
+          telegram: '@d',
+          role: 'DROP',
+          joinedAt: D,
+          leftAt: null,
+        })
+      }
+    },
+  )
 })
 
 describe('teamMemberNameFor — the teams who-sees-whom contour (backlog 177)', () => {
   const target = (role: string | null) => ({ userId: 't', role, displayName: 'Target' })
   const cases: Array<[string, string | null, string | null]> = [
-    ['SENIOR', 'DROP', null],
+    ['SENIOR', 'DROP', 'Target'],
     ['SENIOR', 'JUNIOR', null],
     ['SENIOR', null, null],
     ['SENIOR', 'HR', 'Target'],
@@ -453,7 +457,7 @@ describe('teamMemberNameFor — the teams who-sees-whom contour (backlog 177)', 
 
   it('never hides the viewer himself', () => {
     expect(teamMemberNameFor({ id: 't', role: 'JUNIOR' }, target('JUNIOR'))).toBe('Target')
-    expect(teamMemberNameFor({ id: 't', role: 'SENIOR' }, target('DROP'))).toBe('Target')
+    expect(teamMemberNameFor({ id: 't', role: 'SENIOR' }, target(null))).toBe('Target')
   })
 })
 

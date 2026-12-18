@@ -399,7 +399,7 @@ describe('getTeamMembersForUser — viewer-role masking (RBAC core)', () => {
     ADMIN: ['MANAGER'],
     HR: ['MANAGER'],
     MANAGER: ['MANAGER'],
-    SENIOR: ['DROP', 'JUNIOR', 'MANAGER'],
+    SENIOR: ['JUNIOR', 'MANAGER'],
     DROP: ['JUNIOR', 'MANAGER'],
     JUNIOR: ['JUNIOR', 'MANAGER'],
   }

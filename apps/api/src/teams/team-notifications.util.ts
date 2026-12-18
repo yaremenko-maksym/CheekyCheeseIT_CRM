@@ -58,8 +58,8 @@ export function buildTeamMemberAddedNotifications(input: {
     // refused the team itself, so the bell must not tell him who joined it.
     if (!TEAMMATE_ROLES.has(memberRole)) continue
     // Backlog 177: the screen's own contour (`teamMemberNameFor`, team-mapping.util) decides whose
-    // name this recipient may read: a SENIOR no junior or drop, a JUNIOR no other junior, a DROP no
-    // junior. A name it hides is no notification at all, not one with a blank name.
+    // name this recipient may read: a SENIOR or a DROP no junior, a JUNIOR no other junior. A name
+    // it hides is no notification at all, not one with a blank name.
     const memberName = teamMemberNameFor(
       { id: member.userId, role: memberRole },
       { userId: input.addedUserId, role: input.addedUserRole, displayName: input.addedUserName },

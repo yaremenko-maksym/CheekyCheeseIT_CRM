@@ -325,7 +325,7 @@ export class TeamMembersPreviewService {
     // refactor could silently drop. This is the SINGLE return statement for
     // every branch above (round 3 hardening — see method docblock).
     // SR-M-2 (PR #1690): `teamMemberNameFor`, the contour of the team screen, decides every
-    // viewer -> row pair, so a SENIOR gets no DROP either, and a DROP or a JUNIOR no other junior.
+    // viewer -> row pair, so a DROP gets no junior either, and a JUNIOR no other junior.
     // A hidden row is removed, not blanked: a preview row is only an identity plus a profile link.
     // A MANAGER team row lists him on the team card only (owner decision 2026-11-29), never in a
     // teammate's profile team tab: the same TEAMMATE_ROLES allow-list as the teammate scope.
