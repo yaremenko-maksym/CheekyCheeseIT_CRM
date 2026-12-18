@@ -364,6 +364,11 @@ describe.skipIf(!hasDatabaseUrl())('Confirm, staged edit, regenerate — real DB
 
   it('4. HR can confirm: staged columns promoted to live and cleared', async () => {
     const row = await awaiting()
+    // The run staged the default look; a live look that differs shows that the confirm promoted it.
+    await setState({
+      templateName: 'modern',
+      layout: { ...DEFAULT_RESUME_LAYOUT, density: 'compact' },
+    })
     const stagedKey = row.stagedPdfS3Key
     expect(stagedKey).toBe(stagedPdfKey(resumeId, row.verificationRunId as string))
     await service.confirm(HR, OWNER_ID, confirmInput(row))

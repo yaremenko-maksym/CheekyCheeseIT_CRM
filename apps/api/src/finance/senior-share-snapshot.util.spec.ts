@@ -39,8 +39,9 @@ describe('resolveSeniorShareSnapshot', () => {
     const r = await resolveSeniorShareSnapshot(
       dbWithTeams([]),
       { seniorSharePercentOverride: undefined },
-      { id: 's1', seniorSharePercent: 40 },
+      // 33, not 40: the resolver answers 40 when no percent reaches it.
+      { id: 's1', seniorSharePercent: 33 },
     )
-    expect(r).toEqual({ value: 40, source: 'USER_DEFAULT' })
+    expect(r).toEqual({ value: 33, source: 'USER_DEFAULT' })
   })
 })
