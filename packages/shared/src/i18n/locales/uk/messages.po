@@ -3452,7 +3452,7 @@ msgstr "Вкажіть коректну дату транзакції — так
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_DATE_LOCKED_ROW"
-msgstr "Дату цієї транзакції не можна змінити: оплату підтверджено в блокчейні, вона надійшла з рахунку компанії або за нею вже є розрахунки"
+msgstr "Дату цієї транзакції не можна змінити: оплата прив’язана до переказу в блокчейні або за нею вже є розрахунки"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3462,7 +3462,7 @@ msgstr "Дата транзакції надто давня — таку опе�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_ALREADY_CONSUMED"
-msgstr "Цей хеш уже використано для виплати або поповнення рахунку компанії"
+msgstr "Цей хеш транзакції вже записано для іншої виплати чи доходу — перевірте хеш або вкажіть переказ саме для цієї оплати"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

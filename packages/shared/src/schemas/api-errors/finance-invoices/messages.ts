@@ -112,7 +112,8 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_TX_HASH_ALREADY_CONSUMED: /* i18n */ {
       id: 'api-error.FINANCE_TX_HASH_ALREADY_CONSUMED',
-      message: 'Цей хеш уже використано для виплати або поповнення рахунку компанії',
+      message:
+        'Цей хеш транзакції вже записано для іншої виплати чи доходу — перевірте хеш або вкажіть переказ саме для цієї оплати',
     },
     FINANCE_TX_HASH_RELEASE_REASON_REQUIRED: /* i18n */ {
       id: 'api-error.FINANCE_TX_HASH_RELEASE_REASON_REQUIRED',
@@ -418,7 +419,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_TX_DATE_LOCKED_ROW: /* i18n */ {
       id: 'api-error.FINANCE_TX_DATE_LOCKED_ROW',
       message:
-        'Дату цієї транзакції не можна змінити: оплату підтверджено в блокчейні, вона надійшла з рахунку компанії або за нею вже є розрахунки',
+        'Дату цієї транзакції не можна змінити: оплата прив’язана до переказу в блокчейні або за нею вже є розрахунки',
     },
     FINANCE_TX_DATE_EDIT_REASON_REQUIRED: /* i18n */ {
       id: 'api-error.FINANCE_TX_DATE_EDIT_REASON_REQUIRED',

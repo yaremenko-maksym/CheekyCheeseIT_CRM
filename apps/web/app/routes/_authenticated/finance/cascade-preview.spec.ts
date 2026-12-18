@@ -434,7 +434,7 @@ describe('cascadeSaveErrorMessage — COPY-M-10, the red line matches the plan a
     expect(
       cascadeSaveErrorMessage(envelopeError('FINANCE_TX_DATE_LOCKED_ROW', 'English fallback')),
     ).toBe(
-      'Дату цієї транзакції не можна змінити: оплату підтверджено в блокчейні, вона надійшла з рахунку компанії або за нею вже є розрахунки',
+      'Дату цієї транзакції не можна змінити: оплата прив’язана до переказу в блокчейні або за нею вже є розрахунки',
     )
   })
 
@@ -447,7 +447,7 @@ describe('cascadeSaveErrorMessage — COPY-M-10, the red line matches the plan a
         'This date is too far back — enter a reason in the “Reason for changing the date” field',
       )
       expect(cascadeSaveErrorMessage(envelopeError('FINANCE_TX_DATE_LOCKED_ROW', 'ignored'))).toBe(
-        "This transaction's date can't be changed: its payment is confirmed on-chain, comes from the company account, or already has settlements",
+        "This transaction's date can't be changed: its payment is tied to an on-chain transfer or already has settlements",
       )
     } finally {
       await loadCatalog('uk')

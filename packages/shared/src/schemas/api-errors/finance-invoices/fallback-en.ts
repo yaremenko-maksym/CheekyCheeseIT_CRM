@@ -37,7 +37,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_HASH_INVALID:
     'Invalid transaction hash — paste an Etherscan link or 0x followed by 64 hex characters',
   FINANCE_TX_HASH_ALREADY_CONSUMED:
-    'This transaction hash has already been used for a payout or a company account deposit',
+    'This transaction hash is already recorded for another payment or income — check the hash or use the transfer that belongs to this payment',
   FINANCE_TX_HASH_RELEASE_REASON_REQUIRED:
     'Give a reason for releasing the hash — it goes into the audit log',
   FINANCE_TX_HASH_NOT_CONSUMED: "This hash isn't marked as used",
@@ -148,7 +148,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED:
     "This date is too far back and needs a documented reason — it can't be recorded from this screen",
   FINANCE_TX_DATE_LOCKED_ROW:
-    "This transaction's date can't be changed: its payment is confirmed on-chain, comes from the company account, or already has settlements",
+    "This transaction's date can't be changed: its payment is tied to an on-chain transfer or already has settlements",
   FINANCE_TX_DATE_EDIT_REASON_REQUIRED:
     'This date is too far back — enter a reason in the “Reason for changing the date” field',
   FINANCE_PAYOUT_SINGLE_PROJECT_ONLY: 'A payout must cover only one project',
