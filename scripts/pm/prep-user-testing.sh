@@ -264,6 +264,8 @@ if [ ! -f .env ]; then
   sed -i.bak 's|^SESSION_SECRET=$|SESSION_SECRET=dev-session-not-for-production-32chars-min|' .env
   sed -i.bak 's|^GOOGLE_CLIENT_ID=$|GOOGLE_CLIENT_ID=dev-not-used-via-tunnel|' .env
   sed -i.bak 's|^GOOGLE_CLIENT_SECRET=$|GOOGLE_CLIENT_SECRET=dev-not-used-via-tunnel|' .env
+  # The API rejects a key that is present but blank (`Invalid URL`); an absent optional key is fine.
+  sed -i.bak '/^[A-Z0-9_]*=$/d' .env
   rm -f .env.bak
   echo "  ↪ .env создан из .env.example (только dev — НЕ для prod)"
 else

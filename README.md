@@ -19,6 +19,7 @@ cp apps/web/.env.example apps/web/.env
 docker compose up -d                     # start Postgres and the local S3
 docker compose up -d --wait postgres     # wait until it accepts connections
 docker compose exec postgres createdb -U crm_user crm_dev   # local database, the one in .env.example
+pnpm --filter @crm/shared build          # the schema push and the seed import its build output
 pnpm --filter @crm/api db:push           # sync schema (push-based, no migrations)
 pnpm --filter @crm/api db:seed           # seed initial data
 ```
