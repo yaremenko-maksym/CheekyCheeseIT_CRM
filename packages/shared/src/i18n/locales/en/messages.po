@@ -6871,10 +6871,6 @@ msgstr "Signing…"
 msgid "Вставте текст вакансії, щоб заповнити поля нижче"
 msgstr "Paste the vacancy text to fill in the fields below"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TxDateField.tsx
-msgid "Дату не можна змінити: оплату підтверджено в блокчейні, вона надійшла з рахунку компанії або вже є розрахунки"
-msgstr "The date can't be changed: payment is confirmed on-chain, comes from the company account, or already settled"
-
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Немає доступних команд дропа."
 msgstr "No drop teams available."
@@ -12834,6 +12830,10 @@ msgstr "No verified base resume"
 #: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
 msgid "Частка сеньйора:"
 msgstr "Senior’s share:"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TxDateField.tsx
+msgid "Дату не можна змінити: оплата прив’язана до переказу в блокчейні або вже є розрахунки"
+msgstr "The date can't be changed: the payment is tied to an on-chain transfer or already has settlements"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Перевіряється"
