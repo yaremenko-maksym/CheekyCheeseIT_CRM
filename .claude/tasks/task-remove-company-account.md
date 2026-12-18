@@ -1529,3 +1529,5 @@ Review findings on PR #1689. Commits per finding: the PR body.
 - **QA-LOW-1.** The confirm-payout dialog shows the translated error, not the raw English API message.
 - **Deferred, filed by Master:** QA-MED-2 (which income rows and obligations `confirmPayout` updates;
   pre-existing, own issue and PR) and QA-LOW-4 to QA-LOW-7 (follow-up issue).
+- **Mutation gate on a branch whose head is a merge of `main`.** The gate then takes the first parent as its
+  diff base and checks `main`'s lines, not this branch's. Set `MUTATION_BASE_SHA` to the `origin/main` commit.
