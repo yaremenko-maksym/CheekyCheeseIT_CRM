@@ -662,6 +662,8 @@ describe('describeNotification — подробности из данных, н�
       previousPercent: 30,
       proposedPercent: null,
       effectivePercentAfterApproval: null,
+      // Even when marked as the default: «не задана (за замовчуванням)» must never appear.
+      effectiveIsDefault: true,
       approvalId: uuid,
     })
     expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, UK)).toBe(
