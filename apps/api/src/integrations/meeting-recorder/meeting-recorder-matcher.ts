@@ -106,19 +106,21 @@ export function meetingRecorderMatchKeys(
  * used for the ordering, only the provider-side duration `endedAt - startedAt`,
  * because a difference of two readings of one clock carries no offset.
  *
- * Residuals (accepted): without an end time the bound is the receipt itself, so a key
- * changed after the call began but before the first event arrived still passes; a
- * late first delivery moves the estimate later by the delivery lag; and `now()` is
- * the transaction start, so a key write that waited on a lock is stamped early. Each
- * widens the window by our own delay, never by clock skew.
+ * Null when the event carries no usable duration: the start is then unknown on our
+ * clock, and the caller links nothing. The recorder sends a recording only after it has
+ * an end time, so this is a malformed event, not a normal one.
+ *
+ * Residuals (accepted): a late first delivery moves the estimate later by the delivery
+ * lag; and `now()` is the transaction start, so a key write that waited on a lock is
+ * stamped early. Each widens the window by our own delay, never by clock skew.
  */
 export function meetingRecorderCallStartOnOurClock(
   recording: Pick<MeetingRecorderRecordingInput, 'startedAt' | 'endedAt'>,
   receivedAt: Date,
-): Date {
+): Date | null {
   const start = Date.parse(recording.startedAt)
   const end = recording.endedAt === undefined ? Number.NaN : Date.parse(recording.endedAt)
-  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return receivedAt
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null
   return new Date(receivedAt.getTime() - (end - start))
 }
 
@@ -134,7 +136,8 @@ export class MeetingRecorderMatcher {
    * match key (`callUrl` / `scheduledAt`) to have been set BEFORE the recording
    * started — both are user-editable, so a key planted after the call began cannot
    * capture it. That ordering is decided on our clock only (backlog 291, see
-   * `meetingRecorderCallStartOnOurClock`); the ±30 min window still uses the
+   * `meetingRecorderCallStartOnOurClock`), and a recording whose start cannot be placed on
+   * it is left to the ADMIN's unmatched queue; the ±30 min window still uses the
    * provider's `startedAt`, which only has to be roughly right. Two candidates are
    * no match.
    *
@@ -152,9 +155,9 @@ export class MeetingRecorderMatcher {
     // No explicit "no keys" guard: an empty key list makes the loop below a no-op
     // and falls through to `null` without touching the database.
     const keys = meetingRecorderMatchKeys(recording.source)
-    const startedAt = new Date(recording.startedAt).getTime()
-    if (Number.isNaN(startedAt)) return null
     const callStartedOnOurClock = meetingRecorderCallStartOnOurClock(recording, receivedAt)
+    if (!callStartedOnOurClock) return null
+    const startedAt = new Date(recording.startedAt).getTime()
 
     for (const { code, matchedBy } of keys) {
       // The five predicates below are compiled into one SQL statement, so only a

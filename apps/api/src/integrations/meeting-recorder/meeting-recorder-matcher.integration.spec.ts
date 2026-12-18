@@ -65,6 +65,7 @@ function recordingAt(
     id: 'matcher-integration-recording',
     title: 'Matcher integration',
     startedAt,
+    endedAt: shift(startedAt, 40 * MIN),
     source: { kind: 'meeting', provider: 'google-meet', ...source },
   }
 }
@@ -194,10 +195,7 @@ describe.skipIf(!hasDatabaseUrl())('MeetingRecorderMatcher — real DB', () => {
   it('ignores an interview whose key changed at or after the call start on OUR clock', async () => {
     // Provider reports a 40 min call; we received it at RECEIVED, so on our clock it
     // started at RECEIVED - 40 min. The provider's absolute times are not compared.
-    const recording = {
-      ...recordingAt(shift(SCHEDULED, 5 * MIN), { meetingId: 'mtch-room-aaa' }),
-      endedAt: shift(SCHEDULED, 45 * MIN),
-    }
+    const recording = recordingAt(shift(SCHEDULED, 5 * MIN), { meetingId: 'mtch-room-aaa' })
     const ourStart = shift(RECEIVED.toISOString(), -40 * MIN)
     try {
       // Equal to the start still counts as "not before": the key must predate the call.
@@ -212,18 +210,12 @@ describe.skipIf(!hasDatabaseUrl())('MeetingRecorderMatcher — real DB', () => {
     }
   })
 
-  it('without an end time, bounds the key change by our receipt time', async () => {
-    const recording = recordingAt(shift(SCHEDULED, 5 * MIN), { meetingId: 'mtch-room-aaa' })
-    try {
-      await setKeyChangedAt(RECEIVED.toISOString())
-      await expect(matcher.findExactMatch(tx, recording, RECEIVED)).resolves.toBeNull()
-      await setKeyChangedAt(shift(RECEIVED.toISOString(), -1000))
-      await expect(matcher.findExactMatch(tx, recording, RECEIVED)).resolves.toEqual(
-        expect.objectContaining({ interviewId: IV.match }),
-      )
-    } finally {
-      await setKeyChangedAt(KEY_SET_AT)
+  it('never matches without an end time, even when the key is older than the call', async () => {
+    const recording = {
+      ...recordingAt(shift(SCHEDULED, 5 * MIN), { meetingId: 'mtch-room-aaa' }),
+      endedAt: undefined,
     }
+    await expect(matcher.findExactMatch(tx, recording, RECEIVED)).resolves.toBeNull()
   })
 
   // Backlog 291 closing check. The provider's reported start stays inside the
@@ -231,10 +223,7 @@ describe.skipIf(!hasDatabaseUrl())('MeetingRecorderMatcher — real DB', () => {
   describe('provider clock skew (backlog 291)', () => {
     const SKEW = 3 * 60 * MIN
     const providerStart = shift(SCHEDULED, 5 * MIN)
-    const recording = {
-      ...recordingAt(providerStart, { meetingId: 'mtch-room-aaa' }),
-      endedAt: shift(providerStart, 40 * MIN),
-    }
+    const recording = recordingAt(providerStart, { meetingId: 'mtch-room-aaa' })
 
     it('refuses when the provider runs ahead and the call URL was edited after the call began', async () => {
       const ourStart = shift(providerStart, -SKEW)

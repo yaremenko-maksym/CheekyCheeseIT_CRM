@@ -36,20 +36,20 @@ describe('meetingRecorderCallStartOnOurClock (backlog 291)', () => {
     ).toEqual(new Date('2026-10-07T12:50:00.000Z'))
   })
 
-  it('falls back to the receipt time without an end time', () => {
+  it('is unknown without an end time', () => {
     expect(
       meetingRecorderCallStartOnOurClock({ startedAt: '2026-10-07T15:00:00.000Z' }, RECEIVED_AT),
-    ).toBe(RECEIVED_AT)
+    ).toBeNull()
   })
 
-  it('falls back to the receipt time when start or end is unusable', () => {
+  it('is unknown when start or end is unusable', () => {
     for (const times of [
       { startedAt: 'not-a-date', endedAt: '2026-10-07T15:42:00.000Z' },
       { startedAt: '2026-10-07T15:00:00.000Z', endedAt: 'not-a-date' },
       // An end before the start is no duration at all.
       { startedAt: '2026-10-07T15:42:00.000Z', endedAt: '2026-10-07T15:00:00.000Z' },
     ]) {
-      expect(meetingRecorderCallStartOnOurClock(times, RECEIVED_AT)).toBe(RECEIVED_AT)
+      expect(meetingRecorderCallStartOnOurClock(times, RECEIVED_AT)).toBeNull()
     }
   })
 
@@ -101,6 +101,7 @@ function recording(source: MeetingRecorderRecordingInput['source']): MeetingReco
     id: 'recording-1',
     title: 'Contract interview',
     startedAt: '2026-10-07T12:00:00.000Z',
+    endedAt: '2026-10-07T12:40:00.000Z',
     source,
   }
 }
@@ -280,6 +281,17 @@ describe('MeetingRecorderMatcher', () => {
         },
         RECEIVED_AT,
       ),
+    ).resolves.toBeNull()
+  })
+
+  it('does not query for a recording without an end time', async () => {
+    const { endedAt: _endedAt, ...withoutEnd } = recording({
+      kind: 'meeting',
+      provider: 'google-meet',
+      meetingId: 'abc-defg-hij',
+    })
+    await expect(
+      new MeetingRecorderMatcher().findExactMatch(noQueryTx, withoutEnd, RECEIVED_AT),
     ).resolves.toBeNull()
   })
 
