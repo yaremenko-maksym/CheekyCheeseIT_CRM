@@ -24,7 +24,9 @@
 --         GROUP BY team_id, user_id
 --        HAVING count(*) > 1;
 --      Resolve the duplicates by hand (set `left_at` on all but one row of each pair); the next
---      deploy then creates the index.
+--      deploy then creates the index. Right after this file, deploy-stack-on-vps.sh
+--      (MEMBERSHIP_UIDX_CHECK) prints an `::error::` line listing the pairs while the index is
+--      missing (owner decision 2026-12-18: skip, but loudly; the deploy still continues).
 --   2. `team_members_user_idx` on (user_id): the most frequent membership predicate is
 --      `user_id = $1 AND left_at IS NULL` ("which team is this user in"), which the (team_id,
 --      user_id) index above cannot serve as a range scan (user_id is its second column).

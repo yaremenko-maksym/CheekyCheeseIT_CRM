@@ -3397,6 +3397,63 @@ docker compose \
   < "$MEMBERSHIP_INDEXES_FILE"
 echo "==> membership indexes applied successfully"
 
+# --- BEGIN MEMBERSHIP_UIDX_CHECK
+# Loud, NON-GATING post-apply check of the backlog 16 unique index (PR #1691 CR-M-1; owner
+# decision 2026-12-18: "skip, but loudly"). The file above skips
+# `team_members_team_user_active_uidx` with only a psql WARNING when prod holds a duplicate active
+# (team_id, user_id) pair, and both branches exit 0. This read-only query re-reads the catalog
+# AFTER the apply and prints exactly one sentinel line:
+#   MEMBERSHIP_UIDX_OK        the index exists  -> a positive `==>` line
+#   MEMBERSHIP_UIDX_MISSING   it does not       -> one `::error::` annotation with the duplicate
+#                                                  pairs (ids only, first 50, plus the total)
+#   anything else             the check itself did not run -> `::error::` too, never silence
+# It exits 0 in every case, so the deploy continues. Pinned by
+# apps/api/src/database/membership-indexes-forward-ddl.integration.spec.ts, which runs this SQL.
+MEMBERSHIP_UIDX_SQL=$(
+  cat <<'SQL'
+WITH dup AS (
+  SELECT team_id, user_id, count(*) AS active_rows
+    FROM public.team_members
+   WHERE left_at IS NULL
+   GROUP BY team_id, user_id
+  HAVING count(*) > 1
+), shown AS (
+  SELECT team_id, user_id, active_rows FROM dup ORDER BY team_id, user_id LIMIT 50
+)
+SELECT CASE
+  WHEN to_regclass('public.team_members_team_user_active_uidx') IS NOT NULL
+    THEN 'MEMBERSHIP_UIDX_OK'
+  ELSE 'MEMBERSHIP_UIDX_MISSING ' || (SELECT count(*) FROM dup)
+       || ' duplicate active (team_id, user_id) pair(s)'
+       || coalesce(': ' || (SELECT string_agg('team_id=' || team_id || ' user_id=' || user_id
+                                              || ' active_rows=' || active_rows,
+                                              '; ' ORDER BY team_id, user_id)
+                              FROM shown), '')
+END;
+SQL
+)
+MEMBERSHIP_UIDX_STATUS=0
+MEMBERSHIP_UIDX_RESULT=$(docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 -X -t -A \
+  <<< "$MEMBERSHIP_UIDX_SQL" 2>&1) || MEMBERSHIP_UIDX_STATUS=$?
+case "$MEMBERSHIP_UIDX_RESULT" in
+  MEMBERSHIP_UIDX_OK)
+    echo "==> team_members_team_user_active_uidx present: one active row per (team, user) is enforced (backlog 16)"
+    ;;
+  "MEMBERSHIP_UIDX_MISSING "*)
+    echo "::error::team_members_team_user_active_uidx is MISSING (backlog 16 unique index NOT enforced): ${MEMBERSHIP_UIDX_RESULT#MEMBERSHIP_UIDX_MISSING }. Resolve by hand (set left_at on all but one active row of each pair; audit SELECT in apps/api/drizzle/manual/2026-12-15_membership_indexes.sql); the next deploy creates the index. The deploy continues (owner decision 2026-12-18)."
+    ;;
+  *)
+    printf '%s\n' "$MEMBERSHIP_UIDX_RESULT"
+    echo "::error::membership unique-index check did NOT run (psql exit ${MEMBERSHIP_UIDX_STATUS}; output above): whether team_members_team_user_active_uidx exists is UNKNOWN. Check by hand: SELECT to_regclass('public.team_members_team_user_active_uidx'). The deploy continues."
+    ;;
+esac
+# --- END MEMBERSHIP_UIDX_CHECK
+
 # ── job queue append-only triggers (r5 Task 1.3b, PR #1026) ──
 # Attach to the job_queue_* tables created by the store DDL above, so they MUST
 # run after it. They also MUST run after the roles file (db_roles, applied earlier
