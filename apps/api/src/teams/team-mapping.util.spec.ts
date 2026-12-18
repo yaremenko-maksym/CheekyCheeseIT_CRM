@@ -199,6 +199,14 @@ describe('mapTeam — senior-team envelope', () => {
     expect(out.members[0].email).toBe('s@x.test')
   })
 
+  // A viewer no junior filter below covers (DROP: its path is mapDropTeam, findAll never hands it a
+  // senior team) still never learns a junior's name: the contour asks as JUNIOR and fails closed.
+  it('a DROP viewer of a senior team gets each junior row without its name', () => {
+    const t = team('SENIOR', [member('s', user('s', 'SENIOR'))])
+    const out = mapTeam(t, [project('s', [pm('j', user('j', 'JUNIOR'))])], viewer('d', 'DROP'))
+    expect(out.members.find((m) => m.userId === 'j')?.displayName).toBe('')
+  })
+
   it('non-JUNIOR viewers never mask contacts (ADMIN, HR)', () => {
     const t = team('SENIOR', [member('s', user('s', 'SENIOR'))])
     for (const role of ['ADMIN', 'HR']) {

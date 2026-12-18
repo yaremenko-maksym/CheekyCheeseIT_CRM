@@ -494,7 +494,16 @@ describe('TeamsService.addSeniorToDropTeam', () => {
         }),
       }),
     }))
+    const inserted: unknown[] = []
+    db.insert = vi.fn().mockImplementation(() => ({
+      values: vi.fn().mockImplementation((rows: unknown) => {
+        inserted.push(rows)
+        return Promise.resolve()
+      }),
+    }))
     await expect(svc.addSeniorToDropTeam('team-1', 'sn-1')).resolves.toBeUndefined()
+    // The one member write: the senior joins this team (backlog 408 helper, one multi-row insert).
+    expect(inserted).toEqual([[{ teamId: 'team-1', userId: 'sn-1' }]])
     // r5 4.6 S5 (CR-M-2): the attached senior is marked dirty (this mock's transaction hands the
     // same object through, so the handle itself is proven by the real-DB services spec).
     expect(vi.mocked(markSeniorDirty)).toHaveBeenLastCalledWith(db, 'sn-1', 'senior.team')
@@ -687,6 +696,21 @@ describe('TeamsService.rotateSenior', () => {
         statusCode: 409,
       }),
     })
+  })
+
+  it('past every check, the new senior joins the team as one member row', async () => {
+    const { svc, db } = harness(liveDrop)
+    const inserted: unknown[] = []
+    // Stop right after the member insert: the team update and notifications are not under test.
+    const stop = new Error('stop after the member insert')
+    db.insert = vi.fn().mockImplementation(() => ({
+      values: vi.fn().mockImplementation((rows: unknown) => {
+        inserted.push(rows)
+        return Promise.reject(stop)
+      }),
+    }))
+    await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toBe(stop)
+    expect(inserted).toEqual([[{ teamId: 'team-1', userId: 'sn-2' }]])
   })
 
   it('any other transaction error is rethrown unchanged', async () => {
