@@ -1185,6 +1185,12 @@ either a direct consequence of a binding owner decision (cited) or is in the dec
 - Fact, not a decision: prod measurements are deploy-time checks run by the owner or an agent with an
   owner-granted read-only session (`human-only.md` §10); this plan contains no prod numbers newer than
   2026-10-03. The local `crm_db` numbers in §2.1 come from a stale dev copy.
+- Fix round 2, copy (A1): the `uk` hint under the admin income receiver says that the obligation appears for
+  the admin, because the system books it and the admin owes it.
+- Fix round 2, web (A1): an error without an API code shows the shared readable network message, as in the
+  sibling finance dialogs; the generic dialog text is the last fallback.
+- Follows from the round 2 brief (QA-LOW-3: no active claim means claim it): restoring a personal
+  `ADMIN_INCOME` booked before OD-HASH claims its hash at that moment. The general backfill stays in #1688.
 
 ---
 
@@ -1531,3 +1537,5 @@ Review findings on PR #1689. Commits per finding: the PR body.
   pre-existing, own issue and PR) and QA-LOW-4 to QA-LOW-7 (follow-up issue).
 - **Mutation gate on a branch whose head is a merge of `main`.** The gate then takes the first parent as its
   diff base and checks `main`'s lines, not this branch's. Set `MUTATION_BASE_SHA` to the `origin/main` commit.
+- Section 1.0 counts: base 325, synonym union 436, both unchanged by this round. The merged `main`
+  (`d4d596bde`) has 337 and 478.
