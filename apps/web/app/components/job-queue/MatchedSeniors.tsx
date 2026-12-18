@@ -14,6 +14,7 @@ import { useJobQueueSeniors, type QueueScopeSignature } from '@/hooks/use-job-qu
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { SeniorAvailabilityLabel } from '@/components/senior-availability/SeniorAvailabilityLabel'
+import { displayKeyword } from './keyword-display'
 import { PreviewContinuation } from './PreviewContinuation'
 import { TailoredResumeControls } from './TailoredResumeControls'
 import { useOpenForDetail, useTailoredRows } from './useTailoredResumes'
@@ -63,7 +64,7 @@ function MatchEvidence({ senior }: { senior: JobQueueCardSeniorDto }) {
   // reads from the same `technical-role.*` catalog every other surface uses. An id the enum does
   // not know cannot be looked up, so it is shown as it came rather than dropped.
   const label = (e: JobQueueCardSeniorDto['matchEvidence'][number]) => {
-    if (e.kind !== 'ROLE') return e.keyword
+    if (e.kind !== 'ROLE') return displayKeyword(e.keyword)
     const role = technicalRoleSchema.safeParse(e.keyword)
     return role.success ? i18n._(TECHNICAL_ROLE_LABELS[role.data]) : e.keyword
   }
@@ -241,9 +242,9 @@ function SeniorBlock({
                 <span
                   key={keyword}
                   className={cn(HIT_CHIP, 'max-w-full [overflow-wrap:anywhere]')}
-                  title={keyword}
+                  title={displayKeyword(keyword)}
                 >
-                  {keyword}
+                  {displayKeyword(keyword)}
                 </span>
               ))}
             </div>
@@ -436,8 +437,8 @@ export function MatchedSeniors({
         title={<Trans>Сеньйорів не підібрано автоматично</Trans>}
         body={
           <Trans>
-            Роботодавця не вдалося підтвердити, тому система не пропонує цю вакансію конкретним
-            сеньйорам. Оцініть її вручну за описом.
+            Цю вакансію не вдалося перевірити, тому система не пропонує її конкретним сеньйорам.
+            Оцініть її вручну за описом.
           </Trans>
         }
       />

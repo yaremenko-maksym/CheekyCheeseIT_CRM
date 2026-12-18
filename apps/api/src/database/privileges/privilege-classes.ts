@@ -502,12 +502,25 @@ export const RETENTION_OWNER_TABLE_PRIVILEGES: readonly TablePrivilege[] = ['SEL
  * One exact-match column-level write exception: this role, this relation, this privilege,
  * exactly these columns. Nothing that merely resembles the tuple is admitted.
  */
-export type ColumnWriteGrant = {
+export type ColumnWriteGrant<Columns extends readonly string[] = readonly string[]> = {
   readonly role: string
   readonly relation: string
   readonly privilege: 'INSERT' | 'UPDATE'
-  readonly columns: readonly string[]
+  readonly columns: Columns
 }
+
+// Each exception's column list is a fixed literal TUPLE, for the same reason the exception
+// list is a fixed pair (backlog 292): appending a column to a grant must be a type change a
+// reviewer sees, not an appended string. `privilege-classes.type-probe.ts` proves it.
+export type RedactionGrantColumns = readonly ['reason']
+export type EvidenceGrantColumns = readonly [
+  'kind',
+  'subject_action_id',
+  'actor_id',
+  'scope_kind',
+  'team_id',
+  'idempotency_key',
+]
 
 /**
  * The redaction's own write: one column of the SUBJECT row.
@@ -516,7 +529,7 @@ export type ColumnWriteGrant = {
  * them only by the trigger's shape check; the column grant keeps it off `actor_id` without
  * needing the trigger at all.
  */
-export const RETENTION_OWNER_REDACTION_COLUMN_GRANT: ColumnWriteGrant = {
+export const RETENTION_OWNER_REDACTION_COLUMN_GRANT: ColumnWriteGrant<RedactionGrantColumns> = {
   role: ROLES.retentionOwner,
   relation: 'job_queue_actions',
   privilege: 'UPDATE',
@@ -556,7 +569,7 @@ export const RETENTION_OWNER_REDACTION_COLUMN_GRANT: ColumnWriteGrant = {
  * The trigger stays, and must: no grant can restrict the VALUE of `kind`, so the privilege
  * says which columns may be written and the trigger says which kind may be written.
  */
-export const RETENTION_OWNER_EVIDENCE_COLUMN_GRANT: ColumnWriteGrant = {
+export const RETENTION_OWNER_EVIDENCE_COLUMN_GRANT: ColumnWriteGrant<EvidenceGrantColumns> = {
   role: ROLES.retentionOwner,
   relation: 'job_queue_actions',
   privilege: 'INSERT',
@@ -577,13 +590,13 @@ export const RETENTION_OWNER_EVIDENCE_COLUMN_GRANT: ColumnWriteGrant = {
  * that a second exception could not be added by appending a line: it would need a change of
  * type, which a reviewer sees. That is exactly what happened — owner decision 3 arrived, the
  * type changed from one object to a pair, and the diff is the review. A THIRD exception is
- * still not an appended line: `readonly [ColumnWriteGrant, ColumnWriteGrant]` rejects a
- * third element at compile time.
+ * still not an appended line: the fixed pair rejects a third element at compile time, and
+ * each element's column tuple rejects a seventh (or second) column the same way.
  */
-export const RETENTION_OWNER_COLUMN_WRITE_GRANTS: readonly [ColumnWriteGrant, ColumnWriteGrant] = [
-  RETENTION_OWNER_REDACTION_COLUMN_GRANT,
-  RETENTION_OWNER_EVIDENCE_COLUMN_GRANT,
-]
+export const RETENTION_OWNER_COLUMN_WRITE_GRANTS: readonly [
+  ColumnWriteGrant<RedactionGrantColumns>,
+  ColumnWriteGrant<EvidenceGrantColumns>,
+] = [RETENTION_OWNER_REDACTION_COLUMN_GRANT, RETENTION_OWNER_EVIDENCE_COLUMN_GRANT]
 
 /**
  * The classes on which `crm_retention_owner` holds `RETENTION_OWNER_TABLE_PRIVILEGES`.

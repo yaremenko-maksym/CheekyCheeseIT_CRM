@@ -156,7 +156,7 @@ describe('AC3 — validators are saved, and a 304 reuses the cached inventory', 
     })
     await collectFeedPages(spec(), config(), f.ctx)
 
-    expect(slots(f.cache)).toEqual(['["WWR_RSS","board",3,1,null]'])
+    expect(slots(f.cache)).toEqual(['feed:v3:p1'])
     expect([...f.cache.values()]).toEqual([
       { etag: '"abc"', lastModified: 'Tue, 20 Oct 2026 09:00:00 GMT', bodyText: FEED },
     ])
@@ -217,7 +217,7 @@ describe('AC3 — validators are saved, and a 304 reuses the cached inventory', 
     await collectFeedPages(spec(), config({ configVersion: 4 }), f.ctx)
     expect(f.sent[0]?.headers?.['if-none-match']).toBeUndefined()
     // The old entry stands and a second one is written beside it, under the new version's slot.
-    expect(slots(f.cache)).toEqual(['["WWR_RSS","board",3,1,null]', '["WWR_RSS","board",4,1,null]'])
+    expect(slots(f.cache)).toEqual(['feed:v3:p1', 'feed:v4:p1'])
   })
 })
 
@@ -699,7 +699,8 @@ describe('AC6 — the feed base sends only the headers an adapter may send', () 
  */
 describe('a feed whose bytes were decoded as the wrong encoding is drift', () => {
   it('refuses a windows-1251 feed that arrived full of replacement characters', async () => {
-    const body = `<?xml version="1.0" encoding="windows-1251"?><rss version="2.0"><channel><title>\ufffd\ufffd\ufffd</title>${item('g-1', 'https://example.com/j/1')}</channel></rss>`
+    // Backlog 298: asked per entry now; every entry holding U+FFFD is over the ratio, so the page fails.
+    const body = `<?xml version="1.0" encoding="windows-1251"?><rss version="2.0"><channel><title>Jobs</title>${item('g-1', 'https://example.com/j/1', '<description>\ufffd\ufffd\ufffd</description>')}</channel></rss>`
     const { batch } = await collect(body)
 
     expect(batch.outcome).toBe('FAILED')
@@ -743,10 +744,11 @@ describe('pagination', () => {
     ])
     expect(batch.outcome).toBe('SUCCEEDED')
     expect(batch.observations.map((o) => o.identity.nativeId)).toEqual(['g-1', 'g-2'])
-    // Each page under its own slot, the cursor included, so the two never share a cached body.
+    // Each page under its own slot (the cursor reaches the key through the request digest), so
+    // the two never share a cached body.
     expect([...f.cache.keys()].map((key) => JSON.parse(key)[0])).toEqual([
-      '["WWR_RSS","board",3,1,null]',
-      '["WWR_RSS","board",3,2,"2"]',
+      'feed:v3:p1',
+      'feed:v3:p2',
     ])
   })
 

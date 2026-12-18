@@ -17,6 +17,7 @@ import { type RegisteredAdapter, ReportingAdapter } from '../../registry/registe
 import type { HostPolicy } from '../../scheduling/host-policy'
 import { type HostBan, recordHostBan } from '../../scheduling/host-state'
 import { JobRunWorker, type WorkerDeps, type WorkerOptions } from '../job-run-worker'
+import { setFixtureRouting } from './fixture-egress'
 
 /**
  * Spec-only harness for the T7 real-Postgres suites (excluded from the build by the
@@ -88,9 +89,14 @@ export async function startFixtureServer(): Promise<FixtureServer> {
   return fixture
 }
 
-/** Route every `fetch` to the fixture server; returns the restore function. */
+/**
+ * Route every `fetch` to the fixture server; returns the restore function. A spec that uses it
+ * must also mock `../http/egress-lookup` with `fixtureEgressLookup` (see `fixture-egress.ts`),
+ * or the real DNS pre-check rejects the fixture hostnames first.
+ */
 export function routeFetchTo(fixture: FixtureServer): () => void {
   const real = globalThis.fetch
+  setFixtureRouting(true)
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const original = new URL(
       typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
@@ -110,6 +116,7 @@ export function routeFetchTo(fixture: FixtureServer): () => void {
   }) as typeof fetch
   return () => {
     globalThis.fetch = real
+    setFixtureRouting(false)
   }
 }
 

@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { useAddJobSourceNote, useJobSourceDetail } from '@/hooks/use-job-source-admin'
+import { HealthStateHelp } from '@/components/job-sourcing/HealthStateHelp'
 import {
   outcomeBadgeVariant,
   stateBadgeVariant,
@@ -249,6 +250,8 @@ function SourceDetailPage() {
               <Badge variant={stateBadgeVariant(data.source.state)}>
                 {stateLabel(data.source.state)}
               </Badge>
+              {/* Backlog 345 (vi), outside W2's owned files: the help must sit beside this label. */}
+              <HealthStateHelp state={data.source.state} />
               {data.source.reasonCode && (
                 <span className="text-xs text-muted-foreground">
                   {reasonLabel(data.source.reasonCode)}

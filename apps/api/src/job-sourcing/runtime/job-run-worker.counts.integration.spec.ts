@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   openCrmAppSession,
   type CrmAppSession,
@@ -16,6 +16,12 @@ import {
   routeFetchTo,
   startFixtureServer,
 } from './__test-helpers__/runtime-harness'
+
+// Fixture hostnames do not resolve in DNS; skip the egress pre-check only while fetch is routed
+// to the local fixture server (see fixture-egress.ts).
+vi.mock('../http/egress-lookup', async (importOriginal) =>
+  (await import('./__test-helpers__/fixture-egress')).fixtureEgressLookup(importOriginal),
+)
 
 /**
  * sources-09: what the run row says a feed run READ, against a REAL Postgres, the real
@@ -115,6 +121,7 @@ interface CountsRow {
   error_code: string | null
   received: number
   invalid: number
+  quarantined: number
   created: number
   unchanged: number
   duplicates: number
@@ -129,7 +136,7 @@ async function runFeed(input: {
   await w.worker().runDue({ cycleId: await w.cycle(), onlyIds: [s.sourceId] })
   const { rows } = await w.admin.query(
     `SELECT outcome::text AS outcome, error_code, received::int AS received, invalid::int AS invalid,
-            created::int AS created, unchanged::int AS unchanged, duplicates::int AS duplicates,
+            quarantined::int AS quarantined, created::int AS created, unchanged::int AS unchanged, duplicates::int AS duplicates,
             (SELECT s.last_nonempty_at::text FROM job_sources s WHERE s.id = $1) AS nonempty_at
        FROM job_collection_runs WHERE source_id = $1`,
     [s.sourceId],
@@ -171,25 +178,29 @@ describe.skipIf(!hasDatabaseUrl())('sources-09: a feed run records what it read'
     wwrBody = WWR_BODY
   })
 
-  // sources-09 fix round 2 (CR-M-2, Master A1): quarantine is counted in no persisted counter.
-  it('a Djinni-shaped feed whose every item is quarantined records nothing, exactly as on main', async () => {
+  // Backlog 471: quarantine has its own column, never `invalid` (CR-M-2: that read as SCHEMA_DRIFT).
+  it('a Djinni-shaped feed whose every item is quarantined records received 3, quarantined 3', async () => {
     const row = await runFeed({
       type: 'DJINNI_RSS',
       config: { configVersion: 1, primaryKeyword: 'Rust', namespace: 'djinni' },
     })
     expect(row.outcome).toBe('SUCCEEDED')
     expect(row.error_code).toBeNull()
-    // Round 1 wrote received 3, invalid 3 here. Quarantine now lands in no counter, so the run
-    // reads as on main (no SCHEMA_DRIFT on a steady state) and the ledger's CHECKs hold on 0 / 0.
-    expect({ received: row.received, invalid: row.invalid }).toEqual({ received: 0, invalid: 0 })
+    // Before 471 this read received 0 — an empty feed. Now every quarantined item is counted in
+    // `received` and `quarantined`, never `invalid`, and the SUCCEEDED CHECK balances on it.
+    expect({ received: row.received, invalid: row.invalid, quarantined: row.quarantined }).toEqual({
+      received: 3,
+      invalid: 0,
+      quarantined: 3,
+    })
     expect({ created: row.created, unchanged: row.unchanged, duplicates: row.duplicates }).toEqual({
       created: 0,
       unchanged: 0,
       duplicates: 0,
     })
-    // SO-E3, as narrowed in round 2: `last_nonempty_at` moves for schema-invalid and lost items,
-    // not for a quarantine-only run.
-    expect(row.nonempty_at).toBeNull()
+    // SO-E3: `last_nonempty_at` follows the `received` the row carries after the ending, so a feed
+    // that answered with quarantined items only did answer with something.
+    expect(row.nonempty_at).not.toBeNull()
   }, 60_000)
 
   it('a WWR-shaped feed with one quarantined item of three records the 2 it stored and no invalid', async () => {
@@ -198,10 +209,16 @@ describe.skipIf(!hasDatabaseUrl())('sources-09: a feed run records what it read'
       config: { configVersion: 1, namespace: 'wwr' },
     })
     expect(row.outcome).toBe('SUCCEEDED')
-    // Round 1 wrote received 3, invalid 1. The untitled item is quarantine, so it is in no counter.
-    expect({ received: row.received, invalid: row.invalid }).toEqual({ received: 2, invalid: 0 })
+    // The untitled item is quarantine: counted in `received` and `quarantined`, never `invalid`.
+    expect({ received: row.received, invalid: row.invalid, quarantined: row.quarantined }).toEqual({
+      received: 3,
+      invalid: 0,
+      quarantined: 1,
+    })
     expect(row.created).toBe(2)
-    expect(row.created + row.unchanged + row.duplicates + row.invalid).toBe(row.received)
+    expect(row.created + row.unchanged + row.duplicates + row.invalid + row.quarantined).toBe(
+      row.received,
+    )
   }, 60_000)
 
   it('a feed with one schema-invalid item of three records 3 received and 1 invalid beside the 2 it stored', async () => {
@@ -218,7 +235,8 @@ describe.skipIf(!hasDatabaseUrl())('sources-09: a feed run records what it read'
     expect(row.created).toBe(2)
     expect(row.nonempty_at).not.toBeNull()
     // The SUCCEEDED CHECK (`ck_job_collection_runs_succeeded_complete`) holds with a live
-    // `invalid`: created + revised + unchanged + duplicates + invalid = received.
+    // `invalid`: created + revised + unchanged + duplicates + invalid + quarantined = received.
+    expect(row.quarantined).toBe(0)
     expect(row.created + row.unchanged + row.duplicates + row.invalid).toBe(row.received)
   }, 60_000)
 })

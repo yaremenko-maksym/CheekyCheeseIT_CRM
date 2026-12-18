@@ -17,10 +17,14 @@ import type {
   SourceConfigFields,
   Validated,
 } from './reporting-provider'
+// Licensed outside-file edit (leaf H1, backlog 295/298): the feed binding shares the XML body seam.
 import {
-  decodeXmlBody,
   honestRequest,
+  MAX_QUARANTINED_ENTRY_RATIO,
+  replacementCause,
   resolveXmlSourceLimits,
+  type XmlBodySeam,
+  xmlBodySeam,
   type XmlSourceLimits,
 } from './xml-source.provider'
 
@@ -39,7 +43,7 @@ import {
  * outcome/coverage derivation and failure classification, the surface Task 2.3 hardened over two
  * review rounds (a resumed run reporting SUCCEEDED after zero fetches, an unvalidated checkpoint, a
  * cursor that poisons the source). Each of those would be re-introducible by a second
- * implementation. So the feed base is a binding: the XML helper's decode (`decodeXmlBody`) and
+ * implementation. So the feed base is a binding: the XML helper's decode (`xmlBodySeam`) and
  * request policy (`honestRequest`) are composed with Seam 2 (`readFeed`) and the feed's identity
  * and coverage policy.
  *
@@ -171,20 +175,26 @@ function assertConfigWindow(inventory: FeedInventory, config: SourceConfigFields
 }
 
 /**
- * The cache key for one document: source type, board, config version, page and cursor.
+ * The cache slot for one document: config version and page.
  *
  * The config version is in it so a config change cannot revalidate a body fetched under the old
- * config, and the cursor so two pages of a paginated feed never share an entry. A JSON tuple for
- * the same reason the identity key is one: no component can imitate a boundary.
+ * config. Type, board and cursor are not: the loop keys the entry on the request digest as well
+ * (`responseCacheKey`), which already holds the type and every request byte the board and cursor
+ * produce. The slot is a short literal label because the loop refuses any other (backlog 297).
  */
-const cacheKeyOf = (type: string, config: SourceConfigFields, at: PageTarget): string =>
-  JSON.stringify([type, config.namespace, config.configVersion, at.page, at.cursor])
+const cacheKeyOf = (config: SourceConfigFields, at: PageTarget): string =>
+  `feed:v${config.configVersion}:p${at.page}`
+
+const FEED_RECORD_ELEMENTS = ['item', 'entry', 'li'] as const
 
 function feedPagedSpec<TConfig extends SourceConfigFields>(
   spec: RssSourceSpec<TConfig>,
-  port: XmlPort,
+  decode: XmlBodySeam['decode'],
 ): PagedSourceSpec<TConfig, FeedDocument, FeedEntry> {
   const limits = resolveXmlSourceLimits(spec.limits)
+  // `FeedDocument` does not carry the XML declaration, so each decoded feed's is kept beside it for
+  // the per-entry U+FFFD quarantine (backlog 298).
+  const declaredEncodingOf = new WeakMap<FeedDocument, string | null>()
   return {
     // `type`, `adapterVersion` and `meter` pass through; every other field is set below.
     ...spec,
@@ -218,9 +228,10 @@ function feedPagedSpec<TConfig extends SourceConfigFields>(
     // is not refused at the 2 MiB transport default before it reaches the parser.
     requestMaxBytes: limits.maxBytes,
     decodeEnvelope: (bodyText): DecodedEnvelope<FeedDocument> => {
-      const document = decodeXmlBody(bodyText, limits, port, ['item', 'entry', 'li'])
+      const document = decode(bodyText)
       if (!document.ok) return document
       const feed = readFeed(document.value)
+      if (feed.ok) declaredEncodingOf.set(feed.feed, document.value.declaredEncoding)
       return feed.ok
         ? {
             ok: true,
@@ -231,7 +242,7 @@ function feedPagedSpec<TConfig extends SourceConfigFields>(
     },
     pageRequest: (config, at) => ({
       request: honestRequest(spec.feedRequest(config, at)),
-      cacheKey: cacheKeyOf(spec.type, config, at),
+      cacheKey: cacheKeyOf(config, at),
     }),
     extractItems: (feed, config) => {
       const { keepEntry } = spec
@@ -242,6 +253,10 @@ function feedPagedSpec<TConfig extends SourceConfigFields>(
     // adapter's fields, and `nativeIdOf` reports the same value so the loop's collision check
     // compares exactly what identity was keyed on.
     nativeIdOf: (entry) => entry.guid,
+    entryQuarantine: {
+      maxRatio: MAX_QUARANTINED_ENTRY_RATIO,
+      causeOf: (entry, feed) => replacementCause(entry, declaredEncodingOf.get(feed) ?? null),
+    },
     mapItem: (entry, config) => ({ ...spec.mapEntry(entry, config), nativeId: entry.guid }),
     // A RECENT feed's window is the feed's own, always — and a config that asked for a different
     // one never reaches here: `assertConfigWindow` refuses it (CR-M-2).
@@ -275,7 +290,8 @@ export async function collectFeedPages<TConfig extends SourceConfigFields>(
 ): Promise<CollectionBatch> {
   assertInventory(spec.inventory)
   assertConfigWindow(spec.inventory, config)
-  return collectPages(feedPagedSpec(spec, port), config, ctx)
+  const seam = xmlBodySeam(ctx, resolveXmlSourceLimits(spec.limits), port, FEED_RECORD_ELEMENTS)
+  return collectPages(feedPagedSpec(spec, seam.decode), config, seam.ctx)
 }
 
 /**

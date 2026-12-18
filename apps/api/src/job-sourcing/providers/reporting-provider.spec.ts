@@ -1547,6 +1547,17 @@ describe('every redaction bound is asserted AT and PAST its limit', () => {
     it('still redacts a token separated by several spaces', () => {
       expect(redactSecrets('Bearer    abcd1234', [])).toBe(`Bearer ${REDACTED}`)
     })
+
+    // The scheme match is case-insensitive: upstream error prose lower-cases scheme words.
+    it.each(['bearer abcdef123456', 'token: abcdef123456', 'TOKEN=abcdef123456'])(
+      'redacts a lower/upper-case scheme in free text: %s',
+      (credential) => {
+        const out = redactSecrets(`upstream said ${credential} was rejected`, [])
+
+        expect(out).not.toContain('abcdef123456')
+        expect(out).toContain(REDACTED)
+      },
+    )
   })
 
   describe('userinfo, at any length', () => {
@@ -2362,5 +2373,102 @@ describe('the request-report brand carries the value `true`', () => {
     // in place, so asserting the key exists cannot tell a real brand from an empty one.
     expect(descriptor?.value).toBe(true)
     expect(descriptor?.enumerable).toBe(false)
+  })
+})
+
+/**
+ * Backlog 332 (sub-item d): the structural auth-scheme pass keys on a credential-shaped
+ * separator, so the `Bearer: x`, `Token=x` and `X-…-Token: x` shapes no longer slip through
+ * unregistered. The scheme names match in ANY casing (PR #1679 review): lower-case prose such as
+ * "a token from the board" is redacted on purpose — redaction wins over prose fidelity.
+ */
+describe('the auth-scheme pass: prose survives, separator shapes are caught (332d)', () => {
+  it.each(['Basically fine', 'Tokenization failed'])('leaves prose alone: %j', (text) => {
+    expect(redactText(text, [])).toBe(text)
+  })
+
+  it.each(['a token from the board', 'the bearer bonds were sold'])(
+    'over-redacts lower-case scheme prose rather than miss a credential: %j',
+    (text) => {
+      expect(redactText(text, [])).toContain(REDACTED)
+    },
+  )
+
+  it.each([
+    ['Bearer: abcd1234', `Bearer: ${REDACTED}`],
+    ['Bearer :  abcd1234', `Bearer :  ${REDACTED}`],
+    ['Token=abcd1234', `Token=${REDACTED}`],
+    ['Token = abcd1234', `Token = ${REDACTED}`],
+    ['ApiKey:abcd1234', `ApiKey:${REDACTED}`],
+    ['Basic Ym9iOmh1bnRlcjI=', `Basic ${REDACTED}`],
+  ])('redacts an unregistered credential in %j', (text, expected) => {
+    expect(redactText(text, [])).toBe(expected)
+    expect(redactSecrets(text, [])).toBe(expected)
+  })
+
+  it.each([
+    ['X-Api-Token: abcd1234', `X-Api-Token: ${REDACTED}`],
+    ['x-auth-token: abcd1234', `x-auth-token: ${REDACTED}`],
+    ['X-Access-Token=abcd1234', `X-Access-Token=${REDACTED}`],
+    ['echo X-Token: abcd1234 end', `echo X-Token: ${REDACTED} end`],
+  ])('redacts an X-…-Token header value in %j', (text, expected) => {
+    expect(redactText(text, [])).toBe(expected)
+  })
+
+  it('does not redact an X- header that is not a token', () => {
+    expect(redactText('X-Request-Id: abcd1234', [])).toBe('X-Request-Id: abcd1234')
+  })
+
+  // A value that starts with a scheme word must not let the scheme word stand in for the credential.
+  it.each([
+    ['X-Auth-Token: Bearer eyJhbGciOi.payload.sig', `X-Auth-Token: Bearer ${REDACTED}`],
+    ['x-api-token=bearer abcd1234', `x-api-token=bearer ${REDACTED}`],
+    ['Token=Bearer abcd1234', `Token=Bearer ${REDACTED}`],
+    ['Bearer: Token abcd1234', `Bearer: Token ${REDACTED}`],
+  ])('redacts the credential after a scheme word in %j', (text, expected) => {
+    expect(redactText(text, [])).toBe(expected)
+    expect(redactSecrets(text, [])).toBe(expected)
+  })
+
+  // The case-sensitive scheme pass must not lose a lower-case scheme inside an Authorization header.
+  it.each([
+    ['authorization: bearer eyJhbGciOi.payload.sig', `authorization: bearer ${REDACTED}`],
+    ['Authorization: Bearer abcd1234', `Authorization: Bearer ${REDACTED}`],
+    ['AUTHORIZATION=basic dXNlcjpwYXNz', `AUTHORIZATION=basic ${REDACTED}`],
+    ['proxy-authorization: token ghp_abcd1234', `proxy-authorization: token ${REDACTED}`],
+    ['authorization: ghp_abcd1234', `authorization: ${REDACTED}`],
+  ])('redacts an Authorization header value of any casing in %j', (text, expected) => {
+    expect(redactText(text, [])).toBe(expected)
+    expect(redactSecrets(text, [])).toBe(expected)
+  })
+
+  it.each([
+    ['scheme words with no credential', () => 'Bearer '.repeat(MAX_REDACTION_INPUT_CHARS / 8)],
+    [
+      'a scheme then whitespace with no separator',
+      () => `Bearer${' '.repeat(MAX_REDACTION_INPUT_CHARS - 7)}x`,
+    ],
+    ['a scheme then a run of `=`', () => `Token${'='.repeat(MAX_REDACTION_INPUT_CHARS - 5)}`],
+    ['nested x- runs with no token', () => 'x-'.repeat(MAX_REDACTION_INPUT_CHARS / 2)],
+    [
+      'an x- header name with no separator',
+      () => `x-${'a-'.repeat(MAX_REDACTION_INPUT_CHARS / 2 - 8)}token`,
+    ],
+    [
+      'repeated authorization headers with scheme words',
+      () => 'authorization: bearer '.repeat(MAX_REDACTION_INPUT_CHARS / 22),
+    ],
+    [
+      'scheme words after a separator',
+      () => `Token=${'Bearer '.repeat(MAX_REDACTION_INPUT_CHARS / 7 - 1)}`,
+    ],
+  ])('stays linear at the cap: %s', (_name, make) => {
+    const text = make()
+    expect(text.length).toBeLessThanOrEqual(MAX_REDACTION_INPUT_CHARS)
+
+    const started = Date.now()
+    redactText(text, [])
+
+    expect(Date.now() - started).toBeLessThan(1_000)
   })
 })

@@ -25,6 +25,12 @@ import {
 } from './__test-helpers__/runtime-harness'
 import { BAN_WRITE_ATTEMPTS, LATE_BAN_RETRY_MS, buildCollectionContext } from './collection-context'
 
+// Fixture hostnames do not resolve in DNS; skip the egress pre-check only while fetch is routed
+// to the local fixture server (see fixture-egress.ts).
+vi.mock('../http/egress-lookup', async (importOriginal) =>
+  (await import('./__test-helpers__/fixture-egress')).fixtureEgressLookup(importOriginal),
+)
+
 /**
  * r5 Task 2.5 T6 against a REAL Postgres AS `crm_app`, through the real `boundedFetchText` and a
  * LOCAL fixture server: AC 4 (a surfaced 404 is the adapter's answer), AC 5 (a 451 pauses the host

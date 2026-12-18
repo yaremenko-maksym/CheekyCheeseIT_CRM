@@ -368,8 +368,11 @@ test.describe('scenario 9 — list states (mocked)', () => {
     await expect(page.getByTestId(`job-queue-row-${OPP}`)).toBeVisible()
     await expect(page.getByTestId('job-queue-ai-limits')).toHaveCount(0)
     // Real CSS: display:none would drop the region from the accessibility tree (no announcement later).
-    const region = page.getByTestId('job-queue-page').locator('[role="status"]:empty')
+    // By its own testid: the page also keeps the first-load status region mounted (backlog 381).
+    const region = page.getByTestId('job-queue-ai-limits-region')
     await expect(region).toHaveCount(1)
+    await expect(region).toHaveAttribute('role', 'status')
+    await expect(region).toBeEmpty()
     expect(await region.evaluate((el) => getComputedStyle(el).display)).not.toBe('none')
     // ...and it adds no visible gap.
     const box = await region.boundingBox()

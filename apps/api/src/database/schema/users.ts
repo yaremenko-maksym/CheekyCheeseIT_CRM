@@ -6,6 +6,7 @@ import {
   boolean,
   check,
   date,
+  index,
   integer,
   numeric,
   pgEnum,
@@ -327,18 +328,29 @@ export const teams = pgTable('teams', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 })
 
-export const teamMembers = pgTable('team_members', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  teamId: uuid('team_id')
-    .notNull()
-    .references(() => teams.id, { onDelete: 'cascade' }),
-  userId: uuid('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  joinedAt: timestamp('joined_at', { withTimezone: true }).defaultNow().notNull(),
-  // Soft delete of membership (NULL = active, timestamp = left)
-  leftAt: timestamp('left_at', { withTimezone: true }),
-})
+export const teamMembers = pgTable(
+  'team_members',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    teamId: uuid('team_id')
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    joinedAt: timestamp('joined_at', { withTimezone: true }).defaultNow().notNull(),
+    // Soft delete of membership (NULL = active, timestamp = left)
+    leftAt: timestamp('left_at', { withTimezone: true }),
+  },
+  // Forward DDL: drizzle/manual/2026-12-15_membership_indexes.sql (same names, same columns).
+  // One ACTIVE row per (team, user) closes the concurrent-rejoin race (backlog 16).
+  (t) => [
+    uniqueIndex('team_members_team_user_active_uidx')
+      .on(t.teamId, t.userId)
+      .where(sql`${t.leftAt} IS NULL`),
+    index('team_members_user_idx').on(t.userId),
+  ],
+)
 
 export const usersRelations = relations(users, ({ many }) => ({
   teamMemberships: many(teamMembers),

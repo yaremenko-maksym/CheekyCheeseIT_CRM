@@ -1306,6 +1306,8 @@ PINNED_SINGLE_TX_FILES = {
     "2026-12-09_transactions_party_indexes.sql",
     "2026-12-07_finance_create_idempotency.sql",
     "2026-12-16_payout_wallet_switch_guard.sql",
+    "2026-12-15_job_collection_runs_quarantined.sql",
+    "2026-12-15_membership_indexes.sql",
 }
 
 

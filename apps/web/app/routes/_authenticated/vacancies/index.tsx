@@ -131,7 +131,9 @@ export function VacanciesListPage() {
 
         {/* Two variants, swapped by breakpoint (not just width) — see
            filterOptionsMobile comment above for why the labels themselves
-           differ, not just the container width. */}
+           differ, not just the container width. Full labels from `lg`
+           (1024px), the same breakpoint as the projects status tabs
+           (backlog 169: one breakpoint for every segmented filter). */}
         <SegmentedToggle<StatusFilter>
           value={filter}
           onChange={setFilter}
@@ -140,7 +142,7 @@ export function VacanciesListPage() {
           variant="tabs"
           size="sm"
           layoutId="vacancies-status-filter-mobile"
-          className="w-full sm:hidden"
+          className="w-full lg:hidden"
           testId="vacancies-status-filter-mobile"
         />
         <SegmentedToggle<StatusFilter>
@@ -151,7 +153,7 @@ export function VacanciesListPage() {
           variant="tabs"
           size="sm"
           layoutId="vacancies-status-filter"
-          className="hidden w-fit sm:grid"
+          className="hidden w-fit lg:grid"
           testId="vacancies-status-filter"
         />
       </PageHeader>

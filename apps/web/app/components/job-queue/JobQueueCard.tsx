@@ -22,9 +22,11 @@ import {
   useCardGate,
 } from './JobQueueActions'
 import { SENIORITY_LABEL } from './JobQueueRow'
+import { displayKeyword } from './keyword-display'
 import { HIT_CHIP, MatchedSeniors } from './MatchedSeniors'
 import { PossibleDuplicates } from './PossibleDuplicates'
 import { formatSalary } from './salary-format'
+import { showsTriageBadge } from './triage-badge'
 
 /** The event's target is inside an element matching `selector`. */
 const inside = (target: EventTarget | null, selector: string) =>
@@ -34,11 +36,17 @@ const CHIP = 'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 tex
 /** A vacancy stack token no senior of the scope matches. */
 const STACK_CHIP = 'rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground'
 
-function CardHeader({ card }: { card: JobQueueCardResponseDto }) {
+function CardHeader({
+  card,
+  titleRef,
+}: {
+  card: JobQueueCardResponseDto
+  titleRef: RefObject<HTMLHeadingElement | null>
+}) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
   // an excluded vacancy is neither triage nor a zero match (UX-M-2): its seniors block says so
-  const triage = card.eligibility === 'TRIAGE' && card.noMatchReason !== 'EXCLUDED'
+  const triage = showsTriageBadge(card)
   const seniority = SENIORITY_LABEL[card.seniority]
   const closed = card.availability === 'CLOSED' || card.availability === 'EXPIRED'
   const firstSeenAgo = formatRelativeTime(card.firstSeenAt, locale)
@@ -70,7 +78,12 @@ function CardHeader({ card }: { card: JobQueueCardResponseDto }) {
           )}
         </div>
       )}
-      <DialogPrimitive.Title className="text-lg font-semibold leading-snug [overflow-wrap:anywhere]">
+      <DialogPrimitive.Title
+        ref={titleRef}
+        // backlog 401: focus target when the control holding focus goes away
+        tabIndex={-1}
+        className="text-lg font-semibold leading-snug outline-none [overflow-wrap:anywhere]"
+      >
         {card.title}
       </DialogPrimitive.Title>
       <p className="text-sm [overflow-wrap:anywhere]">
@@ -132,14 +145,16 @@ function CardBody({
   scope,
   card,
   refetch,
+  titleRef,
   onAccessLost,
 }: {
   scope: QueueScopeSignature
   card: JobQueueCardResponseDto
   refetch: () => void
+  titleRef: RefObject<HTMLHeadingElement | null>
   onAccessLost: () => void
 }) {
-  const gate = useCardGate(card, refetch)
+  const gate = useCardGate(card, refetch, titleRef)
   // a write belongs to the scope it started in: another team's actions are other buttons
   const scopeKey = JSON.stringify(jobQueueScopeKey(scope))
   return (
@@ -179,12 +194,15 @@ function CardBody({
         )}
         onAccessLost={onAccessLost}
       />
-      <section className="flex flex-col gap-1">
-        <h3 className="text-sm font-semibold">
-          <Trans>Опис</Trans>
-        </h3>
-        <PostingMarkdown markdown={card.descriptionMd} testId="job-queue-card-description" />
-      </section>
+      {/* backlog 417: the card schema allows an empty description; no heading over nothing */}
+      {card.descriptionMd.trim() !== '' && (
+        <section className="flex flex-col gap-1">
+          <h3 className="text-sm font-semibold">
+            <Trans>Опис</Trans>
+          </h3>
+          <PostingMarkdown markdown={card.descriptionMd} testId="job-queue-card-description" />
+        </section>
+      )}
       <AlsoSeenOn scope={scope} card={card} onAccessLost={onAccessLost} />
       <VacancyStack card={card} />
     </>
@@ -216,7 +234,7 @@ function VacancyStack({ card }: { card: JobQueueCardResponseDto }) {
                   hit ? cn(HIT_CHIP, 'inline-flex items-center gap-1') : STACK_CHIP,
                   'max-w-full [overflow-wrap:anywhere]',
                 )}
-                title={keyword}
+                title={displayKeyword(keyword)}
               >
                 {/* the hit style alone would be the only cue (SC 1.4.1) */}
                 {hit && (
@@ -226,7 +244,7 @@ function VacancyStack({ card }: { card: JobQueueCardResponseDto }) {
                     className="size-3 shrink-0"
                   />
                 )}
-                {keyword}
+                {displayKeyword(keyword)}
               </span>
               {hit && (
                 <span className="sr-only">
@@ -265,6 +283,7 @@ export function JobQueueCard({
   // Radix returns focus to a Dialog.Trigger; the card opens from a row instead, so remember it
   const [returnFocusTo] = useState(() => document.activeElement)
   const closedOnLoss = useRef(false)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   // QA-MED-1 (r3): a write's outcome is shown in this card, so Escape waits for it to settle
   const writing = useIsMutating() > 0
 
@@ -322,7 +341,7 @@ export function JobQueueCard({
           <div className="flex items-start gap-2 border-b p-4 pr-2 sm:p-6 sm:pr-3">
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               {card ? (
-                <CardHeader card={card} />
+                <CardHeader card={card} titleRef={titleRef} />
               ) : (
                 <DialogPrimitive.Title className="text-lg font-semibold">
                   {query.isError ? (
@@ -351,6 +370,7 @@ export function JobQueueCard({
                 scope={scope}
                 card={card}
                 refetch={() => void query.refetch()}
+                titleRef={titleRef}
                 onAccessLost={loseAccess}
               />
             ) : (

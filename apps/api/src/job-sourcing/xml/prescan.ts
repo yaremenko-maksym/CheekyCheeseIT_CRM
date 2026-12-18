@@ -117,7 +117,7 @@ function skipPast(text: string, from: number, marker: string): number {
  * driven directly — which is exactly what R-1's internal-entity test does — and because a scanner
  * whose correctness depends on an earlier gate is a scanner that breaks when the gate moves.
  */
-function endOfMarkupDeclaration(text: string, from: number): number {
+function endOfMarkupDeclaration(text: string, from: number, onStep?: () => void): number {
   let i = from
   let quote: string | null = null
   let inSubset = false
@@ -130,6 +130,7 @@ function endOfMarkupDeclaration(text: string, from: number): number {
   // a cast asserting something `noUncheckedIndexedAccess` is right to doubt. Reading the
   // character and testing it for `undefined` removes the cast and the comparison together.
   for (;;) {
+    onStep?.()
     const ch = text[i]
     if (ch === undefined) return -1
     if (quote !== null) {
@@ -168,12 +169,14 @@ function endOfMarkupDeclaration(text: string, from: number): number {
 function endOfStartTag(
   text: string,
   from: number,
+  onStep?: () => void,
 ): { resumeFrom: number; selfClosing: boolean; attributeCount: number } | null {
   let i = from
   let quote: string | null = null
   let attributeCount = 0
   // `for (;;)` + an undefined check, for the reasons given on `endOfMarkupDeclaration` above.
   for (;;) {
+    onStep?.()
     const ch = text[i]
     if (ch === undefined) {
       // `null`, not `{ end: -1, selfClosing: false }`. The old shape carried a `selfClosing` the
@@ -209,7 +212,16 @@ function endOfStartTag(
  * Runs on the DECODED string, like the `<!DOCTYPE` check and for the same reason: a byte-level
  * scan of a UTF-16 document finds no markup at all and would report an empty structure.
  */
-export function prescanStructure(text: string, budget: PrescanBudget): PrescanOutcome {
+export function prescanStructure(
+  text: string,
+  budget: PrescanBudget,
+  // Optional step hook (backlog 306): called once per scanner-loop iteration — the main loop
+  // below and the per-character inner loops in `endOfStartTag` / `endOfMarkupDeclaration` — so a
+  // spec can count operations deterministically instead of fitting a wall-clock exponent, whose
+  // 2.0 threshold a quadratic scan with a large linear share fits under. Default `undefined`:
+  // production passes nothing and behaviour is unchanged.
+  onStep?: () => void,
+): PrescanOutcome {
   let depth = 0
   let maxDepth = 0
   let elementCount = 0
@@ -220,6 +232,7 @@ export function prescanStructure(text: string, budget: PrescanBudget): PrescanOu
   // `indexOf` returns -1 for any start index past the end of the string, so the `lt === -1` break
   // below already covers end-of-input — which is why the guard's `<=` mutant was unobservable.
   for (;;) {
+    onStep?.()
     const lt = text.indexOf('<', i)
     if (lt === -1) break
     i = lt + 1
@@ -269,7 +282,7 @@ export function prescanStructure(text: string, budget: PrescanBudget): PrescanOu
         i = next
         continue
       }
-      const next = endOfMarkupDeclaration(text, i)
+      const next = endOfMarkupDeclaration(text, i, onStep)
       if (next === -1) break
       i = next
       continue
@@ -307,7 +320,7 @@ export function prescanStructure(text: string, budget: PrescanBudget): PrescanOu
       return { ok: false, exceeded: 'elements', maxDepth, elementCount, attributeCount }
     }
 
-    const tag = endOfStartTag(text, i)
+    const tag = endOfStartTag(text, i, onStep)
     if (tag === null) {
       // AN UNTERMINATED START TAG IS REFUSED HERE, not handed on. It used to `break`, which looked
       // harmless — the parser refuses such a document anyway, so the OUTCOME was already

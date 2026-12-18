@@ -746,11 +746,22 @@ export const jobCollectionReportSchema = z
     unchanged: intColumnCountSchema,
     duplicates: intColumnCountSchema,
     invalid: intColumnCountSchema,
+    /**
+     * Backlog 471: items the identity / observation seam quarantined — a disposition of their own,
+     * never `invalid` (that ratio raises SCHEMA_DRIFT). Defaults to 0 like the run column.
+     */
+    quarantined: intColumnCountSchema.default(0),
     persistenceErrors: intColumnCountSchema,
   })
   .superRefine((r, ctx) => {
     const dispositions =
-      r.created + r.revised + r.unchanged + r.duplicates + r.invalid + r.persistenceErrors
+      r.created +
+      r.revised +
+      r.unchanged +
+      r.duplicates +
+      r.invalid +
+      r.quarantined +
+      r.persistenceErrors
     if (dispositions !== r.received) {
       ctx.addIssue({
         code: 'custom',
@@ -2052,6 +2063,12 @@ export const jobQueueListItemSchema = z
      * optional rather than nullable, so a client and an API deployed a version apart still agree.
      */
     salary: jobQueueSalarySchema.optional(),
+    /**
+     * Backlog 414: `true` exactly when the card would say `noMatchReason: 'EXCLUDED'` (no matched or
+     * stop-listed senior, the funnel excluded the vacancy at its current revision), so the row and the
+     * card agree on the triage badge. Absent otherwise; optional for an API and a web a version apart.
+     */
+    excluded: z.literal(true).optional(),
   })
   .strict()
 

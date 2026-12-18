@@ -11,7 +11,9 @@ import {
 } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import type { QueueRole } from '@/hooks/use-job-queue'
+import { displayKeyword } from './keyword-display'
 import { formatSalary } from './salary-format'
+import { showsTriageBadge } from './triage-badge'
 
 /* Product names, deliberately not translated. */
 const SOURCE_NAME: Record<JobSourceType, string> = {
@@ -124,7 +126,8 @@ export function JobQueueRow({
   const stopListedAll = matched === 0 && item.stopListedSeniorCount > 0
   const alsoSeen = item.alsoSeenOnCount
   const firstSeenAgo = formatRelativeTime(item.firstSeenAt, locale)
-  const triage = item.eligibility === 'TRIAGE'
+  // backlog 414: the card's rule; an excluded vacancy shows neither the badge nor the employer reason
+  const triage = showsTriageBadge(item)
   const seniorityLabel = SENIORITY_LABEL[item.seniority]
   const keywords = item.matchedKeywords
   const moreKeywords = keywords.length - ROW_KEYWORDS_SHOWN
@@ -197,10 +200,10 @@ export function JobQueueRow({
                 <span
                   key={keyword}
                   data-testid="job-queue-row-keyword"
-                  title={keyword}
+                  title={displayKeyword(keyword)}
                   className={`${CHIP} max-w-full truncate text-muted-foreground`}
                 >
-                  {keyword}
+                  {displayKeyword(keyword)}
                 </span>
               ))}
               {moreKeywords > 0 && (
@@ -223,7 +226,7 @@ export function JobQueueRow({
               data-testid="job-queue-row-triage-reason"
               className="text-sm text-muted-foreground"
             >
-              <Trans>Роботодавця не вдалося підтвердити</Trans>
+              <Trans>Вакансію не вдалося перевірити</Trans>
             </span>
           )}
         </span>

@@ -106,7 +106,7 @@ describe('SourceBudgetPanel (AC7)', () => {
     renderPanel()
 
     expect(await screen.findByTestId('job-source-budget-remaining')).toHaveTextContent(
-      'Залишилось 47 з 200 на місяць',
+      'Ліміт джерела на місяць: залишилось 47 з 200',
     )
   })
 
@@ -129,7 +129,7 @@ describe('SourceBudgetPanel (AC7)', () => {
     renderPanel()
 
     const remaining = await screen.findByTestId('job-source-budget-remaining')
-    expect(remaining).toHaveTextContent('Ліміт вичерпано')
+    expect(remaining).toHaveTextContent(/^Ліміт джерела на (місяць|добу) вичерпано/)
     expect(remaining).toHaveTextContent('оновиться')
   })
 
@@ -158,7 +158,9 @@ describe('SourceBudgetPanel (AC7)', () => {
     }
     renderPanel()
 
-    expect(await screen.findByTestId('job-source-trigger')).toHaveTextContent('за кнопкою')
+    expect(await screen.findByTestId('job-source-trigger')).toHaveTextContent(
+      'Збір запускається кнопкою',
+    )
   })
 
   /**
@@ -188,7 +190,7 @@ describe('SourceBudgetPanel (AC7)', () => {
     renderPanel()
 
     expect(await screen.findByTestId('job-source-budget-broken')).toHaveTextContent(
-      'Ліміт налаштовано неправильно — збір зупинено. Перевірте налаштування джерела.',
+      'Ліміт джерела налаштовано неправильно, збір зупинено. Перевірте налаштування джерела.',
     )
     // The exact confusion this fixes: it must NOT read as an unrestricted source.
     expect(screen.queryByTestId('job-source-budget-unlimited')).toBeNull()
@@ -212,7 +214,9 @@ describe('SourceBudgetPanel (AC7)', () => {
     }
     renderPanel()
 
-    expect(await screen.findByTestId('job-source-trigger')).toHaveTextContent('за кнопкою')
+    expect(await screen.findByTestId('job-source-trigger')).toHaveTextContent(
+      'Збір запускається кнопкою',
+    )
     expect(screen.getByTestId('job-source-budget-broken')).toBeInTheDocument()
   })
 
@@ -251,15 +255,15 @@ describe('SourceBudgetPanel (AC7)', () => {
       withBudget({ window: 'DAY', limit: 250, used: 3, remaining: 247 })
       renderPanel()
       expect(await screen.findByTestId('job-source-budget-remaining')).toHaveTextContent(
-        'Залишилось 247 з 250 на добу',
+        'Ліміт джерела на добу: залишилось 247 з 250',
       )
     })
 
     it('names each trigger mode', async () => {
       for (const [mode, label] of [
-        ['SCHEDULED', 'за розкладом'],
-        ['MANUAL', 'за кнопкою'],
-        ['BOTH', 'за розкладом і за кнопкою'],
+        ['SCHEDULED', 'Збір запускається за розкладом'],
+        ['MANUAL', 'Збір запускається кнопкою'],
+        ['BOTH', 'Збір запускається за розкладом і кнопкою'],
       ] as const) {
         withBudget({}, mode)
         const { unmount } = renderPanel()
@@ -405,10 +409,10 @@ describe('SourceBudgetPanel (AC7)', () => {
       }
       renderPanel()
       const trigger = await screen.findByTestId('job-source-trigger')
-      expect(trigger).toHaveTextContent('(on a schedule and on button press)')
+      expect(trigger).toHaveTextContent('Collection runs on a schedule and when started by hand')
       const remaining = screen.getByTestId('job-source-budget-remaining')
       const text = remaining.textContent ?? ''
-      expect(text.startsWith('153 of 200 left per month · resets ')).toBe(true)
+      expect(text.startsWith("This month's source limit: 153 of 200 left · resets ")).toBe(true)
       expect(text).toContain('September')
       expect(text.endsWith(' (47 used)')).toBe(true)
       expect(screen.getByRole('heading', { name: 'Source budget' })).toBeInTheDocument()
@@ -430,7 +434,7 @@ describe('SourceBudgetPanel (AC7)', () => {
       mockSources = { items: [budget('EXHAUSTED')] }
       const first = renderPanel()
       expect((await screen.findByTestId('job-source-budget-remaining')).textContent).toBe(
-        'Limit reached per day',
+        "Today's source limit is used up",
       )
       first.unmount()
       mockSources = { items: [budget('UNLIMITED')] }
@@ -442,7 +446,7 @@ describe('SourceBudgetPanel (AC7)', () => {
       mockSources = { items: [budget('MISCONFIGURED')] }
       renderPanel()
       expect(await screen.findByTestId('job-source-budget-broken')).toHaveTextContent(
-        'The limit is misconfigured — collection is stopped. Check the source settings.',
+        'The source limit is set up wrong, so collection is stopped. Check the source settings.',
       )
     })
 

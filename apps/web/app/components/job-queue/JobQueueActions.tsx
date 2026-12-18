@@ -124,7 +124,12 @@ const BLOCKING = cn(NOTE, 'border-destructive/40')
  * good. The conflict note stays until the next action starts; a stale card shows only its own note
  * (a 403/404 from a write is left to the card's read, which closes it with the one neutral toast).
  */
-export function useCardGate(card: JobQueueCardResponseDto, refetch: () => void) {
+export function useCardGate(
+  card: JobQueueCardResponseDto,
+  refetch: () => void,
+  /** backlog 401: the stable place in the dialog for focus whose control goes away */
+  title: RefObject<HTMLElement | null>,
+) {
   const [seenRevision, setSeenRevision] = useState(card.revision)
   const [conflict, setConflict] = useState(false)
   const refresh = useRef<HTMLButtonElement>(null)
@@ -134,10 +139,14 @@ export function useCardGate(card: JobQueueCardResponseDto, refetch: () => void) 
 
   // UX-L-2: the actor's own write met the newer revision; focus goes to the one way forward, in the
   // commit (a senior's own restore runs first, as a child), so it never drops to <body>
+  const blocked = closed || stale
   useLayoutEffect(() => {
+    const active = document.activeElement!
     // the note with «Оновити картку» is drawn whenever the card is stale
-    if (stale && conflict && unchosen(document.activeElement!)) refresh.current!.focus()
-  }, [stale, conflict])
+    if (stale && conflict && unchosen(active)) refresh.current!.focus()
+    // backlog 401: a submit the block just disabled holds focus a browser drops to <body>
+    else if (blocked && active.matches(':disabled')) (refresh.current ?? title.current)?.focus()
+  }, [stale, conflict, blocked, title])
 
   const notes = (
     <>
@@ -187,6 +196,8 @@ export function useCardGate(card: JobQueueCardResponseDto, refetch: () => void) 
             variant="outline"
             className="min-h-11 shrink-0 self-start sm:self-auto"
             onClick={() => {
+              // backlog 401: this button goes away with the note
+              title.current?.focus()
               setSeenRevision(card.revision)
               setConflict(false)
               refetch()
@@ -201,7 +212,7 @@ export function useCardGate(card: JobQueueCardResponseDto, refetch: () => void) 
     </>
   )
 
-  return { blocked: closed || stale, stale, setConflict, notes }
+  return { blocked, stale, setConflict, notes }
 }
 
 function ConflictNote() {
@@ -1016,7 +1027,10 @@ export function SeniorAction({
         blocked={blocked}
         keepRef={keep}
         onKeep={() => {
-          focusAfter.current = { taken: false }
+          // backlog 401: a blocked card draws no submit to return to; the row is the stable place
+          // Stryker disable next-line OptionalChaining: SeniorAction is always drawn inside its senior's <li>, so the row is always known here (the restore effect relies on it with `own!`)
+          if (blocked) row.current?.focus()
+          else focusAfter.current = { taken: false }
           setConfirming(false)
         }}
         onConfirm={() => send(true)}

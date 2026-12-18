@@ -419,11 +419,28 @@ describe('the run row is ended before the summary is built (AC 5)', () => {
     const refusedOf = async (counts: CollectionBatch['counts']) =>
       (await endingOfCounts(counts)).refused
 
-    // Fix round 2: quarantined (2) is in no bucket, so `refused` is schema-invalid plus discarded.
+    // Fix round 2: quarantined (2) is never `refused`, so `refused` is schema-invalid plus discarded.
     it('adds up the schema-invalid and discarded items, and leaves quarantine out', async () => {
       expect(
         await refusedOf({ raw: 4, normalized: 0, invalid: 1, quarantined: 2, discarded: 1 }),
       ).toBe(2)
+    })
+
+    // Backlog 471: the quarantined items ride on the ending in their own field, so the ledger can
+    // store received = N, quarantined = N for a board whose every posting is quarantined.
+    it('carries the quarantined count in its own field (an all-quarantined batch)', async () => {
+      const ending = await endingOfCounts({
+        raw: 5,
+        normalized: 0,
+        invalid: 0,
+        quarantined: 5,
+        discarded: 0,
+      })
+      expect({
+        refused: ending.refused,
+        quarantined: ending.quarantined,
+        lost: ending.lost,
+      }).toEqual({ refused: 0, quarantined: 5, lost: 0 })
     })
 
     it('is 0, not absent, for a batch that kept everything', async () => {
@@ -476,6 +493,7 @@ describe('the run row is ended before the summary is built (AC 5)', () => {
       })
       expect(ending.refused).toBeUndefined()
       expect('refused' in ending).toBe(false)
+      expect('quarantined' in ending).toBe(false)
       expect('lost' in ending).toBe(false)
     })
 
@@ -510,27 +528,33 @@ describe('the run row is ended before the summary is built (AC 5)', () => {
     })
 
     it('schema-invalid is `refused`', () => {
-      expect(refusalOf(counts({ raw: 3, invalid: 3 }), null, 0)).toEqual({ refused: 3, lost: 0 })
-    })
-
-    // sources-09 fix round 2 (CR-M-2, Master A1): quarantine is counted in NO persisted counter, so
-    // a quarantine-only attempt adds nothing and keeps the employer boards exactly as on main.
-    it('quarantined items are in no bucket', () => {
-      expect(refusalOf(counts({ raw: 3, quarantined: 3 }), null, 0)).toEqual({
-        refused: 0,
+      expect(refusalOf(counts({ raw: 3, invalid: 3 }), null, 0)).toEqual({
+        refused: 3,
+        quarantined: 0,
         lost: 0,
       })
     })
 
-    it('beside schema-invalid and lost items, quarantined adds nothing to either', () => {
+    // Backlog 471: quarantine is its own bucket, never `refused` (CR-M-2: as `invalid` it read as
+    // SCHEMA_DRIFT), so an all-quarantined attempt is counted, not an empty feed.
+    it('quarantined items are only in `quarantined`', () => {
+      expect(refusalOf(counts({ raw: 3, quarantined: 3 }), null, 0)).toEqual({
+        refused: 0,
+        quarantined: 3,
+        lost: 0,
+      })
+    })
+
+    it('beside schema-invalid and lost items, quarantined stays in its own bucket', () => {
       expect(
         refusalOf(counts({ raw: 10, invalid: 2, quarantined: 3, discarded: 5 }), 'PERSISTENCE', 0),
-      ).toEqual({ refused: 2, lost: 5 })
+      ).toEqual({ refused: 2, quarantined: 3, lost: 5 })
     })
 
     it('a PERSISTENCE ending moves `discarded` out of `refused` and into `lost`', () => {
       expect(refusalOf(counts({ raw: 4, invalid: 1, discarded: 3 }), 'PERSISTENCE', 0)).toEqual({
         refused: 1,
+        quarantined: 0,
         lost: 3,
       })
     })
@@ -538,6 +562,7 @@ describe('the run row is ended before the summary is built (AC 5)', () => {
     it('any other error code leaves `discarded` in `refused`', () => {
       expect(refusalOf(counts({ raw: 4, invalid: 1, discarded: 3 }), 'PARSE_DRIFT', 0)).toEqual({
         refused: 4,
+        quarantined: 0,
         lost: 0,
       })
     })
@@ -547,6 +572,7 @@ describe('the run row is ended before the summary is built (AC 5)', () => {
     it('nets the chunks that committed off the lost page', () => {
       expect(refusalOf(counts({ raw: 600, discarded: 600 }), 'PERSISTENCE', 500)).toEqual({
         refused: 0,
+        quarantined: 0,
         lost: 100,
       })
     })
@@ -554,6 +580,7 @@ describe('the run row is ended before the summary is built (AC 5)', () => {
     it('nets them off `refused` too when the ending is not a database failure', () => {
       expect(refusalOf(counts({ raw: 600, discarded: 600 }), 'UPSTREAM', 500)).toEqual({
         refused: 100,
+        quarantined: 0,
         lost: 0,
       })
     })
@@ -564,6 +591,7 @@ describe('the run row is ended before the summary is built (AC 5)', () => {
     it('never returns a negative count when more is claimed committed than was discarded', () => {
       expect(refusalOf(counts({ raw: 2, discarded: 2 }), 'PERSISTENCE', 9)).toEqual({
         refused: 0,
+        quarantined: 0,
         lost: 0,
       })
     })
@@ -1345,6 +1373,7 @@ describe('the heartbeat, the deadline and the end of a run', () => {
       },
       // sources-09: the adapter did return a batch before the grace ran out, and it read nothing.
       refused: 0,
+      quarantined: 0,
       lost: 0,
     })
     expect(r?.outcome).toBe('PARTIAL')
@@ -2059,6 +2088,49 @@ describe('backlog 308: a configured quota key never reaches the run report', () 
   it('control: with no run secrets the same run leaks the key (the assertion above can fail)', async () => {
     const out = await emitted(() => [])
     expect(JSON.stringify(out)).toContain(KEY)
+  })
+})
+
+describe('backlog 481: the collector invalid samples reach one structured log line', () => {
+  function withSamples(samples: CollectionBatch['invalidSamples']): CollectionBatch {
+    return { ...batch('EXHAUSTED'), invalidSamples: samples }
+  }
+
+  it('logs the samples once at run end, redacted against the run secrets', async () => {
+    const warns: unknown[] = []
+    const w = world({
+      deps: { logger: { warn: (m: unknown) => void warns.push(m), error: () => undefined } },
+      collect: async () =>
+        withSamples([
+          { page: 1, reason: 'no title', sample: '{"url":"https://x/?k=sekrit-key"}' },
+          { page: 2, reason: 'apply-button: none', sample: 'Authorization: Bearer abcd1234' },
+        ]),
+    })
+
+    await w.worker.runDue({ cycleId: uuid(1) })
+
+    const lines = warns.filter(
+      (m): m is Record<string, unknown> => typeof m === 'object' && m !== null && 'event' in m,
+    )
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ event: 'collector_invalid_samples', count: 2 })
+    expect(typeof lines[0]!.source).toBe('string')
+    const text = JSON.stringify(lines[0])
+    expect(text).not.toContain('sekrit-key')
+    expect(text).not.toContain('abcd1234')
+    expect(text).toContain('apply-button: none')
+  })
+
+  it('logs nothing when the batch has no samples', async () => {
+    const warns: unknown[] = []
+    const w = world({
+      deps: { logger: { warn: (m: unknown) => void warns.push(m), error: () => undefined } },
+      collect: async () => batch('EXHAUSTED'),
+    })
+
+    await w.worker.runDue({ cycleId: uuid(1) })
+
+    expect(warns.filter((m) => typeof m === 'object')).toEqual([])
   })
 })
 

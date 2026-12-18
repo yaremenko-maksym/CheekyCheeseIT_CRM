@@ -983,10 +983,22 @@ describe('U6b: a 304 run trips no detector (CR-H-1, SPEC-L-1)', () => {
 })
 
 describe('sources-09: a never-created source whose items are all quarantined', () => {
-  // sources-09 fix round 2 (CR-M-2, Master A1): quarantine is counted in no persisted counter, so
-  // such a source's runs read `received 0, invalid 0` exactly as on main. No detector may fire on
-  // that steady state: fixing the counters must not raise a new alert for it.
-  it('reports nothing: no SCHEMA_DRIFT, no NO_NEW_ITEMS, no EMPTY_RESPONSE', () => {
+  // Backlog 471: quarantine has its own column and counts in `received` but never in `invalid`, so
+  // such a source's runs read `received 3, invalid 0` (quarantined 3). No detector may fire on that
+  // steady state: drift reads `invalid / received`, and a feed that answers is not empty or gone.
+  it('reports nothing: no SCHEMA_DRIFT, no NO_NEW_ITEMS, no EMPTY_RESPONSE, no BOARD_GONE', () => {
+    const runs = [0, 1, 2].map((d) =>
+      run({ startedAt: new Date(NOW.getTime() - d * DAY_MS), received: 3, invalid: 0, created: 0 }),
+    )
+    expect(detectFormatDrift(snap(runs))).toEqual([])
+    expect(detectSilence(snap(runs))).toEqual([])
+    expect(detectEmptyResponse(snap(runs))).toEqual([])
+    expect(detectBoardGone(snap(runs, { isEmployerBoard: true }))).toEqual([])
+  })
+
+  // The pre-471 shape (`received 0`, quarantine counted nowhere) stays quiet too: rows written
+  // before the column existed must not raise a new alert after the deploy.
+  it('the pre-471 rows (received 0, invalid 0) report nothing either', () => {
     const runs = [0, 1, 2].map((d) =>
       run({ startedAt: new Date(NOW.getTime() - d * DAY_MS), received: 0, invalid: 0, created: 0 }),
     )

@@ -37,7 +37,7 @@ export interface DecodedXml {
   /** The label taken from the XML declaration, verbatim, or `null` if the declaration had none. */
   readonly declaredEncoding: string | null
   /** How `effectiveEncoding` was chosen. Useful in logs when a feed and its BOM disagree. */
-  readonly source: 'bom' | 'utf16-sniff' | 'declaration' | 'default'
+  readonly source: 'bom' | 'content-type' | 'utf16-sniff' | 'declaration' | 'default'
 }
 
 /** `TextDecoder` labels whose decoding is UTF-16. A BOM for these outranks any declaration. */
@@ -155,7 +155,9 @@ const normalise = (label: string): string => label.trim().toLowerCase()
  * but a document asserting two incompatible things about itself, which decodes either way to
  * plausible-looking nonsense. Drift, not content.
  */
-export function decodeXml(bytes: Uint8Array): DecodedXml {
+export function decodeXml(bytes: Uint8Array, charset: string | null = null): DecodedXml {
+  const external = charset === null ? null : decodeFromCharset(bytes, charset)
+  if (external !== null) return external
   const sniffed = sniffBom(bytes) ?? sniffUtf16WithoutBom(bytes)
   const choice: EncodingChoice =
     sniffed ?? resolveFromDeclaration(readDeclaredEncodingFromBytes(bytes))
@@ -214,5 +216,49 @@ function decodeWith(choice: EncodingChoice, bytes: Uint8Array): string {
       `bytes are not valid ${choice.label} (decoded with fatal: true)`,
       { cause },
     )
+  }
+}
+
+/**
+ * The `charset` parameter of a `Content-Type` header, unquoted, or `null` when there is none.
+ * Backlog 295: the external declaration a fetched feed's bytes arrive with.
+ */
+export function charsetOf(contentType: string | null): string | null {
+  // Stryker disable next-line ConditionalExpression: without the guard `exec(null)` reads "null", which has no charset, so the answer is null either way.
+  if (contentType === null) return null
+  const match = /;\s*charset\s*=\s*(?:"([^"]*)"|([^;\s]+))/i.exec(contentType)
+  const label = (match?.[1] ?? match?.[2] ?? '').trim()
+  return label === '' ? null : label
+}
+
+/**
+ * THE EXTERNAL DECLARATION (backlog 295): the `Content-Type` charset, honoured between the BOM and
+ * the XML declaration, as RFC 7303 §3.2 orders them. `null` hands the decision back to `decodeXml`'s
+ * own order (BOM, UTF-16 shape, declaration, default) — which is also the FALLBACK, deliberately:
+ *
+ *  - a BOM is present: the BOM outranks the header (RFC 7303), so the header is not consulted;
+ *  - the bytes have the UTF-16 shape and the header names something else: a header that disagrees
+ *    with the byte shape is the one that is wrong (a UTF-8 read of `3C 00` "succeeds" on NULs);
+ *  - the header names an encoding `TextDecoder` does not know, or the bytes are not valid in it.
+ *    The commonest lie on the wire is a server's blanket `charset=utf-8` over a legacy body whose
+ *    own declaration is right; refusing the feed there would trade a correct decode for a header.
+ *    The fallback decode is still fatal, so a body valid in NEITHER is still refused.
+ */
+function decodeFromCharset(bytes: Uint8Array, charset: string): DecodedXml | null {
+  if (sniffBom(bytes) !== null) return null
+  const isUtf16 = UTF16_LABELS.has(normalise(charset))
+  if (sniffUtf16WithoutBom(bytes) !== null && !isUtf16) return null
+  let text: string
+  try {
+    // Stryker disable next-line StringLiteral: decodeWith reads only `label` and `bomLength`; the result's `source` is set below.
+    text = decodeWith({ label: charset, source: 'content-type', bomLength: 0 }, bytes)
+  } catch {
+    return null
+  }
+  return {
+    text,
+    effectiveEncoding: charset,
+    declaredEncoding: readDeclaredEncodingFromText(text),
+    source: 'content-type',
   }
 }
