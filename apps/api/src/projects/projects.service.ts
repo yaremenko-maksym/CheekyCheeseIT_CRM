@@ -27,6 +27,7 @@ import { HrAccessService, hrScopeCoversProject } from '../common/hr-access.servi
 import { resolveManagerAssignment } from '../common/manager-assign'
 import { resolveTeamManagerId } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
+import { resolveSeniorShare } from '../finance/senior-share-resolver'
 import { projects, teamMembers, users, type Interview, type User } from '../database/schema'
 import {
   assertSeniorShareSettable,
@@ -54,7 +55,6 @@ import {
 } from './project-update-data.util'
 import { UsersService } from '../users/users.service'
 import {
-  buildPendingSeniorShareDto,
   isDropOverrideChange,
   isSeniorOverrideChange,
   pickDropDefault,
@@ -642,14 +642,16 @@ export class ProjectsService {
     // every other entitlement column (no proposal spam on a routine resubmit
     // of an unchanged form).
     if (isSeniorOverrideChange(overrideEffective, project.seniorSharePercentOverride)) {
-      // S5 H1 (item 193): the effective percent after approval, reused from
-      // `buildPendingSeniorShareDto` (project-share.util.ts) — not recomputed.
+      // S5 H1 (item 193): the share that applies after approval, with its source.
       const teamOverridesBySeniorId = await this.read.loadTeamOverridesBySenior([project])
       // A failed overrides load (null, backlog 187) sends no percent rather than a wrong one.
-      const effectivePercentAfterApproval =
+      const effectiveAfterApproval =
         teamOverridesBySeniorId && project.senior
-          ? buildPendingSeniorShareDto(project.senior, overrideEffective, teamOverridesBySeniorId)
-              .effectivePercentAfterApproval
+          ? resolveSeniorShare(
+              { seniorSharePercentOverride: overrideEffective },
+              { seniorSharePercent: project.senior.seniorSharePercent },
+              teamOverridesBySeniorId.get(project.senior.id) ?? [],
+            )
           : undefined
       await this.shareChange.proposeSeniorShareChange(
         id,
@@ -664,7 +666,7 @@ export class ProjectsService {
         // ORCH-3 (fix-round 7): companyName, не projects.name — параметр остаётся
         // projectName (см. NotifyPendingShareInput/proposeSeniorShareChange).
         project.companyName,
-        effectivePercentAfterApproval,
+        effectiveAfterApproval,
       )
     }
     // task-648-fix-round-2 (SR-H-2): there is deliberately NO `else` branch

@@ -328,11 +328,13 @@ export function useApproveSeniorShareChange(scope: PendingShareScope, id: string
       // «Доля по умолчанию» is also exactly how the row is titled there.
       const projectName = projectNameOf(data)
       toast.success(
-        scope === 'user'
-          ? t`Частка за замовчуванням тепер ${percent}%`
-          : projectName !== null
-            ? t`Частка в проєкті «${projectName}» тепер ${percent}%`
-            : t`Частка в проєкті тепер ${percent}%`,
+        percent === null
+          ? t`Пропозицію щодо частки підтверджено`
+          : scope === 'user'
+            ? t`Частка за замовчуванням тепер ${percent}%`
+            : projectName !== null
+              ? t`Частка в проєкті «${projectName}» тепер ${percent}%`
+              : t`Частка в проєкті тепер ${percent}%`,
       )
     },
     // task-648-fix-round-1 (QA-MED-5): refetch on failure too — a stale

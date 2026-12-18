@@ -677,6 +677,7 @@ describe('describeNotification — подробности из данных, н�
       previousPercent: 30,
       proposedPercent: null,
       effectivePercentAfterApproval: 25,
+      effectiveIsDefault: true,
       approvalId: uuid,
     })
     expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, UK)).toBe(
@@ -686,7 +687,22 @@ describe('describeNotification — подробности из данных, н�
       '30% → 25% (default) · project Acme',
     )
   })
-  // S5 H1 (item 193): base-scope «clear override» uses proposedPercent == effective (no higher fallback).
+  it('a percent that comes from a team override is not called the default', () => {
+    const data = notificationDataSchemaFor('SHARE_CONFIRM_REQUIRED').parse({
+      scope: 'PROJECT',
+      projectName: 'Acme',
+      previousPercent: 30,
+      proposedPercent: null,
+      effectivePercentAfterApproval: 35,
+      effectiveIsDefault: false,
+      approvalId: uuid,
+    })
+    expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, UK)).toBe('30% → 35% · проєкт Acme')
+    expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, EN)).toBe(
+      '30% → 35% · project Acme',
+    )
+  })
+  // S5 H1 (item 193): the BASE text already says "default", so it never gets the suffix.
   it('базова доля (очистка перевищення): процент лише з даних, без «не задана»', () => {
     const data = notificationDataSchemaFor('SHARE_CONFIRM_REQUIRED').parse({
       scope: 'BASE',
@@ -694,13 +710,14 @@ describe('describeNotification — подробности из данных, н�
       previousPercent: 40,
       proposedPercent: null,
       effectivePercentAfterApproval: 26,
+      effectiveIsDefault: true,
       approvalId: uuid,
     })
     expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, UK)).toBe(
-      'Частка за замовчуванням: 40% → 26% (за замовчуванням)',
+      'Частка за замовчуванням: 40% → 26%',
     )
     expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, EN)).toBe(
-      'Default share: 40% → 26% (default)',
+      'Default share: 40% → 26%',
     )
   })
   // S5 H1 (item 193): old row without effectivePercentAfterApproval keeps the old `не задана` rendering.

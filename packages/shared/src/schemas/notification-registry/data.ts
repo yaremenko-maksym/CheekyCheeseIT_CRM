@@ -161,6 +161,8 @@ export const dataSchemas = {
     // base level equals `proposedPercent`). Absent on rows written before this field
     // existed — old rows keep the old `30% → не задана` rendering.
     effectivePercentAfterApproval: percent.optional(),
+    // True when that percent is the senior's default share, false when a team override supplies it.
+    effectiveIsDefault: z.boolean().optional(),
     approvalId,
   }),
   // i18n server-text PR2: the producer ships a code, not the Russian string

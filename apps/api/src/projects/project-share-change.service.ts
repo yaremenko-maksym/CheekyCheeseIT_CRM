@@ -9,6 +9,7 @@ import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
 import { projectFinanceSettings, projects } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import type { ResolvedSeniorShare } from '../finance/senior-share-resolver'
 import { NotificationsService } from '../notifications/notifications.service'
 import {
   PROJECT_SENIOR_SHARE_SUBJECT_TYPE,
@@ -30,12 +31,11 @@ type NotifyPendingShareInput = {
   proposedPercent: number | null
   previousPercent: number | null
   /**
-   * S5 H1 (item 193): the effective share percent after approval — PROJECT level
-   * resolves PROJECT→TEAM→default via `buildPendingSeniorShareDto` (reused from
-   * `project-share.util.ts`, not recomputed here); BASE level equals `proposedPercent`.
-   * Present on every new row; old stored rows lack it and keep the old rendering.
+   * S5 H1 (item 193): the share that applies after approval and where it comes from
+   * (PROJECT→TEAM→default, `resolveSeniorShare`). `undefined` when the team overrides failed
+   * to load (backlog 187): the notification then keeps the old rendering.
    */
-  effectivePercentAfterApproval: number | undefined
+  effectiveAfterApproval: ResolvedSeniorShare | undefined
   /**
    * task-notification-types-producers (позиция 6). Название снимается В МОМЕНТ
    * предложения и передаётся сюда вызывающим, у которого строка проекта уже на
@@ -110,7 +110,8 @@ export class ProjectShareChangeService {
           projectName: input.projectName,
           previousPercent: input.previousPercent,
           proposedPercent: input.proposedPercent,
-          effectivePercentAfterApproval: input.effectivePercentAfterApproval,
+          effectivePercentAfterApproval: input.effectiveAfterApproval?.value,
+          effectiveIsDefault: input.effectiveAfterApproval?.source === 'USER_DEFAULT',
           approvalId: input.approvalId,
         },
         // Ключа НЕТ намеренно: повторное предложение обязано спросить заново —
@@ -142,10 +143,8 @@ export class ProjectShareChangeService {
     // То же самое и по той же причине — название проекта для подписи
     // уведомления (позиция 6).
     projectName: string | null,
-    // S5 H1 (item 193): the effective percent after approval, computed by the
-    // caller via `buildPendingSeniorShareDto` (project-share.util.ts); `undefined` when the
-    // team overrides failed to load (backlog 187): the notification keeps the old rendering.
-    effectivePercentAfterApproval: number | undefined,
+    // See `NotifyPendingShareInput.effectiveAfterApproval`.
+    effectiveAfterApproval: ResolvedSeniorShare | undefined,
   ): Promise<void> {
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
@@ -172,7 +171,7 @@ export class ProjectShareChangeService {
           approverUserId,
           proposedPercent: proposedValue,
           previousPercent: previousValue,
-          effectivePercentAfterApproval,
+          effectiveAfterApproval,
           projectName,
           approvalId: approval.id,
         })

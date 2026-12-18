@@ -10,6 +10,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CreateProjectDto, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
+import type { ResolvedSeniorShare } from '../finance/senior-share-resolver'
 import { ProjectsService } from './projects.service'
 import type { NotificationsService } from '../notifications/notifications.service'
 import { makePassThroughEmitInTx } from '../notifications/__test-helpers__/notifications-stub'
@@ -406,7 +407,7 @@ describe('«ждёт решения: новая доля» — проектна�
     proposedPercent: number | null
     previousPercent: number | null
     projectName: string | null
-    effectivePercentAfterApproval: number
+    effectiveAfterApproval: ResolvedSeniorShare | undefined
   }) {
     const { notifications, created } = makeNotificationsSpy()
     const service = new ProjectsService(
@@ -434,7 +435,7 @@ describe('«ждёт решения: новая доля» — проектна�
       proposedPercent: 30,
       previousPercent: 26,
       projectName: 'Acme',
-      effectivePercentAfterApproval: 30,
+      effectiveAfterApproval: { value: 30, source: 'PROJECT' },
     })
 
     expect(created).toHaveLength(1)
@@ -450,9 +451,32 @@ describe('«ждёт решения: новая доля» — проектна�
         previousPercent: 26,
         proposedPercent: 30,
         effectivePercentAfterApproval: 30,
+        effectiveIsDefault: false,
       },
     })
   })
+
+  it.each([
+    [{ value: 26, source: 'USER_DEFAULT' as const }, 26, true],
+    [{ value: 35, source: 'TEAM' as const }, 35, false],
+    [undefined, undefined, false],
+  ])(
+    'a cleared override carries the percent and whether it is the default: %j',
+    async (effectiveAfterApproval, percent, isDefault) => {
+      const created = await callSeam({
+        subjectId: 'proj-1',
+        approverUserId: SENIOR_ID,
+        proposedPercent: null,
+        previousPercent: 30,
+        projectName: 'Acme',
+        effectiveAfterApproval,
+      })
+      expect(created[0]?.['data']).toMatchObject({ effectiveIsDefault: isDefault })
+      expect(
+        (created[0]?.['data'] as Record<string, unknown>)['effectivePercentAfterApproval'],
+      ).toBe(percent)
+    },
+  )
 
   it('заголовок цифр не несёт — они только в данных (§10)', async () => {
     const created = await callSeam({
@@ -461,7 +485,7 @@ describe('«ждёт решения: новая доля» — проектна�
       proposedPercent: 30,
       previousPercent: 26,
       projectName: 'Acme',
-      effectivePercentAfterApproval: 30,
+      effectiveAfterApproval: { value: 30, source: 'PROJECT' },
     })
     expect(String(created[0]?.['title'])).not.toMatch(/\d/)
   })
@@ -473,7 +497,7 @@ describe('«ждёт решения: новая доля» — проектна�
       proposedPercent: null,
       previousPercent: 26,
       projectName: null,
-      effectivePercentAfterApproval: 26,
+      effectiveAfterApproval: { value: 26, source: 'USER_DEFAULT' },
     })
     expect(created[0]?.['dedupeKey']).toBeUndefined()
   })

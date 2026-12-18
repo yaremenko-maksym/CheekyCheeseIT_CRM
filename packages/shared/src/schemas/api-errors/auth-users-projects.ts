@@ -608,7 +608,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   SHARE_APPROVE_IMPERSONATION_FORBIDDEN: /* i18n */ {
     id: 'api-error.SHARE_APPROVE_IMPERSONATION_FORBIDDEN',
     message:
-      'Ви увійшли як інший співробітник — підтвердити його частку може лише він сам. Вийдіть із режиму «увійти як», щоб діяти від свого імені.',
+      'Ви увійшли як інший співробітник — підтвердити його частку може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
   },
   SHARE_CANCEL_ADMIN_ACCOUNTANT_ONLY: /* i18n */ {
     id: 'api-error.SHARE_CANCEL_ADMIN_ACCOUNTANT_ONLY',
@@ -625,7 +625,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   SHARE_REJECT_IMPERSONATION_FORBIDDEN: /* i18n */ {
     id: 'api-error.SHARE_REJECT_IMPERSONATION_FORBIDDEN',
     message:
-      'Ви увійшли як інший співробітник — відхилити його частку може лише він сам. Вийдіть із режиму «увійти як», щоб діяти від свого імені.',
+      'Ви увійшли як інший співробітник — відхилити його частку може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
   },
   TEAM_ACCOUNTANT_MUST_BE_ACCOUNTANT: /* i18n */ {
     id: 'api-error.TEAM_ACCOUNTANT_MUST_BE_ACCOUNTANT',
@@ -776,12 +776,12 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   SENIOR_NOT_FOUND: 'Senior not found',
   SENIOR_SHARE_OVERRIDE_FORBIDDEN: "Only an admin can change the senior's project share",
   SHARE_APPROVE_IMPERSONATION_FORBIDDEN:
-    "You're signed in as another employee — only they can approve their share. Exit “log in as” mode to act as yourself.",
+    "You're signed in as another employee — only they can approve their share. To act as yourself, click “Return to your profile”",
   SHARE_CANCEL_ADMIN_ACCOUNTANT_ONLY: 'Only an admin can cancel a share proposal',
   SHARE_CANCEL_ADMIN_ONLY: 'Only an admin can cancel a share proposal',
   SHARE_CHANGE_REQUESTER_REQUIRED: "Couldn't change the share. Try again",
   SHARE_REJECT_IMPERSONATION_FORBIDDEN:
-    "You're signed in as another employee — only they can reject their share. Exit “log in as” mode to act as yourself.",
+    "You're signed in as another employee — only they can reject their share. To act as yourself, click “Return to your profile”",
   TEAM_ACCOUNTANT_MUST_BE_ACCOUNTANT: 'This section is not available for your role',
   TEAM_HR_MEMBER_MUST_BE_HR: 'A team HR must be a user with the HR role',
   TECHNICAL_ROLES_SENIOR_ONLY: 'Technical roles can only be set for a senior',

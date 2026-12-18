@@ -122,6 +122,17 @@ describe('buildEffectiveTeam — senior', () => {
   })
 })
 
+describe("buildEffectiveTeam — a DROP gets nobody else's e-mail (backlog 163)", () => {
+  it('blanks senior, HR and junior e-mails and keeps the names and its own e-mail', () => {
+    const t = buildEffectiveTeam(project({ members: [junior('1')] }), 'DROP', [row('h1', 'HR')])
+    expect([t.senior?.email, t.hrs[0]?.email, t.juniors[0]?.email]).toEqual(['', '', ''])
+    expect(t.senior?.displayName).toBe('Sen')
+    expect(t.senior?.profileNavigable).toBe(true)
+    expect(t.hrs[0]?.displayName).toBe('N h1')
+    expect(t.drop?.email).toBe('drop@x.test')
+  })
+})
+
 describe('buildEffectiveTeam — hrs', () => {
   it('splits team rows by role, ignoring other roles', () => {
     const rows = [
@@ -166,14 +177,18 @@ describe('buildEffectiveTeam — juniors (RBAC #1)', () => {
     expect(buildEffectiveTeam(p, 'SENIOR', []).juniors).toEqual([])
   })
 
-  it.each<Role>(['ADMIN', 'HR', 'DROP'])('%s viewer sees active juniors', (role) => {
+  it.each<[Role, string]>([
+    ['ADMIN', '1@x.test'],
+    ['HR', '1@x.test'],
+    ['DROP', ''],
+  ])('%s viewer sees active juniors, e-mail %j', (role, email) => {
     const p = project({ members: [junior('1')] })
     expect(buildEffectiveTeam(p, role, []).juniors).toEqual([
       {
         id: 'pm-1',
         userId: 'u-1',
         displayName: 'Jun 1',
-        email: '1@x.test',
+        email,
         avatarUrl: 'j.png',
         avatarDocumentId: 'j-doc',
         role: 'JUNIOR',

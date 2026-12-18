@@ -92,12 +92,9 @@ import { useInvoiceTypeLabel } from '@/lib/invoice-labels'
  * `POST /invoices/:transactionId/sign` carries (api-error code
  * `INVOICE_SIGN_IMPERSONATION`, uk/en) — resolved at render time through
  * `translateApiError`, so the banner and the refusal cannot drift and the text
- * follows the viewer's locale. The closing period is added here, as
- * `IMPERSONATION_EXPLANATION` does in `SignContractStep.tsx` / `AcceptTosStep.tsx`.
+ * follows the viewer's locale. Printed as is, like `SignContractStep.tsx` and
+ * `AcceptTosStep.tsx`: an `api-error.*` entry has no final period and no caller adds one.
  */
-function impersonationExplanation(): string {
-  return `${translateApiError('INVOICE_SIGN_IMPERSONATION', undefined)}.`
-}
 const IMPERSONATION_EXPLANATION_ID = 'invoice-sign-explain-impersonating'
 
 const TYPE_CLASS: Record<InvoiceDto['type'], string> = {
@@ -422,7 +419,7 @@ function InvoiceDetailContent({
             className="mt-4 rounded-md border border-amber-300/30 bg-amber-300/5 p-4 text-sm text-amber-300"
           >
             <AlertTriangle className="inline h-4 w-4 mr-2" />
-            {impersonationExplanation()}
+            {translateApiError('INVOICE_SIGN_IMPERSONATION', undefined)}
           </div>
         )}
       </CrmDialogBody>

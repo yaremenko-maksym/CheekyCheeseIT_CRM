@@ -205,14 +205,15 @@ export function describeNotification<T extends NewNotificationType>(
       // замовчуванням», без переворота порядка).
       const d = data as NotificationDataByType['SHARE_CONFIRM_REQUIRED']
       // S5 H1 (item 193): a "clear override" proposal (`proposedPercent === null`)
-      // resolves to the effective default after approval — show it with the
-      // default suffix instead of the old `не задана`. Old rows without
-      // `effectivePercentAfterApproval` keep the old rendering.
+      // shows the percent that applies after approval instead of the old `не задана`.
+      // The default suffix is added only when that percent IS the default (a team override
+      // can supply it too), and never in BASE scope, whose own text already says "default".
+      // Old rows without `effectivePercentAfterApproval` keep the old rendering.
       const change =
         d.proposedPercent === null &&
         d.effectivePercentAfterApproval !== undefined &&
         d.effectivePercentAfterApproval !== null
-          ? `${percentText(d.previousPercent, i18n)} → ${percentText(d.effectivePercentAfterApproval, i18n)} ${renderMessage(i18n, MISC_MESSAGES.percentDefaultSuffix)}`
+          ? `${percentText(d.previousPercent, i18n)} → ${percentText(d.effectivePercentAfterApproval, i18n)}${d.scope === 'PROJECT' && d.effectiveIsDefault ? ` ${renderMessage(i18n, MISC_MESSAGES.percentDefaultSuffix)}` : ''}`
           : `${percentText(d.previousPercent, i18n)} → ${percentText(d.proposedPercent, i18n)}`
       return d.scope === 'BASE'
         ? renderMessage(i18n, DETAIL_MESSAGES.SHARE_CONFIRM_REQUIRED_BASE, { change })

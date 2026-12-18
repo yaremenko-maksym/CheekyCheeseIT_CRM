@@ -472,7 +472,7 @@ describe('ProjectsService — notification seam (position 6 hand-off)', () => {
       previousPercent: null,
       // S5 H1 (item 193): effective-after-approval for the project override 30 —
       // PROJECT level wins over TEAM/default, so it equals the requested value.
-      effectivePercentAfterApproval: 30,
+      effectiveAfterApproval: { value: 30, source: 'PROJECT' },
       projectName: 'Acme Corp',
       // QA-H-1 (круг 3): идентификатор ОТКРЫВШЕЙСЯ строки согласования.
       approvalId: 'approval-1',
@@ -501,7 +501,10 @@ describe('ProjectsService — notification seam (position 6 hand-off)', () => {
     await h.service.update('proj-1', { seniorSharePercentOverride: null }, adminUser)
     expect(spy).toHaveBeenCalledWith(
       h.txHandle,
-      expect.objectContaining({ proposedPercent: null, effectivePercentAfterApproval: 33 }),
+      expect.objectContaining({
+        proposedPercent: null,
+        effectiveAfterApproval: { value: 33, source: 'TEAM' },
+      }),
     )
   })
 
