@@ -257,10 +257,24 @@ describe.skipIf(!hasDatabaseUrl())(
     describe('self-heal 2026-12-12: the early retry', () => {
       const RETRY_S = 30 * 60
 
+      /**
+       * The early retry is capped at the cadence slot, and the daily slot's minute comes from the
+       * manifest id, which is random per run: about 2% of ids put the slot inside the 30 min. Take
+       * an id whose slot is more than an hour away, so only the retry can decide `next_in_s`.
+       */
+      const sourceWithFarSlot = async (seed: { consecutiveFailures?: number } = {}) => {
+        const policy = { floorMinutes: 0, slowdownLevel: 0 }
+        const slotMs = (staggerKey: string) =>
+          nextSlot(new Date(), DAILY_PROFILE, { ...policy, staggerKey }).getTime()
+        let manifestId = fx.manifestId()
+        while (slotMs(manifestId) <= Date.now() + HOUR) manifestId = fx.manifestId()
+        return kit.reporting({ ...seed, manifestId })
+      }
+
       it.each(['TRANSIENT_NETWORK', 'UPSTREAM'] as const)(
         'AC 1: a first %s failure is due again in 30 min, its cooldown capped to match',
         async (code) => {
-          const s = await kit.reporting()
+          const s = await sourceWithFarSlot()
           const run = await kit.claimOne(s)
           await ledger.finish(handleOf(run), { outcome: 'FAILED', errorCode: code })
           const row = await fx.sourceRow(s)
@@ -299,7 +313,7 @@ describe.skipIf(!hasDatabaseUrl())(
       )
 
       it('AC 2: a run a shutdown cancelled leaves the failure count and is due within 30 min', async () => {
-        const s = await kit.reporting({ consecutiveFailures: 1 })
+        const s = await sourceWithFarSlot({ consecutiveFailures: 1 })
         const run = await kit.claimOne(s)
         await ledger.finish(handleOf(run), { outcome: 'CANCELLED', errorCode: 'CANCELLED' })
         const row = await fx.sourceRow(s)
