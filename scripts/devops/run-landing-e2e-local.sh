@@ -92,8 +92,8 @@ fi
 # NOT proof that any other name is safe (`crm_qa` exists on both of this
 # machine's servers too, and may be a shared, currently-in-use QA database —
 # this check does not vouch for it, it only refuses the one name every
-# default in this repo — docker-compose.yml's POSTGRES_DB, .env.example's
-# DATABASE_URL — actually spells out).
+# default in this repo — docker-compose.yml's POSTGRES_DB — actually spells
+# out).
 #
 # REVIEW ROUND 3 (four peripheral cases raised against db_name_from_url()
 # beyond the round-2 form matrix, 2026-08-17) — resolved one by one, not
@@ -146,7 +146,7 @@ db_name_from_url() {
 DB_NAME="$(db_name_from_url "$DATABASE_URL")"
 if [ "$DB_NAME" = "crm_db" ] && [ "${SEED_CONFIRM_LIVE_DB_NAME:-}" != "crm_db" ]; then
   echo "run-landing-e2e-local: DATABASE_URL's database name is 'crm_db' — the live/default one" >&2
-  echo "(docker-compose.yml POSTGRES_DB, .env.example DATABASE_URL). Host spelling does not matter:" >&2
+  echo "(docker-compose.yml POSTGRES_DB). Host spelling does not matter:" >&2
   echo "this machine has a 'crm_db' database on BOTH its Postgres servers on :5432 (homebrew AND docker)." >&2
   echo "This script runs db:push + db:seed + a landing fixture seed against it — never point it at your live dev DB." >&2
   echo "Point DATABASE_URL at a scratch database (any other name), or set SEED_CONFIRM_LIVE_DB_NAME=crm_db to" >&2

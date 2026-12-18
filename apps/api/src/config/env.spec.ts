@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { parseEnv } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import { validateEnv, MIN_API_CREDENTIAL_CHARS } from './env'
 
@@ -888,5 +891,14 @@ describe('validateEnv — vacancy-sourcing quota provider keys (r5 Task 3.5a)', 
       CLOUDFLARE_AI_TOKEN: 'cf-token',
     })
     for (const key of KEYS) expect(env[key]).toBeUndefined()
+  })
+})
+
+describe('validateEnv — the committed .env.example', () => {
+  it('a plain copy passes: a blank line the schema rejects would stop the first local boot', () => {
+    const example = parseEnv(readFileSync(resolve(__dirname, '../../.env.example'), 'utf8'))
+
+    expect(Object.keys(example).length).toBeGreaterThan(0)
+    expect(() => validateEnv(example)).not.toThrow()
   })
 })
