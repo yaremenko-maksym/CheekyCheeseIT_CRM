@@ -4,6 +4,7 @@ import { apiError } from '../common/api-error'
 import { TEAMMATE_ROLES } from '../common/hr-access.service'
 import type { DatabaseService } from '../database/database.service'
 import { projectMembers, projects, teamMembers, users, type User } from '../database/schema'
+import { teamMemberNameFor } from '../teams/team-mapping.util'
 import { loadUserById } from './user-read.util'
 import type { AppRole } from './users.service'
 
@@ -36,7 +37,7 @@ export class TeamMembersPreviewService {
    *  - ADMIN: no teams (returns empty)
    */
   /**
-   * security-review PR #541 follow-up (HIGH): `viewerRole` is REQUIRED, not
+   * security-review PR #541 follow-up (HIGH): the viewer is REQUIRED, not
    * optional. Before this fix the method had no notion of a viewer at all,
    * so masking JUNIOR identity from a SENIOR was structurally impossible —
    * `TeamTab.tsx` (GET /users/:id/team, this method's only caller) renders
@@ -48,14 +49,14 @@ export class TeamMembersPreviewService {
    * see JUNIOR identity anywhere") applies there too, self-view included.
    *
    * security-review PR #541 round 3 (single-exit hardening): the method used
-   * to have FIVE exit points, and the viewerRole filter only guarded the
+   * to have FIVE exit points, and the viewer filter only guarded the
    * last one — the DROP branch `return`ed its own query result directly,
    * structurally bypassing the filter. Safe today only via two invariants
    * OUTSIDE this method (SENIOR can never reach a DROP target's "Команда"
    * tab per the access matrix; no JUNIOR row can exist in `team_members`),
    * neither of which this method itself enforces — widen the access matrix
    * and the bypass opens silently, with no test going red. Refactored so
-   * every branch assigns into `rows` instead of returning; the viewerRole
+   * every branch assigns into `rows` instead of returning; the viewer
    * filter at the bottom is now the ONLY return statement past the
    * not-found guard, so it cannot be skipped by construction.
    *
@@ -79,7 +80,10 @@ export class TeamMembersPreviewService {
    * (`mayDeriveSeniorRoster`), both of its directions are genuine bugs with
    * genuine tests (see the comment at its `if` above).
    */
-  async getTeamMembersForUser(userId: string, viewerRole: AppRole): Promise<TeamMemberPreview[]> {
+  async getTeamMembersForUser(
+    userId: string,
+    viewer: { id: string; role: AppRole },
+  ): Promise<TeamMemberPreview[]> {
     const user = await loadUserById(this.db.db, userId)
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
 
@@ -114,7 +118,7 @@ export class TeamMembersPreviewService {
       // row can exist in `team_members` — new rows are SENIOR/HR/DROP, or a
       // MANAGER only ADMIN adds). A MANAGER row or a pre-retirement accountant
       // row this branch reads is dropped by the final `TEAMMATE_ROLES` filter,
-      // and the viewerRole filter below still applies to whatever it produces.
+      // and the viewer filter below still applies to whatever it produces.
       //
       // security-review PR #541 round 5 (mutation-gate suppression rework):
       // no `if (dropMemberships.length > 0)` guard here on purpose — it used
@@ -320,12 +324,16 @@ export class TeamMembersPreviewService {
     // the same viewer role — there is no per-item boolean here a future
     // refactor could silently drop. This is the SINGLE return statement for
     // every branch above (round 3 hardening — see method docblock).
+    // SR-M-2 (PR #1690): `teamMemberNameFor`, the contour of the team screen, decides every
+    // viewer -> row pair, so a SENIOR gets no DROP either, and a DROP or a JUNIOR no other junior.
+    // A hidden row is removed, not blanked: a preview row is only an identity plus a profile link.
     // A MANAGER team row lists him on the team card only (owner decision 2026-11-29), never in a
     // teammate's profile team tab: the same TEAMMATE_ROLES allow-list as the teammate scope.
-    const teammates = rows.filter((r) => TEAMMATE_ROLES.has(r.role))
-    if (viewerRole === 'SENIOR') {
-      return teammates.filter((r) => r.role !== 'JUNIOR')
-    }
-    return teammates
+    return rows.filter(
+      (r) =>
+        TEAMMATE_ROLES.has(r.role) &&
+        teamMemberNameFor(viewer, { userId: r.id, role: r.role, displayName: r.displayName }) !==
+          null,
+    )
   }
 }

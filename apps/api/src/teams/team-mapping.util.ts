@@ -40,7 +40,8 @@ const MASKED_FOR_JUNIOR: ReadonlySet<string> = new Set<Role>(['SENIOR', 'DROP', 
  *  - JUNIOR -> another JUNIOR (`mapTeam` shows a junior only himself among juniors)
  * Self is never hidden. An unknown target role is the most restricted one (JUNIOR), as in
  * mapProject's `m.user?.role ?? 'JUNIOR'`. ADMIN / HR / MANAGER viewers see every name.
- * Used by `mapTeam`, `mapDropTeam` and the TEAM_NEW_MEMBER producer (team-notifications.util).
+ * Used by `mapTeam`, `mapDropTeam`, the TEAM_NEW_MEMBER producer (team-notifications.util) and the
+ * profile team tab (users/team-members-preview.service).
  */
 export function teamMemberNameFor(
   viewer: { id: string; role: string },

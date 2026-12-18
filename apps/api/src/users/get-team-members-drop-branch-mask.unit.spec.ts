@@ -1,6 +1,6 @@
 /**
  * Unit tests — the DROP branch of UsersService.getTeamMembersForUser is
- * covered by the SAME viewerRole masking filter as every other branch, AND
+ * covered by the SAME viewer masking filter as every other branch, AND
  * actually threads its query results correctly (not just "some condition
  * was passed").
  *
@@ -336,10 +336,13 @@ function standardStore() {
 // Tests
 // ---------------------------------------------------------------------------
 
-describe('getTeamMembersForUser — DROP branch is covered by the SAME viewerRole filter', () => {
+describe('getTeamMembersForUser — DROP branch is covered by the SAME viewer filter', () => {
   it('DROP-BRANCH-MASK-1. SENIOR viewer → synthetic JUNIOR row filtered out, real HR row stays', async () => {
     const service = buildService(standardStore())
-    const rows = await service.getTeamMembersForUser(DROP_TARGET_ID, 'SENIOR')
+    const rows = await service.getTeamMembersForUser(DROP_TARGET_ID, {
+      id: 'viewer',
+      role: 'SENIOR',
+    })
     const ids = rows.map((r) => r.id)
 
     expect(
@@ -364,9 +367,12 @@ describe('getTeamMembersForUser — DROP branch is covered by the SAME viewerRol
     })
     store.teamMembers.push({ teamId: TEAM_ID, userId: 'manager-member', leftAt: null })
     for (const viewer of ['ADMIN', 'SENIOR', 'HR'] as const) {
-      const ids = (await buildService(store).getTeamMembersForUser(DROP_TARGET_ID, viewer)).map(
-        (r) => r.id,
-      )
+      const ids = (
+        await buildService(store).getTeamMembersForUser(DROP_TARGET_ID, {
+          id: 'viewer',
+          role: viewer,
+        })
+      ).map((r) => r.id)
       expect(ids, viewer).toContain(HR_ID)
       expect(ids, viewer).not.toContain('manager-member')
     }
@@ -374,7 +380,10 @@ describe('getTeamMembersForUser — DROP branch is covered by the SAME viewerRol
 
   it('DROP-BRANCH-MASK-2. ADMIN viewer → both rows stay (reverse-direction control)', async () => {
     const service = buildService(standardStore())
-    const rows = await service.getTeamMembersForUser(DROP_TARGET_ID, 'ADMIN')
+    const rows = await service.getTeamMembersForUser(DROP_TARGET_ID, {
+      id: 'viewer',
+      role: 'ADMIN',
+    })
     const ids = rows.map((r) => r.id)
 
     expect(ids, 'ADMIN viewer: HR row present').toContain(HR_ID)
@@ -408,7 +417,10 @@ describe('getTeamMembersForUser — DROP branch is covered by the SAME viewerRol
     }
     const service = buildService(store)
 
-    const rows = await service.getTeamMembersForUser(DROP_TARGET_ID, 'ADMIN')
+    const rows = await service.getTeamMembersForUser(DROP_TARGET_ID, {
+      id: 'viewer',
+      role: 'ADMIN',
+    })
     expect(rows, 'a DROP with no team memberships gets an empty roster, not a stale one').toEqual(
       [],
     )
@@ -465,7 +477,10 @@ describe('getTeamMembersForUser — DROP branch is covered by the SAME viewerRol
     }
     const service = buildService(store)
 
-    const rows = await service.getTeamMembersForUser(ADMIN_TARGET_ID, 'ADMIN')
+    const rows = await service.getTeamMembersForUser(ADMIN_TARGET_ID, {
+      id: 'viewer',
+      role: 'ADMIN',
+    })
     expect(rows, 'ADMIN target always gets [] — no branch queries on their behalf').toEqual([])
   })
 
@@ -524,7 +539,10 @@ describe('getTeamMembersForUser — DROP branch is covered by the SAME viewerRol
     }
     const service = buildService(store)
 
-    const rows = await service.getTeamMembersForUser(SENIOR_TARGET_ID, 'ADMIN')
+    const rows = await service.getTeamMembersForUser(SENIOR_TARGET_ID, {
+      id: 'viewer',
+      role: 'ADMIN',
+    })
     const ids = rows.map((r) => r.id)
     expect(
       ids,
@@ -580,7 +598,10 @@ describe('getTeamMembersForUser — DROP branch is covered by the SAME viewerRol
     }
     const service = buildService(store)
 
-    const rows = await service.getTeamMembersForUser(JUNIOR_TARGET_ID, 'ADMIN')
+    const rows = await service.getTeamMembersForUser(JUNIOR_TARGET_ID, {
+      id: 'viewer',
+      role: 'ADMIN',
+    })
     const ids = rows.map((r) => r.id)
     expect(
       ids,
@@ -632,7 +653,7 @@ describe('getTeamMembersForUser — DROP branch is covered by the SAME viewerRol
     }
     const service = buildService(store)
 
-    const rows = await service.getTeamMembersForUser(HR_TARGET_ID, 'ADMIN')
+    const rows = await service.getTeamMembersForUser(HR_TARGET_ID, { id: 'viewer', role: 'ADMIN' })
     const ids = rows.map((r) => r.id)
     expect(
       ids,
@@ -698,7 +719,7 @@ describe('getTeamMembersForUser — DROP branch is covered by the SAME viewerRol
     }
     const service = buildService(store)
 
-    const rows = await service.getTeamMembersForUser(DROP_ID, 'ADMIN')
+    const rows = await service.getTeamMembersForUser(DROP_ID, { id: 'viewer', role: 'ADMIN' })
     const ids = rows.map((r) => r.id)
     expect(ids, 'the DROP branch correctly finds their own SENIOR teammate').toContain(
       SENIOR_IN_DROP_TEAM_ID,
@@ -714,7 +735,9 @@ describe('getTeamMembersForUser — DROP branch is covered by the SAME viewerRol
   // above resolves a real target from the store.
   it('throws USER_NOT_FOUND when the target id resolves to no user row', async () => {
     const service = buildService({ users: [], teamMembers: [] })
-    await expect(service.getTeamMembersForUser('ghost-id', 'ADMIN')).rejects.toMatchObject({
+    await expect(
+      service.getTeamMembersForUser('ghost-id', { id: 'viewer', role: 'ADMIN' }),
+    ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND' }),
     })
   })

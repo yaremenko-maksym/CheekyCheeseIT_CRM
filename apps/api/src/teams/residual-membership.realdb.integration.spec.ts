@@ -399,12 +399,15 @@ describe.skipIf(!hasDatabaseUrl())(
     it('AC-A: removed HR viewing their own team roster gets an EMPTY list, not the old team', async () => {
       await teamsService.removeMember(TEAM_ID, REVOKED_HR_ID, adminActor)
 
-      const roster = await usersService.getTeamMembersForUser(REVOKED_HR_ID, 'HR')
+      const roster = await usersService.getTeamMembersForUser(REVOKED_HR_ID, {
+        id: REVOKED_HR_ID,
+        role: 'HR',
+      })
       expect(roster).toEqual([])
     })
 
     it('AC-B: an active HR roster does NOT leak a previously-departed member', async () => {
-      const roster = await usersService.getTeamMembersForUser(HR1_ID, 'HR')
+      const roster = await usersService.getTeamMembersForUser(HR1_ID, { id: HR1_ID, role: 'HR' })
       const ids = roster.map((m) => m.id)
       expect(ids).not.toContain(DEPARTED_JUNIOR_ID)
       // Sanity: the active senior IS present (the query still works normally).
@@ -461,7 +464,10 @@ describe.skipIf(!hasDatabaseUrl())(
     it('AC-G: after DROP-team senior rotation, the team HR does NOT see the rotated-out senior', async () => {
       await teamsService.rotateSenior(DROP_TEAM_ID, NEW_SENIOR_ID, adminActor)
 
-      const roster = await usersService.getTeamMembersForUser(DROP_HR_ID, 'HR')
+      const roster = await usersService.getTeamMembersForUser(DROP_HR_ID, {
+        id: DROP_HR_ID,
+        role: 'HR',
+      })
       const ids = roster.map((m) => m.id)
       expect(ids).not.toContain(OLD_SENIOR_ID)
       // Sanity: the NEW (current) senior IS present.
@@ -482,7 +488,10 @@ describe.skipIf(!hasDatabaseUrl())(
     it('AC-H: a rotated-out (teamless) senior viewing their OWN team tab does NOT see the JUNIOR of their active project (masked)', async () => {
       await teamsService.rotateSenior(DROP_TEAM_ID, NEW_SENIOR_ID, adminActor)
 
-      const roster = await usersService.getTeamMembersForUser(OLD_SENIOR_ID, 'SENIOR')
+      const roster = await usersService.getTeamMembersForUser(OLD_SENIOR_ID, {
+        id: OLD_SENIOR_ID,
+        role: 'SENIOR',
+      })
       const ids = roster.map((m) => m.id)
       expect(ids).not.toContain(JUNIOR_OF_OLD_ID)
     })
@@ -490,7 +499,10 @@ describe.skipIf(!hasDatabaseUrl())(
     it('AC-H (ADMIN control): ADMIN viewing the same rotated-out senior team tab STILL sees the JUNIOR (proves Step 3 still derives them — only the SENIOR viewer is masked)', async () => {
       await teamsService.rotateSenior(DROP_TEAM_ID, NEW_SENIOR_ID, adminActor)
 
-      const roster = await usersService.getTeamMembersForUser(OLD_SENIOR_ID, 'ADMIN')
+      const roster = await usersService.getTeamMembersForUser(OLD_SENIOR_ID, {
+        id: 'admin',
+        role: 'ADMIN',
+      })
       const ids = roster.map((m) => m.id)
       expect(ids).toContain(JUNIOR_OF_OLD_ID)
     })
