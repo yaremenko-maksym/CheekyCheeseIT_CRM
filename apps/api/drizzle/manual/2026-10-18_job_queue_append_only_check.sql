@@ -212,8 +212,11 @@ DECLARE
     -- both yielded this value. It changed in fix round 1 of PR #1095, when the body gained
     -- the printable-character check on p_request_id (FIX-3) — which is the pin working as
     -- intended: a body edit is a finding until it is reviewed and re-pinned here.
+    -- Re-pinned 2026-12-15 (backlog 293): the guard also refuses zero-width and bidi-control
+    -- characters. Measured on 16.16 by applying both files; the integration spec asserts they
+    -- leave the same catalog.
     ['crm_retention_redact_action_reason',    'p_action_id uuid, p_request_id text, p_actor_id uuid',
-     'b3fe5e9a92e2e9f7960fad590bef0430']
+     '422bf70ad556df326831414ad6dd8bc4']
   ];
   -- The TRIGGER functions, pinned the same way. ADR §3 condition 6 asks only for the
   -- two R-B functions, and that is not enough on its own: condition 5 puts the shape

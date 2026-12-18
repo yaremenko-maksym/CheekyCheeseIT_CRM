@@ -27,7 +27,8 @@
 --     the resolver's join key.
 --
 -- BACKFILL (runs on a POPULATED prod table): each existing NULL row is set to the source of the
--- EARLIEST run that observed it, read through the run<->record link table `job_run_records`
+-- EARLIEST run that observed it (ordered by `run.started_at`, then `run.id` to break a tie between
+-- runs started at the same instant), read through the run<->record link table `job_run_records`
 -- (source-record.store.ts step 6 inserts `(run_id, source_record_id, revision_id)` there). The
 -- going-forward writer stamps `source_id` from the creating run's source on the NEW-record insert,
 -- so "earliest observing run" is the same choice as "the source that created the record".
@@ -37,7 +38,7 @@
 -- each observe the SAME native posting and so the same record, meaning a record MAY be observed by
 -- runs of more than one source. That is exactly the ambiguity SR-H-2 removes: the resolver no longer
 -- needs the invariant to hold, because `source_id` names ONE source deterministically. The backfill
--- tie-break (`ORDER BY run.started_at LIMIT 1`) is therefore deterministic rather than "the only
+-- tie-break (`ORDER BY run.started_at, run.id LIMIT 1`) is therefore deterministic rather than "the only
 -- possible" source, and it matches the writer's first-creator semantics. For ATS (FULL_INVENTORY)
 -- types SR-M-4's unique index does make `(type, namespace)` unique, so there the invariant does hold.
 --

@@ -886,7 +886,15 @@ BEGIN
   -- here, so the guard belongs where the sink is. Measured on 16.15 (2026-10-23):
   -- `[^[:print:]]` matches newline, carriage return, tab and ESC, and does not match an
   -- ordinary id, an id containing a space, or a printable non-ASCII character.
-  IF p_request_id ~ '[^[:print:]]' THEN
+  -- `[:print:]` (UTF-8 ctype) also ADMITS the zero-width and bidi-control characters, which
+  -- cannot break a log line but can mislead a human reading one in a terminal (a zero-width
+  -- space hides inside an id; a right-to-left override reorders what follows). The second
+  -- class refuses them explicitly: U+200B-U+200F (zero-width space/joiners, LRM, RLM),
+  -- U+202A-U+202E (bidi embeddings and overrides), U+2066-U+2069 (bidi isolates) and U+FEFF
+  -- (zero-width no-break space / BOM). Edited in place (backlog 293): this file is replayed on
+  -- every deploy, so CREATE OR REPLACE carries the new body with no extra wiring.
+  IF p_request_id ~ '[^[:print:]]'
+     OR p_request_id ~ '[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]' THEN
     RAISE EXCEPTION
       'crm_retention_redact_action_reason: request id must contain only printable characters'
       USING ERRCODE = 'invalid_parameter_value';

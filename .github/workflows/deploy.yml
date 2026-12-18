@@ -723,6 +723,8 @@ jobs:
             apps/api/drizzle/manual/2026-12-09_users_admin_until.sql \
             apps/api/drizzle/manual/2026-12-09_transactions_party_indexes.sql \
             apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql \
+            apps/api/drizzle/manual/2026-12-15_job_collection_runs_quarantined.sql \
+            apps/api/drizzle/manual/2026-12-15_membership_indexes.sql \
             scripts/devops/check-security-headers.sh \
             scripts/devops/check-nginx-perimeter.sh \
             scripts/devops/pg-backup.sh \
@@ -3537,6 +3539,36 @@ jobs:
           target: '/opt/crm'
           # apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql
           #   -> /opt/crm/apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql
+
+      # job_collection_runs.quarantined (backlog 471). Idempotent schema DDL that runs on every deploy,
+      # before the container swap: the new API names the column in the run ledger's terminal UPDATE.
+      - name: Copy job collection runs quarantined DDL via SCP
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: 'apps/api/drizzle/manual/2026-12-15_job_collection_runs_quarantined.sql'
+          target: '/opt/crm'
+          # apps/api/drizzle/manual/2026-12-15_job_collection_runs_quarantined.sql
+          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-15_job_collection_runs_quarantined.sql
+
+      # Membership indexes (backlog 16 index half, 369b). Idempotent; the unique active-pair index is
+      # skipped with a WARNING (the deploy continues) while prod holds a duplicate active pair.
+      - name: Copy membership indexes DDL via SCP
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: 'apps/api/drizzle/manual/2026-12-15_membership_indexes.sql'
+          target: '/opt/crm'
+          # apps/api/drizzle/manual/2026-12-15_membership_indexes.sql
+          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-15_membership_indexes.sql
 
       # Multipart salary changes one invariant in two deploy phases. The prepare
       # migration is backward-compatible with the currently-running API; the

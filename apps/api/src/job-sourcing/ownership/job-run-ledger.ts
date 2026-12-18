@@ -182,13 +182,17 @@ export interface RunEnding {
    * `received 0, invalid 0`: indistinguishable from an empty feed (the prod symptom on Djinni and
    * WWR, 2026-11-19). `finish` adds it to `received` AND to `invalid`.
    *
-   * QUARANTINE IS NOT HERE (CR-M-2, fix round 2, Master A1). An identity- or observation-quarantined
-   * item is counted in no persisted counter, exactly as on main: the run row has no `quarantined`
-   * column, and counting it as `invalid` would raise SCHEMA_DRIFT on every employer board whose
-   * postings are all quarantined. The honest bucket needs DDL in both CHECKs and deploy wiring; it is
-   * a follow-up.
+   * QUARANTINE IS NOT HERE (CR-M-2, fix round 2, Master A1): counting it as `invalid` would raise
+   * SCHEMA_DRIFT on every employer board whose postings are all quarantined. It has its own field.
    */
   readonly refused?: number
+  /**
+   * Backlog 471: how many items the attempt read that the identity / observation seam quarantined
+   * (`CollectionCounts.quarantined`). `finish` adds it to `received` AND to `quarantined`, never to
+   * `invalid`, so an all-quarantined board stores received = N, quarantined = N instead of looking
+   * like an empty feed, and does not read as SCHEMA_DRIFT.
+   */
+  readonly quarantined?: number
   /**
    * sources-09 (CR-M-1 / SO-E1, fix round 1): how many items the attempt read, OBSERVED, and then
    * lost because OUR OWN page write failed — `PERSISTENCE`, never the provider's doing. `finish`
@@ -212,7 +216,7 @@ export interface RunEnding {
    * Backlog 470: identity keys the run saw listed and did not keep. On SUCCEEDED `finish` gives each
    * existing record of this source a `job_run_records` row and a fresh `last_observed_at`; `held`
    * ones are also counted `received` + `unchanged` (nothing else counted them), `quarantined` ones
-   * are already counted through `refused`.
+   * are already counted through `quarantined` above (each key is one item of that count).
    */
   readonly present?: RunPresence
 }
@@ -1083,6 +1087,7 @@ export class JobRunLedger {
                  coverage = ${coverage}::job_collection_coverage,
                  unchanged = unchanged + ${held}::integer,
                  received = received + ${counters.received + held}::integer, invalid = invalid + ${counters.invalid}::integer,
+                 quarantined = quarantined + ${counters.quarantined}::integer,
                  persistence_errors = persistence_errors + ${counters.persistenceErrors}::integer,
                  request_count = ${m?.requestCount ?? null}::integer, bytes_read = ${m?.bytesRead ?? null}::bigint,
                  last_http_status = ${m?.lastHttpStatus ?? null}::smallint,
