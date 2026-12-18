@@ -190,6 +190,11 @@ export class SalaryPaymentService {
     if (!payer || (!isManager && payer.role !== 'ADMIN')) {
       throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
     }
+    // QA-LOW-2, same rule as `settleByAdmin` (F5): an archived ADMIN can no longer pay. Only an
+    // ADMIN actor's explicit `payerAdminId` can name one; a MANAGER's payer is limited above.
+    if (!isManager && payer.archivedAt) {
+      throw apiError('FINANCE_PAYER_ADMIN_ARCHIVED', HttpStatus.BAD_REQUEST)
+    }
     const senderId = payer.id
     const senderLabel = payer.displayName
     // Currency audit (LOW): SALARY has no fixed-currency obligation — unlike

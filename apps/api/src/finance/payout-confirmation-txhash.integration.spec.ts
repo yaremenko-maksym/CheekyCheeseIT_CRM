@@ -13,20 +13,29 @@
 import { Global, Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { and, eq, inArray } from 'drizzle-orm'
-import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { Pool, type PoolClient } from 'pg'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
+import { isDeadlock } from '../database/pg-errors'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import type { InvoicesService } from '../invoices/invoices.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
-import { consumedTxHashes, payoutRequests, transactions, users } from '../database/schema'
+import {
+  consumedTxHashes,
+  payoutRequests,
+  transactionAuditLog,
+  transactions,
+  users,
+} from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { consumeTxHash } from './onchain-tx'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
 
@@ -314,6 +323,227 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(statuses).toEqual(['PAID', 'PENDING_PAYMENT'])
       const confirmed = [...(await confirmedFor(p1)), ...(await confirmedFor(p2))]
       expect(confirmed).toHaveLength(1)
+      expect(await registryFor(H)).toHaveLength(1)
+    }, 30_000)
+
+    // ── QA-LOW-3: restore of a personal ADMIN_INCOME claims its transfer again ──────────────────
+
+    const CONSUMED = { status: 400, response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' } }
+
+    /** A live personal ADMIN_INCOME that holds the active claim on `hash`, as creation leaves it. */
+    async function seedClaimedIncome(hash: string): Promise<string> {
+      return dbSvc.db.transaction(async (dbtx) => {
+        const [income] = await dbtx
+          .insert(transactions)
+          .values(
+            withPeriodMonth({
+              type: 'ADMIN_INCOME',
+              status: 'PAID',
+              amount: '700',
+              currency: 'USDT',
+              receiverId: ADMIN.id,
+              createdBy: ADMIN.id,
+              txHash: hash,
+              txDate: resolveTransactionDate(null),
+            }),
+          )
+          .returning({ id: transactions.id })
+        await consumeTxHash(dbtx, {
+          txHash: hash,
+          purpose: 'ADMIN_INCOME',
+          referenceId: income!.id,
+          consumedByUserId: ADMIN.id,
+        })
+        return income!.id
+      })
+    }
+    const activeClaimsFor = (hash: string) =>
+      dbSvc.db
+        .select({ purpose: consumedTxHashes.purpose, referenceId: consumedTxHashes.referenceId })
+        .from(consumedTxHashes)
+        .where(and(eq(consumedTxHashes.txHash, hash), isNull(consumedTxHashes.releasedAt)))
+    const deletedAtOf = async (id: string) => {
+      const row = await dbSvc.db.query.transactions.findFirst({ where: eq(transactions.id, id) })
+      return row!.deletedAt
+    }
+    const journalOf = async (id: string) =>
+      (
+        await dbSvc.db
+          .select({ action: transactionAuditLog.action })
+          .from(transactionAuditLog)
+          .where(eq(transactionAuditLog.targetId, id))
+      ).map((r) => r.action)
+
+    it('QA-LOW-3: delete income, release H, spend H on a payout → the restore is a 400 and restores nothing', async () => {
+      const H = freshHash()
+      const incomeId = await seedClaimedIncome(H)
+      const p = await seedPayout()
+      await svc.adminDeleteTransaction(incomeId, 'entered twice', ADMIN)
+      await svc.releaseOnChainHash(H, 'the income was deleted', ADMIN)
+      await svc.confirmPayout(p.payoutTxId, ADMIN.id, ADMIN, { method: 'CRYPTO', txHash: H })
+      const journalBefore = await journalOf(incomeId)
+
+      await expect(
+        svc.restoreTransaction(incomeId, 'deleted by mistake', ADMIN),
+      ).rejects.toMatchObject(CONSUMED)
+
+      expect(await deletedAtOf(incomeId)).toBeInstanceOf(Date)
+      expect(await journalOf(incomeId)).toEqual(journalBefore)
+      expect(await activeClaimsFor(H)).toEqual([{ purpose: 'PAYOUT', referenceId: p.requestId }])
+    }, 30_000)
+
+    it('QA-LOW-3: H released and not spent → the restore claims it again, so a later payout cannot spend it', async () => {
+      const H = freshHash()
+      const incomeId = await seedClaimedIncome(H)
+      const p = await seedPayout()
+      await svc.adminDeleteTransaction(incomeId, 'entered twice', ADMIN)
+      await svc.releaseOnChainHash(H, 'the income was deleted', ADMIN)
+
+      await svc.restoreTransaction(incomeId, 'deleted by mistake', ADMIN)
+
+      expect(await deletedAtOf(incomeId)).toBeNull()
+      expect(await activeClaimsFor(H)).toEqual([{ purpose: 'ADMIN_INCOME', referenceId: incomeId }])
+      expect(await journalOf(incomeId)).toContain('ONCHAIN_HASH_RECLAIMED_AFTER_RELEASE')
+      await expect(
+        svc.confirmPayout(p.payoutTxId, ADMIN.id, ADMIN, { method: 'CRYPTO', txHash: H }),
+      ).rejects.toMatchObject(CONSUMED)
+    }, 30_000)
+
+    it('QA-LOW-3: the income still holds its claim → the restore succeeds with that one claim', async () => {
+      const H = freshHash()
+      const incomeId = await seedClaimedIncome(H)
+      await svc.adminDeleteTransaction(incomeId, 'entered twice', ADMIN)
+
+      await svc.restoreTransaction(incomeId, 'deleted by mistake', ADMIN)
+
+      expect(await deletedAtOf(incomeId)).toBeNull()
+      expect(await registryFor(H)).toEqual([{ purpose: 'ADMIN_INCOME', referenceId: incomeId }])
+      expect(await journalOf(incomeId)).not.toContain('ONCHAIN_HASH_RECLAIMED_AFTER_RELEASE')
+    }, 30_000)
+
+    it('QA-LOW-3: the restore waits on an uncommitted claim of H, then loses on the unique index → 400, not 500', async () => {
+      const H = freshHash()
+      const incomeId = await seedClaimedIncome(H)
+      await svc.adminDeleteTransaction(incomeId, 'entered twice', ADMIN)
+      await svc.releaseOnChainHash(H, 'the income was deleted', ADMIN)
+
+      // The rival has inserted its claim and not committed: the restore's read finds no owner, so
+      // only the index can refuse it.
+      const rival = await _pool!.connect()
+      try {
+        await rival.query('BEGIN')
+        await rival.query(
+          `INSERT INTO consumed_tx_hashes (tx_hash, purpose, reference_id) VALUES ($1, 'PAYOUT', $2)`,
+          [H, SENIOR.id],
+        )
+        const restore = outcomeOf(svc.restoreTransaction(incomeId, 'deleted by mistake', ADMIN))
+        await waitUntilBlockedBy(rival)
+        await rival.query('COMMIT')
+        expect(await restore).toMatchObject(CONSUMED)
+      } finally {
+        // Destroyed, not reused: a failed step must not hand an open transaction to the pool.
+        rival.release(true)
+      }
+      expect(await deletedAtOf(incomeId)).toBeInstanceOf(Date)
+      expect(await activeClaimsFor(H)).toEqual([{ purpose: 'PAYOUT', referenceId: SENIOR.id }])
+    }, 30_000)
+
+    // ── SR-M-2: the two confirmation paths lock the same two rows in opposite orders ────────────
+
+    /** The rejection reason, or null when the promise fulfilled. */
+    const outcomeOf = (running: Promise<unknown>): Promise<unknown> =>
+      running.then(
+        () => null,
+        (err: unknown) => err,
+      )
+
+    /** Returns once some backend is blocked by `client`'s transaction: a fact, not a sleep. */
+    async function waitUntilBlockedBy(client: PoolClient): Promise<void> {
+      const { rows } = await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+      await expect
+        .poll(
+          async () =>
+            (
+              await _pool!.query(
+                'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
+                [rows[0]!.pid],
+              )
+            ).rowCount,
+          { timeout: 5_000, interval: 25 },
+        )
+        .toBeGreaterThan(0)
+    }
+
+    type LockedRow = { table: 'transactions' | 'payout_requests'; id: string }
+
+    /**
+     * One real 40P01 with the service as the victim. The rival holds the row the service locks
+     * second, waits until the service blocks on it, then asks for the row the service already
+     * holds. The rival's own `deadlock_timeout` is raised, so the service's check fires first and
+     * Postgres aborts the service transaction.
+     */
+    async function runIntoDeadlock(
+      rows: { lockedFirst: LockedRow; lockedSecond: LockedRow },
+      action: () => Promise<unknown>,
+    ): Promise<void> {
+      const lock = (client: PoolClient, row: LockedRow) =>
+        client.query(`SELECT 1 FROM ${row.table} WHERE id = $1 FOR UPDATE`, [row.id])
+      const transactionSpy = vi.spyOn(dbSvc.db, 'transaction')
+      const rival = await _pool!.connect()
+      try {
+        await rival.query('BEGIN')
+        await rival.query(`SET LOCAL deadlock_timeout = '20s'`)
+        await lock(rival, rows.lockedSecond)
+        const running = outcomeOf(action())
+        await waitUntilBlockedBy(rival)
+        // Granted only after Postgres has aborted the service transaction.
+        await lock(rival, rows.lockedFirst)
+        await rival.query('ROLLBACK')
+        expect(await running).toBeNull()
+        // The first attempt really died of 40P01; a plain lock wait would prove nothing.
+        const firstAttempt = await outcomeOf(transactionSpy.mock.results[0]!.value)
+        expect(isDeadlock(firstAttempt)).toBe(true)
+        expect(transactionSpy).toHaveBeenCalledTimes(2)
+      } finally {
+        rival.release(true)
+        transactionSpy.mockRestore()
+      }
+    }
+
+    it('SR-M-2: confirmPayout is the victim of a real deadlock → it retries and confirms once', async () => {
+      const H = freshHash()
+      const p = await seedPayout()
+      await runIntoDeadlock(
+        {
+          lockedFirst: { table: 'transactions', id: p.payoutTxId },
+          lockedSecond: { table: 'payout_requests', id: p.requestId! },
+        },
+        () => svc.confirmPayout(p.payoutTxId, ADMIN.id, ADMIN, { method: 'CRYPTO', txHash: H }),
+      )
+      expect(await statusOf(p.payoutTxId)).toBe('PAID')
+      expect(await requestOf(p.requestId!)).toMatchObject({ status: 'PAID', txHash: H })
+      expect(await confirmedFor(p)).toHaveLength(1)
+      expect(await registryFor(H)).toHaveLength(1)
+    }, 30_000)
+
+    it('SR-M-2: the payout cascade is the victim of a real deadlock → it retries and settles once', async () => {
+      const H = freshHash()
+      const p = await seedPayout()
+      const restoreAdmins = await isolateSoleAdmin(dbSvc.db, ADMIN.id)
+      try {
+        await runIntoDeadlock(
+          {
+            lockedFirst: { table: 'payout_requests', id: p.requestId! },
+            lockedSecond: { table: 'transactions', id: p.payoutTxId },
+          },
+          () => svc.manualConfirmPayout(p.requestId!, 'CRYPTO', ADMIN, { txHash: H }),
+        )
+      } finally {
+        await restoreAdmins()
+      }
+      expect(await statusOf(p.payoutTxId)).toBe('PAID')
+      expect(await requestOf(p.requestId!)).toMatchObject({ status: 'PAID', txHash: H })
+      expect(await confirmedFor(p)).toHaveLength(1)
       expect(await registryFor(H)).toHaveLength(1)
     }, 30_000)
   },

@@ -32,6 +32,7 @@ import { ForbiddenException, HttpStatus, type Logger } from '@nestjs/common'
 import { getTableName } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import { compileWhere, collectParamValues } from './__test-helpers__/drizzle-where-introspection'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import type { PayoutRequestReadService } from './payout-request-read.service'
@@ -2188,6 +2189,57 @@ describe('applyPayoutPaidCascade — failure mapping (catch block)', () => {
     expect(h.labels()).toContain('tx-rollback')
     expect(h.safeAutoCreateInvoice).not.toHaveBeenCalled()
     expect(h.findPayoutRequest).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * SR-M-2 (#1689 fix round 2): this cascade locks the payout request before the PAYOUT row,
+ * confirmPayout locks them the other way round, so Postgres may kill either with 40P01.
+ */
+describe('applyPayoutPaidCascade — deadlock (40P01)', () => {
+  const deadlock = () =>
+    Object.assign(new Error('Failed query'), {
+      cause: Object.assign(new Error('deadlock detected'), { code: PG_DEADLOCK_DETECTED }),
+    })
+  /** Everything from the last BEGIN on: the attempt that committed, plus the post-commit tail. */
+  const committed = (h: H) => h.events.slice(h.labels().lastIndexOf('tx-begin'))
+
+  it.each([
+    ['payPayoutRequest', (h: H) => h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR)],
+    [
+      'manualConfirmPayout',
+      (h: H) => h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH }),
+    ],
+  ] as const)(
+    '%s re-runs the whole cascade: the second attempt writes exactly what an undisturbed run writes',
+    async (_path, run) => {
+      const clean = build()
+      await run(clean)
+
+      const h = build({ failOn: { label: 'update transactions', error: deadlock() } })
+      await run(h)
+
+      expect(h.find('tx-rollback')).toHaveLength(1)
+      expect(committed(h)).toEqual(committed(clean))
+      expect(h.verifyDeposit).toHaveBeenCalledTimes(clean.verifyDeposit.mock.calls.length)
+      expect(h.safeAutoCreateInvoice).toHaveBeenCalledTimes(1)
+      expect(h.error).not.toHaveBeenCalled()
+    },
+  )
+
+  it('answers 409, never 500, when every attempt deadlocks', async () => {
+    const failOn = { label: 'update transactions', error: deadlock() }
+    const h = build()
+    // The harness clears `failOn` after one throw; this one keeps failing.
+    Object.defineProperty(h.world, 'failOn', { get: () => failOn, set: () => undefined })
+
+    await expectApiError(
+      h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH }),
+      'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+      HttpStatus.CONFLICT,
+    )
+    expect(h.find('tx-rollback')).toHaveLength(3)
+    expect(h.safeAutoCreateInvoice).not.toHaveBeenCalled()
   })
 })
 

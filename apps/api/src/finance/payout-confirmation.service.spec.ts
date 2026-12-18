@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { payoutRequests, transactionAuditLog, transactions } from '../database/schema'
 import type { DatabaseService } from '../database/database.service'
+import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { compiled, makeHarness, payoutRow, user } from '../test/payout-confirmation-harness'
 
@@ -540,6 +541,68 @@ describe('confirmPayout — second credit for one request (S2, D9)', () => {
     await expect(
       h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack),
     ).rejects.toBe(boom)
+  })
+})
+
+/**
+ * SR-M-2 (#1689 fix round 2): confirmPayout locks the PAYOUT row before the payout request, the
+ * settlement cascade locks them the other way round, so Postgres may kill either with 40P01.
+ */
+describe('confirmPayout — deadlock (40P01)', () => {
+  const deadlock = () =>
+    Object.assign(new Error('Failed query'), {
+      cause: Object.assign(new Error('deadlock detected'), { code: PG_DEADLOCK_DETECTED }),
+    })
+  const confirm = (h: ReturnType<typeof confirmHarness>) =>
+    h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack)
+
+  beforeEach(() => {
+    // The retry pauses on a real timer; only the clock stays frozen.
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+  })
+
+  it('re-runs the whole transaction: the second attempt repeats every write and commits', async () => {
+    const h = confirmHarness()
+    consumeTxHashMock.mockRejectedValueOnce(deadlock())
+
+    await expect(confirm(h)).resolves.toBeDefined()
+
+    expect(h.transaction).toHaveBeenCalledTimes(2)
+    // The aborted attempt stopped at the hash claim; the retry claimed the PAYOUT row again first.
+    expect(h.updates.map((u) => u.table)).toEqual([transactions, transactions, payoutRequests])
+    expect(h.updates[1]?.set).toEqual(h.updates[0]?.set)
+    expect(consumeTxHashMock.mock.calls[1]?.[1]).toEqual(consumeTxHashMock.mock.calls[0]?.[1])
+    expect(h.inserts.filter((c) => c.table === transactions)).toHaveLength(1)
+  })
+
+  it('a retry that finds the payout settled by the winner answers the lost-claim 400', async () => {
+    const h = makeHarness({
+      txRows: [payoutRow()],
+      user: RECIPIENT,
+      updateReturns: [[{ id: 'payout-1' }], []],
+    })
+    consumeTxHashMock.mockRejectedValueOnce(deadlock())
+
+    await expect(confirm(h)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'FINANCE_PAYOUT_NOT_PENDING_PAYMENT' },
+    })
+    expect(h.inserts).toHaveLength(0)
+  })
+
+  it('answers 409, never 500, when every attempt deadlocks', async () => {
+    const h = confirmHarness()
+    consumeTxHashMock.mockImplementation(async () => {
+      throw deadlock()
+    })
+
+    await expect(confirm(h)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+    })
+    expect(h.transaction).toHaveBeenCalledTimes(3)
+    expect(h.inserts).toHaveLength(0)
   })
 })
 

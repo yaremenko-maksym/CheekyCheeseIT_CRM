@@ -459,6 +459,19 @@ describe('SalaryPaymentService.paySalary — gates and refusals', () => {
     }
   })
 
+  it('QA-LOW-2: refuses an archived ADMIN payer for an ADMIN actor, nothing written', async () => {
+    const h = make({
+      payer: { id: 'p', role: 'ADMIN', displayName: 'P', archivedAt: new Date('2026-12-01') },
+    })
+    await expect(
+      h.svc.paySalary(SALARY_ID, { ...personal, payerAdminId: 'p' }, ADMIN),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_PAYER_ADMIN_ARCHIVED' },
+      status: 400,
+    })
+    expect(h.setCalls).toHaveLength(0)
+  })
+
   it('refuses a payer who is also the receiver (friendly 400 before the DB CHECK)', async () => {
     const h = make({
       tx: pendingSalary({ receiverId: 'p' }),

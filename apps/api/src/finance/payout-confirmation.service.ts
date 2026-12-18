@@ -4,8 +4,9 @@ import { extractOnChainTxHash, selfPayError, type SessionUser } from '@crm/share
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
-import { uniqueViolationConstraint } from '../database/pg-errors'
+import { uniqueViolationConstraint, withDeadlockRetry } from '../database/pg-errors'
 import { payoutRequests, transactionAuditLog, transactions, users } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { OnChainClaimService } from './onchain-claim.service'
 import { consumeTxHash, findConsumedTxHash } from './onchain-tx'
@@ -342,7 +343,7 @@ export class PayoutConfirmationService {
     }
 
     try {
-      await this.db.db.transaction(async (dbtx) => {
+      const confirm = async (dbtx: DrizzleTx): Promise<void> => {
         // D-PAYOUT: on the write transaction, before the claim, so nothing is written for a
         // party that is not allowed. ADMIN: no read.
         await assertManagerCashPartyAllowed(dbtx, currentUser, recipientAdminId)
@@ -473,7 +474,10 @@ export class PayoutConfirmationService {
           txDate: confirmationTxDate,
           createdBy: currentUser.id,
         })
-      })
+      }
+      // SR-M-2: the settlement cascade locks the payout request before the PAYOUT row, this path
+      // the other way round, so Postgres may kill either transaction with 40P01.
+      await withDeadlockRetry(() => this.db.db.transaction(confirm))
     } catch (err) {
       // S2 (plan §5 S2 item 4): a credit row for this request already exists —
       // `payPayoutRequest`'s cascade settled it concurrently. Same answer as a

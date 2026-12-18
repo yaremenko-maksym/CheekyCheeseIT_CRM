@@ -15,7 +15,8 @@ import { apiError } from '../common/api-error'
 import { DEFAULT_PAYOUT_CONFIRMATION_THRESHOLD, type Env } from '../config/env'
 import { DatabaseService } from '../database/database.service'
 import { payoutRequests, transactionAuditLog, transactions } from '../database/schema'
-import { uniqueViolationConstraint } from '../database/pg-errors'
+import { uniqueViolationConstraint, withDeadlockRetry } from '../database/pg-errors'
+import type { DrizzleTx } from '../database/types'
 import { EtherscanService } from './etherscan.service'
 import {
   consumeTxHash,
@@ -484,7 +485,7 @@ export class PayoutSettlementService {
     // `findPayoutRequest` is a read and likewise runs post-commit.
     let payoutRowId: string | null
     try {
-      payoutRowId = await this.db.db.transaction(async (dbtx) => {
+      const settle = async (dbtx: DrizzleTx): Promise<string | null> => {
         // ── SECURITY (LOW #6, TOCTOU): serialize the PENDING→PAID flip.
         // The conditional UPDATE flips the payout to PAID ONLY WHERE it is still
         // PENDING and RETURNS the affected rows. The UPDATE takes a row lock and
@@ -703,9 +704,9 @@ export class PayoutSettlementService {
         // payPayoutRequest / manualConfirmPayout flows where the first bulk UPDATE
         // (status='PAID' WHERE payoutRequestId=...) had already flipped the PAYOUT
         // row before this targeted UPDATE ran, causing 28 integration failures.
-        // Lock-order inversion (HIGH-2): removing this secondary re-lock also
-        // eliminates the P→R vs R→P deadlock risk (concurrent confirmPayout ⟂
-        // payPayoutRequest paths no longer compete for the PAYOUT row lock here).
+        // Lock order (HIGH-2, corrected by SR-M-2): this path locks the payout request first
+        // and the PAYOUT row second; confirmPayout locks them the other way round. The two can
+        // therefore still deadlock; `withDeadlockRetry` around both transactions handles it.
         const payoutUpdated = await dbtx
           .update(transactions)
           .set({
@@ -844,7 +845,10 @@ export class PayoutSettlementService {
 
         // Stryker disable next-line OptionalChaining: equivalent — payoutRow is assigned on every path that reaches this line (payoutUpdated[0] after a length check, or existing[0] after a length check that throws), so it is never undefined.
         return payoutRow?.id ?? null
-      })
+      }
+      // SR-M-2: `confirmPayout` locks these rows in the other order, so Postgres may kill this
+      // transaction with 40P01. Everything the closure mutates is declared inside it.
+      payoutRowId = await withDeadlockRetry(() => this.db.db.transaction(settle))
     } catch (err) {
       // SECURITY (NEW-M1): the partial unique index uq_payout_requests_txhash_paid
       // is the TOCTOU backstop for the app-level reuse guard above. Under a race,
