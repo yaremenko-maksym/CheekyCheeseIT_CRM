@@ -19,7 +19,9 @@ describe('decideLiveDbBoot', () => {
     expect(message).toContain("'crm_db'")
     expect(message).toContain('NODE_ENV=development')
     expect(message).toContain('DATABASE_URL')
-    expect(message).toContain(`${API_LIVE_DB_CONFIRM_ENV}=crm_db`)
+    expect(message).toContain(
+      `To serve the live database on purpose for this run, type ${API_LIVE_DB_CONFIRM_ENV}=crm_db inline`,
+    )
     expect(message).toContain('CRM_ALLOW_LIVE_DB_DEV=crm_db')
   })
 

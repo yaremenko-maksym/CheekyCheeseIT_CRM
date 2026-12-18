@@ -18,29 +18,36 @@ type CatalogRow = readonly [relname: string, tgname: string, tgenabled: string]
 interface FakeOptions {
   /** What the catalog query answers with. */
   triggers?: readonly CatalogRow[]
-  database?: string
-  /** A statement substring that makes the fake throw. */
-  failOn?: string
+  /** What `current_database()` answers; `null` = no row at all. */
+  database?: string | null
+  /** A statement substring that makes the fake throw (a list: any of them). */
+  failOn?: string | string[]
 }
 
 function fakeClient({ triggers = [], database = 'crm_qa', failOn }: FakeOptions = {}) {
   const log: string[] = []
+  /** The bound parameters of every statement, in order. */
+  const params: (unknown[] | undefined)[] = []
+  const failures = failOn === undefined ? [] : [failOn].flat()
   const client: SeedQueryable = {
-    query(text) {
+    query(text, values) {
       log.push(text.replace(/\s+/g, ' ').trim())
-      if (failOn && text.includes(failOn)) return Promise.reject(new Error(`boom: ${failOn}`))
+      params.push(values)
+      if (failures.some((f) => text.includes(f))) {
+        return Promise.reject(new Error(`boom: ${failures.join(', ')}`))
+      }
       if (text.includes('pg_trigger')) {
         return Promise.resolve({
           rows: triggers.map(([relname, tgname, tgenabled]) => ({ relname, tgname, tgenabled })),
         })
       }
       if (text.includes('current_database()')) {
-        return Promise.resolve({ rows: [{ name: database }] })
+        return Promise.resolve({ rows: database === null ? [] : [{ name: database }] })
       }
       return Promise.resolve({ rows: [] })
     },
   }
-  return { client, log, ddl: () => log.filter((s) => s.startsWith('ALTER TABLE')) }
+  return { client, log, params, ddl: () => log.filter((s) => s.startsWith('ALTER TABLE')) }
 }
 
 const [[ACTIONS, ACTIONS_TRG], [ENTRIES, ENTRIES_TRG]] = TRUNCATE_GUARD_TRIGGERS
@@ -67,7 +74,7 @@ describe('withAppendOnlyTriggersDisabled', () => {
   })
 
   it('(a) disables exactly the named triggers, runs the work, re-enables them ALWAYS', async () => {
-    const { client, log, ddl } = fakeClient({ triggers: BOTH_ALWAYS })
+    const { client, log, params, ddl } = fakeClient({ triggers: BOTH_ALWAYS })
 
     const result = await withAppendOnlyTriggersDisabled(client, () => {
       log.push('WORK')
@@ -75,6 +82,8 @@ describe('withAppendOnlyTriggersDisabled', () => {
     })
 
     expect(result).toBe(42)
+    // The catalog query asks for exactly the two trigger names, as one text[] parameter.
+    expect(params[0]).toEqual([TRUNCATE_GUARD_TRIGGERS.map(([, name]) => name)])
     expect(ddl()).toEqual([...DISABLE, ...ENABLE_ALWAYS])
     expect(log.indexOf('WORK')).toBeGreaterThan(log.indexOf(DISABLE[1] as string))
     expect(log.indexOf('WORK')).toBeLessThan(log.indexOf(ENABLE_ALWAYS[0] as string))
@@ -120,6 +129,20 @@ describe('withAppendOnlyTriggersDisabled', () => {
     expect(ddl()).toEqual([...DISABLE, ...ENABLE_ALWAYS])
   })
 
+  it('names every trigger it could not restore and the repair, when both re-enables fail', async () => {
+    const { client } = fakeClient({
+      triggers: BOTH_ALWAYS,
+      failOn: [`ENABLE ALWAYS TRIGGER ${ACTIONS_TRG}`, `ENABLE ALWAYS TRIGGER ${ENTRIES_TRG}`],
+    })
+
+    await expect(withAppendOnlyTriggersDisabled(client, () => Promise.resolve())).rejects.toThrow(
+      new RegExp(
+        `could not re-enable ${ACTIONS_TRG}: boom: .*; ${ENTRIES_TRG}: boom: .* — ` +
+          're-apply apps/api/drizzle/manual/2026-10-18_job_queue_append_only_triggers\\.sql now\\.$',
+      ),
+    )
+  })
+
   it('(c) touches nothing and still runs the work when the triggers are absent', async () => {
     const { client, log, ddl } = fakeClient({ triggers: [] })
     let ran = false
@@ -144,8 +167,19 @@ describe('withAppendOnlyTriggersDisabled', () => {
         ran = true
         return Promise.resolve()
       }),
-    ).rejects.toThrow(/REFUSED: will not disable the append-only TRUNCATE triggers .* 'crm_db'/)
+    ).rejects.toThrow(
+      /REFUSED: will not disable the append-only TRUNCATE triggers in database 'crm_db' — .* never 'crm_db' \(SEED_CONFIRM_LIVE_DB_NAME does not apply here\)\.$/,
+    )
     expect(ran).toBe(false)
+    expect(ddl()).toEqual([])
+  })
+
+  it('refuses when the server names no database at all — nothing disabled', async () => {
+    const { client, ddl } = fakeClient({ triggers: BOTH_ALWAYS, database: null })
+
+    await expect(withAppendOnlyTriggersDisabled(client, () => Promise.resolve())).rejects.toThrow(
+      /REFUSED: .* in database '' —/,
+    )
     expect(ddl()).toEqual([])
   })
 

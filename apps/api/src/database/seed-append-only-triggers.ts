@@ -70,7 +70,11 @@ export async function withAppendOnlyTriggersDisabled<T>(
 
   const dbRows = (await client.query('SELECT current_database() AS name')).rows
   const dbName = String(dbRows[0]?.['name'] ?? '')
-  if (dbName === LIVE_DB_NAME || !looksDisposable(dbName)) {
+  if (
+    // Stryker disable next-line ConditionalExpression: looksDisposable already refuses crm_db; this named check is the second fence, unobservable while the first holds
+    dbName === LIVE_DB_NAME ||
+    !looksDisposable(dbName)
+  ) {
     throw new Error(
       `[seed-append-only-triggers] REFUSED: will not disable the append-only TRUNCATE triggers ` +
         `in database '${dbName}' — only a disposable 'crm_'-prefixed scratch/QA database, never ` +
