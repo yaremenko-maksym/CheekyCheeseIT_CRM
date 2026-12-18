@@ -15,7 +15,7 @@
  * It asserts the COMPILED SQL of each `orderBy` entry, not that "findMany was called": drop an
  * entry, reorder two, or swap `asc` for `desc`, and the expected array no longer matches.
  */
-import type { SQL } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
@@ -537,6 +537,7 @@ describe('InterviewsService.create — position under the board lock (CR6-L-3)',
     )
     expect(result.countWhere[0]?.params).toEqual([SENIOR_ID, 'HR_SCREEN'])
     expect(result.inserted[0]?.['position']).toBe(2)
+    expect(result.inserted[0]?.['matchKeyChangedAt']).toEqual(sql`now()`)
   })
 
   it('an empty count result puts the card at position 0', async () => {

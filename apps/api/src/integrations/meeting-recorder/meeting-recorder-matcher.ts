@@ -119,7 +119,7 @@ export function meetingRecorderCallStartOnOurClock(
   receivedAt: Date,
 ): Date | null {
   const start = Date.parse(recording.startedAt)
-  const end = recording.endedAt === undefined ? Number.NaN : Date.parse(recording.endedAt)
+  const end = new Date(recording.endedAt ?? Number.NaN).getTime()
   if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null
   return new Date(receivedAt.getTime() - (end - start))
 }

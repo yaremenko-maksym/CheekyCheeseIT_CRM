@@ -339,6 +339,13 @@ const CONN_B = '22222222-2222-4222-8222-222222222222'
 const REC_1 = '33333333-3333-4333-8333-333333333331'
 const REC_2 = '33333333-3333-4333-8333-333333333332'
 
+/** Only the selected columns come back, as from the database. */
+function project(rows: unknown[], columns: Record<string, unknown>): unknown[] {
+  return rows.map((row) =>
+    Object.fromEntries(Object.entries(row as object).filter(([key]) => key in columns)),
+  )
+}
+
 /**
  * A tx double for `purgeRecordingsInTx`: each `select` chain resolves the next queued
  * result; `update(...).returning()` resolves by table. Every `where` filter is kept so the
@@ -351,9 +358,11 @@ function purgeTx(opts: {
 }) {
   const selectWheres: unknown[] = []
   const lockModes: string[] = []
+  const selectedColumns: string[][] = []
   const selectQueue = [...opts.selects]
-  const select = vi.fn(() => {
-    const result = selectQueue.shift() ?? []
+  const select = vi.fn((columns: Record<string, unknown>) => {
+    selectedColumns.push(Object.keys(columns))
+    const result = project(selectQueue.shift() ?? [], columns)
     const chain = {
       from: () => chain,
       where: (filter: unknown) => (selectWheres.push(filter), chain),
@@ -369,9 +378,12 @@ function purgeTx(opts: {
       where: (filter: unknown) => {
         updates.push({ table, values, filter })
         return {
-          returning: () =>
+          returning: (columns: Record<string, unknown>) =>
             Promise.resolve(
-              table === interviewRecordings ? (opts.purged ?? []) : (opts.artifacts ?? []),
+              project(
+                (table === interviewRecordings ? opts.purged : opts.artifacts) ?? [],
+                columns,
+              ),
             ),
         }
       },
@@ -380,7 +392,17 @@ function purgeTx(opts: {
   const auditValues = vi.fn().mockResolvedValue(undefined)
   const insert = vi.fn(() => ({ values: auditValues }))
   const tx = { select, update, insert } as unknown as DrizzleTx
-  return { tx, select, selectWheres, lockModes, update, updates, insert, auditValues }
+  return {
+    tx,
+    select,
+    selectedColumns,
+    selectWheres,
+    lockModes,
+    update,
+    updates,
+    insert,
+    auditValues,
+  }
 }
 
 const params = (filter: unknown) => new PgDialect().sqlToQuery(filter as never).params
@@ -420,7 +442,9 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
       { id: REC_1, connectionId: CONN_B, externalRecordingId: 'ext-1' },
       { id: REC_2, connectionId: CONN_A, externalRecordingId: 'ext-2' },
     ]
-    const artifacts = [{ id: 'art', connectionId: CONN_B, externalRecordingId: 'ext-1' }]
+    const artifacts = [
+      { id: 'art', connectionId: CONN_B, externalRecordingId: 'ext-1', storageKey: 'key-1' },
+    ]
     const ctx = purgeTx({
       selects: [
         [{ connectionId: CONN_B }, { connectionId: CONN_A }, { connectionId: CONN_B }],
@@ -441,6 +465,11 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
     expect(params(ctx.selectWheres[0])).toEqual([REC_2, REC_1])
     expect(params(ctx.selectWheres[1])).toEqual([CONN_A, CONN_B])
     expect(ctx.lockModes).toEqual(['update', 'update'])
+    expect(ctx.selectedColumns).toEqual([
+      ['connectionId'],
+      ['id'],
+      ['id', 'connectionId', 'externalRecordingId'],
+    ])
 
     const [tombstone, media] = ctx.updates
     expect(tombstone?.table).toBe(interviewRecordings)
@@ -448,6 +477,7 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
     expect(new PgDialect().sqlToQuery(tombstone?.filter as never).sql).toContain(
       '"purged_at" is null',
     )
+    expect(params(tombstone?.filter)).toEqual([REC_1, REC_2])
     expect(media?.table).toBe(recordingMediaArtifacts)
     expect(media?.values).toEqual({ status: 'purging' })
     expect(params(media?.filter)).toEqual([CONN_B, 'ext-1', CONN_A, 'ext-2', 'purged'])
@@ -487,11 +517,59 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
 
   it('purgeInterviewRecordingsInTx purges every recording linked to the interview as the actor', async () => {
     const ctx = purgeTx({
-      selects: [[{ id: REC_1 }, { id: REC_2 }], [{ connectionId: CONN_A }], [], []],
+      selects: [
+        [{ id: REC_1 }, { id: REC_2 }],
+        [{ connectionId: CONN_A }],
+        [],
+        [{ id: REC_1, connectionId: CONN_A, externalRecordingId: 'ext-1' }],
+      ],
+      purged: [{ id: REC_1, connectionId: CONN_A }],
     })
     await purgeInterviewRecordingsInTx(ctx.tx, 'interview-1', 'actor-1', now)
     expect(params(ctx.selectWheres[0])).toEqual(['interview-1'])
     expect(params(ctx.selectWheres[1])).toEqual([REC_1, REC_2])
+    expect(ctx.updates[0]?.values).toEqual({ snapshot: {}, purgedAt: now, updatedAt: now })
+    expect(ctx.auditValues).toHaveBeenCalledWith([
+      {
+        action: 'recording-purged',
+        actorUserId: 'actor-1',
+        connectionId: CONN_A,
+        interviewRecordingId: REC_1,
+        metadata: { reason: 'interview-deleted' },
+      },
+    ])
+  })
+
+  it('purgeRecording purges the requested recording as the acting user', async () => {
+    const ctx = purgeTx({
+      selects: [
+        [{ connectionId: CONN_A }],
+        [],
+        [{ id: REC_1, connectionId: CONN_A, externalRecordingId: 'ext-1' }],
+      ],
+      purged: [{ id: REC_1, connectionId: CONN_A }],
+    })
+    const db = {
+      db: { transaction: (fn: (tx: DrizzleTx) => Promise<unknown>) => fn(ctx.tx) },
+    } as unknown as DatabaseService
+    const service = new RecordingMediaPurgeService(db, {} as never)
+
+    await expect(service.purgeRecording(REC_1, 'admin')).resolves.toEqual({ state: 'purged' })
+
+    expect(params(ctx.selectWheres[0])).toEqual([REC_1])
+    expect(ctx.updates[0]?.values).toEqual({
+      snapshot: {},
+      purgedAt: expect.any(Date),
+      updatedAt: expect.any(Date),
+    })
+    expect(ctx.auditValues).toHaveBeenCalledWith([
+      {
+        action: 'recording-purged',
+        actorUserId: 'admin',
+        connectionId: CONN_A,
+        interviewRecordingId: REC_1,
+      },
+    ])
   })
 
   it('purgeRecording answers 404 for an unknown recording', async () => {

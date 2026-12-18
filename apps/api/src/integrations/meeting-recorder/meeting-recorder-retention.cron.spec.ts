@@ -4,6 +4,7 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DatabaseService } from '../../database/database.service'
+import { interviewRecordings } from '../../database/schema'
 import {
   MEETING_RECORDER_RECORDING_PURGE_BATCH,
   MEETING_RECORDER_RECORDING_RETENTION_MONTHS,
@@ -98,7 +99,7 @@ function recordingPages(pages: Array<Array<{ id: string }>>) {
   const filters: SQL[] = []
   const limits: number[] = []
   let call = 0
-  const select = vi.fn(() => ({
+  const select = vi.fn((_columns: Record<string, unknown>) => ({
     from: () => ({
       where: (filter: SQL) => {
         filters.push(filter)
@@ -185,6 +186,7 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
     })
 
     expect(ctx.select).toHaveBeenCalledTimes(3)
+    expect(ctx.select).toHaveBeenCalledWith({ id: interviewRecordings.id })
     expect(ctx.limits).toEqual([
       MEETING_RECORDER_RECORDING_PURGE_BATCH,
       MEETING_RECORDER_RECORDING_PURGE_BATCH,

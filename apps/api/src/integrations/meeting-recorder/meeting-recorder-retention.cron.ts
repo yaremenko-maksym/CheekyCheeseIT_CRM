@@ -129,9 +129,8 @@ export class MeetingRecorderRetentionCronService {
         )
       }
 
-      const last = ids.at(-1)
-      if (last === undefined || batch.length < MEETING_RECORDER_RECORDING_PURGE_BATCH) break
-      cursor = last
+      if (batch.length < MEETING_RECORDER_RECORDING_PURGE_BATCH) break
+      cursor = ids.at(-1)!
     }
     return result
   }

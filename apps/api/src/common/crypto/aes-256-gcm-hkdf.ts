@@ -56,6 +56,7 @@ export class Aes256GcmHkdf {
     if (value.authTag.length !== AUTH_TAG_BYTES) {
       throw new Error('Unsupported state or unable to authenticate data')
     }
+    // Stryker disable next-line ObjectLiteral: equivalent, the length check above already refused every tag that is not 16 bytes; the option is kept so the decipher itself is pinned too
     const decipher = createDecipheriv(ALGORITHM, this.key, value.iv, {
       authTagLength: AUTH_TAG_BYTES,
     })

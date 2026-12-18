@@ -1,5 +1,5 @@
 import { HttpException } from '@nestjs/common'
-import { SQL } from 'drizzle-orm'
+import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   MEETING_RECORDER_TEST_EVENT_TYPE,
@@ -164,7 +164,7 @@ describe('MeetingRecorderService webhook idempotency', () => {
         connectionId: CONNECTION_ID,
         webhookId: testEvent.id,
         eventType: testEvent.type,
-        receivedAt: expect.any(SQL),
+        receivedAt: sql`now()`,
       }),
     )
     expect(onConflictDoNothing).toHaveBeenCalledOnce()
