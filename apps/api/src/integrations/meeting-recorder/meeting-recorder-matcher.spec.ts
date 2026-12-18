@@ -8,9 +8,60 @@ import {
   meetingRecorderAutoMatchEnabled,
   MEETING_RECORDER_MATCH_WINDOW_MS,
   MEETING_RECORDER_UNMATCHABLE_STAGES,
+  meetingRecorderCallStartOnOurClock,
   meetingRecorderMatchKeys,
   MeetingRecorderMatcher,
 } from './meeting-recorder-matcher'
+
+/** Our (database) clock at receipt of the first event that delivered the recording. */
+const RECEIVED_AT = new Date('2026-10-07T13:00:00.000Z')
+
+describe('meetingRecorderCallStartOnOurClock (backlog 291)', () => {
+  it('subtracts the provider-side duration from our receipt time', () => {
+    // Provider clock is 2 h off ours: only end - start (42 min) may be used.
+    expect(
+      meetingRecorderCallStartOnOurClock(
+        { startedAt: '2026-10-07T15:00:00.000Z', endedAt: '2026-10-07T15:42:00.000Z' },
+        RECEIVED_AT,
+      ),
+    ).toEqual(new Date('2026-10-07T12:18:00.000Z'))
+  })
+
+  it('handles provider timestamps in a non-UTC offset', () => {
+    expect(
+      meetingRecorderCallStartOnOurClock(
+        { startedAt: '2026-10-07T14:00:00+02:00', endedAt: '2026-10-07T12:10:00.000Z' },
+        RECEIVED_AT,
+      ),
+    ).toEqual(new Date('2026-10-07T12:50:00.000Z'))
+  })
+
+  it('falls back to the receipt time without an end time', () => {
+    expect(
+      meetingRecorderCallStartOnOurClock({ startedAt: '2026-10-07T15:00:00.000Z' }, RECEIVED_AT),
+    ).toBe(RECEIVED_AT)
+  })
+
+  it('falls back to the receipt time when start or end is unusable', () => {
+    for (const times of [
+      { startedAt: 'not-a-date', endedAt: '2026-10-07T15:42:00.000Z' },
+      { startedAt: '2026-10-07T15:00:00.000Z', endedAt: 'not-a-date' },
+      // An end before the start is no duration at all.
+      { startedAt: '2026-10-07T15:42:00.000Z', endedAt: '2026-10-07T15:00:00.000Z' },
+    ]) {
+      expect(meetingRecorderCallStartOnOurClock(times, RECEIVED_AT)).toBe(RECEIVED_AT)
+    }
+  })
+
+  it('treats a zero-length call as starting at the receipt', () => {
+    expect(
+      meetingRecorderCallStartOnOurClock(
+        { startedAt: '2026-10-07T15:00:00.000Z', endedAt: '2026-10-07T15:00:00.000Z' },
+        RECEIVED_AT,
+      ),
+    ).toEqual(RECEIVED_AT)
+  })
+})
 
 /**
  * Pure normalization + the short-circuits that must not query at all. Matching
@@ -89,6 +140,7 @@ describe('MeetingRecorderMatcher', () => {
           meetingId: 'abc-defg-hij',
           meetingUrl: 'https://meet.google.com/abc-defg-hij',
         }),
+        RECEIVED_AT,
       ),
     ).resolves.toBeNull()
   })
@@ -103,10 +155,15 @@ describe('MeetingRecorderMatcher', () => {
           provider: 'google-meet',
           meetingUrl: 'https://example.com/not-a-meet-room',
         }),
+        RECEIVED_AT,
       ),
     ).resolves.toBeNull()
     await expect(
-      matcher.findExactMatch(noQueryTx, recording({ kind: 'meeting', provider: 'google-meet' })),
+      matcher.findExactMatch(
+        noQueryTx,
+        recording({ kind: 'meeting', provider: 'google-meet' }),
+        RECEIVED_AT,
+      ),
     ).resolves.toBeNull()
   })
 
@@ -215,10 +272,14 @@ describe('MeetingRecorderMatcher', () => {
 
   it('does not query when the recording start time is not a date', async () => {
     await expect(
-      new MeetingRecorderMatcher().findExactMatch(noQueryTx, {
-        ...recording({ kind: 'meeting', provider: 'google-meet', meetingId: 'abc-defg-hij' }),
-        startedAt: 'not-a-date',
-      }),
+      new MeetingRecorderMatcher().findExactMatch(
+        noQueryTx,
+        {
+          ...recording({ kind: 'meeting', provider: 'google-meet', meetingId: 'abc-defg-hij' }),
+          startedAt: 'not-a-date',
+        },
+        RECEIVED_AT,
+      ),
     ).resolves.toBeNull()
   })
 
@@ -227,6 +288,7 @@ describe('MeetingRecorderMatcher', () => {
       new MeetingRecorderMatcher().findExactMatch(
         txAnswering([{ id: 'interview-1', stage: 'TECH_INTERVIEW' }]),
         recording({ kind: 'meeting', provider: 'google-meet', meetingId: 'abc-defg-hij' }),
+        RECEIVED_AT,
       ),
     ).resolves.toEqual({
       interviewId: 'interview-1',
@@ -243,6 +305,7 @@ describe('MeetingRecorderMatcher', () => {
           { id: 'interview-2', stage: 'TECH_INTERVIEW' },
         ]),
         recording({ kind: 'meeting', provider: 'google-meet', meetingId: 'abc-defg-hij' }),
+        RECEIVED_AT,
       ),
     ).resolves.toBeNull()
   })

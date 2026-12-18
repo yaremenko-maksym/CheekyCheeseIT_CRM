@@ -265,7 +265,9 @@ export class MeetingRecorderService {
           connectionId,
           webhookId: event.id,
           eventType: event.type,
-          receivedAt: new Date(),
+          // Backlog 291: the database clock, the same one `interviews.matchKeyChangedAt`
+          // uses, because the matcher orders the two.
+          receivedAt: sql`now()`,
         })
         .onConflictDoNothing({
           target: [
@@ -273,9 +275,13 @@ export class MeetingRecorderService {
             meetingRecorderWebhookReceipts.webhookId,
           ],
         })
-        .returning({ id: meetingRecorderWebhookReceipts.id })
+        .returning({
+          id: meetingRecorderWebhookReceipts.id,
+          receivedAt: meetingRecorderWebhookReceipts.receivedAt,
+        })
 
       if (receipt.length === 0) return
+      const receivedAt = receipt[0]!.receivedAt
 
       const connection = await this.lockWebhookConnection(tx, connectionId)
       if (!connection) {
@@ -313,7 +319,7 @@ export class MeetingRecorderService {
         return
       }
 
-      await this.ingestSnapshot(tx, connectionId, event)
+      await this.ingestSnapshot(tx, connectionId, event, receivedAt)
     })
   }
 
@@ -451,6 +457,7 @@ export class MeetingRecorderService {
     tx: DrizzleTx,
     connectionId: string,
     event: MeetingRecorderSnapshotEvent,
+    receivedAt: Date,
   ): Promise<void> {
     const recording = event.data.recording
     const existingRows = await tx
@@ -499,7 +506,7 @@ export class MeetingRecorderService {
     // off the fall-through values below already mean "unmatched", which is exactly
     // where an unlinked recording belongs.
     if (!existing && meetingRecorderAutoMatchEnabled()) {
-      const match = await this.matcher.findExactMatch(tx, recording)
+      const match = await this.matcher.findExactMatch(tx, recording, receivedAt)
       interviewId = match?.interviewId ?? null
       stageAtLink = match?.stageAtLink ?? null
       matchedBy = match?.matchedBy ?? 'unmatched'

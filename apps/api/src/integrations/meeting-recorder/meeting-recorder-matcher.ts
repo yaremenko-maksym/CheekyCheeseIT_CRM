@@ -95,6 +95,33 @@ export function meetingRecorderMatchKeys(
   return keys
 }
 
+/**
+ * When the call started, on OUR clock (backlog 291).
+ *
+ * The "match key changed before the call started" guard orders two events, so both
+ * must come from one clock. We trust the database clock: `interviews.matchKeyChangedAt`
+ * is written with `now()`, and `receivedAt` is the receipt row's `now()` default for
+ * the webhook event that first delivered this recording (auto-match runs only then).
+ * The provider's clock is never compared with ours: its absolute `startedAt` is not
+ * used for the ordering, only the provider-side duration `endedAt - startedAt`,
+ * because a difference of two readings of one clock carries no offset.
+ *
+ * Residuals (accepted): without an end time the bound is the receipt itself, so a key
+ * changed after the call began but before the first event arrived still passes; a
+ * late first delivery moves the estimate later by the delivery lag; and `now()` is
+ * the transaction start, so a key write that waited on a lock is stamped early. Each
+ * widens the window by our own delay, never by clock skew.
+ */
+export function meetingRecorderCallStartOnOurClock(
+  recording: Pick<MeetingRecorderRecordingInput, 'startedAt' | 'endedAt'>,
+  receivedAt: Date,
+): Date {
+  const start = Date.parse(recording.startedAt)
+  const end = recording.endedAt === undefined ? Number.NaN : Date.parse(recording.endedAt)
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return receivedAt
+  return new Date(receivedAt.getTime() - (end - start))
+}
+
 @Injectable()
 export class MeetingRecorderMatcher {
   /**
@@ -106,7 +133,10 @@ export class MeetingRecorderMatcher {
    * (NULL never matches), the interview to be neither terminal nor archived, and its
    * match key (`callUrl` / `scheduledAt`) to have been set BEFORE the recording
    * started — both are user-editable, so a key planted after the call began cannot
-   * capture it. Two candidates are no match.
+   * capture it. That ordering is decided on our clock only (backlog 291, see
+   * `meetingRecorderCallStartOnOurClock`); the ±30 min window still uses the
+   * provider's `startedAt`, which only has to be roughly right. Two candidates are
+   * no match.
    *
    * Residual, accepted by owner decision D-1 (no ADMIN confirmation): a user who
    * knows a future meeting's code and time can plant both before it starts.
@@ -117,12 +147,14 @@ export class MeetingRecorderMatcher {
   async findExactMatch(
     tx: DrizzleTx,
     recording: MeetingRecorderRecordingInput,
+    receivedAt: Date,
   ): Promise<MeetingRecorderAutomaticMatch | null> {
     // No explicit "no keys" guard: an empty key list makes the loop below a no-op
     // and falls through to `null` without touching the database.
     const keys = meetingRecorderMatchKeys(recording.source)
     const startedAt = new Date(recording.startedAt).getTime()
     if (Number.isNaN(startedAt)) return null
+    const callStartedOnOurClock = meetingRecorderCallStartOnOurClock(recording, receivedAt)
 
     for (const { code, matchedBy } of keys) {
       // The five predicates below are compiled into one SQL statement, so only a
@@ -145,7 +177,7 @@ export class MeetingRecorderMatcher {
             lte(interviews.scheduledAt, new Date(startedAt + MEETING_RECORDER_MATCH_WINDOW_MS)),
             // Stryker disable next-line ArrayDeclaration: an empty exclusion list is SQL-only — the integration spec proves HIRED/REJECTED/ARCHIVED never match
             notInArray(interviews.stage, [...MEETING_RECORDER_UNMATCHABLE_STAGES]),
-            lt(interviews.matchKeyChangedAt, new Date(startedAt)),
+            lt(interviews.matchKeyChangedAt, callStartedOnOurClock),
           ),
         )
         .limit(2)

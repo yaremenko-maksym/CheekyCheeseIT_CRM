@@ -5,6 +5,7 @@
  * doubles let the mutation gate see the branches.
  */
 import { ForbiddenException, HttpException } from '@nestjs/common'
+import { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
@@ -392,7 +393,7 @@ describe('InterviewsService.update — the card and its call key are taken from 
     )
     expect(selected.map((cols) => Object.keys(cols).sort())).toEqual([['callUrl', 'scheduledAt']])
     expect(writes).toHaveLength(1)
-    expect(writes[0]).toMatchObject({ callUrl: NEW_URL, matchKeyChangedAt: expect.any(Date) })
+    expect(writes[0]).toMatchObject({ callUrl: NEW_URL, matchKeyChangedAt: expect.any(SQL) })
     expect(audits).toEqual([
       expect.objectContaining({
         action: 'interview-call-changed',
@@ -441,7 +442,7 @@ describe('InterviewsService.update — the card and its call key are taken from 
     await expect(
       svc.update('int-1', { scheduledAt: AT_NEW.toISOString() } as never, viewer('ADMIN')),
     ).rejects.toBe(STOP)
-    expect(writes[0]).toMatchObject({ matchKeyChangedAt: expect.any(Date) })
+    expect(writes[0]).toMatchObject({ matchKeyChangedAt: expect.any(SQL) })
     expect(audits[0]?.['metadata']).toEqual({
       before: { callUrl: OLD_URL, scheduledAt: AT_OLD.toISOString() },
       after: { callUrl: OLD_URL, scheduledAt: AT_NEW.toISOString() },
@@ -463,7 +464,7 @@ describe('InterviewsService.update — the card and its call key are taken from 
         viewer('ADMIN'),
       ),
     ).rejects.toBe(STOP)
-    expect(writes[0]).toMatchObject({ scheduledAt: next, matchKeyChangedAt: expect.any(Date) })
+    expect(writes[0]).toMatchObject({ scheduledAt: next, matchKeyChangedAt: expect.any(SQL) })
     expect(audits[0]?.['metadata']).toEqual({
       before: { callUrl: OLD_URL, scheduledAt: locked === null ? null : locked.toISOString() },
       after: { callUrl: OLD_URL, scheduledAt: next === null ? null : next.toISOString() },

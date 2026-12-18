@@ -6,6 +6,7 @@ import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { InterviewsService } from './interviews.service'
+import { InterviewAccessPolicyService } from './interview-access-policy.service'
 import { ProjectsService } from '../projects/projects.service'
 import { interviews, projects, teamMembers, teams, users } from '../database/schema'
 import * as schema from '../database/schema'
@@ -166,7 +167,11 @@ describe.skipIf(!hasDatabaseUrl())(
           throw new Error('simulated project-creation failure')
         },
       } as unknown as ProjectsService
-      const svc = new InterviewsService(dbSvc, failingProjects)
+      const svc = new InterviewsService(
+        dbSvc,
+        failingProjects,
+        new InterviewAccessPolicyService(dbSvc),
+      )
 
       // move() into HIRED must reject…
       await expect(svc.move(CARD_FAIL_ID, { stage: 'HIRED', position: 0 }, ADMIN)).rejects.toThrow(
@@ -213,7 +218,7 @@ describe.skipIf(!hasDatabaseUrl())(
           return project
         },
       } as unknown as ProjectsService
-      const svc = new InterviewsService(dbSvc, okProjects)
+      const svc = new InterviewsService(dbSvc, okProjects, new InterviewAccessPolicyService(dbSvc))
 
       const result = await svc.move(CARD_OK_ID, { stage: 'HIRED', position: 0 }, ADMIN)
       expect(result.stage).toBe('HIRED')

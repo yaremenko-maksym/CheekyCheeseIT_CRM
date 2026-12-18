@@ -23,6 +23,8 @@ const SENIOR_ID = '5e1a0000-0000-4000-a000-000000000001'
 const SCHEDULED = '2026-10-07T12:00:00.000Z'
 /** When every seeded interview's callUrl/scheduledAt was set — well before the call. */
 const KEY_SET_AT = '2026-09-01T09:00:00.000Z'
+/** Our (database) clock at receipt of the first event that delivered the recording. */
+const RECEIVED = new Date('2026-10-07T13:00:00.000Z')
 
 const IV = {
   match: '5e1a0000-0000-4000-a000-000000000010',
@@ -141,6 +143,7 @@ describe.skipIf(!hasDatabaseUrl())('MeetingRecorderMatcher — real DB', () => {
       matcher.findExactMatch(
         tx,
         recordingAt(shift(SCHEDULED, 5 * MIN), { meetingId: 'MTCH-ROOM-AAA' }),
+        RECEIVED,
       ),
     ).resolves.toEqual({
       interviewId: IV.match,
@@ -155,6 +158,7 @@ describe.skipIf(!hasDatabaseUrl())('MeetingRecorderMatcher — real DB', () => {
         matcher.findExactMatch(
           tx,
           recordingAt(shift(SCHEDULED, offset), { meetingId: 'mtch-room-aaa' }),
+          RECEIVED,
         ),
       ).resolves.toEqual(expect.objectContaining({ interviewId: IV.match }))
     }
@@ -163,6 +167,7 @@ describe.skipIf(!hasDatabaseUrl())('MeetingRecorderMatcher — real DB', () => {
         matcher.findExactMatch(
           tx,
           recordingAt(shift(SCHEDULED, offset), { meetingId: 'mtch-room-aaa' }),
+          RECEIVED,
         ),
       ).resolves.toBeNull()
     }
@@ -171,47 +176,102 @@ describe.skipIf(!hasDatabaseUrl())('MeetingRecorderMatcher — real DB', () => {
   it('never matches a terminal or archived interview, but does match OFFER_RECEIVED', async () => {
     for (const code of ['hird-room-aaa', 'rjct-room-aaa', 'arch-room-aaa']) {
       await expect(
-        matcher.findExactMatch(tx, recordingAt(SCHEDULED, { meetingId: code })),
+        matcher.findExactMatch(tx, recordingAt(SCHEDULED, { meetingId: code }), RECEIVED),
       ).resolves.toBeNull()
     }
     await expect(
-      matcher.findExactMatch(tx, recordingAt(SCHEDULED, { meetingId: 'offr-room-aaa' })),
+      matcher.findExactMatch(tx, recordingAt(SCHEDULED, { meetingId: 'offr-room-aaa' }), RECEIVED),
     ).resolves.toEqual(expect.objectContaining({ interviewId: IV.offer }))
   })
 
-  it('ignores an interview whose call URL or schedule changed after the recording started', async () => {
-    const recording = recordingAt(shift(SCHEDULED, 5 * MIN), { meetingId: 'mtch-room-aaa' })
+  async function setKeyChangedAt(at: string): Promise<void> {
+    await pool.query('UPDATE interviews SET match_key_changed_at = $2 WHERE id = $1', [
+      IV.match,
+      at,
+    ])
+  }
+
+  it('ignores an interview whose key changed at or after the call start on OUR clock', async () => {
+    // Provider reports a 40 min call; we received it at RECEIVED, so on our clock it
+    // started at RECEIVED - 40 min. The provider's absolute times are not compared.
+    const recording = {
+      ...recordingAt(shift(SCHEDULED, 5 * MIN), { meetingId: 'mtch-room-aaa' }),
+      endedAt: shift(SCHEDULED, 45 * MIN),
+    }
+    const ourStart = shift(RECEIVED.toISOString(), -40 * MIN)
     try {
-      // Equal to startedAt still counts as "not before": the key must predate the call.
-      await pool.query('UPDATE interviews SET match_key_changed_at = $2 WHERE id = $1', [
-        IV.match,
-        recording.startedAt,
-      ])
-      await expect(matcher.findExactMatch(tx, recording)).resolves.toBeNull()
-      await pool.query('UPDATE interviews SET match_key_changed_at = $2 WHERE id = $1', [
-        IV.match,
-        shift(recording.startedAt, -1000),
-      ])
-      await expect(matcher.findExactMatch(tx, recording)).resolves.toEqual(
+      // Equal to the start still counts as "not before": the key must predate the call.
+      await setKeyChangedAt(ourStart)
+      await expect(matcher.findExactMatch(tx, recording, RECEIVED)).resolves.toBeNull()
+      await setKeyChangedAt(shift(ourStart, -1000))
+      await expect(matcher.findExactMatch(tx, recording, RECEIVED)).resolves.toEqual(
         expect.objectContaining({ interviewId: IV.match }),
       )
     } finally {
-      await pool.query('UPDATE interviews SET match_key_changed_at = $2 WHERE id = $1', [
-        IV.match,
-        KEY_SET_AT,
-      ])
+      await setKeyChangedAt(KEY_SET_AT)
     }
+  })
+
+  it('without an end time, bounds the key change by our receipt time', async () => {
+    const recording = recordingAt(shift(SCHEDULED, 5 * MIN), { meetingId: 'mtch-room-aaa' })
+    try {
+      await setKeyChangedAt(RECEIVED.toISOString())
+      await expect(matcher.findExactMatch(tx, recording, RECEIVED)).resolves.toBeNull()
+      await setKeyChangedAt(shift(RECEIVED.toISOString(), -1000))
+      await expect(matcher.findExactMatch(tx, recording, RECEIVED)).resolves.toEqual(
+        expect.objectContaining({ interviewId: IV.match }),
+      )
+    } finally {
+      await setKeyChangedAt(KEY_SET_AT)
+    }
+  })
+
+  // Backlog 291 closing check. The provider's reported start stays inside the
+  // ±30 min window in both cases, so only the ordering rule can decide.
+  describe('provider clock skew (backlog 291)', () => {
+    const SKEW = 3 * 60 * MIN
+    const providerStart = shift(SCHEDULED, 5 * MIN)
+    const recording = {
+      ...recordingAt(providerStart, { meetingId: 'mtch-room-aaa' }),
+      endedAt: shift(providerStart, 40 * MIN),
+    }
+
+    it('refuses when the provider runs ahead and the call URL was edited after the call began', async () => {
+      const ourStart = shift(providerStart, -SKEW)
+      const receivedAt = new Date(shift(ourStart, 41 * MIN))
+      try {
+        // Edited 10 min into the call (our clock) — still before the provider's start.
+        await setKeyChangedAt(shift(ourStart, 10 * MIN))
+        await expect(matcher.findExactMatch(tx, recording, receivedAt)).resolves.toBeNull()
+      } finally {
+        await setKeyChangedAt(KEY_SET_AT)
+      }
+    })
+
+    it('still matches a legitimate earlier edit when the provider runs behind', async () => {
+      const ourStart = shift(providerStart, SKEW)
+      const receivedAt = new Date(shift(ourStart, 41 * MIN))
+      try {
+        // Edited 10 min before the call (our clock) — after the provider's start.
+        await setKeyChangedAt(shift(ourStart, -10 * MIN))
+        await expect(matcher.findExactMatch(tx, recording, receivedAt)).resolves.toEqual(
+          expect.objectContaining({ interviewId: IV.match }),
+        )
+      } finally {
+        await setKeyChangedAt(KEY_SET_AT)
+      }
+    })
   })
 
   it('never matches an interview without a scheduled time', async () => {
     await expect(
-      matcher.findExactMatch(tx, recordingAt(SCHEDULED, { meetingId: 'nosc-room-aaa' })),
+      matcher.findExactMatch(tx, recordingAt(SCHEDULED, { meetingId: 'nosc-room-aaa' }), RECEIVED),
     ).resolves.toBeNull()
   })
 
   it('does not link when two interviews share the code inside the window', async () => {
     await expect(
-      matcher.findExactMatch(tx, recordingAt(SCHEDULED, { meetingId: 'ambi-room-aaa' })),
+      matcher.findExactMatch(tx, recordingAt(SCHEDULED, { meetingId: 'ambi-room-aaa' }), RECEIVED),
     ).resolves.toBeNull()
   })
 
@@ -220,6 +280,7 @@ describe.skipIf(!hasDatabaseUrl())('MeetingRecorderMatcher — real DB', () => {
       matcher.findExactMatch(
         tx,
         recordingAt(SCHEDULED, { meetingUrl: 'https://meet.google.com/urlf-room-aaa?authuser=0' }),
+        RECEIVED,
       ),
     ).resolves.toEqual({
       interviewId: IV.urlOnly,
@@ -236,6 +297,7 @@ describe.skipIf(!hasDatabaseUrl())('MeetingRecorderMatcher — real DB', () => {
           meetingId: 'zzzz-zzzz-zzz',
           meetingUrl: 'https://meet.google.com/urlf-room-aaa',
         }),
+        RECEIVED,
       ),
     ).resolves.toEqual(
       expect.objectContaining({ interviewId: IV.urlOnly, matchedBy: 'meeting-url' }),

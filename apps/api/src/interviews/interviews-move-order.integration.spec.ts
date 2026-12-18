@@ -6,6 +6,7 @@ import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { InterviewsService } from './interviews.service'
+import { InterviewAccessPolicyService } from './interview-access-policy.service'
 import { interviews, teamMembers, teams, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
@@ -71,7 +72,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const db = drizzle(pool, { schema })
       dbSvc = Object.create(DatabaseService.prototype) as DatabaseService
       Object.assign(dbSvc, { pool, db })
-      service = new InterviewsService(dbSvc, {} as never)
+      service = new InterviewsService(dbSvc, {} as never, new InterviewAccessPolicyService(dbSvc))
 
       await db
         .insert(users)

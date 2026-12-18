@@ -17,6 +17,7 @@ import { Roles } from '../common/decorators/roles.decorator'
 import { RolesGuard } from '../common/guards/roles.guard'
 import { DatabaseService } from '../database/database.service'
 import { InterviewsService } from './interviews.service'
+import { InterviewAccessPolicyService } from './interview-access-policy.service'
 import { interviews, projects, teamMembers, teams, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
@@ -213,7 +214,8 @@ class TestDatabaseModule {}
     // (read-only aggregate over interviews + projects).
     {
       provide: InterviewsService,
-      useFactory: (db: DatabaseService) => new InterviewsService(db, {} as never),
+      useFactory: (db: DatabaseService) =>
+        new InterviewsService(db, {} as never, new InterviewAccessPolicyService(db)),
       inject: [DatabaseService],
     },
     { provide: IV_SERVICE, useExisting: InterviewsService },

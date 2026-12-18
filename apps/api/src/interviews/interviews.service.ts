@@ -87,7 +87,7 @@ export class InterviewsService {
   constructor(
     private db: DatabaseService,
     private projects: ProjectsService,
-    private accessPolicy: InterviewAccessPolicyService = new InterviewAccessPolicyService(db),
+    private accessPolicy: InterviewAccessPolicyService,
   ) {}
 
   private mapInterview(i: InterviewWithRelations): InterviewDto {
@@ -217,7 +217,8 @@ export class InterviewsService {
           scheduledAt: dto.scheduledAt ? new Date(dto.scheduledAt) : null,
           stage: 'HR_SCREEN',
           position,
-          matchKeyChangedAt: new Date(),
+          // Backlog 291: the database clock, which the recording matcher orders against.
+          matchKeyChangedAt: sql`now()`,
         })
         .returning()
       // A single-row insert with .returning() always yields exactly one row; the
@@ -302,7 +303,8 @@ export class InterviewsService {
         (updateData.callUrl !== undefined && updateData.callUrl !== before.callUrl) ||
         (updateData.scheduledAt !== undefined &&
           updateData.scheduledAt?.getTime() !== before.scheduledAt?.getTime())
-      const data = callChanged ? { ...updateData, matchKeyChangedAt: new Date() } : updateData
+      // Backlog 291: the database clock, which the recording matcher orders against.
+      const data = callChanged ? { ...updateData, matchKeyChangedAt: sql`now()` } : updateData
       await tx.update(interviews).set(data).where(eq(interviews.id, interview.id))
       if (callChanged) {
         await this.auditCallChange(tx, interview.id, currentUser, before, {
