@@ -9,6 +9,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
 import { makePassThroughEmitInTx } from '../notifications/__test-helpers__/notifications-stub'
+import { makeJoinLock } from '../test/__test-helpers__/join-lock'
 import type {
   CreateNotificationInput,
   NotificationsService,
@@ -89,9 +90,12 @@ function harness(type: 'DROP' | 'SENIOR', people: (typeof DROP)[], added?: typeo
   } as unknown as NotificationsService
   const tx = {
     insert: () => ({ values: async () => undefined }),
-    // `lockDropOfTeam`
+    // `lockJoiningUsers` reads by `where`, `lockDropOfTeam` by `innerJoin`.
     select: () => ({
-      from: () => ({ innerJoin: () => ({ where: () => ({ for: async () => [] }) }) }),
+      from: () => ({
+        where: makeJoinLock().where,
+        innerJoin: () => ({ where: () => ({ for: async () => [] }) }),
+      }),
     }),
   }
   const db = {
