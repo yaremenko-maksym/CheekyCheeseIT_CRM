@@ -650,7 +650,7 @@ export class ProjectsService {
           ? resolveSeniorShare(
               { seniorSharePercentOverride: overrideEffective },
               { seniorSharePercent: project.senior.seniorSharePercent },
-              teamOverridesBySeniorId.get(project.senior.id) ?? [],
+              teamOverridesBySeniorId.get(project.senior.id),
             )
           : undefined
       await this.shareChange.proposeSeniorShareChange(

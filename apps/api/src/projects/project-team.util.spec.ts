@@ -211,11 +211,12 @@ describe('buildEffectiveTeam — juniors (RBAC #1)', () => {
     expect(t.juniors.map((j) => j.id)).toEqual(['pm-ok'])
   })
 
-  it('nullish junior avatar fields become null', () => {
+  it('nullish junior avatar fields become null, a missing email an empty string', () => {
     const j = junior('1', {
-      user: { role: 'JUNIOR', displayName: 'J', email: 'e' },
+      user: { role: 'JUNIOR', displayName: 'J' },
     })
     const t = buildEffectiveTeam(project({ members: [j] }), 'ADMIN', [])
+    expect(t.juniors[0].email).toBe('')
     expect(t.juniors[0].avatarUrl).toBeNull()
     expect(t.juniors[0].avatarDocumentId).toBeNull()
   })

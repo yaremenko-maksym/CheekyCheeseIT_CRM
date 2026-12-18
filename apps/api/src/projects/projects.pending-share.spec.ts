@@ -508,6 +508,22 @@ describe('ProjectsService — notification seam (position 6 hand-off)', () => {
     )
   })
 
+  it("clearing the override with no team override proposes the senior's own percent", async () => {
+    const h = buildHarness({
+      seniorSharePercentOverride: 55,
+      pendingSeniorSharePercentOverride: null,
+    })
+    const { shareChange } = h.service as unknown as {
+      shareChange: { notifyPendingSeniorShareProposed: (tx: unknown, i: unknown) => void }
+    }
+    const spy = vi.spyOn(shareChange, 'notifyPendingSeniorShareProposed')
+    await h.service.update('proj-1', { seniorSharePercentOverride: null }, adminUser)
+    expect(spy).toHaveBeenCalledWith(
+      h.txHandle,
+      expect.objectContaining({ effectiveAfterApproval: { value: 26, source: 'USER_DEFAULT' } }),
+    )
+  })
+
   it('does NOT fire when the request is a no-op (value unchanged)', async () => {
     const h = buildHarness({
       seniorSharePercentOverride: 30,
