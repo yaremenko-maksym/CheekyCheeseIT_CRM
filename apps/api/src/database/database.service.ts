@@ -8,6 +8,7 @@ import {
   SHELL_DEV_LIVE_DB_OVERRIDE,
   SHELL_NODE_ENV,
 } from './dev-live-db-preflight'
+import { decideLiveDbBoot, SHELL_API_LIVE_DB_CONFIRM } from './live-db-boot-guard'
 import * as schema from './schema'
 
 export const APP_PG_OPTIONS = '-c jit=off'
@@ -34,14 +35,31 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       const sqlstate = err.code ? ` sqlstate=${err.code}` : ''
       this.logger.error(`Postgres pool idle-client error${sqlstate}: ${err.message}`, err.stack)
     })
+    // One round-trip shared by both checks below.
+    let dbName: Promise<string> | undefined
+    const queryDbName = (): Promise<string> =>
+      (dbName ??= this.pool
+        .query<{ name: string }>('SELECT current_database() AS name')
+        .then((result) => result.rows[0]?.name ?? ''))
+    // Backlog 247: any non-production boot on the live database refuses, however it was started.
+    // Production never queries. A failed query propagates and fails the boot.
+    if (SHELL_NODE_ENV !== 'production') {
+      const decision = decideLiveDbBoot({
+        currentDatabase: await queryDbName(),
+        nodeEnv: SHELL_NODE_ENV,
+        confirmEnv: SHELL_API_LIVE_DB_CONFIRM,
+      })
+      if (decision !== 'ok') {
+        this.logger.error(decision.refuse)
+        process.exit(1)
+      }
+    }
     // Before `db` exists, so nothing can use an unverified pool (backlog 240).
     await runDevLiveDbPreflight({
       env: process.env,
       shellNodeEnv: SHELL_NODE_ENV,
       shellOverride: SHELL_DEV_LIVE_DB_OVERRIDE,
-      queryDbName: async () =>
-        (await this.pool.query<{ name: string }>('SELECT current_database() AS name')).rows[0]
-          ?.name ?? '',
+      queryDbName,
       logger: this.logger,
       exit: (code) => process.exit(code),
     })

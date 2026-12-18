@@ -4,7 +4,8 @@ import { extractDbName, LIVE_DB_NAME } from '../database/seed-db-guard'
 
 /**
  * The second lock behind `integration-db-guard.ts`, for specs that create roles, databases or
- * grants and so refuse the live database themselves.
+ * grants and so refuse the live database themselves. `integration-db-guard.ts` calls it too, after
+ * its own path check (backlog 237), so the primary guard follows what `pg` would connect to.
  *
  * WHY THIS IS NOT A ONE-LINER IN EACH SPEC
  * ----------------------------------------

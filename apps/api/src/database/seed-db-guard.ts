@@ -55,8 +55,8 @@
  * "Disposable-looking" is defined by what this repo's own tooling actually
  * uses, not a guess (checked 2026-08-18, re-checked 2026-08-18 after
  * task-ci-db-rename-and-dbpush-guard's CI rename):
- *   - the ONE real name is `crm_db` — docker-compose.yml's `POSTGRES_DB`,
- *     `.env.example`'s `DATABASE_URL`, and deploy.yml's generated
+ *   - the ONE real name is `crm_db` — docker-compose.yml's `POSTGRES_DB`
+ *     and deploy.yml's generated
  *     `/opt/crm/.env.production` on the prod VPS all use exactly this name.
  *   - CI's OWN throwaway Postgres service is named `crm_ci` (ci.yml + e2e.yml
  *     `services.postgres.env.POSTGRES_DB` and each job's `DATABASE_URL`) — a
