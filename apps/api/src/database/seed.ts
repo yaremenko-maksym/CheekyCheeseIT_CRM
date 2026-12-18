@@ -57,9 +57,9 @@ async function main() {
   const ctx: SeedCtx = { db }
 
   // ---- 1. Truncate + 2. Users ----
-  // Backlog 232: the TRUNCATE cascades into the append-only `job_queue_actions`. Only here, after
-  // assertSeedTargetIsDisposable above, are its two triggers switched off for this step, and back
-  // on in a `finally` even if the step throws (see seed-append-only-triggers.ts for the fences).
+  // Backlog 232: the TRUNCATE cascades into append-only tables. Only here, after
+  // assertSeedTargetIsDisposable above, are their TRUNCATE triggers switched off for this step, and
+  // back on in a `finally` even if the step throws (see seed-append-only-triggers.ts for the fences).
   await withAppendOnlyTriggersDisabled(pool, () => seedUsers(ctx))
 
   // ---- 3. Teams ----

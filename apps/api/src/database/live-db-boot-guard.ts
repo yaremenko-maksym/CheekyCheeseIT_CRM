@@ -47,7 +47,9 @@ export function decideLiveDbBoot({
     refuse:
       `[live-db-boot-guard] REFUSED: this API is connected to the live database ` +
       `'${currentDatabase}' with NODE_ENV=${nodeEnv ?? '<unset>'}; only production may serve it. ` +
-      `Point DATABASE_URL, inline, at a scratch database (for example crm_scratch_<name>). ` +
+      `Point DATABASE_URL, inline, at a scratch database (for example crm_scratch_<name>) and start ` +
+      `with 'pnpm --filter @crm/api dev': root 'pnpm dev' goes through turbo, which drops inline ` +
+      `variables. ` +
       `To serve the live database on purpose for this run, type ` +
       `${API_LIVE_DB_CONFIRM_ENV}=${LIVE_DB_NAME} inline (a value in apps/api/.env is ignored; ` +
       `an agent-started run also needs ${DEV_LIVE_DB_OVERRIDE_ENV}=${LIVE_DB_NAME}).`,

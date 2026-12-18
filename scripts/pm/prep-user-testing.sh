@@ -2,7 +2,7 @@
 # Подготовка окружения перед User Testing + публичный туннель через serveo.net (SSH).
 # Usage: bash scripts/pm/prep-user-testing.sh <pr_branch>
 #
-# Шаги: branch checkout → migration pre-flight → db:migrate → unit-tests →
+# Шаги: branch checkout → scratch DB → db:push + seed → unit-tests →
 #       production build (api+web) → старт API+preview → wait for ready →
 #       Serveo SSH tunnel → блокирует пока не Ctrl+C.
 #
@@ -25,16 +25,15 @@
 # Env overrides:
 #   POSTGRES_HOST (default: localhost)
 #   POSTGRES_PORT (default: 5432)
-#   POSTGRES_DB   (default: crm_db)
+#   POSTGRES_DB   (default: crm_user_testing; crm_db is refused)
 #   POSTGRES_USER (default: crm_user)
 #   POSTGRES_PASSWORD (default: password)
 #   SKIP_TUNNEL=1 (отключить tunnel, только локальный сервер на localhost:3000)
 #   SKIP_UNIT_TESTS=1 (пропустить unit-tests на шаге 4 — обход флейков, риск показать
 #                      сломанный bundle пользователю; см. runbook)
 #
-# Шаг 6 (db:migrate) сам подтверждает целевую БД префиксом на своей строке
-# (task-ci-db-rename-and-dbpush-guard MED-3) — вызывать этот скрипт как обычно,
-# ничего дополнительно на командную строку добавлять не нужно.
+# The script uses its own scratch database, created and seeded on the first run. The live
+# crm_db is refused: the API will not serve it outside production (backlog 247).
 
 set -euo pipefail
 
@@ -52,9 +51,16 @@ fi
 
 PG_HOST="${POSTGRES_HOST:-localhost}"
 PG_PORT="${POSTGRES_PORT:-5432}"
-PG_DB="${POSTGRES_DB:-crm_db}"
+PG_DB="${POSTGRES_DB:-crm_user_testing}"
 PG_USER="${POSTGRES_USER:-crm_user}"
 PG_PW="${POSTGRES_PASSWORD:-password}"
+# Passed inline to each command that needs it; it wins over a DATABASE_URL in an existing .env.
+PG_URL="postgresql://$PG_USER:$PG_PW@$PG_HOST:$PG_PORT/$PG_DB"
+
+if [[ "$PG_DB" == "crm_db" || ! "$PG_DB" =~ ^crm_[a-z0-9_]+$ ]]; then
+  echo "❌ POSTGRES_DB='$PG_DB': need a scratch database named crm_<name>, never crm_db." >&2
+  exit 2
+fi
 
 psql_q() {
   PGPASSWORD="$PG_PW" psql -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$PG_DB" -tAc "$1" 2>/dev/null
@@ -64,8 +70,8 @@ SKIP_TUNNEL="${SKIP_TUNNEL:-0}"
 SKIP_UNIT_TESTS="${SKIP_UNIT_TESTS:-0}"
 TUNNEL_LOG=""
 TUNNEL_URL=""
-# Шаги: 1=checkout, 2=pnpm install, 3=.env setup, 4=shared build, 5=migrations pre-flight,
-#       6=db:migrate, 7=unit tests, 8=build + start, 9=wait for ready, 10=tunnel.
+# Шаги: 1=checkout, 2=pnpm install, 3=.env setup, 4=shared build, 5=database,
+#       6=db:push + seed, 7=unit tests, 8=build + start, 9=wait for ready, 10=tunnel.
 TOTAL_STEPS="10"
 [ "$SKIP_TUNNEL" = "1" ] && TOTAL_STEPS="9"
 
@@ -276,70 +282,23 @@ if ! pnpm --filter @crm/shared build; then
   exit 1
 fi
 
-# 5. Pre-flight: проверить состояние Drizzle migrations
-echo "[5/$TOTAL_STEPS] Drizzle migrations pre-flight"
-
-# 2a. Postgres reachable?
+# 5. The scratch database: create it when it is missing.
+echo "[5/$TOTAL_STEPS] Database $PG_DB"
 if ! psql_q "SELECT 1" >/dev/null; then
-  echo "❌ Postgres недоступен ($PG_USER@$PG_HOST:$PG_PORT/$PG_DB)." >&2
-  echo "Решение: docker-compose up -d  и подожди пока БД поднимется." >&2
-  exit 1
+  if ! PGPASSWORD="$PG_PW" createdb -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" "$PG_DB"; then
+    echo "❌ Cannot connect to or create $PG_DB ($PG_USER@$PG_HOST:$PG_PORT)." >&2
+    echo "Is Postgres up? docker-compose up -d" >&2
+    exit 1
+  fi
 fi
 
-# 2b. Tracking table drizzle.__drizzle_migrations exists? (Drizzle хранит в `drizzle` schema, не public)
-TRACKING=$(psql_q "SELECT to_regclass('drizzle.__drizzle_migrations')")
-HAS_TRACKING="false"
-[ -n "$TRACKING" ] && [ "$TRACKING" != "" ] && HAS_TRACKING="true"
-
-# 2c. Schema applied (users table — есть с migration 0000)?
-USERS_TABLE=$(psql_q "SELECT to_regclass('public.users')")
-HAS_SCHEMA="false"
-[ -n "$USERS_TABLE" ] && [ "$USERS_TABLE" != "" ] && HAS_SCHEMA="true"
-
-if [ "$HAS_SCHEMA" = "true" ] && [ "$HAS_TRACKING" = "false" ]; then
-  echo "⚠️ Несогласованное состояние: schema применена (есть users), но __drizzle_migrations отсутствует." >&2
-  echo "" >&2
-  echo "Это значит DB была создана через db:push (без tracking) или старый dump. db:migrate упадёт." >&2
-  echo "" >&2
-  echo "Варианты:" >&2
-  echo "  A. Полный reset (теряются данные):" >&2
-  echo "     docker-compose down -v && docker-compose up -d" >&2
-  echo "     # подожди ~5 сек, затем повтори этот скрипт" >&2
-  echo "" >&2
-  echo "  B. Создать DevOps task на __drizzle_migrations sync:" >&2
-  echo "     docs/specs/tasks/task-infra-migrations-sync.md" >&2
-  echo "     (DevOps восстановит tracking без потери данных)" >&2
-  echo "" >&2
-  echo "До разрешения — НЕ показывать User Testing." >&2
-  exit 1
+# 6. Sync the schema (db:push), then seed an empty database so Dev Login has users.
+# The name guard in apps/api/src/database/seed-db-guard.ts applies: no confirm variable here.
+echo "[6/$TOTAL_STEPS] DB schema + seed"
+DATABASE_URL="$PG_URL" pnpm --filter @crm/api db:push --force
+if [ "$(psql_q "SELECT EXISTS (SELECT 1 FROM users)")" != "t" ]; then
+  DATABASE_URL="$PG_URL" pnpm --filter @crm/api db:seed
 fi
-
-if [ "$HAS_SCHEMA" = "false" ] && [ "$HAS_TRACKING" = "false" ]; then
-  echo "ℹ️ Fresh DB. db:migrate создаст и tracking, и schema."
-elif [ "$HAS_TRACKING" = "true" ]; then
-  APPLIED_COUNT=$(psql_q "SELECT COUNT(*) FROM drizzle.__drizzle_migrations")
-  echo "ℹ️ Tracking ОК: $APPLIED_COUNT миграций применено."
-fi
-
-# 6. Применить миграции
-#
-# task-ci-db-rename-and-dbpush-guard (security review, PR #579, MED-3):
-# db:migrate now refuses to run against a database whose name does not LOOK
-# disposable (apps/api/src/database/seed-db-guard.ts) — and $PG_DB here is,
-# by design, the live database (`crm_db` unless POSTGRES_DB overrides it;
-# see the "Env overrides" header above). This IS the legitimate case that
-# guard's escape hatch exists for: this script's whole job is preparing User
-# Testing against the real dev database, on purpose, every time.
-#
-# The confirmation is a PREFIX on this ONE command, not `export`ed above —
-# `export SEED_CONFIRM_LIVE_DB_NAME=...` would persist for the rest of this
-# script's process tree (unit tests, build, API start — none of which need
-# it) and reads, on a skim, like a standing bypass rather than a single
-# deliberate confirmation scoped to the one command that needs it. Uses
-# $PG_DB (not a literal "crm_db") so a POSTGRES_DB override is confirmed
-# for the database THIS run actually targets, not a hardcoded guess.
-echo "[6/$TOTAL_STEPS] DB migrations"
-SEED_CONFIRM_LIVE_DB_NAME="$PG_DB" pnpm --filter @crm/api db:migrate
 
 # 7. Прогнать unit-тесты — если упали, не показываем пользователю.
 # ВАЖНО: `pnpm test` без фильтра тянет @crm/e2e (Playwright), который коннектится к
@@ -403,7 +362,7 @@ fi
 
 # Запуск production-серверов в фоне.
 echo "  ↪ Start API (node dist/main) + Web preview"
-nohup pnpm --filter @crm/api start >/tmp/pm-api.log 2>&1 &
+DATABASE_URL="$PG_URL" nohup pnpm --filter @crm/api start >/tmp/pm-api.log 2>&1 &
 nohup pnpm --filter @crm/web start >/tmp/pm-web.log 2>&1 &
 
 # 9. Дождаться готовности

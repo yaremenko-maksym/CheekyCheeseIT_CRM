@@ -226,6 +226,13 @@ describe('DatabaseService live-DB boot guard', () => {
     expect(service.db).toBeDefined()
   })
 
+  it('ignores NODE_ENV=production that reached process.env only after import (apps/api/.env)', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    querySpy.mockResolvedValue({ rows: [{ name: 'crm_db' }] } as never)
+    await expect(service.onModuleInit()).rejects.toThrow('process.exit(1)')
+    expect(String(errorSpy.mock.calls[0]?.[0])).toContain('[live-db-boot-guard] REFUSED')
+  })
+
   it('ignores a hatch that reached process.env only after import (apps/api/.env)', async () => {
     vi.stubEnv('API_CONFIRM_LIVE_DB_NAME', 'crm_db')
     querySpy.mockResolvedValue({ rows: [{ name: 'crm_db' }] } as never)

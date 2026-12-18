@@ -18,7 +18,10 @@ describe('decideLiveDbBoot', () => {
     )
     expect(message).toContain("'crm_db'")
     expect(message).toContain('NODE_ENV=development')
-    expect(message).toContain('DATABASE_URL')
+    // CR-M-2: the named command must deliver the inline variables; turbo (root `pnpm dev`) drops them.
+    expect(message).toContain(
+      "Point DATABASE_URL, inline, at a scratch database (for example crm_scratch_<name>) and start with 'pnpm --filter @crm/api dev': root 'pnpm dev' goes through turbo, which drops inline variables. ",
+    )
     expect(message).toContain(
       `To serve the live database on purpose for this run, type ${API_LIVE_DB_CONFIRM_ENV}=crm_db inline`,
     )

@@ -1,16 +1,16 @@
 import { LIVE_DB_NAME, looksDisposable } from './seed-db-guard'
 
 /**
- * Backlog 232 — lets `db:seed` TRUNCATE a development database that has the r5 Task 1.3b
- * append-only triggers installed (apps/api/drizzle/manual/2026-10-18_job_queue_append_only_triggers.sql).
+ * Backlog 232 — lets `db:seed` TRUNCATE a development database that has the append-only triggers of
+ * `apps/api/drizzle/manual` installed (the files in TRUNCATE_GUARD_INSTALLERS).
  *
- * The seed's `TRUNCATE users … CASCADE` reaches `job_queue_actions` AND `job_queue_generation_entries`;
- * each carries a statement-level BEFORE TRUNCATE trigger that refuses with SQLSTATE 23001 (measured on
- * a scratch database: disabling only the action table's trigger moves the refusal to the entries
- * table). Those two are the only TRUNCATE triggers the installer creates. That is the guard doing its
- * job, so this does not weaken it beyond the one step: it lifts the sanctioned shape of the 1.3b
- * integration spec's teardown into the seed — as the table owner, disable the named triggers, run
- * the work, re-enable them in a `finally`.
+ * The seed's `TRUNCATE users … CASCADE` reaches `job_queue_actions`, `job_queue_generation_entries`
+ * and `job_source_health_events`; each carries a statement-level BEFORE TRUNCATE trigger that refuses
+ * with SQLSTATE 23001. The unit spec compares the list below with every BEFORE TRUNCATE trigger in
+ * `drizzle/manual`, so a new one cannot be missed. That is the guard doing its job, so this does not
+ * weaken it beyond the one step: it lifts the sanctioned shape of the 1.3b integration spec's
+ * teardown into the seed — as the table owner, disable the named triggers, run the work, re-enable
+ * them in a `finally`.
  *
  * Fences, each one deliberate:
  * - Only the TRUNCATE triggers below, never `DISABLE TRIGGER ALL` (that would also switch off FK
@@ -24,15 +24,22 @@ import { LIVE_DB_NAME, looksDisposable } from './seed-db-guard'
  *   `ENABLE` would downgrade it to 'O', which `session_replication_role = replica` skips.
  *
  * Not covered: a hard kill of the process between disable and re-enable skips the `finally` and
- * leaves the triggers off; the repair is re-applying the installer file above.
+ * leaves the triggers off; the repair is re-applying TRUNCATE_GUARD_INSTALLERS.
  *
  * Callers run `assertSeedTargetIsDisposable` first (seed.ts); this is the second fence, not the first.
  */
 
-/** `[table, trigger]` — the installer's only BEFORE TRUNCATE triggers. Literals: they go into DDL. */
+/** `[table, trigger]` — every BEFORE TRUNCATE trigger in the cascade. Literals: they go into DDL. */
 export const TRUNCATE_GUARD_TRIGGERS = [
   ['job_queue_actions', 'trg_job_queue_actions_no_truncate'],
   ['job_queue_generation_entries', 'trg_job_queue_generation_entries_no_truncate'],
+  ['job_source_health_events', 'trg_job_source_health_events_no_truncate'],
+] as const
+
+/** The files in `apps/api/drizzle/manual` that create them; re-applying them is the repair. */
+export const TRUNCATE_GUARD_INSTALLERS = [
+  '2026-10-18_job_queue_append_only_triggers.sql',
+  '2026-10-31_job_source_health_events.sql',
 ] as const
 
 /** `pg_trigger.tgenabled` → the clause that restores it. 'D' (disabled) is never selected. */
@@ -103,7 +110,7 @@ export async function withAppendOnlyTriggersDisabled<T>(
       // An unguarded audit table outranks the work's own error, so this replaces it.
       throw new Error(
         `[seed-append-only-triggers] could not re-enable ${failed.join('; ')} — ` +
-          `re-apply apps/api/drizzle/manual/2026-10-18_job_queue_append_only_triggers.sql now.`,
+          `re-apply ${TRUNCATE_GUARD_INSTALLERS.join(' and ')} from apps/api/drizzle/manual now.`,
       )
     }
   }
