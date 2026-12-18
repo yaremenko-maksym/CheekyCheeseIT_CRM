@@ -39,7 +39,6 @@ vi.mock('@/context/auth', () => ({
 }))
 
 // Import AFTER vi.mock declarations so hoisting resolves correctly.
-import { API_ERROR_MESSAGES } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { AcceptTosStep } from './AcceptTosStep'
 

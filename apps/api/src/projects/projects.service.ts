@@ -657,11 +657,11 @@ export class ProjectsService {
         id,
         project.seniorId,
         overrideEffective,
-        currentUser.impersonatorId ?? currentUser.id,
         // task-648-fix-round-1 (SR-M-2): attribute to the real operator
         // under impersonation, not the impersonated identity — regression
         // of the same fix `update()`'s OWN audit-log calls already apply a
         // few lines below (security-review round 2, authz-hardening).
+        currentUser.impersonatorId ?? currentUser.id,
         project.seniorSharePercentOverride ?? null,
         // ORCH-3 (fix-round 7): companyName, не projects.name — параметр остаётся
         // projectName (см. NotifyPendingShareInput/proposeSeniorShareChange).

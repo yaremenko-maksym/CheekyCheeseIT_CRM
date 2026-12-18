@@ -158,7 +158,7 @@ export class ProjectReadService {
     const effectiveTeam =
       currentUser.role === 'JUNIOR'
         ? undefined
-        : await this.computeEffectiveTeam(project, currentUser.role)
+        : await this.computeEffectiveTeam(project, currentUser)
     // SR-M-2: the senior's team need not be his; a MANAGER reads only the HRs in his people scope.
     if (currentUser.role === 'MANAGER' && effectiveTeam) {
       const readable = (await getManagerScope(this.db, currentUser.id)).readableUserIds
@@ -199,7 +199,7 @@ export class ProjectReadService {
    */
   async computeEffectiveTeam(
     project: ProjectWithRelations,
-    viewerRole: SessionUser['role'],
+    viewer: Pick<SessionUser, 'id' | 'role'>,
   ): Promise<EffectiveTeam> {
     // Resolve senior's team via team_members where userId = senior.id.
     // The query stays here; the pure assembly + masking is `buildEffectiveTeam`.
@@ -207,7 +207,7 @@ export class ProjectReadService {
       ? await this.loadSeniorTeamRows(project.senior.id)
       : // Stryker disable next-line ArrayDeclaration: equivalent mutant — a stray element is never a row with role 'HR', so buildEffectiveTeam's role filter discards it and hrs stays empty either way.
         []
-    return buildEffectiveTeam(project, viewerRole, teamRows)
+    return buildEffectiveTeam(project, viewer, teamRows)
   }
 
   async loadSeniorTeamRows(seniorId: string): Promise<EffectiveTeamRow[]> {

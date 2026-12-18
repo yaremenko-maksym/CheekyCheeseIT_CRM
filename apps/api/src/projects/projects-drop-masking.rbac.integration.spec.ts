@@ -17,10 +17,11 @@ import { RolesGuard } from '../common/guards/roles.guard'
 import { HrAccessService } from '../common/hr-access.service'
 import type { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
-import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
+import { approvals, projectMembers, projects, teamMembers, teams, users } from '../database/schema'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import type { UsersService } from '../users/users.service'
+import { PROJECT_APPROVAL_SUBJECT_TYPE } from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectsController } from './projects.controller'
 import { ProjectsService } from './projects.service'
@@ -54,8 +55,12 @@ const SENIOR = person('SENIOR')
 const HR = person('HR')
 const JUNIOR = person('JUNIOR')
 const DROP = person('DROP')
-const PEOPLE = [ADMIN, SENIOR, HR, JUNIOR, DROP]
+const FORMER_DROP = person('DROP')
+const PEOPLE = [ADMIN, SENIOR, HR, JUNIOR, DROP, FORMER_DROP]
 const PROJECT_ID = randomUUID()
+// DROP replaced FORMER_DROP on these two; the approval row still opens them for the former one.
+const REPLACED = { DRAFT: randomUUID(), REJECTED: randomUUID() }
+const PROJECT_IDS = [PROJECT_ID, ...Object.values(REPLACED)]
 const TEAM_ID = randomUUID()
 
 // esbuild emits no constructor metadata, so the real classes get their tokens by hand.
@@ -114,18 +119,32 @@ describe.skipIf(!hasDatabaseUrl())('GET /projects and /projects/:id as a DROP â€
     await db
       .insert(users)
       .values(PEOPLE.map(({ id, email, displayName, role }) => ({ id, email, displayName, role })))
-    await db.insert(projects).values({
-      id: PROJECT_ID,
+    const project = {
       name: 'DropMask project',
       companyName: 'DropMask Corp',
       domain: 'fintech',
       startDate: new Date('2025-03-01'),
       seniorId: SENIOR.id,
       dropId: DROP.id,
-      currency: 'USDT',
+      currency: 'USDT' as const,
       rate: RATE,
       notesGeneral: NOTES,
-    })
+    }
+    await db.insert(projects).values([
+      { ...project, id: PROJECT_ID },
+      { ...project, id: REPLACED.DRAFT, status: 'DRAFT' },
+      { ...project, id: REPLACED.REJECTED, status: 'REJECTED' },
+    ])
+    await db.insert(approvals).values(
+      Object.values(REPLACED).flatMap((subjectId) =>
+        [DROP, FORMER_DROP].map(({ id }) => ({
+          subjectType: PROJECT_APPROVAL_SUBJECT_TYPE,
+          subjectId,
+          approverUserId: id,
+          proposedByUserId: ADMIN.id,
+        })),
+      ),
+    )
     // The HR is in both lists a response builds: `members` and the senior's team.
     await db
       .insert(projectMembers)
@@ -137,9 +156,10 @@ describe.skipIf(!hasDatabaseUrl())('GET /projects and /projects/:id as a DROP â€
   }, 30_000)
 
   afterAll(async () => {
+    await db.delete(approvals).where(inArray(approvals.subjectId, PROJECT_IDS))
     await db.delete(projectMembers).where(eq(projectMembers.projectId, PROJECT_ID))
     await db.delete(teamMembers).where(eq(teamMembers.teamId, TEAM_ID))
-    await db.delete(projects).where(eq(projects.id, PROJECT_ID))
+    await db.delete(projects).where(inArray(projects.id, PROJECT_IDS))
     await db.delete(teams).where(eq(teams.id, TEAM_ID))
     await db.delete(users).where(
       inArray(
@@ -152,15 +172,15 @@ describe.skipIf(!hasDatabaseUrl())('GET /projects and /projects/:id as a DROP â€
   }, 15_000)
 
   /** The seeded project as `viewer` receives it, parsed and as text. */
-  async function read(viewer: SessionUser, route: 'list' | 'detail') {
+  async function read(viewer: SessionUser, route: 'list' | 'detail', id = PROJECT_ID) {
     const res = await app.inject({
       method: 'GET',
-      url: route === 'list' ? '/api/projects' : `/api/projects/${PROJECT_ID}`,
+      url: route === 'list' ? '/api/projects' : `/api/projects/${id}`,
       cookies: { jwt: jwt.sign(viewer) },
     })
     expect(res.statusCode).toBe(200)
     const body = res.json() as Record<string, unknown> | Record<string, unknown>[]
-    const dto = Array.isArray(body) ? body.find((p) => p['id'] === PROJECT_ID) : body
+    const dto = Array.isArray(body) ? body.find((p) => p['id'] === id) : body
     expect(dto, 'the viewer receives the project').toBeDefined()
     return { dto: dto as Record<string, unknown>, text: JSON.stringify(dto) }
   }
@@ -180,6 +200,20 @@ describe.skipIf(!hasDatabaseUrl())('GET /projects and /projects/:id as a DROP â€
       // Not over-masked: the people stay in the response, by name.
       expect(text).toContain(HR.displayName)
       expect(text).toContain(JUNIOR.displayName)
+    },
+  )
+
+  // SR-M-2: access to a DRAFT or REJECTED project comes from the approval row, not from `dropId`.
+  it.each(['DRAFT', 'REJECTED'] as const)(
+    "a DROP who was replaced on a %s project does not get the new DROP's e-mail",
+    async (status) => {
+      const former = await read(FORMER_DROP, 'detail', REPLACED[status])
+      expect(former.dto['status']).toBe(status)
+      expect(emailsIn(former.text)).toEqual([])
+      expect(former.dto['effectiveTeam']).toMatchObject({ drop: { id: DROP.id, email: '' } })
+
+      const current = await read(DROP, 'detail', REPLACED[status])
+      expect(emailsIn(current.text)).toEqual([DROP.email])
     },
   )
 

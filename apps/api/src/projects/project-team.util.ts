@@ -24,16 +24,18 @@ export type EffectiveTeamRow = {
  */
 export function buildEffectiveTeam(
   project: ProjectWithRelations,
-  viewerRole: SessionUser['role'],
+  viewer: Pick<SessionUser, 'id' | 'role'>,
   teamRows: EffectiveTeamRow[],
 ): EffectiveTeam {
+  const viewerRole = viewer.role
   // task-admin-as-senior: when the project's senior is an ADMIN user,
   // non-privileged viewers (SENIOR/HR/DROP) must not receive PII (email)
   // or a navigable profile link. ADMIN see everything as-is.
   const isAdminSeniorProject = project.senior?.role === 'ADMIN'
   const isPrivilegedViewerForSenior = viewerRole === 'ADMIN'
   const maskAdminSenior = isAdminSeniorProject && !isPrivilegedViewerForSenior
-  // Backlog 163 (owner decision): a DROP gets nobody else's e-mail. The DROP's own one stays.
+  // Backlog 163 (owner decision): a DROP gets nobody else's e-mail. Only the DROP's own one stays:
+  // a DROP viewer may be a former one, whose approval row still opens the DRAFT or REJECTED project.
   const hidesOthersEmail = viewerRole === 'DROP'
 
   const senior = project.senior
@@ -110,7 +112,7 @@ export function buildEffectiveTeam(
         ? {
             id: project.drop.id,
             displayName: project.drop.displayName,
-            email: project.drop.email,
+            email: hidesOthersEmail && project.drop.id !== viewer.id ? '' : project.drop.email,
             avatarUrl: project.drop.avatarUrl ?? null,
             avatarDocumentId: project.drop.avatarDocumentId ?? null,
             role: 'DROP' as const,
