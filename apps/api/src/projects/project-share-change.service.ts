@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { lockUserRowFirst } from '../common/lock-order'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
@@ -34,7 +35,7 @@ type NotifyPendingShareInput = {
    * `project-share.util.ts`, not recomputed here); BASE level equals `proposedPercent`.
    * Present on every new row; old stored rows lack it and keep the old rendering.
    */
-  effectivePercentAfterApproval: number
+  effectivePercentAfterApproval: number | undefined
   /**
    * task-notification-types-producers (позиция 6). Название снимается В МОМЕНТ
    * предложения и передаётся сюда вызывающим, у которого строка проекта уже на
@@ -142,8 +143,9 @@ export class ProjectShareChangeService {
     // уведомления (позиция 6).
     projectName: string | null,
     // S5 H1 (item 193): the effective percent after approval, computed by the
-    // caller via `buildPendingSeniorShareDto` (project-share.util.ts).
-    effectivePercentAfterApproval: number,
+    // caller via `buildPendingSeniorShareDto` (project-share.util.ts); `undefined` when the
+    // team overrides failed to load (backlog 187): the notification keeps the old rendering.
+    effectivePercentAfterApproval: number | undefined,
   ): Promise<void> {
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
@@ -193,7 +195,12 @@ export class ProjectShareChangeService {
       // `UsersService.approveSeniorShareChange`'s identical comment.
       // task-648-fix-round-2 (COPY-M-13): wording matches
       // `ImpersonationBanner`'s «Вы вошли как …» — see the users-half twin.
-      throw apiError('SHARE_APPROVE_IMPERSONATION_FORBIDDEN', HttpStatus.FORBIDDEN)
+      return denyUnderImpersonation(this.db, {
+        code: 'SHARE_APPROVE_IMPERSONATION_FORBIDDEN',
+        actorId: currentUser.impersonatorId,
+        targetId: currentUser.id,
+        path: 'POST /projects/:id/senior-share/approve',
+      })
     }
     await this.assertNotManagersOwnShare(id, currentUser, true)
     await withDeadlockRetry(() =>
@@ -265,7 +272,12 @@ export class ProjectShareChangeService {
   async rejectSeniorShareChange(id: string, reason: string, currentUser: SessionUser) {
     if (currentUser.impersonatorId) {
       // task-648-fix-round-1 (COPY-H-1): same reasoning as approve above.
-      throw apiError('SHARE_REJECT_IMPERSONATION_FORBIDDEN', HttpStatus.FORBIDDEN)
+      return denyUnderImpersonation(this.db, {
+        code: 'SHARE_REJECT_IMPERSONATION_FORBIDDEN',
+        actorId: currentUser.impersonatorId,
+        targetId: currentUser.id,
+        path: 'POST /projects/:id/senior-share/reject',
+      })
     }
     await this.assertNotManagersOwnShare(id, currentUser)
     await withDeadlockRetry(() =>

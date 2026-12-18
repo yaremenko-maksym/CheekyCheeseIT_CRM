@@ -644,10 +644,13 @@ export class ProjectsService {
       // S5 H1 (item 193): the effective percent after approval, reused from
       // `buildPendingSeniorShareDto` (project-share.util.ts) — not recomputed.
       const teamOverridesBySeniorId = await this.read.loadTeamOverridesBySenior([project])
-      const effectivePercentAfterApproval = project.senior
-        ? buildPendingSeniorShareDto(project.senior, overrideEffective, teamOverridesBySeniorId)
-            .effectivePercentAfterApproval
-        : (overrideEffective ?? pickSeniorDefault(project.senior))
+      // A failed overrides load (null, backlog 187) sends no percent rather than a wrong one.
+      const effectivePercentAfterApproval = !teamOverridesBySeniorId
+        ? undefined
+        : project.senior
+          ? buildPendingSeniorShareDto(project.senior, overrideEffective, teamOverridesBySeniorId)
+              .effectivePercentAfterApproval
+          : (overrideEffective ?? pickSeniorDefault(project.senior))
       await this.shareChange.proposeSeniorShareChange(
         id,
         project.seniorId,

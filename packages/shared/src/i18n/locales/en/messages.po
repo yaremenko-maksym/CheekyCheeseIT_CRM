@@ -4445,7 +4445,7 @@ msgstr "Only an admin can change the senior's project share"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.SHARE_APPROVE_IMPERSONATION_FORBIDDEN"
-msgstr "You're signed in as another employee — only they can approve their share"
+msgstr "You're signed in as another employee — only they can approve their share. Exit “log in as” mode to act as yourself."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4470,7 +4470,7 @@ msgstr "You're signed in as another employee — only they can decide on their s
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.SHARE_REJECT_IMPERSONATION_FORBIDDEN"
-msgstr "You're signed in as another employee — only they can reject their share"
+msgstr "You're signed in as another employee — only they can reject their share. Exit “log in as” mode to act as yourself."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts

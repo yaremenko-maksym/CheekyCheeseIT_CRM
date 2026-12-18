@@ -12,6 +12,8 @@ export type ImpersonationDenialCode =
   | 'PROJECT_DECISION_IMPERSONATION'
   | 'TOS_ACCEPT_IMPERSONATION'
   | 'SHARE_DECISION_IMPERSONATION'
+  | 'SHARE_APPROVE_IMPERSONATION_FORBIDDEN'
+  | 'SHARE_REJECT_IMPERSONATION_FORBIDDEN'
 
 export interface ImpersonationDenial {
   code: ImpersonationDenialCode

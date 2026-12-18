@@ -4445,7 +4445,7 @@ msgstr "Індивідуальну частку сеньйора за проєк
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.SHARE_APPROVE_IMPERSONATION_FORBIDDEN"
-msgstr "Ви увійшли як інший співробітник — підтвердити його частку може лише він сам"
+msgstr "Ви увійшли як інший співробітник — підтвердити його частку може лише він сам. Вийдіть із режиму «увійти як», щоб діяти від свого імені."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4470,7 +4470,7 @@ msgstr "Ви увійшли як інший співробітник — під�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.SHARE_REJECT_IMPERSONATION_FORBIDDEN"
-msgstr "Ви увійшли як інший співробітник — відхилити його частку може лише він сам"
+msgstr "Ви увійшли як інший співробітник — відхилити його частку може лише він сам. Вийдіть із режиму «увійти як», щоб діяти від свого імені."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts

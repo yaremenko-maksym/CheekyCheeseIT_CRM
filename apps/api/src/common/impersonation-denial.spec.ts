@@ -13,6 +13,7 @@ import { userAuditLog } from '../database/schema'
 import { InvoicesService } from '../invoices/invoices.service'
 import { NotificationsController } from '../notifications/notifications.controller'
 import { ProjectDraftService } from '../projects/project-draft.service'
+import { ProjectShareChangeService } from '../projects/project-share-change.service'
 import { TosService } from '../tos/tos.service'
 import { SeniorShareChangeService } from '../users/senior-share-change.service'
 import { apiError } from './api-error'
@@ -216,6 +217,32 @@ const SITES: Site[] = [
         {} as never,
         {} as never,
       ).rejectSeniorShareChange(EMPLOYEE_ID, 'reason', impersonated),
+  },
+  {
+    name: 'ProjectShareChangeService.approveSeniorShareChange',
+    code: 'SHARE_APPROVE_IMPERSONATION_FORBIDDEN',
+    path: 'POST /projects/:id/senior-share/approve',
+    call: (db) =>
+      new ProjectShareChangeService(
+        db as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      ).approveSeniorShareChange('p-1', impersonated),
+  },
+  {
+    name: 'ProjectShareChangeService.rejectSeniorShareChange',
+    code: 'SHARE_REJECT_IMPERSONATION_FORBIDDEN',
+    path: 'POST /projects/:id/senior-share/reject',
+    call: (db) =>
+      new ProjectShareChangeService(
+        db as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      ).rejectSeniorShareChange('p-1', 'reason', impersonated),
   },
 ]
 
