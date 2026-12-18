@@ -12,8 +12,8 @@
  *      PAYOUT_CONFIRMED row: sender «Виплата в USDT на гаманець адміністратора (вручну)», receiver
  *      the ADMIN.
  *
- * Plus the API guard: with the ADMIN's wallet cleared, creating a payout
- * request is a 400 `FINANCE_ADMIN_WALLET_NOT_SET`.
+ * Plus the F3 lock: while a payout request is PENDING, changing the ADMIN's
+ * wallet is a 409 `FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT`.
  *
  * The wallet is read from the API (the seeded sole ADMIN), never hard-coded.
  */
@@ -65,8 +65,8 @@ async function readAdminWallet(page: Page): Promise<string | null> {
 }
 
 test.describe('Payout to the sole ADMIN wallet (company account removal S2)', () => {
-  // The second test clears the sole ADMIN's wallet, a shared singleton; run this
-  // file's tests in order in one worker so it never overlaps the first one.
+  // The second test leaves a PENDING request open for a moment against the sole ADMIN, a shared
+  // singleton; run this file's tests in order in one worker so it never overlaps the first one.
   test.describe.configure({ mode: 'default' })
 
   test('SENIOR sees the ADMIN wallet, ADMIN confirms with ADMIN_USDT, one PAYOUT_CONFIRMED to the ADMIN', async ({
@@ -142,39 +142,40 @@ test.describe('Payout to the sole ADMIN wallet (company account removal S2)', ()
     }
   })
 
-  test('creating a payout request without an ADMIN wallet is a 400 FINANCE_ADMIN_WALLET_NOT_SET', async ({
+  // F3 (PR #1689 fix round 1): the sole ADMIN's wallet is locked while any payout request is
+  // PENDING, because the request already copied the old address. The E2E database always holds
+  // PENDING requests from other specs, so clearing the wallet (the former FINANCE_ADMIN_WALLET_NOT_SET
+  // E2E) is no longer reachable here; that guard stays covered by the api unit and integration specs.
+  test('an ADMIN wallet change is refused 409 FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT while a payout request is PENDING', async ({
     page,
-    browser,
   }) => {
-    const { projectId, incomeTxId } = await plantValidatedIncome(page, 'No Admin Wallet')
-    const savedWallet = await readAdminWallet(page)
-    expect(savedWallet).toMatch(/^0x[0-9a-fA-F]{40}$/)
-    // The SENIOR logs in on its own context up front, so the cleared window is
-    // three requests long: clear (ADMIN), one POST (SENIOR), restore (ADMIN).
-    const seniorCtx = await browser.newContext()
+    const { projectId, incomeTxId } = await plantValidatedIncome(page, 'Admin Wallet Lock')
     try {
-      const seniorPage = await seniorCtx.newPage()
-      await loginViaApi(seniorPage, SEED_EMAILS.seniorA)
-      try {
-        const clear = await page.request.patch(`${REAL_API}/users/${MAKSYM_ID}`, {
-          data: { walletUsdtErc20: null },
-        })
-        expect(clear.status(), await clear.text()).toBe(200)
+      const savedWallet = await readAdminWallet(page)
+      expect(savedWallet).toMatch(/^0x[0-9a-fA-F]{40}$/)
 
-        const res = await seniorPage.request.post(`${REAL_API}/payout-requests`, {
-          data: { transactionIds: [incomeTxId] },
+      // This test's own PENDING request makes the lock deterministic.
+      await loginViaApi(page, SEED_EMAILS.seniorA)
+      const { payoutRequestId } = await createPayoutRequestViaAPI(page, [incomeTxId])
+
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      for (const walletUsdtErc20 of [null, `0x${'ab'.repeat(20)}`]) {
+        const res = await page.request.patch(`${REAL_API}/users/${MAKSYM_ID}`, {
+          data: { walletUsdtErc20 },
         })
-        expect(res.status()).toBe(400)
-        expect(await res.text()).toContain('FINANCE_ADMIN_WALLET_NOT_SET')
-      } finally {
-        const restore = await page.request.patch(`${REAL_API}/users/${MAKSYM_ID}`, {
-          data: { walletUsdtErc20: savedWallet },
-        })
-        expect(restore.status(), await restore.text()).toBe(200)
+        expect(res.status(), await res.text()).toBe(409)
+        expect(await res.text()).toContain('FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT')
       }
       expect(await readAdminWallet(page)).toBe(savedWallet)
+
+      // Leave no PENDING request of our own behind.
+      const confirm = await page.request.post(
+        `${REAL_API}/payout-requests/${payoutRequestId}/manual-confirm`,
+        { data: { method: 'ADMIN_USDT' } },
+      )
+      expect(confirm.status(), await confirm.text()).toBeLessThan(300)
     } finally {
-      await seniorCtx.close()
+      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await page.request.delete(`${REAL_API}/projects/${projectId}`).catch(() => undefined)
     }
   })
