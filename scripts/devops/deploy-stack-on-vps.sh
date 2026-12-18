@@ -3196,7 +3196,10 @@ echo "==> finance create idempotency indexes applied successfully"
 # company_account, transactions); depends on no other manual file.
 # Refuses (RAISE EXCEPTION, aggregate counts only, the old API keeps serving) on its FIRST run when
 # any of: a PENDING payout request exists (Q-M), an active ADMIN's USDT wallet equals the company
-# wallet, or a payout request already has more than one PAYOUT_CONFIRMED row (Q-N). Then it creates
+# wallet, a payout request already has more than one PAYOUT_CONFIRMED row (Q-N), or a PENDING
+# obligation is already partly settled from the company account (company_funded_partial_obligations).
+# NOT covered: a partly settled source row with a NULL sender and no COMPANY_ACCOUNT marker; it passes here
+# and the S2 API then refuses to settle it (fails closed). Then the file creates
 # uq_transactions_payout_confirmed_per_request and sets the run marker, the index comment
 # 's2-payout-wallet-switch-guard:applied'. A later deploy sees the marker and only prints a NOTICE,
 # so a legitimate PENDING request created after S2 never blocks a deploy.

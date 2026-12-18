@@ -564,8 +564,10 @@ only in the message, never row values — the deploy summary is public):
   lower(company_account.wallet_address)`). The S2 guard file already refused any `PENDING` request at
   all (Q-M, round 3 H4), so the only request P3 can find is one the S2-era old image created in the
   seconds before the swap. Such a request cannot settle on-chain after S2 (runtime refusal, §5 S2), so
-  it stays `PENDING` and P3 sends it to the owner. The current wallet is enough here: S2 removes the
-  wallet-update endpoint, so a request created after the S2 guard stores the current company wallet.
+  it stays `PENDING` and P3 sends it to the owner. Comparing with the current company wallet is enough
+  here: S2 removes the endpoint that updated the COMPANY wallet, so that address is frozen, and a request
+  the old image creates after the S2 guard can only store it. Requests the S2 API creates store `A`'s
+  personal wallet, and that wallet cannot change while any request is `PENDING` (fix round 1, F3).
   Re-checked because a payment that lands on the company wallet must not be credited to `A` (the
   wallet is written off, OD-5).
 - P5 the before-image row counts equal the counts about to be updated (asserted after the copy).
@@ -921,8 +923,13 @@ on-chain after S2":
    wired pre-swap as `psql -v ON_ERROR_STOP=1 --single-transaction`, everything inside one `DO`
    block. On its first run (no marker) it refuses when Q-M's `pending_requests` > 0 (the owner first
    pays every `PENDING` request: `payout_request_status` has no reject value), when
-   `admin_wallet_is_company_wallet` > 0 (then gate 2 could not tell the two wallets apart), or when
-   Q-N > 0 (H8). It then creates the H8 index and sets its run marker, a comment on that index. Later
+   `admin_wallet_is_company_wallet` > 0 (then gate 2 could not tell the two wallets apart), when
+   Q-N > 0 (H8), or when `company_funded_partial_obligations` > 0 (fix round 1, F4: a `PENDING`
+   obligation whose source row was already partly settled from the company account; S2 writes only
+   `ADMIN_PERSONAL`, so nothing could close it). The fourth check matches
+   `funding_source = 'COMPANY_ACCOUNT'` only. A partly settled source row with a NULL sender and
+   no `COMPANY_ACCOUNT` marker is not counted: it passes the guard, and a later settle fails closed (refused, no
+   money moves). It then creates the H8 index and sets its run marker, a comment on that index. Later
    runs see the marker and skip, so a legitimate `PENDING` request never blocks a deploy. The
    `company_account` read sits inside the skipped block (PL/pgSQL plans a statement only when it
    runs), and S3b deletes that read (§3.4 "Same PR"). DevOps leaf: the copy list, the
@@ -1380,6 +1387,22 @@ D11 Test convention for `resolveSoleAdmin`: integration files run serially (`fil
 - Payout claims: unchanged conditional claims (`PENDING → PAID` on the request, `PENDING_PAYMENT → PAID` on the
   PAYOUT row) plus the DB backstop `uq_transactions_payout_confirmed_per_request`; a `23505` on it maps to the
   path's claim error (plan §5 S2 item 4).
+- **Lock order of the two confirmation paths (fix round 2, SR-M-2).** `confirmPayout` locks the PAYOUT row,
+  then the payout request. The cascade (`payPayoutRequest` / `manualConfirmPayout`, through
+  `applyPayoutPaidCascade`) locks the payout request, then the PAYOUT row. The orders are opposite, so
+  Postgres can end one of two concurrent confirmations with `40P01`. The order is not unified: each path
+  needs its first row to decide whether it may go on.
+- **Retry.** Both transactions run inside `withDeadlockRetry` (3 attempts). A retry starts a new transaction
+  and reads everything again; the Etherscan call stays outside, so it is not repeated. The second attempt
+  then loses the conditional claim and returns the path's normal refusal. When all attempts deadlock the caller
+  gets `409 FINANCE_ROW_STATE_CHANGED_WHILE_EDITING`, never a 500.
+- **Unique indexes decide, reads only explain.** `uq_consumed_tx_hashes_active_tx_hash` (one active claim per
+  hash) and `uq_transactions_payout_confirmed_per_request` (one credit per request). A read before the insert
+  gives the clear message; the index catches the race, and its `23505` maps to the same 400 / claim error.
+- **Restore of a personal `ADMIN_INCOME` (fix round 2, QA-LOW-3).** `restoreTransactionRow` claims the stored
+  hash again in the restore transaction, after its conditional UPDATE of the row. Its own active claim passes;
+  another record's active claim, or a lost race on the index, gives `400 FINANCE_TX_HASH_ALREADY_CONSUMED`
+  and rolls the restore back.
 
 ## S2 revisions after the design note (2026-12-16)
 - Payout credit label vocabulary: on-chain pay writes `PAYOUT_METHOD:CRYPTO` (existing value); manual confirm
@@ -1420,15 +1443,11 @@ D11 Test convention for `resolveSoleAdmin`: integration files run serially (`fil
 - Follow-up (S3a): `isInternalCompanySide` masks an `ADMIN_PERSONAL` payer row that has lost its
   company pair.
 - Done in L-D: the IOU note text reads `(debtor=ADMIN)` and the default prefix `Admin owes`.
-- **Residual risk (named, not a new decision; plan §5 S2 H3 residual risk covers it).** A personal
-  `ADMIN_INCOME` does not claim its on-chain hash (`settlementConsumesTransfer`, round-6 rule: a
-  personal declaration must not burn a transfer for its real payer). After S2, payouts and personal
-  income both land in the sole ADMIN's wallet, so one transfer could be declared as admin income and
-  also settle a payout. L-D deleted the pool-only claim block as dead code (no pool income can be
-  booked after S2); L-B2 removed the one test that drove it and kept a test that a hash claimed by a
-  historical pool income still blocks a payout. A2 for Master: whether a personal admin income that
-  cites a transfer into the sole ADMIN's wallet should claim it. Recommendation: no change in S2;
-  follow-up issue for S3a.
+- **Decided (OD-HASH, 2026-12-17; replaces the residual risk once named here).** A personal `ADMIN_INCOME`
+  that cites an on-chain hash claims it in `consumed_tx_hashes`, so one transfer cannot be both admin income
+  and a payout. See "Fix round 1" below. Two questions stay open: rows booked before OD-HASH have no
+  claim until a backfill (a restore claims it, fix round 2), and an income claim is not verified on-chain,
+  so a wrongly declared third-party transfer blocks its hash until an ADMIN releases it.
 - Planner decision (A1, follows OD-2 / OD-6): the obligations caption under the admin-obligations
   heading reads `Адміністратор винен ці суми — вони не входять до виплати вище` / `The admin owes
   these amounts — they are not part of the payout above`. L-H's contract omitted it.
@@ -1479,3 +1498,34 @@ Integration: origin/main 3c516f3ed merged into the branch (665f9936d), no confli
   failures outside finance (job queue, tailored resume, shell, pending, notification settings, profile,
   team) with no baseline taken.
 - Section 1.0 counts at the head: base 325 (337 at the S1 squash), synonym union 436 (478).
+
+## Fix round 1 (2026-12-17)
+
+Review findings on PR #1689. Commits per finding: the PR body.
+
+- **OD-HASH (owner).** The on-chain hash is claimed in `consumed_tx_hashes` on both paths: a personal
+  `ADMIN_INCOME` that cites a hash (both admin-income writers), and a manual `confirmPayout` with method
+  `CRYPTO`, which also writes `payout_requests.tx_hash`. A reused hash keeps the existing **400** codes
+  (`FINANCE_TX_HASH_ALREADY_CONSUMED`, `FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT`), not 409 (A1).
+- **OD-PAYER (owner).** The payer label of an IOU stays "CheekyCheeseIT" in `FromTo`.
+- **F3.** An ADMIN's USDT wallet cannot change while any payout request is `PENDING`: `409
+  FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT`. `updateRequisites` reads the user row `FOR NO KEY UPDATE`, which
+  conflicts with the `FOR SHARE` lock of `resolveSoleAdmin`.
+- **F4.** The wallet-switch guard has a fourth refusal, `company_funded_partial_obligations` (plan §5 S2 gate 1).
+- **F5.** `settleByAdmin` refuses an archived explicit ADMIN payer: `400 FINANCE_PAYER_ADMIN_ARCHIVED`.
+- **F6.** A transfer that is not in a block yet reads as pending (`FINANCE_TX_NOT_CONFIRMED_ONCHAIN`), not as a
+  recipient mismatch.
+
+## Fix round 2 (2026-12-19)
+
+- **SR-M-2.** Both payout confirmation transactions run inside `withDeadlockRetry` ("Concurrency design").
+- **QA-LOW-3.** Restoring a personal `ADMIN_INCOME` claims its hash again or is refused ("Concurrency design").
+  Other row types restore as before.
+- **QA-LOW-2.** `PATCH /transactions/:id/pay` refuses an archived ADMIN as `payerAdminId` for an ADMIN actor,
+  with the code of F5. MANAGER behaviour is unchanged.
+- **COPY-H-2 / SPEC-M-1.** The `uk` catalog is in step with the api-error source texts, and a shared test fails
+  when they differ. `lingui extract` never overwrites an existing `msgstr` of an explicit id, so a changed source
+  text needs a hand edit of the `.po`.
+- **QA-LOW-1.** The confirm-payout dialog shows the translated error, not the raw English API message.
+- **Deferred, filed by Master:** QA-MED-2 (which income rows and obligations `confirmPayout` updates;
+  pre-existing, own issue and PR) and QA-LOW-4 to QA-LOW-7 (follow-up issue).
