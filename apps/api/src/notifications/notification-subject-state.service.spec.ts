@@ -254,6 +254,18 @@ describe('resolveMany — по видам объекта', () => {
     expect(state).toBe('missing')
   })
 
+  it('the rule comes from the notification type: one signed contract, two answers in one batch', async () => {
+    const svc = makeService({
+      employeeContracts: [{ id: 'c-1', status: 'ACTIVE' }],
+    })
+    const contract = { subjectType: 'EMPLOYEE_CONTRACT', subjectId: 'c-1' } as const
+    const states = await svc.resolveMany('u-1', [
+      ref({ ...contract, type: 'DOCUMENT_SIGN_REQUIRED' }),
+      ref({ ...contract, type: 'TEAM_MEMBER_ADDED' }),
+    ])
+    expect(states).toEqual(['missing', 'active'])
+  })
+
   it('subjectType/subjectId отсутствуют — active без единого запроса', async () => {
     const svc = makeService({})
     const [state] = await svc.resolveMany('u-1', [ref({ subjectType: null, subjectId: null })])
