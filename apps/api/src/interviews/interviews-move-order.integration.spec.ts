@@ -380,5 +380,62 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(positions).toEqual([1, 3, 4, 5])
       expect(created2.position).toBe(5)
     })
+
+    // Backlog 476: an empty board has no interview rows to lock, so the senior's `users` row is
+    // the only thing two creates can serialise on. It must be taken FOR NO KEY UPDATE: under the
+    // old FOR KEY SHARE both creates held it at once, counted 0 and wrote position 0 twice.
+    it('a create on an EMPTY board waits for a holder of the senior row lock (476 deterministic pin)', async () => {
+      await dbSvc.db.delete(interviews).where(eq(interviews.seniorId, SENIOR.id))
+
+      const holder = await pool.connect()
+      try {
+        await holder.query('BEGIN')
+        await holder.query('SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE', [SENIOR.id])
+
+        let settled = false
+        const creating = service
+          .create({ seniorId: SENIOR.id, companyName: 'Company Empty' } as never, ADMIN)
+          .finally(() => {
+            settled = true
+          })
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        expect(settled).toBe(false)
+
+        await holder.query('COMMIT')
+        expect((await creating).position).toBe(0)
+      } finally {
+        await holder.query('ROLLBACK').catch(() => undefined)
+        holder.release()
+      }
+    })
+
+    it('two concurrent creates on an empty board end with distinct positions (476)', async () => {
+      for (let round = 0; round < 10; round++) {
+        await dbSvc.db.delete(interviews).where(eq(interviews.seniorId, SENIOR.id))
+
+        const created = await Promise.all([
+          service.create({ seniorId: SENIOR.id, companyName: 'Company A' } as never, ADMIN),
+          service.create({ seniorId: SENIOR.id, companyName: 'Company B' } as never, ADMIN),
+        ])
+
+        expect(created.map((c) => c.position).sort()).toEqual([0, 1])
+      }
+    })
+
+    it('a move into ARCHIVED records the actor, and a move out clears it (468)', async () => {
+      await service.move(CARD_Y_ID, { stage: 'ARCHIVED', position: 0 }, SENIOR)
+      const [archived] = await dbSvc.db
+        .select({ archivedBy: interviews.archivedBy })
+        .from(interviews)
+        .where(eq(interviews.id, CARD_Y_ID))
+      expect(archived?.archivedBy).toBe(SENIOR.id)
+
+      await service.move(CARD_Y_ID, { stage: 'HR_SCREEN', position: 0 }, ADMIN)
+      const [restored] = await dbSvc.db
+        .select({ archivedBy: interviews.archivedBy })
+        .from(interviews)
+        .where(eq(interviews.id, CARD_Y_ID))
+      expect(restored?.archivedBy).toBeNull()
+    })
   },
 )

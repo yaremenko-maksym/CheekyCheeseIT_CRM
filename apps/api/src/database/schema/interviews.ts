@@ -125,10 +125,21 @@ export const interviews = pgTable(
     jobOpportunityId: uuid('job_opportunity_id').references(() => jobOpportunities.id, {
       onDelete: 'set null',
     }),
+    /**
+     * Backlog 468 (owner decision 2026-12-15): who moved the card into `ARCHIVED`, NULL while it is
+     * not archived and on every card archived before this column existed. An HR re-submit of the
+     * same opportunity leaves a card its own senior archived where it is
+     * (`createSubmittedInterviewCard`); NULL or anyone else restores it as before.
+     *
+     * Staged DDL: `apps/api/drizzle/manual/2026-12-15_interviews_senior_index_archived_by.sql`.
+     */
+    archivedBy: uuid('archived_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
+    // Backlog 476: every board read and `lockSeniorBoard` filter on the senior.
+    index('idx_interviews_senior_id').on(t.seniorId),
     // Meeting-recorder auto-match lookup: code equality + scheduled-time range.
     index('idx_interviews_call_meet_code_scheduled_at')
       .on(t.callMeetCode, t.scheduledAt)
