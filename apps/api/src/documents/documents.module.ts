@@ -10,13 +10,10 @@
  *   ProfileModule avatar uploads, ProjectsModule logo uploads) can reuse the
  *   upload pipeline directly.
  *
- *   `ScheduleModule.forRoot()` is imported here for
- *   `DocumentAccessLogRetentionCronService`'s `@Cron` — same pattern as
- *   VacanciesModule/TelemetryModule (`ScheduleModule.forRoot()` is safe to
- *   call in multiple modules).
+ *   `DocumentAccessLogRetentionCronService`'s `@Cron` is found by the one
+ *   `ScheduleModule.forRoot()` in AppModule; never import another one here.
  */
 import { Module, forwardRef } from '@nestjs/common'
-import { ScheduleModule } from '@nestjs/schedule'
 import { AuthModule } from '../auth/auth.module'
 import { CompressionService } from './compression.service'
 import { DocumentAccessLogRetentionCronService } from './document-access-log-retention.cron'
@@ -26,7 +23,7 @@ import { DocumentsService } from './documents.service'
 import { S3Service } from './s3.service'
 
 @Module({
-  imports: [forwardRef(() => AuthModule), ScheduleModule.forRoot()],
+  imports: [forwardRef(() => AuthModule)],
   controllers: [DocumentsController],
   providers: [
     DocumentsService,

@@ -75,7 +75,7 @@ import { VacancyRetentionCronService } from './vacancy-retention.cron'
  * own service with its own slot. (It is NOT separate because a failing feed could
  * skip it — `collectAll` catches per source and carries on; see its class doc, which
  * records that correction.) It needs no `ScheduleModule.forRoot()` here for the same
- * reason `JobSourcingCronService` does not — the scheduler is rooted once elsewhere
+ * reason `JobSourcingCronService` does not — the scheduler is rooted once, in AppModule,
  * and discovers every `@Cron` in the application.
  */
 @Module({

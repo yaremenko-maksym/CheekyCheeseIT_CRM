@@ -1,5 +1,6 @@
 import 'reflect-metadata'
 import { Module } from '@nestjs/common'
+import { ModulesContainer } from '@nestjs/core'
 import { Test } from '@nestjs/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ensureCompiledApi, requireCompiled } from './test/__test-helpers__/compiled-api'
@@ -301,6 +302,16 @@ describe('AppModule — the real DI container resolves (backlog #42, #504 regres
     expect(moduleRef.get(AdminSummaryService)).toBeInstanceOf(AdminSummaryService)
     expect(moduleRef.get(UsersService)).toBeInstanceOf(UsersService)
     expect(moduleRef.get(TransactionsService)).toBeInstanceOf(TransactionsService)
+  }, 30_000)
+
+  // Backlog 374: every `ScheduleModule.forRoot()` call is its own module instance, and each instance
+  // registers every `@Cron` of the application, so N calls run each job N times per tick.
+  it('holds exactly one ScheduleModule, so every @Cron is registered once', async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile()
+
+    const names = [...moduleRef.get(ModulesContainer).values()].map((m) => m.metatype.name)
+    expect(names).toContain('FinanceModule') // the graph was read
+    expect(names.filter((name) => name === 'ScheduleModule')).toHaveLength(1)
   }, 30_000)
 
   // ── AC2 (automated form — "provider without registration") ─────────────

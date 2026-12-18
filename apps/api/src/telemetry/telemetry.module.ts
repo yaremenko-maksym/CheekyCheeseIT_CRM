@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common'
-import { ScheduleModule } from '@nestjs/schedule'
 import { TelemetryController } from './telemetry.controller'
 import { TelemetryDigestController } from './telemetry-digest.controller'
 import { TelemetryDigestTokenGuard } from './telemetry-digest-token.guard'
@@ -12,9 +11,8 @@ import { TelemetryRetentionCronService } from './telemetry-retention.cron'
 /**
  * TelemetryModule — task-telemetry-api (T1).
  *
- * `ScheduleModule.forRoot()` is imported here for `TelemetryRetentionCronService`'s
- * `@Cron` — same pattern as `VacanciesModule` (`ScheduleModule.forRoot()` is
- * safe to call from multiple feature modules).
+ * `TelemetryRetentionCronService`'s `@Cron` is found by the one
+ * `ScheduleModule.forRoot()` in AppModule; never import another one here.
  *
  * `TelemetryExceptionFilter` is exported (not just provided) so `main.ts` can
  * resolve a fully-DI-wired instance via `app.get(TelemetryExceptionFilter)`
@@ -22,7 +20,6 @@ import { TelemetryRetentionCronService } from './telemetry-retention.cron'
  * `TelemetryErrorsService` (DB access) + `HttpAdapterHost`, both DI-managed.
  */
 @Module({
-  imports: [ScheduleModule.forRoot()],
   controllers: [TelemetryController, TelemetryDigestController],
   providers: [
     TelemetryErrorsService,
