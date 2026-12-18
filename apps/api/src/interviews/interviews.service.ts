@@ -29,6 +29,7 @@ import {
 } from './interview-access-policy.service'
 import { lockExclusiveForManager } from '../common/manager-write-lock'
 import { lockSeniorBoard, type LockedBoardCard } from './senior-board-lock'
+import { purgeInterviewRecordingsInTx } from '../integrations/meeting-recorder/media/recording-media-purge.service'
 
 /**
  * PR #1580 round 3 (SR-M-R3-1): the one lock order of every board writer is the senior's `users`
@@ -516,6 +517,9 @@ export class InterviewsService {
     await this.db.db.transaction(async (tx) => {
       // CR-H-2 / SR-M-R3-1: a MANAGER's senior, still exclusively his, then the board.
       await lockBoardForWrite(tx, currentUser, interview.seniorId, interviewNotFound)
+      // Backlog 280: the transcripts go with the card. Media objects are removed after
+      // commit by RecordingMediaPurgeService.retryPendingPurges (artifacts left `purging`).
+      await purgeInterviewRecordingsInTx(tx, id, currentUser.id)
       await tx.delete(interviews).where(eq(interviews.id, id))
     })
   }

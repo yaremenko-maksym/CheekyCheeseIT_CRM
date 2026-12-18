@@ -1,9 +1,10 @@
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
-import { and, eq, isNotNull, ne } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 
 import { apiError } from '../../../common/api-error'
 import { DatabaseService } from '../../../database/database.service'
+import type { DrizzleTx } from '../../../database/types'
 import {
   interviewRecordings,
   meetingRecorderAuditLog,
@@ -18,6 +19,152 @@ type PurgeArtifact = Pick<
   typeof recordingMediaArtifacts.$inferSelect,
   'id' | 'connectionId' | 'externalRecordingId' | 'storageKey'
 >
+
+export type RecordingPurgeReason = 'interview-deleted' | 'retention'
+
+export interface PurgeRecordingsOptions {
+  /** The acting user, or `null` for a system job (the retention cron). */
+  actorUserId: string | null
+  now: Date
+  /** Audit-only context; omitted for the ADMIN purge endpoint, as before. */
+  reason?: RecordingPurgeReason
+}
+
+export interface PurgeRecordingsResult {
+  /** Every requested recording that exists, already-purged ones included. */
+  recordings: Array<{ id: string; connectionId: string; externalRecordingId: string }>
+  /** Ids newly tombstoned by this call (each got one `recording-purged` audit row). */
+  purgedIds: string[]
+  /** Media marked `purging`; the caller or the retry cron removes the objects. */
+  artifacts: PurgeArtifact[]
+}
+
+const EMPTY_PURGE: PurgeRecordingsResult = { recordings: [], purgedIds: [], artifacts: [] }
+
+/**
+ * Purge recordings inside the caller's transaction (backlog 280).
+ *
+ * A purge is a tombstone, not a row delete: the snapshot (transcript, notes,
+ * analysis) is cleared and `purgedAt` is set. The row must survive because
+ * ingest refuses later revisions of a purged recording only by finding it
+ * (`ingestSnapshot`, `existing?.purgedAt`) and media upload checks the same
+ * tombstone; a deleted row would let the next webhook revision re-create the
+ * transcript. Media is only marked `purging` here; object deletion happens
+ * after commit (`cleanupArtifact`, or the `retryPendingPurges` cron).
+ *
+ * Lock order matches media create/complete: connection rows, then recording rows.
+ */
+export async function purgeRecordingsInTx(
+  tx: DrizzleTx,
+  recordingIds: readonly string[],
+  options: PurgeRecordingsOptions,
+): Promise<PurgeRecordingsResult> {
+  const ids = [...new Set(recordingIds)]
+  if (ids.length === 0) return EMPTY_PURGE
+
+  // Connection is immutable for a recording. Read it without locking, then
+  // take the same connection lock as media create/complete before the row lock.
+  const locators = await tx
+    .select({ connectionId: interviewRecordings.connectionId })
+    .from(interviewRecordings)
+    .where(inArray(interviewRecordings.id, ids))
+  const connectionIds = [...new Set(locators.map((row) => row.connectionId))].sort()
+  if (connectionIds.length === 0) return EMPTY_PURGE
+
+  await tx
+    .select({ id: meetingRecorderConnections.id })
+    .from(meetingRecorderConnections)
+    .where(inArray(meetingRecorderConnections.id, connectionIds))
+    .orderBy(asc(meetingRecorderConnections.id))
+    .for('update')
+
+  const recordings = await tx
+    .select({
+      id: interviewRecordings.id,
+      connectionId: interviewRecordings.connectionId,
+      externalRecordingId: interviewRecordings.externalRecordingId,
+    })
+    .from(interviewRecordings)
+    .where(inArray(interviewRecordings.id, ids))
+    .orderBy(asc(interviewRecordings.id))
+    .for('update')
+  if (recordings.length === 0) return EMPTY_PURGE
+
+  const { actorUserId, now, reason } = options
+  const purged = await tx
+    .update(interviewRecordings)
+    .set({ snapshot: {}, purgedAt: now, updatedAt: now })
+    .where(
+      and(
+        inArray(
+          interviewRecordings.id,
+          recordings.map((row) => row.id),
+        ),
+        isNull(interviewRecordings.purgedAt),
+      ),
+    )
+    .returning({ id: interviewRecordings.id, connectionId: interviewRecordings.connectionId })
+  if (purged.length > 0) {
+    // Ids only, never snapshot content.
+    await tx.insert(meetingRecorderAuditLog).values(
+      purged.map((row) => ({
+        action: 'recording-purged' as const,
+        actorUserId,
+        connectionId: row.connectionId,
+        interviewRecordingId: row.id,
+        ...(reason === undefined ? {} : { metadata: { reason } }),
+      })),
+    )
+  }
+
+  const artifacts = await tx
+    .update(recordingMediaArtifacts)
+    .set({ status: 'purging' })
+    .where(
+      and(
+        or(
+          ...recordings.map((row) =>
+            and(
+              eq(recordingMediaArtifacts.connectionId, row.connectionId),
+              eq(recordingMediaArtifacts.externalRecordingId, row.externalRecordingId),
+            ),
+          ),
+        ),
+        ne(recordingMediaArtifacts.status, 'purged'),
+      ),
+    )
+    .returning({
+      id: recordingMediaArtifacts.id,
+      connectionId: recordingMediaArtifacts.connectionId,
+      externalRecordingId: recordingMediaArtifacts.externalRecordingId,
+      storageKey: recordingMediaArtifacts.storageKey,
+    })
+
+  return { recordings, purgedIds: purged.map((row) => row.id), artifacts }
+}
+
+/**
+ * Purge every recording linked to an interview that is about to be deleted
+ * (owner decision on backlog 280). Call it in the delete transaction, before the
+ * interview row goes: the FK is `ON DELETE SET NULL`, so afterwards the link is lost
+ * and the transcript would land in the ADMIN unmatched queue instead.
+ */
+export async function purgeInterviewRecordingsInTx(
+  tx: DrizzleTx,
+  interviewId: string,
+  actorUserId: string,
+  now: Date = new Date(),
+): Promise<PurgeRecordingsResult> {
+  const linked = await tx
+    .select({ id: interviewRecordings.id })
+    .from(interviewRecordings)
+    .where(eq(interviewRecordings.interviewId, interviewId))
+  return purgeRecordingsInTx(
+    tx,
+    linked.map((row) => row.id),
+    { actorUserId, now, reason: 'interview-deleted' },
+  )
+}
 
 @Injectable()
 export class RecordingMediaPurgeService {
@@ -34,69 +181,14 @@ export class RecordingMediaPurgeService {
   ): Promise<{ state: 'purged' | 'purging' }> {
     const now = new Date()
     const request = await this.db.db.transaction(async (tx) => {
-      // Connection is immutable for a recording. Read it without locking, then
-      // take the same connection lock as media create/complete before the row lock.
-      const [locator] = await tx
-        .select({ connectionId: interviewRecordings.connectionId })
-        .from(interviewRecordings)
-        .where(eq(interviewRecordings.id, recordingId))
-        .limit(1)
-      if (!locator) {
-        throw apiError('MEETING_RECORDER_RECORDING_NOT_FOUND', HttpStatus.NOT_FOUND)
-      }
-
-      await tx
-        .select({ id: meetingRecorderConnections.id })
-        .from(meetingRecorderConnections)
-        .where(eq(meetingRecorderConnections.id, locator.connectionId))
-        .for('update')
-        .limit(1)
-
-      const [recording] = await tx
-        .select({
-          id: interviewRecordings.id,
-          connectionId: interviewRecordings.connectionId,
-          externalRecordingId: interviewRecordings.externalRecordingId,
-          purgedAt: interviewRecordings.purgedAt,
-        })
-        .from(interviewRecordings)
-        .where(eq(interviewRecordings.id, recordingId))
-        .for('update')
-        .limit(1)
+      const { recordings, artifacts } = await purgeRecordingsInTx(tx, [recordingId], {
+        actorUserId,
+        now,
+      })
+      const recording = recordings[0]
       if (!recording) {
         throw apiError('MEETING_RECORDER_RECORDING_NOT_FOUND', HttpStatus.NOT_FOUND)
       }
-
-      if (recording.purgedAt === null) {
-        await tx
-          .update(interviewRecordings)
-          .set({ snapshot: {}, purgedAt: now, updatedAt: now })
-          .where(eq(interviewRecordings.id, recording.id))
-        await tx.insert(meetingRecorderAuditLog).values({
-          action: 'recording-purged',
-          actorUserId,
-          connectionId: recording.connectionId,
-          interviewRecordingId: recording.id,
-        })
-      }
-
-      const artifacts = await tx
-        .update(recordingMediaArtifacts)
-        .set({ status: 'purging' })
-        .where(
-          and(
-            eq(recordingMediaArtifacts.connectionId, recording.connectionId),
-            eq(recordingMediaArtifacts.externalRecordingId, recording.externalRecordingId),
-            ne(recordingMediaArtifacts.status, 'purged'),
-          ),
-        )
-        .returning({
-          id: recordingMediaArtifacts.id,
-          connectionId: recordingMediaArtifacts.connectionId,
-          externalRecordingId: recordingMediaArtifacts.externalRecordingId,
-          storageKey: recordingMediaArtifacts.storageKey,
-        })
-
       return { recording, artifacts }
     })
 
