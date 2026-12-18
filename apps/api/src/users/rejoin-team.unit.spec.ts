@@ -57,6 +57,8 @@ interface HarnessOpts {
   failMemberInsertAt?: number
   /** role per staff id for the team-staff probe; `null` => archived/unknown (absent from result) */
   staff?: Record<string, string | null>
+  /** `archivedAt` of the joining users' rows, read under the lock (#1690, SR-L-1) */
+  lockedArchivedAt?: Date
 }
 
 /** Default probe role: `hr-*` are HR; anything else is unknown. */
@@ -70,11 +72,18 @@ function makeHarness(opts: HarnessOpts = {}) {
   let memberInserts = 0
 
   const makeHandle = (on: 'tx' | 'db') => ({
-    select: (fields?: unknown) => ({
+    select: (fields?: object) => ({
       from: (t: never) => ({
         where: (cond: SQL) => {
           const c = compile(cond)
           const table = getTableName(t)
+          if (fields && 'archivedAt' in fields) {
+            const lock = async (strength: string) => {
+              log.push({ op: 'lock', on, table, strength, params: c.params })
+              return [{ archivedAt: opts.lockedArchivedAt ?? null }]
+            }
+            return { orderBy: () => ({ for: lock }) }
+          }
           if (fields && table === 'users') {
             // SR-M-1 team-staff role probe: answered out-of-band so the positional log is untouched.
             probes.push({ on, where: c.sql, params: c.params, logLen: log.length })
@@ -325,6 +334,14 @@ describe('UsersService.rejoinTeam — CREATE_NEW', () => {
       USER_SELECT,
       MEMBERSHIP_SELECT,
       { op: 'tx-begin' },
+      // #1690 (SR-L-1): the joining users' rows are locked before any write
+      {
+        op: 'lock',
+        on: 'tx',
+        table: 'users',
+        strength: 'key share',
+        params: [SENIOR_ID, 'hr-1', 'hr-2'],
+      },
       { op: 'insert', on: 'tx', table: 'teams', values: { name: 'Команда Ivan Petrenko' } },
       // backlog 408: one multi-row insert, senior first, then hrIds in order
       {
@@ -370,7 +387,15 @@ describe('UsersService.rejoinTeam — CREATE_NEW', () => {
     )
     expect(h.log.filter((e) => e.table === 'team_members' && e.op === 'insert')).toEqual([])
     // tx-end is never logged: the callback rejected inside the transaction
-    expect(ops(h.log)).toEqual(['select', 'select', 'tx-begin', 'insert'])
+    expect(ops(h.log)).toEqual(['select', 'select', 'tx-begin', 'lock', 'insert'])
+  })
+
+  it('a joining user archived before the lock → 400 ARCHIVED_USER_CANNOT_JOIN_TEAM, nothing written', async () => {
+    const h = makeHarness({ lockedArchivedAt: new Date() })
+    await expect(rejoin(h, { teamMode: 'CREATE_NEW', hrIds: ['hr-1'] })).rejects.toMatchObject(
+      code('ARCHIVED_USER_CANNOT_JOIN_TEAM', 400),
+    )
+    expect(ops(h.log)).toEqual(['select', 'select', 'tx-begin', 'lock'])
   })
 
   it('a failing member insert rejects the whole call (tx rollback is the db’s job)', async () => {

@@ -3,8 +3,8 @@
  * team twin of the projects refusal `assertCanAddMember` (`ARCHIVED_USER_CANNOT_JOIN_PROJECT`).
  *
  * `addTeamMember` checks the user row it already reads (fresh insert and reactivation alike), then
- * again on the user row it already locks FOR UPDATE inside the write (the MANAGER add and the SENIOR
- * add to a DROP team), so an archive committed between the read and the lock is still refused. The
+ * again on the user row every add locks inside the write (#1690, SR-L-1: FOR UPDATE on a MANAGER add,
+ * FOR KEY SHARE otherwise), so an archive committed between the read and the lock is refused. The
  * locked cases keep the first read live and archive only the locked row: a passing first check must
  * not hide a removed second one. Writes are recorded, so "nothing written" is asserted, not assumed.
  */
@@ -147,10 +147,32 @@ describe('addTeamMember refuses an archived user (backlog 503b)', () => {
         txRows: [[{ archivedAt: ARCHIVED }]],
       })
       expect(await outcome(m, admin)).toBe('400 ARCHIVED_USER_CANNOT_JOIN_TEAM')
-      expect(m.txSelects[0]).toMatchObject({ fields: ['archivedAt'], lock: 'update' })
+      expect(m.txSelects[0]).toMatchObject({ fields: ['archivedAt'], lock: 'key share' })
       expect(m.txSelects).toHaveLength(1)
       expectNothingWritten(m)
     })
+
+    // #1690 (SR-L-1): the adds that had no check under a lock, on both write branches.
+    const leftRow = { id: 'row-u1', userId: 'u1', leftAt: LEFT }
+    it.each([
+      ['ADMIN', 'insert', admin, undefined],
+      ['ADMIN', 'reactivation', admin, leftRow],
+      ['HR', 'insert', hr, undefined],
+      ['HR', 'reactivation', hr, leftRow],
+    ])(
+      '%s add to a regular team, %s branch: archived under the lock: refused',
+      async (_role, _branch, actor, existing) => {
+        const m = makeDeps({
+          team: team([{ userId: 'hr-1', role: 'HR' }]),
+          user: user('JUNIOR', null),
+          existing,
+          txRows: [[{ archivedAt: ARCHIVED }]],
+        })
+        expect(await outcome(m, actor)).toBe('400 ARCHIVED_USER_CANNOT_JOIN_TEAM')
+        expect(m.txSelects).toMatchObject([{ fields: ['archivedAt'], lock: 'key share' }])
+        expectNothingWritten(m)
+      },
+    )
 
     it('ADMIN add of a SENIOR to a DROP team: live under the lock still succeeds', async () => {
       const m = makeDeps({

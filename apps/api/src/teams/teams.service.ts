@@ -16,7 +16,7 @@ import { isExclusivelyMine } from '../common/manager-scope'
 import { archiveTeam, getTeamArchiveImpact, unarchiveTeam } from './team-archive.util'
 import type { TeamArchiveDeps } from './team-archive.util'
 import { indexTeamProjects, mapTeam } from './team-mapping.util'
-import { addTeamMembers } from './team-members-write.util'
+import { addTeamMembers, lockJoiningUsers } from './team-members-write.util'
 import {
   assertUserRole as assertUserRoleRead,
   fetchAllProjects as fetchAllProjectsRead,
@@ -116,6 +116,7 @@ export class TeamsService {
     // Wrap team + members INSERT in a transaction so a partial failure (team
     // inserted but members not) cannot leave an orphaned team row.
     const team = await this.db.db.transaction(async (tx) => {
+      await lockJoiningUsers(tx, [seniorId, ...hrIds])
       const [inserted] = await tx
         .insert(teams)
         .values({ name, managerId })
@@ -429,6 +430,7 @@ export class TeamsService {
       .where(eq(users.id, dropId))
       .then((rows) => rows[0])
     if (!dropUser) throw apiError('DROP_NOT_FOUND', HttpStatus.BAD_REQUEST)
+    await lockJoiningUsers(handle, [dropId, ...hrIds])
 
     const inserted = await handle
       .insert(teams)
@@ -789,6 +791,7 @@ export class TeamsService {
     if (team.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
 
     await this.assertUserRole(seniorId, 'SENIOR', tx, true)
+    await lockJoiningUsers(handle, [seniorId])
 
     const existingSenior = await handle
       .select()

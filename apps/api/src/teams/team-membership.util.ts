@@ -9,7 +9,12 @@ import type { NotificationsService } from '../notifications/notifications.servic
 import { isExclusivelyMine } from '../common/manager-scope'
 import { MEMBER_ROLES, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
 import type { TeamAuditLogService } from './team-audit-log.service'
-import { addTeamMembers, assertCanJoinTeam, reactivateTeamMember } from './team-members-write.util'
+import {
+  addTeamMembers,
+  assertCanJoinTeam,
+  lockJoiningUsers,
+  reactivateTeamMember,
+} from './team-members-write.util'
 import type { TeamsDb } from './team-membership-read.util'
 import { buildTeamMemberAddedNotifications } from './team-notifications.util'
 
@@ -82,8 +87,8 @@ export async function addTeamMember(
     throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
   }
   // Backlog 503(b): after the 403 scope refusals, so an out-of-scope caller learns nothing about the
-  // target's archived state. Covers the insert and the reactivation branch below; re-checked on the
-  // locked user row where `guardDropTeam` takes one.
+  // target's archived state. Covers the insert and the reactivation branch below; `guardAdd`
+  // repeats it on the locked user row in both.
   assertCanJoinTeam(user)
 
   // Prevent adding a second SENIOR
@@ -151,30 +156,24 @@ export async function addTeamMember(
   // Round 6 (SO-R5-1/2): so do the MANAGER checks, on every add of his, under the same two locks.
   // SR-R11-M-1: on a DROP team the notification insert takes KEY SHARE on the team's DROP user row,
   // which drop archive locks first, then the team row. So every other add to a DROP team locks
-  // that drop row up front, before the team row and the membership insert (a SENIOR's own row
-  // before it: senior before drop). A DROP joining a DROP team locks itself in `assertDropTeamSlot`.
+  // that drop row up front, before the team row and the membership insert (the added user's own row
+  // before it). A DROP joining a DROP team locks itself in `assertDropTeamSlot`.
   // Round 12 (SO-R12-F-1), reworded for R13-SR-L-1: the ADMIN/HR DROP-team add takes no FOR UPDATE
   // on the team row. On the insert branch the new membership row's FK takes KEY SHARE on the team
   // row; on the reactivation branch (UPDATE of `left_at` only, no FK column changed) no team-row
-  // lock is taken at all. On both, the drop-row user lock (senior before drop) is the row lock the
-  // add serialises on.
+  // lock is taken at all. On both, the drop-row user lock (the added user before the drop) is the
+  // row lock the add serialises on.
+  // PR #1690 (SR-L-1): every path locks the added user's row first and repeats the archived refusal
+  // under that lock: the first two guards on their own FOR UPDATE read, the rest `lockJoiningUsers`.
   const onDropTeam = team.type === 'DROP'
-  const guardDropTeam = async (tx: DrizzleTx): Promise<void> => {
+  const guardAdd = async (tx: DrizzleTx): Promise<void> => {
     if (user.role === 'DROP' && onDropTeam) {
       await assertDropTeamSlot(tx, teamId, userId, currentUser)
     } else if (currentUser.role === 'MANAGER') {
       await assertManagerAddUnderLock(tx, teamId, userId, user.role, currentUser, onDropTeam)
-    } else if (onDropTeam) {
-      if (user.role === 'SENIOR') {
-        const [own] = await tx
-          .select({ archivedAt: users.archivedAt })
-          .from(users)
-          .where(eq(users.id, userId))
-          .for('update')
-        // Backlog 503(b): an archive committed after the first read is refused under the lock.
-        if (own) assertCanJoinTeam(own)
-      }
-      await lockDropOfTeam(tx, teamId)
+    } else {
+      await lockJoiningUsers(tx, [userId])
+      if (onDropTeam) await lockDropOfTeam(tx, teamId)
     }
   }
   const notify = async (tx: DrizzleTx): Promise<void> => {
@@ -188,7 +187,7 @@ export async function addTeamMember(
       throw apiError('TEAM_USER_ALREADY_MEMBER', HttpStatus.BAD_REQUEST)
     }
     await deps.db.transaction(async (tx) => {
-      await guardDropTeam(tx)
+      await guardAdd(tx)
       await reactivateTeamMember(tx, existing.id)
       // SR-R10-M-1: the advisory lock (dirty mark) after the notification insert, which locks each
       // recipient's user row. Rows first, then the lock, as `enqueueDerivedDirty` documents.
@@ -199,7 +198,7 @@ export async function addTeamMember(
   }
 
   await deps.db.transaction(async (tx) => {
-    await guardDropTeam(tx)
+    await guardAdd(tx)
     await addTeamMembers(tx, [{ teamId, userId }])
     // SR-R10-M-1: after notify, the same rows-then-lock order as the reactivation branch above.
     await notify(tx)

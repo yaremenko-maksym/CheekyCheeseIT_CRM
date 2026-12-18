@@ -22,6 +22,7 @@ import type { SessionUser } from '@crm/shared'
 import { TeamAuditLogService } from './team-audit-log.service'
 import { TeamsService } from './teams.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { makeJoinLock } from '../test/__test-helpers__/join-lock'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { isExclusivelyMine } from '../common/manager-scope'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
@@ -129,6 +130,7 @@ function makeDb({
     createdAt: new Date(),
     updatedAt: new Date(),
   } as Record<string, unknown>,
+  joinLock = makeJoinLock(),
 } = {}): DrizzleDb {
   // Track call index so each sequential .where() resolution picks the right mock.
   let selectCallIdx = 0
@@ -175,7 +177,7 @@ function makeDb({
       delete: vi.fn(),
       transaction: vi.fn().mockImplementation(async (fn: unknown) => {
         return (fn as (tx: unknown) => Promise<unknown>)({
-          select: selectFn,
+          select: joinLock.select,
           insert: insertFn,
           update: vi.fn(),
         })
@@ -302,6 +304,26 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
     const [handle, ...rest] = vi.mocked(markSeniorDirty).mock.calls.at(-1)!
     expect(handle).not.toBe(db.db)
     expect(rest).toEqual([seniorUser.id, 'senior.team'])
+  })
+
+  it('#1690 SR-L-1: senior and HRs are locked first; one archived under the lock → nothing inserted', async () => {
+    const joinLock = makeJoinLock()
+    joinLock.archivedAt = new Date()
+    const db = makeDb({
+      userLookups: {
+        [seniorUser.id]: makeDbUser(seniorUser.id, 'SENIOR'),
+        [hrUser.id]: makeDbUser(hrUser.id, 'HR'),
+      },
+      joinLock,
+    })
+
+    await expect(
+      makeService(db).create('Team X', seniorUser.id, [hrUser.id], adminUser),
+    ).rejects.toMatchObject({
+      response: { code: 'ARCHIVED_USER_CANNOT_JOIN_TEAM', statusCode: 400 },
+    })
+    expect(joinLock.locks).toEqual([['key share', seniorUser.id, hrUser.id]])
+    expect(db.db.insert).not.toHaveBeenCalled()
   })
 
   it('AC1h: HR caller is always forbidden — create is ADMIN-only (HIGH-2 fix)', async () => {

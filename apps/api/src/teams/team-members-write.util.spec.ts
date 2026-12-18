@@ -1,7 +1,44 @@
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
-import { teamMembers } from '../database/schema'
+import { teamMembers, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
-import { addTeamMembers, reactivateTeamMember } from './team-members-write.util'
+import { addTeamMembers, lockJoiningUsers, reactivateTeamMember } from './team-members-write.util'
+
+// #1690 (SR-L-1): the archived check under a lock, shared by every join path.
+describe('lockJoiningUsers', () => {
+  function fakeLockHandle(rows: Array<{ archivedAt: Date | null }>) {
+    const lock = vi.fn(async (_strength: string) => rows)
+    const orderBy = vi.fn((_order: SQL) => ({ for: lock }))
+    const where = vi.fn((_cond: SQL) => ({ orderBy }))
+    const from = vi.fn((_table: unknown) => ({ where }))
+    const select = vi.fn((_fields: unknown) => ({ from }))
+    return { handle: { select } as unknown as DrizzleTx, select, from, where, orderBy, lock }
+  }
+  const render = (part: SQL) => new PgDialect().sqlToQuery(part)
+
+  it('reads archivedAt under FOR KEY SHARE on the user rows, in ascending id order', async () => {
+    const f = fakeLockHandle([{ archivedAt: null }, { archivedAt: null }])
+    await expect(lockJoiningUsers(f.handle, ['u2', 'u1'])).resolves.toBeUndefined()
+    expect(f.select).toHaveBeenCalledWith({ archivedAt: users.archivedAt })
+    expect(f.from).toHaveBeenCalledWith(users)
+    expect(render(f.where.mock.calls[0]![0])).toMatchObject({
+      sql: '"users"."id" in ($1, $2)',
+      params: ['u2', 'u1'],
+    })
+    expect(render(f.orderBy.mock.calls[0]![0]).sql).toBe('"users"."id" asc')
+    // Not FOR UPDATE: two adds that notify each other's user would deadlock on it.
+    expect(f.lock).toHaveBeenCalledWith('key share')
+  })
+
+  it('refuses when any locked user is archived, not only the first', async () => {
+    const f = fakeLockHandle([{ archivedAt: null }, { archivedAt: new Date() }])
+    await expect(lockJoiningUsers(f.handle, ['u1', 'u2'])).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'ARCHIVED_USER_CANNOT_JOIN_TEAM' },
+    })
+  })
+})
 
 function fakeHandle(failWith?: unknown) {
   const values = vi.fn(async () => {
@@ -21,6 +58,30 @@ describe('addTeamMembers', () => {
     await addTeamMembers(f.handle, rows)
     expect(f.insert).toHaveBeenCalledTimes(1)
     expect(f.insert).toHaveBeenCalledWith(teamMembers)
+    expect(f.values).toHaveBeenCalledWith(rows)
+  })
+
+  // #1690 (CR-L-1): a repeated HR id made two active rows of one pair.
+  it('writes a repeated (team, user) pair once, whatever the uuid case', async () => {
+    const f = fakeHandle()
+    await addTeamMembers(f.handle, [
+      { teamId: 't1', userId: 'h2' },
+      { teamId: 't1', userId: 'h2' },
+      { teamId: 'T1', userId: 'H2' },
+      { teamId: 't1', userId: 'h3' },
+    ])
+    const [written] = f.values.mock.calls[0] as unknown as [Array<{ userId: string }>]
+    expect(written.map((r) => r.userId.toLowerCase())).toEqual(['h2', 'h3'])
+  })
+
+  it('keeps one user on two teams and two users on one team', async () => {
+    const f = fakeHandle()
+    const rows = [
+      { teamId: 'T1', userId: 'u1' },
+      { teamId: 'T2', userId: 'u1' },
+      { teamId: 'T2', userId: 'u2' },
+    ]
+    await addTeamMembers(f.handle, rows)
     expect(f.values).toHaveBeenCalledWith(rows)
   })
 

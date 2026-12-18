@@ -96,14 +96,16 @@ export function makeDeps(opts: {
       const rows = Promise.resolve(txQueue.shift() ?? [])
       const tail = (w: SQL) => {
         s.where = w
+        const lockRows = (lock: string, cfg?: { of?: unknown }) => {
+          s.lock = lock
+          if (cfg) s.lockOf = cfg.of
+          return rows
+        }
         return {
           // Awaited directly (`assertSeniorOnNoActiveTeam` on the tx, round 7, SO-R6-E1).
           then: rows.then.bind(rows),
-          for: (lock: string, cfg?: { of?: unknown }) => {
-            s.lock = lock
-            if (cfg) s.lockOf = cfg.of
-            return rows
-          },
+          for: lockRows,
+          orderBy: () => ({ for: lockRows }),
           limit: () => rows,
         }
       }

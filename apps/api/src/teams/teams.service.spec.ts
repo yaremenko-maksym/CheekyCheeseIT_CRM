@@ -6,6 +6,7 @@ import type { SessionUser } from '@crm/shared'
 import { TeamAuditLogService } from './team-audit-log.service'
 import { TeamsService } from './teams.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { makeJoinLock } from '../test/__test-helpers__/join-lock'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 
@@ -103,6 +104,7 @@ function makeDb({
   // insert(...) (insert = the audit row, via teamAuditLogService.record(tx)).
   const txInsertValues = vi.fn().mockResolvedValue([])
   const tx = {
+    select: makeJoinLock().select,
     update: vi.fn().mockImplementation(makeUpdateChain),
     insert: vi.fn().mockReturnValue({ values: txInsertValues }),
   }

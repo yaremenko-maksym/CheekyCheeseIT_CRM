@@ -4,7 +4,11 @@ import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { teamMembers, teams, type User } from '../database/schema'
-import { addTeamMembers, assertCanJoinTeam } from '../teams/team-members-write.util'
+import {
+  addTeamMembers,
+  assertCanJoinTeam,
+  lockJoiningUsers,
+} from '../teams/team-members-write.util'
 import type { TeamsService } from '../teams/teams.service'
 import { assertTeamStaffRoles } from './team-staff.util'
 
@@ -86,15 +90,15 @@ export class RejoinTeamService {
     // SR-M-1 follow-up (#999): same role invariant as createUser CREATE_NEW — a teamless SENIOR
     // may only enrol real, non-archived HRs. Validated BEFORE any write.
     await assertTeamStaffRoles(this.db.db, [...new Set(data.hrIds)])
+    const memberIds = [seniorId, ...data.hrIds]
     return this.db.db.transaction(async (tx) => {
+      await lockJoiningUsers(tx, memberIds)
       const inserted = await tx
         .insert(teams)
         .values({ name: `Команда ${user.displayName}` })
         .returning()
       const team = inserted[0]
       if (!team) throw new Error('Failed to create senior team')
-      // A repeated HR id would be a second active row of one pair (a 409 under the unique index).
-      const memberIds = [...new Set([seniorId, ...data.hrIds!])]
       await addTeamMembers(
         tx,
         memberIds.map((userId) => ({ teamId: team.id, userId })),
