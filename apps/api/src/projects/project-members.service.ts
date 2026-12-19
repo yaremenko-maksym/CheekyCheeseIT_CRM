@@ -111,9 +111,18 @@ export class ProjectMembersService {
     const [user] = await lockUserRowsFirst(tx, [
       [userId, currentUser.role === 'MANAGER' ? 'update' : 'no key update'],
     ])
+    const members = await this.lockProjectMembers(tx, projectId, currentUser)
+    if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    await this.assertMayJoin(db, { id: projectId, members }, user, currentUser)
+  }
+
+  /**
+   * Locks the project, repeats the actor's scope on the locked row and reads the active members under
+   * the lock: every add and removal of a project takes it, so the list holds until COMMIT.
+   */
+  private async lockProjectMembers(tx: DrizzleTx, projectId: string, currentUser: SessionUser) {
     const [project] = await tx
       .select({
-        id: projects.id,
         seniorId: projects.seniorId,
         dropId: projects.dropId,
         managerId: projects.managerId,
@@ -123,13 +132,11 @@ export class ProjectMembersService {
       .where(eq(projects.id, projectId))
       .for('no key update')
     if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
-    await this.assertProjectOpen(db, project, currentUser)
-    if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    const members = await tx.query.projectMembers.findMany({
+    await this.assertProjectOpen({ db: tx }, project, currentUser)
+    return tx.query.projectMembers.findMany({
       where: and(eq(projectMembers.projectId, projectId), isNull(projectMembers.leftAt)),
       with: { user: { columns: { role: true } } },
     })
-    await this.assertMayJoin(db, { id: project.id, members }, user, currentUser)
   }
 
   /** The actor's scope over the project. Asked before the user is read, so nothing leaks of him. */
@@ -138,7 +145,7 @@ export class ProjectMembersService {
     project: Pick<typeof projects.$inferSelect, 'seniorId' | 'dropId' | 'managerId' | 'archivedAt'>,
     currentUser: SessionUser,
   ): Promise<void> {
-    // HR cross-team scoping: HR may only add members to projects in their own teams.
+    // HR cross-team scoping: HR may only add or remove members of projects in their own teams.
     await this.access.assertHrCanManageProject(project, currentUser, db)
     // SR-M-1: a membership on an archived project would mint PENDING salaries on a dead project.
     // Refused on the MANAGER path (the grant this PR opens); ADMIN/HR keep today's behaviour.
@@ -217,11 +224,8 @@ export class ProjectMembersService {
     })) as ProjectWithRelations | undefined
     if (!projectForScope) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
 
-    await this.access.assertHrCanManageProject(projectForScope, currentUser)
     // QA-MED-1 / owner Q1: his archived project is out of his scope, the same refusal as addMember.
-    if (currentUser.role === 'MANAGER' && projectForScope.archivedAt) {
-      throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
-    }
+    await this.assertProjectOpen(this.db, projectForScope, currentUser)
 
     const activeMember = await this.db.db.query.projectMembers.findFirst({
       where: and(
@@ -236,9 +240,30 @@ export class ProjectMembersService {
     const userToRemove = await this.db.db.query.users.findFirst({ where: eq(users.id, userId) })
     assertCanRemoveMember(userToRemove, projectForScope.members)
 
-    await this.db.db
+    await withDeadlockRetry(() =>
+      this.db.db.transaction((tx) => this.lockAndRemove(tx, projectId, userId, currentUser)),
+    )
+  }
+
+  /**
+   * The checks of `removeMember` again, on locked rows, then the write: two removals at once would
+   * each count the other's HR and leave the project without one. Same locks and order as an add
+   * (`lockAndRecheck`); the user lock holds the role the last-HR rule reads.
+   */
+  private async lockAndRemove(
+    tx: DrizzleTx,
+    projectId: string,
+    userId: string,
+    currentUser: SessionUser,
+  ): Promise<void> {
+    const [user] = await lockUserRowsFirst(tx, [[userId, 'no key update']])
+    const members = await this.lockProjectMembers(tx, projectId, currentUser)
+    const member = members.find((m) => m.userId === user?.id)
+    if (!member) throw apiError('ACTIVE_MEMBER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    assertCanRemoveMember(user, members)
+    await tx
       .update(projectMembers)
       .set({ leftAt: new Date() })
-      .where(eq(projectMembers.id, activeMember.id))
+      .where(eq(projectMembers.id, member.id))
   }
 }

@@ -27,7 +27,7 @@ function make(
   opts: {
     project?: unknown
     target?: unknown
-    activeMember?: unknown
+    activeMember?: Row
     locked?: {
       project?: Row | null
       target?: Row | null
@@ -47,11 +47,16 @@ function make(
     over === null ? [] : [{ ...(first as Row), ...over }]
   const txMembersFind = vi.fn().mockResolvedValue(undefined)
   for (const m of opts.locked?.activeMembers ?? []) txMembersFind.mockResolvedValueOnce(m)
-  const txMembersList = vi
-    .fn()
-    .mockResolvedValue(opts.locked?.members ?? (opts.project as Row | undefined)?.['members'])
+  // `activeMember` is the row of `target` on the project, in the list read under the lock too.
+  const members = opts.activeMember
+    ? [{ userId: 'u1', user: opts.target, leftAt: null, ...opts.activeMember }]
+    : (opts.project as Row | undefined)?.['members']
+  const txMembersList = vi.fn().mockResolvedValue(opts.locked?.members ?? members)
+  const whereUpdate = vi.fn().mockResolvedValue(undefined)
+  const set = vi.fn().mockReturnValue({ where: whereUpdate })
   const tx = {
     insert: vi.fn().mockReturnValue({ values: insertValues }),
+    update: vi.fn().mockReturnValue({ set }),
     select: (fields: Row) => ({
       from: (table: Table) => ({
         where: (where: unknown) => ({
@@ -68,8 +73,6 @@ function make(
     }),
     query: { projectMembers: { findFirst: txMembersFind, findMany: txMembersList } },
   }
-  const whereUpdate = vi.fn().mockResolvedValue(undefined)
-  const set = vi.fn().mockReturnValue({ where: whereUpdate })
   const db = {
     db: {
       query: {
@@ -78,7 +81,6 @@ function make(
         projectMembers: { findFirst: membersFind },
       },
       transaction: vi.fn(async (fn: (t: unknown) => Promise<void>) => fn(tx)),
-      update: vi.fn().mockReturnValue({ set }),
     },
   }
   const access = {
@@ -92,7 +94,7 @@ function make(
   const svc = new ProjectMembersService(db as never, access as never, notifications as never)
   return {
     ...{ svc, db, tx, access, notifications, insertValues, set, locks, lockedFields },
-    ...{ projectsFind, usersFind, membersFind, txMembersFind, txMembersList },
+    ...{ projectsFind, usersFind, membersFind, txMembersFind, txMembersList, whereUpdate },
   }
 }
 
@@ -230,7 +232,7 @@ describe('ProjectMembersService — MANAGER (manager-role plan PR 3)', () => {
   it('removes a member after the project scope check', async () => {
     const h = make({ project, activeMember: { id: 'm1' }, target: { id: 'u1', role: 'JUNIOR' } })
     await h.svc.removeMember('p1', 'u1', mgr)
-    expect(h.access.assertHrCanManageProject).toHaveBeenCalledWith(project, mgr)
+    expect(h.access.assertHrCanManageProject).toHaveBeenNthCalledWith(1, project, mgr, h.db)
     expect(h.set).toHaveBeenCalledWith({ leftAt: expect.any(Date) })
   })
 
@@ -352,7 +354,7 @@ describe('ProjectMembersService.addMember under the row locks', () => {
     const h = make({ project, target: junior })
     await h.svc.addMember('p1', 'u1', user(role))
     expect(h.locks).toEqual([`users ${mode} u1`, 'projects no key update p1'])
-    expect(h.lockedFields[1]).toEqual(['id', 'seniorId', 'dropId', 'managerId', 'archivedAt'])
+    expect(h.lockedFields[1]).toEqual(['seniorId', 'dropId', 'managerId', 'archivedAt'])
     expect(h.insertValues).toHaveBeenCalledTimes(1)
   })
 
@@ -428,4 +430,77 @@ describe('ProjectMembersService.addMember under the row locks', () => {
       expect(h.insertValues).not.toHaveBeenCalled()
     },
   )
+})
+
+// Round 16 of S5 (CR-H-1): `removeMember` counted the HRs on an unlocked read, so two removals at once
+// could take the last two.
+describe('ProjectMembersService.removeMember under the row locks', () => {
+  const mgr = user('MANAGER', 'mgr-1')
+  const hr = (n: number) => ({ id: `m${n}`, userId: `u${n}`, leftAt: null, user: { role: 'HR' } })
+  const twoHrs = { ...project, members: [hr(1), hr(2)] }
+  /** The fast checks pass for the HR u1; `locked` is what changed before the locks were granted. */
+  const makeRemoval = (locked: NonNullable<Parameters<typeof make>[0]>['locked'] = {}) =>
+    make({
+      project: twoHrs,
+      target: { id: 'u1', role: 'HR' },
+      activeMember: { id: 'm1' },
+      locked: { members: twoHrs.members, ...locked },
+    })
+
+  it('locks the user, then the project, reads its active members and ends that membership', async () => {
+    const h = makeRemoval()
+    await h.svc.removeMember('p1', 'U1', mgr)
+    expect(h.locks).toEqual(['users no key update u1', 'projects no key update p1'])
+    expect(whereOf(h.txMembersList, 0).params).toEqual(['p1'])
+    expect(h.access.assertHrCanManageProject.mock.calls[1]!.slice(1)).toEqual([mgr, { db: h.tx }])
+    expect(h.set).toHaveBeenCalledTimes(1)
+    expect(compileWhere(h.whereUpdate.mock.calls[0]![0]).params).toEqual(['m1'])
+  })
+
+  it.each([
+    ['the project is gone', { project: null }, 404, 'PROJECT_NOT_FOUND'],
+    [
+      'his project is archived',
+      { project: { archivedAt: new Date() } },
+      400,
+      'PROJECT_ALREADY_ARCHIVED',
+    ],
+    ['he left already', { members: [hr(2), hr(3)] }, 404, 'ACTIVE_MEMBER_NOT_FOUND'],
+    ['the user is gone', { target: null }, 404, 'ACTIVE_MEMBER_NOT_FOUND'],
+    ['the other HR left', { members: [hr(1)] }, 400, 'CANNOT_REMOVE_LAST_ROLE_MEMBER'],
+  ])('%s when the locks are taken: refused, nothing written', async (_l, locked, status, code) => {
+    const h = makeRemoval(locked)
+    await expect(h.svc.removeMember('p1', 'u1', mgr)).rejects.toMatchObject({
+      status,
+      response: { code },
+    })
+    expect(h.locks).toHaveLength(2)
+    expect(h.set).not.toHaveBeenCalled()
+  })
+
+  it('a scope lost under the locks is refused', async () => {
+    const h = makeRemoval()
+    h.access.assertHrCanManageProject
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('LOST'))
+    await expect(h.svc.removeMember('p1', 'u1', mgr)).rejects.toThrow('LOST')
+    expect(h.set).not.toHaveBeenCalled()
+  })
+
+  it('an HR who became a JUNIOR under the lock is no longer the last HR', async () => {
+    const h = makeRemoval({
+      target: { role: 'JUNIOR' },
+      members: [{ ...hr(1), user: { role: 'JUNIOR' } }],
+    })
+    await h.svc.removeMember('p1', 'u1', mgr)
+    expect(h.set).toHaveBeenCalledTimes(1)
+  })
+
+  it('a deadlock is retried', async () => {
+    const h = makeRemoval()
+    h.db.db.transaction.mockRejectedValueOnce(Object.assign(new Error('x'), { code: '40P01' }))
+    await h.svc.removeMember('p1', 'u1', mgr)
+    expect(h.db.db.transaction).toHaveBeenCalledTimes(2)
+    expect(h.set).toHaveBeenCalledTimes(1)
+  })
 })

@@ -6,7 +6,9 @@
  *    one project or one JUNIOR on two. The actor's scope and both archived states could change while
  *    it waited, too.
  * 2. `update` with a new drop waits for the project row. A MANAGER who lost the project, or whose
- *    project was archived in that time (or before a deadlock retry), still changed it.
+ *    project was archived in that time (or before a deadlock retry), still changed it. So did an HR
+ *    whose teams had lost it: he overwrote the drop an ADMIN had just set.
+ * 3. `removeMember` counted the HRs on an unlocked read: two removals at once could take the last two.
  *
  * INTERLEAVING, no sleeps: the first transaction parks after its whole callback, before COMMIT. The
  * second write starts, and the spec waits until its backend is blocked on a lock or the call has
@@ -52,7 +54,10 @@ const JUNIOR_ID = userId(7)
 const JUNIOR_2_ID = userId(8)
 const HR_ID = userId(9)
 const DROP_ID = userId(10)
-const USER_IDS = Array.from({ length: 10 }, (_, i) => userId(i + 1))
+/** Teammates of the HR; the project of the HR's drop edit is in his scope only through the first. */
+const TEAM_DROP_ID = userId(11)
+const TEAM_DROP_2_ID = userId(12)
+const USER_IDS = Array.from({ length: 12 }, (_, i) => userId(i + 1))
 const TEAM_ID = '17162000-0000-4000-cc00-000000000001'
 const OTHER_TEAM_ID = '17162000-0000-4000-cc00-000000000002'
 const TEAM_IDS = [TEAM_ID, OTHER_TEAM_ID]
@@ -156,11 +161,14 @@ const refused = (status: number, code: string) => ({
 const service = (client: Client) =>
   buildProjectsService(client.svc, {
     notifications: new NotificationsService(client.svc, { record: () => undefined } as never),
+    approvals: { getStatus: async () => 'NONE' } as never,
   })
 const addMember = (client: Client, projectId: string, id: string, actor: SessionUser) =>
   service(client).addMember(projectId, id, actor)
-const changeDrop = (client: Client) =>
-  service(client).update(PROJECT_ID, { dropId: DROP_ID }, MANAGER)
+const removeMember = (client: Client, id: string, actor: SessionUser) =>
+  service(client).removeMember(PROJECT_ID, id, actor)
+const changeDrop = (client: Client, dropId = DROP_ID, actor = MANAGER) =>
+  service(client).update(PROJECT_ID, { dropId }, actor)
 
 /** A foreign transaction on the first client: `write`, then COMMIT when the race releases it. */
 const concurrently = (write: (tx: DrizzleTx) => Promise<unknown>) => () =>
@@ -237,6 +245,8 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
         user(SENIOR_ID, 'SENIOR'),
         user(FOREIGN_SENIOR_ID, 'SENIOR'),
         user(TEAM_HR_ID, 'HR'),
+        user(TEAM_DROP_ID, 'DROP'),
+        user(TEAM_DROP_2_ID, 'DROP'),
       ])
     // Created by the MANAGER and tied to nothing: exclusively his.
     await db
@@ -254,6 +264,8 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
     await db.insert(teamMembers).values([
       { teamId: TEAM_ID, userId: SENIOR_ID },
       { teamId: TEAM_ID, userId: TEAM_HR_ID },
+      { teamId: TEAM_ID, userId: TEAM_DROP_ID },
+      { teamId: TEAM_ID, userId: TEAM_DROP_2_ID },
     ])
     await db.insert(projects).values(
       PROJECT_IDS.map((id) => ({
@@ -399,6 +411,94 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       await changeDrop(second)
       expect(second.deadlockOnce).toBeUndefined()
       expect(await dropOf()).toBe(DROP_ID)
+    })
+  })
+
+  describe('update with a new drop by an HR', () => {
+    beforeEach(() =>
+      first.svc.db
+        .update(projects)
+        .set({ seniorId: FOREIGN_SENIOR_ID, dropId: TEAM_DROP_ID })
+        .where(eq(projects.id, PROJECT_ID)),
+    )
+
+    it("an ADMIN moves the project out of his teams while it waits: 403, the ADMIN's drop stays", async () => {
+      const result = await race(
+        () => changeDrop(first, DROP_ID, ADMIN),
+        () => changeDrop(second, TEAM_DROP_2_ID, TEAM_HR),
+      )
+      expect(result).toMatchObject({ blocked: true, late: { status: 'rejected' } })
+      expect(await dropOf()).toBe(DROP_ID)
+      // The same answer as the same call gets when nothing races it.
+      const alone = await changeDrop(second, TEAM_DROP_2_ID, TEAM_HR).catch((e: unknown) => e)
+      const raced = (result.late as PromiseRejectedResult).reason
+      expect(raced).toMatchObject({ status: 403 })
+      expect(raced.response).toEqual((alone as { response: unknown }).response)
+    })
+
+    it('the project stays in his teams while it waits: he changes the drop', async () => {
+      const result = await race(editProject({ name: 'I17162 renamed' }), () =>
+        changeDrop(second, TEAM_DROP_2_ID, TEAM_HR),
+      )
+      expect(result).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+      expect(await dropOf()).toBe(TEAM_DROP_2_ID)
+    })
+  })
+
+  describe('removeMember', () => {
+    const onProject = (...ids: string[]) =>
+      first.svc.db
+        .insert(projectMembers)
+        .values(ids.map((id) => ({ projectId: PROJECT_ID, userId: id })))
+
+    it.each([
+      ['an ADMIN', ADMIN],
+      ['an HR', TEAM_HR],
+      ['a MANAGER', MANAGER],
+    ])('two removals of the last two HRs, the second by %s: one HR stays, 400', async (_l, by) => {
+      await onProject(HR_ID, TEAM_HR_ID)
+      const result = await race(
+        () => removeMember(first, HR_ID, ADMIN),
+        () => removeMember(second, TEAM_HR_ID, by),
+      )
+      expect(result).toMatchObject(refused(400, 'CANNOT_REMOVE_LAST_ROLE_MEMBER'))
+      expect(await active()).toEqual(['a 6'])
+    })
+
+    it('two removals of one member: one ends the membership, the other gets 404', async () => {
+      await onProject(JUNIOR_ID)
+      const result = await race(
+        () => removeMember(first, JUNIOR_ID, ADMIN),
+        () => removeMember(second, JUNIOR_ID, ADMIN),
+      )
+      expect(result).toMatchObject(refused(404, 'ACTIVE_MEMBER_NOT_FOUND'))
+      expect(await active()).toEqual([])
+    })
+
+    it.each([
+      [
+        'a MANAGER whose project goes to another',
+        MANAGER,
+        { managerId: OTHER_MANAGER_ID },
+        refused(403, 'MANAGER_PROJECT_OUT_OF_SCOPE'),
+      ],
+      [
+        'a MANAGER whose project is archived',
+        MANAGER,
+        { archivedAt: new Date() },
+        refused(400, 'PROJECT_ALREADY_ARCHIVED'),
+      ],
+      [
+        'an HR whose team loses the project',
+        TEAM_HR,
+        { seniorId: FOREIGN_SENIOR_ID },
+        refused(403, 'PROJECT_NOT_IN_YOUR_TEAMS'),
+      ],
+    ])('%s while the removal waits: refused, he stays', async (_l, actor, patch, outcome) => {
+      await onProject(JUNIOR_ID)
+      const result = await race(editProject(patch), () => removeMember(second, JUNIOR_ID, actor))
+      expect(result).toMatchObject(outcome)
+      expect(await active()).toEqual(['a 7'])
     })
   })
 })

@@ -8,6 +8,7 @@
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { getTableName, type SQL, type Table } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getHrScope } from '../common/hr-access.service'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { markProjectEditDirty, touchesProjectClient } from '../job-sourcing/dirty-producers'
 import { projects } from '../database/schema'
@@ -18,11 +19,18 @@ vi.mock('../common/manager-scope', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../common/manager-scope')>()),
   isExclusivelyMine: vi.fn(),
 }))
+vi.mock('../common/hr-access.service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../common/hr-access.service')>()),
+  getHrScope: vi.fn(),
+}))
 const exclusive = vi.mocked(isExclusivelyMine)
+const hrScope = vi.mocked(getHrScope)
 const ADMIN = { id: 'adm-1', role: 'ADMIN' } as const
 const MANAGER = { id: 'mgr-1', role: 'MANAGER' } as const
+const HR = { id: 'hr-1', role: 'HR' } as const
 beforeEach(() => {
   exclusive.mockReset().mockResolvedValue(true)
+  hrScope.mockReset().mockResolvedValue({ seniorIds: [], dropIds: [] })
 })
 
 const dialect = new PgDialect()
@@ -184,13 +192,16 @@ describe('writeProjectUpdate', () => {
   const data = { name: 'X' }
   const onDraft = vi.fn(async (_tx: unknown, _oldDropId: string | null) => undefined)
   const LOCK_PROJECT = [
-    'select status,dropId,managerId,archivedAt',
+    'select status,seniorId,dropId,managerId,archivedAt',
     'from projects',
     'where "projects"."id" = $1 ["p1"]',
     'for no key update',
   ]
   const WRITE = ['update projects', 'update where "projects"."id" = $1']
-  const ACTIVE_PROJECT = { status: 'ACTIVE', dropId: 'd0', managerId: 'mgr-1', archivedAt: null }
+  const ACTIVE_PROJECT = {
+    ...{ status: 'ACTIVE', seniorId: 's0', dropId: 'd0' },
+    ...{ managerId: 'mgr-1', archivedAt: null },
+  }
   /** CR-H-1 of #1712: the approval row of a new drop names its proposer, so his row is locked too. */
   const proposerLock = (id: string) => [
     'select id',
@@ -322,16 +333,43 @@ describe('writeProjectUpdate', () => {
   })
 
   it.each([
-    ['ADMIN', ADMIN],
-    ['HR', { id: 'hr-1', role: 'HR' } as const],
+    ['ADMIN', ADMIN, 0],
+    ['HR', HR, 1],
   ])(
     '%s is not refused for the manager or the archive of the locked project',
-    async (_l, actor) => {
+    async (_l, actor, scopeReads) => {
+      hrScope.mockResolvedValue({ seniorIds: ['s0'], dropIds: [] })
       const h = harness([{ ...ACTIVE_PROJECT, managerId: 'mgr-2', archivedAt: new Date() }])
       await writeProjectUpdate(h.db as never, project, { dropId: null }, null, actor, onDraft)
       expect(h.steps).toEqual([...LOCK_PROJECT, ...WRITE])
+      expect(hrScope).toHaveBeenCalledTimes(scopeReads)
     },
   )
+
+  // Round 16 of S5 (SR-H-1): the HR's scope over the locked project, read on the transaction.
+  it.each([
+    ['through its senior', { seniorIds: ['s0'], dropIds: [] }, {}, undefined],
+    ['through its drop', { seniorIds: [], dropIds: ['d0'] }, {}, undefined],
+    ['no more, ACTIVE', { seniorIds: ['s9'], dropIds: ['d0'] }, { dropId: 'd9' }, 403],
+    ['no more, DRAFT', { seniorIds: [], dropIds: [] }, { status: 'DRAFT' }, 404],
+  ])('an HR with the locked project in scope %s', async (_l, scope, over, refusal) => {
+    hrScope.mockResolvedValue(scope)
+    const h = harness([{ ...ACTIVE_PROJECT, ...over }])
+    const status = await writeProjectUpdate(
+      h.db as never,
+      project,
+      { dropId: null },
+      null,
+      HR,
+      onDraft,
+    ).then(
+      () => undefined,
+      (e: { status: number }) => e.status,
+    )
+    expect(status).toBe(refusal)
+    expect(hrScope).toHaveBeenCalledWith({ db: h.tx }, 'hr-1')
+    expect(h.steps).toEqual(refusal === undefined ? [...LOCK_PROJECT, ...WRITE] : LOCK_PROJECT)
+  })
 
   it('a MANAGER whose new drop stopped being his under the lock: 403, nothing written', async () => {
     exclusive.mockResolvedValue(false)
