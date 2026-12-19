@@ -11,7 +11,7 @@
  * function indirectly through the rendered dialog (one or two scenarios).
  * This file pins every branch directly — no rendering, no user-event, no
  * network — so each guard (NaN/negative amount, NaN/non-positive usdRate,
- * missing share, senior-is-admin exclusion, source-label fallback, name
+ * missing share, senior-is-admin exclusion, source fallback, name
  * fallback) has its own assertion instead of riding along with a UI test
  * that would still pass if that ONE guard were deleted.
  */
@@ -60,7 +60,6 @@ describe('computeObligationPreviews', () => {
       const senior = previews.find((x) => x.role === 'SENIOR')
       expect(senior).toBeDefined()
       expect(senior!.name).toBe('Oleksiy Kovalenko')
-      expect(senior!.roleLabel).toBe('Сеньйору')
       expect(senior!.percent).toBe(26)
     })
 
@@ -82,20 +81,19 @@ describe('computeObligationPreviews', () => {
       expect(previews.find((x) => x.role === 'SENIOR')).toBeUndefined()
     })
 
-    it.each([
-      ['PROJECT', 'проєкт'],
-      ['TEAM', 'команда'],
-      ['USER_DEFAULT', 'за замовчуванням'],
-    ] as const)('maps source %s to the label "%s"', (source, label) => {
-      const p = project({ effectiveSeniorSharePercent: 26, effectiveSeniorShareSource: source })
-      const previews = computeObligationPreviews(p, 200, false, 1)
-      expect(previews.find((x) => x.role === 'SENIOR')!.sourceLabel).toBe(label)
-    })
+    it.each([['PROJECT'], ['TEAM'], ['USER_DEFAULT']] as const)(
+      'passes source %s through',
+      (source) => {
+        const p = project({ effectiveSeniorSharePercent: 26, effectiveSeniorShareSource: source })
+        const previews = computeObligationPreviews(p, 200, false, 1)
+        expect(previews.find((x) => x.role === 'SENIOR')!.source).toBe(source)
+      },
+    )
 
-    it('defaults the source label to "по умолчанию" when the source is missing (null)', () => {
+    it('defaults the source to USER_DEFAULT when the source is missing (null)', () => {
       const p = project({ effectiveSeniorSharePercent: 26, effectiveSeniorShareSource: null })
       const previews = computeObligationPreviews(p, 200, false, 1)
-      expect(previews.find((x) => x.role === 'SENIOR')!.sourceLabel).toBe('за замовчуванням')
+      expect(previews.find((x) => x.role === 'SENIOR')!.source).toBe('USER_DEFAULT')
     })
   })
 
@@ -111,7 +109,6 @@ describe('computeObligationPreviews', () => {
       const drop = previews.find((x) => x.role === 'DROP')
       expect(drop).toBeDefined()
       expect(drop!.name).toBe('Dropper One')
-      expect(drop!.roleLabel).toBe('Дропу')
       expect(drop!.percent).toBe(5)
     })
 
@@ -133,27 +130,24 @@ describe('computeObligationPreviews', () => {
       expect(previews.find((x) => x.role === 'DROP')).toBeUndefined()
     })
 
-    it.each([
-      ['PROJECT', 'проєкт'],
-      ['USER_DEFAULT', 'за замовчуванням'],
-    ] as const)('maps source %s to the label "%s"', (source, label) => {
+    it.each([['PROJECT'], ['USER_DEFAULT']] as const)('passes source %s through', (source) => {
       const p = project({
         dropId: 'drop-1',
         effectiveDropSharePercent: 5,
         effectiveDropShareSource: source,
       })
       const previews = computeObligationPreviews(p, 200, false, 1)
-      expect(previews.find((x) => x.role === 'DROP')!.sourceLabel).toBe(label)
+      expect(previews.find((x) => x.role === 'DROP')!.source).toBe(source)
     })
 
-    it('defaults the source label to "по умолчанию" when the source is missing (null)', () => {
+    it('defaults the source to USER_DEFAULT when the source is missing (null)', () => {
       const p = project({
         dropId: 'drop-1',
         effectiveDropSharePercent: 5,
         effectiveDropShareSource: null,
       })
       const previews = computeObligationPreviews(p, 200, false, 1)
-      expect(previews.find((x) => x.role === 'DROP')!.sourceLabel).toBe('за замовчуванням')
+      expect(previews.find((x) => x.role === 'DROP')!.source).toBe('USER_DEFAULT')
     })
   })
 
@@ -213,14 +207,13 @@ describe('computeObligationPreviews', () => {
 })
 
 // Compile-time pin: the exported type must carry every field the banner JSX
-// reads (amount/percent/sourceLabel/roleLabel/name) — a Stryker-style "delete
+// reads (amount/percent/source/role/name) — a Stryker-style "delete
 // a field" edit would fail `tsc`, not just a runtime test.
 const _typeCheck: ObligationPreview = {
   role: 'DROP',
-  roleLabel: 'Дропу',
   name: 'x',
   percent: 1,
-  sourceLabel: 'проєкт',
+  source: 'PROJECT',
   amount: 1,
 }
 void _typeCheck

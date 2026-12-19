@@ -426,10 +426,10 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
     // drops the decimal part for a whole number — "$800" instead of the
     // correct "$800,00".
     expect(screen.getByTestId('drop-income-row-declared-1')).toHaveTextContent('$800,00')
-    // The income row's own date uses formatDate's 'shortYY' style (same
+    // The income row's own date uses formatDate's UTC 'short' style (same
     // fixture, createdAt: '2026-08-01') — exact string so a mutation to the
     // style key fails.
-    expect(screen.getByTestId('drop-income-row-declared-1')).toHaveTextContent('01.08.26')
+    expect(screen.getByTestId('drop-income-row-declared-1')).toHaveTextContent('01.08.2026')
   })
 
   it('register-income CTA renders its localised label', () => {
@@ -462,9 +462,9 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
     expect(screen.getByText('Підтверджено')).toHaveClass('bg-primary')
     expect(screen.getByTestId('drop-payment-row-p3')).toHaveTextContent('Не пройшов')
     expect(screen.getByText('Не пройшов')).toHaveClass('bg-destructive')
-    // Payment row date uses formatDate's 'shortYY' style — exact string so a
+    // Payment row date uses formatDate's UTC 'short' style — exact string so a
     // mutation to the style key (silently switching formats) fails.
-    expect(screen.getByTestId('drop-payment-row-p1')).toHaveTextContent('01.08.26')
+    expect(screen.getByTestId('drop-payment-row-p1')).toHaveTextContent('01.08.2026')
   })
 
   it('payments history empty state renders "Переказів ще не було"', () => {
@@ -487,15 +487,14 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
  * layer up: the row would sit in the September page under an October date.
  *
  * Dates are asserted as exact rendered strings, matching this file's existing
- * convention (a mutation to the 'shortYY' style key then fails). The two are
- * months apart so no timezone offset can make them collide — 'shortYY' is
- * deliberately NOT pinned to UTC, see packages/shared/src/i18n/format.spec.ts.
+ * convention (a mutation to the date style then fails). The two are
+ * months apart so no timezone offset can make them collide.
  * The discriminating half of each case is the second assertion: the creation
  * date must be ABSENT, which is what a `?? ` the wrong way round would fail.
  */
 describe('DropFinancePage — tables render the business date (CR-809-M-6)', () => {
-  const ENTERED = '2026-08-01T12:00:00.000Z' // when the row was created → 01.08.26
-  const DATED = '2026-05-30T00:00:00.000Z' // the operator-chosen date → 30.05.26
+  const ENTERED = '2026-08-01T12:00:00.000Z' // when the row was created → 01.08.2026
+  const DATED = '2026-05-30T00:00:00.000Z' // the operator-chosen date → 30.05.2026
 
   it('an income with a txDate shows the txDate, not the creation date', () => {
     useDropIncomesMock.mockReturnValue({
@@ -509,8 +508,8 @@ describe('DropFinancePage — tables render the business date (CR-809-M-6)', () 
     })
     renderPage()
     const row = screen.getByTestId('drop-income-row-backdated-1')
-    expect(row).toHaveTextContent('30.05.26')
-    expect(row).not.toHaveTextContent('01.08.26')
+    expect(row).toHaveTextContent('30.05.2026')
+    expect(row).not.toHaveTextContent('01.08.2026')
   })
 
   it('an income with a null txDate falls back to the creation date', () => {
@@ -526,7 +525,7 @@ describe('DropFinancePage — tables render the business date (CR-809-M-6)', () 
     renderPage()
     // Rows that predate #809 carry no business date; the fallback is what keeps
     // them rendering a real date instead of "Invalid Date".
-    expect(screen.getByTestId('drop-income-row-legacy-1')).toHaveTextContent('01.08.26')
+    expect(screen.getByTestId('drop-income-row-legacy-1')).toHaveTextContent('01.08.2026')
   })
 
   it('a payment with a txDate shows the txDate, not the creation date', () => {
@@ -542,7 +541,7 @@ describe('DropFinancePage — tables render the business date (CR-809-M-6)', () 
     })
     renderPage()
     const row = screen.getByTestId('drop-payment-row-p1')
-    expect(row).toHaveTextContent('30.05.26')
-    expect(row).not.toHaveTextContent('01.08.26')
+    expect(row).toHaveTextContent('30.05.2026')
+    expect(row).not.toHaveTextContent('01.08.2026')
   })
 })

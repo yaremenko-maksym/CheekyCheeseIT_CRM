@@ -432,7 +432,7 @@ describe('PayoutDetailDialog — «Транзакции в выплате» list
     expect(screen.queryByTestId('payout-detail-tx-payout-ledger-row')).not.toBeInTheDocument()
   })
 
-  it('renders the income row fields precisely — sliced id, txDate-over-createdAt, shortYY date style', () => {
+  it('renders the income row fields precisely — sliced id, txDate-over-createdAt, four-digit-year date style', () => {
     currentRole = 'DROP'
     const incomeTx = makeDropIncomeTx({
       id: 'drop-income-long-id-1',
@@ -446,13 +446,13 @@ describe('PayoutDetailDialog — «Транзакции в выплате» list
     renderDialog()
     const row = screen.getByTestId('payout-detail-tx-drop-income-long-id-1')
     // `txDate` is a date-only business field stored at UTC midnight: it must
-    // read 09.04.26 in EVERY zone (literal, not recomputed with the code's own
-    // formatter, and not the browser-local `shortYY`, which gives 08.04.26 in LA).
-    const expectedDate = '09.04.26'
+    // read 09.04.2026 in EVERY zone (literal, not recomputed with the code's own
+    // formatter, and not the browser-local `shortYYYY`, which gives 08.04.2026 in LA).
+    const expectedDate = '09.04.2026'
     // id.slice(0, 6) — first 6 chars of the id, not the full id.
     expect(row).toHaveTextContent(`#${incomeTx.id.slice(0, 6)} від ${expectedDate}`)
     expect(row).not.toHaveTextContent(incomeTx.id)
-    expect(row).not.toHaveTextContent('20.05.26')
+    expect(row).not.toHaveTextContent('20.05.2026')
   })
 })
 
@@ -593,7 +593,7 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
     const row = screen.getByTestId('payout-detail-obligation-obligation-long-id-1')
     // Backlog 338: a NULL-txDate row shows its business day, the KYIV day of
     // createdAt (00:00Z on 1 Jul = 03:00 Kyiv), as a literal in every zone.
-    const expectedDate = '01.07.26'
+    const expectedDate = '01.07.2026'
     // Dash fallback + a REAL space between "от" and the date + the date
     // itself computed from createdAt (txDate is null). receiverName is a
     // real (non-dash) name here, so this substring is unambiguous — see the

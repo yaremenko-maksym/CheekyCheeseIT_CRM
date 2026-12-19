@@ -28,8 +28,8 @@ const INTL_TAG: Record<Locale, string> = { uk: 'uk-UA', en: 'en-GB' }
  * browser/Node LOCAL timezone — deliberately different from every other
  * style above, which all pin `'UTC'`. Adding `timeZone: 'UTC'` here would
  * change the rendered day for any reader not in UTC, a silent regression no
- * caller asked for; `SettleSeniorPayoutDialog.test.tsx` pins the exact
- * 2-digit-year shape ("31.07.26") this style reproduces byte-for-byte.
+ * caller asked for. The /finance pages no longer use it: their dates carry a
+ * four-digit year ('short' in UTC, 'shortYYYY' for a local instant).
  *
  * task-i18n-stage3d-pr4 — also added 'dateTimeWithYear': `invoice-detail-
  * dialog.tsx`'s own `fmtDateTime` (date-fns `format(d, 'd MMM yyyy, HH:mm',

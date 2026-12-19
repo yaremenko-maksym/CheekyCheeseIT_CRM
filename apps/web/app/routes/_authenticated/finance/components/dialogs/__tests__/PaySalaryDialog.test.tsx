@@ -333,12 +333,12 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(screen.getByTestId('receipt-input-url-field')).toHaveClass('border-destructive')
   })
 
-  it('renders the tx createdAt date with the shortYY style ("01.05.26")', async () => {
+  it('renders the tx createdAt date with a four-digit year ("01.05.2026")', async () => {
     renderDialog()
     await screen.findByTestId('pay-salary-account-admin-kostya-id')
-    // formatDate(..., 'shortYY') → day.month.2-digit-year — exact string so
+    // day.month.4-digit-year — exact string so
     // a mutation to the style key (silently switching formats) fails.
-    expect(screen.getByText('01.05.26')).toBeInTheDocument()
+    expect(screen.getByText('01.05.2026')).toBeInTheDocument()
   })
 
   it('shows a payout-date picker', async () => {
@@ -379,7 +379,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       renderNull('2026-10-20T05:00:00.000Z')
       await screen.findByTestId('pay-salary-account-admin-kostya-id')
       const picker = screen.getByTestId('pay-salary-txdate')
-      expect(screen.getByText('20.10.26')).toBeInTheDocument()
+      expect(screen.getByText('20.10.2026')).toBeInTheDocument()
       expect(picker).toHaveAttribute('min', '2026-10-20')
       expect(screen.getByText(/Найраніша доступна дата/).textContent).toBe(
         'Найраніша доступна дата — 20.10.2026.',
@@ -391,7 +391,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     it('created 21:30Z (already the next day in Kyiv): every surface names 21 Oct', async () => {
       renderNull('2026-10-20T21:30:00.000Z')
       await screen.findByTestId('pay-salary-account-admin-kostya-id')
-      expect(screen.getByText('21.10.26')).toBeInTheDocument()
+      expect(screen.getByText('21.10.2026')).toBeInTheDocument()
       expect(screen.getByTestId('pay-salary-txdate')).toHaveAttribute('min', '2026-10-21')
       expect(screen.getByText(/Найраніша доступна дата/).textContent).toBe(
         'Найраніша доступна дата — 21.10.2026.',

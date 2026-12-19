@@ -47,8 +47,8 @@ import { CreateTransactionDialog } from './dialogs/CreateTransactionDialog'
 // COPY-M-fin-8: this file used to carry its OWN `fmtDate` — a `ru-RU`-locked
 // shadow of the one `finance/constants.ts` used to export before task-i18n-
 // stage3d-pr4 deleted the deprecated wrapper. Both shadows are gone now;
-// every caller in this slice reads the shared `formatDate` directly with the
-// active `useLocale()` locale (same 'shortYY' style `fmtDate` rendered).
+// every date in this slice goes through `formatTxOrCreated` with the active
+// `useLocale()` locale.
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 

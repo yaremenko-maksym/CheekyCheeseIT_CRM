@@ -17,7 +17,13 @@ import { ExternalLink, Banknote, Gem } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { PayoutMethod, TransactionDto } from '@crm/shared'
-import { formatDate, kyivToday, latestSettleBusinessDay, transactionBusinessDay } from '@crm/shared'
+import {
+  extractOnChainTxHash,
+  formatDate,
+  kyivToday,
+  latestSettleBusinessDay,
+  transactionBusinessDay,
+} from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { DatePickerField } from '@/components/ui/date-picker'
@@ -131,6 +137,8 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   const amountLabel = fmtAmount(tx.amount, tx.currency)
   const trimmedHash = txHash.trim()
   const cryptoTxHashOk = trimmedHash.length >= 10
+  // The field takes a bare hash or a pasted explorer link; the link below needs the hash alone.
+  const onChainHash = extractOnChainTxHash(txHash)
   // Submit gating: a recipient is always required; CRYPTO also needs txHash ≥ 10 chars.
   const canSubmit =
     !mutation.isPending && !!recipientAdminId && (method === 'CASH' || cryptoTxHashOk)
@@ -202,9 +210,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
             />
             {sourceDateKey && (
               <p className="text-[11px] text-muted-foreground">
-                <Trans>
-                  Не раніше дати транзакції: {formatDate(sourceDateKey, locale, 'shortYYUtc')}
-                </Trans>
+                <Trans>Не раніше дати транзакції: {formatDate(sourceDateKey, locale)}</Trans>
               </p>
             )}
           </div>
@@ -305,9 +311,9 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                 autoComplete="off"
                 className="h-9 text-xs font-mono"
               />
-              {cryptoTxHashOk && (
+              {onChainHash && (
                 <a
-                  href={`https://etherscan.io/tx/${trimmedHash}`}
+                  href={`https://etherscan.io/tx/${onChainHash}`}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
@@ -326,7 +332,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
           {/* Amount — explicit read-only badge so the user sees what amount
               they're confirming. Mirrors the info block; spec requires both. */}
           <div className="space-y-1.5">
-            <Label className="text-xs">
+            <Label className="block text-xs">
               <Trans>Сума</Trans>
             </Label>
             <div
