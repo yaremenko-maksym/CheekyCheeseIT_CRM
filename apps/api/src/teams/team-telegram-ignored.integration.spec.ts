@@ -145,6 +145,18 @@ describe.skipIf(!hasDatabaseUrl())('team telegram fields are ignored by the API'
       },
     )
 
+    it('PATCH /teams/:id with the required name and only the old fields: 200, they are untouched', async () => {
+      const res = await app.call(actor(), 'PATCH', `/api/teams/${TEAM_A}`, {
+        name: 'Teamtg A',
+        telegram: 'https://t.me/only_this',
+        telegramChannel: '@only_this',
+      })
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      expect(res.body).toMatchObject({ id: TEAM_A, name: 'Teamtg A' })
+      expectNoTeamTelegram(res.body)
+      expect(await stored(TEAM_A)).toEqual(STORED)
+    })
+
     it.each(CHANNELS)('PATCH /users/:id ignores teamTelegramChannel %j', async (value) => {
       const name = `Teamtg ${role} ${JSON.stringify(value)}`
       const res = await app.call(actor(), 'PATCH', `/api/users/${SENIOR_A}`, {
