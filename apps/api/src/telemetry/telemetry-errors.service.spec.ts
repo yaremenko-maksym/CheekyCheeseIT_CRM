@@ -182,6 +182,7 @@ describe('TelemetryErrorsService.recordError', () => {
       'sessionId',
       'session_id',
       'session id',
+      'sessionid',
     ],
     ...[
       'apikey',
@@ -211,13 +212,22 @@ describe('TelemetryErrorsService.recordError', () => {
   it('keeps a harmless value whose key only looks like a secret name', async () => {
     const { db, calls } = makeDb()
     const meta = {
-      ...{ author: 'plain', compass: 'north', bypass: 'x', authority: 'y', otpSent: 'z' },
+      ...{ author: 'plain', compass: 'north', bypass: 'x', authority: 'y' },
       ...{ sessionIdle: 5, tokenCount: 5, maxTokens: 800, tokenExpired: true, keyboard: 'uk' },
     }
+    // A text under a counting name, and a number whose name does not end in one, can be a secret.
+    const dropped = { otpSent: 'z', tokens: 'plain', countToken: 5 }
 
-    await new TelemetryErrorsService(db).recordError({ source: 'API', message: 'boom', meta })
+    await new TelemetryErrorsService(db).recordError({
+      source: 'API',
+      message: 'boom',
+      meta: { ...meta, ...dropped },
+    })
 
-    expect((calls[0]!.values as { meta: unknown }).meta).toEqual({ ...meta, otpSent: '[redacted]' })
+    expect((calls[0]!.values as { meta: unknown }).meta).toEqual({
+      ...meta,
+      ...{ otpSent: '[redacted]', tokens: '[redacted]', countToken: '[redacted]' },
+    })
   })
 
   it('stores the record when JSON cannot hold one of the meta values', async () => {
