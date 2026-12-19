@@ -351,7 +351,7 @@ test.describe('Finance — таблица транзакций', () => {
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
     await asAdmin.goto('/finance')
     await expect(
-      asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Перевірити') }),
+      asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Перевірити'), exact: true }),
     ).toBeVisible()
   })
 
@@ -583,7 +583,9 @@ test.describe('Finance — валидация транзакции', () => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
     await asAdmin.goto('/finance')
-    await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Перевірити') }).click()
+    await asAdmin
+      .getByRole('button', { name: assertInCatalog(uk, 'Перевірити'), exact: true })
+      .click()
     await expect(asAdmin.getByRole('dialog')).toBeVisible()
     await expect(
       asAdmin.getByRole('heading', { name: assertInCatalog(uk, 'Валідація транзакції') }),
@@ -596,7 +598,9 @@ test.describe('Finance — валидация транзакции', () => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
     await asAdmin.goto('/finance')
-    await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Перевірити') }).click()
+    await asAdmin
+      .getByRole('button', { name: assertInCatalog(uk, 'Перевірити'), exact: true })
+      .click()
     // AC2: кнопка «Подтвердить» открывает AlertDialog confirm
     await asAdmin.getByTestId('validate-transaction-confirm').click()
     await expect(asAdmin.getByTestId('validate-confirm-alert')).toBeVisible()
@@ -609,7 +613,9 @@ test.describe('Finance — валидация транзакции', () => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
     await asAdmin.goto('/finance')
-    await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Перевірити') }).click()
+    await asAdmin
+      .getByRole('button', { name: assertInCatalog(uk, 'Перевірити'), exact: true })
+      .click()
 
     // Без причины — кнопка "Отклонить" disabled
     const rejectBtn = asAdmin.getByTestId('validate-transaction-reject')
@@ -976,7 +982,7 @@ test.describe('Finance — PENDING_PAYMENT status', () => {
     await expect(asAdmin.getByText(assertInCatalog(uk, 'Очікує виплати')).first()).toBeVisible()
     // Нет кнопки "Проверить" для PENDING_PAYMENT статуса
     await expect(
-      asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Перевірити') }),
+      asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Перевірити'), exact: true }),
     ).not.toBeVisible()
   })
 

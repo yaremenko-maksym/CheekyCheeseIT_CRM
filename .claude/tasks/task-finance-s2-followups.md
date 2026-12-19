@@ -1,6 +1,6 @@
 # Task: finance follow-ups of PR #1689 (issues #1696 and #1697)
 
-Base: `feat/remove-company-account-s2-api` @ `de335d5d38a63f0c1123bd3de6a7a26d3a36a786` (PR #1689, not merged).
+Base: `feat/remove-company-account-s2-api` @ `de335d5d38a63f0c1123bd3de6a7a26d3a36a786` (PR #1689, merged later, see A1-5).
 Branch: `fix/finance-s2-followups`. Master opens the PR after #1689 merges.
 
 ## Goal
@@ -189,3 +189,9 @@ notifications and the invoice run after the commit.
   linked incomes cannot be edited or deleted. So current code cannot leave this pair of statuses. Only
   a manual data edit or an old release can; production data was not read. The wallet lock counts
   PENDING requests only, so the refusal blocks nothing else.
+- A1-5 (for Master). PR #1689 was squash-merged while this stage was running (final head `a0ca545ce`,
+  squash `40b805eb3`). A direct merge of `main` gave 36 conflicts, because the squash shares no history
+  with the stacked commits. The branch was synced without a force push: merge `a0ca545ce`, record
+  `40b805eb3` with `-s ours` (both trees are identical), then merge `origin/main` `901831c6f`. No step
+  had conflicts. The mutation gate therefore uses `901831c6f` as its base: it contains #1689, so only
+  lines of this stage are mutated.
