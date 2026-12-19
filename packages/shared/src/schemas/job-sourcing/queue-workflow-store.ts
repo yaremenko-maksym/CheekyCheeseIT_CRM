@@ -67,8 +67,11 @@ export const jobQueueGenerationStatusSchema = z.enum(['BUILDING', 'PUBLISHED', '
  * The scope's shape per kind — the same rule as the `..._scope_shape` CHECKs:
  * a TEAM scope names exactly one team, a STUDIO scope names none.
  */
+// Stryker disable next-line StringLiteral: an empty discriminator key makes `discriminatedUnion` throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
 export const jobQueueScopeSchema = z.discriminatedUnion('kind', [
+  // Stryker disable next-line ObjectLiteral: an option without `kind` makes `discriminatedUnion` throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
   z.object({ kind: z.literal('TEAM'), teamId: z.string().uuid() }).strict(),
+  // Stryker disable next-line ObjectLiteral: an option without `kind` makes `discriminatedUnion` throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
   z.object({ kind: z.literal('STUDIO'), teamId: z.null() }).strict(),
 ])
 
@@ -85,6 +88,7 @@ export const jobQueueScopeSchema = z.discriminatedUnion('kind', [
  *     CHECK refuses: every stored row parses. The rest is the CHECK's call.
  * Request DTOs (the triage create/revoke reason) keep their `.trim()`.
  */
+// Stryker disable next-line ArrowFunction: returning undefined makes the first method call on the result throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
 const storedTextSchema = (max: number) =>
   z
     .string()
@@ -101,6 +105,7 @@ const intColumnSchema = z
   .min(-PG_INT_MAX - 1)
   .max(PG_INT_MAX)
 
+// Stryker disable next-line ObjectLiteral: an empty object makes the `.pick()` below throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
 const jobQueueAssignmentFields = z.object({
   id: z.string().uuid(),
   opportunityId: z.string().uuid(),
@@ -187,6 +192,7 @@ export const jobQueueAssignmentSchema = jobQueueAssignmentFields
   })
   .superRefine(refineAssignmentRelease)
 
+// Stryker disable next-line ObjectLiteral: an empty object makes the `.omit()` below throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
 const jobQueueDismissalFields = z.object({
   id: z.string().uuid(),
   opportunityId: z.string().uuid(),
@@ -352,6 +358,7 @@ export const jobQueueActionWorkerSchema = z
     }
   })
 
+// Stryker disable next-line ObjectLiteral: an empty object makes the `.pick()` below throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
 const jobQueueGenerationFields = z.object({
   id: z.string().uuid(),
   scope: jobQueueScopeSchema,

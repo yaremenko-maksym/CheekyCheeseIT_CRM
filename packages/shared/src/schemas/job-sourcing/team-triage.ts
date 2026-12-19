@@ -75,6 +75,7 @@ export const jobQueueTeamTriageGrantSchema = z.object({
  * The layer-1 classifier's role families (`RoleFamily` in the API funnel).
  * UNKNOWN is what the classifier says when it cannot tell.
  */
+// Stryker disable next-line ArrayDeclaration: an enum without UNKNOWN makes the `.exclude()` below throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
 export const jobRoleFamilySchema = z.enum([
   'SOFTWARE',
   'DEVOPS',
@@ -83,6 +84,7 @@ export const jobRoleFamilySchema = z.enum([
   'DESIGN',
   'PRODUCT',
   'OTHER',
+  // Stryker disable next-line StringLiteral: an enum without UNKNOWN makes the `.exclude()` below throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
   'UNKNOWN',
 ])
 
@@ -91,6 +93,7 @@ export const jobRoleFamilySchema = z.enum([
  * standing subscription to "the classifier could not tell" would route every
  * unclassified job to one team.
  */
+// Stryker disable next-line StringLiteral: excluding a key the enum does not have throws while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
 export const jobTriageRoleFamilySchema = jobRoleFamilySchema.exclude(['UNKNOWN'])
 
 export const createJobQueueTeamTriageSubscriptionSchema = z
@@ -108,6 +111,7 @@ export const createJobQueueTeamTriageSubscriptionSchema = z
   .strict()
 
 export const revokeJobQueueTeamTriageSubscriptionSchema = z
+  // Stryker disable next-line ObjectLiteral: an empty object makes the `.omit()` in ./queue-api-requests.ts throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-store.spec.ts.
   .object({
     subscriptionId: z.string().uuid(),
     // The column starts at 1 (`ck_job_team_triage_subscriptions_version_positive`),
@@ -122,6 +126,7 @@ export const revokeJobQueueTeamTriageSubscriptionSchema = z
  * carries `actorId`, the ADMIN who created it. Same convention as the queue
  * shapes in `./queue-workflow-store.ts` (plain name = what a client may receive).
  */
+// Stryker disable next-line ObjectLiteral: an empty object makes the `.omit()` below throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
 export const jobQueueTeamTriageSubscriptionWorkerSchema = z.object({
   id: z.string().uuid(),
   teamId: z.string().uuid(),

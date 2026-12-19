@@ -77,6 +77,7 @@ const attemptIdSchema = z.string().min(1).max(200)
  * enforces (`ck_job_account_meters_account_key_format`), so an identity that
  * parses here is accepted there.
  */
+// Stryker disable next-line ArrowFunction: returning undefined makes the first method call on the result throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-collection.spec.ts.
 const publicIdSchema = (noun: string) =>
   z
     .string()
@@ -282,6 +283,7 @@ export const jobCollectionCycleSchema = z
  * does not cover: the report says what an attempt found, this says who owned
  * it, under which versions, and where it got to.
  */
+// Stryker disable next-line ObjectLiteral: an empty object makes the `.omit()` below throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-collection.spec.ts.
 const jobCollectionAttemptFields = z.object({
   id: z.string().uuid(),
   sourceId: z.string().uuid(),
@@ -397,6 +399,7 @@ export const jobSourceHealthSchema = z
   })
 
 /** One durable unit of recompute work, keyed so a producer can enqueue idempotently. */
+// Stryker disable next-line ObjectLiteral: an empty object makes the `.omit()` below throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-collection.spec.ts.
 const jobDirtyWorkItemFields = z.object({
   id: z.string().uuid(),
   entityKind: jobDirtyWorkEntityKindSchema,
