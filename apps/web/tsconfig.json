@@ -18,5 +18,5 @@
     }
   },
   "include": ["app", "vite.config.ts", "vite-bookmarklet.ts"],
-  "exclude": ["node_modules", "dist", ".output"]
+  "exclude": ["node_modules", "dist"]
 }
