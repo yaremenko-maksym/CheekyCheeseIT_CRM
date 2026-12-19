@@ -190,17 +190,20 @@ describe('receiver', () => {
     expect(validate({ type: 'MANAGER_PAYOUT', receiverId: 'mgr-1' }).receiver).toBeUndefined()
   })
 
-  it.each(['USDT', 'EUR'])('%s refuses an explorer transaction link without a whole hash', (c) => {
-    const malformed: ReceiptState = {
-      ...FILE_RECEIPT,
-      mode: 'url',
-      documentId: null,
-      externalUrl: 'https://etherscan.io/tx/0xabc',
-    }
-    expect(validate({ effectiveCurrency: c, receipt: malformed }).receipt).toMatch(
-      /Некоректний хеш транзакції/,
-    )
-    const stale = { ...malformed, mode: 'file' as const, documentId: 'doc-1' }
-    expect(validate({ effectiveCurrency: 'EUR', receipt: stale }).receipt).toBeUndefined()
-  })
+  it.each(['USDT', 'EUR'] as const)(
+    '%s refuses an explorer transaction link without a whole hash',
+    (c) => {
+      const malformed: ReceiptState = {
+        ...FILE_RECEIPT,
+        mode: 'url',
+        documentId: null,
+        externalUrl: 'https://etherscan.io/tx/0xabc',
+      }
+      expect(validate({ effectiveCurrency: c, receipt: malformed }).receipt).toMatch(
+        /Некоректний хеш транзакції/,
+      )
+      const stale = { ...malformed, mode: 'file' as const, documentId: 'doc-1' }
+      expect(validate({ effectiveCurrency: 'EUR', receipt: stale }).receipt).toBeUndefined()
+    },
+  )
 })
