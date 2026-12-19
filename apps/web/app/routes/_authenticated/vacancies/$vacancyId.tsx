@@ -81,16 +81,6 @@ export const Route = createFileRoute('/_authenticated/vacancies/$vacancyId')({
 
 type ApplicationsFilter = 'ALL' | VacancyApplicationStatus
 
-/**
- * task-vacancies-form-simplify: `seniority`/`location` are deliberately NOT
- * part of this inline form's values anymore (see `VacancySheet.tsx`'s
- * matching comment) — the PATCH payload built in `onSubmit` below omits
- * them, so `updateVacancySchema` leaves them `undefined` (no-op) and the
- * vacancy's existing seniority/location are never touched by this form.
- *
- * task-vacancy-i18n-jobposting: `translations`/SEO-enrichment fields (C1/C3)
- * ADDED — same shape/helpers as `VacancySheet.tsx` (`../constants`).
- */
 function VacancyDetailPage() {
   const { t, i18n } = useLingui()
   const locale = useLocale()

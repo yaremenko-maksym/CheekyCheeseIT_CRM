@@ -346,6 +346,13 @@ export function zodIssueRu(
 // handlers) so there is exactly ONE place that assembles the API payload.
 // ---------------------------------------------------------------------------
 
+/**
+ * The vacancy form (`VacancySheet.tsx` and `$vacancyId.tsx`). `seniority` and
+ * `location` are deliberately NOT part of it: every position is full-remote
+ * SENIOR. On create the `createVacancySchema` defaults fill both; on edit they
+ * stay `undefined`, so `updateVacancySchema` leaves the stored values alone.
+ * The translation and SEO fields always go out as a value or `null`.
+ */
 export interface VacancyFormValues {
   title: string
   slug: string

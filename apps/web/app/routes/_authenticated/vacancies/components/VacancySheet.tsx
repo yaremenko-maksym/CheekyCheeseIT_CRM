@@ -40,21 +40,6 @@ interface VacancySheetProps {
   onClose: () => void
 }
 
-/**
- * task-vacancies-form-simplify: `seniority`/`location` are deliberately NOT
- * part of this form's values anymore — every position is full-remote SENIOR.
- * Create sends this shape through `createVacancySchema` (`.default()` fills
- * both fields); edit sends it through `updateVacancySchema` (both stay
- * `undefined` → no-op, the existing vacancy's values are left untouched —
- * see that schema's file-header comment for why a naive `.partial()` would
- * be unsafe here).
- *
- * task-vacancy-i18n-jobposting: `translations`/SEO-enrichment fields (C1/C3)
- * ADDED to this form's values — `undefined -> null`-on-omit semantics are
- * NOT relevant here (unlike seniority/location) since `buildTranslationsDto`/
- * `buildSeoFieldsDto` (`../constants`) always resolve to an explicit
- * value-or-null from whatever is currently typed into the fields.
- */
 export function VacancySheet({ vacancy, open, onClose }: VacancySheetProps) {
   const { t } = useLingui()
   const isEdit = vacancy !== null

@@ -42,6 +42,12 @@ vi.mock('@/components/users/UserDialog', () => ({
     ) : null,
 }))
 
+vi.mock('../components/HrCreateSeniorDialog', () => ({
+  HrCreateSeniorDialog: (p: { open: boolean; onClose: () => void }) => (
+    <button data-testid="senior-dialog-stub" data-open={p.open} onClick={p.onClose} />
+  ),
+}))
+
 import { Route } from '../../index'
 
 function renderPage(role: Role | null) {
@@ -91,5 +97,19 @@ describe('/team — MANAGER create-user entry point', () => {
   it.each(['ADMIN', 'SENIOR', 'HR', 'DROP'] as Role[])('%s gets no such button', (role) => {
     renderPage(role)
     expect(screen.queryByTestId('team-create-user-button')).toBeNull()
+  })
+})
+
+describe('/team — HR create-senior dialog', () => {
+  // Unmounting it mid-save would drop its pending state and allow a second POST /users.
+  it('mounts on the first open and stays mounted after a close', async () => {
+    const user = userEvent.setup()
+    renderPage('HR')
+    expect(screen.queryByTestId('senior-dialog-stub')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Створити сеньйора' }))
+    const dialog = await screen.findByTestId('senior-dialog-stub')
+    expect(dialog.dataset.open).toBe('true')
+    await user.click(dialog)
+    expect(screen.getByTestId('senior-dialog-stub').dataset.open).toBe('false')
   })
 })
