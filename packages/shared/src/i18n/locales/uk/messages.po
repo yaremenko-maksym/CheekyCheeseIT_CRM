@@ -9704,6 +9704,10 @@ msgstr "Попередня"
 msgid "Причина зміни дати"
 msgstr "Причина зміни дати"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
+msgid "Не вдалося відновити транзакцію"
+msgstr "Не вдалося відновити транзакцію"
+
 #. placeholder {0}: application.fullName
 #: apps/web/app/routes/_authenticated/vacancies/components/ResumePreviewDialog.tsx
 msgid "Попередній перегляд резюме кандидата {0}"
@@ -11580,6 +11584,10 @@ msgstr "Зобов’язання адміністратора ({0})"
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Ваш контракт"
 msgstr "Ваш контракт"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
+msgid "Не вдалося видалити транзакцію"
+msgstr "Не вдалося видалити транзакцію"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/components/pending/pending-title.ts

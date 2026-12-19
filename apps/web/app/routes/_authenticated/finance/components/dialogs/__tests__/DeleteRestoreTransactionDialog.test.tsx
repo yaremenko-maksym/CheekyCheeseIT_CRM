@@ -3,7 +3,8 @@
  * contract extracted verbatim from `finance/index.tsx`:
  *  - confirm is disabled until the TRIMMED reason has >= 3 chars;
  *  - a visible hint appears for a non-empty but too-short reason;
- *  - confirm sends the trimmed reason; success closes the dialog and resets it.
+ *  - confirm sends the trimmed reason; success closes the dialog and resets it;
+ *  - a refused request shows a translated toast and keeps the dialog open (QA-MED-3, #1689).
  */
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -20,7 +21,9 @@ vi.mock('../../../api', () => ({
     restoreTransaction: (...a: unknown[]) => restoreTransaction(...a),
   },
 }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
+import { toast } from 'sonner'
 import { DeleteTransactionDialog } from '../DeleteTransactionDialog'
 import { RestoreTransactionDialog } from '../RestoreTransactionDialog'
 
@@ -62,6 +65,7 @@ describe.each([
     placeholder: 'Наприклад: помилково створена транзакція',
     confirmText: 'Видалити',
     pendingText: 'Видалення…',
+    errorFallback: 'Не вдалося видалити транзакцію',
     Dialog: DeleteTransactionDialog,
   },
   {
@@ -77,6 +81,7 @@ describe.each([
     placeholder: 'Наприклад: видалено помилково',
     confirmText: 'Відновити',
     pendingText: 'Відновлення…',
+    errorFallback: 'Не вдалося відновити транзакцію',
     Dialog: RestoreTransactionDialog,
   },
 ])(
@@ -92,6 +97,7 @@ describe.each([
     placeholder,
     confirmText,
     pendingText,
+    errorFallback,
     Dialog,
   }) => {
     it('renders nothing when tx is null', () => {
@@ -163,6 +169,33 @@ describe.each([
       expect(await screen.findByRole('button', { name: pendingText })).toBeDisabled()
       release()
       await waitFor(() => expect(screen.getByTestId(confirm)).toHaveTextContent(confirmText))
+    })
+
+    it.each([
+      {
+        when: 'a 400 with an API code shows the catalog text',
+        error: {
+          response: {
+            data: {
+              statusCode: 400,
+              code: 'FINANCE_TX_HASH_ALREADY_CONSUMED',
+              message: 'This transaction hash is already recorded',
+            },
+          },
+        },
+        expected:
+          'Цей хеш транзакції вже записано для іншої виплати чи доходу — перевірте хеш або вкажіть переказ саме для цієї оплати',
+      },
+      { when: 'an error with no code shows the fallback', error: {}, expected: errorFallback },
+    ])('$when; the dialog stays open with the reason', async ({ error, expected }) => {
+      api.mockRejectedValueOnce(error)
+      const onClose = vi.fn()
+      renderWith(<Dialog tx={TX} onClose={onClose} />)
+      await userEvent.type(screen.getByTestId(input), 'because')
+      await userEvent.click(screen.getByTestId(confirm))
+      await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(expected))
+      expect(onClose).not.toHaveBeenCalled()
+      expect(screen.getByTestId(input)).toHaveValue('because')
     })
   },
 )

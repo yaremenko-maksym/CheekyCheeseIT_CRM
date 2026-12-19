@@ -1409,6 +1409,11 @@ D11 Test convention for `resolveSoleAdmin`: integration files run serially (`fil
   hash again in the restore transaction, after its conditional UPDATE of the row. Its own active claim passes;
   another record's active claim, or a lost race on the index, gives `400 FINANCE_TX_HASH_ALREADY_CONSUMED`
   and rolls the restore back.
+- **ADMIN wallet change (fix round 1, F3).** The admin user update (when it sets the USDT wallet) and
+  `updateRequisites` read the target's `users` row `FOR NO KEY UPDATE`, update it, then check for `PENDING`
+  payout requests. If the target is an ADMIN, the address changes and any request is `PENDING`, the write rolls
+  back with `409 FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT`. This lock conflicts with the `FOR SHARE` lock of
+  `resolveSoleAdmin`, so a wallet change and a new payout request cannot cross.
 
 ## S2 revisions after the design note (2026-12-16)
 - Payout credit label vocabulary: on-chain pay writes `PAYOUT_METHOD:CRYPTO` (existing value); manual confirm
@@ -1539,3 +1544,7 @@ Review findings on PR #1689. Commits per finding: the PR body.
   diff base and checks `main`'s lines, not this branch's. Set `MUTATION_BASE_SHA` to the `origin/main` commit.
 - Section 1.0 counts: base 325, synonym union 436, both unchanged by this round. The merged `main`
   (`d4d596bde`) has 337 and 478.
+
+## Fix round 3 (2026-12-19)
+
+- QA-MED-3, CR-L-1 and SPEC-L-4 are fixed; the web, test and docs changes touch no API production code.

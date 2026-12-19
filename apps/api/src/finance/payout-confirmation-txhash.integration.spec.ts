@@ -536,7 +536,7 @@ describe.skipIf(!hasDatabaseUrl())(
             lockedFirst: { table: 'payout_requests', id: p.requestId! },
             lockedSecond: { table: 'transactions', id: p.payoutTxId },
           },
-          () => svc.manualConfirmPayout(p.requestId!, 'CRYPTO', ADMIN, { txHash: H }),
+          () => svc.manualConfirmPayout(p.requestId!, 'ADMIN_USDT', ADMIN, { txHash: H }),
         )
       } finally {
         await restoreAdmins()
