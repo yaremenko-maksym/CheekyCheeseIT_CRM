@@ -2,6 +2,7 @@ import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { and, eq, isNull, ne } from 'drizzle-orm'
 import type { Role, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { withDeadlockRetry } from '../database/pg-errors'
 import { projectMembers, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
@@ -191,28 +192,23 @@ export async function addTeamMember(
     })
   }
 
-  if (existing) {
-    if (existing.leftAt === null) {
-      throw apiError('TEAM_USER_ALREADY_MEMBER', HttpStatus.BAD_REQUEST)
-    }
-    await deps.db.transaction(async (tx) => {
+  if (existing?.leftAt === null) {
+    throw apiError('TEAM_USER_ALREADY_MEMBER', HttpStatus.BAD_REQUEST)
+  }
+
+  // SR-L-2 / SR-L-3 of #1710: the notification insert locks each recipient's user row after the team
+  // row, the edit and the archive of a recipient lock them the other way round.
+  await withDeadlockRetry(() =>
+    deps.db.transaction(async (tx) => {
       await guardAdd(tx)
-      await reactivateTeamMember(tx, existing.id)
+      if (existing) await reactivateTeamMember(tx, existing.id)
+      else await addTeamMembers(tx, [{ teamId, userId }])
       // SR-R10-M-1: the advisory lock (dirty mark) after the notification insert, which locks each
       // recipient's user row. Rows first, then the lock, as `enqueueDerivedDirty` documents.
       await notify(tx)
       await markSeniorDirty(tx, userId, 'senior.team')
-    })
-    return
-  }
-
-  await deps.db.transaction(async (tx) => {
-    await guardAdd(tx)
-    await addTeamMembers(tx, [{ teamId, userId }])
-    // SR-R10-M-1: after notify, the same rows-then-lock order as the reactivation branch above.
-    await notify(tx)
-    await markSeniorDirty(tx, userId, 'senior.team')
-  })
+    }),
+  )
 }
 
 /**

@@ -97,6 +97,23 @@ describe('JobSourceHealthService.runDetectorPass — the FAILING streak branch',
     })
   })
 
+  // The alert's notification may be the victim of a deadlock (`emitInTx` lets it out).
+  it.each([
+    ['a repeat alert', 'FAILING', 0],
+    ['an event with its alert', 'HEALTHY', 1],
+  ])('%s runs again after a deadlock', async (_name, toState, eventsWritten) => {
+    const h = harness({
+      failures: 2,
+      verdict: { state: 'FAILING', reasonCode: null },
+      latest: { toState, reasonCode: null },
+    })
+    h.db.transaction.mockRejectedValueOnce(Object.assign(new Error('x'), { code: '40P01' }))
+
+    await expect(h.service.runDetectorPass(NOW)).resolves.toEqual({ sources: 1, eventsWritten })
+    expect(h.db.transaction).toHaveBeenCalledTimes(2)
+    expect(h.alertOnTransition).toHaveBeenCalledTimes(1)
+  })
+
   // GermanTechJobs declares a 10 MiB cap; one request, so the run's bytes are its page.
   const gtjRun = (bytesRead: number) => ({
     runId: 'run-1',

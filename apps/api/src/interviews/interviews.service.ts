@@ -12,6 +12,7 @@ import type {
 } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
+import { withDeadlockRetry } from '../database/pg-errors'
 import { ProjectsService } from '../projects/projects.service'
 import {
   interviews,
@@ -392,7 +393,7 @@ export class InterviewsService {
     // the stage UPDATE committed before createFromInterview, so a failure there
     // orphaned the interview in HIRED with no project. Threading `tx` everywhere
     // makes the whole transition atomic — any throw rolls the stage back too.
-    const { updated, createdProjectId } = await this.db.db.transaction(async (tx) => {
+    const moveCard = async (tx: DrizzleTx) => {
       // R5-L-5 / CR6-L-1: serialise every position writer on one senior's board; why the
       // whole board and not the target column is on `lockSeniorBoard`. The stage is re-read
       // under the lock, the pre-transaction one may be stale.
@@ -484,7 +485,10 @@ export class InterviewsService {
       }
 
       return { updated: refreshed, createdProjectId: projectId }
-    })
+    }
+    const { updated, createdProjectId } = await withDeadlockRetry(() =>
+      this.db.db.transaction(moveCard),
+    )
 
     return { ...this.mapInterview(updated), createdProjectId }
   }

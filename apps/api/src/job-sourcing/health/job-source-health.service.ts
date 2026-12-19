@@ -17,6 +17,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
 import { and, desc, eq, gte, inArray } from 'drizzle-orm'
 import { DatabaseService } from '../../database/database.service'
+import { withDeadlockRetry } from '../../database/pg-errors'
 // Import schema tables through the barrel, never the individual modules: a single schema file
 // imported out of order triggers the `public` circular-init (`transactions.deletedAt` undefined),
 // which broke job-sourcing.cron.spec once this service was wired into the cron.
@@ -26,6 +27,7 @@ import {
   jobSourceHosts,
   jobSources,
 } from '../../database/schema'
+import type { DrizzleTx } from '../../database/types'
 import { productionLedgerCatalog } from '../runtime/production-catalog'
 import { MAX_CONSECUTIVE_FAILURES } from '../scheduling/due-policy'
 import { classifyHealth } from './classify-health'
@@ -230,17 +232,19 @@ export class JobSourceHealthService {
           alerts !== undefined &&
           (repeat === 'FAILING' || (repeat === 'DEGRADED' && streak.reason === 'PAYLOAD_GROWTH'))
         ) {
-          await db.transaction((tx) =>
-            alerts.alertOnTransition(tx, {
-              eventId: prev.eventId,
-              // The daily email budget is the day this alert is sent, not the day of the event it
-              // is keyed on (possibly days earlier); the dedupe key stays the event id.
-              at: now,
-              sourceId: source.id,
-              sourceName: source.manifestId ?? source.type,
-              to: streak,
-              since: null,
-            }),
+          await withDeadlockRetry(() =>
+            db.transaction((tx) =>
+              alerts.alertOnTransition(tx, {
+                eventId: prev.eventId,
+                // The daily email budget is the day this alert is sent, not the day of the event it
+                // is keyed on (possibly days earlier); the dedupe key stays the event id.
+                at: now,
+                sourceId: source.id,
+                sourceName: source.manifestId ?? source.type,
+                to: streak,
+                since: null,
+              }),
+            ),
           )
         }
         continue
@@ -249,8 +253,8 @@ export class JobSourceHealthService {
       const latestRun = runs[0]
       const firstBad = firstBadRunId(runs)
       // The event and its ADMIN alerts (U5a) commit together; the alert path is a savepoint inside
-      // (`emitInTx`), so a failure there can never roll the event back.
-      await db.transaction(async (tx) => {
+      // (`emitInTx`), so a failure there never rolls the event back. A deadlock does, and both run again.
+      const recordEvent = async (tx: DrizzleTx): Promise<void> => {
         const [event] = await tx
           .insert(jobSourceHealthEvents)
           .values({
@@ -296,7 +300,8 @@ export class JobSourceHealthService {
           },
           since: runs.find((r) => r.runId === firstBad)?.startedAt ?? null,
         })
-      })
+      }
+      await withDeadlockRetry(() => db.transaction(recordEvent))
       eventsWritten++
     }
     this.logger.log(`health detector pass: ${sources.length} sources, ${eventsWritten} event(s)`)

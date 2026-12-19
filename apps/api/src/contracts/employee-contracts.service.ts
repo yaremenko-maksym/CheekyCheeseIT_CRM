@@ -18,7 +18,7 @@ import {
 } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
-import { isUniqueViolation } from '../database/pg-errors'
+import { isUniqueViolation, withDeadlockRetry } from '../database/pg-errors'
 import { NotificationsService } from '../notifications/notifications.service'
 import { contractTemplates, employeeContracts, tosAcceptances } from '../database/schema'
 import type { EmployeeContract } from '../database/schema'
@@ -182,7 +182,7 @@ export class EmployeeContractsService {
     // Версия в ключе сохранена намеренно: возврат договора в черновик и
     // повторная подготовка — НОВАЯ просьба подписать, и она обязана доехать.
     // Без версии её погасил бы индекс, пока живо старое уведомление.
-    const updated = await this.db.db.transaction(async (tx) => {
+    const markReadyInTx = async (tx: DrizzleTx) => {
       // Security r3 LOW / SR-M-1: the completeness check and the DRAFT → READY transition read
       // the same row, locked `FOR UPDATE` (the pattern `sign` uses). The lock alone does not
       // close the race: a body / custom-values / reset write that passed its own unlocked DRAFT
@@ -242,9 +242,9 @@ export class EmployeeContractsService {
       })
 
       return row
-    })
+    }
 
-    return updated
+    return withDeadlockRetry(() => this.db.db.transaction(markReadyInTx))
   }
 
   /**

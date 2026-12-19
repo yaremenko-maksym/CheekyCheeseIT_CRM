@@ -30,7 +30,7 @@ import { isNewNotificationType, notificationDataSchemaFor } from '@crm/shared'
 import { safeNotificationLinkSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
-import { isDeadlock } from '../database/pg-errors'
+import { isTransactionConflict } from '../database/pg-errors'
 import { notificationEmails, notifications, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { TelemetryErrorsService } from '../telemetry/telemetry-errors.service'
@@ -267,6 +267,8 @@ export class NotificationsService {
         .onConflictDoNothing({ target: notificationEmails.notificationId })
         .returning()
     } catch (err) {
+      // Not a failure of the channel: `emitInTx` hands it to the retry of the whole transaction.
+      if (isTransactionConflict(err)) throw err
       this.logger.error(
         `Failed to enqueue notification email (the event and its notification are NOT rolled back): ${
           err instanceof Error ? err.message : String(err)
@@ -342,20 +344,18 @@ export class NotificationsService {
    * stays intact: the savepoint is nested INSIDE the event's transaction, so rolling back the event
    * still carries away the record too.
    *
-   * `rethrowDeadlock`: a 40P01 reaches the caller, so its `withDeadlockRetry` runs the event and the
-   * notification again. Opt-in: without that retry the caller would lose the event, not the record.
+   * One error does leave the savepoint: a deadlock (`isTransactionConflict`). It says nothing about
+   * the notification, only that another transaction ran at the same time, so the answer is to run the
+   * event AND the notification again. EVERY caller must therefore hold its whole transaction in
+   * `withDeadlockRetry`; without it the deadlock costs the event.
    */
-  async emitInTx(
-    tx: DrizzleTx,
-    produce: (sp: DrizzleTx) => Promise<void>,
-    { rethrowDeadlock = false }: { rethrowDeadlock?: boolean } = {},
-  ): Promise<void> {
+  async emitInTx(tx: DrizzleTx, produce: (sp: DrizzleTx) => Promise<void>): Promise<void> {
     try {
       await tx.transaction(async (sp) => {
         await produce(sp)
       })
     } catch (err) {
-      if (rethrowDeadlock && isDeadlock(err)) throw err
+      if (isTransactionConflict(err)) throw err
       // SR-L-6 (security-review round 3, #664): the whole point of the seam — nothing on
       // the producer path may break the event. `produce()` already has
       // this property (see above); ITS HANDLER does not: until this fix
