@@ -185,6 +185,8 @@ export async function addTeamMember(
       } else {
         await lockJoinedTeam(tx, teamId)
       }
+      // The check made above, repeated under the junior's row lock, as a MANAGER add does.
+      if (user.role === 'JUNIOR') await assertJuniorHasNoActiveProject(tx, userId)
     }
     // SR-H-1 and CR-L-1 of #1716: read after the team lock, which an edit of the HR list holds
     // FOR UPDATE until it commits. An HR whom that edit removed, while this add waited or before
@@ -214,8 +216,12 @@ export async function addTeamMember(
   await withDeadlockRetry(() =>
     deps.db.transaction(async (tx) => {
       const members = await guardAdd(tx)
-      if (existing) await reactivateTeamMember(tx, existing.id)
-      else await addTeamMembers(tx, [{ teamId, userId }])
+      if (!existing) {
+        await addTeamMembers(tx, [{ teamId, userId }])
+      } else if (!(await reactivateTeamMember(tx, existing.id))) {
+        // Another add brought him back since `existing` was read, and that one told everyone.
+        throw apiError('TEAM_USER_ALREADY_MEMBER', HttpStatus.BAD_REQUEST)
+      }
       // SR-R10-M-1: the advisory lock (dirty mark) after the notification insert, which locks each
       // recipient's user row. Rows first, then the lock, as `enqueueDerivedDirty` documents.
       await notify(tx, members)
@@ -302,7 +308,8 @@ async function assertDropTeamSlot(
  * user role) and a DROP joining a DROP team (`assertDropTeamSlot`, any actor). An ADMIN add of a
  * SENIOR takes NO KEY UPDATE and re-reads the team's active senior under it. An ADMIN / HR add of any
  * other user takes KEY SHARE (`lockJoinedTeam`), which two adds share, and checks the members read
- * before the transaction only (as on main).
+ * before the transaction only (as on main). A JUNIOR is re-checked for an active project there too,
+ * and a member who left comes back once: `reactivateTeamMember` refuses the second add.
  */
 async function assertManagerAddUnderLock(
   tx: DrizzleTx,

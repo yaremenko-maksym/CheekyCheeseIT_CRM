@@ -582,10 +582,38 @@ describe('addTeamMember', () => {
     expect(m.inserts).toHaveLength(1)
   })
 
+  // Round 15 of S5: a project may take him between the check above and the lock on his row.
+  it.each([
+    ['ADMIN', admin],
+    ['HR', hr],
+  ])(
+    '%s: 400 for a JUNIOR who is on a project by the time his row is locked',
+    async (_r, actor) => {
+      const m = makeDeps({
+        team: team([{ userId: 'hr-1', role: 'HR' }]),
+        user: { role: 'JUNIOR', displayName: 'J' },
+        projectRows: [],
+        txRows: [[{ archivedAt: null }], [{ archivedAt: null }], [{ id: 'pm-1' }]],
+      })
+      await expect(addTeamMember(m.deps, 'T1', 'u1', actor)).rejects.toMatchObject(
+        refusal(400, 'JUNIOR_ALREADY_ON_ANOTHER_PROJECT'),
+      )
+      expect(m.txSelects.map((s) => [s.table, s.lock])).toEqual([
+        [users, 'share'],
+        [teams, 'key share'],
+        [projectMembers, undefined],
+      ])
+      expect(render(m.txSelects[2]!.where!).params).toEqual(['u1'])
+      expect(m.inserts).toHaveLength(0)
+      expect(m.emitInTx).not.toHaveBeenCalled()
+    },
+  )
+
   it('does not look up projects for a non-JUNIOR user', async () => {
     const m = makeDeps({ team: team([]), user: { role: 'HR', displayName: 'H' } })
     await addTeamMember(m.deps, 'T1', 'u1', admin)
     expect(m.reads.filter((r) => r.table === projectMembers)).toHaveLength(0)
+    expect(m.txSelects.filter((s) => s.table === projectMembers)).toHaveLength(0)
   })
 
   it('400 TEAM_USER_ALREADY_MEMBER for an ACTIVE duplicate, looked up by team+user', async () => {
@@ -615,7 +643,7 @@ describe('addTeamMember', () => {
     expect(m.updates[0]!.table).toBe(teamMembers)
     expect(m.updates[0]!.set).toEqual({ leftAt: null })
     const q = render(m.updates[0]!.where)
-    expect(q.sql).toBe('"team_members"."id" = $1')
+    expect(q.sql).toBe('("team_members"."id" = $1 and "team_members"."left_at" is not null)')
     expect(q.params).toEqual(['row-9'])
     // r5 4.6 S5: the reactivation marks the roster dirty on the same transaction handle.
     expect(vi.mocked(markSeniorDirty).mock.calls.at(-1)).toEqual([m.tx, 'u1', 'senior.team'])
@@ -626,6 +654,22 @@ describe('addTeamMember', () => {
     expect(m.createManyInTx.mock.calls[0]![1]).toEqual(
       expect.arrayContaining([expect.objectContaining({ type: 'TEAM_MEMBER_ADDED' })]),
     )
+  })
+
+  it('400 TEAM_USER_ALREADY_MEMBER when another add brought him back first: nobody is told', async () => {
+    const m = makeDeps({
+      team: team([]),
+      user: { role: 'HR', displayName: 'Back Again' },
+      existing: { id: 'row-9', leftAt: LEFT },
+      alreadyBack: true,
+    })
+    const marksBefore = vi.mocked(markSeniorDirty).mock.calls.length
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
+      refusal(400, 'TEAM_USER_ALREADY_MEMBER'),
+    )
+    expect(m.inserts).toHaveLength(0)
+    expect(m.emitInTx).not.toHaveBeenCalled()
+    expect(vi.mocked(markSeniorDirty).mock.calls).toHaveLength(marksBefore)
   })
 
   it('inserts a fresh membership row inside the same transaction as the notification', async () => {
@@ -662,7 +706,10 @@ describe('addTeamMember', () => {
       expect([m.inserts, m.updates]).toEqual([[], []])
       expect(m.emitInTx).not.toHaveBeenCalled()
       // Read after the last row lock, the team's.
-      expect(m.txSelects.at(-1)).toMatchObject({ table: teams, lock: 'key share' })
+      expect(m.txSelects.filter((s) => s.lock).at(-1)).toMatchObject({
+        table: teams,
+        lock: 'key share',
+      })
       expect(m.tx.select.mock.invocationCallOrder.at(-1)!).toBeLessThan(
         m.txMembersFind.mock.invocationCallOrder[0]!,
       )
