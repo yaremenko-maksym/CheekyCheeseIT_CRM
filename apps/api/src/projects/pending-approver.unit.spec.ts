@@ -462,8 +462,14 @@ describe('ProjectsService.update — seniorApprovalPending/dropApprovalPending o
             where: (_expr: unknown) => Promise.resolve(),
           }),
         }),
-        // r5 4.6 S5: a client-column edit runs in a transaction; it passes through to `update`.
-        transaction: (cb: (tx: unknown) => Promise<unknown>) => cb(db.db),
+        // An edit locks the project row, then writes through `update`.
+        transaction: (cb: (tx: unknown) => Promise<unknown>) =>
+          cb({
+            ...db.db,
+            select: () => ({
+              from: () => ({ where: () => ({ for: async () => [projectRow] }) }),
+            }),
+          }),
       },
     }
     const auditLog = { record: vi.fn(async () => undefined) }

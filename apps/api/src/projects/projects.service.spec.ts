@@ -234,7 +234,15 @@ function buildHarness(initialProject: Partial<ProjectRow> = {}) {
       // task-project-draft-status: not exercised by this file's `update()`-
       // focused tests, but kept for parity with the `db.db` shape `create()`
       // now requires.
-      transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(db.db),
+      // A select without a field list is the locked project row of an edit.
+      transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
+        fn({
+          ...db.db,
+          select: (fields?: unknown) =>
+            fields
+              ? db.db.select(fields)
+              : { from: () => ({ where: () => ({ for: async () => [{ ...projectRow }] }) }) },
+        }),
     },
   }
 
@@ -807,14 +815,16 @@ function buildHrScopingHarness({
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
         fn({
           ...db.db,
-          select: (fields: Record<string, unknown>) =>
-            'teamId' in fields || 'userId' in fields
+          select: (fields?: Record<string, unknown>) =>
+            fields && ('teamId' in fields || 'userId' in fields)
               ? db.db.select(fields)
               : {
                   from: () => ({
                     where: () => ({
                       // Only what is selected: a user row keeps the id it was locked by.
+                      // Without a field list: the project row an edit locks.
                       for: async () => {
+                        if (!fields) return [{ ...projectRow }]
                         const row: Record<string, unknown> = {
                           ...projectRow,
                           role: lastUserLookupId === 'junior-1' ? 'JUNIOR' : 'DROP',

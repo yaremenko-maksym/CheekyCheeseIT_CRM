@@ -58,7 +58,6 @@ import { UsersService } from '../users/users.service'
 import {
   isDropOverrideChange,
   isSeniorOverrideChange,
-  pickDropDefault,
   pickSeniorDefault,
   resolveOverrideEffective,
 } from './project-share.util'
@@ -608,14 +607,6 @@ export class ProjectsService {
       data.seniorSharePercentOverride,
       pickSeniorDefault(project.senior),
     )
-
-    // task-drop-share-override-and-receiver (D6). Implicit-null reset mirrors the
-    // senior override: a value equal to the drop's effective default is stored
-    // as null so the resolver keeps falling back to the user default.
-    const dropOverrideEffective = resolveOverrideEffective(
-      data.dropSharePercentOverride,
-      pickDropDefault(project.drop),
-    )
     // The manager-owned check reads the post-update manager: one PATCH may set both (S5).
     if (isSeniorOverrideChange(overrideEffective, project.seniorSharePercentOverride))
       assertSeniorShareSettable(
@@ -633,25 +624,55 @@ export class ProjectsService {
     // task-pending-share (position 5): `seniorSharePercentOverride` is
     // DELIBERATELY excluded from the patch — `overrideEffective` is routed
     // through `proposeSeniorShareChange` below instead (SENIOR must confirm).
-    const updateData = buildProjectUpdateData(data, resolvedDropId, dropOverrideEffective)
+    const updateData = buildProjectUpdateData(data, resolvedDropId)
     if (managerId !== undefined) updateData.managerId = managerId
 
     // r5 4.6 S5: an edit of a client-deriving column commits with its roster dirty row.
-    await writeProjectUpdate(
+    // `before` is the row the write locked: the project read above may be stale by then.
+    const { before, written } = await writeProjectUpdate(
       this.db.db,
       project,
       updateData,
       resolvedDropId,
       currentUser,
-      (tx, oldDropId) =>
+      (tx, locked) =>
         this.draft.replaceDropApprover(
           tx,
-          { id, companyName: updateData.companyName ?? project.companyName },
-          oldDropId,
+          { id, companyName: updateData.companyName ?? locked.companyName },
+          locked.dropId,
           resolvedDropId ?? null,
           currentUser.impersonatorId ?? currentUser.id,
         ),
     )
+
+    // Audited before the proposal below: a refused proposal leaves this edit committed.
+    if (managerId !== undefined && managerId !== before.managerId) {
+      await this.projectAuditLogService.record({
+        actorId: currentUser.impersonatorId ?? currentUser.id,
+        targetId: id,
+        action: 'project_edited',
+        changes: { managerId: { before: before.managerId, after: managerId } },
+      })
+    }
+
+    // task-drop-share-override-and-receiver (D6). Audit the drop override change
+    // (no project_finance_settings mirror sync — the canonical value lives on
+    // projects.dropSharePercentOverride, which the resolver reads directly).
+    if (isDropOverrideChange(written.dropSharePercentOverride, before.dropSharePercentOverride)) {
+      // security-review round 2 (authz-hardening): attribute to the real
+      // operator under impersonation — see sessionUserSchema.impersonatorId's doc.
+      await this.projectAuditLogService.record({
+        actorId: currentUser.impersonatorId ?? currentUser.id,
+        targetId: id,
+        action: 'project_edited',
+        changes: {
+          dropSharePercentOverride: {
+            before: before.dropSharePercentOverride,
+            after: written.dropSharePercentOverride,
+          },
+        },
+      })
+    }
 
     // task-pending-share (position 5): a REQUESTED change to the SENIOR
     // share override opens a proposal instead of applying immediately — no
@@ -662,7 +683,7 @@ export class ProjectsService {
     // "actual-change, not mere presence" gate `updateUserRow` applies to
     // every other entitlement column (no proposal spam on a routine resubmit
     // of an unchanged form).
-    if (isSeniorOverrideChange(overrideEffective, project.seniorSharePercentOverride)) {
+    if (isSeniorOverrideChange(overrideEffective, before.seniorSharePercentOverride)) {
       // S5 H1 (item 193): the share that applies after approval, with its source.
       const teamOverridesBySeniorId = await this.read.loadTeamOverridesBySenior([project])
       // A failed overrides load (null, backlog 187) sends no percent rather than a wrong one.
@@ -678,15 +699,10 @@ export class ProjectsService {
         id,
         project.seniorId,
         overrideEffective,
-        // task-648-fix-round-1 (SR-M-2): attribute to the real operator
-        // under impersonation, not the impersonated identity — regression
-        // of the same fix `update()`'s OWN audit-log calls already apply a
-        // few lines below (security-review round 2, authz-hardening).
-        currentUser.impersonatorId ?? currentUser.id,
-        project.seniorSharePercentOverride ?? null,
+        currentUser,
         // ORCH-3 (fix-round 7): companyName, не projects.name — параметр остаётся
         // projectName (см. NotifyPendingShareInput/proposeSeniorShareChange).
-        project.companyName,
+        before.companyName,
         effectiveAfterApproval,
       )
     }
@@ -699,34 +715,6 @@ export class ProjectsService {
     // same shape let an unrelated field edit kill a live proposal
     // (SR-M-5 / QA-HIGH-3). Withdrawing a proposal is EXPLICIT only, via
     // `cancelSeniorShareChange` behind the "Отменить предложение" button.
-
-    if (managerId !== undefined && managerId !== project.managerId) {
-      await this.projectAuditLogService.record({
-        actorId: currentUser.impersonatorId ?? currentUser.id,
-        targetId: id,
-        action: 'project_edited',
-        changes: { managerId: { before: project.managerId, after: managerId } },
-      })
-    }
-
-    // task-drop-share-override-and-receiver (D6). Audit the drop override change
-    // (no project_finance_settings mirror sync — the canonical value lives on
-    // projects.dropSharePercentOverride, which the resolver reads directly).
-    if (isDropOverrideChange(dropOverrideEffective, project.dropSharePercentOverride)) {
-      // security-review round 2 (authz-hardening): attribute to the real
-      // operator under impersonation — see sessionUserSchema.impersonatorId's doc.
-      await this.projectAuditLogService.record({
-        actorId: currentUser.impersonatorId ?? currentUser.id,
-        targetId: id,
-        action: 'project_edited',
-        changes: {
-          dropSharePercentOverride: {
-            before: project.dropSharePercentOverride ?? null,
-            after: dropOverrideEffective,
-          },
-        },
-      })
-    }
 
     const updated = (await this.db.db.query.projects.findFirst({
       where: eq(projects.id, id),

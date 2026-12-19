@@ -9,6 +9,10 @@
  *    project was archived in that time (or before a deadlock retry), still changed it. So did an HR
  *    whose teams had lost it: he overwrote the drop an ADMIN had just set.
  * 3. `removeMember` counted the HRs on an unlocked read: two removals at once could take the last two.
+ * 4. `update` without a new drop did not repeat the scope at all: a MANAGER or an HR who had just lost
+ *    the project overwrote the money fields (drop share, rate) set after that.
+ * 5. The senior-share proposal of `update` is a second transaction, and `cancelSeniorShareChange` read
+ *    the project before its own: both still changed the proposal of the MANAGER who has it now.
  *
  * INTERLEAVING, no sleeps: the first transaction parks after its whole callback, before COMMIT. The
  * second write starts, and the spec waits until its backend is blocked on a lock or the call has
@@ -22,14 +26,17 @@ import { Pool } from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import type { SessionUser, UpdateProjectDto } from '@crm/shared'
 
+import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
 import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import * as schema from '../database/schema'
 import {
+  approvals,
   jobDirtyWork,
   notifications,
+  projectAuditLog,
   projectMembers,
   projects,
   teamMembers,
@@ -41,6 +48,7 @@ import { NotificationsService } from '../notifications/notifications.service'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { SENIOR_TECHNICAL_ROLES } from '../test/senior-technical-roles'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
+import { ProjectAuditLogService } from './project-audit-log.service'
 
 // Stable id namespace 17162- (stage review of S5, round 15)
 const userId = (n: number) => `17162000-0000-4000-aa00-00000000000${n.toString(16)}`
@@ -67,6 +75,7 @@ const PROJECT_IDS = [PROJECT_ID, PROJECT_2_ID]
 
 const ADMIN = { id: ADMIN_ID, role: 'ADMIN' } as SessionUser
 const MANAGER = { id: MANAGER_ID, role: 'MANAGER' } as SessionUser
+const OTHER_MANAGER = { id: OTHER_MANAGER_ID, role: 'MANAGER' } as SessionUser
 const TEAM_HR = { id: TEAM_HR_ID, role: 'HR' } as SessionUser
 
 type Client = {
@@ -76,6 +85,8 @@ type Client = {
   park: (() => Promise<void>) | undefined
   /** Set: the next transaction dies of a deadlock after its callback; this runs before the retry. */
   deadlockOnce: (() => Promise<unknown>) | undefined
+  /** Set: runs once, between the COMMIT of the next transaction and what its caller does after it. */
+  afterCommitOnce: (() => Promise<unknown>) | undefined
 }
 
 function makeClient(applicationName: string): Client {
@@ -85,13 +96,19 @@ function makeClient(applicationName: string): Client {
   })
   const db = drizzle(pool, { schema })
   const svc = Object.create(DatabaseService.prototype) as DatabaseService
-  const client: Client = { pool, svc, park: undefined, deadlockOnce: undefined }
+  const client: Client = {
+    pool,
+    svc,
+    park: undefined,
+    deadlockOnce: undefined,
+    afterCommitOnce: undefined,
+  }
   const original = db.transaction.bind(db)
   db.transaction = (async (run: Parameters<typeof original>[0], config) => {
     const beforeRetry = client.deadlockOnce
     client.deadlockOnce = undefined
     try {
-      return await original(async (tx) => {
+      const committed = await original(async (tx) => {
         const result = await run(tx)
         if (beforeRetry) {
           throw Object.assign(new Error('deadlock detected'), { code: PG_DEADLOCK_DETECTED })
@@ -99,6 +116,10 @@ function makeClient(applicationName: string): Client {
         await client.park?.()
         return result
       }, config)
+      const next = client.afterCommitOnce
+      client.afterCommitOnce = undefined
+      await next?.()
+      return committed
     } catch (err) {
       await beforeRetry?.()
       throw err
@@ -158,17 +179,22 @@ const refused = (status: number, code: string) => ({
   late: { status: 'rejected', reason: { status, response: { code } } },
 })
 
-const service = (client: Client) =>
-  buildProjectsService(client.svc, {
-    notifications: new NotificationsService(client.svc, { record: () => undefined } as never),
-    approvals: { getStatus: async () => 'NONE' } as never,
+const service = (client: Client) => {
+  const notify = new NotificationsService(client.svc, { record: () => undefined } as never)
+  return buildProjectsService(client.svc, {
+    notifications: notify,
+    approvals: new ApprovalsService(client.svc, notify),
+    projectAuditLogService: new ProjectAuditLogService(client.svc),
   })
+}
 const addMember = (client: Client, projectId: string, id: string, actor: SessionUser) =>
   service(client).addMember(projectId, id, actor)
 const removeMember = (client: Client, id: string, actor: SessionUser) =>
   service(client).removeMember(PROJECT_ID, id, actor)
 const changeDrop = (client: Client, dropId = DROP_ID, actor = MANAGER) =>
   service(client).update(PROJECT_ID, { dropId }, actor)
+const edit = (client: Client, data: UpdateProjectDto, actor: SessionUser) =>
+  service(client).update(PROJECT_ID, data, actor)
 
 /** A foreign transaction on the first client: `write`, then COMMIT when the race releases it. */
 const concurrently = (write: (tx: DrizzleTx) => Promise<unknown>) => () =>
@@ -181,6 +207,7 @@ async function wipe(): Promise<void> {
   await db.delete(jobDirtyWork).where(inArray(jobDirtyWork.entityId, [...USER_IDS, ...PROJECT_IDS]))
   await db.delete(notifications).where(inArray(notifications.userId, USER_IDS))
   await db.delete(projectMembers).where(inArray(projectMembers.projectId, PROJECT_IDS))
+  await db.delete(approvals).where(inArray(approvals.subjectId, PROJECT_IDS))
   await db.delete(projects).where(inArray(projects.id, PROJECT_IDS))
   await db.delete(teamMembers).where(inArray(teamMembers.teamId, TEAM_IDS))
   await db.delete(teams).where(inArray(teams.id, TEAM_IDS))
@@ -205,12 +232,27 @@ async function told(): Promise<string[]> {
   return rows.map((r) => r.userId.slice(-1)).sort()
 }
 
-async function dropOf(): Promise<string | null | undefined> {
-  const [row] = await first.svc.db
-    .select({ dropId: projects.dropId })
-    .from(projects)
-    .where(eq(projects.id, PROJECT_ID))
-  return row?.dropId
+async function projectRow() {
+  const [row] = await first.svc.db.select().from(projects).where(eq(projects.id, PROJECT_ID))
+  return row
+}
+const dropOf = async () => (await projectRow())?.dropId
+
+/** The audit rows of the project, oldest first. */
+const audited = () =>
+  first.svc.db
+    .select({ actorId: projectAuditLog.actorId, changes: projectAuditLog.changes })
+    .from(projectAuditLog)
+    .where(eq(projectAuditLog.targetId, PROJECT_ID))
+    .orderBy(projectAuditLog.createdAt)
+
+/** Every senior-share proposal of the project: who made it, its status, live or not. */
+async function proposals() {
+  const rows = await first.svc.db
+    .select()
+    .from(approvals)
+    .where(eq(approvals.subjectId, PROJECT_ID))
+  return rows.map((r) => ({ by: r.proposedByUserId, status: r.status, live: !r.supersededAt }))
 }
 
 describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () => {
@@ -224,6 +266,7 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
   beforeEach(async () => {
     first.park = undefined
     second.deadlockOnce = undefined
+    second.afterCommitOnce = undefined
     await wipe()
     const db = first.svc.db
     const user = (id: string, role: SessionUser['role'], createdById: string | null = null) => ({
@@ -442,6 +485,178 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       )
       expect(result).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
       expect(await dropOf()).toBe(TEAM_DROP_2_ID)
+    })
+  })
+
+  // SR-H-2 of #1719: an edit that leaves the drop alone repeated nothing under the lock.
+  describe('update of a money field', () => {
+    const refusedPlain = { blocked: true, late: { status: 'rejected', reason: { status: 403 } } }
+
+    it('a MANAGER whose project goes to another, with a new drop share: 403, that share stays', async () => {
+      const result = await race(
+        () =>
+          edit(
+            first,
+            { managerId: OTHER_MANAGER_ID, dropId: TEAM_DROP_ID, dropSharePercentOverride: 20 },
+            ADMIN,
+          ),
+        () => edit(second, { dropSharePercentOverride: 35 }, MANAGER),
+      )
+      expect(result).toMatchObject(refusedPlain)
+      expect(await projectRow()).toMatchObject({
+        managerId: OTHER_MANAGER_ID,
+        dropId: TEAM_DROP_ID,
+        dropSharePercentOverride: 20,
+      })
+      // Nothing of the refused edit is audited.
+      expect((await audited()).map((r) => r.actorId)).toEqual([ADMIN_ID, ADMIN_ID])
+    })
+
+    it('an HR whose team loses the project, with a new rate: 403, that rate stays', async () => {
+      await editProject({ dropId: TEAM_DROP_ID, seniorId: FOREIGN_SENIOR_ID })()
+      const result = await race(
+        () => edit(first, { dropId: DROP_ID, rate: 2000 }, ADMIN),
+        () => edit(second, { rate: 500 }, TEAM_HR),
+      )
+      expect(result).toMatchObject(refusedPlain)
+      expect(await projectRow()).toMatchObject({ dropId: DROP_ID, rate: 2000 })
+    })
+
+    it('a MANAGER whose project is archived while it waits: 400, no write', async () => {
+      const result = await race(editProject({ archivedAt: new Date() }), () =>
+        edit(second, { rate: 500 }, MANAGER),
+      )
+      expect(result).toMatchObject(refused(400, 'PROJECT_ALREADY_ARCHIVED'))
+      expect(await projectRow()).toMatchObject({ rate: 1000 })
+    })
+
+    it.each([
+      ['a MANAGER', MANAGER],
+      ['an HR', TEAM_HR],
+      ['an ADMIN', ADMIN],
+    ])('%s still in scope after the wait: the edit is written', async (_name, actor) => {
+      const result = await race(editProject({ name: 'I17162 renamed' }), () =>
+        edit(second, { rate: 500 }, actor),
+      )
+      expect(result).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+      expect(await projectRow()).toMatchObject({ name: 'I17162 renamed', rate: 500 })
+    })
+
+    it('the project goes to another MANAGER before the retry: 403, no write', async () => {
+      second.deadlockOnce = editProject({ managerId: OTHER_MANAGER_ID })
+      await expect(edit(second, { rate: 500 }, MANAGER)).rejects.toMatchObject({ status: 403 })
+      expect(second.deadlockOnce).toBeUndefined()
+      expect(await projectRow()).toMatchObject({ rate: 1000 })
+    })
+
+    it('the default share and the audit come from the locked row', async () => {
+      await first.svc.db
+        .update(users)
+        .set({ dropSharePercent: 35 })
+        .where(eq(users.id, TEAM_DROP_ID))
+      const result = await race(
+        editProject({ dropId: TEAM_DROP_ID, dropSharePercentOverride: 20 }),
+        () => edit(second, { dropSharePercentOverride: 35 }, MANAGER),
+      )
+      expect(result).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+      // 35 is the default of the drop the project has now, so it is a reset; 20 is what it replaced.
+      expect(await projectRow()).toMatchObject({ dropSharePercentOverride: null })
+      expect(await audited()).toEqual([
+        { actorId: MANAGER_ID, changes: { dropSharePercentOverride: { before: 20, after: null } } },
+      ])
+    })
+  })
+
+  describe('the senior-share proposal of an update', () => {
+    const propose = (percent: number, actor: SessionUser) =>
+      edit(second, { rate: 500, seniorSharePercentOverride: percent }, actor)
+
+    it('the project goes to another MANAGER who proposes first: 403, his proposal stays', async () => {
+      second.afterCommitOnce = async () => {
+        await editProject({ managerId: OTHER_MANAGER_ID })()
+        await edit(first, { seniorSharePercentOverride: 20 }, OTHER_MANAGER)
+      }
+      await expect(propose(35, MANAGER)).rejects.toMatchObject({ status: 403 })
+      expect(second.afterCommitOnce).toBeUndefined()
+      expect(await proposals()).toEqual([{ by: OTHER_MANAGER_ID, status: 'PENDING', live: true }])
+      expect(await told()).toEqual(['4'])
+      // The rest of the PATCH was committed, in scope, before the project moved.
+      expect(await projectRow()).toMatchObject({
+        pendingSeniorSharePercentOverride: 20,
+        rate: 500,
+      })
+    })
+
+    it('the project goes to another MANAGER while the proposal waits: 403, no proposal', async () => {
+      let raced: ReturnType<typeof race> | undefined
+      second.afterCommitOnce = () =>
+        new Promise<void>((proceed) => {
+          raced = race(editProject({ managerId: OTHER_MANAGER_ID }), () => {
+            proceed()
+            return call
+          })
+        })
+      const call = propose(35, MANAGER)
+      await expect(call).rejects.toMatchObject({ status: 403 })
+      expect(await raced).toMatchObject({ blocked: true })
+      expect(await proposals()).toEqual([])
+      expect(await told()).toEqual([])
+      expect(await projectRow()).toMatchObject({ pendingSeniorSharePercentOverride: null })
+    })
+
+    it('the project becomes manager-owned: 400 for an ADMIN too, no proposal', async () => {
+      second.afterCommitOnce = editProject({ managerId: SENIOR_ID })
+      await expect(propose(35, ADMIN)).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN' },
+      })
+      expect(await proposals()).toEqual([])
+      expect(await told()).toEqual([])
+    })
+
+    it('the project stays his: the proposal opens, against the share of the locked row', async () => {
+      second.afterCommitOnce = editProject({ seniorSharePercentOverride: 33 })
+      await propose(35, MANAGER)
+      expect(await proposals()).toEqual([{ by: MANAGER_ID, status: 'PENDING', live: true }])
+      expect(await told()).toEqual(['4'])
+      expect(await projectRow()).toMatchObject({ pendingSeniorSharePercentOverride: 35 })
+      const asked = await first.svc.db
+        .select({ data: notifications.data })
+        .from(notifications)
+        .where(eq(notifications.type, 'SHARE_CONFIRM_REQUIRED'))
+      expect(asked).toEqual([
+        { data: expect.objectContaining({ previousPercent: 33, proposedPercent: 35 }) },
+      ])
+    })
+  })
+
+  describe('cancelSeniorShareChange by a MANAGER', () => {
+    const cancel = () => service(second).cancelSeniorShareChange(PROJECT_ID, MANAGER)
+    beforeEach(async () => {
+      await edit(first, { seniorSharePercentOverride: 35 }, ADMIN)
+    })
+
+    it.each([
+      [
+        'goes to another MANAGER',
+        { managerId: OTHER_MANAGER_ID },
+        refused(403, 'MANAGER_PROJECT_OUT_OF_SCOPE'),
+      ],
+      ['is archived', { archivedAt: new Date() }, refused(400, 'PROJECT_ALREADY_ARCHIVED')],
+    ])('the project %s while it waits: refused, the proposal stays', async (_n, patch, outcome) => {
+      const result = await race(editProject(patch), cancel)
+      expect(result).toMatchObject(outcome)
+      expect(await proposals()).toEqual([{ by: ADMIN_ID, status: 'PENDING', live: true }])
+      expect(await projectRow()).toMatchObject({ pendingSeniorSharePercentOverride: 35 })
+      expect(await audited()).toEqual([])
+    })
+
+    it('the project stays his: the proposal is withdrawn', async () => {
+      const result = await race(editProject({ name: 'I17162 renamed' }), cancel)
+      expect(result).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+      expect((await proposals()).filter((p) => p.live && p.status === 'PENDING')).toEqual([])
+      expect(await projectRow()).toMatchObject({ pendingSeniorSharePercentOverride: null })
+      expect((await audited()).map((r) => r.actorId)).toEqual([MANAGER_ID])
     })
   })
 

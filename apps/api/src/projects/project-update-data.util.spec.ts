@@ -126,7 +126,7 @@ describe('resolveActiveDropId', () => {
 
 describe('buildProjectUpdateData', () => {
   it('empty patch only stamps updatedAt', () => {
-    const r = buildProjectUpdateData({}, undefined, undefined)
+    const r = buildProjectUpdateData({}, undefined)
     expect(Object.keys(r)).toEqual(['updatedAt'])
     expect(r.updatedAt).toBeInstanceOf(Date)
   })
@@ -134,7 +134,6 @@ describe('buildProjectUpdateData', () => {
   it('copies plain scalar fields', () => {
     const r = buildProjectUpdateData(
       { name: 'N', companyName: 'C', domain: 'd.io', rate: 12, currency: 'USD' },
-      undefined,
       undefined,
     )
     expect(r).toMatchObject({
@@ -157,7 +156,6 @@ describe('buildProjectUpdateData', () => {
         notesGeneral: 'nt',
       },
       undefined,
-      undefined,
     )
     expect(r).toMatchObject({
       techStack: 'ts',
@@ -177,7 +175,6 @@ describe('buildProjectUpdateData', () => {
         notesGeneral: null,
       },
       undefined,
-      undefined,
     )
     expect(nulls).toMatchObject({
       techStack: null,
@@ -190,13 +187,12 @@ describe('buildProjectUpdateData', () => {
   })
 
   it('setting a logo document clears the external url unless one was sent', () => {
-    expect(buildProjectUpdateData({ logoDocumentId: 'doc' }, undefined, undefined)).toMatchObject({
+    expect(buildProjectUpdateData({ logoDocumentId: 'doc' }, undefined)).toMatchObject({
       logoDocumentId: 'doc',
       logoExternalUrl: null,
     })
     const both = buildProjectUpdateData(
       { logoDocumentId: 'doc', logoExternalUrl: 'https://x' },
-      undefined,
       undefined,
     )
     expect(both.logoExternalUrl).toBe('https://x')
@@ -204,52 +200,46 @@ describe('buildProjectUpdateData', () => {
   })
 
   it('clearing the logo document does not touch the external url', () => {
-    const r = buildProjectUpdateData({ logoDocumentId: null }, undefined, undefined)
+    const r = buildProjectUpdateData({ logoDocumentId: null }, undefined)
     expect(r.logoDocumentId).toBeNull()
     expect('logoExternalUrl' in r).toBe(false)
   })
 
   it('setting an external url clears the document id unless one was sent', () => {
-    expect(
-      buildProjectUpdateData({ logoExternalUrl: 'https://x' }, undefined, undefined),
-    ).toMatchObject({ logoExternalUrl: 'https://x', logoDocumentId: null })
-    const r = buildProjectUpdateData({ logoExternalUrl: null }, undefined, undefined)
+    expect(buildProjectUpdateData({ logoExternalUrl: 'https://x' }, undefined)).toMatchObject({
+      logoExternalUrl: 'https://x',
+      logoDocumentId: null,
+    })
+    const r = buildProjectUpdateData({ logoExternalUrl: null }, undefined)
     expect(r.logoExternalUrl).toBeNull()
     expect('logoDocumentId' in r).toBe(false)
     const withDoc = buildProjectUpdateData(
       { logoExternalUrl: 'https://x', logoDocumentId: 'doc' },
-      undefined,
       undefined,
     )
     expect(withDoc.logoDocumentId).toBe('doc')
   })
 
   it('drop override and dropId are written only when defined (null clears)', () => {
-    const none = buildProjectUpdateData({}, undefined, undefined)
+    const none = buildProjectUpdateData({}, undefined)
     expect('dropSharePercentOverride' in none).toBe(false)
     expect('dropId' in none).toBe(false)
-    const set = buildProjectUpdateData({}, 'drop-1', 15)
+    const set = buildProjectUpdateData({ dropSharePercentOverride: 15 }, 'drop-1')
     expect(set).toMatchObject({ dropId: 'drop-1', dropSharePercentOverride: 15 })
-    const cleared = buildProjectUpdateData({}, null, null)
+    const cleared = buildProjectUpdateData({ dropSharePercentOverride: null }, null)
     expect(cleared.dropId).toBeNull()
     expect(cleared.dropSharePercentOverride).toBeNull()
   })
 
   it('never writes seniorSharePercentOverride', () => {
-    const r = buildProjectUpdateData({ seniorSharePercentOverride: 33 }, undefined, undefined)
+    const r = buildProjectUpdateData({ seniorSharePercentOverride: 33 }, undefined)
     expect('seniorSharePercentOverride' in r).toBe(false)
   })
 
   it('paymentType: valid value applied, null ignored, junk rejected', () => {
-    expect(buildProjectUpdateData({ paymentType: 'FOP' }, undefined, undefined).paymentType).toBe(
-      'FOP',
-    )
-    expect(
-      'paymentType' in buildProjectUpdateData({ paymentType: null }, undefined, undefined),
-    ).toBe(false)
-    expect(() =>
-      buildProjectUpdateData({ paymentType: 'BOGUS' as never }, undefined, undefined),
-    ).toThrow()
+    expect(buildProjectUpdateData({ paymentType: 'FOP' }, undefined).paymentType).toBe('FOP')
+    expect('paymentType' in buildProjectUpdateData({ paymentType: null }, undefined)).toBe(false)
+    expect(() => buildProjectUpdateData({ paymentType: 'BOGUS' as never }, undefined)).toThrow()
   })
 })
 

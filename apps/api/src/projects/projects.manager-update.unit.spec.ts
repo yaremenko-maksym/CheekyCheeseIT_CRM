@@ -58,7 +58,7 @@ const stored = (managerId: string | null, seniorId = 'sen-1') => ({
 function harness(managerId: string | null, seniorId?: string) {
   const set = vi.fn((_values: Record<string, unknown>) => ({ where: async () => undefined }))
   // What every locked read in the transaction returns: the drop's user row and the project row.
-  const locked: Record<string, unknown> = { role: 'DROP', archivedAt: null, managerId }
+  const locked: Record<string, unknown> = { ...stored(managerId, seniorId), role: 'DROP' }
   const db = {
     db: {
       query: {
@@ -95,7 +95,9 @@ function harness(managerId: string | null, seniorId?: string) {
     loadPendingSeniorShare: vi.fn(async () => null),
   }
   const record = vi.fn(async () => undefined)
-  const shareChange = { proposeSeniorShareChange: vi.fn(async () => undefined) }
+  const shareChange = {
+    proposeSeniorShareChange: vi.fn(async (..._args: unknown[]): Promise<void> => undefined),
+  }
   const draft = { replaceDropApprover: vi.fn(async () => undefined) }
   const svc = buildProjectsService(db as never, {
     projectAuditLogService: { record } as never,
@@ -212,6 +214,60 @@ describe('ProjectsService.update — MANAGER drop change (design §5 "Set a proj
 })
 
 // QA-M-1 of #1693. The real-DB proof is `draft-drop-replaced.rbac.integration.spec.ts`.
+// Round 17 of S5 (SR-H-2 of #1719): the project read before the write may be stale; the locked row says
+// what changed.
+describe('ProjectsService.update — the old values come from the locked row', () => {
+  const ADMIN = who('admin-1', 'ADMIN', 'owner-1')
+  const entry = (changes: unknown) => ({
+    ...{ actorId: 'owner-1', targetId: 'p-1', action: 'project_edited', changes },
+  })
+
+  it('the manager and the drop share: audited against the locked values', async () => {
+    const h = harness(MGR)
+    Object.assign(h.locked, { managerId: 'mgr-9', dropSharePercentOverride: 12 })
+    await h.svc.update('p-1', { managerId: NEW_MGR, dropSharePercentOverride: 35 }, ADMIN)
+    expect(h.record.mock.calls).toEqual([
+      [entry({ managerId: { before: 'mgr-9', after: NEW_MGR } })],
+      [entry({ dropSharePercentOverride: { before: 12, after: 35 } })],
+    ])
+  })
+
+  it('a concurrent write had set the same values: nothing to audit', async () => {
+    const h = harness(MGR)
+    Object.assign(h.locked, { managerId: NEW_MGR, dropSharePercentOverride: 35 })
+    await h.svc.update('p-1', { managerId: NEW_MGR, dropSharePercentOverride: 35 }, ADMIN)
+    expect(h.record).not.toHaveBeenCalled()
+  })
+
+  it('a share already in force under the lock: no proposal', async () => {
+    const h = harness(MGR)
+    Object.assign(h.locked, { seniorSharePercentOverride: 35 })
+    await h.svc.update('p-1', { seniorSharePercentOverride: 35 }, ADMIN)
+    expect(h.shareChange.proposeSeniorShareChange).not.toHaveBeenCalled()
+  })
+
+  it('the proposal names the locked company, and gets the whole actor', async () => {
+    const h = harness(MGR)
+    Object.assign(h.locked, { companyName: 'Locked Co' })
+    await h.svc.update('p-1', { seniorSharePercentOverride: 35 }, ADMIN)
+    expect(h.shareChange.proposeSeniorShareChange.mock.calls[0]!.slice(0, 5)).toEqual([
+      ...['p-1', 'sen-1', 35, ADMIN, 'Locked Co'],
+    ])
+  })
+
+  it('a refused proposal: the edit it follows is committed, so it is audited already', async () => {
+    const h = harness(MGR)
+    h.shareChange.proposeSeniorShareChange.mockRejectedValue(new Error('refused'))
+    const patch = {
+      managerId: NEW_MGR,
+      dropSharePercentOverride: 35,
+      seniorSharePercentOverride: 35,
+    }
+    await expect(h.svc.update('p-1', patch, ADMIN)).rejects.toThrow('refused')
+    expect(h.record).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('ProjectsService.update — the drop of a DRAFT project is replaced', () => {
   it('hands over the new name, the drop the locked row holds, the new drop and the real operator', async () => {
     const h = harness(MGR)
