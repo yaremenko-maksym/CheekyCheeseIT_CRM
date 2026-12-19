@@ -581,7 +581,7 @@ export async function assertOnAtMostOneRegularTeam(
   userId: string,
 ): Promise<void> {
   const live = await handle
-    .select({ teamId: teamMembers.teamId })
+    .select()
     .from(teamMembers)
     .innerJoin(teams, eq(teams.id, teamMembers.teamId))
     .where(

@@ -88,7 +88,7 @@ interface HarnessOpts {
   /** F3: a PENDING payout request exists */
   pendingPayout?: boolean
   /** The target's role read under the row lock; default: the one `existing` has */
-  lockedRole?: string
+  lockedRole?: string | null // null: the row is gone
   /** The live regular teams the target is an active member of */
   regularTeams?: string[]
 }
@@ -137,6 +137,8 @@ function makeHarness(opts: HarnessOpts = {}) {
               // `lockUserRowsFirst` (#1690, SR-L-4), by its projection: the logged read is the lock.
               if (keys.join() === 'role,archivedAt') {
                 Object.assign(entry, { op: 'lock', strength: mode })
+                if (c.params[0] === 'target-1' && opts.lockedRole === null)
+                  return Promise.resolve([])
                 const role = c.params[0] === 'target-1' ? (opts.lockedRole ?? existing?.role) : 'HR'
                 return Promise.resolve([{ role, archivedAt: null }])
               }
@@ -1300,6 +1302,11 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
       await promote(h)
       expect(ops(h.log)).not.toContain('count')
       expect(userUpdate(h.log)).toBeDefined()
+    })
+
+    it('the row deleted before the lock: 404 USER_NOT_FOUND from the UPDATE', async () => {
+      const h = makeHarness({ ...senior(), lockedRole: null, updated: [] })
+      await expect(promote(h)).rejects.toMatchObject(code('USER_NOT_FOUND', 404))
     })
 
     it('the role changed before the lock: 409, nothing written', async () => {
