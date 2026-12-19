@@ -159,19 +159,29 @@ describe('EditSeniorIncomeDialog — a malformed transaction link', () => {
     updateSeniorIncomeMock.mockClear()
   })
 
-  it('is reported under the field and nothing is sent', () => {
+  // The field is still focused here: no blur has judged the value yet.
+  it('is refused on a click: the error is announced under the field and nothing is sent', async () => {
     renderDialog(LEGACY_HTTP_TX)
+    const field = screen.getByTestId('receipt-input-url-field')
     type(MALFORMED)
-    fireEvent.blur(screen.getByTestId('receipt-input-url-field'))
-    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent(
-      /Некоректний хеш транзакції/,
-    )
-    expect(screen.getByTestId('edit-senior-income-resubmit')).toBeDisabled()
-    fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
-    expect(updateSeniorIncomeMock).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
+    expect(screen.getByTestId('edit-senior-income-resubmit')).toBeEnabled()
 
-    type(`https://etherscan.io/tx/0x${'ab'.repeat(32)}`)
-    expect(screen.getByTestId('edit-senior-income-resubmit')).not.toBeDisabled()
+    fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+    expect(screen.getByRole('alert')).toHaveTextContent(/Некоректний хеш транзакції/)
+    expect(field).toHaveAccessibleDescription(/Некоректний хеш транзакції/)
+    expect(field).toBeInvalid()
+    // A request would leave on a later tick.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(updateSeniorIncomeMock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('edit-senior-income-resubmit')).toBeEnabled()
+
+    const fixed = `https://etherscan.io/tx/0x${'ab'.repeat(32)}`
+    type(fixed)
+    expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+    await waitFor(() => expect(updateSeniorIncomeMock).toHaveBeenCalledTimes(1))
+    expect(updateSeniorIncomeMock.mock.calls[0]?.[1]).toMatchObject({ receiptExternalUrl: fixed })
   })
 
   it('that is stored and untouched does not stop an edit of another field', async () => {

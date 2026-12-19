@@ -161,10 +161,25 @@ test.describe('PR-3 receipt replace — AC1: SENIOR resubmit flow', () => {
     // Switch to URL mode and enter new receipt URL
     await dialog.getByTestId('receipt-input-mode-url').click()
     const urlField = dialog.getByTestId('receipt-input-url-field')
+    const submit = dialog.getByTestId('edit-senior-income-resubmit')
+
+    // A malformed transaction link: the click answers with the reason and the dialog stays
+    await urlField.fill('https://etherscan.io/tx/0xabc')
+    await expect(submit).toBeEnabled()
+    await submit.click()
+    await expect(dialog.getByRole('alert')).toHaveText(
+      assertInCatalog(
+        uk,
+        'Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи',
+      ),
+    )
+    await expect(dialog).toBeVisible()
+
     await urlField.fill('https://drive.google.com/receipt-new.pdf')
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
 
     // Submit
-    await dialog.getByTestId('edit-senior-income-resubmit').click()
+    await submit.click()
 
     // Dialog closes on success
     await expect(dialog).not.toBeVisible()

@@ -67,6 +67,14 @@ function rpcResult(body: unknown): unknown | typeof RPC_UNAVAILABLE {
   return RPC_UNAVAILABLE
 }
 
+/** A refusal for the request rate. Etherscan sends it as text in `result` or `message`. */
+function isRateLimited(body: unknown): boolean {
+  return (
+    isObject(body) &&
+    [body.result, body.message].some((text) => typeof text === 'string' && /rate limit/i.test(text))
+  )
+}
+
 // ── Public result types ───────────────────────────────────────────────────────
 
 /**
@@ -168,6 +176,12 @@ const USDT_DECIMALS = 6
 
 /** Fetch timeout for all Etherscan calls — 10 seconds. */
 const FETCH_TIMEOUT_MS = 10_000
+
+/**
+ * The pause before a rate-limited call is repeated. The free plan allows 3 calls per second
+ * and a payout check makes 4, so the next one-second window is enough.
+ */
+const RATE_LIMIT_RETRY_MS = 1_100
 
 /**
  * Decode an address out of an indexed event topic.
@@ -295,16 +309,18 @@ export class EtherscanService {
   }
 
   /**
-   * Fetch a URL with an AbortController timeout guard.
-   * Throws on timeout, network error or a non-2xx status (caller wraps in try/catch).
+   * GET a JSON body; the timeout covers the body too. An HTTP 429 is returned as a body that
+   * `isRateLimited` recognises. Throws on a timeout, a network error, any other non-2xx status
+   * or a body that is not JSON (caller wraps in try/catch).
    */
-  private async fetchWithTimeout(url: string): Promise<Response> {
+  private async fetchBody(url: string): Promise<unknown> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
     try {
       const res = await fetch(url, { signal: controller.signal })
+      if (res.status === 429) return { result: 'HTTP 429: rate limit reached' }
       if (!res.ok) throw new Error(`Etherscan answered HTTP ${res.status}`)
-      return res
+      return await res.json()
     } finally {
       clearTimeout(timer)
     }
@@ -333,6 +349,11 @@ export class EtherscanService {
    *
    * The V2 proxy has no eth_getLogs action (#1709), hence the receipt.
    *
+   * The first rate-limited call is repeated once, after `RATE_LIMIT_RETRY_MS`; nothing else is
+   * repeated. One repeat per check, not per call, bounds the check to 51.1 s (5 timeouts and the
+   * pause), under the 60 s `proxy_read_timeout` of nginx. The caller must hold no transaction or
+   * row lock here.
+   *
    * Called ONLY from the keyed path (apiKey present).
    */
   private async verifyDepositDirect(
@@ -342,12 +363,18 @@ export class EtherscanService {
     notBefore?: Date,
   ): Promise<DepositVerification> {
     const base = `https://api.etherscan.io/v2/api?chainid=1&module=proxy&apikey=${this.apiKey}`
+    let mayRepeat = true
+    const call = async (query: string): Promise<unknown> => {
+      const url = `${base}&${query}`
+      const body = await this.fetchBody(url)
+      if (!mayRepeat || !isRateLimited(body)) return rpcResult(body)
+      mayRepeat = false
+      await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_RETRY_MS))
+      return rpcResult(await this.fetchBody(url))
+    }
 
     // ── Step 1: eth_getTransactionByHash ──────────────────────────────────────
-    const txRes = await this.fetchWithTimeout(
-      `${base}&action=eth_getTransactionByHash&txhash=${txHash}`,
-    )
-    const txResult = rpcResult(await txRes.json())
+    const txResult = await call(`action=eth_getTransactionByHash&txhash=${txHash}`)
     // MED-2: a string/garbage `result` means the VERIFIER failed (rate limit,
     // API error) — say so, instead of inventing a chain fact.
     if (txResult === RPC_UNAVAILABLE || typeof txResult === 'string') {
@@ -374,10 +401,7 @@ export class EtherscanService {
     const txBlockHex = tx.blockNumber ?? null
 
     // ── Step 2: eth_getTransactionReceipt (AC2 — on-chain success) ───────────
-    const receiptRes = await this.fetchWithTimeout(
-      `${base}&action=eth_getTransactionReceipt&txhash=${txHash}`,
-    )
-    const receiptResult = rpcResult(await receiptRes.json())
+    const receiptResult = await call(`action=eth_getTransactionReceipt&txhash=${txHash}`)
     if (receiptResult === RPC_UNAVAILABLE || typeof receiptResult === 'string') {
       return this.verifierUnavailable(receiptResult)
     }
@@ -467,10 +491,9 @@ export class EtherscanService {
     // ── Step 3: eth_blockNumber — live confirmation count ────────────────────
     let confirmations = 0
     if (inBlock) {
-      const headRes = await this.fetchWithTimeout(`${base}&action=eth_blockNumber`)
       // A hex STRING is the documented answer; `parseInt` alone would read "Error…"
       // as 0xE, hence the shape check (MED-2).
-      const headResult = rpcResult(await headRes.json())
+      const headResult = await call('action=eth_blockNumber')
       if (typeof headResult !== 'string' || !HEX_QUANTITY.test(headResult)) {
         return this.verifierUnavailable(headResult)
       }
@@ -503,10 +526,7 @@ export class EtherscanService {
     let predatesNotBefore = false
     if (notBefore && toMatches) {
       if (!inBlock) return notYetInBlock
-      const blockRes = await this.fetchWithTimeout(
-        `${base}&action=eth_getBlockByNumber&tag=${txBlockHex}&boolean=false`,
-      )
-      const blockResult = rpcResult(await blockRes.json())
+      const blockResult = await call(`action=eth_getBlockByNumber&tag=${txBlockHex}&boolean=false`)
       if (blockResult === null) return notYetInBlock
       const timestamp = isObject(blockResult) ? blockResult.timestamp : undefined
       if (typeof timestamp !== 'string' || !HEX_QUANTITY.test(timestamp)) {

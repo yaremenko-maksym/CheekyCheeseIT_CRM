@@ -275,3 +275,47 @@ test.describe('Finance — admin edit of the transaction date (ADMIN)', () => {
     expect(patches[0]).not.toHaveProperty('backdateReason')
   })
 })
+
+// PR #1715, fix round 1: Save used to turn grey while the link was still being typed, with no reason.
+test.describe('Admin edit: a malformed transaction link', () => {
+  for (const size of [
+    { width: 320, height: 568 },
+    { width: 375, height: 667 },
+    { width: 768, height: 1024 },
+    { width: 1440, height: 900 },
+  ]) {
+    test(`a click on Save shows the reason under the field at ${size.width}x${size.height}`, async ({
+      asAdmin,
+    }) => {
+      await asAdmin.setViewportSize(size)
+      const patches = await mockEdit(asAdmin, expenseRow('tx-malformed-link'))
+      const dialog = await openEdit(asAdmin)
+      const uk = await loadMessages('uk')
+      const save = dialog.getByTestId('admin-edit-save')
+
+      await dialog.getByTestId('receipt-input-mode-url').click()
+      const field = dialog.getByTestId('receipt-input-url-field')
+      await field.fill('https://etherscan.io/tx/0xabc')
+      await expect(field).toBeFocused()
+      await expect(save).toBeEnabled()
+
+      await save.click()
+      const reason = dialog.getByRole('alert')
+      await expect(reason).toHaveText(
+        assertInCatalog(
+          uk,
+          'Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи',
+        ),
+      )
+      await expect(reason).toBeInViewport({ ratio: 0.95 })
+      await expect(save).toBeEnabled()
+      expect(patches).toHaveLength(0)
+
+      await field.fill(`https://etherscan.io/tx/0x${'ab'.repeat(32)}`)
+      await expect(reason).toHaveCount(0)
+      await save.click()
+      await expect(dialog).toBeHidden()
+      expect(patches).toHaveLength(1)
+    })
+  }
+})

@@ -273,19 +273,31 @@ describe('AdminEditTransactionDialog — a malformed transaction link', () => {
     adminUpdateTransactionMock.mockClear()
   })
 
-  it('is reported under the field and nothing is sent', () => {
+  // The field is still focused here: no blur has judged the value yet.
+  it('is refused on a click: the error is announced under the field and nothing is sent', async () => {
     renderDialog(LEGACY_HTTP_TX)
+    const field = screen.getByTestId('receipt-input-url-field')
     type(MALFORMED)
-    fireEvent.blur(screen.getByTestId('receipt-input-url-field'))
-    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent(
-      /Некоректний хеш транзакції/,
-    )
-    expect(screen.getByTestId('admin-edit-save')).toBeDisabled()
-    fireEvent.click(screen.getByTestId('admin-edit-save'))
-    expect(adminUpdateTransactionMock).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
+    expect(screen.getByTestId('admin-edit-save')).toBeEnabled()
 
-    type(`https://etherscan.io/tx/0x${'ab'.repeat(32)}`)
-    expect(screen.getByTestId('admin-edit-save')).not.toBeDisabled()
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(screen.getByRole('alert')).toHaveTextContent(/Некоректний хеш транзакції/)
+    expect(field).toHaveAccessibleDescription(/Некоректний хеш транзакції/)
+    expect(field).toBeInvalid()
+    // A request would leave on a later tick.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(adminUpdateTransactionMock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('admin-edit-save')).toBeEnabled()
+
+    const fixed = `https://etherscan.io/tx/0x${'ab'.repeat(32)}`
+    type(fixed)
+    expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+    expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).toMatchObject({
+      receiptExternalUrl: fixed,
+    })
   })
 
   it('that is stored and untouched does not stop an edit of another field', async () => {

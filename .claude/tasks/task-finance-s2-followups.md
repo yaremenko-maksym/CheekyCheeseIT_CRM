@@ -101,6 +101,21 @@ routing_decision: swarm (stage planner), disjoint leaves in three waves
 34. QA-LOW-11: the drop cabinet has the same outer padding as the other `/finance` views at 320, 375,
     768, 1280 and 1440 px.
 
+PR #1715, fix round 1
+
+35. A rate-limited Etherscan call (HTTP 429, or a string `result` or `message` that says rate limit) is
+    repeated once after 1.1 s, at most once per check. A second refusal is "verifier unavailable". No
+    other failure is repeated. No transaction and no row lock is open during the wait.
+36. A press outside a dialog whose target is not an element (document, window, text node, null) does not
+    throw. A press on the text of a toast still keeps the dialog open.
+37. A confirmed payout refreshes the payout request list, every open payout request, and the pending
+    obligations.
+38. In "Edit transaction" and "Edit income" a malformed transaction link does not disable the save
+    button. A click shows the reason under the field, announces it, and sends nothing. An E2E asserts
+    the viewport at 320x568, 375x667, 768x1024 and 1440x900.
+39. `RECEIPT_DROPPED_ONCHAIN_HASH` is journalled only when the replaced receipt link carried the
+    recorded hash. Replacing a file, or a link without a hash, journals nothing.
+
 Gates
 
 25. Unit, integration, finance E2E, typecheck, ESLint, `i18n:extract` with 0 missing, and the mutation
@@ -231,11 +246,21 @@ notifications and the invoice run after the commit.
   non-empty secret.
 - A1-9. `SubmitErrorBanner` is reused as it is, with its existing element id.
 - A1-10. `deploy.yml` belongs to DevOps. The dispatcher allowed this edit for AC 30 only.
+- A1-11. One repeat per check, not one per call. A single check cannot exceed the limit twice after a
+  1.1 s pause, and the bound is easy to prove: five calls of 10 s at most plus 1.1 s is 51.1 s, under the
+  60 s `proxy_read_timeout` of nginx. The 10 s limit now covers reading the body too.
+- A1-12. `role="alert"` is in the shared `ReceiptInput`, so every form that uses it announces the error.
+- Merge check for #1712 and #1716 (no task file change needed there). The Etherscan check runs before the
+  settlement transaction opens, so a retry after a deadlock never repeats the call. Each settlement step
+  is one whole transaction inside `withDeadlockRetry`: a repeat starts from a rolled-back state, and
+  invoices, logs and the audit run once, after the commit. The project row lock of #1712 does not
+  conflict with the foreign key locks that settlement takes.
 
 ## Known limits
 
 - Rate limit. One check makes 3 calls in a row (transaction, receipt, head block), or 4 when the
-  payment date is checked too. Etherscan documents 3 calls per second for the free plan. A refused call
-  fails closed: the user gets "verifier unavailable" and can try again, and nothing is written. The old
-  code made one call more. There is no throttling and no automatic retry.
+  payment date is checked too. Etherscan documents 3 calls per second for the free plan. The first
+  refused call of a check is repeated after 1.1 s. A second refusal in the same check fails closed: the
+  user gets "verifier unavailable" and can try again, and nothing is written. Checks are not queued, so
+  several payments confirmed at the same second can still meet the limit.
 - The live call with a real key is not tested here. The dispatcher checks it after the deploy.

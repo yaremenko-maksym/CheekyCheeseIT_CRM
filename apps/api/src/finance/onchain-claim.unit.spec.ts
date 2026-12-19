@@ -951,16 +951,34 @@ describe('resolveReceiptHashTransition', () => {
 
   it('new evidence drops the hash while a claim stands → staleClaim, recorded hash and claim both kept', async () => {
     const h = makeHarness()
+    // The old link names the hash in another notation: the comparison is by value.
+    const linked = ownRow({ txHash: H1, receiptExternalUrl: H1_URL_UPPER })
     const res = await h.priv.resolveReceiptHashTransition(
-      ownRow({ txHash: H1 }),
+      linked,
       'https://example.com/receipt.pdf',
       ADMIN,
     )
     expect(res).toEqual({ txHashPatch: {}, claimHash: null, staleClaim: true })
     expect(h.consumedFindFirst).not.toHaveBeenCalled()
-    const resNull = await h.priv.resolveReceiptHashTransition(ownRow({ txHash: H1 }), null, ADMIN)
+    const resNull = await h.priv.resolveReceiptHashTransition(linked, null, ADMIN)
     expect(resNull).toEqual({ txHashPatch: {}, claimHash: null, staleClaim: true })
   })
+
+  it.each([
+    ['a file (no link)', null],
+    ['a link without a hash', 'https://example.com/old.pdf'],
+    ['a link to another transfer', `https://etherscan.io/tx/${H2}`],
+  ])(
+    'the hash was typed separately and the old receipt was %s → a new file drops nothing',
+    async (_label, receiptExternalUrl) => {
+      const h = makeHarness()
+      const row = ownRow({ txHash: H1, receiptExternalUrl })
+      expect(await h.priv.resolveReceiptHashTransition(row, null, ADMIN)).toEqual(NOOP)
+      expect(
+        await h.priv.resolveReceiptHashTransition(row, 'https://example.com/new.pdf', ADMIN),
+      ).toEqual(NOOP)
+    },
+  )
 
   it('first hash on the row, not yet consumed → patch the column and claim it', async () => {
     const h = makeHarness({ consumedFindFirst: undefined })
@@ -1060,7 +1078,11 @@ describe('resolveReceiptHashTransition — malformed hash', () => {
       await makeHarness().priv.resolveReceiptHashTransition(paid({ txHash: H2 }), H1, ADMIN),
     ).toEqual({ txHashPatch: { txHash: H1 }, claimHash: H1, staleClaim: false })
     expect(
-      await makeHarness().priv.resolveReceiptHashTransition(paid({ txHash: H2 }), null, ADMIN),
+      await makeHarness().priv.resolveReceiptHashTransition(
+        paid({ txHash: H2, receiptExternalUrl: `https://etherscan.io/tx/${H2}` }),
+        null,
+        ADMIN,
+      ),
     ).toEqual({ txHashPatch: {}, claimHash: null, staleClaim: true })
     await expect(
       makeHarness().priv.resolveReceiptHashTransition(paid(), MALFORMED, ADMIN),

@@ -103,9 +103,11 @@ export class OnChainClaimService {
    * Returns what the caller must apply:
    *   • `txHashPatch` — the recorded-hash column change (may be empty),
    *   • `claimHash`   — a hash to claim inside the caller's transaction,
-   *   • `staleClaim`  — the new evidence dropped the hash while the old claim
-   *                     stands; the claim is KEPT (the transfer really was
-   *                     consumed by this credit) and the divergence is recorded.
+   *   • `staleClaim`  — the old receipt link named the recorded hash and the new
+   *                     evidence dropped it while the claim stands; the claim is
+   *                     KEPT (the transfer really was consumed by this credit) and
+   *                     the divergence is recorded. False when the hash was typed
+   *                     separately from the old receipt: that receipt never named it.
    *
    * Throws 400 when the new evidence points at a transfer owned by a DIFFERENT
    * row. Ownership, not value: re-attaching this row's own receipt is fine
@@ -151,10 +153,10 @@ export class OnChainClaimService {
       // LOW (round 4): the new receipt carries no hash. The old claim STAYS —
       // that transfer really did fund this credit and must not become
       // re-spendable — so the recorded hash stays too (column and registry
-      // agree). The evidence/hash divergence is what gets recorded.
-      // Always true: nextHash is null here and the equal-hash case returned above,
-      // so currentHash is necessarily non-null.
-      return { txHashPatch: {}, claimHash: null, staleClaim: true }
+      // agree). The evidence/hash divergence is what gets recorded, if the old link carried
+      // the hash. currentHash is non-null here: the equal-hash case returned above.
+      const staleClaim = normalizeOnChainTxHash(tx.receiptExternalUrl) === currentHash
+      return { txHashPatch: {}, claimHash: null, staleClaim }
     }
 
     const consumed = await findConsumedTxHash(this.db.db, nextHash)

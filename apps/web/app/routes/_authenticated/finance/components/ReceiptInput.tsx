@@ -563,7 +563,12 @@ export function ReceiptInput({
         </div>
       )}
       {shownError && (
-        <p id={errorId} className="text-[11px] text-destructive" data-testid={errorTestId}>
+        <p
+          id={errorId}
+          role="alert"
+          className="text-[11px] text-destructive"
+          data-testid={errorTestId}
+        >
           {shownError}
         </p>
       )}

@@ -26,6 +26,18 @@ const TX_HASH = '0xabc1230000000000000000000000000000000000000000000000000000000
 const USDT_CONTRACT = '0xdAC17F958D2ee523a2206206994597C13D831ec7'
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
 
+/** Run a check to the end without really waiting for the repeat of a rate-limited call. */
+async function settled<T>(check: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers()
+  try {
+    const pending = check()
+    await vi.runAllTimersAsync()
+    return await pending
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
 function makeService(apiKey: string, nodeEnv: string | undefined = 'test'): EtherscanService {
   // Per-key config stub: ETHERSCAN_API_KEY → apiKey; NODE_ENV → nodeEnv. The
   // keyless dev/test auto-confirm branch (audit 2026-06-28 #13) keys off NODE_ENV,
@@ -468,7 +480,7 @@ describe('EtherscanService.verifyDeposit (keyed — real verification branch)', 
 
     it('rate-limited eth_getTransactionByHash → "верификация недоступна", NOT "reverted"', async () => {
       mockRateLimited(0)
-      const r = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12)
+      const r = await settled(() => svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12))
       expect(r.confirmed).toBe(false) // fail-closed, as before
       expect(r.error).toMatch(/Верифікація недоступна/)
       // The old code reported a confident, WRONG chain fact here.
@@ -477,7 +489,7 @@ describe('EtherscanService.verifyDeposit (keyed — real verification branch)', 
 
     it('rate-limited eth_getTransactionReceipt → "верификация недоступна", NOT "reverted"', async () => {
       mockRateLimited(1)
-      const r = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12)
+      const r = await settled(() => svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12))
       expect(r.confirmed).toBe(false)
       expect(r.error).toMatch(/Верифікація недоступна/)
       expect(r.error).not.toMatch(/отменена/)
@@ -485,7 +497,7 @@ describe('EtherscanService.verifyDeposit (keyed — real verification branch)', 
 
     it('rate-limited eth_blockNumber → "верификация недоступна", NOT a recipient mismatch', async () => {
       mockRateLimited(2)
-      const r = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12)
+      const r = await settled(() => svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12))
       expect(r.toMatches).toBe(false)
       expect(r.confirmed).toBe(false)
       expect(r.error).toMatch(/Верифікація недоступна/)
@@ -640,7 +652,7 @@ describe('EtherscanService.verifyDeposit — notBefore (H3 transfer age)', () =>
   })
 
   it.each([
-    ['a rate-limit string result', { jsonrpc: '2.0', result: 'Max rate limit reached' }],
+    ['a string result', { jsonrpc: '2.0', result: 'Error! Invalid API key' }],
     ['a body without result', { jsonrpc: '2.0' }],
     ['a block without timestamp', { jsonrpc: '2.0', result: { number: '0x7b' } }],
     ['a non-hex timestamp', blockBody('1765879200')],

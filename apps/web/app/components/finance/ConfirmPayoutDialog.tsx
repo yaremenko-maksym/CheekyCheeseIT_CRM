@@ -116,6 +116,10 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
       toast.success(t`Оплату підтверджено`)
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+      // The confirmation also settles the payout request and books what it leaves owed.
+      void qc.invalidateQueries({ queryKey: ['payout-requests'] })
+      void qc.invalidateQueries({ queryKey: ['payout-request'] })
+      void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
       handleClose()
     },
     onError: (err: unknown) => {

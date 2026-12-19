@@ -476,13 +476,20 @@ describe('ConfirmPayoutDialog', () => {
     })
   })
 
-  it('onSuccess invalidates exactly transactions and finance-summary and shows "confirmed"', () => {
+  // The confirmation also settles the payout request and books what it leaves owed.
+  it('onSuccess invalidates every view the confirmation changes and shows "confirmed"', () => {
     render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
     capturedOnSuccess?.()
     const invalidatedKeys = invalidateQueriesMock.mock.calls.map(
       (c) => (c[0] as { queryKey: string[] }).queryKey,
     )
-    expect(invalidatedKeys).toEqual([['transactions'], ['finance-summary']])
+    expect(invalidatedKeys).toEqual([
+      ['transactions'],
+      ['finance-summary'],
+      ['payout-requests'],
+      ['payout-request'],
+      ['pending-obligations'],
+    ])
     expect(toast.success).toHaveBeenCalledWith('Оплату підтверджено')
   })
 

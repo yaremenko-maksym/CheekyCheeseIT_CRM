@@ -224,11 +224,6 @@ describe('UNAVAILABLE — the verifier could not answer', () => {
     },
   )
 
-  it.each([0, 1, 2])('a rate-limit string on call %i', async (index) => {
-    mockReplies(withReply(index, result('Max rate limit reached')))
-    expect(await verify()).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
-  })
-
   it.each([0, 1, 2])('a JSON-RPC error with a null result on call %i', async (index) => {
     mockReplies(withReply(index, { ...result(null), error: { code: -32000, message: 'busy' } }))
     expect(await verify()).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
@@ -371,5 +366,131 @@ describe('withDerivedMinorUnits carries the failure', () => {
   it('passes a scripted failure through and adds none by itself', () => {
     expect(withDerivedMinorUnits({ found: true, failure: 'REVERTED' }).failure).toBe('REVERTED')
     expect(withDerivedMinorUnits({ found: true })).not.toHaveProperty('failure')
+  })
+})
+
+describe('a rate-limited call is repeated once', () => {
+  const ANSWERS: Record<string, unknown> = {
+    eth_getTransactionByHash: result(TX),
+    eth_getTransactionReceipt: result(RECEIPT),
+    eth_blockNumber: result('0x87'),
+    eth_getBlockByNumber: result({ timestamp: '0x5' }),
+  }
+  const ACTIONS = Object.keys(ANSWERS)
+  const HTTP_429 = { ok: false, status: 429, json: () => Promise.reject(new Error('not JSON')) }
+  const says = (body: unknown) => ({ ok: true, status: 200, json: () => Promise.resolve(body) })
+  const LIMITED = says(result('Max rate limit reached'))
+
+  /** Answer by action, serving `refusals[action]` first. Returns the live list of calls. */
+  function mockRefusals(refusals: Record<string, unknown[]>): string[] {
+    const calls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        const action = new URL(url).searchParams.get('action') ?? ''
+        const served = calls.filter((call) => call === action).length
+        calls.push(action)
+        return Promise.resolve(refusals[action]?.[served] ?? says(ANSWERS[action]))
+      }),
+    )
+    return calls
+  }
+
+  const verifyPaid = () => verify(new Date(5000))
+
+  it.each(ACTIONS)('%s: waits 1.1 s, asks again and confirms the payment', async (action) => {
+    vi.useFakeTimers()
+    const calls = mockRefusals({ [action]: [LIMITED] })
+    const pending = verifyPaid()
+    await vi.advanceTimersByTimeAsync(1_099)
+    // The wait is for a new one-second window, so nothing may be sent before it ends.
+    expect(calls).toEqual(ACTIONS.slice(0, ACTIONS.indexOf(action) + 1))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await pending).toMatchObject({ confirmed: true, amountUsdtMinor: '500000000' })
+    expect(calls).toHaveLength(5)
+    expect(calls.filter((call) => call === action)).toHaveLength(2)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it.each([
+    ['HTTP 429', HTTP_429],
+    [
+      'a limit in `result`',
+      says({
+        status: '0',
+        message: 'NOTOK',
+        result: 'Max calls per sec rate limit reached (3/sec)',
+      }),
+    ],
+    ['a limit in `message`, no result', says({ status: '0', message: 'Max rate limit reached' })],
+  ])('%s is a refusal for the rate', async (_label, refusal) => {
+    vi.useFakeTimers()
+    const calls = mockRefusals({ eth_blockNumber: [refusal] })
+    const pending = verifyPaid()
+    await vi.advanceTimersByTimeAsync(1_100)
+    expect((await pending).confirmed).toBe(true)
+    expect(calls).toHaveLength(5)
+  })
+
+  it.each([
+    ['HTTP 429', HTTP_429],
+    ['a limit in the body', LIMITED],
+  ])('a second refusal of the same call stays UNAVAILABLE: %s', async (_label, refusal) => {
+    vi.useFakeTimers()
+    const logged = vi.spyOn(Logger.prototype, 'error')
+    const calls = mockRefusals({ eth_getTransactionByHash: [refusal, refusal] })
+    const pending = verifyPaid()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await pending).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
+    expect(calls).toEqual(['eth_getTransactionByHash', 'eth_getTransactionByHash'])
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('rate limit'))
+  })
+
+  // One check is then four calls, one wait and one repeat: 51.1 s at worst, under nginx's 60 s.
+  it('one repeat per check: a refusal of a later call is not repeated', async () => {
+    vi.useFakeTimers()
+    const calls = mockRefusals({
+      eth_getTransactionByHash: [LIMITED],
+      eth_getBlockByNumber: [LIMITED],
+    })
+    const pending = verifyPaid()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await pending).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
+    expect(calls.filter((call) => call === 'eth_getBlockByNumber')).toHaveLength(1)
+  })
+
+  it.each([
+    ['HTTP 503', { ok: false, status: 503, json: () => LIMITED.json() }],
+    ['another refusal', says({ status: '0', message: 'NOTOK', result: 'Invalid API Key' })],
+    ['a body that is not an object', says('Max rate limit reached')],
+    ['an empty body', says(null)],
+    ['a limit that is not text', says({ result: ['Max rate limit reached'], message: 7 })],
+  ])('%s is not repeated', async (_label, refusal) => {
+    vi.useFakeTimers()
+    const calls = mockRefusals({ eth_getTransactionByHash: [refusal] })
+    const pending = verifyPaid()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await pending).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
+    expect(calls).toEqual(['eth_getTransactionByHash'])
+  })
+
+  it('a timeout is not repeated, and a body that never ends is a timeout too', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn((_url: string, init: RequestInit) =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+          }),
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const settled = vi.fn()
+    void verifyPaid().then(settled)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(settled).toHaveBeenCalledWith(expect.objectContaining({ failure: 'UNAVAILABLE' }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })
