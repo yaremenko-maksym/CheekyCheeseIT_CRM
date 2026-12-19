@@ -670,6 +670,7 @@ describe('EtherscanService.verifyDeposit — notBefore (H3 transfer age)', () =>
     amountUsdt: null,
     amountUsdtMinor: null,
     onChainSuccess: true,
+    failure: 'PENDING',
   }
 
   it('F6: a tx with no block number yet (successful receipt) is pending, not verifier-unavailable', async () => {

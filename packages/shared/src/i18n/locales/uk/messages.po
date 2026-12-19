@@ -3253,6 +3253,11 @@ msgstr "Вкажіть причину відхилення"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED"
+msgstr "Відновити дохід не можна: хеш його транзакції вже записано для іншої виплати чи доходу"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ROUNDED_PAYOUT_AMOUNT_ZERO"
 msgstr "Після округлення сума виплати стала нульовою, хоча зобов’язання не нульове — виберіть іншу валюту виплати"
 
@@ -3478,6 +3483,11 @@ msgstr "Цей хеш транзакції вже записано для інш
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_HASH_HELD_BY_DELETED"
+msgstr "Цей хеш закріплено за видаленим записом. Його можна звільнити у вікні «Перевірити хеш»"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_INVALID"
 msgstr "Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи"
 
@@ -3513,8 +3523,28 @@ msgstr "Транзакцію ще не підтверджено в мережі 
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_NOT_FOUND_ONCHAIN"
+msgstr "Транзакцію з таким хешем не знайдено в мережі. Перевірте хеш або спробуйте за кілька хвилин"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_PENDING_ONCHAIN"
+msgstr "Транзакція ще не потрапила в блок. Спробуйте за кілька хвилин"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET"
 msgstr "Отримувач переказу не збігається з гаманцем адміністратора, вказаним у заявці на виплату"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_REVERTED_ONCHAIN"
+msgstr "Мережа відхилила цю транзакцію, тому кошти не переказано. Потрібен новий переказ"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_VERIFIER_UNAVAILABLE"
+msgstr "Сервіс перевірки транзакцій тимчасово недоступний. Спробуйте пізніше"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

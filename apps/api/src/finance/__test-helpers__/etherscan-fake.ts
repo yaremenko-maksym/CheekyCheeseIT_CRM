@@ -34,6 +34,7 @@ export function withDerivedMinorUnits(
       confirmations: 0,
       amountUsdt: null,
       amountUsdtMinor: null,
+      failure: 'NOT_FOUND',
     }
   }
 
@@ -52,6 +53,7 @@ export function withDerivedMinorUnits(
     ...(scripted.onChainSuccess !== undefined && { onChainSuccess: scripted.onChainSuccess }),
     // S2 L-A (H3): lets a payout spec script a transfer older than the request.
     ...(scripted.predatesNotBefore && { predatesNotBefore: true as const }),
+    ...(scripted.failure !== undefined && { failure: scripted.failure }),
     ...(scripted.error !== undefined && { error: scripted.error }),
   }
 }
