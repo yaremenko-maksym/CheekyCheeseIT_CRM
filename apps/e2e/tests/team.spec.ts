@@ -536,9 +536,9 @@ test.describe('Team page', () => {
   // NEW FEATURES: Teams Redesign (PR #13)
   // ---------------------------------------------------------------------------
 
-  // API Tests - New telegram and notes fields
-  test.describe('API — Telegram and Notes fields', () => {
-    test('GET /api/teams returns telegram and notes fields', async ({ asAdmin: page }) => {
+  // API Tests - notes field
+  test.describe('API — Notes field', () => {
+    test('GET /api/teams returns the notes field', async ({ asAdmin: page }) => {
       // waitForResponse must be set before navigation to capture the response
       const responsePromise = page.waitForResponse('**/api/teams')
       await page.goto('/team')
@@ -552,12 +552,11 @@ test.describe('Team page', () => {
       // anything, it only meant an empty response would pass this test while
       // checking no property at all. Pinned instead. (task-lint-teeth)
       expect(teams.length).toBeGreaterThan(0)
-      // Check that team objects have telegram and notes properties (can be null)
-      expect(teams[0]).toHaveProperty('telegram')
+      // Check that team objects have the notes property (can be null)
       expect(teams[0]).toHaveProperty('notes')
     })
 
-    test('PATCH /api/teams/:id accepts and saves telegram and notes', async ({ asAdmin: page }) => {
+    test('PATCH /api/teams/:id sends the notes', async ({ asAdmin: page }) => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
       // Set up request interception to verify PATCH payload
@@ -569,21 +568,20 @@ test.describe('Team page', () => {
       await page.getByRole('button', { name: assertInCatalog(uk, 'Редагувати') }).click()
       await expect(page.getByRole('dialog')).toBeVisible()
 
-      // Fill telegram and notes fields
-      await page.getByPlaceholder('https://t.me/team_chat').fill('https://t.me/test_team')
+      // Fill the notes field
       await page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні замітки…')).fill('Test team notes')
 
       // Submit form
       await page.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }).click()
 
-      // Verify request payload includes telegram and notes
+      // Verify request payload includes the notes and no team telegram
       const req = await patchReq
       const payload = JSON.parse(req.postData() ?? '{}')
       expect(payload).toMatchObject({
         name: expect.any(String),
-        telegram: 'https://t.me/test_team',
         notes: 'Test team notes',
       })
+      expect(payload).not.toHaveProperty('telegram')
     })
   })
 
@@ -676,7 +674,9 @@ test.describe('Team page', () => {
 
   // Frontend Detail Page - Edit dialog and Active Projects
   test.describe('Team Detail — Edit Dialog and Active Projects', () => {
-    test('edit dialog contains telegram and notes fields', async ({ asAdmin: page }) => {
+    test('edit dialog contains the notes field and no telegram field', async ({
+      asAdmin: page,
+    }) => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
       // Open edit dialog
@@ -685,14 +685,10 @@ test.describe('Team page', () => {
 
       // Check all fields are present
       await expect(page.getByPlaceholder(assertInCatalog(uk, 'Назва команди'))).toBeVisible()
-      await expect(page.getByLabel('Telegram')).toBeVisible()
       await expect(page.getByLabel(assertInCatalog(uk, 'Замітки'))).toBeVisible()
+      await expect(page.getByLabel('Telegram')).toHaveCount(0)
 
-      // Check placeholders and hints
-      await expect(page.getByPlaceholder('https://t.me/team_chat')).toBeVisible()
-      await expect(
-        page.getByText(assertInCatalog(uk, 'Посилання на Telegram-чат команди')),
-      ).toBeVisible()
+      // Check placeholders
       await expect(page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні замітки…'))).toBeVisible()
     })
 
@@ -807,7 +803,7 @@ test.describe('Team page', () => {
   })
 
   // ---------------------------------------------------------------------------
-  // UI Improvements - PR #18: Contacts, Telegram links, Russian translation
+  // UI Improvements - PR #18: Contacts, Russian translation
   // ---------------------------------------------------------------------------
 
   test.describe('UI Improvements — PR #18', () => {
@@ -827,59 +823,6 @@ test.describe('Team page', () => {
 
       // Phone and Telegram are optional but should appear with icons if present
       // (Test will pass regardless of whether data exists in seed)
-    })
-
-    test('shows Telegram channel link in team header when available', async ({ asAdmin: page }) => {
-      // Mock team with telegram field
-      await page.route(`**/api/teams/${TEAMS[0]!.id}`, (route) => {
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            ...TEAMS[0],
-            telegram: 'https://t.me/test_channel',
-          }),
-        })
-      })
-
-      await page.goto(`/team/${TEAMS[0]!.id}`)
-
-      // Check Telegram link appears in header
-      await expect(page.getByText('Telegram-чат')).toBeVisible()
-
-      const telegramLink = page.locator('a[href="https://t.me/test_channel"]')
-      await expect(telegramLink).toBeVisible()
-      await expect(telegramLink).toHaveAttribute('target', '_blank')
-    })
-
-    test('shows Telegram link in team list row when team has telegram channel', async ({
-      asAdmin: page,
-    }) => {
-      // Mock teams list with telegram field
-      await page.route('**/api/teams', (route) => {
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([
-            {
-              ...TEAMS[0],
-              telegram: 'https://t.me/alpha_team',
-            },
-          ]),
-        })
-      })
-
-      await page.goto('/team')
-
-      // Round5: TG link is a styled pill with text "Telegram" (not "TG") in the Pills block
-      const telegramLink = page
-        .locator('a[href="https://t.me/alpha_team"]')
-        .filter({ hasText: 'Telegram' })
-      await expect(telegramLink).toBeVisible()
-
-      // Verify it doesn't trigger card navigation when clicked
-      await telegramLink.click()
-      await expect(page).toHaveURL('/team') // Should stay on list page
     })
 
     test('role filter is removed from toolbar', async ({ asAdmin: page }) => {
@@ -956,9 +899,6 @@ test.describe('Team page', () => {
       await expect(page.getByRole('dialog')).toBeVisible()
 
       await expect(page.getByPlaceholder(assertInCatalog(uk, 'Назва команди'))).toBeVisible()
-      await expect(
-        page.getByText(assertInCatalog(uk, 'Посилання на Telegram-чат команди')),
-      ).toBeVisible()
       await expect(page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні замітки…'))).toBeVisible()
       await expect(
         page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }),
@@ -969,7 +909,6 @@ test.describe('Team page', () => {
 
       // No leftover raw Russian literal for the same copy.
       await expect(page.getByPlaceholder('Название команды')).not.toBeVisible()
-      await expect(page.getByText('Ссылка на Telegram-чат команды')).not.toBeVisible()
       await expect(page.getByPlaceholder('Внутренние заметки…')).not.toBeVisible()
       await expect(page.getByRole('button', { name: 'Отмена' })).not.toBeVisible()
       await expect(page.getByRole('button', { name: 'Сохранить' })).not.toBeVisible()
@@ -981,46 +920,6 @@ test.describe('Team page', () => {
   // ---------------------------------------------------------------------------
 
   test.describe('Teams UI Polish — PR #22', () => {
-    test('telegram link in team list appears as styled pill with Send icon and blue color', async ({
-      asAdmin: page,
-    }) => {
-      // Mock teams list with telegram field
-      await page.route('**/api/teams', (route) => {
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([
-            {
-              ...TEAMS[0],
-              telegram: 'https://t.me/alpha_team_polish',
-            },
-          ]),
-        })
-      })
-
-      await page.goto('/team')
-
-      // Round5: TG link lives in the Pills block as a styled pill with text "Telegram"
-      const telegramLink = page
-        .locator('main')
-        .locator('a[href="https://t.me/alpha_team_polish"]')
-        .filter({ hasText: 'Telegram' })
-
-      await expect(telegramLink).toBeVisible()
-
-      // Check blue color and pill border (round5 contract: text-blue-500 + border-blue-500/30)
-      await expect(telegramLink).toHaveClass(/text-blue-500/)
-      await expect(telegramLink).toHaveClass(/border-blue-500\/30/)
-      await expect(telegramLink).toHaveClass(/rounded-full/)
-
-      const sendIcon = telegramLink.locator('.lucide-send')
-      await expect(sendIcon).toBeVisible()
-
-      // Check it doesn't trigger team navigation
-      await telegramLink.click()
-      await expect(page).toHaveURL('/team') // Should stay on list page
-    })
-
     test('member contacts are clickable links with proper protocols', async ({ asAdmin: page }) => {
       // Mock team with contact information
       await page.route(`**/api/teams/${TEAMS[0]!.id}`, (route) => {
@@ -1089,61 +988,10 @@ test.describe('Team page', () => {
       await expect(telegramLink).not.toContainText('https://t.me/')
     })
 
-    test('team telegram channel in header appears as styled blue button', async ({
+    test('member telegram links use the Send icon; a team telegram value is not shown', async ({
       asAdmin: page,
     }) => {
-      // Mock team with telegram channel
-      await page.route(`**/api/teams/${TEAMS[0]!.id}`, (route) => {
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            ...TEAMS[0],
-            telegram: 'https://t.me/team_channel_polish',
-          }),
-        })
-      })
-
-      await page.goto(`/team/${TEAMS[0]!.id}`)
-
-      // Find telegram link in header (round5: header link is large, not a pill)
-      const headerTelegramLink = page.locator('a[href="https://t.me/team_channel_polish"]')
-      await expect(headerTelegramLink).toBeVisible()
-
-      // Round5 header contract: text-blue-400 (not 500), rounded-lg (not full), border-blue-500/50 (not /20)
-      await expect(headerTelegramLink).toHaveClass(/text-blue-400/)
-      await expect(headerTelegramLink).toHaveClass(/rounded-lg/)
-      await expect(headerTelegramLink).toHaveClass(/border-blue-500\/50/)
-
-      // Check Send icon is present
-      const sendIcon = headerTelegramLink.locator('.lucide-send')
-      await expect(sendIcon).toBeVisible()
-
-      // Check text content
-      await expect(headerTelegramLink).toContainText('Telegram-чат')
-
-      // Check target and rel attributes
-      await expect(headerTelegramLink).toHaveAttribute('target', '_blank')
-      await expect(headerTelegramLink).toHaveAttribute('rel', 'noopener noreferrer')
-    })
-
-    test('all telegram links use Send icon instead of other message icons', async ({
-      asAdmin: page,
-    }) => {
-      // Mock complete data with telegram links
-      await page.route('**/api/teams', (route) => {
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([
-            {
-              ...TEAMS[0],
-              telegram: 'https://t.me/list_team',
-            },
-          ]),
-        })
-      })
-
+      // Mock member telegram links, and a team value that only an old API still sends
       await page.route(`**/api/teams/${TEAMS[0]!.id}`, (route) => {
         const teamWithTelegram = {
           ...TEAMS[0],
@@ -1160,23 +1008,7 @@ test.describe('Team page', () => {
         })
       })
 
-      // Check team list page — scope to main to avoid duplicates in sidebar/header
-      await page.goto('/team')
-      const listTelegramIcon = page
-        .locator('main')
-        .locator('a[href="https://t.me/list_team"]')
-        .first()
-        .locator('.lucide-send')
-      await expect(listTelegramIcon).toBeVisible()
-
-      // Check team detail page
       await page.goto(`/team/${TEAMS[0]!.id}`)
-
-      // Header telegram uses Send icon (single header link)
-      const headerTelegramIcon = page
-        .locator('a[href="https://t.me/header_team"]')
-        .locator('.lucide-send')
-      await expect(headerTelegramIcon).toBeVisible()
 
       // Member telegram uses Send icon — scope to first member card to avoid
       // strict mode violation since all members share the same mock TG URL
@@ -1188,6 +1020,7 @@ test.describe('Team page', () => {
         .locator('a[href="https://t.me/member_user"]')
         .locator('.lucide-send')
       await expect(memberTelegramIcon).toBeVisible()
+      await expect(page.locator('a[href="https://t.me/header_team"]')).toHaveCount(0)
 
       // Ensure NO other message-related icons are used (MessageCircle, MessageSquare, etc.)
       await expect(page.locator('.lucide-message-circle')).not.toBeVisible()
@@ -1374,7 +1207,7 @@ test.describe('Team page', () => {
 
       // 2. Change form values (trigger form state updates)
       await page.getByPlaceholder(assertInCatalog(uk, 'Назва команди')).fill('Test Name')
-      await page.getByLabel('Telegram').fill('https://t.me/test')
+      await page.getByLabel(assertInCatalog(uk, 'Замітки')).fill('Test notes')
 
       // 3. Close without saving
       await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
