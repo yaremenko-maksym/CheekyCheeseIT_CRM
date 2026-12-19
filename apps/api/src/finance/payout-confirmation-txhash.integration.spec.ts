@@ -236,12 +236,12 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await registryFor(H)).toHaveLength(1)
     }, 30_000)
 
-    it('stores the NORMALISED hash (lower case, first 64 hex) on the rows and in the registry', async () => {
+    it('stores the NORMALISED hash (trimmed, lower case) on the rows and in the registry', async () => {
       const H = freshHash()
       const p = await seedPayout()
       await svc.confirmPayout(p.payoutTxId, ADMIN.id, ADMIN, {
         method: 'CRYPTO',
-        txHash: `  ${H.toUpperCase().replace('0X', '0x')}ff  `,
+        txHash: `  ${H.toUpperCase().replace('0X', '0x')}  `,
       })
       const payout = await dbSvc.db.query.transactions.findFirst({
         where: eq(transactions.id, p.payoutTxId),
@@ -250,6 +250,16 @@ describe.skipIf(!hasDatabaseUrl())(
       const [confirmed] = await confirmedFor(p)
       expect(confirmed?.txHash).toBe(H)
       expect(await registryFor(H)).toHaveLength(1)
+    }, 30_000)
+
+    it('a hash with extra characters is refused, not cut to its first 64: no claim, payout still pending', async () => {
+      const H = freshHash()
+      const p = await seedPayout()
+      await expect(
+        svc.confirmPayout(p.payoutTxId, ADMIN.id, ADMIN, { method: 'CRYPTO', txHash: `${H}f` }),
+      ).rejects.toMatchObject({ status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } })
+      expect(await statusOf(p.payoutTxId)).toBe('PENDING_PAYMENT')
+      expect(await registryFor(H)).toEqual([])
     }, 30_000)
 
     it('a payout with no request claims under its own PAYOUT row id', async () => {
