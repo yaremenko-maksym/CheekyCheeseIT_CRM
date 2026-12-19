@@ -57,7 +57,7 @@ function makeSvc(o: Opts) {
       },
     },
   }
-  const svc = new ProjectScopedReadService(db as never, { hrCoversProject } as never)
+  const svc = new ProjectScopedReadService(db as never, { hrCoversProject } as never, {} as never)
   return { svc, hrCoversProject, limit, selectCols, hrWhere, membershipArgs }
 }
 
@@ -244,7 +244,11 @@ describe('findDropOwnProjects — income query shape', () => {
         },
       },
     }
-    const svc = new ProjectScopedReadService(db as never, {} as never)
+    const svc = new ProjectScopedReadService(
+      db as never,
+      {} as never,
+      { listSubjectIdsForApprover: async () => new Set() } as never,
+    )
     await svc.findDropOwnProjects(user('DROP', 'drop-1'))
     expect(Object.keys(selectCols[0] as object)).toEqual(['projectId'])
     expect(paramsOf(wheres[0])).toEqual(['DROP_INCOME', 'drop-1'])

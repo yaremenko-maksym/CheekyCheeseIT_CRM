@@ -1,7 +1,7 @@
 import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import { captureRejection } from '../common/testing/capture-rejection'
-import { PG_DEADLOCK_DETECTED, withDeadlockRetry } from './pg-errors'
+import { PG_DEADLOCK_DETECTED, RestartTransaction, withDeadlockRetry } from './pg-errors'
 
 /**
  * PR #1623 fix round 4 (owner decision 2026-12-12): the archive / share writers re-run their
@@ -54,6 +54,20 @@ describe('withDeadlockRetry', () => {
     expect((err as HttpException).getResponse()).toMatchObject({
       code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
     })
+  })
+
+  // CR-H-1 of #1712: the body found, behind a lock, a row it had to lock earlier.
+  it('runs again after RestartTransaction, within the same bound', async () => {
+    const run = vi.fn<() => Promise<string>>()
+    run.mockRejectedValueOnce(new RestartTransaction('x')).mockResolvedValueOnce('second attempt')
+    await expect(withDeadlockRetry(run, { sleep: noSleep() })).resolves.toBe('second attempt')
+
+    const always = vi.fn(async () => {
+      throw new RestartTransaction('x')
+    })
+    const err = await captureRejection(() => withDeadlockRetry(always, { sleep: noSleep() }))
+    expect(always).toHaveBeenCalledTimes(3)
+    expect((err as HttpException).getStatus()).toBe(409)
   })
 
   it('honours a custom attempt count', async () => {

@@ -15,13 +15,25 @@ import {
 } from '@crm/shared'
 import { NOTIFICATION_TITLES, notificationTextPreview } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowFirst } from '../common/lock-order'
 import { DatabaseService } from '../database/database.service'
+import { RestartTransaction } from '../database/pg-errors'
 import { approvals, projects, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { NotificationsService } from '../notifications/notifications.service'
 import { approvalNotificationKind, approvalNotificationSubject } from './approval-notification'
 
 type ApprovalRow = typeof approvals.$inferSelect
+
+/**
+ * The proposer read under the lock must be one `lockPeopleFirst` locked. He is not when the approver
+ * was withdrawn and asked again by somebody else in between: start again, never lock him now.
+ */
+function assertProposerLocked(row: ApprovalRow, lockedUserIds?: ReadonlySet<string>): void {
+  if (lockedUserIds && !lockedUserIds.has(row.proposedByUserId)) {
+    throw new RestartTransaction('the proposer changed while the decision waited')
+  }
+}
 
 /**
  * Foundation for "actions touching an employee's money or responsibility do
@@ -109,6 +121,25 @@ export class ApprovalsService {
   }
 
   /**
+   * The `users` rows a decision on this subject writes a reference to (the answer notifies the
+   * proposer), locked before the caller locks the subject's own row: project unarchive holds the
+   * senior's row and then asks for the project (CR-H-1 of #1712). One row at a time in ascending id
+   * order. The proposers are read without a lock, so the caller gives the returned set to
+   * `approveInTx` / `rejectInTx`, which compare it with the row they read under the lock.
+   */
+  async lockPeopleFirst(
+    tx: DrizzleTx,
+    subjectType: string,
+    subjectId: string,
+    actorId: string,
+  ): Promise<ReadonlySet<string>> {
+    const live = await this.listLive(subjectType, subjectId, tx)
+    const userIds = new Set([actorId, ...live.map((row) => row.proposedByUserId)].sort())
+    for (const userId of userIds) await lockUserRowFirst(tx, userId)
+    return userIds
+  }
+
+  /**
    * The named approver agrees. Only their own row transitions — a sibling
    * still PENDING is untouched (this is what makes partial agreement visible
    * with no extra field: query the live rows and see one APPROVED, one not).
@@ -124,12 +155,17 @@ export class ApprovalsService {
    * to `ACTIVE` once every approver has confirmed) atomically with this row
    * transition, so the two can never observably disagree.
    */
-  async approveInTx(tx: DrizzleTx, rawInput: ApproveApprovalInput): Promise<Approval> {
+  async approveInTx(
+    tx: DrizzleTx,
+    rawInput: ApproveApprovalInput,
+    lockedUserIds?: ReadonlySet<string>,
+  ): Promise<Approval> {
     const input = approveApprovalInputSchema.parse(rawInput)
     const now = new Date()
 
     const row = await this.loadLiveRowForUpdate(tx, input)
     this.assertRespondable(row)
+    assertProposerLocked(row, lockedUserIds)
 
     const [updated] = await tx
       .update(approvals)
@@ -145,9 +181,13 @@ export class ApprovalsService {
     // из-за того, что уведомление о нём не собралось, — ровно то вето, которое
     // круг 2 запретил. Откат события по-прежнему уносит и запись: savepoint
     // вложен в транзакцию события, а не заменяет её.
-    await this.notifications.emitInTx(tx, async (sp) => {
-      await this.notifyDecision(sp, updated, null)
-    })
+    await this.notifications.emitInTx(
+      tx,
+      async (sp) => {
+        await this.notifyDecision(sp, updated, null)
+      },
+      { rethrowDeadlock: true },
+    )
 
     return toApproval(updated)
   }
@@ -188,13 +228,18 @@ export class ApprovalsService {
    * task-project-draft-status. Same logic as `reject()`, running inside a
    * transaction the caller already opened — see `approveInTx`'s doc for why.
    */
-  async rejectInTx(tx: DrizzleTx, rawInput: RejectApprovalInput): Promise<Approval> {
+  async rejectInTx(
+    tx: DrizzleTx,
+    rawInput: RejectApprovalInput,
+    lockedUserIds?: ReadonlySet<string>,
+  ): Promise<Approval> {
     const input = rejectApprovalInputSchema.parse(rawInput)
     const now = new Date()
 
     const liveRows = await this.lockLiveRows(tx, input.subjectType, input.subjectId)
     const row = liveRows.find((r) => r.approverUserId === input.approverUserId) ?? null
     this.assertRespondable(row)
+    assertProposerLocked(row, lockedUserIds)
 
     const [updated] = await tx
       .update(approvals)
@@ -216,9 +261,13 @@ export class ApprovalsService {
       )
 
     // Позиция 6: причина отказа — ровно то, ради чего этот тип и заведён.
-    await this.notifications.emitInTx(tx, async (sp) => {
-      await this.notifyDecision(sp, updated, input.reason)
-    })
+    await this.notifications.emitInTx(
+      tx,
+      async (sp) => {
+        await this.notifyDecision(sp, updated, input.reason)
+      },
+      { rethrowDeadlock: true },
+    )
 
     return toApproval(updated)
   }
@@ -437,8 +486,12 @@ export class ApprovalsService {
    * `ApprovalGroupStatus` (packages/shared/src/schemas/approvals.ts) for the
    * four values and what each means.
    */
-  async getStatus(subjectType: string, subjectId: string): Promise<ApprovalGroupStatus> {
-    const live = await this.listLive(subjectType, subjectId)
+  async getStatus(
+    subjectType: string,
+    subjectId: string,
+    db: DatabaseService['db'] | DrizzleTx = this.db.db,
+  ): Promise<ApprovalGroupStatus> {
+    const live = await this.listLive(subjectType, subjectId, db)
     return aggregateStatus(live)
   }
 
@@ -603,10 +656,11 @@ export class ApprovalsService {
   async getPendingApproverIds(
     subjectType: string,
     subjectIds: string[],
+    db: DatabaseService['db'] | DrizzleTx = this.db.db,
   ): Promise<Map<string, Set<string>>> {
     const map = new Map<string, Set<string>>()
     if (subjectIds.length === 0) return map
-    const rows = await this.db.db
+    const rows = await db
       .select({ subjectId: approvals.subjectId, approverUserId: approvals.approverUserId })
       .from(approvals)
       .where(

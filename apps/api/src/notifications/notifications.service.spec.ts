@@ -946,6 +946,32 @@ describe('NotificationsService', () => {
       ).resolves.toBeUndefined()
     })
 
+    // CR-H-1 of #1712: opt-in, for a caller whose `withDeadlockRetry` runs the event again.
+    const emitFailing = async (code: string, options?: { rethrowDeadlock: boolean }) => {
+      const h = makeHarness()
+      const svc = new NotificationsService(h.db, h.telemetry)
+      const logged = spyOnLoggerErrors(svc)
+      const failure = Object.assign(new Error('x'), { code })
+      const produce = () => Promise.reject(failure)
+      const reached = await svc.emitInTx(h.db.db as never, produce, options).then(
+        () => null,
+        (err: unknown) => err,
+      )
+      return { reached: reached === failure, logged: logged.length }
+    }
+
+    it('a deadlock reaches a caller that asked for it, and only a deadlock', async () => {
+      expect(await emitFailing('40P01', { rethrowDeadlock: true })).toEqual({
+        reached: true,
+        logged: 0,
+      })
+      expect(await emitFailing('40P01')).toEqual({ reached: false, logged: 1 })
+      expect(await emitFailing('23505', { rethrowDeadlock: true })).toEqual({
+        reached: false,
+        logged: 1,
+      })
+    })
+
     it('путь идёт во ВЛОЖЕННОЙ транзакции, а не в транзакции события', async () => {
       const h = makeHarness()
       const svc = new NotificationsService(h.db, h.telemetry)

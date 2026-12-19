@@ -341,6 +341,7 @@ describe('ProjectsService.rejectDraft — rejectionReason on the response (task-
         },
         transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
           const tx = {
+            query: db.db.query,
             select: () => ({ from: () => ({ where: () => ({ for: async () => [] }) }) }),
             update: (_table: unknown) => ({
               set: (values: Record<string, unknown>) => ({
@@ -363,6 +364,7 @@ describe('ProjectsService.rejectDraft — rejectionReason on the response (task-
       // findOne/update/loadForResponse for ADMIN/SENIOR viewers — 'NONE' here,
       // this file is not about share proposals (same stub as draft-visibility.unit.spec.ts).
       getStatus: vi.fn(async () => 'NONE' as const),
+      lockPeopleFirst: vi.fn(async () => new Set<string>()),
       rejectInTx: vi.fn(async () => undefined),
       getStatusInTx: vi.fn(async () => 'REJECTED' as const),
       // Deliberately absent: `getRejectionReasons`. If `rejectDraft` ever

@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { requireCompiled } from '../test/__test-helpers__/compiled-api'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
   bootManagerDenyApp,
@@ -39,10 +40,15 @@ describe.skipIf(!hasDatabaseUrl())('the drop of a DRAFT project is replaced (QA-
     expect([res.status, (res.body as { code?: string }).code]).toEqual([404, code])
 
   async function cleanup(): Promise<void> {
-    const ids = (await q(`SELECT id FROM projects WHERE senior_id = $1`, [SENIOR.id])).rows.map(
-      (r: { id: string }) => r.id,
+    const ids = (
+      await q(`SELECT id FROM projects WHERE senior_id = ANY($1::uuid[])`, [
+        [SENIOR.id, app.admin.id],
+      ])
+    ).rows.map((r: { id: string }) => r.id)
+    await q(
+      `DELETE FROM notifications WHERE user_id = ANY($1::uuid[]) OR subject_id = ANY($2::uuid[])`,
+      [IDS, ids],
     )
-    await q(`DELETE FROM notifications WHERE user_id = ANY($1::uuid[])`, [IDS])
     await q(`DELETE FROM approvals WHERE subject_id = ANY($1::uuid[])`, [ids])
     await q(`DELETE FROM project_audit_log WHERE target_id = ANY($1::uuid[])`, [ids])
     await q(`DELETE FROM project_finance_settings WHERE project_id = ANY($1::uuid[])`, [ids])
@@ -76,13 +82,13 @@ describe.skipIf(!hasDatabaseUrl())('the drop of a DRAFT project is replaced (QA-
     await app?.close()
   })
 
-  const create = async (dropId: string | null): Promise<string> => {
+  const create = async (dropId: string | null, seniorId = SENIOR.id): Promise<string> => {
     const res = await app.call(app.admin, 'POST', '/api/projects', {
       name: 'Swap spec',
       companyName: 'Swap Co',
       domain: 'Other',
       startDate: '2026-11-01T00:00:00.000Z',
-      seniorId: SENIOR.id,
+      seniorId,
       rate: 1000,
       currency: 'USD',
       ...(dropId && { dropId }),
@@ -99,6 +105,11 @@ describe.skipIf(!hasDatabaseUrl())('the drop of a DRAFT project is replaced (QA-
     (ok(await app.call(who, 'GET', '/api/projects')).body as { id: string }[]).some(
       (p) => p.id === id,
     )
+  /** The drop's own list behind `GET /projects/drop/me`. */
+  const onDropList = async (who: Session, id: string) =>
+    (ok(await app.call(who, 'GET', '/api/projects/drop/me')).body as { id: string }[]).some(
+      (p) => p.id === id,
+    )
   const status = async (id: string) =>
     (await q(`SELECT status FROM projects WHERE id = $1`, [id])).rows[0]?.status as string
   /** Every approval row of the project, oldest first: who, what he answered, still live or not. */
@@ -112,14 +123,17 @@ describe.skipIf(!hasDatabaseUrl())('the drop of a DRAFT project is replaced (QA-
     ).rows
       .map((r: { who: string; status: string; live: boolean }) => [r.who, r.status, r.live])
       .sort()
-  const confirmRequests = async (who: Session, id: string) =>
+  const notified = async (who: Session, id: string, type: string) =>
     (
       ok(await app.call(who, 'GET', '/api/notifications?limit=100')).body as {
         items: NotificationItem[]
       }
-    ).items
-      .filter((n) => n.type === 'PROJECT_CONFIRM_REQUIRED' && n.subjectId === id)
-      .map((n) => ({ superseded: n.approvalSuperseded, decided: n.approvalDecided }))
+    ).items.filter((n) => n.type === type && n.subjectId === id)
+  const confirmRequests = async (who: Session, id: string) =>
+    (await notified(who, id, 'PROJECT_CONFIRM_REQUIRED')).map((n) => ({
+      superseded: n.approvalSuperseded,
+      decided: n.approvalDecided,
+    }))
 
   it('A to B: B opens the draft, sees it in his list and is asked like a first drop', async () => {
     const id = await create(A.id)
@@ -141,10 +155,12 @@ describe.skipIf(!hasDatabaseUrl())('the drop of a DRAFT project is replaced (QA-
     const id = await create(A.id)
     ok(await read(A, id)) // positive control: he was a party
     expect(await listed(A, id)).toBe(true)
+    expect(await onDropList(A, id)).toBe(true)
     ok(await setDrop(id, B.id))
 
     expect404(await read(A, id), 'PROJECT_NOT_FOUND')
     expect(await listed(A, id)).toBe(false)
+    expect(await onDropList(A, id)).toBe(false)
     expect((await approve(A, id)).status).toBe(404)
     expect((await reject(A, id)).status).toBe(404)
     expect(await status(id)).toBe('DRAFT')
@@ -236,6 +252,8 @@ describe.skipIf(!hasDatabaseUrl())('the drop of a DRAFT project is replaced (QA-
     expect404(await read(A, id), 'PROJECT_NOT_FOUND')
     expect404(await read(B, id), 'PROJECT_NOT_FOUND')
     expect((await approve(B, id)).status).toBe(404)
+    // SR-L-1 of #1712: his own list follows the detail.
+    expect(await onDropList(B, id)).toBe(false)
     ok(await read(app.admin, id))
   })
 
@@ -258,33 +276,34 @@ describe.skipIf(!hasDatabaseUrl())('the drop of a DRAFT project is replaced (QA-
     }
   })
 
-  /** Both requests queue on the project row in the order given, then the holder lets them go. */
+  /** The statements that wait for a lock now, the longest wait first. */
+  const waitingSql = async (): Promise<string[]> =>
+    (
+      await q(
+        `SELECT query FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' ORDER BY query_start`,
+      )
+    ).rows.map((r: { query: string }) => r.query)
+  const waiting = (n: number) =>
+    expect.poll(async () => (await waitingSql()).length, { timeout: 5_000, interval: 25 }).toBe(n)
+
+  /** Both requests queue behind the `held` rows in the order given, then the holder lets them go. */
   const queued = async (
     id: string,
     first: () => Promise<HttpResult>,
     second: () => Promise<HttpResult>,
+    held = `SELECT id FROM projects WHERE id = $1 FOR UPDATE`,
+    beforeRelease: () => Promise<void> = async () => undefined,
   ): Promise<[HttpResult, HttpResult]> => {
     const holder = await app.pool.connect()
-    const waiting = async (n: number) =>
-      expect
-        .poll(
-          async () =>
-            (
-              await q(
-                `SELECT count(*)::int AS n FROM pg_stat_activity
-                 WHERE datname = current_database() AND wait_event_type = 'Lock'`,
-              )
-            ).rows[0].n,
-          { timeout: 5_000, interval: 25 },
-        )
-        .toBe(n)
     try {
       await holder.query('BEGIN')
-      await holder.query(`SELECT id FROM projects WHERE id = $1 FOR UPDATE`, [id])
+      await holder.query(held, [id])
       const a = first()
       await waiting(1)
       const b = second()
       await waiting(2)
+      await beforeRelease()
       await holder.query('COMMIT')
       return [await a, await b]
     } finally {
@@ -331,4 +350,76 @@ describe.skipIf(!hasDatabaseUrl())('the drop of a DRAFT project is replaced (QA-
       ].sort(),
     )
   })
+
+  /**
+   * CR-H-1 of #1712. The ADMIN is the senior and the proposer, and unarchive holds his row
+   * `FOR UPDATE` before it asks for the project. A decision that held the project first met him there
+   * on the notification's foreign key and lost the notification. Both wait past `deadlock_timeout`
+   * first: the wait of unarchive has then had its only deadlock check, so the decision is the victim.
+   */
+  it.each([
+    ['approve', (id: string) => approve(A, id), () => app.admin, 'APPROVAL_CONFIRMED'],
+    ['reject', (id: string) => reject(A, id), () => app.admin, 'APPROVAL_REJECTED'],
+    ['the drop change', (id: string) => setDrop(id, B.id), () => B, 'PROJECT_CONFIRM_REQUIRED'],
+  ] as const)(
+    '%s against unarchive, proposer = senior: both succeed and the notification is kept',
+    async (_l, decide, recipient, type) => {
+      const id = await create(A.id, app.admin.id)
+      ok(await app.call(app.admin, 'DELETE', `/api/projects/${id}`))
+      let waits: string[] = []
+      const [decision, unarchived] = await queued(
+        id,
+        () => decide(id),
+        () => app.call(app.admin, 'POST', `/api/projects/${id}/unarchive`),
+        `SELECT id FROM approvals WHERE subject_id = $1 FOR UPDATE`,
+        async () => {
+          await new Promise((r) => setTimeout(r, 1_200))
+          waits = await waitingSql()
+        },
+      )
+      ok(decision)
+      ok(unarchived)
+      expect(await notified(recipient(), id, type)).toHaveLength(1)
+      // No cycle at all, not one that was retried: unarchive waits for the person, not the project.
+      expect(waits[1]).toContain('from "users"')
+    },
+  )
+
+  // SR-H-1 of #1712: the body is the project as A was entitled to see it, whenever the swap lands.
+  it.each([
+    ['approve', approve],
+    ['reject', reject],
+  ] as const)(
+    'the drop replaced while the response to %s is read: A never reads B',
+    async (_l, answer) => {
+      const id = await create(A.id)
+      const { ProjectReadService } = requireCompiled<{
+        ProjectReadService: new () => { loadForResponse(...args: unknown[]): Promise<unknown> }
+      }>('projects/project-read.service')
+      const reader = app.get(ProjectReadService)
+      const original = reader.loadForResponse.bind(reader)
+      let change: Promise<HttpResult> | undefined
+      const spy = vi.spyOn(reader, 'loadForResponse').mockImplementationOnce(async (...args) => {
+        let done = false
+        change = setDrop(id, B.id).finally(() => {
+          done = true
+        })
+        await expect
+          .poll(async () => done || (await waitingSql()).length === 1, {
+            timeout: 5_000,
+            interval: 25,
+          })
+          .toBe(true)
+        return original(...args)
+      })
+      try {
+        const body = JSON.stringify(ok(await answer(A, id)).body)
+        expect(body).not.toContain(B.id)
+        expect(body).toContain(A.id)
+      } finally {
+        spy.mockRestore()
+      }
+      ok((await change)!)
+    },
+  )
 })

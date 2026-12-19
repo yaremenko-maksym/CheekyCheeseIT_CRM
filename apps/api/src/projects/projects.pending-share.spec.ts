@@ -1030,7 +1030,11 @@ describe('ProjectsService.update — SR-L-4: pending lookup gated by role, like 
       pendingSeniorSharePercentOverride: 55,
     })
     await h.service.update('proj-1', { paymentType: 'USDT' }, adminUser)
-    expect(h.approvals.getStatus).toHaveBeenCalledWith('PROJECT_SENIOR_SHARE', 'proj-1')
+    expect(h.approvals.getStatus).toHaveBeenCalledWith(
+      'PROJECT_SENIOR_SHARE',
+      'proj-1',
+      expect.anything(),
+    )
   })
 })
 
@@ -1105,14 +1109,22 @@ describe('ProjectsService.cancelSeniorShareChange — RBAC + actual effect', () 
   it('SR-bm-3: resolves it for the affected SENIOR too, not only for ADMIN', async () => {
     const h = buildHarness({ pendingSeniorSharePercentOverride: 40 })
     const result = await h.service.rejectSeniorShareChange('proj-1', 'Слишком мало', seniorUser)
-    expect(h.approvals.getStatus).toHaveBeenCalledWith('PROJECT_SENIOR_SHARE', 'proj-1')
+    expect(h.approvals.getStatus).toHaveBeenCalledWith(
+      'PROJECT_SENIOR_SHARE',
+      'proj-1',
+      expect.anything(),
+    )
     expect((result as { pendingSeniorShare: unknown }).pendingSeniorShare).not.toBeNull()
   })
 
   it('SR-bm-3: still resolves it for ADMIN, who can', async () => {
     const h = buildHarness({ pendingSeniorSharePercentOverride: 40 })
     const result = await h.service.cancelSeniorShareChange('proj-1', adminUser)
-    expect(h.approvals.getStatus).toHaveBeenCalledWith('PROJECT_SENIOR_SHARE', 'proj-1')
+    expect(h.approvals.getStatus).toHaveBeenCalledWith(
+      'PROJECT_SENIOR_SHARE',
+      'proj-1',
+      expect.anything(),
+    )
     // Asserted on the RESPONSE too, not only on the lookup: the gate's job is
     // to decide what the caller RECEIVES, and a gate stuck at "nobody" would
     // still satisfy a call-count assertion elsewhere in the suite.

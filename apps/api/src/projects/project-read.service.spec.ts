@@ -98,6 +98,20 @@ describe('ProjectReadService.loadTeamOverridesBySenior', () => {
     logSpy.mockRestore()
   })
 
+  // Fix round 13 of #1712: its COMMIT would roll back without an error, so null is not an answer there.
+  it('inside the transaction of the caller the failure is re-thrown, after the log', async () => {
+    const h = build()
+    const failure = new Error('x')
+    const tx = { query: { teamMembers: { findMany: () => Promise.reject(failure) } } }
+    const logSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    await expect(h.service.loadTeamOverridesBySenior([proj('s1')], tx as never)).rejects.toBe(
+      failure,
+    )
+    expect(logSpy).toHaveBeenCalledTimes(1)
+    expect(h.findMany).not.toHaveBeenCalled()
+    logSpy.mockRestore()
+  })
+
   it('logs the typeof for a non-Error rejection', async () => {
     const h = build(() => Promise.reject('boom'))
     const logSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
@@ -172,7 +186,19 @@ describe('ProjectReadService.loadPendingSeniorShare', () => {
     const h = build()
     h.approvals.getStatus.mockResolvedValueOnce('NONE')
     expect(await h.service.loadPendingSeniorShare('p1', senior, 30, new Map())).toBeNull()
-    expect(h.approvals.getStatus).toHaveBeenCalledWith('PROJECT_SENIOR_SHARE', 'p1')
+    expect(h.approvals.getStatus).toHaveBeenCalledWith(
+      'PROJECT_SENIOR_SHARE',
+      'p1',
+      expect.anything(),
+    )
+  })
+
+  it('asks on the handle of the caller', async () => {
+    const h = build()
+    h.approvals.getStatus.mockResolvedValueOnce('NONE')
+    const tx = { tx: true }
+    await h.service.loadPendingSeniorShare('p1', senior, 30, new Map(), tx as never)
+    expect(h.approvals.getStatus).toHaveBeenCalledWith('PROJECT_SENIOR_SHARE', 'p1', tx)
   })
 
   it('builds the DTO when PENDING, including a cleared (null) proposal', async () => {

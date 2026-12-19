@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import type { CreateProjectDto, SessionUser, UpdateProjectDto } from '@crm/shared'
 import { projectPaymentTypeSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowFirst } from '../common/lock-order'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { lockExclusiveForManager } from '../common/manager-write-lock'
 import type { DatabaseService } from '../database/database.service'
@@ -126,8 +127,8 @@ export async function lockProjectStaff(
 
 /**
  * The project row lock of everything that changes who confirms a DRAFT or what they answered: approve,
- * reject and a change of the drop. Always taken before the approval rows, so the three serialise: the
- * aggregate is never computed from a set of approvers another transaction is changing.
+ * reject and a change of the drop. Always taken after the `users` rows those writes reference and
+ * before the approval rows, so the three serialise: the aggregate is never computed from a set of approvers another transaction is changing.
  */
 export async function lockProjectDecision(
   tx: DrizzleTx,
@@ -146,15 +147,15 @@ export async function lockProjectDecision(
  * dirty row (r5 4.6 S5); a new drop is locked and re-checked in the same transaction (round 4).
  * A re-sent unchanged `dropId` is left out of the write (round 5, SO-R4-5): it was read without a
  * lock, so writing it back could restore a drop a concurrent write had just changed.
- * Any change of the drop (a clear included) runs under the project row lock; when the locked row is
- * still a DRAFT, `onDraftDropChange` gets the drop it really replaces, after the write.
+ * Any change of the drop (a clear included) runs under the project row lock, taken after the `users`
+ * rows its writes reference (ascending id, CR-H-1 of #1712); when the locked row is still a DRAFT, `onDraftDropChange` gets the drop it really replaces, after the write.
  */
 export async function writeProjectUpdate(
   db: DatabaseService['db'],
   project: typeof projects.$inferSelect,
   patch: Partial<typeof projects.$inferInsert>,
   resolvedDropId: string | null | undefined,
-  actor: Pick<SessionUser, 'id' | 'role'>,
+  actor: Pick<SessionUser, 'id' | 'role' | 'impersonatorId'>,
   onDraftDropChange: (tx: DrizzleTx, oldDropId: string | null) => Promise<void>,
 ): Promise<void> {
   const { dropId, ...rest } = patch
@@ -166,7 +167,14 @@ export async function writeProjectUpdate(
   }
   await withDeadlockRetry(() =>
     db.transaction(async (tx) => {
-      if (changesDrop) await lockActiveDrop(tx, resolvedDropId, actor)
+      if (changesDrop && resolvedDropId) {
+        // The new approval row names both: the person who proposes and the drop who is asked.
+        const proposerId = actor.impersonatorId ?? actor.id
+        for (const userId of [proposerId, resolvedDropId].sort()) {
+          if (userId === resolvedDropId) await lockActiveDrop(tx, resolvedDropId, actor)
+          else await lockUserRowFirst(tx, userId)
+        }
+      }
       const locked = changesDrop ? await lockProjectDecision(tx, project.id) : undefined
       await tx.update(projects).set(updateData).where(eq(projects.id, project.id))
       if (locked?.status === 'DRAFT' && locked.dropId !== resolvedDropId) {

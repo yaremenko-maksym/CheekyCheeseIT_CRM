@@ -102,7 +102,7 @@ export class ProjectsService {
       new ProjectShareChangeService(db, approvals, this.read, projectAuditLogService, notifications)
     this.interviewSeed =
       interviewSeed ?? new ProjectInterviewSeedService(db, approvals, notifications)
-    this.scopedRead = scopedRead ?? new ProjectScopedReadService(db, hrAccess)
+    this.scopedRead = scopedRead ?? new ProjectScopedReadService(db, hrAccess, approvals)
   }
 
   private readonly access: ProjectAccessService

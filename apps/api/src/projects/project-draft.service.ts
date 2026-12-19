@@ -70,18 +70,17 @@ export class ProjectDraftService {
         path: 'POST /projects/:id/approve',
       })
     }
-    await withDeadlockRetry(() =>
-      this.db.db.transaction(async (tx) => {
-        await lockProjectDecision(tx, id)
-        await this.approvals.approveInTx(tx, {
+    return this.decide(id, currentUser, async (tx, lockedUserIds) => {
+      await this.approvals.approveInTx(
+        tx,
+        {
           subjectType: PROJECT_APPROVAL_SUBJECT_TYPE,
           subjectId: id,
           approverUserId: currentUser.id,
-        })
-        await this.applyApprovalAggregate(tx, id)
-      }),
-    )
-    return this.read.loadForResponse(id, currentUser)
+        },
+        lockedUserIds,
+      )
+    })
   }
 
   /**
@@ -104,23 +103,54 @@ export class ProjectDraftService {
         path: 'POST /projects/:id/reject',
       })
     }
-    await withDeadlockRetry(() =>
-      this.db.db.transaction(async (tx) => {
-        await lockProjectDecision(tx, id)
-        await this.approvals.rejectInTx(tx, {
-          subjectType: PROJECT_APPROVAL_SUBJECT_TYPE,
-          subjectId: id,
-          approverUserId: currentUser.id,
-          reason,
-        })
-        await this.applyApprovalAggregate(tx, id)
-      }),
-    )
     // task-project-status-filter-ui. `reason` is already in scope — pass it
     // straight through instead of re-querying `approvals` for the row this
     // very call just wrote (also keeps this path clear of the new
     // `getRejectionReasons` query entirely, see `loadForResponse`'s doc).
-    return this.read.loadForResponse(id, currentUser, new Map([[id, reason]]))
+    return this.decide(
+      id,
+      currentUser,
+      async (tx, lockedUserIds) => {
+        await this.approvals.rejectInTx(
+          tx,
+          {
+            subjectType: PROJECT_APPROVAL_SUBJECT_TYPE,
+            subjectId: id,
+            approverUserId: currentUser.id,
+            reason,
+          },
+          lockedUserIds,
+        )
+      },
+      new Map([[id, reason]]),
+    )
+  }
+
+  /**
+   * One answer to a DRAFT: the people, then the project, then the approval rows, then the notification
+   * (Concurrency design of #1712). The response is read before the commit, under the project lock: the
+   * answer just given is what entitles the caller to it, and a change of the drop can take it away.
+   */
+  private decide(
+    id: string,
+    currentUser: SessionUser,
+    answer: (tx: DrizzleTx, lockedUserIds: ReadonlySet<string>) => Promise<void>,
+    rejectionReasonByProjectId?: Map<string, string>,
+  ) {
+    return withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        const lockedUserIds = await this.approvals.lockPeopleFirst(
+          tx,
+          PROJECT_APPROVAL_SUBJECT_TYPE,
+          id,
+          currentUser.id,
+        )
+        await lockProjectDecision(tx, id)
+        await answer(tx, lockedUserIds)
+        await this.applyApprovalAggregate(tx, id)
+        return this.read.loadForResponse(id, currentUser, rejectionReasonByProjectId, tx)
+      }),
+    )
   }
 
   /**

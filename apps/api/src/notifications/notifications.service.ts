@@ -30,6 +30,7 @@ import { isNewNotificationType, notificationDataSchemaFor } from '@crm/shared'
 import { safeNotificationLinkSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
+import { isDeadlock } from '../database/pg-errors'
 import { notificationEmails, notifications, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { TelemetryErrorsService } from '../telemetry/telemetry-errors.service'
@@ -340,13 +341,21 @@ export class NotificationsService {
    * The invariant "a notification about an event that did not happen is unacceptable" thereby
    * stays intact: the savepoint is nested INSIDE the event's transaction, so rolling back the event
    * still carries away the record too.
+   *
+   * `rethrowDeadlock`: a 40P01 reaches the caller, so its `withDeadlockRetry` runs the event and the
+   * notification again. Opt-in: without that retry the caller would lose the event, not the record.
    */
-  async emitInTx(tx: DrizzleTx, produce: (sp: DrizzleTx) => Promise<void>): Promise<void> {
+  async emitInTx(
+    tx: DrizzleTx,
+    produce: (sp: DrizzleTx) => Promise<void>,
+    { rethrowDeadlock = false }: { rethrowDeadlock?: boolean } = {},
+  ): Promise<void> {
     try {
       await tx.transaction(async (sp) => {
         await produce(sp)
       })
     } catch (err) {
+      if (rethrowDeadlock && isDeadlock(err)) throw err
       // SR-L-6 (security-review round 3, #664): the whole point of the seam — nothing on
       // the producer path may break the event. `produce()` already has
       // this property (see above); ITS HANDLER does not: until this fix

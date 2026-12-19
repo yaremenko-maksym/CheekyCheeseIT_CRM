@@ -8,11 +8,13 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 import { NOTIFICATION_TITLES, type ApprovalGroupStatus, type SessionUser } from '@crm/shared'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
+import { RestartTransaction } from '../database/pg-errors'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { ProjectDraftService } from './project-draft.service'
 
 const PROJECT = { id: 'p1', companyName: 'Acme' }
 const DROP = { id: 'd1', role: 'DROP' } as SessionUser
+const LOCKED: ReadonlySet<string> = new Set(['adm', 'd1'])
 const LOCK = 'projects "projects"."id" = $1 ["p1"] for no key update'
 
 function harness(aggregate: ApprovalGroupStatus = 'PENDING') {
@@ -37,8 +39,13 @@ function harness(aggregate: ApprovalGroupStatus = 'PENDING') {
       set: (v: { status: string }) => ({ where: async () => void steps.push(v.status) }),
     }),
   }
-  const transaction = vi.fn(async (cb: (tx: unknown) => Promise<void>) => cb(tx))
+  const transaction = vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => {
+    const result = await cb(tx)
+    steps.push('commit')
+    return result
+  })
   const approvals = {
+    lockPeopleFirst: vi.fn(async () => (steps.push('people'), LOCKED)),
     approveInTx: log('approve'),
     rejectInTx: log('reject'),
     withdrawApproverInTx: log('withdraw'),
@@ -46,33 +53,37 @@ function harness(aggregate: ApprovalGroupStatus = 'PENDING') {
     getStatusInTx: vi.fn(async () => aggregate),
   }
   const notifications = makeNotificationsStub()
+  const loadForResponse = vi.fn(async () => (steps.push('response'), 'dto'))
   const service = new ProjectDraftService(
     { db: { transaction } } as never,
     approvals as never,
-    { loadForResponse: vi.fn(async () => 'dto') } as never,
+    { loadForResponse } as never,
     notifications,
   )
-  return { service, tx, steps, transaction, approvals, notifications }
+  return { service, tx, steps, transaction, approvals, notifications, loadForResponse }
 }
 
 const deadlock = () => Object.assign(new Error('deadlock detected'), { code: '40P01' })
 
 describe('ProjectDraftService approve / reject', () => {
   it.each([
-    ['approve', 'APPROVED', 'ACTIVE'],
-    ['reject', 'REJECTED', 'REJECTED'],
+    ['approve', 'APPROVED', 'ACTIVE', deadlock(), undefined],
+    ['reject', 'REJECTED', 'REJECTED', new RestartTransaction('x'), new Map([['p1', 'no']])],
   ] as const)(
-    '%s: the project row is locked before the approval rows; a deadlock is retried',
-    async (action, aggregate, status) => {
+    '%s: people, project, approval rows, response, all before the commit; a lost lock is retried',
+    async (action, aggregate, status, lost, reasons) => {
       const h = harness(aggregate)
-      h.transaction.mockRejectedValueOnce(deadlock())
+      h.transaction.mockRejectedValueOnce(lost)
       const answer =
         action === 'approve'
           ? h.service.approveDraft('p1', DROP)
           : h.service.rejectDraft('p1', 'no', DROP)
       await expect(answer).resolves.toBe('dto')
       expect(h.transaction).toHaveBeenCalledTimes(2)
-      expect(h.steps).toEqual([LOCK, action, status])
+      expect(h.steps).toEqual(['people', LOCK, action, status, 'response', 'commit'])
+      expect(h.approvals.lockPeopleFirst).toHaveBeenCalledWith(h.tx, 'PROJECT', 'p1', 'd1')
+      expect(h.approvals[`${action}InTx`]).toHaveBeenCalledWith(h.tx, expect.anything(), LOCKED)
+      expect(h.loadForResponse).toHaveBeenCalledWith('p1', DROP, reasons, h.tx)
     },
   )
 })
