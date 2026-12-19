@@ -332,9 +332,13 @@ describe('settlementSplit — what a row shows about its own accumulator', () =>
 })
 
 describe('cascadeStaleMessage — COPY-M-2, the 409 conflict banner never suggests a reload', () => {
-  it('SM-1. a real backend explanation wins, verbatim', () => {
-    expect(cascadeStaleMessage(axiosError(409, 'Данные изменились с момента предпросмотра'))).toBe(
-      'Данные изменились с момента предпросмотра',
+  it('SM-1. a coded backend explanation wins, translated; codeless prose does not', async () => {
+    await loadCatalog('uk')
+    expect(
+      cascadeStaleMessage(envelopeError('FINANCE_CASCADE_PREVIEW_STALE', 'English fallback')),
+    ).toBe('Дані змінилися після попереднього перегляду — оновіть його і збережіть ще раз')
+    expect(cascadeStaleMessage(axiosError(409, 'Data changed since the preview'))).toBe(
+      'Дані змінилися з моменту перегляду — оновіть перегляд',
     )
   })
 
@@ -362,9 +366,15 @@ describe('cascadeStaleMessage — COPY-M-2, the 409 conflict banner never sugges
 })
 
 describe('cascadePreviewErrorMessage — COPY-M-3, one register for the whole banner', () => {
-  it('PE-1. a real backend explanation wins, verbatim, whatever the status', () => {
-    expect(cascadePreviewErrorMessage(axiosError(400, 'Некорректная сумма'))).toBe(
-      'Некорректная сумма',
+  it('PE-1. a coded backend explanation wins, translated; codeless prose does not', async () => {
+    await loadCatalog('uk')
+    expect(
+      cascadePreviewErrorMessage(
+        envelopeError('FINANCE_TX_DATE_EDIT_REASON_REQUIRED', 'English fallback'),
+      ),
+    ).toBe('Дата надто далеко в минулому — вкажіть причину в полі «Причина зміни дати»')
+    expect(cascadePreviewErrorMessage(axiosError(400, 'Invalid amount'))).toBe(
+      'Перегляд недоступний — спробуйте ще раз',
     )
   })
 
@@ -418,9 +428,9 @@ describe('cascadePreviewErrorMessage — COPY-M-3, one register for the whole ba
 })
 
 describe('cascadeSaveErrorMessage — COPY-M-10, the red line matches the plan above it', () => {
-  it('SE-1. a real backend explanation wins, verbatim, whatever the status', () => {
-    expect(cascadeSaveErrorMessage(axiosError(400, 'Некорректная сумма для этой строки'))).toBe(
-      'Некорректная сумма для этой строки',
+  it('SE-1. codeless backend prose never reaches the red line', () => {
+    expect(cascadeSaveErrorMessage(axiosError(400, 'Invalid amount for this row'))).toBe(
+      'Не вдалося зберегти — спробуйте ще раз',
     )
   })
 
@@ -494,19 +504,6 @@ describe('cascadeSaveErrorMessage — COPY-M-10, the red line matches the plan a
 
   it("SE-7. an unmapped status still says SOMETHING, in this screen's own voice", () => {
     expect(cascadeSaveErrorMessage(axiosError(404))).toBe('Не вдалося зберегти — спробуйте ще раз')
-  })
-
-  it('SE-8. a 429 whose backend message is the SAME text the general resolver would show is still returned verbatim', () => {
-    // COPY-H-6 fixed the SERVER to hand back a real (Russian) explanation for
-    // a throttled request instead of nothing — so `extractBackendMessage`
-    // now wins here too, same as everywhere else. This is not a regression
-    // of COPY-M-10: a genuine backend message has always taken priority over
-    // either fallback voice, in both resolvers.
-    const message = cascadeSaveErrorMessage(
-      axiosError(429, 'Слишком много запросов подряд. Подождите немного и повторите попытку.'),
-    )
-
-    expect(message).toBe('Слишком много запросов подряд. Подождите немного и повторите попытку.')
   })
 
   // task-mutation-gate follow-up (PR #613, backlog 121). `isAxiosFailure`

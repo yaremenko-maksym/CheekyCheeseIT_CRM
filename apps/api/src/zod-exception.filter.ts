@@ -89,6 +89,11 @@ export class ZodExceptionFilter implements ExceptionFilter {
             message: ZOD_ERROR_FALLBACK_EN[rawCode],
           }
         }
+        // A field limit has no text of its own in the schemas. The code tells the client what
+        // to say; the original message stays for a client that does not know the code.
+        if (i.code === 'too_big' && i.origin === 'string') {
+          return { path: i.path.join('.'), code: 'TEXT_TOO_LONG', message: i.message }
+        }
         return { path: i.path.join('.'), message: i.message }
       }),
     })

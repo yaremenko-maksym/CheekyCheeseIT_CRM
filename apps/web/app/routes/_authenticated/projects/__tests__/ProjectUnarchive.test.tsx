@@ -124,11 +124,17 @@ describe('ProjectUnarchiveHeaderButton', () => {
 
   it('a non-409 failure does not hand off and shows the error toast', async () => {
     vi.mocked(api.post).mockRejectedValue(
-      axiosError(500, { requiresCascade: true, entities: ENTITIES, message: 'boom' }),
+      axiosError(500, {
+        requiresCascade: true,
+        entities: ENTITIES,
+        statusCode: 500,
+        code: 'PROJECT_NOT_FOUND',
+        message: 'boom',
+      }),
     )
     const onCascade = renderButton()
     await userEvent.click(screen.getByTestId('project-unarchive-button'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('boom'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Проєкт не знайдено'))
     expect(onCascade).not.toHaveBeenCalled()
   })
 })

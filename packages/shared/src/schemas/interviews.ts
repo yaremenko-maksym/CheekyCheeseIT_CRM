@@ -5,8 +5,8 @@ import { currencySchema, itDomainSchema } from './projects'
 // would execute on click when rendered into an `href`. Allow-list http(s) only.
 const httpUrlSchema = z
   .string()
-  .url()
-  .refine((v) => /^https?:\/\//i.test(v), { message: 'URL must use http or https scheme' })
+  .url('zod.LINK_FORMAT')
+  .refine((v) => /^https?:\/\//i.test(v), { message: 'zod.LINK_FORMAT' })
 
 export const interviewStageSchema = z.enum([
   /**

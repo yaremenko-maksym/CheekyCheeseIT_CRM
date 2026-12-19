@@ -15840,6 +15840,11 @@ msgstr "Enter the text"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.LINK_FORMAT"
+msgstr "Enter a full link that starts with https://"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.LOGO_SOURCE_XOR"
 msgstr "The logo is either an uploaded file or a link, not both"
 
@@ -16027,6 +16032,11 @@ msgstr "Telegram channel: 5–32 characters — Latin letters, digits or _"
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TELEGRAM_FORMAT"
 msgstr "Telegram handle: 5–32 characters — Latin letters, digits or _"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.TEXT_TOO_LONG"
+msgstr "One of the texts is too long — shorten it"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

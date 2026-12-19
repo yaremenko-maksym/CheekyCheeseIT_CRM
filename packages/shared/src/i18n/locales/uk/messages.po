@@ -15840,6 +15840,11 @@ msgstr "Введіть текст"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.LINK_FORMAT"
+msgstr "Введіть повне посилання, яке починається з https://"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.LOGO_SOURCE_XOR"
 msgstr "Логотип — це файл або посилання, не обидва одночасно"
 
@@ -16027,6 +16032,11 @@ msgstr "Канал у Telegram: 5–32 символи — латиниця, ци
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TELEGRAM_FORMAT"
 msgstr "Нік у Telegram: 5–32 символи — латиниця, цифри або _"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.TEXT_TOO_LONG"
+msgstr "Один із текстів задовгий — скоротіть його"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

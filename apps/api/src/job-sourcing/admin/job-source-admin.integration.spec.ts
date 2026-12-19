@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { ForbiddenException, NotFoundException } from '@nestjs/common'
+import { ForbiddenException } from '@nestjs/common'
 import type { ExcludedJobSourceDto, SessionUser } from '@crm/shared'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -129,9 +129,12 @@ describe.skipIf(!hasDatabaseUrl())('T9 ADMIN reset + excluded listing, as crm_ap
     })
 
     it('answers 404 for an unknown source', async () => {
-      await expect(service.resetFailures(randomUUID(), { reason: 'x' }, admin)).rejects.toThrow(
-        NotFoundException,
-      )
+      await expect(
+        service.resetFailures(randomUUID(), { reason: 'x' }, admin),
+      ).rejects.toMatchObject({
+        status: 404,
+        response: { code: 'JOB_SOURCE_NOT_FOUND' },
+      })
     })
 
     it.each(NON_ADMIN)('refuses %s in the service body and writes nothing', async (role) => {

@@ -173,6 +173,27 @@ describe('ZodExceptionFilter — migrated vs non-migrated issues (task-i18n-stag
     expect(errors[0]).toEqual({ path: 'x', message: 'zod.NOT_A_REAL_CODE' })
   })
 
+  it('adds TEXT_TOO_LONG to an uncoded too-long text and keeps the original message', () => {
+    const { error } = z.object({ notes: z.string().max(3) }).safeParse({ notes: 'four' })
+    const host = makeHost('/api/interviews', 'HR')
+    filter.catch(error!, host)
+    const { body } = capture(host)
+    expect((body as Record<string, unknown>)['errors']).toEqual([
+      { path: 'notes', code: 'TEXT_TOO_LONG', message: error!.issues[0]!.message },
+    ])
+  })
+
+  it('leaves an uncoded limit on a list or a number, and a too-short text, without a code', () => {
+    const { error } = z
+      .object({ list: z.array(z.string()).max(1), n: z.number().max(1), s: z.string().min(2) })
+      .safeParse({ list: ['a', 'b'], n: 2, s: 'a' })
+    const host = makeHost('/api/interviews', 'HR')
+    filter.catch(error!, host)
+    const errors = (capture(host).body as Record<string, unknown>)['errors'] as object[]
+    expect(errors).toHaveLength(3)
+    expect(errors.filter((e) => 'code' in e)).toEqual([])
+  })
+
   // mutation-gate closure: pins the ACTUAL `'zod.'` prefix check, not merely
   // its outcome — a message that does NOT start with `'zod.'` but whose
   // first 4 characters happen to be something else entirely still contains

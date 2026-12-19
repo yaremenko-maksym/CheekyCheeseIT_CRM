@@ -202,10 +202,8 @@ export const receiptFields = {
   receiptDocumentId: z.string().uuid().optional().nullable(),
   receiptExternalUrl: z
     .string()
-    .url()
-    .refine((v) => /^https:\/\//i.test(v), {
-      message: 'Receipt URL must use https scheme',
-    })
+    .url('zod.LINK_FORMAT')
+    .refine((v) => /^https:\/\//i.test(v), { message: 'zod.LINK_FORMAT' })
     .optional()
     .nullable(),
 }
@@ -216,7 +214,7 @@ export const receiptXor = (data: {
 }) => !(data.receiptDocumentId && data.receiptExternalUrl)
 
 export const receiptXorMessage = {
-  message: 'Receipt must be either a document upload OR an external URL — not both',
+  message: 'zod.RECEIPT_BOTH_NOT_ALLOWED',
   path: ['receiptExternalUrl'],
 }
 

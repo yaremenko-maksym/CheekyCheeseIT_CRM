@@ -1,4 +1,4 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common'
+import { ForbiddenException } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
@@ -355,8 +355,23 @@ describe('resetFailures — calls the ledger', () => {
 
   it('answers NotFound when no row was updated', async () => {
     const h = harness([], [])
-    await expect(h.service.resetFailures(SOURCE, { reason: 'x' }, ADMIN)).rejects.toThrow(
-      new NotFoundException('Job source not found'),
-    )
+    await expect(h.service.resetFailures(SOURCE, { reason: 'x' }, ADMIN)).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'JOB_SOURCE_NOT_FOUND' },
+    })
+  })
+})
+
+describe('JobSourceAdminService — an unknown source', () => {
+  it.each([
+    ['health log', (s: JobSourceAdminService) => s.sourceDetail(SOURCE, ADMIN)],
+    ['note', (s: JobSourceAdminService) => s.addNote(SOURCE, { note: 'x' }, ADMIN)],
+  ])('%s answers 404 with the JOB_SOURCE_NOT_FOUND code', async (_name, call) => {
+    const h = harness()
+    h.select.mockReturnValue({ from: () => ({ where: async () => [] }) } as never)
+    await expect(call(h.service)).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'JOB_SOURCE_NOT_FOUND' },
+    })
   })
 })
