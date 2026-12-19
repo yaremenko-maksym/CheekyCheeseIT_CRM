@@ -72,6 +72,14 @@ export function stripControlChars(input: string): string {
   return input.replace(CONTROL_CHARS_PATTERN, '')
 }
 
+/**
+ * Without NUL and lone surrogates: Postgres refuses a record that holds one of them. With the `u`
+ * flag a whole surrogate pair is one character, so `\p{Cs}` finds only the lone halves.
+ */
+export function toStorableText(input: string): string {
+  return input.replace(/[\0\p{Cs}]/gu, '')
+}
+
 /** Redacts every REDACTION_PATTERNS match and e-mail address in `input` with `[redacted]`. */
 export function sanitizeText(input: string): string {
   let result = input
@@ -97,11 +105,9 @@ export function sanitizeNullable(input: string | null | undefined): string | nul
  * (redacting a pre-truncated string could leave a partial, still-sensitive
  * token fragment behind).
  *
- * The result never ends in half of a surrogate pair, cut or not: Postgres jsonb refuses a lone
- * surrogate, and the whole record would be lost with it.
+ * The result is always storable. It is cleaned before the redaction, so a NUL inside a secret does
+ * not hide it, and again after the cut, which can split a surrogate pair.
  */
 export function sanitizeAndTruncate(input: string, maxLength: number): string {
-  return sanitizeText(input)
-    .slice(0, maxLength)
-    .replace(/[\uD800-\uDBFF]$/, '')
+  return toStorableText(sanitizeText(toStorableText(input)).slice(0, maxLength))
 }

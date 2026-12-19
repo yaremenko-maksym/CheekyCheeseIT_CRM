@@ -1,3 +1,4 @@
+import { redactInviteTokenFromUrl } from '../config/http-logger-serializers'
 import { BEARER_PATTERN, PASSWORD_PATTERN, stripControlChars } from '../telemetry/sanitize'
 
 /**
@@ -16,11 +17,11 @@ import { BEARER_PATTERN, PASSWORD_PATTERN, stripControlChars } from '../telemetr
  * This is a NARROWER sanitizer for URL fields: control-character stripping
  * (MED-1 — CRLF/C0/C1 defense, reused from `telemetry/sanitize.ts`) plus
  * Bearer/password redaction (defense-in-depth for the case a same-origin
- * document-uri path happens to embed a token) — deliberately WITHOUT the
- * cookie pattern.
+ * document-uri path happens to embed a token) and the invite token in a
+ * path — deliberately WITHOUT the cookie pattern.
  */
 export function sanitizeUrlField(input: string): string {
-  return stripControlChars(input)
+  return redactInviteTokenFromUrl(stripControlChars(input))
     .replace(BEARER_PATTERN, '[redacted]')
     .replace(PASSWORD_PATTERN, '[redacted]')
 }

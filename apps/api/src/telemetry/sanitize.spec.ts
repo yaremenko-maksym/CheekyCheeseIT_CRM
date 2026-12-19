@@ -116,6 +116,19 @@ describe('sanitizeAndTruncate', () => {
     expect(sanitizeAndTruncate('ab\uD83D', 10)).toBe('ab')
   })
 
+  it.each([
+    ['a lone low surrogate at the start', '\uDE00ab'],
+    ['a lone high surrogate in the middle', 'a\uD83Db'],
+    ['two high surrogates in a row', 'ab\uD83D\uD83D'],
+    ['a NUL', 'a\0b'],
+  ])('drops %s', (_name, input) => {
+    expect(sanitizeAndTruncate(input, 10)).toBe('ab')
+  })
+
+  it('redacts a secret that a NUL splits', () => {
+    expect(sanitizeAndTruncate('pass\0word=hunter2', 50)).toBe('[redacted]')
+  })
+
   it('does not truncate a string shorter than maxLength', () => {
     expect(sanitizeAndTruncate('short message', 500)).toBe('short message')
   })

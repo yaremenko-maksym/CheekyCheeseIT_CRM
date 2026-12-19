@@ -1,3 +1,6 @@
+import { redactInviteTokenFromUrl } from '../config/http-logger-serializers'
+import { toStorableText } from './sanitize'
+
 /**
  * route.ts — task-telemetry-api security fix (review round 1, HIGH).
  *
@@ -12,8 +15,11 @@
  * ONE helper, reused at every write site (`TelemetryErrorsService`,
  * `TelemetryEventsService`, `TelemetryExceptionFilter`) — no second,
  * drifting implementation of "strip the query/hash".
+ *
+ * The invite link carries its one-time token in the PATH, so that part is redacted as well, with the
+ * function the request log uses.
  */
 export function toPathname(route: string): string {
   const withoutHash = route.split('#')[0] ?? ''
-  return withoutHash.split('?')[0] ?? ''
+  return redactInviteTokenFromUrl(toStorableText(withoutHash.split('?')[0] ?? ''))
 }

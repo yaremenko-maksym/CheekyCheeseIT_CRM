@@ -166,6 +166,7 @@ describe.skipIf(!hasDatabaseUrl())(
       adminSummarySvc = new AdminSummaryService(dbSvc)
       projectsSvc = buildProjectsService(dbSvc, {
         hrAccess: new HrAccessService(dbSvc),
+        approvals: {} as never, // an unexpected proposal must throw
       })
 
       for (const u of [ADMIN_1, SENIOR_1, DROP_1]) {

@@ -151,7 +151,9 @@ describe('extraction worker: server timeouts', () => {
   it('closes a request that is sent only in part, with 408 and without reaching a route', async () => {
     const { app, extract } = await setup()
     track(app)
-    // The same server with a shorter bound; Node checks open requests on an interval set at listen.
+    // The same server with a shorter bound. Node applies the larger of the two to a whole request and
+    // checks open requests on an interval set at listen.
+    app.server.headersTimeout = 200
     app.server.requestTimeout = 200
     Object.assign(app.server, { connectionsCheckingInterval: 25 })
     await app.listen({ host: '127.0.0.1', port: 0 })
@@ -166,7 +168,7 @@ describe('extraction worker: server timeouts', () => {
     await closed
     expect(answer).toMatch(/^HTTP\/1\.1 408 /)
     expect(extract.calls).toHaveLength(0)
-  })
+  }, 5_000)
 
   it('never closes a silent socket before its slowest client gives up', async () => {
     const { app } = await setup()

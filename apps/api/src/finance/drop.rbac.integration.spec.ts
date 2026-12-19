@@ -316,6 +316,7 @@ class TestDatabaseModule {}
       useFactory: (db: DatabaseService) =>
         buildProjectsService(db, {
           hrAccess: new HrAccessService(db),
+          approvals: {} as never, // an unexpected proposal must throw
         }),
       inject: [DatabaseService],
     },

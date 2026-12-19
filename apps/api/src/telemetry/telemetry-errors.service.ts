@@ -71,11 +71,30 @@ export interface RecordErrorInput {
   meta?: Record<string, unknown> | undefined
 }
 
-/** A key that names a secret. Its value is dropped whole: a bare token matches no text pattern. */
-const SECRET_META_KEY = /pass(?:word|phrase|wd)|token|secret|authorization|cookie|api[-_]?key/i
+/**
+ * A key that names a secret. Its value is dropped whole: a bare token matches no text pattern. The
+ * short names in the last group count only as a whole word, so `author` and `compass` are kept.
+ */
+const SECRET_META_KEY =
+  /pass(?:word|phrase|wd|code)|token|secret|authorization|cookie|credential|bearer|jwt|(?:api|private)[^a-z]*key|(?<![a-z])(?:pwd|pass|auth|otp|session[^a-z]*id)(?![a-z])/i
+
+/** A flag (`cookiesEnabled`) and a number that counts (`tokenCount`, `maxTokens`) hold no secret. */
+const isFlagOrCount = (key: string, value: unknown): boolean =>
+  typeof value === 'boolean' || (typeof value === 'number' && /(?:count|tokens)$/i.test(key))
 
 const dropSecret = (key: string, value: unknown): unknown =>
-  SECRET_META_KEY.test(key) ? '[redacted]' : value
+  SECRET_META_KEY.test(key.replace(/([a-z\d])([A-Z])/g, '$1 $2')) && !isFlagOrCount(key, value)
+    ? '[redacted]'
+    : value
+
+/** Bounded JSON text. A value JSON cannot hold (cyclic, a bigint, nested too deep) loses only itself. */
+function toJsonText(value: unknown): string | undefined {
+  try {
+    return JSON.stringify(value, dropSecret)
+  } catch {
+    return '[not serializable]'
+  }
+}
 
 /**
  * Strings are redacted and bounded like `message`, and so are the keys. An object or array is stored
@@ -87,7 +106,9 @@ function sanitizeMeta(meta: Record<string, unknown>): Record<string, unknown> {
     Object.entries(meta).map(([key, raw]) => {
       const value = dropSecret(key, raw)
       const flat =
-        typeof value === 'object' && value !== null ? JSON.stringify(value, dropSecret) : value
+        (typeof value === 'object' && value !== null) || typeof value === 'bigint'
+          ? toJsonText(value)
+          : value
       return [
         sanitizeAndTruncate(key, META_VALUE_MAX_LENGTH),
         typeof flat === 'string' ? sanitizeAndTruncate(flat, META_VALUE_MAX_LENGTH) : flat,

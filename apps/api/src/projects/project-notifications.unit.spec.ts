@@ -316,6 +316,7 @@ function buildAddMemberHarness(memberRole = 'JUNIOR') {
   const service = buildProjectsService(db as never, {
     projectAuditLogService: { record: vi.fn(async () => undefined) } as never,
     hrAccess: new HrAccessService(db as never),
+    approvals: {} as never, // an unexpected proposal must throw
     notifications,
   })
   return { service, created, inserted }
@@ -404,6 +405,7 @@ describe('«ждёт решения: новая доля» — проектна�
   }) {
     const { notifications, created } = makeNotificationsSpy()
     const service = buildProjectsService({} as never, {
+      approvals: {} as never, // an unexpected proposal must throw
       notifications,
     })
     const seam = (
