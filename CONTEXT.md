@@ -73,7 +73,7 @@ _Avoid_: «вывод средств», «реквест», «withdrawal»
 
 **Income validation** (product term: «Валидация дохода»):
 An admin's confirmation of income declared by a senior/drop: `PENDING → VALIDATED`.
-Before validation a payout cannot be created, and a junior's salary for the month stays `LOCKED`.
+Before validation a payout cannot be created.
 _Avoid_: «аппрув дохода», «подтверждение платежа», «проверка транзакции»
 
 **Settlement** (product term: «Расчёт»; settle):

@@ -27,17 +27,18 @@ a single document). A denial of access is **always 404** ("Документ не
 403 — the response code must not let an outside
 observer establish the fact that a document exists.
 
-| Category     | ADMIN | SENIOR                        | JUNIOR | HR                            | DROP | MANAGER                         |
-| ------------ | ----- | ----------------------------- | ------ | ----------------------------- | ---- | ------------------------------- |
-| **RESUME**   | all   | **team+projects** (see below) | own    | **team+projects** (see below) | own  | people in their scope           |
-| **SCAN**     | all   | **team+projects**             | own    | **team+projects**             | own  | people in their scope           |
-| **CONTRACT** | all   | own                           | ❌     | their SENIORs' (own team)     | own  | the projects they manage        |
-| **RECEIPT**  | all   | own                           | ❌     | ❌                            | ❌   | own (former partner: see below) |
-| **INVOICE**  | all   | own (as a counterparty)       | own    | own                           | own  | own                             |
-| **AVATAR**   | all   | own                           | own    | own                           | own  | own                             |
-| **LOGO**     | all   | all (read)                    | ❌     | all (read)                    | ❌   | all (read)                      |
+| Category     | ADMIN | SENIOR                        | JUNIOR | HR                            | DROP | MANAGER                     |
+| ------------ | ----- | ----------------------------- | ------ | ----------------------------- | ---- | --------------------------- |
+| **RESUME**   | all   | **team+projects** (see below) | own    | **team+projects** (see below) | own  | people in their scope       |
+| **SCAN**     | all   | **team+projects**             | own    | **team+projects**             | own  | people in their scope       |
+| **CONTRACT** | all   | own                           | ❌     | their SENIORs' (own team)     | own  | the projects they manage    |
+| **RECEIPT**  | all   | own                           | ❌     | ❌                            | ❌   | own, by id only (see below) |
+| **INVOICE**  | all   | own (as a counterparty)       | own    | own                           | own  | own                         |
+| **AVATAR**   | all   | own                           | own    | own                           | own  | own                         |
+| **LOGO**     | all   | all (read)                    | ❌     | all (read)                    | ❌   | all (read)                  |
 
-The MANAGER scope is `getManagerDocumentScope`. A MANAGER who is a former admin partner can also open
+The MANAGER scope is `getManagerDocumentScope`. The list never returns a RECEIPT to a MANAGER; they open their
+own by id. A MANAGER who is a former admin partner can also open
 by id, not list, the RECEIPT of a partner-era transaction (`formerPartnerReadsReceipt`).
 
 **Own documents are always available to all roles**, regardless of team —

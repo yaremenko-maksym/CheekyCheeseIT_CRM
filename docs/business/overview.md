@@ -31,10 +31,10 @@ Status VALIDATED → the SENIOR or DROP who declared it creates a payout request
         ↓
 The payout request is paid → the income becomes PAID
         ↓
-The SENIOR and the DROP keep their own shares
+The payer has kept their own share; on a drop-project the company then owes the SENIOR theirs
 ```
 
-The senior share comes from the project override, else the team override, else the SENIOR's own percent (`resolveSeniorShare`); a new SENIOR gets `DEFAULT_SENIOR_SHARE_PERCENT` unless another value is entered. The JUNIOR's salary is a separate fixed `SALARY` transaction. A project's MANAGER earns `managerSharePercent` of the profit left after the senior and drop shares, project expenses and junior salary; the remainder is the ADMIN's.
+The senior share comes from the project override, else the team override, else the SENIOR's own percent (`resolveSeniorShare`); a new SENIOR gets `DEFAULT_SENIOR_SHARE_PERCENT` unless another value is entered. The JUNIOR's salary is a separate fixed `SALARY` transaction. A project's MANAGER earns `managerSharePercent` of the profit left after the senior and drop shares, project expenses, junior salary and manager-settlement expenses (`managerEarnedSql`); the rest of the profit is the ADMIN's.
 
 ## Organizational structure
 

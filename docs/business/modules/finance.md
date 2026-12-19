@@ -9,21 +9,21 @@ SENIOR (or the DROP of a drop-project) enters an income transaction (PENDING)
 → ADMIN validates (VALIDATED) or rejects (REJECTED + reason)
 → the SENIOR or DROP who declared it creates a payout request (the income becomes PENDING_PAYMENT)
 → SENIOR or DROP pays the company's share via the company account in USDT (Phase 8, smart contracts cancelled)
-→ status PAID; the SENIOR and the DROP keep their own shares
+→ status PAID; the payer has kept their own share. On a drop-project the DROP pays everything except the drop share, and the company then owes the SENIOR their share (`SENIOR_PENDING_PAYOUT`)
 ```
 
-The JUNIOR's salary is a separate fixed `SALARY` transaction. A project's MANAGER earns the snapshotted `managerSharePercent` of the profit left after the senior and drop shares, project expenses and junior salary; the remainder is the ADMIN's.
+The JUNIOR's salary is a separate fixed `SALARY` transaction. A project's MANAGER earns the snapshotted `managerSharePercent` of the profit left after the senior and drop shares, project expenses, junior salary and manager-settlement expenses (`managerEarnedSql`); the rest of the profit is the ADMIN's.
 
 ## RBAC
 
-| Role    | Access                                                                                                                                               |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ADMIN   | All transactions, all reports, validation, edit, delete and restore                                                                                  |
-| SENIOR  | Only their own transactions and balance; declares income, creates and pays payout requests                                                           |
-| DROP    | Only their own transactions; declares income on drop-projects, creates and pays payout requests                                                      |
-| HR      | Their own salary payouts                                                                                                                             |
-| JUNIOR  | Only the payments they receive                                                                                                                       |
-| MANAGER | The rows `managerReadScope` admits; creates admin income, expenses and salaries, pays salaries, confirms payouts in that scope. No income validation |
+| Role    | Access                                                                                                                                                                                                        |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ADMIN   | All transactions, all reports, validation, edit, delete and restore                                                                                                                                           |
+| SENIOR  | Only their own transactions and balance; declares income, creates and pays payout requests                                                                                                                    |
+| DROP    | Only their own transactions; declares income on drop-projects, creates and pays payout requests                                                                                                               |
+| HR      | Their own salary payouts                                                                                                                                                                                      |
+| JUNIOR  | Only the payments they receive                                                                                                                                                                                |
+| MANAGER | The rows `managerReadScope` admits; creates admin income, expenses and salaries, pays salaries and confirms payouts in a narrower write scope (`managerMoneyScope`, live projects only). No income validation |
 
 ## Entities
 

@@ -32,7 +32,7 @@ POST /api/auth/logout          → clear cookie
 
 ## Roles
 
-The role is set in the `users` table when the user is created: `POST /api/users` (ADMIN, HR, MANAGER; an HR can create only a SENIOR) or the local seed script. Available: `ADMIN | SENIOR | JUNIOR | HR | DROP | MANAGER`.
+The role is set in the `users` table when the user is created: `POST /api/users` (ADMIN, HR, MANAGER), `POST /api/users/drops` for a DROP, or the local seed script. An HR can create only a SENIOR, a MANAGER only `MANAGER_CREATABLE_ROLES`, and nobody can create an ADMIN (`ADMIN_CREATION_FORBIDDEN`). Available: `ADMIN | SENIOR | JUNIOR | HR | DROP | MANAGER`.
 
 ## Frontend
 

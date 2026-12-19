@@ -28,8 +28,10 @@
 | View                | ✅ (all) | ✅ (own) | API only, own | ✅ (own)    | ✅ (own) | ✅ (own)    |
 
 1. An HR gets a team by creating a SENIOR: the server creates the senior's team with them.
-2. In their own teams, JUNIOR and HR only: `TEAM_ADD_SENIOR_ADMIN_ONLY`, `TEAM_ADD_DROP_ADMIN_ONLY`.
-3. In their own teams, and only people exclusively theirs (`MANAGER_USER_NOT_EXCLUSIVE`).
+2. In their own teams. They add only a JUNIOR or an HR (`TEAM_ADD_SENIOR_ADMIN_ONLY`, `TEAM_ADD_DROP_ADMIN_ONLY`).
+3. In their own teams. They add only people exclusively theirs (`MANAGER_USER_NOT_EXCLUSIVE`).
+
+Nobody can remove a SENIOR (`TEAM_CANNOT_REMOVE_SENIOR`) or the last HR (`HR_REQUIRED_MINIMUM_ONE`).
 
 Only ADMIN adds or removes a MANAGER as a member, and that row gives the MANAGER no access.
 
@@ -57,7 +59,7 @@ A drop-team (`mapDropTeam`) lists no JUNIORs for anyone.
 ## UI
 
 - **Team list** (`/team`): cards with the avatars of the first 4 participants + "+N", the number of active projects, a hover effect → a click opens `/team/$teamId`
-- **Detail page** (`/team/$teamId`): the name + creation date, a list of participants with avatar/name/role, management buttons (only ADMIN and an HR of the team; on a drop-team a MANAGER can also rotate the senior)
+- **Detail page** (`/team/$teamId`): the name + creation date, a list of participants with avatar/name/role, roster buttons (ADMIN and an HR of the team), archive and restore (ADMIN, MANAGER), rotate the senior of a drop-team (ADMIN, HR of the team, its MANAGER)
 
 ## Endpoints
 

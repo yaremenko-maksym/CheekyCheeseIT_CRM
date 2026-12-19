@@ -42,4 +42,4 @@
 ## Profile
 
 - As **any user**, I want to edit my phone and Telegram, so that colleagues can contact me
-- As **any user except a JUNIOR**, I want to view the profiles of colleagues in my scope, so that I can find their contacts (a JUNIOR opens only their own profile)
+- As an **ADMIN, HR or MANAGER**, I want to view the profiles of people in my scope, so that I can find their contacts (a SENIOR and a DROP open only their own profile; a JUNIOR also opens the legend of their project's SENIOR or DROP, without contacts)

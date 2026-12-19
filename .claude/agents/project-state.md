@@ -221,7 +221,7 @@ Stats (`/stats`): a role outside the row is sent to its role home (`ROLE_HOME`: 
 
 ### 4.4. Finance
 
-- Workflow: SENIOR or DROP declares project income → ADMIN validates or rejects it (`PATCH /api/transactions/:id/validate`) → SENIOR or DROP creates a payout request and pays it (smart contracts were cancelled, see §1.1). The JUNIOR's salary is a separate fixed `SALARY` row. Of the profit left after the senior and drop shares, project expenses and junior salary, the MANAGER earns their snapshotted `managerSharePercent`; the remainder is the ADMIN's.
+- Workflow: SENIOR or DROP declares project income → ADMIN validates or rejects it (`PATCH /api/transactions/:id/validate`) → SENIOR or DROP creates a payout request and pays it (smart contracts were cancelled, see §1.1). The JUNIOR's salary is a separate fixed `SALARY` row. Of the profit left after the senior and drop shares, project expenses, junior salary and manager-settlement expenses, the MANAGER earns their snapshotted `managerSharePercent`; the rest of the profit is the ADMIN's.
 - Transaction statuses (`transactionStatusEnum`): `PENDING → VALIDATED → PENDING_PAYMENT → PAID`, or `PENDING → REJECTED`. No current writer sets `LOCKED` or `PENDING_CASH_CONFIRM` (`accepted-tx-status.ts`).
 - Invoice statuses (`invoiceStatusSchema`): `PENDING → SIGNED`.
 - Payout request statuses (`payoutRequestStatusEnum`): `PENDING → PAID`.
