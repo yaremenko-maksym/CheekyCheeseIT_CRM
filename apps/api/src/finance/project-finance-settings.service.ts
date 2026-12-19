@@ -2,11 +2,14 @@ import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowFirst } from '../common/lock-order'
 import {
   assertSeniorShareSettable,
   isManagersLiveProject,
 } from '../projects/project-access.service'
+import { lockProjectDecision } from '../projects/project-update-data.util'
 import { DatabaseService } from '../database/database.service'
+import { withDeadlockRetry } from '../database/pg-errors'
 import { projectFinanceSettings, projects } from '../database/schema'
 
 /**
@@ -53,27 +56,6 @@ export class ProjectFinanceSettingsService {
       throw new ForbiddenException()
     }
 
-    const project = await this.db.db.query.projects.findFirst({
-      where: eq(projects.id, projectId),
-    })
-    if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
-    // Owner decision 2026-12-03: no senior share on a manager-owned project. A form that re-sends
-    // the stored value (saving the junior salary) still passes. The upsert replaces the settings
-    // row, so an omitted override writes null: that is a change too (CR-M-2).
-    if ((data.seniorSharePercentOverride ?? null) !== project.seniorSharePercentOverride) {
-      assertSeniorShareSettable(project, currentUser)
-    }
-
-    const fsValues = {
-      seniorSharePercentOverride: data.seniorSharePercentOverride ?? null,
-      juniorSalaryOverride:
-        data.juniorSalaryOverride !== undefined && data.juniorSalaryOverride !== null
-          ? String(data.juniorSalaryOverride)
-          : null,
-      updatedBy: currentUser.id,
-      updatedAt: new Date(),
-    }
-
     // BIZ-22: upsertProjectFinanceSettings must be the SINGLE SOURCE OF TRUTH
     // for the senior-share override. Before this fix it only wrote to
     // project_finance_settings, but createSeniorIncome reads
@@ -84,31 +66,55 @@ export class ProjectFinanceSettingsService {
     // Design choice: mirror the write into projects (same strategy as
     // ProjectsService.syncFinanceSettingsOverride) rather than changing the
     // resolver read-path — keeps the hierarchy resolver pure and avoids a JOIN.
-    await this.db.db.transaction(async (tx) => {
-      const existing = await tx.query.projectFinanceSettings.findFirst({
-        where: eq(projectFinanceSettings.projectId, projectId),
-      })
+    //
+    // The project row is locked before the settings row, as `approveSeniorShareChange` does. Everything
+    // is decided on the locked row and again on every attempt.
+    await withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        await lockUserRowFirst(tx, currentUser.id) // `updated_by`
+        const project = await lockProjectDecision(tx, projectId)
+        if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+        // Owner decision 2026-12-03: no senior share on a manager-owned project. A form that re-sends
+        // the stored value (saving the junior salary) still passes. The upsert replaces the settings
+        // row, so an omitted override writes null: that is a change too (CR-M-2).
+        if ((data.seniorSharePercentOverride ?? null) !== project.seniorSharePercentOverride) {
+          assertSeniorShareSettable(project, currentUser)
+        }
 
-      if (existing) {
-        await tx
-          .update(projectFinanceSettings)
-          .set(fsValues)
-          .where(eq(projectFinanceSettings.projectId, projectId))
-      } else {
-        await tx.insert(projectFinanceSettings).values({ projectId, ...fsValues })
-      }
+        const fsValues = {
+          seniorSharePercentOverride: data.seniorSharePercentOverride ?? null,
+          juniorSalaryOverride:
+            data.juniorSalaryOverride !== undefined && data.juniorSalaryOverride !== null
+              ? String(data.juniorSalaryOverride)
+              : null,
+          updatedBy: currentUser.id,
+          updatedAt: new Date(),
+        }
+        const existing = await tx.query.projectFinanceSettings.findFirst({
+          where: eq(projectFinanceSettings.projectId, projectId),
+        })
 
-      // Mirror seniorSharePercentOverride into projects so the resolver
-      // (which reads projects.senior_share_percent_override) picks it up.
-      // juniorSalaryOverride lives ONLY in project_finance_settings (used by
-      // salary cron) and does NOT exist on the projects table — no mirror needed.
-      if (data.seniorSharePercentOverride !== undefined) {
-        await tx
-          .update(projects)
-          .set({ seniorSharePercentOverride: data.seniorSharePercentOverride ?? null })
-          .where(eq(projects.id, projectId))
-      }
-    })
+        if (existing) {
+          await tx
+            .update(projectFinanceSettings)
+            .set(fsValues)
+            .where(eq(projectFinanceSettings.projectId, projectId))
+        } else {
+          await tx.insert(projectFinanceSettings).values({ projectId, ...fsValues })
+        }
+
+        // Mirror seniorSharePercentOverride into projects so the resolver
+        // (which reads projects.senior_share_percent_override) picks it up.
+        // juniorSalaryOverride lives ONLY in project_finance_settings (used by
+        // salary cron) and does NOT exist on the projects table — no mirror needed.
+        if (data.seniorSharePercentOverride !== undefined) {
+          await tx
+            .update(projects)
+            .set({ seniorSharePercentOverride: data.seniorSharePercentOverride ?? null })
+            .where(eq(projects.id, projectId))
+        }
+      }),
+    )
 
     return this.getProjectFinanceSettings(projectId, currentUser)
   }

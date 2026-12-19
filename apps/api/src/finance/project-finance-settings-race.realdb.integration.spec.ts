@@ -1,0 +1,307 @@
+/**
+ * `upsertProjectFinanceSettings` against another write of the same project. REAL DB, two clients.
+ *
+ * 1. The project was read without a lock and the share was checked on that read only: a project that
+ *    became manager-owned while the save waited still took a senior share.
+ * 2. The save wrote the settings row first and the project second; the approval of a senior share
+ *    takes them the other way round. The two deadlocked and the save answered 500.
+ * 3. Two first saves of one project both inserted the settings row: the second answered 500.
+ *
+ * INTERLEAVING, no sleeps: the first client parks while it holds its locks. The save starts on the
+ * second one, and the spec waits until its backend is blocked on a lock or the call has settled.
+ *
+ * RUN (never against crm_db, the globalSetup guard blocks that name):
+ *   DATABASE_URL=postgresql://crm_user:password@127.0.0.1:5432/crm_scratch_x \
+ *     pnpm --filter @crm/api exec vitest run project-finance-settings-race.realdb
+ */
+import { Pool } from 'pg'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { eq, inArray } from 'drizzle-orm'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { SessionUser } from '@crm/shared'
+
+import { ApprovalsService } from '../approvals/approvals.service'
+import { DatabaseService } from '../database/database.service'
+import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
+import * as schema from '../database/schema'
+import {
+  approvals,
+  jobDirtyWork,
+  notifications,
+  projectFinanceSettings,
+  projects,
+  users,
+} from '../database/schema'
+import { NotificationsService } from '../notifications/notifications.service'
+import { buildProjectsService } from '../projects/__test-helpers__/build-projects-service'
+import { ProjectAuditLogService } from '../projects/project-audit-log.service'
+import { ProjectReadService } from '../projects/project-read.service'
+import { ProjectShareChangeService } from '../projects/project-share-change.service'
+import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
+import { SENIOR_TECHNICAL_ROLES } from '../test/senior-technical-roles'
+import { ProjectFinanceSettingsService } from './project-finance-settings.service'
+
+// Stable id namespace 17191- (S5, round 19)
+const ADMIN_ID = '17191000-0000-4000-aa00-000000000001'
+const SENIOR_ID = '17191000-0000-4000-aa00-000000000002'
+const MANAGER_ID = '17191000-0000-4000-aa00-000000000003'
+const USER_IDS = [ADMIN_ID, SENIOR_ID, MANAGER_ID]
+const PROJECT_ID = '17191000-0000-4000-bb00-000000000001'
+
+const ADMIN = { id: ADMIN_ID, role: 'ADMIN' } as SessionUser
+const SENIOR = { id: SENIOR_ID, role: 'SENIOR' } as SessionUser
+
+type Client = {
+  pool: Pool
+  svc: DatabaseService
+  /** Runs after the whole callback, before COMMIT. */
+  park: (() => Promise<void>) | undefined
+  /** Set: the next transaction dies of a deadlock after its callback; this runs before the retry. */
+  deadlockOnce: (() => Promise<unknown>) | undefined
+}
+
+function makeClient(applicationName: string): Client {
+  const pool = new Pool({
+    connectionString: process.env['DATABASE_URL'],
+    application_name: applicationName,
+  })
+  const db = drizzle(pool, { schema })
+  const svc = Object.create(DatabaseService.prototype) as DatabaseService
+  const client: Client = { pool, svc, park: undefined, deadlockOnce: undefined }
+  const original = db.transaction.bind(db)
+  db.transaction = (async (run: Parameters<typeof original>[0], config) => {
+    const beforeRetry = client.deadlockOnce
+    client.deadlockOnce = undefined
+    try {
+      return await original(async (tx) => {
+        const result = await run(tx)
+        if (beforeRetry) {
+          throw Object.assign(new Error('deadlock detected'), { code: PG_DEADLOCK_DETECTED })
+        }
+        await client.park?.()
+        return result
+      }, config)
+    } catch (err) {
+      await beforeRetry?.()
+      throw err
+    }
+  }) as typeof db.transaction
+  Object.assign(svc, { pool, db })
+  return client
+}
+
+const APP_SECOND = 'crm-17191-second'
+let first: Client
+let second: Client
+let observer: Pool
+
+/** Until the second client waits for a lock (true), or its call has settled (false). Bounded. */
+async function blocksOnLock(call: Promise<unknown>): Promise<boolean> {
+  let settled = false
+  const mark = () => {
+    settled = true
+  }
+  call.then(mark, mark)
+  for (let i = 0; i < 200 && !settled; i += 1) {
+    const { rows } = await observer.query<{ n: string }>(
+      `SELECT count(*) AS n FROM pg_stat_activity
+        WHERE datname = current_database() AND application_name = $1 AND wait_event_type = 'Lock'`,
+      [APP_SECOND],
+    )
+    if (Number(rows[0]?.n) > 0) return true
+    await new Promise((r) => setTimeout(r, 25))
+  }
+  return false
+}
+
+/** `winner` calls `park` while it holds its locks; `late` starts on the second client meanwhile. */
+async function race(
+  winner: (park: () => Promise<void>) => Promise<unknown>,
+  late: () => Promise<unknown>,
+) {
+  let release!: () => void
+  const open = new Promise<void>((r) => (release = r))
+  let arrive!: () => void
+  const reached = new Promise<void>((r) => (arrive = r))
+  const won = winner(() => {
+    arrive()
+    return open
+  })
+  // A winner refused before it parks never gets there: surface its error, not a timeout.
+  await Promise.race([reached, won])
+  const started = late()
+  const blocked = await blocksOnLock(started)
+  release()
+  const [w, l] = await Promise.allSettled([won, started])
+  expect(w).toMatchObject({ status: 'fulfilled' })
+  return { blocked, late: l }
+}
+
+type Settings = Parameters<ProjectFinanceSettingsService['upsertProjectFinanceSettings']>[1]
+const save = (client: Client, data: Settings) =>
+  new ProjectFinanceSettingsService(client.svc).upsertProjectFinanceSettings(
+    PROJECT_ID,
+    data,
+    ADMIN,
+  )
+
+const editProject = (patch: Partial<typeof projects.$inferInsert>) =>
+  first.svc.db.transaction((tx) =>
+    tx.update(projects).set(patch).where(eq(projects.id, PROJECT_ID)),
+  )
+const parked = (write: () => Promise<unknown>) => (park: () => Promise<void>) => {
+  first.park = park
+  return write()
+}
+
+const projectsService = () => {
+  const notify = new NotificationsService(first.svc, { record: () => undefined } as never)
+  const approvalsSvc = new ApprovalsService(first.svc, notify)
+  const audit = new ProjectAuditLogService(first.svc)
+  return { notify, approvalsSvc, audit }
+}
+
+/** The real approval, parked between its lock of the project and its write of the settings row. */
+const approve = (park: () => Promise<void>) => {
+  const { notify, approvalsSvc, audit } = projectsService()
+  const facade = buildProjectsService(first.svc, {
+    notifications: notify,
+    approvals: approvalsSvc,
+    projectAuditLogService: audit,
+  })
+  const shareChange = (facade as unknown as { shareChange: ProjectShareChangeService }).shareChange
+  const sync = shareChange.syncFinanceSettingsOverride.bind(shareChange)
+  shareChange.syncFinanceSettingsOverride = async (...args) => {
+    await park()
+    return sync(...args)
+  }
+  return facade.approveSeniorShareChange(PROJECT_ID, SENIOR)
+}
+
+/** The share of the project, its mirror, the junior salary and how many settings rows there are. */
+async function stored() {
+  const db = first.svc.db
+  const [project] = await db.select().from(projects).where(eq(projects.id, PROJECT_ID))
+  const rows = await db
+    .select()
+    .from(projectFinanceSettings)
+    .where(eq(projectFinanceSettings.projectId, PROJECT_ID))
+  return {
+    share: project?.seniorSharePercentOverride,
+    mirror: rows[0]?.seniorSharePercentOverride,
+    salary: rows[0]?.juniorSalaryOverride,
+    rows: rows.length,
+  }
+}
+
+async function wipe(): Promise<void> {
+  const db = first.svc.db
+  await db.delete(jobDirtyWork).where(inArray(jobDirtyWork.entityId, [...USER_IDS, PROJECT_ID]))
+  await db.delete(notifications).where(inArray(notifications.userId, USER_IDS))
+  await db.delete(approvals).where(eq(approvals.subjectId, PROJECT_ID))
+  await db.delete(projects).where(eq(projects.id, PROJECT_ID))
+  await db.delete(users).where(inArray(users.id, USER_IDS))
+}
+
+describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (real DB)', () => {
+  beforeAll(async () => {
+    await assertRealDbSchema([{ table: 'project_finance_settings', column: 'updated_by' }])
+    first = makeClient('crm-17191-first')
+    second = makeClient(APP_SECOND)
+    observer = new Pool({ connectionString: process.env['DATABASE_URL'] })
+  })
+
+  beforeEach(async () => {
+    first.park = undefined
+    second.deadlockOnce = undefined
+    await wipe()
+    const user = (id: string, role: SessionUser['role']) => ({
+      id,
+      role,
+      email: `i17191-${id}@test.spec`,
+      displayName: `I17191 ${id.slice(-1)}`,
+      googleId: `g-${id}`,
+      technicalRoles: role === 'SENIOR' ? SENIOR_TECHNICAL_ROLES : [],
+    })
+    await first.svc.db
+      .insert(users)
+      .values([user(ADMIN_ID, 'ADMIN'), user(SENIOR_ID, 'SENIOR'), user(MANAGER_ID, 'MANAGER')])
+    await first.svc.db.insert(projects).values({
+      id: PROJECT_ID,
+      name: 'I17191 project',
+      companyName: 'I17191',
+      domain: 'OTHER',
+      seniorId: SENIOR_ID,
+      status: 'ACTIVE',
+      startDate: new Date('2026-01-01'),
+      rate: '1000',
+    })
+  })
+
+  afterAll(async () => {
+    await wipe()
+    await Promise.all([first.pool.end(), second.pool.end(), observer.end()])
+  })
+
+  const FORBIDDEN = {
+    status: 'rejected',
+    reason: {
+      status: 400,
+      response: { code: 'PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN' },
+    },
+  }
+  /** `managerId` = `seniorId`: the project is manager-owned. */
+  const becomesManagerOwned = () => editProject({ managerId: SENIOR_ID })
+
+  it('the project became manager-owned while the save waited: 400, nothing written', async () => {
+    const raced = await race(parked(becomesManagerOwned), () =>
+      save(second, { seniorSharePercentOverride: 40, juniorSalaryOverride: 500 }),
+    )
+    expect(raced).toMatchObject({ blocked: true, late: FORBIDDEN })
+    expect(await stored()).toMatchObject({ share: null, rows: 0 })
+  })
+
+  it('it got another manager instead (control): the save waits and is written', async () => {
+    const raced = await race(
+      parked(() => editProject({ managerId: MANAGER_ID })),
+      () => save(second, { seniorSharePercentOverride: 40, juniorSalaryOverride: 500 }),
+    )
+    expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+    expect(await stored()).toEqual({ share: 40, mirror: 40, salary: '500.00', rows: 1 })
+  })
+
+  it('it became manager-owned before the retry after a deadlock: 400, nothing written', async () => {
+    second.deadlockOnce = becomesManagerOwned
+    const [late] = await Promise.allSettled([save(second, { seniorSharePercentOverride: 40 })])
+    expect(late).toMatchObject(FORBIDDEN)
+    expect(await stored()).toMatchObject({ share: null, rows: 0 })
+  })
+
+  it('a save against the approval of a senior share: no deadlock, both succeed', async () => {
+    await save(first, { seniorSharePercentOverride: 20 })
+    const { notify, approvalsSvc, audit } = projectsService()
+    const read = {} as ProjectReadService
+    await new ProjectShareChangeService(
+      first.svc,
+      approvalsSvc,
+      read,
+      audit,
+      notify,
+    ).proposeSeniorShareChange(PROJECT_ID, SENIOR_ID, 35, ADMIN, 'I17191', undefined)
+    const raced = await race(approve, () =>
+      save(second, { seniorSharePercentOverride: 25, juniorSalaryOverride: 500 }),
+    )
+    expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+    // The save came second, so its values stay, in both tables.
+    expect(await stored()).toEqual({ share: 25, mirror: 25, salary: '500.00', rows: 1 })
+  })
+
+  it('two first saves at one time: one row, the second replaces the first', async () => {
+    const raced = await race(
+      parked(() => save(first, { seniorSharePercentOverride: 20, juniorSalaryOverride: 300 })),
+      () => save(second, { seniorSharePercentOverride: 25, juniorSalaryOverride: 500 }),
+    )
+    expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+    expect(await stored()).toEqual({ share: 25, mirror: 25, salary: '500.00', rows: 1 })
+  })
+})

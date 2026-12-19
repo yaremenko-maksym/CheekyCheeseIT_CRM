@@ -21,45 +21,54 @@ function user(role: SessionUser['role']): SessionUser {
 }
 
 function makeDb(opts: {
-  project?: Record<string, unknown> | undefined
+  project?: Record<string, unknown> | Array<Record<string, unknown>> | undefined
   existing?: unknown
   readBack?: unknown
 }) {
-  const projectsFindFirst = vi.fn(async () =>
-    opts.project
-      ? { seniorId: 'sen-1', managerId: null, seniorSharePercentOverride: null, ...opts.project }
-      : undefined,
-  )
   const readBackFindFirst = vi.fn(async () => opts.readBack ?? null)
+  const steps: string[] = []
   const txFindFirst = vi.fn(async () => opts.existing)
   const setCalls: Array<{ table: string; values: unknown }> = []
   const insertCalls: Array<{ table: string; values: unknown }> = []
-  const whereCalls: unknown[] = []
+  // One row, or one row per attempt (the last one repeats).
+  const attempts = Array.isArray(opts.project) ? opts.project : [opts.project]
+  const lockedProject = () => {
+    const row = attempts[Math.min(transaction.mock.calls.length, attempts.length) - 1]
+    return row
+      ? [{ seniorId: 'sen-1', managerId: null, seniorSharePercentOverride: null, ...row }]
+      : []
+  }
   const tx = {
+    select: () => ({
+      from: (table: never) => ({
+        where: (where: unknown) => ({
+          for: async (strength: string) => {
+            expect(where).toBeDefined()
+            steps.push(`lock ${getTableName(table)} ${strength}`)
+            return getTableName(table) === 'projects' ? lockedProject() : []
+          },
+        }),
+      }),
+    }),
     query: { projectFinanceSettings: { findFirst: txFindFirst } },
     update: (table: never) => ({
       set: (values: unknown) => {
         setCalls.push({ table: getTableName(table), values })
-        return {
-          where: async (w: unknown) => {
-            whereCalls.push(w)
-          },
-        }
+        steps.push(`update ${getTableName(table)}`)
+        return { where: async () => undefined }
       },
     }),
     insert: (table: never) => ({
       values: async (values: unknown) => {
         insertCalls.push({ table: getTableName(table), values })
+        steps.push(`insert ${getTableName(table)}`)
       },
     }),
   }
   const transaction = vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx))
   const db = {
     db: {
-      query: {
-        projects: { findFirst: projectsFindFirst },
-        projectFinanceSettings: { findFirst: readBackFindFirst },
-      },
+      query: { projectFinanceSettings: { findFirst: readBackFindFirst } },
       transaction,
     },
   }
@@ -70,9 +79,11 @@ function makeDb(opts: {
     transaction,
     readBackFindFirst,
     txFindFirst,
-    projectsFindFirst,
+    steps,
   }
 }
+/** Both locks and nothing after them. */
+const LOCKS_ONLY = ['lock users key share', 'lock projects no key update']
 
 describe('ProjectFinanceSettingsService role gate', () => {
   for (const role of ['SENIOR', 'JUNIOR', 'HR', 'DROP'] as const) {
@@ -91,12 +102,12 @@ describe('ProjectFinanceSettingsService role gate', () => {
   }
 
   it('upsert on a missing project is 404 PROJECT_NOT_FOUND for ADMIN', async () => {
-    const { db, transaction } = makeDb({ project: undefined })
+    const { db, steps } = makeDb({ project: undefined })
     const svc = new ProjectFinanceSettingsService(db as never)
     await expect(
       svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 10 }, user('ADMIN')),
     ).rejects.toMatchObject({ status: 404, response: { code: 'PROJECT_NOT_FOUND' } })
-    expect(transaction).not.toHaveBeenCalled()
+    expect(steps).toEqual(LOCKS_ONLY)
   })
 })
 
@@ -184,14 +195,14 @@ describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', ()
 })
 
 describe('ProjectFinanceSettingsService lookups are scoped by a where clause', () => {
-  it('read, project existence check and in-transaction existing-row lookup each pass a where', async () => {
-    const { db, readBackFindFirst, projectsFindFirst, txFindFirst } = makeDb({
+  it('the read-back and the in-transaction existing-row lookup each pass a where', async () => {
+    const { db, readBackFindFirst, txFindFirst } = makeDb({
       project: { status: 'ACTIVE' },
       existing: undefined,
     })
     const svc = new ProjectFinanceSettingsService(db as never)
     await svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 5 }, user('ADMIN'))
-    for (const fn of [readBackFindFirst, projectsFindFirst, txFindFirst]) {
+    for (const fn of [readBackFindFirst, txFindFirst]) {
       expect(fn).toHaveBeenCalledTimes(1)
       const arg = (fn.mock.calls[0] as unknown as [{ where?: unknown }])[0]
       expect(arg.where).toBeDefined()
@@ -199,11 +210,51 @@ describe('ProjectFinanceSettingsService lookups are scoped by a where clause', (
   })
 })
 
+describe('upsertProjectFinanceSettings against another write of the project', () => {
+  const deadlock = () => Object.assign(new Error('deadlock detected'), { code: '40P01' })
+
+  it('locks the user row, then the project, before it writes the settings and the project', async () => {
+    for (const [existing, write] of [
+      [undefined, 'insert'],
+      [{ projectId: 'p1' }, 'update'],
+    ] as const) {
+      const { db, steps } = makeDb({ project: { status: 'ACTIVE' }, existing })
+      const svc = new ProjectFinanceSettingsService(db as never)
+      await svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 5 }, user('ADMIN'))
+      expect(steps).toEqual([...LOCKS_ONLY, `${write} project_finance_settings`, 'update projects'])
+    }
+  })
+
+  it('runs again after a deadlock', async () => {
+    const { db, transaction, txFindFirst, insertCalls } = makeDb({ project: { status: 'ACTIVE' } })
+    txFindFirst.mockRejectedValueOnce(deadlock())
+    const svc = new ProjectFinanceSettingsService(db as never)
+    await svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 5 }, user('ADMIN'))
+    expect(transaction).toHaveBeenCalledTimes(2)
+    expect(insertCalls).toHaveLength(1)
+  })
+
+  it('checks the project again on the retry: manager-owned by then, 400 and nothing written', async () => {
+    const { db, txFindFirst, steps } = makeDb({
+      project: [{ managerId: 'mgr-2' }, { seniorId: 'mgr-1', managerId: 'mgr-1' }],
+    })
+    txFindFirst.mockRejectedValueOnce(deadlock())
+    const svc = new ProjectFinanceSettingsService(db as never)
+    await expect(
+      svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 5 }, user('ADMIN')),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN' },
+    })
+    expect(steps).toEqual([...LOCKS_ONLY, ...LOCKS_ONLY])
+  })
+})
+
 describe('upsertProjectFinanceSettings — manager-owned project (owner decision 2026-12-03)', () => {
   const OWNED = { status: 'ACTIVE', seniorId: 'mgr-1', managerId: 'mgr-1' }
 
   it('a new senior override is refused with 400 and nothing is written', async () => {
-    const { db, transaction } = makeDb({ project: OWNED })
+    const { db, steps } = makeDb({ project: OWNED })
     const svc = new ProjectFinanceSettingsService(db as never)
     await expect(
       svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 40 }, user('ADMIN')),
@@ -211,19 +262,22 @@ describe('upsertProjectFinanceSettings — manager-owned project (owner decision
       status: 400,
       response: { code: 'PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN' },
     })
-    expect(transaction).not.toHaveBeenCalled()
+    expect(steps).toEqual(LOCKS_ONLY)
   })
 
   it('re-sending the stored override or omitting it still saves the junior salary', async () => {
     for (const data of [{ seniorSharePercentOverride: null }, {}]) {
-      const { db, transaction } = makeDb({ project: OWNED, existing: { projectId: 'p1' } })
+      const { db, setCalls } = makeDb({ project: OWNED, existing: { projectId: 'p1' } })
       const svc = new ProjectFinanceSettingsService(db as never)
       await svc.upsertProjectFinanceSettings(
         'p1',
         { ...data, juniorSalaryOverride: 500 },
         user('ADMIN'),
       )
-      expect(transaction).toHaveBeenCalledOnce()
+      expect(setCalls[0]).toMatchObject({
+        table: 'project_finance_settings',
+        values: { juniorSalaryOverride: '500' },
+      })
     }
   })
 
@@ -240,7 +294,7 @@ describe('upsertProjectFinanceSettings — manager-owned project (owner decision
       status: 400,
       response: { code: 'PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN' },
     })
-    expect(omitted.transaction).not.toHaveBeenCalled()
+    expect(omitted.steps).toEqual(LOCKS_ONLY)
 
     const resent = makeDb({ project: stored })
     await new ProjectFinanceSettingsService(resent.db as never).upsertProjectFinanceSettings(
@@ -248,13 +302,13 @@ describe('upsertProjectFinanceSettings — manager-owned project (owner decision
       { seniorSharePercentOverride: 30, juniorSalaryOverride: 500 },
       user('ADMIN'),
     )
-    expect(resent.transaction).toHaveBeenCalledOnce()
+    expect(resent.insertCalls[0]!.values).toMatchObject({ juniorSalaryOverride: '500' })
   })
 
   it('a project that is not manager-owned takes the override', async () => {
-    const { db, transaction } = makeDb({ project: { ...OWNED, managerId: 'mgr-2' } })
+    const { db, setCalls } = makeDb({ project: { ...OWNED, managerId: 'mgr-2' } })
     const svc = new ProjectFinanceSettingsService(db as never)
     await svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 40 }, user('ADMIN'))
-    expect(transaction).toHaveBeenCalledOnce()
+    expect(setCalls).toEqual([{ table: 'projects', values: { seniorSharePercentOverride: 40 } }])
   })
 })

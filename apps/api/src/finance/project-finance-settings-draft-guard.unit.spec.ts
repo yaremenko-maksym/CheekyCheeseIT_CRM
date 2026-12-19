@@ -20,18 +20,23 @@ const ADMIN: SessionUser = {
   seniorSharePercent: 26,
 }
 
-function makeDb(project: { status: 'DRAFT' | 'ACTIVE' | 'REJECTED' } | undefined) {
+function makeDb(project: { status: 'DRAFT' | 'ACTIVE' | 'REJECTED' }) {
   const db = {
     db: {
       query: {
-        projects: { findFirst: async () => project },
         projectFinanceSettings: { findFirst: async () => null },
       },
-      transaction: async (_fn: (tx: unknown) => Promise<unknown>) => {
-        // Sentinel: the write tests assert this IS reached — it never needs to
-        // resolve for real.
-        throw new Error('TRANSACTION REACHED')
-      },
+      transaction: (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          // Both locks (the user row, then the project) answer with the project of the case.
+          select: () => ({ from: () => ({ where: () => ({ for: async () => [project] }) }) }),
+          query: { projectFinanceSettings: { findFirst: async () => null } },
+          // Sentinel: the write tests assert this IS reached — it never needs to
+          // resolve for real.
+          insert: () => {
+            throw new Error('WRITE REACHED')
+          },
+        }),
     },
   }
   return { db }
@@ -49,12 +54,12 @@ describe('getProjectFinanceSettings — ADMIN reads on every project status', ()
 
 describe('upsertProjectFinanceSettings — ADMIN writes on every project status', () => {
   for (const status of ['DRAFT', 'ACTIVE', 'REJECTED'] as const) {
-    it(`ADMIN reaches the write (transaction) on a ${status} project`, async () => {
+    it(`ADMIN reaches the write on a ${status} project`, async () => {
       const { db } = makeDb({ status })
       const svc = makeTransactionsService({ db: db as never })
       await expect(
         svc.upsertProjectFinanceSettings('proj-1', { seniorSharePercentOverride: 30 }, ADMIN),
-      ).rejects.toThrow('TRANSACTION REACHED')
+      ).rejects.toThrow('WRITE REACHED')
     })
   }
 })
