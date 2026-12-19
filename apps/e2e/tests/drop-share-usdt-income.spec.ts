@@ -46,7 +46,7 @@
  * endpoint contract in isolation.
  */
 
-import { test, expect } from './fixtures'
+import { test, expect, uniqueExplorerTxUrl } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import {
   SEED_ADMIN_EMAIL,
@@ -153,7 +153,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       // task-receipts-e2e: a USDT-project declaration is a mandatory,
       // explorer-only receipt (design-spec §3.1/§4.3) — the dialog blocks
       // submit without a blockchain-explorer link (no file mode for USDT).
-      await dialog.getByTestId('receipt-input-url-field').fill('https://etherscan.io/tx/0xabc123')
+      await dialog.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
 
       const declareRes = page.waitForResponse(
         (r) => r.url().includes('/finance/usdt-income') && r.request().method() === 'POST',
@@ -355,7 +355,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
 
       // task-receipts-e2e: mandatory explorer-only receipt (same as the other
       // USDT-project declaration test above).
-      await dialog.getByTestId('receipt-input-url-field').fill('https://etherscan.io/tx/0xdef456')
+      await dialog.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
 
       const declareRes = page.waitForResponse(
         (r) => r.url().includes('/finance/usdt-income') && r.request().method() === 'POST',

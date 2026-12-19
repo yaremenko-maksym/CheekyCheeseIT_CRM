@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { REAL_API_BASE, SEED_ADMIN_EMAIL, withThrottleRetry } from './common'
+import { REAL_API_BASE, SEED_ADMIN_EMAIL, uniqueExplorerTxUrl, withThrottleRetry } from './common'
 import { loginViaApi } from './auth'
 
 // ---------------------------------------------------------------------------
@@ -188,7 +188,7 @@ export async function declareUsdtIncomeViaAPI(
     currency: 'USDT' as const,
     receiverId: opts.receiverId,
     idempotencyKey: opts.idempotencyKey ?? crypto.randomUUID(),
-    receiptExternalUrl: opts.receiptExternalUrl ?? 'https://etherscan.io/tx/0xusdtincome0000001',
+    receiptExternalUrl: opts.receiptExternalUrl ?? uniqueExplorerTxUrl(),
     ...(opts.notes !== undefined && { notes: opts.notes }),
     ...(opts.txDate !== undefined && { txDate: opts.txDate }),
   }

@@ -37,6 +37,7 @@ export {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
   VALID_USDT_WALLET,
+  uniqueExplorerTxUrl,
   MAKSYM_ID,
   KOSTYA_ID,
 } from './fixtures/api-helpers/common'
