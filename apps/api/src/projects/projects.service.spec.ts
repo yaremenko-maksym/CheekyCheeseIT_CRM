@@ -737,6 +737,7 @@ function buildHrScopingHarness({
         },
         projectMembers: {
           findFirst: async () => null,
+          findMany: async () => [],
         },
       },
       // select() is called twice inside getHrScope:
@@ -801,14 +802,27 @@ function buildHrScopingHarness({
       // that object through as `tx` directly (no separate tx mock needed).
       // Round 4 on PR #1559 (SR-R4-L-1): a new drop is locked and re-checked inside the write's
       // transaction; the tx answers that read with an active DROP and keeps the rest of `db.db`.
+      // `addMember` locks the user it looked up and the project, then asks the HR scope again: those
+      // two reads (`teamId`, `userId`) go to `db.db`.
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
         fn({
           ...db.db,
-          select: () => ({
-            from: () => ({
-              where: () => ({ for: async () => [{ role: 'DROP', archivedAt: null }] }),
-            }),
-          }),
+          select: (fields: Record<string, unknown>) =>
+            'teamId' in fields || 'userId' in fields
+              ? db.db.select(fields)
+              : {
+                  from: () => ({
+                    where: () => ({
+                      for: async () => [
+                        {
+                          ...projectRow,
+                          role: lastUserLookupId === 'junior-1' ? 'JUNIOR' : 'DROP',
+                          archivedAt: null,
+                        },
+                      ],
+                    }),
+                  }),
+                },
         }),
     },
   }

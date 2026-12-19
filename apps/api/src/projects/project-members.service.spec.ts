@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
+import { getTableName, type Table } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 
 import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
+import { users } from '../database/schema'
 import { ProjectMembersService } from './project-members.service'
 
 const user = (role: SessionUser['role'], id = 'actor-1'): SessionUser => ({
@@ -15,12 +17,57 @@ const user = (role: SessionUser['role'], id = 'actor-1'): SessionUser => ({
   locale: 'en' as const,
 })
 
-function make(opts: { project?: unknown; target?: unknown; activeMember?: unknown } = {}) {
+type Row = Record<string, unknown>
+
+/**
+ * `project` and `target` answer the reads before the transaction and, unless `locked` says what
+ * changed in between (`null`: the row is gone), the same reads under the row locks.
+ */
+function make(
+  opts: {
+    project?: unknown
+    target?: unknown
+    activeMember?: unknown
+    locked?: {
+      project?: Row | null
+      target?: Row | null
+      members?: unknown[]
+      activeMembers?: unknown[]
+    }
+  } = {},
+) {
   const projectsFind = vi.fn().mockResolvedValue(opts.project)
   const usersFind = vi.fn().mockResolvedValue(opts.target)
   const membersFind = vi.fn().mockResolvedValue(opts.activeMember)
   const insertValues = vi.fn().mockResolvedValue(undefined)
-  const tx = { insert: vi.fn().mockReturnValue({ values: insertValues }) }
+  // Each locked read as `<table> <strength> <params>`, in order, then its columns.
+  const locks: string[] = []
+  const lockedFields: string[][] = []
+  const lockedRow = (over: Row | null | undefined, first: unknown) =>
+    over === null ? [] : [{ ...(first as Row), ...over }]
+  const txMembersFind = vi.fn().mockResolvedValue(undefined)
+  for (const m of opts.locked?.activeMembers ?? []) txMembersFind.mockResolvedValueOnce(m)
+  const txMembersList = vi
+    .fn()
+    .mockResolvedValue(opts.locked?.members ?? (opts.project as Row | undefined)?.['members'])
+  const tx = {
+    insert: vi.fn().mockReturnValue({ values: insertValues }),
+    select: (fields: Row) => ({
+      from: (table: Table) => ({
+        where: (where: unknown) => ({
+          for: async (strength: string) => {
+            const params = compileWhere(where).params.join()
+            locks.push(`${getTableName(table)} ${strength} ${params}`)
+            lockedFields.push(Object.keys(fields))
+            return table === users
+              ? lockedRow(opts.locked?.target, opts.target)
+              : lockedRow(opts.locked?.project, opts.project)
+          },
+        }),
+      }),
+    }),
+    query: { projectMembers: { findFirst: txMembersFind, findMany: txMembersList } },
+  }
   const whereUpdate = vi.fn().mockResolvedValue(undefined)
   const set = vi.fn().mockReturnValue({ where: whereUpdate })
   const db = {
@@ -43,7 +90,10 @@ function make(opts: { project?: unknown; target?: unknown; activeMember?: unknow
     createManyInTx: vi.fn().mockResolvedValue(undefined),
   }
   const svc = new ProjectMembersService(db as never, access as never, notifications as never)
-  return { svc, access, notifications, insertValues, set, projectsFind, usersFind, membersFind }
+  return {
+    ...{ svc, db, tx, access, notifications, insertValues, set, locks, lockedFields },
+    ...{ projectsFind, usersFind, membersFind, txMembersFind, txMembersList },
+  }
 }
 
 const project = { id: 'p1', seniorId: 'sen-1', companyName: 'Acme', members: [] }
@@ -69,6 +119,7 @@ describe('ProjectMembersService authorization gate', () => {
     expect(h.access.assertHrCanManageProject).toHaveBeenCalledWith(
       expect.objectContaining({ seniorId: 'sen-1' }),
       hr,
+      h.db,
     )
     expect(h.usersFind).not.toHaveBeenCalled()
     await expect(h.svc.removeMember('p1', 'u1', hr)).rejects.toThrow('SCOPE')
@@ -136,8 +187,8 @@ describe('ProjectMembersService — MANAGER (manager-role plan PR 3)', () => {
   it('adds a member: the project scope runs, then the staffing check with exactly that user', async () => {
     const h = make({ project, target: { id: 'u1', role: 'HR', archivedAt: null } })
     await h.svc.addMember('p1', 'u1', mgr)
-    expect(h.access.assertHrCanManageProject).toHaveBeenCalledWith(project, mgr)
-    expect(h.access.assertManagerMayStaff).toHaveBeenCalledWith(['u1'], mgr)
+    expect(h.access.assertHrCanManageProject).toHaveBeenNthCalledWith(1, project, mgr, h.db)
+    expect(h.access.assertManagerMayStaff).toHaveBeenNthCalledWith(1, ['u1'], mgr, h.db)
     expect(h.insertValues).toHaveBeenCalledWith({ projectId: 'p1', userId: 'u1' })
   })
 
@@ -285,4 +336,96 @@ describe('ProjectMembersService.addMember membership rules', () => {
     expect(h.membersFind).toHaveBeenCalledTimes(1)
     expect(h.insertValues).toHaveBeenCalled()
   })
+})
+
+// Round 15 of S5: every check of `addMember` again on locked rows; until then it read without a lock.
+// The races themselves: `project-write-race.realdb.integration.spec.ts`.
+describe('ProjectMembersService.addMember under the row locks', () => {
+  const junior = { id: 'u1', role: 'JUNIOR', archivedAt: null }
+  const mgr = user('MANAGER', 'mgr-1')
+
+  it.each([
+    ['ADMIN', 'no key update'],
+    ['HR', 'no key update'],
+    ['MANAGER', 'update'],
+  ] as const)('%s: the user row %s, then the project row, then the write', async (role, mode) => {
+    const h = make({ project, target: junior })
+    await h.svc.addMember('p1', 'u1', user(role))
+    expect(h.locks).toEqual([`users ${mode} u1`, 'projects no key update p1'])
+    expect(h.lockedFields[1]).toEqual(['id', 'seniorId', 'dropId', 'managerId', 'archivedAt'])
+    expect(h.insertValues).toHaveBeenCalledTimes(1)
+  })
+
+  it('both access checks get the locked row and the transaction', async () => {
+    const h = make({ project, target: junior, locked: { project: { seniorId: 'sen-2' } } })
+    await h.svc.addMember('p1', 'u1', mgr)
+    const [first, again] = h.access.assertHrCanManageProject.mock.calls
+    expect(first![2]).toBe(h.db)
+    expect(again![0]).toMatchObject({ seniorId: 'sen-2' })
+    expect(again!.slice(1)).toEqual([mgr, { db: h.tx }])
+    expect(h.access.assertManagerMayStaff.mock.calls[1]).toEqual([['u1'], mgr, { db: h.tx }])
+  })
+
+  it('reads the active members of the project with their roles', async () => {
+    const h = make({ project, target: junior })
+    await h.svc.addMember('p1', 'u1', user('ADMIN'))
+    expect(whereOf(h.txMembersList, 0).params).toEqual(['p1'])
+    expect(whereOf(h.txMembersList, 0).sql).toMatch(/left_at.*is null/i)
+    expect(h.txMembersList.mock.calls[0]![0]).toMatchObject({
+      with: { user: { columns: { role: true } } },
+    })
+    expect(whereOf(h.txMembersFind, 0).params).toEqual(['p1', 'u1'])
+    expect(whereOf(h.txMembersFind, 1).params).toEqual(['u1'])
+  })
+
+  const onProject = { leftAt: null, user: { role: 'JUNIOR' } }
+  it.each([
+    ['the project is gone', { project: null }, 404, 'PROJECT_NOT_FOUND'],
+    ['the user is gone', { target: null }, 404, 'USER_NOT_FOUND'],
+    [
+      'his project is archived',
+      { project: { archivedAt: new Date() } },
+      400,
+      'PROJECT_ALREADY_ARCHIVED',
+    ],
+    [
+      'the user is archived',
+      { target: { archivedAt: new Date() } },
+      400,
+      'ARCHIVED_USER_CANNOT_JOIN_PROJECT',
+    ],
+    ['the user is a SENIOR', { target: { role: 'SENIOR' } }, 400, 'PROJECT_MEMBER_ROLE_RESTRICTED'],
+    [
+      'he is a member already',
+      { activeMembers: [{ id: 'm' }] },
+      400,
+      'ALREADY_ACTIVE_PROJECT_MEMBER',
+    ],
+    ['another JUNIOR is on it', { members: [onProject] }, 400, 'PROJECT_HAS_ACTIVE_JUNIOR'],
+    [
+      'he is on another project',
+      { activeMembers: [undefined, { id: 'm' }] },
+      400,
+      'JUNIOR_ALREADY_ON_ANOTHER_PROJECT',
+    ],
+  ])('%s when the locks are taken: refused, nothing written', async (_l, locked, status, code) => {
+    const h = make({ project, target: junior, locked })
+    await expect(h.svc.addMember('p1', 'u1', mgr)).rejects.toMatchObject({
+      status,
+      response: { code },
+    })
+    expect(h.locks).toHaveLength(2)
+    expect(h.insertValues).not.toHaveBeenCalled()
+    expect(h.notifications.createManyInTx).not.toHaveBeenCalled()
+  })
+
+  it.each(['assertHrCanManageProject', 'assertManagerMayStaff'] as const)(
+    'a refusal of %s under the locks writes nothing',
+    async (check) => {
+      const h = make({ project, target: junior })
+      h.access[check].mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('LOST'))
+      await expect(h.svc.addMember('p1', 'u1', mgr)).rejects.toThrow('LOST')
+      expect(h.insertValues).not.toHaveBeenCalled()
+    },
+  )
 })

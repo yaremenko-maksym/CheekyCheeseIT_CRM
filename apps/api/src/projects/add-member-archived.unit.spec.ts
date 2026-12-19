@@ -83,6 +83,13 @@ function makeDb(userRow: unknown) {
       // утверждением, что и был.
       transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
         cb({
+          // What `addMember` reads again under its row locks: the user, the project, its members.
+          select: () => ({
+            from: () => ({ where: () => ({ for: async () => [userRow] }) }),
+          }),
+          query: {
+            projectMembers: { findFirst: async () => undefined, findMany: async () => [] },
+          },
           insert: () => {
             throw new Error('INSERT REACHED — guard did not fire')
           },

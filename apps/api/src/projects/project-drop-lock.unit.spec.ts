@@ -184,13 +184,13 @@ describe('writeProjectUpdate', () => {
   const data = { name: 'X' }
   const onDraft = vi.fn(async (_tx: unknown, _oldDropId: string | null) => undefined)
   const LOCK_PROJECT = [
-    'select status,dropId',
+    'select status,dropId,managerId,archivedAt',
     'from projects',
     'where "projects"."id" = $1 ["p1"]',
     'for no key update',
   ]
   const WRITE = ['update projects', 'update where "projects"."id" = $1']
-  const ACTIVE_PROJECT = { status: 'ACTIVE', dropId: 'd0' }
+  const ACTIVE_PROJECT = { status: 'ACTIVE', dropId: 'd0', managerId: 'mgr-1', archivedAt: null }
   /** CR-H-1 of #1712: the approval row of a new drop names its proposer, so his row is locked too. */
   const proposerLock = (id: string) => [
     'select id',
@@ -296,6 +296,43 @@ describe('writeProjectUpdate', () => {
     expect(markProjectEditDirty).toHaveBeenCalledWith(h.tx, 'p1', project, { dropId: 'd1' })
   })
 
+  // Round 15 of S5: what `update` checked of a MANAGER, again on the locked project row.
+  it.each([
+    ['another manager, ACTIVE', { managerId: 'mgr-2' }, 403, undefined],
+    ['nobody, ACTIVE', { managerId: null }, 403, undefined],
+    ['another manager, DRAFT', { managerId: 'mgr-2', status: 'DRAFT' }, 404, 'PROJECT_NOT_FOUND'],
+    ['him, archived', { archivedAt: new Date() }, 400, 'PROJECT_ALREADY_ARCHIVED'],
+    ['another manager, archived', { managerId: 'mgr-2', archivedAt: new Date() }, 403, undefined],
+  ])('a MANAGER, the locked project belongs to %s: refused, nothing written', async (...c) => {
+    const [, over, status, code] = c
+    const h = harness([{ ...ACTIVE_PROJECT, ...over }])
+    const err = await writeProjectUpdate(
+      h.db as never,
+      project,
+      { dropId: null },
+      null,
+      MANAGER,
+      onDraft,
+    ).catch((e: { status: number; response: { code?: string } }) => e)
+    expect(err).toMatchObject({ status })
+    expect((err as { response: { code?: string } }).response.code).toBe(code)
+    expect(h.steps).toEqual(LOCK_PROJECT)
+    expect(onDraft).not.toHaveBeenCalled()
+    expect(markProjectEditDirty).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['ADMIN', ADMIN],
+    ['HR', { id: 'hr-1', role: 'HR' } as const],
+  ])(
+    '%s is not refused for the manager or the archive of the locked project',
+    async (_l, actor) => {
+      const h = harness([{ ...ACTIVE_PROJECT, managerId: 'mgr-2', archivedAt: new Date() }])
+      await writeProjectUpdate(h.db as never, project, { dropId: null }, null, actor, onDraft)
+      expect(h.steps).toEqual([...LOCK_PROJECT, ...WRITE])
+    },
+  )
+
   it('a MANAGER whose new drop stopped being his under the lock: 403, nothing written', async () => {
     exclusive.mockResolvedValue(false)
     const h = harness([ACTIVE_DROP], [ACTIVE_PROJECT])
@@ -329,10 +366,13 @@ describe('writeProjectUpdate', () => {
     expect(markProjectEditDirty).not.toHaveBeenCalled()
   })
 
-  it('a client column without a new drop: transaction with the dirty row, no lock', async () => {
+  it.each([
+    ['ADMIN', ADMIN],
+    ['MANAGER', MANAGER],
+  ])('%s, a client column, no new drop: transaction, dirty row, no lock', async (_l, actor) => {
     vi.mocked(touchesProjectClient).mockReturnValue(true)
     const h = harness()
-    await writeProjectUpdate(h.db as never, project, data, undefined, ADMIN, onDraft)
+    await writeProjectUpdate(h.db as never, project, data, undefined, actor, onDraft)
     expect(touchesProjectClient).toHaveBeenCalledWith(data, project)
     expect(h.tx.select).not.toHaveBeenCalled()
     expect(h.set).toHaveBeenCalledWith(data)

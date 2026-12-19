@@ -3,6 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { isManagersLiveProject, ProjectAccessService } from './project-access.service'
 import type { ProjectWithRelations } from './project-map.util'
+import { isExclusivelyMine } from '../common/manager-scope'
+
+vi.mock('../common/manager-scope', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../common/manager-scope')>()),
+  isExclusivelyMine: vi.fn(),
+}))
+const exclusive = vi.mocked(isExclusivelyMine)
 
 function user(role: SessionUser['role'], id = 'u-1'): SessionUser {
   return { id, role } as SessionUser
@@ -74,6 +81,33 @@ describe('ProjectAccessService.getHrScope', () => {
       archived: ['s-1', 'd-2'],
     })
     expect(await svc.getHrScope('hr-1')).toEqual({ seniorIds: ['s-1'], dropIds: ['d-1'] })
+  })
+})
+
+// Round 15 of S5: `addMember` repeats its checks on its own transaction, under its row locks.
+describe("ProjectAccessService on the caller's transaction", () => {
+  const hers = { seniorId: 's-1', dropId: null }
+
+  it('HR: the scope is read through the given handle, not through the service one', async () => {
+    const outside = makeService()
+    const tx = makeService({ hrTeams: ['t-1'], seniors: ['s-1'] })
+    const db = { db: { select: tx.select } } as never
+    await outside.svc.assertHrCanManageProject(hers, user('HR'), db)
+    expect(tx.select).toHaveBeenCalledTimes(2)
+    expect(outside.select).not.toHaveBeenCalled()
+  })
+
+  it('MANAGER: the staffing check gets the given handle, or the service one', async () => {
+    const { svc, select } = makeService()
+    const tx = { db: {} } as never
+    exclusive.mockReset().mockResolvedValue(true)
+    await svc.assertManagerMayStaff(['u-9'], user('MANAGER', 'm-1'), tx)
+    await svc.assertManagerMayStaff(['u-9'], user('MANAGER', 'm-1'))
+    expect(exclusive.mock.calls).toEqual([
+      [tx, 'm-1', 'u-9'],
+      [{ db: { select } }, 'm-1', 'u-9'],
+    ])
+    expect(exclusive.mock.calls[0]![0]).toBe(tx)
   })
 })
 

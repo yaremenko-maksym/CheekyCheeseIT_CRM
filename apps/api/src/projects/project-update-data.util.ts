@@ -1,4 +1,4 @@
-import { HttpStatus } from '@nestjs/common'
+import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { CreateProjectDto, SessionUser, UpdateProjectDto } from '@crm/shared'
 import { projectPaymentTypeSchema } from '@crm/shared'
@@ -11,6 +11,7 @@ import { withDeadlockRetry } from '../database/pg-errors'
 import { projects, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markProjectEditDirty, touchesProjectClient } from '../job-sourcing/dirty-producers'
+import { isManagersProject } from './project-access.service'
 
 /**
  * Field-scoped RBAC shared by create() and update(): the senior / drop share
@@ -133,13 +134,38 @@ export async function lockProjectStaff(
 export async function lockProjectDecision(
   tx: DrizzleTx,
   projectId: string,
-): Promise<{ status: string; dropId: string | null } | undefined> {
+): Promise<
+  Pick<typeof projects.$inferSelect, 'status' | 'dropId' | 'managerId' | 'archivedAt'> | undefined
+> {
   const [row] = await tx
-    .select({ status: projects.status, dropId: projects.dropId })
+    .select({
+      status: projects.status,
+      dropId: projects.dropId,
+      managerId: projects.managerId,
+      archivedAt: projects.archivedAt,
+    })
     .from(projects)
     .where(eq(projects.id, projectId))
     .for('no key update')
   return row
+}
+
+/**
+ * What `ProjectsService.update` checked of a MANAGER before its transaction, on the locked row: the
+ * project may have gone to another MANAGER or been archived while the edit waited or before its
+ * retry. Same answers: another's ACTIVE project is 403 and any other 404 (`assertAccess`), his own
+ * archived one is 400 (`assertManagerProjectNotArchived`).
+ */
+function assertStillManagers(
+  project: Pick<typeof projects.$inferSelect, 'status' | 'managerId' | 'archivedAt'>,
+  actor: Pick<SessionUser, 'id' | 'role'>,
+): void {
+  if (actor.role !== 'MANAGER') return
+  if (!isManagersProject(project, actor)) {
+    if (project.status === 'ACTIVE') throw new ForbiddenException()
+    throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+  }
+  if (project.archivedAt) throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
 }
 
 /**
@@ -149,6 +175,7 @@ export async function lockProjectDecision(
  * lock, so writing it back could restore a drop a concurrent write had just changed.
  * Any change of the drop (a clear included) runs under the project row lock, taken after the `users`
  * rows its writes reference (ascending id, CR-H-1 of #1712); when the locked row is still a DRAFT, `onDraftDropChange` gets the drop it really replaces, after the write.
+ * Under that lock a MANAGER must still own the project, live (`assertStillManagers`). An edit that keeps the drop takes no project lock and does not repeat it.
  * Exception: a new `managerId` in the same patch takes KEY SHARE on the manager's `users` row after the project.
  * No cycle: no code that locks a MANAGER `FOR UPDATE` then locks or writes a project.
  */
@@ -178,6 +205,7 @@ export async function writeProjectUpdate(
         }
       }
       const locked = changesDrop ? await lockProjectDecision(tx, project.id) : undefined
+      if (locked) assertStillManagers(locked, actor)
       await tx.update(projects).set(updateData).where(eq(projects.id, project.id))
       if (locked?.status === 'DRAFT' && locked.dropId !== resolvedDropId) {
         await onDraftDropChange(tx, locked.dropId)
