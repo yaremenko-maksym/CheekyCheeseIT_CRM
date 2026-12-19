@@ -2,6 +2,7 @@ import * as React from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
+import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { cn } from '@/lib/utils'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 
@@ -37,7 +38,15 @@ const DialogContent = React.forwardRef<
   DialogContentProps
 >(
   (
-    { className, children, showCloseButton = true, onOpenAutoFocus, onCloseAutoFocus, ...props },
+    {
+      className,
+      children,
+      showCloseButton = true,
+      onOpenAutoFocus,
+      onCloseAutoFocus,
+      onInteractOutside,
+      ...props
+    },
     ref,
   ) => {
     const { t } = useLingui()
@@ -54,6 +63,7 @@ const DialogContent = React.forwardRef<
           )}
           onOpenAutoFocus={focus.onOpenAutoFocus}
           onCloseAutoFocus={focus.onCloseAutoFocus}
+          onInteractOutside={keepOpenOnToast(onInteractOutside)}
           {...props}
         >
           {/* The body scrolls, not the frame, so the absolute close control stays in view in a tall

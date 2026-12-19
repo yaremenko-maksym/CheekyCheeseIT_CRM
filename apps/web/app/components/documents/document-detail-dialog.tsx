@@ -328,7 +328,8 @@ export function DocumentDetailDialog({
           <CrmDialogHeader>
             <DialogTitle
               data-testid="document-detail-title"
-              className="line-clamp-1 pr-8"
+              // On a phone this is the only place the whole file name can be read, so it wraps.
+              className="pr-8 max-sm:leading-snug max-sm:break-words sm:line-clamp-1"
               title={displayName}
             >
               {displayName}

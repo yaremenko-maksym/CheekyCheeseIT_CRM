@@ -3,6 +3,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { i18n } from '@/lib/i18n'
+import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { cn } from '@/lib/utils'
 import {
   Dialog,
@@ -34,7 +35,7 @@ const CrmDialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     maxWidth?: string
   }
->(({ className, children, maxWidth = 'sm:max-w-md', ...props }, ref) => (
+>(({ className, children, maxWidth = 'sm:max-w-md', onInteractOutside, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -51,6 +52,7 @@ const CrmDialogContent = React.forwardRef<
         maxWidth,
         className,
       )}
+      onInteractOutside={keepOpenOnToast(onInteractOutside)}
       {...props}
     >
       {children}

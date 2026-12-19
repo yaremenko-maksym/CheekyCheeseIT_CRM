@@ -100,6 +100,24 @@ function renderRow(doc: Document, rowViewer: SessionUser = viewer) {
 // Row badge tests
 // ---------------------------------------------------------------------------
 
+describe('DocumentRow — phone layout', () => {
+  // jsdom has no layout, so the classes are the contract here.
+  it('gives the title the first line and wraps badges and actions below it, under sm only', async () => {
+    renderRow(baseDoc({ name: 'a-long-file-name.pdf' }))
+    const row = await screen.findByTestId('document-row')
+    const title = screen.getByTestId('document-row-title')
+    expect(row).toHaveClass('flex', 'max-sm:flex-wrap')
+    // eslint-disable-next-line testing-library/no-node-access -- the text column has no role or testid
+    expect(title.parentElement).toHaveClass('min-w-0', 'flex-1', 'max-sm:basis-[calc(100%-3rem)]')
+    // eslint-disable-next-line testing-library/no-node-access -- nor does the actions group
+    expect(screen.getByTestId('document-row-download').parentElement).toHaveClass(
+      'shrink-0',
+      'max-sm:ml-auto',
+    )
+    expect(title).toHaveAttribute('title', title.textContent)
+  })
+})
+
 describe('DocumentRow — statusBadge (PR-2)', () => {
   it('1. RESUME row: no status badge rendered', async () => {
     renderRow(baseDoc())

@@ -56,6 +56,7 @@ describe('CrmDialogContent — placement in the v2 shell', () => {
       'fixed',
       'top-[var(--modal-center-y)]',
       'max-h-[min(90dvh,calc(var(--modal-height)-1rem))]',
+      'sm:max-w-md',
     )
   })
 })
