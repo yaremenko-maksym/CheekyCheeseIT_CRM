@@ -112,6 +112,8 @@ describe('sanitizeAndTruncate', () => {
   it('drops a surrogate pair the cut would split, and keeps one that fits', () => {
     expect(sanitizeAndTruncate('ab\u{1F600}cd', 3)).toBe('ab')
     expect(sanitizeAndTruncate('ab\u{1F600}cd', 4)).toBe('ab\u{1F600}')
+    // a client that cut its own message in the middle of a pair
+    expect(sanitizeAndTruncate('ab\uD83D', 10)).toBe('ab')
   })
 
   it('does not truncate a string shorter than maxLength', () => {

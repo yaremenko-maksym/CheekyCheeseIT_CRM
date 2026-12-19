@@ -97,12 +97,11 @@ export function sanitizeNullable(input: string | null | undefined): string | nul
  * (redacting a pre-truncated string could leave a partial, still-sensitive
  * token fragment behind).
  *
- * A cut never leaves half of a surrogate pair: Postgres jsonb refuses a lone surrogate, and the
- * whole record would be lost with it.
+ * The result never ends in half of a surrogate pair, cut or not: Postgres jsonb refuses a lone
+ * surrogate, and the whole record would be lost with it.
  */
 export function sanitizeAndTruncate(input: string, maxLength: number): string {
-  const sanitized = sanitizeText(input)
-  return sanitized.length > maxLength
-    ? sanitized.slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, '')
-    : sanitized
+  return sanitizeText(input)
+    .slice(0, maxLength)
+    .replace(/[\uD800-\uDBFF]$/, '')
 }
