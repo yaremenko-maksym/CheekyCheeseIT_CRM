@@ -16,7 +16,7 @@
 - [ ] ADMIN: create a SENIOR with a new team and its HR
 - [ ] HR: create a SENIOR, which creates the senior's team
 - [ ] SENIOR/DROP: view team composition (read-only)
-- [ ] HR: add and remove a JUNIOR or HR in their own team
+- [ ] HR: add a JUNIOR or HR in their own team; "Remove" is shown only on their own row and only when the team has another HR (other removals: API only)
 - [ ] ADMIN/MANAGER: archive a team
 
 ### Projects

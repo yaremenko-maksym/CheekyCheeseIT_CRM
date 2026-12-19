@@ -10,7 +10,7 @@
 
 - As an **ADMIN/MANAGER**, I want to create a senior together with their team and assign HR, so that I can structure the company
 - As an **HR**, I want to see only my own teams, so that I don't get confused by other people's data
-- As an **HR**, I want to add and remove juniors and other HRs in my team, so that I can manage the roster
+- As an **HR**, I want to add juniors and other HRs to my team and leave it when another HR stays, so that I can manage the roster
 - As an **HR**, I want to create a SENIOR with their own team, so that I can start working with a new senior
 - As a **SENIOR/HR/DROP/MANAGER**, I want to see my team's roster, so that I know who I work with
 - ✅ As a **SENIOR/DROP**, I want to land directly on my team's page without extra clicks, so that I can quickly see the roster

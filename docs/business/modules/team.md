@@ -59,7 +59,7 @@ A drop-team (`mapDropTeam`) lists no JUNIORs for anyone.
 ## UI
 
 - **Team list** (`/team`): cards with the avatars of the first 4 participants + "+N", the number of active projects, a hover effect → a click opens `/team/$teamId`
-- **Detail page** (`/team/$teamId`): the name + creation date, a list of participants with avatar/name/role, roster buttons (ADMIN and an HR of the team), archive and restore (ADMIN, MANAGER), rotate the senior of a drop-team (ADMIN, HR of the team, its MANAGER)
+- **Detail page** (`/team/$teamId`): the name + creation date, a list of participants with avatar/name/role, "Add" (ADMIN and an HR of the team) and "Remove" (ADMIN for any other member, an HR only for their own row; never on the SENIOR, a JUNIOR or the last HR, so an HR removes other members through the API only), archive and restore (ADMIN, MANAGER), rotate the senior of a drop-team (ADMIN, HR of the team, its MANAGER)
 
 ## Endpoints
 

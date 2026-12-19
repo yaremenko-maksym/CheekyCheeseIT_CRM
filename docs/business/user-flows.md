@@ -68,7 +68,7 @@ A JUNIOR has no access to `/team` (`ROUTE_ACCESS`). `GET /api/teams/:id` still a
 1. ADMIN/HR/MANAGER click a team card in the list
 2. `/team/$teamId` opens
 3. The roster is shown (avatar, name, role badge) + the team creation date
-4. ADMIN and an HR of that team see "Add" / "Remove" buttons to manage the roster
+4. ADMIN and an HR of that team see "Add". "Remove" is shown to ADMIN for any other member, and to an HR only on their own row; it is never shown on the SENIOR, a JUNIOR or the last HR. Wider removals are API only
 
 ---
 
