@@ -37,6 +37,7 @@ import { RolesGuard } from '../common/guards/roles.guard'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { InterviewsService } from './interviews.service'
+import { InterviewAccessPolicyService } from './interview-access-policy.service'
 import { ProjectsService } from '../projects/projects.service'
 import { interviews, teamMembers, teams, users } from '../database/schema'
 import * as schema from '../database/schema'
@@ -337,7 +338,7 @@ class TestDatabaseModule {}
     {
       provide: InterviewsService,
       useFactory: (db: DatabaseService, projects: ProjectsService) =>
-        new InterviewsService(db, projects),
+        new InterviewsService(db, projects, new InterviewAccessPolicyService(db)),
       inject: [DatabaseService, ProjectsService],
     },
     {

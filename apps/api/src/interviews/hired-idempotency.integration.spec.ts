@@ -6,6 +6,7 @@ import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { InterviewsService } from './interviews.service'
+import { InterviewAccessPolicyService } from './interview-access-policy.service'
 import { ProjectsService } from '../projects/projects.service'
 // ProjectsService.createFromInterview delegates to this collaborator; the
 // Object.create stubs below bypass the constructor, so wire it by hand.
@@ -153,7 +154,7 @@ describe.skipIf(!hasDatabaseUrl())(
         notifications: seedNotifications,
         interviewSeed: new ProjectInterviewSeedService(dbSvc, seedApprovals, seedNotifications),
       })
-      svc = new InterviewsService(dbSvc, projectsSvc)
+      svc = new InterviewsService(dbSvc, projectsSvc, new InterviewAccessPolicyService(dbSvc))
     }, 30_000)
 
     beforeEach(async () => {
@@ -306,7 +307,11 @@ describe.skipIf(!hasDatabaseUrl())(
           realNotifications,
         ),
       })
-      const explodingSvc = new InterviewsService(dbSvc, explodingProjects)
+      const explodingSvc = new InterviewsService(
+        dbSvc,
+        explodingProjects,
+        new InterviewAccessPolicyService(dbSvc),
+      )
 
       const moved = await explodingSvc.move(CARD_A_ID, { stage: 'HIRED', position: 0 }, ADMIN)
 

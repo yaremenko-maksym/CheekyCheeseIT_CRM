@@ -95,6 +95,46 @@ export function meetingRecorderMatchKeys(
   return keys
 }
 
+/**
+ * Our best estimate of when the call started, on OUR clock (backlog 291). Not an upper bound: the
+ * residuals below name the cases where it is too late.
+ *
+ * The "match key changed before the call started" guard orders a key write against the call.
+ * The key write (`interviews.matchKeyChangedAt`) is on the database clock, and so is
+ * `receivedAt`, the receipt row's `now()` for the webhook event that first delivered this
+ * recording (auto-match runs only then). Two estimates of the call start are available and each
+ * can only be too late in a way the other is not (SR-M-1, PR #1698), so the EARLIER one counts:
+ *
+ *  - `receivedAt` minus the provider-side duration `endedAt - startedAt`. A difference of two
+ *    readings of one clock carries no offset, but a late delivery moves it later.
+ *  - the provider's own `startedAt`. The delivery does not move it, but a provider clock that
+ *    runs ahead of ours does.
+ *
+ * Null when the event carries no usable duration (no end, or an end that is not after the
+ * start): the caller then links nothing and the recording goes to the ADMIN's unmatched queue.
+ *
+ * Residuals (accepted):
+ *
+ *  - a late delivery AND a provider clock that runs ahead, both at once, leave the estimate too
+ *    late by the smaller of the two;
+ *  - a recorder that was started late in the call: both estimates are the start of the RECORDING,
+ *    so a key written between the two starts passes the guard (SR-L-3);
+ *  - a provider clock that ran ahead and was corrected during the recording: `startedAt` is too
+ *    late and the duration too short by that correction, so both estimates are too late (SR-L-3);
+ *  - a provider clock that runs behind can refuse a legitimate key, which only costs an ADMIN a
+ *    manual link;
+ *  - `now()` is the transaction start, so a key write that waited on a lock is stamped early.
+ */
+export function meetingRecorderCallStartOnOurClock(
+  recording: Pick<MeetingRecorderRecordingInput, 'startedAt' | 'endedAt'>,
+  receivedAt: Date,
+): Date | null {
+  const start = Date.parse(recording.startedAt)
+  const end = new Date(recording.endedAt ?? Number.NaN).getTime()
+  if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return null
+  return new Date(Math.min(start, receivedAt.getTime() - (end - start)))
+}
+
 @Injectable()
 export class MeetingRecorderMatcher {
   /**
@@ -105,8 +145,11 @@ export class MeetingRecorderMatcher {
    * needs the recording to start within ±30 min of the interview's `scheduledAt`
    * (NULL never matches), the interview to be neither terminal nor archived, and its
    * match key (`callUrl` / `scheduledAt`) to have been set BEFORE the recording
-   * started — both are user-editable, so a key planted after the call began cannot
-   * capture it. Two candidates are no match.
+   * started — both are user-editable, so a key planted after that cannot
+   * capture it. That ordering uses the earlier of two estimates of the start (backlog 291,
+   * see `meetingRecorderCallStartOnOurClock`), and a recording without a usable duration is
+   * left to the ADMIN's unmatched queue; the ±30 min window uses the provider's `startedAt`
+   * alone, which only has to be roughly right. Two candidates are no match.
    *
    * Residual, accepted by owner decision D-1 (no ADMIN confirmation): a user who
    * knows a future meeting's code and time can plant both before it starts.
@@ -117,12 +160,14 @@ export class MeetingRecorderMatcher {
   async findExactMatch(
     tx: DrizzleTx,
     recording: MeetingRecorderRecordingInput,
+    receivedAt: Date,
   ): Promise<MeetingRecorderAutomaticMatch | null> {
     // No explicit "no keys" guard: an empty key list makes the loop below a no-op
     // and falls through to `null` without touching the database.
     const keys = meetingRecorderMatchKeys(recording.source)
+    const callStartedOnOurClock = meetingRecorderCallStartOnOurClock(recording, receivedAt)
+    if (!callStartedOnOurClock) return null
     const startedAt = new Date(recording.startedAt).getTime()
-    if (Number.isNaN(startedAt)) return null
 
     for (const { code, matchedBy } of keys) {
       // The five predicates below are compiled into one SQL statement, so only a
@@ -133,25 +178,33 @@ export class MeetingRecorderMatcher {
       // killed behaviourally in meeting-recorder-matcher.integration.spec.ts:
       // the ±30 min window at both edges and one second beyond, the terminal and
       // archived stages, and the match-key-before-start rule.
+      const matches = and(
+        eq(interviews.callMeetCode, code),
+        // Stryker disable next-line ArithmeticOperator: window direction is SQL-only — asserted at both window edges in the integration spec
+        gte(interviews.scheduledAt, new Date(startedAt - MEETING_RECORDER_MATCH_WINDOW_MS)),
+        // Stryker disable next-line ArithmeticOperator: window direction is SQL-only — asserted at both window edges in the integration spec
+        lte(interviews.scheduledAt, new Date(startedAt + MEETING_RECORDER_MATCH_WINDOW_MS)),
+        // Stryker disable next-line ArrayDeclaration: an empty exclusion list is SQL-only — the integration spec proves HIRED/REJECTED/ARCHIVED never match
+        notInArray(interviews.stage, [...MEETING_RECORDER_UNMATCHABLE_STAGES]),
+        lt(interviews.matchKeyChangedAt, callStartedOnOurClock),
+      )
       const candidates = await tx
         .select(MATCH_CANDIDATE_COLUMNS)
         .from(interviews)
-        .where(
-          and(
-            eq(interviews.callMeetCode, code),
-            // Stryker disable next-line ArithmeticOperator: window direction is SQL-only — asserted at both window edges in the integration spec
-            gte(interviews.scheduledAt, new Date(startedAt - MEETING_RECORDER_MATCH_WINDOW_MS)),
-            // Stryker disable next-line ArithmeticOperator: window direction is SQL-only — asserted at both window edges in the integration spec
-            lte(interviews.scheduledAt, new Date(startedAt + MEETING_RECORDER_MATCH_WINDOW_MS)),
-            // Stryker disable next-line ArrayDeclaration: an empty exclusion list is SQL-only — the integration spec proves HIRED/REJECTED/ARCHIVED never match
-            notInArray(interviews.stage, [...MEETING_RECORDER_UNMATCHABLE_STAGES]),
-            lt(interviews.matchKeyChangedAt, new Date(startedAt)),
-          ),
-        )
+        .where(matches)
         .limit(2)
       if (candidates.length === 1) {
-        const match = candidates[0]!
-        return { interviewId: match.id, stageAtLink: match.stage, matchedBy }
+        // Hold the card until the ingest commits, so its delete sees this link (CR-H-3, PR #1698).
+        // `FOR KEY SHARE` meets only that delete's `FOR UPDATE`, never a board move. SKIP LOCKED
+        // because the webhook already holds the connection the delete waits for. Never on the
+        // lookup above: a skipped candidate would turn "ambiguous" into a false match. A card that
+        // is being deleted, or stopped matching since, is no match: the next key is not tried.
+        const [match] = await tx
+          .select(MATCH_CANDIDATE_COLUMNS)
+          .from(interviews)
+          .where(and(eq(interviews.id, candidates[0]!.id), matches))
+          .for('key share', { skipLocked: true })
+        return match ? { interviewId: match.id, stageAtLink: match.stage, matchedBy } : null
       }
     }
 

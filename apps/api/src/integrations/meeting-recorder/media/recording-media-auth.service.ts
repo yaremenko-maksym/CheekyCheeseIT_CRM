@@ -33,7 +33,7 @@ export class RecordingMediaAuthService {
         .select({ id: meetingRecorderConnections.id })
         .from(meetingRecorderConnections)
         .where(eq(meetingRecorderConnections.id, connectionId))
-        .for('update')
+        .for('no key update')
         .limit(1)
       if (!existing)
         throw new HttpException({ code: 'MEDIA_CONNECTION_NOT_FOUND' }, HttpStatus.NOT_FOUND)

@@ -3,6 +3,7 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
 const ALGORITHM = 'aes-256-gcm'
 const IV_BYTES = 12
 const KEY_BYTES = 32
+const AUTH_TAG_BYTES = 16
 
 export interface Aes256GcmCiphertext {
   iv: Buffer
@@ -50,7 +51,15 @@ export class Aes256GcmHkdf {
   }
 
   decrypt(value: Aes256GcmCiphertext, aad?: BinaryInput): Buffer {
-    const decipher = createDecipheriv(ALGORITHM, this.key, value.iv)
+    // SR-865-L-4: a truncated tag weakens authentication; refuse it with the same
+    // error a failed GCM check raises, so callers see one failure shape.
+    if (value.authTag.length !== AUTH_TAG_BYTES) {
+      throw new Error('Unsupported state or unable to authenticate data')
+    }
+    // Stryker disable next-line ObjectLiteral: equivalent, the length check above already refused every tag that is not 16 bytes; the option is kept so the decipher itself is pinned too
+    const decipher = createDecipheriv(ALGORITHM, this.key, value.iv, {
+      authTagLength: AUTH_TAG_BYTES,
+    })
     if (aad !== undefined) {
       decipher.setAAD(toBuffer(aad))
     }

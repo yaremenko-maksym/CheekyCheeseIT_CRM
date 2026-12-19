@@ -77,7 +77,7 @@ function fixture(
   const txSelections: Array<{ table: unknown; selection: Record<string, unknown> }> = []
   const txFilters: Array<{ table: unknown; filter: unknown }> = []
   const txFor = vi.fn((mode: string) => {
-    expect(mode).toBe('update')
+    expect(mode).toBe('no key update')
     return {
       limit: async () =>
         overrides.connectionPresent === false
@@ -225,8 +225,12 @@ function createFixture(
   const updates: Array<{ table: unknown; values: Record<string, unknown>; filter: unknown }> = []
   const connection = options.connection === undefined ? { enabled: true } : options.connection
   const connectionLock = vi.fn((mode: string) => {
-    expect(mode).toBe('update')
+    expect(mode).toBe('no key update')
     return { limit: async () => (connection ? [connection] : []) }
+  })
+  const artifactLock = vi.fn((mode: string) => {
+    expect(mode).toBe('no key update')
+    return { limit: async () => (options.existing ? [options.existing] : []) }
   })
   const begin = vi.fn().mockResolvedValue(options.providerUploadId ?? 'provider-upload-id')
   const abort = vi.fn().mockImplementation(async () => {
@@ -267,7 +271,7 @@ function createFixture(
             return {
               where: (filter: unknown) => {
                 filters.push({ table, filter })
-                return { limit: async () => (options.existing ? [options.existing] : []) }
+                return { for: artifactLock }
               },
             }
           }
@@ -580,7 +584,7 @@ describe('CRM media upload create contract', () => {
         new RegExp(`^meeting-recordings/${artifact.connectionId}/[0-9a-f-]{36}/[0-9a-f-]{36}$`),
       )
       expect(begin).toHaveBeenCalledWith(key, 'video/webm')
-      expect(connectionLock).toHaveBeenCalledWith('update')
+      expect(connectionLock).toHaveBeenCalledWith('no key update')
       expect(updates).toEqual([])
       const expectedFingerprint = createHash('sha256')
         .update(
@@ -1378,8 +1382,8 @@ describe('CRM media multipart completion contract', () => {
     expect(provider.complete).not.toHaveBeenCalled()
     expect(txUpdateRecords).toHaveLength(2)
     expect(txUpdateRecords.map((record) => [record.table, record.values.status])).toEqual([
-      [recordingMediaUploads, 'uploading'],
       [recordingMediaArtifacts, 'uploading'],
+      [recordingMediaUploads, 'uploading'],
     ])
     for (const record of txUpdateRecords) {
       const query = new PgDialect().sqlToQuery(record.filter as never)
@@ -1424,7 +1428,10 @@ describe('CRM media multipart completion contract', () => {
         table: recordingMediaArtifacts,
         values: { status: 'completing' },
       })
-      expect(txFor).toHaveBeenCalledWith('update')
+      const artifactClaim = new PgDialect().sqlToQuery(dbUpdateRecords[1]!.filter as never)
+      expect(artifactClaim.sql).toContain('"status" not in')
+      expect(artifactClaim.params).toEqual([artifact.id, 'purging', 'purged'])
+      expect(txFor).toHaveBeenCalledWith('no key update')
       expect(txSelections.map((entry) => [entry.table, Object.keys(entry.selection)])).toEqual(
         expect.arrayContaining([
           [meetingRecorderConnections, ['id', 'enabled']],
@@ -1685,7 +1692,7 @@ describe('CRM media upload recovery', () => {
             return { where: () => ({ limit: async () => [] }) }
           }
           if (table === recordingMediaArtifacts) {
-            return { where: () => ({ limit: async () => [] }) }
+            return { where: () => ({ for: () => ({ limit: async () => [] }) }) }
           }
           if (table === recordingMediaUploads) {
             return {
@@ -1759,7 +1766,7 @@ describe('CRM media upload recovery', () => {
           if (table === recordingMediaArtifacts) {
             artifactSelects++
             if (artifactSelects === 1) {
-              return { where: () => ({ limit: async () => [failedArtifact] }) }
+              return { where: () => ({ for: () => ({ limit: async () => [failedArtifact] }) }) }
             }
             return { where: async () => [{ bytes: String(64 * 1024 * 1024 * 1024) }] }
           }
@@ -1827,7 +1834,7 @@ describe('CRM media upload recovery', () => {
           if (table === recordingMediaArtifacts) {
             artifactSelects++
             if (artifactSelects === 1) {
-              return { where: () => ({ limit: async () => [failedArtifact] }) }
+              return { where: () => ({ for: () => ({ limit: async () => [failedArtifact] }) }) }
             }
             return { where: async () => [{ bytes: '0' }] }
           }

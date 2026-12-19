@@ -89,13 +89,14 @@ interface CardRow {
   job_opportunity_id: string | null
   notes_domain: string | null
   position: number
+  archived_by: string | null
 }
 
 /** Read a card back through the migration role, so the grants never get a say in the assertion. */
 async function readCard(id: string): Promise<CardRow | undefined> {
   const { rows } = await session.admin.query(
     `SELECT id, stage::text AS stage, hr_id, company_name, vacancy_url, job_opportunity_id,
-            notes_domain, position
+            notes_domain, position, archived_by
        FROM interviews WHERE id = $1`,
     [id],
   )
@@ -230,7 +231,11 @@ describe.skipIf(!hasDatabaseUrl())('senior interview card on a real database', (
       cardId,
     ])
 
-    const archived = await archiveSubmittedInterviewCard(app, { opportunityId, seniorId })
+    const archived = await archiveSubmittedInterviewCard(app, {
+      opportunityId,
+      seniorId,
+      actorId: hrId,
+    })
     expect(archived).toBe(cardId)
     expect(await readCard(cardId!)).toMatchObject({
       stage: 'ARCHIVED',
@@ -262,7 +267,7 @@ describe.skipIf(!hasDatabaseUrl())('senior interview card on a real database', (
       actorId: hrId,
       actorIsHr: true,
     })
-    await archiveSubmittedInterviewCard(app, { opportunityId, seniorId })
+    await archiveSubmittedInterviewCard(app, { opportunityId, seniorId, actorId: hrId })
 
     const restored = await createSubmittedInterviewCard(app, {
       opportunityId,
@@ -286,7 +291,7 @@ describe.skipIf(!hasDatabaseUrl())('senior interview card on a real database', (
       actorId: hrId,
       actorIsHr: true,
     })
-    await archiveSubmittedInterviewCard(app, { opportunityId, seniorId })
+    await archiveSubmittedInterviewCard(app, { opportunityId, seniorId, actorId: hrId })
 
     await createSubmittedInterviewCard(app, {
       opportunityId,
@@ -314,7 +319,7 @@ describe.skipIf(!hasDatabaseUrl())('senior interview card on a real database', (
 
     const one = await card(first)
     const two = await card(second)
-    await archiveSubmittedInterviewCard(app, { opportunityId: first, seniorId })
+    await archiveSubmittedInterviewCard(app, { opportunityId: first, seniorId, actorId: hrId })
     const three = await card(third)
 
     const positions = [await readCard(two!), await readCard(three!)].map((c) => c!.position)
@@ -330,7 +335,7 @@ describe.skipIf(!hasDatabaseUrl())('senior interview card on a real database', (
       createSubmittedInterviewCard(app, { opportunityId, seniorId, actorId: hrId, actorIsHr: true })
 
     const stale = await card(first)
-    await archiveSubmittedInterviewCard(app, { opportunityId: first, seniorId })
+    await archiveSubmittedInterviewCard(app, { opportunityId: first, seniorId, actorId: hrId })
     // Takes the position the archived card vacated, which is exactly what makes the stale number
     // a collision when the archived card comes back.
     const live = await card(second)
@@ -359,7 +364,9 @@ describe.skipIf(!hasDatabaseUrl())('senior interview card on a real database', (
       cardId,
     ])
 
-    expect(await archiveSubmittedInterviewCard(app, { opportunityId, seniorId })).toBeNull()
+    expect(
+      await archiveSubmittedInterviewCard(app, { opportunityId, seniorId, actorId: hrId }),
+    ).toBeNull()
     expect(await readCard(cardId!)).toMatchObject({ stage: 'TECH_INTERVIEW' })
   })
 
@@ -399,14 +406,18 @@ describe.skipIf(!hasDatabaseUrl())('senior interview card on a real database', (
     })
     await session.admin.query(`UPDATE interviews SET stage = 'HIRED' WHERE id = $1`, [cardId])
 
-    expect(await archiveSubmittedInterviewCard(app, { opportunityId, seniorId })).toBeNull()
+    expect(
+      await archiveSubmittedInterviewCard(app, { opportunityId, seniorId, actorId: hrId }),
+    ).toBeNull()
     expect(await readCard(cardId!)).toMatchObject({ stage: 'HIRED' })
   })
 
   it('archive is a no-op when there is no card for the pair', async () => {
     const opportunityId = await seedOpportunity('Acme Logistics', null)
 
-    expect(await archiveSubmittedInterviewCard(app, { opportunityId, seniorId })).toBeNull()
+    expect(
+      await archiveSubmittedInterviewCard(app, { opportunityId, seniorId, actorId: hrId }),
+    ).toBeNull()
   })
 
   it('two seniors submitted to one vacancy each get their own card', async () => {
@@ -462,5 +473,65 @@ describe.skipIf(!hasDatabaseUrl())('senior interview card on a real database', (
 
     const row = await readCard(cardId!)
     expect(row?.company_name).toHaveLength(255)
+  })
+
+  describe('backlog 468: who archived the card decides whether a re-submit restores it', () => {
+    async function submit(opportunityId: string): Promise<string | null> {
+      return createSubmittedInterviewCard(app, {
+        opportunityId,
+        seniorId,
+        actorId: hrId,
+        actorIsHr: true,
+      })
+    }
+
+    it('a card the senior archived themselves stays ARCHIVED on an HR re-submit', async () => {
+      const opportunityId = await seedOpportunity('Acme Logistics', null)
+      const cardId = await submit(opportunityId)
+      // The board move writes exactly this for the senior's own drag into ARCHIVED (the move
+      // path is pinned by `archivedByChange` in interviews-board-order.unit.spec.ts).
+      await session.admin.query(
+        `UPDATE interviews SET stage = 'ARCHIVED', archived_by = senior_id WHERE id = $1`,
+        [cardId],
+      )
+
+      expect(await submit(opportunityId)).toBeNull()
+      expect(await readCard(cardId!)).toMatchObject({ stage: 'ARCHIVED', archived_by: seniorId })
+    })
+
+    it('an HR cancel records the canceller, and a re-submit restores and clears it', async () => {
+      const opportunityId = await seedOpportunity('Acme Logistics', null)
+      const cardId = await submit(opportunityId)
+
+      await archiveSubmittedInterviewCard(app, { opportunityId, seniorId, actorId: hrId })
+      expect(await readCard(cardId!)).toMatchObject({ stage: 'ARCHIVED', archived_by: hrId })
+
+      expect(await submit(opportunityId)).toBe(cardId)
+      expect(await readCard(cardId!)).toMatchObject({ stage: 'SUBMITTED', archived_by: null })
+    })
+
+    it('a legacy ARCHIVED card with no archived_by is restored as before', async () => {
+      // `IS DISTINCT FROM`, not `<>`: NULL <> senior_id is NULL, which would block the restore.
+      const opportunityId = await seedOpportunity('Acme Logistics', null)
+      const cardId = await submit(opportunityId)
+      await session.admin.query(
+        `UPDATE interviews SET stage = 'ARCHIVED', archived_by = NULL WHERE id = $1`,
+        [cardId],
+      )
+
+      expect(await submit(opportunityId)).toBe(cardId)
+      expect(await readCard(cardId!)).toMatchObject({ stage: 'SUBMITTED', archived_by: null })
+    })
+
+    it('deleting the archiving user nulls archived_by instead of blocking the delete', async () => {
+      const opportunityId = await seedOpportunity('Acme Logistics', null)
+      const cardId = await submit(opportunityId)
+      const canceller = await seedUser('HR')
+      await archiveSubmittedInterviewCard(app, { opportunityId, seniorId, actorId: canceller })
+
+      await session.admin.query(`DELETE FROM users WHERE id = $1`, [canceller])
+
+      expect(await readCard(cardId!)).toMatchObject({ stage: 'ARCHIVED', archived_by: null })
+    })
   })
 })

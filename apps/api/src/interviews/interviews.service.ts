@@ -29,14 +29,16 @@ import {
 } from './interview-access-policy.service'
 import { lockExclusiveForManager } from '../common/manager-write-lock'
 import { lockSeniorBoard, type LockedBoardCard } from './senior-board-lock'
+import { purgeInterviewRecordingsInTx } from '../integrations/meeting-recorder/media/recording-media-purge.service'
 
 /**
  * PR #1580 round 3 (SR-M-R3-1): the one lock order of every board writer is the senior's `users`
  * row first, then the board, then the rows written. For a MANAGER the row is taken `FOR UPDATE`
  * with the exclusivity re-check (`lockExclusiveForManager`); `lockSeniorBoard` then takes it
- * `FOR KEY SHARE` (already held) and the cards. Every other writer (HR / SENIOR / ADMIN here, the
- * sourcing queue's `FOR SHARE` in `assertSeniorEligible`) also holds the row before the board, so
- * no two board writers wait on each other in opposite orders.
+ * `FOR NO KEY UPDATE` (backlog 476; already covered for a MANAGER) and the cards. Every other
+ * writer (HR / SENIOR / ADMIN here, the sourcing queue's `lockSeniorRow` before
+ * `assertSeniorEligible`) also holds the row before the board, so no two board writers wait on
+ * each other in opposite orders.
  * S18-2: the locked senior must still be a SENIOR, as `getManagerSeniorIds` admitted him; otherwise
  * the caller's own pre-check refusal.
  */
@@ -49,6 +51,31 @@ async function lockBoardForWrite(
   const senior = await lockExclusiveForManager(tx, actor, seniorId)
   if (senior !== undefined && senior.role !== 'SENIOR') throw refusal()
   return lockSeniorBoard(tx, seniorId)
+}
+
+/**
+ * Backlog 468: the `archivedBy` write of a stage change. Entering ARCHIVED records the actor,
+ * leaving it clears the column, anything else (a reorder inside a column) leaves it alone.
+ */
+export function archivedByChange(
+  oldStage: Interview['stage'],
+  newStage: Interview['stage'],
+  actorId: string,
+): { archivedBy?: string | null } {
+  if (newStage === 'ARCHIVED' && oldStage !== 'ARCHIVED') return { archivedBy: actorId }
+  if (oldStage === 'ARCHIVED' && newStage !== 'ARCHIVED') return { archivedBy: null }
+  return {}
+}
+
+/**
+ * Backlog 370: one `UPDATE … FROM (VALUES …)` that gives every card of each column its index in
+ * that column, instead of one UPDATE per card. Each inner array is one column in board order.
+ */
+export function positionsUpdate(columns: readonly (readonly string[])[]): SQL {
+  const pairs = columns.flatMap((ids) => ids.map((id, i) => sql`(${id}::uuid, ${i}::int)`))
+  return sql`UPDATE interviews AS i SET position = v.position
+               FROM (VALUES ${sql.join(pairs, sql`, `)}) AS v(id, position)
+              WHERE i.id = v.id`
 }
 
 const notInYourTeams = () => apiError('INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN)
@@ -87,7 +114,7 @@ export class InterviewsService {
   constructor(
     private db: DatabaseService,
     private projects: ProjectsService,
-    private accessPolicy: InterviewAccessPolicyService = new InterviewAccessPolicyService(db),
+    private accessPolicy: InterviewAccessPolicyService,
   ) {}
 
   private mapInterview(i: InterviewWithRelations): InterviewDto {
@@ -217,7 +244,8 @@ export class InterviewsService {
           scheduledAt: dto.scheduledAt ? new Date(dto.scheduledAt) : null,
           stage: 'HR_SCREEN',
           position,
-          matchKeyChangedAt: new Date(),
+          // Backlog 291: the database clock, which the recording matcher orders against.
+          matchKeyChangedAt: sql`now()`,
         })
         .returning()
       // A single-row insert with .returning() always yields exactly one row; the
@@ -302,7 +330,8 @@ export class InterviewsService {
         (updateData.callUrl !== undefined && updateData.callUrl !== before.callUrl) ||
         (updateData.scheduledAt !== undefined &&
           updateData.scheduledAt?.getTime() !== before.scheduledAt?.getTime())
-      const data = callChanged ? { ...updateData, matchKeyChangedAt: new Date() } : updateData
+      // Backlog 291: the database clock, which the recording matcher orders against.
+      const data = callChanged ? { ...updateData, matchKeyChangedAt: sql`now()` } : updateData
       await tx.update(interviews).set(data).where(eq(interviews.id, interview.id))
       if (callChanged) {
         await this.auditCallChange(tx, interview.id, currentUser, before, {
@@ -383,12 +412,20 @@ export class InterviewsService {
       const oldStage = lockedStage as Interview['stage']
 
       // Update this card; its position is written by the new-column renumbering below.
+      // Backlog 468: `archivedBy` is set on entering ARCHIVED and cleared on leaving it; a reorder
+      // inside ARCHIVED keeps the original archiver. `currentUser.id`, the attribution this
+      // service's audit rows use.
       await tx
         .update(interviews)
-        .set({ stage: newStage, updatedAt: new Date() })
+        .set({
+          stage: newStage,
+          updatedAt: new Date(),
+          ...archivedByChange(oldStage, newStage, currentUser.id),
+        })
         .where(eq(interviews.id, interview.id))
 
       // Renormalize positions in old column (if stage changed)
+      const renumbered: string[][] = []
       if (oldStage !== newStage) {
         const cardsInOldColumn = await tx.query.interviews.findMany({
           where: and(
@@ -398,12 +435,7 @@ export class InterviewsService {
           ),
           orderBy: [asc(interviews.position), asc(interviews.createdAt), asc(interviews.id)],
         })
-        for (let i = 0; i < cardsInOldColumn.length; i++) {
-          await tx
-            .update(interviews)
-            .set({ position: i })
-            .where(eq(interviews.id, cardsInOldColumn[i]!.id))
-        }
+        renumbered.push(cardsInOldColumn.map((card) => card.id))
       }
 
       // Renormalize positions in new column:
@@ -421,9 +453,10 @@ export class InterviewsService {
       const targetIndex = Math.max(0, Math.min(newPosition, otherCardsInNewColumn.length))
       const reorderedIds = otherCardsInNewColumn.map((card) => card.id)
       reorderedIds.splice(targetIndex, 0, interview.id)
-      for (let i = 0; i < reorderedIds.length; i++) {
-        await tx.update(interviews).set({ position: i }).where(eq(interviews.id, reorderedIds[i]!))
-      }
+      renumbered.push(reorderedIds)
+      // Backlog 370: both columns in one statement (the id sets are disjoint; never empty, the
+      // moved card is always in it), under the board lock taken above.
+      await tx.execute(positionsUpdate(renumbered))
 
       const refreshed = (await tx.query.interviews.findFirst({
         where: eq(interviews.id, interview.id),
@@ -484,6 +517,9 @@ export class InterviewsService {
     await this.db.db.transaction(async (tx) => {
       // CR-H-2 / SR-M-R3-1: a MANAGER's senior, still exclusively his, then the board.
       await lockBoardForWrite(tx, currentUser, interview.seniorId, interviewNotFound)
+      // Backlog 280: the transcripts go with the card. Media objects are removed after
+      // commit by RecordingMediaPurgeService.retryPendingPurges (artifacts left `purging`).
+      await purgeInterviewRecordingsInTx(tx, id, currentUser.id)
       await tx.delete(interviews).where(eq(interviews.id, id))
     })
   }

@@ -1,4 +1,5 @@
 import { HttpException } from '@nestjs/common'
+import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   MEETING_RECORDER_TEST_EVENT_TYPE,
@@ -20,6 +21,8 @@ import type { MeetingRecorderSecretCryptoService } from './meeting-recorder-secr
 import { MeetingRecorderService } from './meeting-recorder.service'
 
 const CONNECTION_ID = '11111111-1111-4111-8111-111111111111'
+// Our (database) clock at receipt of the first event; backlog 291.
+const RECEIVED_AT = new Date('2026-10-07T13:00:00.000Z')
 
 const testEvent: MeetingRecorderWebhookEvent = {
   specversion: '1.0',
@@ -65,6 +68,7 @@ type SnapshotIngestor = {
     tx: DrizzleTx,
     connectionId: string,
     event: MeetingRecorderSnapshotEvent,
+    receivedAt: Date,
   ): Promise<void>
 }
 
@@ -101,7 +105,9 @@ function snapshotTx(
 }
 
 function webhookTx(connectionRows: unknown[]) {
-  const receiptReturning = vi.fn().mockResolvedValue([{ id: 'receipt-id' }])
+  const receiptReturning = vi
+    .fn()
+    .mockResolvedValue([{ id: 'receipt-id', receivedAt: RECEIVED_AT }])
   const onConflictDoNothing = vi.fn().mockReturnValue({ returning: receiptReturning })
   const receiptValues = vi.fn().mockReturnValue({ onConflictDoNothing })
   const insert = vi.fn().mockReturnValue({ values: receiptValues })
@@ -158,7 +164,7 @@ describe('MeetingRecorderService webhook idempotency', () => {
         connectionId: CONNECTION_ID,
         webhookId: testEvent.id,
         eventType: testEvent.type,
-        receivedAt: expect.any(Date),
+        receivedAt: sql`now()`,
       }),
     )
     expect(onConflictDoNothing).toHaveBeenCalledOnce()
@@ -169,7 +175,10 @@ describe('MeetingRecorderService webhook idempotency', () => {
       ],
     })
     expect(returning).toHaveBeenCalledOnce()
-    expect(returning).toHaveBeenCalledWith({ id: meetingRecorderWebhookReceipts.id })
+    expect(returning).toHaveBeenCalledWith({
+      id: meetingRecorderWebhookReceipts.id,
+      receivedAt: meetingRecorderWebhookReceipts.receivedAt,
+    })
     expect(select).not.toHaveBeenCalled()
   })
 
@@ -351,12 +360,14 @@ describe('MeetingRecorderService webhook idempotency', () => {
     ).resolves.toBeUndefined()
 
     expect(snapshotSpy).toHaveBeenCalledOnce()
-    expect(snapshotSpy).toHaveBeenCalledWith(expect.anything(), CONNECTION_ID, event)
+    expect(snapshotSpy).toHaveBeenCalledWith(expect.anything(), CONNECTION_ID, event, RECEIVED_AT)
     expect(ctx.updateSet).not.toHaveBeenCalled()
   })
 
   it('rejects a non-duplicate webhook if the signing secret changed after authentication', async () => {
-    const receiptReturning = vi.fn().mockResolvedValue([{ id: 'receipt-id' }])
+    const receiptReturning = vi
+      .fn()
+      .mockResolvedValue([{ id: 'receipt-id', receivedAt: RECEIVED_AT }])
     const onConflictDoNothing = vi.fn().mockReturnValue({ returning: receiptReturning })
     const values = vi.fn().mockReturnValue({ onConflictDoNothing })
     const insert = vi.fn().mockReturnValue({ values })
@@ -572,6 +583,7 @@ describe('MeetingRecorderService snapshot revision semantics', () => {
         ctx.tx,
         CONNECTION_ID,
         updatedEvent(1),
+        RECEIVED_AT,
       ),
     ).resolves.toBeUndefined()
 
@@ -606,6 +618,7 @@ describe('MeetingRecorderService snapshot revision semantics', () => {
         ctx.tx,
         CONNECTION_ID,
         updatedEvent(2),
+        RECEIVED_AT,
       ),
     ).resolves.toBeUndefined()
 
@@ -641,6 +654,7 @@ describe('MeetingRecorderService snapshot revision semantics', () => {
         ctx.tx,
         CONNECTION_ID,
         updatedEvent(2),
+        RECEIVED_AT,
       ),
     ).resolves.toBeUndefined()
 
@@ -684,9 +698,11 @@ describe('MeetingRecorderService snapshot revision semantics', () => {
         ctx.tx,
         CONNECTION_ID,
         updatedEvent(1),
+        RECEIVED_AT,
       ),
     ).resolves.toBeUndefined()
 
+    expect(matcher.findExactMatch).toHaveBeenCalledWith(ctx.tx, expect.anything(), RECEIVED_AT)
     expect(matcher.findExactMatch).toHaveBeenCalledOnce()
     expect(ctx.insertValues).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -744,6 +760,7 @@ describe('MeetingRecorderService snapshot revision semantics', () => {
         ctx.tx,
         CONNECTION_ID,
         updatedEvent(2),
+        RECEIVED_AT,
       ),
     ).resolves.toBeUndefined()
 
@@ -776,6 +793,7 @@ describe('MeetingRecorderService snapshot revision semantics', () => {
         ctx.tx,
         CONNECTION_ID,
         updatedEvent(1),
+        RECEIVED_AT,
       ),
     ).resolves.toBeUndefined()
 
@@ -816,6 +834,7 @@ describe('MeetingRecorderService snapshot revision semantics', () => {
         ctx.tx,
         CONNECTION_ID,
         updatedEvent(2),
+        RECEIVED_AT,
       ),
     ).resolves.toBeUndefined()
 
@@ -876,6 +895,7 @@ describe('MeetingRecorderService snapshot revision semantics', () => {
         ctx.tx,
         CONNECTION_ID,
         updatedEvent(2),
+        RECEIVED_AT,
       ),
     ).resolves.toBeUndefined()
 
@@ -918,6 +938,7 @@ describe('MeetingRecorderService snapshot revision semantics', () => {
         ctx.tx,
         CONNECTION_ID,
         updatedEvent(2),
+        RECEIVED_AT,
       ),
     ).resolves.toBeUndefined()
 

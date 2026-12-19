@@ -51,7 +51,7 @@ describe('createSubmittedInterviewCard', () => {
     })
 
     // SR-M-R3-1: the senior's users row first, then the board.
-    expect(seen[0]!.sql).toMatch(/FROM users WHERE id = \$1::uuid FOR KEY SHARE/)
+    expect(seen[0]!.sql).toMatch(/FROM users WHERE id = \$1::uuid FOR NO KEY UPDATE/)
     expect(seen[0]!.params).toEqual([SENIOR])
     expect(seen[1]!.sql).toMatch(
       /FROM interviews\s+WHERE senior_id = \$1::uuid\s+ORDER BY id\s+FOR NO KEY UPDATE/,
@@ -135,6 +135,12 @@ describe('createSubmittedInterviewCard', () => {
     expect(sql).toContain('ON CONFLICT (job_opportunity_id, senior_id)')
     expect(sql).toContain("DO UPDATE SET stage = 'SUBMITTED'")
     expect(sql).toContain("WHERE interviews.stage = 'ARCHIVED'")
+    // Backlog 468: a card the senior archived themselves stays archived; NULL (legacy) or another
+    // archiver restores. `IS DISTINCT FROM`, so NULL is not swallowed by three-valued logic.
+    expect(sql).toMatch(
+      /WHERE interviews\.stage = 'ARCHIVED'\s+AND interviews\.archived_by IS DISTINCT FROM interviews\.senior_id/,
+    )
+    expect(sql).toContain('archived_by = NULL')
   })
 
   it('gives a restored card a fresh position, so it cannot tie with a card already there', async () => {
@@ -253,7 +259,11 @@ describe('archiveSubmittedInterviewCard', () => {
     const { tx } = scripted([{ id: CARD }])
 
     await expect(
-      archiveSubmittedInterviewCard(tx, { opportunityId: OPPORTUNITY, seniorId: SENIOR }),
+      archiveSubmittedInterviewCard(tx, {
+        opportunityId: OPPORTUNITY,
+        seniorId: SENIOR,
+        actorId: ACTOR,
+      }),
     ).resolves.toBe(CARD)
   })
 
@@ -261,20 +271,30 @@ describe('archiveSubmittedInterviewCard', () => {
     const { tx } = scripted([])
 
     await expect(
-      archiveSubmittedInterviewCard(tx, { opportunityId: OPPORTUNITY, seniorId: SENIOR }),
+      archiveSubmittedInterviewCard(tx, {
+        opportunityId: OPPORTUNITY,
+        seniorId: SENIOR,
+        actorId: ACTOR,
+      }),
     ).resolves.toBeNull()
   })
 
   it('archives, never rejects, and never touches a recorded outcome', async () => {
     const { tx, seen } = scripted([{ id: CARD }])
 
-    await archiveSubmittedInterviewCard(tx, { opportunityId: OPPORTUNITY, seniorId: SENIOR })
+    await archiveSubmittedInterviewCard(tx, {
+      opportunityId: OPPORTUNITY,
+      seniorId: SENIOR,
+      actorId: ACTOR,
+    })
 
     const sql = seen[0]!.sql
     // ARCHIVED, not REJECTED: nobody rejected the senior, HR withdrew the submission.
     expect(sql).toContain("SET stage = 'ARCHIVED'")
     expect(sql).not.toContain("SET stage = 'REJECTED'")
-    expect(seen[0]!.params).toEqual([OPPORTUNITY, SENIOR])
+    expect(seen[0]!.params).toEqual([ACTOR, OPPORTUNITY, SENIOR])
+    // Backlog 468: the cancelling user is recorded, so a re-submit can tell it from a self-archive.
+    expect(sql).toContain('archived_by = $1::uuid')
   })
 
   it('archives a card ONLY out of SUBMITTED, leaving every progressed stage alone', async () => {
@@ -288,7 +308,11 @@ describe('archiveSubmittedInterviewCard', () => {
     // now refuses to take a moved card away.
     const { tx, seen } = scripted([{ id: CARD }])
 
-    await archiveSubmittedInterviewCard(tx, { opportunityId: OPPORTUNITY, seniorId: SENIOR })
+    await archiveSubmittedInterviewCard(tx, {
+      opportunityId: OPPORTUNITY,
+      seniorId: SENIOR,
+      actorId: ACTOR,
+    })
 
     const sql = seen[0]!.sql
     expect(sql).toContain("stage = 'SUBMITTED'")
@@ -301,7 +325,11 @@ describe('archiveSubmittedInterviewCard', () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const { tx } = scripted([])
 
-    await archiveSubmittedInterviewCard(tx, { opportunityId: OPPORTUNITY, seniorId: SENIOR })
+    await archiveSubmittedInterviewCard(tx, {
+      opportunityId: OPPORTUNITY,
+      seniorId: SENIOR,
+      actorId: ACTOR,
+    })
 
     expect(warn).toHaveBeenCalledTimes(1)
     const message = String(warn.mock.calls[0]?.[0])
@@ -315,7 +343,11 @@ describe('archiveSubmittedInterviewCard', () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const { tx } = scripted([{ id: CARD }])
 
-    await archiveSubmittedInterviewCard(tx, { opportunityId: OPPORTUNITY, seniorId: SENIOR })
+    await archiveSubmittedInterviewCard(tx, {
+      opportunityId: OPPORTUNITY,
+      seniorId: SENIOR,
+      actorId: ACTOR,
+    })
 
     expect(warn).not.toHaveBeenCalled()
     warn.mockRestore()
