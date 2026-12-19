@@ -214,7 +214,14 @@ export function ValidateDialog({
               )}
               <div className="flex justify-between">
                 <span className="text-muted-foreground">{t`Дата`}</span>
-                <span className="font-medium">{formatDate(tx.createdAt, locale, 'shortYYYY')}</span>
+                <span className="font-medium">
+                  {formatDate(
+                    tx.createdAt,
+                    locale,
+                    // Stryker disable next-line StringLiteral: an empty style falls back to Intl's defaults, which render the same local dd.mm.yyyy for both locales (see `shortYYYY` in format.ts)
+                    'shortYYYY',
+                  )}
+                </span>
               </div>
               {tx.notes && (
                 <div className="flex justify-between">
