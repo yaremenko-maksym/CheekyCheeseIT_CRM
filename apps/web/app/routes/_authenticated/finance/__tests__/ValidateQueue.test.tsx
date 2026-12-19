@@ -315,16 +315,17 @@ describe('ValidateDialog — info-card labels and dialog/alert text (mutation-ga
     expect(screen.getByText('Важлива примітка')).toBeInTheDocument()
   })
 
-  it("shows the creation instant as the reader's LOCAL day, not the UTC day", () => {
-    vi.stubEnv('TZ', 'America/Los_Angeles')
-    try {
-      const tx = makeTx('tx-1', { createdAt: '2026-04-09T02:00:00.000Z' })
+  // One instant differs from the UTC day west of UTC, the other east of it; this file also runs
+  // under Europe/Kyiv and America/Los_Angeles (FINANCE_TZ_SPECS in vitest.config.ts).
+  it.each(['2026-04-09T02:00:00.000Z', '2026-04-09T22:00:00.000Z'])(
+    "shows the creation instant %s as the reader's LOCAL day",
+    (createdAt) => {
+      const localDay = String(new Date(createdAt).getDate()).padStart(2, '0')
+      const tx = makeTx('tx-1', { createdAt })
       renderDialog({ tx, queue: [tx] })
-      expect(screen.getByText('08.04.2026')).toBeInTheDocument()
-    } finally {
-      vi.unstubAllEnvs()
-    }
-  })
+      expect(screen.getByText(`${localDay}.04.2026`)).toBeInTheDocument()
+    },
+  )
 
   it('opening the AlertDialog shows its title and single-tx body text', () => {
     const tx = makeTx('tx-1')
