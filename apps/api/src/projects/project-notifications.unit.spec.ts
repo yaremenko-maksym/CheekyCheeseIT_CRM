@@ -305,6 +305,15 @@ function buildAddMemberHarness(memberRole = 'JUNIOR') {
       },
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
         fn({
+          // What `addMember` reads again under its row locks: the user, the project, its members.
+          select: () => ({
+            from: () => ({
+              where: () => ({ for: async () => [{ role: memberRole, archivedAt: null }] }),
+            }),
+          }),
+          query: {
+            projectMembers: { findFirst: async () => undefined, findMany: async () => [] },
+          },
           insert: () => ({
             values: async (v: unknown) => {
               inserted.push(v)

@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { Role } from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
 import { teamMembers, users } from '../database/schema'
+import type { ScopeDb } from './manager-scope'
 
 export type HrScope = { seniorIds: string[]; dropIds: string[] }
 
@@ -27,7 +28,7 @@ export const TEAMMATE_ROLES: ReadonlySet<string> = new Set<Role>([
  * (db argument, no DI edge) so services outside CommonModule's consumers, and
  * those built by hand in specs, share the one query.
  */
-export async function getHrScope(db: DatabaseService, hrId: string): Promise<HrScope> {
+export async function getHrScope(db: ScopeDb, hrId: string): Promise<HrScope> {
   const hrTeams = await db.db
     .select({ teamId: teamMembers.teamId })
     .from(teamMembers)

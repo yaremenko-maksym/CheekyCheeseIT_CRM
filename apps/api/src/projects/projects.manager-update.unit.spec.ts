@@ -58,7 +58,7 @@ const stored = (managerId: string | null, seniorId = 'sen-1') => ({
 function harness(managerId: string | null, seniorId?: string) {
   const set = vi.fn((_values: Record<string, unknown>) => ({ where: async () => undefined }))
   // What every locked read in the transaction returns: the drop's user row and the project row.
-  const locked: Record<string, unknown> = { role: 'DROP', archivedAt: null }
+  const locked: Record<string, unknown> = { role: 'DROP', archivedAt: null, managerId }
   const db = {
     db: {
       query: {

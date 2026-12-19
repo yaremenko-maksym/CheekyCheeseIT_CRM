@@ -1,8 +1,9 @@
-import { HttpStatus } from '@nestjs/common'
+import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { CreateProjectDto, SessionUser, UpdateProjectDto } from '@crm/shared'
 import { projectPaymentTypeSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { getHrScope, hrScopeCoversProject } from '../common/hr-access.service'
 import { lockUserRowFirst } from '../common/lock-order'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { lockExclusiveForManager } from '../common/manager-write-lock'
@@ -11,6 +12,7 @@ import { withDeadlockRetry } from '../database/pg-errors'
 import { projects, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markProjectEditDirty, touchesProjectClient } from '../job-sourcing/dirty-producers'
+import { isManagersProject } from './project-access.service'
 
 /**
  * Field-scoped RBAC shared by create() and update(): the senior / drop share
@@ -133,13 +135,50 @@ export async function lockProjectStaff(
 export async function lockProjectDecision(
   tx: DrizzleTx,
   projectId: string,
-): Promise<{ status: string; dropId: string | null } | undefined> {
+): Promise<
+  | Pick<
+      typeof projects.$inferSelect,
+      'status' | 'seniorId' | 'dropId' | 'managerId' | 'archivedAt'
+    >
+  | undefined
+> {
   const [row] = await tx
-    .select({ status: projects.status, dropId: projects.dropId })
+    .select({
+      status: projects.status,
+      seniorId: projects.seniorId,
+      dropId: projects.dropId,
+      managerId: projects.managerId,
+      archivedAt: projects.archivedAt,
+    })
     .from(projects)
     .where(eq(projects.id, projectId))
     .for('no key update')
   return row
+}
+
+/**
+ * The scope `ProjectsService.update` checked before its transaction, on the locked row: while the
+ * edit waited or before its retry the project may have gone to another MANAGER, left the HR's teams
+ * or been archived. Same answers: out of scope is 403 when ACTIVE and 404 otherwise (`assertAccess`),
+ * a MANAGER's own archived project is 400 (`assertManagerProjectNotArchived`). ADMIN has no scope.
+ */
+async function assertStillInScope(
+  tx: DrizzleTx,
+  project: NonNullable<Awaited<ReturnType<typeof lockProjectDecision>>>,
+  actor: Pick<SessionUser, 'id' | 'role'>,
+): Promise<void> {
+  if (actor.role !== 'MANAGER' && actor.role !== 'HR') return
+  const inScope =
+    actor.role === 'HR'
+      ? hrScopeCoversProject(await getHrScope({ db: tx }, actor.id), project)
+      : isManagersProject(project, actor)
+  if (!inScope) {
+    if (project.status === 'ACTIVE') throw new ForbiddenException()
+    throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+  }
+  if (actor.role === 'MANAGER' && project.archivedAt) {
+    throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+  }
 }
 
 /**
@@ -149,6 +188,7 @@ export async function lockProjectDecision(
  * lock, so writing it back could restore a drop a concurrent write had just changed.
  * Any change of the drop (a clear included) runs under the project row lock, taken after the `users`
  * rows its writes reference (ascending id, CR-H-1 of #1712); when the locked row is still a DRAFT, `onDraftDropChange` gets the drop it really replaces, after the write.
+ * Under that lock the project must still be in the scope of a MANAGER or an HR (`assertStillInScope`). An edit that keeps the drop takes no project lock and does not repeat it.
  * Exception: a new `managerId` in the same patch takes KEY SHARE on the manager's `users` row after the project.
  * No cycle: no code that locks a MANAGER `FOR UPDATE` then locks or writes a project.
  */
@@ -178,6 +218,7 @@ export async function writeProjectUpdate(
         }
       }
       const locked = changesDrop ? await lockProjectDecision(tx, project.id) : undefined
+      if (locked) await assertStillInScope(tx, locked, actor)
       await tx.update(projects).set(updateData).where(eq(projects.id, project.id))
       if (locked?.status === 'DRAFT' && locked.dropId !== resolvedDropId) {
         await onDraftDropChange(tx, locked.dropId)

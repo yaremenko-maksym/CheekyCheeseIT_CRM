@@ -4,7 +4,7 @@ import type { SessionUser } from '@crm/shared'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { apiError } from '../common/api-error'
 import { getHrScope, hrScopeCoversProject, type HrScope } from '../common/hr-access.service'
-import { isExclusivelyMine } from '../common/manager-scope'
+import { isExclusivelyMine, type ScopeDb } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projects } from '../database/schema'
 import { isManagerOwnedProject } from '../finance/income-share-snapshot.util'
@@ -94,10 +94,12 @@ export class ProjectAccessService {
    *
    * @param project - the target project's `seniorId` and `dropId` (either may be null)
    * @param user     - the acting user (SessionUser from JWT)
+   * @param db       - the caller's transaction, for a check repeated under its locks
    */
   async assertHrCanManageProject(
     project: { seniorId: string | null; dropId: string | null; managerId?: string | null },
     user: SessionUser,
+    db: ScopeDb = this.db,
   ): Promise<void> {
     // Manager-role plan PR 3 (design §5): a MANAGER manages only a project with
     // `managerId = me`. A caller that passes no `managerId` refuses him.
@@ -108,7 +110,7 @@ export class ProjectAccessService {
       return
     }
     if (user.role !== 'HR') return
-    if (!(await this.hrCoversProject(user.id, project))) {
+    if (!(await this.hrCoversProject(user.id, project, db))) {
       throw apiError('PROJECT_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN)
     }
   }
@@ -120,10 +122,11 @@ export class ProjectAccessService {
   async assertManagerMayStaff(
     userIds: (string | null | undefined)[],
     user: SessionUser,
+    db: ScopeDb = this.db,
   ): Promise<void> {
     if (user.role !== 'MANAGER') return
     for (const id of userIds) {
-      if (id && !(await isExclusivelyMine(this.db, user.id, id))) {
+      if (id && !(await isExclusivelyMine(db, user.id, id))) {
         throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
       }
     }
@@ -147,13 +150,14 @@ export class ProjectAccessService {
   async hrCoversProject(
     hrId: string,
     project: { seniorId: string | null; dropId: string | null },
+    db: ScopeDb = this.db,
   ): Promise<boolean> {
-    return hrScopeCoversProject(await this.getHrScope(hrId), project)
+    return hrScopeCoversProject(await this.getHrScope(hrId, db), project)
   }
 
   /** SENIOR and DROP user IDs that are active members of the HR's active teams. */
-  getHrScope(hrId: string): Promise<HrScope> {
-    return getHrScope(this.db, hrId)
+  getHrScope(hrId: string, db: ScopeDb = this.db): Promise<HrScope> {
+    return getHrScope(db, hrId)
   }
 
   /**
