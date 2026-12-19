@@ -306,3 +306,28 @@ describe('task-project-draft-status — projectStatusSchema / rejectProjectSchem
     expect(rejectProjectSchema.parse({ reason: atBound })).toEqual({ reason: atBound })
   })
 })
+
+// The limits are typed out here on purpose: read from PROJECT_TEXT_MAX they would follow a wrong edit.
+describe('length limits of the free-text project fields', () => {
+  const limits = [
+    ['techStack', 500],
+    ['teamSize', 100],
+    ['benefits', 500],
+    ['salaryReview', 255],
+    ['corpTech', 255],
+    ['notesGeneral', 1000],
+  ] as const
+
+  it.each(limits)('%s takes up to %i characters on create and on update', (field, max) => {
+    const atLimit = { [field]: 'x'.repeat(max) }
+    const short = { [field]: 'x' }
+    const tooLong = { [field]: 'x'.repeat(max + 1) }
+
+    for (const value of [short, atLimit]) {
+      expect(createProjectSchema.parse({ ...baseCreate, ...value })).toMatchObject(value)
+      expect(updateProjectSchema.parse(value)).toMatchObject(value)
+    }
+    expect(createProjectSchema.safeParse({ ...baseCreate, ...tooLong }).success).toBe(false)
+    expect(updateProjectSchema.safeParse(tooLong).success).toBe(false)
+  })
+})
