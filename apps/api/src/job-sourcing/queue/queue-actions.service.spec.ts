@@ -116,6 +116,10 @@ const PATTERNS = {
   // pattern here touches, so neither can be matched by an earlier key.
   interviewCard: /INSERT INTO interviews/,
   interviewArchive: /UPDATE interviews SET stage = 'ARCHIVED'/,
+  // backlog 468: the mark on a card its senior archived, its clearing, and the read of it
+  resubmitMark: /UPDATE interviews SET resubmitted_at = now\(\)/,
+  resubmitClear: /UPDATE interviews SET resubmitted_at = NULL/,
+  keptArchived: /SELECT 1 FROM interviews/,
 } as const
 type Statement = keyof typeof PATTERNS
 
@@ -191,6 +195,9 @@ const DEFAULTS: Partial<Record<Statement, Rows>> = {
   triageLog: [],
   interviewCard: [{ id: INTERVIEW_CARD }],
   interviewArchive: [{ id: INTERVIEW_CARD }],
+  resubmitMark: [],
+  resubmitClear: [],
+  keptArchived: [],
 }
 
 /** A statement's scripted answer; a function answers from the statement's bound parameters. */
@@ -348,6 +355,23 @@ describe('submit — a first submission', () => {
     const h = harness({}, STUDIO_SCOPE)
     await h.svc.submit(ADMIN, OPP, submitBody())
     expect(h.param('interviewCard')).toEqual([SENIOR, null, SENIOR, OPP])
+  })
+
+  it('backlog 468: says the senior archived this card only when the submit left it archived', async () => {
+    const kept = harness({
+      interviewCard: [],
+      resubmitMark: [{ id: INTERVIEW_CARD }],
+      keptArchived: [{ '?column?': 1 }],
+    })
+    expect(await kept.svc.submit(HR, OPP, submitBody())).toMatchObject({
+      submission: { state: 'TAKEN' },
+      seniorCardArchived: true,
+    })
+    expect(kept.param('keptArchived')).toEqual([OPP, SENIOR])
+
+    // A card that moved on: nothing written either, but nothing is in the archive.
+    const moved = harness({ interviewCard: [] })
+    expect(await moved.svc.submit(HR, OPP, submitBody())).not.toHaveProperty('seniorCardArchived')
   })
 
   it('logs TAKEN from version 0 to 1 with the replay in the reason', async () => {
@@ -829,10 +853,27 @@ describe('submit — a retry', () => {
         submittedByName: 'Rita Recruiter',
       },
     })
-    expect(h.hits).toEqual(['lockSet', 'actor', 'team', 'membership', 'earlier', 'name'])
+    expect(h.hits).toEqual([
+      'lockSet',
+      'actor',
+      'team',
+      'membership',
+      'earlier',
+      'name',
+      'keptArchived',
+    ])
     expect(h.param('earlier')).toEqual([HR_ID, KEY])
     // Neither the senior nor the assignee is in the log: the request and the actor give them.
     expect(h.param('name')).toEqual([HR_ID])
+  })
+
+  it('backlog 468: a retry says the same about the card the senior archived', async () => {
+    const h = harness({ earlier: earlier(), keptArchived: [{ '?column?': 1 }] })
+    expect(await h.svc.submit(HR, OPP, submitBody())).toMatchObject({
+      submission: { id: SUB },
+      seniorCardArchived: true,
+    })
+    expect(h.param('keptArchived')).toEqual([OPP, SENIOR])
   })
 
   it('a name that cannot be read is null, never a failed retry', async () => {

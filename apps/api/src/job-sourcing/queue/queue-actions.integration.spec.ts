@@ -1189,6 +1189,38 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueActionsService against Postgres (Tas
       expect((await cardsFor(opp))[0].hr_id).toBeNull()
     })
 
+    it('backlog 468: a re-submit over a card the senior archived says so, and so does its replay', async () => {
+      const opp = await mkOpp()
+      await lead(opp, 'senCard')
+      const first = await actions.submit(SESSION.hrA, opp, submitBody('senCard'))
+      expect(first).not.toHaveProperty('seniorCardArchived')
+      const [card] = await cardsFor(opp)
+      const markOf = async (card: string) =>
+        (await q('SELECT resubmitted_at FROM interviews WHERE id = $1', [card])).rows[0]
+          .resubmitted_at
+      await q(`UPDATE interviews SET stage = 'ARCHIVED', archived_by = senior_id WHERE id = $1`, [
+        card.id,
+      ])
+      const released = await cancel(SESSION.hrA, opp, first.submission.id)
+
+      const body = submitBody('senCard', { expectedVersion: released.submission.version })
+      const again = await actions.submit(SESSION.hrA, opp, body)
+
+      expect(again.seniorCardArchived).toBe(true)
+      expect(await cardsFor(opp)).toEqual([
+        expect.objectContaining({ id: card.id, stage: 'ARCHIVED' }),
+      ])
+      expect(await markOf(card.id)).toBeInstanceOf(Date)
+      expect(await actions.submit(SESSION.hrA, opp, body)).toEqual(again)
+
+      // The cancel takes the mark off, and its own answer never speaks of the card.
+      expect(
+        await cancel(SESSION.hrA, opp, again.submission.id, again.submission.version),
+      ).not.toHaveProperty('seniorCardArchived')
+      expect((await cardsFor(opp))[0].stage).toBe('ARCHIVED')
+      expect(await markOf(card.id)).toBeNull()
+    })
+
     it('cancel leaves a card the senior has already progressed where it is', async () => {
       // SR-M-3 through the service: the submission is released either way, but the senior's board
       // keeps the card they are mid-process on.

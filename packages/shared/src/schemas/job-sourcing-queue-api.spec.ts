@@ -346,6 +346,14 @@ describe('response shapes round-trip', () => {
     expect(jobQueueSubmissionResponseSchema.parse({ submission: cancelled })).toEqual({
       submission: cancelled,
     })
+    // Backlog 468: sent only when true. `false` would reach tabs whose strict schema lacks the key.
+    const kept = { submission: cancelled, seniorCardArchived: true }
+    expect(jobQueueSubmissionResponseSchema.parse(kept)).toEqual(kept)
+    for (const extra of [{ seniorCardArchived: false }, { seniorCardMoved: true }]) {
+      expect(
+        jobQueueSubmissionResponseSchema.safeParse({ submission: cancelled, ...extra }).success,
+      ).toBe(false)
+    }
     const dismissal = { opportunityId: U1, scope: 'TEAM', reason: 'SPAM', hidden: true, version: 2 }
     expect(jobQueueDismissalResponseSchema.parse(dismissal)).toEqual(dismissal)
     expect(jobQueueRecomputeResponseSchema.parse({ runId: U1 })).toEqual({ runId: U1 })

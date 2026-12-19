@@ -196,6 +196,19 @@ describe('«Записати подачу» (AC 1, AC 2)', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
+  it('backlog 468: adds that the senior archived the card when the answer says so', async () => {
+    const answer = submitted()
+    post.mockResolvedValueOnce({ ...answer, data: { ...answer.data, seniorCardArchived: true } })
+    renderCard()
+    fireEvent.click(submitButton())
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Подачу записано: Олена Коваль', {
+        ...JOB_QUEUE_TOAST,
+        description: 'Сеньйор раніше прибрав цю картку в архів, тому вона там і залишиться.',
+      }),
+    )
+  })
+
   it.each([
     ['HR', HR],
     ['ADMIN', ADMIN],

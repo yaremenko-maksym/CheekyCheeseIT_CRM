@@ -56,15 +56,18 @@ async function lockBoardForWrite(
 
 /**
  * Backlog 468: the `archivedBy` write of a stage change. Entering ARCHIVED records the actor,
- * leaving it clears the column, anything else (a reorder inside a column) leaves it alone.
+ * leaving it clears the column and the re-submitted mark, which speaks of an archived card only;
+ * anything else (a reorder inside a column) leaves both alone.
  */
 export function archivedByChange(
   oldStage: Interview['stage'],
   newStage: Interview['stage'],
   actorId: string,
-): { archivedBy?: string | null } {
+): { archivedBy?: string | null; resubmittedAt?: null } {
   if (newStage === 'ARCHIVED' && oldStage !== 'ARCHIVED') return { archivedBy: actorId }
-  if (oldStage === 'ARCHIVED' && newStage !== 'ARCHIVED') return { archivedBy: null }
+  if (oldStage === 'ARCHIVED' && newStage !== 'ARCHIVED') {
+    return { archivedBy: null, resubmittedAt: null }
+  }
   return {}
 }
 
@@ -129,6 +132,7 @@ export class InterviewsService {
       vacancyUrl: i.vacancyUrl ?? null,
       callUrl: i.callUrl ?? null,
       scheduledAt: i.scheduledAt ? i.scheduledAt.toISOString() : null,
+      resubmittedAt: i.resubmittedAt ? i.resubmittedAt.toISOString() : null,
       stage: i.stage,
       notesDomain: (i.notesDomain ?? null) as ItDomain | null,
       notesTechStack: i.notesTechStack ?? null,

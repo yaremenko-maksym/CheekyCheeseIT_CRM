@@ -46,7 +46,15 @@ export const jobQueueCancelSubmissionRequestSchema = z
   .strict()
 
 export const jobQueueSubmissionResponseSchema = z
-  .object({ submission: jobQueueSubmissionSchema })
+  .object({
+    submission: jobQueueSubmissionSchema,
+    /**
+     * Backlog 468: the senior had archived this vacancy's interview card, and it stays archived.
+     * Sent only when true: the object is strict, so a tab with an older bundle refuses an answer
+     * that carries a key it does not know.
+     */
+    seniorCardArchived: z.literal(true).optional(),
+  })
   .strict()
 
 /**

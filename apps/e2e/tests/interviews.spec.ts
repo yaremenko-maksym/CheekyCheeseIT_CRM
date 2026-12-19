@@ -176,6 +176,32 @@ test.describe('Interviews (Kanban) page', () => {
       await expect(page.getByText(assertInCatalog(uk, 'Відмова')).first()).toBeVisible()
       await expect(page.getByText(assertInCatalog(uk, 'Архів')).first()).toBeVisible()
     })
+
+    test('backlog 468: an archived card HR submitted again shows the mark, on the board and in the sheet', async ({
+      asSenior: page,
+    }) => {
+      const mark = assertInCatalog(uk, 'Подано повторно')
+      await page.route(new RegExp(`${API_RE}/interviews(\\?.*)?$`), (r) =>
+        r.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([
+            { ...INTERVIEWS[0], stage: 'ARCHIVED', resubmittedAt: '2026-12-19T10:00:00.000Z' },
+            { ...INTERVIEWS[1], stage: 'ARCHIVED', resubmittedAt: null },
+          ]),
+        }),
+      )
+      await page.goto('/interviews')
+      await waitForBoardReady(page)
+      const cardOf = (company: string) =>
+        page.getByRole('button').filter({ hasText: company }).first()
+      await expect(cardOf('Acme Corp').getByText(mark)).toBeVisible()
+      await expect(cardOf('Beta Startup')).toBeVisible()
+      await expect(cardOf('Beta Startup').getByText(mark)).toHaveCount(0)
+
+      const sheet = await openInterviewSheet(page, 'Acme Corp')
+      await expect(sheet.getByText(mark)).toBeVisible()
+    })
   })
 
   // -------------------------------------------------------------------------

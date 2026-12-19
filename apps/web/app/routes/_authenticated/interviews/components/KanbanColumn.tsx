@@ -3,7 +3,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import { ExternalLink, Phone } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
-import { useLingui } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { formatDate } from '@crm/shared'
 import type { InterviewDto, InterviewStage } from '@crm/shared'
 import { cn } from '@/lib/utils'
@@ -11,7 +11,28 @@ import { safeHttpUrl } from '@/lib/safe-http-url'
 import { useLocale } from '@/lib/i18n'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { getInitials } from '@/components/users/constants'
-import { COLUMN_BG, COLUMN_HEADER_BG, STAGE_COLORS, STAGE_LABEL_MESSAGES } from '../constants'
+import {
+  COLUMN_BG,
+  COLUMN_HEADER_BG,
+  STAGE_BADGE_COLORS,
+  STAGE_COLORS,
+  STAGE_LABEL_MESSAGES,
+  isResubmitted,
+} from '../constants'
+
+function ResubmittedMark({ interview }: { interview: InterviewDto }) {
+  if (!isResubmitted(interview)) return null
+  return (
+    <span
+      className={cn(
+        'mt-1.5 inline-flex rounded-md border px-1.5 py-0.5 text-xs',
+        STAGE_BADGE_COLORS.SUBMITTED,
+      )}
+    >
+      <Trans>Подано повторно</Trans>
+    </span>
+  )
+}
 
 // ── Sortable card ─────────────────────────────────────────────────────────
 
@@ -66,6 +87,7 @@ export function InterviewCard({
       <p className="font-semibold text-sm text-foreground truncate leading-tight">
         {interview.companyName}
       </p>
+      <ResubmittedMark interview={interview} />
 
       {/* Links row — vacancy + call chip */}
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -172,6 +194,7 @@ export function InterviewCardStatic({ interview }: { interview: InterviewDto }) 
       <p className="font-semibold text-sm text-foreground truncate leading-tight">
         {interview.companyName}
       </p>
+      <ResubmittedMark interview={interview} />
       <div className="mt-2 flex items-center justify-between gap-2">
         {interview.hrName && (
           <div className="flex items-center gap-1.5 min-w-0">

@@ -269,8 +269,11 @@ describe('archivedByChange — backlog 468', () => {
     expect(archivedByChange('SUBMITTED', 'ARCHIVED', ACTOR)).toEqual({ archivedBy: ACTOR })
   })
 
-  it('clears the column on leaving ARCHIVED', () => {
-    expect(archivedByChange('ARCHIVED', 'SUBMITTED', ACTOR)).toEqual({ archivedBy: null })
+  it('clears the column and the re-submitted mark on leaving ARCHIVED', () => {
+    expect(archivedByChange('ARCHIVED', 'SUBMITTED', ACTOR)).toEqual({
+      archivedBy: null,
+      resubmittedAt: null,
+    })
   })
 
   it('leaves it alone on a reorder inside ARCHIVED and on any other move', () => {
@@ -321,13 +324,19 @@ describe('InterviewsService.move — archived_by (backlog 468)', () => {
       { assertUpdateAccess: () => Promise.resolve() } as never,
     )
 
-    await service.move(cardId, { stage: 'ARCHIVED', position: 0 }, ADMIN)
+    const unmarked = await service.move(cardId, { stage: 'ARCHIVED', position: 0 }, ADMIN)
 
     expect(sets[0]).toEqual({
       stage: 'ARCHIVED',
       updatedAt: expect.any(Date),
       archivedBy: ADMIN.id,
     })
+
+    // The DTO carries the re-submitted mark as an ISO string, and null without one.
+    expect(unmarked.resubmittedAt).toBeNull()
+    Object.assign(card, { resubmittedAt: new Date('2026-12-19T10:00:00Z') })
+    const marked = await service.move(cardId, { stage: 'ARCHIVED', position: 0 }, ADMIN)
+    expect(marked.resubmittedAt).toBe('2026-12-19T10:00:00.000Z')
   })
 })
 

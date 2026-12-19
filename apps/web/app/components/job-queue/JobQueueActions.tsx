@@ -86,6 +86,9 @@ import { ownSubmission, ownTaken, submittedElsewhere } from './MatchedSeniors'
 /** §5.6: the one conflict text, used everywhere; it never says who changed what, or where. */
 export const CONFLICT_NOTE = msg`Дані змінилися. Оновіть картку й повторіть.`
 
+/** Backlog 468: added to the success toast of both submits when the senior's card stays archived. */
+export const SENIOR_CARD_ARCHIVED_NOTE = msg`Сеньйор раніше прибрав цю картку в архів, тому вона там і залишиться.`
+
 /**
  * QA-MED-2 / UX-L-3 / QA-LOW-2: every toast of the queue actions gets 44 px targets on mobile, on
  * these toasts only (sonner's styles are unlayered, hence `!`). The close keeps its 20 px circle; a
@@ -1000,10 +1003,15 @@ export function SeniorAction({
         ...(confirmPossibleDuplicate ? { confirmPossibleDuplicate: true } : {}),
       })
       .then(
-        () => {
+        (res) => {
           focusAfter.current = { taken: true }
           setConfirming(false)
-          toast.success(t`Подачу записано: ${who}`, JOB_QUEUE_TOAST)
+          toast.success(
+            t`Подачу записано: ${who}`,
+            res.seniorCardArchived
+              ? { ...JOB_QUEUE_TOAST, description: t(SENIOR_CARD_ARCHIVED_NOTE) }
+              : JOB_QUEUE_TOAST,
+          )
         },
         (error: unknown) => {
           if (getJobQueuePossibleDuplicateConflict(error)) return setConfirming(true)

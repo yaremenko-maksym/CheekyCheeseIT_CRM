@@ -43,6 +43,11 @@ export const interviewSchema = z.object({
    */
   scheduledAt: z.string().datetime().nullish(),
   stage: interviewStageSchema,
+  /**
+   * Backlog 468: when HR submitted the vacancy again while this card stayed in the archive its
+   * senior put it in; null without such a submission. `.nullish()` for the same deploy window.
+   */
+  resubmittedAt: z.string().datetime().nullish(),
   notesDomain: itDomainSchema.nullable(),
   notesTechStack: z.string().nullable(),
   notesTeamSize: z.string().nullable(),
