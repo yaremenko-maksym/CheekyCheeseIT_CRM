@@ -8,11 +8,8 @@
  *   2. DROP posts a $1000 DROP_INCOME (PENDING).
  *   3. ADMIN validates → backend cascade (transactions.service §validate)
  *      flips DROP_INCOME→VALIDATED, creates the payout_request + placeholder
- *      PAYOUT row (PENDING_PAYMENT). NOTE: Phase 2 distribution math
- *      (PAYOUT_DROP + 2× PAYOUT_ADMIN inserts) fires LATER in
- *      `payPayoutRequest` — the manual confirmation flow lives BEFORE that
- *      step (DROP hasn't paid yet → ADMIN records that money
- *      already arrived off-platform).
+ *      PAYOUT row (PENDING_PAYMENT). The DROP has not paid in the CRM:
+ *      ADMIN records that the money already arrived off-platform.
  *   4. ADMIN opens /finance, clicks «Подтвердить оплату» on the PAYOUT row.
  *   5. Picks Maksym in the recipient select → submits.
  *   6. Asserts:
@@ -22,9 +19,9 @@
  *      - UI: PAYOUT row badge reads «Оплачено» (PAID), new PAYOUT_CONFIRMED
  *        row appears in the table.
  *
- * Phase 2 auto-50/50 PAYOUT_ADMIN distribution is NOT touched — the manual
- * confirmation flow lives in parallel as a safety net. See AC6
- * (phase2-auto-distribution-regression.spec.ts) for the regression guard.
+ * The manual confirmation settles the bundled incomes and books the drop
+ * project's obligations with the same steps as `payPayoutRequest` (issue
+ * #1696). phase2-auto-distribution-regression.spec.ts covers both paths.
  *
  * Cleanup: cascade-archive the drop (kills team + project + transactions).
  *

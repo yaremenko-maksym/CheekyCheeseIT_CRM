@@ -19,9 +19,8 @@
  *      - UI: success toast, PAYOUT badge «Оплачено», new row visible.
  *
  * NOTE: Phase 3 confirm runs BEFORE `payPayoutRequest` — the idempotency
- * guard requires PAYOUT.status=PENDING_PAYMENT. The legacy Phase 2 senior
- * cascade (2× PAYOUT_ADMIN inserts) fires only if SENIOR actually pays;
- * this test deliberately skips that path.
+ * guard requires PAYOUT.status=PENDING_PAYMENT. Both paths settle the
+ * payout with the same steps (issue #1696).
  *
  * Cleanup: archive the project owner-side via the spec helper (none needed
  * for the senior — the SENIOR is a seed user, just delete the project).
@@ -138,6 +137,9 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       }
       expect(payoutBody.validatedBy).not.toBeNull()
       expect(payoutBody.validatedAt).not.toBeNull()
+
+      // The bundled income is settled together with the payout (issue #1696).
+      expect((await getTransactionViaAPI(page, incomeTxId)).status).toBe('PAID')
 
       const projectTxs = await listTransactionsByProjectViaAPI(page, projectId)
       const confirmedRows = projectTxs.filter((t) => t.type === 'PAYOUT_CONFIRMED')
