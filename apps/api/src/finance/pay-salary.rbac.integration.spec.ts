@@ -304,7 +304,7 @@ describe.skipIf(!hasDatabaseUrl())(
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: ADMIN.id,
           currency: 'USDT',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xpaysalaryrbacspec',
+          receiptExternalUrl: 'https://etherscan.io/address/0xpaysalaryrbacspec',
         },
       })
       return res.statusCode

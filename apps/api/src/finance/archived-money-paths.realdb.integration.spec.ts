@@ -98,7 +98,7 @@ const SENIOR: SessionUser = {
   seniorSharePercent: SENIOR_SHARE,
 }
 
-const EXPLORER_RECEIPT = 'https://etherscan.io/tx/0xam88archivedmoneypathsspec'
+const EXPLORER_RECEIPT = 'https://etherscan.io/address/0xam88archivedmoneypathsspec'
 const WALLET = '0xC0FFEE0000000000000000000000000000000f88'
 
 const fakeNbu: Pick<NbuCurrencyService, 'getRates'> = {
