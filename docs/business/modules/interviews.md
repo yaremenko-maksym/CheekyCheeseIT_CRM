@@ -9,6 +9,7 @@ HR negotiates with recruiters **on behalf of a SENIOR**. Each SENIOR has a perso
 ### Board access
 
 - **ADMIN/HR**: see the boards of all/their SENIORs, switch via `?seniorId=uuid`
+- **MANAGER**: sees the boards of the SENIORs in their scope, changes only those where the SENIOR is theirs alone
 - **SENIOR**: sees only their own board
 
 ### Stages
@@ -46,10 +47,10 @@ stage enum: `SUBMITTED | HR_SCREEN | ENGLISH_CHECK | TECH_INTERVIEW | FINAL_INTE
 
 ```
 GET    /api/interviews?seniorId=<uuid>   → board (RBAC filtered)
-POST   /api/interviews                   → create (HR, ADMIN)
+POST   /api/interviews                   → create (ADMIN, HR, SENIOR, MANAGER)
 PATCH  /api/interviews/:id               → update data
 PATCH  /api/interviews/:id/move          → move { stage, position }
-DELETE /api/interviews/:id               → delete (ADMIN only)
+DELETE /api/interviews/:id               → delete (ADMIN, HR)
 ```
 
 ## Frontend specifics

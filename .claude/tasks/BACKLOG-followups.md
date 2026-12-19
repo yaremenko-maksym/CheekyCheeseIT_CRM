@@ -2612,7 +2612,7 @@ Version 0.8.15 breaks two resume-extraction specs (`resume-text-extraction.servi
 
 ## 180. `apps/api/tsconfig.spec.json` is part of no gate and carries 2227 errors
 
-(fix round 2 of #664): that is exactly why a duplicate import (TS2300) in two integration specs survived until review — esbuild/Vitest collapses it, `pnpm typecheck` does not see the specs. The count was about 448 then and 2227 on 2026-12-19 (`pnpm --filter @crm/api typecheck:specs`); the review of PR #1700 found two more wrong types in specs. A ratchet in CI that refuses a higher number allows the cleanup zone by zone. Required behavior: either the specs are typed cleanly and the config is wired into the CI typecheck, or the config is deleted so as not to create an illusion of checking. Check: `pnpm --filter @crm/api exec tsc -p tsconfig.spec.json --noEmit` → 0 and there is a step in `ci.yml`.
+(fix round 2 of #664): that is exactly why a duplicate import (TS2300) in two integration specs survived until review — esbuild/Vitest collapses it, `pnpm typecheck` does not see the specs. The count was about 448 then and 2227 on 2026-12-19 (`pnpm --filter @crm/api typecheck:specs`). A ratchet in CI that refuses a higher number allows the cleanup zone by zone. Required behavior: either the specs are typed cleanly and the config is wired into the CI typecheck, or the config is deleted so as not to create an illusion of checking. Check: `pnpm --filter @crm/api exec tsc -p tsconfig.spec.json --noEmit` → 0 and there is a step in `ci.yml`.
 
 ## 181. `resume-render-responsiveness.spec.ts` measures the machine, not the code
 
@@ -9560,10 +9560,12 @@ Source: PR #1640 manual QA MQA-4.
 
 **Open (medium, DevOps).** `deploy.yml` holds about 100 `appleboy/scp-action` steps, one per SQL file. Each opens
 its own connection and takes about 12 seconds, so the job "Copy compose files to VPS" alone runs for about 20
-minutes of every deploy. Copy the whole DDL directory in one step and keep the existence checks of the hard-required
-files. The same workflow checks the repository out several times in one job; drop the copies that no later step needs.
+minutes of every deploy. Copy all wired files in one step and keep the existence checks of the hard-required files. Do not
+copy the files listed in `KNOWN_NOT_WIRED` of `check-prod-ddl-wiring.py`: they are deliberately unwired. The same
+workflow checks the repository out several times in one job; drop a checkout only if no later step needs it, and keep
+the rollback ones and the `if: always()` one.
 Blocked on 2026-12-19: PR #1689 and PR #1698 change `deploy.yml`.
-**Verify:** one copy step moves every DDL file; a missing hard-required file still fails the deploy; the job takes
+**Verify:** one copy step moves every wired DDL file and none of `KNOWN_NOT_WIRED`; a missing hard-required file still fails the deploy; the job takes
 under 3 minutes.
 
 Source: gardener run 2026-12-19, deploy run 50422204404.
@@ -9610,7 +9612,7 @@ Source: gardener run 2026-12-19, audit finding 12.
 planner works at a time until the backlog is closed. Largest first in the job-sourcing and resumes zones:
 `api-json.provider.ts`, `job-sourcing.service.ts`, `reporting-provider.ts`, `resumes.service.ts`,
 `job-run-ledger.ts`, `queue-actions.service.ts`, `manifest.ts`, `html-provider.ts`, `JobQueueActions.tsx`; the command below lists the smaller ones. Files in the finance, projects, teams,
-users and contracts zones also wait for the open PRs there (see 539 for the finance ones).
+users and contracts zones also wait for the open PRs there (539 already covers two of the seven finance files).
 **Verify:** `git ls-files` with `wc -l` lists no non-test `.ts` or `.tsx` file over 800 lines except
 `ledger-catalog.snapshot.ts`, `manifest.definitions.ts` and `*.gen.ts`.
 
