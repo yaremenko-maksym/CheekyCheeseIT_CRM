@@ -411,6 +411,19 @@ export class ProjectsService {
       if (!inserted) throw new Error('Failed to insert project')
       await markProjectClientDirty(tx, inserted.id, 'project.create') // r5 4.6 S5
 
+      // Mirror to project_finance_settings so the existing
+      // transactions.service.ts SENIOR_INCOME calc keeps reading the same
+      // effective value via `project.financeSettings.seniorSharePercentOverride`.
+      // In this transaction: no one can save the settings of a project before it is committed (FS-1).
+      if (data.seniorSharePercentOverride !== undefined || override !== null) {
+        await this.shareChange.syncFinanceSettingsOverride(
+          inserted.id,
+          override,
+          currentUser.id,
+          tx,
+        )
+      }
+
       const approvalRows = await this.approvals.proposeInTx(tx, {
         subjectType: ProjectsService.APPROVAL_SUBJECT_TYPE,
         subjectId: inserted.id,
@@ -459,13 +472,6 @@ export class ProjectsService {
       return [inserted]
     }
     const [project] = await withDeadlockRetry(() => this.db.db.transaction(insertDraft))
-
-    // Mirror to project_finance_settings so the existing
-    // transactions.service.ts SENIOR_INCOME calc keeps reading the same
-    // effective value via `project.financeSettings.seniorSharePercentOverride`.
-    if (project && (data.seniorSharePercentOverride !== undefined || override !== null)) {
-      await this.shareChange.syncFinanceSettingsOverride(project.id, override, currentUser.id)
-    }
 
     const created = (await this.db.db.query.projects.findFirst({
       where: eq(projects.id, project!.id),
@@ -702,7 +708,8 @@ export class ProjectsService {
         currentUser,
         // ORCH-3 (fix-round 7): companyName, не projects.name — параметр остаётся
         // projectName (см. NotifyPendingShareInput/proposeSeniorShareChange).
-        before.companyName,
+        // The name as this PATCH leaves it.
+        written.companyName ?? before.companyName,
         effectiveAfterApproval,
       )
     }

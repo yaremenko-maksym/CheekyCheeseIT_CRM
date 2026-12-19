@@ -50,6 +50,15 @@ const MINIMAL_DTO: CreateProjectDto = {
 
 function buildHarness() {
   let capturedValues: Record<string, unknown> | undefined
+  const tx = {
+    insert: (_table: unknown) => ({
+      values: (values: Record<string, unknown>) => {
+        capturedValues = values
+        return { returning: async () => [{ id: 'proj-new', ...values }] }
+      },
+    }),
+  }
+  let inTransaction = false
   const db = {
     db: {
       query: {
@@ -76,15 +85,12 @@ function buildHarness() {
           }),
         },
       },
-      transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
-        fn({
-          insert: (_table: unknown) => ({
-            values: (values: Record<string, unknown>) => {
-              capturedValues = values
-              return { returning: async () => [{ id: 'proj-new', ...values }] }
-            },
-          }),
-        }),
+      transaction: async <T>(fn: (handle: unknown) => Promise<T>): Promise<T> => {
+        inTransaction = true
+        const result = await fn(tx)
+        inTransaction = false
+        return result
+      },
     },
   }
   const auditLog = { record: vi.fn(async () => undefined) }
@@ -97,7 +103,15 @@ function buildHarness() {
     hrAccess,
     approvals: approvals as never,
   })
-  return { service, approvals, getCapturedValues: () => capturedValues }
+  /** The calls of the settings write, each with whether the creating transaction was still open. */
+  const settingsWrites: { args: unknown[]; inTransaction: boolean }[] = []
+  const { shareChange } = service as unknown as {
+    shareChange: { syncFinanceSettingsOverride: (...args: unknown[]) => Promise<void> }
+  }
+  vi.spyOn(shareChange, 'syncFinanceSettingsOverride').mockImplementation(async (...args) => {
+    settingsWrites.push({ args, inTransaction })
+  })
+  return { service, approvals, tx, settingsWrites, getCapturedValues: () => capturedValues }
 }
 
 describe('ProjectsService.create — optional field mapping (pre-existing, relocated by Д1)', () => {
@@ -162,5 +176,26 @@ describe('ProjectsService.create — optional field mapping (pre-existing, reloc
       expect.anything(),
       expect.objectContaining({ approverUserIds: [SENIOR_ID] }),
     )
+  })
+})
+
+// FS-1: a save of the finance settings between the two commits met a missing or a stale row.
+describe('ProjectsService.create — the finance settings', () => {
+  it.each([35, null])(
+    'an explicit senior share (%s) is copied in the creating tx',
+    async (share) => {
+      const { service, tx, settingsWrites } = buildHarness()
+      await service.create({ ...MINIMAL_DTO, seniorSharePercentOverride: share }, ADMIN)
+      expect(settingsWrites).toHaveLength(1)
+      expect(settingsWrites[0]!.args.slice(0, 3)).toEqual(['proj-new', share, ADMIN.id])
+      expect(settingsWrites[0]!.args[3]).toBe(tx)
+      expect(settingsWrites[0]!.inTransaction).toBe(true)
+    },
+  )
+
+  it('no share given and no drop: no settings row', async () => {
+    const { service, settingsWrites } = buildHarness()
+    await service.create(MINIMAL_DTO, ADMIN)
+    expect(settingsWrites).toEqual([])
   })
 })
