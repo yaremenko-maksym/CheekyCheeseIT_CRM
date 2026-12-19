@@ -250,6 +250,7 @@ notifications and the invoice run after the commit.
   1.1 s pause, and the bound is easy to prove: five calls of 10 s at most plus 1.1 s is 51.1 s, under the
   60 s `proxy_read_timeout` of nginx. The 10 s limit now covers reading the body too.
 - A1-12. `role="alert"` is in the shared `ReceiptInput`, so every form that uses it announces the error.
+  The error also scrolls itself into view, as `SubmitErrorBanner` does.
 - Merge check for #1712 and #1716 (no task file change needed there). The Etherscan check runs before the
   settlement transaction opens, so a retry after a deadlock never repeats the call. Each settlement step
   is one whole transaction inside `withDeadlockRetry`: a repeat starts from a rolled-back state, and

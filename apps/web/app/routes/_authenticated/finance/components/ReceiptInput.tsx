@@ -132,6 +132,11 @@ interface ReceiptInputProps {
   errorTestId?: string
 }
 
+/** On a short screen the error can appear under the footer of the dialog. */
+const scrollToError = (error: HTMLElement | null) => {
+  error?.scrollIntoView({ block: 'nearest' })
+}
+
 export function ReceiptInput({
   state,
   onChange,
@@ -564,6 +569,7 @@ export function ReceiptInput({
       )}
       {shownError && (
         <p
+          ref={scrollToError}
           id={errorId}
           role="alert"
           className="text-[11px] text-destructive"

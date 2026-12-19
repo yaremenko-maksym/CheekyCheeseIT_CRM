@@ -415,6 +415,21 @@ describe('ReceiptInput — the error under the field', () => {
     expect(field()).toHaveAccessibleDescription('Додайте чек')
   })
 
+  it('the error scrolls itself into view once, when it appears', () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+    renderField()
+    type(MALFORMED)
+    expect(scrollIntoView).not.toHaveBeenCalled()
+
+    fireEvent.blur(field())
+    expect(scrollIntoView.mock.contexts).toEqual([screen.getByTestId('receipt-input-error')])
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+
+    type(`${MALFORMED}d`)
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    scrollIntoView.mockRestore()
+  })
+
   it('the error of the form is shown in the file mode too', () => {
     renderField({ state: emptyReceiptState(), error: 'Додайте чек' })
     expect(screen.queryByTestId('receipt-input-url-field')).not.toBeInTheDocument()
