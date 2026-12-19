@@ -149,6 +149,8 @@ export async function lockProjectDecision(
  * lock, so writing it back could restore a drop a concurrent write had just changed.
  * Any change of the drop (a clear included) runs under the project row lock, taken after the `users`
  * rows its writes reference (ascending id, CR-H-1 of #1712); when the locked row is still a DRAFT, `onDraftDropChange` gets the drop it really replaces, after the write.
+ * Exception: a new `managerId` in the same patch takes KEY SHARE on the manager's `users` row after the project.
+ * No cycle: no code that locks a MANAGER `FOR UPDATE` then locks or writes a project.
  */
 export async function writeProjectUpdate(
   db: DatabaseService['db'],
