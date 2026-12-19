@@ -20,5 +20,5 @@ PATCH  /api/users/me/requisites → update own payment requisites
 
 ## Edge Cases
 
-- The login email comes from Google OAuth and the user cannot change it
+- The login email is set in the CRM when the account is created; Google sign-in must match it, and the user cannot change it
 - SENIOR and ADMIN may save only USDT (ERC-20) requisites
