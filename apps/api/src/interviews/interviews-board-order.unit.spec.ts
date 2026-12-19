@@ -15,12 +15,12 @@
  * It asserts the COMPILED SQL of each `orderBy` entry, not that "findMany was called": drop an
  * entry, reorder two, or swap `asc` for `desc`, and the expected array no longer matches.
  */
-import type { SQL } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
 
-import { InterviewsService } from './interviews.service'
+import { archivedByChange, InterviewsService } from './interviews.service'
 
 const ADMIN = {
   id: '0b0a0000-0000-4000-aa00-000000000001',
@@ -147,8 +147,12 @@ describe('InterviewsService.move — position renormalisation order (SO-L-2)', (
     }
 
     const updates: Array<{ whereArg: unknown; setArg: unknown }> = []
+    const executed: SQL[] = []
     const tx = {
-      execute: () => Promise.resolve({ rows: [{ id: cardId, stage: card.stage }] }),
+      execute: (q: SQL) => {
+        executed.push(q)
+        return Promise.resolve({ rows: [{ id: cardId, stage: card.stage }] })
+      },
       update: () => ({
         set: (setArg: unknown) => ({
           where: (whereArg: unknown) => {
@@ -195,17 +199,135 @@ describe('InterviewsService.move — position renormalisation order (SO-L-2)', (
     // Initial update sets { stage, updatedAt } on cardId only (R5-L-4: no position write)
     expect(updates[0]?.setArg).not.toHaveProperty('position')
     expect(updates[0]?.setArg).toEqual({ stage: 'HR_SCREEN', updatedAt: expect.any(Date) })
-    // Renumbering updates should renumber [incumbentAId, cardId, incumbentBId] to [0, 1, 2]
-    const renumberedUpdates = updates.slice(1).map((u) => ({
-      id: dialect.sqlToQuery(u.whereArg as SQL).params[0] as string,
-      position: (u.setArg as { position: number }).position,
-    }))
+    // Backlog 370: no per-row position UPDATE any more, one batched statement instead.
+    expect(updates).toHaveLength(1)
+    const batch = executed.map((q) => dialect.sqlToQuery(q)).filter((q) => /^UPDATE/.test(q.sql))
+    expect(batch).toHaveLength(1)
+    expect(batch[0]!.sql).toMatch(
+      /^UPDATE interviews AS i SET position = v\.position\s+FROM \(VALUES \(\$1::uuid, \$2::int\), \(\$3::uuid, \$4::int\), \(\$5::uuid, \$6::int\)\) AS v\(id, position\)\s+WHERE i\.id = v\.id$/,
+    )
+    // [incumbentAId, cardId, incumbentBId] renumbered to [0, 1, 2]
+    expect(batch[0]!.params).toEqual([incumbentAId, 0, cardId, 1, incumbentBId, 2])
+  })
 
-    expect(renumberedUpdates).toEqual([
-      { id: incumbentAId, position: 0 },
-      { id: cardId, position: 1 },
-      { id: incumbentBId, position: 2 },
-    ])
+  it('a cross-column move renumbers the old column and the new one in the same statement', async () => {
+    const cardId = '0b0a0000-0000-4000-aa00-000000000003'
+    const oldA = '0b0a0000-0000-4000-aa00-000000000006'
+    const newA = '0b0a0000-0000-4000-aa00-000000000007'
+    const card = {
+      id: cardId,
+      seniorId: SENIOR_ID,
+      stage: 'HR_SCREEN',
+      position: 0,
+      companyName: 'Acme Corp',
+      senior: { displayName: 'Senior Name' },
+      hr: null,
+      createdAt: new Date('2026-11-19T10:00:03Z'),
+      updatedAt: new Date('2026-11-19T10:00:03Z'),
+    }
+    const executed: SQL[] = []
+    const columns = [[{ id: oldA, position: 2 }], [{ id: newA, position: 0 }]]
+    const tx = {
+      execute: (q: SQL) => {
+        executed.push(q)
+        return Promise.resolve({ rows: [{ id: cardId, stage: 'HR_SCREEN' }] })
+      },
+      update: () => ({ set: () => ({ where: () => Promise.resolve() }) }),
+      query: {
+        interviews: {
+          findMany: () => Promise.resolve(columns.shift() ?? []),
+          findFirst: () => Promise.resolve(card),
+        },
+      },
+    }
+    const db = {
+      db: {
+        query: { interviews: { findFirst: () => Promise.resolve(card) } },
+        transaction: async <T>(cb: (txArg: typeof tx) => Promise<T>): Promise<T> => cb(tx),
+      },
+    }
+    const service = new InterviewsService(
+      db as never,
+      {} as never,
+      { assertUpdateAccess: () => Promise.resolve() } as never,
+    )
+
+    await service.move(cardId, { stage: 'TECH_INTERVIEW', position: 5 }, ADMIN)
+
+    const dialect = new PgDialect()
+    const batch = executed.map((q) => dialect.sqlToQuery(q)).filter((q) => /^UPDATE/.test(q.sql))
+    expect(batch).toHaveLength(1)
+    // Old column: oldA -> 0. New column: newA -> 0, the moved card clamped to the end -> 1.
+    expect(batch[0]!.params).toEqual([oldA, 0, newA, 0, cardId, 1])
+  })
+})
+
+describe('archivedByChange — backlog 468', () => {
+  const ACTOR = '0b0a0000-0000-4000-aa00-0000000000ac'
+
+  it('records the actor on entering ARCHIVED', () => {
+    expect(archivedByChange('SUBMITTED', 'ARCHIVED', ACTOR)).toEqual({ archivedBy: ACTOR })
+  })
+
+  it('clears the column on leaving ARCHIVED', () => {
+    expect(archivedByChange('ARCHIVED', 'SUBMITTED', ACTOR)).toEqual({ archivedBy: null })
+  })
+
+  it('leaves it alone on a reorder inside ARCHIVED and on any other move', () => {
+    expect(archivedByChange('ARCHIVED', 'ARCHIVED', ACTOR)).toEqual({})
+    expect(archivedByChange('HR_SCREEN', 'TECH_INTERVIEW', ACTOR)).toEqual({})
+  })
+})
+
+describe('InterviewsService.move — archived_by (backlog 468)', () => {
+  it('writes the acting user into archivedBy when the card is moved into ARCHIVED', async () => {
+    const cardId = '0b0a0000-0000-4000-aa00-000000000003'
+    const card = {
+      id: cardId,
+      seniorId: SENIOR_ID,
+      stage: 'SUBMITTED',
+      position: 0,
+      companyName: 'Acme Corp',
+      senior: { displayName: 'Senior Name' },
+      hr: null,
+      createdAt: new Date('2026-11-19T10:00:03Z'),
+      updatedAt: new Date('2026-11-19T10:00:03Z'),
+    }
+    const sets: unknown[] = []
+    const tx = {
+      execute: () => Promise.resolve({ rows: [{ id: cardId, stage: 'SUBMITTED' }] }),
+      update: () => ({
+        set: (setArg: unknown) => {
+          sets.push(setArg)
+          return { where: () => Promise.resolve() }
+        },
+      }),
+      query: {
+        interviews: {
+          findMany: () => Promise.resolve([]),
+          findFirst: () => Promise.resolve(card),
+        },
+      },
+    }
+    const db = {
+      db: {
+        query: { interviews: { findFirst: () => Promise.resolve(card) } },
+        transaction: async <T>(cb: (txArg: typeof tx) => Promise<T>): Promise<T> => cb(tx),
+      },
+    }
+    const service = new InterviewsService(
+      db as never,
+      {} as never,
+      { assertUpdateAccess: () => Promise.resolve() } as never,
+    )
+
+    await service.move(cardId, { stage: 'ARCHIVED', position: 0 }, ADMIN)
+
+    expect(sets[0]).toEqual({
+      stage: 'ARCHIVED',
+      updatedAt: expect.any(Date),
+      archivedBy: ADMIN.id,
+    })
   })
 })
 
@@ -230,8 +352,14 @@ describe('InterviewsService.move — concurrent-move serialisation (R5-L-5)', ()
     const events: string[] = []
     const lockQueries: SQL[] = []
     const findManyWhere: SQL[] = []
+    const dialect = new PgDialect()
     const tx = {
       execute: (q: SQL) => {
+        // Backlog 370: the batched position renumbering also goes through `execute`.
+        if (/^UPDATE/.test(dialect.sqlToQuery(q).sql)) {
+          events.push('update')
+          return Promise.resolve({ rows: [] })
+        }
         events.push('lock')
         lockQueries.push(q)
         return Promise.resolve({ rows: lockedRows })
@@ -267,7 +395,6 @@ describe('InterviewsService.move — concurrent-move serialisation (R5-L-5)', ()
       {} as never,
       { assertUpdateAccess: () => Promise.resolve() } as never,
     )
-    const dialect = new PgDialect()
     const moved = service.move(routeId, { stage: 'HR_SCREEN', position: 0 }, ADMIN)
     return {
       moved,
@@ -289,7 +416,7 @@ describe('InterviewsService.move — concurrent-move serialisation (R5-L-5)', ()
     expect(result.events.slice(0, 2)).toEqual(['lock', 'lock'])
     expect(result.events.filter((e) => e === 'lock').length).toBe(2)
     const [userLock, lock] = result.lockQueries()
-    expect(userLock?.sql).toMatch(/FROM users WHERE id = \$1::uuid FOR KEY SHARE/)
+    expect(userLock?.sql).toMatch(/FROM users WHERE id = \$1::uuid FOR NO KEY UPDATE/)
     expect(userLock?.params).toEqual([SENIOR_ID])
     expect(lock?.sql).toMatch(
       /SELECT id, stage FROM interviews\s+WHERE senior_id = \$1::uuid\s+ORDER BY id\s+FOR NO KEY UPDATE/,
@@ -397,7 +524,7 @@ describe('InterviewsService.create — position under the board lock (CR6-L-3)',
     const result = await runCreate([{ value: 2 }])
 
     expect(result.events).toEqual(['lock', 'lock', 'count', 'insert'])
-    expect(result.userLock.sql).toMatch(/FROM users WHERE id = \$1::uuid FOR KEY SHARE/)
+    expect(result.userLock.sql).toMatch(/FROM users WHERE id = \$1::uuid FOR NO KEY UPDATE/)
     expect(result.lock.sql).toMatch(
       /FROM interviews\s+WHERE senior_id = \$1::uuid\s+ORDER BY id\s+FOR NO KEY UPDATE/,
     )
@@ -410,6 +537,7 @@ describe('InterviewsService.create — position under the board lock (CR6-L-3)',
     )
     expect(result.countWhere[0]?.params).toEqual([SENIOR_ID, 'HR_SCREEN'])
     expect(result.inserted[0]?.['position']).toBe(2)
+    expect(result.inserted[0]?.['matchKeyChangedAt']).toEqual(sql`now()`)
   })
 
   it('an empty count result puts the card at position 0', async () => {

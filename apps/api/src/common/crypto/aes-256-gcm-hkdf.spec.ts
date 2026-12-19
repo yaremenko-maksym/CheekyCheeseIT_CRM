@@ -31,6 +31,16 @@ describe('Aes256GcmHkdf', () => {
     expect(() => crypto.decrypt(encrypted)).toThrow()
   })
 
+  it('rejects a truncated (12-byte) GCM tag of an otherwise valid ciphertext (SR-865-L-4)', () => {
+    const crypto = new Aes256GcmHkdf(RAW_KEY, 'test-domain-v1')
+    const encrypted = crypto.encrypt('secret value')
+
+    expect(() =>
+      crypto.decrypt({ ...encrypted, authTag: encrypted.authTag.subarray(0, 12) }),
+    ).toThrow('Unsupported state or unable to authenticate data')
+    expect(crypto.decrypt(encrypted).toString('utf8')).toBe('secret value')
+  })
+
   it('requires a non-empty HKDF info label', () => {
     expect(() => new Aes256GcmHkdf(RAW_KEY, '')).toThrow('HKDF info label is required')
   })

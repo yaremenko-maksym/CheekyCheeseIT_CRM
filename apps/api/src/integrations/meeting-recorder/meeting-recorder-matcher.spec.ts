@@ -1,5 +1,5 @@
 import type { MeetingRecorderRecordingInput } from '@crm/shared'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { DrizzleTx } from '../../database/types'
 import {
@@ -8,9 +8,77 @@ import {
   meetingRecorderAutoMatchEnabled,
   MEETING_RECORDER_MATCH_WINDOW_MS,
   MEETING_RECORDER_UNMATCHABLE_STAGES,
+  meetingRecorderCallStartOnOurClock,
   meetingRecorderMatchKeys,
   MeetingRecorderMatcher,
 } from './meeting-recorder-matcher'
+
+/** Our (database) clock at receipt of the first event that delivered the recording. */
+const RECEIVED_AT = new Date('2026-10-07T13:00:00.000Z')
+
+describe('meetingRecorderCallStartOnOurClock (backlog 291)', () => {
+  it('uses receipt minus duration when the provider clock runs ahead', () => {
+    // Provider clock is 2 h ahead of ours: only end - start (42 min) may be used.
+    expect(
+      meetingRecorderCallStartOnOurClock(
+        { startedAt: '2026-10-07T15:00:00.000Z', endedAt: '2026-10-07T15:42:00.000Z' },
+        RECEIVED_AT,
+      ),
+    ).toEqual(new Date('2026-10-07T12:18:00.000Z'))
+  })
+
+  it("uses the provider's start when it is the earlier one (late delivery, or its clock runs behind)", () => {
+    expect(
+      meetingRecorderCallStartOnOurClock(
+        { startedAt: '2026-10-07T12:00:00.000Z', endedAt: '2026-10-07T12:42:00.000Z' },
+        RECEIVED_AT,
+      ),
+    ).toEqual(new Date('2026-10-07T12:00:00.000Z'))
+  })
+
+  // SR-M-1 (PR #1698): the call ran 12:00-12:42 UTC, the callUrl was written during or after it.
+  it.each([
+    { key: '2026-10-07T12:30:00.000Z', received: '2026-10-07T12:42:05.000Z' },
+    { key: '2026-10-07T12:30:00.000Z', received: '2026-10-07T13:15:00.000Z' },
+    { key: '2026-10-07T12:47:00.000Z', received: '2026-10-07T13:42:00.000Z' },
+  ])(
+    'places the start before a key written at $key, received at $received',
+    ({ key, received }) => {
+      const start = meetingRecorderCallStartOnOurClock(
+        { startedAt: '2026-10-07T12:00:00.000Z', endedAt: '2026-10-07T12:42:00.000Z' },
+        new Date(received),
+      )
+      expect(start!.getTime()).toBeLessThan(Date.parse(key))
+    },
+  )
+
+  it('handles provider timestamps in a non-UTC offset', () => {
+    expect(
+      meetingRecorderCallStartOnOurClock(
+        { startedAt: '2026-10-07T15:00:00+02:00', endedAt: '2026-10-07T13:10:00.000Z' },
+        RECEIVED_AT,
+      ),
+    ).toEqual(new Date('2026-10-07T12:50:00.000Z'))
+  })
+
+  it('is unknown without an end time', () => {
+    expect(
+      meetingRecorderCallStartOnOurClock({ startedAt: '2026-10-07T15:00:00.000Z' }, RECEIVED_AT),
+    ).toBeNull()
+  })
+
+  it('is unknown when start or end is unusable', () => {
+    for (const times of [
+      { startedAt: 'not-a-date', endedAt: '2026-10-07T15:42:00.000Z' },
+      { startedAt: '2026-10-07T15:00:00.000Z', endedAt: 'not-a-date' },
+      // An end before the start is no duration at all, and neither is an end equal to it.
+      { startedAt: '2026-10-07T15:42:00.000Z', endedAt: '2026-10-07T15:00:00.000Z' },
+      { startedAt: '2026-10-07T15:00:00.000Z', endedAt: '2026-10-07T15:00:00.000Z' },
+    ]) {
+      expect(meetingRecorderCallStartOnOurClock(times, RECEIVED_AT)).toBeNull()
+    }
+  })
+})
 
 /**
  * Pure normalization + the short-circuits that must not query at all. Matching
@@ -20,7 +88,8 @@ import {
  */
 
 /**
- * A transaction stub that answers one lookup with `rows`, ignoring the predicate.
+ * A transaction stub that answers one lookup with `rows` and the card lock with `locked`,
+ * ignoring the predicate.
  *
  * It exists only so the mutation gate — which cannot execute an
  * `*.integration.spec.ts` (see `.claude/rules/common/mutation-gate-integration-specs.md`)
@@ -29,10 +98,16 @@ import {
  * predicates are verified against real Postgres in
  * `meeting-recorder-matcher.integration.spec.ts`.
  */
-function txAnswering(rows: Array<{ id: string; stage: 'TECH_INTERVIEW' }>): DrizzleTx {
-  return {
-    select: () => ({ from: () => ({ where: () => ({ limit: async () => rows }) }) }),
+function txAnswering(
+  rows: Array<{ id: string; stage: string }>,
+  locked: Array<{ id: string; stage: string }> = [],
+) {
+  const limit = vi.fn(async (_max: number) => rows)
+  const lock = vi.fn(async (_strength: string, _options: unknown) => locked)
+  const tx = {
+    select: () => ({ from: () => ({ where: () => ({ limit, for: lock }) }) }),
   } as unknown as DrizzleTx
+  return { tx, limit, lock }
 }
 
 /** A transaction that fails the test if the matcher reaches the database. */
@@ -50,6 +125,7 @@ function recording(source: MeetingRecorderRecordingInput['source']): MeetingReco
     id: 'recording-1',
     title: 'Contract interview',
     startedAt: '2026-10-07T12:00:00.000Z',
+    endedAt: '2026-10-07T12:40:00.000Z',
     source,
   }
 }
@@ -89,6 +165,7 @@ describe('MeetingRecorderMatcher', () => {
           meetingId: 'abc-defg-hij',
           meetingUrl: 'https://meet.google.com/abc-defg-hij',
         }),
+        RECEIVED_AT,
       ),
     ).resolves.toBeNull()
   })
@@ -103,10 +180,15 @@ describe('MeetingRecorderMatcher', () => {
           provider: 'google-meet',
           meetingUrl: 'https://example.com/not-a-meet-room',
         }),
+        RECEIVED_AT,
       ),
     ).resolves.toBeNull()
     await expect(
-      matcher.findExactMatch(noQueryTx, recording({ kind: 'meeting', provider: 'google-meet' })),
+      matcher.findExactMatch(
+        noQueryTx,
+        recording({ kind: 'meeting', provider: 'google-meet' }),
+        RECEIVED_AT,
+      ),
     ).resolves.toBeNull()
   })
 
@@ -215,35 +297,79 @@ describe('MeetingRecorderMatcher', () => {
 
   it('does not query when the recording start time is not a date', async () => {
     await expect(
-      new MeetingRecorderMatcher().findExactMatch(noQueryTx, {
-        ...recording({ kind: 'meeting', provider: 'google-meet', meetingId: 'abc-defg-hij' }),
-        startedAt: 'not-a-date',
-      }),
+      new MeetingRecorderMatcher().findExactMatch(
+        noQueryTx,
+        {
+          ...recording({ kind: 'meeting', provider: 'google-meet', meetingId: 'abc-defg-hij' }),
+          startedAt: 'not-a-date',
+        },
+        RECEIVED_AT,
+      ),
     ).resolves.toBeNull()
   })
 
-  it('returns the single candidate the lookup answered with, carrying its stage', async () => {
+  it('does not query for a recording without an end time', async () => {
+    const { endedAt: _endedAt, ...withoutEnd } = recording({
+      kind: 'meeting',
+      provider: 'google-meet',
+      meetingId: 'abc-defg-hij',
+    })
+    await expect(
+      new MeetingRecorderMatcher().findExactMatch(noQueryTx, withoutEnd, RECEIVED_AT),
+    ).resolves.toBeNull()
+  })
+
+  it('returns the single candidate as the card lock read it, carrying its stage', async () => {
+    const { tx, limit, lock } = txAnswering(
+      [{ id: 'interview-1', stage: 'HR_SCREEN' }],
+      [{ id: 'interview-1', stage: 'TECH_INTERVIEW' }],
+    )
     await expect(
       new MeetingRecorderMatcher().findExactMatch(
-        txAnswering([{ id: 'interview-1', stage: 'TECH_INTERVIEW' }]),
+        tx,
         recording({ kind: 'meeting', provider: 'google-meet', meetingId: 'abc-defg-hij' }),
+        RECEIVED_AT,
       ),
     ).resolves.toEqual({
       interviewId: 'interview-1',
       stageAtLink: 'TECH_INTERVIEW',
       matchedBy: 'meeting-id',
     })
+    expect(limit).toHaveBeenCalledExactlyOnceWith(2)
+    expect(lock).toHaveBeenCalledExactlyOnceWith('key share', { skipLocked: true })
   })
 
-  it('refuses an ambiguous answer of two candidates', async () => {
+  // CR-H-3 (PR #1698): the card is being deleted, or stopped matching after the lookup.
+  it('links nothing when the card lock answers no row, and does not try the next key', async () => {
+    const { tx, limit, lock } = txAnswering([{ id: 'interview-1', stage: 'TECH_INTERVIEW' }])
     await expect(
       new MeetingRecorderMatcher().findExactMatch(
-        txAnswering([
-          { id: 'interview-1', stage: 'TECH_INTERVIEW' },
-          { id: 'interview-2', stage: 'TECH_INTERVIEW' },
-        ]),
-        recording({ kind: 'meeting', provider: 'google-meet', meetingId: 'abc-defg-hij' }),
+        tx,
+        recording({
+          kind: 'meeting',
+          provider: 'google-meet',
+          meetingId: 'abc-defg-hij',
+          meetingUrl: 'https://meet.google.com/zzz-zzzz-zzz',
+        }),
+        RECEIVED_AT,
       ),
     ).resolves.toBeNull()
+    expect(limit).toHaveBeenCalledOnce()
+    expect(lock).toHaveBeenCalledOnce()
+  })
+
+  it('refuses an ambiguous answer of two candidates without locking either', async () => {
+    const { tx, lock } = txAnswering([
+      { id: 'interview-1', stage: 'TECH_INTERVIEW' },
+      { id: 'interview-2', stage: 'TECH_INTERVIEW' },
+    ])
+    await expect(
+      new MeetingRecorderMatcher().findExactMatch(
+        tx,
+        recording({ kind: 'meeting', provider: 'google-meet', meetingId: 'abc-defg-hij' }),
+        RECEIVED_AT,
+      ),
+    ).resolves.toBeNull()
+    expect(lock).not.toHaveBeenCalled()
   })
 })

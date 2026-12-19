@@ -5,18 +5,24 @@
  * doubles let the mutation gate see the branches.
  */
 import { ForbiddenException, HttpException } from '@nestjs/common'
+import { sql } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import { InterviewsService } from './interviews.service'
 import { lockExclusiveForManager } from '../common/manager-write-lock'
 import { lockSeniorBoard } from './senior-board-lock'
+import { purgeInterviewRecordingsInTx } from '../integrations/meeting-recorder/media/recording-media-purge.service'
 import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
 
 vi.mock('../common/manager-write-lock', () => ({ lockExclusiveForManager: vi.fn() }))
 const lockMock = vi.mocked(lockExclusiveForManager)
 vi.mock('./senior-board-lock', () => ({ lockSeniorBoard: vi.fn() }))
 const boardMock = vi.mocked(lockSeniorBoard)
+vi.mock('../integrations/meeting-recorder/media/recording-media-purge.service', () => ({
+  purgeInterviewRecordingsInTx: vi.fn(),
+}))
+const purgeMock = vi.mocked(purgeInterviewRecordingsInTx)
 /** Stops a write right after the step under test, so the double needs no further query shape. */
 const STOP = new Error('stop after the step under test')
 
@@ -46,6 +52,11 @@ function service(opts: { seniorIds?: string[]; interviewSeniorId?: string } = {}
   boardMock.mockImplementation(async () => {
     calls.push('board')
     return [{ id: 'int-1', stage: 'HR_SCREEN' }]
+  })
+  purgeMock.mockReset()
+  purgeMock.mockImplementation(async () => {
+    calls.push('purge')
+    return { recordings: [], purgedIds: [], artifacts: [] }
   })
   const del = vi.fn(() => ({
     where: (w: unknown) => (calls.push('delete'), deleted.push(w), Promise.resolve()),
@@ -146,7 +157,9 @@ describe('InterviewsService.remove — role gate and board scope', () => {
     // transaction, before the delete.
     expect(boardMock).toHaveBeenCalledWith(tx, IN_SCOPE)
     expect(lockMock).toHaveBeenCalledWith(tx, HR, IN_SCOPE)
-    expect(calls).toEqual(['lock', 'board', 'delete'])
+    // Backlog 280: the card's recordings are purged in the same tx, by the deleting user.
+    expect(purgeMock).toHaveBeenCalledWith(tx, 'int-1', VIEWER_ID)
+    expect(calls).toEqual(['lock', 'board', 'purge', 'delete'])
   })
 
   it('CR-H-2: a senior refused under the lock refuses the delete and keeps the card', async () => {
@@ -182,7 +195,7 @@ describe('CR-H-2 / SR-M-R3-1: every board write locks the senior, then the board
   })
   // The first step of each op after the two locks (`create` reads `max(position)` first, `update`
   // re-reads the call key under the lock, S19-3).
-  const firstWrite = { create: 'select', update: 'select', move: 'update', remove: 'delete' }
+  const firstWrite = { create: 'select', update: 'select', move: 'update', remove: 'purge' }
 
   it.each(['create', 'update', 'move', 'remove'] as const)(
     '%s: the senior lock + re-check, then the board lock on the same tx, then the write',
@@ -195,7 +208,8 @@ describe('CR-H-2 / SR-M-R3-1: every board write locks the senior, then the board
         })
       expect(boardMock).toHaveBeenCalledWith(tx, IN_SCOPE)
       expect(lockMock).toHaveBeenCalledWith(tx, op === 'remove' ? viewer('HR') : MANAGER, IN_SCOPE)
-      expect(calls).toEqual(['lock', 'board', firstWrite[op]])
+      // `remove` has no STOP: its first write (the recording purge) is followed by the delete.
+      expect(calls.slice(0, 3)).toEqual(['lock', 'board', firstWrite[op]])
     },
   )
 
@@ -243,7 +257,7 @@ describe('CR-H-2 / SR-M-R3-1: every board write locks the senior, then the board
       return { role: 'SENIOR', archivedAt: null }
     })
     await svc.remove('int-1', viewer('HR'))
-    expect(calls).toEqual(['lock', 'board', 'delete'])
+    expect(calls).toEqual(['lock', 'board', 'purge', 'delete'])
   })
 
   // S19-3: the card deleted between the pre-transaction read and the lock is a 404, never a
@@ -392,7 +406,7 @@ describe('InterviewsService.update — the card and its call key are taken from 
     )
     expect(selected.map((cols) => Object.keys(cols).sort())).toEqual([['callUrl', 'scheduledAt']])
     expect(writes).toHaveLength(1)
-    expect(writes[0]).toMatchObject({ callUrl: NEW_URL, matchKeyChangedAt: expect.any(Date) })
+    expect(writes[0]).toMatchObject({ callUrl: NEW_URL, matchKeyChangedAt: sql`now()` })
     expect(audits).toEqual([
       expect.objectContaining({
         action: 'interview-call-changed',
@@ -441,7 +455,7 @@ describe('InterviewsService.update — the card and its call key are taken from 
     await expect(
       svc.update('int-1', { scheduledAt: AT_NEW.toISOString() } as never, viewer('ADMIN')),
     ).rejects.toBe(STOP)
-    expect(writes[0]).toMatchObject({ matchKeyChangedAt: expect.any(Date) })
+    expect(writes[0]).toMatchObject({ matchKeyChangedAt: sql`now()` })
     expect(audits[0]?.['metadata']).toEqual({
       before: { callUrl: OLD_URL, scheduledAt: AT_OLD.toISOString() },
       after: { callUrl: OLD_URL, scheduledAt: AT_NEW.toISOString() },
@@ -463,7 +477,7 @@ describe('InterviewsService.update — the card and its call key are taken from 
         viewer('ADMIN'),
       ),
     ).rejects.toBe(STOP)
-    expect(writes[0]).toMatchObject({ scheduledAt: next, matchKeyChangedAt: expect.any(Date) })
+    expect(writes[0]).toMatchObject({ scheduledAt: next, matchKeyChangedAt: sql`now()` })
     expect(audits[0]?.['metadata']).toEqual({
       before: { callUrl: OLD_URL, scheduledAt: locked === null ? null : locked.toISOString() },
       after: { callUrl: OLD_URL, scheduledAt: next === null ? null : next.toISOString() },

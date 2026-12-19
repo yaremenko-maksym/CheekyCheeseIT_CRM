@@ -35,6 +35,7 @@ import { normalizeCompanyName, normalizeTitle } from '../identity/resolver'
 import { canonicalizePostingUrl } from '../job-source.provider'
 import type { SqlExecutor } from '../scheduling/host-state'
 import { retentionTombstone } from '../store/opportunity-purge'
+import { lockSeniorRow } from '../../interviews/senior-board-lock'
 import {
   archiveSubmittedInterviewCard,
   createSubmittedInterviewCard,
@@ -236,6 +237,8 @@ export class JobQueueActionsService {
         return this.submissionAnswer(tx, opportunity, earlier, 'TAKEN', seniorId, user.id)
       }
 
+      // Backlog 476: the board's row lock before eligibility's `FOR SHARE`, never an upgrade after it.
+      await lockSeniorRow(tx, seniorId)
       await assertSeniorEligible(this.scopes, tx, scope, seniorId, opportunity)
       if (target.revision !== request.expectedOpportunityRevision) throw versionConflict()
 
@@ -390,6 +393,8 @@ export class JobQueueActionsService {
       )
       const opportunity = String(card.rows[0]?.['id'])
       const copies = await this.lockDuplicateSet(tx, opportunity)
+      // Backlog 476: the board's row lock before eligibility's `FOR SHARE`, never an upgrade after it.
+      await lockSeniorRow(tx, seniorId)
       await assertSeniorEligible(this.scopes, tx, scope, seniorId, opportunity, seniorIneligible)
       const resume = await this.scopes.policy(() =>
         tx.execute(
@@ -502,7 +507,11 @@ export class JobQueueActionsService {
       // task-sources-07c: HR withdrew the senior, so the card comes off their active board.
       // ARCHIVED, never REJECTED — nobody rejected them — and every note they wrote survives, so
       // a later re-submit of the same pair restores this very card.
-      await archiveSubmittedInterviewCard(tx, { opportunityId: opportunity, seniorId })
+      await archiveSubmittedInterviewCard(tx, {
+        opportunityId: opportunity,
+        seniorId,
+        actorId: user.id,
+      })
       const submittedAt = isoInstant(row['taken_at'])
       await this.logAction(tx, {
         kind: 'RELEASED',

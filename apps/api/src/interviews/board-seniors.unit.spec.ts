@@ -26,6 +26,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import { InterviewsService } from './interviews.service'
+import { InterviewAccessPolicyService } from './interview-access-policy.service'
 import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
 
 type UserRow = {
@@ -201,7 +202,11 @@ function makeDb(opts: { teamMemberships?: TeamMembershipRow[]; allUsers: UserRow
 
 function build(opts: { teamMemberships?: TeamMembershipRow[]; allUsers: UserRow[] }) {
   const stub = makeDb(opts)
-  const service = new InterviewsService(stub as never, {} as never)
+  const service = new InterviewsService(
+    stub as never,
+    {} as never,
+    new InterviewAccessPolicyService(stub as never),
+  )
   return { service, usersFindMany: stub.usersFindMany, usersFindFirst: stub.usersFindFirst }
 }
 

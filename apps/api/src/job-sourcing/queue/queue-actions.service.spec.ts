@@ -5,6 +5,7 @@ import type { SQL } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ZodError } from 'zod'
 import type { DatabaseService } from '../../database/database.service'
+import { lockSeniorRow } from '../../interviews/senior-board-lock'
 import { requestFingerprint } from './queue-actions'
 import { JobQueueActionsService } from './queue-actions.service'
 import type { JobQueueScope, LiveSeniorVersion, TeamScope } from './queue-scope'
@@ -14,6 +15,7 @@ import { JobQueueScopeService } from './queue-scope.service'
 // `interviews-board-order.unit.spec.ts`; the scripted executors below script the queue's own SQL.
 vi.mock('../../interviews/senior-board-lock', () => ({
   lockSeniorBoard: () => Promise.resolve([]),
+  lockSeniorRow: vi.fn(() => Promise.resolve()),
 }))
 
 /**
@@ -310,6 +312,16 @@ describe('submit — a first submission', () => {
     // The scope and the visibility answer come from inside the transaction.
     expect(h.scopes.resolve).toHaveBeenCalledWith(HR, undefined, h.tx)
     expect(h.scopes.assertVisible).toHaveBeenCalledWith(TEAM_SCOPE, OPP, h.tx)
+  })
+
+  it('takes the senior row lock before the eligibility FOR SHARE, so it never upgrades (backlog 476)', async () => {
+    vi.mocked(lockSeniorRow).mockClear()
+    const h = harness()
+    await h.svc.submit(HR, OPP, submitBody())
+    expect(lockSeniorRow).toHaveBeenCalledTimes(1)
+    expect(lockSeniorRow).toHaveBeenCalledWith(h.tx, SENIOR)
+    const eligibilityCall = h.tx.execute.mock.invocationCallOrder[h.hits.indexOf('senior')]!
+    expect(vi.mocked(lockSeniorRow).mock.invocationCallOrder[0]).toBeLessThan(eligibilityCall)
   })
 
   it('stores the row in the request scope, for the authenticated actor', async () => {
@@ -922,7 +934,8 @@ describe('cancelSubmission', () => {
     // the card that comes off the board must be the one belonging to that submission's senior.
     const h = harness(answers)
     await h.svc.cancelSubmission(HR, OPP, SUB, body)
-    expect(h.param('interviewArchive')).toEqual([OPP, SENIOR])
+    // Backlog 468: the cancelling HR is recorded as the archiver.
+    expect(h.param('interviewArchive')).toEqual([HR_ID, OPP, SENIOR])
   })
 
   it('reads the row by id, opportunity and scope; a TEAM scope filters on its team', async () => {

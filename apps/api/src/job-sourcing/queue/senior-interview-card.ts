@@ -42,12 +42,16 @@ const logger = new Logger('SeniorInterviewCard')
  * Three cases, one statement:
  *   * no card for this (opportunity, senior) yet → INSERT one in stage `SUBMITTED`;
  *   * a card exists and is `ARCHIVED` (HR cancelled earlier) → restore it to `SUBMITTED`, keeping
- *     every note the senior wrote. This is the mirror of {@link archiveSubmittedInterviewCard}
+ *     every note the senior wrote, and clear `archived_by`. This is the mirror of {@link archiveSubmittedInterviewCard}
  *     that the owner asked for: a re-submit must not produce a second card. The restore also
  *     takes a FRESH `position` and refreshes `hr_id` — see below;
  *   * a card exists in any other stage → LEAVE IT ALONE (the `DO UPDATE … WHERE` predicate). The
  *     senior has already moved it forward, and yanking it back to the first column would destroy
- *     real progress. The statement then touches no rows and returns `null`.
+ *     real progress. The statement then touches no rows and returns `null`;
+ *   * a card the senior archived THEMSELVES (`archived_by` = the card's senior) → LEAVE IT ARCHIVED
+ *     (backlog 468, owner decision 2026-12-15): the senior put it away on purpose. `IS DISTINCT
+ *     FROM`, not `<>`, so a legacy card with `archived_by` NULL is still restored as before. The
+ *     re-submit itself is recorded by the caller's `TAKEN` row in `job_queue_actions`.
  *
  * `hrId` follows the rule `InterviewsService.create` already uses: the acting user when they are
  * an HR, NULL otherwise. The actor may be an ADMIN submitting in STUDIO scope, and writing an
@@ -116,8 +120,10 @@ export async function createSubmittedInterviewCard(
         DO UPDATE SET stage = 'SUBMITTED',
                       position = EXCLUDED.position,
                       hr_id = COALESCE(EXCLUDED.hr_id, interviews.hr_id),
+                      archived_by = NULL,
                       updated_at = now()
               WHERE interviews.stage = 'ARCHIVED'
+                AND interviews.archived_by IS DISTINCT FROM interviews.senior_id
      RETURNING id`,
   )
   const row = rows[0]
@@ -160,11 +166,16 @@ export async function createSubmittedInterviewCard(
  */
 export async function archiveSubmittedInterviewCard(
   tx: SqlExecutor,
-  input: { readonly opportunityId: string; readonly seniorId: string },
+  input: {
+    readonly opportunityId: string
+    readonly seniorId: string
+    /** The cancelling user, recorded in `archived_by` (backlog 468). */
+    readonly actorId: string
+  },
 ): Promise<string | null> {
   const { rows } = await tx.execute(
     sql`UPDATE interviews
-           SET stage = 'ARCHIVED', updated_at = now()
+           SET stage = 'ARCHIVED', archived_by = ${input.actorId}::uuid, updated_at = now()
          WHERE job_opportunity_id = ${input.opportunityId}::uuid
            AND senior_id = ${input.seniorId}::uuid
            AND stage = 'SUBMITTED'
