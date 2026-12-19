@@ -111,9 +111,7 @@ function makeService(
   const teamAudit = { record: vi.fn().mockResolvedValue(undefined) }
   const projectAudit = { record: vi.fn().mockResolvedValue(undefined) }
   const teamsService = {
-    archiveDropTeam:
-      opts.archiveDropTeam ??
-      vi.fn().mockResolvedValue({ archivedProjects: 0, detachedSeniorId: null }),
+    archiveDropTeam: opts.archiveDropTeam ?? vi.fn().mockResolvedValue({ archivedProjects: 0 }),
   }
   const db = { db: { transaction: (cb: (t: unknown) => unknown) => cb(tx) } }
   const svc = new UserArchiveService(
@@ -780,7 +778,7 @@ describe('UserArchiveService.archiveDrop', () => {
   })
 
   it('cascades via archiveDropTeam, returns its result, audits with impersonator id', async () => {
-    const result = { archivedProjects: 2, detachedSeniorId: 's1' }
+    const result = { archivedProjects: 2 }
     const { svc, teamsService, audit, teamAudit, updates, reads, tx } = makeService(
       [[user('DROP')], [{ teamId: 't1' }], [{ teamId: 't-reg' }]],
       { archiveDropTeam: vi.fn().mockResolvedValue(result), returns: [[{ teamId: 't-reg' }]] },
@@ -829,7 +827,7 @@ describe('UserArchiveService.archiveDrop', () => {
   it('no team: zero result, actor id used when not impersonating', async () => {
     const { svc, teamsService, audit } = makeService([[user('DROP')], []])
     const out = await svc.archiveDrop('d1', admin)
-    expect(out).toEqual({ archivedProjects: 0, detachedSeniorId: null })
+    expect(out).toEqual({ archivedProjects: 0 })
     expect(teamsService.archiveDropTeam).not.toHaveBeenCalled()
     expect(audit.record.mock.calls[0]![0]).toMatchObject({ actorId: 'a1' })
   })

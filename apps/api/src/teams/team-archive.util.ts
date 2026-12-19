@@ -24,7 +24,7 @@ export interface TeamArchiveDeps {
     tx?: DrizzleTx,
     expectedDropId?: string,
     actor?: WriteActor,
-  ) => Promise<{ archivedProjects: number; detachedSeniorId: string | null }>
+  ) => Promise<{ archivedProjects: number }>
   findOne: (teamId: string, currentUser: SessionUser) => Promise<unknown>
 }
 

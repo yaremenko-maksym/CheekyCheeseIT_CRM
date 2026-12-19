@@ -50,8 +50,10 @@ function makeHarness(opts: {
 
   const inserted: unknown[] = []
   const updated: unknown[] = []
+  const joinLock = makeJoinLock()
+  joinLock.roles[opts.addedUser.id] = opts.addedUser.role
   const txHandle = {
-    select: makeJoinLock().select,
+    select: joinLock.select,
     insert: () => ({
       values: async (v: unknown) => {
         inserted.push(v)

@@ -157,29 +157,29 @@ describe('renderContractTemplate', () => {
   })
 
   // ---------------------------------------------------------------------------
-  // Null / missing values → "не указано"
+  // Null / missing values → "не вказано"
   // ---------------------------------------------------------------------------
 
-  describe('"не указано" fallbacks', () => {
-    it('uses "не указано" for null walletUsdtErc20', () => {
+  describe('"не вказано" fallbacks', () => {
+    it('uses "не вказано" for null walletUsdtErc20', () => {
       const { body } = renderContractTemplate(
         '{{walletUsdt}}',
         makeUser({ walletUsdtErc20: null }),
         FIXED_DATE,
       )
-      expect(body).toBe('не указано')
+      expect(body).toBe('не вказано')
     })
 
-    it('uses "не указано" for whitespace-only walletUsdtErc20', () => {
+    it('uses "не вказано" for whitespace-only walletUsdtErc20', () => {
       const { body } = renderContractTemplate(
         '{{walletUsdt}}',
         makeUser({ walletUsdtErc20: '   ' }),
         FIXED_DATE,
       )
-      expect(body).toBe('не указано')
+      expect(body).toBe('не вказано')
     })
 
-    it('uses "не указано" for all-null bank fields', () => {
+    it('uses "не вказано" for all-null bank fields', () => {
       const { body } = renderContractTemplate(
         '{{bankUahFop}}',
         makeUser({
@@ -190,31 +190,40 @@ describe('renderContractTemplate', () => {
         }),
         FIXED_DATE,
       )
-      expect(body).toBe('не указано')
+      expect(body).toBe('не вказано')
     })
 
-    it('uses "не указано" for null paymentMethod', () => {
+    it('uses "не вказано" once for {{requisites}} without a payment method, and for a missing email', () => {
+      const { body } = renderContractTemplate(
+        '{{requisites}} / {{employeeEmail}}',
+        makeUser({ paymentMethod: null, email: null as never }),
+        FIXED_DATE,
+      )
+      expect(body).toBe('не вказано / не вказано')
+    })
+
+    it('uses "не вказано" for null paymentMethod', () => {
       const { body } = renderContractTemplate(
         '{{preferredMethod}}',
         makeUser({ paymentMethod: null }),
         FIXED_DATE,
       )
-      expect(body).toBe('не указано')
+      expect(body).toBe('не вказано')
     })
 
-    it('uses "не указано" for null displayName', () => {
+    it('uses "не вказано" for null displayName', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}}',
         makeUser({ displayName: null }),
         FIXED_DATE,
       )
-      expect(body).toBe('не указано')
+      expect(body).toBe('не вказано')
     })
   })
 
   // ---------------------------------------------------------------------------
   // AC1: legalFullName fallback chain (spec §4.3 Option A)
-  // Priority: legalFullName?.trim() → displayName → 'не указано'
+  // Priority: legalFullName?.trim() → displayName → 'не вказано'
   // ---------------------------------------------------------------------------
 
   describe('AC1: legalFullName priority chain for {{employeeName}}', () => {
@@ -255,13 +264,13 @@ describe('renderContractTemplate', () => {
       expect(body).toBe('Ivan Shevchenko')
     })
 
-    it('uses "не указано" when both legalFullName and displayName are null', () => {
+    it('uses "не вказано" when both legalFullName and displayName are null', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}}',
         makeUser({ legalFullName: null, displayName: null }),
         FIXED_DATE,
       )
-      expect(body).toBe('не указано')
+      expect(body).toBe('не вказано')
     })
 
     it('trims leading/trailing whitespace from legalFullName before using it', () => {
@@ -315,23 +324,23 @@ describe('renderContractTemplate', () => {
       expect(body).toBe('1234.50 USD')
     })
 
-    it('uses fallback "не указано" when monthlySalary is null', () => {
+    it('uses fallback "не вказано" when monthlySalary is null', () => {
       const { body } = renderContractTemplate(
         '{{salary}}',
         makeUser({ monthlySalary: null, salaryCurrency: 'USD' }),
         FIXED_DATE,
       )
-      expect(body).toBe('не указано')
+      expect(body).toBe('не вказано')
     })
 
-    it('uses fallback "не указано" when monthlySalary is empty string', () => {
+    it('uses fallback "не вказано" when monthlySalary is empty string', () => {
       const { body } = renderContractTemplate(
         '{{salary}}',
         // Drizzle numeric can return empty string for null in some paths
         makeUser({ monthlySalary: '' as unknown as null, salaryCurrency: 'USD' }),
         FIXED_DATE,
       )
-      expect(body).toBe('не указано')
+      expect(body).toBe('не вказано')
     })
 
     it('defaults to USD currency when salaryCurrency is null', () => {
@@ -760,12 +769,12 @@ describe('buildContractVariableMap', () => {
       expect(map.employeeName).toBe('Ivan Shevchenko')
     })
 
-    it('employeeName is "не указано" when both fields are null', () => {
+    it('employeeName is "не вказано" when both fields are null', () => {
       const map = buildContractVariableMap(
         makeUser({ legalFullName: null, displayName: null }),
         FIXED_DATE,
       )
-      expect(map.employeeName).toBe('не указано')
+      expect(map.employeeName).toBe('не вказано')
     })
 
     it('employeeEmail resolves from email', () => {
@@ -786,9 +795,9 @@ describe('buildContractVariableMap', () => {
       expect(map.salary).toBe('800 USD')
     })
 
-    it('salary is "не указано" when monthlySalary is null', () => {
+    it('salary is "не вказано" when monthlySalary is null', () => {
       const map = buildContractVariableMap(makeUser({ monthlySalary: null }), FIXED_DATE)
-      expect(map.salary).toBe('не указано')
+      expect(map.salary).toBe('не вказано')
     })
 
     it('walletUsdt resolves from walletUsdtErc20', () => {
@@ -797,9 +806,9 @@ describe('buildContractVariableMap', () => {
       expect(map.walletUsdt).toBe(wallet)
     })
 
-    it('walletUsdt is "не указано" when walletUsdtErc20 is null', () => {
+    it('walletUsdt is "не вказано" when walletUsdtErc20 is null', () => {
       const map = buildContractVariableMap(makeUser({ walletUsdtErc20: null }), FIXED_DATE)
-      expect(map.walletUsdt).toBe('не указано')
+      expect(map.walletUsdt).toBe('не вказано')
     })
 
     it('phone resolves from phone field', () => {

@@ -153,6 +153,8 @@ function buildHarness(state: HarnessState) {
     // linked income rows and calls projects.findFirst once per unique project.
     // The test seeds the queue in the order the service will consume them.
     projectFindQueue: [] as string[],
+    // backlog 407: number of batched projects.findMany calls (signInvoice).
+    projectFindManyCalls: 0,
     // task-aggregate-invoice-per-payout. When set, the update().set().where()
     // patch targets this specific tx id instead of the `findTxId` (used by
     // aggregated PAYOUT flow which queries the PAYOUT row via findFirst but
@@ -443,6 +445,13 @@ function buildHarness(state: HarnessState) {
             const id = queued ?? ctrl.lookupProjectId
             if (!id) return undefined
             return state.projects.find((p) => p.id === id)
+          },
+          // backlog 407: signInvoice's batched project-name lookup. The
+          // harness does not parse the `inArray` predicate, so it returns every
+          // seeded project in reverse order; the service must map names back by id.
+          findMany: async (_args: unknown) => {
+            ctrl.projectFindManyCalls += 1
+            return [...state.projects].reverse()
           },
         },
       },
@@ -1366,6 +1375,89 @@ describe('InvoicesService', () => {
       expect(pdfArgs.transaction.currency).not.toBe('USDT')
       // The PDF prints the row's business date (tx_date is NOT NULL), never createdAt.
       expect(pdfArgs.transaction.txDate.toISOString()).toBe('2026-05-20T00:00:00.000Z')
+    })
+
+    // backlog 407: project names for the PAYOUT re-render come from ONE batched
+    // projects query, in the first-seen order of the linked incomes' projectIds.
+    async function signPayoutWithIncomeProjects(incomeProjectIds: Array<string | null>) {
+      const h = buildHarness({
+        txs: [
+          tx({
+            id: 'tx-payout-407',
+            type: 'PAYOUT',
+            senderId: SENIOR.id,
+            invoiceDocumentId: 'doc-1',
+            amount: '740',
+            currency: 'USDT',
+            payoutRequestId: 'req-407',
+          }),
+          ...incomeProjectIds.map((projectId, i) =>
+            tx({
+              id: `inc-407-${i}`,
+              type: 'SENIOR_INCOME',
+              status: 'PAID',
+              amount: '100',
+              currency: 'USDT',
+              receiverId: SENIOR.id,
+              payoutRequestId: 'req-407',
+              projectId,
+            }),
+          ),
+        ],
+        sigs: [
+          {
+            id: 's-c',
+            transactionId: 'tx-payout-407',
+            signerRole: 'COMPANY',
+            signerId: ADMIN.id,
+            pdfHash: REAL_PDF_HASH,
+            ipAddress: null,
+            userAgent: null,
+            method: 'AUTO_COMPANY',
+            signedAt: new Date('2026-05-26T10:00:00Z'),
+          },
+        ],
+        users: [
+          { id: ADMIN.id, displayName: ADMIN.displayName, role: 'ADMIN' },
+          { id: SENIOR.id, displayName: SENIOR.displayName, role: 'SENIOR' },
+        ],
+        projects: [
+          { id: 'p-1', name: 'Alpha' },
+          { id: 'p-2', name: 'Beta' },
+        ],
+      })
+      h.ctrl.findTxId = 'tx-payout-407'
+      h.ctrl.linkedPayoutRequestId = 'req-407'
+      h.ctrl.sigQueueRoles = ['COUNTERPARTY', 'COMPANY']
+      h.ctrl.userFindFirstQueue = [ADMIN.id, SENIOR.id]
+      await h.svc.signInvoice(SENIOR, 'tx-payout-407', mkReq())
+      const pdfArgs = (
+        h.pdfService.generateSignableInvoicePdf as unknown as {
+          mock: { calls: unknown[][] }
+        }
+      ).mock.calls[0]?.[0] as { transaction: { projectNames: string[] | null } }
+      return { projectNames: pdfArgs.transaction.projectNames, calls: h.ctrl.projectFindManyCalls }
+    }
+
+    it('backlog 407: PAYOUT sign resolves project names with one projects query, first-seen order, deduplicated', async () => {
+      // p-2 is seen first; the duplicate p-2, the null project and the unknown
+      // p-missing add nothing. The harness returns rows in reverse seed order,
+      // so a name list built from row order (not id order) would fail here.
+      const { projectNames, calls } = await signPayoutWithIncomeProjects([
+        'p-2',
+        null,
+        'p-1',
+        'p-2',
+        'p-missing',
+      ])
+      expect(calls).toBe(1)
+      expect(projectNames).toEqual(['Beta', 'Alpha'])
+    })
+
+    it('backlog 407: PAYOUT sign with no linked project ids runs no projects query', async () => {
+      const { projectNames, calls } = await signPayoutWithIncomeProjects([null])
+      expect(calls).toBe(0)
+      expect(projectNames).toEqual([])
     })
 
     // manager-role plan PR 2: the PAYOUT re-render in `signInvoice` asks for a contract number

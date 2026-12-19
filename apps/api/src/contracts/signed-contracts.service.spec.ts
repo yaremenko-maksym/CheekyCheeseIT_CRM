@@ -259,7 +259,7 @@ describe('SignedContractsService', () => {
       })
     })
 
-    it('refuses to sign under impersonation (backlog 212) — 403, no DB write', async () => {
+    it('refuses to sign under impersonation (backlog 212) — 403, no contract write', async () => {
       const mockDb = makeDb()
       const empSvc = makeEmployeeContractsSvc()
       const service = new SignedContractsService(
@@ -285,7 +285,7 @@ describe('SignedContractsService', () => {
         response: expect.objectContaining({ code: 'CONTRACT_SIGN_IMPERSONATION' }),
       })
 
-      // Checked before any write: neither the transaction nor
+      // Checked before any contract write: neither the transaction nor
       // getReadyForSigning is ever reached.
       expect(mockDb.db.transaction).not.toHaveBeenCalled()
       expect(empSvc.getReadyForSigning).not.toHaveBeenCalled()

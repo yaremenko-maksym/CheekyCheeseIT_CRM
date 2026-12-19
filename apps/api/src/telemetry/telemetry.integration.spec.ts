@@ -393,6 +393,24 @@ describe.skipIf(!hasDatabaseUrl())('Telemetry — real backend integration', () 
       expect(row?.status).toBe('NEW')
       expect(row?.count).toBe(2)
     })
+
+    it('stores an error whose text holds characters Postgres refuses', async () => {
+      const bad = 'a\0b\uD83Dc\uDE00d'
+      const message = `unstorable ${Date.now()} `
+
+      await app.get(TelemetryErrorsService).recordError({
+        source: 'API',
+        message: message + bad,
+        stack: bad,
+        route: `/${bad}`,
+        meta: { [bad]: bad },
+      })
+
+      const row = await dbSvc.db.query.telemetryErrors.findFirst({
+        where: (e, { eq: eqOp }) => eqOp(e.message, `${message}abcd`),
+      })
+      expect(row).toMatchObject({ stack: 'abcd', route: '/abcd', meta: { abcd: 'abcd' } })
+    })
   })
 
   // ── AC4 — recursion guard (real HTTP pipeline) ─────────────────────────────

@@ -96,6 +96,7 @@ import {
 import { sha256Hex } from '../common/pdf/pdf.utils'
 import { extractIp, extractUserAgent, lastOctet } from './invoice-request.util'
 import { buildCounterpartyInfo, getCounterpartyId } from './invoice-counterparty.util'
+import { resolveProjectNames } from './invoice-project-names.util'
 import { InvoiceQueryService } from './invoice-query.service'
 import { InvoiceCreationService } from './invoice-creation.service'
 import { InvoiceVerifyService } from './invoice-verify.service'
@@ -414,17 +415,9 @@ export class InvoicesService {
             inArray(nonDeletedTransactions.type, ['SENIOR_INCOME', 'DROP_INCOME']),
           ),
         )
-      const names: string[] = []
-      const seen = new Set<string>()
-      for (const incomeRow of linkedIncomes) {
-        if (!incomeRow.projectId || seen.has(incomeRow.projectId)) continue
-        seen.add(incomeRow.projectId)
-        const project = await this.db.db.query.projects.findFirst({
-          where: eq(projects.id, incomeRow.projectId),
-        })
-        if (project) names.push(project.name)
-      }
-      projectNames = names
+        // Deterministic first-seen order for `projectNames` (backlog 407).
+        .orderBy(asc(nonDeletedTransactions.createdAt), asc(nonDeletedTransactions.id))
+      projectNames = await resolveProjectNames(this.db.db, linkedIncomes)
       contractNumber =
         counterpartyRow.role === 'ADMIN' || counterpartyRow.role === 'MANAGER'
           ? null

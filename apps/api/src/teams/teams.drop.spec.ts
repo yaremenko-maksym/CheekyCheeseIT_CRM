@@ -268,6 +268,7 @@ describe('TeamsService.createDropTeam', () => {
     const sequence: unknown[][] = [[drop], [hr], [drop]]
     let call = 0
     const joinLock = makeJoinLock()
+    joinLock.roles['drop-1'] = 'DROP'
     db.select = vi.fn().mockImplementation(() => ({
       from: () => ({
         where: (cond: SQL) => ({
@@ -306,7 +307,10 @@ describe('TeamsService.createDropTeam', () => {
     expect(teamRows).toEqual([expect.objectContaining({ type: 'DROP', managerId: 'mgr-1' })])
 
     // #1690 (SR-L-1): the drop and the HRs are locked first; one archived there → nothing written.
-    expect(joinLock.locks.at(-1)).toEqual(['key share', 'drop-1', 'hr-1'])
+    expect(joinLock.locks.slice(-2)).toEqual([
+      ['share', 'drop-1'],
+      ['share', 'hr-1'],
+    ])
     call = 0
     teamRows.length = 0
     joinLock.archivedAt = new Date()
@@ -524,7 +528,7 @@ describe('TeamsService.addSeniorToDropTeam', () => {
     expect(vi.mocked(markSeniorDirty)).toHaveBeenLastCalledWith(db, 'sn-1', 'senior.team')
 
     // #1690 (SR-L-1): the senior's row is locked before the write; archived there → no second write.
-    expect(joinLock.locks).toEqual([['key share', 'sn-1']])
+    expect(joinLock.locks).toEqual([['no key update', 'sn-1']])
     call = 0
     joinLock.archivedAt = new Date()
     await expect(svc.addSeniorToDropTeam('team-1', 'sn-1')).rejects.toMatchObject({

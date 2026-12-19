@@ -104,6 +104,20 @@ describe('TelemetryExceptionFilter — recursion guard (AC4)', () => {
     expect(call.route).not.toContain('state=')
   })
 
+  it('records no invite token when the invite link itself fails with a 5xx', async () => {
+    const recordError = vi.fn().mockResolvedValue(undefined)
+    const telemetryErrors = { recordError } as unknown as TelemetryErrorsService
+    const filter = withHttpAdapter(new TelemetryExceptionFilter(telemetryErrors))
+
+    filter.catch(
+      new Error('unexpected DB failure'),
+      makeHost(`/api/auth/invite/${'a1'.repeat(32)}`),
+    )
+    await flushMicrotasks()
+
+    expect(recordError.mock.calls[0]![0]).toMatchObject({ route: '/api/auth/invite/[redacted]' })
+  })
+
   it('records a 5xx error for a NORMAL route', async () => {
     const recordError = vi.fn().mockResolvedValue(undefined)
     const telemetryErrors = { recordError } as unknown as TelemetryErrorsService

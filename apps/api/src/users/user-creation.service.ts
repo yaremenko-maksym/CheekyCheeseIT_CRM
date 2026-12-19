@@ -236,7 +236,7 @@ export class UserCreationService {
     const rows = await this.db.db.transaction(async (tx) => {
       // PR #1690 (SR-L-3): the HRs `assertTeamStaff` read unlocked, re-checked under their row locks.
       // Archived meanwhile: refused before the first write.
-      if (hrIds.length > 0) await lockJoiningUsers(tx, hrIds)
+      await lockJoiningUsers(tx, { HR: hrIds })
       const insertedRows = await tx.insert(users).values(insertValues).returning()
       const createdUser = insertedRows[0]
       if (!createdUser) throw new Error('Failed to create user')

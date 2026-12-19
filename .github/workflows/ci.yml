@@ -783,8 +783,9 @@ jobs:
       contents: read
     services:
       postgres:
-        # Same official image via the AWS ECR Public mirror: Docker Hub pull timeouts took required checks down (backlog 153).
-        image: public.ecr.aws/docker/library/postgres:16-alpine
+        # Same official image through Google's Docker Hub mirror. Docker Hub pulls timed out (backlog 153),
+        # and AWS ECR Public answers shared runners with `Data limit exceeded`.
+        image: mirror.gcr.io/library/postgres:16-alpine
         env:
           POSTGRES_DB: crm_ci
           POSTGRES_USER: crm_user
@@ -1216,7 +1217,7 @@ jobs:
       contents: read
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
+        image: mirror.gcr.io/library/postgres:16-alpine
         env:
           POSTGRES_DB: crm_ci
           POSTGRES_USER: crm_user
@@ -2180,7 +2181,7 @@ jobs:
             files: tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
+        image: mirror.gcr.io/library/postgres:16-alpine
         env:
           POSTGRES_DB: crm_ci
           POSTGRES_USER: crm_user

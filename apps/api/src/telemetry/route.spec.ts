@@ -6,6 +6,14 @@ describe('toPathname', () => {
     expect(toPathname('/auth/google/callback?code=secret&state=x')).toBe('/auth/google/callback')
   })
 
+  it('redacts the one-time token of an invite link, which sits in the path', () => {
+    expect(toPathname(`/api/auth/invite/${'a1'.repeat(32)}`)).toBe('/api/auth/invite/[redacted]')
+  })
+
+  it('drops what Postgres refuses to store', () => {
+    expect(toPathname('/te\0am/\uD83Dx')).toBe('/team/x')
+  })
+
   it('strips a hash fragment', () => {
     expect(toPathname('/finance#section-2')).toBe('/finance')
   })

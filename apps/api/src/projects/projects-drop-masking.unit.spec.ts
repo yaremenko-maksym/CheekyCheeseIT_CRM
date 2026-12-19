@@ -10,8 +10,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
-import { ProjectsService } from './projects.service'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 
 const D = new Date('2026-01-01T00:00:00.000Z')
 const SENIOR_ID = 'sen-uuid-0001'
@@ -96,14 +95,10 @@ function buildService() {
     getRejectionReasons: vi.fn(async () => new Map()),
     getPendingApproverIds: vi.fn(async () => new Map()),
   }
-  return new ProjectsService(
-    db as never,
-    {} as never,
-    {} as never,
-    new HrAccessService(db as never),
-    approvals as never,
-    makeNotificationsStub(),
-  )
+  return buildProjectsService(db as never, {
+    hrAccess: new HrAccessService(db as never),
+    approvals: approvals as never,
+  })
 }
 
 describe('GET /projects as DROP (backlog 163)', () => {
