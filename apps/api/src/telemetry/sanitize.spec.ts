@@ -55,6 +55,17 @@ describe('sanitizeText', () => {
     const result = sanitizeText('Bearer tok1 ... Bearer tok2')
     expect(result).toBe('[redacted] ... [redacted]')
   })
+
+  it('redacts every e-mail address and keeps the text around it', () => {
+    expect(sanitizeText('to=<ivan.petrenko@example.com>, cc olena@example.co.uk failed')).toBe(
+      'to=<[redacted]>, cc [redacted] failed',
+    )
+  })
+
+  it('keeps an npm package path, which has an @ but is no address', () => {
+    const frame = 'at run (/app/node_modules/.pnpm/@nestjs+core@11.2.8/node_modules/x.js:1:2)'
+    expect(sanitizeText(frame)).toBe(frame)
+  })
 })
 
 describe('sanitizeNullable', () => {

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
+import { decodeDelimiters, hitsOf, isPlaceholder, profileLinksIn } from './fixture-privacy-scan'
 import { readProvenance } from '../../../test/fixture-provenance'
 import { ARBEITNOW_SOURCE_STATUS } from './arbeitnow.provider'
 import { HN_SOURCE_STATUS } from './hn-hiring.provider'
@@ -206,21 +207,10 @@ describe('fixture provenance', () => {
  * without the semicolon; `&amp;#64;` (the most plausible: double-escaping already occurs in this
  * corpus as `&amp;amp;`); `\x40`; `\u{40}`; fullwidth and small commercial-at; `{at}`; uppercase
  * `AT` as a word.
+ *
+ * The grammar and the decoder live in `fixture-privacy-scan.ts`, so the mutation gate mutates
+ * them and the controls below are what kills those mutants (backlog 334).
  */
-const TOKEN = String.raw`(?:@|%40|%2540|&#0*64;|&#x0*40;|&commat;|\\u0040)`
-const AT = String.raw`(?:\s*(?:\[at\]|\(at\))\s*)`
-const DOT = String.raw`(?:\.|\s*(?:\[dot\]|\(dot\))\s*)`
-const LABEL = String.raw`[A-Za-z0-9-]+`
-const TOKEN_HIT = String.raw`[A-Za-z0-9._%+-]*${TOKEN}[A-Za-z0-9.-]*`
-const OBFUSCATED_HIT = String.raw`[A-Za-z0-9._%+-]+${AT}${LABEL}(?:${DOT}${LABEL})*`
-const HIT = new RegExp(`${TOKEN_HIT}|${OBFUSCATED_HIT}`, 'gi')
-// The WHOLE placeholder, local part included: only the parser's `redacted@example.invalid`. A real
-// local part on the reserved domain is NOT a placeholder: `Jane.Tan%40example.invalid` is the defect
-// this scan exists to catch. (A second form, a run of x characters before `%40example.invalid`, was the
-// Safelinks redaction in the deleted Arbeitnow capture; no committed file has it, so it is not accepted:
-// a guard branch with no subject only widens what the scan lets through.)
-const isPlaceholder = (hit: string) => /^redacted@example\.invalid$/i.test(hit)
-
 const ALLOWED_HITS: Array<{ file: string; reason: string; hits: string[] }> = [
   {
     file: 'findwork/jobs-smoke.json',
@@ -481,11 +471,6 @@ const labelOf = (file: string) => relative(file.startsWith(RAW_ROOT) ? SOURCES_D
 const pathOfLabel = (label: string) =>
   label.startsWith(RAW_LABEL_PREFIX) ? join(SOURCES_DIR, label) : join(ROOT, label)
 
-function hitsOf(text: string): string[] {
-  const hits = (text.match(HIT) ?? []).map((h) => h.replace(/\s+/g, ' ').replace(/[.-]+$/, ''))
-  return [...new Set(hits)].sort()
-}
-
 function textIn(path: string): string {
   const raw = readFileSync(path)
   return (path.endsWith('.gz') ? gunzipSync(raw) : raw).toString('utf8')
@@ -494,60 +479,6 @@ function textIn(path: string): string {
 function hitsIn(path: string): string[] {
   return hitsOf(textIn(path))
 }
-
-// A personal LinkedIn profile link: `linkedin.com/in/<slug>` AFTER the delimiters are decoded. The
-// earlier misses (`%40` for the at-sign, `&#x2F;` for the slash) were always an ENCODING of a delimiter,
-// so this does not list slash spellings: it decodes entities (numeric with any padding, and the named
-// ones), percent-escapes (as UTF-8 where they form it), `\uXXXX`, `\xXX` and JSON's `\/`, repeatedly
-// (double-escaping occurs in this corpus), and then matches the plain text. A slug that is only x
-// characters is the redaction.
-//
-// DECODE CEILING: at most DECODE_ROUNDS = 4 layers are peeled; a fifth is not seen (pinned by a test).
-// A numeric entity WITHOUT a semicolon is read as an ASCII character, taking at most two hex or three
-// decimal digits, because a slug may start with a hex digit (`&#x2Fbob`). The bound is the whole story:
-// a slug that starts with a DIGIT directly after an unterminated decimal entity is misread (`&#47123` is
-// taken as code point 471, where a browser would read all five digits), so that one spelling is missed. Named entities use a null-prototype map so `&constructor;` stays text.
-const NAMED_ENTITIES = new Map<string, string>([
-  ['sol', '/'],
-  ['period', '.'],
-  ['commat', '@'],
-  ['amp', '&'],
-])
-const DECODE_ROUNDS = 4
-const fromCode = (code: number, original: string) =>
-  Number.isInteger(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : original
-const percentRun = (run: string) => {
-  try {
-    return decodeURIComponent(run)
-  } catch {
-    return run.replace(/%([0-9a-f]{2})/gi, (_m, h: string) => String.fromCharCode(parseInt(h, 16)))
-  }
-}
-function decodeDelimiters(input: string): string {
-  let text = input
-  for (let round = 0; round < DECODE_ROUNDS; round += 1) {
-    const next = text
-      .replace(/&#x([0-9a-f]+);|&#x([0-9a-f]{1,2})/gi, (m, withSemi?: string, bare?: string) =>
-        fromCode(parseInt((withSemi ?? bare) as string, 16), m),
-      )
-      .replace(/&#(\d+);|&#(\d{1,3})/g, (m, withSemi?: string, bare?: string) =>
-        fromCode(parseInt((withSemi ?? bare) as string, 10), m),
-      )
-      .replace(/&([a-z]+);/gi, (m, n: string) => NAMED_ENTITIES.get(n.toLowerCase()) ?? m)
-      .replace(/(?:%[0-9a-f]{2})+/gi, percentRun)
-      .replace(/\\u([0-9a-f]{4})/gi, (_m, h: string) => String.fromCharCode(parseInt(h, 16)))
-      .replace(/\\x([0-9a-f]{2})/gi, (_m, h: string) => String.fromCharCode(parseInt(h, 16)))
-      .replace(/\\\//g, '/')
-    if (next === text) break
-    text = next
-  }
-  return text
-}
-// The slug is any Unicode letter or digit, `_`, `-` or a leftover `%`: an accented or Cyrillic slug is a
-// slug (`\w` is ASCII-only and would not see it).
-const SLUG = String.raw`[\p{L}\p{N}_%-]`
-const PROFILE_LINK = new RegExp(String.raw`linkedin\.com/in/(?!x+(?!${SLUG}))${SLUG}+`, 'giu')
-const profileLinksIn = (text: string) => decodeDelimiters(text).match(PROFILE_LINK) ?? []
 
 describe('every @-equivalent token in the two scanned roots is the placeholder or allow-listed by reason', () => {
   const files = [...walk(ROOT), ...walk(RAW_ROOT)]
@@ -598,6 +529,13 @@ describe('every @-equivalent token in the two scanned roots is the placeholder o
     },
   )
 
+  it('a hit is reported with single spaces and without the punctuation that ends the sentence', () => {
+    expect(hitsOf('mail jane  [at]  example  [dot]  com now')).toEqual([
+      'jane [at] example [dot] com',
+    ])
+    expect(hitsOf('mail jane.doe@mail-host.com... now')).toEqual(['jane.doe@mail-host.com'])
+  })
+
   it.each([
     ['redacted@example.invalid', true],
     ['Jane.Tan%40example.invalid', false],
@@ -606,6 +544,7 @@ describe('every @-equivalent token in the two scanned roots is the placeholder o
     ['jane@example.invalid', false],
     ['redacted@example.com', false],
     ['xredacted@example.invalid', false],
+    ['redacted@example.invalid.com', false],
   ])('placeholder %s: %s', (hit, expected) => {
     expect(isPlaceholder(hit)).toBe(expected)
   })
@@ -680,6 +619,16 @@ describe('every @-equivalent token in the two scanned roots is the placeholder o
       expect(profileLinksIn(`see ${text} now`)).toEqual([whole])
     },
   )
+
+  it.each([
+    ['every named entity', '&sol;&period;&commat;&AMP;', '/.@&'],
+    ['a hex escape', 'a\\x2Fb', 'a/b'],
+    ['percent-escapes that are not UTF-8, byte by byte', '%E9%2Fbob', 'é/bob'],
+    ['the highest code point', '&#x10FFFF;&#1114111;', '\u{10FFFF}\u{10FFFF}'],
+    ['a code above the highest one, left as text', '&#x110000;&#1114112;', '&#x110000;&#1114112;'],
+  ])('decodes %s', (_form, text, decoded) => {
+    expect(decodeDelimiters(text)).toBe(decoded)
+  })
 
   it('a non-entity word between & and ; decodes to itself (no prototype lookup)', () => {
     const text = 'a &constructor; b &toString; c &__proto__; d &hasOwnProperty; e'

@@ -31,7 +31,11 @@
  */
 import { Injectable } from '@nestjs/common'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
-import type { NotificationSubjectType } from '@crm/shared'
+import {
+  notificationExistenceRule,
+  type NotificationExistenceRule,
+  type NotificationSubjectType,
+} from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
 import {
   approvals,
@@ -51,6 +55,8 @@ import {
   type SubjectState,
 } from './notification-subject-resolver'
 
+type SubjectStatesByType = Map<NotificationSubjectType, Map<string, SubjectState>>
+
 @Injectable()
 export class NotificationSubjectStateService {
   constructor(private readonly db: DatabaseService) {}
@@ -69,9 +75,16 @@ export class NotificationSubjectStateService {
    * the recipient of THIS email, a batch of length one.
    */
   async resolveMany(userId: string, refs: SubjectRef[]): Promise<SubjectResolution[]> {
-    const statesByType = new Map<NotificationSubjectType, Map<string, SubjectState>>()
-    for (const [subjectType, ids] of groupSubjectIds(refs)) {
-      statesByType.set(subjectType, await this.loadSubjectStates(subjectType, ids))
+    // Grouped by existence rule first: two types about the same kind of object may disagree on
+    // what "exists" means, so they must not share one answer.
+    const statesByRule = new Map<NotificationExistenceRule, SubjectStatesByType>()
+    for (const rule of new Set(refs.map((ref) => notificationExistenceRule(ref.type)))) {
+      const statesByType: SubjectStatesByType = new Map()
+      const sameRule = refs.filter((ref) => notificationExistenceRule(ref.type) === rule)
+      for (const [subjectType, ids] of groupSubjectIds(sameRule)) {
+        statesByType.set(subjectType, await this.loadSubjectStates(subjectType, rule, ids))
+      }
+      statesByRule.set(rule, statesByType)
     }
 
     const liveApprovalIds = new Set<string>()
@@ -98,7 +111,12 @@ export class NotificationSubjectStateService {
     }
 
     return refs.map((ref) =>
-      computeSubjectState(ref, statesByType, liveApprovalIds, decidedApprovalIds),
+      computeSubjectState(
+        ref,
+        statesByRule.get(notificationExistenceRule(ref.type)) ?? new Map(),
+        liveApprovalIds,
+        decidedApprovalIds,
+      ),
     )
   }
 
@@ -122,6 +140,7 @@ export class NotificationSubjectStateService {
    */
   private async loadSubjectStates(
     subjectType: NotificationSubjectType,
+    rule: NotificationExistenceRule,
     ids: string[],
   ): Promise<Map<string, SubjectState>> {
     const byArchivedAt = (rows: { id: string; archivedAt: Date | null }[]) =>
@@ -160,8 +179,8 @@ export class NotificationSubjectStateService {
         return new Map<string, SubjectState>(found.map((r) => [r.id, 'active']))
       }
       case 'EMPLOYEE_CONTRACT': {
-        // `DOCUMENT_SIGN_REQUIRED` is the only type with this kind of object, and
-        // "the object exists" for IT means not "the row is not deleted"
+        // Under `AWAITS_SIGNATURE` (the map in `notification-registry/existence.ts`)
+        // "the object exists" means not "the row is not deleted"
         // (contracts are not deleted — `EmployeeContractsService` only changes
         // `status`), but "the contract is still awaiting signature". Without this condition
         // the "Sign contract" button and email would remain active even after
@@ -170,7 +189,12 @@ export class NotificationSubjectStateService {
           .select({ id: employeeContracts.id })
           .from(employeeContracts)
           .where(
-            and(inArray(employeeContracts.id, ids), eq(employeeContracts.status, 'READY_TO_SIGN')),
+            and(
+              inArray(employeeContracts.id, ids),
+              rule === 'AWAITS_SIGNATURE'
+                ? eq(employeeContracts.status, 'READY_TO_SIGN')
+                : undefined,
+            ),
           )
         return new Map<string, SubjectState>(found.map((r) => [r.id, 'active']))
       }

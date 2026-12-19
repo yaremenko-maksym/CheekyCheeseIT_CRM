@@ -17,6 +17,13 @@ function sources(dir: string): string[] {
   })
 }
 
+/**
+ * Every way a module reaches the worker: a static `from '…'` clause, a dynamic `import('…')`, and a
+ * `require('…')` (backlog 363). Group 1 is the worker module's name.
+ */
+const WORKER_IMPORT =
+  /(?:from |import\(\s*|require\(\s*)['"][./]*\/extraction-worker\/([\w-]+)['"]/g
+
 function filesMatching(pattern: RegExp): string[] {
   const files = sources(SRC)
   expect(files.length).toBeGreaterThan(100)
@@ -47,7 +54,7 @@ describe('extraction boundary (5.4c-3)', () => {
     const imports = sources(SRC)
       .filter((f) => !relative(SRC, f).startsWith('extraction-worker'))
       .flatMap((f) =>
-        [...readFileSync(f, 'utf8').matchAll(/from '[./]*\/extraction-worker\/([\w-]+)'/g)].map(
+        [...readFileSync(f, 'utf8').matchAll(WORKER_IMPORT)].map(
           (m) => `${relative(SRC, f).split(sep).join('/')} -> ${m[1]}`,
         ),
       )
@@ -71,6 +78,22 @@ describe('extraction boundary (5.4c-3)', () => {
       'tailored-resumes/tailored-generate.ts -> link-contract',
       'tailored-resumes/tailored-prepare.ts -> link-contract',
       'tailored-resumes/tailored-requirements.ts -> link-contract',
+    ])
+  })
+
+  it('the import pattern catches static, dynamic and require forms (backlog 363 self-test)', () => {
+    const fixture = [
+      "import { a } from '../../extraction-worker/static-form'",
+      "const b = await import('../extraction-worker/dynamic-form')",
+      "const c = require('../../extraction-worker/require-form')",
+      "const e = await import(\n  '../../extraction-worker/wrapped-form'\n)",
+      "import { d } from '../extraction-workers/not-the-worker'",
+    ].join('\n')
+    expect([...fixture.matchAll(WORKER_IMPORT)].map((m) => m[1])).toEqual([
+      'static-form',
+      'dynamic-form',
+      'require-form',
+      'wrapped-form',
     ])
   })
 

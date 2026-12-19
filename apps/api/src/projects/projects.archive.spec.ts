@@ -10,7 +10,7 @@ import { ConflictException, ForbiddenException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
-import { ProjectsService } from './projects.service'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 
 const adminUser: SessionUser = {
   id: 'admin-1',
@@ -71,7 +71,6 @@ import {
   teams as teamsTable,
   users as usersTable,
 } from '../database/schema'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
 interface ProjectFixture {
   id: string
@@ -282,14 +281,12 @@ function buildService(
     // harness's own tests, but kept for parity with the constructor shape.
     getStatus: vi.fn(async () => 'NONE' as const),
   }
-  const service = new ProjectsService(
-    db as never,
-    projectAuditLogService as never,
-    usersService as never,
-    new HrAccessService(db as never),
-    approvals as never,
-    makeNotificationsStub(),
-  )
+  const service = buildProjectsService(db as never, {
+    projectAuditLogService: projectAuditLogService as never,
+    usersService: usersService as never,
+    hrAccess: new HrAccessService(db as never),
+    approvals: approvals as never,
+  })
   // Stub findOne so we don't reconstruct the full mapProject chain after archive.
   vi.spyOn(service, 'findOne').mockImplementation(async (id: string) => {
     const p = store.projects.find((p) => p.id === id)
@@ -605,14 +602,12 @@ describe('ProjectsService.findOne — effectiveTeam dynamism', () => {
       // exercises archive/unarchive + team dynamism, not share proposals.
       getStatus: vi.fn(async () => 'NONE' as const),
     }
-    const service = new ProjectsService(
-      db as never,
-      projectAuditLogService as never,
-      usersService as never,
-      new HrAccessService(db as never),
-      approvals as never,
-      makeNotificationsStub(),
-    )
+    const service = buildProjectsService(db as never, {
+      projectAuditLogService: projectAuditLogService as never,
+      usersService: usersService as never,
+      hrAccess: new HrAccessService(db as never),
+      approvals: approvals as never,
+    })
 
     const result = await service.findOne('proj-1', adminUser)
     // Old HR is filtered out (leftAt set); new HR is present.

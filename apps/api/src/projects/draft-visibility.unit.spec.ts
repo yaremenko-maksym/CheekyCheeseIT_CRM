@@ -16,8 +16,7 @@ import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
-import { ProjectsService } from './projects.service'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 
 const SENIOR_ID = 'senior-invited'
 const OTHER_SENIOR_ID = 'senior-not-invited'
@@ -129,14 +128,12 @@ function buildService(invitedIds: Set<string>) {
     // via getStatus — 'NONE' here, this file only exercises draft visibility.
     getStatus: vi.fn(async () => 'NONE' as const),
   }
-  const service = new ProjectsService(
-    db as never,
-    auditLog as never,
-    usersService as never,
+  const service = buildProjectsService(db as never, {
+    projectAuditLogService: auditLog as never,
+    usersService: usersService as never,
     hrAccess,
-    approvals as never,
-    makeNotificationsStub(),
-  )
+    approvals: approvals as never,
+  })
   return { service, approvals }
 }
 

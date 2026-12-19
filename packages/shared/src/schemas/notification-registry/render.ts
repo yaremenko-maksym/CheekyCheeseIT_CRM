@@ -1,6 +1,7 @@
 import type { I18n, MessageDescriptor } from '@lingui/core'
 import { formatMoney, type Locale } from '../../i18n'
 import { dataSchemas, isNewNotificationType, type NotificationDataByType } from './data'
+import { notificationExistenceRule } from './existence'
 import {
   ACTION_LABELS,
   DETAIL_MESSAGES,
@@ -417,7 +418,7 @@ export function notificationActions(n: RenderableNotification, i18n: I18n): Noti
     //
     // COPY-M-8 (circle 2): «статус ≠ READY_TO_SIGN» ведёт к ТРЁМ переходам —
     // сказано ровно то, что известно.
-    if (n.type === 'DOCUMENT_SIGN_REQUIRED') {
+    if (notificationExistenceRule(n.type) === 'AWAITS_SIGNATURE') {
       return [
         {
           label: renderMessage(i18n, MISC_MESSAGES.documentSignUnavailable),

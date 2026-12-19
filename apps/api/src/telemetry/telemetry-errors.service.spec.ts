@@ -3,6 +3,7 @@ import type { DatabaseService } from '../database/database.service'
 import { computeFingerprint } from './fingerprint'
 import {
   MESSAGE_MAX_LENGTH,
+  META_VALUE_MAX_LENGTH,
   STACK_MAX_LENGTH,
   TELEMETRY_ERRORS_CAP_REACHED_MESSAGE,
   TELEMETRY_ERRORS_ROW_CAP,
@@ -112,6 +113,32 @@ describe('TelemetryErrorsService.recordError', () => {
     expect(values.message.length).toBeLessThanOrEqual(MESSAGE_MAX_LENGTH)
     expect(values.stack).not.toContain('another-sekrit')
     expect(values.stack.length).toBeLessThanOrEqual(STACK_MAX_LENGTH)
+  })
+
+  it('redacts and bounds every meta value, on insert and on the conflict update', async () => {
+    const { db, calls } = makeDb()
+    const svc = new TelemetryErrorsService(db)
+
+    await svc.recordError({
+      source: 'API',
+      message: 'boom',
+      meta: {
+        reason: `no mailbox for ivan.petrenko@example.com ${'z'.repeat(10_000)}`,
+        nested: { to: ['olena@example.com'], text: 'n'.repeat(10_000) },
+        status: 502,
+        retried: false,
+        cause: null,
+      },
+    })
+
+    const { meta } = calls[0]!.values as { meta: Record<string, unknown> }
+    expect(JSON.stringify(meta)).not.toContain('@example.com')
+    expect(meta.reason).toMatch(/^no mailbox for \[redacted\] z+$/)
+    expect(meta.reason).toHaveLength(META_VALUE_MAX_LENGTH)
+    expect(meta.nested).toMatch(/^\{"to":\["\[redacted\]"\],"text":"n+$/)
+    expect(meta.nested).toHaveLength(META_VALUE_MAX_LENGTH)
+    expect(meta).toMatchObject({ status: 502, retried: false, cause: null })
+    expect(calls[0]!.onConflict!.set.meta).toEqual(meta)
   })
 
   it('stores stack as null when omitted', async () => {

@@ -218,8 +218,8 @@ describe('DocumentsReconciliationService — active deletion', () => {
 describe('DocumentsReconciliationService — grace period filter', () => {
   it('does NOT flag an object newer than graceHours even if absent from DB', async () => {
     const freshKey = 'documents/RECEIPT/in-flight.jpg'
-    // 10 hours old, grace = 48 → should be excluded
-    const s3Mock = makeS3Mock([[makeS3Object(freshKey, 10)]])
+    // 60 hours old, grace = 72 → excluded; the default 48 would flag it, so the option must be read
+    const s3Mock = makeS3Mock([[makeS3Object(freshKey, 60)]])
     const dbMock = makeDbMock([]) // not in DB
 
     const service = new DocumentsReconciliationService(
@@ -227,7 +227,7 @@ describe('DocumentsReconciliationService — grace period filter', () => {
       dbMock as unknown as import('../database/database.service').DatabaseService,
     )
 
-    const report = await service.reconcileOrphans({ dryRun: true, graceHours: 48 })
+    const report = await service.reconcileOrphans({ dryRun: true, graceHours: 72 })
 
     expect(report.orphans).toHaveLength(0)
     expect(report.scannedObjects).toBe(1)

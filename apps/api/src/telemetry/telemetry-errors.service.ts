@@ -10,6 +10,8 @@ import { sanitizeAndTruncate } from './sanitize'
 /** Contract: `message text (≤500)` / `stack text (≤4000, санитизированный)`. */
 export const MESSAGE_MAX_LENGTH = 500
 export const STACK_MAX_LENGTH = 4000
+/** Per value of `meta`. */
+export const META_VALUE_MAX_LENGTH = 500
 
 /**
  * Aggregation-key (fingerprint) row cap — task-telemetry-caps (security
@@ -67,6 +69,22 @@ export interface RecordErrorInput {
   userId?: string | null | undefined
   userRole?: string | null | undefined
   meta?: Record<string, unknown> | undefined
+}
+
+/**
+ * Strings are redacted and bounded like `message`. An object or array is stored as its bounded JSON
+ * text, so nothing nested skips the redaction. Numbers, booleans and null pass through.
+ */
+function sanitizeMeta(meta: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(meta).map(([key, value]) => {
+      const flat = typeof value === 'object' && value !== null ? JSON.stringify(value) : value
+      return [
+        key,
+        typeof flat === 'string' ? sanitizeAndTruncate(flat, META_VALUE_MAX_LENGTH) : flat,
+      ]
+    }),
+  )
 }
 
 /**
@@ -131,7 +149,7 @@ export class TelemetryErrorsService {
     const route = input.route ? toPathname(input.route) : null
     const userId = input.userId ?? null
     const userRole = input.userRole ?? null
-    const meta = input.meta ?? {}
+    const meta = sanitizeMeta(input.meta ?? {})
 
     const isNewFingerprint = await this.isNewFingerprint(fingerprint)
     if (isNewFingerprint && (await this.getApproxRowCount()) >= TELEMETRY_ERRORS_ROW_CAP) {

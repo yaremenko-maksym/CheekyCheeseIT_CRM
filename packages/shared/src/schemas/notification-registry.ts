@@ -62,6 +62,12 @@ export {
   type WeeklySourceRow,
 } from './notification-registry/data'
 export {
+  NOTIFICATION_EXISTENCE_RULES,
+  notificationExistenceRule,
+  type NotificationExistenceRule,
+  type NotificationExistenceRules,
+} from './notification-registry/existence'
+export {
   ACTION_LABELS,
   DETAIL_MESSAGES,
   MISC_MESSAGES,

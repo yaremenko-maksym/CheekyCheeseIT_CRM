@@ -259,7 +259,12 @@ describe.skipIf(!hasDatabaseUrl())(
         status: 'READY',
         templateName: 'classic',
         templateSource: null,
-        layout: { ...DEFAULT_RESUME_LAYOUT, sectionOrder: [...RESUME_SECTION_ORDER] },
+        // Not the default density: a template start that lost the live layout would stage the default.
+        layout: {
+          ...DEFAULT_RESUME_LAYOUT,
+          sectionOrder: [...RESUME_SECTION_ORDER],
+          density: 'compact',
+        },
         pdfS3Key: OLD_LIVE_KEY,
         pdfFingerprint: null,
         verificationStatus: 'DRAFT',
