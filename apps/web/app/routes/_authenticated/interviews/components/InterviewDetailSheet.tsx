@@ -9,7 +9,7 @@ import { useLingui, Trans } from '@lingui/react/macro'
 import type { InterviewDto, InterviewStage } from '@crm/shared'
 import { updateInterviewSchema, IT_DOMAINS } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorCode } from '@/lib/axios-utils'
+import { getApiErrorCode, getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { reportClientError, sanitizeErrorForReport } from '@/lib/telemetry/errors'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -111,7 +111,10 @@ export function InterviewDetailSheet({
         void queryClient.invalidateQueries({ queryKey: ['projects'] })
       }
     },
-    onError: (error) => refreshBoardSeniorsOnNotExclusive(queryClient, error),
+    onError: (error) => {
+      refreshBoardSeniorsOnNotExclusive(queryClient, error)
+      toast.error(getUserFacingErrorMessage(error))
+    },
   })
 
   async function handleMoveWithSave(stage: InterviewStage, position: number) {
@@ -134,6 +137,7 @@ export function InterviewDetailSheet({
           () => true,
           (error: unknown) => {
             refreshBoardSeniorsOnNotExclusive(queryClient, error)
+            toast.error(getUserFacingErrorMessage(error))
             if (getApiErrorCode(error) !== 'MANAGER_USER_NOT_EXCLUSIVE') {
               const { message, stack } = sanitizeErrorForReport(error)
               reportClientError(`Pre-move save failed: ${message}`, { stack })

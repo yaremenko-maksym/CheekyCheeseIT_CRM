@@ -19,10 +19,12 @@ import { m } from 'motion/react'
 import { z } from 'zod'
 import { Plus, Unlink2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import { Trans } from '@lingui/react/macro'
 import type { InterviewDto, InterviewStage } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
+import { getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -209,6 +211,7 @@ function InterviewsPage() {
     onError: (error) => {
       queryClient.invalidateQueries({ queryKey: ['interviews', effectiveSeniorId] })
       refreshBoardSeniorsOnNotExclusive(queryClient, error)
+      toast.error(getUserFacingErrorMessage(error))
     },
     onSuccess: (updated, variables) => {
       queryClient.invalidateQueries({ queryKey: ['interviews', effectiveSeniorId] })

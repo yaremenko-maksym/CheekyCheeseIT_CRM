@@ -19,6 +19,8 @@ vi.mock('../RecordingSummarySection', () => ({
   RecordingSummarySection: () => <section data-testid="recordings-section" />,
 }))
 
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn().mockResolvedValue({ data: [] }), patch: vi.fn(), delete: vi.fn() },
 }))
@@ -28,6 +30,7 @@ vi.mock('@/lib/telemetry/errors', async (orig) => ({
   reportClientError: vi.fn(),
 }))
 
+import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { reportClientError } from '@/lib/telemetry/errors'
 import { InterviewDetailSheet } from '../InterviewDetailSheet'
@@ -89,6 +92,7 @@ beforeEach(async () => {
   vi.mocked(api.patch).mockReset()
   vi.mocked(api.delete).mockReset()
   vi.mocked(reportClientError).mockClear()
+  vi.mocked(toast.error).mockClear()
 })
 
 describe('InterviewDetailSheet — a refused write', () => {
@@ -193,5 +197,30 @@ describe('InterviewDetailSheet — a refused write', () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Зберегти' })).toBeEnabled())
     expect(invalidate).not.toHaveBeenCalledWith(SENIORS_KEY)
+  })
+})
+
+describe('InterviewDetailSheet — a failed move tells the user', () => {
+  it('a refused move shows the localized text of the code', async () => {
+    vi.mocked(api.patch).mockRejectedValueOnce(refusal('INTERVIEW_NOT_FOUND'))
+    renderSheet()
+    const user = userEvent.setup()
+    await screen.findByDisplayValue('Acme')
+    await user.click(screen.getByRole('button', { name: 'Відмова' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(toast.error).toHaveBeenCalledWith('Співбесіду не знайдено. Оновіть сторінку.')
+  })
+
+  it('a failed save before the move shows the error instead of doing nothing', async () => {
+    vi.mocked(api.patch).mockRejectedValueOnce({ isAxiosError: true, message: 'Network Error' })
+    renderSheet()
+    const user = userEvent.setup()
+    await user.type(await screen.findByDisplayValue('Acme'), ' Labs')
+    await user.click(screen.getByRole('button', { name: 'Відмова' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(toast.error).toHaveBeenCalledWith(
+      'Немає зв’язку із сервером. Перевірте підключення до інтернету і спробуйте ще раз.',
+    )
+    expect(api.patch).toHaveBeenCalledTimes(1)
   })
 })
