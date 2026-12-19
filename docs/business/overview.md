@@ -59,12 +59,4 @@ The project ends → ADMIN or its MANAGER archives it (it can be restored)
 
 ## Implemented modules
 
-- ✅ Auth (Google OAuth, JWT)
-- ✅ Teams
-- ✅ Projects
-- ✅ Interviews Kanban
-- ✅ Finance — monitoring (Finance tracking)
-- ⬜ Knowledge base + Documents (PHASE 6)
-- ⬜ Full profile (PHASE 7)
-- ⬜ USDT ERC-20 smart contracts (PHASE 8)
-- ⬜ Dashboard (PHASE 9)
+Module status lives in one place: `.claude/agents/project-state.md` §1.

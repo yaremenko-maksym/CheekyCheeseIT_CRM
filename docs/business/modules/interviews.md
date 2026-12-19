@@ -9,6 +9,7 @@ HR negotiates with recruiters **on behalf of a SENIOR**. Each SENIOR has a perso
 ### Board access
 
 - **ADMIN/HR**: see the boards of all/their SENIORs, switch via `?seniorId=uuid`
+- **MANAGER**: sees the boards of the SENIORs in their scope, changes only those where the SENIOR is theirs alone
 - **SENIOR**: sees only their own board
 
 ### Stages
@@ -19,7 +20,7 @@ HR_SCREEN → ENGLISH_CHECK → TECH_INTERVIEW → FINAL_INTERVIEW → CLIENT_IN
                                                                              HIRED | REJECTED | ARCHIVED
 ```
 
-Terminal stages are an archive, not deletion.
+Terminal stages are an archive, not deletion. `SUBMITTED` comes before `HR_SCREEN`: a submit from the vacancy queue creates the card there, and an existing card can be moved back to it.
 
 ### Moving cards
 
@@ -40,16 +41,16 @@ interviews: id, seniorId, hrId, companyName, vacancyUrl, callUrl,
             stage, position, notes(json), corporateTech(json), createdAt, updatedAt
 ```
 
-stage enum: `HR_SCREEN | ENGLISH_CHECK | TECH_INTERVIEW | FINAL_INTERVIEW | CLIENT_INTERVIEW | OFFER_RECEIVED | HIRED | REJECTED | ARCHIVED`
+stage enum: `SUBMITTED | HR_SCREEN | ENGLISH_CHECK | TECH_INTERVIEW | FINAL_INTERVIEW | CLIENT_INTERVIEW | OFFER_RECEIVED | HIRED | REJECTED | ARCHIVED`
 
 ## Endpoints
 
 ```
 GET    /api/interviews?seniorId=<uuid>   → board (RBAC filtered)
-POST   /api/interviews                   → create (HR, ADMIN)
+POST   /api/interviews                   → create (ADMIN, HR, SENIOR, MANAGER)
 PATCH  /api/interviews/:id               → update data
 PATCH  /api/interviews/:id/move          → move { stage, position }
-DELETE /api/interviews/:id               → delete (ADMIN only)
+DELETE /api/interviews/:id               → delete (ADMIN, HR)
 ```
 
 ## Frontend specifics
