@@ -253,7 +253,6 @@ describe('UsersService.createDrop — transactional write', () => {
     const h = makeHarness()
     const result = await h.service.createDrop(
       baseInput({
-        telegramChannel: '@drop_channel',
         hrIds: ['hr-1', 'hr-2'],
       }),
       admin,
@@ -315,7 +314,7 @@ describe('UsersService.createDrop — transactional write', () => {
       },
       {
         op: 'createDropTeam',
-        args: ['drop-new', ['hr-1', 'hr-2'], '@drop_channel', h.tx, null],
+        args: ['drop-new', ['hr-1', 'hr-2'], h.tx, null],
       },
       {
         op: 'team-audit',

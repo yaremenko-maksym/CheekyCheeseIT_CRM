@@ -71,7 +71,6 @@ describe('DropCreationService.createDrop — MANAGER', () => {
     expect(teams.createDropTeam).toHaveBeenCalledWith(
       'drop-new',
       ['hr-1', 'hr-2', 'hr-1'],
-      null,
       tx,
       'mgr-1',
     )
@@ -97,7 +96,6 @@ describe('DropCreationService.createDrop — ADMIN is unchanged', () => {
     expect(teams.createDropTeam).toHaveBeenCalledWith(
       'drop-new',
       ['hr-1', 'hr-2', 'hr-1'],
-      null,
       tx,
       null,
     )

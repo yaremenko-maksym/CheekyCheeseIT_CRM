@@ -25,7 +25,6 @@ export const MANAGER_EDITABLE_USER_FIELDS: ReadonlySet<string> = new Set([
   'dropSharePercent',
   'monthlySalary',
   'salaryCurrency',
-  'teamTelegramChannel',
   'legalFullName',
   'registrationAddress',
 ])

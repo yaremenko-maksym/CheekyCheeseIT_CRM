@@ -33,7 +33,6 @@ export interface CreateDropInput {
   /** Ukrainian registration address (ФОП) — optional; persisted when set. */
   registrationAddress?: string | null
   hrIds: string[]
-  telegramChannel?: string | null
 }
 
 /**
@@ -142,13 +141,7 @@ export class DropCreationService {
         tx,
       )
 
-      const team = await this.teamsService.createDropTeam(
-        created.id,
-        data.hrIds,
-        data.telegramChannel ?? null,
-        tx,
-        managerId,
-      )
+      const team = await this.teamsService.createDropTeam(created.id, data.hrIds, tx, managerId)
       await this.teamAuditLogService.record(
         {
           actorId: effectiveActorId,

@@ -33,8 +33,9 @@ function team(type: 'SENIOR' | 'DROP', members: unknown[], extra: Record<string,
     id: 't1',
     name: 'Team',
     type,
-    telegram: null,
-    telegramChannel: null,
+    // Stored columns (owner decision 2026-12-18: kept, never returned).
+    telegram: 'https://t.me/stored',
+    telegramChannel: '@stored',
     notes: null,
     seniorSharePercentOverride: null,
     archivedAt: null,
@@ -58,8 +59,6 @@ const viewer = (id: string, role: string) => ({ id, role }) as unknown as Sessio
 describe('mapTeam — senior-team envelope', () => {
   it('copies scalar fields, nulls optional ones and stringifies archivedAt', () => {
     const t = team('SENIOR', [], {
-      telegram: '@t',
-      telegramChannel: '@ch',
       notes: 'n',
       seniorSharePercentOverride: '40',
       archivedAt: D2,
@@ -68,8 +67,6 @@ describe('mapTeam — senior-team envelope', () => {
       id: 't1',
       name: 'Team',
       type: 'SENIOR',
-      telegram: '@t',
-      telegramChannel: '@ch',
       notes: 'n',
       seniorSharePercentOverride: '40',
       archivedAt: '2026-02-03T04:05:06.000Z',
@@ -78,8 +75,6 @@ describe('mapTeam — senior-team envelope', () => {
       members: [],
     })
     const bare = mapTeam(team('SENIOR', []), [], viewer('a', 'ADMIN'))
-    expect(bare.telegram).toBeNull()
-    expect(bare.telegramChannel).toBeNull()
     expect(bare.notes).toBeNull()
     expect(bare.seniorSharePercentOverride).toBeNull()
     expect(bare.archivedAt).toBeNull()
@@ -303,7 +298,7 @@ describe('mapTeam — DROP branch', () => {
         member('gone', user('gone', 'HR'), D2),
         member('dangling', null),
       ],
-      { telegramChannel: '@drop', archivedAt: D2, seniorSharePercentOverride: '30' },
+      { archivedAt: D2, seniorSharePercentOverride: '30' },
     )
 
   it('returns envelope + active non-ADMIN/non-JUNIOR members and ignores allProjects', () => {
@@ -316,8 +311,6 @@ describe('mapTeam — DROP branch', () => {
       id: 't1',
       name: 'Team',
       type: 'DROP',
-      telegram: null,
-      telegramChannel: '@drop',
       notes: null,
       seniorSharePercentOverride: '30',
       archivedAt: '2026-02-03T04:05:06.000Z',
@@ -344,15 +337,15 @@ describe('mapTeam — DROP branch', () => {
     })
   })
 
-  it('passes populated telegram and notes through', () => {
-    const out = mapTeam(team('DROP', [], { telegram: '@t', notes: 'n' }), [], viewer('a', 'ADMIN'))
-    expect(out.telegram).toBe('@t')
+  it('passes populated notes through, the stored telegram columns never', () => {
+    const out = mapTeam(team('DROP', [], { notes: 'n' }), [], viewer('a', 'ADMIN'))
     expect(out.notes).toBe('n')
+    expect(out).not.toHaveProperty('telegram')
+    expect(out).not.toHaveProperty('telegramChannel')
   })
 
   it('nulls missing optional scalars', () => {
     const out = mapTeam(team('DROP', []), [], viewer('a', 'ADMIN'))
-    expect(out.telegram).toBeNull()
     expect(out.notes).toBeNull()
     expect(out.seniorSharePercentOverride).toBeNull()
     expect(out.archivedAt).toBeNull()
@@ -398,16 +391,12 @@ describe('mapTeam — DROP branch', () => {
     (type) => {
       const t = team(type, [member('d', user('d', 'DROP')), member('s', user('s', 'SENIOR'))], {
         name: 'Team of name-d',
-        telegram: '@t',
-        telegramChannel: '@ch',
         notes: 'n',
       })
       for (const role of ['ADMIN', 'HR', 'MANAGER', 'DROP', 'SENIOR']) {
         const out = mapTeam(t, [], viewer('s', role))
         expect(out).toMatchObject({
           name: 'Team of name-d',
-          telegram: '@t',
-          telegramChannel: '@ch',
           notes: 'n',
         })
         expect(out.members[0]).toEqual({
