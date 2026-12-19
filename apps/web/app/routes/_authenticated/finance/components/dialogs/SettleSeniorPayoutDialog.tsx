@@ -18,6 +18,7 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { api } from '@/lib/axios'
 import { translateZodMessage, getApiErrorMessage } from '@/lib/axios-utils'
+import { txLinkError } from '@/lib/tx-hash'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '../../api'
 import { settlementSplit } from '../../cascade-preview'
@@ -376,7 +377,8 @@ export function SettleSeniorPayoutDialog({
     const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
     const err = keepsReceipt
       ? null
-      : receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency)
+      : (receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency) ??
+        txLinkError(receiptExternalUrl ?? ''))
     if (err) {
       // fix-round 1 (CR-M-1): `err` is now a `zod.<CODE>` key — translate
       // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).
@@ -619,15 +621,8 @@ export function SettleSeniorPayoutDialog({
                 label={t`Чек / підтвердження *`}
                 explorerOnly={currency === 'USDT'}
                 error={receiptError ?? undefined}
+                errorTestId="settle-senior-error-receipt"
               />
-              {receiptError && (
-                <p
-                  className="text-[11px] text-destructive"
-                  data-testid="settle-senior-error-receipt"
-                >
-                  {receiptError}
-                </p>
-              )}
             </div>
           )}
 

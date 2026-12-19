@@ -16,6 +16,7 @@ import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { translateZodMessage } from '@/lib/axios-utils'
+import { txLinkError } from '@/lib/tx-hash'
 import {
   Dialog,
   CrmDialogContent,
@@ -223,7 +224,8 @@ export function PaySalaryDialog({
     // consulted here — it must never block a payment.
     const receiptErr = keepsReceipt
       ? null
-      : receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency)
+      : (receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency) ??
+        txLinkError(receiptExternalUrl ?? ''))
     // fix-round 1 (CR-M-1 sweep): `receiptErr` is now a `zod.<CODE>` key —
     // translate before rendering (this dialog already imports
     // `translateZodMessage` for `transactionAmountError` above; same fix).
@@ -457,12 +459,8 @@ export function PaySalaryDialog({
                 explorerOnly={currency === 'USDT'}
                 transactionId={tx.id}
                 error={receiptError ?? undefined}
+                errorTestId="pay-salary-error-receipt"
               />
-              {receiptError && (
-                <p className="text-[11px] text-destructive" data-testid="pay-salary-error-receipt">
-                  {receiptError}
-                </p>
-              )}
             </div>
           )}
 

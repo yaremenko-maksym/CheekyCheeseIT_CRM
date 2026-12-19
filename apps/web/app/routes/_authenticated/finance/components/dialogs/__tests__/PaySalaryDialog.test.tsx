@@ -195,7 +195,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
   it('no default and no pick: no API call, and the account error says to pick an account', async () => {
     renderDialog()
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xnopick' },
+      target: { value: `https://etherscan.io/tx/0x${'61'.padEnd(64, '0')}` },
     })
     await screen.findByTestId('pay-salary-account-admin-kostya-id')
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
@@ -236,7 +236,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     renderDialog()
     await pickPayer('kostya-id')
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xpicked' },
+      target: { value: `https://etherscan.io/tx/0x${'62'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
@@ -252,7 +252,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     view.rerenderDialog({ ...(TX as object), id: 'salary-tx-2' } as never)
     // A valid receipt, so only a missing payer can stop the request.
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xreopened' },
+      target: { value: `https://etherscan.io/tx/0x${'63'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(screen.getByTestId('pay-salary-account-error')).toBeInTheDocument()
@@ -264,7 +264,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     renderDialog()
     await pickPayer('kostya-id')
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xdef456' },
+      target: { value: `https://etherscan.io/tx/0x${'def456'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
@@ -277,7 +277,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       paidAmount: 500,
       txDate: kyivToday(),
       receiptDocumentId: null,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xdef456',
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'def456'.padEnd(64, '0')}`,
       notes: null,
     })
     // fix-round 2 (CI-5/CR-H-2): `setReceiptError(receiptErr ? ... : null)`
@@ -314,6 +314,19 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       receiptExternalUrl: 'https://drive.google.com/file/salary-uah',
       notes: 'bank',
     })
+  })
+
+  it('a malformed transaction link is refused under the field and nothing is sent', async () => {
+    renderDialog()
+    await pickPayer()
+    const field = screen.getByTestId('receipt-input-url-field')
+    fireEvent.change(field, { target: { value: 'https://etherscan.io/tx/0xabc' } })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(
+      /Некоректний хеш транзакції/,
+    )
+    expect(field).toHaveAccessibleDescription(/Некоректний хеш транзакції/)
+    expect(paySalaryMock).not.toHaveBeenCalled()
   })
 
   it('blocks submit and shows an inline error when the receipt is missing', async () => {
@@ -414,7 +427,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       await pickPayer()
       fireEvent.change(picker, { target: { value: picker.getAttribute('min') } })
       fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-        target: { value: 'https://etherscan.io/tx/0xmin' },
+        target: { value: `https://etherscan.io/tx/0x${'64'.padEnd(64, '0')}` },
       })
       fireEvent.click(screen.getByTestId('pay-salary-submit'))
       await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
@@ -425,7 +438,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
         paidAmount: 500,
         txDate: '2026-10-21',
         receiptDocumentId: null,
-        receiptExternalUrl: 'https://etherscan.io/tx/0xmin',
+        receiptExternalUrl: `https://etherscan.io/tx/0x${'64'.padEnd(64, '0')}`,
         notes: null,
       })
     })
@@ -481,7 +494,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       target: { value: '2026-06-15' },
     })
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xcustomdate' },
+      target: { value: `https://etherscan.io/tx/0x${'65'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
@@ -492,7 +505,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       paidAmount: 500,
       txDate: '2026-06-15',
       receiptDocumentId: null,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xcustomdate',
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'65'.padEnd(64, '0')}`,
       notes: null,
     })
   })

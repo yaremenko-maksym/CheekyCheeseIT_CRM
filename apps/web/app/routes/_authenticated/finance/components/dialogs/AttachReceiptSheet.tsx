@@ -18,6 +18,7 @@ import { useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { cn } from '@/lib/utils'
 import { getApiErrorMessage } from '@/lib/axios-utils'
+import { txLinkError } from '@/lib/tx-hash'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -118,6 +119,11 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
       setError(t`Прикріпіть чек або вкажіть посилання на підтвердження`)
       return
     }
+    const linkError = receiptChanged ? txLinkError(nextReceiptExternalUrl ?? '') : null
+    if (linkError) {
+      setError(linkError)
+      return
+    }
     if (hasExisting) {
       setConfirmOpen(true)
       return
@@ -183,15 +189,8 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
                 explorerOnly={isExplorerOnly}
                 transactionId={tx.id}
                 error={error ?? undefined}
+                errorTestId="attach-receipt-sheet-error"
               />
-              {error && (
-                <p
-                  className="text-[11px] text-destructive"
-                  data-testid="attach-receipt-sheet-error"
-                >
-                  {error}
-                </p>
-              )}
             </div>
           )}
 

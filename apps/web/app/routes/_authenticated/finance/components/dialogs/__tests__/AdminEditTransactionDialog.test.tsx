@@ -263,3 +263,36 @@ describe('AdminEditTransactionDialog — SR-M-1: salaryMonth is sent only when c
     expect(payload.salaryMonth).toBe('2026-12')
   })
 })
+
+describe('AdminEditTransactionDialog — a malformed transaction link', () => {
+  const MALFORMED = 'https://etherscan.io/tx/0xabc'
+  const type = (value: string) =>
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), { target: { value } })
+
+  beforeEach(() => {
+    adminUpdateTransactionMock.mockClear()
+  })
+
+  it('is reported under the field and nothing is sent', () => {
+    renderDialog(LEGACY_HTTP_TX)
+    type(MALFORMED)
+    fireEvent.blur(screen.getByTestId('receipt-input-url-field'))
+    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent(
+      /Некоректний хеш транзакції/,
+    )
+    expect(screen.getByTestId('admin-edit-save')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(adminUpdateTransactionMock).not.toHaveBeenCalled()
+
+    type(`https://etherscan.io/tx/0x${'ab'.repeat(32)}`)
+    expect(screen.getByTestId('admin-edit-save')).not.toBeDisabled()
+  })
+
+  it('that is stored and untouched does not stop an edit of another field', async () => {
+    renderDialog({ ...LEGACY_HTTP_TX, receiptExternalUrl: MALFORMED })
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '600' } })
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+    expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).not.toHaveProperty('receiptExternalUrl')
+  })
+})

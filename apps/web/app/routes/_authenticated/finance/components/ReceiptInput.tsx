@@ -17,13 +17,14 @@
  *   - `receiptStateFromExternalUrl(url)` — for edit dialogs with an
  *     external-URL receipt.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { m } from 'motion/react'
 import { FileImage, FileText, Link as LinkIcon, Paperclip, X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
 import { cn } from '@/lib/utils'
 import { getApiErrorMessage } from '@/lib/axios-utils'
+import { txLinkError, useCheckedError } from '@/lib/tx-hash'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { UploadProgress } from '@/components/ui/upload-progress'
@@ -122,11 +123,13 @@ interface ReceiptInputProps {
   transactionId?: string | undefined
   /**
    * task-receipts-frontend. External validation error (e.g. a non-allowlist
-   * domain) — renders a red ring on the url-input. The caller renders the
-   * error TEXT itself (existing `fieldErrors.receipt` pattern); this prop
-   * only drives the visual state of the input.
+   * domain) — renders a red ring on the url-input and the text under it. It
+   * wins over the component's own check of a transaction link, so one message
+   * is shown at a time.
    */
   error?: string | undefined
+  /** Test id of the error text, for a form that has its own name for it. */
+  errorTestId?: string
 }
 
 export function ReceiptInput({
@@ -136,6 +139,7 @@ export function ReceiptInput({
   explorerOnly = false,
   transactionId,
   error,
+  errorTestId = 'receipt-input-error',
 }: ReceiptInputProps) {
   const { t } = useLingui()
   const { user } = useAuth()
@@ -145,6 +149,11 @@ export function ReceiptInput({
   // Default moved from the destructuring default (a module-level string
   // would freeze at import time — `t` only works inside the component body).
   const resolvedLabel = label ?? t`Чек / підтвердження`
+  const errorId = useId()
+  const link = useCheckedError(state.externalUrl, txLinkError)
+  // A stored link that nobody edited is not judged: the API accepts it unchanged too.
+  const typedRef = useRef<string | null>(null)
+  const shownError = error ?? link.error
   const fileInputRef = useRef<HTMLInputElement>(null)
   const uploadMutation = useUploadDocument()
   const progress = useUploadProgressState()
@@ -526,9 +535,20 @@ export function ReceiptInput({
             autoCorrect="off"
             spellCheck={false}
             value={state.externalUrl}
-            onChange={(e) => onChange({ ...state, mode: 'url', externalUrl: e.target.value })}
+            onChange={(e) => {
+              typedRef.current = e.target.value
+              onChange({ ...state, mode: 'url', externalUrl: e.target.value })
+            }}
+            onBlur={() => {
+              if (typedRef.current === state.externalUrl) link.check()
+            }}
+            aria-invalid={!!shownError}
+            aria-describedby={shownError ? errorId : undefined}
             placeholder={explorerOnly ? 'https://etherscan.io/tx/0x...' : 'https://...'}
-            className={cn('h-9 text-sm', error && 'border-destructive ring-1 ring-destructive/40')}
+            className={cn(
+              'h-9 text-sm',
+              shownError && 'border-destructive ring-1 ring-destructive/40',
+            )}
             data-testid="receipt-input-url-field"
           />
           {explorerOnly && (
@@ -540,6 +560,11 @@ export function ReceiptInput({
             </p>
           )}
         </div>
+      )}
+      {shownError && (
+        <p id={errorId} className="text-[11px] text-destructive" data-testid={errorTestId}>
+          {shownError}
+        </p>
       )}
     </div>
   )

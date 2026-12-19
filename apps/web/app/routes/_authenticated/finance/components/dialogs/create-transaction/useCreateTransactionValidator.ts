@@ -1,6 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import { receiptMandatoryError } from '@crm/shared'
 import { translateZodMessage } from '@/lib/axios-utils'
+import { txLinkError } from '@/lib/tx-hash'
 import { parseStrictAmount } from '@/lib/utils'
 import type { ReceiptState } from '../../ReceiptInput'
 import type { ExpenseScope } from '@crm/shared'
@@ -70,6 +71,8 @@ export function useCreateTransactionValidator({
       // before showing it (falls back to the raw key only if the code were
       // ever unrecognized, which cannot happen for a real return value).
       if (receiptError) errors.receipt = translateZodMessage(receiptError) ?? receiptError
+      const linkError = txLinkError(receiptExternalUrl ?? '')
+      if (linkError) errors.receipt = linkError
     }
     // task-admin-income-unified (§2, was task-drop-share-override-and-receiver
     // Surface B). ADMIN now ALWAYS picks an explicit receiver for ADMIN_INCOME

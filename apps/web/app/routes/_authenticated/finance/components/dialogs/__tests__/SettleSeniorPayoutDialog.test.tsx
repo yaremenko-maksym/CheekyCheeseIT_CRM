@@ -159,7 +159,7 @@ function renderDialog(tx: unknown = TX) {
 
 // task-receipts-frontend: fills the explorer-only receipt url field (USDT
 // settles) so submit isn't blocked.
-async function fillReceipt(url = 'https://etherscan.io/tx/0xabc123') {
+async function fillReceipt(url = `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}`) {
   fireEvent.change(await screen.findByTestId('receipt-input-url-field'), { target: { value: url } })
 }
 
@@ -213,6 +213,20 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
     expect(screen.getByTestId('settle-senior-error-account')).toHaveTextContent(ACCOUNT_ERROR)
   })
 
+  it('a malformed transaction link is refused under the field and nothing is sent', async () => {
+    renderDialog()
+    await pickPayer()
+    await fillReceipt('https://etherscan.io/tx/0xabc')
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(
+      /Некоректний хеш транзакції/,
+    )
+    expect(screen.getByTestId('receipt-input-url-field')).toHaveAccessibleDescription(
+      /Некоректний хеш транзакції/,
+    )
+    expect(settleMock).not.toHaveBeenCalled()
+  })
+
   it('blocks submit and shows an inline error when the receipt is missing', async () => {
     renderDialog()
     await pickPayer()
@@ -241,7 +255,7 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
       payerAdminId: 'kostya-id',
       txDate: '2026-06-01',
       receiptDocumentId: null,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}`,
     })
   })
 
@@ -321,7 +335,7 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
       currency: 'USDT',
       txDate: '2026-06-01',
       receiptDocumentId: null,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}`,
     })
   })
 
@@ -433,7 +447,7 @@ describe('SettleSeniorPayoutDialog — a viewer with no default must pick a pers
       currency: 'USDT',
       txDate: '2026-07-27',
       receiptDocumentId: null,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}`,
     })
   })
 
@@ -551,7 +565,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     await waitFor(() =>
       expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue('100.00'),
     )
-    await fillReceipt('https://etherscan.io/tx/0xuahdrop')
+    await fillReceipt(`https://etherscan.io/tx/0x${'71'.padEnd(64, '0')}`)
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     const [, payload] = await lastPayload()
     expect(payload).toEqual({
@@ -560,7 +574,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
       currency: 'USDT',
       txDate: '2026-08-01',
       receiptDocumentId: null,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xuahdrop',
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'71'.padEnd(64, '0')}`,
     })
   })
 
@@ -642,7 +656,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     renderDialog(TX)
     await pickPayer()
     expect(screen.getByTestId('settle-senior-txdate')).toHaveTextContent('01 черв')
-    await fillReceipt('https://etherscan.io/tx/0xseniordate')
+    await fillReceipt(`https://etherscan.io/tx/0x${'72'.padEnd(64, '0')}`)
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     const [, payload] = await lastPayload()
     expect(payload).toEqual({
@@ -650,7 +664,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
       payerAdminId: 'maksym-id',
       txDate: '2026-06-01',
       receiptDocumentId: null,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xseniordate',
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'72'.padEnd(64, '0')}`,
     })
   })
 
@@ -665,7 +679,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     } as never)
     await pickPayer()
     expect(screen.getByTestId('settle-senior-txdate')).toHaveTextContent('02 черв')
-    await fillReceipt('https://etherscan.io/tx/0xkyivday')
+    await fillReceipt(`https://etherscan.io/tx/0x${'73'.padEnd(64, '0')}`)
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
     const [, payload] = settleMock.mock.calls[0] as [string, Record<string, unknown>]
@@ -680,7 +694,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     await pickPayer()
     // The label row has no testid; its parent holds the label and the value.
     expect(screen.getByText('Дата').parentElement?.textContent).toBe('Дата—')
-    await fillReceipt('https://etherscan.io/tx/0xbaddate')
+    await fillReceipt(`https://etherscan.io/tx/0x${'74'.padEnd(64, '0')}`)
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
     const [, payload] = settleMock.mock.calls[0] as [string, Record<string, unknown>]

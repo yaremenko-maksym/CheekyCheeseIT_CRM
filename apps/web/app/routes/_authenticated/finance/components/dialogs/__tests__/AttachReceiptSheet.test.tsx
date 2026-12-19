@@ -198,7 +198,7 @@ describe('AttachReceiptSheet — replace flow (existing receipt)', () => {
   it('confirming replace calls attachReceipt with the new value', async () => {
     renderSheet(EXISTING_RECEIPT_TX)
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xnew' },
+      target: { value: `https://etherscan.io/tx/0x${'81'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
     expect(screen.getByTestId('attach-receipt-confirm-submit')).toHaveTextContent('Замінити')
@@ -206,7 +206,9 @@ describe('AttachReceiptSheet — replace flow (existing receipt)', () => {
     await waitFor(() => expect(attachReceiptMock).toHaveBeenCalledTimes(1))
     const [id, payload] = attachReceiptMock.mock.calls[0] as [string, Record<string, unknown>]
     expect(id).toBe('tx-2')
-    expect(payload).toMatchObject({ receiptExternalUrl: 'https://etherscan.io/tx/0xnew' })
+    expect(payload).toMatchObject({
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'81'.padEnd(64, '0')}`,
+    })
     expect(toast.success).toHaveBeenCalledWith('Чек замінено')
   })
 
@@ -283,7 +285,7 @@ describe('AttachReceiptSheet — re-seed when the target transaction changes', (
   it('switching to another transaction re-seeds the form from it and closes the confirm dialog', async () => {
     const { rerender } = render(tree(EXISTING_RECEIPT_TX))
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xedited' },
+      target: { value: `https://etherscan.io/tx/0x${'82'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
     expect(screen.getByTestId('attach-receipt-confirm-replace')).toBeInTheDocument()
@@ -313,7 +315,7 @@ describe('AttachReceiptSheet — re-seed when the target transaction changes', (
     }
     render(<Harness />)
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xedited' },
+      target: { value: `https://etherscan.io/tx/0x${'82'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('attach-receipt-sheet-cancel'))
     expect(screen.queryByTestId('attach-receipt-sheet')).not.toBeInTheDocument()
@@ -325,5 +327,40 @@ describe('AttachReceiptSheet — re-seed when the target transaction changes', (
     )
     expect(screen.getByTestId('attach-receipt-sheet-submit')).toBeEnabled()
     expect(screen.queryByTestId('attach-receipt-confirm-replace')).not.toBeInTheDocument()
+  })
+})
+
+describe('AttachReceiptSheet — a malformed transaction link', () => {
+  const ERROR = /Некоректний хеш транзакції/
+
+  beforeEach(() => {
+    attachReceiptMock.mockClear()
+  })
+
+  it('is refused under the field and nothing is sent', () => {
+    renderSheet(USDT_TX)
+    const field = screen.getByTestId('receipt-input-url-field')
+    fireEvent.change(field, { target: { value: 'https://etherscan.io/tx/0xabc' } })
+    fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
+    expect(screen.getByTestId('attach-receipt-sheet-error')).toHaveTextContent(ERROR)
+    expect(field).toHaveAccessibleDescription(ERROR)
+    expect(attachReceiptMock).not.toHaveBeenCalled()
+  })
+
+  it('is refused before the replace confirmation opens', () => {
+    renderSheet(EXISTING_RECEIPT_TX)
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc' },
+    })
+    fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
+    expect(screen.getByTestId('attach-receipt-sheet-error')).toHaveTextContent(ERROR)
+    expect(screen.queryByTestId('attach-receipt-confirm-submit')).not.toBeInTheDocument()
+  })
+
+  it('that is stored and unchanged still reaches the confirmation', () => {
+    renderSheet(EXISTING_RECEIPT_TX)
+    fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
+    expect(screen.getByTestId('attach-receipt-confirm-submit')).toBeInTheDocument()
+    expect(screen.queryByTestId('attach-receipt-sheet-error')).not.toBeInTheDocument()
   })
 })

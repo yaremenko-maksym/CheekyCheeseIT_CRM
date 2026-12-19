@@ -7,6 +7,7 @@ import type { TransactionDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
+import { txLinkError } from '@/lib/tx-hash'
 import { parseStrictAmount } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -50,6 +51,9 @@ export function EditSeniorIncomeDialog({
   const [amount, setAmount] = useState('')
   const [currency, setCurrency] = useState<Currency>('USDT')
   const [receipt, setReceipt] = useState<ReceiptState>(receiptStateFromExternalUrl(null))
+  // A changed link only: the API keeps a stored one that is sent back as it was.
+  const linkRefused =
+    receipt.externalUrl !== (tx?.receiptExternalUrl ?? '') && !!txLinkError(receipt.externalUrl)
   const [notes, setNotes] = useState('')
 
   useEffect(() => {
@@ -177,7 +181,7 @@ export function EditSeniorIncomeDialog({
           </Button>
           <Button
             onClick={() => mutation.mutate()}
-            disabled={mutation.isPending}
+            disabled={mutation.isPending || linkRefused}
             data-testid="edit-senior-income-resubmit"
           >
             {mutation.isPending ? t`Збереження…` : t`Надіслати повторно`}
