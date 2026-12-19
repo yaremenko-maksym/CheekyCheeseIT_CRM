@@ -283,6 +283,7 @@ export function ContactForm({ dict }: { dict: Dictionary }) {
               id={companyId}
               name="company"
               placeholder={t.companyPlaceholder}
+              maxLength={120}
               value={company}
               onChange={(e) => setCompany(e.target.value)}
             />

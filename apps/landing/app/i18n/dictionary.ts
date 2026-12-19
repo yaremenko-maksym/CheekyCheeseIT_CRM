@@ -275,6 +275,7 @@ export interface Dictionary {
       errorEmail: string
       errorLinkedin: string
       errorGithub: string
+      errorCoverLetter: string
       errorFile: string
       cvInvalidType: string
       cvTooLarge: string
@@ -297,7 +298,8 @@ export interface Dictionary {
       apiErrorValidation: string
       apiErrorTooLarge: string
       apiErrorUnsupportedMedia: string
-      apiErrorDuplicate: string
+      apiErrorRateLimited: string
+      apiErrorUnavailable: string
       apiErrorNetwork: string
     }
   }

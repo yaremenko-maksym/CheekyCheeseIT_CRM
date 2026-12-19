@@ -29,10 +29,10 @@ export const uk: Dictionary = {
     // review round 1 MED-1 — CLDR one/few/many (same category structure as
     // ru — see lib/plural.ts).
     text: {
-      one: 'Ми наймаємо — {count} відкрита позиція',
-      few: 'Ми наймаємо — {count} відкриті позиції',
-      many: 'Ми наймаємо — {count} відкритих позицій',
-      other: 'Ми наймаємо — {count} відкритих позицій',
+      one: 'Ми наймаємо — {count} відкрита вакансія',
+      few: 'Ми наймаємо — {count} відкриті вакансії',
+      many: 'Ми наймаємо — {count} відкритих вакансій',
+      other: 'Ми наймаємо — {count} відкритих вакансій',
     },
     close: 'Закрити',
   },
@@ -42,7 +42,7 @@ export const uk: Dictionary = {
     careers: 'Вакансії',
     contact: 'Контакти',
     startProject: 'Почати проєкт',
-    toggleMenu: 'Відкрити меню',
+    toggleMenu: 'Відкрити або закрити меню',
     primaryNav: 'Основна навігація',
     primaryMobileNav: 'Основна навігація (мобільна)',
     brandHome: 'CheekyCheeseIT — на головну',
@@ -255,7 +255,7 @@ export const uk: Dictionary = {
       orEmailUs: 'або напишіть нам напряму на',
       errorName: "Будь ласка, введіть ім'я.",
       errorEmail: 'Введіть коректний email.',
-      errorMessage: 'Розкажіть трохи детальніше (мінімум 10 символів).',
+      errorMessage: 'Повідомлення має містити від 10 до 2000 символів.',
       successHeading: 'Повідомлення отримано',
       successBody: 'Дякуємо — ми отримали його і відповімо протягом одного робочого дня.',
       apiErrorValidation:
@@ -267,7 +267,7 @@ export const uk: Dictionary = {
         'Ви нещодавно вже надсилали повідомлення — спробуйте трохи пізніше або напишіть нам напряму.',
       apiErrorUnavailable: 'Форма тимчасово недоступна — напишіть нам напряму.',
       apiErrorNetwork:
-        'Не вдалося надіслати повідомлення. Перевірте введені дані та спробуйте ще раз.',
+        "Не вдалося зв'язатися із сервером, тож повідомлення могло не надіслатися. Перевірте з'єднання та спробуйте ще раз.",
     },
   },
   careers: {
@@ -277,7 +277,7 @@ export const uk: Dictionary = {
     eyebrow: 'Вакансії',
     h1: 'Складні задачі та senior-колеги',
     p1: 'Наймаємо повільно й тримаємо команди невеликими, тому кожна вакансія тут закриває справжню потребу. Віддалено, з реальною відповідальністю: ви відповідаєте за результат, а не за чергу тікетів.',
-    p2: 'Нижче — відкриті віддалені вакансії. Кожна senior-роль тут — це живе місце в робочій продуктовій команді, а не заявка «колись-небудь».',
+    p2: 'Нижче — відкриті віддалені вакансії. Кожна з них — це живе місце в робочій продуктовій команді, а не заявка «колись-небудь».',
     emptyTitle: 'Зараз відкритих вакансій немає',
     emptyBody:
       "Ми наймаємо хвилями і зараз між ними. Все одно надішліть резюме — ми зберігаємо кожен сильний профіль і напишемо, щойно з'явиться підхожа роль.",
@@ -348,8 +348,8 @@ export const uk: Dictionary = {
       namePlaceholder: 'Ada Lovelace',
       emailPlaceholder: 'you@domain.com',
       telegramPlaceholder: '@handle',
-      linkedinPlaceholder: 'linkedin.com/in/…',
-      githubPlaceholder: 'github.com/…',
+      linkedinPlaceholder: 'https://linkedin.com/in/…',
+      githubPlaceholder: 'https://github.com/…',
       coverPlaceholder:
         'Розкажіть про складну задачу, яку ви вирішували, і що хотіли б будувати у нас.',
       cvLabel: 'Резюме (CV)',
@@ -361,6 +361,7 @@ export const uk: Dictionary = {
       errorEmail: 'Введіть коректний email.',
       errorLinkedin: 'Введіть коректне посилання на LinkedIn (https://…).',
       errorGithub: 'Введіть коректне посилання на GitHub (https://…).',
+      errorCoverLetter: 'Супровідний лист може містити щонайбільше 2000 символів.',
       errorFile: 'Будь ласка, прикріпіть резюме (PDF).',
       cvInvalidType: 'Резюме має бути у форматі PDF.',
       cvTooLarge: 'Файл більший за 5 МБ.',
@@ -370,15 +371,18 @@ export const uk: Dictionary = {
       protectedBy: 'Захищено невидимою капчею — без головоломок.',
       successHeading: 'Відгук отримано',
       successThanks: 'Дякуємо',
-      successBodyBefore: '— ми отримали ваш відгук на позицію',
+      successBodyBefore: '— ми отримали ваш відгук на вакансію',
       successBodyAfter: '. Розглядаємо кожен відгук і відповімо протягом кількох робочих днів.',
       successBrowseMore: 'Переглянути інші вакансії',
       apiErrorValidation:
         'Не вдалося надіслати відгук. Перевірте введені дані та спробуйте ще раз.',
       apiErrorTooLarge: 'Файл резюме більший за 5 МБ. Стисніть його і спробуйте ще раз.',
-      apiErrorUnsupportedMedia: 'Резюме має бути у форматі PDF.',
-      apiErrorDuplicate: 'Ви вже відгукувались на цю вакансію нещодавно.',
-      apiErrorNetwork: 'Не вдалося надіслати відгук. Перевірте введені дані та спробуйте ще раз.',
+      apiErrorUnsupportedMedia: 'Резюме має бути коректним PDF-файлом.',
+      apiErrorRateLimited: 'Забагато відгуків за останню годину. Спробуйте пізніше.',
+      apiErrorUnavailable:
+        'Не вдалося зберегти відгук через помилку на нашому боці. Спробуйте пізніше.',
+      apiErrorNetwork:
+        "Не вдалося зв'язатися із сервером, тож відгук міг не надіслатися. Перевірте з'єднання та спробуйте ще раз.",
     },
   },
   notFoundPage: {

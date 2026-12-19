@@ -111,7 +111,7 @@ test.describe('Contact form', () => {
 
     await expect(page.getByText('Please enter your name.')).toBeVisible()
     await expect(page.getByText('Enter a valid email.')).toBeVisible()
-    await expect(page.getByText('Tell us a bit more (at least 10 characters).')).toBeVisible()
+    await expect(page.getByText('Your message must be 10 to 2000 characters long.')).toBeVisible()
     expect(requestFired).toBe(false)
   })
 

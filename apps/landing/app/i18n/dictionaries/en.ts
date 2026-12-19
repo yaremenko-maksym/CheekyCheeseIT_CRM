@@ -289,7 +289,7 @@ export const en: Dictionary = {
       orEmailUs: 'or email us directly at',
       errorName: 'Please enter your name.',
       errorEmail: 'Enter a valid email.',
-      errorMessage: 'Tell us a bit more (at least 10 characters).',
+      errorMessage: 'Your message must be 10 to 2000 characters long.',
       successHeading: 'Message received',
       successBody: "Thanks — we've got it and will reply within one business day.",
       apiErrorValidation:
@@ -302,7 +302,7 @@ export const en: Dictionary = {
       apiErrorUnavailable:
         'The contact form is temporarily unavailable — please email us directly.',
       apiErrorNetwork:
-        'Something went wrong sending your message. Please check your details and try again.',
+        'We could not reach the server, so your message may not have been sent. Please check your connection and try again.',
     },
   },
   careers: {
@@ -371,8 +371,8 @@ export const en: Dictionary = {
       namePlaceholder: 'Ada Lovelace',
       emailPlaceholder: 'you@domain.com',
       telegramPlaceholder: '@handle',
-      linkedinPlaceholder: 'linkedin.com/in/…',
-      githubPlaceholder: 'github.com/…',
+      linkedinPlaceholder: 'https://linkedin.com/in/…',
+      githubPlaceholder: 'https://github.com/…',
       coverPlaceholder:
         "Tell us about something hard you shipped and what you'd want to build here.",
       cvLabel: 'CV / Resume',
@@ -384,6 +384,7 @@ export const en: Dictionary = {
       errorEmail: 'Enter a valid email.',
       errorLinkedin: 'Enter a valid LinkedIn URL (https://…).',
       errorGithub: 'Enter a valid GitHub URL (https://…).',
+      errorCoverLetter: 'Your cover letter can be at most 2000 characters long.',
       errorFile: 'Please attach your CV (PDF).',
       cvInvalidType: 'CV must be a PDF file.',
       cvTooLarge: 'File is larger than 5 MB.',
@@ -400,9 +401,11 @@ export const en: Dictionary = {
         'Something went wrong sending your application. Please check your details and try again.',
       apiErrorTooLarge: 'Your CV file is larger than 5 MB. Please compress it and try again.',
       apiErrorUnsupportedMedia: 'Your CV must be a valid PDF file.',
-      apiErrorDuplicate: "You've already applied to this role recently.",
+      apiErrorRateLimited: 'Too many applications sent in the last hour. Please try again later.',
+      apiErrorUnavailable:
+        'We could not save your application because of an error on our side. Please try again later.',
       apiErrorNetwork:
-        'Something went wrong sending your application. Please check your details and try again.',
+        'We could not reach the server, so your application may not have been sent. Please check your connection and try again.',
     },
   },
   notFoundPage: {

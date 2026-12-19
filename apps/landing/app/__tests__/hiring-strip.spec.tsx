@@ -83,7 +83,7 @@ describe('HiringStrip', () => {
 
   it('task-landing-i18n.md — locale="ru" рендерит переведённый текст (правильная плюрализация: few)', async () => {
     renderStrip(2, 'ru')
-    const link = await screen.findByRole('link', { name: /Мы нанимаем — 2 открытые позиции/ })
+    const link = await screen.findByRole('link', { name: /Мы нанимаем — 2 открытые вакансии/ })
     expect(link.getAttribute('href')).toBe('/ru/careers')
   })
 
@@ -93,19 +93,19 @@ describe('HiringStrip', () => {
   // 11 is the CLDR "teen exception" (many, NOT few, despite ending in "1").
   it('review round 1 MED-1 — locale="ru" count=11 selects "many" (teen exception), NOT "few"', async () => {
     renderStrip(11, 'ru')
-    const link = await screen.findByRole('link', { name: /Мы нанимаем — 11 открытых позиций/ })
+    const link = await screen.findByRole('link', { name: /Мы нанимаем — 11 открытых вакансий/ })
     expect(link).toBeTruthy()
   })
 
   it('review round 1 MED-1 — locale="ru" count=1 selects "one" (singular noun form)', async () => {
     renderStrip(1, 'ru')
-    const link = await screen.findByRole('link', { name: /Мы нанимаем — 1 открытая позиция/ })
+    const link = await screen.findByRole('link', { name: /Мы нанимаем — 1 открытая вакансия/ })
     expect(link).toBeTruthy()
   })
 
   it('review round 1 MED-1 — locale="uk" рендерит переведённый текст (few)', async () => {
     renderStrip(3, 'uk')
-    const link = await screen.findByRole('link', { name: /Ми наймаємо — 3 відкриті позиції/ })
+    const link = await screen.findByRole('link', { name: /Ми наймаємо — 3 відкриті вакансії/ })
     expect(link.getAttribute('href')).toBe('/uk/careers')
   })
 

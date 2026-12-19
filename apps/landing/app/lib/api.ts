@@ -128,41 +128,37 @@ export type SubmitApplicationErrorKind =
   | 'validation'
   | 'too-large'
   | 'unsupported-media'
-  | 'duplicate'
+  | 'rate-limited'
+  | 'turnstile'
+  | 'closed'
+  | 'unavailable'
   | 'network'
 
 export interface SubmitApplicationResult {
   ok: boolean
   errorKind?: SubmitApplicationErrorKind
-  message?: string
 }
 
 /**
- * English, user-facing copy per HTTP status — the API's own exception
- * messages are Russian (project-wide server convention, see
- * ZodExceptionFilter) and MUST NOT reach the (English-only, task AC) landing
- * UI. `429` gets the exact copy from docs/design/landing-redesign.md §8.
+ * What went wrong, from the status and the error code. The form maps the kind to a text of its
+ * dictionary. 429 is only the request limit: a second application to the same role is accepted
+ * and updates the first one. A failed Turnstile check is a 400, like a wrong field, so only the
+ * code tells them apart.
  */
-const ERROR_COPY: Record<SubmitApplicationErrorKind, string> = {
-  validation:
-    'Something went wrong sending your application. Please check your details and try again.',
-  'too-large': 'Your CV file is larger than 5 MB. Please compress it and try again.',
-  'unsupported-media': 'Your CV must be a valid PDF file.',
-  duplicate: "You've already applied to this role recently.",
-  network:
-    'Something went wrong sending your application. Please check your details and try again.',
-}
-
-function errorKindForStatus(status: number): SubmitApplicationErrorKind {
+function applicationErrorKind(status: number, body: string): SubmitApplicationErrorKind {
   switch (status) {
+    case 404:
+    case 410:
+      return 'closed'
     case 413:
       return 'too-large'
     case 415:
       return 'unsupported-media'
     case 429:
-      return 'duplicate'
+      return 'rate-limited'
     default:
-      return 'validation'
+      if (status >= 500) return 'unavailable'
+      return body.includes('"APPLICATION_TURNSTILE_FAILED"') ? 'turnstile' : 'validation'
   }
 }
 
@@ -192,15 +188,14 @@ export function submitApplication(
       }
     }
 
-    xhr.onerror = () => resolve({ ok: false, errorKind: 'network', message: ERROR_COPY.network })
+    xhr.onerror = () => resolve({ ok: false, errorKind: 'network' })
 
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve({ ok: true })
         return
       }
-      const kind = errorKindForStatus(xhr.status)
-      resolve({ ok: false, errorKind: kind, message: ERROR_COPY[kind] })
+      resolve({ ok: false, errorKind: applicationErrorKind(xhr.status, xhr.responseText) })
     }
 
     xhr.send(formData)
@@ -212,11 +207,7 @@ export function submitApplication(
 // ---------------------------------------------------------------------------
 
 export type SubmitContactErrorKind =
-  | 'validation'
-  | 'turnstile'
-  | 'rate-limited'
-  | 'unavailable'
-  | 'network'
+  'validation' | 'turnstile' | 'rate-limited' | 'unavailable' | 'network'
 
 export interface SubmitContactResult {
   ok: boolean
@@ -243,7 +234,7 @@ export interface ContactPayload {
  *
  * 502 (no ADMIN recipients / Resend send failed after retries — see
  * `ContactService.sendWithRetry`) is mapped to the SAME `'unavailable'`
- * bucket as 503 (Resend not configured at all) — from a visitor's point of
+ * bucket as 503 (Resend not configured at all) and any other 5xx — from a visitor's point of
  * view both mean "the form can't deliver right now, use the fallback email",
  * the distinction only matters server-side (telemetry).
  */
@@ -253,11 +244,8 @@ function contactErrorKindForStatus(status: number): SubmitContactErrorKind {
       return 'turnstile'
     case 429:
       return 'rate-limited'
-    case 502:
-    case 503:
-      return 'unavailable'
     default:
-      return 'validation'
+      return status >= 500 ? 'unavailable' : 'validation'
   }
 }
 

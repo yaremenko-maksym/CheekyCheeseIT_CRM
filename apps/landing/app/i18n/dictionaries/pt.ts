@@ -42,7 +42,7 @@ export const pt: Dictionary = {
     careers: 'Vagas',
     contact: 'Contato',
     startProject: 'Iniciar um projeto',
-    toggleMenu: 'Abrir menu',
+    toggleMenu: 'Abrir ou fechar menu',
     primaryNav: 'Navegação principal',
     primaryMobileNav: 'Navegação principal (móvel)',
     brandHome: 'CheekyCheeseIT — início',
@@ -221,7 +221,7 @@ export const pt: Dictionary = {
         stepNum: '03 / Lançamento',
         title: 'Lançamento',
         description:
-          'Publicamos em produção com monitoramento, testes de carga e um rollback que você nunca vai precisar.',
+          'Publicamos em produção com monitoramento, testes de carga e um rollback de que você nunca vai precisar.',
       },
       {
         stepNum: '04 / Suporte',
@@ -235,7 +235,7 @@ export const pt: Dictionary = {
     careersEyebrow: 'Vagas',
     careersH2: 'Responsabilidade desde a primeira semana',
     careersP:
-      'Chamamos quem já entregou coisa difícil em AI, EdTech ou comércio. Remoto, e com times pequenos o bastante para que nada do que você faz se perca num backlog — se for o seu caso, vamos conversar.',
+      'Chamamos quem já entregou coisa difícil em AI, EdTech ou e-commerce. Remoto, e com times pequenos o bastante para que nada do que você faz se perca num backlog — se for o seu caso, vamos conversar.',
     viewAllRoles: 'Ver todas as vagas',
     contactH2: 'Um problema difícil sem dono?',
     contactP:
@@ -257,7 +257,7 @@ export const pt: Dictionary = {
       orEmailUs: 'ou escreva diretamente para',
       errorName: 'Por favor, insira seu nome.',
       errorEmail: 'Insira um email válido.',
-      errorMessage: 'Conte-nos um pouco mais (pelo menos 10 caracteres).',
+      errorMessage: 'Sua mensagem deve ter entre 10 e 2000 caracteres.',
       successHeading: 'Mensagem recebida',
       successBody: 'Obrigado — recebemos e responderemos em um dia útil.',
       apiErrorValidation:
@@ -270,7 +270,7 @@ export const pt: Dictionary = {
       apiErrorUnavailable:
         'O formulário está temporariamente indisponível — escreva diretamente para nós.',
       apiErrorNetwork:
-        'Algo deu errado ao enviar sua mensagem. Verifique seus dados e tente novamente.',
+        'Não conseguimos conectar ao servidor e talvez sua mensagem não tenha sido enviada. Verifique sua conexão e tente novamente.',
     },
   },
   careers: {
@@ -280,7 +280,7 @@ export const pt: Dictionary = {
     eyebrow: 'Vagas',
     h1: 'Problemas difíceis, colegas sênior',
     p1: 'Contratamos devagar e mantemos os times pequenos, então cada vaga aqui atende uma necessidade real. Remoto, e a responsabilidade é de verdade: você responde pelo resultado, não por uma fila de tickets.',
-    p2: 'Abaixo estão as vagas remotas abertas. Cada posição sênior é um lugar real em um time de produto ativo, não uma requisição para algum dia.',
+    p2: 'Abaixo estão as vagas remotas abertas. Cada uma é um lugar real em um time de produto ativo, não uma requisição para algum dia.',
     emptyTitle: 'Nenhuma vaga aberta no momento',
     emptyBody:
       'Contratamos em ondas e agora estamos entre elas. Envie seu currículo mesmo assim — guardamos todo perfil forte e entramos em contato assim que algo combinar.',
@@ -348,8 +348,8 @@ export const pt: Dictionary = {
       namePlaceholder: 'Ada Lovelace',
       emailPlaceholder: 'you@domain.com',
       telegramPlaceholder: '@handle',
-      linkedinPlaceholder: 'linkedin.com/in/…',
-      githubPlaceholder: 'github.com/…',
+      linkedinPlaceholder: 'https://linkedin.com/in/…',
+      githubPlaceholder: 'https://github.com/…',
       coverPlaceholder:
         'Conte-nos sobre algo difícil que você entregou e o que gostaria de construir aqui.',
       cvLabel: 'CV / Currículo',
@@ -361,6 +361,7 @@ export const pt: Dictionary = {
       errorEmail: 'Informe um email válido.',
       errorLinkedin: 'Informe uma URL de LinkedIn válida (https://…).',
       errorGithub: 'Informe uma URL de GitHub válida (https://…).',
+      errorCoverLetter: 'Sua carta de apresentação pode ter no máximo 2000 caracteres.',
       errorFile: 'Por favor, anexe seu CV (PDF).',
       cvInvalidType: 'O CV deve ser um arquivo PDF.',
       cvTooLarge: 'O arquivo é maior que 5 MB.',
@@ -377,9 +378,11 @@ export const pt: Dictionary = {
         'Algo deu errado ao enviar sua candidatura. Verifique seus dados e tente novamente.',
       apiErrorTooLarge: 'Seu arquivo de CV é maior que 5 MB. Compacte-o e tente novamente.',
       apiErrorUnsupportedMedia: 'Seu CV deve ser um arquivo PDF válido.',
-      apiErrorDuplicate: 'Você já se candidatou a esta vaga recentemente.',
+      apiErrorRateLimited: 'Muitas candidaturas na última hora. Tente novamente mais tarde.',
+      apiErrorUnavailable:
+        'Não conseguimos salvar sua candidatura por um erro do nosso lado. Tente novamente mais tarde.',
       apiErrorNetwork:
-        'Algo deu errado ao enviar sua candidatura. Verifique seus dados e tente novamente.',
+        'Não conseguimos conectar ao servidor e talvez sua candidatura não tenha sido enviada. Verifique sua conexão e tente novamente.',
     },
   },
   notFoundPage: {

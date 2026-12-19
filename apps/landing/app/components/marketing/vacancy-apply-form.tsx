@@ -27,23 +27,29 @@ import { careersRoutePath } from '@/i18n/routes'
  * HIGH-1b) is the caller's already-resolved `Dictionary` (see `nav.tsx`
  * module doc for the code-splitting rationale).
  *
- * Server-error banner (review round 1, MED-1 fix) — `submitApplication`
- * (`lib/api.ts`) always sets an English `message` on failure (its own
- * `ERROR_COPY`), so this component resolves the LOCALIZED banner text
- * itself from `result.errorKind` via `API_ERROR_MESSAGES` below, and never
- * reads `result.message` — otherwise the `??` fallback in `handleSubmit`
- * never fires (the left side is always defined) and every 5 translated
- * `apiError*` strings in the dictionary are dead code.
+ * Server-error banner: `submitApplication` (`lib/api.ts`) returns only an
+ * `errorKind`; the text comes from the page's dictionary (`apiErrorMessage`).
  */
-const API_ERROR_MESSAGE_KEYS: Record<
-  SubmitApplicationErrorKind,
-  keyof Dictionary['vacancy']['apply']
-> = {
-  validation: 'apiErrorValidation',
-  'too-large': 'apiErrorTooLarge',
-  'unsupported-media': 'apiErrorUnsupportedMedia',
-  duplicate: 'apiErrorDuplicate',
-  network: 'apiErrorNetwork',
+function apiErrorMessage(kind: SubmitApplicationErrorKind | undefined, dict: Dictionary): string {
+  const t = dict.vacancy.apply
+  switch (kind) {
+    case 'too-large':
+      return t.apiErrorTooLarge
+    case 'unsupported-media':
+      return t.apiErrorUnsupportedMedia
+    case 'rate-limited':
+      return t.apiErrorRateLimited
+    case 'turnstile':
+      return dict.home.contactForm.apiErrorTurnstile
+    case 'closed':
+      return dict.vacancy.notFoundBody
+    case 'unavailable':
+      return t.apiErrorUnavailable
+    case 'network':
+      return t.apiErrorNetwork
+    default:
+      return t.apiErrorValidation
+  }
 }
 
 type FormStatus = 'idle' | 'submitting' | 'success' | 'error'
@@ -63,6 +69,7 @@ interface FieldErrors {
   email?: string
   linkedinUrl?: string
   githubUrl?: string
+  coverLetter?: string
 }
 
 export function VacancyApplyForm({
@@ -121,6 +128,7 @@ export function VacancyApplyForm({
   const emailErrorId = useId()
   const linkedinErrorId = useId()
   const githubErrorId = useId()
+  const coverErrorId = useId()
 
   if (status === 'success') {
     const firstName = fullName.trim().split(' ')[0]
@@ -162,6 +170,7 @@ export function VacancyApplyForm({
         else if (path === 'email') errors.email = t.errorEmail
         else if (path === 'linkedinUrl') errors.linkedinUrl = t.errorLinkedin
         else if (path === 'githubUrl') errors.githubUrl = t.errorGithub
+        else if (path === 'coverLetter') errors.coverLetter = t.errorCoverLetter
       }
     }
     return errors
@@ -203,12 +212,7 @@ export function VacancyApplyForm({
 
     setStatus('error')
     resetUploadPercent()
-    // Resolve from `errorKind` against the LOCALIZED dictionary, not
-    // `result.message` (always English — see module doc MED-1 fix).
-    const messageKey = result.errorKind
-      ? API_ERROR_MESSAGE_KEYS[result.errorKind]
-      : 'apiErrorValidation'
-    setBannerMessage(t[messageKey])
+    setBannerMessage(apiErrorMessage(result.errorKind, dict))
     resetTurnstile()
   }
 
@@ -217,9 +221,7 @@ export function VacancyApplyForm({
       <h2 className="mb-1.5 text-[1.3rem] font-semibold tracking-[-0.015em] text-foreground">
         {t.heading}
       </h2>
-      <p className="mb-[22px] text-[0.9rem] text-muted-foreground">
-        {t.subheading} <span className="text-primary">*</span>
-      </p>
+      <p className="mb-[22px] text-[0.9rem] text-muted-foreground">{t.subheading}</p>
 
       {status === 'error' && bannerMessage && (
         <div
@@ -311,6 +313,7 @@ export function VacancyApplyForm({
               id={telegramId}
               name="telegram"
               placeholder={t.telegramPlaceholder}
+              maxLength={120}
               autoCapitalize="off"
               autoCorrect="off"
               value={telegram}
@@ -390,8 +393,18 @@ export function VacancyApplyForm({
             name="cover"
             placeholder={t.coverPlaceholder}
             value={coverLetter}
-            onChange={(e) => setCoverLetter(e.target.value)}
+            aria-invalid={fieldErrors.coverLetter ? true : undefined}
+            aria-describedby={fieldErrors.coverLetter ? coverErrorId : undefined}
+            onChange={(e) => {
+              setCoverLetter(e.target.value)
+              clearFieldError('coverLetter')
+            }}
           />
+          {fieldErrors.coverLetter && (
+            <div id={coverErrorId} className="mt-1.5 text-[0.8rem] text-destructive">
+              {fieldErrors.coverLetter}
+            </div>
+          )}
         </div>
 
         <CvDropzone
