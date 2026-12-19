@@ -9611,3 +9611,15 @@ users and contracts zones also wait for the open PRs there (see 539 for the fina
 generated files.
 
 Source: gardener run 2026-12-19.
+
+## 548. Dialogs on the Team page: focus, raw English error, hidden error (2026-12-19)
+
+**Open (low, Coder).** Three older defects of the Team page dialogs. (1) After "create senior" or "create user" is
+closed with Esc, the focus lands on `body`, not on the button that opened the dialog; the avatar dialog does this
+correctly. (2) "Create senior" with an empty name shows the raw Zod text "Too small: expected string to have >=2
+characters" in the Ukrainian UI. (3) "Create user" with an empty email and name shows only a toast: no inline error,
+no `aria-invalid`, the email field is out of view and the toast covers the dialog title.
+**Verify:** Esc returns the focus to the opening button in both dialogs; an empty required field shows an inline
+message from the catalog in `uk` and `en`, with `aria-invalid`, and is scrolled into view.
+
+Source: PR #1705 manual QA, QA-LOW-1 to QA-LOW-3.
