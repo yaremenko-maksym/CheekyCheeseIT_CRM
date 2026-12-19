@@ -1,6 +1,6 @@
 /**
  * Security audit Fix#1: persisted IndexedDB query-key prefixes must NOT include
- * team-related keys that carry PII (email, phone, telegram via teamMemberSchema).
+ * keys whose payload carries PII, money or free-text notes (teams, projects, interviews).
  *
  * PERSISTED_KEY_PREFIXES is exported from __root.tsx — we import the real constant
  * so any change to the allow-list is caught immediately (no stale mirror drift).
@@ -21,22 +21,31 @@ import {
   interviewRecordingsQueryKey,
 } from '../lib/meeting-recorder-api'
 
-// PII-bearing keys that were removed in the security audit and must NEVER return.
-const FORBIDDEN_PII_PREFIXES = ['teams', 'team', 'user-team'] as const
+// Keys removed because their payload carries PII, money or notes; they must NEVER return.
+const FORBIDDEN_PII_PREFIXES = [
+  'teams',
+  'team',
+  'user-team',
+  'projects',
+  'user-projects',
+  'interviews',
+] as const
 
 describe('PERSISTED_KEY_PREFIXES — PII exclusion (security audit Fix#1)', () => {
-  it('does NOT include team-related PII keys', () => {
+  it('does NOT include keys that carry PII, money or notes', () => {
     for (const forbidden of FORBIDDEN_PII_PREFIXES) {
       expect(PERSISTED_KEY_PREFIXES.has(forbidden)).toBe(false)
     }
   })
 
-  it('retains non-PII reference data keys', () => {
-    // These keys carry no PII and are safe to persist.
-    const safeKeys = ['projects', 'user-projects', 'interviews', 'contract-templates-all']
-    for (const safe of safeKeys) {
-      expect(PERSISTED_KEY_PREFIXES.has(safe)).toBe(true)
-    }
+  it('holds exactly the reference-data keys', () => {
+    // Exact, so a new key needs a look at what its endpoint returns.
+    expect([...PERSISTED_KEY_PREFIXES].sort()).toEqual([
+      'contract-template',
+      'contract-templates-all',
+      'tos-current',
+      'tos-versions-all',
+    ])
   })
 
   it('auth and payment keys are absent (never persisted)', () => {
@@ -63,8 +72,6 @@ describe('PERSISTED_KEY_PREFIXES — PII exclusion (security audit Fix#1)', () =
     // Simulate the shouldDehydrateQuery predicate from __root.tsx.
     const shouldDehydrate = (queryKey: string) => PERSISTED_KEY_PREFIXES.has(queryKey)
 
-    expect(shouldDehydrate('projects')).toBe(true)
-    expect(shouldDehydrate('interviews')).toBe(true)
     expect(shouldDehydrate('tos-current')).toBe(true)
 
     // PII keys — must be rejected.
@@ -117,7 +124,7 @@ describe('PERSISTED_KEY_PREFIXES — PII exclusion (security audit Fix#1)', () =
   it('shouldDehydrateQuery: an allow-listed key with status "success" is true', () => {
     const query = {
       state: { status: 'success' as const },
-      queryKey: ['projects'],
+      queryKey: ['tos-current'],
     } as unknown as Query
 
     expect(shouldDehydrateQuery(query)).toBe(true)
@@ -126,7 +133,7 @@ describe('PERSISTED_KEY_PREFIXES — PII exclusion (security audit Fix#1)', () =
   it('shouldDehydrateQuery: an allow-listed key that is still pending (not "success") is false', () => {
     const query = {
       state: { status: 'pending' as const },
-      queryKey: ['projects'],
+      queryKey: ['tos-current'],
     } as unknown as Query
 
     expect(shouldDehydrateQuery(query)).toBe(false)

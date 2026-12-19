@@ -140,9 +140,8 @@ describe('persister — idb-keyval storage adapter wiring', () => {
 
 // SR-M-1 (PR #646 fix-round 1): rejectionReason (up to 500 chars of why
 // someone declined a project's money terms) was reaching IndexedDB via the
-// 'projects' persisted key, which the allow-list's own comment promises is
-// "non-PII reference data". These tests pin the field-level strip that
-// keeps that promise true without dropping the whole 'projects' key.
+// 'projects' key. That key is off the allow-list now; these tests pin the
+// field-level strip that stays behind it as a second layer.
 describe('persister — stripSensitiveFields (SR-M-1)', () => {
   it('drops rejectionReason from a single object (findOne-shaped query data)', () => {
     const input = { id: 'p1', status: 'REJECTED', rejectionReason: 'Нет бюджета на Q3' }
