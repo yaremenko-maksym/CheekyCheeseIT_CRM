@@ -1,0 +1,177 @@
+# Task: finance follow-ups of PR #1689 (issues #1696 and #1697)
+
+Base: `feat/remove-company-account-s2-api` @ `de335d5d38a63f0c1123bd3de6a7a26d3a36a786` (PR #1689, not merged).
+Branch: `fix/finance-s2-followups`. Master opens the PR after #1689 merges.
+
+## Goal
+
+`confirmPayout` and the request settlement path leave the same state behind, and every low item of
+#1697 that is not an owner decision is closed.
+
+## Model: routed per leaf by `jev route`; money, RBAC, hash-claim and locking leaves stay on Claude (`high` at most)
+
+## Design tier: 2
+
+The only new surface is an ADMIN-only dialog on the existing `/finance` screen, built from existing
+components. Spec: `docs/design/release-onchain-hash.md`. All other UI items are Tier 3 (label
+spacing, wrapping, one date format, error text).
+
+routing_decision: swarm (stage planner), disjoint leaves in three waves
+
+## Out of scope (owner decisions)
+
+- Verifying an income hash on-chain at entry (#1697). Decision brief in the stage report.
+- The MANAGER create-versus-pay junior salary scope (#1697). Decision brief in the stage report.
+- Repair of historical rows (#1696 query, #1687), the claim backfill (#1688, S3a), dropping company
+  tables (S3a / S3b).
+- A schema migration. `consumed_tx_hashes.purpose` is a plain `varchar(32)`, so the new purpose needs none.
+
+## Acceptance criteria
+
+#1696
+
+1. A red integration test on Postgres 16 shows, before the fix, that after `confirmPayout` the bundled
+   `SENIOR_INCOME` and `DROP_INCOME` rows stay `PENDING_PAYMENT`, and it confirms or refutes that the
+   drop-project obligations are missing. Fixtures come from the real services (`createPayoutRequest`).
+2. After the fix the state that `confirmPayout` leaves equals the state that `manualConfirmPayout`
+   leaves, for a senior project and for a drop project: transactions of the request, pending
+   obligations with their visible rows, the request, the hash claim, audit actions and the invoice.
+   Only the differences listed under "Allowed differences" remain, and the test names each of them.
+3. Both paths call the same settlement code. No statement is copied.
+4. Existing guarantees hold: one credit, the hash claim, the lock order, `withDeadlockRetry`, an
+   idempotent repeat. Two racing confirmations (same path, and one of each path) create one credit and
+   one set of obligations. A concurrency test proves it on Postgres.
+5. A `PAYOUT` row without a request still confirms, and the shared request steps do nothing for it.
+
+#1697
+
+6. An ADMIN can look up a transaction hash, see which record holds it (also when that record is
+   deleted, or when its receipt was edited), and release it with a reason. No other role sees the
+   control, and the endpoints answer 403 to every other role on a real database.
+7. When a hash belongs to a deleted record, the refusal says so to an ADMIN. Every other role gets the
+   generic refusal, and a test proves that for MANAGER.
+8. `paySalary` claims its hash in the same transaction as the status change. A hash that another live
+   settlement holds is refused, and a refused or rolled back payment leaves no claim. Salary edit,
+   delete and restore keep the claim consistent.
+9. `extractOnChainTxHash` refuses a hex run longer than 64 characters and still reads a link with a
+   trailing `/`, `?` or `#`. No write boundary turns a malformed hash into "no transfer".
+10. Every web form with a transaction hash checks its format before it sends. The simulated payment
+    in dev and the optional hash of a manual confirmation still work.
+11. Transfer not found, not mined yet, reverted, and verifier unavailable each have their own code and
+    text. Recipient mismatch is reported only for a real mismatch.
+12. After a refusal the next payout dialog opens without the previous error.
+13. The SENIOR refusal panel does not mention manual confirmation. The ADMIN panel still does.
+14. The long on-chain labels take at most two lines in the From / To column of the finance table.
+15. "Open in Etherscan" opens the right transaction for a pasted full link.
+16. The "Amount" label does not touch its value in the payout confirmation dialog.
+17. The finance pages show one date format, with a four-digit year. The calendar day does not move.
+18. `describeReferent` reports a deleted record as deleted and not settled.
+19. The reclaim-after-release warning is logged once, after the commit.
+20. The share preview in "New transaction" is fully localized in uk and en.
+21. `/documents` at 320 px shows the file name, the status badge does not cover the details, and the
+    delete button is inside the card.
+22. A refused restore of an income has its own code and text.
+23. Closing a toast does not close the dialog under it or drop the typed text, in every finance dialog.
+24. Verify only: the refused-restore toast and the `en` catalog drift test (#1689).
+
+Gates
+
+25. Unit, integration, finance E2E, typecheck, ESLint, `i18n:extract` with 0 missing, and the mutation
+    gate with 0 survivors against the base, on Node 22.
+
+## Contract names (fixed for all leaves)
+
+New API error codes (HTTP 400 unless stated), explicit ids `api-error.<CODE>`:
+
+- `FINANCE_TX_NOT_FOUND_ONCHAIN`
+  - uk: `Транзакцію з таким хешем не знайдено в мережі. Перевірте хеш або спробуйте за кілька хвилин`
+  - en: `No transaction with this hash was found on the network. Check the hash or try again in a few minutes`
+- `FINANCE_TX_PENDING_ONCHAIN`
+  - uk: `Транзакція ще не потрапила в блок. Спробуйте за кілька хвилин`
+  - en: `The transaction is not in a block yet. Try again in a few minutes`
+- `FINANCE_TX_REVERTED_ONCHAIN`
+  - uk: `Мережа відхилила цю транзакцію, тому кошти не переказано. Потрібен новий переказ`
+  - en: `The network reverted this transaction, so no funds were transferred. A new transfer is needed`
+- `FINANCE_TX_VERIFIER_UNAVAILABLE` (HTTP 503)
+  - uk: `Сервіс перевірки транзакцій тимчасово недоступний. Спробуйте пізніше`
+  - en: `The transaction verification service is temporarily unavailable. Try again later`
+- `FINANCE_TX_HASH_HELD_BY_DELETED`
+  - uk: `Цей хеш закріплено за видаленим записом. Його можна звільнити у вікні «Перевірити хеш»`
+  - en: `This hash belongs to a deleted record. You can release it in the "Check a hash" window`
+- `FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED`
+  - uk: `Відновити дохід не можна: хеш його транзакції вже записано для іншої виплати чи доходу`
+  - en: `This income can't be restored: its transaction hash is already recorded for another payment or income`
+
+Other names:
+
+- `DepositVerification.failure?: 'NOT_FOUND' | 'PENDING' | 'REVERTED' | 'UNAVAILABLE'`. Absent on a
+  mined, successful transfer.
+- New claim purpose: `SALARY`, `referenceId` = the salary transaction id.
+- The window from criterion 6 is called `Перевірити хеш` / `Check a hash`.
+
+## File ownership
+
+Finance API paths are in `apps/api/src/finance`, finance web paths in
+`apps/web/app/routes/_authenticated/finance`.
+
+| Leaf                        | Wave | Owns                                                                                                                                                                                                                                            |
+| --------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A payout settlement         | 1    | `payout-confirmation.service.ts`, `payout-settlement.service.ts`, `payout-settlement-drop.util.ts`, new `payout-settlement-steps.util.ts`, the API specs of these                                                                                |
+| B shared contract, verifier | 1    | `packages/shared/src/schemas/finance/validation.ts`, `packages/shared/src/schemas/api-errors/finance-invoices/*`, the `api-error.*` ids in both `messages.po`, `etherscan.service.ts`, `__test-helpers__/etherscan-fake.ts`, their specs         |
+| C finance display           | 1    | `components/finance/ConfirmPayoutDialog.tsx`, `FromTo.tsx`, `create-transaction/shared.tsx`, `ObligationPreviewBanner.tsx`, `utils/tx-date.ts`, `ValidateDialog.tsx`, `packages/shared/src/i18n/format.ts`, their tests                          |
+| D documents and toast       | 1    | `documents/components/*`, the shared dialog and sheet primitives in `components/ui`, their tests                                                                                                                                                |
+| E API hash claims           | 2    | `onchain-claim.service.ts`, `onchain-tx.ts`, `salary-payment.service.ts`, `transaction-trash.service.ts`, `admin-income.service.ts`, `income-receipt.service.ts`, the admin-edit service, then the verifier codes in the payout services, specs |
+| F web hash forms            | 2    | `usePayoutPaymentForm.ts`, `PayoutPaymentForm.tsx`, `PayoutDetailDialog.tsx`, `CompanySharePayoutModal.tsx`, `PaySalaryDialog.tsx`, `ConfirmPayoutDialog.tsx`, every other finance form with a hash, their tests                                |
+| G release window            | 3    | a new dialog in `components/dialogs/`, `index.tsx`, `api.ts`, its tests and E2E spec                                                                                                                                                            |
+| Planner                     | all  | this file, `docs/design/release-onchain-hash.md`, `i18n:extract` and both `messages.po` after each wave, fixes to existing E2E specs                                                                                                            |
+
+## Allowed differences between the two payout paths
+
+| Field                             | `confirmPayout`                     | `manualConfirmPayout` / `payPayoutRequest` |
+| --------------------------------- | ----------------------------------- | ------------------------------------------ |
+| receiver of `PAYOUT_CONFIRMED`    | the recipient the operator chose    | the sole ADMIN                             |
+| method marker (`senderLabel`)     | `PAYOUT_METHOD:<CRYPTO or CASH>`    | the marker of its own method               |
+| hash without an on-chain transfer | `null`                              | a generated `0xMANUAL…` marker             |
+| actor                             | ADMIN, or the MANAGER of the payout | ADMIN, or the payer                        |
+
+Any other difference is a defect or must be added here with a reason.
+
+## Concurrency design
+
+**Lock order.** Not changed for the rows both paths already lock. `confirmPayout` locks the `PAYOUT`
+row, then its `payout_requests` row. The request path locks the request, then the `PAYOUT` row. The
+two orders are opposite, as on the base, so a mixed race can deadlock. Postgres aborts one
+transaction, and `withDeadlockRetry` runs it again (3 attempts, then 409
+`FINANCE_ROW_STATE_CHANGED_WHILE_EDITING`). New edges in `confirmPayout`, all after both claims: the
+bundled income rows, then the rows that `applyDropProjectPayout` writes. The request path takes them
+in the same order, also after its claims.
+
+**Guaranteed under lock.**
+
+- The guarded `PENDING` to `PAID` update of `payout_requests` decides who books obligations. Only the
+  transaction whose update returned exactly one row runs the shared steps, with the amounts of that
+  returned row. The loser re-reads a PAID request and books nothing.
+- The income rows become PAID before the obligations are written. The new obligation rows carry the
+  same `payout_request_id`, so the other order would mark them PAID.
+- `paySalary` claims the hash and changes the status in one transaction. The partial unique index on
+  active claims decides a race; `23505` maps to `FINANCE_TX_HASH_ALREADY_CONSUMED`.
+
+**Accepted best-effort.**
+
+- CD-1. The receipt invoice is created after the commit, as in the request path. A failure is logged
+  and the invoice can be created by hand. Same contract as on the base; no new backlog item.
+
+**Helper.** `withDeadlockRetry`. The closure has no side effect outside the transaction: logging,
+notifications and the invoice run after the commit.
+
+## Assumptions
+
+- A1-1. Finance dates use the four-digit year, because most finance dialogs already do.
+- A1-2. The release window looks a hash up by value. This also covers an edited receipt, whose old
+  hash no longer appears on the row.
+- A1-3. The refusal that names a deleted record is for ADMIN only. Every other role keeps the generic
+  code, so it does not learn that a deleted record exists.
+- A1-4 (for Master). A `PENDING_PAYMENT` payout whose request is no longer PENDING is refused by
+  `confirmPayout` with `FINANCE_PAYOUT_NOT_PENDING_PAYMENT`, and nothing is written. Before, the
+  payout was confirmed and the request update silently matched no row. Leaf A records the evidence
+  for or against this here.
