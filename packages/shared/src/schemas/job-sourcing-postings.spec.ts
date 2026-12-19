@@ -59,6 +59,23 @@ describe('jobPostingSchema.location', () => {
   })
 })
 
+describe('nullable members', () => {
+  it('accepts a posting without a location or a publish date', () => {
+    const row = { ...posting, location: null, publishedAt: null }
+    expect(jobPostingSchema.safeParse(row).success).toBe(true)
+  })
+
+  it('accepts an exclusion that has no row, senior or source label', () => {
+    const row = { ...exclusion, id: null, seniorId: null, sourceLabel: null, createdAt: null }
+    expect(jobExclusionSchema.safeParse(row).success).toBe(true)
+  })
+
+  it.each([undefined, null, ID])('accepts a create request with seniorId %s', (seniorId) => {
+    const body = { scope: 'GLOBAL', seniorId, kind: 'KEYWORD', value: 'casino' }
+    expect(createJobExclusionSchema.safeParse(body).success).toBe(true)
+  })
+})
+
 describe('updateJobSuggestionStatusSchema', () => {
   it.each(['APPLIED', 'REJECTED'])('accepts %s', (status) => {
     expect(updateJobSuggestionStatusSchema.parse({ status })).toEqual({ status })
