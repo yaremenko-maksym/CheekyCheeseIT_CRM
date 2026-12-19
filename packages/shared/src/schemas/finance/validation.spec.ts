@@ -139,6 +139,49 @@ describe('extractOnChainTxHash', () => {
     expect(extractOnChainTxHash('')).toBeNull()
     expect(extractOnChainTxHash('0xSIM1234')).toBeNull()
   })
+
+  it('refuses a hex run longer than 64 characters instead of cutting it', () => {
+    expect(extractOnChainTxHash(`${HASH}a`)).toBeNull()
+    expect(extractOnChainTxHash(`${HASH}F`)).toBeNull()
+    expect(extractOnChainTxHash(`${HASH}0`)).toBeNull()
+    expect(extractOnChainTxHash(`https://etherscan.io/tx/${HASH}ab`)).toBeNull()
+    expect(extractOnChainTxHash(`${HASH}${HASH.slice(2)}`)).toBeNull()
+  })
+
+  it('refuses a run shorter than 64 characters', () => {
+    expect(extractOnChainTxHash(HASH.slice(0, -1))).toBeNull()
+  })
+
+  it('refuses a hash glued to a preceding hex run', () => {
+    expect(extractOnChainTxHash(`a${HASH}`)).toBeNull()
+    expect(extractOnChainTxHash(`F${HASH}`)).toBeNull()
+    expect(extractOnChainTxHash(`9${HASH}`)).toBeNull()
+    expect(extractOnChainTxHash(`https://etherscan.io/tx/12${HASH}`)).toBeNull()
+    // Two hashes glued together: neither half may be picked.
+    expect(extractOnChainTxHash(`${HASH}${HASH}`)).toBeNull()
+  })
+
+  it.each(['/', '?a=1', '#eventlog', ' ', '\n', '\t', '%20', '&x=1', ')', ''])(
+    'reads a bare hash and a link followed by %j',
+    (tail) => {
+      expect(extractOnChainTxHash(`${HASH}${tail}`)).toBe(HASH)
+      expect(extractOnChainTxHash(`https://etherscan.io/tx/${HASH}${tail}`)).toBe(HASH)
+    },
+  )
+
+  it.each([' ', '\n', '/', '=', 'tx', 'hash:', '0x'])('reads a hash preceded by %j', (head) => {
+    expect(extractOnChainTxHash(`${head}${HASH}`)).toBe(HASH)
+  })
+
+  it('reads a hash after a percent-escape, whose last character is a hex digit', () => {
+    expect(extractOnChainTxHash(`https://x.io/?u=etherscan.io%2Ftx%2F${HASH}`)).toBe(HASH)
+    expect(extractOnChainTxHash(`%3d${HASH}`)).toBe(HASH)
+  })
+
+  it('reads any letter case, the 0X prefix included', () => {
+    expect(extractOnChainTxHash(HASH.toUpperCase())).toBe(HASH)
+    expect(extractOnChainTxHash(`HTTPS://ETHERSCAN.IO/TX/${HASH.toUpperCase()}`)).toBe(HASH)
+  })
 })
 
 describe('salaryPaidAmountDeviation — non-finite inputs are "not comparable"', () => {

@@ -49,7 +49,8 @@ const RPC_UNAVAILABLE = Symbol('etherscan-rpc-unavailable')
 
 /**
  * Extract `result` from a raw JSON body.
- *   • `null` result (tx not mined / no receipt) → `null` — a real chain answer.
+ *   • `null` result (tx not mined / no receipt) → `null` — a real chain answer,
+ *     unless the reply also carries a JSON-RPC `error`: then nothing was looked up.
  *   • object / array result → returned for the caller to narrow.
  *   • anything else (string error, missing key, non-object body) →
  *     `RPC_UNAVAILABLE` — the verifier could not answer.
@@ -57,7 +58,7 @@ const RPC_UNAVAILABLE = Symbol('etherscan-rpc-unavailable')
 function rpcResult(body: unknown): unknown | typeof RPC_UNAVAILABLE {
   if (!isObject(body) || !('result' in body)) return RPC_UNAVAILABLE
   const result = body['result']
-  if (result === null) return null
+  if (result === null) return (body['error'] ?? null) === null ? null : RPC_UNAVAILABLE
   if (typeof result === 'string' || typeof result === 'number' || typeof result === 'boolean') {
     // eth_blockNumber legitimately returns a hex STRING; every other call in
     // this flow returns an object/array, so callers decide per call site.
@@ -127,6 +128,16 @@ export interface DepositVerification {
   // is in general use, so an old transfer of the same amount must not settle a
   // newer payout. Absent otherwise.
   predatesNotBefore?: true
+  // Why the transfer could not be read as mined and successful. Read it FIRST:
+  // when it is set, `toMatches`, `confirmed` and the amounts describe nothing.
+  //   NOT_FOUND   — the network does not know the hash.
+  //   PENDING     — known, but not in a block yet.
+  //   REVERTED    — executed and refused by the network; no funds moved.
+  //   UNAVAILABLE — the check itself did not happen (no key, HTTP error, rate
+  //                 limit, malformed answer, timeout). Says nothing about the chain.
+  // Absent on a mined, successful transfer, also one to another wallet. Absence
+  // is NOT permission to credit: that stays `toMatches && confirmed`.
+  failure?: 'NOT_FOUND' | 'PENDING' | 'REVERTED' | 'UNAVAILABLE'
   error?: string
 }
 
@@ -224,19 +235,22 @@ export class EtherscanService {
       confirmations: 0,
       amountUsdt: null,
       amountUsdtMinor: null,
+      failure: 'UNAVAILABLE',
       error: 'Верифікація недоступна: блокчейн-провайдер не відповів коректно, спробуйте пізніше',
     }
   }
 
   /**
    * Fetch a URL with an AbortController timeout guard.
-   * Throws on timeout/network error (caller wraps in try/catch).
+   * Throws on timeout, network error or a non-2xx status (caller wraps in try/catch).
    */
   private async fetchWithTimeout(url: string): Promise<Response> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
     try {
-      return await fetch(url, { signal: controller.signal })
+      const res = await fetch(url, { signal: controller.signal })
+      if (!res.ok) throw new Error(`Etherscan answered HTTP ${res.status}`)
+      return res
     } finally {
       clearTimeout(timer)
     }
@@ -296,6 +310,8 @@ export class EtherscanService {
         confirmations: 0,
         amountUsdt: null,
         amountUsdtMinor: null,
+        // A number, boolean or list is a malformed answer, not "no such transaction".
+        failure: txResult === null ? 'NOT_FOUND' : 'UNAVAILABLE',
         error: 'Транзакция не найдена в блокчейне',
       }
     }
@@ -319,6 +335,10 @@ export class EtherscanService {
     const onChainSuccess = receipt !== null ? receipt.status === '0x1' : false
 
     if (!onChainSuccess) {
+      // REVERTED tells the payer to send the money again, so only an explicit 0x0
+      // may say it; any other unexpected status is a malformed answer.
+      const failure =
+        receiptResult === null ? 'PENDING' : receipt?.status === '0x0' ? 'REVERTED' : 'UNAVAILABLE'
       // Pending (no receipt) or reverted — cannot credit. Surface confirmations=0.
       // Distinguish "pending mempool" (no receipt) vs "reverted" for the caller.
       // Use conditional spread to satisfy exactOptionalPropertyTypes (no explicit undefined).
@@ -333,6 +353,7 @@ export class EtherscanService {
         amountUsdt: null,
         amountUsdtMinor: null,
         onChainSuccess,
+        failure,
         ...(receipt !== null && { error: 'Транзакция отменена на блокчейне (reverted)' }),
       }
     }
@@ -439,6 +460,9 @@ export class EtherscanService {
 
     // ── Step 4: eth_blockNumber — live confirmation count ────────────────────
     let confirmations = 0
+    // Until both block numbers are known the confirmation count means nothing.
+    let failure: DepositVerification['failure'] =
+      (txBlockHex ?? null) === null ? 'PENDING' : 'UNAVAILABLE'
     if (txBlockHex) {
       const headRes = await this.fetchWithTimeout(`${base}&action=eth_blockNumber`)
       // eth_blockNumber legitimately returns a hex STRING; anything else means
@@ -446,13 +470,19 @@ export class EtherscanService {
       // confirmations, which is fail-closed — but report it honestly instead.
       const headResult = rpcResult(await headRes.json())
       if (headResult === RPC_UNAVAILABLE) return this.verifierUnavailable(headResult)
-      const headHex = typeof headResult === 'string' ? headResult : '0x0'
+      // `parseInt` alone would read "Error…" as 0xE, hence the shape check.
+      const headBlock =
+        typeof headResult === 'string' && HEX_QUANTITY.test(headResult)
+          ? parseInt(headResult, 16)
+          : NaN
       const txBlock = parseInt(txBlockHex, 16)
-      const headBlock = parseInt(headHex, 16)
       // Ethereum confirmation count: 0 when tx is in the head block (same block),
       // 1 when the next block is mined, etc. Formula: currentHead − txBlock.
       // (Etherscan tokentx "confirmations" field uses the same formula.)
-      confirmations = Number.isFinite(headBlock - txBlock) ? Math.max(0, headBlock - txBlock) : 0
+      if (Number.isFinite(headBlock) && Number.isFinite(txBlock)) {
+        confirmations = Math.max(0, headBlock - txBlock)
+        failure = undefined
+      }
     }
 
     // ── Step 5 (H3): the transfer must not predate `notBefore` ────────────────
@@ -473,6 +503,7 @@ export class EtherscanService {
       amountUsdt: null,
       amountUsdtMinor: null,
       onChainSuccess,
+      failure: 'PENDING',
     }
     let predatesNotBefore = false
     if (notBefore && toMatches) {
@@ -521,6 +552,7 @@ export class EtherscanService {
       amountUsdt: amountValid ? amountUsdt : null,
       amountUsdtMinor: amountValid ? amountMinor.toString() : null,
       onChainSuccess,
+      ...(failure && { failure }),
     }
   }
 
@@ -584,6 +616,7 @@ export class EtherscanService {
           confirmations: 0,
           amountUsdt: null,
           amountUsdtMinor: null,
+          failure: 'UNAVAILABLE',
           error: 'Верифікація недоступна: ключ Etherscan не налаштовано',
         }
       }
@@ -600,6 +633,7 @@ export class EtherscanService {
           confirmations: 0,
           amountUsdt: null,
           amountUsdtMinor: null,
+          failure: 'UNAVAILABLE',
           error: 'Гаманець компанії не налаштовано',
         }
       }
@@ -630,6 +664,7 @@ export class EtherscanService {
         confirmations: 0,
         amountUsdt: null,
         amountUsdtMinor: null,
+        failure: 'UNAVAILABLE',
         error: 'Гаманець компанії не налаштовано',
       }
     }
@@ -649,6 +684,7 @@ export class EtherscanService {
         confirmations: 0,
         amountUsdt: null,
         amountUsdtMinor: null,
+        failure: 'UNAVAILABLE',
         error: 'Ошибка проверки блокчейна',
       }
     }

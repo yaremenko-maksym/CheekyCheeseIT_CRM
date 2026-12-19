@@ -54,6 +54,17 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     'For a crypto payout, enter a transaction hash of at least 10 characters',
   FINANCE_SIMULATION_TX_NOT_CONFIRMED: "Simulation: the transaction isn't confirmed",
   FINANCE_TX_HASH_PARAM_REQUIRED: 'Provide one Etherscan link or one transaction hash',
+  FINANCE_TX_NOT_FOUND_ONCHAIN:
+    'No transaction with this hash was found on the network. Check the hash or try again in a few minutes',
+  FINANCE_TX_PENDING_ONCHAIN: 'The transaction is not in a block yet. Try again in a few minutes',
+  FINANCE_TX_REVERTED_ONCHAIN:
+    'The network reverted this transaction, so no funds were transferred. A new transfer is needed',
+  FINANCE_TX_VERIFIER_UNAVAILABLE:
+    'The transaction verification service is temporarily unavailable. Try again later',
+  FINANCE_TX_HASH_HELD_BY_DELETED:
+    'This hash belongs to a deleted record. You can release it in the "Check a hash" window',
+  FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED:
+    "This income can't be restored: its transaction hash is already recorded for another payment or income",
   FINANCE_USDT_CONVERSION_CURRENCY_UNSUPPORTED: "{currency} can't be converted to USDT",
   FINANCE_SHARES_SUM_EXCEEDS_100: "The senior's and drop's shares add up to more than 100%",
   FINANCE_INCOME_OWN_PROJECTS_ONLY: 'You can only declare income for your own project',
