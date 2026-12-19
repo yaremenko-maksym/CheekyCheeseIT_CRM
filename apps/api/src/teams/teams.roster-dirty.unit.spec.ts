@@ -71,7 +71,6 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     const { h, writes } = handle([[], [TEAM], [], [{ id: 'tm-1', userId: 'sn-1' }]])
     await expect(service(h).archiveDropTeam('team-1', h as never)).resolves.toEqual({
       archivedProjects: 0,
-      detachedSeniorId: 'sn-1',
     })
     expect(vi.mocked(markSeniorsDirty).mock.calls).toEqual([[h, ['sn-1'], 'senior.team']])
     expect(writes).toEqual(['update:team_members', 'update:teams'])
@@ -98,7 +97,6 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     const audit = { record: vi.fn().mockResolvedValue(undefined) }
     await expect(service(h, audit).archiveDropTeam('team-1', h as never)).resolves.toEqual({
       archivedProjects: 0,
-      detachedSeniorId: 'sn-1',
     })
     expect(writes).toEqual(['update:team_members', 'update:team_members', 'update:teams'])
     expect(audit.record.mock.calls).toEqual([
@@ -157,7 +155,6 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     const { h } = handle([[{ id: 'd-1' }], [TEAM], [{ userId: 'd-1' }], [], []])
     await expect(service(h).archiveDropTeam('team-1', h as never, 'D-1')).resolves.toEqual({
       archivedProjects: 0,
-      detachedSeniorId: null,
     })
   })
 
@@ -245,9 +242,7 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
 
   it('archiveDropTeam without a senior marks nobody', async () => {
     const { h } = handle([[], [TEAM], [], []])
-    await expect(service(h).archiveDropTeam('team-1', h as never)).resolves.toMatchObject({
-      detachedSeniorId: null,
-    })
+    await expect(service(h).archiveDropTeam('team-1', h as never)).resolves.toMatchObject({})
     expect(vi.mocked(markSeniorsDirty).mock.calls).toEqual([[h, [], 'senior.team']])
   })
 

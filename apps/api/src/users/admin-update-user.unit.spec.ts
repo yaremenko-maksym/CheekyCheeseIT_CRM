@@ -89,7 +89,7 @@ interface HarnessOpts {
   pendingPayout?: boolean
   /** The target's role read under the row lock; default: the one `existing` has */
   lockedRole?: string | null // null: the row is gone
-  /** The live regular teams the target is an active member of */
+  /** The regular teams the target is an active member of */
   regularTeams?: string[]
 }
 
@@ -101,7 +101,7 @@ function makeHarness(opts: HarnessOpts = {}) {
   const makeHandle = (on: 'tx' | 'db') => ({
     select: (fields?: unknown) => ({
       from: (t: never) => ({
-        // `assertOnAtMostOneRegularTeam`: the live regular teams of a user who becomes a SENIOR.
+        // `assertOnAtMostOneRegularTeam`: the regular teams of a user who becomes a SENIOR.
         innerJoin: () => ({
           where: async (cond: SQL) => {
             const c = compile(cond)
@@ -1263,8 +1263,28 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
     expect(ops(h.log).lastIndexOf('lock')).toBeLessThan(ops(h.log).indexOf('update'))
   })
 
+  // CR-L-3: the strongest lock of the edit comes first. An UPDATE of the unique `email` locks FOR UPDATE.
+  it.each([
+    ['a new e-mail', { email: 'new@cc.com' }, 'update'],
+    ['the same e-mail', { email: 'old@cc.com' }, 'no key update'],
+    ['no e-mail', {}, 'no key update'],
+  ])('%s: the target is locked with the right strength', async (_name, data, strength) => {
+    const listed = makeHarness(senior())
+    await edit(listed, { ...data, hrIds: ['h'] }, 'admin-1')
+    const promoted = makeHarness({
+      existing: makeUser({ role: 'HR' }),
+      updated: [makeUser({ role: 'SENIOR' })],
+    })
+    const role = { role: 'SENIOR' as const, technicalRoles: ['BACKEND_ENGINEER' as const] }
+    await edit(promoted, { ...data, ...role }, 'admin-1')
+    for (const h of [listed, promoted]) {
+      const [lock] = h.log.filter((e) => e.op === 'lock' && e.params?.[0] === 'target-1')
+      expect(lock?.strength).toBe(strength)
+    }
+  })
+
   // Owner decision 2026-12-19: one senior, one regular team also holds for a role change.
-  describe('a user who becomes a SENIOR and his live regular teams', () => {
+  describe('a user who becomes a SENIOR and his regular teams', () => {
     const promote = (h: ReturnType<typeof makeHarness>) =>
       edit(h, { role: 'SENIOR', technicalRoles: ['BACKEND_ENGINEER'] }, 'admin-1')
     const hr = { existing: makeUser({ role: 'HR' }), updated: [makeUser({ role: 'SENIOR' })] }
@@ -1277,7 +1297,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
       expect(userUpdate(h.log)).toBeUndefined()
     })
 
-    it('one: allowed; the count runs under the row lock and skips DROP and archived teams', async () => {
+    it('one: allowed; the count runs under the row lock and skips DROP teams, not archived ones', async () => {
       const h = makeHarness({ ...hr, regularTeams: ['t-1'] })
       await promote(h)
       expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock', 'count', 'update', 'tx-end'])
@@ -1292,7 +1312,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
         on: 'tx',
         table: 'team_members',
         where:
-          '("team_members"."user_id" = $1 and "team_members"."left_at" is null and "teams"."type" <> $2 and "teams"."archived_at" is null)',
+          '("team_members"."user_id" = $1 and "team_members"."left_at" is null and "teams"."type" <> $2)',
         params: ['target-1', 'DROP'],
       })
     })

@@ -29,7 +29,7 @@ export async function lockUserRowFirst(tx: DrizzleTx, userId: string): Promise<v
  */
 export async function lockUserRowsFirst(
   tx: DatabaseService['db'] | DrizzleTx,
-  locks: Iterable<readonly [userId: string, strength: 'share' | 'no key update']>,
+  locks: Iterable<readonly [userId: string, strength: 'share' | 'no key update' | 'update']>,
 ): Promise<Array<Pick<User, 'id' | 'role' | 'archivedAt'>>> {
   // Lower case: a caller's uuid may not be, and the order must be the same for everyone.
   const strengths = new Map([...locks].map(([id, strength]) => [id.toLowerCase(), strength]))

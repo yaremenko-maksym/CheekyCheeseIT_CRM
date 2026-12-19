@@ -594,14 +594,11 @@ export class UserArchiveService {
    *    stays active. Becomes "teamless"; controller layer guards their
    *    sensitive endpoints (interviews → 403, projects → empty).
    *
-   * Returns `{ archivedProjects, detachedSeniorId }` for UI confirmation.
+   * Returns `{ archivedProjects }`.
    * RBAC: ADMIN, or a MANAGER whose cascade stays in his scope (checked in the controller, and again
    * here inside the transaction under the row lock: review round 1 on PR #1559, CR-M-2).
    */
-  async archiveDrop(
-    dropId: string,
-    actor: SessionUser,
-  ): Promise<{ archivedProjects: number; detachedSeniorId: string | null }> {
+  async archiveDrop(dropId: string, actor: SessionUser): Promise<{ archivedProjects: number }> {
     if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
       throw apiError('DROP_ARCHIVE_ADMIN_ONLY', HttpStatus.FORBIDDEN)
     }
@@ -634,7 +631,7 @@ export class UserArchiveService {
         const now = new Date()
         const dropTeamId = await this.leaveOtherTeamsOfDrop(tx, dropId, effectiveActorId, now)
 
-        let result = { archivedProjects: 0, detachedSeniorId: null as string | null }
+        let result = { archivedProjects: 0 }
         if (dropTeamId) {
           result = await this.teamsService.archiveDropTeam(dropTeamId, tx, dropId)
         }

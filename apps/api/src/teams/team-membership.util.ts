@@ -572,27 +572,21 @@ export async function assertSeniorOnNoActiveTeam(
 }
 
 /**
- * Owner decision 2026-12-19: a user on more than one live regular team is not made a SENIOR. An HR
- * may be on many; DROP teams and archived teams are not counted. Binding only when the caller holds
- * the `users` row, see `lockJoiningUsers`.
+ * Owner decision 2026-12-19: a user on more than one regular team is not made a SENIOR. An HR may be
+ * on many; DROP teams are not counted. An archived team is, as in `assertSeniorOnNoActiveTeam`: its
+ * memberships stay open, so the unarchive of its senior would make a second live team. Binding only
+ * when the caller holds the `users` row, see `lockJoiningUsers`.
  */
 export async function assertOnAtMostOneRegularTeam(
   handle: Pick<TeamsDb, 'select'>,
   userId: string,
 ): Promise<void> {
-  const live = await handle
+  const regular = await handle
     .select()
     .from(teamMembers)
     .innerJoin(teams, eq(teams.id, teamMembers.teamId))
-    .where(
-      and(
-        eq(teamMembers.userId, userId),
-        isNull(teamMembers.leftAt),
-        ne(teams.type, 'DROP'),
-        isNull(teams.archivedAt),
-      ),
-    )
-  if (live.length > 1) {
+    .where(and(eq(teamMembers.userId, userId), isNull(teamMembers.leftAt), ne(teams.type, 'DROP')))
+  if (regular.length > 1) {
     throw apiError('TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', HttpStatus.BAD_REQUEST)
   }
 }

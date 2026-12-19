@@ -207,6 +207,13 @@ export class AdminUserUpdateService {
       set.avatarDocumentId = data.avatarDocumentId ?? null
     }
 
+    // The strongest lock this edit takes on the target, so it is never raised later: `users.email` is
+    // a unique key, so its UPDATE locks `FOR UPDATE`, as the MANAGER gate does.
+    const targetLock =
+      actor.role === 'MANAGER' || (data.email !== undefined && data.email !== existing.email)
+        ? 'update'
+        : 'no key update'
+
     // The user UPDATE + downstream SENIOR-only side effects (team composition
     // reconcile + team telegram channel propagation) are committed as one
     // transaction. Pair invariant SENIOR ≡ team means a partial commit (user
@@ -220,7 +227,7 @@ export class AdminUserUpdateService {
         // not an existing member.
         if (effectiveRole === 'SENIOR' && data.hrIds?.length) {
           const hrs = data.hrIds.map((hrId) => [hrId, 'share'] as const)
-          await lockUserRowsFirst(tx, [...hrs, [id, 'no key update']])
+          await lockUserRowsFirst(tx, [...hrs, [id, targetLock]])
         }
         // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
         const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id)
@@ -229,7 +236,7 @@ export class AdminUserUpdateService {
         // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate reads under the same lock,
         // from the role read under it (round 4, SO-R3-2).
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
-        await assertMayBecomeSenior(tx, id, existing.role, data.role)
+        await assertMayBecomeSenior(tx, id, existing.role, data.role, targetLock)
         // task-archived-user-completeness (AC2): routed through `updateUserRow`
         // so this endpoint refuses exactly what `PATCH /:id/role` refuses. Note
         // it refuses on an ACTUAL change only — an admin fixing an archived
@@ -468,7 +475,7 @@ export async function assertAdminWalletUnlocked(
 
 /**
  * A write of the role SENIOR (owner decision 2026-12-19): refused when the user becomes one while on
- * more than one live regular team. Every team join of a non-SENIOR holds `FOR SHARE` on the user's row
+ * more than one regular team. Every team join of a non-SENIOR holds `FOR SHARE` on the user's row
  * (`lockUserRowsFirst`), so this lock waits for it and the count below sees its row, or the join waits
  * and then reads the new role. It is the lock the UPDATE takes next anyway. The role read under it must
  * be the one `existing` had, for every actor: a user who stopped being a SENIOR meanwhile would
@@ -479,9 +486,10 @@ async function assertMayBecomeSenior(
   id: string,
   roleBefore: User['role'],
   role: User['role'] | undefined,
+  strength: 'no key update' | 'update' = 'no key update',
 ): Promise<void> {
   if (role !== 'SENIOR') return
-  const [locked] = await lockUserRowsFirst(tx, [[id, 'no key update']])
+  const [locked] = await lockUserRowsFirst(tx, [[id, strength]])
   assertRoleUnchangedUnderLock(locked?.role, roleBefore)
   if (roleBefore !== 'SENIOR') await assertOnAtMostOneRegularTeam(tx, id)
 }

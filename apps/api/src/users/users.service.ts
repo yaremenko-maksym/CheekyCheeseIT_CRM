@@ -711,10 +711,7 @@ export class UsersService {
     return this.dropCreation.createDrop(data, actor)
   }
 
-  archiveDrop(
-    dropId: string,
-    actor: SessionUser,
-  ): Promise<{ archivedProjects: number; detachedSeniorId: string | null }> {
+  archiveDrop(dropId: string, actor: SessionUser): Promise<{ archivedProjects: number }> {
     return this.archiveSvc.archiveDrop(dropId, actor)
   }
 

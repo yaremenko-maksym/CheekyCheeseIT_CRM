@@ -475,15 +475,14 @@ export class TeamsService {
    *    revision of this method DID detach both; that was removed here.
    *  - `teams.archivedAt=now()`.
    *
-   * Returns `{ archivedProjects, detachedSeniorId }` so the UI can render
-   * a confirmation toast.
+   * Returns `{ archivedProjects }`.
    */
   async archiveDropTeam(
     teamId: string,
     tx?: DrizzleTx,
     expectedDropId?: string,
     actor?: WriteActor,
-  ): Promise<{ archivedProjects: number; detachedSeniorId: string | null }> {
+  ): Promise<{ archivedProjects: number }> {
     const handle = tx ?? this.db.db
     // security-review PR #584 round 2 (MED-4): same row-lock rationale as
     // UsersService.archive/archiveDrop — this is the SECOND layer, reached
@@ -594,7 +593,7 @@ export class TeamsService {
     // lock is never held while a row lock is still wanted (lock order: rows, then advisory).
     await markSeniorsDirty(handle, detachedSeniorIds, 'senior.team')
 
-    return { archivedProjects, detachedSeniorId: detachedSeniorIds[0] ?? null }
+    return { archivedProjects }
   }
 
   /**

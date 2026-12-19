@@ -214,6 +214,14 @@ async function activeTeams(user: string): Promise<string[]> {
     .where(and(eq(teamMembers.userId, user), isNull(teamMembers.leftAt)))
   return rows.map((r) => r.teamId).sort()
 }
+async function liveTeams(user: string): Promise<string[]> {
+  const rows = await first.svc.db
+    .select({ teamId: teamMembers.teamId })
+    .from(teamMembers)
+    .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+    .where(and(eq(teamMembers.userId, user), isNull(teamMembers.leftAt), isNull(teams.archivedAt)))
+  return rows.map((r) => r.teamId).sort()
+}
 async function activeMembers(team: string): Promise<string[]> {
   const rows = await first.svc.db
     .select({ userId: teamMembers.userId })
@@ -465,15 +473,105 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-H-2 / SR-M-3: one senior, one team 
       expect(await activeTeams(HR1_ID)).toEqual(teamIds)
     })
 
-    it('does not count an archived team or a membership he left', async () => {
-      await joinRows(HR1_ID, [REGULAR.A, REGULAR.B])
-      await archiveTeam(REGULAR.B)
+    it('does not count a membership he left', async () => {
+      await joinRows(HR1_ID, [REGULAR.A])
       await first.svc.db
         .insert(teamMembers)
         .values({ teamId: LEFT.A, userId: HR1_ID, leftAt: new Date() })
 
       await run(first, HR1_ID)
       expect(await roleOf(HR1_ID)).toBe('SENIOR')
+    })
+
+    it('is allowed with one archived regular team and two archived DROP teams', async () => {
+      const teamIds = [REGULAR.A, DROP.A, DROP.B]
+      await joinRows(HR1_ID, teamIds)
+      for (const id of teamIds) await archiveTeam(id)
+
+      await run(first, HR1_ID)
+      expect(await roleOf(HR1_ID)).toBe('SENIOR')
+    })
+
+    /** SPEC-M-1: the archive of a senior archives his team and leaves its memberships open. */
+    describe.each([ADMIN, MANAGER])(
+      'with a second regular team archived by $role with its senior',
+      (actor) => {
+        const asUsers = () => usersService(first)
+        const asTeams = () => teamsService(first)
+
+        beforeEach(async () => {
+          await joinRows(SENIOR_ID, [REGULAR.A])
+          await joinRows(HR1_ID, [REGULAR.A, REGULAR.B])
+          await joinRows(HR2_ID, [REGULAR.A, REGULAR.B])
+          await asUsers().archive(SENIOR_ID, actor.id, actor)
+        })
+
+        it('is refused, so the unarchive of that senior makes no senior of two live teams', async () => {
+          await expect(run(first, HR1_ID)).rejects.toMatchObject(ON_ANOTHER)
+          expect(await roleOf(HR1_ID)).toBe('HR')
+
+          await asUsers().unarchive(SENIOR_ID, actor.id, actor)
+          expect(await liveTeams(HR1_ID)).toEqual([REGULAR.A, REGULAR.B])
+          expect(await roleOf(HR1_ID)).toBe('HR')
+        })
+
+        it('is allowed after unarchive, removal and a new archive', async () => {
+          await asUsers().unarchive(SENIOR_ID, actor.id, actor)
+          await asTeams().removeMember(REGULAR.A, HR1_ID, actor)
+          await asUsers().archive(SENIOR_ID, actor.id, actor)
+
+          await run(first, HR1_ID)
+          expect(await activeTeams(HR1_ID)).toEqual([REGULAR.B])
+        })
+      },
+    )
+
+    // A MANAGER writes to a live team only (`assertManagerOwnsTeam`): he unarchives first, as above.
+    describe('the archived team left without an unarchive', () => {
+      beforeEach(async () => {
+        await joinRows(SENIOR_ID, [REGULAR.A])
+        await joinRows(HR1_ID, [REGULAR.A, REGULAR.B])
+        await joinRows(HR2_ID, [REGULAR.A])
+        await usersService(first).archive(SENIOR_ID, ADMIN_ID, ADMIN)
+      })
+      const ways: Array<[string, (actor: SessionUser) => Promise<unknown>]> = [
+        ['removal', (actor) => teamsService(first).removeMember(REGULAR.A, HR1_ID, actor)],
+        [
+          'a new HR list of its senior',
+          (actor) =>
+            usersService(first).adminUpdateUser(SENIOR_ID, { hrIds: [HR2_ID] }, actor.id, actor),
+        ],
+      ]
+
+      it.each(ways)('%s by an ADMIN: the change of role is allowed', async (_name, leave) => {
+        await leave(ADMIN)
+
+        await run(first, HR1_ID)
+        await usersService(first).unarchive(SENIOR_ID, ADMIN_ID, ADMIN)
+        expect(await roleOf(HR1_ID)).toBe('SENIOR')
+        expect(await liveTeams(HR1_ID)).toEqual([REGULAR.B])
+      })
+
+      it.each(ways)('%s by the MANAGER of the team is refused', async (_name, leave) => {
+        await expect(leave(MANAGER)).rejects.toMatchObject({
+          status: 403,
+          response: { code: 'MANAGER_TEAM_OUT_OF_SCOPE' },
+        })
+        expect(await activeTeams(HR1_ID)).toEqual([REGULAR.A, REGULAR.B])
+      })
+    })
+
+    it('the only HR of the archived team: removal is refused, the HR list of its senior frees him', async () => {
+      await joinRows(SENIOR_ID, [REGULAR.A])
+      await joinRows(HR1_ID, [REGULAR.A, REGULAR.B])
+      await usersService(first).archive(SENIOR_ID, ADMIN_ID, ADMIN)
+      await expect(
+        teamsService(first).removeMember(REGULAR.A, HR1_ID, ADMIN),
+      ).rejects.toMatchObject({ status: 400, response: { code: 'HR_REQUIRED_MINIMUM_ONE' } })
+
+      await usersService(first).adminUpdateUser(SENIOR_ID, { hrIds: [HR2_ID] }, ADMIN_ID, ADMIN)
+      await run(first, HR1_ID)
+      expect(await activeTeams(HR1_ID)).toEqual([REGULAR.B])
     })
 
     it('still lets a SENIOR who is on two regular teams be saved as a SENIOR', async () => {
@@ -590,6 +688,71 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-H-2 / SR-M-3: one senior, one team 
     expect(first.deadlocks + second.deadlocks).toBe(0)
   }, 20_000)
 
+  // CR-L-3: `users.email` is a unique key, so its UPDATE needs `FOR UPDATE`, and a MANAGER edit takes it
+  // too. An edit that raised a weaker lock later would hold its locks while it waits for the KEY SHARE
+  // of a foreign key. The session below holds one; the edit must wait for it with nothing in hand.
+  it.each([
+    {
+      name: 'an e-mail change with an HR list',
+      run: (c: Client) =>
+        usersService(c).adminUpdateUser(
+          SENIOR_ID,
+          { email: `${EMAIL_PREFIX}new@test.spec`, hrIds: [HR1_ID] },
+          ADMIN_ID,
+          ADMIN,
+        ),
+      target: SENIOR_ID,
+      free: [SENIOR_ID, HR1_ID],
+    },
+    {
+      name: 'an e-mail change with a change of role to SENIOR',
+      run: (c: Client) =>
+        usersService(c).adminUpdateUser(
+          HR1_ID,
+          { email: `${EMAIL_PREFIX}new@test.spec`, role: 'SENIOR' },
+          ADMIN_ID,
+          ADMIN,
+        ),
+      target: HR1_ID,
+      free: [HR1_ID],
+    },
+    {
+      name: 'an HR list by a MANAGER',
+      run: (c: Client) =>
+        usersService(c).adminUpdateUser(SENIOR_ID, { hrIds: [HR1_ID] }, MANAGER_ID, MANAGER),
+      target: SENIOR_ID,
+      free: [SENIOR_ID, HR1_ID],
+    },
+  ])(
+    '$name takes its strongest lock on the user at once',
+    async ({ run, target, free }) => {
+      await joinRows(SENIOR_ID, [REGULAR.A])
+      const session = await first.pool.connect()
+      try {
+        await session.query('BEGIN')
+        await session.query('SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE', [target])
+        const edit = run(second)
+        expect(await blocksOnLock(edit)).toBe(true)
+        const unlocked = []
+        for (const id of free) {
+          const { rows } = await session.query(
+            'SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED',
+            [id],
+          )
+          unlocked.push(...rows.map((r: { id: string }) => r.id))
+        }
+        expect(unlocked).toEqual(free)
+        await session.query('ROLLBACK')
+        await edit
+      } finally {
+        // A failed expectation leaves the transaction open: end it, or the edit never returns.
+        await session.query('ROLLBACK')
+        session.release()
+      }
+    },
+    20_000,
+  )
+
   // One lock order for all: a create that held its senior while it waited for a lower HR id would close
   // a cycle with an edit of that senior (holds the HR, waits for him) behind a role change of the HR.
   it.each([
@@ -668,11 +831,8 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-H-2 / SR-M-3: one senior, one team 
         .sort()
 
     it('its archive detaches both, with an audit row and a dirty mark each', async () => {
-      const result = await first.svc.db.transaction((tx) =>
-        teamsService(first).archiveDropTeam(DROP.A, tx),
-      )
+      await first.svc.db.transaction((tx) => teamsService(first).archiveDropTeam(DROP.A, tx))
 
-      expect([SENIOR_ID, HR1_ID]).toContain(result.detachedSeniorId)
       expect(await activeMembers(DROP.A)).toEqual([DROP_A_ID, HR2_ID])
       expect(await getHrScope(first.svc, HR2_ID)).toEqual({ seniorIds: [], dropIds: [] })
       expect(await removals()).toEqual(
