@@ -149,15 +149,18 @@ export function FromTo({ tx: rawTx }: { tx: TransactionDto }) {
     // senderId (historical) render the user party as before.
     case 'PAYOUT_CONFIRMED':
       return (
-        <div className="flex items-center gap-1.5 min-w-0">
+        // The method label can be long; on its own line it keeps the full cell width.
+        <div className="flex flex-wrap items-center gap-x-1.5 min-w-0">
           <Party
             id={tx.senderId}
             name={tx.senderName}
             label={tx.senderId ? tx.senderLabel : payoutMethodLabel(tx.senderLabel)}
             type="user"
           />
-          <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground/60" />
-          <Party id={tx.receiverId} name={tx.receiverName} label={tx.receiverLabel} type="user" />
+          <div className="flex items-center gap-1.5 min-w-0">
+            <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground/60" />
+            <Party id={tx.receiverId} name={tx.receiverName} label={tx.receiverLabel} type="user" />
+          </div>
         </div>
       )
 
