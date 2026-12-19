@@ -300,6 +300,27 @@ describe('AdminEditTransactionDialog — a malformed transaction link', () => {
     })
   })
 
+  it('does not break the dialog when it closes with the error on screen', () => {
+    const { rerender } = renderDialog(LEGACY_HTTP_TX)
+    type(MALFORMED)
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <AdminEditTransactionDialog tx={null} onClose={() => {}} />
+      </QueryClientProvider>,
+    )
+    expect(screen.queryByTestId('admin-edit-save')).not.toBeInTheDocument()
+  })
+
+  it('is refused on an EXPENSE row too', () => {
+    renderDialog({ ...LEGACY_HTTP_TX, type: 'EXPENSE' } as TransactionDto)
+    type(MALFORMED)
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(screen.getByRole('alert')).toHaveTextContent(/Некоректний хеш транзакції/)
+  })
+
   it('that is stored and untouched does not stop an edit of another field', async () => {
     renderDialog({ ...LEGACY_HTTP_TX, receiptExternalUrl: MALFORMED })
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '600' } })
