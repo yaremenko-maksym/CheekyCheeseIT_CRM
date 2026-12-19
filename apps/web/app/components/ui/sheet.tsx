@@ -3,6 +3,7 @@ import * as SheetPrimitive from '@radix-ui/react-dialog'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
+import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { cn } from '@/lib/utils'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 
@@ -63,6 +64,7 @@ const SheetContent = React.forwardRef<
       showCloseButton = true,
       onOpenAutoFocus,
       onCloseAutoFocus,
+      onInteractOutside,
       ...props
     },
     ref,
@@ -78,6 +80,7 @@ const SheetContent = React.forwardRef<
           className={cn(sheetVariants({ side }), className)}
           onOpenAutoFocus={focus.onOpenAutoFocus}
           onCloseAutoFocus={focus.onCloseAutoFocus}
+          onInteractOutside={keepOpenOnToast(onInteractOutside)}
           {...props}
         >
           {showCloseButton ? (

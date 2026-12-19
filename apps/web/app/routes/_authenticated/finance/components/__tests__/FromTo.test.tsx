@@ -7,7 +7,7 @@
  * label each transaction type uses when the backend sends none.
  */
 import { describe, expect, it, vi, beforeAll } from 'vitest'
-import { render } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -79,7 +79,7 @@ function renderSides(tx: TransactionDto): Side[] | 'dash-only' {
   const root = container.firstElementChild as HTMLElement
   if (root.tagName === 'SPAN') return 'dash-only'
   // eslint-disable-next-line testing-library/no-node-access
-  const parts = Array.from(root.children)
+  const parts = Array.from(root.querySelectorAll('a, svg, span'))
   expect(parts).toHaveLength(3) // sender, arrow, receiver
   const [left, , right] = parts as [Element, Element, Element]
   return [left, right].map((el) => ({
@@ -192,6 +192,30 @@ describe('FromTo — PAYOUT_CONFIRMED method marker', () => {
         makeTx({ type: 'PAYOUT_CONFIRMED', senderLabel, receiverId: R_ID, receiverName: 'Recv N' }),
       ),
     ).toEqual([A(expected), U('Recv N')])
+  })
+
+  // Task criterion 14: next to the receiver the long label had ~100 px and took four lines. jsdom
+  // has no layout, so the classes that give it its own line are pinned here.
+  it('the long label wraps as a unit: it can take its own line, the arrow stays with the receiver', () => {
+    render(
+      <FromTo
+        tx={makeTx({
+          type: 'PAYOUT_CONFIRMED',
+          senderLabel: 'PAYOUT_METHOD:ADMIN_USDT',
+          receiverId: R_ID,
+          receiverName: 'Recv N',
+        })}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    const label = screen.getByText('Виплата в USDT (підтверджено вручну)')
+    const receiver = screen.getByText('Recv N')
+    /* eslint-disable testing-library/no-node-access */
+    expect(label.parentElement).toHaveClass('flex', 'flex-wrap', 'gap-x-1.5', 'min-w-0')
+    expect(receiver.parentElement).toHaveClass('flex', 'items-center', 'gap-1.5', 'min-w-0')
+    expect(receiver.previousElementSibling?.tagName).toBe('svg')
+    expect(receiver.parentElement?.parentElement).toBe(label.parentElement)
+    /* eslint-enable testing-library/no-node-access */
   })
 
   it('PAYOUT_ADMIN shares the marker mapping', () => {

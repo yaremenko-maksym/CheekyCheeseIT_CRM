@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { REAL_API_BASE } from './common'
+import { REAL_API_BASE, uniqueExplorerTxUrl } from './common'
 
 /**
  * Insert a DROP_INCOME row via POST /api/transactions/drop-income.
@@ -43,8 +43,7 @@ export async function createDropIncomeViaAPI(
     ...(opts.receiptDocumentId
       ? { receiptDocumentId: opts.receiptDocumentId }
       : {
-          receiptExternalUrl:
-            opts.receiptExternalUrl ?? 'https://etherscan.io/tx/0xdrop000000000000income',
+          receiptExternalUrl: opts.receiptExternalUrl ?? uniqueExplorerTxUrl(),
         }),
     ...(opts.notes !== undefined && { notes: opts.notes }),
     ...(opts.txDate !== undefined && { txDate: opts.txDate }),
@@ -96,8 +95,7 @@ export async function createSeniorIncomeViaAPI(
     ...(opts.receiptDocumentId
       ? { receiptDocumentId: opts.receiptDocumentId }
       : {
-          receiptExternalUrl:
-            opts.receiptExternalUrl ?? 'https://etherscan.io/tx/0xsenior0000000000income',
+          receiptExternalUrl: opts.receiptExternalUrl ?? uniqueExplorerTxUrl(),
         }),
     ...(opts.notes !== undefined && { notes: opts.notes }),
     ...(opts.txDate !== undefined && { txDate: opts.txDate }),

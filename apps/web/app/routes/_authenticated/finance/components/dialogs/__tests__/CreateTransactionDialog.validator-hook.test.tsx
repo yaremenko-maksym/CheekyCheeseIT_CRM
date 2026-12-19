@@ -107,6 +107,18 @@ describe('expense manager', () => {
 })
 
 describe('receipt', () => {
+  it('a USDT link outside the explorers is named as such, not as a malformed hash', () => {
+    const receipt: ReceiptState = {
+      ...FILE_RECEIPT,
+      mode: 'url',
+      documentId: null,
+      externalUrl: 'https://example.com/tx/0xabc',
+    }
+    const { receipt: message } = validate({ effectiveCurrency: 'USDT', receipt })
+    expect(message).toBeTruthy()
+    expect(message).not.toMatch(/посилання на транзакцію/)
+  })
+
   it('is mandatory when the type carries one, and the message is translated (not a raw zod key)', () => {
     const empty: ReceiptState = { ...FILE_RECEIPT, documentId: null }
     const msg = validate({ receipt: empty }).receipt
@@ -189,4 +201,21 @@ describe('receiver', () => {
     expect(validate({ type: 'MANAGER_PAYOUT', receiverId: '' }).receiver).toBe('Виберіть менеджера')
     expect(validate({ type: 'MANAGER_PAYOUT', receiverId: 'mgr-1' }).receiver).toBeUndefined()
   })
+
+  it.each(['USDT', 'EUR'] as const)(
+    '%s refuses an explorer transaction link without a whole hash',
+    (c) => {
+      const malformed: ReceiptState = {
+        ...FILE_RECEIPT,
+        mode: 'url',
+        documentId: null,
+        externalUrl: 'https://etherscan.io/tx/0xabc',
+      }
+      expect(validate({ effectiveCurrency: c, receipt: malformed }).receipt).toMatch(
+        /Вкажіть повне посилання на транзакцію/,
+      )
+      const stale = { ...malformed, mode: 'file' as const, documentId: 'doc-1' }
+      expect(validate({ effectiveCurrency: 'EUR', receipt: stale }).receipt).toBeUndefined()
+    },
+  )
 })

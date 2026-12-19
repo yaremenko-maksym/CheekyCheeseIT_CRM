@@ -2027,7 +2027,8 @@ jobs:
             # partner-accounts.spec.ts (PR #1608): partner accounts on /stats + the payout warning, mocked routes.
             # The company payout spec moved to drop-finance (backlog 135.2, 2026-12-15) and was replaced
             # there by tests/payout-admin-wallet.spec.ts (company-account removal S2).
-            files: tests/finance.spec.ts tests/finance-senior-flow.spec.ts tests/company-share-cta.spec.ts tests/finance-funding-source.spec.ts tests/finance-senior-payment-flow.spec.ts tests/finance-smoke-regressions.spec.ts tests/finance-admin-edit-tx-date.spec.ts tests/manager-cash-writes.spec.ts tests/partner-accounts.spec.ts
+            # finance-check-hash.spec.ts (issue #1697): ADMIN hash window, mocked routes, 2 tests.
+            files: tests/finance-check-hash.spec.ts tests/finance.spec.ts tests/finance-senior-flow.spec.ts tests/company-share-cta.spec.ts tests/finance-funding-source.spec.ts tests/finance-senior-payment-flow.spec.ts tests/finance-smoke-regressions.spec.ts tests/finance-admin-edit-tx-date.spec.ts tests/manager-cash-writes.spec.ts tests/partner-accounts.spec.ts
           - name: misc
             # Heaviest shard by file count and wall time: test step ~4:28, job ~7:25
             # of the 22-minute job timeout on a push run on main (gh run 44584768393,

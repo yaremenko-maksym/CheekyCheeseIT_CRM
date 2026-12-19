@@ -125,7 +125,7 @@ describe('CreateTransactionDialog — MANAGER income on his USDT project (G5)', 
     expect(screen.getByTestId('admin-income-receiver-trigger')).toHaveTextContent('Я (Kostya)')
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '1000' } })
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xabc' },
+      target: { value: `https://etherscan.io/tx/0x${'abc'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     await waitFor(() =>
@@ -137,7 +137,7 @@ describe('CreateTransactionDialog — MANAGER income on his USDT project (G5)', 
       amount: 1000,
       currency: 'USDT',
       receiverId: 'mgr-1',
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc',
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'abc'.padEnd(64, '0')}`,
     })
     expect(api.post).not.toHaveBeenCalledWith('/transactions/admin-income', expect.anything())
   })
@@ -149,7 +149,7 @@ describe('CreateTransactionDialog — MANAGER income on his USDT project (G5)', 
     fireEvent.click(await screen.findByRole('option', { name: 'Admin One' }))
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '1000' } })
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xabc' },
+      target: { value: `https://etherscan.io/tx/0x${'abc'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     await waitFor(() =>

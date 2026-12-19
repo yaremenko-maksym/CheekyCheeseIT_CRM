@@ -174,28 +174,11 @@ export function resolveSalaryPrefillCurrency(source: {
 // does not produce.
 export type ObligationPreview = {
   role: 'SENIOR' | 'DROP'
-  roleLabel: string
   name: string
   percent: number
-  sourceLabel: string
+  source: 'PROJECT' | 'TEAM' | 'USER_DEFAULT'
   amount: number
 }
-
-// i18n-3d-pr3 (Допущення, A1): `computeObligationPreviews` нижче — ЧИСТА
-// експортована функція без доступу до `useLingui()` (юніт-тест пінить кожну
-// гілку напряму, без React-дерева) — тому лейбли тут HARDCODED українською,
-// а не через `msg`/`i18n._`, на відміну від решти файлу. Другого оригіналу
-// (`en`) для ЦІЄЇ вузької банерної підказки немає — це задокументована,
-// оборотна прогалина, не мовчазний пропуск (AC1/AC5 цього PR її не вимагають
-// явно; повний білінгвальний варіант вимагав би зміни сигнатури функції й
-// типу `ObligationPreview`, що виходить за межі завдання).
-/* eslint-disable lingui/no-unlocalized-strings -- see comment above */
-const SHARE_SOURCE_LABEL: Record<string, string> = {
-  PROJECT: 'проєкт',
-  TEAM: 'команда',
-  USER_DEFAULT: 'за замовчуванням',
-}
-/* eslint-enable lingui/no-unlocalized-strings */
 
 // task-admin-income-unified §3 (AC7): "считается на лету... показывается в
 // долларах — с учётом выбранной валюты и того же курса, который форма уже
@@ -232,22 +215,18 @@ export function computeObligationPreviews(
   if (project.seniorId && !seniorIsAdmin && project.effectiveSeniorSharePercent != null) {
     previews.push({
       role: 'SENIOR',
-      // eslint-disable-next-line lingui/no-unlocalized-strings -- see SHARE_SOURCE_LABEL note above
-      roleLabel: 'Сеньйору',
       name: project.seniorName || '—',
       percent: project.effectiveSeniorSharePercent,
-      sourceLabel: SHARE_SOURCE_LABEL[project.effectiveSeniorShareSource ?? 'USER_DEFAULT']!,
+      source: project.effectiveSeniorShareSource ?? 'USER_DEFAULT',
       amount: roundShareAmount(safeAmount, project.effectiveSeniorSharePercent),
     })
   }
   if (project.dropId && project.effectiveDropSharePercent != null) {
     previews.push({
       role: 'DROP',
-      // eslint-disable-next-line lingui/no-unlocalized-strings -- see SHARE_SOURCE_LABEL note above
-      roleLabel: 'Дропу',
       name: project.dropName || '—',
       percent: project.effectiveDropSharePercent,
-      sourceLabel: SHARE_SOURCE_LABEL[project.effectiveDropShareSource ?? 'USER_DEFAULT']!,
+      source: project.effectiveDropShareSource ?? 'USER_DEFAULT',
       amount: roundShareAmount(safeAmount, project.effectiveDropSharePercent),
     })
   }

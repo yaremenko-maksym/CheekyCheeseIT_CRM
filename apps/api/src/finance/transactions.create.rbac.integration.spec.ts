@@ -381,7 +381,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // This spec is pure RBAC (who can call the endpoint) — a fixed valid explorer
     // receipt keeps every role assertion (201/403) deterministic and unrelated to
     // the receipt gate itself (covered by finance.receipts.spec.ts).
-    const RECEIPT = { receiptExternalUrl: 'https://etherscan.io/tx/0xcreateacctrbacspec' }
+    const RECEIPT = { receiptExternalUrl: 'https://etherscan.io/address/0xcreateacctrbacspec' }
 
     // Payload builders — minimal valid bodies per endpoint.
     const adminIncomePayload = () => ({
@@ -435,7 +435,7 @@ describe.skipIf(!hasDatabaseUrl())(
       new Date(Date.parse(`${kyivToday()}T00:00:00Z`) - days * 86_400_000)
         .toISOString()
         .slice(0, 10)
-    const OTHER_LINK = { receiptExternalUrl: 'https://etherscan.io/tx/0xcreateacctrbacother' }
+    const OTHER_LINK = { receiptExternalUrl: 'https://etherscan.io/address/0xcreateacctrbacother' }
     const COMMON: Array<[string, Record<string, unknown>]> = [
       ['amount', { amount: 77 }],
       ['currency', { currency: 'USD' }],

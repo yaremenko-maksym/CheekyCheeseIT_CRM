@@ -258,6 +258,9 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
   'testid:payout-detail-tx-hash-input': 'WALLET_HASH',
   'testid:payout-detail-manual-tx-hash': 'WALLET_HASH',
 
+  // ---- routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx ----
+  'testid:check-hash-input': 'WALLET_HASH',
+
   // ---- routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx ----
   // (its dividend amount field left with the company account; no classified field remains)
 
@@ -312,6 +315,9 @@ export const EXEMPT_FIELDS: Record<string, string> = {
   // ---- job-sourcing/SourceAdminControls.tsx (reset-failures dialog) ----
   'testid:job-source-reset-reason':
     'Free-text reason for an admin reset, written to the audit log; it is a sentence, not a field with a keyboard type, so no inputMode or autocomplete applies.',
+  // ---- routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx ----
+  'testid:release-hash-reason-input':
+    'Free-text ADMIN reason for releasing a claimed transfer, written to the audit log; it is a sentence, not the hash itself (that field is testid:check-hash-input, WALLET_HASH).',
   // ---- archive/ArchiveConfirmDialog.tsx + users/ArchiveConfirmDialog.tsx +
   //      user-profile/admin-actions/ArchiveUserDialog.tsx ----
   'testid:archive-confirm-input':
@@ -605,4 +611,6 @@ export const ACKNOWLEDGED_SENSITIVE_EXEMPTIONS: Record<string, string> = {
     'Key contains "wallet" only because this field sits next to the wallet address field in the same form section — it is the free-text NICKNAME (e.g. "Основной"), never the address. The address itself is id:walletUsdtErc20, which IS classified WALLET_HASH in FIELD_CATEGORIES above.',
   'testid:pay-salary-notes':
     'Key contains "salary" only because the testid is scoped to the PaySalaryDialog component name — this is that dialog\'s free-text "Заметки" note field, not the salary amount itself (which goes through AmountCurrencyInput, classified MONEY separately).',
+  'testid:release-hash-reason-input':
+    'Key contains "hash" only because the testid names the action (release a claimed transaction hash): the field holds the ADMIN\'s written reason. The hash itself is testid:check-hash-input, classified WALLET_HASH in FIELD_CATEGORIES above.',
 }

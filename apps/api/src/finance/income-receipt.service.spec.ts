@@ -20,11 +20,12 @@
  * `findOne` read-backs stay on the facade: it is stubbed and asserted via the
  * facade (`findOne(id, currentUser)`), never re-implemented here.
  */
-import { BadRequestException, ForbiddenException, HttpException } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, HttpException, HttpStatus } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { apiError } from '../common/api-error'
 import { documents, transactionAuditLog, transactions } from '../database/schema'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 
@@ -79,6 +80,7 @@ interface Harness {
   onChain: {
     resolveReceiptHashTransition: ReturnType<typeof vi.fn>
     recordReclaimAfterRelease: ReturnType<typeof vi.fn>
+    logReclaimAfterRelease: ReturnType<typeof vi.fn>
     recordReceiptClaimDivergence: ReturnType<typeof vi.fn>
   }
 }
@@ -88,7 +90,7 @@ interface HarnessOpts {
   receiver?: unknown
   /** Map docId -> documents row for `documents.findFirst`. Keyed by the compiled WHERE param. */
   docs?: Record<string, unknown>
-  updatedRows?: Array<{ id: string }>
+  updatedRows?: Array<{ id: string; status?: string }>
   transition?: {
     txHashPatch: { txHash?: string | null }
     claimHash: string | null
@@ -199,8 +201,15 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
       events.push('claim:resolve')
       return opts.transition ?? { txHashPatch: {}, claimHash: null, staleClaim: false }
     }),
-    recordReclaimAfterRelease: vi.fn().mockImplementation(async () => {
+    consumedRefusal: vi.fn(async () =>
+      apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST),
+    ),
+    recordReclaimAfterRelease: vi.fn().mockImplementation(async (_tx: unknown, record: unknown) => {
       events.push('claim:record-reclaim')
+      return record
+    }),
+    logReclaimAfterRelease: vi.fn((record: unknown) => {
+      if (record) events.push('claim:log-reclaim')
     }),
     recordReceiptClaimDivergence: vi.fn().mockImplementation(async () => {
       events.push('claim:record-divergence')
@@ -643,7 +652,7 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
       expect(h.updateWheres[0]!.sql).toBe(
         '("transactions"."id" = $1 and "transactions"."deleted_at" is null)',
       )
-      expect(h.returningCols).toEqual([{ id: transactions.id }])
+      expect(h.returningCols).toEqual([{ id: transactions.id, status: transactions.status }])
     })
 
     it('DELETE targets documents row of the OLD doc id only', async () => {
@@ -962,7 +971,11 @@ describe('attachOrReplaceReceipt', () => {
       const existing = row()
       const h = makeHarness({ tx: existing, docs: {} })
       await attach(h, { receiptExternalUrl: 'https://a' })
-      expect(h.onChain.resolveReceiptHashTransition).toHaveBeenCalledWith(existing, 'https://a')
+      expect(h.onChain.resolveReceiptHashTransition).toHaveBeenCalledWith(
+        existing,
+        'https://a',
+        AUTHOR,
+      )
       expect(h.events.indexOf('claim:resolve')).toBeLessThan(h.events.indexOf('tx:begin'))
     })
 
@@ -973,7 +986,7 @@ describe('attachOrReplaceReceipt', () => {
         docs: { 'doc-n': receiptDoc('doc-n', AUTHOR.id) },
       })
       await attach(h, { receiptDocumentId: 'doc-n' })
-      expect(h.onChain.resolveReceiptHashTransition).toHaveBeenCalledWith(existing, null)
+      expect(h.onChain.resolveReceiptHashTransition).toHaveBeenCalledWith(existing, null, AUTHOR)
       expect(h.events.indexOf('read:doc:doc-n')).toBeLessThan(h.events.indexOf('claim:resolve'))
     })
 
@@ -1160,6 +1173,40 @@ describe('attachOrReplaceReceipt', () => {
       ])
     })
 
+    it('a SALARY row claims as SALARY (#1697)', async () => {
+      const h = makeHarness({
+        tx: row({ type: 'SALARY', status: 'PAID' }),
+        updatedRows: [{ id: 'tx-1', status: 'PAID' }],
+        transition: { txHashPatch: { txHash: HASH }, claimHash: HASH, staleClaim: false },
+      })
+      await attach(h, { receiptExternalUrl: 'https://a' }, user('user-admin', 'ADMIN'))
+      expect(consumeTxHashMock).toHaveBeenCalledExactlyOnceWith(
+        h.dbtx,
+        expect.objectContaining({ txHash: HASH, purpose: 'SALARY', referenceId: 'tx-1' }),
+      )
+    })
+
+    // Its pay claimed the link's hash after this request read the row as PENDING.
+    it('a SALARY paid in flight → 400 row-state-changed, nothing after the UPDATE', async () => {
+      const h = makeHarness({
+        tx: row({ type: 'SALARY', status: 'PENDING' }),
+        updatedRows: [{ id: 'tx-1', status: 'PAID' }],
+      })
+      const err = await rejection(attach(h, { receiptExternalUrl: 'https://a' }))
+      expect(apiCode(err).code).toBe('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING')
+      expect(h.events).not.toContain('tx:commit')
+      expect(h.insertValues).toEqual([])
+    })
+
+    it('any other row keeps its answer when its status moved in flight', async () => {
+      const h = makeHarness({
+        tx: row({ type: 'SENIOR_INCOME', status: 'PENDING' }),
+        updatedRows: [{ id: 'tx-1', status: 'VALIDATED' }],
+      })
+      await attach(h, { receiptExternalUrl: 'https://a' })
+      expect(h.events).toContain('tx:commit')
+    })
+
     it('consumedByUserId is the session user even when impersonated (actor field differs)', async () => {
       const imp = user('user-admin', 'ADMIN', { impersonatorId: 'real-admin' })
       const h = makeHarness({
@@ -1196,6 +1243,15 @@ describe('attachOrReplaceReceipt', () => {
       expect(h.events.indexOf('claim:record-reclaim')).toBeLessThan(
         h.events.indexOf('tx:audit-insert'),
       )
+      // #1697: the WARN goes out once, for this record, and only after the commit.
+      expect(h.onChain.logReclaimAfterRelease).toHaveBeenCalledExactlyOnceWith({
+        path: 'attachOrReplaceReceipt',
+        txHash: HASH,
+        referenceId: 'tx-1',
+        actorId: 'real-admin',
+      })
+      expect(h.events.indexOf('tx:commit')).toBeGreaterThan(-1)
+      expect(h.events.indexOf('tx:commit')).toBeLessThan(h.events.indexOf('claim:log-reclaim'))
     })
 
     it('reclaim actor falls back to the user id without impersonation', async () => {

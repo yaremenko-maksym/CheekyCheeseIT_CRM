@@ -781,6 +781,10 @@ msgstr "немає підтвердженого першого запуску"
 msgid "Вашу частку за замовчуванням пропонують змінити: зараз <0>{currentPercent}%</0>, пропонують <1>{0}%</1>. Поки ви не підтвердите, діє {currentPercent}%"
 msgstr "Вашу частку за замовчуванням пропонують змінити: зараз <0>{currentPercent}%</0>, пропонують <1>{0}%</1>. Поки ви не підтвердите, діє {currentPercent}%"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Хеш транзакції або посилання"
+msgstr "Хеш транзакції або посилання"
+
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Причина: {reasonText}."
 msgstr "Причина: {reasonText}."
@@ -853,10 +857,6 @@ msgstr "З вашого особистого рахунку"
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Шаблон змінено"
 msgstr "Шаблон змінено"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
-msgid "буде створена частка "
-msgstr "буде створена частка "
 
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Розділи"
@@ -1197,6 +1197,10 @@ msgctxt "senior availability"
 msgid "Вільно"
 msgstr "Вільно"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Перевірте хеш і спробуйте знову."
+msgstr "Перевірте хеш і спробуйте знову."
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Налаштувати signing secret"
 msgstr "Налаштувати signing secret"
@@ -1403,6 +1407,12 @@ msgstr "Перевірка…"
 msgid "Ср"
 msgstr "Ср"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/index.tsx
+#: apps/web/app/routes/_authenticated/finance/index.tsx
+msgid "Перевірити хеш"
+msgstr "Перевірити хеш"
+
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 msgid "Зміна фактів скасує результат цієї перевірки."
 msgstr "Зміна фактів скасує результат цієї перевірки."
@@ -1422,10 +1432,6 @@ msgstr "Аналіз недоступний"
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Великий"
 msgstr "Великий"
-
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-msgid "Хеш транзакції має містити щонайменше 10 символів"
-msgstr "Хеш транзакції має містити щонайменше 10 символів"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "очікує"
@@ -2055,6 +2061,10 @@ msgstr "немає перевіреного зразка відповіді API"
 msgid "Розбивка за валютами:"
 msgstr "Розбивка за валютами:"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Пошук запису, за яким закріплено хеш транзакції, і звільнення цього хешу."
+msgstr "Пошук запису, за яким закріплено хеш транзакції, і звільнення цього хешу."
+
 #: apps/web/app/components/user-profile/tabs/RequisitesTab.tsx
 msgid "Скопіювати {label}"
 msgstr "Скопіювати {label}"
@@ -2363,6 +2373,10 @@ msgstr "Є незбережені зміни — якщо перейти, їх �
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySheet.tsx
 msgid "Редагування вакансії"
 msgstr "Редагування вакансії"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Причина звільнення (обов’язково)"
+msgstr "Причина звільнення (обов’язково)"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Введіть посилання на зображення"
@@ -3258,6 +3272,11 @@ msgstr "Вкажіть причину відхилення"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED"
+msgstr "Відновити запис не можна: хеш його транзакції вже записано для іншої виплати чи доходу"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ROUNDED_PAYOUT_AMOUNT_ZERO"
 msgstr "Після округлення сума виплати стала нульовою, хоча зобов’язання не нульове — виберіть іншу валюту виплати"
 
@@ -3483,6 +3502,11 @@ msgstr "Цей хеш транзакції вже записано для інш
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_HASH_HELD_BY_DELETED"
+msgstr "Цей хеш закріплено за видаленим записом. Його можна звільнити у вікні «Перевірити хеш»"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_INVALID"
 msgstr "Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи"
 
@@ -3518,8 +3542,28 @@ msgstr "Транзакцію ще не підтверджено в мережі 
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_NOT_FOUND_ONCHAIN"
+msgstr "Транзакцію з таким хешем не знайдено в мережі. Перевірте хеш або спробуйте за кілька хвилин"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_PENDING_ONCHAIN"
+msgstr "Транзакція ще не потрапила в блок. Спробуйте за кілька хвилин"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET"
 msgstr "Отримувач переказу не збігається з гаманцем адміністратора, вказаним у заявці на виплату"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_REVERTED_ONCHAIN"
+msgstr "Мережа відхилила цю транзакцію, тому кошти не переказано. Потрібен новий переказ"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_VERIFIER_UNAVAILABLE"
+msgstr "Сервіс перевірки транзакцій тимчасово недоступний. Спробуйте пізніше"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4851,6 +4895,10 @@ msgstr "Частка дропа (%)"
 msgid "Частки"
 msgstr "Частки"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Цей хеш вільний"
+msgstr "Цей хеш вільний"
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Рік має бути між 1950 і 2100"
 msgstr "Рік має бути між 1950 і 2100"
@@ -5252,7 +5300,7 @@ msgid "Закрити панель або діалог"
 msgstr "Закрити панель або діалог"
 
 #. placeholder {0}: p.percent
-#. placeholder {1}: p.sourceLabel
+#. placeholder {1}: t(SHARE_SOURCE_LABEL[p.source])
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 msgid "(частка {0}%, джерело: <0>{1}</0>)"
 msgstr "(частка {0}%, джерело: <0>{1}</0>)"
@@ -5487,6 +5535,10 @@ msgstr "Не розпізнано — заповніть вручну"
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Вільно"
 msgstr "Вільно"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
+msgid "Сеньйору {beneficiary} буде нараховано {credited}"
+msgstr "Сеньйору {beneficiary} буде нараховано {credited}"
 
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Вкладку можна закрити — розпізнавання триває на сервері, результат з’явиться тут."
@@ -5759,6 +5811,10 @@ msgstr "Нотатку не можна редагувати — вона зал�
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Баланс"
 msgstr "Баланс"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Звільнити хеш"
+msgstr "Звільнити хеш"
 
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Класичний"
@@ -6315,6 +6371,10 @@ msgstr "Підключення створено, але секрет не вда
 #: apps/web/app/components/users/user-dialog/WizardStep3.tsx
 msgid "Контракт не створено (немає активного шаблону для ролі). Його можна додати пізніше через профіль користувача."
 msgstr "Контракт не створено (немає активного шаблону для ролі). Його можна додати пізніше через профіль користувача."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Не вдалося звільнити хеш"
+msgstr "Не вдалося звільнити хеш"
 
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Тут з’являться події за вашими проєктами, грошима та документами"
@@ -7589,6 +7649,7 @@ msgstr "Не вдалося автоматично розібрати це ре�
 msgid "Скасовуємо пропозицію…"
 msgstr "Скасовуємо пропозицію…"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Видалено"
 msgstr "Видалено"
@@ -7698,6 +7759,10 @@ msgstr "Мова інтерфейсу співробітника — він зм
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Ні"
 msgstr "Ні"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Транзакцію не перевірено"
+msgstr "Транзакцію не перевірено"
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -7970,6 +8035,7 @@ msgstr "Це тимчасово. Спробуйте ще раз за кільк�
 #: apps/web/app/components/ui/sheet.tsx
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
@@ -8200,6 +8266,10 @@ msgstr "Очікують вашого рішення"
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 msgid "Профіль збережено, але частку менеджера не збережено"
 msgstr "Профіль збережено, але частку менеджера не збережено"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Звільнено {date}. Причина: {reason}"
+msgstr "Звільнено {date}. Причина: {reason}"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Джерело зображення"
@@ -8733,6 +8803,10 @@ msgstr "+{moreKeywords}"
 msgid "Шаблони договорів для кожної ролі. Натисніть «Редагувати», щоб змінити текст."
 msgstr "Шаблони договорів для кожної ролі. Натисніть «Редагувати», щоб змінити текст."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Або скористайтеся ручним підтвердженням."
+msgstr "Або скористайтеся ручним підтвердженням."
+
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 #: apps/web/app/components/user-profile/tabs/ProjectsTab.tsx
 #: apps/web/app/routes/_authenticated/project.tsx
@@ -8758,6 +8832,10 @@ msgstr "Видалити співбесіду?"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Новий signing secret"
 msgstr "Новий signing secret"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Хеш використано"
+msgstr "Хеш використано"
 
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/routes/_authenticated/admin/route.tsx
@@ -8888,6 +8966,10 @@ msgstr "Мідл"
 #: apps/web/app/components/onboarding/TosUpdateBanner.tsx
 msgid "Опубліковано нову версію Умов використання. <0>Читати →</0>"
 msgstr "Опубліковано нову версію Умов використання. <0>Читати →</0>"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Хеш звільнено"
+msgstr "Хеш звільнено"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "текст виходить за поле"
@@ -9336,11 +9418,6 @@ msgstr "Секрет"
 msgid "Перегенерувати"
 msgstr "Перегенерувати"
 
-#. placeholder {0}: fmtUsdt(p.amount)
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
-msgid "буде нараховано <0>{0} USDT</0> "
-msgstr "буде нараховано <0>{0} USDT</0> "
-
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Коротка історія для клієнтської компанії…"
@@ -9770,6 +9847,10 @@ msgstr "Можливо, у вас немає доступу до цієї ком
 msgid "Нова транзакція"
 msgstr "Нова транзакція"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Запис видалено, хеш можна звільнити"
+msgstr "Запис видалено, хеш можна звільнити"
+
 #. placeholder {0}: impact.projectsCount ?? 0
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "В архів піде профіль <0>{entityName}</0>; його буде прибрано з <1>{0, plural, one {# активного проєкту} few {# активних проєктів} many {# активних проєктів} other {# активного проєкту}}</1>. Самі проєкти залишаться активними. Вхід у CRM для цього акаунта буде закрито."
@@ -9904,6 +9985,7 @@ msgstr "Мітка гаманця (необов’язково)"
 msgid "Збої"
 msgstr "Збої"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "проєкт"
@@ -9945,6 +10027,10 @@ msgstr "На цю адресу одразу піде запрошення. Ув�
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2. Заявку на виплату створено. Гроші ще не надіслано."
 msgstr "Крок 2 з 2. Заявку на виплату створено. Гроші ще не надіслано."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
+msgid "Сеньйору {beneficiary} буде створена частка"
+msgstr "Сеньйору {beneficiary} буде створена частка"
 
 #: apps/web/app/components/ui/calendar.tsx
 msgid "Наступний місяць"
@@ -10375,6 +10461,10 @@ msgstr "Верстка збирається у фоні — сторінку о�
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Зображення JPEG"
 msgstr "Зображення JPEG"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Наприклад: запис видалено помилково"
+msgstr "Наприклад: запис видалено помилково"
 
 #: apps/web/app/components/archive/ArchivePendingTransactionsList.tsx
 msgid "Дохід сеньйора (неоплачена частка)"
@@ -11341,7 +11431,7 @@ msgstr "Не вдалося підтвердити оплату."
 msgid "На цій сторінці вакансію не розпізнано. Виділіть її текст і натисніть закладку ще раз або заповніть поля вручну."
 msgstr "На цій сторінці вакансію не розпізнано. Виділіть її текст і натисніть закладку ще раз або заповніть поля вручну."
 
-#. placeholder {0}: formatDate(sourceDateKey, locale, 'shortYYUtc')
+#. placeholder {0}: formatDate(sourceDateKey, locale)
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 msgid "Не раніше дати транзакції: {0}"
 msgstr "Не раніше дати транзакції: {0}"
@@ -11361,6 +11451,10 @@ msgstr "Перевірка"
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Попередній перегляд PDF резюме до підтвердження"
 msgstr "Попередній перегляд PDF резюме до підтвердження"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "За цим переказом уже проведено платіж. Після звільнення той самий переказ можна буде зарахувати вдруге"
+msgstr "За цим переказом уже проведено платіж. Після звільнення той самий переказ можна буде зарахувати вдруге"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
@@ -11703,6 +11797,10 @@ msgstr "Встановлено для цього проєкту; глобаль�
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "— оберіть команду дропа —"
 msgstr "— оберіть команду дропа —"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Не вдалося перевірити хеш"
+msgstr "Не вдалося перевірити хеш"
 
 #: apps/web/app/hooks/use-archive.ts
 msgid "Відновлено: проєкт, сеньйор, команда"
@@ -12070,6 +12168,7 @@ msgstr "Вкажіть місяць завершення або позначте
 msgid "Не вдалося видалити відгук. Спробуйте ще раз"
 msgstr "Не вдалося видалити відгук. Спробуйте ще раз"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "за замовчуванням"
@@ -12193,6 +12292,10 @@ msgstr "Змінити"
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Частка в проєкті тепер {percent}%"
 msgstr "Частка в проєкті тепер {percent}%"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
+msgid "Дропу {beneficiary} буде нараховано {credited}"
+msgstr "Дропу {beneficiary} буде нараховано {credited}"
 
 #: apps/web/app/components/job-queue/DismissMenu.tsx
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
@@ -12467,6 +12570,7 @@ msgstr "Завантаження"
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/routes/_authenticated/finance/components/ActiveTransactionsTable.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
@@ -12698,6 +12802,10 @@ msgstr "Немає відгуків із таким статусом"
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Перша версія"
 msgstr "Перша версія"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Звільнення…"
+msgstr "Звільнення…"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 msgid "Зберегти не можна — по відмічених рядках суму не перерахувати, потрібне ручне рішення"
@@ -13008,6 +13116,7 @@ msgstr "Заповнено"
 msgid "Ви"
 msgstr "Ви"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "команда"
@@ -13829,6 +13938,10 @@ msgstr "HR команди після відновлення залишаютьс
 msgid "Не вдалося прийняти Умови використання"
 msgstr "Не вдалося прийняти Умови використання"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
+msgid "Дропу {beneficiary} буде створена частка"
+msgstr "Дропу {beneficiary} буде створена частка"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Розрахунок із сеньйором проведено"
 msgstr "Розрахунок із сеньйором проведено"
@@ -14303,6 +14416,7 @@ msgstr "Пошук країни…"
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/routes/_authenticated/finance/components/ActiveTransactionsTable.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
@@ -14375,6 +14489,10 @@ msgstr "Немає доступних проєктів"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SalaryFields.tsx
 msgid "Виберіть…"
 msgstr "Виберіть…"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Знайти"
+msgstr "Знайти"
 
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Поточна версія умов буде деактивована (збережеться в історії). Усі користувачі мають прийняти нову версію умов використання заново."
@@ -14535,6 +14653,10 @@ msgstr "Немає доходів за обраними фільтрами"
 msgid "Видалити відгук?"
 msgstr "Видалити відгук?"
 
+#: apps/web/app/lib/tx-hash.ts
+msgid "Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…"
+msgstr "Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…"
+
 #. placeholder {0}: job.label
 #: apps/web/app/components/shell/UploadIndicator.tsx
 msgid "Прибрати: {0}"
@@ -14548,6 +14670,10 @@ msgstr "Оберіть сеньйора без активної команди. 
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Резюме"
 msgstr "Резюме"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Шукаємо…"
+msgstr "Шукаємо…"
 
 #. placeholder {0}: filtered.length
 #. placeholder {1}: users?.length ?? 0
@@ -14709,6 +14835,7 @@ msgstr "Спочатку старі"
 msgid "Введіть ціле число від 0 до 100"
 msgstr "Введіть ціле число від 0 до 100"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 msgid "Вкажіть щонайменше 3 символи причини"

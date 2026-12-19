@@ -178,7 +178,7 @@ describe.skipIf(!hasDatabaseUrl())(
           // S2 (company-account removal): the company pool is gone; the declaring admin receives.
           receiverId: MAKSYM_ID,
           idempotencyKey: randomUUID(),
-          receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
+          receiptExternalUrl: 'https://etherscan.io/address/0xcascadepreviewspec',
         },
         ADMIN_MAKSYM,
       )
@@ -387,7 +387,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const obligation = await seniorObligation()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
         fundingSource: 'ADMIN_PERSONAL',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
+        receiptExternalUrl: 'https://etherscan.io/address/0xcascadepreviewspec',
       })
 
       const plan = await svc.getEditCascadePreview(income.id, 2000, ADMIN_MAKSYM)
@@ -407,7 +407,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const obligation = await seniorObligation()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
         fundingSource: 'ADMIN_PERSONAL',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
+        receiptExternalUrl: 'https://etherscan.io/address/0xcascadepreviewspec',
       })
 
       // 26% of 100 = 26, well under the 260 already settled.
@@ -428,7 +428,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const obligation = await seniorObligation()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
         fundingSource: 'ADMIN_PERSONAL',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
+        receiptExternalUrl: 'https://etherscan.io/address/0xcascadepreviewspec',
       })
 
       // Simulate AC3's revert mechanic by hand (task 3 is not built yet):
@@ -469,7 +469,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const obligation = await seniorObligation()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
         fundingSource: 'ADMIN_PERSONAL',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
+        receiptExternalUrl: 'https://etherscan.io/address/0xcascadepreviewspec',
       })
 
       // Same hand-simulated revert as the HIGH-1 test above (task 3 does not
@@ -518,7 +518,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const obligation = await seniorObligation()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
         fundingSource: 'ADMIN_PERSONAL',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
+        receiptExternalUrl: 'https://etherscan.io/address/0xcascadepreviewspec',
       })
       await dbSvc.db
         .update(transactions)
@@ -546,7 +546,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const obligation = await seniorObligation()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
         fundingSource: 'ADMIN_PERSONAL',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
+        receiptExternalUrl: 'https://etherscan.io/address/0xcascadepreviewspec',
       })
       await dbSvc.db
         .update(transactions)
@@ -631,7 +631,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const obligation = await seniorObligation()
       const { created } = await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
         fundingSource: 'ADMIN_PERSONAL',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
+        receiptExternalUrl: 'https://etherscan.io/address/0xcascadepreviewspec',
       })
       const flippedId = created[0]!.id
 
@@ -773,7 +773,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const obligation = await seniorObligation()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
         fundingSource: 'ADMIN_PERSONAL',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
+        receiptExternalUrl: 'https://etherscan.io/address/0xcascadepreviewspec',
       })
 
       const before = await tableCounts()

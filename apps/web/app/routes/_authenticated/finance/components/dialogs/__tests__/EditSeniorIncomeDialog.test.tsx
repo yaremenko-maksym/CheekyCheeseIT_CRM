@@ -20,6 +20,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { spyOnScroll } from '@/test/scroll-spy'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
 
@@ -147,5 +148,94 @@ describe('EditSeniorIncomeDialog — static labels (mutation-gate coverage)', ()
     fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
     expect(await screen.findByText('Некоректна сума')).toBeInTheDocument()
     expect(updateSeniorIncomeMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('EditSeniorIncomeDialog — a malformed transaction link', () => {
+  const MALFORMED = 'https://etherscan.io/tx/0xabc'
+  const type = (value: string) =>
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), { target: { value } })
+
+  beforeEach(() => {
+    updateSeniorIncomeMock.mockClear()
+  })
+
+  // The field is still focused here: no blur has judged the value yet.
+  it('is refused on a click: the error is announced under the field and nothing is sent', async () => {
+    renderDialog(LEGACY_HTTP_TX)
+    const field = screen.getByTestId('receipt-input-url-field')
+    type(MALFORMED)
+    expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
+    expect(screen.getByTestId('edit-senior-income-resubmit')).toBeEnabled()
+
+    fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+    expect(screen.getByRole('alert')).toHaveTextContent(/Вкажіть повне посилання на транзакцію/)
+    expect(field).toHaveAccessibleDescription(/Вкажіть повне посилання на транзакцію/)
+    expect(field).toBeInvalid()
+    // A request would leave on a later tick.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(updateSeniorIncomeMock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('edit-senior-income-resubmit')).toBeEnabled()
+
+    const fixed = `https://etherscan.io/tx/0x${'ab'.repeat(32)}`
+    type(fixed)
+    expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+    await waitFor(() => expect(updateSeniorIncomeMock).toHaveBeenCalledTimes(1))
+    expect(updateSeniorIncomeMock.mock.calls[0]?.[1]).toMatchObject({ receiptExternalUrl: fixed })
+  })
+
+  it('every press on the button brings the error into view, leaving the field does not', async () => {
+    const scrolled = spyOnScroll()
+    renderDialog(LEGACY_HTTP_TX)
+    type(MALFORMED)
+    fireEvent.blur(screen.getByTestId('receipt-input-url-field'))
+    expect(await scrolled()).toEqual([])
+
+    for (const _press of [1, 2]) {
+      fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+      expect(await scrolled()).toEqual([[screen.getByRole('alert'), { block: 'nearest' }]])
+    }
+
+    type(`https://etherscan.io/tx/0x${'ab'.repeat(32)}`)
+    fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+    await waitFor(() => expect(updateSeniorIncomeMock).toHaveBeenCalledTimes(1))
+    expect(await scrolled()).toEqual([])
+  })
+
+  it.each(['0', ''])(
+    'does not scroll past an amount of "%s", which is reported first',
+    async (amount) => {
+      const scrolled = spyOnScroll()
+      renderDialog(LEGACY_HTTP_TX)
+      fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: amount } })
+      type(MALFORMED)
+      fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+      expect(await screen.findByText('Некоректна сума')).toBeInTheDocument()
+      expect(await scrolled()).toEqual([])
+      expect(updateSeniorIncomeMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it('does not break the dialog when it closes with the error on screen', () => {
+    const { rerender } = renderDialog(LEGACY_HTTP_TX)
+    type(MALFORMED)
+    fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <EditSeniorIncomeDialog tx={null} onClose={() => {}} />
+      </QueryClientProvider>,
+    )
+    expect(screen.queryByTestId('edit-senior-income-resubmit')).not.toBeInTheDocument()
+  })
+
+  it('that is stored and untouched does not stop an edit of another field', async () => {
+    renderDialog({ ...LEGACY_HTTP_TX, receiptExternalUrl: MALFORMED })
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '600' } })
+    fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+    await waitFor(() => expect(updateSeniorIncomeMock).toHaveBeenCalledTimes(1))
+    expect(updateSeniorIncomeMock.mock.calls[0]?.[1]).not.toHaveProperty('receiptExternalUrl')
   })
 })

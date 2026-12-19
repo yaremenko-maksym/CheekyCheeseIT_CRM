@@ -123,7 +123,9 @@ function makeCtx(opts: { row?: Record<string, unknown> | undefined; noRow?: bool
       claimHash: null as string | null,
       staleClaim: false,
     })),
-    recordReclaimAfterRelease: vi.fn(async () => undefined),
+    consumedRefusal: vi.fn(async () => new Error('refused')),
+    recordReclaimAfterRelease: vi.fn(async (_tx: unknown, record: unknown) => record),
+    logReclaimAfterRelease: vi.fn(),
     recordReceiptClaimDivergence: vi.fn(async () => undefined),
   }
   const invoices = {
@@ -347,12 +349,14 @@ describe('AdminEditService.adminUpdateTransaction — receipt XOR', () => {
     expect(ctx.onChainClaim.resolveReceiptHashTransition).toHaveBeenCalledWith(
       expect.objectContaining({ id: TX_ID }),
       null,
+      ADMIN,
     )
     const ctx2 = makeCtx()
     await ctx2.svc.adminUpdateTransaction(TX_ID, { receiptExternalUrl: 'u9' }, ADMIN)
     expect(ctx2.onChainClaim.resolveReceiptHashTransition).toHaveBeenCalledWith(
       expect.objectContaining({ id: TX_ID }),
       'u9',
+      ADMIN,
     )
   })
 
@@ -451,6 +455,20 @@ describe('AdminEditService.adminUpdateTransaction — on-chain claim', () => {
     expect(ctx.onChainClaim.recordReclaimAfterRelease).not.toHaveBeenCalled()
   })
 
+  it('claims as a SALARY when the edited row is one (#1697)', async () => {
+    const ctx = makeCtx({ row: { type: 'SALARY', status: 'PAID' } })
+    ctx.onChainClaim.resolveReceiptHashTransition.mockResolvedValue({
+      txHashPatch: {},
+      claimHash: '0xabc',
+      staleClaim: false,
+    })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { receiptExternalUrl: 'u' }, ADMIN)
+    expect(consumeTxHashMock).toHaveBeenCalledWith(
+      ctx.dbtx,
+      expect.objectContaining({ purpose: 'SALARY', referenceId: TX_ID }),
+    )
+  })
+
   it('records a reclaim-after-release against the actor', async () => {
     const ctx = makeCtx()
     ctx.onChainClaim.resolveReceiptHashTransition.mockResolvedValue({
@@ -464,12 +482,31 @@ describe('AdminEditService.adminUpdateTransaction — on-chain claim', () => {
       { receiptExternalUrl: 'u' },
       { ...ADMIN, impersonatorId: 'real-admin' },
     )
-    expect(ctx.onChainClaim.recordReclaimAfterRelease).toHaveBeenCalledWith(ctx.dbtx, {
+    const record = {
       path: 'adminUpdateTransaction',
       txHash: '0xabc',
       referenceId: TX_ID,
       actorId: 'real-admin',
+    }
+    expect(ctx.onChainClaim.recordReclaimAfterRelease).toHaveBeenCalledWith(ctx.dbtx, record)
+    expect(ctx.onChainClaim.logReclaimAfterRelease).toHaveBeenCalledExactlyOnceWith(record)
+  })
+
+  it('does not log a reclaim whose transaction rolled back (#1697)', async () => {
+    const ctx = makeCtx()
+    ctx.onChainClaim.resolveReceiptHashTransition.mockResolvedValue({
+      txHashPatch: {},
+      claimHash: '0xabc',
+      staleClaim: true,
     })
+    consumeTxHashMock.mockResolvedValue({ reclaimedAfterRelease: true })
+    const failed = new Error('a later write failed')
+    ctx.onChainClaim.recordReceiptClaimDivergence.mockRejectedValue(failed)
+    await expect(
+      ctx.svc.adminUpdateTransaction(TX_ID, { receiptExternalUrl: 'u' }, ADMIN),
+    ).rejects.toBe(failed)
+    expect(ctx.onChainClaim.recordReclaimAfterRelease).toHaveBeenCalledTimes(1)
+    expect(ctx.onChainClaim.logReclaimAfterRelease).not.toHaveBeenCalled()
   })
 
   it('records a stale-claim divergence against the actor', async () => {

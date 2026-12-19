@@ -211,7 +211,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
         // why that keeps the balance assertions exact.
         receiverId: ADMIN.id,
         idempotencyKey: randomUUID(),
-        receiptExternalUrl: `https://etherscan.io/tx/0x${randomUUID().replace(/-/g, '')}`,
+        receiptExternalUrl: `https://etherscan.io/address/0x${randomUUID().replace(/-/g, '')}`,
       },
       ADMIN,
     )
@@ -1031,7 +1031,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         currency: 'USDT',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xcascadetopup',
+        receiptExternalUrl: 'https://etherscan.io/address/0xcascadetopup',
       }),
     ).rejects.toMatchObject(refused)
     // S2: the default payer (and a COMPANY_ACCOUNT body) is personal too — no route back to the
@@ -1076,7 +1076,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
       fundingSource: 'ADMIN_PERSONAL',
       payerAdminId: ADMIN.id,
       currency: 'USDT',
-      receiptExternalUrl: 'https://etherscan.io/tx/0xadminfirst',
+      receiptExternalUrl: 'https://etherscan.io/address/0xadminfirst',
     })
     const source = await sourceIncome(PROJECT_SENIOR)
     await editWithPreview(source.id, 2000)
@@ -1086,7 +1086,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     await settleSvc.settleByAdmin(reopened.obligation.id, ADMIN, {
       fundingSource: 'COMPANY_ACCOUNT',
       currency: 'USDT',
-      receiptExternalUrl: 'https://etherscan.io/tx/0xcompanybodytopup',
+      receiptExternalUrl: 'https://etherscan.io/address/0xcompanybodytopup',
     })
 
     const after = await derivativeFor(SENIOR.id)
@@ -1112,7 +1112,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
       fundingSource: 'ADMIN_PERSONAL',
       payerAdminId: ADMIN.id,
       currency: 'USDT',
-      receiptExternalUrl: 'https://etherscan.io/tx/0xadminone',
+      receiptExternalUrl: 'https://etherscan.io/address/0xadminone',
     })
     const paid = (await derivativeFor(SENIOR.id)).row
     expect(paid.senderId).toBe(ADMIN.id)
@@ -1136,7 +1136,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN_TWO.id,
         currency: 'USDT',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xadmintwo',
+        receiptExternalUrl: 'https://etherscan.io/address/0xadmintwo',
       }),
     ).rejects.toMatchObject({
       response: expect.objectContaining({
@@ -1156,7 +1156,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
       fundingSource: 'ADMIN_PERSONAL',
       payerAdminId: ADMIN.id,
       currency: 'USDT',
-      receiptExternalUrl: 'https://etherscan.io/tx/0xadminone-b',
+      receiptExternalUrl: 'https://etherscan.io/address/0xadminone-b',
     })
     const source = await sourceIncome(PROJECT_SENIOR)
     await editWithPreview(source.id, 2000)
@@ -1167,7 +1167,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         currency: 'USDT',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xadminone-c',
+        receiptExternalUrl: 'https://etherscan.io/address/0xadminone-c',
       }),
     ).resolves.toBeDefined()
     const closed = await derivativeFor(SENIOR.id)

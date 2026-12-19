@@ -94,7 +94,7 @@ export function PayoutDetailDialog({
           {!state.isPaid && payout && onChainStatus !== 'confirmed' && (
             <Button
               data-testid="payout-detail-submit"
-              onClick={() => payMutation.mutate()}
+              onClick={state.submitPayment}
               disabled={submitDisabled}
               className={submitDisabled ? 'opacity-50 cursor-not-allowed' : undefined}
             >

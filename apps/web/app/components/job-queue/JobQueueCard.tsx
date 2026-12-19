@@ -10,6 +10,7 @@ import { PostingMarkdown } from '@/components/job-sourcing/PostingMarkdown'
 import { useIsMutating } from '@tanstack/react-query'
 import { jobQueueScopeKey, useJobQueueCard, type QueueScopeSignature } from '@/hooks/use-job-queue'
 import { useLocale } from '@/lib/i18n'
+import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { cn } from '@/lib/utils'
 import { AlsoSeenOn } from './AlsoSeenOn'
 import { DismissMenu } from './DismissMenu'
@@ -317,9 +318,7 @@ export function JobQueueCard({
             if (writing || inside(event.target, '[data-escape-scope]')) event.preventDefault()
           }}
           // UX-M-1 (r3): a toast sits outside the modal, and a press on it is not a dismissal
-          onInteractOutside={(event) => {
-            if (inside(event.target, '[data-sonner-toaster]')) event.preventDefault()
-          }}
+          onInteractOutside={keepOpenOnToast()}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
             // after a loss the list refresh removes the opening row, so focus would fall to <body>;

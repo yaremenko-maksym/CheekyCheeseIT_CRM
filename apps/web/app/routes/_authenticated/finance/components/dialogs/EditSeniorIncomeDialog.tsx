@@ -7,6 +7,8 @@ import type { TransactionDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
+import { scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { txLinkError, useCheckedError } from '@/lib/tx-hash'
 import { parseStrictAmount } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -50,6 +52,10 @@ export function EditSeniorIncomeDialog({
   const [amount, setAmount] = useState('')
   const [currency, setCurrency] = useState<Currency>('USDT')
   const [receipt, setReceipt] = useState<ReceiptState>(receiptStateFromExternalUrl(null))
+  // A changed link only: the API keeps a stored one that is sent back as it was.
+  const link = useCheckedError(receipt.externalUrl, (value) =>
+    value === tx?.receiptExternalUrl ? null : txLinkError(value),
+  )
   const [notes, setNotes] = useState('')
 
   useEffect(() => {
@@ -155,7 +161,7 @@ export function EditSeniorIncomeDialog({
             onCurrencyChange={setCurrency}
           />
 
-          <ReceiptInput state={receipt} onChange={setReceipt} />
+          <ReceiptInput state={receipt} onChange={setReceipt} error={link.error ?? undefined} />
 
           <div className="space-y-1">
             <Label className="text-xs">{t`Примітки`}</Label>
@@ -176,7 +182,11 @@ export function EditSeniorIncomeDialog({
             {t`Скасувати`}
           </Button>
           <Button
-            onClick={() => mutation.mutate()}
+            onClick={() => {
+              // A wrong amount comes first: the mutation reports it and sends nothing.
+              if (parseStrictAmount(amount) > 0 && link.check()) scrollToReceiptError()
+              else mutation.mutate()
+            }}
             disabled={mutation.isPending}
             data-testid="edit-senior-income-resubmit"
           >

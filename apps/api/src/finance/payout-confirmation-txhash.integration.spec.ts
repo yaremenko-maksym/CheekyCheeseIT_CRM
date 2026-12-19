@@ -14,15 +14,15 @@ import { Global, Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
-import { Pool, type PoolClient } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Pool } from 'pg'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
-import { isDeadlock } from '../database/pg-errors'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
+import { outcomeOf, runIntoDeadlock, waitUntilBlockedBy } from './__test-helpers__/real-locks'
 import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import type { InvoicesService } from '../invoices/invoices.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
@@ -236,12 +236,12 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await registryFor(H)).toHaveLength(1)
     }, 30_000)
 
-    it('stores the NORMALISED hash (lower case, first 64 hex) on the rows and in the registry', async () => {
+    it('stores the NORMALISED hash (trimmed, lower case) on the rows and in the registry', async () => {
       const H = freshHash()
       const p = await seedPayout()
       await svc.confirmPayout(p.payoutTxId, ADMIN.id, ADMIN, {
         method: 'CRYPTO',
-        txHash: `  ${H.toUpperCase().replace('0X', '0x')}ff  `,
+        txHash: `  ${H.toUpperCase().replace('0X', '0x')}  `,
       })
       const payout = await dbSvc.db.query.transactions.findFirst({
         where: eq(transactions.id, p.payoutTxId),
@@ -250,6 +250,16 @@ describe.skipIf(!hasDatabaseUrl())(
       const [confirmed] = await confirmedFor(p)
       expect(confirmed?.txHash).toBe(H)
       expect(await registryFor(H)).toHaveLength(1)
+    }, 30_000)
+
+    it('a hash with extra characters is refused, not cut to its first 64: no claim, payout still pending', async () => {
+      const H = freshHash()
+      const p = await seedPayout()
+      await expect(
+        svc.confirmPayout(p.payoutTxId, ADMIN.id, ADMIN, { method: 'CRYPTO', txHash: `${H}f` }),
+      ).rejects.toMatchObject({ status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } })
+      expect(await statusOf(p.payoutTxId)).toBe('PENDING_PAYMENT')
+      expect(await registryFor(H)).toEqual([])
     }, 30_000)
 
     it('a payout with no request claims under its own PAYOUT row id', async () => {
@@ -329,6 +339,10 @@ describe.skipIf(!hasDatabaseUrl())(
     // ── QA-LOW-3: restore of a personal ADMIN_INCOME claims its transfer again ──────────────────
 
     const CONSUMED = { status: 400, response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' } }
+    const RESTORE_CONSUMED = {
+      status: 400,
+      response: { code: 'FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED' },
+    }
 
     /** A live personal ADMIN_INCOME that holds the active claim on `hash`, as creation leaves it. */
     async function seedClaimedIncome(hash: string): Promise<string> {
@@ -385,7 +399,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       await expect(
         svc.restoreTransaction(incomeId, 'deleted by mistake', ADMIN),
-      ).rejects.toMatchObject(CONSUMED)
+      ).rejects.toMatchObject(RESTORE_CONSUMED)
 
       expect(await deletedAtOf(incomeId)).toBeInstanceOf(Date)
       expect(await journalOf(incomeId)).toEqual(journalBefore)
@@ -437,9 +451,9 @@ describe.skipIf(!hasDatabaseUrl())(
           [H, SENIOR.id],
         )
         const restore = outcomeOf(svc.restoreTransaction(incomeId, 'deleted by mistake', ADMIN))
-        await waitUntilBlockedBy(rival)
+        await waitUntilBlockedBy(_pool!, rival)
         await rival.query('COMMIT')
-        expect(await restore).toMatchObject(CONSUMED)
+        expect(await restore).toMatchObject(RESTORE_CONSUMED)
       } finally {
         // Destroyed, not reused: a failed step must not hand an open transaction to the pool.
         rival.release(true)
@@ -450,70 +464,11 @@ describe.skipIf(!hasDatabaseUrl())(
 
     // ── SR-M-2: the two confirmation paths lock the same two rows in opposite orders ────────────
 
-    /** The rejection reason, or null when the promise fulfilled. */
-    const outcomeOf = (running: Promise<unknown>): Promise<unknown> =>
-      running.then(
-        () => null,
-        (err: unknown) => err,
-      )
-
-    /** Returns once some backend is blocked by `client`'s transaction: a fact, not a sleep. */
-    async function waitUntilBlockedBy(client: PoolClient): Promise<void> {
-      const { rows } = await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
-      await expect
-        .poll(
-          async () =>
-            (
-              await _pool!.query(
-                'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
-                [rows[0]!.pid],
-              )
-            ).rowCount,
-          { timeout: 5_000, interval: 25 },
-        )
-        .toBeGreaterThan(0)
-    }
-
-    type LockedRow = { table: 'transactions' | 'payout_requests'; id: string }
-
-    /**
-     * One real 40P01 with the service as the victim. The rival holds the row the service locks
-     * second, waits until the service blocks on it, then asks for the row the service already
-     * holds. The rival's own `deadlock_timeout` is raised, so the service's check fires first and
-     * Postgres aborts the service transaction.
-     */
-    async function runIntoDeadlock(
-      rows: { lockedFirst: LockedRow; lockedSecond: LockedRow },
-      action: () => Promise<unknown>,
-    ): Promise<void> {
-      const lock = (client: PoolClient, row: LockedRow) =>
-        client.query(`SELECT 1 FROM ${row.table} WHERE id = $1 FOR UPDATE`, [row.id])
-      const transactionSpy = vi.spyOn(dbSvc.db, 'transaction')
-      const rival = await _pool!.connect()
-      try {
-        await rival.query('BEGIN')
-        await rival.query(`SET LOCAL deadlock_timeout = '20s'`)
-        await lock(rival, rows.lockedSecond)
-        const running = outcomeOf(action())
-        await waitUntilBlockedBy(rival)
-        // Granted only after Postgres has aborted the service transaction.
-        await lock(rival, rows.lockedFirst)
-        await rival.query('ROLLBACK')
-        expect(await running).toBeNull()
-        // The first attempt really died of 40P01; a plain lock wait would prove nothing.
-        const firstAttempt = await outcomeOf(transactionSpy.mock.results[0]!.value)
-        expect(isDeadlock(firstAttempt)).toBe(true)
-        expect(transactionSpy).toHaveBeenCalledTimes(2)
-      } finally {
-        rival.release(true)
-        transactionSpy.mockRestore()
-      }
-    }
-
     it('SR-M-2: confirmPayout is the victim of a real deadlock → it retries and confirms once', async () => {
       const H = freshHash()
       const p = await seedPayout()
       await runIntoDeadlock(
+        { pool: _pool!, db: dbSvc.db },
         {
           lockedFirst: { table: 'transactions', id: p.payoutTxId },
           lockedSecond: { table: 'payout_requests', id: p.requestId! },
@@ -532,6 +487,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const restoreAdmins = await isolateSoleAdmin(dbSvc.db, ADMIN.id)
       try {
         await runIntoDeadlock(
+          { pool: _pool!, db: dbSvc.db },
           {
             lockedFirst: { table: 'payout_requests', id: p.requestId! },
             lockedSecond: { table: 'transactions', id: p.payoutTxId },

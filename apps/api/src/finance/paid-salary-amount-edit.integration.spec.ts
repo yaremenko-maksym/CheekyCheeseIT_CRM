@@ -207,7 +207,7 @@ describe.skipIf(!HAS_DB_URL)(
           payerAdminId: ADMIN.id,
           currency: 'UAH',
           paidAmount: 48_675,
-          receiptExternalUrl: 'https://etherscan.io/tx/0xpaidsalaryamountedit',
+          receiptExternalUrl: 'https://etherscan.io/address/0xpaidsalaryamountedit',
         },
         ADMIN,
       )

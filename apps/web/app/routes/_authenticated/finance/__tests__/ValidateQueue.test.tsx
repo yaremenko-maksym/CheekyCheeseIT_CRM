@@ -304,9 +304,9 @@ describe('ValidateDialog — info-card labels and dialog/alert text (mutation-ga
     expect(screen.getByText('Тип')).toBeInTheDocument()
     expect(screen.getByText('Сума')).toBeInTheDocument()
     expect(screen.getByText('Дата')).toBeInTheDocument()
-    // formatDate(..., 'shortYY') — exact string so a mutation to the style
+    // formatDate(..., 'shortYYYY') — exact string so a mutation to the style
     // key (silently switching formats) fails.
-    expect(screen.getByText('09.04.26')).toBeInTheDocument()
+    expect(screen.getByText('09.04.2026')).toBeInTheDocument()
     expect(screen.getByText('Відправник')).toBeInTheDocument()
     expect(screen.getByText('Client A')).toBeInTheDocument()
     expect(screen.getByText('Проєкт')).toBeInTheDocument()
@@ -314,6 +314,18 @@ describe('ValidateDialog — info-card labels and dialog/alert text (mutation-ga
     expect(screen.getByText('Примітки')).toBeInTheDocument()
     expect(screen.getByText('Важлива примітка')).toBeInTheDocument()
   })
+
+  // One instant differs from the UTC day west of UTC, the other east of it; this file also runs
+  // under Europe/Kyiv and America/Los_Angeles (FINANCE_TZ_SPECS in vitest.config.ts).
+  it.each(['2026-04-09T02:00:00.000Z', '2026-04-09T22:00:00.000Z'])(
+    "shows the creation instant %s as the reader's LOCAL day",
+    (createdAt) => {
+      const localDay = String(new Date(createdAt).getDate()).padStart(2, '0')
+      const tx = makeTx('tx-1', { createdAt })
+      renderDialog({ tx, queue: [tx] })
+      expect(screen.getByText(`${localDay}.04.2026`)).toBeInTheDocument()
+    },
+  )
 
   it('opening the AlertDialog shows its title and single-tx body text', () => {
     const tx = makeTx('tx-1')

@@ -96,6 +96,7 @@ function make(
       claimHash: null,
       staleClaim: false,
     })),
+    logReclaimAfterRelease: vi.fn(),
   }
   const documentsService = { deleteS3Keys: vi.fn(async () => undefined) }
   const svc = new IncomeReceiptService(

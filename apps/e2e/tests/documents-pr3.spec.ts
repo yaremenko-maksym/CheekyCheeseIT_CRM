@@ -161,10 +161,36 @@ test.describe('PR-3 receipt replace — AC1: SENIOR resubmit flow', () => {
     // Switch to URL mode and enter new receipt URL
     await dialog.getByTestId('receipt-input-mode-url').click()
     const urlField = dialog.getByTestId('receipt-input-url-field')
-    await urlField.fill('https://drive.google.com/receipt-new.pdf')
+    const submit = dialog.getByTestId('edit-senior-income-resubmit')
+
+    // A malformed transaction link: the click answers with the reason, in view, and the dialog stays
+    const reason = dialog.getByRole('alert')
+    for (const size of [
+      { width: 320, height: 568 },
+      { width: 375, height: 667 },
+      { width: 768, height: 1024 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(size)
+      await urlField.fill(`https://etherscan.io/tx/0x${size.width}`)
+      await expect(reason).toHaveCount(0)
+      await expect(submit).toBeEnabled()
+      await submit.click()
+      await expect(reason).toHaveText(
+        assertInCatalog(
+          uk,
+          'Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…',
+        ),
+      )
+      await expect(reason).toBeInViewport({ ratio: 0.95 })
+      await expect(dialog).toBeVisible()
+
+      await urlField.fill('https://drive.google.com/receipt-new.pdf')
+      await expect(reason).toHaveCount(0)
+    }
 
     // Submit
-    await dialog.getByTestId('edit-senior-income-resubmit').click()
+    await submit.click()
 
     // Dialog closes on success
     await expect(dialog).not.toBeVisible()

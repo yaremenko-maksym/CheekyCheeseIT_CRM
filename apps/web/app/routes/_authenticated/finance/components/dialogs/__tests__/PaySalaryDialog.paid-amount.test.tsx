@@ -130,7 +130,7 @@ function amountInput(): HTMLInputElement {
 async function fillPayment() {
   fireEvent.click(await screen.findByTestId('pay-salary-account-admin-maksym-id'))
   fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-    target: { value: 'https://etherscan.io/tx/0xabc123' },
+    target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
   })
 }
 
@@ -189,7 +189,7 @@ describe('PaySalaryDialog — custom paid amount (AC2)', () => {
       paidAmount: 722.89,
       txDate: kyivToday(),
       receiptDocumentId: null,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}`,
       notes: null,
     })
   })

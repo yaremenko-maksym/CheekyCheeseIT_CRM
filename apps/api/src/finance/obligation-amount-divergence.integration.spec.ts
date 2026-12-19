@@ -203,7 +203,7 @@ describe.skipIf(!hasDatabaseUrl())(
           amount,
           receiverId: MAKSYM_ID,
           idempotencyKey: randomUUID(),
-          receiptExternalUrl: 'https://etherscan.io/tx/0xobligationdivergencespec',
+          receiptExternalUrl: 'https://etherscan.io/address/0xobligationdivergencespec',
         },
         ADMIN_MAKSYM,
       )
@@ -425,7 +425,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const beforeSettle = await gateBalance()
       const res = await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
         fundingSource: 'COMPANY_ACCOUNT',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xobligationdivergencespec',
+        receiptExternalUrl: 'https://etherscan.io/address/0xobligationdivergencespec',
       })
       expect(res.created).toHaveLength(1)
       expect(res.created[0]!.type).toBe('SENIOR_INCOME')
@@ -453,7 +453,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const { obligation } = await seniorObligationAndSource()
       await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
         fundingSource: 'COMPANY_ACCOUNT',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xobligationdivergencespec',
+        receiptExternalUrl: 'https://etherscan.io/address/0xobligationdivergencespec',
       })
       const closed = await dbSvc.db.query.pendingObligations.findFirst({
         where: eq(pendingObligations.id, obligation.id),
@@ -499,7 +499,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const beforeSettle = await gateBalance()
       const res = await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
         fundingSource: 'COMPANY_ACCOUNT',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xobligationdivergencedropspec',
+        receiptExternalUrl: 'https://etherscan.io/address/0xobligationdivergencedropspec',
       })
       expect(res.created[0]!.type).toBe('PAYOUT_DROP')
       // Direction 2 (AC5, S2): the flipped row carries EXACTLY the edited amount —
@@ -566,7 +566,7 @@ describe.skipIf(!hasDatabaseUrl())(
         await expect(
           settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
             fundingSource: 'COMPANY_ACCOUNT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xobligationdivergencedropspec',
+            receiptExternalUrl: 'https://etherscan.io/address/0xobligationdivergencedropspec',
           }),
         ).rejects.toMatchObject({
           response: expect.objectContaining({

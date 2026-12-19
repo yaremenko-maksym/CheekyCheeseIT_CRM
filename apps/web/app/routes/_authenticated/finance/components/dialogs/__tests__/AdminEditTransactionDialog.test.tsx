@@ -23,6 +23,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { spyOnScroll } from '@/test/scroll-spy'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
 import { adminUpdateTransactionSchema } from '@crm/shared'
@@ -261,5 +262,105 @@ describe('AdminEditTransactionDialog — SR-M-1: salaryMonth is sent only when c
       Record<string, unknown>,
     ]
     expect(payload.salaryMonth).toBe('2026-12')
+  })
+})
+
+describe('AdminEditTransactionDialog — a malformed transaction link', () => {
+  const MALFORMED = 'https://etherscan.io/tx/0xabc'
+  const type = (value: string) =>
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), { target: { value } })
+
+  beforeEach(() => {
+    adminUpdateTransactionMock.mockClear()
+  })
+
+  // The field is still focused here: no blur has judged the value yet.
+  it('is refused on a click: the error is announced under the field and nothing is sent', async () => {
+    renderDialog(LEGACY_HTTP_TX)
+    const field = screen.getByTestId('receipt-input-url-field')
+    type(MALFORMED)
+    expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
+    expect(screen.getByTestId('admin-edit-save')).toBeEnabled()
+
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(screen.getByRole('alert')).toHaveTextContent(/Вкажіть повне посилання на транзакцію/)
+    expect(field).toHaveAccessibleDescription(/Вкажіть повне посилання на транзакцію/)
+    expect(field).toBeInvalid()
+    // A request would leave on a later tick.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(adminUpdateTransactionMock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('admin-edit-save')).toBeEnabled()
+
+    const fixed = `https://etherscan.io/tx/0x${'ab'.repeat(32)}`
+    type(fixed)
+    expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+    expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).toMatchObject({
+      receiptExternalUrl: fixed,
+    })
+  })
+
+  it('every press on the button brings the error into view, leaving the field does not', async () => {
+    const scrolled = spyOnScroll()
+    renderDialog(LEGACY_HTTP_TX)
+    type(MALFORMED)
+    fireEvent.blur(screen.getByTestId('receipt-input-url-field'))
+    expect(await scrolled()).toEqual([])
+
+    for (const _press of [1, 2]) {
+      fireEvent.click(screen.getByTestId('admin-edit-save'))
+      expect(await scrolled()).toEqual([[screen.getByRole('alert'), { block: 'nearest' }]])
+    }
+
+    type(`https://etherscan.io/tx/0x${'ab'.repeat(32)}`)
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+    expect(await scrolled()).toEqual([])
+  })
+
+  it.each(['0', ''])(
+    'does not scroll past an amount of "%s", which is reported first',
+    async (amount) => {
+      const scrolled = spyOnScroll()
+      renderDialog(LEGACY_HTTP_TX)
+      fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: amount } })
+      type(MALFORMED)
+      fireEvent.click(screen.getByTestId('admin-edit-save'))
+      expect(await screen.findByText('Некоректна сума')).toBeInTheDocument()
+      // The refusal banner of the dialog brings itself into view; the link is not marked yet.
+      const elements = (await scrolled()).map(([element]) => element)
+      expect(elements).toEqual([screen.getByRole('alert')])
+      expect(adminUpdateTransactionMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it('does not break the dialog when it closes with the error on screen', () => {
+    const { rerender } = renderDialog(LEGACY_HTTP_TX)
+    type(MALFORMED)
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <AdminEditTransactionDialog tx={null} onClose={() => {}} />
+      </QueryClientProvider>,
+    )
+    expect(screen.queryByTestId('admin-edit-save')).not.toBeInTheDocument()
+  })
+
+  it('is refused on an EXPENSE row too', () => {
+    renderDialog({ ...LEGACY_HTTP_TX, type: 'EXPENSE' } as TransactionDto)
+    type(MALFORMED)
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(screen.getByRole('alert')).toHaveTextContent(/Вкажіть повне посилання на транзакцію/)
+  })
+
+  it('that is stored and untouched does not stop an edit of another field', async () => {
+    renderDialog({ ...LEGACY_HTTP_TX, receiptExternalUrl: MALFORMED })
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '600' } })
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+    expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).not.toHaveProperty('receiptExternalUrl')
   })
 })

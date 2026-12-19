@@ -350,16 +350,16 @@ describe('TransactionRow — date column (mutation-gate coverage)', () => {
         createdAt: '2026-02-20T00:00:00.000Z',
       }),
     )
-    // formatDate(..., 'shortYY') — exact string so a mutation to the style
+    // `formatTxOrCreated` (UTC 'short' style) — exact string so a mutation to the style
     // key AND to the `txDate ?? createdAt` fallback (which would render
-    // "20.02.26" instead) both fail.
-    expect(screen.getByText('15.01.26')).toBeInTheDocument()
-    expect(screen.queryByText('20.02.26')).not.toBeInTheDocument()
+    // "20.02.2026" instead) both fail.
+    expect(screen.getByText('15.01.2026')).toBeInTheDocument()
+    expect(screen.queryByText('20.02.2026')).not.toBeInTheDocument()
   })
 
   it('falls back to createdAt when txDate is null', () => {
     renderRow(makeTx({ txDate: null, createdAt: '2026-03-05T12:00:00.000Z' }))
-    expect(screen.getByText('05.03.26')).toBeInTheDocument()
+    expect(screen.getByText('05.03.2026')).toBeInTheDocument()
   })
 })
 

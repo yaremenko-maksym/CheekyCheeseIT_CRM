@@ -8,6 +8,7 @@ import {
 } from './enums'
 import {
   MAX_TRANSACTION_AMOUNT,
+  extractOnChainTxHash,
   mandatoryReceiptRefine,
   receiptFields,
   receiptXor,
@@ -432,7 +433,16 @@ const paySalaryFieldsSchema = z.object({
     })
     .optional(),
   ...transactionBusinessDateFields,
-  txHash: z.string().max(255).optional().nullable(),
+  // Issue #1697: the server claims this hash, so it must be a real one (bare or inside an
+  // explorer link), the same rule as `manualConfirmPayoutSchema`.
+  txHash: z
+    .string()
+    .max(255)
+    .optional()
+    .nullable()
+    .refine((v) => v === null || v === undefined || v === '' || extractOnChainTxHash(v) !== null, {
+      message: 'zod.TX_HASH_FORMAT_OR_EMPTY',
+    }),
   // task-receipts-backend (#7): pay-time proof is MANDATORY, keyed on the
   // chosen currency (USDT → explorer-only; else file/url).
   ...receiptFields,

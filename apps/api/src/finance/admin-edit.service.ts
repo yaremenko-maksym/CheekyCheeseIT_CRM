@@ -33,7 +33,7 @@ import {
 import { EditCascadeService } from './edit-cascade.service'
 import { isRegistryConflict } from './finance-predicates.util'
 import { consumeTxHash } from './onchain-tx'
-import { OnChainClaimService } from './onchain-claim.service'
+import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { formatTransactionBusinessDate } from './transaction-date.util'
@@ -325,6 +325,7 @@ export class AdminEditService {
         ? await this.onChainClaim.resolveReceiptHashTransition(
             tx,
             receiptPatch.receiptExternalUrl ?? null,
+            currentUser,
           )
         : // Stryker disable next-line ObjectLiteral: replacing this no-transition fallback with `{}` is unobservable — `...undefined` spreads no keys into the UPDATE and `undefined` is falsy exactly like `null` / `false` at the two reads below; the inner `txHashPatch: {}` on the next line is NOT covered and stays killable
           {
@@ -345,6 +346,7 @@ export class AdminEditService {
     // what gates the invoice re-issue below: one value, one meaning, no
     // separate flag to keep in step.
     let cascadeApplied: { changedDerivativeIds: string[] } | undefined
+    let reclaimed: ReclaimRecord | null = null
 
     try {
       cascadeApplied = await this.db.db.transaction(async (dbtx) => {
@@ -742,18 +744,18 @@ export class AdminEditService {
         if (transition.claimHash) {
           const claim = await consumeTxHash(dbtx, {
             txHash: transition.claimHash,
-            purpose: 'ADMIN_INCOME',
+            purpose: tx.type === 'SALARY' ? 'SALARY' : 'ADMIN_INCOME',
             referenceId: id,
             consumedByUserId: currentUser.id,
           })
-          if (claim.reclaimedAfterRelease) {
-            await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
-              path: 'adminUpdateTransaction',
-              txHash: transition.claimHash,
-              referenceId: id,
-              actorId: currentUser.impersonatorId ?? currentUser.id,
-            })
-          }
+          reclaimed = claim.reclaimedAfterRelease
+            ? await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
+                path: 'adminUpdateTransaction',
+                txHash: transition.claimHash,
+                referenceId: id,
+                actorId: currentUser.impersonatorId ?? currentUser.id,
+              })
+            : null
         }
         if (transition.staleClaim) {
           await this.onChainClaim.recordReceiptClaimDivergence(dbtx, {
@@ -772,10 +774,12 @@ export class AdminEditService {
       // unique violation from the same transaction has nothing to do with a tx
       // hash and must pass through unchanged.
       if (isRegistryConflict(err)) {
-        throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+        throw await this.onChainClaim.consumedRefusal(transition.claimHash, currentUser)
       }
       throw err
     }
+
+    this.onChainClaim.logReclaimAfterRelease(reclaimed)
 
     // Post-commit invoice void/re-issue repair — see `repairInvoicesAfterAdminEdit`.
     return repairInvoicesAfterAdminEdit(

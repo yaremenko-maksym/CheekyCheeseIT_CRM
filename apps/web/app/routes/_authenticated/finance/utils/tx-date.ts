@@ -19,5 +19,5 @@ export function formatTxOrCreated(
   locale: Locale,
 ): string {
   const day = transactionBusinessDay(txDate, createdAt)
-  return day ? formatDate(`${day}T00:00:00.000Z`, locale, 'shortYYUtc') : '—'
+  return day ? formatDate(`${day}T00:00:00.000Z`, locale) : '—'
 }

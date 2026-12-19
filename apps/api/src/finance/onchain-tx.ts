@@ -1,6 +1,8 @@
+import { HttpStatus } from '@nestjs/common'
 import { and, desc, eq, isNull, ne } from 'drizzle-orm'
-import { extractOnChainTxHash } from '@crm/shared'
+import { extractOnChainTxHash, looksLikeMalformedTxHash } from '@crm/shared'
 
+import { apiError } from '../common/api-error'
 import type { DrizzleTx } from '../database/types'
 import { consumedTxHashes } from '../database/schema'
 
@@ -58,6 +60,14 @@ import { consumedTxHashes } from '../database/schema'
  * could be bypassed by flipping a single character's case.
  */
 export function normalizeOnChainTxHash(raw: string | null | undefined): string | null {
+  return extractOnChainTxHash(raw)
+}
+
+/** The hash a receipt link or a typed hash names, null when it names none; 400 when malformed. */
+export function txHashOrRefuse(raw: string | null | undefined): string | null {
+  if (looksLikeMalformedTxHash(raw)) {
+    throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+  }
   return extractOnChainTxHash(raw)
 }
 
@@ -137,7 +147,7 @@ export function usdtToMinorUnits(raw: string | number | null | undefined): bigin
  * out kept the "one transfer settles one thing" invariant non-global (the same
  * transfer could be declared as admin income AND settle a payout/deposit).
  */
-export type ConsumedTxPurpose = 'PAYOUT' | 'COMPANY_DEPOSIT' | 'ADMIN_INCOME'
+export type ConsumedTxPurpose = 'PAYOUT' | 'COMPANY_DEPOSIT' | 'ADMIN_INCOME' | 'SALARY'
 
 /**
  * Outcome of a claim attempt.
@@ -173,12 +183,14 @@ export type OnChainSettlement =
   | { kind: 'PAYOUT'; hasRealTxHash: boolean }
   /** `createAdminIncome` / `declareUsdtProjectIncome`. */
   | { kind: 'ADMIN_INCOME' }
+  /** `SalaryPaymentService.paySalary` and a receipt change on a paid salary. */
+  | { kind: 'SALARY'; paid: boolean }
 
 /**
  * THE rule for when a settlement must claim its on-chain hash.
  *
  * A claim means "this transfer is spent — no other path may settle against it".
- * The condition is NOT the same for the three paths, and pretending otherwise
+ * The condition is NOT the same for all paths, and pretending otherwise
  * is dangerous, so the discriminated union forces each call site to state which
  * path it is and hand over the fact that decides it:
  *
@@ -198,6 +210,8 @@ export type OnChainSettlement =
  *     pool-funded income claimed; after it every income is personal, and a
  *     personal income that claims nothing let one USDT transfer settle the
  *     income AND a payout. `fundingSource` no longer decides anything here.
+ *   • `SALARY` — claims once PAID (issue #1697). A PENDING salary is a reminder: nothing was
+ *     transferred yet, and `paySalary` claims the hash it is paid with.
  *
  * Security-review history: under-claiming here was HIGH-3 (`createAdminIncome`
  * credited the pool without claiming, so the transfer could be credited again
@@ -218,6 +232,8 @@ export function settlementConsumesTransfer(settlement: OnChainSettlement): boole
       return settlement.hasRealTxHash
     case 'ADMIN_INCOME':
       return true
+    case 'SALARY':
+      return settlement.paid
   }
 }
 

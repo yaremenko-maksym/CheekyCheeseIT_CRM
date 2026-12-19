@@ -5,7 +5,7 @@
  * observe.
  */
 import { and, eq, isNotNull, isNull } from 'drizzle-orm'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
 import { pendingObligations, transactionAuditLog, transactions, users } from '../database/schema'
@@ -52,13 +52,21 @@ function makeDb(opts: {
     insert,
     query: { pendingObligations: { findFirst: obligationFindFirst } },
   }
+  const transaction = vi.fn((fn: (t: unknown) => Promise<unknown>) => fn(dbtx))
   const db = {
-    db: {
-      query: { transactions: { findFirst: txFindFirst } },
-      transaction: vi.fn((fn: (t: unknown) => Promise<unknown>) => fn(dbtx)),
-    },
+    db: { query: { transactions: { findFirst: txFindFirst } }, transaction },
   } as unknown as DatabaseService
-  return { db, dbtx, txFindFirst, obligationFindFirst, update, where, returning, values }
+  return {
+    db,
+    dbtx,
+    transaction,
+    txFindFirst,
+    obligationFindFirst,
+    update,
+    where,
+    returning,
+    values,
+  }
 }
 
 const LIVE_ROW = { id: TX_ID, type: 'ADMIN_INCOME', amount: '10', currency: 'USD', deletedAt: null }
@@ -139,21 +147,63 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
     expect(journalled(m)).toEqual(['RESTORE'])
   })
 
-  it('journals a claim that follows an ADMIN release, with the real operator', async () => {
-    const record = vi
-      .spyOn(OnChainClaimService.prototype, 'recordReclaimAfterRelease')
-      .mockResolvedValue(undefined)
-    consumeTxHashMock.mockResolvedValueOnce({ claimed: true, reclaimedAfterRelease: true })
-    const m = harness()
-    await restore(m, IMPERSONATED)
+  it('claims the hash of a restored salary under its own purpose (#1697)', async () => {
+    const m = harness({ type: 'SALARY' })
+    await restore(m)
+    expect(consumeTxHashMock).toHaveBeenCalledExactlyOnceWith(m.dbtx, {
+      txHash: HASH,
+      purpose: 'SALARY',
+      referenceId: TX_ID,
+      consumedByUserId: 'admin-1',
+    })
+  })
 
-    expect(record).toHaveBeenCalledExactlyOnceWith(m.dbtx, {
+  describe('a claim that follows an ADMIN release', () => {
+    const RECORD = {
       path: 'restoreTransactionRow',
       txHash: HASH,
       referenceId: TX_ID,
       actorId: 'real-admin',
+    }
+    let log: ReturnType<typeof vi.spyOn>
+    beforeEach(() => {
+      log = vi.spyOn(OnChainClaimService.prototype, 'logReclaimAfterRelease').mockReturnValue()
+      consumeTxHashMock.mockResolvedValue({ claimed: true, reclaimedAfterRelease: true })
     })
-    record.mockRestore()
+    afterEach(() => {
+      log.mockRestore()
+    })
+
+    it('is journalled inside the transaction with the real operator and logged once after it', async () => {
+      const m = harness()
+      let committed = false
+      m.transaction.mockImplementation(async (fn: (t: unknown) => Promise<unknown>) => {
+        const out = await fn(m.dbtx)
+        committed = true
+        return out
+      })
+      log.mockImplementation(() => expect(committed).toBe(true))
+      await restore(m, IMPERSONATED)
+
+      expect(m.values).toHaveBeenCalledWith({
+        actorId: 'real-admin',
+        targetId: TX_ID,
+        action: 'ONCHAIN_HASH_RECLAIMED_AFTER_RELEASE',
+        metadata: { path: RECORD.path, txHash: HASH, referenceId: TX_ID },
+      })
+      expect(log).toHaveBeenCalledExactlyOnceWith(RECORD)
+    })
+
+    it('is not logged when the restore rolls back', async () => {
+      const m = harness()
+      const failed = new Error('commit failed')
+      m.transaction.mockImplementation(async (fn: (t: unknown) => Promise<unknown>) => {
+        await fn(m.dbtx)
+        throw failed
+      })
+      await expect(restore(m, IMPERSONATED)).rejects.toBe(failed)
+      expect(log).not.toHaveBeenCalled()
+    })
   })
 
   it('leaves the claim alone when it already belongs to this row', async () => {
@@ -169,7 +219,7 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
     const m = harness()
     await expect(restore(m)).rejects.toMatchObject({
       status: 400,
-      response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
+      response: { code: 'FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED' },
     })
     expect(consumeTxHashMock).not.toHaveBeenCalled()
     expect(m.values).not.toHaveBeenCalled()
@@ -183,7 +233,7 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
     )
     await expect(restore(harness())).rejects.toMatchObject({
       status: 400,
-      response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
+      response: { code: 'FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED' },
     })
   })
 
@@ -197,6 +247,8 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
     ['another row type', { type: 'EXPENSE' }],
     ['an income without a hash', { txHash: null }],
     ['an income with a synthetic marker', { txHash: '0xMANUAL-1' }],
+    ['an income with a malformed stored hash', { txHash: `0x${'a'.repeat(63)}` }],
+    ['a salary without a hash', { type: 'SALARY', txHash: null }],
   ])('%s is restored without touching the registry', async (_case, over) => {
     const m = harness(over)
     await expect(restore(m)).resolves.toBeUndefined()

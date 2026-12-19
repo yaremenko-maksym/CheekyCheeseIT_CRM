@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { REAL_API_BASE } from './common'
+import { REAL_API_BASE, uniqueExplorerTxUrl } from './common'
 
 /**
  * Settle an obligation (SENIOR_PENDING_PAYOUT or DROP_PENDING_PAYOUT)
@@ -42,8 +42,7 @@ export async function settleObligationBySourceTransactionViaAPI(
         ...(opts.receiptDocumentId
           ? { receiptDocumentId: opts.receiptDocumentId }
           : {
-              receiptExternalUrl:
-                opts.receiptExternalUrl ?? 'https://etherscan.io/tx/0xsettleobligation00001',
+              receiptExternalUrl: opts.receiptExternalUrl ?? uniqueExplorerTxUrl(),
             }),
       },
     },

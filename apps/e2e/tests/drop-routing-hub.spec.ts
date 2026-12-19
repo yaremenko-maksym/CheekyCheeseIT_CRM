@@ -308,6 +308,33 @@ test.describe('C. DROP finance cabinet — /finance', () => {
     await expect(page.getByTestId('drop-finance-page')).toBeVisible({ timeout: 8_000 })
   })
 
+  // Issue #1697 (QA-LOW-11): the cabinet was the only /finance view without the
+  // outer padding, so its cards touched the sidebar and the window edge.
+  for (const width of [320, 375, 768, 1280, 1440]) {
+    test(`finance cabinet keeps the 24px page padding at ${width}px`, async ({ asDrop: page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/finance')
+      const root = page.getByTestId('drop-finance-page')
+      await expect(root.getByTestId('drop-register-income-btn')).toBeVisible({ timeout: 8_000 })
+
+      const gaps = await root.evaluate((el) => {
+        const frame = el.parentElement!.getBoundingClientRect()
+        const header = el
+          .querySelector('[data-testid="drop-register-income-btn"]')!
+          .parentElement!.getBoundingClientRect()
+        return {
+          left: header.left - frame.left,
+          right: frame.right - header.right,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        }
+      })
+      expect(gaps.left).toBe(24)
+      // A platform with classic scrollbars adds the reserved gutter on this side.
+      expect(gaps.right).toBeGreaterThanOrEqual(24)
+      expect(gaps.overflow).toBe(0)
+    })
+  }
+
   test('finance cabinet shows the balance summary (balance + share %)', async ({
     asDrop: page,
   }) => {

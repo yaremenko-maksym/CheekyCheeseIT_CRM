@@ -16,15 +16,14 @@ interface EtherscanRpcReceipt {
   transactionHash: string
   blockNumber: string
   status: string // '0x1' = success, '0x0' = reverted
+  logs?: unknown // narrowed by `isReceiptLog`
 }
 
-/** eth_getLogs entry — one ERC-20 Transfer event */
+/** One event of `receipt.logs`. For an ERC-20 Transfer: topics = [event, from, to]. */
 interface EtherscanRpcLog {
-  transactionHash: string
-  blockNumber: string
-  address: string // token contract address
-  topics: string[] // [transferTopic, fromTopic, toTopic]
-  data: string // hex-encoded amount
+  address: string // the contract that emitted the event
+  topics: string[]
+  data: string // hex; the amount, for a Transfer
 }
 
 /**
@@ -49,7 +48,9 @@ const RPC_UNAVAILABLE = Symbol('etherscan-rpc-unavailable')
 
 /**
  * Extract `result` from a raw JSON body.
- *   • `null` result (tx not mined / no receipt) → `null` — a real chain answer.
+ *   • `null` result (tx not mined / no receipt) → `null` — a real chain answer,
+ *     unless the reply also carries a JSON-RPC `error` or a refusal for the request
+ *     rate: then nothing was looked up.
  *   • object / array result → returned for the caller to narrow.
  *   • anything else (string error, missing key, non-object body) →
  *     `RPC_UNAVAILABLE` — the verifier could not answer.
@@ -57,7 +58,9 @@ const RPC_UNAVAILABLE = Symbol('etherscan-rpc-unavailable')
 function rpcResult(body: unknown): unknown | typeof RPC_UNAVAILABLE {
   if (!isObject(body) || !('result' in body)) return RPC_UNAVAILABLE
   const result = body['result']
-  if (result === null) return null
+  if (result === null) {
+    return (body['error'] ?? null) === null && !isRateLimited(body) ? null : RPC_UNAVAILABLE
+  }
   if (typeof result === 'string' || typeof result === 'number' || typeof result === 'boolean') {
     // eth_blockNumber legitimately returns a hex STRING; every other call in
     // this flow returns an object/array, so callers decide per call site.
@@ -65,6 +68,14 @@ function rpcResult(body: unknown): unknown | typeof RPC_UNAVAILABLE {
   }
   if (isObject(result) || Array.isArray(result)) return result
   return RPC_UNAVAILABLE
+}
+
+/** A refusal for the request rate. Etherscan sends it as text in `result` or `message`. */
+function isRateLimited(body: unknown): boolean {
+  return (
+    isObject(body) &&
+    [body.result, body.message].some((text) => typeof text === 'string' && /rate limit/i.test(text))
+  )
 }
 
 // ── Public result types ───────────────────────────────────────────────────────
@@ -127,6 +138,16 @@ export interface DepositVerification {
   // is in general use, so an old transfer of the same amount must not settle a
   // newer payout. Absent otherwise.
   predatesNotBefore?: true
+  // Why the transfer could not be read as mined and successful. Read it FIRST:
+  // when it is set, `toMatches`, `confirmed` and the amounts describe nothing.
+  //   NOT_FOUND   — the network does not know the hash.
+  //   PENDING     — known, but not in a block yet.
+  //   REVERTED    — executed and refused by the network; no funds moved.
+  //   UNAVAILABLE — the check itself did not happen (no key, HTTP error, rate
+  //                 limit, malformed answer, timeout). Says nothing about the chain.
+  // Absent on a mined, successful transfer, also one to another wallet. Absence
+  // is NOT permission to credit: that stays `toMatches && confirmed`.
+  failure?: 'NOT_FOUND' | 'PENDING' | 'REVERTED' | 'UNAVAILABLE'
   error?: string
 }
 
@@ -139,6 +160,9 @@ export interface VerifyDepositOptions {
 // A hex quantity as Ethereum JSON-RPC encodes it: `0x` plus at least one hex digit.
 const HEX_QUANTITY = /^0x[0-9a-f]+$/i
 
+// Event data. Unlike a quantity it may be empty (`0x`): some contracts emit such events.
+const HEX_DATA = /^0x[0-9a-f]*$/i
+
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 /** USDT ERC-20 contract on Ethereum mainnet. Single source of truth. */
@@ -146,7 +170,7 @@ const USDT_CONTRACT = '0xdAC17F958D2ee523a2206206994597C13D831ec7'
 
 /**
  * keccak256("Transfer(address,address,uint256)") — the ERC-20 Transfer event
- * topic used to filter eth_getLogs for USDT transfer events in a tx.
+ * topic. Any contract can emit it, so it proves nothing without the address.
  */
 const ERC20_TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
 
@@ -155,6 +179,12 @@ const USDT_DECIMALS = 6
 
 /** Fetch timeout for all Etherscan calls — 10 seconds. */
 const FETCH_TIMEOUT_MS = 10_000
+
+/**
+ * The pause before a rate-limited call is repeated. The free plan allows 3 calls per second
+ * and a payout check makes 4, so the next one-second window is enough.
+ */
+const RATE_LIMIT_RETRY_MS = 1_100
 
 /**
  * Decode an address out of an indexed event topic.
@@ -169,6 +199,51 @@ function addressFromTopic(topic: string | undefined): string | null {
   return ('0x' + topic.slice(-40)).toLowerCase()
 }
 
+/** Case-insensitive equality of two hex strings. `a` is provider input of any type. */
+function sameHex(a: unknown, b: string): boolean {
+  return typeof a === 'string' && a.toLowerCase() === b.toLowerCase()
+}
+
+/**
+ * A well-formed event of transaction `txHash`. One bad entry makes the whole receipt
+ * unreadable: skipping it could hide the payment and blame the payer. A `removed` log
+ * belongs to a block the chain dropped, so the receipt that carries it is stale.
+ */
+function isReceiptLog(log: unknown, txHash: string): log is EtherscanRpcLog {
+  return (
+    isObject(log) &&
+    typeof log.address === 'string' &&
+    Array.isArray(log.topics) &&
+    log.topics.every((topic) => typeof topic === 'string') &&
+    typeof log.data === 'string' &&
+    HEX_DATA.test(log.data) &&
+    sameHex(log.transactionHash, txHash) &&
+    (log.removed ?? false) === false
+  )
+}
+
+/**
+ * SECURITY: the only place that decides that an event is a USDT transfer to `wallet`.
+ *
+ * `receipt.logs` holds the events of EVERY contract the transaction touched, and
+ * nothing upstream filters them. Anyone can deploy a worthless token and emit
+ * `Transfer(…, wallet, 740_000000)`: recipient and amount then match to the minor
+ * unit. The emitting contract is the one thing that cannot be forged, so it is
+ * checked here together with the event and its shape (USDT indexes both addresses,
+ * hence exactly 3 topics). Dropping any of these checks credits fake money.
+ *
+ * The sender (`topics[1]`) is deliberately not checked: it is recorded, not a gate
+ * (see `DepositVerification.fromAddress`).
+ */
+function isUsdtTransferTo(log: EtherscanRpcLog, wallet: string): boolean {
+  return (
+    sameHex(log.address, USDT_CONTRACT) &&
+    sameHex(log.topics[0], ERC20_TRANSFER_TOPIC) &&
+    log.topics.length === 3 &&
+    addressFromTopic(log.topics[2]) === wallet.toLowerCase()
+  )
+}
+
 // ── Service ───────────────────────────────────────────────────────────────────
 
 @Injectable()
@@ -178,7 +253,9 @@ export class EtherscanService {
   private readonly isProduction: boolean
 
   constructor(private config: ConfigService) {
-    this.apiKey = this.config.get<string>('ETHERSCAN_API_KEY') ?? ''
+    // Trimmed here too: for a blank value, which the env schema turns into undefined,
+    // ConfigService falls back to the raw process.env.
+    this.apiKey = this.config.get<string>('ETHERSCAN_API_KEY')?.trim() ?? ''
     // Audit 2026-06-28 (#13): FAIL-CLOSED by default. The keyless verifyDeposit
     // branch auto-credits ONLY when `!isProduction`. Treating "anything not
     // exactly 'production'" as non-prod meant an UNSET / typo'd / 'staging'
@@ -199,6 +276,11 @@ export class EtherscanService {
 
   // ── Private helpers ─────────────────────────────────────────────────────────
 
+  /** The key travels in the request URL, and both errors and API replies can quote it. */
+  private withoutKey(text: string): string {
+    return text.replaceAll(this.apiKey, '[redacted]')
+  }
+
   /**
    * MED-2 (security-review PR #438) — honest "the verifier could not answer".
    *
@@ -212,9 +294,9 @@ export class EtherscanService {
    */
   private verifierUnavailable(raw: unknown): DepositVerification {
     this.logger.error(
-      `Etherscan returned an unexpected RPC payload (verification unavailable): ${
-        typeof raw === 'string' ? raw : String(raw)
-      }`,
+      `Etherscan returned an unexpected RPC payload (verification unavailable): ${this.withoutKey(
+        String(raw),
+      )}`,
     )
     return {
       found: false,
@@ -224,19 +306,24 @@ export class EtherscanService {
       confirmations: 0,
       amountUsdt: null,
       amountUsdtMinor: null,
+      failure: 'UNAVAILABLE',
       error: 'Верифікація недоступна: блокчейн-провайдер не відповів коректно, спробуйте пізніше',
     }
   }
 
   /**
-   * Fetch a URL with an AbortController timeout guard.
-   * Throws on timeout/network error (caller wraps in try/catch).
+   * GET a JSON body; the timeout covers the body too. An HTTP 429 is returned as a body that
+   * `isRateLimited` recognises. Throws on a timeout, a network error, any other non-2xx status
+   * or a body that is not JSON (caller wraps in try/catch).
    */
-  private async fetchWithTimeout(url: string): Promise<Response> {
+  private async fetchBody(url: string): Promise<unknown> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
     try {
-      return await fetch(url, { signal: controller.signal })
+      const res = await fetch(url, { signal: controller.signal })
+      if (res.status === 429) return { result: 'HTTP 429: rate limit reached' }
+      if (!res.ok) throw new Error(`Etherscan answered HTTP ${res.status}`)
+      return await res.json()
     } finally {
       clearTimeout(timer)
     }
@@ -253,17 +340,22 @@ export class EtherscanService {
    *   1. eth_getTransactionByHash  — confirms the tx exists + gets its blockNumber.
    *   2. eth_getTransactionReceipt — checks AC2: on-chain success (status=0x1).
    *      A reverted tx has a receipt with status=0x0 and MUST NOT be credited.
-   *   3. eth_getLogs               — finds all ERC-20 Transfer events emitted by
-   *      that tx, filtered to the USDT contract. Sums transfers to the expected
-   *      recipient wallet; handles multi-transfer txs correctly.
-   *   4. eth_blockNumber           — computes live confirmation count from
-   *      (currentHead − txBlockNumber + 1).
-   *
-   *   5. eth_getBlockByNumber      — ONLY when `notBefore` is given and a log
-   *      credits the wallet: reads the block timestamp of the crediting log and
+   *      Its `logs` hold every event of the tx; the USDT transfers to the expected
+   *      wallet are picked out in code (`isUsdtTransferTo`) and summed.
+   *   3. eth_blockNumber           — computes live confirmation count from
+   *      (currentHead − txBlockNumber).
+   *   4. eth_getBlockByNumber      — ONLY when `notBefore` is given and a log
+   *      credits the wallet: reads the timestamp of the transaction's block and
    *      refuses a transfer mined before `notBefore` (H3). No block yet (null
    *      block number or null block) is "not confirmed yet"; any other bad
    *      answer fails closed as "verifier unavailable".
+   *
+   * The V2 proxy has no eth_getLogs action (#1709), hence the receipt.
+   *
+   * The first rate-limited call is repeated once, after `RATE_LIMIT_RETRY_MS`; nothing else is
+   * repeated. One repeat per check, not per call, bounds the check to 51.1 s (5 timeouts and the
+   * pause), under the 60 s `proxy_read_timeout` of nginx. The caller must hold no transaction or
+   * row lock here.
    *
    * Called ONLY from the keyed path (apiKey present).
    */
@@ -273,13 +365,19 @@ export class EtherscanService {
     threshold: number,
     notBefore?: Date,
   ): Promise<DepositVerification> {
-    const base = `https://api.etherscan.io/api?module=proxy&apikey=${this.apiKey}`
+    const base = `https://api.etherscan.io/v2/api?chainid=1&module=proxy&apikey=${this.apiKey}`
+    let mayRepeat = true
+    const call = async (query: string): Promise<unknown> => {
+      const url = `${base}&${query}`
+      const body = await this.fetchBody(url)
+      if (!mayRepeat || !isRateLimited(body)) return rpcResult(body)
+      mayRepeat = false
+      await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_RETRY_MS))
+      return rpcResult(await this.fetchBody(url))
+    }
 
     // ── Step 1: eth_getTransactionByHash ──────────────────────────────────────
-    const txRes = await this.fetchWithTimeout(
-      `${base}&action=eth_getTransactionByHash&txhash=${txHash}`,
-    )
-    const txResult = rpcResult(await txRes.json())
+    const txResult = await call(`action=eth_getTransactionByHash&txhash=${txHash}`)
     // MED-2: a string/garbage `result` means the VERIFIER failed (rate limit,
     // API error) — say so, instead of inventing a chain fact.
     if (txResult === RPC_UNAVAILABLE || typeof txResult === 'string') {
@@ -296,18 +394,17 @@ export class EtherscanService {
         confirmations: 0,
         amountUsdt: null,
         amountUsdtMinor: null,
+        // A number, boolean or list is a malformed answer, not "no such transaction".
+        failure: txResult === null ? 'NOT_FOUND' : 'UNAVAILABLE',
         error: 'Транзакция не найдена в блокчейне',
       }
     }
 
     // tx exists (possibly still in mempool if blockNumber is null)
-    const txBlockHex = tx.blockNumber
+    const txBlockHex = tx.blockNumber ?? null
 
     // ── Step 2: eth_getTransactionReceipt (AC2 — on-chain success) ───────────
-    const receiptRes = await this.fetchWithTimeout(
-      `${base}&action=eth_getTransactionReceipt&txhash=${txHash}`,
-    )
-    const receiptResult = rpcResult(await receiptRes.json())
+    const receiptResult = await call(`action=eth_getTransactionReceipt&txhash=${txHash}`)
     if (receiptResult === RPC_UNAVAILABLE || typeof receiptResult === 'string') {
       return this.verifierUnavailable(receiptResult)
     }
@@ -315,10 +412,26 @@ export class EtherscanService {
       ? (receiptResult as unknown as EtherscanRpcReceipt)
       : null
 
+    // The block number goes into a URL and decides the confirmations, and a receipt of
+    // another transaction or block says nothing about this one, not even "reverted".
+    const inBlock = txBlockHex !== null
+    if (
+      (inBlock && !(typeof txBlockHex === 'string' && HEX_QUANTITY.test(txBlockHex))) ||
+      (receipt !== null &&
+        (!sameHex(receipt.transactionHash, txHash) ||
+          (inBlock && !sameHex(receipt.blockNumber, txBlockHex))))
+    ) {
+      return this.verifierUnavailable('the transaction and its receipt do not agree')
+    }
+
     // receipt is null if tx hasn't been mined yet
-    const onChainSuccess = receipt !== null ? receipt.status === '0x1' : false
+    const onChainSuccess = receipt?.status === '0x1'
 
     if (!onChainSuccess) {
+      // REVERTED tells the payer to send the money again, so only an explicit 0x0
+      // may say it; any other unexpected status is a malformed answer.
+      const failure =
+        receiptResult === null ? 'PENDING' : receipt?.status === '0x0' ? 'REVERTED' : 'UNAVAILABLE'
       // Pending (no receipt) or reverted — cannot credit. Surface confirmations=0.
       // Distinguish "pending mempool" (no receipt) vs "reverted" for the caller.
       // Use conditional spread to satisfy exactOptionalPropertyTypes (no explicit undefined).
@@ -333,81 +446,22 @@ export class EtherscanService {
         amountUsdt: null,
         amountUsdtMinor: null,
         onChainSuccess,
+        failure,
         ...(receipt !== null && { error: 'Транзакция отменена на блокчейне (reverted)' }),
       }
     }
 
-    // ── Step 3: eth_getLogs — USDT Transfer events for this tx ───────────────
-    // Filter to the USDT contract + Transfer topic (topic0 only).
-    // SECURITY NOTE: Do NOT add topic1 (from-address) filter here.
-    //   ERC-20 Transfer topics: topic0=event_sig, topic1=from, topic2=to.
-    //   topic1 == zero address filters ONLY mint events (from == 0x0).
-    //   Real deposits always have a non-zero sender — adding topic1=0x000...000
-    //   would make every real deposit return an empty logs array and
-    //   toMatches=false, silently blocking ALL legitimate deposits.
-    //   We filter by transactionHash in code, then match topics[2] (to-address)
-    //   against the expected recipient wallet for defence-in-depth.
-    //
-    // WHERE THE SENDER IS HANDLED NOW (task-onchain-payment-integrity):
-    //   The note above concerns the RPC-LEVEL filter only — it stays true, we
-    //   still must not narrow the eth_getLogs request by topic1. What was
-    //   missing for years is that NOTHING downstream read `from` either, so the
-    //   sender was neither filtered nor recorded. It is now READ a few lines
-    //   below (`fromAddress`, from `topics[1]` of the crediting Transfer log,
-    //   tx-level `from` as fallback) and PERSISTED by the callers on the payout
-    //   / deposit row (`tx_from_address`), surfaced to ADMIN.
-    //   It is deliberately NOT a gate: staff often withdraw straight from an
-    //   exchange, whose hot wallet is the `from` — gating would reject honest
-    //   payments (owner decision). The enforcing barriers are the RECIPIENT
-    //   match here, the EXACT amount equality in
-    //   `TransactionsService.payPayoutRequest` (`amountUsdtMinor`), and the
-    //   cross-path `consumed_tx_hashes` registry.
-    const logsRes = await this.fetchWithTimeout(
-      `${base}&action=eth_getLogs` +
-        `&fromBlock=${txBlockHex}&toBlock=${txBlockHex}` +
-        `&address=${USDT_CONTRACT}` +
-        `&topic0=${ERC20_TRANSFER_TOPIC}`,
-    )
-    // Etherscan eth_getLogs returns ALL Transfer events in the block for this
-    // contract, not just for our tx — filter by transactionHash.
-    const logsResult = rpcResult(await logsRes.json())
-    // MED-2: an error string here would otherwise silently degrade to "no logs"
-    // → toMatches=false → a misleading "recipient mismatch" for the payer.
-    if (logsResult === RPC_UNAVAILABLE || typeof logsResult === 'string') {
-      return this.verifierUnavailable(logsResult)
+    // Missing or malformed logs are a degraded verifier, not "no transfers": degrading
+    // them to `[]` would report a recipient mismatch, blaming the payer for our provider.
+    const logs: unknown = receipt.logs
+    if (!Array.isArray(logs) || !logs.every((log) => isReceiptLog(log, txHash))) {
+      return this.verifierUnavailable('malformed logs in the receipt')
     }
-    // LOW (review): eth_getLogs MUST answer with an array. A non-array `result`
-    // is a degraded verifier, not "no transfers" — degrading it to `[]` would
-    // report «получатель не совпал», blaming the payer for our provider.
-    if (!Array.isArray(logsResult)) {
-      return this.verifierUnavailable(logsResult)
+    const incomingLogs = logs.filter((log) => isUsdtTransferTo(log, expectedToAddress))
+    // `0x` is valid event data but not an amount.
+    if (!incomingLogs.every((log) => HEX_QUANTITY.test(log.data))) {
+      return this.verifierUnavailable('a USDT transfer without an amount')
     }
-    const allLogs = logsResult as EtherscanRpcLog[]
-    const txLogs = allLogs.filter(
-      (log) =>
-        typeof log?.transactionHash === 'string' &&
-        log.transactionHash.toLowerCase() === txHash.toLowerCase() &&
-        // ── CONDITION 2 of the owner's verification spec: CURRENCY.
-        // The transfer must be REAL USDT — the log's emitting contract is the
-        // USDT contract. Enforced HERE in code, not merely delegated to the
-        // remote `&address=${USDT_CONTRACT}` filter on the request above.
-        //
-        // This is what stops the fake-token attack: deploy a worthless token,
-        // emit `Transfer(…, recipientWallet, 740_000000)`, and every other check
-        // passes — recipient matches, amount matches to the minor unit — so
-        // without a currency check we would credit 740 REAL USDT. Today the
-        // logs come from a contract-filtered `eth_getLogs` (NOT from the tx
-        // receipt, which would carry every token's events), so the attack does
-        // not work; asserting it in code removes the dependency on that remote
-        // filter — and on nobody ever refactoring the lookup to be receipt-based.
-        typeof log?.address === 'string' &&
-        log.address.toLowerCase() === USDT_CONTRACT.toLowerCase(),
-    )
-
-    // Find incoming transfers to the expected wallet (topics[2] = padded `to` address).
-    const incomingLogs = txLogs.filter(
-      (log) => addressFromTopic(log.topics?.[2]) === expectedToAddress.toLowerCase(),
-    )
 
     const toMatches = incomingLogs.length > 0
 
@@ -437,25 +491,22 @@ export class EtherscanService {
     // can represent faithfully. `amountUsdtMinor` stays exact regardless.
     const amountValid = amountMinor > 0n && amountMinor <= BigInt(Number.MAX_SAFE_INTEGER)
 
-    // ── Step 4: eth_blockNumber — live confirmation count ────────────────────
+    // ── Step 3: eth_blockNumber — live confirmation count ────────────────────
     let confirmations = 0
-    if (txBlockHex) {
-      const headRes = await this.fetchWithTimeout(`${base}&action=eth_blockNumber`)
-      // eth_blockNumber legitimately returns a hex STRING; anything else means
-      // the verifier is degraded (MED-2). A bad head block would understate
-      // confirmations, which is fail-closed — but report it honestly instead.
-      const headResult = rpcResult(await headRes.json())
-      if (headResult === RPC_UNAVAILABLE) return this.verifierUnavailable(headResult)
-      const headHex = typeof headResult === 'string' ? headResult : '0x0'
-      const txBlock = parseInt(txBlockHex, 16)
-      const headBlock = parseInt(headHex, 16)
+    if (inBlock) {
+      // A hex STRING is the documented answer; `parseInt` alone would read "Error…"
+      // as 0xE, hence the shape check (MED-2).
+      const headResult = await call('action=eth_blockNumber')
+      if (typeof headResult !== 'string' || !HEX_QUANTITY.test(headResult)) {
+        return this.verifierUnavailable(headResult)
+      }
       // Ethereum confirmation count: 0 when tx is in the head block (same block),
       // 1 when the next block is mined, etc. Formula: currentHead − txBlock.
       // (Etherscan tokentx "confirmations" field uses the same formula.)
-      confirmations = Number.isFinite(headBlock - txBlock) ? Math.max(0, headBlock - txBlock) : 0
+      confirmations = Math.max(0, parseInt(headResult, 16) - parseInt(txBlockHex, 16))
     }
 
-    // ── Step 5 (H3): the transfer must not predate `notBefore` ────────────────
+    // ── Step 4 (H3): the transfer must not predate `notBefore` ────────────────
     // Only a crediting transfer can settle anything, so a non-matching tx skips
     // the extra call. A null block number or a null block is "not in a block
     // yet" (F6, below). Any other answer that is not a block with a hex timestamp
@@ -473,20 +524,12 @@ export class EtherscanService {
       amountUsdt: null,
       amountUsdtMinor: null,
       onChainSuccess,
+      failure: 'PENDING',
     }
     let predatesNotBefore = false
     if (notBefore && toMatches) {
-      // getLogs is pinned to the tx block, so the crediting log's block IS this one.
-      const blockHex = txBlockHex
-      if (blockHex === null || blockHex === undefined) return notYetInBlock
-      // The tag goes into a URL: accept only a hex quantity from the provider.
-      if (typeof blockHex !== 'string' || !HEX_QUANTITY.test(blockHex)) {
-        return this.verifierUnavailable(blockHex)
-      }
-      const blockRes = await this.fetchWithTimeout(
-        `${base}&action=eth_getBlockByNumber&tag=${blockHex}&boolean=false`,
-      )
-      const blockResult = rpcResult(await blockRes.json())
+      if (!inBlock) return notYetInBlock
+      const blockResult = await call(`action=eth_getBlockByNumber&tag=${txBlockHex}&boolean=false`)
       if (blockResult === null) return notYetInBlock
       const timestamp = isObject(blockResult) ? blockResult.timestamp : undefined
       if (typeof timestamp !== 'string' || !HEX_QUANTITY.test(timestamp)) {
@@ -521,6 +564,8 @@ export class EtherscanService {
       amountUsdt: amountValid ? amountUsdt : null,
       amountUsdtMinor: amountValid ? amountMinor.toString() : null,
       onChainSuccess,
+      // Until the block number is known the confirmation count means nothing.
+      ...(!inBlock && { failure: 'PENDING' as const }),
     }
   }
 
@@ -533,7 +578,7 @@ export class EtherscanService {
    *
    * BIZ-08 (AC1) — tokentx 10k-window fix:
    *   Uses direct JSON-RPC lookup (eth_getTransactionByHash + eth_getTransactionReceipt
-   *   + eth_getLogs + eth_blockNumber) instead of the `account/tokentx` listing.
+   *   + eth_blockNumber) instead of the `account/tokentx` listing.
    *   The listing only covers the most recent 10 000 transfers; an older valid tx
    *   would silently return found=false. The direct path has no window limitation.
    *
@@ -584,6 +629,7 @@ export class EtherscanService {
           confirmations: 0,
           amountUsdt: null,
           amountUsdtMinor: null,
+          failure: 'UNAVAILABLE',
           error: 'Верифікація недоступна: ключ Etherscan не налаштовано',
         }
       }
@@ -600,6 +646,7 @@ export class EtherscanService {
           confirmations: 0,
           amountUsdt: null,
           amountUsdtMinor: null,
+          failure: 'UNAVAILABLE',
           error: 'Гаманець компанії не налаштовано',
         }
       }
@@ -630,6 +677,7 @@ export class EtherscanService {
         confirmations: 0,
         amountUsdt: null,
         amountUsdtMinor: null,
+        failure: 'UNAVAILABLE',
         error: 'Гаманець компанії не налаштовано',
       }
     }
@@ -640,7 +688,7 @@ export class EtherscanService {
     } catch (err) {
       // Graceful on fetch error so the progress bar does not hang: caller
       // treats `found:false` as "still pending / retry".
-      this.logger.error(`Etherscan deposit-verify error: ${String(err)}`)
+      this.logger.error(`Etherscan deposit-verify error: ${this.withoutKey(String(err))}`)
       return {
         found: false,
         toMatches: false,
@@ -649,6 +697,7 @@ export class EtherscanService {
         confirmations: 0,
         amountUsdt: null,
         amountUsdtMinor: null,
+        failure: 'UNAVAILABLE',
         error: 'Ошибка проверки блокчейна',
       }
     }

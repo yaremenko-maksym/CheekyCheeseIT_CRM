@@ -423,8 +423,14 @@ export function selfPayError(
  * company account while the registry's anchored regex saw "not a hash" and
  * silently skipped the claim, so the same transfer could then be credited a
  * second time as a deposit.
+ *
+ * The run must be EXACTLY 64 hex characters. A longer one is a typing or paste
+ * error, and keeping its first 64 would claim a hash nobody entered. So no hex
+ * character may follow, and none may precede the `0x` (two hashes glued
+ * together). The one exception is a percent-escape such as `%2F0x…`: its last
+ * character is a hex digit but belongs to the link.
  */
-export const ON_CHAIN_TX_HASH_RE = /0x[0-9a-fA-F]{64}/
+export const ON_CHAIN_TX_HASH_RE = /(?<=^|[^0-9a-f]|%[0-9a-f]{2})0x[0-9a-f]{64}(?![0-9a-f])/i
 
 /**
  * Extract the real on-chain tx hash from a bare hash OR an explorer link,
@@ -434,17 +440,40 @@ export const ON_CHAIN_TX_HASH_RE = /0x[0-9a-fA-F]{64}/
  * `0xMANUAL…`: their prefixes are not hex, so no `0x`+64hex substring exists.
  * They reference no on-chain transfer and must never be registered.
  *
+ * `null` does NOT mean "there is no transfer": a malformed hash (wrong length)
+ * gives null too. A caller that skips the claim on null must refuse such input.
+ *
  * Lives in `@crm/shared` so the Zod write-boundary and every server path apply
  * the IDENTICAL rule (a divergence between them is the bug this closes).
  */
 export function extractOnChainTxHash(raw: string | null | undefined): string | null {
   const match = ON_CHAIN_TX_HASH_RE.exec(
-    // Stryker disable next-line MethodExpression: equivalent mutant - ON_CHAIN_TX_HASH_RE is unanchored and a 0x+64-hex match cannot contain whitespace, so trim() cannot change whether or what it matches
-    raw?.trim() ??
-      // Stryker disable next-line StringLiteral: equivalent mutant - the fallback only feeds the unanchored hash regex; any non-hash string (including the mutated one) yields no match, same as ''
+    raw ??
+      // Stryker disable next-line StringLiteral: equivalent mutant - the fallback only feeds the hash regex; any non-hash string (including the mutated one) yields no match, same as ''
       '',
   )
   return match ? match[0].toLowerCase() : null
+}
+
+/**
+ * Issue #1697: is `raw` an ATTEMPT at a transaction hash, or a link to a transaction, that names
+ * no valid hash? `extractOnChainTxHash` gives null for it, and null also means "a legitimate
+ * receipt without a hash", so a caller that reads null as "nothing to claim" would store the
+ * record with no claim. Deliberately narrow, the second kind must stay accepted: an address or a
+ * token page (`0x` + 40 hex), a TRON page (`/#/transaction/<no 0x>`), a file, a bank's own link.
+ *
+ * The API refuses by it and the web forms warn by it, so it lives here once.
+ */
+export function looksLikeMalformedTxHash(raw: string | null | undefined): boolean {
+  const value = raw?.trim()
+  if (!value || extractOnChainTxHash(value)) return false
+  return (
+    /^0x/i.test(value) ||
+    // Longer than an address, so it was meant to be a hash.
+    /0x[0-9a-f]{41}/i.test(value) ||
+    /\/tx\/0x/i.test(value) ||
+    (isExplorerUrl(value) && /\/tx(?:[/?#]|$)/i.test(value))
+  )
 }
 
 /**

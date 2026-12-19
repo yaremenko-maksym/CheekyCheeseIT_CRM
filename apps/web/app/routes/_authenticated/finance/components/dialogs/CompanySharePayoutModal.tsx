@@ -32,6 +32,7 @@ import {
 } from '../../utils/company-share'
 import { usePayoutPaymentForm } from '../../hooks/usePayoutPaymentForm'
 import { PayoutPaymentForm } from './PayoutPaymentForm'
+import { SubmitErrorBanner } from './SubmitErrorBanner'
 
 type Step = 'select' | 'pay'
 
@@ -234,6 +235,7 @@ export function CompanySharePayoutModal({
 
   function handleClose() {
     paymentState.resetLocal()
+    createMutation.reset()
     onClose()
     setStep('select')
     setSelected(new Set())
@@ -626,7 +628,7 @@ export function CompanySharePayoutModal({
                     </div>
                   ))}
 
-                {createError && <p className="text-xs text-destructive">{createError}</p>}
+                {createError && <SubmitErrorBanner message={createError} />}
               </div>
             </CrmDialogBody>
 
@@ -700,7 +702,7 @@ export function CompanySharePayoutModal({
               {!isPaid && paymentState.onChainStatus !== 'confirmed' && (
                 <Button
                   data-testid="company-share-submit-payment"
-                  onClick={() => paymentState.payMutation.mutate()}
+                  onClick={paymentState.submitPayment}
                   disabled={paymentState.submitDisabled}
                   className="max-sm:min-h-11"
                 >

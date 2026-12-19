@@ -34,6 +34,7 @@ import {
   onboardDropViaAPI,
   declareUsdtIncomeViaAPI,
   listTransactionsByProjectViaAPI,
+  uniqueExplorerTxUrl,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
@@ -242,9 +243,7 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     // Currency stays USDT (the obligation's own — switching funding source
     // alone does not touch it), so the receipt stays explorer-only.
     await dialog.getByTestId(`settle-senior-account-admin-${MAKSYM_ID}`).click()
-    await dialog
-      .getByTestId('receipt-input-url-field')
-      .fill('https://etherscan.io/tx/0xdropcurrencydate')
+    await dialog.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
 
     const settleRes = page.waitForResponse(
       (r) => r.url().includes('/settle-admin') && r.request().method() === 'POST',
