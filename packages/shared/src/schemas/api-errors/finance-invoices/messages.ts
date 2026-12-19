@@ -181,7 +181,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED: /* i18n */ {
       id: 'api-error.FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED',
       message:
-        'Відновити дохід не можна: хеш його транзакції вже записано для іншої виплати чи доходу',
+        'Відновити запис не можна: хеш його транзакції вже записано для іншої виплати чи доходу',
     },
     FINANCE_USDT_CONVERSION_CURRENCY_UNSUPPORTED: /* i18n */ {
       id: 'api-error.FINANCE_USDT_CONVERSION_CURRENCY_UNSUPPORTED',

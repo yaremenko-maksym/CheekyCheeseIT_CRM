@@ -292,7 +292,7 @@ describe.skipIf(!hasDatabaseUrl())(
           amount: 1000,
           receiverId: MAKSYM_ID,
           idempotencyKey: key,
-          receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+          receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeidempotencyspec',
         },
         ADMIN_MAKSYM,
       )
@@ -302,7 +302,7 @@ describe.skipIf(!hasDatabaseUrl())(
           amount: 1000,
           receiverId: MAKSYM_ID,
           idempotencyKey: key,
-          receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+          receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeidempotencyspec',
         },
         ADMIN_MAKSYM,
       )
@@ -324,7 +324,7 @@ describe.skipIf(!hasDatabaseUrl())(
           amount: 1000,
           receiverId: MAKSYM_ID,
           idempotencyKey: randomUUID(),
-          receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+          receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeidempotencyspec',
         },
         ADMIN_MAKSYM,
       )
@@ -334,7 +334,7 @@ describe.skipIf(!hasDatabaseUrl())(
           amount: 1000,
           receiverId: MAKSYM_ID,
           idempotencyKey: randomUUID(),
-          receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+          receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeidempotencyspec',
         },
         ADMIN_MAKSYM,
       )
@@ -358,7 +358,7 @@ describe.skipIf(!hasDatabaseUrl())(
             amount: 1000,
             receiverId: MAKSYM_ID,
             idempotencyKey: key,
-            receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+            receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeidempotencyspec',
           },
           ADMIN_MAKSYM,
         ),
@@ -368,7 +368,7 @@ describe.skipIf(!hasDatabaseUrl())(
             amount: 1000,
             receiverId: MAKSYM_ID,
             idempotencyKey: key,
-            receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+            receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeidempotencyspec',
           },
           ADMIN_MAKSYM,
         ),
@@ -405,7 +405,7 @@ describe.skipIf(!hasDatabaseUrl())(
             projectId: USDT_DROP_PROJECT,
             fundingSource: null,
             idempotencyKey: key,
-            receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+            receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeidempotencyspec',
             createdBy: MAKSYM_ID,
             txDate: resolveTransactionDate(null),
           }),
@@ -418,7 +418,7 @@ describe.skipIf(!hasDatabaseUrl())(
           amount: 1000,
           receiverId: MAKSYM_ID,
           idempotencyKey: key,
-          receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+          receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeidempotencyspec',
         },
         ADMIN_MAKSYM,
       )
@@ -449,7 +449,7 @@ describe.skipIf(!hasDatabaseUrl())(
             projectId: USDT_DROP_PROJECT,
             fundingSource: 'COMPANY_ACCOUNT',
             idempotencyKey: key,
-            receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+            receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeidempotencyspec',
             createdBy: MAKSYM_ID,
             txDate: resolveTransactionDate(null),
           }),
@@ -463,7 +463,7 @@ describe.skipIf(!hasDatabaseUrl())(
             amount: 1000,
             receiverId: MAKSYM_ID,
             idempotencyKey: key,
-            receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+            receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeidempotencyspec',
           },
           ADMIN_MAKSYM,
         ),
@@ -484,7 +484,7 @@ describe.skipIf(!hasDatabaseUrl())(
         amount: 1000,
         receiverId: MAKSYM_ID,
         idempotencyKey: key,
-        receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+        receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeidempotencyspec',
       }
       const first = await svc.declareUsdtProjectIncome(body, ADMIN_MAKSYM)
 

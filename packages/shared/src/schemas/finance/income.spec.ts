@@ -275,8 +275,31 @@ describe('paySalarySchema.paidAmount / txHash', () => {
   })
 
   it('caps txHash at 255 characters', () => {
-    expect(maxLength(paySalarySchema.shape.txHash, 255)).toEqual([])
+    const link = (length: number) =>
+      `https://etherscan.io/tx/0x${'a'.repeat(64)}?ref=`.padEnd(length, 'x')
+    expect(paySalarySchema.shape.txHash.safeParse(link(255)).success).toBe(true)
+    expect(paySalarySchema.shape.txHash.safeParse(link(256)).success).toBe(false)
     expect(paySalarySchema.shape.txHash.safeParse(null).success).toBe(true)
+  })
+
+  it('accepts a real on-chain hash, bare or as an explorer link, and an omitted or empty one', () => {
+    const hash = `0x${'a'.repeat(64)}`
+    for (const txHash of [hash, `https://etherscan.io/tx/${hash}`, '', null, undefined]) {
+      expect(paySalarySchema.safeParse({ ...base, txHash }).success).toBe(true)
+    }
+  })
+
+  it.each([
+    ['too short', `0x${'a'.repeat(63)}`],
+    ['too long', `0x${'a'.repeat(65)}`],
+    ['text', 'cash'],
+  ])('refuses a txHash that is no on-chain hash: %s (#1697)', (_name, txHash) => {
+    const r = paySalarySchema.safeParse({ ...base, txHash })
+    expect(r.error?.issues).toHaveLength(1)
+    expect(r.error?.issues[0]).toMatchObject({
+      message: 'zod.TX_HASH_FORMAT_OR_EMPTY',
+      path: ['txHash'],
+    })
   })
 })
 

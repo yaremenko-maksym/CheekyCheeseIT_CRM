@@ -339,6 +339,10 @@ describe.skipIf(!hasDatabaseUrl())(
     // ── QA-LOW-3: restore of a personal ADMIN_INCOME claims its transfer again ──────────────────
 
     const CONSUMED = { status: 400, response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' } }
+    const RESTORE_CONSUMED = {
+      status: 400,
+      response: { code: 'FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED' },
+    }
 
     /** A live personal ADMIN_INCOME that holds the active claim on `hash`, as creation leaves it. */
     async function seedClaimedIncome(hash: string): Promise<string> {
@@ -395,7 +399,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       await expect(
         svc.restoreTransaction(incomeId, 'deleted by mistake', ADMIN),
-      ).rejects.toMatchObject(CONSUMED)
+      ).rejects.toMatchObject(RESTORE_CONSUMED)
 
       expect(await deletedAtOf(incomeId)).toBeInstanceOf(Date)
       expect(await journalOf(incomeId)).toEqual(journalBefore)
@@ -449,7 +453,7 @@ describe.skipIf(!hasDatabaseUrl())(
         const restore = outcomeOf(svc.restoreTransaction(incomeId, 'deleted by mistake', ADMIN))
         await waitUntilBlockedBy(_pool!, rival)
         await rival.query('COMMIT')
-        expect(await restore).toMatchObject(CONSUMED)
+        expect(await restore).toMatchObject(RESTORE_CONSUMED)
       } finally {
         // Destroyed, not reused: a failed step must not hand an open transaction to the pool.
         rival.release(true)

@@ -23,7 +23,7 @@
  *   db.query.payoutRequests.findFirst
  */
 import { ForbiddenException } from '@nestjs/common'
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
@@ -34,6 +34,7 @@ import {
   transactions,
 } from '../database/schema'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import type { OnChainClaimService } from './onchain-claim.service'
 
 const H1 = `0x${'a'.repeat(64)}`
 const H2 = `0x${'b'.repeat(64)}`
@@ -125,6 +126,7 @@ function makeHarness(d: Doubles = {}) {
     resolveReceiptHashTransition: (
       tx: Record<string, unknown>,
       next: string | null,
+      currentUser: SessionUser,
     ) => Promise<Record<string, unknown>>
     recordReclaimAfterRelease: (tx: unknown, p: Record<string, unknown>) => Promise<void>
     recordReceiptClaimDivergence: (tx: unknown, p: Record<string, unknown>) => Promise<void>
@@ -132,6 +134,7 @@ function makeHarness(d: Doubles = {}) {
   }
   return {
     svc,
+    svcClaim: collaborator as unknown as OnChainClaimService,
     priv,
     client,
     events,
@@ -152,6 +155,8 @@ const MISSING = {
   fundingSource: null,
   currency: null,
   creditsCompanyAccount: false,
+  deletedAt: null,
+  type: null,
 }
 
 describe('releaseOnChainHash', () => {
@@ -241,6 +246,8 @@ describe('releaseOnChainHash', () => {
       fundingSource: 'COMPANY_ACCOUNT',
       currency: 'USDT',
       creditsCompanyAccount: true,
+      deletedAt: null,
+      type: 'ADMIN_INCOME',
     }
     // journal row
     expect(h.inserts).toHaveLength(1)
@@ -327,6 +334,8 @@ describe('releaseOnChainHash', () => {
       fundingSource: null,
       currency: 'USDT',
       creditsCompanyAccount: false,
+      deletedAt: null,
+      type: 'PAYOUT',
     })
     expect(h.events.at(-1)).toContain('referentSettled=true referentCreditsCompanyAccount=false.')
   })
@@ -401,6 +410,8 @@ describe('inspectOnChainHash', () => {
         fundingSource: null,
         currency: 'USDT',
         creditsCompanyAccount: true,
+        deletedAt: null,
+        type: 'COMPANY_DEPOSIT',
       },
     })
   })
@@ -529,8 +540,8 @@ describe('describeReferent', () => {
       await h.priv.describeReferent(h.client, 'PAYOUT', 'pr-1')
       expect(h.txFindFirst).toHaveBeenCalledWith({
         where: and(eq(transactions.payoutRequestId, 'pr-1'), eq(transactions.type, 'PAYOUT')),
-        orderBy: [desc(transactions.createdAt)],
-        columns: { status: true, fundingSource: true, currency: true },
+        orderBy: [sql`${transactions.deletedAt} IS NOT NULL`, desc(transactions.createdAt)],
+        columns: { status: true, fundingSource: true, currency: true, deletedAt: true },
       })
     })
 
@@ -549,6 +560,8 @@ describe('describeReferent', () => {
         fundingSource: COMPANY_ACCOUNT_FUNDING_SOURCE,
         currency: 'USDT',
         creditsCompanyAccount: true,
+        deletedAt: null,
+        type: 'PAYOUT',
       })
       expect(h.payoutRequestFindFirst).not.toHaveBeenCalled()
     })
@@ -594,6 +607,8 @@ describe('describeReferent', () => {
         fundingSource: COMPANY_ACCOUNT_FUNDING_SOURCE,
         currency: 'USDT',
         creditsCompanyAccount: false,
+        deletedAt: null,
+        type: 'PAYOUT',
       })
     })
 
@@ -606,6 +621,8 @@ describe('describeReferent', () => {
         fundingSource: null,
         currency: null,
         creditsCompanyAccount: false,
+        deletedAt: null,
+        type: null,
       })
       expect(h.payoutRequestFindFirst).toHaveBeenCalledWith({
         where: eq(payoutRequests.id, 'pr-imp'),
@@ -622,6 +639,8 @@ describe('describeReferent', () => {
         fundingSource: null,
         currency: null,
         creditsCompanyAccount: false,
+        deletedAt: null,
+        type: null,
       })
     })
 
@@ -643,10 +662,12 @@ describe('describeReferent', () => {
         fundingSource: null,
         currency: 'USDT',
         creditsCompanyAccount: false,
+        deletedAt: null,
+        type: 'PAYOUT',
       })
       expect(h.txFindFirst).toHaveBeenLastCalledWith({
         where: and(eq(transactions.id, 'payout-tx-1'), eq(transactions.type, 'PAYOUT')),
-        columns: { status: true, fundingSource: true, currency: true },
+        columns: { status: true, fundingSource: true, currency: true, deletedAt: true },
       })
     })
 
@@ -663,6 +684,73 @@ describe('describeReferent', () => {
     })
   })
 
+  describe('a soft-deleted referent is reported as deleted, not settled, crediting nothing', () => {
+    const deletedAt = new Date('2026-12-10T08:00:00.000Z')
+    const creditingRow = {
+      status: 'PAID',
+      fundingSource: COMPANY_ACCOUNT_FUNDING_SOURCE,
+      currency: 'USDT',
+      deletedAt,
+    }
+    const DELETED = {
+      exists: true,
+      settled: false,
+      status: 'PAID',
+      fundingSource: COMPANY_ACCOUNT_FUNDING_SOURCE,
+      currency: 'USDT',
+      creditsCompanyAccount: false,
+      deletedAt: '2026-12-10T08:00:00.000Z',
+    }
+
+    it('PAYOUT found by its request', async () => {
+      const h = makeHarness({ payoutRow: creditingRow })
+      expect(await h.priv.describeReferent(h.client, 'PAYOUT', 'pr-1')).toEqual({
+        ...DELETED,
+        type: 'PAYOUT',
+      })
+    })
+
+    it('PAYOUT found by its own id', async () => {
+      const h = makeHarness()
+      h.txFindFirst.mockResolvedValueOnce(undefined).mockResolvedValueOnce(creditingRow)
+      expect(await h.priv.describeReferent(h.client, 'PAYOUT', 'payout-tx-1')).toEqual({
+        ...DELETED,
+        type: 'PAYOUT',
+      })
+    })
+
+    it.each(['ADMIN_INCOME', 'COMPANY_DEPOSIT', 'SALARY'])('%s', async (type) => {
+      const h = makeHarness({ txRow: { ...creditingRow, type } })
+      expect(await h.priv.describeReferent(h.client, type, 'tx-1')).toEqual({ ...DELETED, type })
+    })
+
+    it('a live SALARY is settled and credits nothing', async () => {
+      const h = makeHarness({
+        txRow: { type: 'SALARY', status: 'PAID', currency: 'USDT', fundingSource: null },
+      })
+      expect(await h.priv.describeReferent(h.client, 'SALARY', 'tx-1')).toEqual({
+        exists: true,
+        settled: true,
+        status: 'PAID',
+        fundingSource: null,
+        currency: 'USDT',
+        creditsCompanyAccount: false,
+        deletedAt: null,
+        type: 'SALARY',
+      })
+    })
+
+    it('a payout request without a ledger row names no transaction: no type, not deleted', async () => {
+      const h = makeHarness({ payoutRequestRow: { status: 'PAID', txHash: H1 } })
+      expect(await h.priv.describeReferent(h.client, 'PAYOUT', 'pr-2')).toMatchObject({
+        exists: true,
+        settled: true,
+        deletedAt: null,
+        type: null,
+      })
+    })
+  })
+
   describe('non-PAYOUT purposes (read the transaction by id)', () => {
     it('looks the row up by id with the narrow column set', async () => {
       const h = makeHarness({
@@ -671,7 +759,13 @@ describe('describeReferent', () => {
       await h.priv.describeReferent(h.client, 'ADMIN_INCOME', 'tx-1')
       expect(h.txFindFirst).toHaveBeenCalledWith({
         where: eq(transactions.id, 'tx-1'),
-        columns: { type: true, status: true, currency: true, fundingSource: true },
+        columns: {
+          type: true,
+          status: true,
+          currency: true,
+          fundingSource: true,
+          deletedAt: true,
+        },
       })
       expect(h.payoutRequestFindFirst).not.toHaveBeenCalled()
     })
@@ -692,6 +786,8 @@ describe('describeReferent', () => {
         fundingSource: null,
         currency: 'USDT',
         creditsCompanyAccount: true,
+        deletedAt: null,
+        type: 'COMPANY_DEPOSIT',
       })
     })
 
@@ -738,6 +834,8 @@ describe('describeReferent', () => {
         fundingSource: COMPANY_ACCOUNT_FUNDING_SOURCE,
         currency: 'USDT',
         creditsCompanyAccount: true,
+        deletedAt: null,
+        type: 'ADMIN_INCOME',
       })
     })
 
@@ -812,6 +910,7 @@ describe('resolveReceiptHashTransition', () => {
     const res = await h.priv.resolveReceiptHashTransition(
       ownRow({ type: 'PAYOUT', txHash: H2 }),
       H1_URL_UPPER,
+      ADMIN,
     )
     expect(res).toEqual(NOOP)
     expect(h.consumedFindFirst).not.toHaveBeenCalled()
@@ -822,6 +921,7 @@ describe('resolveReceiptHashTransition', () => {
     const res = await h.priv.resolveReceiptHashTransition(
       ownRow({ fundingSource: null }),
       H1_URL_UPPER,
+      ADMIN,
     )
     expect(res).toEqual({ txHashPatch: { txHash: H1 }, claimHash: H1, staleClaim: false })
     expect(h.consumedFindFirst).toHaveBeenCalledTimes(1)
@@ -829,18 +929,24 @@ describe('resolveReceiptHashTransition', () => {
 
   it('unchanged evidence (same hash, even in another notation) → no-op', async () => {
     const h = makeHarness()
-    expect(await h.priv.resolveReceiptHashTransition(ownRow({ txHash: H1 }), H1_URL_UPPER)).toEqual(
-      NOOP,
-    )
+    expect(
+      await h.priv.resolveReceiptHashTransition(ownRow({ txHash: H1 }), H1_URL_UPPER, ADMIN),
+    ).toEqual(NOOP)
     expect(h.consumedFindFirst).not.toHaveBeenCalled()
   })
 
   it('no hash before and none now → no-op (not a stale claim)', async () => {
     const h = makeHarness()
     expect(
-      await h.priv.resolveReceiptHashTransition(ownRow({ txHash: null }), 'https://example.com/x'),
+      await h.priv.resolveReceiptHashTransition(
+        ownRow({ txHash: null }),
+        'https://example.com/x',
+        ADMIN,
+      ),
     ).toEqual(NOOP)
-    expect(await h.priv.resolveReceiptHashTransition(ownRow({ txHash: null }), null)).toEqual(NOOP)
+    expect(
+      await h.priv.resolveReceiptHashTransition(ownRow({ txHash: null }), null, ADMIN),
+    ).toEqual(NOOP)
   })
 
   it('new evidence drops the hash while a claim stands → staleClaim, recorded hash and claim both kept', async () => {
@@ -848,16 +954,21 @@ describe('resolveReceiptHashTransition', () => {
     const res = await h.priv.resolveReceiptHashTransition(
       ownRow({ txHash: H1 }),
       'https://example.com/receipt.pdf',
+      ADMIN,
     )
     expect(res).toEqual({ txHashPatch: {}, claimHash: null, staleClaim: true })
     expect(h.consumedFindFirst).not.toHaveBeenCalled()
-    const resNull = await h.priv.resolveReceiptHashTransition(ownRow({ txHash: H1 }), null)
+    const resNull = await h.priv.resolveReceiptHashTransition(ownRow({ txHash: H1 }), null, ADMIN)
     expect(resNull).toEqual({ txHashPatch: {}, claimHash: null, staleClaim: true })
   })
 
   it('first hash on the row, not yet consumed → patch the column and claim it', async () => {
     const h = makeHarness({ consumedFindFirst: undefined })
-    const res = await h.priv.resolveReceiptHashTransition(ownRow({ txHash: null }), H1_URL_UPPER)
+    const res = await h.priv.resolveReceiptHashTransition(
+      ownRow({ txHash: null }),
+      H1_URL_UPPER,
+      ADMIN,
+    )
     expect(res).toEqual({ txHashPatch: { txHash: H1 }, claimHash: H1, staleClaim: false })
     expect(h.consumedFindFirst).toHaveBeenCalledWith({
       where: and(eq(consumedTxHashes.txHash, H1), isNull(consumedTxHashes.releasedAt)),
@@ -867,43 +978,187 @@ describe('resolveReceiptHashTransition', () => {
 
   it('hash swapped to a different, unconsumed one → patch to the new hash and claim it', async () => {
     const h = makeHarness()
-    const res = await h.priv.resolveReceiptHashTransition(ownRow({ txHash: H2 }), H1)
+    const res = await h.priv.resolveReceiptHashTransition(ownRow({ txHash: H2 }), H1, ADMIN)
     expect(res).toEqual({ txHashPatch: { txHash: H1 }, claimHash: H1, staleClaim: false })
   })
 
   it('new hash already owned by THIS row → patch the column, claim nothing again', async () => {
     const h = makeHarness({ consumedFindFirst: { purpose: 'ADMIN_INCOME', referenceId: 'tx-own' } })
-    const res = await h.priv.resolveReceiptHashTransition(ownRow({ txHash: null }), H1)
+    const res = await h.priv.resolveReceiptHashTransition(ownRow({ txHash: null }), H1, ADMIN)
     expect(res).toEqual({ txHashPatch: { txHash: H1 }, claimHash: null, staleClaim: false })
   })
 
   it('new hash owned by ANOTHER row → 400 FINANCE_TX_HASH_ALREADY_CONSUMED', async () => {
     const h = makeHarness({ consumedFindFirst: { purpose: 'PAYOUT', referenceId: 'someone-else' } })
     await expect(
-      h.priv.resolveReceiptHashTransition(ownRow({ txHash: null }), H1),
+      h.priv.resolveReceiptHashTransition(ownRow({ txHash: null }), H1, ADMIN),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED', statusCode: 400 },
       status: 400,
     })
   })
 
+  it('new hash held by a DELETED record → an ADMIN is told so, a MANAGER is not (#1697)', async () => {
+    const d = {
+      consumedFindFirst: { purpose: 'SALARY', referenceId: 'gone' },
+      txRow: { type: 'SALARY', status: 'PAID', currency: 'USDT', deletedAt: new Date() },
+    }
+    await expect(
+      makeHarness(d).priv.resolveReceiptHashTransition(ownRow({ txHash: null }), H1, ADMIN),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_HASH_HELD_BY_DELETED' } })
+    await expect(
+      makeHarness(d).priv.resolveReceiptHashTransition(ownRow({ txHash: null }), H1, {
+        ...ADMIN,
+        role: 'MANAGER',
+      }),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' } })
+  })
+
   it('new hash owned by a claim with no referenceId → also a different owner → 400', async () => {
     const h = makeHarness({ consumedFindFirst: { purpose: 'PAYOUT', referenceId: null } })
     await expect(
-      h.priv.resolveReceiptHashTransition(ownRow({ txHash: null }), H1),
+      h.priv.resolveReceiptHashTransition(ownRow({ txHash: null }), H1, ADMIN),
     ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' } })
   })
 })
 
-describe('audit record helpers', () => {
-  it('recordReclaimAfterRelease: journals the normalized hash, falls back target to actor, warns', async () => {
+describe('resolveReceiptHashTransition — malformed hash', () => {
+  const row = (over: Record<string, unknown> = {}) => ({
+    id: 'tx-own',
+    type: 'ADMIN_INCOME',
+    txHash: null,
+    receiptExternalUrl: null,
+    ...over,
+  })
+  const MALFORMED = `https://etherscan.io/tx/0x${'a'.repeat(63)}`
+  const NOOP = { txHashPatch: {}, claimHash: null, staleClaim: false }
+
+  it('a new link with a malformed hash → 400 FINANCE_TX_HASH_INVALID, no registry read', async () => {
+    for (const txHash of [null, H1]) {
+      const h = makeHarness()
+      await expect(
+        h.priv.resolveReceiptHashTransition(row({ txHash }), MALFORMED, ADMIN),
+      ).rejects.toMatchObject({ status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } })
+      expect(h.consumedFindFirst).not.toHaveBeenCalled()
+    }
+  })
+
+  it('the malformed link the row already stores is no new evidence → no-op', async () => {
     const h = makeHarness()
-    await h.priv.recordReclaimAfterRelease(h.client, {
+    expect(
+      await h.priv.resolveReceiptHashTransition(
+        row({ receiptExternalUrl: MALFORMED }),
+        MALFORMED,
+        ADMIN,
+      ),
+    ).toEqual(NOOP)
+  })
+
+  it('a PAID salary follows the same transition as an income (#1697)', async () => {
+    const paid = (over = {}) => row({ type: 'SALARY', status: 'PAID', ...over })
+    expect(
+      await makeHarness().priv.resolveReceiptHashTransition(paid({ txHash: H2 }), H1, ADMIN),
+    ).toEqual({ txHashPatch: { txHash: H1 }, claimHash: H1, staleClaim: false })
+    expect(
+      await makeHarness().priv.resolveReceiptHashTransition(paid({ txHash: H2 }), null, ADMIN),
+    ).toEqual({ txHashPatch: {}, claimHash: null, staleClaim: true })
+    await expect(
+      makeHarness().priv.resolveReceiptHashTransition(paid(), MALFORMED, ADMIN),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_HASH_INVALID' } })
+    const held = makeHarness({ consumedFindFirst: { purpose: 'PAYOUT', referenceId: 'other' } })
+    await expect(held.priv.resolveReceiptHashTransition(paid(), H1, ADMIN)).rejects.toMatchObject({
+      response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
+    })
+  })
+
+  it('a PENDING salary claims nothing yet (its pay does), but refuses a malformed new link', async () => {
+    const pending = row({ type: 'SALARY', status: 'PENDING' })
+    const h = makeHarness()
+    expect(await h.priv.resolveReceiptHashTransition(pending, H1, ADMIN)).toEqual(NOOP)
+    await expect(
+      h.priv.resolveReceiptHashTransition(pending, MALFORMED, ADMIN),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_HASH_INVALID' } })
+    expect(
+      await h.priv.resolveReceiptHashTransition(
+        { ...pending, receiptExternalUrl: MALFORMED },
+        MALFORMED,
+        ADMIN,
+      ),
+    ).toEqual(NOOP)
+    expect(h.consumedFindFirst).not.toHaveBeenCalled()
+  })
+
+  it('a row that consumes no transfer is not checked', async () => {
+    const h = makeHarness()
+    expect(
+      await h.priv.resolveReceiptHashTransition(row({ type: 'EXPENSE' }), MALFORMED, ADMIN),
+    ).toEqual(NOOP)
+  })
+})
+
+describe('consumedRefusal — who learns that the holder is deleted (#1697, criterion 7)', () => {
+  const DELETED_AT = new Date('2026-12-18T09:30:00.000Z')
+  const holder = (over: Record<string, unknown> = {}) => ({
+    consumedFindFirst: { purpose: 'SALARY', referenceId: 'tx-1' },
+    txRow: {
+      type: 'SALARY',
+      status: 'PAID',
+      currency: 'USDT',
+      fundingSource: 'ADMIN_PERSONAL',
+      deletedAt: DELETED_AT,
+      ...over,
+    },
+  })
+  const bodyOf = async (h: ReturnType<typeof makeHarness>, hash: string | null, u: SessionUser) => {
+    const err = await h.svcClaim.consumedRefusal(hash, u)
+    expect(err.getStatus()).toBe(400)
+    return err.getResponse() as { code: string }
+  }
+
+  it('an ADMIN is told that a deleted record holds the hash', async () => {
+    const h = makeHarness(holder())
+    expect((await bodyOf(h, H1, ADMIN)).code).toBe('FINANCE_TX_HASH_HELD_BY_DELETED')
+    expect(h.txFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: eq(transactions.id, 'tx-1') }),
+    )
+  })
+
+  it('an ADMIN gets the generic code for a live holder, a free hash and no hash', async () => {
+    expect((await bodyOf(makeHarness(holder({ deletedAt: null })), H1, ADMIN)).code).toBe(
+      'FINANCE_TX_HASH_ALREADY_CONSUMED',
+    )
+    const free = makeHarness({ ...holder(), consumedFindFirst: undefined })
+    expect((await bodyOf(free, H1, ADMIN)).code).toBe('FINANCE_TX_HASH_ALREADY_CONSUMED')
+    expect(free.txFindFirst).not.toHaveBeenCalled()
+    const none = makeHarness(holder())
+    expect((await bodyOf(none, null, ADMIN)).code).toBe('FINANCE_TX_HASH_ALREADY_CONSUMED')
+    expect(none.consumedFindFirst).not.toHaveBeenCalled()
+  })
+
+  it.each(['MANAGER', 'SENIOR', 'JUNIOR', 'HR', 'ACCOUNTANT', 'DROP'] as const)(
+    'a %s gets the generic body, the same for a deleted and a live holder, and nothing is read',
+    async (role) => {
+      const user = { ...ADMIN, role } as SessionUser
+      const deleted = makeHarness(holder())
+      const body = await bodyOf(deleted, H1, user)
+      expect(body.code).toBe('FINANCE_TX_HASH_ALREADY_CONSUMED')
+      expect(body).toEqual(await bodyOf(makeHarness(holder({ deletedAt: null })), H1, user))
+      expect(deleted.consumedFindFirst).not.toHaveBeenCalled()
+      expect(deleted.txFindFirst).not.toHaveBeenCalled()
+    },
+  )
+})
+
+describe('audit record helpers', () => {
+  it('recordReclaimAfterRelease: journals the normalized hash, returns the record, logs nothing yet', async () => {
+    const h = makeHarness()
+    const record = {
       path: 'createAdminIncome',
       txHash: H1_URL_UPPER,
       referenceId: 'tx-7',
       actorId: 'actor-1',
-    })
+    }
+    expect(await h.priv.recordReclaimAfterRelease(h.client, record)).toEqual(record)
     expect(h.inserts).toHaveLength(1)
     expect(h.inserts[0]!.table).toBe(transactionAuditLog)
     expect(h.inserts[0]!.values).toEqual({
@@ -912,14 +1167,11 @@ describe('audit record helpers', () => {
       action: 'ONCHAIN_HASH_RECLAIMED_AFTER_RELEASE',
       metadata: { path: 'createAdminIncome', txHash: H1, referenceId: 'tx-7' },
     })
-    expect(h.events).toEqual([
-      'insert',
-      'warn:[onchain-registry] previously RELEASED hash consumed again — ' +
-        'path=createAdminIncome referenceId=tx-7 actorId=actor-1.',
-    ])
+    // #1697: the transaction may still roll back or be retried, so the WARN waits for the commit.
+    expect(h.events).toEqual(['insert'])
   })
 
-  it('recordReclaimAfterRelease: no referenceId → target is the actor, log says none', async () => {
+  it('recordReclaimAfterRelease: no referenceId → target is the actor', async () => {
     const h = makeHarness()
     await h.priv.recordReclaimAfterRelease(h.client, {
       path: 'p',
@@ -933,10 +1185,21 @@ describe('audit record helpers', () => {
       action: 'ONCHAIN_HASH_RECLAIMED_AFTER_RELEASE',
       metadata: { path: 'p', txHash: H2, referenceId: null },
     })
-    expect(h.events[1]).toBe(
+  })
+
+  it('logReclaimAfterRelease: warns once per record, nothing for a claim that follows no release', () => {
+    const h = makeHarness()
+    const record = { path: 'p', txHash: H2, referenceId: 'tx-7', actorId: 'actor-2' }
+    h.svcClaim.logReclaimAfterRelease(null)
+    expect(h.events).toEqual([])
+    h.svcClaim.logReclaimAfterRelease(record)
+    h.svcClaim.logReclaimAfterRelease({ ...record, referenceId: null })
+    expect(h.events).toEqual([
+      'warn:[onchain-registry] previously RELEASED hash consumed again — ' +
+        'path=p referenceId=tx-7 actorId=actor-2.',
       'warn:[onchain-registry] previously RELEASED hash consumed again — ' +
         'path=p referenceId=none actorId=actor-2.',
-    )
+    ])
   })
 
   it('recordReceiptClaimDivergence: journals against the transaction and warns', async () => {
@@ -1039,6 +1302,6 @@ describe('facade wiring — adminUpdateTransaction forwards the new receipt link
     await svc.adminUpdateTransaction(row.id, { receiptExternalUrl: H1_URL_UPPER }, ADMIN)
 
     expect(resolve).toHaveBeenCalledTimes(1)
-    expect(resolve).toHaveBeenCalledWith(row, H1_URL_UPPER)
+    expect(resolve).toHaveBeenCalledWith(row, H1_URL_UPPER, ADMIN)
   })
 })

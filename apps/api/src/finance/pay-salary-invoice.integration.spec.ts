@@ -276,7 +276,7 @@ describe.skipIf(!hasDatabaseUrl())(
         {
           fundingSource: 'COMPANY_ACCOUNT',
           currency: 'USDT',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xpaysalaryinvoicespec',
+          receiptExternalUrl: 'https://etherscan.io/address/0xpaysalaryinvoicespec',
         },
         ADMIN,
       )

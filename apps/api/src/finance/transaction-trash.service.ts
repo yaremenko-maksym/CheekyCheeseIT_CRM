@@ -6,7 +6,7 @@ import { DatabaseService } from '../database/database.service'
 import { pendingObligations, transactionAuditLog, transactions, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { isRegistryConflict } from './finance-predicates.util'
-import { OnChainClaimService } from './onchain-claim.service'
+import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { consumeTxHash, findConsumedTxHash, normalizeOnChainTxHash } from './onchain-tx'
 import { assertTransactionVisible } from './transaction-visibility.util'
 
@@ -166,6 +166,7 @@ export class TransactionTrashService {
 
     const effectiveActorId = currentUser.impersonatorId ?? currentUser.id
 
+    let reclaimed: ReclaimRecord | null = null
     await this.db.db.transaction(async (dbtx) => {
       // security-review PR #456 (MED-1, restore↔restore TOCTOU): symmetric to
       // adminDeleteTransaction — re-assert `deleted_at IS NOT NULL` in the
@@ -185,8 +186,12 @@ export class TransactionTrashService {
       if (!restored) {
         throw apiError('FINANCE_TRANSACTION_NOT_DELETED', HttpStatus.BAD_REQUEST)
       }
-      if (restored.type === 'ADMIN_INCOME') {
-        await this.claimRestoredIncomeTxHash(dbtx, id, restored.txHash, currentUser)
+      if (restored.type === 'ADMIN_INCOME' || restored.type === 'SALARY') {
+        reclaimed = await this.claimRestoredTxHash(
+          dbtx,
+          { id, type: restored.type, txHash: restored.txHash },
+          currentUser,
+        )
       }
 
       // Journal INSIDE the same transaction — a restore without its record
@@ -201,43 +206,44 @@ export class TransactionTrashService {
         },
       })
     })
+    this.onChainClaim.logReclaimAfterRelease(reclaimed)
   }
 
   /**
-   * QA-LOW-3 (#1689 fix round 2): an ADMIN may release the hash of a deleted income, and another
-   * record may spend that transfer before the income comes back. The restored row claims its hash
-   * again, or the restore is refused: one transfer never has two live rows.
+   * QA-LOW-3 (#1689 fix round 2): an ADMIN may release the hash of a deleted record (an income or,
+   * since #1697, a salary), and another record may spend that transfer before this one comes back.
+   * The restored row claims its hash again, or the restore is refused: one transfer never has two
+   * live rows.
    */
-  private async claimRestoredIncomeTxHash(
+  private async claimRestoredTxHash(
     dbtx: DrizzleTx,
-    id: string,
-    storedHash: string | null,
+    row: { id: string; type: 'ADMIN_INCOME' | 'SALARY'; txHash: string | null },
     currentUser: SessionUser,
-  ): Promise<void> {
-    const txHash = normalizeOnChainTxHash(storedHash)
-    if (!txHash) return
+  ): Promise<ReclaimRecord | null> {
+    const { id } = row
+    const txHash = normalizeOnChainTxHash(row.txHash)
+    if (!txHash) return null
     const owner = await findConsumedTxHash(dbtx, txHash)
-    if (owner?.referenceId === id) return
-    if (owner) throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+    if (owner?.referenceId === id) return null
+    if (owner) throw apiError('FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
     try {
       const claim = await consumeTxHash(dbtx, {
         txHash,
-        purpose: 'ADMIN_INCOME',
+        purpose: row.type,
         referenceId: id,
         consumedByUserId: currentUser.id,
       })
-      if (claim.reclaimedAfterRelease) {
-        await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
-          path: 'restoreTransactionRow',
-          txHash,
-          referenceId: id,
-          actorId: currentUser.impersonatorId ?? currentUser.id,
-        })
-      }
+      if (!claim.reclaimedAfterRelease) return null
+      return await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
+        path: 'restoreTransactionRow',
+        txHash,
+        referenceId: id,
+        actorId: currentUser.impersonatorId ?? currentUser.id,
+      })
     } catch (err) {
       // Another record claimed the transfer between the read above and this insert.
       if (isRegistryConflict(err)) {
-        throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+        throw apiError('FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
       }
       throw err
     }

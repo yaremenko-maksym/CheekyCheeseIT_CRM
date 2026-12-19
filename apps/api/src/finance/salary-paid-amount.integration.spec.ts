@@ -114,7 +114,7 @@ class TestDatabaseModule {}
 })
 class PaidAmountTestModule {}
 
-const RECEIPT = 'https://etherscan.io/tx/0xsalarypaidamountspec'
+const RECEIPT = 'https://etherscan.io/address/0xsalarypaidamountspec'
 
 /**
  * No DATABASE_URL = the `DATABASE_URL= git push` convention and the unit-only

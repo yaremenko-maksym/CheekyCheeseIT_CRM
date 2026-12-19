@@ -141,7 +141,7 @@ class LedgerTestModule {}
 // explorer-only). This spec is about the ledger reconciliation, not the
 // receipt gate itself (covered by finance.receipts.spec.ts) — a fixed valid
 // explorer url keeps every call site deterministic.
-const RECEIPT = { receiptExternalUrl: 'https://etherscan.io/tx/0xcompanyledgerspec' }
+const RECEIPT = { receiptExternalUrl: 'https://etherscan.io/address/0xcompanyledgerspec' }
 
 // SEC-1 (mega-audit wave 2, round 5) — the off-currency guard's own thrown
 // message is deliberately count-only (SEC-2: no sums, no ids, no names), so

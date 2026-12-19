@@ -170,7 +170,9 @@ function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>)
       claimHash: null,
       staleClaim: false,
     })),
-    recordReclaimAfterRelease: vi.fn(async () => undefined),
+    consumedRefusal: vi.fn(async () => new Error('refused')),
+    recordReclaimAfterRelease: vi.fn(async (_tx: unknown, record: unknown) => record),
+    logReclaimAfterRelease: vi.fn(),
     recordReceiptClaimDivergence: vi.fn(async () => undefined),
   }
   const invoices = {

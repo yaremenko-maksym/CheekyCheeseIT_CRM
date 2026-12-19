@@ -278,8 +278,8 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('AC1-a: two concurrent confirmPayout → exactly one PAYOUT_CONFIRMED, second throws', async () => {
       const payoutTxId = await seedPayoutTx('1000')
-      const CRYPTO_HASH = '0x' + 'aa'.repeat(32) + 'bb'
-      const CRYPTO_HASH2 = '0x' + 'cc'.repeat(32) + 'dd'
+      const CRYPTO_HASH = '0x' + 'aa'.repeat(31) + 'bb'
+      const CRYPTO_HASH2 = '0x' + 'cc'.repeat(31) + 'dd'
 
       const results = await Promise.allSettled([
         svc.confirmPayout(payoutTxId, ADMIN.id, ADMIN, { method: 'CRYPTO', txHash: CRYPTO_HASH }),
@@ -319,14 +319,14 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('AC1-b: sequential second confirmPayout throws BadRequest (already confirmed)', async () => {
       const payoutTxId = await seedPayoutTx('500')
-      const HASH = '0x' + 'ee'.repeat(32) + 'ff'
+      const HASH = '0x' + 'ee'.repeat(31) + 'ff'
 
       await svc.confirmPayout(payoutTxId, ADMIN.id, ADMIN, { method: 'CRYPTO', txHash: HASH })
 
       await expect(
         svc.confirmPayout(payoutTxId, ADMIN.id, ADMIN, {
           method: 'CRYPTO',
-          txHash: '0x' + '11'.repeat(32) + '22',
+          txHash: '0x' + '11'.repeat(31) + '22',
         }),
       ).rejects.toThrow()
 

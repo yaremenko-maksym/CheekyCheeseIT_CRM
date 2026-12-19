@@ -807,9 +807,8 @@ describe('paySalary — #11: ADMIN_PERSONAL atomic flip (no duplicate invoice)',
               Promise.resolve({ id: 'admin-1', role: 'ADMIN', displayName: 'Admin' }),
           },
         },
-        update: () => ({
-          set: setSpy,
-        }),
+        transaction: (cb: (tx: unknown) => Promise<unknown>) =>
+          cb({ update: () => ({ set: setSpy }) }),
         // CR-M-1: the post-claim re-read that names WHY the flip matched zero
         // rows. This describe's zero-row case is the documented "already PAID"
         // race, so that is what the row reads back as.

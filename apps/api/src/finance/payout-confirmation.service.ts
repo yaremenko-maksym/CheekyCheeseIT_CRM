@@ -8,7 +8,7 @@ import { uniqueViolationConstraint, withDeadlockRetry } from '../database/pg-err
 import { payoutRequests, transactionAuditLog, transactions, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
-import { OnChainClaimService } from './onchain-claim.service'
+import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { consumeTxHash, findConsumedTxHash } from './onchain-tx'
 import {
   CLAIMED_REQUEST_COLUMNS,
@@ -331,7 +331,7 @@ export class PayoutConfirmationService {
     // transaction below is the authoritative guard.
     if (recordedTxHash) {
       if (await findConsumedTxHash(this.db.db, recordedTxHash)) {
-        throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+        throw await this.onChainClaim.consumedRefusal(recordedTxHash, currentUser)
       }
       const paidWithHash = await this.db.db.query.payoutRequests.findFirst({
         where: and(
@@ -346,6 +346,7 @@ export class PayoutConfirmationService {
       }
     }
 
+    let reclaimed: ReclaimRecord | null = null
     try {
       const confirm = async (dbtx: DrizzleTx): Promise<void> => {
         // D-PAYOUT: on the write transaction, before the claim, so nothing is written for a
@@ -396,14 +397,14 @@ export class PayoutConfirmationService {
             referenceId: claimReferenceId,
             consumedByUserId: currentUser.id,
           })
-          if (claim.reclaimedAfterRelease) {
-            await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
-              path: 'confirmPayout',
-              txHash: recordedTxHash,
-              referenceId: claimReferenceId,
-              actorId: effectiveActorId,
-            })
-          }
+          reclaimed = claim.reclaimedAfterRelease
+            ? await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
+                path: 'confirmPayout',
+                txHash: recordedTxHash,
+                referenceId: claimReferenceId,
+                actorId: effectiveActorId,
+              })
+            : null
         }
 
         // A PAYOUT without a request (legacy): there is no batch to settle, so the confirmation is
@@ -478,13 +479,15 @@ export class PayoutConfirmationService {
         constraint === 'uq_consumed_tx_hashes_active_tx_hash' ||
         constraint === 'uq_consumed_tx_hashes_tx_hash'
       ) {
-        throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+        throw await this.onChainClaim.consumedRefusal(recordedTxHash, currentUser)
       }
       if (constraint === 'uq_payout_requests_txhash_paid') {
         throw apiError('FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT', HttpStatus.BAD_REQUEST)
       }
       throw err
     }
+
+    this.onChainClaim.logReclaimAfterRelease(reclaimed)
 
     // Post-commit, like the request path: one invoice per settled request, best-effort. A bare
     // PAYOUT has no batch to invoice.

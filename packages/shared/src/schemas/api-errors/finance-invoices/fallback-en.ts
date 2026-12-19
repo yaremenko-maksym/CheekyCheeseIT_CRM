@@ -64,7 +64,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_HASH_HELD_BY_DELETED:
     'This hash belongs to a deleted record. You can release it in the "Check a hash" window',
   FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED:
-    "This income can't be restored: its transaction hash is already recorded for another payment or income",
+    "This record can't be restored: its transaction hash is already recorded for another payment or income",
   FINANCE_USDT_CONVERSION_CURRENCY_UNSUPPORTED: "{currency} can't be converted to USDT",
   FINANCE_SHARES_SUM_EXCEEDS_100: "The senior's and drop's shares add up to more than 100%",
   FINANCE_INCOME_OWN_PROJECTS_ONLY: 'You can only declare income for your own project',

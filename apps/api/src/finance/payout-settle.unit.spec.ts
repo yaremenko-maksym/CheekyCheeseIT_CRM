@@ -138,6 +138,8 @@ interface World {
   /** what `resolveSoleAdmin` returns (or throws, when an Error). */
   soleAdmin: { id: string; walletUsdtErc20: string | null } | Error
   consumed: Row | undefined
+  /** The record a claim names, read when an ADMIN is refused. */
+  holder: Row | undefined
   /** What the request claim returns; default: the claimed columns of `req`. */
   claimRows: Row[] | undefined
   payoutSource: Row[]
@@ -159,6 +161,7 @@ function defaultWorld(): World {
     reusedPaid: undefined,
     soleAdmin: { id: ADMIN.id, walletUsdtErc20: WALLET },
     consumed: undefined,
+    holder: undefined,
     claimRows: undefined,
     payoutSource: [
       { id: PAYOUT_ROW_ID, txDate: null, createdAt: new Date('2026-06-01T10:00:00.000Z') },
@@ -320,6 +323,7 @@ function build(patch: Partial<World> = {}) {
             return world.consumed
           },
         },
+        transactions: { findFirst: async () => world.holder },
         projects: {
           findFirst: async (args: { where: unknown }) => {
             const where = compileWhere(args.where)
@@ -1085,6 +1089,19 @@ describe('manualConfirmPayout — txHash-reuse guards (two layers)', () => {
     },
   )
 
+  it('tells an ADMIN that the holder of the hash is a deleted record (#1697)', async () => {
+    const h = build({
+      consumed: { purpose: 'ADMIN_INCOME', referenceId: 'income-1' },
+      holder: { type: 'ADMIN_INCOME', status: 'PAID', deletedAt: NOW },
+    })
+    await expectApiError(
+      h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH }),
+      'FINANCE_TX_HASH_HELD_BY_DELETED',
+      HttpStatus.BAD_REQUEST,
+    )
+    expect(h.labels()).not.toContain('tx-begin')
+  })
+
   it.each(['ADMIN_USDT', 'CASH'] as const)(
     '%s + real hash already consumed anywhere → 400 ALREADY_CONSUMED (registry fast-fail applies to EVERY method)',
     async (method) => {
@@ -1618,6 +1635,24 @@ describe('applyPayoutPaidCascade — consumed-hash registry claim', () => {
       labels.indexOf('update transactions'),
     )
     expect(h.warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('warns only after the commit, and not at all when the settlement rolls back (#1697)', async () => {
+    const released = { previousClaim: [{ releasedAt: new Date('2026-06-02T00:00:00.000Z') }] }
+    const ok = build(released)
+    ok.warn.mockImplementation(() => void ok.events.push({ label: 'warn' }))
+    await ok.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH })
+    expect(ok.labels().indexOf('warn')).toBeGreaterThan(ok.labels().lastIndexOf('tx-commit'))
+
+    const lost = build({
+      ...released,
+      failOn: { label: 'update transactions', error: new Error('a later write failed') },
+    })
+    await expect(
+      lost.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH }),
+    ).rejects.toThrow()
+    expect(lost.labels()).toContain('tx-rollback')
+    expect(lost.warn).not.toHaveBeenCalled()
   })
 })
 

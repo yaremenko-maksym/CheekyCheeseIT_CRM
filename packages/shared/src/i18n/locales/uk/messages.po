@@ -3268,7 +3268,7 @@ msgstr "Вкажіть причину відхилення"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED"
-msgstr "Відновити дохід не можна: хеш його транзакції вже записано для іншої виплати чи доходу"
+msgstr "Відновити запис не можна: хеш його транзакції вже записано для іншої виплати чи доходу"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

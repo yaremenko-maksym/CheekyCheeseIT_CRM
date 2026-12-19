@@ -190,7 +190,7 @@ describe.skipIf(!hasDatabaseUrl())(
     ) {
       return svc.declareUsdtProjectIncome(
         {
-          receiptExternalUrl: 'https://etherscan.io/tx/0xadminincomeunifiedspec',
+          receiptExternalUrl: 'https://etherscan.io/address/0xadminincomeunifiedspec',
           ...body,
           idempotencyKey: randomUUID(),
         },
@@ -340,7 +340,7 @@ describe.skipIf(!hasDatabaseUrl())(
             projectId: ADMIN_OWN_USDT_PROJECT,
             amount: 500,
             currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xadminincomeunifiedspecguard',
+            receiptExternalUrl: 'https://etherscan.io/address/0xadminincomeunifiedspecguard',
           },
           ADMIN_MAKSYM,
         ),
