@@ -41,6 +41,7 @@ function fixture(
     connectionPresent?: boolean
     currentArtifactPresent?: boolean
     claim?: boolean
+    artifactClaim?: boolean
     expiresAt?: Date
     artifactOverrides?: Partial<typeof artifact>
     rowPresent?: boolean
@@ -57,6 +58,9 @@ function fixture(
     playback: vi.fn().mockResolvedValue({ url: 'https://play.example.test' }),
   }
   const returning = vi.fn().mockResolvedValue(overrides.claim === false ? [] : [{ id: attempt.id }])
+  const artifactReturning = vi
+    .fn()
+    .mockResolvedValue(overrides.artifactClaim === false ? [] : [{ id: resolvedArtifact.id }])
   const dbUpdateRecords: Array<{
     table: unknown
     values: Record<string, unknown>
@@ -69,7 +73,7 @@ function fixture(
       return {
         where: (filter: unknown) => {
           dbUpdateRecords.push({ table, values, filter })
-          return { returning }
+          return { returning: table === recordingMediaArtifacts ? artifactReturning : returning }
         },
       }
     },
@@ -180,6 +184,7 @@ function fixture(
     db,
     tx,
     returning,
+    artifactReturning,
     set,
     dbUpdateRecords,
     txSet,
@@ -1401,6 +1406,7 @@ describe('CRM media multipart completion contract', () => {
         provider,
         dbUpdateRecords,
         returning,
+        artifactReturning,
         txSelections,
         txUpdateRecords,
         txFor,
@@ -1431,6 +1437,7 @@ describe('CRM media multipart completion contract', () => {
       const artifactClaim = new PgDialect().sqlToQuery(dbUpdateRecords[1]!.filter as never)
       expect(artifactClaim.sql).toContain('"status" not in')
       expect(artifactClaim.params).toEqual([artifact.id, 'purging', 'purged'])
+      expect(artifactReturning).toHaveBeenCalledWith({ id: recordingMediaArtifacts.id })
       expect(txFor).toHaveBeenCalledWith('no key update')
       expect(txSelections.map((entry) => [entry.table, Object.keys(entry.selection)])).toEqual(
         expect.arrayContaining([
@@ -1467,6 +1474,37 @@ describe('CRM media multipart completion contract', () => {
       response: { code: 'MEDIA_UPLOAD_COMPLETING' },
     })
     expect(provider.listParts).not.toHaveBeenCalled()
+  })
+
+  it('answers the purged 410 with no further storage call when a purge won before the artifact claim', async () => {
+    const { service, provider, db } = fixture({ artifactClaim: false })
+    await expect(
+      service.complete(artifact.connectionId, `upload_${upload.id}`, onePartBody),
+    ).rejects.toMatchObject({
+      status: 410,
+      response: { code: 'MEDIA_RECORDING_PURGED' },
+    })
+    // Only the HEAD that runs before the claim.
+    expect(provider.head).toHaveBeenCalledTimes(1)
+    expect(provider.listParts).not.toHaveBeenCalled()
+    expect(provider.complete).not.toHaveBeenCalled()
+    expect(db.db.transaction).not.toHaveBeenCalled()
+  })
+
+  it('still completes when the client repeats the call after its completion lease expired', async () => {
+    const { service, provider } = fixture({
+      status: 'completing',
+      updatedAt: new Date(0),
+      artifactOverrides: { status: 'completing' },
+    })
+    provider.head
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue({ bytes: artifact.bytes, mimeType: artifact.mimeType })
+    await expect(
+      service.complete(artifact.connectionId, `upload_${upload.id}`, onePartBody),
+    ).resolves.toEqual({ artifactId: `media_${artifact.id}`, state: 'ready' })
+    expect(provider.listParts).toHaveBeenCalledTimes(1)
+    expect(provider.complete).toHaveBeenCalledTimes(1)
   })
 
   it('does not roll state back for a non-422 provider failure and preserves the original error', async () => {

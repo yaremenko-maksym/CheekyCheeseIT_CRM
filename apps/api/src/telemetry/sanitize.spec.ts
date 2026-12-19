@@ -101,6 +101,119 @@ describe('sanitizeText — a percent-encoded address', () => {
   })
 })
 
+describe('sanitizeText: an invite link', () => {
+  const token = '0123456789abcdef'.repeat(4)
+
+  it.each([
+    [
+      'inside a longer text',
+      `GET https://app.example.test/api/auth/invite/${token}?x=1 failed`,
+      'GET https://app.example.test/api/auth/invite/[redacted]?x=1 failed',
+    ],
+    [
+      'every one of several, also without a space between them',
+      `/api/auth/invite/${token},/api/auth/invite/${token} then /api/auth/invite/${token}`,
+      '/api/auth/invite/[redacted],/api/auth/invite/[redacted] then /api/auth/invite/[redacted]',
+    ],
+    [
+      'percent-encoded, in either case',
+      `/login?next=%2Fapi%2Fauth%2Finvite%2F${token}&a=1 %2fapi%2fauth%2finvite%2f${token}`,
+      '/login?next=/api/auth/invite/[redacted]&a=1 /api/auth/invite/[redacted]',
+    ],
+  ])('loses its one-time token: %s', (_name, input, expected) => {
+    expect(sanitizeText(input)).toBe(expected)
+  })
+
+  it('keeps a hash that is no invite token', () => {
+    const text = `GET /api/documents/${token} and /api/auth/invite/abc123 failed`
+    expect(sanitizeText(text)).toBe(text)
+  })
+})
+
+describe('sanitizeText: Basic credentials, a bare JWT, token and API key pairs', () => {
+  const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln-bmF0_dXJl'
+
+  it.each([
+    ['Authorization: Basic dXNlcjpwYXNz failed', 'Authorization: [redacted] failed'],
+    // "john:s3cret", "admin:secret", and the shortest one, "user:"
+    ['basic  am9objpzM2NyZXQ=, retry', '[redacted], retry'],
+    ['BASIC YWRtaW46c2VjcmV0', '[redacted]'],
+    ['Basic dXNlcjo=', '[redacted]'],
+
+    [jwt, '[redacted]'],
+    [`session ${jwt} rejected, then "${jwt}"`, 'session [redacted] rejected, then "[redacted]"'],
+    [`/cb?session%3D${jwt}&x=1`, '/cb?session%3D[redacted]&x=1'],
+    ['unsigned eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0. refused', 'unsigned [redacted] refused'],
+
+    ['GET /cb?token=hunter&x=1 failed', 'GET /cb?[redacted]&x=1 failed'],
+    ['GET /cb?access_token=%2Bab.c-d&x=1', 'GET /cb?access_[redacted]&x=1'],
+    ['/login?next=%2Fcb%3Ftoken%3Dhunter', '/login?next=%2Fcb%3F[redacted]'],
+    ['api_key=k, apiKey=/k; api-key=+k APIKEY=-k', '[redacted], [redacted]; [redacted] [redacted]'],
+    ['{"accessToken":"hunter","x":1}', '{"access[redacted]","x":1}'],
+    ["{ 'token'  :  'hunter' }", "{ '[redacted]' }"],
+    ['{\\"token\\":\\"hunter\\"}', '{\\"[redacted]\\"}'],
+    ['{\\\\"token\\\\":\\\\"hunter\\\\"}', '{\\\\"[redacted]\\\\"}'],
+    ['token = "hunter"', '[redacted]"'],
+    ['x-api-key: abcdefg1 sent', 'x-[redacted] sent'],
+    ['token  =  1abcdefg', '[redacted]'],
+    ['Incorrect API key: sk-ab/c+12.rest', 'Incorrect [redacted]'],
+  ])('redacts %s', (input, expected) => {
+    expect(sanitizeText(input)).toBe(expected)
+  })
+
+  it.each([
+    'Basic plan is not available',
+    'basic auth failed',
+    'Basic Authentication failed, BASIC AUTHENTICATION failed',
+    'Basic iOS support',
+    'WWW-Authenticate: Basic realm="CRM"',
+    'Nest 11.2.8 at recording-media.service.spec.ts:12:3 and keyJs.min.map',
+    'token expired',
+    'api key missing',
+    'Unexpected token < in JSON at position 0',
+    'Unexpected token = in JSON at position 12',
+    'Unexpected token : in JSON at position 12',
+    'Unexpected token \'<\', "<!DOCTYPE "... is not valid JSON',
+    'invalid token: expected string, received undefined',
+    'Unexpected token: line 12, column 3',
+    'unsupported token: ES2022x',
+    'apiKey: Required',
+    '{"token":null,"max_tokens":40960000}',
+    '(token) => token === expected && token=>next',
+  ])('keeps %s', (text) => {
+    expect(sanitizeText(text)).toBe(text)
+  })
+})
+
+describe('sanitizeText: every pattern stays linear', () => {
+  const LENGTH = 200_000
+  const fill = (part: string) => part.repeat(LENGTH / part.length)
+
+  it.each([
+    ['invite links', fill(`/api/auth/invite/${'a'.repeat(64)} `)],
+    ['invite paths without a token', fill('/api/auth/invite/')],
+    ['encoded invite paths', fill('%2Fapi%2Fauth%2Finvite%2F')],
+    ['Basic, a long word', `Basic ${fill('a')}`],
+    ['Basic, spaces', `Basic${fill(' ')}`],
+    ['Basic, repeated', fill('Basic ')],
+    ['JWT starts in one run', fill('eyJ-')],
+    ['JWT starts after a dot', fill('eyJa.')],
+    ['encoded JWT starts', fill('%3DeyJa')],
+    ['token, spaces', `token${fill(' ')}`],
+    ['token, spaces after the colon', `token:${fill(' ')}`],
+    ['token, backslashes', `token${fill('\\')}`],
+    ['token, backslashes after the colon', `token:${fill('\\')}`],
+    ['token, a long word', `token:${fill('a')}`],
+    ['token, repeated', fill('token')],
+    ['token, repeated with a colon', fill('token:')],
+    ['API key, repeated', fill('api-key-')],
+  ])('%s', (_name, input) => {
+    const startedAt = performance.now()
+    sanitizeText(input)
+    expect(performance.now() - startedAt).toBeLessThan(2_000)
+  })
+})
+
 describe('sanitizeAndTruncate', () => {
   it('truncates after sanitizing so a secret straddling the boundary is still redacted', () => {
     const input = `${'x'.repeat(10)}Bearer supersecrettoken`
