@@ -23,9 +23,12 @@ function makeController(): {
 } {
   const updateForUser = vi.fn(() => Promise.resolve({ items: [] }))
   const listForUser = vi.fn(() => Promise.resolve({ items: [] }))
+  // Backlog 215: the denial audit row goes through `db.db.insert(...).values(...)`.
+  const db = { db: { insert: vi.fn(() => ({ values: vi.fn(() => Promise.resolve()) })) } }
   const controller = new NotificationsController(
     { listForUser: vi.fn() } as never,
     { updateForUser, listForUser } as never,
+    db as never,
   )
   return { controller, updateForUser, listForUser }
 }
@@ -43,28 +46,28 @@ function sessionUser(over: Partial<SessionUser> = {}): SessionUser {
 }
 
 describe('PUT /notifications/preferences под имперсонацией — бэклог 205', () => {
-  it('impersonatorId задан — 403, updateForUser НЕ вызван', () => {
+  it('impersonatorId задан — 403, updateForUser НЕ вызван', async () => {
     const { controller, updateForUser } = makeController()
     const admin = sessionUser({ impersonatorId: 'f7b10000-0000-4007-b000-000000000002' })
 
     // task-i18n-stage2-task5: apiError() returns a plain HttpException, not
     // `instanceof ForbiddenException` — see the next test for the envelope
     // code this call actually throws.
-    expect(() =>
+    await expect(
       controller.updatePreferences(admin, {
         items: [{ type: 'TRANSACTION_ADDED', emailEnabled: false }],
       }),
-    ).toThrow(HttpException)
+    ).rejects.toThrow(HttpException)
     expect(updateForUser).not.toHaveBeenCalled()
   })
 
-  it('код отказа — NOTIFICATION_PREFERENCES_IMPERSONATION (task-i18n-stage2-task5)', () => {
+  it('код отказа — NOTIFICATION_PREFERENCES_IMPERSONATION (task-i18n-stage2-task5)', async () => {
     const { controller } = makeController()
     const admin = sessionUser({ impersonatorId: 'f7b10000-0000-4007-b000-000000000002' })
 
     let caught: unknown
     try {
-      controller.updatePreferences(admin, { items: [] })
+      await controller.updatePreferences(admin, { items: [] })
     } catch (err) {
       caught = err
     }

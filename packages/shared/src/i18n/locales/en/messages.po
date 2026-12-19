@@ -2560,7 +2560,7 @@ msgstr "The contract isn't ready to sign"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.CONTRACT_SIGN_IMPERSONATION"
-msgstr "You're signed in as another employee — only they can sign their contract"
+msgstr "You're signed in as another employee — only they can sign their contract. To act as yourself, click “Return to your profile”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -3770,7 +3770,7 @@ msgstr "The PDF was modified after the first signature — contact an admin"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.INVOICE_SIGN_IMPERSONATION"
-msgstr "You're signed in as another employee — only they can sign their invoice"
+msgstr "You're signed in as another employee — only they can sign their invoice. To act as yourself, click “Return to your profile”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4080,7 +4080,7 @@ msgstr "Notification not found"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.NOTIFICATION_PREFERENCES_IMPERSONATION"
-msgstr "You're signed in as another employee — notification preferences are view-only"
+msgstr "You're signed in as another employee — notification preferences are view-only. To act as yourself, click “Return to your profile”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4120,7 +4120,7 @@ msgstr "The project is already archived"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.PROJECT_DECISION_IMPERSONATION"
-msgstr "You're signed in as another employee — only they can decide on the project"
+msgstr "You're signed in as another employee — only they can decide on the project. To act as yourself, click “Return to your profile”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4445,7 +4445,7 @@ msgstr "Only an admin can change the senior's project share"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.SHARE_APPROVE_IMPERSONATION_FORBIDDEN"
-msgstr "You're signed in as another employee — only they can approve their share"
+msgstr "You're signed in as another employee — only they can approve their share. To act as yourself, click “Return to your profile”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4465,12 +4465,12 @@ msgstr "Couldn't change the share. Try again"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.SHARE_DECISION_IMPERSONATION"
-msgstr "You're signed in as another employee — only they can decide on their share"
+msgstr "You're signed in as another employee — only they can decide on their share. To act as yourself, click “Return to your profile”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.SHARE_REJECT_IMPERSONATION_FORBIDDEN"
-msgstr "You're signed in as another employee — only they can reject their share"
+msgstr "You're signed in as another employee — only they can reject their share. To act as yourself, click “Return to your profile”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -4625,7 +4625,7 @@ msgstr "A Telegram channel can only be set for a senior"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.TOS_ACCEPT_IMPERSONATION"
-msgstr "You're signed in as another employee — only they can accept the terms"
+msgstr "You're signed in as another employee — only they can accept the terms. To act as yourself, click “Return to your profile”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -7521,6 +7521,11 @@ msgstr "Owner"
 #: apps/web/app/lib/nav-model.ts
 msgid "Команда"
 msgstr "Team"
+
+#: apps/web/app/hooks/use-user-profile.ts
+#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
+msgid "Пропозицію щодо частки підтверджено"
+msgstr "Share proposal approved"
 
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
@@ -10636,6 +10641,11 @@ msgstr "{money} · {counterpartyName}"
 #: packages/shared/src/schemas/notification-registry/messages.ts
 msgid "notification.INVOICE_SIGNED.title"
 msgstr "Invoice signed"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-registry/messages.ts
+msgid "notification.percentDefaultSuffix"
+msgstr "(default)"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-registry/messages.ts

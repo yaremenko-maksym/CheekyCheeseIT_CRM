@@ -216,7 +216,7 @@ describe('AC 3 — projects: no seat, no team slot', () => {
       avatarDocumentId: null,
       role: LEGACY,
     }
-    const team = buildEffectiveTeam(project, 'ADMIN', [legacyRow])
+    const team = buildEffectiveTeam(project, { id: 'viewer', role: 'ADMIN' }, [legacyRow])
     expect(team.hrs).toEqual([])
     expect(team).not.toHaveProperty('accountants')
   })

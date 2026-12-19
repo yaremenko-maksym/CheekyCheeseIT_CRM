@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import { TosService } from './tos.service'
 import type { DatabaseService } from '../database/database.service'
+import { tosAcceptances, userAuditLog } from '../database/schema'
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -304,7 +305,7 @@ describe('TosService', () => {
     })
 
     describe('impersonation guard (fix-round 3, task-680 SR-M-3)', () => {
-      it('refuses to accept ToS under impersonation — 403, no DB write', async () => {
+      it('refuses to accept ToS under impersonation — 403, no acceptance row', async () => {
         const mockDb = makeDb()
         const service = new TosService(mockDb as unknown as DatabaseService)
 
@@ -319,10 +320,12 @@ describe('TosService', () => {
           // not `instanceof ForbiddenException` — asserted by status below.
         ).rejects.toMatchObject({ status: 403 })
 
-        // Checked before any read/write: neither getCurrent's query nor the
-        // acceptance insert is ever reached.
+        // Checked before any read/write: getCurrent's query is never reached,
+        // and the only insert is the backlog-215 denial row, never an acceptance.
         expect(mockDb.db.query.tosVersions.findFirst).not.toHaveBeenCalled()
-        expect(mockDb.db.insert).not.toHaveBeenCalled()
+        expect(mockDb.db.insert).toHaveBeenCalledTimes(1)
+        expect(mockDb.db.insert).toHaveBeenCalledWith(userAuditLog)
+        expect(mockDb.db.insert).not.toHaveBeenCalledWith(tosAcceptances)
       })
 
       it('impersonation refusal carries the TOS_ACCEPT_IMPERSONATION envelope code (task-i18n-stage2-task5)', async () => {

@@ -23,8 +23,13 @@ export type ProjectWithRelations = Project & {
  */
 export function mapProjectToDto(
   project: ProjectWithRelations,
+  /**
+   * `undefined` = no overrides supplied (treated as "no team override");
+   * `null` = the overrides load FAILED (backlog 187): the team step is unknown,
+   * so the effective senior share is reported as `null`, never a guessed number.
+   */
   teamOverridesBySeniorId:
-    Map<string, { id: string; seniorSharePercentOverride: number | null }[]> | undefined,
+    Map<string, { id: string; seniorSharePercentOverride: number | null }[]> | null | undefined,
   viewerRole: SessionUser['role'],
   /**
    * task-project-status-filter-ui. Pre-computed (batched, never queried
@@ -77,7 +82,7 @@ export function mapProjectToDto(
   // Owner decision 2026-12-03: a manager-owned project stamps senior% 0 on every income.
   if (senior && isManagerOwnedProject(project)) {
     effectiveSeniorSharePercent = 0
-  } else if (senior) {
+  } else if (senior && teamOverridesBySeniorId !== null) {
     // Stryker disable next-line ArrayDeclaration: equivalent mutant — `resolveSeniorShare` keeps only team elements whose `seniorSharePercentOverride` is non-null; Stryker's canned replacement (a bare string) has no such property, so it is filtered out exactly like `[]`.
     const applicableTeams = teamOverridesBySeniorId?.get(senior.id) ?? []
     const resolved = resolveSeniorShare(
@@ -111,6 +116,10 @@ export function mapProjectToDto(
   // emptied — JUNIOR knows they are a member of the project (they navigated
   // here) but must not see the rest of the team roster via this endpoint.
   const isJuniorViewer = viewerRole === 'JUNIOR'
+  // Backlog 163 (owner decision): a DROP sees what a JUNIOR sees for `rate`,
+  // `notesGeneral` and `members[].email`, and only those three; the rest of
+  // the JUNIOR mask would blank the DROP's own drop/share widgets.
+  const hidesJuniorRestrictedFields = isJuniorViewer || viewerRole === 'DROP'
 
   // task-admin-as-senior: when the project's senior is an ADMIN user,
   // only ADMIN viewers get the real seniorId (navigable profile).
@@ -186,7 +195,7 @@ export function mapProjectToDto(
     // Finance masking (RBAC A01): JUNIOR members must not receive rate,
     // currency, or share breakdown — these are emitted as null so the
     // DTO itself carries no sensitive data regardless of UI rendering.
-    rate: isJuniorViewer ? null : project.rate,
+    rate: hidesJuniorRestrictedFields ? null : project.rate,
     currency: isJuniorViewer ? null : project.currency,
     // Per-project SENIOR share override. NULL = senior's global default.
     seniorSharePercentOverride: isJuniorViewer
@@ -221,8 +230,8 @@ export function mapProjectToDto(
     paymentType: isJuniorViewer ? null : (project.paymentType ?? null),
     salaryReview: isJuniorViewer ? null : (project.salaryReview ?? null),
     corpTech: project.corpTech ?? null,
-    // Internal notes masked for JUNIOR.
-    notesGeneral: isJuniorViewer ? null : (project.notesGeneral ?? null),
+    // Internal notes masked for JUNIOR and DROP (backlog 163).
+    notesGeneral: hidesJuniorRestrictedFields ? null : (project.notesGeneral ?? null),
     // task-project-draft-status: never masked — a DRAFT/REJECTED project is
     // only ever mapped for a viewer `assertAccess`/`findAll` already
     // confirmed is ADMIN or an invited approver, so there is nobody left to
@@ -277,7 +286,8 @@ export function mapProjectToDto(
             id: m.id,
             userId: redact ? '[redacted]' : m.userId,
             displayName: redact ? '' : (m.user?.displayName ?? ''),
-            email: redact ? '' : (m.user?.email ?? ''),
+            // DROP: email blanked (backlog 163), same '' shape as the SENIOR redact.
+            email: redact || viewerRole === 'DROP' ? '' : (m.user?.email ?? ''),
             avatarUrl: redact ? null : (m.user?.avatarUrl ?? null),
             avatarDocumentId: redact ? null : (m.user?.avatarDocumentId ?? null),
             role: m.user?.role ?? 'JUNIOR',

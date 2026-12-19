@@ -14,6 +14,7 @@
  * is.
  */
 import { describe, expect, it, vi } from 'vitest'
+import { Logger } from '@nestjs/common'
 import type { Approval } from '@crm/shared'
 import { PendingService } from './pending.service'
 import { employeeContracts, projects, users } from '../database/schema'
@@ -982,6 +983,53 @@ describe('PendingService.getPending — PROJECT_APPROVAL viewer share (decision 
     const result = await service.getPending({ id: SENIOR_ID, role: 'SENIOR' } as never)
 
     expect(result.mine[0]?.viewerSharePercent).toBe(33)
+  })
+
+  it('backlog 187: a failed team-override query gives viewerSharePercent null (not the user default) and logs without params', async () => {
+    const approvalsService = makeFakeApprovals([
+      makeApproval({ subjectType: 'PROJECT', subjectId: PROJECT_ID, approverUserId: SENIOR_ID }),
+    ])
+    const db = makeFakeDb({
+      projects: [ACTIVE_PROJECT_ROW],
+      users: [ADMIN_USER_ROW, SENIOR_USER_ROW],
+    })
+    db.db.query.teamMembers.findMany = vi
+      .fn()
+      .mockRejectedValue(new Error(`Failed query: select ... params: ${SENIOR_ID}`))
+    const logSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    const service = new PendingService(db, approvalsService)
+
+    const result = await service.getPending({ id: SENIOR_ID, role: 'SENIOR' } as never)
+
+    expect(result.mine[0]?.viewerSharePercent).toBeNull()
+    expect(logSpy).toHaveBeenCalledWith({
+      event: 'team_overrides_load_failed',
+      seniorCount: 1,
+      errorName: 'Error',
+    })
+    expect(JSON.stringify(logSpy.mock.calls)).not.toContain(SENIOR_ID)
+    logSpy.mockRestore()
+  })
+
+  it('backlog 187: a non-Error rejection logs its typeof and still gives viewerSharePercent null', async () => {
+    const approvalsService = makeFakeApprovals([
+      makeApproval({ subjectType: 'PROJECT', subjectId: PROJECT_ID, approverUserId: SENIOR_ID }),
+    ])
+    const db = makeFakeDb({
+      projects: [ACTIVE_PROJECT_ROW],
+      users: [ADMIN_USER_ROW, SENIOR_USER_ROW],
+    })
+    db.db.query.teamMembers.findMany = vi.fn().mockRejectedValue('boom')
+    const logSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+
+    const result = await new PendingService(db, approvalsService).getPending({
+      id: SENIOR_ID,
+      role: 'SENIOR',
+    } as never)
+
+    expect(result.mine[0]?.viewerSharePercent).toBeNull()
+    expect(logSpy).toHaveBeenCalledWith(expect.objectContaining({ errorName: 'string' }))
+    logSpy.mockRestore()
   })
 
   it("passes the SENIOR's OWN default into the resolver, not the resolver's own 26 fallback", async () => {

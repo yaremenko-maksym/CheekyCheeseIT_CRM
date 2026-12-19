@@ -205,7 +205,9 @@ describe('SignContractStep', () => {
       expect(button).toHaveAttribute('aria-describedby', 'sign-contract-explain-impersonating')
 
       const banner = screen.getByTestId('sign-contract-impersonating-banner')
-      expect(banner).toHaveTextContent(i18n._(API_ERROR_MESSAGES.CONTRACT_SIGN_IMPERSONATION))
+      expect(banner.textContent).toBe(
+        'Ви увійшли як інший співробітник — підписати його контракт може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
+      )
       expect(banner).toHaveAttribute('id', 'sign-contract-explain-impersonating')
 
       // Even checking the confirm box (the only other gate) must not

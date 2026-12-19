@@ -337,10 +337,9 @@ describe('InvoiceDetailDialog', () => {
       expect(btn).toHaveAttribute('aria-describedby', 'invoice-sign-explain-impersonating')
 
       const banner = screen.getByTestId('invoice-sign-impersonating-banner')
-      // Independent literal (the catalog entry `INVOICE_SIGN_IMPERSONATION`, uk)
-      // + the closing period the banner adds.
-      expect(banner).toHaveTextContent(
-        'Ви увійшли як інший співробітник — підписати його рахунок може лише він сам.',
+      // Independent literal: the whole text, so a second closing period fails here.
+      expect(banner.textContent).toBe(
+        'Ви увійшли як інший співробітник — підписати його рахунок може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
       )
       expect(banner).toHaveAttribute('id', 'invoice-sign-explain-impersonating')
 
@@ -360,8 +359,8 @@ describe('InvoiceDetailDialog', () => {
       try {
         renderDialog({ invoice: pendingInvoice, viewer: impersonatedCounterpartyUser })
         const banner = await screen.findByTestId('invoice-sign-impersonating-banner')
-        expect(banner).toHaveTextContent(
-          "You're signed in as another employee — only they can sign their invoice.",
+        expect(banner.textContent).toBe(
+          "You're signed in as another employee — only they can sign their invoice. To act as yourself, click “Return to your profile”",
         )
       } finally {
         await loadCatalog('uk')

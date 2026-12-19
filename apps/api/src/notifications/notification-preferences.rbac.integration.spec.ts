@@ -117,6 +117,8 @@ describe.skipIf(!hasDatabaseUrl())('настройки каналов под ш�
     Object.assign(app.get(NotificationsController), {
       svc: new NotificationsService(dbService, { recordError: () => Promise.resolve() } as never),
       prefs: new NotificationPreferencesService(dbService),
+      // Backlog 215: the impersonation refusal writes its audit row through this handle.
+      db: dbService,
     })
   })
 

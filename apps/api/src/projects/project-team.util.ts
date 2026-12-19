@@ -24,15 +24,19 @@ export type EffectiveTeamRow = {
  */
 export function buildEffectiveTeam(
   project: ProjectWithRelations,
-  viewerRole: SessionUser['role'],
+  viewer: Pick<SessionUser, 'id' | 'role'>,
   teamRows: EffectiveTeamRow[],
 ): EffectiveTeam {
+  const viewerRole = viewer.role
   // task-admin-as-senior: when the project's senior is an ADMIN user,
   // non-privileged viewers (SENIOR/HR/DROP) must not receive PII (email)
   // or a navigable profile link. ADMIN see everything as-is.
   const isAdminSeniorProject = project.senior?.role === 'ADMIN'
   const isPrivilegedViewerForSenior = viewerRole === 'ADMIN'
   const maskAdminSenior = isAdminSeniorProject && !isPrivilegedViewerForSenior
+  // Backlog 163 (owner decision): a DROP gets nobody else's e-mail. Only the DROP's own one stays:
+  // a DROP viewer may be a former one, whose approval row still opens the DRAFT or REJECTED project.
+  const hidesOthersEmail = viewerRole === 'DROP'
 
   const senior = project.senior
     ? {
@@ -40,7 +44,7 @@ export function buildEffectiveTeam(
         displayName: project.senior.displayName,
         // Mask email when senior is ADMIN and viewer is non-privileged.
         // Empty string keeps the type contract (z.string()) while leaking nothing.
-        email: maskAdminSenior ? '' : project.senior.email,
+        email: maskAdminSenior || hidesOthersEmail ? '' : project.senior.email,
         avatarUrl: project.senior.avatarUrl ?? null,
         avatarDocumentId: project.senior.avatarDocumentId ?? null,
         // EffectiveTeam.senior.role is typed as 'SENIOR' in the shared schema
@@ -59,7 +63,7 @@ export function buildEffectiveTeam(
       id: r.id,
       userId: r.userId,
       displayName: r.displayName,
-      email: r.email,
+      email: hidesOthersEmail ? '' : r.email,
       avatarUrl: r.avatarUrl ?? null,
       avatarDocumentId: r.avatarDocumentId ?? null,
       role: 'HR' as const,
@@ -78,7 +82,7 @@ export function buildEffectiveTeam(
             // Stryker disable next-line OptionalChaining: equivalent mutant — the preceding .filter() guarantees m.user?.role === 'JUNIOR', so m.user is non-null here and the optional chain / fallback is unreachable (kept verbatim from the pre-extraction code).
             displayName: m.user?.displayName ?? '',
             // Stryker disable next-line OptionalChaining: equivalent mutant — the preceding .filter() guarantees m.user?.role === 'JUNIOR', so m.user is non-null here and the optional chain / fallback is unreachable (kept verbatim from the pre-extraction code).
-            email: m.user?.email ?? '',
+            email: hidesOthersEmail ? '' : (m.user?.email ?? ''),
             // Stryker disable next-line OptionalChaining: equivalent mutant — the preceding .filter() guarantees m.user?.role === 'JUNIOR', so m.user is non-null here and the optional chain / fallback is unreachable (kept verbatim from the pre-extraction code).
             avatarUrl: m.user?.avatarUrl ?? null,
             // Stryker disable next-line OptionalChaining: equivalent mutant — the preceding .filter() guarantees m.user?.role === 'JUNIOR', so m.user is non-null here and the optional chain / fallback is unreachable (kept verbatim from the pre-extraction code).
@@ -108,7 +112,7 @@ export function buildEffectiveTeam(
         ? {
             id: project.drop.id,
             displayName: project.drop.displayName,
-            email: project.drop.email,
+            email: hidesOthersEmail && project.drop.id !== viewer.id ? '' : project.drop.email,
             avatarUrl: project.drop.avatarUrl ?? null,
             avatarDocumentId: project.drop.avatarDocumentId ?? null,
             role: 'DROP' as const,
