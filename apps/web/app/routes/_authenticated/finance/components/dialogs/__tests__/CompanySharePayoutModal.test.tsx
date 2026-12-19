@@ -824,6 +824,31 @@ describe('CompanySharePayoutModal — a refused create', () => {
     expect(screen.getByTestId('company-share-create-payout')).toBeInTheDocument()
     expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument()
   })
+
+  // QA-MED-4: on a phone the reason sat below the visible part of the dialog.
+  // Whether it really is on screen is asserted in company-share-cta.spec.ts;
+  // here: the reason is an alert and asks to be scrolled to, on every refusal.
+  it('announces the reason and scrolls to it, also when the same refusal repeats', async () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    // A request takes time: the pending state between two refusals is rendered.
+    createPayoutRequestMock.mockImplementation(
+      () => new Promise((_, reject) => setTimeout(() => reject(new Error(REFUSAL)), 20)),
+    )
+    renderModal({ preselectedTxIds: [TX_A1.id] })
+    const create = screen.getByTestId('company-share-create-payout')
+
+    fireEvent.click(create)
+    const first = await screen.findByRole('alert')
+    expect(first).toHaveTextContent(REFUSAL)
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView.mock.contexts[0]).toBe(first)
+
+    fireEvent.click(create)
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(2))
+    expect(createPayoutRequestMock).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('alert')).toHaveTextContent(REFUSAL)
+  })
 })
 
 describe('CompanySharePayoutModal — a malformed hash on step 2', () => {

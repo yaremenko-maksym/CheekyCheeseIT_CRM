@@ -7760,6 +7760,10 @@ msgstr "Мова інтерфейсу співробітника — він зм
 msgid "Ні"
 msgstr "Ні"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Транзакцію не перевірено"
+msgstr "Транзакцію не перевірено"
+
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
@@ -8798,6 +8802,10 @@ msgstr "+{moreKeywords}"
 #: apps/web/app/routes/_authenticated/admin/contracts.index.tsx
 msgid "Шаблони договорів для кожної ролі. Натисніть «Редагувати», щоб змінити текст."
 msgstr "Шаблони договорів для кожної ролі. Натисніть «Редагувати», щоб змінити текст."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Або скористайтеся ручним підтвердженням."
+msgstr "Або скористайтеся ручним підтвердженням."
 
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 #: apps/web/app/components/user-profile/tabs/ProjectsTab.tsx

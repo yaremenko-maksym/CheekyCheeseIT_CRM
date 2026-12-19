@@ -102,6 +102,21 @@ beforeEach(async () => {
   await loadCatalog('uk')
 })
 
+describe('DropFinancePage — page frame (QA-LOW-11)', () => {
+  it('scrolls and pads its content like the other /finance views', () => {
+    useDropIncomesMock.mockReturnValue({
+      data: { incomes: [], total: 0, page: 1, limit: 20 },
+      isLoading: false,
+      isError: false,
+    })
+    renderPage()
+    const scroller = screen.getByTestId('drop-finance-scroll')
+    expect(scroller).toHaveClass('overflow-y-auto', 'px-6', 'pt-4', 'pb-6')
+    expect(scroller).toHaveStyle({ scrollbarGutter: 'stable' })
+    expect(scroller).toContainElement(screen.getByTestId('drop-register-income-btn'))
+  })
+})
+
 describe('DropFinancePage — incomes table model discriminator (§AC3)', () => {
   it('a declared DROP_INCOME row shows the «Приход» badge', () => {
     useDropIncomesMock.mockReturnValue({

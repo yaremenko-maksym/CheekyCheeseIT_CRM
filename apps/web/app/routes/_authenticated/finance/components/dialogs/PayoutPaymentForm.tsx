@@ -16,6 +16,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { extractOnChainTxHash, formatDate } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
+import { getApiErrorCode } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
@@ -107,6 +108,9 @@ export function PayoutPaymentForm({
   } = state
   // The field takes a bare hash or a pasted explorer link; the link below needs the hash alone.
   const onChainHash = extractOnChainTxHash(txHash)
+  // Nobody looked at the hash, so the panel must not call it refused or ask to check it.
+  const verifierUnavailable =
+    getApiErrorCode(payMutation.error) === 'FINANCE_TX_VERIFIER_UNAVAILABLE'
 
   return (
     <div className="space-y-4">
@@ -571,21 +575,29 @@ export function PayoutPaymentForm({
                   <div className="flex items-center gap-2">
                     <XCircle className="h-4 w-4 text-destructive shrink-0" />
                     <p className="text-xs font-medium text-destructive">
-                      <Trans>Транзакцію не прийнято</Trans>
+                      {verifierUnavailable ? (
+                        <Trans>Транзакцію не перевірено</Trans>
+                      ) : (
+                        <Trans>Транзакцію не прийнято</Trans>
+                      )}
                     </p>
                   </div>
                   <p className="text-[11px] text-muted-foreground pl-6">
                     {payError ?? t`Не вдалося підтвердити оплату.`}
                   </p>
-                  <p className="text-[11px] text-muted-foreground/60 pl-6">
-                    {canManualConfirm ? (
-                      <Trans>
-                        Перевірте хеш і спробуйте знову, або скористайтеся ручним підтвердженням.
-                      </Trans>
-                    ) : (
-                      <Trans>Перевірте хеш і спробуйте знову.</Trans>
-                    )}
-                  </p>
+                  {(canManualConfirm || !verifierUnavailable) && (
+                    <p className="text-[11px] text-muted-foreground/60 pl-6">
+                      {verifierUnavailable ? (
+                        <Trans>Або скористайтеся ручним підтвердженням.</Trans>
+                      ) : canManualConfirm ? (
+                        <Trans>
+                          Перевірте хеш і спробуйте знову, або скористайтеся ручним підтвердженням.
+                        </Trans>
+                      ) : (
+                        <Trans>Перевірте хеш і спробуйте знову.</Trans>
+                      )}
+                    </p>
+                  )}
                 </div>
               )}
             </div>

@@ -295,6 +295,35 @@ describe('the refusal panel', () => {
     expect(panel).toHaveTextContent(translateApiError(code, undefined))
     expect(writes).toHaveLength(1)
   })
+
+  // Nobody looked at the hash: the service that checks it did not answer. The
+  // panel must not call the transaction refused or send the payer to the hash.
+  it.each([
+    ['SENIOR', false],
+    ['DROP', false],
+    ['ADMIN', true],
+  ])(
+    'does not blame the hash when the verifier is unavailable (%s, manual hint: %s)',
+    async (viewer, manualHint) => {
+      role = viewer
+      renderDialog()
+      const panel = await refuse(refusal('FINANCE_TX_VERIFIER_UNAVAILABLE', 503))
+      expect(panel).toHaveTextContent('Транзакцію не перевірено')
+      expect(panel).not.toHaveTextContent('Транзакцію не прийнято')
+      expect(panel).not.toHaveTextContent('Перевірте хеш')
+      expect(panel.textContent.includes('Або скористайтеся ручним підтвердженням.')).toBe(
+        manualHint,
+      )
+      expect(panel.textContent.includes('ручним підтвердженням')).toBe(manualHint)
+    },
+  )
+
+  it('keeps the refusal title for a hash that was checked and refused', async () => {
+    renderDialog()
+    const panel = await refuse(refusal('FINANCE_TX_NOT_FOUND_ONCHAIN', 400))
+    expect(panel).toHaveTextContent('Транзакцію не прийнято')
+    expect(panel).not.toHaveTextContent('Транзакцію не перевірено')
+  })
 })
 
 describe('a refusal belongs to its own payout', () => {

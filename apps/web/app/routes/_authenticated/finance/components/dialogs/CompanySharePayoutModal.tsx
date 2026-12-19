@@ -32,6 +32,7 @@ import {
 } from '../../utils/company-share'
 import { usePayoutPaymentForm } from '../../hooks/usePayoutPaymentForm'
 import { PayoutPaymentForm } from './PayoutPaymentForm'
+import { SubmitErrorBanner } from './SubmitErrorBanner'
 
 type Step = 'select' | 'pay'
 
@@ -627,7 +628,7 @@ export function CompanySharePayoutModal({
                     </div>
                   ))}
 
-                {createError && <p className="text-xs text-destructive">{createError}</p>}
+                {createError && <SubmitErrorBanner message={createError} />}
               </div>
             </CrmDialogBody>
 

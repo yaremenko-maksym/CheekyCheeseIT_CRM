@@ -375,6 +375,67 @@ test.describe('Company-share payout modal — two-step flow (AC3/AC4/AC6)', () =
   })
 })
 
+// Issue #1697 (QA-MED-4): the reason of a refused create was drawn under the last
+// total, below the visible part of the dialog, so on a phone the press did nothing.
+test.describe('Company-share payout modal — a refused create is visible', () => {
+  for (const { width, height } of [
+    { width: 320, height: 568 },
+    { width: 375, height: 667 },
+    { width: 768, height: 1024 },
+    { width: 1440, height: 900 },
+  ]) {
+    test(`the reason is on screen without scrolling at ${width}x${height}`, async ({
+      asSenior,
+    }) => {
+      const uk = await loadMessages('uk')
+      await asSenior.setViewportSize({ width, height })
+      // Six projects: the list alone is taller than a phone dialog.
+      await mockTransactions(
+        asSenior,
+        Array.from({ length: 6 }, (_, i) => ({
+          ...OUTSTANDING_INCOME,
+          id: `cta-income-${i}`,
+          projectId: `cta-project-${i}`,
+          projectName: `Project ${i}`,
+        })),
+      )
+      await mockPayoutRequests(asSenior)
+      // Registered last, so it answers the POST before the success mock above.
+      await asSenior.route(new RegExp(`${API_RE}/payout-requests$`), (r) =>
+        r.request().method() === 'POST'
+          ? r.fulfill({
+              status: 400,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                statusCode: 400,
+                code: 'FINANCE_PAYOUT_TRANSACTIONS_UNAVAILABLE',
+                message: 'english fallback',
+              }),
+            })
+          : r.fallback(),
+      )
+      await asSenior.goto('/finance')
+      await asSenior.getByTestId('company-share-cta-strip').click()
+      const create = asSenior.getByTestId('company-share-create-payout')
+      await expect(create).toBeInViewport({ ratio: 1 })
+      await create.click()
+
+      const reason = asSenior.getByTestId('company-share-payout-modal').getByRole('alert')
+      await expect(reason).toHaveText(
+        assertInCatalog(
+          uk,
+          'Частину транзакцій уже включено до виплати або вони недоступні — оновіть список',
+        ),
+      )
+      // An intersection ratio counts the clipping of the scrolling dialog body,
+      // so a line hidden under the footer does not pass. Not 1: scrolling stops on
+      // a whole pixel and may leave a fraction of one outside.
+      await expect(reason).toBeInViewport({ ratio: 0.95 })
+      await expect(create).toBeInViewport({ ratio: 1 })
+    })
+  }
+})
+
 test.describe('Company-share payout modal — responsive (AC7)', () => {
   for (const width of [320, 375, 768, 1024, 1280, 1440, 1920]) {
     test(`no horizontal overflow at ${width}px (banner + modal step 1)`, async ({ asSenior }) => {

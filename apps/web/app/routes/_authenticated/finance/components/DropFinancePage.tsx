@@ -473,35 +473,43 @@ export function DropFinancePage() {
   const [showCreate, setShowCreate] = useState(false)
 
   return (
-    <div className="space-y-6" data-testid="drop-finance-page">
-      {/* Page header */}
-      <div className="flex items-baseline justify-between gap-3 flex-wrap">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowCreate(true)}
-          data-testid="drop-register-income-btn"
-        >
-          <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
-          {t`Зареєструвати дохід`}
-        </Button>
+    <div className="flex flex-col h-full" data-testid="drop-finance-page">
+      <div
+        className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6"
+        style={{ scrollbarGutter: 'stable' }}
+        data-testid="drop-finance-scroll"
+      >
+        <div className="space-y-6">
+          {/* Page header */}
+          <div className="flex items-baseline justify-between gap-3 flex-wrap">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowCreate(true)}
+              data-testid="drop-register-income-btn"
+            >
+              <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
+              {t`Зареєструвати дохід`}
+            </Button>
+          </div>
+          <CreateTransactionDialog open={showCreate} onClose={() => setShowCreate(false)} />
+
+          {/* Balance summary (variant=full) */}
+          <DropBalanceCard
+            summary={summary}
+            isLoading={summaryLoading}
+            isError={summaryError}
+            onRetry={() => void qc.invalidateQueries({ queryKey: DROP_SUMMARY_QUERY_KEY })}
+            variant="full"
+          />
+
+          {/* Incomes table with filters + pagination */}
+          <DropIncomesTable />
+
+          {/* Payments history */}
+          <DropPaymentsHistory payments={payments} isLoading={paymentsLoading} />
+        </div>
       </div>
-      <CreateTransactionDialog open={showCreate} onClose={() => setShowCreate(false)} />
-
-      {/* Balance summary (variant=full) */}
-      <DropBalanceCard
-        summary={summary}
-        isLoading={summaryLoading}
-        isError={summaryError}
-        onRetry={() => void qc.invalidateQueries({ queryKey: DROP_SUMMARY_QUERY_KEY })}
-        variant="full"
-      />
-
-      {/* Incomes table with filters + pagination */}
-      <DropIncomesTable />
-
-      {/* Payments history */}
-      <DropPaymentsHistory payments={payments} isLoading={paymentsLoading} />
     </div>
   )
 }
