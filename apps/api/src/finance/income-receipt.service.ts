@@ -102,16 +102,16 @@ export class IncomeReceiptService {
       // the DB (not a stale in-memory read) is the source of truth for the
       // race. Zero rows updated ⇒ deleted in flight — abort before the old
       // receipt document is deleted below.
-      const updated = await dbtx
+      const [updated] = await dbtx
         .update(transactions)
         .set(set)
         .where(and(eq(transactions.id, txId), isNull(transactions.deletedAt), managerScope))
         .returning({ id: transactions.id, status: transactions.status })
-      if (updated.length === 0) {
+      if (!updated) {
         if (managerScope) throw managerOutOfScopeError()
         throw apiError('FINANCE_TRANSACTION_DELETED_RESTORE_FIRST', HttpStatus.BAD_REQUEST)
       }
-      if (expectedStatus && updated[0]?.status !== expectedStatus) {
+      if (expectedStatus && updated.status !== expectedStatus) {
         throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
       }
       if (oldDocId && oldDocId !== nextDocId) {

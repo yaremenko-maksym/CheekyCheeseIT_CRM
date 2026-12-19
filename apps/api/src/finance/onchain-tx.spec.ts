@@ -142,6 +142,7 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
     ['a bare value with non-hex characters', `0x${'z'.repeat(64)}`],
     ['an upper-case 0X prefix', '0Xabc'],
     ['surrounding whitespace', `  ${short}  `],
+    ['a stub behind leading whitespace', '  0xabc'],
     ['an explorer link with a short hash', `https://etherscan.io/tx/${short}`],
     ['an explorer link with a long hash', `https://etherscan.io/tx/${real}a`],
     ['an explorer transaction link with no hash', 'https://etherscan.io/tx/'],
