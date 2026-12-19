@@ -2,7 +2,7 @@ import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { useQuery } from '@tanstack/react-query'
-import { Plus, Wallet } from 'lucide-react'
+import { Hash, Plus, Wallet } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto, TransactionStatus } from '@crm/shared'
@@ -36,6 +36,7 @@ import { CompanySharePayoutModal } from './components/dialogs/CompanySharePayout
 import { PayoutDetailDialog } from './components/dialogs/PayoutDetailDialog'
 import { TransactionDetailDialog } from './components/dialogs/TransactionDetailDialog'
 import { DeleteTransactionDialog } from './components/dialogs/DeleteTransactionDialog'
+import { CheckHashDialog } from './components/dialogs/CheckHashDialog'
 import { RestoreTransactionDialog } from './components/dialogs/RestoreTransactionDialog'
 import { AdminEditTransactionDialog } from './components/dialogs/AdminEditTransactionDialog'
 import { AttachReceiptSheet } from './components/dialogs/AttachReceiptSheet'
@@ -112,6 +113,8 @@ function FinancePage() {
   const [showDeleted, setShowDeleted] = useState(false)
   // task-soft-delete-and-money-audit (AC6). ADMIN-only restore dialog target.
   const [restoreTx, setRestoreTx] = useState<TransactionDto | null>(null)
+  // Issue #1697. ADMIN-only «Перевірити хеш» window.
+  const [checkHashOpen, setCheckHashOpen] = useState(false)
   const [paySalaryTx, setPaySalaryTx] = useState<TransactionDto | null>(null)
   // task-senior-settle-owner. SENIOR_PENDING_PAYOUT row whose «Выплатить» funding
   // dialog is open (ADMIN). null = closed.
@@ -467,9 +470,22 @@ function FinancePage() {
                 {t`Виплатити (${validatedSeniorIncomes.length})`}
               </Button>
             )}
+            {isAdmin && (
+              <Button
+                variant="outline"
+                onClick={() => setCheckHashOpen(true)}
+                className="max-lg:min-h-11"
+                data-testid="finance-check-hash-button"
+                aria-label={t`Перевірити хеш`}
+              >
+                <Hash className="h-4 w-4 sm:mr-1" />
+                <span className="hidden sm:inline">{t`Перевірити хеш`}</span>
+              </Button>
+            )}
             {canCreate && (
               <Button
                 onClick={() => setShowCreate(true)}
+                className="max-lg:min-h-11"
                 data-testid="finance-create-transaction-button"
                 aria-label={t`Нова транзакція`}
               >
@@ -599,6 +615,11 @@ function FinancePage() {
 
           {/* Restore — ADMIN-only; reason mandatory. */}
           <RestoreTransactionDialog tx={restoreTx} onClose={() => setRestoreTx(null)} />
+
+          {/* ADMIN-only: find what holds a tx hash and release it. */}
+          {isAdmin && (
+            <CheckHashDialog open={checkHashOpen} onClose={() => setCheckHashOpen(false)} />
+          )}
         </div>
       </div>
     </div>

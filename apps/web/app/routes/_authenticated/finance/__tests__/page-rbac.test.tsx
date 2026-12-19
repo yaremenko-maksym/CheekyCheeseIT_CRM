@@ -3,12 +3,14 @@
  *   - the route guard admits ADMIN, SENIOR, HR, DROP and JUNIOR, and bounces the
  *     retired ACCOUNTANT role;
  *   - «Нова транзакція» is offered to ADMIN and SENIOR only on the shared table
- *     (HR and DROP get their own views, JUNIOR has no create action).
+ *     (HR and DROP get their own views, JUNIOR has no create action);
+ *   - «Перевірити хеш» (issue #1697) is offered to ADMIN only.
  *
  * Mocked at the boundaries only (auth, router, axios), same as
  * `salary-part-prefill.test.tsx`; `useRoleGuard` is the real hook.
  */
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { SessionUser } from '@crm/shared'
@@ -105,5 +107,55 @@ describe('/finance — «Нова транзакція» visibility', () => {
     renderPage(null)
     await waitFor(() => expect(screen.getByTestId('finance-page')).toBeInTheDocument())
     expect(screen.queryByTestId(CREATE)).not.toBeInTheDocument()
+  })
+})
+
+describe('/finance — «Перевірити хеш» visibility', () => {
+  const CHECK_HASH = 'finance-check-hash-button'
+
+  beforeEach(async () => {
+    await loadCatalog('uk')
+    navigateMock.mockReset()
+  })
+
+  it('ADMIN sees it to the left of the create button; it opens and closes the window', async () => {
+    const user = userEvent.setup({ delay: null })
+    renderPage('ADMIN')
+    const button = await screen.findByTestId(CHECK_HASH)
+    expect(button).toHaveAccessibleName('Перевірити хеш')
+    expect(
+      button.compareDocumentPosition(screen.getByTestId(CREATE)) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await user.click(button)
+    expect(screen.getByRole('dialog', { name: 'Перевірити хеш' })).toBeInTheDocument()
+    await user.click(screen.getByTestId('check-hash-close-button'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it.each<SessionUser['role']>(['SENIOR', 'MANAGER'])(
+    '%s sees the create button and not this one',
+    async (role) => {
+      renderPage(role)
+      expect(await screen.findByTestId(CREATE)).toBeInTheDocument()
+      expect(screen.queryByTestId(CHECK_HASH)).not.toBeInTheDocument()
+    },
+  )
+
+  it.each<SessionUser['role'] | null>(['JUNIOR', 'HR', 'DROP', null])(
+    '%s gets a page without it',
+    async (role) => {
+      renderPage(role)
+      expect(await screen.findAllByTestId(/./)).not.toHaveLength(0)
+      expect(navigateMock).not.toHaveBeenCalled()
+      expect(screen.queryByTestId(CHECK_HASH)).not.toBeInTheDocument()
+    },
+  )
+
+  it('the retired ACCOUNTANT role is sent away and does not see it', async () => {
+    renderPage('ACCOUNTANT' as SessionUser['role'])
+    await waitFor(() => expect(navigateMock).toHaveBeenCalled())
+    expect(screen.queryByTestId(CHECK_HASH)).not.toBeInTheDocument()
   })
 })

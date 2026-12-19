@@ -30,7 +30,32 @@ import type {
   SettleObligationResponseDto,
   SettleSeniorPayoutDto,
   AttachReceiptDto,
+  ReleaseOnChainHashDto,
 } from '@crm/shared'
+
+// The API also returns user ids and a reference id; they are left out here because the
+// window must not show them.
+export interface OnChainHashFree {
+  txHash: string
+  claimed: false
+  /** Set when the hash was claimed once and then released. */
+  releasedAt?: string | null
+  releasedReason?: string | null
+}
+export interface OnChainHashClaimed {
+  txHash: string
+  claimed: true
+  purpose: 'PAYOUT' | 'COMPANY_DEPOSIT' | 'ADMIN_INCOME' | 'SALARY'
+  consumedAt: string
+  /** The record that holds the hash; `exists: false` when its row is gone. */
+  referent: {
+    exists: boolean
+    status: string | null
+    deletedAt?: string | null
+    type?: string | null
+  }
+}
+export type OnChainHashInspection = OnChainHashFree | OnChainHashClaimed
 
 export const financeApi = {
   // Transactions
@@ -147,6 +172,15 @@ export const financeApi = {
   // Reason is mandatory for the same audit-trail reason as delete.
   restoreTransaction: (id: string, reason: string) =>
     api.patch<TransactionDto>(`/transactions/${id}/restore`, { reason }).then((r) => r.data),
+
+  // Issue #1697. ADMIN-only — what holds an on-chain tx hash, and its manual release.
+  inspectOnChainHash: (txHash: string) =>
+    api
+      .get<OnChainHashInspection>('/transactions/onchain-hash', { params: { txHash } })
+      .then((r) => r.data),
+
+  releaseOnChainHash: (data: ReleaseOnChainHashDto) =>
+    api.post('/transactions/onchain-hash/release', data),
 
   // Payout requests
   getPayoutRequest: (id: string) =>

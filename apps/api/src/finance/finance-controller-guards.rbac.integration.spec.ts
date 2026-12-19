@@ -56,6 +56,9 @@ import { withPeriodMonth } from './period-month.util'
  *     POST  /transactions/drop-income      DROP only             → ADMIN 403
  *     PATCH /transactions/drop-income/:id ownership-gated       → non-DROP 403, non-owner 403
  *     DELETE /transactions/:id            ADMIN only
+ *     GET  /transactions/onchain-hash     ADMIN only → SENIOR/JUNIOR/HR/DROP/MANAGER 403
+ *     POST /transactions/onchain-hash/release
+ *                                         ADMIN only → SENIOR/JUNIOR/HR/DROP/MANAGER 403
  *   #2 PendingSettlementController
  *     GET  /pending-settlements/admin     ADMIN only → SENIOR/JUNIOR/HR/DROP/MANAGER 403
  *     GET  /pending-settlements/senior    ADMIN/SENIOR → JUNIOR/HR/DROP 403
@@ -521,6 +524,41 @@ describe.skipIf(!hasDatabaseUrl())(
           cookies: { jwt: tokenFor(SENIOR) },
         })
         expect(res.statusCode).toBe(403)
+      })
+    })
+
+    // Issue #1697: the two endpoints behind the ADMIN-only «Перевірити хеш» window, asked with
+    // the same valid request ADMIN sends, so only the role can explain the refusal.
+    describe('on-chain hash lookup and release — ADMIN only, valid requests', () => {
+      const txHash = `0x${'0'.repeat(64)}`
+      const lookupUrl = `/api/transactions/onchain-hash?txHash=${txHash}`
+      const releaseUrl = '/api/transactions/onchain-hash/release'
+      const releaseBody = { txHash, reason: 'typed by mistake' }
+
+      it('ADMIN reaches both handlers (200 on lookup, 404 on releasing an unclaimed hash)', async () => {
+        expect(await get(ADMIN, lookupUrl)).toBe(200)
+        const res = await app.inject({
+          method: 'POST',
+          url: releaseUrl,
+          payload: releaseBody,
+          cookies: { jwt: tokenFor(ADMIN) },
+        })
+        expect(res.statusCode).toBe(404)
+        expect(JSON.parse(res.payload).code).toBe('FINANCE_TX_HASH_NOT_CONSUMED')
+      })
+
+      for (const persona of [SENIOR, JUNIOR, HR, DROP, MANAGER]) {
+        it(`${persona.role} → 403 on both`, async () => {
+          expect(await get(persona, lookupUrl)).toBe(403)
+          expect(await post(persona, releaseUrl, releaseBody)).toBe(403)
+        })
+      }
+
+      // No user can hold the retired role; a token that still names it fails the payload schema.
+      it('a retired ACCOUNTANT token → 401 on both', async () => {
+        const stale = { ...HR, role: 'ACCOUNTANT' } as unknown as SessionUser
+        expect(await get(stale, lookupUrl)).toBe(401)
+        expect(await post(stale, releaseUrl, releaseBody)).toBe(401)
       })
     })
 
