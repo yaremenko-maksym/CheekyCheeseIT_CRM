@@ -58,6 +58,7 @@ import {
   getDropProjectsViaAPI,
   cleanupDropViaAPI,
   onboardDropViaAPI,
+  uniqueExplorerTxUrl,
 } from './fixtures'
 
 // task-settle-in-place-e2e: env-aware (was hardcoded to localhost:3001) —
@@ -166,7 +167,7 @@ test.describe('DROP role — end-to-end journey', () => {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: MAKSYM_ID,
             currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xdroproleend2end0001',
+            receiptExternalUrl: uniqueExplorerTxUrl(),
           },
         },
       )
@@ -181,7 +182,7 @@ test.describe('DROP role — end-to-end journey', () => {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: MAKSYM_ID,
             currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xdroproleend2end0002',
+            receiptExternalUrl: uniqueExplorerTxUrl(),
           },
         },
       )

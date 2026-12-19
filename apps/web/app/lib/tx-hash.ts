@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { extractOnChainTxHash, isExplorerUrl } from '@crm/shared'
+import { extractOnChainTxHash, looksLikeMalformedTxHash } from '@crm/shared'
 import { translateApiError } from '@/lib/axios-utils'
 
 /** The text that the server's own refusal of the same input gets. */
@@ -12,21 +12,9 @@ export function txHashError(value: string): string | null {
   return value.trim() && !extractOnChainTxHash(value) ? malformedText() : null
 }
 
-/**
- * A receipt link: refused only when it was meant to carry a transaction hash and does not.
- * Mirrors `looksLikeMalformedTxHash` of the API, so the form refuses what the server refuses.
- */
+/** A receipt link: refused only when it was meant to carry a transaction hash and does not. */
 export function txLinkError(value: string | null): string | null {
-  if (!value) return null
-  const link = value.trim()
-  if (extractOnChainTxHash(link)) return null
-  const meantAsHash =
-    /^0x/i.test(link) ||
-    // Longer than an address, so it was meant to be a hash.
-    /0x[0-9a-f]{41}/i.test(link) ||
-    /\/tx\/0x/i.test(link) ||
-    (isExplorerUrl(link) && /\/tx(?:[/?#]|$)/i.test(link))
-  return meantAsHash ? malformedText() : null
+  return looksLikeMalformedTxHash(value) ? malformedText() : null
 }
 
 /**

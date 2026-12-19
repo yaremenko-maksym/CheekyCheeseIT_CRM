@@ -48,6 +48,7 @@ import {
   listTransactionsByProjectViaAPI,
   findUserByEmailViaApi,
   onboardDropViaAPI,
+  uniqueExplorerTxUrl,
 } from './fixtures'
 
 // task-settle-in-place-e2e: was hardcoded to localhost:3001 — broke any
@@ -259,7 +260,7 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: MAKSYM_ID,
             currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xsettlecompany000001',
+            receiptExternalUrl: uniqueExplorerTxUrl(),
           },
         },
       )
@@ -348,7 +349,7 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: MAKSYM_ID,
             currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xsourcesettle000001',
+            receiptExternalUrl: uniqueExplorerTxUrl(),
           },
         },
       )
@@ -391,7 +392,7 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
             fundingSource: 'ADMIN_PERSONAL',
             payerAdminId: MAKSYM_ID,
             currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xsourcesettle000002',
+            receiptExternalUrl: uniqueExplorerTxUrl(),
           },
         },
       )

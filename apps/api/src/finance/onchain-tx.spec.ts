@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   consumeTxHash,
   findConsumedTxHash,
-  looksLikeMalformedTxHash,
   normalizeEthAddress,
   normalizeOnChainTxHash,
   settlementConsumesTransfer,
@@ -132,7 +131,7 @@ describe('normalizeOnChainTxHash — what may be consumed', () => {
   })
 })
 
-describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', () => {
+describe('txHashOrRefuse — a hash attempt that is no valid hash', () => {
   const real = '0x' + 'a'.repeat(64)
   const short = '0x' + 'a'.repeat(63)
 
@@ -155,7 +154,6 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
     ['a mangled hash outside a /tx/ path', `https://etherscan.io/search?q=${short}`],
     ['41 hex characters, one more than an address', `https://example.com/?q=0x${'a'.repeat(41)}`],
   ])('%s is refused', (_case, raw) => {
-    expect(looksLikeMalformedTxHash(raw)).toBe(true)
     expect(() => txHashOrRefuse(raw)).toThrow(
       expect.objectContaining({
         status: 400,
@@ -176,12 +174,10 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
     ['a file link', 'https://files.example.com/receipt-0x1.pdf'],
     ["a bank's own transaction page", 'https://bank.example.com/tx/123'],
   ])('%s is no hash attempt and stays accepted', (_case, raw) => {
-    expect(looksLikeMalformedTxHash(raw)).toBe(false)
     expect(txHashOrRefuse(raw)).toBeNull()
   })
 
   it('a valid hash, bare or in a link, is returned normalised', () => {
-    expect(looksLikeMalformedTxHash(real)).toBe(false)
     expect(txHashOrRefuse(`https://etherscan.io/tx/0x${'A'.repeat(64)}`)).toBe(real)
   })
 })

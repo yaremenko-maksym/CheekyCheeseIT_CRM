@@ -1197,6 +1197,10 @@ msgctxt "senior availability"
 msgid "Вільно"
 msgstr "Available"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Перевірте хеш і спробуйте знову."
+msgstr "Check the hash and try again."
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Налаштувати signing secret"
 msgstr "Set up signing secret"
@@ -1428,10 +1432,6 @@ msgstr "Analysis unavailable"
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Великий"
 msgstr "Large"
-
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-msgid "Хеш транзакції має містити щонайменше 10 символів"
-msgstr "Transaction hash must be at least 10 characters"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "очікує"

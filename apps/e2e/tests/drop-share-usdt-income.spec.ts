@@ -211,9 +211,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       // task-receipts-e2e: SettleSeniorPayoutDialog now requires a mandatory
       // receipt too (design-spec §3.3); currency defaults/stays USDT after
       // picking the ADMIN_PERSONAL account → explorer-only.
-      await settleDialog
-        .getByTestId('receipt-input-url-field')
-        .fill('https://etherscan.io/tx/0xsettle123')
+      await settleDialog.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
       await settleDialog.getByTestId('settle-senior-submit').click()
       await expect(settleDialog).not.toBeVisible()
       await expect(page.getByText(/Розрахунок із сеньйором проведено/)).toBeVisible({
@@ -262,9 +260,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
         settleDropDialog.getByText(assertInCatalog(uk, 'Розрахунок із дропом')),
       ).toBeVisible()
       await settleDropDialog.getByTestId(`settle-senior-account-admin-${MAKSYM_ID}`).click()
-      await settleDropDialog
-        .getByTestId('receipt-input-url-field')
-        .fill('https://etherscan.io/tx/0xsettledrop123')
+      await settleDropDialog.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
       await settleDropDialog.getByTestId('settle-senior-submit').click()
       await expect(settleDropDialog).not.toBeVisible()
       await expect(
@@ -302,7 +298,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: MAKSYM_ID,
           currency: 'USDT',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xsettleretry0001',
+          receiptExternalUrl: uniqueExplorerTxUrl(),
         }),
       ).rejects.toThrow()
       await expect(
@@ -310,7 +306,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: MAKSYM_ID,
           currency: 'USDT',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xsettleretry0002',
+          receiptExternalUrl: uniqueExplorerTxUrl(),
         }),
       ).rejects.toThrow()
 
@@ -396,9 +392,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       const settleSeniorDialog = page.getByTestId('settle-senior-dialog')
       await expect(settleSeniorDialog).toBeVisible()
       await settleSeniorDialog.getByTestId(`settle-senior-account-admin-${MAKSYM_ID}`).click()
-      await settleSeniorDialog
-        .getByTestId('receipt-input-url-field')
-        .fill('https://etherscan.io/tx/0xadminsettlesr1')
+      await settleSeniorDialog.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
       const seniorSettleReq = page.waitForRequest(isSettleCall)
       await settleSeniorDialog.getByTestId('settle-senior-submit').click()
       expect((await seniorSettleReq).postDataJSON()).toMatchObject({
@@ -416,9 +410,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       const settleDropDialog = page.getByTestId('settle-senior-dialog')
       await expect(settleDropDialog).toBeVisible()
       await settleDropDialog.getByTestId(`settle-senior-account-admin-${MAKSYM_ID}`).click()
-      await settleDropDialog
-        .getByTestId('receipt-input-url-field')
-        .fill('https://etherscan.io/tx/0xadminsettledrop1')
+      await settleDropDialog.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
       const dropSettleReq = page.waitForRequest(isSettleCall)
       await settleDropDialog.getByTestId('settle-senior-submit').click()
       expect((await dropSettleReq).postDataJSON()).toMatchObject({

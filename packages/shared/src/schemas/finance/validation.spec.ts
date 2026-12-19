@@ -11,6 +11,7 @@ import type { z } from 'zod'
 import {
   extractOnChainTxHash,
   isExplorerUrl,
+  looksLikeMalformedTxHash,
   mandatoryReceiptRefine,
   receiptFields,
   receiptXorMessage,
@@ -195,5 +196,53 @@ describe('salaryPaidAmountDeviation — non-finite inputs are "not comparable"',
 
   it('still reports a finite deviation above the threshold', () => {
     expect(salaryPaidAmountDeviation(300, 30000)).toBeCloseTo(0.99, 10)
+  })
+})
+
+describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', () => {
+  const real = '0x' + 'a'.repeat(64)
+  const short = '0x' + 'a'.repeat(63)
+
+  it.each([
+    ['a bare hash one character short', short],
+    ['a bare hash one character long', `${real}a`],
+    ['a bare value with non-hex characters', `0x${'z'.repeat(64)}`],
+    ['an upper-case 0X prefix', '0Xabc'],
+    ['surrounding whitespace', `  ${short}  `],
+    ['a stub behind leading whitespace', '  0xabc'],
+    ['an explorer link with a short hash', `https://etherscan.io/tx/${short}`],
+    ['an explorer link with a long hash', `https://etherscan.io/tx/${real}a`],
+    ['an explorer transaction link with no hash', 'https://etherscan.io/tx/'],
+    ['an explorer transaction link that ends at the segment', 'https://etherscan.io/tx'],
+    ['an explorer transaction link with a query instead of a hash', 'https://etherscan.io/tx?x=1'],
+    ['an explorer transaction link with a fragment only', 'https://etherscan.io/TX#logs'],
+    ['an explorer hash link without 0x', `https://etherscan.io/tx/${'a'.repeat(64)}`],
+    ['a fragment transaction link', `https://tronscan.org/#/tx/${'a'.repeat(64)}`],
+    ['an explorer link whose case is mixed', 'https://etherscan.io/TX/0xabc'],
+    ['a short hash on an explorer outside the allow-list', 'https://blockscout.com/eth/tx/0xabc'],
+    ['a mangled hash outside a /tx/ path', `https://etherscan.io/search?q=${short}`],
+    ['41 hex characters, one more than an address', `https://example.com/?q=0x${'a'.repeat(41)}`],
+  ])('%s is refused', (_case, raw) => {
+    expect(looksLikeMalformedTxHash(raw)).toBe(true)
+  })
+
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['an empty string', ''],
+    ['whitespace', '   '],
+    ['an address page', `https://etherscan.io/address/0x${'a'.repeat(40)}`],
+    ['a token page', `https://etherscan.io/token/0x${'a'.repeat(40)}`],
+    ['an address list page', `https://etherscan.io/txs?a=0x${'a'.repeat(40)}`],
+    ['a TRON transaction page', `https://tronscan.org/#/transaction/${'a'.repeat(64)}`],
+    ['a file link', 'https://files.example.com/receipt-0x1.pdf'],
+    ["a bank's own transaction page", 'https://bank.example.com/tx/123'],
+  ])('%s is no hash attempt and stays accepted', (_case, raw) => {
+    expect(looksLikeMalformedTxHash(raw)).toBe(false)
+  })
+
+  it('a valid hash, bare or in a link, is not malformed', () => {
+    expect(looksLikeMalformedTxHash(real)).toBe(false)
+    expect(looksLikeMalformedTxHash(`https://etherscan.io/tx/${real}`)).toBe(false)
   })
 })

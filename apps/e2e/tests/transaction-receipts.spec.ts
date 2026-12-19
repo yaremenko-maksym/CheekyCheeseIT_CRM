@@ -52,6 +52,7 @@ import {
   createPayoutRequestViaAPI,
   payPayoutRequestViaAPI,
   listTransactionsByProjectViaAPI,
+  uniqueExplorerTxUrl,
 } from './fixtures'
 
 const REAL_API = `${REAL_API_BASE}/api`
@@ -611,7 +612,7 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
 
     await loginViaApi(page, SEED_EMAILS.seniorA)
     const res = await page.request.patch(`${REAL_API}/transactions/${target.id}/receipt`, {
-      data: { receiptExternalUrl: `https://etherscan.io/tx/0xauthorattach${uniqueSuffix()}` },
+      data: { receiptExternalUrl: uniqueExplorerTxUrl() },
     })
     expect(res.status()).toBeLessThan(300)
     const body = (await res.json()) as { receiptExternalUrl: string | null }
@@ -629,7 +630,7 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
     // A different SENIOR (seniorB) is neither the author nor privileged.
     await loginViaApi(page, SEED_EMAILS.seniorB)
     const res = await page.request.patch(`${REAL_API}/transactions/${target.id}/receipt`, {
-      data: { receiptExternalUrl: 'https://etherscan.io/tx/0xshouldnotwork' },
+      data: { receiptExternalUrl: uniqueExplorerTxUrl() },
     })
     expect(res.status()).toBe(403)
   })
@@ -646,21 +647,21 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
     // this is what makes step 2 below always a genuine REPLACE, regardless of
     // whether a previous run already attached one).
     const forceRes = await page.request.patch(`${REAL_API}/transactions/${target.id}/receipt`, {
-      data: { receiptExternalUrl: `https://etherscan.io/tx/0xforce${uniqueSuffix()}` },
+      data: { receiptExternalUrl: uniqueExplorerTxUrl() },
     })
     expect(forceRes.status()).toBeLessThan(300)
 
     // Author tries to REPLACE a PAID + already-has-receipt row → 403.
     await loginViaApi(page, SEED_EMAILS.seniorA)
     const authorRes = await page.request.patch(`${REAL_API}/transactions/${target.id}/receipt`, {
-      data: { receiptExternalUrl: 'https://etherscan.io/tx/0xauthorreplaceattempt' },
+      data: { receiptExternalUrl: uniqueExplorerTxUrl() },
     })
     expect(authorRes.status()).toBe(403)
 
     // ADMIN (privileged) CAN replace it.
     await loginViaApi(page, SEED_ADMIN_EMAIL)
     const adminRes = await page.request.patch(`${REAL_API}/transactions/${target.id}/receipt`, {
-      data: { receiptExternalUrl: `https://etherscan.io/tx/0xadminreplace${uniqueSuffix()}` },
+      data: { receiptExternalUrl: uniqueExplorerTxUrl() },
     })
     expect(adminRes.status()).toBeLessThan(300)
   })
@@ -700,7 +701,7 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
 
     // Explorer link → ok.
     const okRes = await page.request.patch(`${REAL_API}/transactions/${txId}/receipt`, {
-      data: { receiptExternalUrl: `https://etherscan.io/tx/0xattachusdt${uniqueSuffix()}` },
+      data: { receiptExternalUrl: uniqueExplorerTxUrl() },
     })
     expect(okRes.status()).toBeLessThan(300)
   })

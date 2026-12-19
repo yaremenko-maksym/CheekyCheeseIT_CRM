@@ -282,7 +282,7 @@ test.describe('SENIOR submits payment flow (regression for PR #56 Bug 1)', () =>
     if (await simulateRadio.isVisible()) {
       await simulateRadio.click()
     }
-    await dialog.getByTestId('payout-detail-tx-hash-input').fill('0xabcd1234567890')
+    await dialog.getByTestId('payout-detail-tx-hash-input').fill(`0x${'a'.repeat(64)}`)
     await dialog.getByTestId('payout-detail-submit').click()
 
     await expect(dialog).not.toBeVisible()
