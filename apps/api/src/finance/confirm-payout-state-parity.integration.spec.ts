@@ -11,7 +11,7 @@
  *     src/finance/confirm-payout-state-parity.integration.spec.ts
  */
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { asc, eq, inArray, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
@@ -31,6 +31,7 @@ import type { InvoicesService } from '../invoices/invoices.service'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import { outcomeOf, runIntoDeadlock } from './__test-helpers__/real-locks'
 import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import { withPeriodMonth } from './period-month.util'
 import { formatTransactionBusinessDate, resolveTransactionDate } from './transaction-date.util'
@@ -44,6 +45,7 @@ const persona = (n: number, role: SessionUser['role']): SessionUser => ({
   role,
   seniorSharePercent: role === 'SENIOR' ? 26 : 0,
   legalFullName: null,
+  locale: 'uk',
 })
 const ADMIN = persona(1, 'ADMIN')
 const SENIOR = persona(2, 'SENIOR')
@@ -75,9 +77,13 @@ const daysAgo = (n: number) => formatTransactionBusinessDate(new Date(Date.now()
 const freshHash = () =>
   '0x' + Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
 
+/** Rounds per race. Both transactions start together, so the winner varies between rounds. */
+const RACE_ROUNDS = 25
+
 interface SeededRequest {
   requestId: string
   payoutTxId: string
+  incomeId: string
 }
 type State = Record<string, unknown>
 
@@ -172,6 +178,8 @@ describe.skipIf(!hasDatabaseUrl())(
           ),
         )
     }
+    const claimsOf = (txHash: string) =>
+      dbSvc.db.select().from(consumedTxHashes).where(eq(consumedTxHashes.txHash, txHash))
     /** `{ type: status }` of every row of the request. */
     const statusesOf = async (requestId: string) =>
       Object.fromEntries((await rowsOf(requestId)).map((row) => [row.type, row.status]))
@@ -217,7 +225,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const requestId = linked!.payoutRequestId!
       const payout = (await rowsOf(requestId)).find((row) => row.type === 'PAYOUT')!
       expect(payout).toMatchObject({ status: 'PENDING_PAYMENT', amount: '740.000000' })
-      return { requestId, payoutTxId: payout.id }
+      return { requestId, payoutTxId: payout.id, incomeId: income!.id }
     }
 
     /**
@@ -466,5 +474,191 @@ describe.skipIf(!hasDatabaseUrl())(
         ].sort(),
       )
     })
+
+    // ── A1-4, AC 4 (repeat), AC 5 ───────────────────────────────────────────────────────────────
+
+    it('A1-4: the request is already PAID while the payout is pending → refused, nothing written', async () => {
+      const p = await seedRequest('seniorOnDrop')
+      // No service leaves this pair of statuses; only a manual data edit can.
+      await dbSvc.db
+        .update(payoutRequests)
+        .set({ status: 'PAID' })
+        .where(eq(payoutRequests.id, p.requestId))
+      const before = await stateOf(p)
+      const H = freshHash()
+
+      await expect(
+        svc.confirmPayout(p.payoutTxId, ADMIN.id, ADMIN, { method: 'CRYPTO', txHash: H }),
+      ).rejects.toMatchObject({ response: { code: 'FINANCE_PAYOUT_NOT_PENDING_PAYMENT' } })
+
+      // The payout claim and the hash claim ran before the refusal, and both are rolled back.
+      expect(before['tx PAYOUT@740.status']).toBe('PENDING_PAYMENT')
+      expect(await stateOf(p)).toEqual(before)
+      expect(await claimsOf(H)).toHaveLength(0)
+    })
+
+    it('a repeated confirmation is refused and changes nothing', async () => {
+      const p = await seedRequest('seniorOnDrop')
+      const txHash = freshHash()
+      await svc.confirmPayout(p.payoutTxId, ADMIN.id, ADMIN, { method: 'CRYPTO', txHash })
+      const settled = await stateOf(p)
+      for (const again of [
+        () => svc.confirmPayout(p.payoutTxId, ADMIN.id, ADMIN, { method: 'CASH' }),
+        () => svc.manualConfirmPayout(p.requestId, 'CASH', ADMIN),
+      ]) {
+        expect(await outcomeOf(again())).toMatchObject({ status: 400 })
+      }
+      expect(await stateOf(p)).toEqual(settled)
+    })
+
+    it('AC 5: a PAYOUT without a request is confirmed alone; the request steps do nothing', async () => {
+      const unrelated = await seedRequest('seniorOnDrop')
+      const unrelatedBefore = await stateOf(unrelated)
+      const bare = {
+        status: 'PENDING_PAYMENT' as const,
+        amount: '740',
+        currency: 'USDT' as const,
+        senderId: SENIOR.id,
+        projectId: DROP_PROJECT,
+        createdBy: SENIOR.id,
+        txDate: resolveTransactionDate(null),
+      }
+      const [payout] = await dbSvc.db
+        .insert(transactions)
+        .values(withPeriodMonth({ ...bare, type: 'PAYOUT' }))
+        .returning({ id: transactions.id })
+      const H = freshHash()
+
+      await svc.confirmPayout(payout!.id, ADMIN.id, ADMIN, { method: 'CRYPTO', txHash: H })
+
+      const withoutRequest = await dbSvc.db
+        .select()
+        .from(transactions)
+        .where(
+          and(isNull(transactions.payoutRequestId), inArray(transactions.createdBy, TEST_USER_IDS)),
+        )
+        .orderBy(asc(transactions.type))
+      expect(withoutRequest).toMatchObject([
+        { id: payout!.id, type: 'PAYOUT', status: 'PAID', txHash: H },
+        { type: 'PAYOUT_CONFIRMED', status: 'PAID', txHash: H, receiverId: ADMIN.id },
+      ])
+      expect(await claimsOf(H)).toMatchObject([{ purpose: 'PAYOUT', referenceId: payout!.id }])
+      expect(
+        await dbSvc.db
+          .select()
+          .from(transactionAuditLog)
+          .where(eq(transactionAuditLog.targetId, payout!.id)),
+      ).toHaveLength(0)
+      expect(
+        await dbSvc.db
+          .select()
+          .from(pendingObligations)
+          .where(inArray(pendingObligations.creditorUserId, TEST_USER_IDS)),
+      ).toHaveLength(0)
+      expect(invoiceCalls).toHaveLength(0)
+      expect(await stateOf(unrelated)).toEqual(unrelatedBefore)
+    })
+
+    // ── AC 4: concurrency ───────────────────────────────────────────────────────────────────────
+
+    /** One credit, one PAYOUT_SETTLED, one set of obligations, one claim, one invoice. */
+    async function expectSettledOnce(p: SeededRequest): Promise<void> {
+      expect((await rowsOf(p.requestId)).map((row) => `${row.type} ${row.status}`).sort()).toEqual([
+        'DROP_PENDING_PAYOUT PENDING_PAYMENT',
+        'PAYOUT PAID',
+        'PAYOUT_CONFIRMED PAID',
+        'SENIOR_INCOME PAID',
+        'SENIOR_PENDING_PAYOUT PAID',
+      ])
+      expect((await obligationsOf(p.requestId)).map((o) => o.status).sort()).toEqual([
+        'CANCELLED',
+        'PENDING',
+      ])
+      expect(await stateOf(p)).toMatchObject({
+        'count.rows': 5,
+        'count.audit': 1,
+        'audit PAYOUT_SETTLED.targetId': '<PAYOUT@740>',
+        'request.status': 'PAID',
+      })
+      const claims = await dbSvc.db
+        .select()
+        .from(consumedTxHashes)
+        .where(eq(consumedTxHashes.referenceId, p.requestId))
+      expect(claims).toHaveLength(1)
+      const request = await dbSvc.db.query.payoutRequests.findFirst({
+        where: eq(payoutRequests.id, p.requestId),
+      })
+      expect(request!.txHash).toBe(claims[0]!.txHash)
+      expect(invoiceCalls.filter((call) => call.payoutTxId === p.payoutTxId)).toEqual([
+        { payoutTxId: p.payoutTxId, committedStatus: 'PAID' },
+      ])
+    }
+
+    const confirmWithHash = (p: SeededRequest, txHash = freshHash()) =>
+      svc.confirmPayout(p.payoutTxId, ADMIN.id, ADMIN, { method: 'CRYPTO', txHash })
+
+    it.each([
+      ['two confirmPayout', confirmWithHash],
+      [
+        'confirmPayout and manualConfirmPayout',
+        (p: SeededRequest) =>
+          svc.manualConfirmPayout(p.requestId, 'ADMIN_USDT', ADMIN, { txHash: freshHash() }),
+      ],
+    ])(
+      `AC 4: %s at once, ${RACE_ROUNDS} rounds: one settles, the other is refused`,
+      async (label, rival) => {
+        const tally = { confirmWon: 0, rivalWon: 0, retries: 0 }
+        for (let round = 0; round < RACE_ROUNDS; round += 1) {
+          const p = await seedRequest('seniorOnDrop')
+          const transactionSpy = vi.spyOn(dbSvc.db, 'transaction')
+          // Alternate who is called first, so neither path has a standing head start.
+          const [first, second] =
+            round % 2 === 0 ? [confirmWithHash, rival] : [rival, confirmWithHash]
+          const pair = await Promise.all([outcomeOf(first(p)), outcomeOf(second(p))])
+          const [confirm, other] = round % 2 === 0 ? pair : [pair[1], pair[0]]
+          tally.retries += transactionSpy.mock.calls.length - 2
+          transactionSpy.mockRestore()
+
+          expect([confirm, other].filter((outcome) => outcome === null)).toHaveLength(1)
+          expect(confirm ?? other).toMatchObject({
+            status: 400,
+            response: {
+              code: expect.stringMatching(
+                /^FINANCE_PAYOUT_(NOT_PENDING_PAYMENT|REQUEST_ALREADY_PAID)$/,
+              ),
+            },
+          })
+          tally[confirm === null ? 'confirmWon' : 'rivalWon'] += 1
+          await expectSettledOnce(p)
+        }
+        console.info(`race: ${label}`, tally)
+      },
+      120_000,
+    )
+
+    it.each([
+      [
+        'the payout request, which the request path locks first',
+        (p: SeededRequest) => ({
+          lockedFirst: { table: 'transactions', id: p.payoutTxId } as const,
+          lockedSecond: { table: 'payout_requests', id: p.requestId } as const,
+        }),
+      ],
+      [
+        'a bundled income row (the new lock of #1696)',
+        (p: SeededRequest) => ({
+          lockedFirst: { table: 'payout_requests', id: p.requestId } as const,
+          lockedSecond: { table: 'transactions', id: p.incomeId } as const,
+        }),
+      ],
+    ])(
+      'AC 4: a real deadlock on %s → confirmPayout retries and settles once',
+      async (_row, rows) => {
+        const p = await seedRequest('seniorOnDrop')
+        await runIntoDeadlock({ pool, db: dbSvc.db }, rows(p), () => confirmWithHash(p))
+        await expectSettledOnce(p)
+      },
+      30_000,
+    )
   },
 )
