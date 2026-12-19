@@ -714,7 +714,8 @@ export function validateEnv(config: Record<string, unknown>): Env {
   }
   const result = envSchema.safeParse(config)
   if (!result.success) {
-    const issues = result.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n')
+    // The schema is flat, so a path is one key.
+    const issues = result.error.issues.map((i) => `  ${i.path.join()}: ${i.message}`).join('\n')
     throw new Error(`Invalid environment variables:\n${issues}`)
   }
   return result.data
