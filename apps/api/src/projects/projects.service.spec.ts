@@ -536,11 +536,12 @@ describe('ProjectsService.update — DTO mapping', () => {
         email: 's@x.com',
         avatarUrl: null,
         role: 'SENIOR',
-        seniorSharePercent: 40,
+        // Not 40: that is the fallback, so it would pass without reading the senior's share.
+        seniorSharePercent: 33,
       },
     })
     const result = await h.service.update('proj-1', { rate: 7000 }, adminUser)
-    expect((result as { seniorSharePercentDefault: number }).seniorSharePercentDefault).toBe(40)
+    expect((result as { seniorSharePercentDefault: number }).seniorSharePercentDefault).toBe(33)
   })
 
   it('returns seniorSharePercentDefault = 40 fallback when senior is missing', async () => {

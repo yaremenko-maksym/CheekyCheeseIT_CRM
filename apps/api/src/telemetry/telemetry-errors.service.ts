@@ -71,16 +71,25 @@ export interface RecordErrorInput {
   meta?: Record<string, unknown> | undefined
 }
 
+/** A key that names a secret. Its value is dropped whole: a bare token matches no text pattern. */
+const SECRET_META_KEY = /pass(?:word|phrase|wd)|token|secret|authorization|cookie|api[-_]?key/i
+
+const dropSecret = (key: string, value: unknown): unknown =>
+  SECRET_META_KEY.test(key) ? '[redacted]' : value
+
 /**
- * Strings are redacted and bounded like `message`. An object or array is stored as its bounded JSON
- * text, so nothing nested skips the redaction. Numbers, booleans and null pass through.
+ * Strings are redacted and bounded like `message`, and so are the keys. An object or array is stored
+ * as its bounded JSON text, so nothing nested skips the redaction. Numbers, booleans and null pass
+ * through. The value of a key that names a secret is dropped at any depth.
  */
 function sanitizeMeta(meta: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(meta).map(([key, value]) => {
-      const flat = typeof value === 'object' && value !== null ? JSON.stringify(value) : value
+    Object.entries(meta).map(([key, raw]) => {
+      const value = dropSecret(key, raw)
+      const flat =
+        typeof value === 'object' && value !== null ? JSON.stringify(value, dropSecret) : value
       return [
-        key,
+        sanitizeAndTruncate(key, META_VALUE_MAX_LENGTH),
         typeof flat === 'string' ? sanitizeAndTruncate(flat, META_VALUE_MAX_LENGTH) : flat,
       ]
     }),

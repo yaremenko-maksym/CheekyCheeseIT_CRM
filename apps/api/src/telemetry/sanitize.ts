@@ -47,7 +47,15 @@ export const PASSWORD_PATTERN = /password["':=\s]+\S+/gi
  */
 const EMAIL_PATTERN = new RegExp(RESUME_EMAIL_PATTERN.source, 'gu')
 
-const REDACTION_PATTERNS: RegExp[] = [BEARER_PATTERN, COOKIE_HEADER_PATTERN, PASSWORD_PATTERN]
+/** The same address inside a URL, `ivan%40example.com`. Bounded, so a long run stays linear. */
+const ENCODED_EMAIL_PATTERN = /[\w.+%-]{1,64}%40[\w.-]+/gi
+
+const REDACTION_PATTERNS: RegExp[] = [
+  BEARER_PATTERN,
+  COOKIE_HEADER_PATTERN,
+  PASSWORD_PATTERN,
+  ENCODED_EMAIL_PATTERN,
+]
 
 /**
  * C0 controls + DEL + C1 controls (`\x00`-`\x1F`, `\x7F`-`\x9F` — CR/LF/TAB
@@ -88,8 +96,13 @@ export function sanitizeNullable(input: string | null | undefined): string | nul
  * redaction so a secret straddling the truncation boundary is still caught
  * (redacting a pre-truncated string could leave a partial, still-sensitive
  * token fragment behind).
+ *
+ * A cut never leaves half of a surrogate pair: Postgres jsonb refuses a lone surrogate, and the
+ * whole record would be lost with it.
  */
 export function sanitizeAndTruncate(input: string, maxLength: number): string {
   const sanitized = sanitizeText(input)
-  return sanitized.length > maxLength ? sanitized.slice(0, maxLength) : sanitized
+  return sanitized.length > maxLength
+    ? sanitized.slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, '')
+    : sanitized
 }

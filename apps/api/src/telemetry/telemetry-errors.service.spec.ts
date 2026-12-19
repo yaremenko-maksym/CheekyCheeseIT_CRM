@@ -141,6 +141,33 @@ describe('TelemetryErrorsService.recordError', () => {
     expect(calls[0]!.onConflict!.set.meta).toEqual(meta)
   })
 
+  it('drops the value of a key that names a secret, at any depth, and redacts an address used as a key', async () => {
+    const { db, calls } = makeDb()
+    const svc = new TelemetryErrorsService(db)
+
+    await svc.recordError({
+      source: 'API',
+      message: 'boom',
+      meta: {
+        password: 'hunter2',
+        refreshToken: 'bare-value-1',
+        'X-Api-Key': 42,
+        nested: { list: [{ clientSecret: 'bare-value-2', kept: 'plain' }] },
+        'ivan.petrenko@example.com': 'bounced',
+        type: 'PROJECT_CONFIRM_REQUIRED',
+      },
+    })
+
+    expect((calls[0]!.values as { meta: unknown }).meta).toEqual({
+      password: '[redacted]',
+      refreshToken: '[redacted]',
+      'X-Api-Key': '[redacted]',
+      nested: '{"list":[{"clientSecret":"[redacted]","kept":"plain"}]}',
+      '[redacted]': 'bounced',
+      type: 'PROJECT_CONFIRM_REQUIRED',
+    })
+  })
+
   it('stores stack as null when omitted', async () => {
     const { db, calls } = makeDb()
     const svc = new TelemetryErrorsService(db)

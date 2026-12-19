@@ -42,7 +42,8 @@ function fixture(over: Record<string, unknown> = {}): ProjectWithRelations {
       id: 'sen1',
       role: 'SENIOR',
       displayName: 'Sen',
-      seniorSharePercent: 40,
+      // Not 40: that is the fallback, so it would pass without reading the senior's share.
+      seniorSharePercent: 33,
     },
     drop: { id: 'drop1', displayName: 'Drp', dropSharePercent: 7 },
     legend: { fullName: 'Persona', presentedRole: 'Lead' },
@@ -104,7 +105,7 @@ describe('mapProjectToDto', () => {
       rate: 100,
       currency: 'USD',
       seniorSharePercentOverride: 30,
-      seniorSharePercentDefault: 40,
+      seniorSharePercentDefault: 33,
       effectiveSeniorSharePercent: 30,
       effectiveSeniorShareSource: 'PROJECT',
       pendingSeniorShare: null,
@@ -320,7 +321,7 @@ describe('mapProjectToDto', () => {
 
   it('senior share: user default when no override and no team', () => {
     const dto = map(fixture({ seniorSharePercentOverride: null }), 'ADMIN')
-    expect(dto.effectiveSeniorSharePercent).toBe(40)
+    expect(dto.effectiveSeniorSharePercent).toBe(33)
     expect(dto.effectiveSeniorShareSource).toBe('USER_DEFAULT')
   })
 
@@ -334,21 +335,21 @@ describe('mapProjectToDto', () => {
     const p = fixture({ seniorSharePercentOverride: null })
     const withTeam = mapProjectToDto(
       p,
-      new Map([['sen1', [{ id: 't1', seniorSharePercentOverride: 33 }]]]),
+      new Map([['sen1', [{ id: 't1', seniorSharePercentOverride: 28 }]]]),
       'ADMIN',
     )
-    expect(withTeam.effectiveSeniorSharePercent).toBe(33)
+    expect(withTeam.effectiveSeniorSharePercent).toBe(28)
     expect(withTeam.effectiveSeniorShareSource).toBe('TEAM')
 
     const otherSenior = mapProjectToDto(
       p,
-      new Map([['other', [{ id: 't1', seniorSharePercentOverride: 33 }]]]),
+      new Map([['other', [{ id: 't1', seniorSharePercentOverride: 28 }]]]),
       'ADMIN',
     )
     expect(otherSenior.effectiveSeniorShareSource).toBe('USER_DEFAULT')
 
     const noMap = mapProjectToDto(p, undefined, 'ADMIN')
-    expect(noMap.effectiveSeniorSharePercent).toBe(40)
+    expect(noMap.effectiveSeniorSharePercent).toBe(33)
   })
 
   it('senior share: a null overrides map (load failed) gives no effective share, not the user default (backlog 187)', () => {

@@ -82,12 +82,36 @@ describe('sanitizeNullable', () => {
   })
 })
 
+describe('sanitizeText — a percent-encoded address', () => {
+  it('is redacted inside a URL', () => {
+    expect(sanitizeText(`GET /invite?to=ivan.petrenko%2Bcrm%40example.com&x=1 failed`)).toBe(
+      'GET /invite?to=[redacted]&x=1 failed',
+    )
+  })
+
+  it('leaves other percent-encoded text alone', () => {
+    expect(sanitizeText('GET /files/a%20b%2Fc.pdf failed')).toBe('GET /files/a%20b%2Fc.pdf failed')
+  })
+
+  it('stays linear on a long run without an address', () => {
+    const run = 'a'.repeat(200_000)
+    const startedAt = performance.now()
+    expect(sanitizeText(run)).toBe(run)
+    expect(performance.now() - startedAt).toBeLessThan(2_000)
+  })
+})
+
 describe('sanitizeAndTruncate', () => {
   it('truncates after sanitizing so a secret straddling the boundary is still redacted', () => {
     const input = `${'x'.repeat(10)}Bearer supersecrettoken`
     const result = sanitizeAndTruncate(input, 15)
     expect(result).not.toContain('supersecrettoken')
     expect(result.length).toBeLessThanOrEqual(15)
+  })
+
+  it('drops a surrogate pair the cut would split, and keeps one that fits', () => {
+    expect(sanitizeAndTruncate('ab\u{1F600}cd', 3)).toBe('ab')
+    expect(sanitizeAndTruncate('ab\u{1F600}cd', 4)).toBe('ab\u{1F600}')
   })
 
   it('does not truncate a string shorter than maxLength', () => {

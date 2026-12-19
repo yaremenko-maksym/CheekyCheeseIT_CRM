@@ -1,7 +1,7 @@
 import { once } from 'node:events'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { request as httpRequest, type ClientRequest } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { connect, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -146,6 +146,26 @@ describe('extraction worker: server timeouts', () => {
     expect(WORKER_REQUEST_TIMEOUT_MS).toBe(ceiling + 10_000)
     expect(app.initialConfig.requestTimeout).toBe(WORKER_REQUEST_TIMEOUT_MS)
     expect(app.server.requestTimeout).toBe(WORKER_REQUEST_TIMEOUT_MS)
+  })
+
+  it('closes a request that is sent only in part, with 408 and without reaching a route', async () => {
+    const { app, extract } = await setup()
+    track(app)
+    // The same server with a shorter bound; Node checks open requests on an interval set at listen.
+    app.server.requestTimeout = 200
+    Object.assign(app.server, { connectionsCheckingInterval: 25 })
+    await app.listen({ host: '127.0.0.1', port: 0 })
+    const socket = connect((app.server.address() as AddressInfo).port, '127.0.0.1')
+    let answer = ''
+    socket.on('data', (chunk) => (answer += String(chunk)))
+    const closed = once(socket, 'close')
+    socket.write(
+      `POST /extract HTTP/1.1\r\nhost: x\r\nauthorization: Bearer ${SECRET}\r\n` +
+        'content-type: application/json\r\ncontent-length: 1000\r\n\r\n{"input":',
+    )
+    await closed
+    expect(answer).toMatch(/^HTTP\/1\.1 408 /)
+    expect(extract.calls).toHaveLength(0)
   })
 
   it('never closes a silent socket before its slowest client gives up', async () => {

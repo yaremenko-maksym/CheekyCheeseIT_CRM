@@ -11,20 +11,19 @@ import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
-import { ApprovalsService } from '../approvals/approvals.service'
 import { JwtAuthGuard } from '../auth/jwt.guard'
 import { RolesGuard } from '../common/guards/roles.guard'
 import { HrAccessService } from '../common/hr-access.service'
 import type { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
 import { approvals, projectMembers, projects, teamMembers, teams, users } from '../database/schema'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
-import type { UsersService } from '../users/users.service'
 import { PROJECT_APPROVAL_SUBJECT_TYPE } from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectsController } from './projects.controller'
 import { ProjectsService } from './projects.service'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 
 /**
  * Backlog 163: what a DROP receives from the real `ProjectsController` routes, against a real DB.
@@ -79,14 +78,11 @@ const dbService = { db } as unknown as DatabaseService
     { provide: ProjectAuditLogService, useValue: new ProjectAuditLogService(dbService) },
     {
       provide: ProjectsService,
-      useValue: new ProjectsService(
-        dbService,
-        new ProjectAuditLogService(dbService),
-        {} as UsersService,
-        new HrAccessService(dbService),
-        new ApprovalsService(dbService, makeNotificationsStub()),
-        makeNotificationsStub(),
-      ),
+      useValue: buildProjectsService(dbService, {
+        projectAuditLogService: new ProjectAuditLogService(dbService),
+        hrAccess: new HrAccessService(dbService),
+        approvals: buildApprovalsService(dbService),
+      }),
     },
     {
       provide: APP_GUARD,
