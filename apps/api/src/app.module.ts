@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { APP_GUARD } from '@nestjs/core'
+import { ScheduleModule } from '@nestjs/schedule'
 import { ThrottlerModule } from '@nestjs/throttler'
 import { AdminModule } from './admin/admin.module'
 import { ApprovalsModule } from './approvals/approvals.module'
@@ -74,6 +75,10 @@ import { MeetingRecorderModule } from './integrations/meeting-recorder/meeting-r
         errorMessage: THROTTLER_ERROR_MESSAGE,
       }),
     }),
+    // The ONLY `ScheduleModule.forRoot()` in the api (backlog 374). It finds every `@Cron` in the
+    // application. Nest makes a separate instance per `forRoot()` call, and each instance registers
+    // every `@Cron` again: eight calls in feature modules ran each job eight times.
+    ScheduleModule.forRoot(),
     DatabaseModule,
     // Global cross-cutting providers (HrAccessService). Imported early so it is
     // available to feature modules below (it is @Global, order is belt-and-braces).

@@ -6,7 +6,7 @@
  * Deduplicated from five byte-identical local `getInitials` copies (audit #10:
  * ProjectRow, projects/$projectId, team/index, team/$teamId,
  * CreateProjectFromHiredDialog). NOT interchangeable with the other
- * `getInitials` variants (components/users/constants.ts, UserAvatar.tsx,
+ * `getInitials` variants (components/users/constants.ts,
  * @crm/shared) — those differ on leading/double whitespace and empty input.
  */
 export function getInitialsBySpaceSplit(name?: string | null): string {

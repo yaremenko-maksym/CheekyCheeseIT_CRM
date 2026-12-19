@@ -1,7 +1,12 @@
 import { Logger } from '@nestjs/common'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TransactionsService } from './transactions.service'
+import type { SalaryService } from './salary.service'
 import { SalaryCronService } from './salary-cron.service'
+
+const noFailures = {
+  resolveFailedSalaryReceiverIds: vi.fn().mockResolvedValue([]),
+} as unknown as SalaryService
 
 /**
  * AC1 — SEC-01 salary-cron error handling.
@@ -35,7 +40,7 @@ describe('SalaryCronService — error handling (AC1)', () => {
       createMonthlySalaries: vi.fn().mockRejectedValue(error),
     } as unknown as TransactionsService
 
-    const cron = new SalaryCronService(txService)
+    const cron = new SalaryCronService(txService, noFailures)
 
     // Must resolve (not reject) — cron must not propagate the error.
     await expect(cron.handleMonthlySalaries()).resolves.toBeUndefined()
@@ -51,7 +56,7 @@ describe('SalaryCronService — error handling (AC1)', () => {
       createMonthlySalaries: vi.fn().mockResolvedValue(undefined),
     } as unknown as TransactionsService
 
-    const cron = new SalaryCronService(txService)
+    const cron = new SalaryCronService(txService, noFailures)
 
     await expect(cron.handleMonthlySalaries()).resolves.toBeUndefined()
 
@@ -73,16 +78,16 @@ describe('SalaryCronService — error handling (AC1)', () => {
       }),
     } as unknown as TransactionsService
 
-    const cron = new SalaryCronService(txService)
+    const cron = new SalaryCronService(txService, noFailures)
 
     // Must resolve even though internal errors were logged.
     await expect(cron.handleMonthlySalaries()).resolves.toBeUndefined()
 
     // Logger.error was called (from within createMonthlySalaries stub) but
     // the cron's own outer catch should NOT have fired (createMonthlySalaries resolved).
-    // The cron-level error message contains "cron will retry" — must NOT appear.
+    // The cron-level error message contains "failed for month" — must NOT appear.
     const cronLevelError = loggerErrorSpy.mock.calls.find((args) =>
-      String(args[0]).includes('cron will retry'),
+      String(args[0]).includes('failed for month'),
     )
     expect(cronLevelError).toBeUndefined()
   })
@@ -131,7 +136,7 @@ describe('SalaryCronService — handleMonthlySalaries computes the previous mont
       }),
     } as unknown as TransactionsService
 
-    const cron = new SalaryCronService(txService)
+    const cron = new SalaryCronService(txService, noFailures)
     await cron.handleMonthlySalaries()
 
     expect(capturedMonth).toBe('2026-07')
@@ -150,9 +155,79 @@ describe('SalaryCronService — handleMonthlySalaries computes the previous mont
       }),
     } as unknown as TransactionsService
 
-    const cron = new SalaryCronService(txService)
+    const cron = new SalaryCronService(txService, noFailures)
     await cron.handleMonthlySalaries()
 
     expect(capturedMonth).toBe('2026-12')
+  })
+})
+
+describe('SalaryCronService: the retry ticks of the 1st', () => {
+  // In prod (UTC) these are 02:00 to 05:00 in Kyiv: `txDate` stays the 1st.
+  it('runs hourly from 00:00 to 02:00 and makes the last attempt at 03:00', () => {
+    const cronTime = (handler: 'handleMonthlySalaries' | 'handleLastAttempt') =>
+      Reflect.getMetadata('SCHEDULE_CRON_OPTIONS', SalaryCronService.prototype[handler])
+    expect(cronTime('handleMonthlySalaries')).toEqual({ cronTime: '0 0-2 1 * *' })
+    expect(cronTime('handleLastAttempt')).toEqual({ cronTime: '0 3 1 * *' })
+  })
+
+  describe('handleLastAttempt', () => {
+    let errorSpy: ReturnType<typeof vi.spyOn>
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date(2027, 0, 1, 3, 0, 0))
+      errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+      vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined)
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    })
+
+    function make(failed: string[]) {
+      const order: string[] = []
+      const createMonthlySalaries = vi.fn(async () => void order.push('create'))
+      const resolveFailedSalaryReceiverIds = vi.fn(async () => {
+        order.push('check')
+        return failed
+      })
+      const cron = new SalaryCronService(
+        { createMonthlySalaries } as unknown as TransactionsService,
+        { resolveFailedSalaryReceiverIds } as unknown as SalaryService,
+      )
+      return { cron, order, createMonthlySalaries, resolveFailedSalaryReceiverIds }
+    }
+
+    it('creates first, then logs the ids that are still missing, once', async () => {
+      const h = make(['u-1', 'u-2'])
+      await h.cron.handleLastAttempt()
+
+      expect(h.order).toEqual(['create', 'check'])
+      const dayStart = new Date(2027, 0, 1)
+      expect(h.createMonthlySalaries).toHaveBeenCalledWith('2026-12', undefined, dayStart)
+      expect(h.resolveFailedSalaryReceiverIds).toHaveBeenCalledWith('2026-12', dayStart)
+      expect(errorSpy.mock.calls).toEqual([
+        [
+          '2 monthly salary(ies) for 2026-12 still missing after the last attempt; run POST /api/finance/salary-month-backfill. Receiver ids: u-1, u-2',
+        ],
+      ])
+    })
+
+    it('logs no error when nobody is missing', async () => {
+      await make([]).cron.handleLastAttempt()
+      expect(errorSpy).not.toHaveBeenCalled()
+    })
+
+    it('a failed check is logged and does not escape the handler', async () => {
+      const h = make([])
+      h.resolveFailedSalaryReceiverIds.mockRejectedValueOnce(new Error('db down'))
+      await expect(h.cron.handleLastAttempt()).resolves.toBeUndefined()
+      expect(errorSpy).toHaveBeenCalledExactlyOnceWith(
+        'Cannot check the monthly salaries for 2026-12 after the last attempt',
+        expect.stringContaining('db down'),
+      )
+    })
   })
 })

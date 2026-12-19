@@ -91,7 +91,7 @@ else
   trap 'rm -f "$tmp"' EXIT
   chmod 600 "$tmp"
   # Rewrite only the db name at the end of the template's DATABASE_URL; DB is [a-z0-9_] (checked).
-  sed -E "s#^(DATABASE_URL=postgresql://[^/]+/)crm_db\$#\1${DB}#" apps/api/.env.example >"$tmp"
+  sed -E "s#^(DATABASE_URL=postgresql://[^/]+/)[^/?]+\$#\1${DB}#" apps/api/.env.example >"$tmp"
   # Verify the artifact, not the sed exit status: exactly one DATABASE_URL, and its db is $DB.
   urls="$(grep -c '^DATABASE_URL=' "$tmp" || true)"
   got="$(sed -n 's#^DATABASE_URL=postgresql://[^/]*/\([^?]*\)$#\1#p' "$tmp")"

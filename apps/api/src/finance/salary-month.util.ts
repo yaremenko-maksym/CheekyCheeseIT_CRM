@@ -3,7 +3,7 @@
  * monthly SALARY cron currently target".
  *
  * task-salary-month-gap-and-status security-review HIGH-2: `SalaryCronService
- * .handleMonthlySalaries` runs at 00:00 on the 1st and always accrues for the
+ * .handleMonthlySalaries` runs on the 1st and always accrues for the
  * month that JUST ENDED (the previous calendar month) — verified by reading
  * that method, not assumed. `TransactionsService.getSalaryMonthGapReport`
  * used to default its `?month` query param to the CURRENT UTC month instead

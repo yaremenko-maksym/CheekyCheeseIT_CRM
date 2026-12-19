@@ -27,6 +27,7 @@ import { HrAccessService, hrScopeCoversProject } from '../common/hr-access.servi
 import { resolveManagerAssignment } from '../common/manager-assign'
 import { resolveTeamManagerId } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
+import { resolveSeniorShare } from '../finance/senior-share-resolver'
 import { projects, teamMembers, users, type Interview, type User } from '../database/schema'
 import {
   assertSeniorShareSettable,
@@ -117,8 +118,9 @@ export class ProjectsService {
 
   private mapProject(
     project: ProjectWithRelations,
+    // `| null` (failed overrides load, backlog 187) is forwarded to mapProjectToDto as-is.
     teamOverridesBySeniorId:
-      Map<string, { id: string; seniorSharePercentOverride: number | null }[]> | undefined,
+      Map<string, { id: string; seniorSharePercentOverride: number | null }[]> | null | undefined,
     viewerRole: SessionUser['role'],
     rejectionReasonByProjectId: Map<string, string> = new Map(),
     pendingApproverIdsByProjectId: Map<string, Set<string>> = new Map(),
@@ -411,7 +413,8 @@ export class ProjectsService {
         subjectType: ProjectsService.APPROVAL_SUBJECT_TYPE,
         subjectId: inserted.id,
         approverUserIds,
-        proposedByUserId: currentUser.id,
+        // Backlog 177 (3): the real operator under impersonation, as the author filter below reads it.
+        proposedByUserId: currentUser.impersonatorId ?? currentUser.id,
       })
 
       // task-notification-types-producers (позиция 6): «ждёт решения: новый
@@ -639,6 +642,17 @@ export class ProjectsService {
     // every other entitlement column (no proposal spam on a routine resubmit
     // of an unchanged form).
     if (isSeniorOverrideChange(overrideEffective, project.seniorSharePercentOverride)) {
+      // S5 H1 (item 193): the share that applies after approval, with its source.
+      const teamOverridesBySeniorId = await this.read.loadTeamOverridesBySenior([project])
+      // A failed overrides load (null, backlog 187) sends no percent rather than a wrong one.
+      const effectiveAfterApproval =
+        teamOverridesBySeniorId && project.senior
+          ? resolveSeniorShare(
+              { seniorSharePercentOverride: overrideEffective },
+              { seniorSharePercent: project.senior.seniorSharePercent },
+              teamOverridesBySeniorId.get(project.senior.id),
+            )
+          : undefined
       await this.shareChange.proposeSeniorShareChange(
         id,
         project.seniorId,
@@ -652,6 +666,7 @@ export class ProjectsService {
         // ORCH-3 (fix-round 7): companyName, не projects.name — параметр остаётся
         // projectName (см. NotifyPendingShareInput/proposeSeniorShareChange).
         project.companyName,
+        effectiveAfterApproval,
       )
     }
     // task-648-fix-round-2 (SR-H-2): there is deliberately NO `else` branch

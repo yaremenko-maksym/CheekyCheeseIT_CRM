@@ -39,12 +39,12 @@ function harness(opts: { membership: { teamId: string } | null; rows: unknown[] 
       (service as unknown as { read: object }).read as unknown as {
         computeEffectiveTeam: (
           p: unknown,
-          r: string,
+          viewer: { id: string; role: string },
         ) => Promise<{
           hrs: { id: string }[]
         }>
       }
-    ).computeEffectiveTeam(project, role)
+    ).computeEffectiveTeam(project, { id: 'viewer', role })
   return { compute, findFirst, select, service }
 }
 

@@ -123,7 +123,7 @@ async function slotOf(
   profile: Parameters<typeof nextSlot>[1] = DAILY_PROFILE,
   floorMinutes = 0,
   slowdownLevel = 0,
-): Promise<{ next: string | null; expected: string }> {
+): Promise<{ next: string | null; expected: string; endedAt: Date }> {
   const { rows } = await session.admin.query(
     `SELECT r.ended_at, s.next_attempt_at, s.manifest_id
        FROM job_collection_runs r JOIN job_sources s ON s.id = r.source_id WHERE r.id = $1`,
@@ -138,7 +138,23 @@ async function slotOf(
   return {
     next: r.next_attempt_at === null ? null : (r.next_attempt_at as Date).toISOString(),
     expected: expected.toISOString(),
+    endedAt: r.ended_at as Date,
   }
+}
+
+/**
+ * Self-heal 2026-12-12: the exact `next_attempt_at` an early retry stores. The ledger takes the
+ * cadence slot and the retry from the same `ended_at` clock reading, so the expectation is the
+ * cadence slot at `slowdownLevel` or `ended_at + 30 min`, whichever is sooner. A cadence slot close
+ * to `ended_at` (a daily slot by time of day) is then the stored value, not a 30 min retry.
+ */
+async function earlyRetryOf(
+  runId: string,
+  slowdownLevel: number,
+): Promise<{ next: string | null; expected: string }> {
+  const { next, expected, endedAt } = await slotOf(runId, DAILY_PROFILE, 0, slowdownLevel)
+  const retry = endedAt.getTime() + 30 * 60_000
+  return { next, expected: new Date(Math.min(Date.parse(expected), retry)).toISOString() }
 }
 
 /** Expire a crashed run's lease and recover it, then let the source's cadence and backoff pass. */
@@ -257,16 +273,31 @@ describe.skipIf(!hasDatabaseUrl())(
     describe('self-heal 2026-12-12: the early retry', () => {
       const RETRY_S = 30 * 60
 
+      /**
+       * The early retry is capped at the cadence slot, and the daily slot's minute comes from the
+       * manifest id, which is random per run: about 2% of ids put the slot inside the 30 min. Take
+       * an id whose slot is more than an hour away, so only the retry can decide `next_in_s`.
+       */
+      const sourceWithFarSlot = async (seed: { consecutiveFailures?: number } = {}) => {
+        const policy = { floorMinutes: 0, slowdownLevel: 0 }
+        const slotMs = (staggerKey: string) =>
+          nextSlot(new Date(), DAILY_PROFILE, { ...policy, staggerKey }).getTime()
+        let manifestId = fx.manifestId()
+        while (slotMs(manifestId) <= Date.now() + HOUR) manifestId = fx.manifestId()
+        return kit.reporting({ ...seed, manifestId })
+      }
+
       it.each(['TRANSIENT_NETWORK', 'UPSTREAM'] as const)(
         'AC 1: a first %s failure is due again in 30 min, its cooldown capped to match',
         async (code) => {
-          const s = await kit.reporting()
+          const s = await sourceWithFarSlot()
           const run = await kit.claimOne(s)
           await ledger.finish(handleOf(run), { outcome: 'FAILED', errorCode: code })
           const row = await fx.sourceRow(s)
           expect([row.consecutive_failures, row.last_error_code]).toEqual([1, code])
-          expect(row.next_in_s).toBeGreaterThan(RETRY_S - 60)
-          expect(row.next_in_s).toBeLessThanOrEqual(RETRY_S)
+          // A transient code slows the source to level 1; the 24 h interval cap keeps a daily slot as is.
+          const early = await earlyRetryOf(run.runId, 1)
+          expect(early.next).toBe(early.expected)
           expect(row.cooldown_in_s).toBeLessThanOrEqual(RETRY_S)
         },
       )
@@ -299,13 +330,14 @@ describe.skipIf(!hasDatabaseUrl())(
       )
 
       it('AC 2: a run a shutdown cancelled leaves the failure count and is due within 30 min', async () => {
-        const s = await kit.reporting({ consecutiveFailures: 1 })
+        const s = await sourceWithFarSlot({ consecutiveFailures: 1 })
         const run = await kit.claimOne(s)
         await ledger.finish(handleOf(run), { outcome: 'CANCELLED', errorCode: 'CANCELLED' })
         const row = await fx.sourceRow(s)
         expect([row.consecutive_failures, row.last_error_code]).toEqual([1, 'CANCELLED'])
-        expect(row.next_in_s).toBeGreaterThan(RETRY_S - 60)
-        expect(row.next_in_s).toBeLessThanOrEqual(RETRY_S)
+        // A CANCELLED ending moves no slowdown level, so the cadence slot is at level 0.
+        const early = await earlyRetryOf(run.runId, 0)
+        expect(early.next).toBe(early.expected)
         const runs = await fx.runs(s)
         expect(runs.map((r) => [r.outcome, r.error_code])).toEqual([['CANCELLED', 'CANCELLED']])
       })
@@ -411,8 +443,8 @@ describe.skipIf(!hasDatabaseUrl())(
           false,
         ])
         // 30 min, or the daily cadence slot when that is sooner -- never the 72 h probe hold.
-        expect(row.next_in_s).toBeGreaterThan(0)
-        expect(row.next_in_s).toBeLessThanOrEqual(30 * 60)
+        const early = await earlyRetryOf(probe.runId, 0)
+        expect(early.next).toBe(early.expected)
         // Fix round 1: the slot and the cooldown pass, yet the source is NOT probed again at once:
         // `probeDue` measures the 24 h first-probe delay from `last_attempt_at`, which the cut
         // probe's own claim set (accepted; the claim's clock is not rewritten).

@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { Vacancy, VacancyDomain, VacancyEmploymentType } from '@crm/shared'
+import type { Vacancy } from '@crm/shared'
 import { createVacancySchema, updateVacancySchema } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import {
@@ -27,16 +27,9 @@ import { useFormAbandonTracking } from '@/lib/telemetry'
 import {
   buildVacancyDto,
   computeVacancySubmitErrors,
-  emptySalaryFormValues,
-  emptySeoFormValues,
-  emptyTranslationsFormValues,
-  salaryFormValuesFromVacancy,
-  seoFormValuesFromVacancy,
-  translationsFormValuesFromVacancy,
-  type VacancySalaryFormValues,
-  type VacancySeoFormValues,
+  emptyVacancyFormValues,
   type VacancyTranslationFocusRequest,
-  type VacancyTranslationsFormValues,
+  valuesFromVacancy,
 } from '../constants'
 import { VacancyFormFields } from './VacancyFormFields'
 
@@ -45,66 +38,6 @@ interface VacancySheetProps {
   vacancy: Vacancy | null
   open: boolean
   onClose: () => void
-}
-
-/**
- * task-vacancies-form-simplify: `seniority`/`location` are deliberately NOT
- * part of this form's values anymore — every position is full-remote SENIOR.
- * Create sends this shape through `createVacancySchema` (`.default()` fills
- * both fields); edit sends it through `updateVacancySchema` (both stay
- * `undefined` → no-op, the existing vacancy's values are left untouched —
- * see that schema's file-header comment for why a naive `.partial()` would
- * be unsafe here).
- *
- * task-vacancy-i18n-jobposting: `translations`/SEO-enrichment fields (C1/C3)
- * ADDED to this form's values — `undefined -> null`-on-omit semantics are
- * NOT relevant here (unlike seniority/location) since `buildTranslationsDto`/
- * `buildSeoFieldsDto` (`../constants`) always resolve to an explicit
- * value-or-null from whatever is currently typed into the fields.
- */
-interface VacancyFormValues {
-  title: string
-  slug: string
-  descriptionMd: string
-  domain: VacancyDomain
-  employmentType: VacancyEmploymentType
-  translations: VacancyTranslationsFormValues
-  skills: VacancySeoFormValues['skills']
-  experienceMonths: VacancySeoFormValues['experienceMonths']
-  qualifications: VacancySeoFormValues['qualifications']
-  responsibilities: VacancySeoFormValues['responsibilities']
-  jobBenefits: VacancySeoFormValues['jobBenefits']
-  workHours: VacancySeoFormValues['workHours']
-  salaryMin: VacancySalaryFormValues['salaryMin']
-  salaryMax: VacancySalaryFormValues['salaryMax']
-  salaryCurrency: VacancySalaryFormValues['salaryCurrency']
-  salaryPeriod: VacancySalaryFormValues['salaryPeriod']
-}
-
-function emptyValues(): VacancyFormValues {
-  return {
-    title: '',
-    slug: '',
-    descriptionMd: '',
-    domain: 'AI',
-    employmentType: 'FULL_TIME',
-    translations: emptyTranslationsFormValues(),
-    ...emptySeoFormValues(),
-    ...emptySalaryFormValues(),
-  }
-}
-
-function valuesFromVacancy(vacancy: Vacancy): VacancyFormValues {
-  return {
-    title: vacancy.title,
-    slug: vacancy.slug,
-    descriptionMd: vacancy.descriptionMd,
-    domain: vacancy.domain,
-    employmentType: vacancy.employmentType,
-    translations: translationsFormValuesFromVacancy(vacancy),
-    ...seoFormValuesFromVacancy(vacancy),
-    ...salaryFormValuesFromVacancy(vacancy),
-  }
 }
 
 export function VacancySheet({ vacancy, open, onClose }: VacancySheetProps) {
@@ -128,7 +61,7 @@ export function VacancySheet({ vacancy, open, onClose }: VacancySheetProps) {
   const [submitFieldErrors, setSubmitFieldErrors] = useState<Record<string, string> | null>(null)
 
   const form = useForm({
-    defaultValues: vacancy ? valuesFromVacancy(vacancy) : emptyValues(),
+    defaultValues: vacancy ? valuesFromVacancy(vacancy) : emptyVacancyFormValues(),
     // design-review round 1 (PR #422, HIGH-2) — blocks `onSubmit` below from
     // running when the dto fails schema validation (replaces the old silent
     // `if (!parsed.success) return`). The ACTUAL error display/toast/tab-
@@ -214,7 +147,7 @@ export function VacancySheet({ vacancy, open, onClose }: VacancySheetProps) {
   // doesn't hold here).
   useEffect(() => {
     if (!open) return
-    form.reset(vacancy ? valuesFromVacancy(vacancy) : emptyValues())
+    form.reset(vacancy ? valuesFromVacancy(vacancy) : emptyVacancyFormValues())
     setSlugAutoLinked(!vacancy)
     setTranslationFocusRequest(null)
     setSubmitFieldErrors(null)

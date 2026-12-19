@@ -43,7 +43,7 @@ export async function seedUsers({ db }: SeedCtx): Promise<void> {
   // added. Every SEED_USERS entry gets its own login-enabled WORK row here,
   // by the same rule `UsersService.upsertWorkEmail`'s docblock states: every
   // writer of `users.email` maintains the matching `user_emails` row, or is
-  // named as a documented exception. See `user-emails-writer-inventory.spec.ts`
+  // named as a documented exception. See `user-emails-writer-inventory.unit.spec.ts`
   // for the mechanical check that keeps this list honest.
   await db.insert(schema.userEmails).values(
     SEED_USERS.map((u) => ({

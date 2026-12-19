@@ -52,8 +52,8 @@ Open the service body and look at what the filtering by
 
 Review practice: for each affected endpoint — "who is looking → whose data
 they see", as an explicit line. The role matrix is too complex to keep in your head:
-five roles (`ADMIN`, `SENIOR`, `JUNIOR`, `HR`, `ACCOUNTANT`) plus `DROP` routing
-on top of them.
+six roles (`ADMIN`, `SENIOR`, `JUNIOR`, `HR`, `DROP`, `MANAGER`), and what a `MANAGER`
+may see or write depends on the projects and teams assigned to them (`getManagerScope`).
 
 ### 3. Projection — allow-list only, never denylist
 

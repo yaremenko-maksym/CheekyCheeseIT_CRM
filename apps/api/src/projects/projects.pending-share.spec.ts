@@ -470,10 +470,58 @@ describe('ProjectsService — notification seam (position 6 hand-off)', () => {
       approverUserId: 'senior-1',
       proposedPercent: 30,
       previousPercent: null,
+      // S5 H1 (item 193): effective-after-approval for the project override 30 —
+      // PROJECT level wins over TEAM/default, so it equals the requested value.
+      effectiveAfterApproval: { value: 30, source: 'PROJECT' },
       projectName: 'Acme Corp',
       // QA-H-1 (круг 3): идентификатор ОТКРЫВШЕЙСЯ строки согласования.
       approvalId: 'approval-1',
     })
+  })
+
+  // Item 193: clearing the override falls back to the TEAM level (33), not the senior's default.
+  it('sends the team override as the effective percent when update() proposes clearing the override', async () => {
+    const h = buildHarness(
+      { seniorSharePercentOverride: 55, pendingSeniorSharePercentOverride: null },
+      [
+        {
+          userId: 'senior-1',
+          team: { id: 'team-1', seniorSharePercentOverride: 33, archivedAt: null },
+        },
+      ],
+    )
+    const spy = vi.spyOn(
+      (
+        h.service as unknown as {
+          shareChange: { notifyPendingSeniorShareProposed: (tx: unknown, i: unknown) => void }
+        }
+      ).shareChange,
+      'notifyPendingSeniorShareProposed',
+    )
+    await h.service.update('proj-1', { seniorSharePercentOverride: null }, adminUser)
+    expect(spy).toHaveBeenCalledWith(
+      h.txHandle,
+      expect.objectContaining({
+        proposedPercent: null,
+        effectiveAfterApproval: { value: 33, source: 'TEAM' },
+      }),
+    )
+  })
+
+  it("clearing the override with no team override proposes the senior's own percent", async () => {
+    const h = buildHarness({
+      seniorSharePercentOverride: 55,
+      pendingSeniorSharePercentOverride: null,
+    })
+    const { shareChange } = h.service as unknown as {
+      shareChange: { notifyPendingSeniorShareProposed: (tx: unknown, i: unknown) => void }
+    }
+    const spy = vi.spyOn(shareChange, 'notifyPendingSeniorShareProposed')
+    await h.service.update('proj-1', { seniorSharePercentOverride: null }, adminUser)
+    expect(spy).toHaveBeenCalledWith(
+      h.txHandle,
+      expect.objectContaining({ effectiveAfterApproval: { value: 26, source: 'USER_DEFAULT' } }),
+    )
   })
 
   it('does NOT fire when the request is a no-op (value unchanged)', async () => {

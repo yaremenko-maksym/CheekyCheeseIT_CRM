@@ -31,7 +31,8 @@ import {
   updateNotificationPreferencesSchema,
   type SessionUser,
 } from '@crm/shared'
-import { apiError } from '../common/api-error'
+import { denyUnderImpersonation } from '../common/impersonation-denial'
+import { DatabaseService } from '../database/database.service'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { NotificationPreferencesService } from './notification-preferences.service'
 import { NotificationsService } from './notifications.service'
@@ -43,6 +44,7 @@ export class NotificationsController {
   constructor(
     private readonly svc: NotificationsService,
     private readonly prefs: NotificationPreferencesService,
+    private readonly db: DatabaseService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -95,9 +97,15 @@ export class NotificationsController {
   // `GET` is NOT forbidden — an admin may see what is configured without changing it.
 
   @Put('preferences')
-  updatePreferences(@CurrentUser() user: SessionUser, @Body() body: unknown) {
+  async updatePreferences(@CurrentUser() user: SessionUser, @Body() body: unknown) {
     if (user.impersonatorId) {
-      throw apiError('NOTIFICATION_PREFERENCES_IMPERSONATION', HttpStatus.FORBIDDEN)
+      // Backlog 215: the refusal itself leaves one audit row (actor, target, route).
+      return denyUnderImpersonation(this.db, {
+        code: 'NOTIFICATION_PREFERENCES_IMPERSONATION',
+        actorId: user.impersonatorId,
+        targetId: user.id,
+        path: 'PUT /notifications/preferences',
+      })
     }
     const input = updateNotificationPreferencesSchema.parse(body)
     return this.prefs.updateForUser(user.id, input)

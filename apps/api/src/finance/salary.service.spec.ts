@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { DatabaseService } from '../database/database.service'
+import { transactions } from '../database/schema'
 import { SalaryService } from './salary.service'
 
 type Row = Record<string, unknown>
@@ -418,5 +419,59 @@ describe('SalaryService.getSalaryMonthGapReport — RBAC guard', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('SalaryService: who the salary cron left without a salary', () => {
+  const SINCE = new Date('2027-01-01T00:00:00.000Z')
+
+  it('movedSalaryReceiverIds joins the edit journal and filters by month, day and origin', async () => {
+    let on: unknown
+    let where: unknown
+    const select = vi.fn(() => ({
+      from: () => ({
+        innerJoin: (_table: unknown, condition: unknown) => {
+          on = condition
+          return {
+            where: async (condition: unknown) => {
+              where = condition
+              return [{ receiverId: 'u-1' }, { receiverId: 'u-1' }]
+            },
+          }
+        },
+      }),
+    }))
+    const { svc } = makeService({})
+    expect(await svc.movedSalaryReceiverIds({ select } as never, '2026-12', SINCE)).toEqual(
+      new Set(['u-1']),
+    )
+    expect(select).toHaveBeenCalledWith({ receiverId: transactions.receiverId })
+    const dialect = new PgDialect()
+    expect(dialect.sqlToQuery(on as never).sql).toBe(
+      '"transaction_audit_log"."target_id" = "transactions"."id"',
+    )
+    const query = dialect.sqlToQuery(where as never)
+    expect(query.sql).toBe(
+      `("transactions"."type" = $1 and "transactions"."salary_origin" <> $2 and "transactions"."created_at" >= $3 and "transaction_audit_log"."metadata" #>> '{salaryMonth,before}' = $4)`,
+    )
+    expect(query.params).toEqual(['SALARY', 'MANUAL', SINCE.toISOString(), '2026-12'])
+  })
+
+  it('resolveFailedSalaryReceiverIds drops juniors without an amount and moved salaries', async () => {
+    const { svc, db } = makeService({})
+    const row = (userId: string, reason: 'MISSING_MONTHLY_SALARY' | null) => ({ userId, reason })
+    const gap = vi.spyOn(svc, 'resolveSalaryMonthGap').mockResolvedValue({
+      month: '2026-12',
+      missing: [
+        row('failed', null),
+        row('moved', null),
+        row('no-amount', 'MISSING_MONTHLY_SALARY'),
+      ],
+    } as never)
+    const moved = vi.spyOn(svc, 'movedSalaryReceiverIds').mockResolvedValue(new Set(['moved']))
+
+    expect(await svc.resolveFailedSalaryReceiverIds('2026-12', SINCE)).toEqual(['failed'])
+    expect(gap).toHaveBeenCalledWith('2026-12')
+    expect(moved).toHaveBeenCalledWith(db.db, '2026-12', SINCE)
   })
 })

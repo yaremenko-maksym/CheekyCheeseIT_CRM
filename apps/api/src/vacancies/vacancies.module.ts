@@ -6,9 +6,8 @@
  *     presign + PDF compression pipeline).
  *   - `NotificationsService` from NotificationsModule (ADMIN/HR alerts).
  *
- * `ScheduleModule.forRoot()` is imported here for `VacanciesRetentionCronService`'s
- * `@Cron` — same pattern as FinanceModule (SalaryCronService); NestJS's
- * schedule module is safe to `forRoot()` from multiple feature modules.
+ * `VacanciesRetentionCronService`'s `@Cron`s are found by the one
+ * `ScheduleModule.forRoot()` in AppModule; never import another one here.
  *
  * `GoogleIndexingService` (task-google-indexing-api) is provided here and
  * consumed by both `VacanciesService` (publish/close/slug-change hooks) and
@@ -22,7 +21,6 @@
  * module is just where it was first introduced (task-vacancies-api).
  */
 import { Module } from '@nestjs/common'
-import { ScheduleModule } from '@nestjs/schedule'
 import { DocumentsModule } from '../documents/documents.module'
 import { NotificationsModule } from '../notifications/notifications.module'
 import { ApplicationsService } from './applications.service'
@@ -34,7 +32,7 @@ import { VacanciesRetentionCronService } from './vacancies-retention.cron'
 import { VacanciesService } from './vacancies.service'
 
 @Module({
-  imports: [ScheduleModule.forRoot(), DocumentsModule, NotificationsModule],
+  imports: [DocumentsModule, NotificationsModule],
   controllers: [VacanciesController, PublicVacanciesController],
   providers: [
     VacanciesService,

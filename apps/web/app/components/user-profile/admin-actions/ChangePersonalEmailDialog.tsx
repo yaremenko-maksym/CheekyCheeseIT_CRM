@@ -129,7 +129,7 @@ export function ChangePersonalEmailDialog({
   // handling. Not asserted directly: two independent harnesses were built
   // to observe it (routing Escape through `AdminActionsMenu` itself, and a
   // standalone toggle wrapper with a persistent trigger button, mirroring
-  // the working pattern `AdminActionsMenu.test.tsx` uses for its OWN Radix
+  // the working pattern `AdminActionsMenu.change-personal-email.test.tsx` uses for its OWN Radix
   // DropdownMenu trigger) — hand-applying `() => undefined` here and
   // re-running both showed no observable difference either way; happy-dom
   // does not simulate Radix `FocusScope`'s restore-on-unmount closely

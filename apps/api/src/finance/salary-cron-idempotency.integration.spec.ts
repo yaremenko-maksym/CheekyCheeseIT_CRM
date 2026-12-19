@@ -4,14 +4,21 @@ import { Test } from '@nestjs/testing'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAKSYM_ID, type SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import type { InvoicesService } from '../invoices/invoices.service'
-import { salaryMonthInitializations, transactions, users } from '../database/schema'
+import type { NotificationsService } from '../notifications/notifications.service'
+import {
+  projectMembers,
+  projects,
+  salaryMonthInitializations,
+  transactions,
+  users,
+} from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
@@ -70,6 +77,10 @@ const stubInvoices = {
   autoCreateForSalary: () => Promise.resolve(),
 } as unknown as InvoicesService
 
+const notificationCreate = vi.fn<(input: { userId: string }) => Promise<void>>(() =>
+  Promise.resolve(),
+)
+
 let _pool: Pool | null = null
 
 @Global()
@@ -78,7 +89,7 @@ let _pool: Pool | null = null
     {
       provide: DatabaseService,
       useFactory: (): DatabaseService => {
-        _pool = new Pool({ connectionString: process.env['DATABASE_URL'], max: 5 })
+        _pool = new Pool({ connectionString: process.env['DATABASE_URL'], max: 10 })
         const db = drizzle(_pool, { schema })
         const instance = Object.create(DatabaseService.prototype) as DatabaseService
         Object.assign(instance, { pool: _pool, db })
@@ -108,7 +119,11 @@ class TestDatabaseModule {}
     {
       provide: TransactionsService,
       useFactory: (db: DatabaseService) =>
-        makeTransactionsService({ db, invoicesService: stubInvoices }),
+        makeTransactionsService({
+          db,
+          invoicesService: stubInvoices,
+          notificationsService: { create: notificationCreate } as unknown as NotificationsService,
+        }),
       inject: [DatabaseService],
     },
   ],
@@ -636,6 +651,48 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await countSalaries(HR_EMP_ID)).toBe(1)
       expect(await countSalaries(ACCT_ID)).toBe(1)
     }, 30_000)
+
+    // Backlog 374: prod ran this cron eight times at once, one per ScheduleModule.forRoot().
+    it('eight concurrent cron runs → one row, one marker and one notification per receiver', async () => {
+      const juniorId = randomUUID()
+      const projectId = randomUUID()
+      await dbSvc.db.insert(users).values({
+        id: juniorId,
+        email: `cron-junior-${juniorId}@test.spec`,
+        displayName: 'Cron Junior',
+        role: 'JUNIOR',
+        monthlySalary: '900',
+        googleId: `test-google-${juniorId}`,
+      })
+      try {
+        await dbSvc.db.insert(projects).values({
+          id: projectId,
+          name: 'Cron Junior Project',
+          companyName: 'Cron Co',
+          domain: 'AI',
+          startDate: new Date('2026-01-01T00:00:00.000Z'),
+          seniorId: MAKSYM_ID,
+          rate: 50,
+          status: 'ACTIVE',
+        })
+        await dbSvc.db.insert(projectMembers).values({ projectId, userId: juniorId, leftAt: null })
+        notificationCreate.mockClear()
+
+        await Promise.all(Array.from({ length: 8 }, () => svc.createMonthlySalaries(MONTH)))
+
+        for (const receiverId of [HR_EMP_ID, ACCT_ID, juniorId]) {
+          expect(await countSalaries(receiverId)).toBe(1)
+          expect(await countInitializations(receiverId)).toBe(1)
+          expect(
+            notificationCreate.mock.calls.filter(([input]) => input.userId === receiverId),
+          ).toHaveLength(1)
+        }
+      } finally {
+        await cleanup()
+        await dbSvc.db.delete(projects).where(eq(projects.id, projectId))
+        await dbSvc.db.delete(users).where(eq(users.id, juniorId))
+      }
+    }, 60_000)
 
     // D-3: the manual part owns the month, so however many cron runs race for
     // it, none of them adds a row. The marker's unique claim is what serialises

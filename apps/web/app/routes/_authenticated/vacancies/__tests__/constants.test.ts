@@ -9,6 +9,7 @@ import {
   EMPLOYMENT_TYPE_LABEL_MESSAGES,
   emptySeoFormValues,
   emptyTranslationsFormValues,
+  emptyVacancyFormValues,
   getVacancyDeleteGate,
   getVacancyPublishGate,
   SALARY_PERIOD_LABEL_MESSAGES,
@@ -318,6 +319,18 @@ describe('safeExternalHref (security-MED, PR #396 review)', () => {
 // `@/lib/tg-url` (code-review round 2 — reused by UserProfileHeader.tsx/
 // UserRow.tsx too, which sit outside this module). Its tests moved with it
 // — see apps/web/app/lib/tg-url.test.ts.
+
+describe('emptyVacancyFormValues', () => {
+  it('starts a new vacancy with blank texts and the default domain and employment type', () => {
+    expect(emptyVacancyFormValues()).toMatchObject({
+      title: '',
+      slug: '',
+      descriptionMd: '',
+      domain: 'AI',
+      employmentType: 'FULL_TIME',
+    })
+  })
+})
 
 // task-vacancy-i18n-jobposting C1 — translations form <-> DTO.
 describe('buildTranslationsDto', () => {

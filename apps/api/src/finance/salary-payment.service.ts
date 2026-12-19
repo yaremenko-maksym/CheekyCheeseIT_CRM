@@ -10,6 +10,7 @@ import {
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
+import { dbErrorLogSuffix, safeErrorStack } from '../database/pg-errors'
 import type { DrizzleTx } from '../database/types'
 import {
   salaryMonthInitializations,
@@ -635,8 +636,11 @@ export class SalaryPaymentService {
    *   NOTHING` returns zero rows for those) is attributed to that real actor
    *   and gets a `transactionAuditLog` CREATE entry, exactly like every other
    *   user-facing creation entry point in this file (createSalary etc.).
+   * @param cronDayStart passed by the CRON only: the start of the day whose ticks retry each
+   *   other. A salary one of them created and an ADMIN then moved to another month is not
+   *   created again. An ADMIN backfill omits it and may still fill the freed month.
    */
-  async createMonthlySalaries(month: string, actor?: SessionUser) {
+  async createMonthlySalaries(month: string, actor?: SessionUser, cronDayStart?: Date) {
     // Create PENDING salary for HR
     const hrAccountantReceivers = await this.salaryService.resolveHrAccountantSalaryReceivers()
 
@@ -710,6 +714,18 @@ export class SalaryPaymentService {
         })
         if (existingAutomatic) return null
 
+        // Read after the claim: the claim waits for an edit that is freeing this month. The claim
+        // is released again, so the month stays open for an ADMIN backfill.
+        if (cronDayStart) {
+          const moved = await this.salaryService.movedSalaryReceiverIds(dbtx, month, cronDayStart)
+          if (moved.has(values.receiverId)) {
+            await dbtx
+              .delete(salaryMonthInitializations)
+              .where(eq(salaryMonthInitializations.id, claimed[0].id))
+            return null
+          }
+        }
+
         // PR 5c, AC 1: the junior's manager at their user default, read on this transaction;
         // HR and every legacy month get the empty snapshot.
         const attribution = await resolveJuniorSalaryAttribution(dbtx, values.receiverId, month)
@@ -754,10 +770,9 @@ export class SalaryPaymentService {
           )
         }
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err)
         this.logger.error(
-          `createMonthlySalaries: failed for employee ${emp.id} (${emp.email}) month=${month} — ${msg}`,
-          err instanceof Error ? err.stack : undefined,
+          `createMonthlySalaries: failed for employee ${emp.id} month=${month}${dbErrorLogSuffix(err)}`,
+          safeErrorStack(err),
         )
         hrAccountantFailures.push(emp.id)
       }
@@ -798,10 +813,9 @@ export class SalaryPaymentService {
           )
         }
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err)
         this.logger.error(
-          `createMonthlySalaries: failed for junior ${jr.id} (${jr.email}) project=${jr.projectId} month=${month} — ${msg}`,
-          err instanceof Error ? err.stack : undefined,
+          `createMonthlySalaries: failed for junior ${jr.id} project=${jr.projectId} month=${month}${dbErrorLogSuffix(err)}`,
+          safeErrorStack(err),
         )
         juniorFailures.push(jr.id)
       }

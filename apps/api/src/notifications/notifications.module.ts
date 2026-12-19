@@ -20,7 +20,6 @@
  * wrapping five imports in `forwardRef`, hiding the cycle instead of removing it.
  */
 import { Module } from '@nestjs/common'
-import { ScheduleModule } from '@nestjs/schedule'
 import { MailerModule } from '../contact/mailer.module'
 import { DatabaseModule } from '../database/database.module'
 import { TelemetryModule } from '../telemetry/telemetry.module'
@@ -34,17 +33,16 @@ import { NotificationsService } from './notifications.service'
   // TelemetryModule — the channel into which a skipped notification goes
   // (SR-H-1): data parsing no longer throws, so a refusal must be
   // visible outside the process, otherwise it becomes a silent loss. The import cycle does not
-  // hooks up: TelemetryModule depends only on `ScheduleModule` and knows
+  // hooks up: TelemetryModule imports no other module and knows
   // nothing about notifications.
   //
-  // Position 7a added two imports:
+  // Position 7a added one import:
   //   - `MailerModule` — the same `ResendMailerService` as the contact form and
   //     invitations. Importing `ContactModule` for its sake is not possible: it would produce
   //     the ring notifications → contact → vacancies → notifications (see
   //     `mailer.module.ts`).
-  //   - `ScheduleModule.forRoot()` — for the sender's `@Cron`, the same device as
-  //     in `TelemetryModule` and `VacanciesModule`.
-  imports: [DatabaseModule, TelemetryModule, MailerModule, ScheduleModule.forRoot()],
+  // The sender's `@Cron` is found by the one `ScheduleModule.forRoot()` in AppModule.
+  imports: [DatabaseModule, TelemetryModule, MailerModule],
   controllers: [NotificationsController],
   providers: [
     NotificationsService,

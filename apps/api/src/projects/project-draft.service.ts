@@ -1,7 +1,7 @@
-import { HttpStatus, Injectable } from '@nestjs/common'
+import { Injectable } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
-import { apiError } from '../common/api-error'
+import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
 import { projects } from '../database/schema'
@@ -58,7 +58,13 @@ export class ProjectDraftService {
       // task-i18n-stage2-task5: envelope code, not this prose — the client
       // re-translates by `code` (`getApiErrorMessage`); see
       // `PROJECT_DECISION_IMPERSONATION` (`packages/shared/src/schemas/api-errors/base.ts`).
-      throw apiError('PROJECT_DECISION_IMPERSONATION', HttpStatus.FORBIDDEN)
+      // Backlog 215: the refusal is audited before any transaction opens.
+      return denyUnderImpersonation(this.db, {
+        code: 'PROJECT_DECISION_IMPERSONATION',
+        actorId: currentUser.impersonatorId,
+        targetId: currentUser.id,
+        path: 'POST /projects/:id/approve',
+      })
     }
     await this.db.db.transaction(async (tx) => {
       await this.approvals.approveInTx(tx, {
@@ -84,7 +90,12 @@ export class ProjectDraftService {
   async rejectDraft(id: string, reason: string, currentUser: SessionUser) {
     if (currentUser.impersonatorId) {
       // task-i18n-stage2-task5: same code, see approveDraft's comment above.
-      throw apiError('PROJECT_DECISION_IMPERSONATION', HttpStatus.FORBIDDEN)
+      return denyUnderImpersonation(this.db, {
+        code: 'PROJECT_DECISION_IMPERSONATION',
+        actorId: currentUser.impersonatorId,
+        targetId: currentUser.id,
+        path: 'POST /projects/:id/reject',
+      })
     }
     await this.db.db.transaction(async (tx) => {
       await this.approvals.rejectInTx(tx, {

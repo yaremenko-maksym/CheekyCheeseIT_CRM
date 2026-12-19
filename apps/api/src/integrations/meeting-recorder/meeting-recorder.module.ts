@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common'
-import { ScheduleModule } from '@nestjs/schedule'
 
 import { InterviewsModule } from '../../interviews/interviews.module'
 import {
@@ -27,7 +26,7 @@ import {
 } from './media/recording-media-guards'
 
 @Module({
-  imports: [InterviewsModule, ScheduleModule.forRoot()],
+  imports: [InterviewsModule],
   controllers: [
     MeetingRecorderWebhookController,
     MeetingRecorderAdminController,
