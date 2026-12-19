@@ -234,7 +234,15 @@ function buildHarness(initialProject: Partial<ProjectRow> = {}) {
       // task-project-draft-status: not exercised by this file's `update()`-
       // focused tests, but kept for parity with the `db.db` shape `create()`
       // now requires.
-      transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(db.db),
+      // A select without a field list is the locked project row of an edit.
+      transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
+        fn({
+          ...db.db,
+          select: (fields?: unknown) =>
+            fields
+              ? db.db.select(fields)
+              : { from: () => ({ where: () => ({ for: async () => [{ ...projectRow }] }) }) },
+        }),
     },
   }
 
@@ -737,6 +745,7 @@ function buildHrScopingHarness({
         },
         projectMembers: {
           findFirst: async () => null,
+          findMany: async () => [],
         },
       },
       // select() is called twice inside getHrScope:
@@ -801,14 +810,31 @@ function buildHrScopingHarness({
       // that object through as `tx` directly (no separate tx mock needed).
       // Round 4 on PR #1559 (SR-R4-L-1): a new drop is locked and re-checked inside the write's
       // transaction; the tx answers that read with an active DROP and keeps the rest of `db.db`.
+      // `addMember` locks the user it looked up and the project, then asks the HR scope again: those
+      // two reads (`teamId`, `userId`) go to `db.db`.
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
         fn({
           ...db.db,
-          select: () => ({
-            from: () => ({
-              where: () => ({ for: async () => [{ role: 'DROP', archivedAt: null }] }),
-            }),
-          }),
+          select: (fields?: Record<string, unknown>) =>
+            fields && ('teamId' in fields || 'userId' in fields)
+              ? db.db.select(fields)
+              : {
+                  from: () => ({
+                    where: () => ({
+                      // Only what is selected: a user row keeps the id it was locked by.
+                      // Without a field list: the project row an edit locks.
+                      for: async () => {
+                        if (!fields) return [{ ...projectRow }]
+                        const row: Record<string, unknown> = {
+                          ...projectRow,
+                          role: lastUserLookupId === 'junior-1' ? 'JUNIOR' : 'DROP',
+                          archivedAt: null,
+                        }
+                        return [Object.fromEntries(Object.keys(fields).map((k) => [k, row[k]]))]
+                      },
+                    }),
+                  }),
+                },
         }),
     },
   }
@@ -855,6 +881,14 @@ function buildHrScopingHarness({
     // Call before addMember/removeMember tests so users.findFirst returns juniorUserRow
     setNextUserLookupAsJunior: () => {
       lastUserLookupId = 'junior-1'
+    },
+    // removeMember needs an active membership, before its transaction and under the locks.
+    setActiveJunior: () => {
+      const row = { id: 'pm-1', projectId: 'proj-target', userId: 'junior-1', leftAt: null }
+      Object.assign(db.db.query.projectMembers, {
+        findFirst: async () => row,
+        findMany: async () => [{ ...row, user: { role: 'JUNIOR' } }],
+      })
     },
     setNextUserLookupAsSenior: () => {
       lastUserLookupId = ''
@@ -1067,31 +1101,7 @@ describe('ProjectsService.removeMember — HR cross-team IDOR protection', () =>
       projectSeniorId: SENIOR_B_ID,
     })
     h.setNextUserLookupAsJunior()
-    // For removeMember we need an active project member record.
-    // Override projectMembers.findFirst to return an active member.
-    ;(
-      h.service as unknown as {
-        db: {
-          db: {
-            query: {
-              projectMembers: {
-                findFirst: () => Promise<{
-                  id: 'pm-1'
-                  projectId: 'proj-target'
-                  userId: 'junior-1'
-                  leftAt: null
-                }>
-              }
-            }
-          }
-        }
-      }
-    ).db.db.query.projectMembers.findFirst = async () => ({
-      id: 'pm-1',
-      projectId: 'proj-target',
-      userId: 'junior-1',
-      leftAt: null,
-    })
+    h.setActiveJunior()
     await expect(
       h.service.removeMember('proj-target', 'junior-1', h.hrUserLocal),
     ).rejects.toMatchObject({
@@ -1106,29 +1116,7 @@ describe('ProjectsService.removeMember — HR cross-team IDOR protection', () =>
       projectSeniorId: SENIOR_A_ID,
     })
     h.setNextUserLookupAsJunior()
-    ;(
-      h.service as unknown as {
-        db: {
-          db: {
-            query: {
-              projectMembers: {
-                findFirst: () => Promise<{
-                  id: 'pm-1'
-                  projectId: 'proj-target'
-                  userId: 'junior-1'
-                  leftAt: null
-                }>
-              }
-            }
-          }
-        }
-      }
-    ).db.db.query.projectMembers.findFirst = async () => ({
-      id: 'pm-1',
-      projectId: 'proj-target',
-      userId: 'junior-1',
-      leftAt: null,
-    })
+    h.setActiveJunior()
     await expect(
       h.service.removeMember('proj-target', 'junior-1', h.hrUserLocal),
     ).resolves.not.toThrow()
@@ -1140,29 +1128,7 @@ describe('ProjectsService.removeMember — HR cross-team IDOR protection', () =>
       hrSeniorIds: [SENIOR_A_ID],
       projectSeniorId: SENIOR_B_ID,
     })
-    ;(
-      h.service as unknown as {
-        db: {
-          db: {
-            query: {
-              projectMembers: {
-                findFirst: () => Promise<{
-                  id: 'pm-1'
-                  projectId: 'proj-target'
-                  userId: 'junior-1'
-                  leftAt: null
-                }>
-              }
-            }
-          }
-        }
-      }
-    ).db.db.query.projectMembers.findFirst = async () => ({
-      id: 'pm-1',
-      projectId: 'proj-target',
-      userId: 'junior-1',
-      leftAt: null,
-    })
+    h.setActiveJunior()
     await expect(
       h.service.removeMember('proj-target', 'junior-1', adminUser),
     ).resolves.not.toThrow()

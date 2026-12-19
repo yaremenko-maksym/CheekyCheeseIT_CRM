@@ -193,17 +193,21 @@ function buildHarness(
   let selectForUpdateOverride: ProjectRow[] | undefined
   const txHandle = {
     ...makeUpdateChain(txUpdateCalls, true),
+    // Without a lock it is the HR's scope read: his teams, then their people (the senior is one).
     select: () => ({
       from: () => ({
-        where: () => ({
-          for: (mode: unknown) => {
-            selectForCalls.push(mode)
-            lockOrder.push('projects:for-update')
-            return {
-              limit: async () => (selectForUpdateOverride ?? [projectRow]).map((r) => ({ ...r })),
-            }
-          },
+        innerJoin: () => ({
+          where: async () => [{ userId: projectRow.seniorId, role: 'SENIOR' }],
         }),
+        where: () =>
+          Object.assign(Promise.resolve([{ teamId: 'team-1' }]), {
+            for: (mode: unknown) => {
+              selectForCalls.push(mode)
+              lockOrder.push(`projects:for-${String(mode).replaceAll(' ', '-')}`)
+              const rows = (selectForUpdateOverride ?? [projectRow]).map((r) => ({ ...r }))
+              return Object.assign(Promise.resolve(rows), { limit: async () => rows })
+            },
+          }),
       }),
     }),
     query: {
@@ -876,7 +880,11 @@ describe('ProjectsService — SR-M-8: uniform lock order (approvals → projects
       pendingSeniorSharePercentOverride: null,
     })
     await h.service.update('proj-1', { seniorSharePercentOverride: 30 }, adminUser)
-    expect(h.lockOrder).toEqual(['approvals:proposeInTx', 'projects:update'])
+    expect(h.lockOrder).toEqual([
+      // The edit, a transaction of its own.
+      ...['projects:for-no-key-update', 'projects:update'],
+      ...['approvals:proposeInTx', 'projects:for-no-key-update', 'projects:update'],
+    ])
   })
 
   it('approve locks approvals BEFORE the project row', async () => {

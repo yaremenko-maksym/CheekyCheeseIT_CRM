@@ -124,6 +124,47 @@ describe('ProjectShareChangeService.cancelSeniorShareChange — MANAGER', () => 
   })
 })
 
+// Round 17 of S5 (the class of SR-H-2 of #1719): the same checks once more, on the row the withdrawal
+// locked. The real-DB proof is `project-write-race.realdb.integration.spec.ts`.
+describe('cancelSeniorShareChange — the project changed while the call waited', () => {
+  const HIS = { managerId: 'manager-1', archivedAt: null, seniorId: 'senior-1' }
+
+  function waiting(locked: object) {
+    const { svc, approvals, transaction } = makeSvc([HIS])
+    approvals.cancelInTx.mockResolvedValue(undefined)
+    const update = vi.fn(() => {
+      throw REACHED
+    })
+    const forLock = vi.fn((_mode: string) => ({ limit: async () => [locked] }))
+    const tx = { select: () => ({ from: () => ({ where: () => ({ for: forLock }) }) }), update }
+    transaction.mockImplementation(async (fn: (t: unknown) => Promise<unknown>) => fn(tx))
+    return { svc, approvals, update, forLock }
+  }
+
+  it.each([
+    ['another manager has it', { managerId: 'manager-2' }, 403, 'MANAGER_PROJECT_OUT_OF_SCOPE'],
+    ['it is archived', { archivedAt: new Date() }, 400, 'PROJECT_ALREADY_ARCHIVED'],
+    ['he is its senior', { seniorId: 'manager-1' }, 403, 'MANAGER_OWN_SENIOR_SHARE_FORBIDDEN'],
+  ])('%s: refused under the lock, nothing written', async (_l, over, status, code) => {
+    const h = waiting({ ...HIS, ...over })
+    const r = await refusal(h.svc.cancelSeniorShareChange('proj-1', user('MANAGER')))
+    expect(r).toMatchObject({ status, body: { code } })
+    expect(h.approvals.cancelInTx).toHaveBeenCalledOnce()
+    expect(h.forLock).toHaveBeenCalledWith('update')
+    expect(h.update).not.toHaveBeenCalled()
+  })
+
+  it('still his: the withdrawal is written', async () => {
+    const h = waiting(HIS)
+    await expect(h.svc.cancelSeniorShareChange('proj-1', user('MANAGER'))).rejects.toBe(REACHED)
+  })
+
+  it('an ADMIN has no scope: a project of another manager, archived, is written', async () => {
+    const h = waiting({ ...HIS, managerId: 'manager-2', archivedAt: new Date() })
+    await expect(h.svc.cancelSeniorShareChange('proj-1', user('ADMIN'))).rejects.toBe(REACHED)
+  })
+})
+
 describe('ProjectShareChangeService approve / reject — owner OQ-4', () => {
   const act = {
     approve: (svc: ProjectShareChangeService, who: SessionUser) =>

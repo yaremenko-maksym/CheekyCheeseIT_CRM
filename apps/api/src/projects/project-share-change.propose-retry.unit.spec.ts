@@ -1,12 +1,14 @@
 /**
  * PR #1623 fix round 5 (SPEC-M-1; owner decision 2026-12-12 "every archive / unarchive / share
  * writer"): `proposeSeniorShareChange` re-runs its WHOLE transaction when Postgres kills it with
- * 40P01, and answers 409 — never 500 — once the attempts run out. This file is what the mutation
- * gate can execute.
+ * 40P01, and answers 409 — never 500 — once the attempts run out. Round 17 of S5 (the class of SR-H-2 of
+ * #1719): the scope and the share's settability, again on the locked project. This file is what the
+ * mutation gate can execute.
  */
 import { HttpException } from '@nestjs/common'
+import type { SessionUser } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
-import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
+import { PG_DEADLOCK_DETECTED, PG_UNIQUE_VIOLATION } from '../database/pg-errors'
 import { ProjectShareChangeService } from './project-share-change.service'
 
 /** The shape drizzle-orm surfaces: the SQLSTATE lives on `.cause`. */
@@ -25,8 +27,12 @@ const makeSvc = (transaction: ReturnType<typeof vi.fn>) =>
     {} as never,
   )
 
-const propose = (svc: ProjectShareChangeService) =>
-  svc.proposeSeniorShareChange('proj-1', 'senior-1', 30, 'admin-1', 20, 'Acme')
+type Actor = Pick<SessionUser, 'id' | 'role' | 'impersonatorId'>
+const ADMIN: Actor = { id: 'admin-1', role: 'ADMIN' }
+const MANAGER: Actor = { id: 'manager-1', role: 'MANAGER' }
+
+const propose = (svc: ProjectShareChangeService, actor = ADMIN) =>
+  svc.proposeSeniorShareChange('proj-1', 'senior-1', 30, actor, 'Acme', undefined)
 
 describe('ProjectShareChangeService.proposeSeniorShareChange — inside the attempt', () => {
   it('asks the project senior, and only them, to confirm', async () => {
@@ -46,6 +52,112 @@ describe('ProjectShareChangeService.proposeSeniorShareChange — inside the atte
       {},
       expect.objectContaining({ subjectId: 'proj-1', approverUserIds: ['senior-1'] }),
     )
+  })
+})
+
+describe('ProjectShareChangeService.proposeSeniorShareChange — on the locked project', () => {
+  const HIS = { status: 'ACTIVE', managerId: 'manager-1', archivedAt: null, seniorId: 'senior-1' }
+  /** Stops the body at the write: the test only asks whether it was reached. */
+  const WRITTEN = new Error('reached the write')
+
+  function harness(...rows: object[]) {
+    const steps: string[] = []
+    const tx = {
+      select: () => ({
+        from: () => ({
+          where: () => ({ for: async (mode: string) => (steps.push(`lock ${mode}`), rows) }),
+        }),
+      }),
+      update: () => {
+        steps.push('write')
+        throw WRITTEN
+      },
+    }
+    const proposeInTx = vi.fn(async (_tx: unknown, _input: unknown) => {
+      steps.push('approval')
+      return [{ id: 'approval-1' }]
+    })
+    const svc = new ProjectShareChangeService(
+      { db: { transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx) } } as never,
+      { proposeInTx } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    )
+    return { svc, steps, proposeInTx }
+  }
+
+  it.each([
+    ['gone', ADMIN, [], 404, 'PROJECT_NOT_FOUND'],
+    ['of another manager', MANAGER, [{ ...HIS, managerId: 'manager-2' }], 403, undefined],
+    ['archived', MANAGER, [{ ...HIS, archivedAt: new Date() }], 400, 'PROJECT_ALREADY_ARCHIVED'],
+    [
+      ...(['manager-owned', ADMIN, [{ ...HIS, managerId: 'senior-1' }], 400] as const),
+      'PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN',
+    ],
+  ])(
+    '%s: refused after the approval row, nothing written',
+    async (_l, actor, rows, status, code) => {
+      const h = harness(...rows)
+      const err = (await propose(h.svc, actor).catch((e: unknown) => e)) as HttpException
+      expect(err.getStatus()).toBe(status)
+      expect((err.getResponse() as { code?: string }).code).toBe(code)
+      // Order approvals, then project: the one of approve, reject and cancel.
+      expect(h.steps).toEqual(['approval', 'lock no key update'])
+    },
+  )
+
+  it.each([
+    ['his MANAGER', MANAGER, 'manager-1'],
+    ['an ADMIN, who has no scope', ADMIN, 'admin-1'],
+    ['an impersonated MANAGER', { ...MANAGER, impersonatorId: 'admin-0' }, 'admin-0'],
+  ])('%s: written, proposed by the real operator', async (_l, actor, by) => {
+    const h = harness({ ...HIS })
+    await expect(propose(h.svc, actor)).rejects.toBe(WRITTEN)
+    expect(h.steps).toEqual(['approval', 'lock no key update', 'write'])
+    expect(h.proposeInTx.mock.calls[0]![1]).toMatchObject({ proposedByUserId: by })
+  })
+})
+
+describe('ProjectShareChangeService.proposeSeniorShareChange — another live proposal (CR-M-1)', () => {
+  const collision = (constraint: string) =>
+    Object.assign(new Error('Failed query'), {
+      cause: Object.assign(new Error('duplicate key'), { code: PG_UNIQUE_VIOLATION, constraint }),
+    })
+  const LIVE = collision('uq_approvals_live_subject_approver')
+
+  function harness(proposeInTx: ReturnType<typeof vi.fn>) {
+    const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({}))
+    const svc = new ProjectShareChangeService(
+      { db: { transaction } } as never,
+      { proposeInTx } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    )
+    return { svc, transaction }
+  }
+
+  it('runs the whole transaction again', async () => {
+    const STOP = new Error('the second attempt')
+    const h = harness(vi.fn().mockRejectedValueOnce(LIVE).mockRejectedValueOnce(STOP))
+    await expect(propose(h.svc)).rejects.toBe(STOP)
+    expect(h.transaction).toHaveBeenCalledTimes(2)
+  })
+
+  it('on every attempt: 409 after the third', async () => {
+    const h = harness(vi.fn().mockRejectedValue(LIVE))
+    const err = (await propose(h.svc).catch((e: unknown) => e)) as HttpException
+    expect(err.getStatus()).toBe(409)
+    expect(err.getResponse()).toMatchObject({ code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' })
+    expect(h.transaction).toHaveBeenCalledTimes(3)
+  })
+
+  it('another unique index: rethrown as it is, no second attempt', async () => {
+    const other = collision('uq_other')
+    const h = harness(vi.fn().mockRejectedValue(other))
+    await expect(propose(h.svc)).rejects.toBe(other)
+    expect(h.transaction).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -133,7 +133,7 @@ const PROJECT_CLIENT_COLUMNS = ['name', 'companyName', 'seniorId'] as const
 type ProjectClient = { readonly [K in (typeof PROJECT_CLIENT_COLUMNS)[number]]?: unknown }
 
 /** True when a project UPDATE writes a client-deriving column with a NEW value (CR-M-1). */
-export const touchesProjectClient = (
+const touchesProjectClient = (
   set: Readonly<Record<string, unknown>>,
   existing: ProjectClient,
 ): boolean => PROJECT_CLIENT_COLUMNS.some((c) => c in set && set[c] !== existing[c])

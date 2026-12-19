@@ -440,6 +440,14 @@ describe('ProjectsService.update — rejectionReason on the response (CR-M-1, PR
             where: (_expr: unknown) => Promise.resolve(),
           }),
         }),
+        // An edit locks the project row, then writes through `update`.
+        transaction: (cb: (tx: unknown) => Promise<unknown>) =>
+          cb({
+            ...db.db,
+            select: () => ({
+              from: () => ({ where: () => ({ for: async () => [projectRow] }) }),
+            }),
+          }),
       },
     }
     const auditLog = { record: vi.fn(async () => undefined) }
@@ -509,6 +517,23 @@ describe('ProjectsService.update — rejectionReason on the response (CR-M-1, PR
             where: (_expr: unknown) => Promise.resolve(),
           }),
         }),
+        // An edit locks the project row, asks the HR's scope again (his teams, then their people:
+        // he has the senior in one), then writes through `update`.
+        transaction: (cb: (tx: unknown) => Promise<unknown>) =>
+          cb({
+            ...db.db,
+            select: () => ({
+              from: () => ({
+                where: () =>
+                  Object.assign(Promise.resolve([{ teamId: 'team-1' }]), {
+                    for: async () => [projectRow],
+                  }),
+                innerJoin: () => ({
+                  where: async () => [{ userId: projectRow.seniorId, role: 'SENIOR' }],
+                }),
+              }),
+            }),
+          }),
       },
     }
     const auditLog = { record: vi.fn(async () => undefined) }

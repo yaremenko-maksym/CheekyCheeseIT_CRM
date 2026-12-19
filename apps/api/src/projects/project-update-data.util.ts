@@ -1,8 +1,9 @@
-import { HttpStatus } from '@nestjs/common'
+import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { CreateProjectDto, SessionUser, UpdateProjectDto } from '@crm/shared'
 import { projectPaymentTypeSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { getHrScope, hrScopeCoversProject } from '../common/hr-access.service'
 import { lockUserRowFirst } from '../common/lock-order'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { lockExclusiveForManager } from '../common/manager-write-lock'
@@ -10,7 +11,12 @@ import type { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
 import { projects, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
-import { markProjectEditDirty, touchesProjectClient } from '../job-sourcing/dirty-producers'
+import { markProjectEditDirty } from '../job-sourcing/dirty-producers'
+import { isManagersProject } from './project-access.service'
+import { pickDropDefault, resolveOverrideEffective } from './project-share.util'
+
+type ProjectRow = typeof projects.$inferSelect
+type ProjectPatch = Partial<typeof projects.$inferInsert>
 
 /**
  * Field-scoped RBAC shared by create() and update(): the senior / drop share
@@ -126,16 +132,18 @@ export async function lockProjectStaff(
 }
 
 /**
- * The project row lock of everything that changes who confirms a DRAFT or what they answered: approve,
- * reject and a change of the drop. Always taken after the `users` rows those writes reference and
- * before the approval rows, so the three serialise: the aggregate is never computed from a set of approvers another transaction is changing.
+ * The project row lock of every edit and of everything that changes who confirms a DRAFT or what they
+ * answered: approve, reject and a change of the drop. Always taken after the `users` rows those writes
+ * reference and before the approval rows of the DRAFT, so the three serialise: the aggregate is never
+ * computed from a set of approvers another transaction is changing. The senior-share flow (propose,
+ * approve, reject, cancel) locks its own approval rows first, then the project.
  */
 export async function lockProjectDecision(
   tx: DrizzleTx,
   projectId: string,
-): Promise<{ status: string; dropId: string | null } | undefined> {
+): Promise<ProjectRow | undefined> {
   const [row] = await tx
-    .select({ status: projects.status, dropId: projects.dropId })
+    .select()
     .from(projects)
     .where(eq(projects.id, projectId))
     .for('no key update')
@@ -143,31 +151,82 @@ export async function lockProjectDecision(
 }
 
 /**
+ * The scope `ProjectsService.update` checked before its transaction, on the locked row (the edit and
+ * the senior-share proposal that follows it each repeat it): while the call waited or before its
+ * retry the project may have gone to another MANAGER, left the HR's teams or been archived.
+ * Same answers: out of scope is 403 when ACTIVE and 404 otherwise (`assertAccess`),
+ * a MANAGER's own archived project is 400 (`assertManagerProjectNotArchived`). ADMIN has no scope.
+ */
+export async function assertStillInScope(
+  tx: DrizzleTx,
+  project: ProjectRow,
+  actor: Pick<SessionUser, 'id' | 'role'>,
+): Promise<void> {
+  if (actor.role !== 'MANAGER' && actor.role !== 'HR') return
+  const inScope =
+    actor.role === 'HR'
+      ? hrScopeCoversProject(await getHrScope({ db: tx }, actor.id), project)
+      : isManagersProject(project, actor)
+  if (!inScope) {
+    if (project.status === 'ACTIVE') throw new ForbiddenException()
+    throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+  }
+  if (actor.role === 'MANAGER' && project.archivedAt) {
+    throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+  }
+}
+
+/**
+ * A drop share equal to the default of the project's drop is a reset and is stored as null
+ * (`resolveOverrideEffective`). `dropId` is the drop the project has after the write: read before the
+ * lock, the default could belong to a drop the project no longer has.
+ */
+async function resetDropShareAtDefault(
+  tx: DrizzleTx,
+  patch: ProjectPatch,
+  dropId: string | null,
+): Promise<ProjectPatch> {
+  if (typeof patch.dropSharePercentOverride !== 'number') return patch
+  const drop = dropId
+    ? await tx.query.users.findFirst({
+        where: eq(users.id, dropId),
+        columns: { dropSharePercent: true },
+      })
+    : undefined
+  return {
+    ...patch,
+    dropSharePercentOverride: resolveOverrideEffective(
+      patch.dropSharePercentOverride,
+      pickDropDefault(drop),
+    ),
+  }
+}
+
+/**
  * The write of `ProjectsService.update`. An edit of a client-deriving column commits with its roster
  * dirty row (r5 4.6 S5); a new drop is locked and re-checked in the same transaction (round 4).
  * A re-sent unchanged `dropId` is left out of the write (round 5, SO-R4-5): it was read without a
  * lock, so writing it back could restore a drop a concurrent write had just changed.
- * Any change of the drop (a clear included) runs under the project row lock, taken after the `users`
- * rows its writes reference (ascending id, CR-H-1 of #1712); when the locked row is still a DRAFT, `onDraftDropChange` gets the drop it really replaces, after the write.
- * Exception: a new `managerId` in the same patch takes KEY SHARE on the manager's `users` row after the project.
- * No cycle: no code that locks a MANAGER `FOR UPDATE` then locks or writes a project.
+ * Every edit runs under the project row lock, taken after the `users` rows of a new drop (ascending
+ * id, CR-H-1 of #1712). Under it the project must still be in the scope of a MANAGER or an HR
+ * (`assertStillInScope`, SR-H-2 of #1719), and what depends on the old row comes from the locked one.
+ * When a drop change finds a DRAFT, `onDraftDropChange` gets the locked row, after the write.
+ * Exception: a new `managerId` in the same patch takes KEY SHARE on the manager's `users` row after the
+ * project. No cycle: no code that locks a MANAGER `FOR UPDATE` then locks or writes a project.
+ * Returns the locked row as it was and the patch as written.
  */
 export async function writeProjectUpdate(
   db: DatabaseService['db'],
-  project: typeof projects.$inferSelect,
-  patch: Partial<typeof projects.$inferInsert>,
+  project: ProjectRow,
+  patch: ProjectPatch,
   resolvedDropId: string | null | undefined,
   actor: Pick<SessionUser, 'id' | 'role' | 'impersonatorId'>,
-  onDraftDropChange: (tx: DrizzleTx, oldDropId: string | null) => Promise<void>,
-): Promise<void> {
+  onDraftDropChange: (tx: DrizzleTx, before: ProjectRow) => Promise<void>,
+): Promise<{ before: ProjectRow; written: ProjectPatch }> {
   const { dropId, ...rest } = patch
   const updateData = dropId === project.dropId ? rest : patch
   const changesDrop = resolvedDropId !== undefined && resolvedDropId !== project.dropId
-  if (!changesDrop && !touchesProjectClient(updateData, project)) {
-    await db.update(projects).set(updateData).where(eq(projects.id, project.id))
-    return
-  }
-  await withDeadlockRetry(() =>
+  return withDeadlockRetry(() =>
     db.transaction(async (tx) => {
       if (changesDrop && resolvedDropId) {
         // The new approval row names both: the person who proposes and the drop who is asked.
@@ -177,12 +236,17 @@ export async function writeProjectUpdate(
           else await lockUserRowFirst(tx, userId)
         }
       }
-      const locked = changesDrop ? await lockProjectDecision(tx, project.id) : undefined
-      await tx.update(projects).set(updateData).where(eq(projects.id, project.id))
-      if (locked?.status === 'DRAFT' && locked.dropId !== resolvedDropId) {
-        await onDraftDropChange(tx, locked.dropId)
+      const before = await lockProjectDecision(tx, project.id)
+      if (!before) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+      await assertStillInScope(tx, before, actor)
+      const { dropId: dropAfter } = { ...before, ...updateData }
+      const written = await resetDropShareAtDefault(tx, updateData, dropAfter)
+      await tx.update(projects).set(written).where(eq(projects.id, project.id))
+      if (changesDrop && before.status === 'DRAFT' && before.dropId !== resolvedDropId) {
+        await onDraftDropChange(tx, before)
       }
-      await markProjectEditDirty(tx, project.id, project, updateData)
+      await markProjectEditDirty(tx, project.id, before, written)
+      return { before, written }
     }),
   )
 }
@@ -191,14 +255,14 @@ export async function writeProjectUpdate(
  * Builds the column patch for `ProjectsService.update`. Pure: the logo FK
  * validation and drop resolution happen in the caller BEFORE this runs.
  * `seniorSharePercentOverride` is deliberately NOT written here (it goes
- * through the pending-share proposal instead).
+ * through the pending-share proposal instead). The drop share is written as requested:
+ * `writeProjectUpdate` turns the drop's default into null.
  */
 export function buildProjectUpdateData(
   data: UpdateProjectDto,
   resolvedDropId: string | null | undefined,
-  dropOverrideEffective: number | null | undefined,
-): Partial<typeof projects.$inferInsert> {
-  const updateData: Partial<typeof projects.$inferInsert> = {
+): ProjectPatch {
+  const updateData: ProjectPatch = {
     updatedAt: new Date(),
   }
   if (data.name !== undefined) updateData.name = data.name
@@ -223,8 +287,8 @@ export function buildProjectUpdateData(
   }
   if (data.rate !== undefined) updateData.rate = data.rate
   if (data.currency !== undefined) updateData.currency = data.currency
-  if (dropOverrideEffective !== undefined) {
-    updateData.dropSharePercentOverride = dropOverrideEffective
+  if (data.dropSharePercentOverride !== undefined) {
+    updateData.dropSharePercentOverride = data.dropSharePercentOverride
   }
   if (resolvedDropId !== undefined) {
     updateData.dropId = resolvedDropId

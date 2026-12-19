@@ -19,7 +19,12 @@ import {
 } from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectReadService } from './project-read.service'
-import { withDeadlockRetry } from '../database/pg-errors'
+import { assertStillInScope, lockProjectDecision } from './project-update-data.util'
+import {
+  RestartTransaction,
+  uniqueViolationConstraint,
+  withDeadlockRetry,
+} from '../database/pg-errors'
 
 // task-pending-share (position 5). Pulled out of `notifyPendingSeniorShareProposed`'s
 // own signature so that method fits on one line — see that method's doc
@@ -131,31 +136,46 @@ export class ProjectShareChangeService {
    * swaps them. `proposedValue` may legitimately be `null` — "propose
    * clearing the override back to the team/user default" is a real proposal
    * (see the column's own schema.ts comment).
+   *
+   * Runs after the edit of `update()` has committed, so the actor's scope and the share's
+   * settability are repeated here on the locked project (SR-H-2 of #1719). A refusal rolls back the
+   * approval row too; the rest of that PATCH stays written.
+   *
+   * Two proposals at one time (CR-M-1 of #1719): neither sees the other's live approval row, so the
+   * second breaks the unique index. It runs again and replaces the first, as it would one after the
+   * other.
    */
   async proposeSeniorShareChange(
     projectId: string,
     approverUserId: string,
     proposedValue: number | null,
-    actorId: string,
-    // Caller (`update()`) already has this on hand from the row it read
-    // before deciding to propose — no need for a second SELECT here.
-    previousValue: number | null,
-    // То же самое и по той же причине — название проекта для подписи
-    // уведомления (позиция 6).
+    actor: Pick<SessionUser, 'id' | 'role' | 'impersonatorId'>,
+    // The company name for the notification: `update()` already has it.
     projectName: string | null,
     // See `NotifyPendingShareInput.effectiveAfterApproval`.
     effectiveAfterApproval: ResolvedSeniorShare | undefined,
   ): Promise<void> {
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
-        const [approval] = await this.approvals.proposeInTx(tx, {
-          subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
-          subjectId: projectId,
-          approverUserIds: [approverUserId],
-          proposedByUserId: actorId,
-        })
+        const [approval] = await this.approvals
+          .proposeInTx(tx, {
+            subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
+            subjectId: projectId,
+            approverUserIds: [approverUserId],
+            // task-648-fix-round-1 (SR-M-2): the real operator under impersonation.
+            proposedByUserId: actor.impersonatorId ?? actor.id,
+          })
+          .catch((err: unknown) => {
+            throw uniqueViolationConstraint(err) === 'uq_approvals_live_subject_approver'
+              ? new RestartTransaction()
+              : err
+          })
         // Stryker disable next-line all: defensive-only (и условие, и текст сообщения) — `proposeInTx` вставляет по строке на каждого подтверждающего и возвращает `.returning()`; при непустом `approverUserIds` пустой массив на настоящем Postgres невозможен.
         if (!approval) throw new Error('Failed to open senior-share approval')
+        const project = await lockProjectDecision(tx, projectId)
+        if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+        await assertStillInScope(tx, project, actor)
+        assertSeniorShareSettable(project, actor)
         await tx
           .update(projects)
           .set({ pendingSeniorSharePercentOverride: proposedValue, updatedAt: new Date() })
@@ -170,7 +190,7 @@ export class ProjectShareChangeService {
           subjectId: projectId,
           approverUserId,
           proposedPercent: proposedValue,
-          previousPercent: previousValue,
+          previousPercent: project.seniorSharePercentOverride,
           effectiveAfterApproval,
           projectName,
           approvalId: approval.id,
@@ -337,13 +357,7 @@ export class ProjectShareChangeService {
       .where(eq(projects.id, id))
       .limit(1)
     if (!row) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
-    if (row.managerId === currentUser.id && row.archivedAt) {
-      throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
-    }
-    if (!isManagersLiveProject(row, currentUser)) {
-      throw apiError('MANAGER_PROJECT_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
-    }
-    assertNotOwnSeniorShare(row, currentUser)
+    assertManagerMayCancelOn(row, currentUser)
   }
 
   /**
@@ -405,6 +419,8 @@ export class ProjectShareChangeService {
           .for('update')
           .limit(1)
         if (!row) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+        // Again on the locked row: he may have lost the project while the call waited.
+        if (currentUser.role === 'MANAGER') assertManagerMayCancelOn(row, currentUser)
         // Reaching this line means `cancelInTx` found a real PENDING proposal
         // for `id` (it throws otherwise) — same "no separate existence check
         // needed" reasoning `approveSeniorShareChange` documents above.
@@ -476,4 +492,18 @@ export class ProjectShareChangeService {
       })
     }
   }
+}
+
+/** What `assertManagerMayCancel` requires of the project row, a missing one aside. */
+function assertManagerMayCancelOn(
+  row: Pick<typeof projects.$inferSelect, 'seniorId' | 'managerId' | 'archivedAt'>,
+  manager: SessionUser,
+): void {
+  if (row.managerId === manager.id && row.archivedAt) {
+    throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+  }
+  if (!isManagersLiveProject(row, manager)) {
+    throw apiError('MANAGER_PROJECT_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+  }
+  assertNotOwnSeniorShare(row, manager)
 }
