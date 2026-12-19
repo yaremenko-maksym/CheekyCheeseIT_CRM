@@ -120,7 +120,7 @@ export const revokeJobQueueTeamTriageSubscriptionSchema = z
 /**
  * SR-M-6 (PR #1017 round 2). The stored subscription row, WORKER-internal: it
  * carries `actorId`, the ADMIN who created it. Same convention as the queue
- * shapes below (plain name = what a client may receive).
+ * shapes in `./queue-workflow-store.ts` (plain name = what a client may receive).
  */
 export const jobQueueTeamTriageSubscriptionWorkerSchema = z.object({
   id: z.string().uuid(),

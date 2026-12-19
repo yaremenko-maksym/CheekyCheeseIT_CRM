@@ -31,7 +31,7 @@ import { jobSeniorityLevelSchema } from './vacancy-queue'
 // recruiter's, on a submission row the server only returns inside the
 // viewer's own scope (Phase-6 service obligation).
 //
-// The legacy phase-1 shapes above (`jobQueueStatusSchema`,
+// The legacy phase-1 shapes in `./vacancy-queue.ts` (`jobQueueStatusSchema`,
 // `jobQueueItemSchema`, `jobQueueListSchema`, `jobQueueQuerySchema`,
 // `dismissJobQueueItemSchema`) are unchanged and still parse (extend-in-place).
 

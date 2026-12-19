@@ -8,7 +8,7 @@ import { jobQueueMatchedSeniorSchema, jobQueueQuerySchema } from './vacancy-queu
 //
 // The NEW canonical store: provider-scoped source records, immutable revisions,
 // canonical opportunities, per-senior matches, ADMIN team triage. It lives next
-// to the legacy posting DTOs above (extend-in-place) and shares none of their
+// to the legacy posting DTOs in `./postings.ts` (extend-in-place) and shares none of their
 // identity: records are keyed by NATIVE scoped identity, never by the legacy
 // `sha256(sourceType|canonicalUrl)` fingerprint. All content is UNTRUSTED.
 //

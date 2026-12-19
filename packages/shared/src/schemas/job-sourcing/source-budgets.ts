@@ -104,9 +104,8 @@ export const jobSourceSchema = z.object({
   // r5 Task 6.5 — ADDITIVE operational facts, every one optional so an older server's answer and
   // an older client's fixture (`SourceBudgetPanel`) still parse. Read off existing columns only:
   // `enabled`, the admin state and readiness are three separate states (pause ≠ disable, A1k).
-  // `z.lazy`: these schemas are declared in `./collection-machinery` (further down the module before
-  // the split, where a `const` read here at module init would be in its temporal dead zone); the
-  // lazy reads them at parse time.
+  // `z.lazy`: these schemas live in `./collection-machinery`; the lazy reads them at parse time, so
+  // this module never depends on that one being initialised first.
   readiness: z.lazy(() => jobSourceReadinessSchema).optional(),
   readinessReason: z.string().max(500).nullable().optional(),
   adminState: z.lazy(() => jobSourceAdminStateSchema).optional(),

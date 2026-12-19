@@ -12,7 +12,7 @@ import {
 // ---------------------------------------------------------------------------
 //
 // These describe HOW a collection is driven, not what it found (that is
-// `jobCollectionReportSchema` above). The legacy one-unit `chargeBudget` path
+// `jobCollectionReportSchema` in `./opportunity-store.ts`). The legacy one-unit `chargeBudget` path
 // and `jobSourceBudgetSchema` stay exactly as they are for DOU (A1h): the
 // meters below are the real-unit accounting the new sources need, and the two
 // never share a counter.
@@ -138,7 +138,7 @@ export const jobErrorCodeSchema = z
 
 /**
  * One account meter. `limit` NULL = no published limit — the single value that
- * means that, exactly as on `jobSourceBudgetSchema` above.
+ * means that, exactly as on `jobSourceBudgetSchema` (`./source-budgets.ts`).
  *
  * `remaining` is derived, not stored: `limit - (used + reserved + uncertain)`.
  */
