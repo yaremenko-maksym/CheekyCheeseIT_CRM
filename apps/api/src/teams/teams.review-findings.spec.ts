@@ -459,6 +459,8 @@ function makeAddMemberDb(opts: {
 
   const insertValues = vi.fn().mockResolvedValue(undefined)
   const insertFn = vi.fn().mockReturnValue({ values: insertValues })
+  const joinLock = makeJoinLock()
+  joinLock.roles['target-user-id'] = targetUserRole
 
   const dbSvc: DbSvc = {
     db: {
@@ -473,7 +475,7 @@ function makeAddMemberDb(opts: {
       // построителей, что и вне транзакции.
       transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) =>
         cb({
-          select: makeJoinLock().select,
+          select: joinLock.select,
           insert: insertFn,
           update: vi.fn().mockReturnValue({
             set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),

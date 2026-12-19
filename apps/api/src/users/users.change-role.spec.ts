@@ -94,12 +94,30 @@ const makeDbUser = (id: string, role: string) => ({
 function makeDb({
   existingUser,
   updatedUser,
+  lockedRole,
+  regularTeams = [],
 }: {
   existingUser: ReturnType<typeof makeDbUser> | null
   updatedUser?: ReturnType<typeof makeDbUser>
+  /** The target's role read under the row lock; default: the one `existingUser` has. */
+  lockedRole?: string
+  /** The live regular teams the target is an active member of. */
+  regularTeams?: string[]
 }): DrizzleDb {
-  const whereSelectFn = vi.fn().mockResolvedValue(existingUser ? [existingUser] : [])
-  const fromFn = vi.fn().mockReturnValue({ where: whereSelectFn })
+  // The role write locks the target's row (`lockUserRowsFirst`), then counts the regular teams of a
+  // user who becomes a SENIOR.
+  const rows = existingUser ? [existingUser] : []
+  const whereSelectFn = vi.fn(() =>
+    Object.assign(Promise.resolve(rows), {
+      orderBy: () => ({
+        for: async () => [{ role: lockedRole ?? existingUser?.role, archivedAt: null }],
+      }),
+    }),
+  )
+  const fromFn = vi.fn().mockReturnValue({
+    where: whereSelectFn,
+    innerJoin: () => ({ where: async () => regularTeams.map((teamId) => ({ teamId })) }),
+  })
   const selectFn = vi.fn().mockReturnValue({ from: fromFn })
 
   const whereUpdateFn = vi.fn().mockReturnValue({
@@ -253,6 +271,49 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
       expect.objectContaining({ role: 'JUNIOR' }),
       { role: 'SENIOR', updatedAt: expect.any(Date) },
     ])
+  })
+
+  // Owner decision 2026-12-19: one senior, one regular team also holds for a role change.
+  describe('a user who becomes a SENIOR and his live regular teams', () => {
+    const HR_ID = 'hhhhhhhh-hhhh-4hhh-hhhh-000000000001'
+    const stored = (role: string) => ({
+      ...makeDbUser(HR_ID, role),
+      technicalRoles: ['BACKEND_ENGINEER'],
+    })
+    const change = (over: Partial<Parameters<typeof makeDb>[0]>, from = 'HR') => {
+      const db = makeDb({ existingUser: stored(from), updatedUser: stored('SENIOR'), ...over })
+      const service = makeUsersService(db)
+      return { db, done: service.changeRole(HR_ID, 'SENIOR', ADMIN_ID, ADMIN_ACTOR) }
+    }
+
+    it('two: 400 TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM, nothing written', async () => {
+      const { db, done } = change({ regularTeams: ['t-1', 't-2'] })
+      await expect(done).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM' },
+      })
+      expect(db.db.update).not.toHaveBeenCalled()
+    })
+
+    it('one: allowed', async () => {
+      await expect(change({ regularTeams: ['t-1'] }).done).resolves.toMatchObject({
+        role: 'SENIOR',
+      })
+    })
+
+    it('a SENIOR who stays a SENIOR is not counted (legacy data keeps its edits)', async () => {
+      const { done } = change({ regularTeams: ['t-1', 't-2'] }, 'SENIOR')
+      await expect(done).resolves.toMatchObject({ role: 'SENIOR' })
+    })
+
+    it('the role changed before the lock: 409, nothing written', async () => {
+      const { db, done } = change({ lockedRole: 'HR' }, 'SENIOR')
+      await expect(done).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+      })
+      expect(db.db.update).not.toHaveBeenCalled()
+    })
   })
 
   it('SENIOR floor: PATCH /users/:id/role JUNIOR -> SENIOR with no stored roles is refused (SENIOR_MIN_ROLES), nothing written', async () => {

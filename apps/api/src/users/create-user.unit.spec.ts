@@ -593,7 +593,7 @@ describe('UsersService.createUser — team linkage (in the creation transaction)
       'tx-end',
       'audit',
     ])
-    expect(h.joinLock.locks).toEqual([['key share', 'hr-1', 'hr-2']])
+    expect(h.joinLock.locks).toEqual([['share', 'hr-1', 'hr-2']])
     expect(txLog.slice(4, 6)).toEqual([
       { op: 'insert', on: 'tx', table: 'teams', values: { name: 'Команда Ivan', managerId: null } },
       // backlog 408: one multi-row insert, creator first, then hrIds in order

@@ -49,6 +49,8 @@ interface HarnessOpts {
   user?: Row | null
   /** active team_members row; absent => teamless */
   activeMembership?: Row
+  /** the same row, committed by another join after the first check: only `tx` reads it */
+  membershipUnderLock?: Row
   /** wasFormerMemberOfTeam result */
   former?: boolean
   /** rows returned by INSERT teams ... RETURNING */
@@ -80,7 +82,10 @@ function makeHarness(opts: HarnessOpts = {}) {
           if (fields && 'archivedAt' in fields) {
             const lock = async (strength: string) => {
               log.push({ op: 'lock', on, table, strength, params: c.params })
-              return [{ archivedAt: opts.lockedArchivedAt ?? null }]
+              return c.params.map((id) => ({
+                role: id === SENIOR_ID ? 'SENIOR' : 'HR',
+                archivedAt: opts.lockedArchivedAt ?? null,
+              }))
             }
             return { orderBy: () => ({ for: lock }) }
           }
@@ -98,13 +103,17 @@ function makeHarness(opts: HarnessOpts = {}) {
             )
           }
           log.push({ op: 'select', on, table, where: c.sql, params: c.params })
+          const membership =
+            on === 'tx'
+              ? (opts.membershipUnderLock ?? opts.activeMembership)
+              : opts.activeMembership
           const rows =
             table === 'users'
               ? user
                 ? [user]
                 : []
-              : table === 'team_members' && opts.activeMembership
-                ? [opts.activeMembership]
+              : table === 'team_members' && membership
+                ? [membership]
                 : []
           return Promise.resolve(rows)
         },
@@ -154,7 +163,7 @@ function makeHarness(opts: HarnessOpts = {}) {
     db: { db },
     teamsService: { wasFormerMemberOfTeam, addSeniorToDropTeam },
   })
-  return { service, log, probes, db, wasFormerMemberOfTeam, addSeniorToDropTeam }
+  return { service, log, probes, db, tx, wasFormerMemberOfTeam, addSeniorToDropTeam }
 }
 
 const code = (c: string, statusCode: number) => ({
@@ -238,6 +247,28 @@ describe('UsersService.rejoinTeam — caller gates', () => {
     },
   )
 
+  // SR-H-2 (security review of PR #1690): the check above is a pre-check. Another join of this senior
+  // can commit before his row lock; the read under the lock decides, in either mode.
+  it.each(modes)(
+    'a membership committed before the lock: 400 ALREADY_HAS_ACTIVE_TEAM, nothing written (%s)',
+    async (_m, data) => {
+      const h = makeHarness({ membershipUnderLock: { teamId: 'team-new', userId: SENIOR_ID } })
+      await expect(rejoin(h, data)).rejects.toMatchObject(code('ALREADY_HAS_ACTIVE_TEAM', 400))
+      expect(h.log.slice(-3)).toEqual([
+        { op: 'tx-begin' },
+        {
+          op: 'lock',
+          on: 'tx',
+          table: 'users',
+          strength: 'no key update',
+          params: [SENIOR_ID],
+        },
+        { ...MEMBERSHIP_SELECT, on: 'tx' },
+      ])
+      expect(h.addSeniorToDropTeam).not.toHaveBeenCalled()
+    },
+  )
+
   it('a live senior (archivedAt null) still rejoins via CREATE_NEW', async () => {
     const h = makeHarness({ user: makeUser({ archivedAt: null }) })
     await expect(rejoin(h, { teamMode: 'CREATE_NEW', hrIds: ['hr-1'] })).resolves.toEqual({
@@ -275,20 +306,24 @@ describe('UsersService.rejoinTeam — JOIN_DROP_TEAM', () => {
     expect(h.db.transaction).not.toHaveBeenCalled()
   })
 
-  it('former member: attaches via addSeniorToDropTeam(dropTeamId, seniorId) and returns the drop-team id', async () => {
+  it('former member: attaches via addSeniorToDropTeam(dropTeamId, seniorId, tx) and returns the drop-team id', async () => {
     const h = makeHarness({ former: true })
     await expect(
       rejoin(h, { teamMode: 'JOIN_DROP_TEAM', dropTeamId: 'drop-1', hrIds: ['hr-ignored'] }),
     ).resolves.toEqual({ teamId: 'drop-1' })
-    // exact order: caller select, membership probe, scope check, then the attach
+    // exact order: caller select, membership probe, scope check, then in one tx the senior's lock,
+    // the membership read again and the attach
     expect(h.log).toEqual([
       USER_SELECT,
       MEMBERSHIP_SELECT,
       { op: 'wasFormer', args: ['drop-1', SENIOR_ID] },
-      { op: 'addToDrop', args: ['drop-1', SENIOR_ID] },
+      { op: 'tx-begin' },
+      { op: 'lock', on: 'tx', table: 'users', strength: 'no key update', params: [SENIOR_ID] },
+      { ...MEMBERSHIP_SELECT, on: 'tx' },
+      { op: 'addToDrop', args: ['drop-1', SENIOR_ID, h.tx] },
+      { op: 'tx-end' },
     ])
-    // no direct teams/team_members write and no transaction on this path
-    expect(h.db.transaction).not.toHaveBeenCalled()
+    // no direct teams/team_members write on this path
     expect(ops(h.log)).not.toContain('insert')
   })
 
@@ -334,14 +369,11 @@ describe('UsersService.rejoinTeam — CREATE_NEW', () => {
       USER_SELECT,
       MEMBERSHIP_SELECT,
       { op: 'tx-begin' },
-      // #1690 (SR-L-1): the joining users' rows are locked before any write
-      {
-        op: 'lock',
-        on: 'tx',
-        table: 'users',
-        strength: 'key share',
-        params: [SENIOR_ID, 'hr-1', 'hr-2'],
-      },
+      // #1690 (SR-L-1, SR-H-2): the joining users' rows are locked before any write, and the
+      // senior's teams are read again under his lock
+      { op: 'lock', on: 'tx', table: 'users', strength: 'no key update', params: [SENIOR_ID] },
+      { ...MEMBERSHIP_SELECT, on: 'tx' },
+      { op: 'lock', on: 'tx', table: 'users', strength: 'share', params: ['hr-1', 'hr-2'] },
       { op: 'insert', on: 'tx', table: 'teams', values: { name: 'Команда Ivan Petrenko' } },
       // backlog 408: one multi-row insert, senior first, then hrIds in order
       {
@@ -387,7 +419,7 @@ describe('UsersService.rejoinTeam — CREATE_NEW', () => {
     )
     expect(h.log.filter((e) => e.table === 'team_members' && e.op === 'insert')).toEqual([])
     // tx-end is never logged: the callback rejected inside the transaction
-    expect(ops(h.log)).toEqual(['select', 'select', 'tx-begin', 'lock', 'insert'])
+    expect(ops(h.log)).toEqual(['select', 'select', 'tx-begin', 'lock', 'select', 'lock', 'insert'])
   })
 
   it('a joining user archived before the lock → 400 ARCHIVED_USER_CANNOT_JOIN_TEAM, nothing written', async () => {

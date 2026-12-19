@@ -29,12 +29,12 @@ describe('addTeamMember', () => {
   // CR8-M-1): then reads the team's active members under them, and nothing more.
   it.each([
     // #1690 (SR-L-1, SR-L-5): the ADMIN's add locks the joining user's own row, then the team row
-    // to re-read `archivedAt`, both KEY SHARE, and nothing more.
+    // to re-read `archivedAt`, and nothing more.
     [
       'the ADMIN',
       admin,
       [
-        [users, 'key share'],
+        [users, 'share'],
         [teams, 'key share'],
       ],
     ],
@@ -213,11 +213,11 @@ describe('addTeamMember', () => {
   // mark: drop archive locks that row first, then the team row.
   // A SENIOR joins under the stronger team lock, and the team's active senior is re-read under it.
   it.each([
-    { role: 'HR', teamLock: 'key share', reads: 3 },
-    { role: 'SENIOR', teamLock: 'no key update', reads: 4 },
+    { role: 'HR', userLock: 'share', teamLock: 'key share', reads: 3 },
+    { role: 'SENIOR', userLock: 'no key update', teamLock: 'no key update', reads: 4 },
   ])(
     'an ADMIN add of a $role to a drop team locks the drop row before the team row',
-    async ({ role, teamLock, reads }) => {
+    async ({ role, userLock, teamLock, reads }) => {
       vi.mocked(markSeniorDirty).mockClear()
       const m = makeDeps({
         team: dropTeam([{ userId: 'd0', role: 'DROP' }]),
@@ -228,7 +228,7 @@ describe('addTeamMember', () => {
       await addTeamMember(m.deps, 'T1', 'u1', admin)
       expect(m.txSelects).toHaveLength(reads)
       const [own, drop, joined] = m.txSelects
-      expect(own).toMatchObject({ table: users, fields: ['archivedAt'], lock: 'key share' })
+      expect(own).toMatchObject({ table: users, fields: ['role', 'archivedAt'], lock: userLock })
       expect(render(own!.where!)).toMatchObject({ sql: '"users"."id" in ($1)', params: ['u1'] })
       expect(drop).toMatchObject({
         table: users,
@@ -273,12 +273,56 @@ describe('addTeamMember', () => {
     })
   })
 
+  // #1690 (SR-H-2): the senior's own row first, then the memberships are read again under it.
+  it.each([
+    ['another regular team, joined before the lock', [{ id: 'row-s1' }], 'refused'],
+    ['no other regular team', [], 'written'],
+  ])('an ADMIN add of a SENIOR on %s', async (_l, others, result) => {
+    const m = makeDeps({
+      team: team([]),
+      user: { id: 'u1', role: 'SENIOR', displayName: 'S' },
+      txRows: [[{ archivedAt: null }], [{ archivedAt: null }], [], others],
+    })
+    const outcome = await addTeamMember(m.deps, 'T1', 'u1', admin).then(
+      () => 'written',
+      (e: { status: number; response: { code: string } }) => {
+        expect(e).toMatchObject(refusal(400, 'TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM'))
+        return 'refused'
+      },
+    )
+    expect(outcome).toBe(result)
+    expect(m.inserts).toHaveLength(result === 'written' ? 1 : 0)
+    expect(m.txSelects).toMatchObject([
+      { table: users, lock: 'no key update' },
+      { table: teams, lock: 'no key update' },
+      { table: teamMembers, join: users },
+      { table: teamMembers, join: teams },
+    ])
+    expect(render(m.txSelects[3]!.where!)).toMatchObject({
+      sql: '(("team_members"."user_id" = $1 and "team_members"."left_at" is null) and "teams"."type" <> $2)',
+      params: ['u1', 'DROP'],
+    })
+  })
+
+  it('an add of a user whose role changed before the lock: 409, nothing written', async () => {
+    const m = makeDeps({
+      team: team([]),
+      user: { id: 'u1', role: 'HR', displayName: 'H' },
+      txRows: [[{ role: 'SENIOR', archivedAt: null }]],
+    })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
+      refusal(409, 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'),
+    )
+    expect(m.txSelects).toHaveLength(1)
+    expect(m.inserts).toHaveLength(0)
+  })
+
   it('an add to a regular team takes no drop-row lock, only the joining user’s and the team’s', async () => {
     const m = makeDeps({ team: team([]), user: { id: 'u1', role: 'HR', displayName: 'H' } })
     await addTeamMember(m.deps, 'T1', 'u1', admin)
     expect(m.inserts).toHaveLength(1)
     expect(m.txSelects).toMatchObject([
-      { table: users, lock: 'key share' },
+      { table: users, lock: 'share' },
       { table: teams, lock: 'key share' },
     ])
   })

@@ -103,8 +103,10 @@ function makeDb({
   // handle mirrors the real Drizzle surface used in removeMember: update(...) and
   // insert(...) (insert = the audit row, via teamAuditLogService.record(tx)).
   const txInsertValues = vi.fn().mockResolvedValue([])
+  const joinLock = makeJoinLock()
+  if (user) joinLock.roles[(user as { id: string }).id] = (user as { role: string }).role
   const tx = {
-    select: makeJoinLock().select,
+    select: joinLock.select,
     update: vi.fn().mockImplementation(makeUpdateChain),
     insert: vi.fn().mockReturnValue({ values: txInsertValues }),
   }

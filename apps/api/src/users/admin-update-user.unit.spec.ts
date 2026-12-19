@@ -87,6 +87,10 @@ interface HarnessOpts {
   walletOwner?: Row
   /** F3: a PENDING payout request exists */
   pendingPayout?: boolean
+  /** The target's role read under the row lock; default: the one `existing` has */
+  lockedRole?: string
+  /** The live regular teams the target is an active member of */
+  regularTeams?: string[]
 }
 
 function makeHarness(opts: HarnessOpts = {}) {
@@ -97,6 +101,14 @@ function makeHarness(opts: HarnessOpts = {}) {
   const makeHandle = (on: 'tx' | 'db') => ({
     select: (fields?: unknown) => ({
       from: (t: never) => ({
+        // `assertOnAtMostOneRegularTeam`: the live regular teams of a user who becomes a SENIOR.
+        innerJoin: () => ({
+          where: async (cond: SQL) => {
+            const c = compile(cond)
+            log.push({ op: 'count', on, table: getTableName(t), where: c.sql, params: c.params })
+            return (opts.regularTeams ?? []).map((teamId) => ({ teamId }))
+          },
+        }),
         where: (cond: SQL) => {
           const c = compile(cond)
           const entry: Row = {
@@ -130,7 +142,10 @@ function makeHarness(opts: HarnessOpts = {}) {
             orderBy: () => ({
               for: async (strength: string) => {
                 Object.assign(entry, { op: 'lock', strength })
-                return rows
+                return c.params.map((id) => ({
+                  role: id === 'target-1' ? (opts.lockedRole ?? existing?.role) : 'HR',
+                  archivedAt: null,
+                }))
               },
             }),
           })
@@ -690,6 +705,7 @@ describe('UsersService.adminUpdateUser — WORK-row sync (upsertWorkEmail) on an
       .map((e) => `${e.op}:${e.table ?? ''}`)
     expect(seq).toEqual([
       'lock:users',
+      'lock:users',
       'update:users',
       'findFirst:user_emails',
       'insert:user_emails',
@@ -1128,7 +1144,7 @@ describe('UsersService.adminUpdateUser — base-share change (pending-share flow
     await expect(edit(h, { seniorSharePercent: 30, hrIds: ['h'] })).rejects.toMatchObject(
       code('SHARE_CHANGE_REQUESTER_REQUIRED', 400),
     )
-    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock', 'update'])
+    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock', 'lock', 'update'])
     expect(h.proposeSeniorShareChangeInTx).not.toHaveBeenCalled()
     expect(h.reconcileSeniorTeamTx).not.toHaveBeenCalled()
   })
@@ -1225,6 +1241,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
       'select',
       'tx-begin',
       'lock',
+      'lock',
       'update',
       'reconcile',
       'telegram',
@@ -1232,12 +1249,76 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
     ])
   })
 
-  it('SR-L-4: KEY SHARE on the rows of the requested HRs, before the users write', async () => {
+  // One ascending order over the senior and the HRs, whatever the case of the ids in the request: two
+  // HRs made a SENIOR at once, each in the list of the other, would deadlock on any other order. The
+  // HRs take SHARE, so a role change of one of them waits.
+  it('SR-L-4: the senior and the requested HRs locked one by one in id order, before the write', async () => {
     const h = makeHarness(senior())
-    await edit(h, { hrIds: ['h-2', 'h-1'] }, 'admin-1')
-    const lock = h.log.find((e) => e.op === 'lock')
-    expect(lock).toMatchObject({ on: 'tx', table: 'users', strength: 'key share' })
-    expect(ops(h.log).indexOf('lock')).toBeLessThan(ops(h.log).indexOf('update'))
+    await edit(h, { hrIds: ['u-2', 'H-1', 'h-1', 'TARGET-1', 'h-0'] }, 'admin-1')
+    const locks = h.log.filter((e) => e.op === 'lock')
+    expect(locks.map((e) => [e.on, e.table, e.strength, e.params])).toEqual([
+      ['tx', 'users', 'share', ['h-0']],
+      ['tx', 'users', 'share', ['h-1']],
+      ['tx', 'users', 'no key update', ['target-1']],
+      ['tx', 'users', 'share', ['u-2']],
+    ])
+    expect(ops(h.log).lastIndexOf('lock')).toBeLessThan(ops(h.log).indexOf('update'))
+  })
+
+  // Owner decision 2026-12-19: one senior, one regular team also holds for a role change.
+  describe('a user who becomes a SENIOR and his live regular teams', () => {
+    const promote = (h: ReturnType<typeof makeHarness>) =>
+      edit(h, { role: 'SENIOR', technicalRoles: ['BACKEND_ENGINEER'] }, 'admin-1')
+    const hr = { existing: makeUser({ role: 'HR' }), updated: [makeUser({ role: 'SENIOR' })] }
+
+    it('two: 400 TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM, nothing written', async () => {
+      const h = makeHarness({ ...hr, regularTeams: ['t-1', 't-2'] })
+      await expect(promote(h)).rejects.toMatchObject(
+        code('TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', 400),
+      )
+      expect(userUpdate(h.log)).toBeUndefined()
+    })
+
+    it('one: allowed; the count runs under the row lock and skips DROP and archived teams', async () => {
+      const h = makeHarness({ ...hr, regularTeams: ['t-1'] })
+      await promote(h)
+      expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock', 'count', 'update', 'tx-end'])
+      expect(h.log[2]).toMatchObject({
+        on: 'tx',
+        table: 'users',
+        strength: 'no key update',
+        params: ['target-1'],
+      })
+      expect(h.log[3]).toEqual({
+        op: 'count',
+        on: 'tx',
+        table: 'team_members',
+        where:
+          '("team_members"."user_id" = $1 and "team_members"."left_at" is null and "teams"."type" <> $2 and "teams"."archived_at" is null)',
+        params: ['target-1', 'DROP'],
+      })
+    })
+
+    it('a SENIOR who stays a SENIOR is not counted (legacy data keeps its edits)', async () => {
+      const h = makeHarness({ ...senior(), regularTeams: ['t-1', 't-2'] })
+      await promote(h)
+      expect(ops(h.log)).not.toContain('count')
+      expect(userUpdate(h.log)).toBeDefined()
+    })
+
+    it('the role changed before the lock: 409, nothing written', async () => {
+      const h = makeHarness({ ...senior(), lockedRole: 'HR' })
+      await expect(promote(h)).rejects.toMatchObject(
+        code('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', 409),
+      )
+      expect(userUpdate(h.log)).toBeUndefined()
+    })
+
+    it('a role that is not SENIOR takes no lock and no count', async () => {
+      const h = makeHarness({ updated: [makeUser({ role: 'HR' })], regularTeams: ['t-1', 't-2'] })
+      await edit(h, { role: 'HR' }, 'admin-1')
+      expect(ops(h.log)).toEqual(['select', 'tx-begin', 'update', 'tx-end'])
+    })
   })
 
   it.each([

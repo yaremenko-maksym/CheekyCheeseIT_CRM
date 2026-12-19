@@ -107,8 +107,18 @@ function makeDb({
   existingUser: ReturnType<typeof makeDbUser> | null
   updatedUser?: ReturnType<typeof makeDbUser>
 }): DrizzleDb {
-  const whereSelectFn = vi.fn().mockResolvedValue(existingUser ? [existingUser] : [])
-  const fromFn = vi.fn().mockReturnValue({ where: whereSelectFn })
+  // The role write locks the target's row (`lockUserRowsFirst`), then counts the regular teams of a
+  // user who becomes a SENIOR.
+  const rows = existingUser ? [existingUser] : []
+  const whereSelectFn = vi.fn(() =>
+    Object.assign(Promise.resolve(rows), {
+      orderBy: () => ({ for: async () => [{ role: existingUser?.role, archivedAt: null }] }),
+    }),
+  )
+  const fromFn = vi.fn().mockReturnValue({
+    where: whereSelectFn,
+    innerJoin: () => ({ where: async () => [] }),
+  })
   const selectFn = vi.fn().mockReturnValue({ from: fromFn })
 
   const whereUpdateFn = vi.fn().mockReturnValue({

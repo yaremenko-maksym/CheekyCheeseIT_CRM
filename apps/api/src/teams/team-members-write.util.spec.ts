@@ -7,7 +7,7 @@ import { addTeamMembers, lockJoiningUsers, reactivateTeamMember } from './team-m
 
 // #1690 (SR-L-1): the archived check under a lock, shared by every join path.
 describe('lockJoiningUsers', () => {
-  function fakeLockHandle(rows: Array<{ archivedAt: Date | null }>) {
+  function fakeLockHandle(rows: Array<{ role: string; archivedAt: Date | null }>) {
     const lock = vi.fn(async (_strength: string) => rows)
     const orderBy = vi.fn((_order: SQL) => ({ for: lock }))
     const where = vi.fn((_cond: SQL) => ({ orderBy }))
@@ -17,25 +17,46 @@ describe('lockJoiningUsers', () => {
   }
   const render = (part: SQL) => new PgDialect().sqlToQuery(part)
 
-  it('reads archivedAt under FOR KEY SHARE on the user rows, in ascending id order', async () => {
-    const f = fakeLockHandle([{ archivedAt: null }, { archivedAt: null }])
-    await expect(lockJoiningUsers(f.handle, ['u2', 'u1'])).resolves.toBeUndefined()
-    expect(f.select).toHaveBeenCalledWith({ archivedAt: users.archivedAt })
+  // SR-H-2: two joins of one SENIOR exclude each other; those of anyone else only a role change.
+  // Neither is FOR UPDATE: two adds that notify each other's user would deadlock on it.
+  it.each([
+    ['SENIOR', 'no key update'],
+    ['HR', 'share'],
+    ['DROP', 'share'],
+    ['JUNIOR', 'share'],
+  ] as const)('locks the rows of %s users FOR %s, in ascending id order', async (role, lock) => {
+    const row = { role, archivedAt: null }
+    const f = fakeLockHandle([row, row])
+    await expect(lockJoiningUsers(f.handle, ['u2', 'u1'], role)).resolves.toBeUndefined()
+    expect(f.select).toHaveBeenCalledWith({ role: users.role, archivedAt: users.archivedAt })
     expect(f.from).toHaveBeenCalledWith(users)
     expect(render(f.where.mock.calls[0]![0])).toMatchObject({
       sql: '"users"."id" in ($1, $2)',
       params: ['u2', 'u1'],
     })
     expect(render(f.orderBy.mock.calls[0]![0]).sql).toBe('"users"."id" asc')
-    // Not FOR UPDATE: two adds that notify each other's user would deadlock on it.
-    expect(f.lock).toHaveBeenCalledWith('key share')
+    expect(f.lock).toHaveBeenCalledWith(lock)
   })
 
   it('refuses when any locked user is archived, not only the first', async () => {
-    const f = fakeLockHandle([{ archivedAt: null }, { archivedAt: new Date() }])
-    await expect(lockJoiningUsers(f.handle, ['u1', 'u2'])).rejects.toMatchObject({
+    const f = fakeLockHandle([
+      { role: 'HR', archivedAt: null },
+      { role: 'HR', archivedAt: new Date() },
+    ])
+    await expect(lockJoiningUsers(f.handle, ['u1', 'u2'], 'HR')).rejects.toMatchObject({
       status: 400,
       response: { code: 'ARCHIVED_USER_CANNOT_JOIN_TEAM' },
+    })
+  })
+
+  it('refuses with 409 when any locked user has another role by now', async () => {
+    const f = fakeLockHandle([
+      { role: 'HR', archivedAt: null },
+      { role: 'SENIOR', archivedAt: null },
+    ])
+    await expect(lockJoiningUsers(f.handle, ['u1', 'u2'], 'HR')).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
     })
   })
 })
