@@ -9582,8 +9582,8 @@ Source: PR #1705 manual QA, QA-LOW-1 to QA-LOW-3.
 
 ## 545. Code comments still describe the removed ACCOUNTANT role (2026-12-19)
 
-**Open (low, Coder).** About 70 source files (mostly `packages/shared/src/schemas/finance` and
-`apps/api/src/finance`) still name an accountant as an actor in comments, and some names keep the word
+**Open (low, Coder).** About 70 non-test source files across `apps/api`, `apps/web` and `packages/shared` still contain
+the word accountant, most of them in comments that describe a live actor, and some names keep it
 (`resolveHrAccountantSalaryReceivers`). Four comments also point to `PaymentChannelService`, which no longer exists.
 Reword them to the live roles. Keep historical error codes, migrations and the technology catalogue.
 Blocked on 2026-12-19: the open finance PRs change the same files; do it after the company account removal.
@@ -9609,7 +9609,7 @@ Source: gardener run 2026-12-19, audit finding 12.
 `manifest.definitions.ts`). The rest need a stage planner each, and by the owner's decision of 2026-12-15 only one
 planner works at a time until the backlog is closed. Largest first in the job-sourcing and resumes zones:
 `api-json.provider.ts`, `job-sourcing.service.ts`, `reporting-provider.ts`, `resumes.service.ts`,
-`job-run-ledger.ts`, `queue-actions.service.ts`, `manifest.ts`, `html-provider.ts`, `JobQueueActions.tsx`. Files in the finance, projects, teams,
+`job-run-ledger.ts`, `queue-actions.service.ts`, `manifest.ts`, `html-provider.ts`, `JobQueueActions.tsx`; the command below lists the smaller ones. Files in the finance, projects, teams,
 users and contracts zones also wait for the open PRs there (see 539 for the finance ones).
 **Verify:** `git ls-files` with `wc -l` lists no non-test `.ts` or `.tsx` file over 800 lines except
 `ledger-catalog.snapshot.ts`, `manifest.definitions.ts` and `*.gen.ts`.
