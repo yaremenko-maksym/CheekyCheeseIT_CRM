@@ -5,32 +5,31 @@
 ## Financial flow
 
 ```
-SENIOR enters a transaction (PENDING)
-→ ACCOUNTANT validates (VALIDATED)
-→ SENIOR clicks "Pay" (PENDING_PAYMENT)
-→ SENIOR pays 74% via the company account in USDT (Phase 8, smart contracts cancelled)
-  ├── JUNIOR: a fixed amount (from project_finance_settings)
-  └── The remainder: 50% ADMIN + 50% partner
-→ SENIOR keeps 26% → status PAID
+SENIOR (or the DROP of a drop-project) enters an income transaction (PENDING)
+→ ADMIN validates (VALIDATED) or rejects (REJECTED + reason)
+→ the SENIOR or DROP who declared it creates a payout request (the income becomes PENDING_PAYMENT)
+→ SENIOR or DROP pays the company's share via the company account in USDT (Phase 8, smart contracts cancelled)
+→ status PAID; the SENIOR and the DROP keep their own shares
 ```
+
+The JUNIOR's salary is a separate fixed `SALARY` transaction. A project's MANAGER earns the snapshotted `managerSharePercent` of the profit left after the senior and drop shares, project expenses and junior salary; the remainder is the ADMIN's.
 
 ## RBAC
 
-| Role       | Access                                          |
-| ---------- | ----------------------------------------------- |
-| ADMIN      | All transactions, all reports                   |
-| ACCOUNTANT | All transactions, validation, expenses, payouts |
-| SENIOR     | Only their own transactions and balance         |
-| HR         | Their own salary payouts                        |
-| JUNIOR     | ❌ No access to finance                         |
+| Role    | Access                                                                                                                                               |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ADMIN   | All transactions, all reports, validation, edit, delete and restore                                                                                  |
+| SENIOR  | Only their own transactions and balance; declares income, creates and pays payout requests                                                           |
+| DROP    | Only their own transactions; declares income on drop-projects, creates and pays payout requests                                                      |
+| HR      | Their own salary payouts                                                                                                                             |
+| JUNIOR  | Only the payments they receive                                                                                                                       |
+| MANAGER | The rows `managerReadScope` admits; creates admin income, expenses and salaries, pays salaries, confirms payouts in that scope. No income validation |
 
 ## Entities
 
-- **transactions** — a SENIOR's income from a project (PENDING → VALIDATED → PENDING_PAYMENT → PAID / REJECTED)
-- **expenses** — company expenses (ADMIN/ACCOUNTANT)
-- **junior_payments** — payments to a JUNIOR for a project
-- **invoices** + **invoice_transactions** — an invoice combines transactions (DRAFT → SIGNED / CANCELLED)
-- **payouts** + **payout_transactions** — payouts to the partners MAKSYM/KOSTYA (PENDING_PAYMENT → PAID)
+- **transactions** — every money row, told apart by `type`: income, expenses, salaries, payouts. Income: PENDING → VALIDATED → PENDING_PAYMENT → PAID / REJECTED. Expenses and salaries are written by ADMIN and MANAGER
+- **payout_requests** — a SENIOR's or DROP's payment of the company's share, which groups validated income (PENDING → PAID)
+- **invoice_signatures** — the signatures of the invoice built from a transaction (PENDING → SIGNED)
 
 ## Additional services
 
@@ -41,10 +40,13 @@ SENIOR enters a transaction (PENDING)
 ## Endpoints (key)
 
 ```
-POST   /api/transactions                  → create (SENIOR)
-PATCH  /api/transactions/:id/validate     → validate (ACCOUNTANT)
-PATCH  /api/transactions/:id/reject       → reject (ACCOUNTANT)
-POST   /api/transactions/:id/pay          → pay (SENIOR)
-GET    /api/invoices/:id/pdf              → download PDF
-POST   /api/payouts/:id/pay              → mark the payout as paid
+POST   /api/transactions/senior-income      → declare income (SENIOR)
+POST   /api/transactions/drop-income        → declare income (DROP)
+PATCH  /api/transactions/:id/validate       → validate or reject, by `action` (ADMIN)
+POST   /api/payout-requests                 → create a payout request (SENIOR, DROP)
+PATCH  /api/payout-requests/:id/pay         → pay it (SENIOR, DROP)
+PATCH  /api/transactions/:id/pay            → pay a salary (ADMIN, MANAGER)
+GET    /api/invoices                        → invoice list (RBAC filtered)
+GET    /api/invoices/:transactionId         → invoice of a transaction
+POST   /api/invoices/:transactionId/sign    → sign the invoice
 ```

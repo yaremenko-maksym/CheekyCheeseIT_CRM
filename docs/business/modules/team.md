@@ -6,59 +6,70 @@
 
 ### Team structure
 
-- HR(s) + SENIOR(s) + ACCOUNTANT (shared) + JUNIOR (a derived state)
+- One active SENIOR + HR(s) + JUNIOR (a derived state); a drop-team also has one DROP
 - A JUNIOR in a team is **derived**: taken from `project_members` WHERE `leftAt IS NULL` AND `project.seniorId` = the team's senior
-- A JUNIOR is not stored in `team_members` directly
+- A team can be assigned to a MANAGER (`teams.managerId`); this, not a roster row, gives the MANAGER access
 - ADMIN is excluded from all teams (manages, but is not a member)
-- At most 10 teams for the whole company
 
 ### Deletion protection
 
-- Cannot be deleted: a SENIOR (the whole team must be deleted), the last HR, the last ACCOUNTANT
+- Cannot be removed from a team: the SENIOR (rotate the senior or archive the team), the last HR
 
 ### RBAC
 
-| Action              | ADMIN    | HR       | SENIOR   | JUNIOR   | ACCOUNTANT |
-| ------------------- | -------- | -------- | -------- | -------- | ---------- |
-| Create a team       | ✅       | ✅       | ❌       | ❌       | ❌         |
-| Edit                | ✅       | ✅ (own) | ❌       | ❌       | ❌         |
-| Delete              | ✅       | ❌       | ❌       | ❌       | ❌         |
-| Add/remove a member | ✅       | ✅ (own) | ❌       | ❌       | ❌         |
-| View                | ✅ (all) | ✅ (own) | ✅ (own) | ✅ (own) | ✅ (all)   |
+"Own" means: for an HR, a team they are an active member of; for a MANAGER, a team assigned to them.
+
+| Action              | ADMIN    | SENIOR   | JUNIOR        | HR          | DROP     | MANAGER     |
+| ------------------- | -------- | -------- | ------------- | ----------- | -------- | ----------- |
+| Create a team       | ✅       | ❌       | ❌            | ❌ (note 1) | ❌       | ✅          |
+| Edit                | ✅       | ❌       | ❌            | ✅ (own)    | ❌       | ✅ (own)    |
+| Archive / restore   | ✅       | ❌       | ❌            | ❌          | ❌       | ✅ (own)    |
+| Add/remove a member | ✅       | ❌       | ❌            | ✅ (note 2) | ❌       | ✅ (note 3) |
+| View                | ✅ (all) | ✅ (own) | API only, own | ✅ (own)    | ✅ (own) | ✅ (own)    |
+
+1. An HR gets a team by creating a SENIOR: the server creates the senior's team with them.
+2. In their own teams, JUNIOR and HR only: `TEAM_ADD_SENIOR_ADMIN_ONLY`, `TEAM_ADD_DROP_ADMIN_ONLY`.
+3. In their own teams, and only people exclusively theirs (`MANAGER_USER_NOT_EXCLUSIVE`).
+
+Only ADMIN adds or removes a MANAGER as a member, and that row gives the MANAGER no access.
 
 ## DB tables
 
-```sql
-teams: id, name, createdAt
-team_members: id, teamId, userId, joinedAt
--- Stores only: HR, SENIOR, ACCOUNTANT. NOT JUNIOR.
--- An HR's "own team" = a team where they are in team_members
-```
+The `teams` and `team_members` tables are defined in `apps/api/src/database/schema`. Who may be stored as a member is `MEMBER_TARGET_ROLES`: SENIOR, JUNIOR, HR, DROP, MANAGER. The roster shows juniors from `project_members`, not from `team_members`. A member who left keeps the row with `leftAt` set.
 
-### JUNIOR RBAC — filtering the roster
+### Filtering the JUNIORs of the roster
 
-- `GET /api/teams/:id` — if `viewer.role === 'JUNIOR'`: the server removes all other JUNIORs from `members[]` before responding
-- All other roles get the full list of participants
+Every viewer gets the non-JUNIOR members. The JUNIORs in `members[]` depend on the viewer (`mapTeam`):
 
-### SENIOR/JUNIOR — auto-redirect
+- ADMIN, HR: all of the senior's juniors
+- MANAGER: only those active on the projects assigned to them
+- JUNIOR: only themselves; the contacts of the SENIOR, DROP and MANAGER are masked
+- SENIOR: none
 
-- `GET /api/teams` for SENIOR/JUNIOR returns a single team → the frontend redirects to `/crm/team/:id`
-- ADMIN, HR, ACCOUNTANT stay on the list page
+A drop-team (`mapDropTeam`) lists no JUNIORs for anyone.
+
+### SENIOR/DROP — auto-redirect
+
+- If `GET /api/teams` returns exactly one team to a SENIOR or DROP, the frontend redirects to `/team/$teamId`
+- ADMIN, HR, MANAGER stay on the list page
+- A JUNIOR has no access to `/team` (`ROUTE_ACCESS`)
 
 ## UI
 
-- **Team list** (`/crm/team`): cards with the avatars of the first 4 participants + "+N", the number of active projects, a hover effect → a click opens `/crm/team/:id`
-- **Detail page** (`/crm/team/:id`): the name + creation date, a list of participants with avatar/name/role, management buttons (only ADMIN and the HR-owner)
+- **Team list** (`/team`): cards with the avatars of the first 4 participants + "+N", the number of active projects, a hover effect → a click opens `/team/$teamId`
+- **Detail page** (`/team/$teamId`): the name + creation date, a list of participants with avatar/name/role, management buttons (only ADMIN and an HR of the team; on a drop-team a MANAGER can also rotate the senior)
 
 ## Endpoints
 
 ```
-GET    /api/teams                       → list (ADMIN/ACCOUNTANT: all, HR: own, SENIOR/JUNIOR: own)
-POST   /api/teams                       → create (ADMIN, HR)
-PATCH  /api/teams/:id                   → edit (ADMIN, HR-owner)
-DELETE /api/teams/:id                   → delete (ADMIN only)
-GET    /api/teams/:id                   → team details (all authenticated roles)
+GET    /api/teams                       → list (ADMIN: all, every other role: own)
+POST   /api/teams                       → create (ADMIN, MANAGER)
+PATCH  /api/teams/:id                   → edit (ADMIN, HR of the team, its MANAGER)
+DELETE /api/teams/:id                   → archive (ADMIN, its MANAGER)
+POST   /api/teams/:id/unarchive         → restore (ADMIN, its MANAGER)
+GET    /api/teams/:id                   → team details (ADMIN, or a role with access to the team)
 GET    /api/users                       → users for select
-POST   /api/teams/:id/members           → add a participant
-DELETE /api/teams/:id/members/:userId   → remove a participant
+POST   /api/teams/:id/members           → add a participant (ADMIN, HR of the team, its MANAGER)
+DELETE /api/teams/:id/members/:userId   → remove a participant (same roles)
+POST   /api/teams/:id/rotate-senior     → replace the senior of a drop-team (ADMIN, HR of the team, its MANAGER)
 ```

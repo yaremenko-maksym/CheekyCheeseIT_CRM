@@ -165,7 +165,7 @@ Read apps/api/src/auth/jwt.guard.ts (full file — auth flow context)
 - [ ] RBAC: a role check inside the handler (e.g. `if (req.user.role !== 'ADMIN')`) for admin-only routes
 - [ ] IDOR check: on GET/PATCH/DELETE by `:id` a check of `ownerId == req.user.id` or ADMIN role
 - [ ] Frontend route guards (`crm/route.tsx` useEffect redirect) present for protected pages
-- [ ] **Finance:** SENIOR sees only their transactions, ACCOUNTANT all — check the WHERE clauses in the Drizzle queries
+- [ ] **Finance:** ADMIN sees all transactions; SENIOR, DROP, HR and JUNIOR only their own; MANAGER only the rows `managerReadScope` admits — check the WHERE clauses in the Drizzle queries
 
 ```
 mcp__ast-grep__find_code: pattern = "@Controller($PATH)"

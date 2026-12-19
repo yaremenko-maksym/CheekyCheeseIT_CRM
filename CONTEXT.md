@@ -33,8 +33,9 @@ permissions (RBAC) and a place in the money flows.
 _Avoid_: «пермишен», «уровень доступа», «тип пользователя»
 
 **Manager** (product term: «Менеджер» / Manager; `MANAGER`):
-An almost-admin role with scoped rights. Until the scoped grants land it is default-deny: a manager
-reaches only his own profile, onboarding and pending pages.
+An almost-admin role with scoped rights: a manager runs the projects and teams assigned to them and
+the people in that scope, and earns a share of those projects into a partner account. Company-wide
+data stays with the admin.
 
 **Drop** (product term: «Дроп»; `DROP`):
 A payment-routing role: a person through whose payment details the project's money passes. Not a
@@ -71,7 +72,7 @@ A senior's request to withdraw validated income. Two statuses: `PENDING` (create
 _Avoid_: «вывод средств», «реквест», «withdrawal»
 
 **Income validation** (product term: «Валидация дохода»):
-An accountant's or admin's confirmation of income declared by a senior/drop: `PENDING → VALIDATED`.
+An admin's confirmation of income declared by a senior/drop: `PENDING → VALIDATED`.
 Before validation a payout cannot be created, and a junior's salary for the month stays `LOCKED`.
 _Avoid_: «аппрув дохода», «подтверждение платежа», «проверка транзакции»
 

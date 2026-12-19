@@ -27,15 +27,18 @@ a single document). A denial of access is **always 404** ("Документ не
 403 — the response code must not let an outside
 observer establish the fact that a document exists.
 
-| Category     | ADMIN | SENIOR                        | JUNIOR | HR                            | ACCOUNTANT          | DROP |
-| ------------ | ----- | ----------------------------- | ------ | ----------------------------- | ------------------- | ---- |
-| **RESUME**   | all   | **team+projects** (see below) | own    | **team+projects** (see below) | ❌                  | own  |
-| **SCAN**     | all   | **team+projects**             | own    | **team+projects**             | **all** (see below) | own  |
-| **CONTRACT** | all   | own                           | ❌     | their SENIORs' (own team)     | ❌                  | own  |
-| **RECEIPT**  | all   | own                           | ❌     | ❌                            | all                 | ❌   |
-| **INVOICE**  | all   | own (as a counterparty)       | own    | own                           | all                 | own  |
-| **AVATAR**   | all   | own                           | own    | own                           | own                 | own  |
-| **LOGO**     | all   | all (read)                    | ❌     | all (read)                    | ❌                  | ❌   |
+| Category     | ADMIN | SENIOR                        | JUNIOR | HR                            | DROP | MANAGER                         |
+| ------------ | ----- | ----------------------------- | ------ | ----------------------------- | ---- | ------------------------------- |
+| **RESUME**   | all   | **team+projects** (see below) | own    | **team+projects** (see below) | own  | people in their scope           |
+| **SCAN**     | all   | **team+projects**             | own    | **team+projects**             | own  | people in their scope           |
+| **CONTRACT** | all   | own                           | ❌     | their SENIORs' (own team)     | own  | the projects they manage        |
+| **RECEIPT**  | all   | own                           | ❌     | ❌                            | ❌   | own (former partner: see below) |
+| **INVOICE**  | all   | own (as a counterparty)       | own    | own                           | own  | own                             |
+| **AVATAR**   | all   | own                           | own    | own                           | own  | own                             |
+| **LOGO**     | all   | all (read)                    | ❌     | all (read)                    | ❌   | all (read)                      |
+
+The MANAGER scope is `getManagerDocumentScope`. A MANAGER who is a former admin partner can also open
+by id, not list, the RECEIPT of a partner-era transaction (`formerPartnerReadsReceipt`).
 
 **Own documents are always available to all roles**, regardless of team —
 this is not a table row but a separate fast-path (`doc.ownerId === actor.id`).
@@ -79,45 +82,16 @@ The resulting coverage is the union of both steps. Important consequences of thi
   distinguish this combination, so the predicate checks `projects.archivedAt` directly —
   the same technique already used in `UsersAccessService.isJuniorUnderLegendSubject`.
 
-### Owner decision 2026-08-03: ACCOUNTANT on SCAN — all, unconditionally (not transactional)
+### SCAN without a team or project tie: ADMIN only
 
-**Intermediate state (round 1, cancelled):** in the first iteration of this task the agent
-on its own narrowed ACCOUNTANT's access to SCAN by the criterion "there is at least one transaction with
-the document owner" — the intent was to exclude "just any company SCAN", by analogy
-with the RESUME/SCAN narrowing for SENIOR/HR. The second round of security-review rejected this criterion
-and the owner decided to restore unconditional access. Below is the rationale for REJECTING the
-transactional criterion, so that the next audit does not raise the question again.
+The ACCOUNTANT role, which an owner decision of 2026-08-03 let read every SCAN, is retired. Now only
+ADMIN reads any SCAN unconditionally; every other role goes through the matrix above.
 
-**Why the "has a transaction" criterion does not work — for two reasons at once:**
+## Upload (`assertCanUpload`)
 
-1. **It is self-satisfiable.** An ACCOUNTANT creates transactions themselves (it is part of their regular
-   work) — that is, they can unlock access to someone else's SCAN with a single action
-   (create any, even a zero/test transaction with that person). It is not a restriction,
-   but an illusion of one.
-2. **It breaks onboarding.** In fact in prod at the time of the check transactions existed only for
-   5 of 21 users; HR and the DROP role had none at all. A newly hired employee whose SCAN
-   needs to be checked BEFORE the first payout (the typical reason an ACCOUNTANT opens a SCAN at all) would have
-   got a 404 exactly when access is needed most.
-
-**The owner's final decision: ACCOUNTANT sees ALL scans, with no tie to a team, project
-or the presence of transactions.** Rationale:
-
-1. The role is **audit and read-only** — an ACCOUNTANT does not upload RESUME/SCAN for others
-   (`assertCanUpload` gives ACCOUNTANT no such right), so wide access creates the risk
-   of "read an outsider's file", but not the risk of "substituted/uploaded someone else's file". The same pattern is already
-   applied to RECEIPT and INVOICE — ACCOUNTANT sees both categories in full.
-2. Since this same task (§7) every issuance of a SCAN link is written to `document_access_log` — that
-   is, wide access is now accompanied by a log of "who opened whose scan and when", which
-   was previously absent and was the only real way to limit abuse
-   without destroying onboarding.
-
-Team/project/transactional predicates for ACCOUNTANT are **deliberately not introduced** — this is
-not a gap, but a closed question.
-
-## Upload (`assertCanUpload`) — not changed in this round
-
-The right to **upload** a RESUME/SCAN for another person (ADMIN/SENIOR/HR — for any owner;
-JUNIOR/DROP — only for themselves; ACCOUNTANT — cannot) remained as before. The 2026-08-01 narrowing
+The right to **upload** a RESUME/SCAN for another person: ADMIN/SENIOR/HR — for any owner;
+JUNIOR/DROP — only for themselves; MANAGER — only for a person exclusively theirs
+(`assertManagerMayUpload`). The 2026-08-01 narrowing
 concerns only **reading** (list + download/preview) — the audit had no finding
 that uploading "for another" is by itself a leak (the uploader already owns
 the file anyway).

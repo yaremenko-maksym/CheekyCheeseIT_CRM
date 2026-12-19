@@ -9,21 +9,22 @@
 - [ ] Google OAuth — successful login (user exists in the DB)
 - [ ] Google OAuth — rejection (email not in the DB → redirect `/login?error=unauthorized`)
 - [ ] Logout — cookie is cleared, redirect to `/login`
-- [ ] Direct access to `/crm` without a session → redirect `/login`
+- [ ] Direct access to `/` without a session → redirect `/login`
 
 ### Teams
 
-- [ ] ADMIN: create a team, add HR, SENIOR, ACCOUNTANT
-- [ ] HR: create a team, add SENIOR
-- [ ] SENIOR/JUNIOR/HR: view team composition (read-only)
-- [ ] ADMIN: delete a team
+- [ ] ADMIN: create a SENIOR with a new team and its HR
+- [ ] HR: create a SENIOR, which creates the senior's team
+- [ ] SENIOR/DROP: view team composition (read-only)
+- [ ] HR: add and remove a JUNIOR or HR in their own team
+- [ ] ADMIN/MANAGER: archive a team
 
 ### Projects
 
-- [ ] ADMIN/HR: create a project, assign SENIOR
+- [ ] ADMIN/HR/MANAGER: create a project, assign SENIOR
 - [ ] SENIOR: sees only their own projects
 - [ ] JUNIOR: sees projects where they are an active member
-- [ ] Closing a project (ADMIN/HR)
+- [ ] Archiving a project (ADMIN/MANAGER)
 
 ### Interviews Kanban
 
@@ -39,13 +40,13 @@
 ### Finance
 
 - [ ] SENIOR: add a transaction
-- [ ] ACCOUNTANT: validate a transaction
+- [ ] ADMIN: validate a transaction
 - [ ] SENIOR: status changes to VALIDATED
 - [x] HR: sees "История ваших выплат" (their own salaries, not a list of projects)
 - [ ] PDF invoice: download
-- [ ] TODO: PENDING_PAYMENT status (identified in the BA audit, not implemented)
+- [ ] SENIOR/DROP: creating a payout request moves the linked VALIDATED income to PENDING_PAYMENT
 
 ### Profile
 
 - [ ] Edit phone, Telegram
-- [ ] View another user's profile at `/crm/users/:id`
+- [ ] View another user's profile at `/profile/$userId`

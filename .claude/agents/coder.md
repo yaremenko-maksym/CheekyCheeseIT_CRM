@@ -445,7 +445,7 @@ ECC decision rationale: see `docs/architecture/2026-05-31-ecc-migration-design.m
 - **No any:** `unknown` + `.parse()`.
 - **NestJS:** Fastify adapter, `@fastify/helmet`, `@fastify/cookie`, `@nestjs/throttler`.
 - **TanStack Router:** `validateSearch` for query params, file-based routing.
-- **RBAC:** `users.role` — `ADMIN | SENIOR | JUNIOR | HR | ACCOUNTANT`.
+- **RBAC:** `users.role` — `ADMIN | SENIOR | JUNIOR | HR | DROP | MANAGER`.
 - **Migrations:** only via `drizzle-kit generate`.
 - **Secrets:** only via `process.env`, validation in `apps/api/src/config/env.ts`.
 

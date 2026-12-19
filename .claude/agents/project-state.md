@@ -144,7 +144,7 @@ Versions — see `RULES.md` §7.
 
 ## 3. RBAC — the role matrix
 
-5 roles: `ADMIN | SENIOR | JUNIOR | HR | ACCOUNTANT`, plus `DROP` for payment routing. Authentication is global (`APP_GUARD` `JwtAuthGuard`). `RolesGuard` is not global and does nothing without `@Roles`, so each endpoint checks the role either with `@UseGuards(RolesGuard)` + `@Roles` together, or with an assert in the controller or service body.
+6 roles (`ROLES` in `packages/shared/src/types/roles.ts`): `ADMIN | SENIOR | JUNIOR | HR | DROP | MANAGER`. Authentication is global (`APP_GUARD` `JwtAuthGuard`). `RolesGuard` is not global and does nothing without `@Roles`, so each endpoint checks the role either with `@UseGuards(RolesGuard)` + `@Roles` together, or with an assert in the controller or service body.
 
 | Role           | What it can do                                                                          |
 | -------------- | --------------------------------------------------------------------------------------- |
@@ -152,31 +152,32 @@ Versions — see `RULES.md` §7.
 | **SENIOR**     | Their projects, their interview board, their transactions                               |
 | **JUNIOR**     | Projects where they are an active member (project_members with leftAt=NULL)             |
 | **HR**         | Their teams (SENIOR and DROP), the projects in their scope (§4.1), the interview boards of their seniors |
-| **ACCOUNTANT** | The finance of all seniors, validation of transactions. Automatically added to every team |
+| **DROP** | Payment routing: their own team, the projects they are the drop of, their own transactions |
+| **MANAGER** | The projects and teams assigned to them (`managerId`), the people in that scope (`getManagerScope`; writes only to people exclusively theirs, `isExclusivelyMine`), the cash rows recorded under them, their own partner account |
 
 ### 3.1. Sidebar navigation (RBAC visibility)
 
-| Item       | Route         | ADMIN | SENIOR | JUNIOR | HR  | ACCOUNTANT | DROP |
-| ---------- | ------------- | ----- | ------ | ------ | --- | ---------- | ---- |
-| My project | `/project`    | —     | —      | ✓      | —   | —          | —    |
-| Legend     | `/legend`     | —     | —      | ✓      | —   | —          | —    |
-| Dashboard  | `/`           | ✓     | ✓      | —      | ✓   | ✓          | ✓    |
-| Pending    | `/pending`    | ✓     | ✓      | ✓      | ✓   | ✓          | ✓    |
-| Users      | `/users`      | ✓     | —      | —      | —   | —          | —    |
-| Admin      | `/admin`      | ✓     | —      | —      | —   | —          | —    |
-| Team       | `/team`       | ✓     | ✓      | —      | ✓   | ✓          | ✓    |
-| Projects   | `/projects`   | ✓     | ✓      | —      | ✓   | ✓          | —    |
-| Finance    | `/finance`    | ✓     | ✓      | ✓      | ✓   | ✓          | ✓    |
-| Stats      | `/stats`      | ✓     | —      | —      | —   | ✓          | —    |
-| Interviews | `/interviews` | ✓     | ✓      | —      | ✓   | —          | —    |
-| Documents  | `/documents`  | ✓     | ✓      | ✓      | ✓   | ✓          | ✓    |
-| Vacancies  | `/vacancies`  | ✓     | —      | —      | ✓   | —          | —    |
-| Job queue  | `/job-queue`  | ✓     | —      | —      | ✓   | —          | —    |
-| Profile    | `/profile`    | ✓     | ✓      | ✓      | ✓   | ✓          | ✓    |
+| Item       | Route         | ADMIN | SENIOR | JUNIOR | HR  | DROP | MANAGER |
+| ---------- | ------------- | ----- | ------ | ------ | --- | ---- | ------- |
+| My project | `/project`    | —     | —      | ✓      | —   | —    | —       |
+| Dashboard  | `/`           | ✓     | ✓      | —      | ✓   | ✓    | —       |
+| Pending    | `/pending`    | ✓     | ✓      | ✓      | ✓   | ✓    | ✓       |
+| Finance    | `/finance`    | ✓     | ✓      | ✓      | ✓   | ✓    | ✓       |
+| Stats      | `/stats`      | ✓     | —      | —      | —   | —    | ✓       |
+| Users      | `/users`      | ✓     | —      | —      | —   | —    | —       |
+| Team       | `/team`       | ✓     | ✓      | —      | ✓   | ✓    | ✓       |
+| Projects   | `/projects`   | ✓     | ✓      | —      | ✓   | —    | ✓       |
+| Interviews | `/interviews` | ✓     | ✓      | —      | ✓   | —    | ✓       |
+| Documents  | `/documents`  | ✓     | ✓      | ✓      | ✓   | ✓    | ✓       |
+| Legend     | `/legend`     | —     | —      | ✓      | —   | —    | —       |
+| Vacancies  | `/vacancies`  | ✓     | —      | —      | ✓   | —    | ✓       |
+| Job queue  | `/job-queue`  | ✓     | —      | —      | ✓   | —    | ✓       |
+| Admin      | `/admin`      | ✓     | —      | —      | —   | —    | —       |
+| Profile    | `/profile`    | ✓     | ✓      | ✓      | ✓   | ✓    | ✓       |
 
 The matrix is a copy of `ROUTE_ACCESS` and `DASHBOARD_NAV_ROLES` in `apps/web/app/lib/route-access.ts`; the sidebar reads `ROUTE_ACCESS` through `navRolesFor` and takes the Dashboard item straight from `DASHBOARD_NAV_ROLES`, so a mismatch here means this file is stale, not the code. Rows are in sidebar order. The Dashboard row is visibility only: `/` has no `ROUTE_ACCESS` entry and no role is refused there (`JUNIOR` is redirected from `/` to `/project`). A `SENIOR` without an active team loses Projects and Interviews.
 
-Stats (`/stats`): a role outside the row is sent to its role home (`/`; for `JUNIOR` that is `/project`). `ADMIN` and `ACCOUNTANT` both see the economic part, the income-compliance section and the company and partner balances (owner decision 2026-10-12); the HR / Team / Projects placeholders on that page are `ADMIN`-only.
+Stats (`/stats`): a role outside the row is sent to its role home (`ROLE_HOME`: `/`; for `JUNIOR` that is `/project`, for `MANAGER` `/profile`). `ADMIN` sees the whole page: the economic part, the income-compliance section, the company and partner balances, the HR / Team / Projects placeholders. `MANAGER` sees only their own partner account (`ManagerStatsView`).
 
 ---
 
@@ -184,12 +185,11 @@ Stats (`/stats`): a role outside the row is sent to its role home (`/`; for `JUN
 
 ### 4.1. Teams
 
-- Max 10 teams per company.
-- ACCOUNTANT is added automatically to every team (one per company).
-- ADMIN is excluded from all teams.
+- ADMIN is excluded from all teams (`TEAM_ADMIN_CANNOT_BE_MEMBER`).
+- ADMIN or MANAGER creates and archives a team; a MANAGER only their own, with people exclusively theirs. An HR gets a team by creating a SENIOR, which builds the senior's team.
 - A JUNIOR in a team — is **derived** from `project_members` (NOT stored in `team_members`). `TeamsService.mapTeam()` pulls JUNIORs from `project_members` WHERE `leftAt IS NULL` AND `project.seniorId = team's senior`.
-- Protection: you cannot delete a SENIOR (only delete the team), you cannot delete the last HR / ACCOUNTANT.
-- **HR scope** (owner decision 2026-11-19, reverses task-hr-team-exclude-drop): a project is in an HR's scope when its SENIOR **or** its DROP is an active member of one of the HR's active teams (`getHrScope` / `hrCoversProject` in `common/hr-access.service.ts`). HR lists DROP teams, opens the DROP's profile, and reaches juniors of drop-projects. Creating a project stays senior-scoped. Only ADMIN adds a SENIOR or a DROP to a team (`TEAM_ADD_*_ADMIN_ONLY`), since that membership grants scope. HR CONTRACT documents stay senior-only (open owner question).
+- Protection: you cannot remove the SENIOR (`TEAM_CANNOT_REMOVE_SENIOR`; rotate the senior or archive the team), you cannot remove the last HR (`HR_REQUIRED_MINIMUM_ONE`).
+- **HR scope** (owner decision 2026-11-19, reverses task-hr-team-exclude-drop): a project is in an HR's scope when its SENIOR **or** its DROP is an active member of one of the HR's active teams (`getHrScope` / `hrCoversProject` in `common/hr-access.service.ts`). HR lists DROP teams, opens the DROP's profile, and reaches juniors of drop-projects. Creating a project stays senior-scoped. An HR cannot add a SENIOR or a DROP to a team (`TEAM_ADD_SENIOR_ADMIN_ONLY`, `TEAM_ADD_DROP_ADMIN_ONLY`), since that membership grants scope: ADMIN adds them, and a MANAGER when the person is exclusively theirs. HR CONTRACT documents stay senior-only (open owner question).
 
 ### 4.2. Projects
 
@@ -221,10 +221,10 @@ Stats (`/stats`): a role outside the row is sent to its role home (`/`; for `JUN
 
 ### 4.4. Finance
 
-- Workflow: SENIOR receives a salary → enters a transaction → ACCOUNTANT validates → SENIOR pays out (smart contracts were cancelled, see §1.1) → JUNIOR receives a fixed amount → the remainder 50/50 ADMIN + partner.
-- Transaction statuses: `PENDING → VALIDATED → PENDING_PAYMENT → PAID | REJECTED`.
-- Invoice statuses: `DRAFT → SIGNED | CANCELLED`.
-- Payout statuses: `PENDING_PAYMENT → PAID | CANCELLED`.
+- Workflow: SENIOR or DROP declares project income → ADMIN validates or rejects it (`PATCH /api/transactions/:id/validate`) → SENIOR or DROP creates a payout request and pays it (smart contracts were cancelled, see §1.1). The JUNIOR's salary is a separate fixed `SALARY` row. Of the profit left after the senior and drop shares, project expenses and junior salary, the MANAGER earns their snapshotted `managerSharePercent`; the remainder is the ADMIN's.
+- Transaction statuses (`transactionStatusEnum`): `PENDING → VALIDATED → PENDING_PAYMENT → PAID`, or `PENDING → REJECTED`. No current writer sets `LOCKED` or `PENDING_CASH_CONFIRM` (`accepted-tx-status.ts`).
+- Invoice statuses (`invoiceStatusSchema`): `PENDING → SIGNED`.
+- Payout request statuses (`payoutRequestStatusEnum`): `PENDING → PAID`.
 - Rates: NBU (`nbu-currency.service.ts`).
 - Etherscan integration: `etherscan.service.ts` — verification of crypto transactions.
 - PDF invoices: `apps/api/src/invoices/invoice-pdf*.ts`.
@@ -327,7 +327,7 @@ Use as the base, do not replace with your own implementations.
 
 ## 10. Seed data (for tests)
 
-Test users (`apps/api/src/database/seed.ts`): `admin`, `senior1`, `senior2`, `junior1`, `hr`, `accountant` — all `@cheekyit.com`. Google OAuth is unavailable in CI — the tests go via Playwright fixtures (`asAdmin`, `asSenior`, `asHR`, etc.).
+Test users: `SEED_USERS` in `apps/api/src/database/seed/users.data.ts`, every role except `MANAGER`. Google OAuth is unavailable in CI — the tests go via Playwright fixtures (`asAdmin`, `asSenior`, `asHr`, `asJunior`, `asDrop`).
 
 `pnpm --filter @crm/api db:seed` — to populate.
 
