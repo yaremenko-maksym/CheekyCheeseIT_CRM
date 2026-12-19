@@ -30,8 +30,7 @@ import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { ApprovalGroupStatus, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
-import { ProjectsService } from './projects.service'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 
 const SENIOR_ID = 'senior-1'
 const DROP_ID = 'drop-1'
@@ -189,14 +188,12 @@ function buildService(
     // share-change proposal.
     getStatus: vi.fn(async () => 'NONE' as const),
   }
-  const service = new ProjectsService(
-    db as never,
-    auditLog as never,
-    usersService as never,
+  const service = buildProjectsService(db as never, {
+    projectAuditLogService: auditLog as never,
+    usersService: usersService as never,
     hrAccess,
-    approvals as never,
-    makeNotificationsStub(),
-  )
+    approvals: approvals as never,
+  })
   return { service, approvals, teamMembersFindMany }
 }
 

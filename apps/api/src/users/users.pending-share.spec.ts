@@ -418,6 +418,8 @@ describe('UsersService — notification seam (position 6 hand-off)', () => {
       approverUserId: 'senior-1',
       proposedPercent: 80,
       previousPercent: 26,
+      // S5 H1 (item 193): the BASE share after approval is the proposed percent.
+      effectivePercentAfterApproval: 80,
       // QA-H-1 (круг 3): идентификатор ОТКРЫВШЕЙСЯ строки согласования —
       // из возврата `proposeInTx`, а не собранный из объекта и подтверждающего.
       approvalId: 'approval-1',

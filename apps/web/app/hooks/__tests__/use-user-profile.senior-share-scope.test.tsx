@@ -147,7 +147,7 @@ describe('useApproveSeniorShareChange — scope: "project" (never exercised via 
     renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер %'),
+      expect(toast.success).toHaveBeenCalledWith('Пропозицію щодо частки підтверджено'),
     )
   })
 })
@@ -158,7 +158,7 @@ describe('useApproveSeniorShareChange — scope: "user" (a response with no `use
     renderProbe(() => useApproveSeniorShareChange('user', USER_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер %'),
+      expect(toast.success).toHaveBeenCalledWith('Пропозицію щодо частки підтверджено'),
     )
   })
 
@@ -170,7 +170,7 @@ describe('useApproveSeniorShareChange — scope: "user" (a response with no `use
     renderProbe(() => useApproveSeniorShareChange('user', USER_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер %'),
+      expect(toast.success).toHaveBeenCalledWith('Пропозицію щодо частки підтверджено'),
     )
   })
 

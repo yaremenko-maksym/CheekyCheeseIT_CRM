@@ -13,6 +13,7 @@ import type { SessionUser } from '@crm/shared'
 import { TeamsService } from './teams.service'
 import type { NotificationsService } from '../notifications/notifications.service'
 import { makePassThroughEmitInTx } from '../notifications/__test-helpers__/notifications-stub'
+import { makeJoinLock } from '../test/__test-helpers__/join-lock'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 
@@ -50,6 +51,7 @@ function makeHarness(opts: {
   const inserted: unknown[] = []
   const updated: unknown[] = []
   const txHandle = {
+    select: makeJoinLock().select,
     insert: () => ({
       values: async (v: unknown) => {
         inserted.push(v)
@@ -86,7 +88,13 @@ function makeHarness(opts: {
         projects: { findMany: async () => [] },
       },
       // the added senior sits on no other active team (`assertSeniorOnNoActiveTeam`)
-      select: () => ({ from: () => ({ innerJoin: () => ({ where: () => Promise.resolve([]) }) }) }),
+      select: () => ({
+        from: () => ({
+          innerJoin: () => ({ where: () => Promise.resolve([]) }),
+          // a JUNIOR's active `project_members` lookup (backlog 406): none
+          where: () => ({ limit: () => Promise.resolve([]) }),
+        }),
+      }),
       transaction: async <T>(cb: (t: unknown) => Promise<T>): Promise<T> => cb(txHandle),
     },
   } as never
@@ -161,7 +169,7 @@ describe('«вас добавили в команду» и «в команде �
 
     await h.svc.addMember('team-1', 'hr-1', ADMIN)
 
-    expect(h.inserted).toEqual([{ teamId: 'team-1', userId: 'hr-1' }])
+    expect(h.inserted).toEqual([[{ teamId: 'team-1', userId: 'hr-1' }]])
     expect(h.updated).toHaveLength(0)
   })
 

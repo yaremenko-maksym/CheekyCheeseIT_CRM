@@ -417,9 +417,9 @@ export class UsersService {
    * a request path). If a future writer of `users.email` is added, it
    * must either call `upsertWorkEmail` (through this service) or its own
    * equivalent (like seed.ts) — checked by
-   * `user-emails-writer-inventory.spec.ts`, which scans for `.update(users)`
-   * / `.insert(users)` call sites the same way `archived-entitlement`'s own
-   * inventory test already does for entitlement columns (security-review
+   * `user-emails-writer-inventory.unit.spec.ts`, which scans for
+   * `.insert(users)` call sites; `.update(users)` writers are enumerated by
+   * `archived-entitlement.unit.spec.ts` (security-review
    * PR #623, SR-H-3 — this rule was ALREADY violated by seed.ts when first
    * written; nothing enumerated the writers to catch it).
    */
@@ -633,8 +633,11 @@ export class UsersService {
   }
 
   /** Per-viewer-masked teammate roster. Delegates to {@link TeamMembersPreviewService}. */
-  getTeamMembersForUser(userId: string, viewerRole: AppRole): Promise<TeamMemberPreview[]> {
-    return this.teamMembersPreview.getTeamMembersForUser(userId, viewerRole)
+  getTeamMembersForUser(
+    userId: string,
+    viewer: { id: string; role: AppRole },
+  ): Promise<TeamMemberPreview[]> {
+    return this.teamMembersPreview.getTeamMembersForUser(userId, viewer)
   }
 
   /** Per-viewer masked profile (GET profile). Delegates to {@link UserProfileService}. */

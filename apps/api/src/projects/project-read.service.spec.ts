@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { Logger } from '@nestjs/common'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
@@ -28,7 +29,7 @@ describe('ProjectReadService.loadTeamOverridesBySenior', () => {
   it('does not query at all when no project references a senior', async () => {
     const h = build()
     const map = await h.service.loadTeamOverridesBySenior([proj(null), proj(undefined), proj('')])
-    expect(map.size).toBe(0)
+    expect(map!.size).toBe(0)
     expect(h.findMany).not.toHaveBeenCalled()
   })
 
@@ -60,11 +61,11 @@ describe('ProjectReadService.loadTeamOverridesBySenior', () => {
       { userId: 's2', team: { id: 't3', seniorSharePercentOverride: 35, archivedAt: null } },
     ])
     const map = await h.service.loadTeamOverridesBySenior([proj('s1'), proj('s2')])
-    expect(map.get('s1')).toEqual([
+    expect(map!.get('s1')).toEqual([
       { id: 't1', seniorSharePercentOverride: 30 },
       { id: 't2', seniorSharePercentOverride: null },
     ])
-    expect(map.get('s2')).toEqual([{ id: 't3', seniorSharePercentOverride: 35 }])
+    expect(map!.get('s2')).toEqual([{ id: 't3', seniorSharePercentOverride: 35 }])
   })
 
   it('skips memberships whose team is missing or archived', async () => {
@@ -77,16 +78,83 @@ describe('ProjectReadService.loadTeamOverridesBySenior', () => {
       { userId: 's2', team: { id: 't3', seniorSharePercentOverride: 35, archivedAt: null } },
     ])
     const map = await h.service.loadTeamOverridesBySenior([proj('s1'), proj('s2')])
-    expect(map.has('s1')).toBe(false)
-    expect(map.get('s2')).toEqual([{ id: 't3', seniorSharePercentOverride: 35 }])
+    expect(map!.has('s1')).toBe(false)
+    expect(map!.get('s2')).toEqual([{ id: 't3', seniorSharePercentOverride: 35 }])
   })
 
-  it('falls back to "no overrides" when the query itself throws', async () => {
+  it('backlog 187: returns null (not an empty map) when the query throws, and logs without params', async () => {
     const h = build(async () => {
-      throw new Error('no such table')
+      throw new Error('Failed query: select ... params: s1')
     })
+    const logSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
     const map = await h.service.loadTeamOverridesBySenior([proj('s1')])
-    expect(map.size).toBe(0)
+    expect(map).toBeNull()
+    expect(logSpy).toHaveBeenCalledWith({
+      event: 'team_overrides_load_failed',
+      seniorCount: 1,
+      errorName: 'Error',
+    })
+    expect(JSON.stringify(logSpy.mock.calls)).not.toContain('s1')
+    logSpy.mockRestore()
+  })
+
+  it('logs the typeof for a non-Error rejection', async () => {
+    const h = build(() => Promise.reject('boom'))
+    const logSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    expect(await h.service.loadTeamOverridesBySenior([proj('s1')])).toBeNull()
+    expect(logSpy).toHaveBeenCalledWith(expect.objectContaining({ errorName: 'string' }))
+    logSpy.mockRestore()
+  })
+})
+
+describe('ProjectReadService.findOne — failed team-override load (backlog 187)', () => {
+  it('answers effectiveSeniorSharePercent null, not the senior user default', async () => {
+    const project = {
+      id: 'p1',
+      name: 'P',
+      companyName: 'C',
+      domain: 'd',
+      startDate: new Date('2026-01-01'),
+      seniorId: 's1',
+      dropId: null,
+      managerId: null,
+      seniorSharePercentOverride: null,
+      status: 'ACTIVE',
+      archivedAt: null,
+      createdAt: new Date('2026-01-01'),
+      updatedAt: new Date('2026-01-01'),
+      senior: { id: 's1', role: 'SENIOR', displayName: 'S', seniorSharePercent: 40 },
+      drop: null,
+      members: [],
+      legend: null,
+    }
+    const db = {
+      db: {
+        query: {
+          projects: { findFirst: async () => project },
+          teamMembers: {
+            findMany: async () => {
+              throw new Error('connection reset')
+            },
+          },
+        },
+      },
+    }
+    const access = {
+      assertManagerMayOpen: vi.fn(async () => undefined),
+      assertAccess: vi.fn(async () => undefined),
+    }
+    const approvals = { getStatus: vi.fn(async () => 'NONE') }
+    const service = new ProjectReadService(db as never, access as never, approvals as never)
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    // effectiveTeam is out of scope here; stub it so the test needs no team tables.
+    vi.spyOn(service, 'computeEffectiveTeam').mockResolvedValue(undefined as never)
+
+    const dto = await service.findOne('p1', { id: 'admin', role: 'ADMIN' } as SessionUser)
+
+    expect(dto.effectiveSeniorSharePercent).toBeNull()
+    expect(dto.effectiveSeniorShareSource).toBeNull()
+    vi.restoreAllMocks()
   })
 })
 
@@ -117,6 +185,12 @@ describe('ProjectReadService.loadPendingSeniorShare', () => {
     })
     const cleared = await h.service.loadPendingSeniorShare('p1', senior, null, new Map())
     expect(cleared?.percent).toBeNull()
+  })
+
+  it('still builds the DTO when the overrides load failed (null) — residual of backlog 187', async () => {
+    const h = build()
+    const dto = await h.service.loadPendingSeniorShare('p1', senior, null, null)
+    expect(dto?.effectivePercentAfterApproval).toBe(40)
   })
 })
 

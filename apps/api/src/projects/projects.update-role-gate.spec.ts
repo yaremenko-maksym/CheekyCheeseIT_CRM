@@ -6,20 +6,16 @@
 import { ForbiddenException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { ProjectsService } from './projects.service'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import type { ProjectsService } from './projects.service'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 
 function makeService(): { service: ProjectsService; projectLookup: ReturnType<typeof vi.fn> } {
   const projectLookup = vi.fn().mockResolvedValue(undefined)
   const db = { db: { query: { projects: { findFirst: projectLookup } } } }
-  const service = new ProjectsService(
-    db as never,
-    { record: vi.fn() } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    makeNotificationsStub(),
-  )
+  const service = buildProjectsService(db as never, {
+    projectAuditLogService: { record: vi.fn() } as never,
+    approvals: {} as never,
+  })
   return { service, projectLookup }
 }
 

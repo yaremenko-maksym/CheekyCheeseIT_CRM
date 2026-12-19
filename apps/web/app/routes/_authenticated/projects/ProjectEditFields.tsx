@@ -296,7 +296,7 @@ export function ProjectEditFields({
             <AmountCurrencyInput
               amount={String(rate ?? '')}
               currency={currency as Currency}
-              onAmountChange={(v) => form.setFieldValue('rate', Number(v) as unknown as number)}
+              onAmountChange={(v) => form.setFieldValue('rate', Number(v))}
               onCurrencyChange={(v) =>
                 form.setFieldValue('currency', v as 'USDT' | 'USD' | 'EUR' | 'UAH')
               }

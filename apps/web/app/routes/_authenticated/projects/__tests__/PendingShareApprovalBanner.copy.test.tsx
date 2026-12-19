@@ -80,6 +80,20 @@ function bannerParagraph(): string {
   return screen.getByTestId('pending-share-approval-banner').querySelector('p')?.textContent ?? ''
 }
 
+describe('PendingShareApprovalBanner — the approve toast', () => {
+  it.each([
+    [{ effectiveSeniorSharePercent: 55 }, 'Частка в проєкті тепер 55%'],
+    // The overrides load failed on the server: the approval still succeeded.
+    [{ effectiveSeniorSharePercent: null }, 'Пропозицію щодо частки підтверджено'],
+  ])('response %j -> "%s"', async (data, text) => {
+    vi.mocked(api.post).mockReset().mockResolvedValue({ data })
+    vi.mocked(toast.success).mockReset()
+    renderBanner()
+    await userEvent.setup().click(screen.getByTestId('pending-share-approve-button'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(text))
+  })
+})
+
 describe('PendingShareApprovalBanner — the refusal path names the proposal', () => {
   beforeEach(() => {
     vi.mocked(api.post).mockReset()

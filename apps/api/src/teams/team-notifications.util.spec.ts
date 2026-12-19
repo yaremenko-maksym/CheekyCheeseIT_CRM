@@ -157,4 +157,40 @@ describe('buildTeamMemberAddedNotifications', () => {
     })
     expect(told(out)).toEqual(['s', 'j', 'x'])
   })
+
+  // Backlog 177: the bell follows `teamMemberNameFor`, the same contour as the team screen.
+  it('a DROP added: a SENIOR member is told with the real name, as are HR and ADMIN', () => {
+    const out = build({
+      addedUserRole: 'DROP',
+      members: members([
+        { userId: 's', role: 'SENIOR' },
+        { userId: 'h', role: 'HR' },
+        { userId: 'a', role: 'ADMIN' },
+      ]),
+    })
+    expect(told(out)).toEqual(['s', 'h', 'a'])
+    const names = out.filter((n) => n.type === 'TEAM_NEW_MEMBER').map((n) => n.data?.memberName)
+    expect(names).toEqual(['New Person', 'New Person', 'New Person'])
+  })
+
+  it('a JUNIOR added to a drop team: the DROP member is NOT told (mapDropTeam hides juniors)', () => {
+    const out = build({
+      addedUserRole: 'JUNIOR',
+      members: members([
+        { userId: 'd', role: 'DROP' },
+        { userId: 'h', role: 'HR' },
+      ]),
+    })
+    expect(told(out)).toEqual(['h'])
+  })
+
+  it('a SENIOR / HR added: a DROP member is told with the real name', () => {
+    for (const role of ['SENIOR', 'HR']) {
+      const out = build({ addedUserRole: role, members: members([{ userId: 'd', role: 'DROP' }]) })
+      expect(out.find((n) => n.userId === 'd')?.data).toEqual({
+        teamName: 'Team A',
+        memberName: 'New Person',
+      })
+    }
+  })
 })

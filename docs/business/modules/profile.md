@@ -1,38 +1,24 @@
 # Module: Profile
 
-## Status: ✅ Partially implemented (PHASE 7 partial)
+## Status: ✅ Implemented
 
 ## Implemented
 
-- `/crm/profile` — editing phone and Telegram
-- `/crm/users/:id` — viewing another user's profile (read-only)
+- `/profile` — the user's own profile: avatar, name, contacts, tech stack, language, requisites, notifications
+- `/profile/$userId` — another user's profile; the tabs and the edit actions depend on the viewer's role
 - Links to profiles from Team/Projects/Interviews cards
-
-## Planned (PHASE 7 full)
-
-- Avatar photo upload (S3 + sharp compression)
-- **USDT wallet** (mandatory for JUNIOR + SENIOR for the smart contract, Phase 8)
-  - Changing the wallet — with confirmation (security critical)
-- **SENIOR legend** — a profile for the client company (full name, date of birth, address, hobbies)
-  - Visible to: ADMIN, the HR of that senior, the JUNIOR of that senior
-
-## DB tables (current)
-
-```sql
-users: id, email, displayName, avatar, role, googleId,
-       telegram, phone, createdAt, updatedAt
-```
+- The senior's legend for a client belongs to the project, not to the profile (`apps/api/src/legends`)
 
 ## Endpoints
 
 ```
 GET    /api/users        → list (for dropdowns)
 GET    /api/users/:id    → user profile
-PATCH  /api/users/me     → update own profile (phone, telegram)
+PATCH  /api/users/me     → update own profile (fields: updateProfileSchema in @crm/shared)
+PATCH  /api/users/me/requisites → update own payment requisites
 ```
 
 ## Edge Cases
 
-- The Google avatar is updated on every login
-- Email and displayName are read-only (from Google OAuth, cannot be changed)
-- walletAddress — changing it requires confirmation (risk of losing money)
+- The login email is set in the CRM when the account is created; Google sign-in must match it, and the user cannot change it
+- SENIOR and ADMIN may save only USDT (ERC-20) requisites

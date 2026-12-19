@@ -29,6 +29,8 @@ import {
   useInterviewRecording,
   useLinkInterviewRecording,
 } from '@/lib/meeting-recorder-api'
+import { formatBytes } from '@/lib/format-bytes'
+import { useLocale } from '@/lib/i18n'
 import { RECORDING_MEDIA_ROLE_LABEL_MESSAGES } from '../constants'
 import { LinkRecordingDialog } from './LinkRecordingDialog'
 import { RecordingDuration } from './RecordingDuration'
@@ -50,11 +52,6 @@ function formatOffset(ms: number) {
   return hours > 0
     ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
     : `${minutes}:${String(seconds).padStart(2, '0')}`
-}
-
-function formatBytes(bytes: number) {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`
 }
 
 function mediaPriority(artifact: MeetingRecorderMediaArtifactDto) {
@@ -230,11 +227,13 @@ function RecordingMediaArtifactPlayer({
     void requestSource(false)
   }
 
+  const locale = useLocale()
+
   const metadata = (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       <span className="font-medium text-foreground">{artifact.filename}</span>
       <span>{i18n._(RECORDING_MEDIA_ROLE_LABEL_MESSAGES[artifact.role])}</span>
-      <span>{formatBytes(artifact.bytes)}</span>
+      <span>{formatBytes(artifact.bytes, locale)}</span>
     </div>
   )
 

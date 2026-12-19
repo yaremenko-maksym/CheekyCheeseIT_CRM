@@ -19,7 +19,8 @@ describe('buildSalaryCreationIntent', () => {
   const base = {
     receiverId: 'E7B1C2D3-4455-4667-8899-AABBCCDDEEFF',
     amount: 1500,
-    currency: 'USD',
+    // Not the 'USD' default, so the exact-shape test sees a dropped currency.
+    currency: 'EUR',
     salaryMonth: '2026-09',
     notes: 'part 1',
     txDate: '2026-10-01',
@@ -31,7 +32,7 @@ describe('buildSalaryCreationIntent', () => {
       operation: 'MANUAL_SALARY_CREATE',
       receiverId: 'e7b1c2d3-4455-4667-8899-aabbccddeeff',
       amount: '1500.000000',
-      currency: 'USD',
+      currency: 'EUR',
       salaryMonth: '2026-09',
       notes: 'part 1',
       txDate: '2026-10-01',

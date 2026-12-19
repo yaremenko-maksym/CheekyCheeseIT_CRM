@@ -50,7 +50,8 @@ import { DatabaseService } from '../database/database.service'
 import { AuditLogService } from './audit-log.service'
 import { UsersService } from './users.service'
 import { updateUserRow } from './user-write.util'
-import { ProjectsService } from '../projects/projects.service'
+import type { ProjectsService } from '../projects/projects.service'
+import { buildProjectsService } from '../projects/__test-helpers__/build-projects-service'
 import { ProjectAuditLogService } from '../projects/project-audit-log.service'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
 import { TeamsService } from '../teams/teams.service'
@@ -60,7 +61,7 @@ import { TeamsService } from '../teams/teams.service'
 // proposedByUserId FK → users.id) must be cleaned in `wipe()` BEFORE the
 // `users` delete, or that delete throws a live FK violation on the very
 // next `beforeEach`.
-import { ApprovalsService } from '../approvals/approvals.service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 import {
   approvals,
   projectAuditLog,
@@ -216,18 +217,16 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
       makeNotificationsStub(),
     )
     ;(teamsService as unknown as { usersService: UsersService }).usersService = usersService
-    projectsService = new ProjectsService(
-      dbSvc,
+    projectsService = buildProjectsService(dbSvc, {
       projectAuditLogService,
       usersService,
-      {} as never, // HrAccessService — only consulted for HR callers; every call here is ADMIN
+      hrAccess: {} as never, // HrAccessService — only consulted for HR callers; every call here is ADMIN
       // security-review round 2 (SR-H-6): real `ApprovalsService`, not a
       // mock — `createFromInterview` now proposes an approval, and this is a
       // real-DB spec; the double would just hide whether the real write
       // actually lands.
-      new ApprovalsService(dbSvc, makeNotificationsStub()),
-      makeNotificationsStub(),
-    )
+      approvals: buildApprovalsService(dbSvc),
+    })
   })
 
   beforeEach(async () => {

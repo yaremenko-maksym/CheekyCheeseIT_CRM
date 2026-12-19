@@ -572,6 +572,24 @@ describe('PersonalEmailInviteMailerService.sendInvite — retry policy (2 attemp
     )
   })
 
+  // Backlog 380: a provider body that quotes an address must reach neither sink. The other cases
+  // match by substring or carry no address, so a revert to `err.message` would stay green there.
+  it('a Resend body quoting an address reaches neither the warn line nor telemetry', async () => {
+    const leaked = 'leak-check@example.test'
+    const warnSpy = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    const { svc, telemetry } = makeHarness({
+      sendImpl: async () => {
+        throw new Error(`Resend API HTTP 422: Invalid \`to\` field: ${leaked}`)
+      },
+    })
+    await expect(svc.sendInvite(INPUT)).resolves.toBe(false)
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain(leaked)
+    expect(
+      JSON.stringify((telemetry.recordError as ReturnType<typeof vi.fn>).mock.calls),
+    ).not.toContain(leaked)
+  })
+
   it('a non-Error thrown value resolves to false with reason "unknown" (does not crash)', async () => {
     const { svc, telemetry } = makeHarness({
       // Deliberately non-Error — mirrors a raw string a lower layer could throw.

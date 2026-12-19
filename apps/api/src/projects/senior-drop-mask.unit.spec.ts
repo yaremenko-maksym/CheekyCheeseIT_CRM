@@ -29,8 +29,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
-import { ProjectsService } from './projects.service'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 
 // ---------------------------------------------------------------------------
 // Personas
@@ -226,14 +225,12 @@ function buildHarness(project: ReturnType<typeof makeDropProject>) {
   // via getStatus — 'NONE' here, this file only exercises drop-identity masking.
   const approvals = { getStatus: vi.fn(async () => 'NONE' as const) }
 
-  const service = new ProjectsService(
-    db as never,
-    auditLog as never,
-    usersSvc as never,
+  const service = buildProjectsService(db as never, {
+    projectAuditLogService: auditLog as never,
+    usersService: usersSvc as never,
     hrAccess,
-    approvals as never,
-    makeNotificationsStub(),
-  )
+    approvals: approvals as never,
+  })
 
   // Bypass access check — we test mapping logic, not RBAC gate
   vi.spyOn(

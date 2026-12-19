@@ -122,7 +122,7 @@ assert_green "kept .env vs a different --db: notes the mismatch, commands use th
 
 # ── a kept .env that names the live db: warned, no next commands, even with --db ─
 mkrepo
-cp "$R/apps/api/.env.example" "$R/apps/api/.env"
+sed "s|5432/crm_dev$|5432/crm_db|" "$R/apps/api/.env.example" >"$R/apps/api/.env"
 cp "$R/apps/api/.env" "$TMP/live.before"
 assert_green "kept live .env is warned about even when --db is given" \
   --contains "WARNING" --contains "got 'crm_db'" --not-contains "Provisioned" --not-contains "createdb" \

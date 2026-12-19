@@ -1,6 +1,6 @@
-import { ConflictException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common'
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { and, desc, eq, sql } from 'drizzle-orm'
-import { apiError } from '../common/api-error'
+import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { DatabaseService } from '../database/database.service'
 import { isUniqueViolation } from '../database/pg-errors'
 import { tosAcceptances, tosVersions } from '../database/schema'
@@ -120,7 +120,8 @@ export class TosService {
      * ToS acceptance for them — the row would carry the ADMIN's IP /
      * user-agent as proof of a consent the employee never gave. Checked
      * FIRST, before `getCurrent()` or any DB write, so an impersonated
-     * accept attempt leaves zero trace in `tos_acceptances`.
+     * accept attempt leaves zero trace in `tos_acceptances` (backlog 215:
+     * only the denial row in `user_audit_log`).
      *
      * Required, not optional (SR-M-2 pattern) — a future caller that
      * forgets to pass it fails to compile instead of silently passing the
@@ -130,7 +131,12 @@ export class TosService {
     impersonatorId: string | null
   }) {
     if (impersonatorId) {
-      throw apiError('TOS_ACCEPT_IMPERSONATION', HttpStatus.FORBIDDEN)
+      return denyUnderImpersonation(this.db, {
+        code: 'TOS_ACCEPT_IMPERSONATION',
+        actorId: impersonatorId,
+        targetId: userId,
+        path: 'POST /tos/accept',
+      })
     }
 
     const active = await this.getCurrent()

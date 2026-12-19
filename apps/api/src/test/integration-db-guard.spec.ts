@@ -11,7 +11,10 @@ import { setup } from './integration-db-guard'
 //    would trip this package's `typecheck:specs` CommonJS target — a real
 //    gap this file should not add a new instance of. ────────────────────────
 const { queryMock, endMock } = vi.hoisted(() => ({ queryMock: vi.fn(), endMock: vi.fn() }))
-vi.mock('pg', () => ({
+// The real `Client` is kept: `assertNotLiveDb` uses `new Client({ connectionString }).database`
+// (parses only, opens nothing) to learn what `pg` would connect to — backlog 237.
+vi.mock('pg', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('pg')>()),
   Pool: vi.fn().mockImplementation(function (this: unknown) {
     return { query: queryMock, end: endMock }
   }),
@@ -78,6 +81,44 @@ describe('integration-db-guard setup()', () => {
 
     await expect(setup()).rejects.toThrow(/must not run against crm_db/)
     expect(queryMock).not.toHaveBeenCalled()
+  })
+
+  // Backlog 237: `pg` takes a socket URL's database from `?db=` and ignores the path, so the path
+  // check alone allowed all four of these while `pg` connected to crm_db.
+  it.each([
+    ['a socket URL with ?db= and an ignored path', 'socket:/var/run/postgresql?db=crm_db'],
+    ['the same, percent-encoded', 'socket:/var/run/postgresql?db=crm%5Fdb'],
+    ['a socket URL with credentials', 'socket://u:p@/var/run/postgresql?db=crm_db'],
+    ['a socket URL in the empty-host form', 'socket:///var/run/postgresql?db=crm_db'],
+  ])(
+    'backlog 237: refuses %s — pg resolves it to crm_db — without opening a connection',
+    async (_label, url) => {
+      process.env['DATABASE_URL'] = url
+
+      await expect(setup()).rejects.toThrow(/refusing to run against the live crm_db/)
+      expect(queryMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ['a dangling percent in the path', 'postgresql://u:p@localhost:5432/crm_db%'],
+    ['an unclosed IPv6 bracket', 'postgresql://u:p@[::1/crm_qa'],
+  ])(
+    'backlog 237: fails CLOSED on a URL pg cannot parse (%s) instead of allowing it',
+    async (_label, url) => {
+      process.env['DATABASE_URL'] = url
+
+      await expect(setup()).rejects.toThrow(/cannot determine the database name/)
+      expect(queryMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it('backlog 237: a scratch database URL still passes both signals and reaches the connectivity probe', async () => {
+    process.env['DATABASE_URL'] = 'postgresql://crm_user:password@localhost:5432/crm_s5_scratch'
+    queryMock.mockResolvedValue({ rows: [{ version: PG16 }] })
+
+    await expect(setup()).resolves.toBeUndefined()
+    expect(queryMock).toHaveBeenCalledTimes(1)
   })
 
   it('a name that merely STARTS WITH crm_db (crm_db_scratch) is NOT blocked — exact-match behaviour unchanged by reusing extractDbName', async () => {

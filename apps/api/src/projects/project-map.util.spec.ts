@@ -351,6 +351,37 @@ describe('mapProjectToDto', () => {
     expect(noMap.effectiveSeniorSharePercent).toBe(40)
   })
 
+  it('senior share: a null overrides map (load failed) gives no effective share, not the user default (backlog 187)', () => {
+    const dto = mapProjectToDto(fixture({ seniorSharePercentOverride: null }), null, 'ADMIN')
+    expect(dto.effectiveSeniorSharePercent).toBeNull()
+    expect(dto.effectiveSeniorShareSource).toBeNull()
+  })
+
+  it('senior share: a null overrides map does not hide the manager-owned 0', () => {
+    const dto = mapProjectToDto(fixture({ managerId: 'sen1' }), null, 'ADMIN')
+    expect(dto.effectiveSeniorSharePercent).toBe(0)
+  })
+
+  it('DROP: rate and notesGeneral masked, own drop data and currency kept (backlog 163)', () => {
+    const dto = map(fixture(), 'DROP')
+    expect(dto.rate).toBeNull()
+    expect(dto.notesGeneral).toBeNull()
+    expect(dto.currency).toBe('USD')
+    expect(dto.dropId).toBe('drop1')
+    expect(dto.dropSharePercent).toBe(7)
+    expect(dto.seniorId).toBe('sen1')
+    expect(dto.effectiveDropSharePercent).toBe(12)
+  })
+
+  it.each(['ADMIN', 'SENIOR', 'HR', 'MANAGER'] as const)(
+    '%s still gets rate and notesGeneral',
+    (role) => {
+      const dto = map(fixture(), role)
+      expect(dto.rate).toBe(100)
+      expect(dto.notesGeneral).toBe('notes')
+    },
+  )
+
   describe('seniorId masking for ADMIN-as-senior projects', () => {
     const adminSenior = {
       id: 'sen1',
@@ -519,6 +550,14 @@ describe('mapProjectToDto', () => {
         redacted,
         s,
         { ...redacted, id: 'c' },
+      ])
+    })
+
+    it('DROP gets every member with email blanked, other identity fields intact (backlog 163)', () => {
+      expect(map(fixture({ members }), 'DROP').members).toEqual([
+        { ...j, email: '' },
+        { ...s, email: '' },
+        orphan,
       ])
     })
 

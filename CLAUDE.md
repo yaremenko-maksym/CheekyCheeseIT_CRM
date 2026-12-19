@@ -14,7 +14,7 @@ CRM for recruiting workspaces (outsource/outstaffing company: AI, EdTech, E-Comm
 
 - **Landing** — a separate app `apps/landing` (target domain `cheekycheese.tech`), with no links to the CRM
 - **CRM** — `apps/web` (target `app.cheekycheese.tech`): a protected workspace at root `/` (the `/crm` route prefix was removed at the domain split on 2026-06-21), Google SSO only (manual OAuth, JWT HttpOnly cookie)
-- 5 RBAC roles: `ADMIN | SENIOR | JUNIOR | HR | ACCOUNTANT` (+ DROP payment-routing on top)
+- 6 RBAC roles: `ADMIN | SENIOR | JUNIOR | HR | DROP | MANAGER`
 
 ## Pointer map (where the truth lives)
 
@@ -54,10 +54,12 @@ Exact versions, EXACT pins (the TanStack pair!) and forbidden overrides —
 ## Monorepo structure
 
 ```
-apps/web        # Vite SPA + TanStack Router (:3000), entry app/client.tsx
-apps/api        # NestJS 11 + Fastify (:3001)
-apps/e2e        # Playwright E2E
-packages/shared # Zod schemas + types (Single Source of Truth)
+apps/web           # Vite SPA + TanStack Router (:3000), entry app/client.tsx
+apps/api           # NestJS 11 + Fastify (:3001)
+apps/landing       # Public landing site
+apps/e2e           # Playwright E2E
+packages/shared    # Zod schemas + types (Single Source of Truth)
+packages/inference # AI model clients, registry, router (@crm/inference, used by apps/api)
 ```
 
 ## Commands

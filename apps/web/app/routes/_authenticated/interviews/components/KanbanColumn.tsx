@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { safeHttpUrl } from '@/lib/safe-http-url'
 import { useLocale } from '@/lib/i18n'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { getInitials } from '@/components/users/UserAvatar'
+import { getInitials } from '@/components/users/constants'
 import { COLUMN_BG, COLUMN_HEADER_BG, STAGE_COLORS, STAGE_LABEL_MESSAGES } from '../constants'
 
 // ── Sortable card ─────────────────────────────────────────────────────────

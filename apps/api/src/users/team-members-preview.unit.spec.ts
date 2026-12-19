@@ -1,5 +1,5 @@
 /**
- * Characterization net — UsersService.getTeamMembersForUser(userId, viewerRole).
+ * Characterization net — UsersService.getTeamMembersForUser(userId, viewer).
  *
  * Pins the CURRENT observable behavior before the method is extracted: the
  * exact ordered sequence of drizzle queries per target role (table, join,
@@ -21,6 +21,7 @@ import { describe, expect, it } from 'vitest'
 import { getTableName } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
+import { ROLES, type Role } from '@crm/shared'
 import { UsersService } from './users.service'
 
 const dialect = new PgDialect()
@@ -113,7 +114,9 @@ const shape = (q: RecordedQuery) => [q.table, q.join, q.fields ? Object.keys(q.f
 describe('getTeamMembersForUser — target lookup', () => {
   it('throws USER_NOT_FOUND (404) after exactly one query when the target does not exist', async () => {
     const h = makeHarness([[]])
-    await expect(h.service.getTeamMembersForUser('ghost', 'ADMIN')).rejects.toMatchObject({
+    await expect(
+      h.service.getTeamMembersForUser('ghost', { id: 'viewer', role: 'ADMIN' }),
+    ).rejects.toMatchObject({
       status: 404,
       response: expect.objectContaining({ code: 'USER_NOT_FOUND' }),
     })
@@ -133,7 +136,7 @@ describe('getTeamMembersForUser — DROP target', () => {
     const mates = [preview('hr-1', 'HR'), preview('hr-2', 'HR')]
     const h = makeHarness([[target('d1', 'DROP')], [{ teamId: 't1' }, { teamId: 't2' }], mates])
 
-    const out = await h.service.getTeamMembersForUser('d1', 'ADMIN')
+    const out = await h.service.getTeamMembersForUser('d1', { id: 'viewer', role: 'ADMIN' })
 
     expect(out).toEqual(mates)
     expect(h.remaining()).toBe(0)
@@ -156,7 +159,7 @@ describe('getTeamMembersForUser — DROP target', () => {
 
   it('zero memberships still issues the teammates query with `false` (guard removed on purpose), returns []', async () => {
     const h = makeHarness([[target('d1', 'DROP')], [], []])
-    const out = await h.service.getTeamMembersForUser('d1', 'ADMIN')
+    const out = await h.service.getTeamMembersForUser('d1', { id: 'viewer', role: 'ADMIN' })
     expect(out).toEqual([])
     expect(h.recorded).toHaveLength(3)
     expect(h.recorded[2]?.sql).toBe(
@@ -169,7 +172,7 @@ describe('getTeamMembersForUser — DROP target', () => {
     const a = preview('x', 'HR')
     const b = preview('y', 'SENIOR')
     const h = makeHarness([[target('d1', 'DROP')], [{ teamId: 't1' }], [b, a, b]])
-    const out = await h.service.getTeamMembersForUser('d1', 'ADMIN')
+    const out = await h.service.getTeamMembersForUser('d1', { id: 'viewer', role: 'ADMIN' })
     expect(out).toEqual([b, a, b])
   })
 })
@@ -186,7 +189,7 @@ describe('getTeamMembersForUser — SENIOR target', () => {
       final,
     ])
 
-    const out = await h.service.getTeamMembersForUser('s1', 'ADMIN')
+    const out = await h.service.getTeamMembersForUser('s1', { id: 'viewer', role: 'ADMIN' })
 
     expect(out).toEqual(final)
     expect(h.remaining()).toBe(0)
@@ -247,13 +250,13 @@ describe('getTeamMembersForUser — SENIOR target', () => {
       [{ userId: 's1' }, { userId: 'j-1' }],
       [],
     ])
-    await h.service.getTeamMembersForUser('s1', 'ADMIN')
+    await h.service.getTeamMembersForUser('s1', { id: 'viewer', role: 'ADMIN' })
     expect(h.recorded[5]?.params).toEqual(['j-1'])
   })
 
   it('no team and no projects: later queries still run with `false`, result []', async () => {
     const h = makeHarness([[target('s1', 'SENIOR')], [], [], [], [], []])
-    const out = await h.service.getTeamMembersForUser('s1', 'ADMIN')
+    const out = await h.service.getTeamMembersForUser('s1', { id: 'viewer', role: 'ADMIN' })
     expect(out).toEqual([])
     expect(h.recorded).toHaveLength(6)
     expect(h.recorded[2]?.sql).toBe('(false and "team_members"."left_at" is null)')
@@ -275,7 +278,7 @@ describe('getTeamMembersForUser — JUNIOR target', () => {
       [preview('sA', 'SENIOR')],
     ])
 
-    const out = await h.service.getTeamMembersForUser('j1', 'ADMIN')
+    const out = await h.service.getTeamMembersForUser('j1', { id: 'viewer', role: 'ADMIN' })
 
     expect(out).toEqual([preview('sA', 'SENIOR')])
     expect(h.recorded).toHaveLength(7)
@@ -306,7 +309,7 @@ describe.each(['HR'] as const)('getTeamMembersForUser — %s target', (role) => 
       [preview('sA', 'SENIOR')],
     ])
 
-    const out = await h.service.getTeamMembersForUser('u1', 'ADMIN')
+    const out = await h.service.getTeamMembersForUser('u1', { id: 'viewer', role: 'ADMIN' })
 
     expect(out).toEqual([preview('sA', 'SENIOR')])
     expect(h.recorded).toHaveLength(8)
@@ -331,7 +334,7 @@ describe.each(['HR'] as const)('getTeamMembersForUser — %s target', (role) => 
 
   it('no own memberships: query with `false`, and the rest of the pipeline still runs', async () => {
     const h = makeHarness([[target('u1', role)], [], [], [], [], [], [], []])
-    const out = await h.service.getTeamMembersForUser('u1', 'ADMIN')
+    const out = await h.service.getTeamMembersForUser('u1', { id: 'viewer', role: 'ADMIN' })
     expect(out).toEqual([])
     expect(h.recorded).toHaveLength(8)
     expect(h.recorded[2]?.sql).toBe(
@@ -344,7 +347,7 @@ describe.each(['HR'] as const)('getTeamMembersForUser — %s target', (role) => 
 describe('getTeamMembersForUser — ADMIN target', () => {
   it('derives nothing: seniorIds stays [] and Step 2/3 + final query run against `false`', async () => {
     const h = makeHarness([[target('a1', 'ADMIN')], [], [], [], [], []])
-    const out = await h.service.getTeamMembersForUser('a1', 'ADMIN')
+    const out = await h.service.getTeamMembersForUser('a1', { id: 'viewer', role: 'ADMIN' })
     expect(out).toEqual([])
     expect(h.recorded).toHaveLength(6)
     expect(h.recorded[1]?.sql).toBe(
@@ -367,7 +370,7 @@ describe('getTeamMembersForUser — viewer-role masking (RBAC core)', () => {
 
   it('SENIOR viewer: every JUNIOR row is stripped (non-DROP target), others keep order and full shape', async () => {
     const h = makeHarness([[target('s1', 'SENIOR')], [], [], [], [], rows])
-    const out = await h.service.getTeamMembersForUser('s1', 'SENIOR')
+    const out = await h.service.getTeamMembersForUser('s1', { id: 'viewer', role: 'SENIOR' })
     expect(out).toEqual([rows[0], rows[2], rows[3]])
     expect(out[0]).toEqual({
       id: 'hr-1',
@@ -380,39 +383,50 @@ describe('getTeamMembersForUser — viewer-role masking (RBAC core)', () => {
 
   it('SENIOR viewer: JUNIOR rows stripped on the DROP branch too', async () => {
     const h = makeHarness([[target('d1', 'DROP')], [{ teamId: 't1' }], rows])
-    const out = await h.service.getTeamMembersForUser('d1', 'SENIOR')
+    const out = await h.service.getTeamMembersForUser('d1', { id: 'viewer', role: 'SENIOR' })
     expect(out.map((r) => r.id)).toEqual(['hr-1', 's-2', 'hr-2'])
   })
 
   it('SENIOR viewer on a JUNIOR target: junior peers are masked', async () => {
     const h = makeHarness([[target('j1', 'JUNIOR')], [{ seniorId: 'sA' }], [], [], [], [], rows])
-    const out = await h.service.getTeamMembersForUser('j1', 'SENIOR')
+    const out = await h.service.getTeamMembersForUser('j1', { id: 'viewer', role: 'SENIOR' })
     expect(out.map((r) => r.id)).toEqual(['hr-1', 's-2', 'hr-2'])
   })
 
-  it.each(['ADMIN', 'JUNIOR', 'HR', 'DROP'] as const)(
-    '%s viewer: roster is returned unfiltered (JUNIOR rows kept, same order)',
-    async (viewer) => {
-      const h = makeHarness([[target('s1', 'SENIOR')], [], [], [], [], rows])
-      const out = await h.service.getTeamMembersForUser('s1', viewer)
-      expect(out).toEqual(rows)
-      expect(out.map((r) => r.id)).toEqual(['hr-1', 'j-1', 's-2', 'hr-2', 'j-2'])
-    },
-  )
+  // SR-M-2 (PR #1690): the rule of `teamMemberNameFor`, by REMOVING the row. Every viewer role by
+  // every row role; a MANAGER row is no teammate for anyone (`TEAMMATE_ROLES`).
+  const HIDDEN_ROWS: Record<Role, Role[]> = {
+    ADMIN: ['MANAGER'],
+    HR: ['MANAGER'],
+    MANAGER: ['MANAGER'],
+    SENIOR: ['JUNIOR', 'MANAGER'],
+    DROP: ['JUNIOR', 'MANAGER'],
+    JUNIOR: ['JUNIOR', 'MANAGER'],
+  }
+  const pairs = ROLES.flatMap((viewer) =>
+    ROLES.map((row) => [viewer, row, HIDDEN_ROWS[viewer].includes(row) ? 'removed' : 'kept']),
+  ) as Array<[Role, Role, 'removed' | 'kept']>
 
-  it.each(['ADMIN', 'HR', 'JUNIOR', 'DROP'] as const)(
-    '%s viewer on a DROP target: unfiltered passthrough',
-    async (viewer) => {
-      const h = makeHarness([[target('d1', 'DROP')], [{ teamId: 't1' }], rows])
-      const out = await h.service.getTeamMembersForUser('d1', viewer)
-      expect(out).toEqual(rows)
-    },
-  )
+  it.each(pairs)('%s viewer -> another %s row: %s', async (viewer, row, outcome) => {
+    const mate = preview('x', row, { avatarUrl: 'https://a/x.png', avatarDocumentId: 'doc-x' })
+    const onSenior = makeHarness([[target('s1', 'SENIOR')], [], [], [], [], [mate]])
+    const onDrop = makeHarness([[target('d1', 'DROP')], [{ teamId: 't1' }], [mate]])
+    const expected = outcome === 'kept' ? [mate] : []
+    const me = { id: 'viewer', role: viewer }
+    expect(await onSenior.service.getTeamMembersForUser('s1', me)).toEqual(expected)
+    expect(await onDrop.service.getTeamMembersForUser('d1', me)).toEqual(expected)
+  })
+
+  it('a JUNIOR viewer keeps his own row and loses the other juniors', async () => {
+    const h = makeHarness([[target('s1', 'SENIOR')], [], [], [], [], rows])
+    const out = await h.service.getTeamMembersForUser('s1', { id: 'j-2', role: 'JUNIOR' })
+    expect(out.map((r) => r.id)).toEqual(['hr-1', 's-2', 'hr-2', 'j-2'])
+  })
 
   it('masking never mutates scripted input and an all-JUNIOR roster becomes [] for SENIOR', async () => {
     const onlyJuniors = [preview('j-1', 'JUNIOR'), preview('j-2', 'JUNIOR')]
     const h = makeHarness([[target('s1', 'SENIOR')], [], [], [], [], onlyJuniors])
-    const out = await h.service.getTeamMembersForUser('s1', 'SENIOR')
+    const out = await h.service.getTeamMembersForUser('s1', { id: 'viewer', role: 'SENIOR' })
     expect(out).toEqual([])
     expect(onlyJuniors).toHaveLength(2)
   })

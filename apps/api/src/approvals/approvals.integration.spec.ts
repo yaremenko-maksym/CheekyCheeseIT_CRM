@@ -3,13 +3,13 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { ApprovalsService } from './approvals.service'
+import type { ApprovalsService } from './approvals.service'
+import { buildApprovalsService } from './__test-helpers__/build-approvals-service'
 import { DatabaseService } from '../database/database.service'
 import { uniqueViolationConstraint } from '../database/pg-errors'
 import { approvals, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
 /**
  * The CONSTRAINT name of a Postgres CHECK violation (SQLSTATE 23514) in
@@ -87,7 +87,7 @@ describe.skipIf(!hasDatabaseUrl())('ApprovalsService — against real Postgres',
       pool,
       db,
     })
-    svc = new ApprovalsService(dbSvc, makeNotificationsStub())
+    svc = buildApprovalsService(dbSvc)
 
     await dbSvc.db.delete(users).where(inArray(users.id, TEST_USER_IDS))
     await dbSvc.db.insert(users).values([

@@ -61,6 +61,7 @@ import type {
 // column) — no longer a per-call hand-written Russian string.
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { DatabaseService } from '../database/database.service'
 import {
   contractTemplates,
@@ -266,14 +267,20 @@ export class InvoicesService {
     req: FastifyRequest,
   ): Promise<InvoiceDto> {
     // Fix-раунд 3 (task-680, SR-M-4). Checked FIRST, before the transaction
-    // fetch or any write, so an impersonated sign attempt leaves zero trace
+    // fetch or any write, so an impersonated sign attempt writes no signature
+    // (backlog 215: only the denial audit row via `denyUnderImpersonation`)
     // — mirrors the identical guard closed for contract signing
     // (`SignedContractsService.sign`, SR-M-2) and ToS acceptance
     // (`TosService.accept`, SR-M-3). `viewer` is the whole `SessionUser`
     // already (no field-by-field reconstruction like the contracts
     // controller needed) — `impersonatorId` cannot be dropped in transit.
     if (viewer.impersonatorId) {
-      throw apiError('INVOICE_SIGN_IMPERSONATION', HttpStatus.FORBIDDEN)
+      return denyUnderImpersonation(this.db, {
+        code: 'INVOICE_SIGN_IMPERSONATION',
+        actorId: viewer.impersonatorId,
+        targetId: viewer.id,
+        path: 'POST /invoices/:transactionId/sign',
+      })
     }
 
     // security-review PR #456 round 2: fetch + write-guard fused into one

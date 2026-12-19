@@ -29,8 +29,11 @@ const STAFF = {
 }
 type Harness = ReturnType<typeof makeHarness>
 
+// Members arrive as one multi-row insert (`addTeamMembers`, backlog 408).
 const memberIds = (log: Log) =>
-  inserts(log, 'team_members').map((m) => (m.values as { userId: string }).userId)
+  inserts(log, 'team_members').flatMap((m) =>
+    (m.values as { userId: string }[]).map((v) => v.userId),
+  )
 const roleProbes = (log: Log) =>
   log.filter((e) => e.op === 'select' && String(e.where).includes(' in ('))
 const nothingWritten = (h: Harness) => {
@@ -102,7 +105,7 @@ describe('createUser team staff — role invariant (ADMIN actor)', () => {
       hrIds: ['adm-1'],
     })
     expect(roleProbes(h.log)).toEqual([])
-    expect(h.addSeniorToDropTeam).toHaveBeenCalledWith('dt-1', 'user-new')
+    expect(h.addSeniorToDropTeam).toHaveBeenCalledWith('dt-1', 'user-new', h.tx)
   })
 })
 

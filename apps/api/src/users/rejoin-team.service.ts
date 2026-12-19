@@ -4,6 +4,11 @@ import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { teamMembers, teams, type User } from '../database/schema'
+import {
+  addTeamMembers,
+  assertCanJoinTeam,
+  lockJoiningUsers,
+} from '../teams/team-members-write.util'
 import type { TeamsService } from '../teams/teams.service'
 import { assertTeamStaffRoles } from './team-staff.util'
 
@@ -43,6 +48,8 @@ export class RejoinTeamService {
     if (user.role !== 'SENIOR') {
       throw apiError('REJOIN_TEAM_SENIOR_ONLY', HttpStatus.BAD_REQUEST)
     }
+    // Backlog 503(b): an archived senior joins no team, in either mode (a self-call: no oracle).
+    assertCanJoinTeam(user)
     // Caller must currently have NO active team membership.
     const activeMembership = await this.db.db
       .select()
@@ -83,17 +90,19 @@ export class RejoinTeamService {
     // SR-M-1 follow-up (#999): same role invariant as createUser CREATE_NEW — a teamless SENIOR
     // may only enrol real, non-archived HRs. Validated BEFORE any write.
     await assertTeamStaffRoles(this.db.db, [...new Set(data.hrIds)])
+    const memberIds = [seniorId, ...data.hrIds]
     return this.db.db.transaction(async (tx) => {
+      await lockJoiningUsers(tx, memberIds)
       const inserted = await tx
         .insert(teams)
         .values({ name: `Команда ${user.displayName}` })
         .returning()
       const team = inserted[0]
       if (!team) throw new Error('Failed to create senior team')
-      const memberIds = [seniorId, ...data.hrIds!]
-      for (const userId of memberIds) {
-        await tx.insert(teamMembers).values({ teamId: team.id, userId })
-      }
+      await addTeamMembers(
+        tx,
+        memberIds.map((userId) => ({ teamId: team.id, userId })),
+      )
       await markSeniorDirty(tx, seniorId, 'senior.team')
       return { teamId: team.id }
     })

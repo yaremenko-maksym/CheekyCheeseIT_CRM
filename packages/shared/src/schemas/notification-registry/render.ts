@@ -1,6 +1,7 @@
 import type { I18n, MessageDescriptor } from '@lingui/core'
 import { formatMoney, type Locale } from '../../i18n'
 import { dataSchemas, isNewNotificationType, type NotificationDataByType } from './data'
+import { notificationExistenceRule } from './existence'
 import {
   ACTION_LABELS,
   DETAIL_MESSAGES,
@@ -204,7 +205,17 @@ export function describeNotification<T extends NewNotificationType>(
       // COPY-H-6 (PROJECT-scope) + COPY-H-3 (BASE-scope — «частка за
       // замовчуванням», без переворота порядка).
       const d = data as NotificationDataByType['SHARE_CONFIRM_REQUIRED']
-      const change = `${percentText(d.previousPercent, i18n)} → ${percentText(d.proposedPercent, i18n)}`
+      // S5 H1 (item 193): a "clear override" proposal (`proposedPercent === null`)
+      // shows the percent that applies after approval instead of the old `не задана`.
+      // The default suffix is added only when that percent IS the default (a team override
+      // can supply it too), and never in BASE scope, whose own text already says "default".
+      // Old rows without `effectivePercentAfterApproval` keep the old rendering.
+      const change =
+        d.proposedPercent === null &&
+        d.effectivePercentAfterApproval !== undefined &&
+        d.effectivePercentAfterApproval !== null
+          ? `${percentText(d.previousPercent, i18n)} → ${percentText(d.effectivePercentAfterApproval, i18n)}${d.scope === 'PROJECT' && d.effectiveIsDefault ? ` ${renderMessage(i18n, MISC_MESSAGES.percentDefaultSuffix)}` : ''}`
+          : `${percentText(d.previousPercent, i18n)} → ${percentText(d.proposedPercent, i18n)}`
       return d.scope === 'BASE'
         ? renderMessage(i18n, DETAIL_MESSAGES.SHARE_CONFIRM_REQUIRED_BASE, { change })
         : renderMessage(i18n, DETAIL_MESSAGES.SHARE_CONFIRM_REQUIRED_PROJECT, {
@@ -407,7 +418,7 @@ export function notificationActions(n: RenderableNotification, i18n: I18n): Noti
     //
     // COPY-M-8 (circle 2): «статус ≠ READY_TO_SIGN» ведёт к ТРЁМ переходам —
     // сказано ровно то, что известно.
-    if (n.type === 'DOCUMENT_SIGN_REQUIRED') {
+    if (notificationExistenceRule(n.type) === 'AWAITS_SIGNATURE') {
       return [
         {
           label: renderMessage(i18n, MISC_MESSAGES.documentSignUnavailable),

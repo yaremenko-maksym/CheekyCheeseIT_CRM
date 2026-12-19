@@ -31,9 +31,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
-import { ProjectsService } from './projects.service'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { ProjectAccessService } from './project-access.service'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 
@@ -152,14 +151,12 @@ describe('ProjectsService — rejectionReason on findAll/findOne (task-project-s
         return map
       }),
     }
-    const service = new ProjectsService(
-      db as never,
-      auditLog as never,
-      usersService as never,
+    const service = buildProjectsService(db as never, {
+      projectAuditLogService: auditLog as never,
+      usersService: usersService as never,
       hrAccess,
-      approvals as never,
-      makeNotificationsStub(),
-    )
+      approvals: approvals as never,
+    })
     return { service, approvals }
   }
 
@@ -243,14 +240,11 @@ describe('ProjectsService — rejectionReason on findAll/findOne (task-project-s
           ]),
       ),
     }
-    const service = new ProjectsService(
-      db as never,
-      auditLog as never,
-      {} as never,
+    const service = buildProjectsService(db as never, {
+      projectAuditLogService: auditLog as never,
       hrAccess,
-      approvals as never,
-      makeNotificationsStub(),
-    )
+      approvals: approvals as never,
+    })
 
     const result = await service.findAll(sessionFor(ADMIN_ID, 'ADMIN'), { archived: false })
 
@@ -304,14 +298,11 @@ describe('ProjectsService — rejectionReason genuinely gated behind visibility,
         return map
       }),
     }
-    const service = new ProjectsService(
-      db as never,
-      auditLog as never,
-      {} as never,
+    const service = buildProjectsService(db as never, {
+      projectAuditLogService: auditLog as never,
       hrAccess,
-      approvals as never,
-      makeNotificationsStub(),
-    )
+      approvals: approvals as never,
+    })
     return { service, approvals }
   }
 
@@ -378,14 +369,12 @@ describe('ProjectsService.rejectDraft — rejectionReason on the response (task-
       // through), this mock throws `is not a function` — the test fails
       // loudly rather than the assertion below just happening to still pass.
     }
-    const service = new ProjectsService(
-      db as never,
-      auditLog as never,
-      usersService as never,
+    const service = buildProjectsService(db as never, {
+      projectAuditLogService: auditLog as never,
+      usersService: usersService as never,
       hrAccess,
-      approvals as never,
-      makeNotificationsStub(),
-    )
+      approvals: approvals as never,
+    })
     return { service }
   }
 
@@ -464,14 +453,12 @@ describe('ProjectsService.update — rejectionReason on the response (CR-M-1, PR
         return map
       }),
     }
-    const service = new ProjectsService(
-      db as never,
-      auditLog as never,
-      usersService as never,
+    const service = buildProjectsService(db as never, {
+      projectAuditLogService: auditLog as never,
+      usersService: usersService as never,
       hrAccess,
-      approvals as never,
-      makeNotificationsStub(),
-    )
+      approvals: approvals as never,
+    })
     return { service, approvals }
   }
 
@@ -531,14 +518,11 @@ describe('ProjectsService.update — rejectionReason on the response (CR-M-1, PR
       isApprover: vi.fn(async () => opts.isApprover),
       getRejectionReasons: vi.fn(async () => new Map([[PROJECT_ID, 'Бюджет не подтверждён']])),
     }
-    const service = new ProjectsService(
-      db as never,
-      auditLog as never,
-      {} as never,
+    const service = buildProjectsService(db as never, {
+      projectAuditLogService: auditLog as never,
       hrAccess,
-      approvals as never,
-      makeNotificationsStub(),
-    )
+      approvals: approvals as never,
+    })
     return { service, approvals }
   }
 

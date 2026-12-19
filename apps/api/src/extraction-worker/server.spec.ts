@@ -5,7 +5,9 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  MAX_HOSTED_BUDGET_MS,
   createFileRouteStatePort,
+  routerCallCeilingMs,
   type ExtractionPort,
   type ExtractionRequest,
   type ExtractionResult,
@@ -17,10 +19,16 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { stripContacts } from '../job-sourcing/structuring/contact-strip'
 import { EXTRACTION_SYSTEM_PROMPT } from '../job-sourcing/structuring/prompt-envelope'
 import { modelReplySchema } from '../job-sourcing/structuring/extraction-result-guard'
+import { WORKER_ADAPTER_TIMEOUT_MS } from '../job-sourcing/structuring/model-extraction-wiring'
 import { blockPickReplySchema, EXTRACTION_TABLE_VERSION } from './link-contract'
 import { BLOCK_PICK_INSTRUCTION } from './pick-blocks'
 import { MAX_WORKER_INPUT_CHARS } from './schema'
-import { buildExtractionWorker, type WorkerLogLine } from './server'
+import {
+  buildExtractionWorker,
+  WORKER_CONNECTION_TIMEOUT_MS,
+  WORKER_REQUEST_TIMEOUT_MS,
+  type WorkerLogLine,
+} from './server'
 
 const SECRET = 'SECRET-MARKER-0123456789abcdef-0123456789'
 const INPUT_MARKER = 'INPUT-MARKER-page-text'
@@ -129,6 +137,24 @@ function track<T extends { close(): Promise<unknown> }>(a: T): T {
   open.push(a)
   return a
 }
+
+describe('extraction worker: server timeouts', () => {
+  it('bounds a slow request at the call ceiling plus a margin', async () => {
+    const { app } = await setup()
+    track(app)
+    const ceiling = routerCallCeilingMs({ hostedBudgetMs: MAX_HOSTED_BUDGET_MS })
+    expect(WORKER_REQUEST_TIMEOUT_MS).toBe(ceiling + 10_000)
+    expect(app.initialConfig.requestTimeout).toBe(WORKER_REQUEST_TIMEOUT_MS)
+    expect(app.server.requestTimeout).toBe(WORKER_REQUEST_TIMEOUT_MS)
+  })
+
+  it('never closes a silent socket before its slowest client gives up', async () => {
+    const { app } = await setup()
+    track(app)
+    expect(app.initialConfig.connectionTimeout).toBe(WORKER_CONNECTION_TIMEOUT_MS)
+    expect(WORKER_CONNECTION_TIMEOUT_MS).toBeGreaterThan(WORKER_ADAPTER_TIMEOUT_MS)
+  })
+})
 
 describe('extraction worker — refusals reach no route', () => {
   it.each([

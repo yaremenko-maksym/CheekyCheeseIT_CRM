@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { Approval, PendingItem, PendingResponse, SessionUser } from '@crm/shared'
 import { pendingResponseSchema } from '@crm/shared'
@@ -79,6 +79,8 @@ type TeamMembershipRow = {
 
 @Injectable()
 export class PendingService {
+  private readonly logger = new Logger(PendingService.name)
+
   constructor(
     private readonly db: DatabaseService,
     private readonly approvals: ApprovalsService,
@@ -413,7 +415,7 @@ export class PendingService {
     ctx: {
       projectsById: Map<string, ProjectLite>
       usersById: Map<string, UserLite>
-      teamOverridesBySenior: Map<string, ResolverTeam[]>
+      teamOverridesBySenior: Map<string, ResolverTeam[]> | null
       seniorId: string
       /** Which half of `getPending`'s response this item is being built
        * for — drives the USER_SENIOR_SHARE title/link choice below.
@@ -486,8 +488,11 @@ export class PendingService {
       // pattern: any non-empty-but-malformed fallback array is filtered
       // down to nothing by that same guard, indistinguishable from `[]`
       // through the only consumer this value ever reaches.
+      // shortcut: on a failed overrides load (null) currentPercent/pendingPercent still resolve
+      // without the team step — both are non-nullable in `pendingItemSchema`; widen the schema
+      // (with UI copy) to report "share unavailable" here too.
       // Stryker disable next-line ArrayDeclaration: see comment above.
-      const teams = ctx.teamOverridesBySenior.get(ctx.seniorId) ?? []
+      const teams = ctx.teamOverridesBySenior?.get(ctx.seniorId) ?? []
       const currentPercent = resolveSeniorShare(
         { seniorSharePercentOverride: project.seniorSharePercentOverride },
         { seniorSharePercent: senior.seniorSharePercent },
@@ -600,7 +605,7 @@ export class PendingService {
     project: ProjectLite,
     ctx: {
       usersById: Map<string, UserLite>
-      teamOverridesBySenior: Map<string, ResolverTeam[]>
+      teamOverridesBySenior: Map<string, ResolverTeam[]> | null
       viewerId: string | null
     },
   ): { viewerSharePercent: number | null; seniorName: string | null } {
@@ -611,6 +616,8 @@ export class PendingService {
     if (project.seniorId === viewerId) {
       const senior = ctx.usersById.get(viewerId)
       if (!senior) return { viewerSharePercent: null, seniorName: null }
+      // Backlog 187: overrides load failed — the team step is unknown, so no number.
+      if (ctx.teamOverridesBySenior === null) return { viewerSharePercent: null, seniorName: null }
       // Same three-level hierarchy (project override → team → user default)
       // `ProjectsService` resolves `effectiveSeniorSharePercent` with, via
       // the same shared pure resolver, so the number here and the number on
@@ -706,10 +713,14 @@ export class PendingService {
    * `projects/**`), calling the SAME shared pure resolver
    * (`resolveSeniorShare`) both use so the two surfaces can never disagree
    * on what the resolver itself does with the result.
+   *
+   * `null` = the query FAILED (backlog 187): the viewer's share is then
+   * reported as `viewerSharePercent: null`, never resolved without the team
+   * step. The failure is logged without query parameters.
    */
   private async loadTeamOverridesForSeniors(
     seniorIds: Set<string>,
-  ): Promise<Map<string, ResolverTeam[]>> {
+  ): Promise<Map<string, ResolverTeam[]> | null> {
     const map = new Map<string, ResolverTeam[]>()
     // Round-trip avoidance: an empty `seniorIds` can never match any
     // `teamMembers.userId`, so the query below would return zero rows
@@ -717,26 +728,21 @@ export class PendingService {
     // Stryker disable next-line ConditionalExpression: see comment above — provably unobservable, not untested.
     if (seniorIds.size === 0) return map
 
-    // A promise `.catch(...)`, not a `try`/`catch` statement: Stryker's
-    // disable-next-line comment does not reliably attach to a `CatchClause`
-    // body (confirmed empirically — a comment directly above `} catch {`
-    // silenced nothing, same class of failure as an `else if` clause
-    // earlier in this file), but DOES reliably attach to an arrow function
-    // (this codebase's own precedent, `mutation-gate-runbook.md`'s
-    // `img: () => null` example). Falling back to `[]` on a query failure
-    // is unobservable regardless of how it is spelled: the loop right below
-    // skips any element without a valid `.team`
-    // (`if (!row.team || ...) continue`), so a malformed non-empty
-    // fallback would be filtered out exactly the same way — same
-    // "absorbed by a downstream guard" shape as that loop's own suppressed
-    // fallback just below.
-    // Stryker disable next-line ArrowFunction: see comment above.
-    const rows = (await this.db.db.query.teamMembers
-      .findMany({
+    let rows: TeamMembershipRow[]
+    try {
+      rows = (await this.db.db.query.teamMembers.findMany({
         where: and(inArray(teamMembers.userId, Array.from(seniorIds)), isNull(teamMembers.leftAt)),
         with: { team: true },
+      })) as unknown as TeamMembershipRow[]
+    } catch (err) {
+      // Error name only: a Drizzle query error message embeds the SQL and its params.
+      this.logger.error({
+        event: 'team_overrides_load_failed',
+        seniorCount: seniorIds.size,
+        errorName: err instanceof Error ? err.name : typeof err,
       })
-      .catch(() => [])) as unknown as TeamMembershipRow[]
+      return null
+    }
 
     for (const row of rows) {
       if (!row.team || row.team.archivedAt !== null) continue

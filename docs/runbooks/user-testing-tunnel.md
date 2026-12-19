@@ -70,16 +70,16 @@ The script kills its own previous processes (by ports via `lsof -ti`, not by nam
 
 ## Environment variables
 
-| Var                 | Default        | Description                                                                                                       |
-| ------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `SKIP_TUNNEL`       | `0`            | `1` — do not bring up Serveo, only locally on `localhost:3000`. Useful if the tunnel is not needed / not working. |
-| `SKIP_UNIT_TESTS`   | `0`            | `1` — skip step 4 (unit tests). **Use only on flakes**, understanding the risk of showing a broken bundle.        |
-| `POSTGRES_HOST`     | `localhost`    | Postgres host.                                                                                                    |
-| `POSTGRES_PORT`     | `5432`         | Postgres port.                                                                                                    |
-| `POSTGRES_DB`       | `crm_db`       | DB name.                                                                                                          |
-| `POSTGRES_USER`     | `crm_user`     | DB user.                                                                                                          |
-| `POSTGRES_PASSWORD` | `password`     | DB password.                                                                                                      |
-| `API_PORT` / `PORT` | `3001` (force) | The script explicitly exports `3001`, overriding any inherited value.                                             |
+| Var                 | Default            | Description                                                                                                       |
+| ------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `SKIP_TUNNEL`       | `0`                | `1` — do not bring up Serveo, only locally on `localhost:3000`. Useful if the tunnel is not needed / not working. |
+| `SKIP_UNIT_TESTS`   | `0`                | `1` — skip step 4 (unit tests). **Use only on flakes**, understanding the risk of showing a broken bundle.        |
+| `POSTGRES_HOST`     | `localhost`        | Postgres host.                                                                                                    |
+| `POSTGRES_PORT`     | `5432`             | Postgres port.                                                                                                    |
+| `POSTGRES_DB`       | `crm_user_testing` | Scratch DB, created and seeded on the first run; `crm_db` is refused.                                             |
+| `POSTGRES_USER`     | `crm_user`         | DB user.                                                                                                          |
+| `POSTGRES_PASSWORD` | `password`         | DB password.                                                                                                      |
+| `API_PORT` / `PORT` | `3001` (force)     | The script explicitly exports `3001`, overriding any inherited value.                                             |
 
 ## Launch
 

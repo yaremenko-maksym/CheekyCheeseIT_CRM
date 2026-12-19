@@ -108,4 +108,16 @@ describe('CreateProjectFromHiredDialog — team pickers', () => {
     )
     expect(api.post).toHaveBeenCalledWith('/projects/project-1/members', { userId: 'hr-1' })
   })
+
+  it('creates the project with the typed rate, as a number', async () => {
+    renderDialog()
+    await screen.findByRole('option', { name: 'Olena HR' })
+    fireEvent.change(screen.getByPlaceholderText('5000'), { target: { value: '4200' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Створити проєкт' }))
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/projects', expect.objectContaining({ rate: 4200 })),
+    )
+  })
 })

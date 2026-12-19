@@ -1,21 +1,18 @@
-# Agents — два набора промптов
+# Agents: two sets of prompts
 
-Статус на 2026-10-05. Прежняя версия описывала Phase 3 как «предстоящую» и ссылалась на
-`reviewer.md` / `CLAUDE-pm.md` / `CLAUDE-coder.md` / `CLAUDE-reviewer.md` / `CLAUDE-devops.md` —
-этих файлов нет (стабы удалены 2026-06-16, reviewer разделён на `code-reviewer` + `security-reviewer`).
+## Active: the project's agents
 
-## Active — рабочие агенты проекта
+`.claude/agents/*.md`. The current list and roles are in `.claude/agents/README.md`; they are not
+repeated here. Of the `CLAUDE-*.md` files only `.claude/agents/CLAUDE-legal.md` is alive (operational
+notes of the legal agent).
 
-`.claude/agents/*.md`. Актуальный список и роли — `.claude/agents/README.md`; здесь не дублируется.
-Из `CLAUDE-*.md` жив только `.claude/agents/CLAUDE-legal.md` (операционные заметки legal).
+## Reference: the ECC catalogue (read-only)
 
-## Reference — каталог ECC (read-only)
+`agents/*.md` is a copy of the ECC v2.0.0-rc.1 agent catalogue (pinned in `ecc-pin.txt`), kept as a
+format example and as a source for single calls. Do not edit it: it is an upstream reference.
+Names in the catalogue can match ours (`architect`, `code-reviewer`); ours live in `.claude/agents/`.
 
-`agents/*.md` — копия каталога агентов ECC v2.0.0-rc.1 (pin — `ecc-pin.txt`) как образец формата
-и источник для точечного вызова. Не редактировать: это upstream-референс.
-Имена в каталоге могут совпадать с нашими (`architect`, `code-reviewer`) — **наши лежат в `.claude/agents/`**.
+## Sources
 
-## Источники
-
-- `.claude/agents/README.md` — актуальный реестр агентов
-- `docs/architecture/2026-05-31-ecc-migration-design.md` — ADR миграции (историческое)
+- `.claude/agents/README.md`: the current agent registry
+- `docs/architecture/2026-05-31-ecc-migration-design.md`: the migration ADR (historical)

@@ -8,7 +8,7 @@
  * и что вид объекта, который нечем назвать, не порождает уведомления вовсе.
  */
 import { describe, expect, it, vi } from 'vitest'
-import { ApprovalsService } from './approvals.service'
+import { buildApprovalsService } from './__test-helpers__/build-approvals-service'
 import { approvalNotificationKind, approvalNotificationSubject } from './approval-notification'
 import type { DatabaseService } from '../database/database.service'
 import type { NotificationsService } from '../notifications/notifications.service'
@@ -120,7 +120,7 @@ function makeHarness(row: Record<string, unknown>, opts: { projectName?: string 
     db: { transaction: vi.fn((cb: (tx: unknown) => unknown) => cb(txHandle)) },
   } as unknown as DatabaseService
 
-  return { svc: new ApprovalsService(db, notifications), created }
+  return { svc: buildApprovalsService(db, { notifications }), created }
 }
 
 describe('approvalNotificationKind — вид согласования → вид уведомления', () => {

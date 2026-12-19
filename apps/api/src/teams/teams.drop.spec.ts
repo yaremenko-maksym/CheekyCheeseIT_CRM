@@ -12,11 +12,12 @@
  * only need to verify routing and validation messages.
  */
 import { ForbiddenException } from '@nestjs/common'
-import { getTableName, type Table } from 'drizzle-orm'
+import { getTableName, type SQL, type Table } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
 import { TeamsService } from './teams.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { makeJoinLock } from '../test/__test-helpers__/join-lock'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
@@ -266,9 +267,11 @@ describe('TeamsService.createDropTeam', () => {
     const hr = { id: 'hr-1', role: 'HR' }
     const sequence: unknown[][] = [[drop], [hr], [drop]]
     let call = 0
+    const joinLock = makeJoinLock()
     db.select = vi.fn().mockImplementation(() => ({
       from: () => ({
-        where: () => ({
+        where: (cond: SQL) => ({
+          ...joinLock.where(cond),
           then: (fn: (rows: unknown[]) => unknown) => Promise.resolve(fn(sequence[call++] ?? [])),
         }),
       }),
@@ -278,8 +281,9 @@ describe('TeamsService.createDropTeam', () => {
     const insertedMembers: string[] = []
     const teamRows: Record<string, unknown>[] = []
     db.insert = vi.fn().mockImplementation(() => ({
-      values: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
-        if ('userId' in vals) insertedMembers.push(vals.userId as string)
+      // Member rows arrive as one multi-row insert (`addTeamMembers`, backlog 408).
+      values: vi.fn().mockImplementation((vals: Record<string, unknown> | { userId: string }[]) => {
+        if (Array.isArray(vals)) insertedMembers.push(...vals.map((v) => v.userId))
         else teamRows.push(vals)
         return {
           returning: vi
@@ -300,6 +304,16 @@ describe('TeamsService.createDropTeam', () => {
     teamRows.length = 0
     await svc.createDropTeam('drop-1', ['hr-1'], null, undefined, 'mgr-1')
     expect(teamRows).toEqual([expect.objectContaining({ type: 'DROP', managerId: 'mgr-1' })])
+
+    // #1690 (SR-L-1): the drop and the HRs are locked first; one archived there → nothing written.
+    expect(joinLock.locks.at(-1)).toEqual(['key share', 'drop-1', 'hr-1'])
+    call = 0
+    teamRows.length = 0
+    joinLock.archivedAt = new Date()
+    await expect(svc.createDropTeam('drop-1', ['hr-1'], null)).rejects.toMatchObject({
+      response: { code: 'ARCHIVED_USER_CANNOT_JOIN_TEAM', statusCode: 400 },
+    })
+    expect(teamRows).toEqual([])
   })
 })
 
@@ -479,9 +493,11 @@ describe('TeamsService.addSeniorToDropTeam', () => {
       [],
     ]
     let call = 0
+    const joinLock = makeJoinLock()
     db.select = vi.fn().mockImplementation(() => ({
       from: () => ({
-        where: () => ({
+        where: (cond: SQL) => ({
+          ...joinLock.where(cond),
           then: (fn: (rows: unknown[]) => unknown) =>
             Promise.resolve(fn(selectResults[call++] ?? [])),
         }),
@@ -493,10 +509,38 @@ describe('TeamsService.addSeniorToDropTeam', () => {
         }),
       }),
     }))
+    const inserted: unknown[] = []
+    db.insert = vi.fn().mockImplementation(() => ({
+      values: vi.fn().mockImplementation((rows: unknown) => {
+        inserted.push(rows)
+        return Promise.resolve()
+      }),
+    }))
     await expect(svc.addSeniorToDropTeam('team-1', 'sn-1')).resolves.toBeUndefined()
+    // The one member write: the senior joins this team (backlog 408 helper, one multi-row insert).
+    expect(inserted).toEqual([[{ teamId: 'team-1', userId: 'sn-1' }]])
     // r5 4.6 S5 (CR-M-2): the attached senior is marked dirty (this mock's transaction hands the
     // same object through, so the handle itself is proven by the real-DB services spec).
     expect(vi.mocked(markSeniorDirty)).toHaveBeenLastCalledWith(db, 'sn-1', 'senior.team')
+
+    // #1690 (SR-L-1): the senior's row is locked before the write; archived there → no second write.
+    expect(joinLock.locks).toEqual([['key share', 'sn-1']])
+    call = 0
+    joinLock.archivedAt = new Date()
+    await expect(svc.addSeniorToDropTeam('team-1', 'sn-1')).rejects.toMatchObject({
+      response: { code: 'ARCHIVED_USER_CANNOT_JOIN_TEAM', statusCode: 400 },
+    })
+    expect(inserted).toHaveLength(1)
+
+    // SR-H-1: the same for the team row, live on the first read and archived under its lock.
+    expect(joinLock.teamLocks).toEqual([['no key update', 'team-1']])
+    call = 0
+    joinLock.archivedAt = null
+    joinLock.teamArchivedAt = new Date()
+    await expect(svc.addSeniorToDropTeam('team-1', 'sn-1')).rejects.toMatchObject({
+      response: { code: 'TEAM_ALREADY_ARCHIVED', statusCode: 400 },
+    })
+    expect(inserted).toHaveLength(1)
   })
 })
 
@@ -686,6 +730,21 @@ describe('TeamsService.rotateSenior', () => {
         statusCode: 409,
       }),
     })
+  })
+
+  it('past every check, the new senior joins the team as one member row', async () => {
+    const { svc, db } = harness(liveDrop)
+    const inserted: unknown[] = []
+    // Stop right after the member insert: the team update and notifications are not under test.
+    const stop = new Error('stop after the member insert')
+    db.insert = vi.fn().mockImplementation(() => ({
+      values: vi.fn().mockImplementation((rows: unknown) => {
+        inserted.push(rows)
+        return Promise.reject(stop)
+      }),
+    }))
+    await expect(svc.rotateSenior('team-1', 'sn-2', adminUser)).rejects.toBe(stop)
+    expect(inserted).toEqual([[{ teamId: 'team-1', userId: 'sn-2' }]])
   })
 
   it('any other transaction error is rethrown unchanged', async () => {

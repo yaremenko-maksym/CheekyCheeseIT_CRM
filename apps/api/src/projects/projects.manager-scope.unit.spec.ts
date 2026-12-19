@@ -9,10 +9,9 @@ import type { CreateProjectDto, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { isExclusivelyMine, resolveTeamManagerId } from '../common/manager-scope'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { ProjectAccessService } from './project-access.service'
 import type { ProjectWithRelations } from './project-map.util'
-import { ProjectsService } from './projects.service'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 
 vi.mock('../common/manager-scope', () => ({
   isExclusivelyMine: vi.fn(),
@@ -276,14 +275,11 @@ function buildProjects(
     getRejectionReasons: vi.fn(async () => new Map<string, string>()),
     getStatus: vi.fn(async () => 'NONE' as const),
   }
-  const service = new ProjectsService(
-    db as never,
-    { record: vi.fn(async () => undefined) } as never,
-    {} as never,
-    new HrAccessService(db as never),
-    approvals as never,
-    makeNotificationsStub(),
-  )
+  const service = buildProjectsService(db as never, {
+    projectAuditLogService: { record: vi.fn(async () => undefined) } as never,
+    hrAccess: new HrAccessService(db as never),
+    approvals: approvals as never,
+  })
   return {
     service,
     db,
@@ -537,6 +533,20 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
       expect.anything(),
       expect.objectContaining({ approverUserIds: [SENIOR_ID, DROP_ID] }),
     )
+  })
+
+  // #1690: a drop's add to the senior's team locks the same two user rows in the other order.
+  it('a deadlock in the create transaction runs the whole transaction again', async () => {
+    vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(null)
+    const h = buildProjects()
+    const real = h.db.db.transaction
+    const transaction = vi
+      .fn(real)
+      .mockRejectedValueOnce(Object.assign(new Error('deadlock detected'), { code: '40P01' }))
+    h.db.db.transaction = transaction as never
+    await h.service.create(DTO, session('ADMIN', 'admin-1'))
+    expect(transaction).toHaveBeenCalledTimes(2)
+    expect(h.approvals.proposeInTx).toHaveBeenCalledTimes(1)
   })
 
   // Review round 6 on PR #1559 (SO-R5-E2, SO-R5-E4): staff exclusively his at the pre-check but no

@@ -191,6 +191,12 @@ export const MISC_MESSAGES = {
     id: 'notification.percentText',
     message: '{value, select, null {не задана} other {{value}%}}',
   },
+  // S5 H1 (item 193): shown after the effective percent when a "clear override"
+  // proposal is approved (`proposedPercent` is null) — «30% → 25% (за замовчуванням)».
+  percentDefaultSuffix: /* i18n */ {
+    id: 'notification.percentDefaultSuffix',
+    message: '(за замовчуванням)',
+  },
   // COPY-H-3: «базова частка» — тот же принятый термин, что и `CONTEXT.md`
   // («Доля синьора» → «базова частка за замовчуванням»), «базов*» вычищено з
   // `apps/web` на #648, цей реєстр не повинен повернути його знову.

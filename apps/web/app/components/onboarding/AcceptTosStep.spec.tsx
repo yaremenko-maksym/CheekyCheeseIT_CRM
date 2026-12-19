@@ -39,7 +39,6 @@ vi.mock('@/context/auth', () => ({
 }))
 
 // Import AFTER vi.mock declarations so hoisting resolves correctly.
-import { API_ERROR_MESSAGES } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { AcceptTosStep } from './AcceptTosStep'
 
@@ -98,7 +97,9 @@ describe('AcceptTosStep', () => {
       expect(button).toHaveAttribute('aria-describedby', 'accept-tos-explain-impersonating')
 
       const banner = screen.getByTestId('accept-tos-impersonating-banner')
-      expect(banner).toHaveTextContent(i18n._(API_ERROR_MESSAGES.TOS_ACCEPT_IMPERSONATION))
+      expect(banner.textContent).toBe(
+        'Ви увійшли як інший співробітник — прийняти умови використання може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
+      )
       expect(banner).toHaveAttribute('id', 'accept-tos-explain-impersonating')
 
       // Even checking the confirm box (the only other gate) must not enable
