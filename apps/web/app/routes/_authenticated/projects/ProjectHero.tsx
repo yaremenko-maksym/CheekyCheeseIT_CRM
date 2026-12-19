@@ -66,7 +66,8 @@ export function ProjectHero({
             buttons on their own line below the title. */}
       <div className="relative flex flex-col gap-4 p-6 lg:flex-row lg:items-center lg:justify-between">
         {/* Left: back + logo + title */}
-        <div className="flex items-center gap-4 min-w-0">
+        {/* Backlog 213: on a phone the text goes below the logo and takes the whole width. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-4 sm:flex-nowrap">
           <Link to="/projects" className="shrink-0">
             <Button variant="ghost" size="icon" className="h-8 w-8">
               <ArrowLeft className="h-4 w-4" />
@@ -86,7 +87,7 @@ export function ProjectHero({
               avatarClassName="relative h-14 w-14 rounded-xl shadow-lg"
             />
           </div>
-          <div className="min-w-0">
+          <div className="w-full min-w-0 sm:w-auto">
             <h1 className="text-2xl font-bold tracking-tight truncate leading-tight">
               {project.companyName}
             </h1>

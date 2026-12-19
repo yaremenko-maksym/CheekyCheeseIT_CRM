@@ -207,6 +207,10 @@ msgstr "The requested data wasn't found."
 msgid "Нова версія умов"
 msgstr "New Terms version"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
+msgid "(частка команди)"
+msgstr "(team share)"
+
 #. placeholder {0}: totals.completeReceivers
 #. placeholder {0}: totals.laggingReceivers
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
@@ -724,7 +728,6 @@ msgstr "Runs"
 msgid "{0} із {1}"
 msgstr "{0} of {1}"
 
-#: apps/web/app/components/projects/ProjectRow.tsx
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 msgid "Очікує рішення"
 msgstr "Awaiting decision"
@@ -6831,6 +6834,7 @@ msgstr "For dates older than {days, plural, one {# day} other {# days}}"
 #: apps/web/app/components/documents/document-labels.ts
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+#: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Рахунок"
 msgstr "Invoice"
 
@@ -6910,7 +6914,6 @@ msgstr "Full name"
 msgid "Файл резюме"
 msgstr "Resume file"
 
-#: apps/web/app/components/projects/ProjectRow.tsx
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Відхилений"
@@ -7374,6 +7377,10 @@ msgstr "Start"
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Зберегти запис"
 msgstr "Save the entry"
+
+#: apps/web/app/components/ui/sonner.tsx
+msgid "Закрити сповіщення"
+msgstr "Close notification"
 
 #: apps/web/app/components/ui/command.tsx
 msgid "Командне меню"
@@ -13502,7 +13509,6 @@ msgid "Мова інтерфейсу"
 msgstr "Interface language"
 
 #: apps/web/app/components/documents/document-labels.ts
-#: apps/web/app/components/projects/ProjectRow.tsx
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 #: apps/web/app/components/user-profile/tabs/ProjectsTab.tsx
 #: apps/web/app/components/users/UserRow.tsx
@@ -15696,6 +15702,10 @@ msgstr "Could not create the team — try again"
 #: apps/web/app/routes/_authenticated/project.tsx
 msgid "Ставку не призначено"
 msgstr "No rate assigned"
+
+#: apps/web/app/components/pending/PendingItemRow.tsx
+msgid "Оновіть сторінку, щоб побачити подробиці."
+msgstr "Refresh the page to see the details."
 
 #: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
 msgid "Ліміт джерела: залишилось {remaining} з {limit}"

@@ -285,7 +285,7 @@ function InvoiceDetailContent({
               data-testid="invoice-detail-title"
             >
               <FileSignature className="h-5 w-5 text-primary" />
-              {typeLabel}
+              <Trans>Рахунок</Trans>
             </DialogTitle>
             <DialogDescription className="mt-1 flex items-center gap-2 text-sm">
               <span className="font-semibold text-foreground">

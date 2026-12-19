@@ -339,6 +339,22 @@ describe('ProjectRow — rate/date column + sr-only role labels (mutation-gate c
  */
 const DROP_ID = '00000000-0000-0000-0000-0000000000e1'
 
+describe('ProjectRow — senior share (backlog 156)', () => {
+  it('shows the share the API resolved, not the senior default, when the team sets it', async () => {
+    renderProjectRow(
+      makeProject({ effectiveSeniorSharePercent: 33, effectiveSeniorShareSource: 'TEAM' }),
+      { viewerRole: 'SENIOR' },
+    )
+    expect(await screen.findByText(/33\s*%/)).toBeInTheDocument()
+    expect(screen.queryByText(/26\s*%/)).not.toBeInTheDocument()
+  })
+
+  it('falls back to the override, then the default, for an older API answer', async () => {
+    renderProjectRow(makeProject({ seniorSharePercentOverride: 31 }), { viewerRole: 'SENIOR' })
+    expect(await screen.findByText(/31\s*%/)).toBeInTheDocument()
+  })
+})
+
 describe('ProjectRow — status badge (design spec §7/§8)', () => {
   it('mutation-gate (COPY-H-3 overlap-test testids): senior-column and rate-column carry the templated project id, not an empty string — these two testids exist ONLY for the E2E overlap spec, invisible to the mutation gate per mutation-gate-integration-specs.md, so this unit double is what actually kills a StringLiteral mutant on either line', async () => {
     const project = makeProject({ status: 'ACTIVE' })

@@ -89,7 +89,12 @@ export function ProjectShareInfo({
 }: {
   project: Pick<
     ProjectDetailDto,
-    'id' | 'seniorSharePercentOverride' | 'seniorSharePercentDefault' | 'pendingSeniorShare'
+    | 'id'
+    | 'seniorSharePercentOverride'
+    | 'seniorSharePercentDefault'
+    | 'effectiveSeniorSharePercent'
+    | 'effectiveSeniorShareSource'
+    | 'pendingSeniorShare'
   >
   variant?: 'block' | 'inline'
   /** Override the default `data-testid` so multiple instances can coexist on the same page. */
@@ -114,7 +119,8 @@ export function ProjectShareInfo({
   const overrideRaw = project.seniorSharePercentOverride
   const hasOverride = overrideRaw !== null && overrideRaw !== undefined
   const fallback = project.seniorSharePercentDefault ?? 40
-  const effective = hasOverride ? overrideRaw : fallback
+  // Backlog 156: the API resolves project -> team -> default, and 0 for a manager-owned project.
+  const effective = project.effectiveSeniorSharePercent ?? (hasOverride ? overrideRaw : fallback)
   const pending = project.pendingSeniorShare ?? null
   const audience = pendingShareAudience(viewerId, pending)
   return (
@@ -155,7 +161,13 @@ export function ProjectShareInfo({
           </TooltipContent>
         </Tooltip>
       ) : (
-        <span className="text-xs text-muted-foreground">{t`(за замовчуванням)`}</span>
+        project.effectiveSeniorShareSource !== null && (
+          <span className="text-xs text-muted-foreground">
+            {project.effectiveSeniorShareSource === 'TEAM'
+              ? t`(частка команди)`
+              : t`(за замовчуванням)`}
+          </span>
+        )
       )}
       {/* task-pending-share (position 5): значение выше — ДЕЙСТВУЮЩЕЕ, не
           меняется пока согласование открыто (AC2). Индикатор — отдельная

@@ -225,6 +225,11 @@ describe('InvoiceDetailDialog', () => {
     expect(iframe.src).toContain('about:blank')
   })
 
+  it('titles the dialog «Рахунок»; the payment type stays in the badge only (backlog 220)', async () => {
+    renderDialog({ invoice: pendingInvoice })
+    expect(await screen.findByTestId('invoice-detail-title')).toHaveTextContent(/^Рахунок$/)
+  })
+
   it('renders both signature rows with COMPANY signed and COUNTERPARTY pending', async () => {
     renderDialog({ invoice: pendingInvoice })
     expect(await screen.findByText('Maksym Y.')).toBeInTheDocument()
